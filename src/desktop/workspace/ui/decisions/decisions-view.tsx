@@ -28,14 +28,19 @@ import {
   inFront,
   locked,
   blankDraft,
+  notedChoice,
+  ownDraft,
+  picksOf,
   pickWords,
+  typedInto,
+  withoutField,
   whole,
   type ViewerAnswered,
   type ViewerDraft,
   type ViewerState,
 } from "../../model/decisions-viewer"
-import { waitingForTurn } from "../failure-copy"
-import { failureWords, useDecisionAnswers, useWaitingAnswer } from "./decision-answers"
+import { AnswerStatus } from "./answer-status"
+import { useDecisionAnswers, useWaitingAnswer } from "./decision-answers"
 import {
   acceptable,
   acceptedByDefault,
@@ -51,7 +56,13 @@ import "./decisions-view.css"
 import "./decisions-v2.css"
 import { DecisionDoc, optionId } from "./decision-doc"
 import { useFolderAnswer, type FolderQuestion } from "./folder-answer"
-import { DecisionPill, HeldPill, optionLetter, type PillMode } from "./decision-pill"
+import {
+  DecisionPill,
+  draftMode,
+  HeldPill,
+  optionLetter,
+  type PillMode,
+} from "./decision-pill"
 import {
   selectActiveGatewayId,
   selectChannel,
@@ -291,7 +302,7 @@ export default function DecisionsSurface({
         size="full"
         title={title}
         showCloseButton={false}
-        className="decisions-view"
+        className="decisions-view decisions-surface"
         overlayClassName={
           modal
             ? "decisions-view-overlay decisions-view-overlay-modal"
@@ -713,8 +724,8 @@ function DecisionPage({
     if (!ready) return
     if (!page) {
       if (!text) return
-      if (draft && "choice" in draft && draft.noting)
-        setDraft({ choice: draft.choice, ...(draft.note ? { note: draft.note } : {}) })
+      const kept = withoutField(draft)
+      if (kept) setDraft(kept)
       hold(
         decision,
         text,
@@ -731,12 +742,7 @@ function DecisionPage({
   }
   const setDraft = (next: ViewerDraft) => change({ type: "draft", askId, draft: next })
 
-  const picked =
-    draft === undefined || "own" in draft || "none" in draft
-      ? []
-      : "picks" in draft
-        ? draft.picks
-        : [draft.choice]
+  const picked = picksOf(draft)
   const pick = (index: number) => {
     if (answering || held || lock) return
     if (multiple)
@@ -754,14 +760,7 @@ function DecisionPage({
         question: ask.question,
         onChosen: (note) => setDraft({ choice: index, note, noting: true }),
       })
-    else
-      setDraft({
-        choice: index,
-        noting: true,
-        ...(draft && "choice" in draft && draft.choice === index && draft.note
-          ? { note: draft.note }
-          : {}),
-      })
+    else setDraft(notedChoice(draft, index))
     pageRef.current?.ownerDocument
       .getElementById(optionId(askId, index))
       ?.scrollIntoView({
@@ -771,9 +770,9 @@ function DecisionPage({
   }
   const openOwn = (open: boolean) => {
     if (answering || held) return
-    if (open) setDraft({ own: ownOpen && !rethinking ? draft.own : "" })
-    else if (draft && "choice" in draft && draft.noting)
-      setDraft({ choice: draft.choice, ...(draft.note ? { note: draft.note } : {}) })
+    if (open) return setDraft(ownDraft(draft))
+    const kept = withoutField(draft)
+    if (kept) setDraft(kept)
     else change({ type: "undraft", askId })
   }
   const rethink = (wrong?: string) => {
@@ -783,11 +782,7 @@ function DecisionPage({
       rethink: true,
     })
   }
-  const typeInto = (words: string) => {
-    if (draft && "choice" in draft && draft.noting)
-      setDraft({ choice: draft.choice, noting: true, ...(words ? { note: words } : {}) })
-    else setDraft(rethinking ? { own: words, rethink: true } : { own: words })
-  }
+  const typeInto = (words: string) => setDraft(typedInto(draft, words))
 
   useEffect(() => {
     if (!viewer.moved || ownOpen || noting) return
@@ -863,19 +858,7 @@ function DecisionPage({
       }
     : lock
       ? { kind: "decided", words: pickWords(decision, lock.draft), busy: answering }
-      : ownOpen
-        ? rethinking
-          ? { kind: "rethink", text: draft.own }
-          : { kind: "own", text: draft.own }
-        : noting
-          ? {
-              kind: "note",
-              letter: optionLetter(draft.choice),
-              label: ask.choices[draft.choice]?.label ?? "",
-              text: draft.note ?? "",
-              ...(ask.choices[draft.choice]?.picks ? { needs: "folder" as const } : {}),
-            }
-          : { kind: "choose" }
+      : draftMode(ask, draft)
   const foldable = screensV2 && mode.kind === "choose" && !talking && !reasonDock
   useEffect(() => {
     if (!foldable) {
@@ -1078,22 +1061,6 @@ function AllDone({
       {reasonDock}
     </section>
   )
-}
-
-function AnswerStatus({ decision }: { decision: WaitingDecision }) {
-  const { viewer } = useDecisionAnswers()
-  const failure = entryOf(viewer.failures, decision.item)
-  if (useWaitingAnswer(decision))
-    return (
-      <span role="status" className="decisions-view-waiting" data-decisions-waiting="">
-        {waitingForTurn}
-      </span>
-    )
-  return failure && failure !== "sent" ? (
-    <span role="status" className="decisions-view-failure" data-decisions-failure="">
-      {failureWords[failure]}
-    </span>
-  ) : null
 }
 
 function AcceptAll({

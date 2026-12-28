@@ -32,7 +32,7 @@ mod webhook_places;
 
 pub use answering::{AnsweringArea, Asked, Questions, Range, Reviews, Shown};
 pub use area::SessionsArea;
-pub use attachments::{AttachmentsArea, Piece, ServiceUploads, UploadDoor, Uploads};
+pub use attachments::{AttachmentsArea, Piece, ServiceUploads, Uploads};
 pub use changes::{ChangesArea, ChangesRefused, ChatChanges};
 pub use companions::{
     ChatCompanions, CompanionFailed, CompanionsArea, MAX_AT_BYTES, MAX_STATUS_CHARS,
@@ -66,7 +66,7 @@ pub use running::{HowItRuns, RunningArea, WaitingTurns};
 pub use sending::{
     Fork, LeftNote, NewChats, Notes, Progress, ReplyTimes, SendingArea, SentTurn, Turns,
 };
-pub use standings::{PhoneDoor, Standings};
+pub use standings::Standings;
 pub use step_agents::{StepAgentArea, StepAgentChoices, StepsFailed};
 pub use upkeep::{ChatUpkeep, UpkeepArea};
 pub use voice::{CallDoor, DecisionsUnread, VoiceArea, WaitingDecisions};

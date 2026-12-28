@@ -138,6 +138,11 @@ answered_by_areas! {
     ProjectsWriteFolderPack
     ChangesList
     ChangesReadFile
+    ProjectFilesList
+    ProjectFilesSearch
+    ProjectFilesRead
+    ProjectFilesGetBranch
+    ProjectsListBranches
     ChangesGetGuide
     ChangesSetGuide
     AttachmentsBeginUpload
@@ -167,6 +172,10 @@ answered_by_areas! {
     GithubGetFeed
     GithubListIssues
     GithubGetDescription
+    GithubGetPull
+    GithubListPullFiles
+    GithubMergePull
+    GithubCreateIssue
     GithubListComments
     GithubAddComment
     GithubAddReaction
@@ -190,6 +199,10 @@ answered_by_areas! {
     PeopleSetRole
     GatewaySetAutoContinue
     PreviewsOpen
+    LocalPagesRequest
+    LocalPagesRead
+    WindowPublishBrowserPages
+    BrowserPagesList
     GatewayGetHealth
     WindowShow
     WindowPublish

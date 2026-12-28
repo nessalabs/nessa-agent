@@ -12,14 +12,11 @@ use nessa_contract_sessions::methods::{
 };
 use nessa_conversation::application::ReviewError;
 use nessa_conversation::application::{
-    error_code, AccessAction, ConversationCaller, ConversationError, ListedPermissionRule,
-    RulePrincipal,
+    error_code, ConversationCaller, ConversationError, ListedPermissionRule, RulePrincipal,
 };
 use nessa_gateway_frame::testing::{admitted, ask, owner, person, Happened, Said, SignedIn};
 use nessa_gateway_frame::{AdmittedAs, Caller};
-use nessa_gateway_sessions::stand_ins::{
-    AnswerCame, Asked as DoorAsked, KeptAnswers, PhoneAsked, StandInDoor, StandInPhone,
-};
+use nessa_gateway_sessions::stand_ins::{AnswerCame, Asked as DoorAsked, KeptAnswers, StandInDoor};
 use nessa_gateway_sessions::{
     AnsweringArea, Asked, Beside, KeptRules, NoConversations, NotRun, RulesFailed, Shut, Standings,
 };
@@ -44,7 +41,6 @@ const COMMANDS: usize = 3;
 struct Setup {
     area: AnsweringArea,
     door: Arc<StandInDoor>,
-    phone: Arc<StandInPhone>,
     kept: Arc<KeptAnswers>,
 }
 
@@ -66,21 +62,19 @@ fn standings(role: Result<MembershipRole, AccessError>) -> Standings {
     }
 }
 
-fn setup(door: StandInDoor, phone: StandInPhone, standings: Standings) -> Setup {
-    let (door, phone) = (Arc::new(door), Arc::new(phone));
+fn setup(door: StandInDoor, standings: Standings) -> Setup {
+    let door = Arc::new(door);
     let kept = Arc::new(KeptAnswers::default());
     kept.ask("person", chat(), asked(), TEXT);
     Setup {
         area: AnsweringArea {
             door: door.clone(),
-            phone: phone.clone(),
             standings,
             rules: None,
             reviews: kept.clone(),
             questions: kept.clone(),
         },
         door,
-        phone,
         kept,
     }
 }
@@ -99,7 +93,7 @@ fn an_owner() -> Setup {
 
 fn behind(door: StandInDoor) -> Setup {
     let admin = standings(Ok(MembershipRole::Admin));
-    setup(door, StandInPhone::default(), admin)
+    setup(door, admin)
 }
 
 fn me() -> Caller {
@@ -212,7 +206,6 @@ async fn spec_sessarea_090_an_answer_reaches_what_was_asked() {
         };
         assert_eq!((about, how), (&asked(), &came));
         assert_eq!(by.by.action_id, "request");
-        assert_eq!(setup.phone.asked(), []);
         assert_eq!(
             call(&setup.area, method).await,
             Err(nothing("stale_permission")),
@@ -281,43 +274,23 @@ async fn spec_sessarea_091_a_choice_to_be_remembered_names_who_made_it() {
         (MembershipRole::Admin, PermissionCaller::Owner),
         (MembershipRole::Member, PermissionCaller::Grant),
     ] {
-        let (door, phone) = (StandInDoor::default(), StandInPhone::default());
-        let setup = setup(door, phone, standings(Ok(role)));
+        let setup = setup(StandInDoor::default(), standings(Ok(role)));
         choose(&setup.area, REMEMBER_ALLOW).await.unwrap();
         let came = AnswerCame::Chosen(REMEMBER_ALLOW.to_owned(), standing);
         assert_eq!(setup.kept.came()[0].2, came);
-        assert_eq!(setup.phone.asked(), [PhoneAsked::Remember]);
     }
 }
 
 #[tokio::test]
 async fn spec_sessarea_091_a_choice_that_may_not_be_remembered_answers_nothing() {
     let admin = || Ok(MembershipRole::Admin);
-    let away = StandInPhone::forbidding(Shut::NotAllowed);
-    let here = StandInPhone::default;
-    for (phone, role, rules, code) in [
-        (away, admin(), None, "not_allowed"),
-        (here(), Err(AccessError::Unavailable), None, "unavailable"),
-        (
-            here(),
-            Err(AccessError::CredentialRevoked),
-            None,
-            "not_signed_in",
-        ),
-        (
-            here(),
-            admin(),
-            Some(RulesFailed::NotAllowed),
-            "not_allowed",
-        ),
-        (
-            here(),
-            admin(),
-            Some(RulesFailed::Unavailable),
-            "unavailable",
-        ),
+    for (role, rules, code) in [
+        (Err(AccessError::Unavailable), None, "unavailable"),
+        (Err(AccessError::CredentialRevoked), None, "not_signed_in"),
+        (admin(), Some(RulesFailed::NotAllowed), "not_allowed"),
+        (admin(), Some(RulesFailed::Unavailable), "unavailable"),
     ] {
-        let mut setup = setup(StandInDoor::default(), phone, standings(role));
+        let mut setup = setup(StandInDoor::default(), standings(role));
         setup.area.rules = rules.map(|failed| Arc::new(Rules(Err(failed))) as Arc<dyn KeptRules>);
         assert_eq!(
             choose(&setup.area, REMEMBER_ALLOW).await,
@@ -330,11 +303,9 @@ async fn spec_sessarea_091_a_choice_that_may_not_be_remembered_answers_nothing()
 #[tokio::test]
 async fn spec_sessarea_091_an_answer_for_this_once_asks_nobody_who_they_are() {
     let unreadable = standings(Err(AccessError::Unavailable));
-    let phone = StandInPhone::forbidding(Shut::NotAllowed);
-    let mut setup = setup(StandInDoor::default(), phone, unreadable);
+    let mut setup = setup(StandInDoor::default(), unreadable);
     setup.area.rules = Some(Arc::new(Rules(Err(RulesFailed::NotAllowed))));
     choose(&setup.area, "allow").await.unwrap();
-    assert_eq!(setup.phone.asked(), []);
 }
 
 #[tokio::test]
@@ -358,7 +329,6 @@ async fn spec_sessarea_086_the_door_is_asked_once_and_names_the_method() {
                     principal: "person".to_owned(),
                     chat: chat(),
                     request_id: request_id.to_owned(),
-                    when_deleted: AccessAction::Act,
                 }]
             );
             assert_eq!(setup.kept.came(), []);

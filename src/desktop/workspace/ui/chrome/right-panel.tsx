@@ -56,7 +56,7 @@ export function PanelMaximize({
   return (
     <IconButton
       icon={maximized ? "restore" : "maximize"}
-      label={maximized ? "Restore Panel" : "Expand Panel"}
+      label={maximized ? "Restore panel" : "Expand panel"}
       shortcut={maximized ? "Esc" : undefined}
       aria-pressed={maximized}
       aria-controls={PANEL_ID}
@@ -99,7 +99,7 @@ export const WorkspacePanel = memo(function WorkspacePanel({
     <>
       {open && !maximized ? (
         <ResizeEdge
-          label="Resize Panel"
+          label="Resize panel"
           className="workspace-panel-edge"
           value={{ now: width, min: PANEL_MIN_WIDTH, max: PANEL_MAX_WIDTH }}
           onStart={onDragStart}

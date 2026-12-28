@@ -123,7 +123,7 @@ export const SessionPeek = memo(function SessionPeek({
           <button
             type="button"
             className="workspace-button agents-peek-open"
-            {...tooltip("Open Chat", { shortcut: labelOf(overviewKeys, "open") })}
+            {...tooltip("Open chat", { shortcut: labelOf(overviewKeys, "open") })}
             onClick={() => onOpen(sessionId)}
           >
             Open

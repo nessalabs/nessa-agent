@@ -35,7 +35,7 @@ async fn request(
 }
 
 #[tokio::test]
-async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for() {
+async fn spec_ophone_002_a_phone_does_with_its_owners_tasks_what_the_owner_may() {
     let phone = fixture().await;
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("private");
@@ -67,7 +67,7 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
         },
     )
     .with_passive_read(
-        phone.receivers.clone(),
+        phone.paired_devices(),
         repository,
         Arc::new(EveryConversationGranted),
         conversation_test_support::access_policy(),
@@ -161,7 +161,7 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
         Err("not_allowed".to_owned())
     );
 
-    for method in ["issues.follow", "issues.listChildren"] {
+    for method in ["issues.follow", "issues.listChildren", "issues.getGithub"] {
         assert!(
             crate::product::socket::admit_now(&state, session, method)
                 .await
@@ -170,35 +170,20 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
         );
     }
     for (method, params) in [
+        ("issues.list", json!({})),
+        ("issues.getSource", json!({"projectId": "default"})),
+        ("issues.getText", json!({"issueId": id})),
         (
             "issues.setSource",
             json!({"projectId": "default", "source": {"kind": "nessa"}}),
         ),
-        ("issues.syncSource", json!({"projectId": "default"})),
-        (
-            "issues.setHelper",
-            json!({"issueId": id, "ifRevision": version, "sessionId": "t", "helping": true}),
-        ),
-        ("issues.list", json!({})),
-        (
-            "issues.setExternalLink",
-            json!({"issueId": id, "ifRevision": version}),
-        ),
-        ("issues.getSource", json!({"projectId": "default"})),
-        ("issues.getText", json!({"issueId": id})),
     ] {
-        assert_eq!(
+        assert_ne!(
             request(&state, session, method, params).await,
             Err("not_allowed".to_owned()),
             "{method}"
         );
     }
-    assert_eq!(
-        crate::product::socket::admit_now(&state, session, "issues.getGithub")
-            .await
-            .err(),
-        Some("not_allowed")
-    );
 }
 
 async fn stored(issues: &IssuesService, board: &Owner, id: &str) -> nessa_issues::domain::Issue {
@@ -216,7 +201,7 @@ fn lead_of(issue: &nessa_issues::domain::Issue) -> Option<String> {
 }
 
 #[tokio::test]
-async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_checks() {
+async fn spec_ophone_002_a_lead_thread_the_phone_starts_or_names_keeps_its_viewer_checks() {
     use crate::conversation::application::{ConversationCaller, RequestedConversation};
     use crate::conversation::domain::{
         ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
@@ -237,8 +222,7 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
     ));
     let root = directory.path().join("gateway");
     nessa_local_storage::create_directory(&root).unwrap();
-    let (service, provider, repository, _) = conversation_test_support::fixture_with_wiring(
-        ConversationLimits::default(),
+    let (service, provider, repository, _, _) = conversation_test_support::mode_fixture_with_wiring(
         crate::conversation::application::ConversationWiring {
             commands: Some(super::channel::command_store()),
             channels: Some(crate::conversation::application::ChannelsWiring {
@@ -305,6 +289,7 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
                 begun_by: None,
                 fork: false,
                 effort: None,
+                base: None,
             },
         )
         .await
@@ -331,7 +316,7 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
     )
     .with_conversations(service.clone())
     .with_passive_read(
-        phone.receivers.clone(),
+        phone.paired_devices(),
         repository,
         Arc::new(EveryConversationGranted),
         conversation_test_support::access_policy(),
@@ -410,10 +395,13 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
     );
 
     let start = |project: &str| json!({"requestId": "started", "projectId": project, "title": "Started from the phone", "startLead": {}});
-    assert_eq!(
-        request(&state, session, "issues.create", start(auto.id().as_str())).await,
-        Err("not_allowed".to_owned())
-    );
+    let mut automatic = start(auto.id().as_str());
+    automatic["requestId"] = json!("automatic");
+    let automatic = request(&state, session, "issues.create", automatic)
+        .await
+        .unwrap();
+    let automatic = automatic["issue"]["issueId"].as_str().unwrap();
+    assert!(lead_of(&stored(&issues, &board, automatic).await).is_some());
     let started = request(&state, session, "issues.create", start("default"))
         .await
         .unwrap();
@@ -491,30 +479,6 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
     let lead = ConversationId::new(&lead).unwrap();
     service.admits_viewer(&lead, &desktop).await.unwrap();
 
-    let in_auto = request(
-        &state,
-        session,
-        "issues.create",
-        json!({"requestId": "later", "projectId": auto.id().as_str(), "title": "Hand it on later"}),
-    )
-    .await
-    .unwrap();
-    let in_auto = stored(
-        &issues,
-        &board,
-        in_auto["issue"]["issueId"].as_str().unwrap(),
-    )
-    .await;
-    assert_eq!(
-        request(
-            &state,
-            session,
-            "issues.setLead",
-            json!({"issueId": in_auto.id.as_str(), "ifRevision": in_auto.version, "startLead": {}}),
-        )
-        .await,
-        Err("not_allowed".to_owned())
-    );
     let fresh = request(
         &state,
         session,

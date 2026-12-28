@@ -161,7 +161,7 @@ function SetupForm({
       <NewPasswordHint id={id} shortPassword={view.standing.shortPassword} />
       <Refusals mismatch={fields.mismatch} failure={view.failure} />
       <Buttons id={id} biometric={view.biometric}>
-        <Button type="button" variant="ghost" onClick={onCancel} disabled={view.busy}>
+        <Button type="button" variant="tinted" onClick={onCancel} disabled={view.busy}>
           Later
         </Button>
         <Button

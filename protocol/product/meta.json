@@ -223,6 +223,7 @@
       "list": "Read many things, a page at a time.",
       "lock": "Close until unlocked.",
       "mark": "Record that something happened.",
+      "merge": "Take a pull request's changes into its base branch.",
       "move": "Put it somewhere else.",
       "open": "Show or start something for the person.",
       "pack": "Bundle a folder to send it.",
@@ -308,6 +309,9 @@
       "mcpApps.getResource": "Reading for an MCP app is written down as an action of its own."
     },
     "rightsApart": {
+      "projectFiles.list": "Listing gives a plugin the project's folder, as the pack does, so it needs projects.change.",
+      "projectFiles.search": "Searching gives a plugin the project's folder, as the pack does, so it needs projects.change.",
+      "projectFiles.read": "Reading gives a plugin the project's folder, as the pack does, so it needs projects.change.",
       "projects.readFolderPack": "Reading the packed folder goes with the right to pack it, so a plugin needs projects.change."
     },
     "permissions": {
@@ -538,18 +542,6 @@
       "docs.setPresence": "Whoever may read a doc may be in it.",
       "docs.leave": "Whoever may read a doc may be in it."
     },
-    "ownerPhone": [
-      "sessions.history",
-      "agents.read",
-      "artifacts.change",
-      "artifacts.read",
-      "issues.change",
-      "issues.read",
-      "machines.read",
-      "projects.read",
-      "sessions.change",
-      "sessions.read"
-    ],
     "pairedReader": ["sessions.history", "artifacts.read"],
     "gatewayReader": ["machines.read", "agents.read"],
     "secondChecks": {
@@ -569,7 +561,9 @@
         "plugins.issueCredential"
       ],
       "crates/nessa-auth-adapters/src/local/registry.rs": ["credentials.issue"],
-      "crates/nessa-auth-pairing/src/application/pairing/admission.rs": ["pairings.create"],
+      "crates/nessa-auth-pairing/src/application/pairing/admission.rs": [
+        "pairings.create"
+      ],
       "crates/nessa-conversation-stores/src/infrastructure/usage_limit_policy/cedar/policies.cedar": [
         "gateway.setAutoContinue"
       ],
@@ -605,6 +599,7 @@
     "notGuards": {
       "DecisionsSetHelperParams.change": "What to change.",
       "WindowPublishParams.revision": "The number of the state it reports.",
+      "WindowPublishBrowserPagesParams.revision": "The number of the state it reports.",
       "WindowAnswerParams.revision": "The number of the state that shows the change.",
       "ArtifactsAddCommentParams.version": "The version the comment is on.",
       "ChangesReadFileParams.version": "The listing the file is in.",

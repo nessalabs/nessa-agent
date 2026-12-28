@@ -242,7 +242,7 @@ export function ApprovalActions({
               type="button"
               className="workspace-button workspace-approval-more"
               data-primary={allow ? true : undefined}
-              aria-label="More Answers"
+              aria-label="More answers"
               data-options={rest.map((option) => option.id).join(" ")}
               disabled={disabled}
             >
@@ -344,7 +344,7 @@ export function ApprovalActions({
                 <button
                   type="button"
                   className="workspace-button workspace-approval-others"
-                  aria-label="More Answers"
+                  aria-label="More answers"
                   data-options={others.map((option) => option.id).join(" ")}
                   disabled={disabled}
                 >

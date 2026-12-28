@@ -192,7 +192,7 @@ it("[ENTORG-015|test|refusals] says a gateway without an organization link is in
   await open(async () => {
     throw new NessaRpcError("not_supported", "no link")
   })
-  expect(text()).toContain("This gateway isn’t set up for an enterprise yet.")
+  expect(text()).toContain("This gateway isn’t set up for an enterprise yet")
   act(() => root.unmount())
   root = createRoot(host)
   let calls = 0
@@ -201,7 +201,7 @@ it("[ENTORG-015|test|refusals] says a gateway without an organization link is in
     if (calls === 1) throw new NessaRpcError("unavailable", "no view yet")
     return ofOne
   })
-  expect(text()).toContain("Can’t reach the enterprise right now.")
+  expect(text()).toContain("Can’t reach the enterprise right now")
   const again = [...host.querySelectorAll("button")].find(
     (button) => button.textContent === "Try again",
   )
@@ -381,7 +381,7 @@ it("[ENTORG-015|test|leave-refused] says why the enterprise could not be left an
   await leaveFromMenu()
   await click(named("Leave"))
   await act(async () => {})
-  expect(text()).toContain("Can’t reach the enterprise right now.")
+  expect(text()).toContain("Can’t reach the enterprise right now")
   expect(gateway.status).toHaveBeenCalledTimes(2)
   await openMenu()
   expect(menuItems()).toContain("Leave enterprise…")
@@ -403,7 +403,7 @@ it("[ENTORG-015|test|leave-refused] shows the newest refusal when a refused save
   await leaveFromMenu()
   await click(named("Leave"))
   await act(async () => {})
-  expect(text()).toContain("Can’t reach the enterprise right now.")
+  expect(text()).toContain("Can’t reach the enterprise right now")
   expect(text()).not.toContain("Only an admin can change this.")
 })
 

@@ -14,15 +14,16 @@ use nessa_gateway_work::github::{
 };
 use nessa_github::application::{
     ApiFailure, DeviceAuthorization, DeviceCode, GithubAnswerMeta, GithubApi, GithubBody,
-    GithubReadFailure, GithubResponse, PollAnswer,
+    GithubReadFailure, GithubResponse, GithubWriteRefusal, PollAnswer,
 };
 use nessa_github::domain::{
     AccessToken, CommitSha, GithubAccount, GithubListedState, GithubReadKind, GithubRepository,
-    GithubSignIn, GithubStatus, GithubUserRead, GithubWriteKind,
+    GithubSignIn, GithubStatus, GithubUserRead, GithubWriteKind, MergeMethod, PullMerge,
 };
 use nessa_github_access::{
     AuditUnavailable, GithubAccess, GithubAudit, GithubAuditEvent, GithubAuditRecord, GithubCaller,
-    GithubConnections, GithubTokenStore, StoreUnavailable,
+    GithubChange, GithubChangeStep, GithubChanged, GithubConnections, GithubNotChanged,
+    GithubReadError, GithubTokenStore, StoreUnavailable,
 };
 use nessa_timer::manual::ManualTimer;
 use serde_json::{json, Value};
@@ -31,9 +32,11 @@ use tokio::sync::Notify;
 const NOW: u64 = 1_793_030_400_000;
 const INSTALL: &str = "https://github.com/apps/nessa/installations/new";
 const REPOSITORY: &str = "nessalabs/nessa-agent";
+const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
+const COMMIT: &str = "89abcdef0123456789abcdef0123456789abcdef";
 const ROOM: usize = nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
-const METHODS: [&str; 13] = [
+const METHODS: [&str; 17] = [
     "github.getStatus",
     "github.setLiveEvents",
     "github.connect",
@@ -43,6 +46,10 @@ const METHODS: [&str; 13] = [
     "github.getFeed",
     "github.listIssues",
     "github.getDescription",
+    "github.getPull",
+    "github.listPullFiles",
+    "github.mergePull",
+    "github.createIssue",
     "github.listComments",
     "github.addComment",
     "github.addReaction",
@@ -57,6 +64,22 @@ fn params(method: &str) -> Value {
         "github.listComments" | "github.getDescription" => {
             json!({"repository": REPOSITORY, "number": 5})
         }
+        "github.getPull" | "github.listPullFiles" => {
+            json!({"repository": REPOSITORY, "number": 8})
+        }
+        "github.mergePull" => json!({
+            "requestId": "tap-1",
+            "repository": REPOSITORY,
+            "number": 8,
+            "head": HEAD,
+            "method": "squash"
+        }),
+        "github.createIssue" => json!({
+            "requestId": "tap-2",
+            "repository": REPOSITORY,
+            "title": " It breaks ",
+            "body": "On *Monday*."
+        }),
         "github.addComment" => json!({"repository": REPOSITORY, "number": 5, "body": " Thanks "}),
         "github.addReaction" => {
             json!({"repository": REPOSITORY, "commentId": 9, "content": "rocket"})
@@ -244,6 +267,7 @@ impl GithubTokenStore for Store {
 struct Audit {
     kept: Mutex<Vec<GithubAuditRecord>>,
     full: AtomicBool,
+    full_after: Mutex<Option<usize>>,
 }
 
 #[async_trait]
@@ -253,7 +277,13 @@ impl GithubAudit for Audit {
     }
 
     fn record_cleanup(&self, record: &GithubAuditRecord) -> Result<(), AuditUnavailable> {
-        if self.full.load(Ordering::SeqCst) {
+        let kept = self.kept.lock().unwrap().len();
+        let full_now = self
+            .full_after
+            .lock()
+            .unwrap()
+            .is_some_and(|most| kept >= most);
+        if full_now || self.full.load(Ordering::SeqCst) {
             return Err(AuditUnavailable);
         }
         self.kept.lock().unwrap().push(record.clone());
@@ -550,6 +580,10 @@ fn everything_answers(github: &Scripted) {
     github.says(COMMENTS, Ok(json!([comment(9, "Hello")])));
     github.says(DESCRIBED, Ok(issue(5)));
     feed_is(github, json!([]), json!([]));
+    pull_is(github, &open_pull());
+    github.says(FILES, Ok(json!([file("a.rs", "@@ -1 +1 @@\n-a\n+b")])));
+    github.says(MERGE, Ok(json!({"sha": COMMIT, "merged": true})));
+    github.says(GithubWriteKind::Issue, Ok(issue(12)));
     github.says(ADD, Ok(comment(10, "Thanks")));
     github.says(REACT, Ok(json!({"id": 4})));
     github.says(UNREACT, Ok(Value::Null));
@@ -821,6 +855,10 @@ async fn spec_workarea_016_an_answer_read_across_a_lock_is_not_told() {
         ("github.listIssues", Happened::No),
         ("github.getDescription", Happened::No),
         ("github.listComments", Happened::No),
+        ("github.getPull", Happened::No),
+        ("github.listPullFiles", Happened::No),
+        ("github.mergePull", Happened::Unknown),
+        ("github.createIssue", Happened::Unknown),
         ("github.addComment", Happened::Unknown),
         ("github.addReaction", Happened::Unknown),
         ("github.removeReaction", Happened::Unknown),
@@ -901,6 +939,20 @@ async fn spec_workarea_017_what_the_caller_got_wrong_never_reaches_github() {
         ("github.listIssues", "after", json!(100_000)),
         ("github.getDescription", "repository", json!("nessalabs")),
         ("github.getDescription", "number", json!(0)),
+        ("github.getPull", "repository", json!("nessalabs")),
+        ("github.getPull", "number", json!(0)),
+        ("github.listPullFiles", "repository", json!("nessalabs")),
+        ("github.listPullFiles", "number", json!(0)),
+        ("github.listPullFiles", "after", json!(0)),
+        ("github.listPullFiles", "after", json!(3001)),
+        ("github.mergePull", "repository", json!("nessalabs")),
+        ("github.mergePull", "number", json!(0)),
+        ("github.mergePull", "head", json!("main")),
+        ("github.mergePull", "method", json!("force")),
+        ("github.createIssue", "repository", json!("nessalabs")),
+        ("github.createIssue", "title", json!("  ")),
+        ("github.createIssue", "title", json!("é".repeat(257))),
+        ("github.createIssue", "body", json!("é".repeat(32_769))),
         ("github.listComments", "repository", json!("nessalabs")),
         ("github.listComments", "number", json!(0)),
         ("github.addComment", "repository", json!("nessalabs/../x")),
@@ -923,6 +975,7 @@ async fn spec_workarea_017_what_the_caller_got_wrong_never_reaches_github() {
         );
     }
     assert_eq!(desk.github.asked(), Vec::<String>::new());
+    assert_eq!(*desk.audit.kept.lock().unwrap(), []);
 }
 
 #[tokio::test]
@@ -1374,5 +1427,739 @@ async fn spec_workarea_019_a_feed_too_long_to_tell_is_cut_and_says_so() {
         assert_eq!(told["truncated"], true);
         let left = told["moreIssuesIn"].as_array().unwrap().len();
         assert_eq!(left > 0, cut == "issues");
+    }
+}
+
+const FILES: GithubReadKind = pull_files(1);
+const REVIEWS: GithubReadKind = GithubReadKind::PullReviews { number: 8, page: 1 };
+const NOTES: GithubReadKind = GithubReadKind::PullComments { number: 8, page: 1 };
+const DETAIL: GithubReadKind = GithubReadKind::PullRequest(8);
+const MERGE: GithubWriteKind = GithubWriteKind::PullMerge { number: 8 };
+
+const fn pull_files(page: u32) -> GithubReadKind {
+    GithubReadKind::PullFiles { number: 8, page }
+}
+
+fn sha(text: &str) -> CommitSha {
+    CommitSha::parse(text).unwrap()
+}
+
+fn open_pull() -> Value {
+    let mut detail = pull(8, 5);
+    detail["head"]["sha"] = json!(HEAD);
+    detail["mergeable"] = json!(true);
+    detail["mergeable_state"] = json!("clean");
+    detail
+}
+
+fn merged_pull() -> Value {
+    let mut detail = open_pull();
+    detail["state"] = json!("closed");
+    detail["merged"] = json!(true);
+    detail["merged_at"] = json!("2026-12-03T00:00:00Z");
+    detail["merge_commit_sha"] = json!(COMMIT);
+    detail
+}
+
+fn review(id: u64, login: &str, state: &str, body: &str) -> Value {
+    json!({
+        "id": id,
+        "user": {"login": login},
+        "state": state,
+        "body": body,
+        "submitted_at": format!("2026-12-02T00:00:{id:02}Z")
+    })
+}
+
+fn file(path: &str, patch: &str) -> Value {
+    json!({
+        "filename": path, "status": "modified", "additions": 1, "deletions": 1, "patch": patch
+    })
+}
+
+fn pull_is(github: &Scripted, detail: &Value) {
+    let head = sha(HEAD);
+    github.says(DETAIL, Ok(detail.clone()));
+    github.says(
+        GithubReadKind::Repository,
+        Ok(json!({"permissions": {"push": true}, "allow_rebase_merge": false})),
+    );
+    github.says(REVIEWS, Ok(json!([])));
+    github.says(NOTES, Ok(json!([])));
+    github.says(
+        GithubReadKind::CheckRuns { sha: head, page: 1 },
+        Ok(json!({"check_runs": [
+            {"id": 1, "name": "Unit", "status": "completed", "conclusion": "failure"}
+        ]})),
+    );
+    github.says(
+        GithubReadKind::CombinedStatus { sha: head },
+        Ok(json!({"state": "success", "statuses": []})),
+    );
+}
+
+#[tokio::test]
+async fn spec_workarea_046_a_pull_request_is_told_with_what_decides_on_it() {
+    let desk = Desk::signed_in().await;
+    pull_is(&desk.github, &open_pull());
+    desk.github.says(
+        REVIEWS,
+        Ok(json!([
+            review(1, "maya", "CHANGES_REQUESTED", "Please split it"),
+            review(2, "leo", "COMMENTED", ""),
+            review(3, "leo", "PENDING", "not sent yet"),
+            review(4, "maya", "APPROVED", ""),
+            review(5, "kim", "DISMISSED", "old")
+        ])),
+    );
+    let note = |review: u64| json!({"id": 1, "pull_request_review_id": review});
+    desk.github
+        .says(NOTES, Ok(json!([note(2), note(1), note(2)])));
+    let told = desk
+        .answer("github.getPull", params("github.getPull"))
+        .await;
+    assert_eq!(told["head"], HEAD);
+    assert_eq!(told["body"], "Closes #5");
+    assert_eq!(told["bodyTruncated"], false);
+    assert_eq!(told["mergeable"], "ready");
+    assert_eq!(told["methods"], json!(["squash", "merge"]));
+    assert_eq!(told["pull"]["number"], 8);
+    assert_eq!(told["pull"]["review"], "approved");
+    assert_eq!(told["pull"]["checks"], "fail");
+    assert_eq!(told["checksComplete"], true);
+    assert_eq!(told["pull"]["checkRuns"][0]["name"], "Unit");
+    assert_eq!(told["reviewsTruncated"], false);
+    assert_eq!(told["notesComplete"], true);
+    let rows: Vec<_> = told["reviews"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            (
+                row["id"].as_str().unwrap(),
+                row["verdict"].as_str().unwrap(),
+                row["notes"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("1", "changes", 1),
+            ("2", "commented", 2),
+            ("4", "approved", 0),
+            ("5", "commented", 0)
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_workarea_046_every_page_of_reviews_counts_and_no_right_to_push_leaves_no_method() {
+    let desk = Desk::signed_in().await;
+    pull_is(&desk.github, &open_pull());
+    let first: Vec<Value> = (1..=100)
+        .map(|id| {
+            let mut row = review(1, "maya", "APPROVED", "");
+            row["id"] = json!(id);
+            row
+        })
+        .collect();
+    let second = GithubReadKind::PullReviews { number: 8, page: 2 };
+    desk.github.says(REVIEWS, Ok(json!(first)));
+    desk.github.says(
+        second,
+        Ok(json!([review(59, "leo", "CHANGES_REQUESTED", "")])),
+    );
+    desk.github.says(
+        GithubReadKind::Repository,
+        Ok(json!({"permissions": {"push": false}})),
+    );
+    let told = desk
+        .answer("github.getPull", params("github.getPull"))
+        .await;
+    assert_eq!(told["reviews"].as_array().unwrap().len(), 101);
+    assert_eq!(told["pull"]["review"], "changes");
+    assert_eq!(told["methods"], json!([]));
+}
+
+#[tokio::test]
+async fn spec_workarea_046_more_reviews_than_are_read_never_say_approved() {
+    let desk = Desk::signed_in().await;
+    pull_is(&desk.github, &open_pull());
+    for page in 1..=GithubReadKind::MAX_LIST_PAGES {
+        let first = u64::from(page - 1) * 100;
+        let rows: Vec<Value> = (first + 1..=first + 100)
+            .map(|id| {
+                let mut row = review(1, "maya", "APPROVED", "");
+                row["id"] = json!(id);
+                row
+            })
+            .collect();
+        let kind = GithubReadKind::PullReviews { number: 8, page };
+        desk.github.says(kind, Ok(json!(rows)));
+    }
+    let told = desk
+        .answer("github.getPull", params("github.getPull"))
+        .await;
+    assert_eq!(told["reviewsTruncated"], true);
+    assert_eq!(told["pull"]["review"], "required");
+}
+
+#[tokio::test]
+async fn spec_workarea_046_more_notes_than_are_read_are_told_as_an_incomplete_count() {
+    let desk = Desk::signed_in().await;
+    pull_is(&desk.github, &open_pull());
+    desk.github
+        .says(REVIEWS, Ok(json!([review(7, "maya", "COMMENTED", "")])));
+    let of_another: Vec<Value> = (0..100)
+        .map(|_| json!({"pull_request_review_id": 1}))
+        .collect();
+    for page in 1..=GithubReadKind::MAX_LIST_PAGES {
+        let kind = GithubReadKind::PullComments { number: 8, page };
+        desk.github.says(kind, Ok(json!(of_another)));
+    }
+    let told = desk
+        .answer("github.getPull", params("github.getPull"))
+        .await;
+    assert_eq!(told["reviews"][0]["notes"], 0);
+    assert_eq!(told["notesComplete"], false);
+    assert_eq!(told["reviewsTruncated"], false);
+}
+
+#[tokio::test]
+async fn spec_workarea_046_checks_that_cannot_be_read_leave_the_pull_request_readable() {
+    let desk = Desk::signed_in().await;
+    pull_is(&desk.github, &open_pull());
+    for kind in [
+        GithubReadKind::CheckRuns {
+            sha: sha(HEAD),
+            page: 1,
+        },
+        GithubReadKind::CombinedStatus { sha: sha(HEAD) },
+    ] {
+        desk.github.says(kind, Err(GithubReadFailure::Forbidden));
+    }
+    let told = desk
+        .answer("github.getPull", params("github.getPull"))
+        .await;
+    assert_eq!(told["pull"]["checks"], "pending");
+    assert_eq!(told["pull"]["checkRuns"], json!([]));
+    assert_eq!(told["checksComplete"], false);
+    assert_eq!(told["mergeable"], "ready");
+    let passing = json!({"check_runs": [
+        {"id": 1, "name": "Unit", "status": "completed", "conclusion": "success"}
+    ]});
+    desk.github.says(check_runs(1), Ok(passing));
+    let told = desk
+        .answer("github.getPull", params("github.getPull"))
+        .await;
+    assert_eq!(told["pull"]["checks"], "pending");
+    assert_eq!(told["pull"]["checkRuns"][0]["status"], "pass");
+    assert_eq!(told["checksComplete"], false);
+}
+
+#[tokio::test]
+async fn spec_workarea_046_a_failing_status_is_not_hidden_by_a_check_of_the_same_name() {
+    let desk = Desk::signed_in().await;
+    pull_is(&desk.github, &open_pull());
+    let run = |conclusion: &str| {
+        json!({"check_runs": [
+            {"id": 1, "name": "Build", "status": "completed", "conclusion": conclusion}
+        ]})
+    };
+    let status = |state: &str| json!({"statuses": [{"context": "build", "state": state}]});
+    for (conclusion, state) in [("success", "failure"), ("failure", "success")] {
+        desk.github.says(check_runs(1), Ok(run(conclusion)));
+        desk.github.says(
+            GithubReadKind::CombinedStatus { sha: sha(HEAD) },
+            Ok(status(state)),
+        );
+        let told = desk
+            .answer("github.getPull", params("github.getPull"))
+            .await;
+        assert_eq!(told["pull"]["checks"], "fail");
+        assert_eq!(told["pull"]["checkRuns"].as_array().unwrap().len(), 1);
+        assert_eq!(told["pull"]["checkRuns"][0]["status"], "fail");
+    }
+}
+
+#[tokio::test]
+async fn spec_workarea_046_checks_answered_in_another_shape_are_not_read() {
+    let desk = Desk::signed_in().await;
+    pull_is(&desk.github, &open_pull());
+    for odd in [json!([]), json!({}), json!("none")] {
+        desk.github.says(check_runs(1), Ok(odd));
+        let told = desk
+            .answer("github.getPull", params("github.getPull"))
+            .await;
+        assert_eq!(told["checksComplete"], false);
+        assert_ne!(told["pull"]["checks"], "pass");
+    }
+}
+
+fn check_runs(page: u32) -> GithubReadKind {
+    GithubReadKind::CheckRuns {
+        sha: sha(HEAD),
+        page,
+    }
+}
+
+#[tokio::test]
+async fn spec_workarea_046_a_failing_check_past_the_first_page_is_told() {
+    let desk = Desk::signed_in().await;
+    pull_is(&desk.github, &open_pull());
+    let run = |id: u64, conclusion: &str| {
+        json!({
+            "id": id, "name": format!("Check {id:03}"), "status": "completed",
+            "conclusion": conclusion
+        })
+    };
+    let first: Vec<Value> = (0..100).map(|id| run(id, "success")).collect();
+    desk.github
+        .says(check_runs(1), Ok(json!({"check_runs": first})));
+    desk.github.says(
+        check_runs(2),
+        Ok(json!({"check_runs": [run(100, "failure")]})),
+    );
+    let told = desk
+        .answer("github.getPull", params("github.getPull"))
+        .await;
+    assert_eq!(told["pull"]["checks"], "fail");
+    assert_eq!(told["checksComplete"], false);
+    let kept = told["pull"]["checkRuns"].as_array().unwrap();
+    assert_eq!(kept.len(), 64);
+    assert_eq!(kept[63]["name"], "Check 100");
+}
+
+#[tokio::test]
+async fn spec_workarea_046_a_merged_pull_request_is_told_as_the_feed_tells_it() {
+    let desk = Desk::signed_in().await;
+    pull_is(&desk.github, &merged_pull());
+    let told = desk
+        .answer("github.getPull", params("github.getPull"))
+        .await;
+    assert_eq!(told["pull"]["state"], "merged");
+    assert_eq!(told["pull"]["review"], "approved");
+    assert_eq!(told["pull"]["checks"], "pass");
+    assert_eq!(told["mergeable"], "blocked");
+    assert!(desk
+        .github
+        .asked()
+        .iter()
+        .all(|asked| !asked.contains("CheckRuns")));
+}
+
+#[tokio::test]
+async fn spec_workarea_046_a_long_pull_request_fits_one_answer_and_says_what_is_missing() {
+    let desk = Desk::signed_in().await;
+    let mut detail = open_pull();
+    detail["body"] = json!("\"é\"\n".repeat(20_000));
+    pull_is(&desk.github, &detail);
+    let long: Vec<Value> = (1..=50)
+        .map(|id| review(id, "maya", "COMMENTED", &"\"é\"\n".repeat(4_000)))
+        .collect();
+    desk.github.says(REVIEWS, Ok(json!(long)));
+    let runs: Vec<Value> = (0..60)
+        .map(|id| {
+            json!({
+                "id": id,
+                "name": format!("Check {id:02} {}", "n".repeat(200)),
+                "status": "completed",
+                "conclusion": if id == 59 { "failure" } else { "success" },
+                "output": {"title": "t".repeat(400)}
+            })
+        })
+        .collect();
+    desk.github.says(
+        GithubReadKind::CheckRuns {
+            sha: sha(HEAD),
+            page: 1,
+        },
+        Ok(json!({"check_runs": runs})),
+    );
+    let told = desk
+        .answer("github.getPull", params("github.getPull"))
+        .await;
+    assert!(told.to_string().len() <= ROOM, "{}", told.to_string().len());
+    assert_eq!(told["bodyTruncated"], true);
+    assert!(told["body"].as_str().unwrap().len() > 8_000);
+    assert_eq!(told["reviewsTruncated"], true);
+    let reviews = told["reviews"].as_array().unwrap();
+    assert_eq!(reviews.last().unwrap()["id"], "50");
+    assert_eq!(reviews[0]["bodyTruncated"], true);
+    assert_eq!(told["checksComplete"], false);
+    let kept = told["pull"]["checkRuns"].as_array().unwrap();
+    assert!(kept.len() < 60);
+    assert!(kept.iter().any(|run| run["status"] == "fail"));
+    let mut short = open_pull();
+    short["body"] = json!("x".repeat(60_000));
+    pull_is(&desk.github, &short);
+    let told = desk
+        .answer("github.getPull", params("github.getPull"))
+        .await;
+    assert!(told.to_string().len() <= ROOM);
+    assert!(told["body"].as_str().unwrap().len() > 55_000);
+}
+
+#[tokio::test]
+async fn spec_workarea_047_changed_files_are_listed_with_their_diffs_to_the_end() {
+    let desk = Desk::signed_in().await;
+    let mut first: Vec<Value> = (0..30)
+        .map(|at| file(&format!("src/{at}.rs"), "@@ -1 +1 @@\n-a\n+b"))
+        .collect();
+    first[0] = json!({
+        "filename": "new.rs", "previous_filename": "old.rs", "status": "renamed",
+        "additions": 0, "deletions": 0
+    });
+    first[1]["status"] = json!("removed");
+    first[1]["contents_url"] = json!(format!("https://api.github.com/x?ref={}", "b".repeat(40)));
+    first[2]["status"] = json!("added");
+    first[2]["contents_url"] = json!(format!("https://api.github.com/x?ref={HEAD}"));
+    desk.github.says(FILES, Ok(json!(first)));
+    desk.github
+        .says(pull_files(2), Ok(json!([file("last.rs", "@@ -1 +1 @@")])));
+    let told = desk
+        .answer("github.listPullFiles", params("github.listPullFiles"))
+        .await;
+    let items = told["items"].as_array().unwrap();
+    assert_eq!(items.len(), 30);
+    assert_eq!(
+        items[0],
+        json!({
+            "path": "new.rs", "previousPath": "old.rs", "status": "renamed",
+            "additions": 0, "deletions": 0, "patchTruncated": false
+        })
+    );
+    assert_eq!(items[1]["status"], "deleted");
+    assert_eq!(items[2]["status"], "added");
+    assert_eq!(items[3]["patch"], "@@ -1 +1 @@\n-a\n+b");
+    assert_eq!(told["head"], HEAD);
+    assert_eq!(told["next"], 30);
+    let mut rest = params("github.listPullFiles");
+    rest["after"] = told["next"].clone();
+    let told = desk.answer("github.listPullFiles", rest.clone()).await;
+    assert_eq!(told["items"][0]["path"], "last.rs");
+    assert_eq!(told.get("head"), None);
+    assert_eq!(told.get("next"), None);
+    rest["after"] = json!(3000);
+    let told = desk.answer("github.listPullFiles", rest).await;
+    assert_eq!(told, json!({"items": []}));
+}
+
+#[tokio::test]
+async fn spec_workarea_047_a_diff_past_one_answer_is_cut_after_a_whole_line_and_says_so() {
+    let desk = Desk::signed_in().await;
+    let line = format!("+{}\n", "\"é".repeat(40));
+    let long = line.repeat(2_000);
+    let half = line.repeat(230);
+    desk.github.says(
+        FILES,
+        Ok(json!([
+            file("one.rs", &half),
+            file("two.rs", &half),
+            file("three.rs", &long),
+            file("four.rs", "+x")
+        ])),
+    );
+    let mut asked = params("github.listPullFiles");
+    let mut read = Vec::new();
+    loop {
+        let told = desk.answer("github.listPullFiles", asked.clone()).await;
+        assert!(told.to_string().len() <= ROOM + 100);
+        read.extend(told["items"].as_array().unwrap().iter().cloned());
+        let Some(next) = told.get("next") else { break };
+        asked["after"] = next.clone();
+    }
+    let paths: Vec<_> = read
+        .iter()
+        .map(|row| row["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(paths, ["one.rs", "two.rs", "three.rs", "four.rs"]);
+    let truncated: Vec<_> = read
+        .iter()
+        .map(|row| row["patchTruncated"] == true)
+        .collect();
+    assert_eq!(truncated, [false, false, true, false]);
+    let kept = read[2]["patch"].as_str().unwrap();
+    assert!(kept.len() > 30_000);
+    assert!(kept.lines().all(|kept| kept == line.trim_end()));
+}
+
+fn changes(desk: &Desk) -> Vec<(GithubChange, GithubChangeStep)> {
+    let kept = desk.audit.kept.lock().unwrap().clone();
+    assert!(kept.iter().all(|record| record.caller == ann()));
+    assert!(kept
+        .windows(2)
+        .all(|pair| pair[0].operation_id == pair[1].operation_id));
+    kept.into_iter()
+        .map(|record| match record.event {
+            GithubAuditEvent::Change { change, step } => (change, step),
+            other => panic!("{other:?} is no change"),
+        })
+        .collect()
+}
+
+fn merging() -> GithubChange {
+    GithubChange::MergePull {
+        repository: nessa_agent(),
+        merge: PullMerge {
+            number: 8,
+            head: sha(HEAD),
+            method: MergeMethod::Squash,
+        },
+    }
+}
+
+fn requested(id: &str) -> GithubChangeStep {
+    GithubChangeStep::Requested {
+        request_id: id.into(),
+    }
+}
+
+#[tokio::test]
+async fn spec_workarea_048_a_merge_names_the_head_the_person_saw_and_is_recorded_as_theirs() {
+    let desk = Desk::signed_in().await;
+    desk.github
+        .says(MERGE, Ok(json!({"sha": COMMIT, "merged": true})));
+    let told = desk
+        .answer("github.mergePull", params("github.mergePull"))
+        .await;
+    assert_eq!(told, json!({"merged": true, "commit": COMMIT}));
+    assert_eq!(
+        desk.github.asked(),
+        [format!(
+            "{MERGE:?} {}",
+            json!({"sha": HEAD, "merge_method": "squash"})
+        )]
+    );
+    let done = GithubChanged::Merged {
+        commit: sha(COMMIT),
+    };
+    assert_eq!(
+        changes(&desk),
+        [
+            (merging(), requested("tap-1")),
+            (merging(), GithubChangeStep::Ended(Ok(done)))
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_workarea_048_a_refused_or_unanswered_merge_is_settled_by_how_the_pull_request_stands()
+{
+    let not_allowed = GithubReadFailure::NotWritten(GithubWriteRefusal::NotAllowed);
+    let conflict = GithubReadFailure::NotWritten(GithubWriteRefusal::Conflict);
+    let gone = GithubReadFailure::Unreachable;
+    let mut moved = open_pull();
+    moved["head"]["sha"] = json!(COMMIT);
+    let mut merged_elsewhere = merged_pull();
+    merged_elsewhere["head"]["sha"] = json!(COMMIT);
+    let unread = || Err(GithubReadFailure::Unreachable);
+    let head_moved = ("github_head_moved", Happened::No);
+    let not_mergeable = ("github_not_mergeable", Happened::No);
+    let unknown = ("github_unreachable", Happened::Unknown);
+    for (failure, stands, came_to) in [
+        (not_allowed, Ok(merged_pull()), None),
+        (conflict, Ok(merged_pull()), None),
+        (gone, Ok(merged_pull()), None),
+        (not_allowed, Ok(open_pull()), Some(not_mergeable)),
+        (not_allowed, Ok(moved.clone()), Some(head_moved)),
+        (not_allowed, Ok(merged_elsewhere), Some(head_moved)),
+        (not_allowed, unread(), Some(unknown)),
+        (conflict, Ok(moved.clone()), Some(head_moved)),
+        (conflict, unread(), Some(unknown)),
+        (gone, Ok(open_pull()), Some(unknown)),
+        (gone, Ok(moved), Some(unknown)),
+        (gone, unread(), Some(unknown)),
+    ] {
+        let desk = Desk::signed_in().await;
+        desk.github.says(MERGE, Err(failure));
+        desk.github.says(DETAIL, stands);
+        let told = desk
+            .ask("github.mergePull", params("github.mergePull"))
+            .await;
+        let GithubChangeStep::Ended(recorded) = changes(&desk)[1].1.clone() else {
+            panic!("the end was not recorded");
+        };
+        match came_to {
+            None => {
+                let Told::Answer(told) = told else {
+                    panic!("{failure:?} was refused");
+                };
+                assert_eq!(told["commit"], COMMIT);
+                let found = GithubChanged::FoundMerged {
+                    commit: sha(COMMIT),
+                };
+                assert_eq!(recorded, Ok(found));
+            }
+            Some(why) => {
+                assert_eq!(refused(told), why, "{failure:?}");
+                let expected = match why.0 {
+                    "github_head_moved" => GithubNotChanged::HeadMoved,
+                    "github_not_mergeable" => GithubNotChanged::NotMergeable,
+                    _ => GithubNotChanged::Unknown(GithubReadError::Api(gone)),
+                };
+                assert_eq!(recorded, Err(expected), "{failure:?}");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_workarea_048_a_merge_is_finished_and_recorded_when_nobody_waits_for_it() {
+    let desk = Desk::signed_in().await;
+    desk.github
+        .says(MERGE, Ok(json!({"sha": COMMIT, "merged": true})));
+    let release = Arc::new(Notify::new());
+    *desk.github.hold.lock().unwrap() = Some(release.clone());
+    let started = desk.github.started.notified();
+    let asking = {
+        let desk = desk.clone();
+        tokio::spawn(async move {
+            desk.ask("github.mergePull", params("github.mergePull"))
+                .await
+        })
+    };
+    started.await;
+    asking.abort();
+    assert!(asking.await.unwrap_err().is_cancelled());
+    release.notify_waiters();
+    let recorded = async {
+        while desk.audit.kept.lock().unwrap().len() < 2 {
+            tokio::task::yield_now().await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(5), recorded)
+        .await
+        .expect("the end is recorded");
+    assert!(matches!(
+        changes(&desk)[1].1,
+        GithubChangeStep::Ended(Ok(GithubChanged::Merged { .. }))
+    ));
+}
+
+#[tokio::test]
+async fn spec_workarea_048_a_merge_cut_off_by_a_lock_is_recorded_as_not_known() {
+    let desk = Desk::signed_in().await;
+    desk.github
+        .says(MERGE, Ok(json!({"sha": COMMIT, "merged": true})));
+    let told = desk
+        .while_held("github.mergePull", |desk| desk.vault.turn_to(2))
+        .await;
+    assert_eq!(refused(told), ("vault_locked", Happened::Unknown));
+    assert_eq!(
+        changes(&desk)[1].1,
+        GithubChangeStep::Ended(Err(GithubNotChanged::Unknown(
+            GithubReadError::NotConnected
+        )))
+    );
+}
+
+#[tokio::test]
+async fn spec_workarea_049_an_issue_is_made_once_and_told_as_the_feed_tells_it() {
+    let desk = Desk::signed_in().await;
+    desk.github.says(GithubWriteKind::Issue, Ok(issue(12)));
+    let told = desk
+        .answer("github.createIssue", params("github.createIssue"))
+        .await;
+    assert_eq!(told["issue"]["number"], 12);
+    assert_eq!(told["issue"]["repository"], REPOSITORY);
+    assert_eq!(
+        desk.github.asked(),
+        [format!(
+            "Issue {}",
+            json!({"title": "It breaks", "body": "On *Monday*."})
+        )]
+    );
+    let change = GithubChange::CreateIssue {
+        repository: nessa_agent(),
+        title: "It breaks".into(),
+    };
+    let done = GithubChanged::IssueCreated { number: 12 };
+    assert_eq!(
+        changes(&desk),
+        [
+            (change.clone(), requested("tap-2")),
+            (change, GithubChangeStep::Ended(Ok(done)))
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_workarea_049_a_change_that_cannot_be_recorded_is_not_begun_or_not_known() {
+    for method in ["github.mergePull", "github.createIssue"] {
+        let desk = Desk::signed_in().await;
+        everything_answers(&desk.github);
+        desk.audit.full.store(true, Ordering::SeqCst);
+        assert_eq!(
+            desk.refusal(method, params(method)).await,
+            ("audit_unavailable", Happened::No)
+        );
+        assert_eq!(desk.github.asked(), Vec::<String>::new());
+        desk.audit.full.store(false, Ordering::SeqCst);
+        *desk.audit.full_after.lock().unwrap() = Some(1);
+        assert_eq!(
+            desk.refusal(method, params(method)).await,
+            ("audit_unavailable", Happened::Unknown)
+        );
+        assert_eq!(desk.github.asked().len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn spec_workarea_049_what_github_refuses_about_one_thing_is_told_apart() {
+    let rejected = GithubReadFailure::NotWritten(GithubWriteRefusal::Invalid);
+    for (method, about) in [
+        ("github.getPull", format!("{DETAIL:?}")),
+        (
+            "github.getPull",
+            format!("{:?}", GithubReadKind::Repository),
+        ),
+        ("github.getPull", format!("{REVIEWS:?}")),
+        ("github.getPull", format!("{NOTES:?}")),
+        ("github.listPullFiles", format!("{FILES:?}")),
+        ("github.mergePull", format!("{MERGE:?}")),
+        ("github.createIssue", "Issue".into()),
+    ] {
+        let desk = Desk::signed_out().await;
+        assert_eq!(
+            desk.refusal(method, params(method)).await,
+            ("github_not_connected", Happened::No),
+            "{method}"
+        );
+        let writes = !method.starts_with("github.list") && !method.starts_with("github.get");
+        for (failure, code, landed) in [
+            (
+                GithubReadFailure::Unauthorized,
+                "github_not_connected",
+                false,
+            ),
+            (GithubReadFailure::NotFound, "github_not_found", false),
+            (GithubReadFailure::Moved, "github_not_found", false),
+            (GithubReadFailure::Forbidden, "github_rejected", false),
+            (rejected, "github_rejected", false),
+            (GithubReadFailure::RateLimited, "github_unreachable", false),
+            (GithubReadFailure::Unreachable, "github_unreachable", true),
+            (GithubReadFailure::TooLarge, "github_unreachable", true),
+            (GithubReadFailure::InvalidAnswer, "github_unreachable", true),
+        ] {
+            let desk = Desk::signed_in().await;
+            everything_answers(&desk.github);
+            desk.github
+                .answers
+                .lock()
+                .unwrap()
+                .insert(about.clone(), Err(failure));
+            let happened = if writes && landed {
+                Happened::Unknown
+            } else {
+                Happened::No
+            };
+            assert_eq!(
+                desk.refusal(method, params(method)).await,
+                (code, happened),
+                "{method} {about} {failure:?}"
+            );
+        }
     }
 }

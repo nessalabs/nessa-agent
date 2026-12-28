@@ -35,7 +35,7 @@ use actions::{answered, arranged};
 use refusals::{not_arranged, not_closed, not_read};
 use shapes::{window_from_wire, window_to_wire};
 
-const LARGEST_WHOLE_NUMBER: u64 = (1 << 53) - 1;
+pub(crate) const LARGEST_WHOLE_NUMBER: u64 = (1 << 53) - 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotRead {
@@ -155,7 +155,7 @@ fn unreadable<E>() -> Refused<E> {
     Refused::Shared(SharedRefusal::InvalidRequest)
 }
 
-fn names_a_window(id: &str) -> bool {
+pub(crate) fn names_a_window(id: &str) -> bool {
     uuid::Uuid::try_parse(id).is_ok_and(|parsed| parsed.to_string() == id)
 }
 

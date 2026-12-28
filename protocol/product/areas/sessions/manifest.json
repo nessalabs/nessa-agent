@@ -585,6 +585,41 @@
       "lane": "changeReads",
       "result": "ChangesSetGuideResult"
     },
+    "projectFiles.list": {
+      "params": "ProjectFilesListParams",
+      "grant": "projects.read",
+      "right": "projects.change",
+      "lane": "changeReads",
+      "result": "ProjectFilesListResult"
+    },
+    "projectFiles.search": {
+      "params": "ProjectFilesSearchParams",
+      "grant": "projects.read",
+      "right": "projects.change",
+      "lane": "changeReads",
+      "result": "ProjectFilesSearchResult"
+    },
+    "projectFiles.read": {
+      "params": "ProjectFilesReadParams",
+      "grant": "projects.read",
+      "right": "projects.change",
+      "lane": "changeReads",
+      "result": "ProjectFilesReadResult"
+    },
+    "projectFiles.getBranch": {
+      "params": "ProjectFilesGetBranchParams",
+      "grant": "projects.read",
+      "right": "projects.read",
+      "lane": "changeReads",
+      "result": "ProjectFilesGetBranchResult"
+    },
+    "projects.listBranches": {
+      "params": "ProjectsListBranchesParams",
+      "grant": "projects.read",
+      "right": "projects.read",
+      "lane": "changeReads",
+      "result": "ProjectsListBranchesResult"
+    },
     "sessions.setProfile": {
       "params": "SessionsSetProfileParams",
       "grant": "sessions.change",

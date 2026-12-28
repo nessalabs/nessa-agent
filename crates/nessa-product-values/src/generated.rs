@@ -111,9 +111,15 @@ impl ProductLane {
             "attachments.beginUpload" => Self::UploadBegins,
             "attachments.read" | "artifacts.read" | "docs.join" | "docs.keep" | "docs.getPart"
             | "copies.read" => Self::ArtifactReads,
-            "changes.list" | "changes.readFile" | "changes.getGuide" | "changes.setGuide" => {
-                Self::ChangeReads
-            }
+            "changes.list"
+            | "changes.readFile"
+            | "changes.getGuide"
+            | "changes.setGuide"
+            | "projectFiles.list"
+            | "projectFiles.search"
+            | "projectFiles.read"
+            | "projectFiles.getBranch"
+            | "projects.listBranches" => Self::ChangeReads,
             "mcpApps.callTool"
             | "mcpApps.getResource"
             | "mcpApps.sendMessage"
@@ -137,7 +143,8 @@ impl TimeLimit {
             | "sessions.listCatalog"
             | "sessions.getCatalogEntry"
             | "sessions.getActiveTurn"
-            | "mcpServers.check" => Self::Always(Duration::from_millis(40000)),
+            | "mcpServers.check"
+            | "localPages.request" => Self::Always(Duration::from_millis(40000)),
             "enterprise.join"
             | "enterprise.renewLink"
             | "connectors.authorize"
@@ -158,6 +165,10 @@ impl TimeLimit {
             | "github.getFeed"
             | "github.listIssues"
             | "github.getDescription"
+            | "github.getPull"
+            | "github.listPullFiles"
+            | "github.mergePull"
+            | "github.createIssue"
             | "github.listComments"
             | "github.addComment"
             | "github.addReaction"

@@ -1,5 +1,5 @@
 use super::*;
-use crate::application::{AdmitOwnerPhoneReader, OwnerPhoneReader};
+use crate::application::AdmitOwnerPhoneReader;
 use nessa_session_view::read_scope::ReadRefusal;
 use std::{
     io::{self, Write},
@@ -55,21 +55,6 @@ fn safe(text: &str, f: &Fixture, credential: &CredentialId) {
         assert!(!text.contains(forbidden), "unsafe trace field: {forbidden}");
     }
 }
-async fn reader(f: &Fixture, policy: Arc<dyn OwnerPhonePolicyEvaluator>) -> OwnerPhoneReader {
-    let holding = ActualHolding(f.receivers.clone());
-    AdmitOwnerPhoneReader {
-        purposes: f.devices.as_ref(),
-        holding: Some(&holding),
-        clock: &Time,
-        gateway: &f.gateway,
-        policy,
-        access_policy: Some(crate::conversation_test_support::access_policy()),
-    }
-    .execute(&f.session)
-    .await
-    .unwrap()
-    .unwrap()
-}
 #[tokio::test]
 async fn owner_phone_refusal_trace_retains_actual_cedar_linkage_forbid() {
     let f = fixture().await;
@@ -93,83 +78,51 @@ async fn owner_phone_refusal_trace_retains_actual_cedar_linkage_forbid() {
     assert!(matches!(result, Err(ReadRefusal::WrongOwner)));
     let trace = text(&output);
     safe(&trace, &f, f.bootstrap.context().credential_id());
-    assert!(trace.contains("operation=\"phone.context\""));
     assert!(trace.contains("rules=[\"owner-phone.invalid-linkage\"]"));
     assert!(trace.contains("outcome=\"policy_deny\""));
 }
-#[tokio::test]
-async fn owner_phone_refusal_trace_labels_actual_empty_default_denial() {
-    let f = fixture().await;
-    let r = reader(&f, Arc::new(CedarOwnerPhonePolicyEvaluator::new().unwrap())).await;
-    let output = Capture::default();
-    let result = tracing::subscriber::with_default(subscriber(output.clone()), || {
-        r.admit_operation(OwnerPhoneOperation::ProductMethod {
-            method: "future.unknown",
-            published_action: None,
-        })
-    });
-    assert_eq!(result, Err(ReadRefusal::WrongOwner));
-    let trace = text(&output);
-    safe(&trace, &f, f.session.context().credential_id());
-    assert!(trace.contains("operation=\"product.request\""));
-    assert!(trace.contains("method=Some(\"future.unknown\")"));
-    assert!(trace.contains("method_truncated=false"));
-    assert!(trace.contains("rules=[]"));
-    assert!(trace.contains("outcome=\"default_deny\""));
+struct Fixed(fn() -> Result<OwnerPhoneDecision, AccessError>);
+impl OwnerPhonePolicyEvaluator for Fixed {
+    fn evaluate(&self, _: OwnerPhonePolicyFacts<'_>) -> Result<OwnerPhoneDecision, AccessError> {
+        (self.0)()
+    }
 }
-struct FailedMethod(CedarOwnerPhonePolicyEvaluator);
-impl OwnerPhonePolicyEvaluator for FailedMethod {
-    fn evaluate(
-        &self,
-        facts: OwnerPhonePolicyFacts<'_>,
-    ) -> Result<OwnerPhoneDecision, AccessError> {
-        if matches!(facts.operation, OwnerPhoneOperation::ProductMethod { .. }) {
-            Err(AccessError::Unavailable)
-        } else {
-            self.0.evaluate(facts)
-        }
+async fn refused(
+    f: &Fixture,
+    answer: fn() -> Result<OwnerPhoneDecision, AccessError>,
+) -> (ReadRefusal, String) {
+    let holding = ActualHolding(f.receivers.clone());
+    let output = Capture::default();
+    let result = AdmitOwnerPhoneReader {
+        purposes: f.devices.as_ref(),
+        holding: Some(&holding),
+        clock: &Time,
+        gateway: &f.gateway,
+        policy: Arc::new(Fixed(answer)),
+        access_policy: Some(crate::conversation_test_support::access_policy()),
+    }
+    .execute(&f.session)
+    .with_subscriber(subscriber(output.clone()))
+    .await;
+    let trace = text(&output);
+    safe(&trace, f, f.session.context().credential_id());
+    match result {
+        Err(refusal) => (refusal, trace),
+        Ok(_) => panic!("the phone was let in"),
     }
 }
 #[tokio::test]
-async fn owner_phone_refusal_trace_preserves_typed_evaluator_failure() {
+async fn owner_phone_refusal_trace_labels_an_empty_default_denial() {
     let f = fixture().await;
-    let r = reader(
-        &f,
-        Arc::new(FailedMethod(CedarOwnerPhonePolicyEvaluator::new().unwrap())),
-    )
-    .await;
-    let output = Capture::default();
-    let result = tracing::subscriber::with_default(subscriber(output.clone()), || {
-        r.admit_operation(OwnerPhoneOperation::ProductMethod {
-            method: "gateway.getHealth",
-            published_action: Some("machines.read"),
-        })
-    });
-    assert_eq!(result, Err(ReadRefusal::Unverifiable));
-    let trace = text(&output);
-    safe(&trace, &f, f.session.context().credential_id());
-    assert!(trace.contains("method=Some(\"gateway.getHealth\")"));
-    assert!(trace.contains("error=Unavailable"));
-    assert!(trace.contains("outcome=\"policy_error\""));
-    assert!(!trace.contains("rules="));
+    let (refusal, trace) = refused(&f, || Ok(OwnerPhoneDecision::Deny { rules: vec![] })).await;
+    assert_eq!(refusal, ReadRefusal::WrongOwner);
+    assert!(trace.contains("rules=[]"));
+    assert!(trace.contains("outcome=\"default_deny\""));
 }
-
 #[tokio::test]
-async fn owner_phone_method_trace_is_utf8_bounded_and_labels_truncation() {
+async fn owner_phone_refusal_trace_tells_an_evaluator_failure_from_a_refusal() {
     let f = fixture().await;
-    let r = reader(&f, Arc::new(CedarOwnerPhonePolicyEvaluator::new().unwrap())).await;
-    let method = format!("{}TAIL_NOT_TO_LOG", "é".repeat(129));
-    let output = Capture::default();
-    let result = tracing::subscriber::with_default(subscriber(output.clone()), || {
-        r.admit_operation(OwnerPhoneOperation::ProductMethod {
-            method: &method,
-            published_action: None,
-        })
-    });
-    assert_eq!(result, Err(ReadRefusal::WrongOwner));
-    let trace = text(&output);
-    assert!(trace.contains(&format!("method=Some({:?})", "é".repeat(128))));
-    assert!(trace.contains("method_truncated=true"));
-    assert!(trace.contains(&format!("method_bytes=Some({})", method.len())));
-    assert!(!trace.contains("TAIL_NOT_TO_LOG"));
+    let (refusal, trace) = refused(&f, || Err(AccessError::Unavailable)).await;
+    assert_eq!(refusal, ReadRefusal::Unverifiable);
+    assert!(trace.contains("outcome=\"policy_error\""));
 }

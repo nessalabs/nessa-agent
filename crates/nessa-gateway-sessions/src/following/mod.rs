@@ -124,12 +124,6 @@ pub trait FollowDoor: Send + Sync {
         session: &AuthenticatedSession,
     ) -> Result<FollowListScope, &'static str>;
 
-    async fn admit_index_rows(
-        &self,
-        session: &AuthenticatedSession,
-        ids: &[String],
-    ) -> Result<(), ConversationError>;
-
     fn access_policy_built_from(&self) -> String;
 
     async fn paired_grant_reach(

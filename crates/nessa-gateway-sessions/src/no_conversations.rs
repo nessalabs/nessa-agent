@@ -513,14 +513,6 @@ impl ChatChanges for NoConversations {
 
 #[async_trait]
 impl NewChats for NoConversations {
-    async fn starts_in(
-        &self,
-        _: &ConversationCaller,
-        _: Option<&ChannelId>,
-    ) -> Result<ConversationApprovalMode, NotRun> {
-        Err(NOT_RUN)
-    }
-
     async fn create(&self, _: Opened, _: RequestedConversation) -> Result<(), NotRun> {
         Err(NOT_RUN)
     }

@@ -702,7 +702,7 @@ export function WebhooksTab() {
                 <>
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="tinted"
                     disabled={busy}
                     data-webhooks="cancel-revoke"
                     onClick={() => setConfirmRevoke(undefined)}

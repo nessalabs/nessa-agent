@@ -224,7 +224,6 @@ pub(super) async fn observe_list(
             trace_conversation_observe(observed.as_ref().err());
             observe_result(observed?)
         };
-        super::read_access::admit_index_rows(state, session, row_ids(&observed.items)).await?;
         let appended = append_shared(
             state,
             session,
@@ -294,7 +293,6 @@ pub(super) async fn read_list(
     trace_conversation_index(listed.as_ref().err());
     let (listed, head) = listed?;
     let mut listed = list_result(listed, state.view_clock.unix_milliseconds());
-    super::read_access::admit_index_rows(state, session, row_ids(&listed.items)).await?;
     if let Some(appended) = append_shared(
         state,
         session,
@@ -680,10 +678,6 @@ pub fn wire_summary(entry: nessa_session_view::view::ConversationListEntry) -> S
         ask: entry.ask.map(told_ask),
         questions: wire_questions(entry.questions),
     }
-}
-
-fn row_ids(rows: &[SessionSummary]) -> impl Iterator<Item = &str> {
-    rows.iter().map(|row| row.session_id.as_str())
 }
 
 fn clone_observe_cursor(cursor: &SessionObserveCursor) -> SessionObserveCursor {

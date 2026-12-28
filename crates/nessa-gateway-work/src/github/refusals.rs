@@ -1,7 +1,8 @@
 use nessa_contract_work::methods::{
     GithubAddCommentError, GithubAddReactionError, GithubCancelConnectError, GithubConnectError,
-    GithubDisconnectError, GithubGetDescriptionError, GithubGetFeedError, GithubGetStatusError,
-    GithubListCommentsError, GithubListIssuesError, GithubListRepositoriesError,
+    GithubCreateIssueError, GithubDisconnectError, GithubGetDescriptionError, GithubGetFeedError,
+    GithubGetPullError, GithubGetStatusError, GithubListCommentsError, GithubListIssuesError,
+    GithubListPullFilesError, GithubListRepositoriesError, GithubMergePullError,
     GithubRemoveReactionError, GithubSetLiveEventsError,
 };
 use nessa_gateway_frame::Refused;
@@ -21,6 +22,17 @@ pub(super) trait AboutTheSignIn: Everywhere {
 pub(super) trait FromGithub: Everywhere {
     const NOT_CONNECTED: Self;
     const UNREACHABLE: Self;
+}
+
+pub(super) trait AboutOne: FromGithub {
+    const NOT_FOUND: Self;
+    const REJECTED: Self;
+}
+
+pub(super) trait AboutAChange: AboutOne {
+    const AUDIT_UNAVAILABLE: Self;
+    const HEAD_MOVED: Self;
+    const NOT_MERGEABLE: Self;
 }
 
 macro_rules! everywhere {
@@ -48,6 +60,32 @@ macro_rules! from_github {
             const UNREACHABLE: Self = Self::GithubUnreachable;
         })*
     };
+}
+
+macro_rules! about_one {
+    ($($error:ident)*) => {
+        from_github! { $($error)* }
+        $(impl AboutOne for $error {
+            const NOT_FOUND: Self = Self::GithubNotFound;
+            const REJECTED: Self = Self::GithubRejected;
+        })*
+    };
+}
+
+about_one! {
+    GithubGetPullError GithubListPullFilesError GithubMergePullError GithubCreateIssueError
+}
+
+impl AboutAChange for GithubMergePullError {
+    const AUDIT_UNAVAILABLE: Self = Self::AuditUnavailable;
+    const HEAD_MOVED: Self = Self::GithubHeadMoved;
+    const NOT_MERGEABLE: Self = Self::GithubNotMergeable;
+}
+
+impl AboutAChange for GithubCreateIssueError {
+    const AUDIT_UNAVAILABLE: Self = Self::AuditUnavailable;
+    const HEAD_MOVED: Self = Self::GithubRejected;
+    const NOT_MERGEABLE: Self = Self::GithubRejected;
 }
 
 about_the_sign_in! {
@@ -85,27 +123,29 @@ fn because<E: FromGithub>(error: &GithubReadError) -> E {
     }
 }
 
+pub(super) fn about_it<E: AboutOne>(error: &GithubReadError) -> E {
+    match error {
+        GithubReadError::Api(GithubReadFailure::NotFound | GithubReadFailure::Moved) => {
+            E::NOT_FOUND
+        }
+        GithubReadError::Api(GithubReadFailure::Forbidden | GithubReadFailure::NotWritten(_)) => {
+            E::REJECTED
+        }
+        _ => because(error),
+    }
+}
+
+pub(super) fn unopened<E: AboutOne>(error: GithubReadError) -> Refused<E> {
+    Refused::Because(about_it(&error))
+}
+
 pub(super) fn unread<E: FromGithub>(error: GithubReadError) -> Refused<E> {
     Refused::Because(because(&error))
 }
 
 pub(super) fn unwritten<E: FromGithub>(error: GithubReadError) -> Refused<E> {
-    let may_have_landed = match error {
-        GithubReadError::NotConnected => false,
-        GithubReadError::Cancelled => true,
-        GithubReadError::Api(failure) => match failure {
-            GithubReadFailure::NotFound
-            | GithubReadFailure::Unauthorized
-            | GithubReadFailure::Forbidden
-            | GithubReadFailure::RateLimited
-            | GithubReadFailure::Moved => false,
-            GithubReadFailure::Unreachable
-            | GithubReadFailure::TooLarge
-            | GithubReadFailure::InvalidAnswer => true,
-        },
-    };
     let why = because(&error);
-    if may_have_landed {
+    if error.may_have_landed() {
         Refused::Unknown(why)
     } else {
         Refused::Because(why)

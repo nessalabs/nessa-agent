@@ -448,10 +448,24 @@ fn is_open(state: &str) -> bool {
     matches!(state, "open" | "draft")
 }
 
-struct Room(usize);
+pub(super) struct Room(usize);
 
 impl Room {
-    fn takes<T: Serialize>(&mut self, row: &T) -> bool {
+    pub(super) fn new(bytes: usize) -> Self {
+        Self(bytes)
+    }
+
+    pub(super) fn left(&self) -> usize {
+        self.0
+    }
+
+    pub(super) fn without<T: Serialize>(&self, row: &T) -> Self {
+        let mut rest = Self(self.0);
+        rest.takes(row);
+        rest
+    }
+
+    pub(super) fn takes<T: Serialize>(&mut self, row: &T) -> bool {
         let needs = serde_json::to_vec(row).map_or(usize::MAX, |text| text.len().saturating_add(1));
         let fits = needs <= self.0;
         if fits {

@@ -67,7 +67,7 @@ export function ComputersDialog({
           </Button>
         ) : (
           <>
-            <Button variant="ghost" disabled={busy} onClick={() => show(undefined)}>
+            <Button variant="tinted" disabled={busy} onClick={() => show(undefined)}>
               Back
             </Button>
             {view.step === "take_key" ? (

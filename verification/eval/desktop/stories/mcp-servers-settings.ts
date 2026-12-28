@@ -78,17 +78,17 @@ export default story(
       )
     assert.deepEqual(historyButtons, [], "Settings titlebar has no Back/Forward history")
 
-    await page.getByRole("button", { name: "Add Server…", exact: true }).click()
+    await page.getByRole("button", { name: "Add server…", exact: true }).click()
     const form = page.locator(MCP_FORM)
     await waitFor(
       () => form.count(),
       (count) => count > 0,
       abort,
-      "Add Server form to open",
+      "Add server form to open",
     )
     await form.getByLabel("Name", { exact: true }).fill(name)
     await form.getByLabel("Command", { exact: true }).fill(process.execPath)
-    await form.getByRole("button", { name: "Add Variable", exact: true }).click()
+    await form.getByRole("button", { name: "Add variable", exact: true }).click()
     const added = form.locator(MCP_VARIABLE_ADDED).last()
     await added.getByLabel("Variable name", { exact: true }).fill(variable)
     await added.locator(MCP_SECRET).fill(secretValue)

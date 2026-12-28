@@ -391,6 +391,30 @@
       "lane": "requests",
       "result": "GithubGetDescriptionResult"
     },
+    "github.getPull": {
+      "params": "GithubGetPullParams",
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubGetPullResult"
+    },
+    "github.listPullFiles": {
+      "params": "GithubListPullFilesParams",
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubListPullFilesResult"
+    },
+    "github.mergePull": {
+      "params": "GithubMergePullParams",
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubMergePullResult"
+    },
+    "github.createIssue": {
+      "params": "GithubCreateIssueParams",
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubCreateIssueResult"
+    },
     "github.listComments": {
       "params": "GithubListCommentsParams",
       "grant": "issues.manage",

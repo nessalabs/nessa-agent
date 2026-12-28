@@ -780,6 +780,8 @@ async fn a_parent_hears_that_a_child_ended_when_it_is_cleaned_up_without_opening
                 ..Default::default()
             }
         });
+    recover_owned(&service, &root).await;
+    let coordinator = built.lock().unwrap().take().unwrap();
     let listener = id();
     opened(&service, &provider, &listener).await;
     reports
@@ -795,8 +797,6 @@ async fn a_parent_hears_that_a_child_ended_when_it_is_cleaned_up_without_opening
         .await
         .unwrap();
     service.resume_thread_reports().await.unwrap();
-    recover_owned(&service, &root).await;
-    let coordinator = built.lock().unwrap().take().unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(provider.messages.lock().unwrap().is_empty());
 

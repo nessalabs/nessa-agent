@@ -150,7 +150,7 @@ call, tool and outcome.
 the person. A rule change and its audit row commit in that file together.
 The same memory is the board a waiting review notifies, and clears when
 the review ends.
-`CedarOwnerPhonePolicyEvaluator` owns first-party method and input restrictions.
+`CedarOwnerPhonePolicyEvaluator` decides whether a paired phone still is its owner.
 `CedarUsageLimitPreferencePolicy` owns who may change the gateway usage-limit
 preference.
 `LocalScheduledMessages` owns `scheduled_messages.sql`: continuations,

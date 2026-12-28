@@ -65,12 +65,14 @@ export function namedElements(ask: BrowserAsk): readonly number[] {
   return seen
 }
 
+const unnamed = "something without a name"
+
 export function elementName(
   n: number,
   elements: ReadonlyMap<number, BrowserElement> | undefined,
 ): string {
   const name = elements?.get(n)?.name.trim()
-  return name ? name : `element ${n}`
+  return name ? name : unnamed
 }
 
 const weight: Readonly<Record<BrowserStepKind, number>> = {
@@ -105,10 +107,15 @@ export function actPhrase(
   return ["wait for the page"]
 }
 
+function fillsForm(ask: BrowserAsk): boolean {
+  return ask.steps.some((step) => step.kind === "type" || step.kind === "select")
+}
+
 export function browserHead(
   ask: BrowserAsk,
   agent: string,
   elements?: ReadonlyMap<number, BrowserElement>,
+  steps: "listed-below" | "not-listed" = "not-listed",
 ): BrowserSaid {
   const who = named(agent)
   const site = ask.site ? [named(ask.site)] : []
@@ -126,45 +133,55 @@ export function browserHead(
       return [
         who,
         " wants to ",
-        ...actPhrase(ask, elements),
+        ...(steps === "listed-below" && fillsForm(ask)
+          ? ["fill in a form"]
+          : actPhrase(ask, elements)),
         ...(site.length ? [" on ", ...site] : []),
       ]
   }
 }
 
-export function stepRow(
-  step: BrowserStep,
-  elements: ReadonlyMap<number, BrowserElement> | undefined,
-): {
-  readonly verb: string
+export interface StepRow {
+  readonly lead: BrowserSaid
   readonly value?: string
   readonly more?: number
   readonly said: BrowserSaid
-} {
-  const target = step.element === undefined ? "" : elementName(step.element, elements)
+}
+
+function deed(
+  verb: string,
+  said: BrowserSaid,
+  isFirst: boolean,
+): Pick<StepRow, "lead" | "said"> {
+  return isFirst
+    ? { lead: [verb], said }
+    : { lead: ["Then"], said: [`${verb} `, ...said] }
+}
+
+export function stepRow(
+  step: BrowserStep,
+  elements: ReadonlyMap<number, BrowserElement> | undefined,
+  isFirst: boolean,
+): StepRow {
   switch (step.kind) {
-    case "click":
-      return { verb: "Click", said: [named(target)] }
     case "type":
+    case "select": {
+      const field = elements?.get(step.element ?? 0)?.name.trim()
       return {
-        verb: "Type",
+        lead: [field ? named(field) : "A field"],
         value: step.text ?? "",
         ...(step.omitted ? { more: step.omitted } : {}),
-        said: ["into ", named(target)],
+        said: [],
       }
-    case "select":
-      return {
-        verb: "Choose",
-        value: step.text ?? "",
-        ...(step.omitted ? { more: step.omitted } : {}),
-        said: ["in ", named(target)],
-      }
+    }
+    case "click":
+      return deed("Click", [named(elementName(step.element ?? 0, elements))], isFirst)
     case "press":
-      return { verb: "Press", said: [named(step.key ?? "")] }
+      return deed("Press", [named(step.key ?? "")], isFirst)
     case "scroll":
-      return { verb: "Scroll", said: [(step.deltaY ?? 0) < 0 ? "up" : "down"] }
+      return deed("Scroll", [(step.deltaY ?? 0) < 0 ? "up" : "down"], isFirst)
     case "waitForLoad":
-      return { verb: "Wait", said: ["for the page to load"] }
+      return deed("Wait", ["for the page to load"], isFirst)
   }
 }
 

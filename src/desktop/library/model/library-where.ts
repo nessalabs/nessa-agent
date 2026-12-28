@@ -83,11 +83,7 @@ export function whereNote(
   where: LibraryWhere,
 ): string | undefined {
   const place = placeOfRow(row, known)
-  if (!place || place === where) return undefined
-  if (place === "published") return "Published"
-  return place === "only_here" && copyOfRow(row, known) !== "off"
-    ? "Only here"
-    : undefined
+  return place === "published" && where !== "published" ? "Published" : undefined
 }
 
 export interface WhereRows<R> {

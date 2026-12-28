@@ -175,7 +175,7 @@ export function VoiceProvider({
           footer={
             <>
               <DialogClose asChild>
-                <Button variant="outline">Cancel</Button>
+                <Button variant="tinted">Cancel</Button>
               </DialogClose>
               <Button
                 data-voice-move-action="confirm"
@@ -212,7 +212,7 @@ export function VoiceProvider({
             <>
               {ended.kind === "chat" && showChat ? (
                 <Button
-                  variant="outline"
+                  variant="tinted"
                   data-voice-ended-action="open"
                   onClick={() => showChat(ended.sessionId)}
                 >
@@ -220,7 +220,7 @@ export function VoiceProvider({
                 </Button>
               ) : ended.kind === "decisions" && ended.fix === "unlock" ? (
                 <Button
-                  variant="outline"
+                  variant="tinted"
                   data-voice-fix="unlock"
                   onClick={() => {
                     const session = lastDecisions.current
@@ -236,7 +236,7 @@ export function VoiceProvider({
                 </Button>
               ) : ended.kind === "decisions" && ended.fix === "key" ? (
                 <Button
-                  variant="outline"
+                  variant="tinted"
                   data-voice-fix="key"
                   onClick={() => {
                     const session = lastDecisions.current
@@ -253,7 +253,7 @@ export function VoiceProvider({
                 lastDecisions.current !== null &&
                 lastDecisions.current.active?.() !== false ? (
                 <Button
-                  variant="outline"
+                  variant="tinted"
                   data-voice-fix="again"
                   onClick={() => {
                     const session = lastDecisions.current

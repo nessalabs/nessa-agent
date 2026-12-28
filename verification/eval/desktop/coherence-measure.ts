@@ -28,6 +28,7 @@ export type MeasuredRow = {
   readonly markIsTile?: boolean
   readonly actions: readonly RowAction[]
   readonly inDialog: boolean
+  readonly paired?: boolean
 }
 
 export type NearMiss = {
@@ -161,6 +162,7 @@ export function actionFindings(
   const groups = new Map<string, { count: number; texts: string[] }>()
   for (const row of rows) {
     if (row.actions.length < 2) continue
+    if (row.paired && row.actions.length === 2) continue
     if (row.inDialog && row.actions.length <= 2 && row.actions.every((each) => each.icon))
       continue
     const names = row.actions.map((action) => action.name).join(", ")
@@ -442,6 +444,7 @@ export function collectRows({
               mark !== undefined &&
               mark.width >= 24)),
         inDialog: row.closest("[role=dialog]") !== null,
+        paired: row.querySelector("[data-paired-actions]") !== null,
         actions: actions.map((control) => ({
           icon: (control.textContent ?? "").trim() === "",
           name: (

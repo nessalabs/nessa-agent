@@ -143,8 +143,8 @@ describe("the settings catalogue", () => {
     const closed = () => false
     const labels = (query: string, open?: () => boolean) =>
       searchSettings(query, () => true, open).map((match) => match.label)
-    expect(labels("usage")).toContain("Usage & limits")
-    expect(labels("usage", closed)).not.toContain("Usage & limits")
+    expect(labels("usage")).toContain("Usage and limits")
+    expect(labels("usage", closed)).not.toContain("Usage and limits")
     expect(labels("mock agents")).toContain("Mock agents")
     expect(labels("mock agents", closed)).not.toContain("Mock agents")
   })
@@ -187,7 +187,7 @@ describe("the settings catalogue", () => {
   })
 
   it("names every category by its label", () => {
-    expect(settingsCategory("privacy").label).toBe("Privacy & Permissions")
+    expect(settingsCategory("privacy").label).toBe("Privacy and permissions")
   })
 
   it("[WORKSP-004|test|settings-device-vs-workspace-split] classifies every category as device or workspace and formats kind and page titles", () => {
@@ -265,7 +265,7 @@ describe("searchSettings", () => {
       scope: "teams",
       category: "usage",
       tab: "usage",
-      label: "Usage & limits",
+      label: "Usage and limits",
     })
   })
 

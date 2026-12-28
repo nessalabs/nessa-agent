@@ -1,7 +1,8 @@
 use super::*;
 use crate::application::{
-    AskForPlace, ConversationPlaces, Environments, OtherMachines, PlaceRefused, PlacedThread,
-    PlacementError,
+    AgentPlace, AskForBase, AskForPlace, BaseRefused, ConversationAgentFuture,
+    ConversationAgentSource, ConversationAgents, ConversationFolder, ConversationPlaces,
+    Environments, OtherMachines, PlaceRefused, PlacedThread, PlacementError, WorkingCopies,
 };
 use crate::infrastructure::{in_process_environment, FilePlaces};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
@@ -9,6 +10,8 @@ use nessa_agent_ports::agent_execution::sessions::{
     CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus, SessionStorage,
     SessionStorageLease, StorageFuture,
 };
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_types::agents::AgentId;
 use std::sync::atomic::AtomicUsize;
 
 struct PausedPlacement {
@@ -630,10 +633,13 @@ async fn a_root_nonacquisition_receipt_cannot_replace_a_failed_history_read() {
 struct Places {
     taken: Mutex<Vec<ConversationId>>,
     withdrawn: AtomicUsize,
+    from: Mutex<Vec<Option<PathBuf>>>,
+    returned: Mutex<Option<ConversationId>>,
 }
 impl OtherMachines for Places {
     fn admit(&self, ask: AskForPlace) -> EnvironmentFuture<'_, Result<PlacedThread, PlaceRefused>> {
         self.taken.lock().unwrap().push(ask.thread);
+        self.from.lock().unwrap().push(ask.folder);
         Box::pin(async {
             Ok(PlacedThread {
                 machine: "new".into(),
@@ -655,8 +661,9 @@ impl OtherMachines for Places {
             folder: "/away".into(),
         }))
     }
-    fn own_folder(&self, _: &ConversationId) -> Result<Option<PathBuf>, ConversationError> {
-        Ok(None)
+    fn own_folder(&self, chat: &ConversationId) -> Result<Option<PathBuf>, ConversationError> {
+        let returned = self.returned.lock().unwrap();
+        Ok((returned.as_ref() == Some(chat)).then(|| "/returned".into()))
     }
 
     fn environment(
@@ -710,6 +717,104 @@ async fn spec_away_016_a_thread_that_is_refused_gives_its_place_back() {
     );
     assert_eq!(places.withdrawn.load(Ordering::SeqCst), 1);
     assert_eq!(places.taken.lock().unwrap().len(), 1);
+    drop(work);
+    retire(service, storage, metadata).await;
+}
+
+struct OneCopy(ConversationId, PathBuf);
+impl WorkingCopies for OneCopy {
+    fn start(&self, _: AskForBase) -> EnvironmentFuture<'_, Result<(), BaseRefused>> {
+        Box::pin(async { Ok(()) })
+    }
+    fn keeps(&self, chat: &ConversationId) -> Result<bool, ConversationError> {
+        Ok(*chat == self.0)
+    }
+    fn folder(&self, chat: &ConversationId) -> Result<Option<PathBuf>, ConversationError> {
+        Ok((*chat == self.0).then(|| self.1.clone()))
+    }
+}
+
+struct AnyFolder(ConversationAgents);
+impl ConversationAgentSource for AnyFolder {
+    fn resolve(&self, agent: AgentId) -> ConversationAgentFuture<'_> {
+        Box::pin(async move { self.0.resolve(agent).await.map(Some) })
+    }
+    fn resolve_for<'a>(
+        &'a self,
+        agent: AgentId,
+        _: &'a str,
+        _: ConversationApprovalMode,
+    ) -> ConversationAgentFuture<'a> {
+        self.resolve(agent)
+    }
+    fn resolve_in<'a>(
+        &'a self,
+        agent: AgentId,
+        _: &'a str,
+        _: ConversationApprovalMode,
+        _: &'a AgentPlace,
+    ) -> ConversationAgentFuture<'a> {
+        self.resolve(agent)
+    }
+}
+
+#[tokio::test]
+async fn spec_chatbase_006_a_chats_threads_work_where_it_works() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let places = Arc::new(Places::default());
+    let parent = id();
+    let copy = directory.path().join("copy");
+    std::fs::create_dir(&copy).unwrap();
+    let copies = OneCopy(parent.clone(), copy.clone());
+    let agents = only(Arc::new(Provider::new(provider.clone())));
+    let (ownership, _built) = ownership_wiring(&root, true, 32, None);
+    let (service, storage, metadata) = fixture_in_with_agents_and_wiring(
+        &root,
+        ConversationAgents::from_source(
+            [AgentId::CLAUDE].into(),
+            AgentId::CLAUDE,
+            Arc::new(AnyFolder(agents)),
+        )
+        .unwrap(),
+        Environments::new(in_process_environment(), Arc::new(FilePlaces::new(&root)))
+            .with_other_machines(places.clone())
+            .with_working_copies(Arc::new(copies)),
+        |_, _| crate::application::ConversationWiring {
+            ownership: Some(ownership),
+            ..Default::default()
+        },
+    );
+    recover_owned(&service, &root).await;
+    opened(&service, &provider, &parent).await;
+    let work = hold_turn(&service, &provider, &parent, "parent").await;
+    let start = |request: &'static str, thread: ConversationId, environment: Option<String>| {
+        let (service, from) = (service.clone(), source(&parent, "parent", request));
+        let requested = RequestedConversation {
+            environment,
+            ..RequestedConversation::default()
+        };
+        async move { service.create_owned_thread(from, thread, requested).await }
+    };
+    let here = id();
+    start("here", here.clone(), None).await.unwrap();
+    let away = start("away", id(), Some("new".into())).await;
+    away.unwrap();
+    assert_eq!(*places.from.lock().unwrap(), [Some(copy.clone())]);
+    let works_in = |chat| {
+        let service = service.clone();
+        async move { service.conversation_folder(&chat).await.unwrap() }
+    };
+    assert_eq!(
+        works_in(here.clone()).await,
+        ConversationFolder::Folder(copy)
+    );
+    *places.returned.lock().unwrap() = Some(parent.clone());
+    for chat in [parent, here] {
+        let returned = ConversationFolder::Folder("/returned".into());
+        assert_eq!(works_in(chat).await, returned);
+    }
     drop(work);
     retire(service, storage, metadata).await;
 }

@@ -1658,6 +1658,370 @@
         "busy"
       ],
       "description": "Why an installed app's tab was refused. plugin_tabs_off: the app may not open tabs; the person turns that on in Settings. plugin_tab_not_its_own: the chat is not in the app's own project or does not exist, which are not told apart so an app cannot look for others. not_allowed: policy refuses this kind of tab to the app. busy: it could not be decided now."
+    },
+    "LocalPageErrorCode": {
+      "type": "string",
+      "enum": [
+        "project_not_found",
+        "local_page_unreachable",
+        "local_page_timeout",
+        "local_page_port_refused",
+        "local_page_answer_gone"
+      ],
+      "description": "Why a page of this computer was not answered. project_not_found: the caller has no such project. local_page_unreachable: nothing answers HTTP on that port, or it broke off. local_page_timeout: the page took too long. local_page_port_refused: the gateway itself listens there. local_page_answer_gone: the rest of that answer is no longer kept, or this connection never had it."
+    },
+    "LocalPageMethod": {
+      "type": "string",
+      "enum": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      "description": "The HTTP method a page is asked with."
+    },
+    "LocalPageHeader": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One HTTP header. A name can come more than once, as set-cookie does.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "The header's name."
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 16384,
+          "description": "The header's value. Bytes outside ASCII are read as Latin-1."
+        }
+      },
+      "required": ["name", "value"]
+    },
+    "LocalPagesRequestParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Ask a page that runs on this computer (localPages.request), for a device that cannot reach it: one HTTP request to a port on this computer's own loopback address, never to another machine and never to a port the gateway listens on. Admitted as opening a terminal in the project is. A redirect is answered as it is, never followed. Streams of events and WebSockets are not carried.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Names this request in the gateway's log. A page is asked once for each call, a repeated id included."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project the page is opened from, one projects.list returns."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "The port the page answers on."
+        },
+        "method": {
+          "$ref": "#/$defs/LocalPageMethod",
+          "description": "The HTTP method."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "pattern": "^/",
+          "description": "The path and query, starting with /, percent-encoded as in an address."
+        },
+        "headers": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/LocalPageHeader"
+          },
+          "description": "The headers to send. host, content-length, accept-encoding, expect and the ones that concern one connection are left out: the gateway sets its own, and always asks for the page unpacked."
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 43692,
+          "contentEncoding": "base64",
+          "description": "What to send, standard base64 with padding: at most 32 KiB of bytes. Absent sends nothing."
+        }
+      },
+      "required": ["requestId", "projectId", "port", "method", "path", "headers"]
+    },
+    "LocalPagesRequestResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the page answered (localPages.request), with the first part of its body. When size is more than that part, answerId names the rest: read it with localPages.read until size bytes are there. The rest is kept for this connection until each part was read, or 30 seconds after the last read.",
+      "properties": {
+        "status": {
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 999,
+          "description": "The HTTP status."
+        },
+        "headers": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/LocalPageHeader"
+          },
+          "description": "The headers as the page sent them, without the ones that concern one connection."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4194304,
+          "description": "How many bytes of the body the gateway holds, in all parts together."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "Whether the page sent more than that: past 4 MiB the rest is left out, and a stream of events is left out whole."
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 61440,
+          "contentEncoding": "base64",
+          "description": "The first part of the body, standard base64 with padding."
+        },
+        "answerId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Names the rest of the body. Present exactly when size is more than the first part."
+        }
+      },
+      "required": ["status", "headers", "size", "truncated", "body"]
+    },
+    "LocalPagesReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read the next part of a page's body (localPages.read). Only the connection that asked for the page can.",
+      "properties": {
+        "answerId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The answer, as localPages.request named it."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4194303,
+          "description": "Where the part starts: the end of the part before it. Any other place is refused invalid_request."
+        }
+      },
+      "required": ["answerId", "offset"]
+    },
+    "LocalPagesReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One part of a page's body.",
+      "properties": {
+        "body": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 61440,
+          "contentEncoding": "base64",
+          "description": "The part's bytes, standard base64 with padding. The next part starts where it ends."
+        }
+      },
+      "required": ["body"]
+    },
+    "BrowserPageErrorCode": {
+      "type": "string",
+      "enum": ["project_not_found"],
+      "description": "Why a project's browser pages can't be listed (browserPages.list)."
+    },
+    "BrowserOpenTab": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A page open in a tab of a project.",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project the tab is in."
+        },
+        "pageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Names the page in this list, for as long as it is listed."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 256,
+          "description": "The page's own title, cut to 256 characters. Empty when it has none."
+        },
+        "address": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "The page's address."
+        },
+        "visitedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the page was last visited."
+        }
+      },
+      "required": ["projectId", "pageId", "title", "address", "visitedAtMs"]
+    },
+    "BrowserVisitedPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A page of the browser's history. The history is one for all projects.",
+      "properties": {
+        "pageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Names the page in this list, for as long as it is listed."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 256,
+          "description": "The page's own title, cut to 256 characters. Empty when it has none."
+        },
+        "address": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "The page's address."
+        },
+        "visitedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the page was last visited."
+        }
+      },
+      "required": ["pageId", "title", "address", "visitedAtMs"]
+    },
+    "WindowPublishBrowserPagesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the desktop's browser has open and visited last (window.publishBrowserPages), sent by the desktop window whenever it changes. Each call replaces what the same window said before, and all of it is forgotten when the connection ends. Private tabs are never sent.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Names this call. A repeat says the same again."
+        },
+        "windowId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The window, as window.publish names it. What an older connection of the same window told is forgotten."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Grows with each telling of this window. A telling older than the one held changes nothing."
+        },
+        "tabs": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/BrowserOpenTab"
+          },
+          "description": "The open tabs of every project of this gateway."
+        },
+        "visits": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/BrowserVisitedPage"
+          },
+          "description": "The pages visited last, one for each address."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when tabs or visits were left out."
+        }
+      },
+      "required": ["requestId", "windowId", "revision", "tabs", "visits", "complete"]
+    },
+    "BrowserPagesListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List a project's browser pages (browserPages.list): its open tabs, then what the browser visited last, for the caller's own desktop. Empty while Nessa isn't running there; a window that is only hidden still counts.",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project, one projects.list returns."
+        }
+      },
+      "required": ["projectId"]
+    },
+    "BrowserPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A page of the desktop's browser.",
+      "properties": {
+        "pageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Names the page in this list, for as long as it is listed."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 256,
+          "description": "The page's own title, cut to 256 characters. Empty when it has none."
+        },
+        "address": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "The page's address."
+        },
+        "open": {
+          "type": "boolean",
+          "description": "True for a tab open in this project."
+        },
+        "visitedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the page was last visited."
+        }
+      },
+      "required": ["pageId", "title", "address", "open", "visitedAtMs"]
+    },
+    "BrowserPagesListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Open tabs first, then visited pages, each the latest first.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/BrowserPage"
+          },
+          "description": "The pages."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when pages were left out."
+        }
+      },
+      "required": ["items", "complete"]
     }
   }
 }

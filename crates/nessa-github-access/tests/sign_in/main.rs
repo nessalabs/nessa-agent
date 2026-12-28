@@ -254,6 +254,8 @@ type Refusal = fn(&GithubAuditEvent) -> bool;
 struct RecordingAudit {
     hold_connected: Mutex<Option<Arc<Notify>>>,
     connected_started: Notify,
+    hold_change: Mutex<Option<Arc<Notify>>>,
+    change_started: Notify,
     records: Mutex<Vec<GithubAuditRecord>>,
     refuse: Mutex<Option<Refusal>>,
 }
@@ -277,6 +279,12 @@ impl GithubAudit for RecordingAudit {
             hold.filter(|_| matches!(record.event, GithubAuditEvent::Connected { .. }))
         {
             self.connected_started.notify_one();
+            hold.notified().await;
+        }
+        let hold = self.hold_change.lock().unwrap().clone();
+        if let Some(hold) = hold.filter(|_| matches!(record.event, GithubAuditEvent::Change { .. }))
+        {
+            self.change_started.notify_one();
             hold.notified().await;
         }
         self.record_cleanup(record)

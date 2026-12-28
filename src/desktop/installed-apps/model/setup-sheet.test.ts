@@ -301,7 +301,7 @@ describe("an update that asks again", () => {
     expect((["nessa", "team", "local", "blocked"] as const).map(trustWords)).toEqual([
       "Made by Nessa",
       "Approved by your team",
-      "Local app · not checked by Nessa",
+      "A local app. Nessa hasn’t checked it.",
       "Blocked by your team",
     ])
   })

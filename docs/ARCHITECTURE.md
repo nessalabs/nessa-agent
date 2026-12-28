@@ -119,7 +119,7 @@ translucent scrollbar kept for orientation and dragging, and the toolbar rests a
 lines and closes at three, apart so a draft near one threshold does not flip
 the layout, and the change is immediate, with no animation. In a narrow composer the project shows only its folder, so the model keeps
 its name.
-The workspace keeps navigation in the window's top row, with New Session there
+The workspace keeps navigation in the window's top row, with New session there
 in a layout without a session list, and at the head of the session list in one
 with it.
 Chats have no tabs: each pane's one header (its name, menu and close) is that
@@ -178,7 +178,7 @@ mobile sidebar stacking level cannot cover the fixed header controls.
 Settings (`settings/`, a prototype) opens over the whole window from "nessa
 Studio" in the sidebar footer or Cmd/Ctrl+,, and Esc does not close it. A short
 glass sidebar lists categories — General, Appearance, Workspace, Models,
-Connections, Privacy & Permissions, Advanced, About — and each category's page
+Connections, Privacy and permissions, Advanced, About — and each category's page
 has a strip of tabs under its title, but for a category whose one tab bears its
 own name, as About's does (`showsTabs`; arrow keys, Home and End move between
 tabs; the tab last shown in each category is remembered while Settings is
@@ -327,7 +327,7 @@ A chat's panel goes with the chat.
   `session-commands.ts`); `effects.ts`, listener effects that read the conversation of a
   session on screen — in a pane or the open overview — and mark one a pane
   shows read, whoever caused the change — a refused read waits for the pane's
-  Try Again rather than being retried on every update, and is forgotten once
+  Try again rather than being retried on every update, and is forgotten once
   nothing shows the session, and a read of the index again reads every
   conversation on screen again, setting aside a read asked before it; `hooks.ts`,
   the typed hooks; and `selectors.ts`, narrow per pane and per row. `adapters/gateway/` is the

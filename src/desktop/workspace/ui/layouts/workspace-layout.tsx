@@ -167,7 +167,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                         ) : region.titlebarNewSession === false ? null : (
                           <IconButton
                             icon="newSession"
-                            label="New Chat"
+                            label="New chat"
                             shortcut={frame.shortcut("newSession")}
                             onClick={onNewSession}
                           />
@@ -328,7 +328,7 @@ const Columns = memo(function Columns({
       )}
       {sidebarOpen ? (
         <ResizeEdge
-          label="Resize Sidebar"
+          label="Resize sidebar"
           value={{ now: sidebarWidth, min: limits.min, max: limits.max }}
           onStart={onSidebarDragStart}
           onMove={onSidebarDragMove}
@@ -338,7 +338,7 @@ const Columns = memo(function Columns({
         {region.sessionList ? <SessionList /> : null}
         {region.sessionList && (listOpen || sidebarOpen) ? (
           <ResizeEdge
-            label="Resize Chat List"
+            label="Resize chat list"
             className={
               listOpen
                 ? "workspace-list-edge"

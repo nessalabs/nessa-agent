@@ -61,7 +61,7 @@ export function ClosePaneButton({
   return (
     <IconButton
       icon="close"
-      label="Close Pane"
+      label="Close pane"
       shortcut={frame.shortcut("closePane")}
       className={className}
       draggable={false}

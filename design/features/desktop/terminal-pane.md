@@ -6,7 +6,7 @@ Pressing the new-terminal shortcut opens an interactive shell in the focused pan
 that reflows cleanly when the window narrows, runs typed commands, appears in the
 session list without leaking its folder path, switches cleanly between shells,
 shows its folder and shell in Terminal Details, renames in place, participates in
-Open beside, and closes cleanly from End Terminal.
+Open beside, and closes cleanly from End terminal.
 
 Sources, each quoted where a rule below rests on it:
 

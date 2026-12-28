@@ -105,6 +105,7 @@ nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-gateway-follows = { path = "../nessa-gateway-follows", features = ["contract-tests"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-gateway-people = { path = "../nessa-gateway-people" }
+nessa-gateway-project-files = { path = "../nessa-gateway-project-files" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions", features = ["contract-tests"] }
 nessa-vault = { path = "../nessa-vault", features = ["test-support"] }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }

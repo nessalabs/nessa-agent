@@ -1,8 +1,5 @@
 use super::{fixture, ActualHolding};
-use crate::conversation::application::{
-    AccessAction, AccessAsk, AccessDecision, AccessDenial, ConversationAccessPolicyEvaluator,
-    ConversationLimits,
-};
+use crate::conversation::application::ConversationLimits;
 use crate::conversation_test_support::{self, EveryConversationGranted};
 use crate::product::chat_access::tests::dispatch;
 use crate::product::chat_access::tests::{close_chat, delete_chat, set_model};
@@ -66,17 +63,38 @@ async fn call(
     )
 }
 
-struct RefuseAct;
-impl ConversationAccessPolicyEvaluator for RefuseAct {
-    fn evaluate(&self, ask: &AccessAsk<'_>) -> AccessDecision {
-        if ask.action == AccessAction::Act {
-            AccessDecision::Deny(AccessDenial::Forbidden {
-                policies: vec!["test.refuse-act".into()],
-            })
-        } else {
-            conversation_test_support::access_policy().evaluate(ask)
-        }
-    }
+async fn someone_elses_chat(
+    service: &crate::conversation::application::ConversationService,
+    phone: &nessa_conversation_stores::owner_phone_test_support::Fixture,
+) -> &'static str {
+    let id = "00000000-0000-4000-8000-0000000000d9";
+    let context = phone.session.context();
+    service
+        .create_command(
+            service.commands().unwrap(),
+            nessa_session_view::domain::ConversationId::new(id).unwrap(),
+            crate::conversation::application::ConversationCaller {
+                organization_id: context.organization_id().clone(),
+                principal_id: nessa_auth::domain::PrincipalId::new("someone-else").unwrap(),
+                surface_id: "desktop".into(),
+                action_id: "theirs".into(),
+                person: None,
+            },
+            crate::conversation::application::RequestedConversation {
+                agent: None,
+                model: None,
+                approval_mode: None,
+                environment: None,
+                channel: None,
+                begun_by: None,
+                base: None,
+                fork: false,
+                effort: None,
+            },
+        )
+        .await
+        .unwrap();
+    id
 }
 
 #[tokio::test]
@@ -111,9 +129,9 @@ async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
             agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     )
-    .with_conversations(Arc::new(service))
+    .with_conversations(Arc::new(service.clone()))
     .with_passive_read(
-        phone.receivers.clone(),
+        phone.paired_devices(),
         repository.clone(),
         Arc::new(EveryConversationGranted),
         conversation_test_support::access_policy(),
@@ -129,30 +147,20 @@ async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
     )
     .await;
     assert!(created.ok, "{created:?}");
-    let restricted = state.clone().with_passive_read(
-        phone.receivers.clone(),
-        repository,
-        Arc::new(EveryConversationGranted),
-        Arc::new(RefuseAct),
-    );
+    let theirs = someone_elses_chat(&service, &phone).await;
     let peek = call(
-        &restricted,
+        &state,
         &phone.session,
         "peek-refused",
         "sessions.getActiveTurn",
-        json!({"sessionId": id}),
+        json!({"sessionId": theirs}),
     )
     .await;
-    assert!(
-        !peek.ok,
-        "Act refusal precedes the lifecycle read: {peek:?}"
-    );
     assert_eq!(peek.error.unwrap().code, "session_not_found");
-    let shut = delete_chat(&restricted, &phone.session, id, "refused").await;
+    let shut = delete_chat(&state, &phone.session, theirs, "refused").await;
     assert_eq!(
         shut.err().unwrap(),
-        Refused::Because(SessionErrorCode::SessionNotFound),
-        "a live chat is asked for as Act, also to delete it"
+        Refused::Because(SessionErrorCode::SessionNotFound)
     );
     for (request, applied, why) in [
         ("delete-1", true, "the first delete"),
@@ -172,7 +180,7 @@ async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
     }
     assert_eq!(
         close_chat(&state, &phone.session, id, "close").await.err(),
-        Some(Refused::Because(SessionsCloseError::SessionNotFound))
+        Some(Refused::Because(SessionsCloseError::SessionDeleted))
     );
 }
 
@@ -237,7 +245,7 @@ async fn owner_phone_model_target_refusal_precedes_intent_and_native_control() {
     )
     .with_conversations(Arc::new(service.clone()))
     .with_passive_read(
-        phone.receivers.clone(),
+        phone.paired_devices(),
         repository.clone(),
         Arc::new(EveryConversationGranted),
         conversation_test_support::access_policy(),
@@ -252,15 +260,10 @@ async fn owner_phone_model_target_refusal_precedes_intent_and_native_control() {
     )
     .await;
     assert!(created.ok, "{created:?}");
+    let theirs = someone_elses_chat(&service, &phone).await;
     let opened_before = provider.open_calls.load(Ordering::SeqCst);
-    let restricted = state.clone().with_passive_read(
-        phone.receivers.clone(),
-        repository.clone(),
-        Arc::new(EveryConversationGranted),
-        Arc::new(RefuseAct),
-    );
     let choose = "model-target-choice";
-    let denied = set_model(&restricted, &phone.session, id, choose).await;
+    let denied = set_model(&state, &phone.session, theirs, choose).await;
     assert!(
         matches!(
             denied,
@@ -269,7 +272,7 @@ async fn owner_phone_model_target_refusal_precedes_intent_and_native_control() {
                 beside: None,
             }))
         ),
-        "target Act refusal must precede model effects"
+        "another person's chat is refused before the model changes"
     );
     assert!(repository.model_requests.lock().unwrap().is_empty());
     assert!(provider.model_updates.lock().unwrap().is_empty());

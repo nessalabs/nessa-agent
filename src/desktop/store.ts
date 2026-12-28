@@ -9,7 +9,7 @@ import {
   workspaceReducer,
   type WorkspaceDependencies,
 } from "./workspace"
-import { issuesReducer, withProjectTabs } from "./issues"
+import { issuesReducer, selectOpenPages, withProjectTabs } from "./issues"
 
 export function makeDesktopStore(dependencies: WorkspaceDependencies) {
   const effects = workspaceEffects(dependencies)
@@ -26,6 +26,12 @@ export function makeDesktopStore(dependencies: WorkspaceDependencies) {
   dependencies.windowCommands?.listen((change) =>
     carryOutWindowChange(store, change, after),
   )
+  const { browserPages } = dependencies
+  if (browserPages) {
+    const show = () => browserPages.show(selectOpenPages(store.getState().issues))
+    store.subscribe(show)
+    show()
+  }
   dependencies.terminals?.follow((terminals) =>
     store.dispatch(terminalsListed({ terminals: terminalsById(terminals) })),
   )

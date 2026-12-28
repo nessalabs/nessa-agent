@@ -245,7 +245,7 @@ export function DesktopWindow({
         }
         on={decisions.on}
         onClose={decisions.close}
-        title={issues ? "Needs you" : "Decisions"}
+        title="Decisions"
         issueLink={issues ? needsYouLink : undefined}
       />
       <PhoneRequestNotices

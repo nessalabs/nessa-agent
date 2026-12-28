@@ -21,6 +21,7 @@ function builds(code) {
 export function relayLegViolations(path, source, test = false) {
   const file = normalizedPath(path)
   if (test || JOINERS.has(file) || !file.startsWith("crates/")) return []
+  if (!source.includes("RelayFrame")) return []
   const code = withoutTestItems(maskRustNonCode(source))
   if (!builds(code) && !IMPORTED.test(code)) return []
   return [

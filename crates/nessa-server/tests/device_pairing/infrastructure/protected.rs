@@ -21,7 +21,7 @@ use nessa_auth_pairing::{
 };
 use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_conversation_stores::infrastructure::{
-    CedarConversationAccessPolicy, LocalConversationStore, NessaCatalogueReadSource,
+    CedarConversationAccessPolicy, LocalConversationStore, NessaCatalogueReadSource, PairedDevices,
 };
 use nessa_device_pairing::infrastructure::{
     NativeEnrollmentConnections, NativeEnrollmentListener, ProtectedSessions, TcpEnrollmentAccept,
@@ -170,7 +170,10 @@ fn sessions_on(
     )
     .with_build_version(nessa_gateway_host::env::VERSION)
     .with_passive_read(
-        fixture.receivers.clone(),
+        Arc::new(PairedDevices::new(
+            fixture.receivers.clone(),
+            fixture.devices.clone(),
+        )),
         metadata.clone(),
         metadata.clone(),
         access_policy(),

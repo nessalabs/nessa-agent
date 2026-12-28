@@ -9,7 +9,7 @@ use nessa_contract_sessions::shapes::{
     CompanionLends as Asked, SessionsRemoveCompanionParams, SessionsSetCompanionParams,
 };
 use nessa_conversation::application::{
-    AccessAction, Companion, CompanionKey, CompanionOwner, CompanionWords, PlacedCompanion,
+    Companion, CompanionKey, CompanionOwner, CompanionWords, PlacedCompanion,
 };
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
 use nessa_product_values::shapes::SessionMutationResult;
@@ -127,7 +127,7 @@ impl CompanionsArea {
         chat: &str,
         request: &str,
     ) -> Result<Opened, NotOpened> {
-        open::<M>(self.door.as_ref(), caller, chat, request, AccessAction::Act).await
+        open::<M>(self.door.as_ref(), caller, chat, request).await
     }
 }
 

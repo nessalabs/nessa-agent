@@ -1,6 +1,6 @@
 use super::{
-    ConversationError, DeletionFailures, LibraryRefusal, McpAppError, StopCause, StopFailure,
-    StopFault,
+    BaseRefused, ConversationError, DeletionFailures, LibraryRefusal, McpAppError, StopCause,
+    StopFailure, StopFault,
 };
 use nessa_agent_engine::handles::{
     CloseError, EvidenceFault, InputRefusal, ProviderFault, QueueError, RecoveryError, ReviewError,
@@ -165,6 +165,11 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::Capacity => "capacity",
         E::ThreadLimit => "thread-limit",
         E::PlaceRefused(_) => "place-refused",
+        E::BaseRefused(BaseRefused::NotARepository) => "not-a-repository",
+        E::BaseRefused(BaseRefused::BranchNotFound) => "branch-not-found",
+        E::BaseRefused(BaseRefused::FolderOnOtherBranch) => "folder-on-other-branch",
+        E::BaseRefused(BaseRefused::NotMade) => "own-copy-not-made",
+        E::BaseRefused(BaseRefused::LeftBehind) => "own-copy-left-behind",
         E::AccessAboveCaller => "access-above-caller",
         E::WaitsForPerson => "waits-for-person",
         E::OwnWordsOnly => "own-words-only",

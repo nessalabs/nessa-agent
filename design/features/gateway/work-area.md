@@ -107,6 +107,14 @@ owns which crate may name which.
   Required scenarios: from-a-chat-and-from-an-artifact, a-bad-request, every-refusal
 - **WORKAREA-045**: A repository's open or closed issues are listed to the end, a part at a time and without its pull requests. The list is read live: an issue closed between two parts can hide another until the next listing. What an issue or a pull request says is told whole. When one answer can't hold it, the end is left out and the answer says so.
   Required scenarios: every-open-issue, closed-issues, a-long-description
+- **WORKAREA-046**: A pull request is told with what a person decides on: what it says, its reviews with how many notes each left on lines, its checks, whether GitHub would merge it now, and the ways this person may merge it. While GitHub is still working out whether it can be merged, the answer says so. Checks that can't be read leave the rest readable. When one answer can't hold it all, the oldest reviews and the end of the text are left out, and a failing check is kept before a passing one. The answer says what is missing, and never says that all checks passed when one could not be read or when a check and a status of the same name disagree, or that it is approved when not every review was read. When there are more notes on lines than are read, it says that the counts are not complete.
+  Required scenarios: what-decides-on-it, many-reviews, many-notes, unread-checks, a-merged-pull-request, a-long-pull-request
+- **WORKAREA-047**: The files a pull request changes are listed to the end, a part at a time, with the changed lines of each and the commit the part was read at. The changed lines of one file that no answer can hold are cut after a whole line, and the file says so.
+  Required scenarios: to-the-end, a-long-diff
+- **WORKAREA-048**: A pull request is merged only at the commit the person saw. A branch that has moved on, and a pull request that GitHub doesn't merge as it stands, are refused in words of their own, with nothing merged. It is put to GitHub by the sign-in that was there when it was asked, or not at all. When GitHub refuses, or doesn't answer, the pull request is read once more: merged at that commit is answered as merged, so asking again after a lost answer is safe. What is still not known is said to be not known. A merge that was begun is finished and recorded, also when nobody waits for it any more.
+  Required scenarios: the-head-that-was-seen, another-sign-in, refused-or-unanswered, nobody-waits, a-lock-meanwhile
+- **WORKAREA-049**: A merge and a new issue are recorded before GitHub is asked, with who asked, for what, and in which request, and again with what became of it. What can't be recorded beforehand isn't begun. When GitHub made the change and that can't be recorded, the answer says that it may have happened. What GitHub doesn't find and what it refuses are told apart from GitHub being out of reach.
+  Required scenarios: an-issue-made-once, an-unwritable-record, every-refusal
 
 ## Plan
 
@@ -183,6 +191,11 @@ that waited for a connect still knows which unlock admitted it. The live events 
 GitHub's webhooks stay in the gateway's `github_relay`; `nessa-server` puts them
 behind the port `LiveEvents` in `composition/github_live.rs`.
 
+Merging a pull request and making an issue are use cases of `nessa-github-access`
+(`changes.rs`): they own the two records around the request to GitHub and the second
+look at a pull request. The handlers in `github/changes.rs` only read the request and
+name the refusal. The records are files of the same audit as the sign-in's.
+
 What still sits in `nessa-gateway`, and why:
 
 - A `github` module that only passes names on to `github_relay`. The webhook
@@ -223,10 +236,14 @@ What still sits in `nessa-gateway`, and why:
   `src/artifacts/service.rs`. What a page of the Library holds: `tests/artifacts/library.rs`.
 - WORKAREA-020: `spec_workarea_020_…`, `spec_plugrec_003_…` and `spec_plugrec_007_…` in
   `crates/nessa-gateway-work/tests/records.rs`.
-- WORKAREA-013 to 019 and 045: tests named `spec_workarea_<number>_…` in
+- WORKAREA-013 to 019 and 045 to 049: tests named `spec_workarea_<number>_…` in
   `crates/nessa-gateway-work/tests/github_methods.rs`. They ask through the way in,
   over the real `GithubConnections` with a scripted GitHub, vault, store, audit and
-  live events. What the real relay's refusals become is checked in
+  live events. No test merges a real pull request. That a merge is sent as GitHub's
+  API wants it is checked over a local HTTP server in
+  `crates/nessa-github-access/tests/sign_in/read_http.rs`, what a record keeps in
+  `src/github/audit.rs`, and what GitHub's words on merging mean in
+  `src/github/pull.rs`. What the real relay's refusals become is checked in
   `crates/nessa-server/tests/composition/github_live.rs`, and that the relay refuses
   a choice of an earlier unlock in
   `crates/nessa-gateway/tests/product/socket/vault.rs`.

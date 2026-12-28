@@ -4827,6 +4827,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "nessa-changes",
+ "nessa-local-storage",
  "serde_json",
  "tempfile",
  "tokio",
@@ -5528,6 +5529,7 @@ dependencies = [
  "nessa-gateway-frame",
  "nessa-gateway-machines",
  "nessa-gateway-people",
+ "nessa-gateway-project-files",
  "nessa-gateway-sessions",
  "nessa-gateway-work",
  "nessa-github",
@@ -5648,9 +5650,11 @@ dependencies = [
  "nessa-auth-ports",
  "nessa-client-core",
  "nessa-contract-desk",
+ "nessa-conversation-core",
  "nessa-gateway-frame",
  "nessa-host-core",
  "nessa-host-release",
+ "nessa-local-pages",
  "nessa-login-shell",
  "nessa-processes",
  "nessa-product-values",
@@ -5919,6 +5923,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-gateway-project-files"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "nessa-changes",
+ "nessa-contract-sessions",
+ "nessa-conversation",
+ "nessa-gateway-frame",
+ "nessa-gateway-project-files",
+ "nessa-issues",
+ "nessa-product-values",
+ "nessa-protocol",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "nessa-gateway-sessions"
 version = "0.1.0"
 dependencies = [
@@ -5939,6 +5962,7 @@ dependencies = [
  "nessa-gateway-follows",
  "nessa-gateway-frame",
  "nessa-gateway-frame-core",
+ "nessa-gateway-project-files",
  "nessa-gateway-sessions",
  "nessa-images",
  "nessa-issues",
@@ -6276,6 +6300,30 @@ dependencies = [
  "serde_json",
  "tokio",
  "zeroize",
+]
+
+[[package]]
+name = "nessa-local-pages"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "futures-util",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "libc",
+ "nessa-contract-desk",
+ "nessa-protocol",
+ "nessa-telemetry",
+ "nessa-timer",
+ "serde_json",
+ "socket2",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -6871,6 +6919,7 @@ dependencies = [
  "nessa-gateway-live",
  "nessa-gateway-machines",
  "nessa-gateway-people",
+ "nessa-gateway-project-files",
  "nessa-gateway-sessions",
  "nessa-gateway-simulators",
  "nessa-gateway-work",
@@ -6887,6 +6936,7 @@ dependencies = [
  "nessa-keychain",
  "nessa-kms-aws",
  "nessa-lambda-client",
+ "nessa-local-pages",
  "nessa-local-storage",
  "nessa-machine-keys",
  "nessa-mcp-authorization",

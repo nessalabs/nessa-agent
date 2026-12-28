@@ -49,7 +49,7 @@ export const TerminalPeek = memo(function TerminalPeek({
         <button
           type="button"
           className="workspace-button agents-peek-open"
-          {...tooltip("Open Terminal", { shortcut: labelOf(overviewKeys, "open") })}
+          {...tooltip("Open terminal", { shortcut: labelOf(overviewKeys, "open") })}
           onClick={() => onOpen(terminal.id)}
         >
           Open

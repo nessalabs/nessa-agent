@@ -5,7 +5,7 @@ use nessa_contract_sessions::methods::{
     DecisionsGetOverview, DecisionsListSettled, DecisionsSetAutoPick, DecisionsSetHelper,
     DecisionsShowAnyway, SessionsListDecisions,
 };
-use nessa_conversation::application::{AccessAction, ConversationCaller};
+use nessa_conversation::application::ConversationCaller;
 use nessa_gateway_frame::{Caller, Refused};
 use nessa_gateway_sessions::contract_tests::an_ask;
 use nessa_gateway_sessions::stand_ins::{Asked, BookFault, Came, KeptDecisionBook, StandInDoor};
@@ -187,7 +187,6 @@ async fn spec_sessarea_024_the_door_is_asked_about_the_chat() {
             principal: "person".to_owned(),
             chat: chat(),
             request_id: caller("person").frame().to_owned(),
-            when_deleted: AccessAction::Act,
         };
         assert_eq!(setup.door.asked().last(), Some(&asked));
     }

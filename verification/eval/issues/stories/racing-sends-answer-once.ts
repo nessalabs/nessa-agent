@@ -48,7 +48,7 @@ export default story(
       const send = document.querySelector<HTMLButtonElement>("[data-question-send]")
       send?.click()
       const needsYou = document.querySelector<HTMLButtonElement>(
-        'button.issues-side-row[aria-label^="Needs you"], .decisions-entry',
+        'button.issues-side-row[aria-label^="Decisions"], .decisions-entry',
       )
       needsYou?.click()
     })

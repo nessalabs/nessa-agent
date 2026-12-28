@@ -710,7 +710,7 @@ export const Transcript = memo(function Transcript({
         className="workspace-button"
         onClick={() => dispatch(retryTranscript({ sessionId }))}
       >
-        Try Again
+        Try again
       </button>
     </div>
   ) : null
@@ -760,7 +760,7 @@ export const Transcript = memo(function Transcript({
                     className="workspace-button"
                     onClick={loadEarlierNow}
                   >
-                    Load Earlier
+                    Load earlier
                   </button>
                 </>
               )}
@@ -887,7 +887,7 @@ export const Transcript = memo(function Transcript({
         <IconButton
           ref={jump}
           icon="chevronDown"
-          label="Jump to Latest"
+          label="Jump to latest"
           size={jumpSlot ? "md" : "lg"}
           shape="pill"
           className="workspace-jump"

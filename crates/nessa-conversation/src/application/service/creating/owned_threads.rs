@@ -123,6 +123,7 @@ impl Preparation {
                 .map(EffortLevel::new)
                 .transpose()
                 .map_err(|_| ConversationError::InvalidInput)?,
+            base: None,
         })
     }
 }
@@ -231,7 +232,11 @@ impl ConversationService {
         let channel = self.channel_for_creation(caller, channel.as_ref()).await?;
         let agent = agent.map(|name| AgentId::parse(name).ok_or(ConversationError::InvalidInput));
         let agent = self.agent_to_start(agent.transpose()?, channel.as_ref())?;
-        self.place_on_a_machine(id, place, channel.as_ref(), agent, caller)
+        let folder = match self.own_folder(parent)? {
+            None => self.start_folder(channel.as_ref()),
+            own => own,
+        };
+        self.place_on_a_machine(id, place, folder, agent, caller)
             .await
             .map(drop)
     }
@@ -254,7 +259,7 @@ impl ConversationService {
         }
     }
 
-    fn thread_family(&self, id: &ConversationId) -> ConversationId {
+    pub(super) fn thread_family(&self, id: &ConversationId) -> ConversationId {
         self.inner
             .ownership
             .as_ref()
@@ -1320,6 +1325,18 @@ pub(in crate::application::service) fn creation_request(
 }
 
 impl ConversationService {
+    pub fn is_creating(&self, id: &ConversationId) -> bool {
+        self.inner.records.creation().is_taken(id)
+    }
+
+    pub fn has_let_go(&self, id: &ConversationId) -> bool {
+        self.inner.ownership.as_ref().is_none_or(|ownership| {
+            let session = conversation_session(id);
+            let held = ownership.coordinator.active_lifetime_for_session(&session);
+            held.is_none()
+        })
+    }
+
     pub(in crate::application::service) async fn has_threads_at_work(
         &self,
         id: &ConversationId,

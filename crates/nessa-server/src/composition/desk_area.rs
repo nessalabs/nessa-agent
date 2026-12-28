@@ -14,10 +14,12 @@ use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_desk::previews::{PreviewArea, Previews};
 use nessa_gateway_desk::terminal::{SystemTerminalClock, TerminalHost, TerminalHub};
 use nessa_gateway_desk::{
-    AboutThisGateway, AutoContinueArea, ChatWork, GatewayArea, NoPlace, ReferencesArea,
-    RunningChats, StartsIn, TerminalPlaces, TerminalsArea, WindowsArea,
+    AboutThisGateway, AutoContinueArea, BrowserPagesArea, ChatWork, GatewayArea, LocalPagesArea,
+    NoPlace, NoProject, ReferencesArea, RunningChats, SeesProjects, StartsIn, TerminalPlaces,
+    TerminalsArea, WindowsArea,
 };
 use nessa_gateway_frame::{Caller, Routes};
+use nessa_local_pages::{LoopbackPages, ThisProcess};
 use nessa_protocol::clock::Clock;
 use nessa_protocol::relay::RelayAddress;
 
@@ -29,6 +31,8 @@ use crate::webhooks::infrastructure::WebhookRuntime;
 pub(super) struct Desk {
     pub(super) terminals: Arc<TerminalsArea>,
     pub(super) windows: Arc<WindowsArea>,
+    pub(super) local_pages: Arc<LocalPagesArea>,
+    pub(super) browser_pages: Arc<BrowserPagesArea>,
     pub(super) routes: Routes,
     pub(super) at_work: DeskAtWork,
 }
@@ -63,7 +67,11 @@ pub(super) fn desk(
     let gateway = GatewayArea::new(Arc::new(about), work, hub.clone());
     let references = ReferencesArea::new(Arc::new(ReadableChats(chats.clone())));
     let windows = WindowsArea::new(Arc::new(ChatWindows(chats.clone())));
-    let terminals = TerminalsArea::new(hub.clone(), host, Arc::new(ChatFolders(chats)));
+    let browser_pages = BrowserPagesArea::new(Arc::new(Projects(chats.clone())));
+    let folders = Arc::new(ChatFolders(chats));
+    let pages = Arc::new(LoopbackPages::new(Arc::new(ThisProcess)));
+    let local_pages = LocalPagesArea::new(pages, folders.clone());
+    let terminals = TerminalsArea::new(hub.clone(), host, folders);
     Desk {
         routes: terminals
             .routes()
@@ -71,10 +79,14 @@ pub(super) fn desk(
             .join(auto_continue.routes())
             .join(windows.routes())
             .join(references.routes())
+            .join(local_pages.routes())
+            .join(browser_pages.routes())
             .join(PreviewArea::new(previews.clone()).routes()),
         at_work: DeskAtWork { hub, previews },
         terminals,
         windows,
+        local_pages,
+        browser_pages,
     }
 }
 
@@ -130,6 +142,21 @@ impl RunningChats for Chats {
     fn reopen(&self) {
         if let Some(chats) = &self.0 {
             chats.reopen();
+        }
+    }
+}
+
+struct Projects(Option<Arc<ConversationService>>);
+
+#[async_trait]
+impl SeesProjects for Projects {
+    async fn may_see(&self, caller: &Caller, project: &str) -> Result<(), NoProject> {
+        let chats = self.0.as_ref().ok_or(NoProject::Unavailable)?;
+        let asks = ConversationCaller::signed_in(caller.session(), caller.frame().to_owned());
+        match chats.admits_project_read(&asks, project).await {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(NoProject::NotFound),
+            Err(_) => Err(NoProject::Unavailable),
         }
     }
 }

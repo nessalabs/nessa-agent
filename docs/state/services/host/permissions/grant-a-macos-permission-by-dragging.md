@@ -59,7 +59,7 @@ modelCheck:
 
 Some macOS permissions (Screen & System Audio Recording, Accessibility) have no
 prompt an app can raise: the person adds the app to a list in System Settings.
-When a feature needs one, **Allow…** in Settings › Privacy & Permissions ›
+When a feature needs one, **Allow…** in Settings › Privacy and permissions ›
 Access opens the right list and floats a small card beside it with a draggable
 Nessa badge. While the badge is in flight a **Drop here** area covers the list.
 macOS makes the grant and, for Screen Recording, asks the person to Quit &

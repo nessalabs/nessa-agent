@@ -36,12 +36,22 @@ import type {
   PermissionRulesListResult,
   PermissionRulesRevokeParams,
   PermissionRulesRevokeResult,
+  ProjectFilesGetBranchParams,
+  ProjectFilesGetBranchResult,
+  ProjectFilesListParams,
+  ProjectFilesListResult,
+  ProjectFilesReadParams,
+  ProjectFilesReadResult,
+  ProjectFilesSearchParams,
+  ProjectFilesSearchResult,
   ProjectsChangeRuleParams,
   ProjectsChangeRuleResult,
   ProjectsCreateParams,
   ProjectsCreateResult,
   ProjectsGetIconParams,
   ProjectsGetIconResult,
+  ProjectsListBranchesParams,
+  ProjectsListBranchesResult,
   ProjectsListParams,
   ProjectsListResult,
   ProjectsListRulesParams,
@@ -197,6 +207,9 @@ export interface AreaMethods {
       | "approval_mode_not_applied"
       | "model_change_not_applied"
       | "turn_running"
+      | "not_a_repository"
+      | "branch_not_found"
+      | "folder_on_other_branch"
   }
   "sessions.get": {
     params: SessionsGetParams
@@ -1430,6 +1443,31 @@ export interface AreaMethods {
       | "guide_bad_sequence"
       | "guide_too_large"
   }
+  "projectFiles.list": {
+    params: ProjectFilesListParams
+    result: ProjectFilesListResult
+    errors: "project_not_found" | "path_not_found" | "not_a_folder"
+  }
+  "projectFiles.search": {
+    params: ProjectFilesSearchParams
+    result: ProjectFilesSearchResult
+    errors: "project_not_found"
+  }
+  "projectFiles.read": {
+    params: ProjectFilesReadParams
+    result: ProjectFilesReadResult
+    errors: "project_not_found"
+  }
+  "projectFiles.getBranch": {
+    params: ProjectFilesGetBranchParams
+    result: ProjectFilesGetBranchResult
+    errors: "project_not_found"
+  }
+  "projects.listBranches": {
+    params: ProjectsListBranchesParams
+    result: ProjectsListBranchesResult
+    errors: "project_not_found" | "not_a_repository"
+  }
   "sessions.setProfile": {
     params: Omit<SessionsSetProfileParams, "requestId">
     result: SessionMutationResult
@@ -1535,6 +1573,11 @@ export const areaMethodNames = {
   ChangesReadFile: "changes.readFile",
   ChangesGetGuide: "changes.getGuide",
   ChangesSetGuide: "changes.setGuide",
+  ProjectFilesList: "projectFiles.list",
+  ProjectFilesSearch: "projectFiles.search",
+  ProjectFilesRead: "projectFiles.read",
+  ProjectFilesGetBranch: "projectFiles.getBranch",
+  ProjectsListBranches: "projects.listBranches",
   SessionsSetProfile: "sessions.setProfile",
 } as const
 export const areaReadyMethods = [
@@ -1625,6 +1668,11 @@ export const areaReadyMethods = [
   "changes.readFile",
   "changes.getGuide",
   "changes.setGuide",
+  "projectFiles.list",
+  "projectFiles.search",
+  "projectFiles.read",
+  "projectFiles.getBranch",
+  "projects.listBranches",
   "sessions.setProfile",
 ] as const
 export const areaMethodGrants = {
@@ -1715,5 +1763,10 @@ export const areaMethodGrants = {
   "changes.readFile": "projects.read",
   "changes.getGuide": "projects.read",
   "changes.setGuide": "projects.change",
+  "projectFiles.list": "projects.read",
+  "projectFiles.search": "projects.read",
+  "projectFiles.read": "projects.read",
+  "projectFiles.getBranch": "projects.read",
+  "projects.listBranches": "projects.read",
   "sessions.setProfile": "sessions.change",
 } as const

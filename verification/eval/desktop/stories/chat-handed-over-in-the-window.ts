@@ -69,7 +69,7 @@ const bar = (page: Page) => page.locator(BAR)
 const composer = (page: Page) => page.getByRole("textbox", { name: "Message" }).first()
 
 async function pick(page: Page, item: string) {
-  await page.getByRole("button", { name: "Pane Actions" }).first().click()
+  await page.getByRole("button", { name: "Pane actions" }).first().click()
   await page.getByRole("menuitem", { name: item }).click()
 }
 
@@ -140,7 +140,7 @@ export default story(
       await his.locator(".project-new-tab-tiles").waitFor()
       assert.equal(await tile.count(), 0)
 
-      await pick(hers, "Hand Off…")
+      await pick(hers, "Hand off…")
       const dialog = hers.locator(DIALOG)
       await dialog.getByText("The chat and its messages. Files stay here.").waitFor()
       const username = dialog.getByRole("textbox", { name: "Username" })
@@ -158,8 +158,7 @@ export default story(
       await tile.click()
       const ask = his.locator("[data-handover-ask]")
       await ask.getByText(/^ana · /).waitFor()
-      await ask.getByRole("button", { name: "Answer" }).click()
-      await his.getByRole("menuitem", { name: "Accept" }).click()
+      await ask.getByRole("button", { name: /^Accept/ }).click()
       await composer(his).waitFor({ timeout: HANDED_MS })
       await reads(his, FIRST)
       await stands(hers, "Handed off to ben")
@@ -172,7 +171,7 @@ export default story(
       await reads(his, "Ben's answer")
       assert.equal(await hers.locator("[data-pane-key]").getByText(THERE).count(), 0)
 
-      await pick(his, "Hand Back to ana")
+      await pick(his, "Hand back to ana")
       await stands(his, "Handed back to ana")
       assert.equal(await composer(his).count(), 0)
       await composer(hers).waitFor({ timeout: SOON_MS })

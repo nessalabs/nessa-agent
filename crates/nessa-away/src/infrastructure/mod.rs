@@ -1,6 +1,7 @@
 mod audit;
 mod carrier;
 mod chat_records;
+mod copy_records;
 mod environment;
 mod leftovers;
 mod moved_chats;
@@ -9,15 +10,18 @@ mod provider;
 mod records;
 mod saved_files;
 mod serve_folder;
+mod working_copies;
 mod worktrees;
 
 pub use audit::FileAwayAudit;
 pub use carrier::Carrier;
 pub use chat_records::FileChatRecords;
+pub use copy_records::FileCopyRecords;
 pub use environment::AwayThreads;
 pub use moved_chats::MovedChats;
 pub use parcel_files::DiskParcels;
 pub use provider::AwayProvider;
 pub use records::FileAwayRecords;
 pub use serve_folder::serve_folder;
+pub use working_copies::ChatWorkingCopies;
 pub use worktrees::GitWorktrees;

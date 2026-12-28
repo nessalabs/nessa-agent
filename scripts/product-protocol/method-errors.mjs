@@ -84,6 +84,7 @@ export const methodErrorEnums = {
     "sessions.getCatalogEntry",
   ],
   ChangesErrorCode: ["changes."],
+  ProjectFileErrorCode: ["projectFiles.", "projects.listBranches"],
   ProjectErrorCode: [
     "projects.create",
     "projects.getIcon",
@@ -300,6 +301,8 @@ export const methodErrorEnums = {
     "invites.revoke",
   ],
   ProfileErrorCode: ["agentProfiles."],
+  LocalPageErrorCode: ["localPages."],
+  BrowserPageErrorCode: ["browserPages."],
   PreviewErrorCode: ["previews."],
   ProviderProbeErrorCode: ["issueProviders.check"],
   RecordReadErrorCode: ["sessions.getRecordsHead", "sessions.listRecords"],

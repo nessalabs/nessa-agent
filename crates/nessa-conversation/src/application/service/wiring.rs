@@ -35,7 +35,7 @@ use nessa_auth_ports::application::{
     app_credential::AppReaches, credential_admin::AuthRevisionSource,
     group_admin::GroupClosureReader, ports::RegistryFence, resource_shares::ShareRows,
 };
-use nessa_changes::application::ChangesService;
+use nessa_changes::application::{ChangesService, ProjectFiles};
 use nessa_chat_ports::{ChatFacts, ChatParts, DisabledChatParts};
 use nessa_projection::McpToolUis;
 use nessa_session_view::fence_capture::FenceCapture;
@@ -187,6 +187,7 @@ pub struct ConversationWiring {
     pub fence_capture: Option<Arc<dyn FenceCapture>>,
     pub changes: Option<Arc<ChangesService>>,
     pub changes_audit: Option<Arc<dyn ChangesAudit>>,
+    pub project_files: Option<Arc<ProjectFiles>>,
     pub folder_files: Option<Arc<dyn FolderFiles>>,
     pub ownership: Option<OwnershipWiring>,
     pub chat_parts: Option<ChatPartsWiring>,

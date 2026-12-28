@@ -82,6 +82,7 @@ export const ApprovalCard = memo(function ApprovalCard({
                 review={approval.id}
                 ask={approval.browser}
                 agent={agentName(agentOf(model))}
+                steps="listed-below"
               />
             ) : (
               <Saying said={approvalHead(approval, agentName(agentOf(model)))} />
@@ -273,7 +274,7 @@ function ApprovalScript({ command, gist }: { command: string; gist: CommandGist 
               aria-controls={script}
               onClick={() => setUnfolded((open) => !open)}
             >
-              {unfolded ? "Show Less" : `Show All ${lines.length} Lines`}
+              {unfolded ? "Show less" : `Show all ${lines.length} lines`}
             </button>
           ) : null}
         </div>
@@ -294,8 +295,8 @@ function CopyCommand({ command }: { command: string }) {
           said === "copied"
             ? "Copied"
             : said === "refused"
-              ? "Couldn’t Copy"
-              : "Copy Command"
+              ? "Couldn’t copy"
+              : "Copy command"
         }
         className="workspace-approval-copy"
         data-said={said}

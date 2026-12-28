@@ -34,12 +34,14 @@ import type {
   Part,
 } from "../../../../../packages/nessa-client/src/domain/model/follow"
 import { FakeFollowGateway } from "../../../../../packages/nessa-client/src/ports/follow-link-fake"
+import type { BrowserPagesClient } from "../../../browser/page-teller"
 import type { WindowPublishClient } from "./window-publisher"
 import type { WindowCommandClient } from "./window-commands"
 import type { TerminalCalls, TerminalClient } from "./terminal-gateway"
 
 export type FakeGatewayClient = GatewayClient &
   WindowPublishClient &
+  BrowserPagesClient &
   WindowCommandClient &
   TerminalClient & {
     readonly window: Pick<ClientGroups["window"], "openPreview">
@@ -1084,6 +1086,7 @@ export function fakeGateway(
     },
     window: {
       ...fakeTerminals((event, payload) => publish(event, payload)),
+      publishBrowserPages: async () => ({}),
       publish: async ({ revision, window }) => {
         const held = windows.at(-1)?.revision ?? -1
         if (revision >= held) windows.push({ revision, window })

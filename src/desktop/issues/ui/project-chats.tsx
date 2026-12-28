@@ -1,5 +1,6 @@
 import { memo, useMemo, useState, type KeyboardEvent, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
+import { EmptyArt } from "@nessa-ui/react/empty-art"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { FocusView } from "@nessa-ui/react/focus-view"
 import { GroupHeader } from "@nessa-ui/react/group-header"
@@ -222,6 +223,7 @@ export function ChatsList({
         {groups.length === 0 && notice ? null : groups.length === 0 ? (
           <EmptyState
             className="project-chats-empty"
+            media={query.trim() ? undefined : <EmptyArt scene="chats" />}
             title={query.trim() ? `No chats match “${query.trim()}”` : "No chats yet"}
             description={
               query.trim()

@@ -167,7 +167,7 @@ export const browserNoticeAccess: NoticeAccessSource = {
     typeof Notification === "undefined"
       ? Promise.resolve("unsupported")
       : Notification.requestPermission().then(permissionAccess),
-  blocked: "Blocked in this browser. Allow notifications for this site to turn them on.",
+  blocked: "Blocked. Allow them in this browser’s settings.",
 }
 
 let noticeAccessNow: NoticeAccessSource = browserNoticeAccess

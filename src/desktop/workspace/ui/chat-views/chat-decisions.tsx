@@ -1,9 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react"
-import { Badge } from "@nessa-ui/react/badge"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { FocusView } from "@nessa-ui/react/focus-view"
-import { Input } from "@nessa-ui/react/input"
-import { Kbd } from "@nessa-ui/react/kbd"
 import {
   SegmentedControl,
   SegmentedControlOption,
@@ -26,19 +23,25 @@ import {
   type DecisionsFilter,
 } from "../../model/decisions"
 import { agentName, agentOf } from "../../model/workspace-index"
-import { answerText, toPick } from "../../model/waiting-decisions"
+import { answerText, suggested, toPick } from "../../model/waiting-decisions"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession, selectWaitingDecisions } from "../../adapters/store/selectors"
-import { undoLabels } from "../../../../conversation"
 import { openSettings, useAutoPickWords } from "../../../settings"
 import { DesktopIcon } from "../../../ui/icons"
-import { canSend, entryOf } from "../../model/decisions-viewer"
 import {
-  failureWords,
-  useDecisionAnswers,
-  useWaitingAnswer,
-} from "../decisions/decision-answers"
-import { waitingForTurn } from "../failure-copy"
+  canSend,
+  entryOf,
+  notedChoice,
+  ownDraft,
+  picksOf,
+  typedInto,
+  withoutField,
+  type ViewerDraft,
+} from "../../model/decisions-viewer"
+import { AnswerStatus } from "../decisions/answer-status"
+import { useDecisionAnswers, useWaitingAnswer } from "../decisions/decision-answers"
+import { DecisionOption } from "../decisions/decision-doc"
+import { DecisionPill, draftMode } from "../decisions/decision-pill"
 import { useInsightsSource } from "../decisions/decision-ports"
 import { useFolderAnswer } from "../decisions/folder-answer"
 import { useRemovalFocus } from "../decisions/removal-focus"
@@ -50,20 +53,16 @@ import {
 import { AutoPickLine, ChangeAnswer } from "../chrome/auto-pick"
 import { useDecisions } from "../chrome/decisions-source"
 import type { ViewFrame } from "./view-frame"
+import "../decisions/decisions-accent.css"
+import "../decisions/decisions-view.css"
+import "../decisions/decisions-v2.css"
 import "./chat-decisions.css"
-import { composing } from "../../../ui/composing"
 
 const filters: readonly { value: DecisionsFilter; label: string }[] = [
   { value: "waiting", label: "To decide" },
   { value: "all", label: "All" },
   { value: "decided", label: "Decided" },
 ]
-
-const effortWords = {
-  small: "Small effort",
-  medium: "Medium effort",
-  large: "Large effort",
-}
 
 export function ChatDecisions({
   sessionId,
@@ -128,40 +127,52 @@ function DecisionsFocus({
         )
       : undefined
   const draft = live && entryOf(viewer.drafts, live.item)
-  const picked = draft && "choice" in draft ? draft.choice : null
-  const [pendingNote, setPendingNote] = useState("")
-  useEffect(() => setPendingNote(""), [selected])
-  const note = draft && "choice" in draft ? (draft.note ?? "") : pendingNote
+  const picked = picksOf(draft)
+  const recommended = live && suggested(live.ask)
+  const chosen: ViewerDraft | undefined =
+    draft && !("none" in draft)
+      ? draft
+      : live && recommended
+        ? { choice: live.ask.recommended }
+        : undefined
   const blocked = !live || !canSend(viewer, waitingDecisions, sessionId, live.item)
   const waiting = useWaitingAnswer(live)
-  const failure = live && entryOf(viewer.failures, live.item)
+  const sending =
+    live !== undefined && entryOf(viewer.flights, live.sessionId) === live.item
   const {
     ask: askFolder,
     choosing,
     surface: folderWindow,
   } = useFolderAnswer((askId) => live?.ask.askId === askId)
   const write = useCallback(
-    (index: number, words: string) => {
-      if (live && !blocked && index < live.ask.choices.length)
-        change({ type: "draft", askId: live.item, draft: { choice: index, note: words } })
+    (next: ViewerDraft) => {
+      if (live && !blocked) change({ type: "draft", askId: live.item, draft: next })
     },
     [blocked, change, live],
   )
   const pick = useCallback(
     (index: number) => {
       if (!live || blocked) return
-      const folder = live.ask.choices[index]?.picks
-      if (folder && askFolder)
+      if (live.ask.choices[index]?.picks && askFolder)
         return askFolder({
           askId: live.ask.askId,
+          focuses: true,
           sessionId: live.sessionId,
           question: live.ask.question,
-          onChosen: (words) => write(index, words),
+          onChosen: (note) => write({ choice: index, note, noting: true }),
         })
-      const folderBefore = picked !== null && live.ask.choices[picked]?.picks
-      write(index, index !== picked && (folder || folderBefore) ? "" : note)
+      write(notedChoice(draft, index))
     },
-    [askFolder, blocked, live, note, picked, write],
+    [askFolder, blocked, draft, live, write],
+  )
+  const openOwn = useCallback(
+    (open: boolean) => {
+      if (!live || blocked) return
+      const next = open ? ownDraft(draft) : withoutField(draft)
+      if (next) write(next)
+      else change({ type: "undraft", askId: live.item })
+    },
+    [blocked, change, draft, live, write],
   )
   const choices = live?.ask.choices.length ?? 0
   useEffect(() => {
@@ -171,23 +182,51 @@ function DecisionsFocus({
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)
         return
       if (event.metaKey || event.ctrlKey || event.altKey) return
-      if (!/^[1-4]$/.test(event.key)) return
-      const index = Number(event.key) - 1
-      if (index < choices) pick(index)
+      const key = event.key.toLowerCase()
+      const index = /^[a-d]$/.test(key)
+        ? key.charCodeAt(0) - 97
+        : /^[1-4]$/.test(key)
+          ? Number(key) - 1
+          : choices
+      if (key !== "t" && index >= choices) return
+      event.preventDefault()
+      if (key === "t") openOwn(true)
+      else pick(index)
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [choices, blocked, choosing, pick])
-  const needsFolder =
-    live !== undefined && picked !== null && live.ask.choices[picked]?.picks !== undefined
+  }, [choices, blocked, choosing, openOwn, pick])
   const unpicked =
-    live && picked !== null ? toPick(live.ask, { choice: picked, note }) : undefined
+    live && chosen && "choice" in chosen ? toPick(live.ask, chosen) : undefined
+  const text =
+    live && chosen && !("picks" in chosen) && !("none" in chosen)
+      ? answerText(live.ask, chosen)
+      : undefined
+  const goes = !blocked && (unpicked === undefined ? !!text : askFolder !== undefined)
   const answer = () => {
-    if (!live || blocked || picked === null) return
+    if (!live || !goes) return
     if (unpicked !== undefined) return pick(unpicked)
-    const text = answerText(live.ask, { choice: picked, note })
-    if (text) void send(live, text, { choice: picked })
+    if (!text) return
+    const kept = withoutField(draft)
+    if (kept) write(kept)
+    void send(
+      live,
+      text,
+      chosen && "choice" in chosen ? { choice: chosen.choice } : undefined,
+    )
   }
+  const later = () => {
+    const at = listed.findIndex((each) => each.ask.askId === selected)
+    const next = [...listed.slice(at + 1), ...listed.slice(0, Math.max(at, 0))].find(
+      (each) => each.outcome.state === "waiting",
+    )
+    if (next) setSelected(next.ask.askId)
+    else frame.onClose()
+  }
+  const goLabel =
+    live && chosen && "choice" in chosen
+      ? live.ask.choices[chosen.choice]?.label
+      : undefined
   const sidebar = (
     <>
       <SegmentedControl
@@ -268,53 +307,39 @@ function DecisionsFocus({
       ) : null}
     </>
   )
-  const footer = live ? (
-    <div className="decisions-answer" data-decisions-answer="">
-      <AutoPickLine sessionId={sessionId} askId={live.ask.askId} />
-      <Input
-        className="decisions-answer-note"
-        aria-label={needsFolder ? "Folder" : "Note for the agent"}
-        placeholder={needsFolder ? "The folder's path" : "Add a note (optional)"}
-        value={note}
-        disabled={blocked}
-        data-decisions-note=""
-        onChange={(event) =>
-          picked === null
-            ? setPendingNote(event.target.value)
-            : write(picked, event.target.value)
-        }
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !composing(event)) {
-            event.preventDefault()
-            answer()
-          }
-        }}
-      />
-      <Button
-        disabled={picked === null || blocked || (unpicked !== undefined && !askFolder)}
-        data-decisions-send=""
-        onClick={answer}
-      >
-        {waiting
-          ? "Queued"
-          : picked === null
-            ? "Pick a choice"
-            : `Answer: ${live.ask.choices[picked]?.label ?? ""}`}
-      </Button>
-      {waiting ? (
-        <p role="status" className="decisions-answer-failure" data-decisions-waiting="">
-          {waitingForTurn}
-        </p>
-      ) : failure && failure !== "sent" ? (
-        <p
-          role="status"
-          className="auto-pick-failed decisions-answer-failure"
-          data-decisions-failure=""
-        >
-          {failureWords[failure]}
-        </p>
-      ) : null}
-    </div>
+  const pill = live ? (
+    <DecisionPill
+      decision={live}
+      mode={draftMode(live.ask, draft)}
+      go={
+        waiting ? (
+          "Queued"
+        ) : sending ? (
+          "Sending"
+        ) : goLabel ? (
+          <>
+            Go with <b>{goLabel}</b>
+          </>
+        ) : (
+          "Decide"
+        )
+      }
+      goDisabled={!goes}
+      picked={picked}
+      multiple={false}
+      ownAllowed
+      rethinkAllowed={false}
+      noteAllowed
+      onGo={answer}
+      onPick={pick}
+      onOwn={openOwn}
+      onOwnText={(words) => write(typedInto(draft, words))}
+      onRethink={() => {}}
+      onUndo={() => {}}
+      onChange={() => {}}
+      onLater={later}
+      status={<AnswerStatus decision={live} />}
+    />
   ) : null
   return (
     <>
@@ -343,16 +368,19 @@ function DecisionsFocus({
             asker={model ? agentName(agentOf(model)) : undefined}
             now={now}
             answering={live !== undefined}
-            blocked={blocked}
-            picked={live ? picked : null}
-            onPick={pick}
+            picked={picked}
+            note={
+              draft && "choice" in draft && !draft.noting && !sending
+                ? draft.note
+                : undefined
+            }
+            pill={pill}
           />
         ) : (
           <p className="chat-context-none decisions-dialog-empty">
             Pick a decision to see it
           </p>
         )}
-        {footer}
       </FocusView>
       {folderWindow}
     </>
@@ -365,28 +393,29 @@ function DecisionDetail({
   asker,
   now,
   answering,
-  blocked,
   picked,
-  onPick,
+  note,
+  pill,
 }: {
   sessionId: string
   decision: Decision
   asker: string | undefined
   now: number
   answering: boolean
-  blocked: boolean
-  picked: number | null
-  onPick: (index: number) => void
+  picked: readonly number[]
+  note: string | undefined
+  pill: ReactNode
 }) {
   const outcome = decision.outcome
   const state = stateOf(decision)
   const ask = decision.ask
   const chosen = outcome.state === "decided" ? outcome.choice : undefined
-  const recommended = ask.choices[ask.recommended]
   return (
-    <article className="decisions-detail" data-decision-detail={ask.askId}>
+    <article
+      className="decisions-detail decisions-surface"
+      data-decision-detail={ask.askId}
+    >
       <p className="decisions-detail-meta">
-        <span className="decisions-dot" data-state={state} />
         <span data-state={state} className="decisions-dialog-state">
           {stateLabel(decision)}
         </span>
@@ -460,83 +489,36 @@ function DecisionDetail({
       ) : null}
       <ul className="decisions-detail-choices" aria-label="Choices">
         {ask.choices.map((choice, index) => {
-          const on = answering ? picked === index : chosen === index
-          const body = (
-            <>
-              <span className="decisions-choice-radio" aria-hidden="true" />
-              <span className="decisions-choice-head">
-                <span className="decisions-dialog-choice">{choice.label}</span>
-                {index === ask.recommended ? (
-                  <Badge variant="secondary" className="decisions-choice-badge">
-                    Recommended
-                  </Badge>
-                ) : null}
-                {!answering && on ? (
-                  <Badge variant="secondary" className="decisions-choice-badge">
-                    {outcome.state === "decided" && outcome.settledBy === "auto_pick"
-                      ? "Auto-picked"
-                      : "Chosen"}
-                  </Badge>
-                ) : null}
-                {answering ? (
-                  <Kbd className="decisions-choice-key">{index + 1}</Kbd>
-                ) : null}
-              </span>
-              <span className="decisions-choice-consequence">{choice.consequence}</span>
-              {choice.pros?.length || choice.cons?.length ? (
-                <span className="decisions-choice-trade">
-                  {choice.pros?.map((pro) => (
-                    <span key={`+${pro}`} data-pro="">
-                      {pro}
-                    </span>
-                  ))}
-                  {choice.cons?.map((con) => (
-                    <span key={`-${con}`} data-con="">
-                      {con}
-                    </span>
-                  ))}
-                </span>
-              ) : null}
-              {choice.effort || choice.undo ? (
-                <span className="decisions-choice-meta">
-                  {choice.effort ? <span>{effortWords[choice.effort]}</span> : null}
-                  {choice.undo ? (
-                    <span data-undo={choice.undo}>{undoLabels[choice.undo]}</span>
-                  ) : null}
-                </span>
-              ) : null}
-            </>
-          )
+          const on = answering ? picked.includes(index) : chosen === index
           return (
-            <li
-              key={choice.label}
-              data-chosen={(!answering && on) || undefined}
-              data-recommended={index === ask.recommended || undefined}
-              data-dim={(outcome.state === "decided" && !on) || undefined}
-            >
-              {answering ? (
-                <button
-                  type="button"
-                  className="decisions-choice"
-                  aria-pressed={on}
-                  disabled={blocked}
-                  data-decisions-pick={index}
-                  onClick={() => onPick(index)}
-                >
-                  {body}
-                </button>
-              ) : (
-                <div className="decisions-choice">{body}</div>
-              )}
+            <li key={choice.label} data-chosen={(!answering && on) || undefined}>
+              <DecisionOption
+                askId={ask.askId}
+                choice={choice}
+                at={index}
+                recommended={index === ask.recommended}
+                reason={index === ask.recommended ? ask.reason : undefined}
+                picked={on}
+                note={on ? note : undefined}
+                tag={
+                  !answering && on ? (
+                    <span className="decision-doc-tag">
+                      {outcome.state === "decided" && outcome.settledBy === "auto_pick"
+                        ? "Auto-picked"
+                        : "Chosen"}
+                    </span>
+                  ) : undefined
+                }
+              />
             </li>
           )
         })}
       </ul>
-      {recommended && ask.reason ? (
-        <section className="decisions-detail-block">
-          <h4>Why {recommended.label}</h4>
-          <p className="decisions-dialog-why">{ask.reason}</p>
-        </section>
+      {pill ? (
+        <div className="decisions-answer" data-decisions-answer="">
+          <AutoPickLine sessionId={sessionId} askId={ask.askId} />
+          {pill}
+        </div>
       ) : null}
     </article>
   )

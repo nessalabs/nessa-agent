@@ -1,7 +1,7 @@
 import { Component, type HTMLAttributes, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { FailureState } from "@nessa-ui/react/failure-art"
-import { CopyErrorDetails } from "../ui/copy-error-details"
+import { CopyDetailsButton } from "../ui/copy-error-details"
 import type { BrowserBar } from "./browser-view"
 
 export function browserFailureMessage(cause: unknown): string {
@@ -60,11 +60,13 @@ function BrowserFailure({
         <FailureState
           title="This page didn’t load"
           description={browserFailureHint(message)}
-          copy={<CopyErrorDetails details={message} />}
           action={
-            <Button variant="outline" size="sm" onClick={retry}>
-              Try again
-            </Button>
+            <div className="browser-failure-actions">
+              <CopyDetailsButton details={message} />
+              <Button variant="tinted" size="sm" onClick={retry}>
+                Try again
+              </Button>
+            </div>
           }
         />
       </div>

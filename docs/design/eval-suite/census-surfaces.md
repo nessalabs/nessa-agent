@@ -70,7 +70,7 @@ Construction: **from_sources/from_policies** = a separate constructor takes the 
 | .../access_policy/cedar/profiles.cedar | sharing | evaluator.rs:31 (same bundle; also `profile_sources()` :61) | from_sources | 14 | 14 | `teamProfile`, `teamChatProfile`, `payerFixed` |
 | .../access_policy/cedar/sandboxes.cedar | enterprise | evaluator.rs:32 (same bundle) | from_sources | 2 | 2 | `sandboxTurn`, `sandboxLifecycle` |
 | crates/nessa-conversation-stores/.../directory_policy/cedar/policy.cedar | sharing | directory_policy/cedar/mod.rs:94 `static BASE: LazyLock` parses at :99 | static | 4 | 4 | `peer` (folderGrants.list/share/revoke) |
-| crates/nessa-conversation-stores/.../owner_phone_policy/cedar/policies.cedar | devices | owner_phone_policy/cedar/evaluator.rs:14 const, :38 new() → :41 `from_sources` (private) | from_sources | 11 | 11 | `pairedCatalogue`, `inputFiles` |
+| crates/nessa-conversation-stores/.../owner_phone_policy/cedar/policies.cedar | devices | owner_phone_policy/cedar/evaluator.rs:14 const, :38 new() → :41 `from_sources` (private) | from_sources | 3 | 3 | `pairedCatalogue`, `inputFiles` |
 | crates/nessa-conversation-stores/.../permission_rules/cedar/rules.cedar | turns | permission_rules/cedar/evaluator.rs:21 const, `fn load()` :33, `static BUNDLE: LazyLock` :63 | static | 3 | 3 | `permission`, `raise`, vds/scripted-scenarios.mjs:258 (remembered allow) |
 | crates/nessa-conversation-stores/.../tool_policy/cedar/tools.cedar | turns | tool_policy/cedar/bundle.rs:13 `POLICY_FILES`, `load()` :31 → :35 `from_sources` (pub(super)) | from_sources | 5 | 5 | `peer` (tool rules), `provenance` |
 | crates/nessa-conversation-stores/.../tool_policy/cedar/apps.cedar | apps | bundle.rs:13 (same bundle; app_evaluator.rs) | from_sources | 6 | 6 | `apps`, vds/mcp-apps-gateway.mjs |
@@ -198,7 +198,7 @@ Totals: 20 files, 177 policies, 177 with `@id` (every policy carries one; counte
 | Settings › Connections › Accounts | settings-catalogue.ts:61 | turns | `agentAccounts`, `github`, `boatSignIn`, `voice` | no |
 | Settings › Connections › Linked devices | settings-catalogue.ts:66 | devices | `linking`, vds/linked-devices.mjs | no |
 | Settings › Connections › Gateways (SSH hosts) | settings-catalogue.ts:71 | devices | `remoteHost`, vds/ssh-hosts-shots.mjs | no |
-| Settings › Teams / Organization / Usage & limits | settings-catalogue.ts:78-89 | sharing / enterprise | `teams`, `teamChatProfile`, `usageTab` | no |
+| Settings › Teams / Organization / Usage and limits | settings-catalogue.ts:78-89 | sharing / enterprise | `teams`, `teamChatProfile`, `usageTab` | no |
 | Settings › Privacy › Access (remembered rules) | settings-catalogue.ts:100 | turns | vds/settings-page.mjs:366 (row at rest) | no |
 | Settings › Privacy › Native hooks | settings-catalogue.ts:105 | turns | vds/settings-page.mjs:78 (fixture `native-hooks-on`) | no |
 | Settings › Advanced › Mode / Experimental / Mock agents / Setup | settings-catalogue.ts:116-131 | window / turns / devices | `appMode`, `mockAgents`, `onboarding` | no |

@@ -10,7 +10,7 @@ export function refusalText(refusal: CloudRefusal): string {
     case "locked":
       return "Nessa is locked."
     case "wrong_code":
-      return "That’s not your recovery code. Check it and try again."
+      return "That’s not your recovery code."
     case "paused":
       return "Your Nessa Cloud account is paused."
     case "not_available":

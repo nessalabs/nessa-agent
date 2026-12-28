@@ -280,6 +280,12 @@ html:not(.dark) [data-surface] {
   width: 10px;
 }
 
+[data-slot="focus-view-overlay"] {
+  background: var(--background);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 [data-surface] [data-slot="empty-state"] {
   font-family: inherit;
   letter-spacing: inherit;

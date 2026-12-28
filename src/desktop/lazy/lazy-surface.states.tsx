@@ -27,10 +27,7 @@ export default {
 export const Crashed = state(crashed, async ({ canvas, check }) => {
   await shown(canvas, '[data-surface-load="crashed"]')
   const copy = await shown(canvas, "[data-error-copy]")
-  check(
-    "Offers the details to copy",
-    copy.getAttribute("aria-label") === "Copy error details",
-  )
+  check("Offers the details to copy", copy.textContent === "Copy details")
 })
 
 export const CrashedOverWindow = state(

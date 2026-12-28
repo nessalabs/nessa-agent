@@ -211,7 +211,7 @@ fn service_admitted_by_with_wiring(
     if let Some(store) = store {
         provider_sessions.register(AgentId::CLAUDE, store);
     }
-    let service = ConversationService::with_wiring(
+    ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: policy,
@@ -248,8 +248,7 @@ fn service_admitted_by_with_wiring(
             wiring
         },
     )
-    .unwrap();
-    service
+    .unwrap()
 }
 fn deleting() -> Deleting {
     deleting_with(true)
@@ -966,7 +965,7 @@ fn service_with_wiring(
     storage: Arc<dyn SessionStorage>,
     wiring: crate::application::ConversationWiring,
 ) -> ConversationService {
-    let service = ConversationService::with_wiring(
+    ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -1003,8 +1002,7 @@ fn service_with_wiring(
             wiring
         },
     )
-    .unwrap();
-    service
+    .unwrap()
 }
 
 enum Fault {
@@ -4361,7 +4359,7 @@ fn over_with(
 ) -> ConversationService {
     let mut provider_sessions = ProviderSessionErasers::default();
     provider_sessions.register(AgentId::CLAUDE, eraser);
-    let service = ConversationService::with_wiring(
+    ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -4395,8 +4393,7 @@ fn over_with(
             ..Default::default()
         },
     )
-    .unwrap();
-    service
+    .unwrap()
 }
 
 #[tokio::test]

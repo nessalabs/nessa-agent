@@ -68,6 +68,10 @@ pub mod names {
     pub const GITHUB_GET_FEED: &str = "github.getFeed";
     pub const GITHUB_LIST_ISSUES: &str = "github.listIssues";
     pub const GITHUB_GET_DESCRIPTION: &str = "github.getDescription";
+    pub const GITHUB_GET_PULL: &str = "github.getPull";
+    pub const GITHUB_LIST_PULL_FILES: &str = "github.listPullFiles";
+    pub const GITHUB_MERGE_PULL: &str = "github.mergePull";
+    pub const GITHUB_CREATE_ISSUE: &str = "github.createIssue";
     pub const GITHUB_LIST_COMMENTS: &str = "github.listComments";
     pub const GITHUB_ADD_COMMENT: &str = "github.addComment";
     pub const GITHUB_ADD_REACTION: &str = "github.addReaction";
@@ -181,6 +185,10 @@ pub mod names {
         GITHUB_GET_FEED,
         GITHUB_LIST_ISSUES,
         GITHUB_GET_DESCRIPTION,
+        GITHUB_GET_PULL,
+        GITHUB_LIST_PULL_FILES,
+        GITHUB_MERGE_PULL,
+        GITHUB_CREATE_ISSUE,
         GITHUB_LIST_COMMENTS,
         GITHUB_ADD_COMMENT,
         GITHUB_ADD_REACTION,
@@ -1849,6 +1857,94 @@ impl ErrorCode for GithubGetDescriptionError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubGetPullError {
+    VaultLocked,
+    GithubNotConnected,
+    GithubNotFound,
+    GithubRejected,
+    GithubUnreachable,
+}
+impl ErrorCode for GithubGetPullError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubNotFound => "github_not_found",
+            Self::GithubRejected => "github_rejected",
+            Self::GithubUnreachable => "github_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubListPullFilesError {
+    VaultLocked,
+    GithubNotConnected,
+    GithubNotFound,
+    GithubRejected,
+    GithubUnreachable,
+}
+impl ErrorCode for GithubListPullFilesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubNotFound => "github_not_found",
+            Self::GithubRejected => "github_rejected",
+            Self::GithubUnreachable => "github_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubMergePullError {
+    VaultLocked,
+    GithubNotConnected,
+    GithubNotFound,
+    GithubRejected,
+    GithubUnreachable,
+    GithubHeadMoved,
+    GithubNotMergeable,
+    AuditUnavailable,
+}
+impl ErrorCode for GithubMergePullError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubNotFound => "github_not_found",
+            Self::GithubRejected => "github_rejected",
+            Self::GithubUnreachable => "github_unreachable",
+            Self::GithubHeadMoved => "github_head_moved",
+            Self::GithubNotMergeable => "github_not_mergeable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubCreateIssueError {
+    VaultLocked,
+    GithubNotConnected,
+    GithubNotFound,
+    GithubRejected,
+    GithubUnreachable,
+    AuditUnavailable,
+}
+impl ErrorCode for GithubCreateIssueError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubNotFound => "github_not_found",
+            Self::GithubRejected => "github_rejected",
+            Self::GithubUnreachable => "github_unreachable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GithubListCommentsError {
     VaultLocked,
     GithubNotConnected,
@@ -3277,6 +3373,50 @@ impl Method for GithubGetDescription {
     type Params = shapes::GithubGetDescriptionParams;
     type Answer = shapes::GithubGetDescriptionResult;
     type Error = GithubGetDescriptionError;
+}
+pub struct GithubGetPull;
+impl Method for GithubGetPull {
+    const NAME: &'static str = names::GITHUB_GET_PULL;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::GithubGetPullParams;
+    type Answer = shapes::GithubGetPullResult;
+    type Error = GithubGetPullError;
+}
+pub struct GithubListPullFiles;
+impl Method for GithubListPullFiles {
+    const NAME: &'static str = names::GITHUB_LIST_PULL_FILES;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::GithubListPullFilesParams;
+    type Answer = shapes::GithubListPullFilesResult;
+    type Error = GithubListPullFilesError;
+}
+pub struct GithubMergePull;
+impl Method for GithubMergePull {
+    const NAME: &'static str = names::GITHUB_MERGE_PULL;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::GithubMergePullParams;
+    type Answer = shapes::GithubMergePullResult;
+    type Error = GithubMergePullError;
+}
+pub struct GithubCreateIssue;
+impl Method for GithubCreateIssue {
+    const NAME: &'static str = names::GITHUB_CREATE_ISSUE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("issues.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::GithubCreateIssueParams;
+    type Answer = shapes::GithubCreateIssueResult;
+    type Error = GithubCreateIssueError;
 }
 pub struct GithubListComments;
 impl Method for GithubListComments {

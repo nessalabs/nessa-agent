@@ -21,10 +21,10 @@ async function render(node: React.ReactNode) {
 
 it("names itself and its tooltip one way: the label, then its shortcut", async () => {
   const { button, done } = await render(
-    <IconButton icon="close" label="Close Pane" shortcut="⌘W" />,
+    <IconButton icon="close" label="Close pane" shortcut="⌘W" />,
   )
-  expect(button.getAttribute("aria-label")).toBe("Close Pane (⌘W)")
-  expect(button.dataset.tooltip).toBe("Close Pane")
+  expect(button.getAttribute("aria-label")).toBe("Close pane (⌘W)")
+  expect(button.dataset.tooltip).toBe("Close pane")
   expect(button.dataset.tooltipShortcut).toBe("⌘W")
   await done()
 })

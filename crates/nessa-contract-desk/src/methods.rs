@@ -1,4 +1,6 @@
 #![allow(clippy::enum_variant_names)]
+use std::time::Duration;
+
 use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, TimeLimit, UnlistedCode};
 use serde_json::{json, Value};
 
@@ -37,6 +39,10 @@ pub mod names {
     pub const TERMINALS_GET_RESUME_SETTINGS: &str = "terminals.getResumeSettings";
     pub const TERMINALS_SET_RESUME_SETTINGS: &str = "terminals.setResumeSettings";
     pub const TERMINALS_DELETE_SAVED: &str = "terminals.deleteSaved";
+    pub const LOCAL_PAGES_REQUEST: &str = "localPages.request";
+    pub const LOCAL_PAGES_READ: &str = "localPages.read";
+    pub const WINDOW_PUBLISH_BROWSER_PAGES: &str = "window.publishBrowserPages";
+    pub const BROWSER_PAGES_LIST: &str = "browserPages.list";
     pub const ALL: &[&str] = &[
         CONNECTION_AUTHENTICATE,
         CONNECTION_GET,
@@ -70,6 +76,10 @@ pub mod names {
         TERMINALS_GET_RESUME_SETTINGS,
         TERMINALS_SET_RESUME_SETTINGS,
         TERMINALS_DELETE_SAVED,
+        LOCAL_PAGES_REQUEST,
+        LOCAL_PAGES_READ,
+        WINDOW_PUBLISH_BROWSER_PAGES,
+        BROWSER_PAGES_LIST,
     ];
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -439,6 +449,56 @@ impl ErrorCode for TerminalsDeleteSavedError {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LocalPagesRequestError {
+    ProjectNotFound,
+    LocalPageUnreachable,
+    LocalPageTimeout,
+    LocalPagePortRefused,
+}
+impl ErrorCode for LocalPagesRequestError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProjectNotFound => "project_not_found",
+            Self::LocalPageUnreachable => "local_page_unreachable",
+            Self::LocalPageTimeout => "local_page_timeout",
+            Self::LocalPagePortRefused => "local_page_port_refused",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LocalPagesReadError {
+    LocalPageAnswerGone,
+}
+impl ErrorCode for LocalPagesReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::LocalPageAnswerGone => "local_page_answer_gone",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowPublishBrowserPagesError {}
+impl ErrorCode for WindowPublishBrowserPagesError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrowserPagesListError {
+    ProjectNotFound,
+}
+impl ErrorCode for BrowserPagesListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProjectNotFound => "project_not_found",
+        }
+    }
+}
 pub struct ConnectionAuthenticate;
 impl Method for ConnectionAuthenticate {
     const NAME: &'static str = names::CONNECTION_AUTHENTICATE;
@@ -790,4 +850,48 @@ impl Method for TerminalsDeleteSaved {
     type Params = shapes::TerminalsDeleteSavedParams;
     type Answer = shapes::TerminalResumeState;
     type Error = TerminalsDeleteSavedError;
+}
+pub struct LocalPagesRequest;
+impl Method for LocalPagesRequest {
+    const NAME: &'static str = names::LOCAL_PAGES_REQUEST;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("terminals.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
+    type Params = shapes::LocalPagesRequestParams;
+    type Answer = shapes::LocalPagesRequestResult;
+    type Error = LocalPagesRequestError;
+}
+pub struct LocalPagesRead;
+impl Method for LocalPagesRead {
+    const NAME: &'static str = names::LOCAL_PAGES_READ;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("terminals.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::LocalPagesReadParams;
+    type Answer = shapes::LocalPagesReadResult;
+    type Error = LocalPagesReadError;
+}
+pub struct WindowPublishBrowserPages;
+impl Method for WindowPublishBrowserPages {
+    const NAME: &'static str = names::WINDOW_PUBLISH_BROWSER_PAGES;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("window.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WindowPublishBrowserPagesParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = WindowPublishBrowserPagesError;
+}
+pub struct BrowserPagesList;
+impl Method for BrowserPagesList {
+    const NAME: &'static str = names::BROWSER_PAGES_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::BrowserPagesListParams;
+    type Answer = shapes::BrowserPagesListResult;
+    type Error = BrowserPagesListError;
 }

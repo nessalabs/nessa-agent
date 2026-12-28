@@ -17,6 +17,34 @@ export type ViewerDraft =
     }
   | { readonly none: true }
 
+export function picksOf(draft: ViewerDraft | undefined): readonly number[] {
+  if (draft === undefined || "own" in draft || "none" in draft) return []
+  return "picks" in draft ? draft.picks : [draft.choice]
+}
+
+export function notedChoice(draft: ViewerDraft | undefined, index: number): ViewerDraft {
+  const note =
+    draft && "choice" in draft && draft.choice === index ? draft.note : undefined
+  return { choice: index, noting: true, ...(note ? { note } : {}) }
+}
+
+export function ownDraft(draft: ViewerDraft | undefined): ViewerDraft {
+  return { own: draft && "own" in draft && !draft.rethink ? draft.own : "" }
+}
+
+export function withoutField(draft: ViewerDraft | undefined): ViewerDraft | undefined {
+  if (!draft || !("choice" in draft) || !draft.noting) return undefined
+  return { choice: draft.choice, ...(draft.note ? { note: draft.note } : {}) }
+}
+
+export function typedInto(draft: ViewerDraft | undefined, words: string): ViewerDraft {
+  if (draft && "choice" in draft && draft.noting)
+    return { choice: draft.choice, noting: true, ...(words ? { note: words } : {}) }
+  return draft && "own" in draft && draft.rethink
+    ? { own: words, rethink: true }
+    : { own: words }
+}
+
 export type SendOutcomeWord = "sent" | "not-asked" | "failed" | "unknown" | "unconfirmed"
 
 export interface ViewerLock {

@@ -98,7 +98,7 @@ export function AgentApiKeyForm({
       />
       <Button
         type="submit"
-        variant="outline"
+        variant="tinted"
         disabled={disabled || saving || key.length === 0}
       >
         {saving ? "Saving…" : "Save key"}

@@ -207,6 +207,30 @@
       "grant": "terminals.manage",
       "lane": "requests",
       "result": "TerminalResumeState"
+    },
+    "localPages.request": {
+      "params": "LocalPagesRequestParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "LocalPagesRequestResult"
+    },
+    "localPages.read": {
+      "params": "LocalPagesReadParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "LocalPagesReadResult"
+    },
+    "window.publishBrowserPages": {
+      "params": "WindowPublishBrowserPagesParams",
+      "grant": "window.change",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "browserPages.list": {
+      "params": "BrowserPagesListParams",
+      "grant": "projects.read",
+      "lane": "requests",
+      "result": "BrowserPagesListResult"
     }
   },
   "events": {

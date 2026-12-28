@@ -1,6 +1,10 @@
 use async_trait::async_trait;
 
-use nessa_github::domain::{ConnectEnd, GithubAccount, GithubSignIn};
+use nessa_github::domain::{
+    CommitSha, ConnectEnd, GithubAccount, GithubRepository, GithubSignIn, PullMerge,
+};
+
+use super::connections::GithubReadError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StoreUnavailable;
@@ -37,14 +41,60 @@ pub enum EndCause {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GithubChange {
+    MergePull {
+        repository: GithubRepository,
+        merge: PullMerge,
+    },
+    CreateIssue {
+        repository: GithubRepository,
+        title: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GithubChanged {
+    Merged { commit: CommitSha },
+    FoundMerged { commit: CommitSha },
+    IssueCreated { number: u64 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GithubNotChanged {
+    HeadMoved,
+    NotMergeable,
+    Refused(GithubReadError),
+    Unknown(GithubReadError),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GithubChangeStep {
+    Requested { request_id: String },
+    Ended(Result<GithubChanged, GithubNotChanged>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GithubAuditEvent {
     ConnectRequested,
-    Connected { account: GithubAccount },
-    ConnectEnded { end: ConnectEnd, cause: EndCause },
-    ConnectCancelled { by: GithubCaller },
-    DisconnectRequested { account: GithubAccount },
+    Connected {
+        account: GithubAccount,
+    },
+    ConnectEnded {
+        end: ConnectEnd,
+        cause: EndCause,
+    },
+    ConnectCancelled {
+        by: GithubCaller,
+    },
+    DisconnectRequested {
+        account: GithubAccount,
+    },
     Disconnected,
     DisconnectFailed,
+    Change {
+        change: GithubChange,
+        step: GithubChangeStep,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

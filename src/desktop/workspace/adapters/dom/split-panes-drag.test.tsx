@@ -73,7 +73,7 @@ function Grid() {
               data-drag-pane={pane.key}
             >
               {shownBy(pane)}
-              <button type="button" aria-label="Close Pane" />
+              <button type="button" aria-label="Close pane" />
             </header>
             <div className="workspace-pane-body" data-split-through>
               <div className="workspace-transcript" data-split-scroll>

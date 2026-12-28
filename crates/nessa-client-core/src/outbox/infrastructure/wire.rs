@@ -47,6 +47,7 @@ pub fn receipt_params(intent: &PhoneIntent) -> SessionsGetReceiptParams {
         model: None,
         approval_mode: None,
         environment: None,
+        base: None,
         project_id: None,
         artifact: None,
     }

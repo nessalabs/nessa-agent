@@ -3842,9 +3842,12 @@
         "github_live_unavailable",
         "github_live_limit_reached",
         "vault_locked",
-        "github_not_connected"
+        "github_not_connected",
+        "github_not_found",
+        "github_head_moved",
+        "github_not_mergeable"
       ],
-      "description": "Why the gateway refused a github method. not_supported: this gateway signs in to nothing (no agents run here). github_unreachable: github.connect could not reach GitHub for a code; nothing started. github_rejected: GitHub refused the Nessa app; nothing started. unavailable: the encrypted local vault could not complete the requested sign-in operation; a sign-in that was held is still held. audit_unavailable: a record could not be kept; before a change nothing changed, and after github.disconnect deleted the token or github.cancelConnect stopped the code, that stands (read github.getStatus). github_not_connected: no GitHub sign-in to read with (github.listRepositories)."
+      "description": "Why the gateway refused a github method. not_supported: this gateway signs in to nothing (no agents run here). github_unreachable: github.connect could not reach GitHub for a code; nothing started. github_rejected: GitHub refused the Nessa app and nothing started, or refused what this person asked of a repository and nothing changed. unavailable: the encrypted local vault could not complete the requested sign-in operation; a sign-in that was held is still held. audit_unavailable: a record could not be kept; before a change nothing changed, and after github.disconnect deleted the token or github.cancelConnect stopped the code, that stands (read github.getStatus); after github.mergePull or github.createIssue reached GitHub, the change may have happened. github_not_connected: no GitHub sign-in to read with (github.listRepositories). github_not_found: no such repository, issue or pull request for this sign-in. github_head_moved: the branch ends at another commit than the one named; nothing was merged, read the pull request again. github_not_mergeable: GitHub does not merge the pull request as it stands; nothing was merged."
     },
     "GithubRepository": {
       "type": "object",
@@ -4368,6 +4371,363 @@
         }
       },
       "description": "What an issue or pull request says (github.getDescription)."
+    },
+    "GithubGetPullParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "number"],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "Repository full name in owner/repo form."
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Pull request number within its repository."
+        }
+      },
+      "description": "Parameters for github.getPull."
+    },
+    "GithubPullReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "author",
+        "verdict",
+        "body",
+        "bodyTruncated",
+        "notes",
+        "submittedAtMs"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "GitHub's identifier of the review."
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "GitHub login of the reviewer."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": ["approved", "changes", "commented"],
+          "description": "What the review decided. commented decides nothing, and stands for a dismissed review too."
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 8192,
+          "description": "The review's own Markdown; empty when there is none."
+        },
+        "bodyTruncated": {
+          "type": "boolean",
+          "description": "True when the end of the body was left out."
+        },
+        "notes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many notes the review left on lines. A lower bound when notesComplete is false."
+        },
+        "submittedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the review was submitted, in Unix milliseconds."
+        }
+      },
+      "description": "One submitted review of a pull request."
+    },
+    "GithubGetPullResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pull",
+        "checksComplete",
+        "head",
+        "body",
+        "bodyTruncated",
+        "reviews",
+        "reviewsTruncated",
+        "notesComplete",
+        "mergeable",
+        "methods"
+      ],
+      "properties": {
+        "pull": {
+          "$ref": "#/$defs/GithubFeedPull",
+          "description": "The pull request as the feed shows it."
+        },
+        "checksComplete": {
+          "type": "boolean",
+          "description": "False when pull.checks and pull.checkRuns do not tell every check: some could not be read, did not fit, or the pull request is no longer open. checks is then never pass on an open pull request whose checks could not all be read."
+        },
+        "head": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 40,
+          "pattern": "^[0-9a-f]{40}$",
+          "description": "The commit that was read. github.mergePull names it."
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 65536,
+          "description": "The Markdown its author wrote; empty when there is none."
+        },
+        "bodyTruncated": {
+          "type": "boolean",
+          "description": "True when the end of the body was left out to fit the answer."
+        },
+        "reviews": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/$defs/GithubPullReview"
+          },
+          "description": "Submitted reviews, oldest first."
+        },
+        "reviewsTruncated": {
+          "type": "boolean",
+          "description": "True when reviews were left out: older ones to fit the answer, or any past the thousandth. With more than a thousand, pull.review is required, since a later one may have changed it.",
+          "x-continues": "reviews"
+        },
+        "notesComplete": {
+          "type": "boolean",
+          "description": "False when the pull request has more than 1000 notes on lines. Each review's notes then counts only those among the first 1000, and may be too low."
+        },
+        "mergeable": {
+          "type": "string",
+          "enum": ["ready", "blocked", "conflicts", "checking"],
+          "description": "ready: GitHub would merge it now. blocked: a rule of the repository, a draft, or a pull request that is no longer open. conflicts: the branches do not fit together. checking: GitHub is still finding out; read again."
+        },
+        "methods": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "enum": ["squash", "merge", "rebase"]
+          },
+          "description": "How the repository lets this person merge; empty when they may not.",
+          "x-whole": "crates/nessa-github/src/domain/pull_merge.rs#MergeMethod"
+        }
+      },
+      "description": "One pull request as a reader needs it to decide on it (github.getPull). Its files are read with github.listPullFiles."
+    },
+    "GithubListPullFilesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "number"],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "Repository full name in owner/repo form."
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Pull request number within its repository."
+        },
+        "after": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3000,
+          "description": "Where the last answer stopped; from the first file when left out."
+        }
+      },
+      "description": "Parameters for github.listPullFiles."
+    },
+    "GithubPullFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "status", "additions", "deletions", "patchTruncated"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "The file's path in the repository."
+        },
+        "previousPath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "The path before a rename."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["added", "modified", "deleted", "renamed"],
+          "description": "What happened to the file."
+        },
+        "additions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Added lines."
+        },
+        "deletions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Deleted lines."
+        },
+        "patch": {
+          "type": "string",
+          "maxLength": 65536,
+          "description": "The file's unified diff, without its header. Left out for a binary file, a file without changed lines and one GitHub finds too large."
+        },
+        "patchTruncated": {
+          "type": "boolean",
+          "description": "True when the end of the patch was left out to fit the answer."
+        }
+      },
+      "description": "One file a pull request changes."
+    },
+    "GithubListPullFilesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "$ref": "#/$defs/GithubPullFile"
+          },
+          "description": "The files in GitHub's order."
+        },
+        "head": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 40,
+          "pattern": "^[0-9a-f]{40}$",
+          "description": "The commit this part was read at. When it is not the head github.getPull told, the branch moved on and both are to be read again. Left out when this part has no file but deleted ones."
+        },
+        "next": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3000,
+          "description": "Send it back as after to read on; left out when there is nothing more. GitHub lists at most 3000 files."
+        }
+      },
+      "description": "One part of the files a pull request changes (github.listPullFiles)."
+    },
+    "GithubMergePullParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "repository", "number", "head", "method"],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Names this request in the audit record."
+        },
+        "repository": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "Repository full name in owner/repo form."
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Pull request number within its repository."
+        },
+        "head": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 40,
+          "pattern": "^[0-9a-f]{40}$",
+          "description": "The commit the person saw. GitHub merges only while the branch still ends there."
+        },
+        "method": {
+          "type": "string",
+          "enum": ["squash", "merge", "rebase"],
+          "description": "How to merge."
+        }
+      },
+      "description": "Parameters for github.mergePull. Asking again for the same head after an answer was lost is safe: a pull request already merged at that head is answered as merged."
+    },
+    "GithubMergePullResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["merged", "commit"],
+      "properties": {
+        "merged": {
+          "type": "boolean",
+          "const": true,
+          "description": "Always true; anything else is a refusal."
+        },
+        "commit": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 40,
+          "pattern": "^[0-9a-f]{40}$",
+          "description": "The commit the merge made on the base branch."
+        }
+      },
+      "description": "The merged pull request (github.mergePull)."
+    },
+    "GithubCreateIssueParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "repository", "title", "body"],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Names this request in the audit record."
+        },
+        "repository": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "Repository full name in owner/repo form."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "The new issue's title."
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Markdown body text of the new issue; empty for none."
+        }
+      },
+      "description": "Parameters for github.createIssue."
+    },
+    "GithubCreateIssueResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue"],
+      "properties": {
+        "issue": {
+          "$ref": "#/$defs/GithubFeedIssue",
+          "description": "The new issue as the feed shows it."
+        }
+      },
+      "description": "Created issue returned by github.createIssue."
     },
     "GithubListCommentsParams": {
       "type": "object",

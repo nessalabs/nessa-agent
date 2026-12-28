@@ -20,10 +20,16 @@ function asking(methods) {
   return new Set(Object.values(methods).map(({ grant }) => grant))
 }
 
+function ownerPhonePermissions(names, methods) {
+  const { work, read, manage } = heldPermissions(names, methods)
+  const first = names.paired.permission
+  return [first, ...[...work, ...read, ...manage].filter((each) => each !== first)]
+}
+
 export function pairedPermissions(names, methods) {
   const asked = asking(methods)
   const lists = {
-    phone: names.ownerPhone,
+    phone: ownerPhonePermissions(names, methods),
     reader: names.pairedReader,
     gateway: names.gatewayReader,
   }
@@ -60,8 +66,8 @@ pub const MANAGE: [&str; ${manage.length}] = [${rustList(manage)}];
 /// What seeing whether the gateway and its agents are well asks for.
 pub const GATEWAY_READER: [&str; ${gateway.length}] = [${rustList(gateway)}];
 
-/// What an owner's phone is given, in the order it is issued: what the methods
-/// its app may call ask for, and nothing else.
+/// What an owner's phone is given, in the order it is issued: every permission
+/// its owner holds.
 pub const OWNER_PHONE: [&str; ${phone.length}] = [${rustList(phone)}];
 
 /// What a paired device or gateway that reads is given, in the order it is
@@ -99,7 +105,7 @@ export const readPermissions = ${JSON.stringify(read)} as const
 export const managePermissions = ${JSON.stringify(manage)} as const
 /** What seeing whether the gateway and its agents are well asks for. */
 export const gatewayReaderPermissions = ${JSON.stringify(gateway)} as const
-/** What an owner's phone is given, in the order the gateway issues it. */
+/** What an owner's phone is given, in the order the gateway issues it: every permission its owner holds. */
 export const ownerPhonePermissions = ${JSON.stringify(phone)} as const
 /** What a paired device or gateway that reads is given, in the order the gateway issues it. */
 export const pairedReaderPermissions = ${JSON.stringify(reader)} as const

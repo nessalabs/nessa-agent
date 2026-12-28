@@ -170,7 +170,7 @@ export default story(
 
     await page
       .locator(".workspace-panel-widget-head")
-      .getByRole("button", { name: "Open in Window" })
+      .getByRole("button", { name: "Open in window" })
       .click({ timeout: STEP_MS })
     await page
       .locator(".workspace-widget-window")
@@ -208,14 +208,14 @@ export default story(
 
     await page
       .locator(".workspace-panel-widget-head")
-      .getByRole("button", { name: "Open in Window" })
+      .getByRole("button", { name: "Open in window" })
       .click({ timeout: STEP_MS })
     await page
       .locator(".workspace-widget-window")
       .waitFor({ state: "visible", timeout: STEP_MS })
     await page
       .locator(".workspace-widget-window")
-      .getByRole("button", { name: "Back to Panel" })
+      .getByRole("button", { name: "Back to panel" })
       .click({ timeout: STEP_MS })
     await page
       .locator(".workspace-widget-window")

@@ -120,9 +120,9 @@ answered with the winner's record.
 
 Each committed introduce, approve and deny bumps the introductions changed
 signal, and every owner socket hears it through its `pairings.waitingChanged`
-forwarder ([who hears about waiting phones](pairing-waiting.md)). An
-owner-phone session is refused `pairings.list` by the default Cedar deny and
-so never receives it.
+forwarder ([who hears about waiting phones](pairing-waiting.md)). The
+owner's phone is an owner socket too, so a paired phone hears of another one that
+waits and may answer it.
 
 When the computer's sign-in ends, whatever the owner has not answered ends with
 it ([how, also while a phone is asking](introduced-phone-sign-out.md)).

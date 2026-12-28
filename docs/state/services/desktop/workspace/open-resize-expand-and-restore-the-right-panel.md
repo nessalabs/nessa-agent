@@ -82,7 +82,7 @@ remembered. A side rail item's full view hides the panel.
 
 ## Browser tabs
 
-Choose **+** in the panel’s tab strip or **Pane Actions → Open Browser Tab** in a conversation. The browser page reaches the panel edges in docked and expanded views. Expanding brings its tab beside the window controls and keeps the page visible above the covered conversation. The tab shows the current website’s host and favicon. While an icon loads, the tab can reuse one from the same origin. The window retains up to 128 KiB of icon and origin strings across at most 64 origins. Recent visits take priority. Back, Forward and Reload precede the address field. Enter an HTTP or HTTPS address, including localhost, and press Return. **More → Open in default browser** opens the current URL in the default browser.
+Choose **+** in the panel’s tab strip or **Pane actions → Open browser tab** in a conversation. The browser page reaches the panel edges in docked and expanded views. Expanding brings its tab beside the window controls and keeps the page visible above the covered conversation. The tab shows the current website’s host and favicon. While an icon loads, the tab can reuse one from the same origin. The window retains up to 128 KiB of icon and origin strings across at most 64 origins. Recent visits take priority. Back, Forward and Reload precede the address field. Enter an HTTP or HTTPS address, including localhost, and press Return. **More → Open in default browser** opens the current URL in the default browser.
 
 ```mermaid
 stateDiagram-v2

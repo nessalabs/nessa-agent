@@ -30,7 +30,7 @@ const PAGE_SCOPE: Readonly<Record<string, string>> = {
   People: "teams",
   Teams: "teams",
   Organization: "teams",
-  "Usage & limits": "teams",
+  "Usage and limits": "teams",
   Enterprise: "teams",
 }
 
@@ -42,7 +42,7 @@ const TAB_PAGE: Readonly<Record<string, string>> = {
   Gateways: "Gateways",
   Webhooks: "Webhooks",
   "All teams": "Teams",
-  "Usage & limits": "Usage & limits",
+  "Usage and limits": "Usage and limits",
 }
 
 function category(page: Page, name: string): Locator {
@@ -144,7 +144,7 @@ export async function advancedMode(page: Page, abort: AbortSignal): Promise<void
 
 export async function closeSettings(page: Page, abort: AbortSignal): Promise<void> {
   await page
-    .getByRole("button", { name: /^(Back to nessa Studio|Close Settings)$/ })
+    .getByRole("button", { name: /^(Back to nessa Studio|Close settings)$/ })
     .first()
     .click()
   const panel = page.locator(settingsPanel)

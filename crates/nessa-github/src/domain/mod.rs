@@ -1,4 +1,6 @@
+mod pull_merge;
 mod repository;
+pub use pull_merge::{MergeMethod, PullMerge};
 pub use repository::{
     parse_rfc3339, rfc3339, CommitSha, GithubListedState, GithubReadInputError, GithubReadKind,
     GithubRepository, GithubUserRead, GithubWriteKind,

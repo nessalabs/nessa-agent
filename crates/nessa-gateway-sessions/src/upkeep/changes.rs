@@ -6,7 +6,6 @@ use nessa_contract_sessions::methods::{
 use nessa_contract_sessions::shapes::{
     SessionsArchiveParams, SessionsDeleteParams, SessionsRenameParams,
 };
-use nessa_conversation::application::AccessAction;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::shapes::SessionMutationResult;
@@ -38,7 +37,6 @@ impl UpkeepArea {
             caller,
             &params.session_id,
             &params.request_id,
-            AccessAction::Act,
         )
         .await?;
         answer(params.request_id, self.upkeep.archive(chat, archived).await)
@@ -53,7 +51,6 @@ impl Handle<SessionsRename> for UpkeepArea {
             caller,
             &params.session_id,
             &params.request_id,
-            AccessAction::Act,
         )
         .await?;
         let title = ConversationTitle::new(&params.title)
@@ -86,7 +83,6 @@ impl Handle<SessionsDelete> for UpkeepArea {
             caller,
             &params.session_id,
             &params.request_id,
-            AccessAction::Erase,
         )
         .await?;
         let artifacts = if params.delete_artifacts.unwrap_or(false) {

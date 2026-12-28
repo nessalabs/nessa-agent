@@ -11,8 +11,8 @@ import { spoken } from "./said"
 
 const offered: readonly ApprovalOption[] = [
   { id: "deny", label: "Deny", choice: "deny" },
-  { id: "always", label: "Always Allow", choice: "always" },
-  { id: "once", label: "Allow Once", choice: "once" },
+  { id: "always", label: "Always allow", choice: "always" },
+  { id: "once", label: "Allow once", choice: "once" },
 ]
 
 let host: HTMLDivElement
@@ -150,7 +150,7 @@ it("offers only the answers the review carries, named by what they do, its words
   )
   expect(byName("Always allow")).toBeUndefined()
   expect(byName("More Ways to Allow")).toBeUndefined()
-  expect(byName("More Answers")).toBeUndefined()
+  expect(byName("More answers")).toBeUndefined()
   expect(byName("Deny")?.title).toBe("Nope")
   expect(byName("Allow once")?.title).toBe("Sure")
   for (const name of ["Deny", "Allow once"]) byName(name)?.click()
@@ -176,7 +176,7 @@ it("draws the first of two answers that allow the same way, the other in the men
   )
   byName("Allow once")?.click()
   expect(given).toEqual(["ship"])
-  expect(byName("More Answers")).toBeDefined()
+  expect(byName("More answers")).toBeDefined()
   await act(async () => root.unmount())
 })
 
@@ -254,7 +254,7 @@ it("presses an answer once for a held key: its repeats press nothing", async () 
     ),
   )
   const allow = host.querySelector<HTMLButtonElement>(".workspace-approval-once")
-  if (!allow) throw new Error("no Allow Once")
+  if (!allow) throw new Error("no Allow once")
   const key = (repeat: boolean) => {
     const event = new KeyboardEvent("keydown", {
       key: "Enter",

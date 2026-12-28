@@ -13,26 +13,18 @@ use nessa_contract_sessions::methods::{
     SessionsAddNote, SessionsCreate, SessionsFork, SessionsGetNote, SessionsGetReceipt,
     SessionsSend, SessionsSetProfile, SessionsSteer, TurnsStop,
 };
-use nessa_conversation::application::{
-    ConversationCaller, RequestedConversation, SubmissionMode, SubmittedMessage,
-};
-use nessa_conversation::domain::{ChannelId, ProfileId};
+use nessa_conversation::application::{RequestedConversation, SubmissionMode, SubmittedMessage};
+use nessa_conversation::domain::ProfileId;
 use nessa_gateway_frame::Routes;
-use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationTitle};
+use nessa_session_view::domain::{ConversationId, ConversationTitle};
 use nessa_session_view::view::SubmissionReceipt;
 
 use crate::door::{ChatDoor, Commanded, Opened};
 use crate::refusals::NotRun;
-use crate::standings::{PhoneDoor, Standings};
+use crate::standings::Standings;
 
 #[async_trait]
 pub trait NewChats: Send + Sync {
-    async fn starts_in(
-        &self,
-        by: &ConversationCaller,
-        project: Option<&ChannelId>,
-    ) -> Result<ConversationApprovalMode, NotRun>;
-
     async fn create(&self, chat: Opened, wanted: RequestedConversation) -> Result<(), NotRun>;
 
     async fn created(
@@ -114,7 +106,6 @@ pub trait ReplyTimes: Send + Sync {
 
 pub struct SendingArea {
     pub door: Arc<dyn ChatDoor>,
-    pub phone: Arc<dyn PhoneDoor>,
     pub standings: Standings,
     pub teams: Option<Arc<dyn AccessAdmission>>,
     pub times: Arc<dyn ReplyTimes>,

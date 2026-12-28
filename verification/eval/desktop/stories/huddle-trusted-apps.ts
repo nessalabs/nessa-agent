@@ -277,7 +277,7 @@ export default story(
       )
       assert.equal(trustedServers.has(SERVER_NAME), true)
 
-      await openSettings(page, abort, "Privacy & Permissions")
+      await openSettings(page, abort, "Privacy and permissions")
 
       const trustedRow = page.locator(TRUSTED_APPS)
       await waitFor(

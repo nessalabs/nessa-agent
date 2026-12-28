@@ -111,7 +111,7 @@ use nessa_conversation_stores::infrastructure::{
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, DurableReviewNoticeAudit, LocalConversationStore,
     LocalReceiverAuthority, MonotonicReviewNoticeClock, NessaCatalogueReadSource,
-    NessaRecordReadSource,
+    NessaRecordReadSource, PairedDevices,
 };
 use nessa_data::local::OpenError;
 use nessa_gateway_cloud::nessa_cloud::{builders::PageKeysNotReady, publish::Approvers};
@@ -840,6 +840,8 @@ pub(super) async fn product_state(
                     #[cfg(unix)]
                     other_machines: aways.as_ref().map(super::away::Away::other_machines),
                     #[cfg(unix)]
+                    working_copies: aways.as_ref().map(super::away::Away::working_copies),
+                    #[cfg(unix)]
                     moved_chats: aways.as_ref().map(|away| away.moved.clone() as _),
                     #[cfg(unix)]
                     far_folders: aways.as_ref().map(super::away::Away::far_folders),
@@ -928,6 +930,11 @@ pub(super) async fn product_state(
                 let scheduler = leader.scheduler();
                 let threads = away.threads.clone();
                 scheduler.spawn("away_threads", Box::pin(threads.keep_looking()));
+                let own = away.own.clone();
+                scheduler.spawn(
+                    "own_copies",
+                    Box::pin(own.keep_looking(super::away::LONGEST_LOOK)),
+                );
                 let moves = moving.moves.clone();
                 scheduler.spawn(
                     "moved_chats",
@@ -1686,6 +1693,8 @@ pub(super) async fn product_state(
         .and("kept-remotes", kept_remotes)
         .and("terminals", desk.terminals)
         .and("windows", desk.windows)
+        .and("local pages", desk.local_pages)
+        .and("browser pages", desk.browser_pages)
         .and("work", work.transfers)
         .and("documents", documents);
     #[cfg(unix)]
@@ -1907,6 +1916,8 @@ struct ConversationSettings {
     live_threads: Option<usize>,
     #[cfg(unix)]
     other_machines: Option<Arc<dyn crate::conversation::application::OtherMachines>>,
+    #[cfg(unix)]
+    working_copies: Option<Arc<dyn crate::conversation::application::WorkingCopies>>,
     #[cfg(unix)]
     moved_chats: Option<Arc<dyn nessa_conversation::application::ConversationPlaces>>,
     #[cfg(unix)]
@@ -2240,6 +2251,8 @@ async fn conversations(
         live_threads,
         other_machines,
         #[cfg(unix)]
+        working_copies,
+        #[cfg(unix)]
         moved_chats,
         #[cfg(unix)]
         far_folders,
@@ -2434,7 +2447,8 @@ async fn conversations(
             &channels_path,
         ),
     ));
-    let receivers: Arc<dyn ReceiverAuthority> = receivers;
+    let receivers: Arc<dyn ReceiverAuthority> =
+        Arc::new(PairedDevices::new(receivers, credential_devices.clone()));
     let attachments = super::attachments::attachments(
         &directory
             .parent()
@@ -2675,6 +2689,10 @@ async fn conversations(
         Some(machines) => environment.with_other_machines(machines),
         None => environment,
     };
+    let environment = match working_copies {
+        Some(copies) => environment.with_working_copies(copies),
+        None => environment,
+    };
     let environment = match moved_chats {
         Some(moved) => environment.with_moved_chats(moved),
         None => environment,
@@ -2794,10 +2812,15 @@ async fn conversations(
                 )
             })?,
     );
+    let repository_reader = Arc::new(nessa_changes_git::GitRepositoryReader::new("git"));
     let changes_service = Arc::new(nessa_changes::application::ChangesService::new(
-        Arc::new(nessa_changes_git::GitRepositoryReader::new("git")),
+        repository_reader.clone(),
         channel_file.clone(),
         Arc::new(nessa_conversation::changes_wire::SchemaGuideShape::new()),
+    ));
+    let project_files = Arc::new(nessa_changes::application::ProjectFiles::new(
+        repository_reader,
+        changes_service.clone(),
     ));
     let channel_folders = Arc::new(
         nessa_conversation_stores::infrastructure::LocalChannelFolders::new(
@@ -3050,6 +3073,7 @@ async fn conversations(
             fence_capture: Some(fence_capture),
             changes: Some(changes_service),
             changes_audit: Some(changes_audit),
+            project_files: Some(project_files),
             folder_files: Some(folder_files),
             ownership: Some(crate::conversation::application::OwnershipWiring::new(
                 move |factory| {

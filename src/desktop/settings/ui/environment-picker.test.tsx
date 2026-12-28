@@ -329,10 +329,10 @@ describe("the environment picker", () => {
     expect(picker()).toBeNull()
   })
 
-  it("[SETENV-006|test|sidebar-hidden-closes] offers Close Settings in the bar only while the sidebar is hidden", async () => {
+  it("[SETENV-006|test|sidebar-hidden-closes] offers Close settings in the bar only while the sidebar is hidden", async () => {
     await open(environmentsFixture(), "decisions")
     const close = () =>
-      document.querySelector<HTMLButtonElement>('[aria-label="Close Settings"]')
+      document.querySelector<HTMLButtonElement>('[aria-label="Close settings"]')
     expect(close()).toBeNull()
     await act(async () =>
       document

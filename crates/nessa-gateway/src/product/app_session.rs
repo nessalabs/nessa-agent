@@ -415,7 +415,9 @@ pub(super) fn target(frame: &RequestFrame) -> Option<String> {
             .params
             .get("folder")
             .or_else(|| frame.params.get("name")),
-        method if method.starts_with("projects.") => frame.params.get("projectId"),
+        method if method.starts_with("projects.") || method.starts_with("projectFiles.") => {
+            frame.params.get("projectId")
+        }
         _ => frame.params.get("sessionId"),
     };
     named
@@ -657,6 +659,11 @@ fn asked(
         | "projects.packFolder"
         | "projects.readFolderPack"
         | "projects.getIcon"
+        | "projects.listBranches"
+        | "projectFiles.list"
+        | "projectFiles.search"
+        | "projectFiles.read"
+        | "projectFiles.getBranch"
         | "projects.listRules" => {
             let named = frame.params.get("projectId").and_then(Value::as_str);
             asked.reach = if own_project.is_some() && named == own_project {

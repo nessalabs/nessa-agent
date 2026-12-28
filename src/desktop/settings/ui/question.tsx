@@ -33,7 +33,7 @@ export function Question({
         <>
           <Button
             type="button"
-            variant="outline"
+            variant="tinted"
             onClick={onKeep}
             {...{ [`data-${name}-action`]: "keep" }}
           >

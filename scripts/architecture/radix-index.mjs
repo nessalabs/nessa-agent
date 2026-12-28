@@ -4,6 +4,7 @@ const SLICE =
   /\bfrom_str_radix\s*\(\s*&?\s*([A-Za-z_][A-Za-z0-9_]*)\s*\[([^[\]]{0,240})\]/g
 
 export function radixIndexViolations(source) {
+  if (!source.includes("from_str_radix")) return []
   const masked = maskRustNonCode(source)
   const fns = functions(masked)
   const failures = []

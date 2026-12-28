@@ -55,7 +55,7 @@ export const costLimits = {
   cell: "[data-cost-limit]",
   cap: "[data-usage-cap]",
   editor: "[data-usage-editor]",
-  tab: "Usage & limits",
+  tab: "Usage and limits",
   allTeams: "All teams",
   section: "[data-usage-cost-limit]",
   stop: "[data-usage-stop]",

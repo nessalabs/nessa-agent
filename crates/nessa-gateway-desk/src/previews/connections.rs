@@ -1,9 +1,6 @@
 use async_trait::async_trait;
-use std::{
-    io,
-    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
-    time::Duration,
-};
+use nessa_local_pages::THIS_COMPUTER;
+use std::{io, net::SocketAddr, time::Duration};
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     sync::watch,
@@ -37,10 +34,7 @@ pub(super) async fn connect_owned(
     let mut scope = lifetime.clone();
     let group = *scope.borrow();
     let opening = async {
-        for ip in [
-            IpAddr::V4(Ipv4Addr::LOCALHOST),
-            IpAddr::V6(Ipv6Addr::LOCALHOST),
-        ] {
+        for ip in THIS_COMPUTER {
             let Ok(peer) = connections.connect(SocketAddr::new(ip, port)).await else {
                 continue;
             };

@@ -39,6 +39,26 @@ pub enum GithubReadError {
     Api(GithubReadFailure),
 }
 
+impl GithubReadError {
+    pub fn may_have_landed(self) -> bool {
+        match self {
+            Self::NotConnected => false,
+            Self::Cancelled => true,
+            Self::Api(failure) => match failure {
+                GithubReadFailure::NotFound
+                | GithubReadFailure::Unauthorized
+                | GithubReadFailure::Forbidden
+                | GithubReadFailure::RateLimited
+                | GithubReadFailure::Moved
+                | GithubReadFailure::NotWritten(_) => false,
+                GithubReadFailure::Unreachable
+                | GithubReadFailure::TooLarge
+                | GithubReadFailure::InvalidAnswer => true,
+            },
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct GithubWriteOutcome {
     pub value: Value,
@@ -193,6 +213,24 @@ impl GithubConnections {
                 budget: GithubBudget::default(),
             }),
         }
+    }
+
+    pub(super) fn shared(&self) -> Self {
+        Self {
+            inner: self.inner.clone(),
+        }
+    }
+
+    pub(super) fn audit(&self) -> Arc<dyn GithubAudit> {
+        self.inner.audit.clone()
+    }
+
+    pub(super) fn tasks(&self) -> Arc<dyn Tasks> {
+        self.inner.tasks.clone()
+    }
+
+    pub(super) fn generation(&self) -> Option<u64> {
+        self.inner.access.generation()
     }
 
     pub fn signed_in(&self) -> Option<(u64, u64)> {
@@ -457,6 +495,16 @@ impl GithubConnections {
         kind: GithubWriteKind,
         payload: Value,
     ) -> Result<GithubWriteOutcome, GithubReadError> {
+        self.write_as(None, repository, kind, payload).await
+    }
+
+    pub(super) async fn write_as(
+        &self,
+        signed_in: Option<u64>,
+        repository: &GithubRepository,
+        kind: GithubWriteKind,
+        payload: Value,
+    ) -> Result<GithubWriteOutcome, GithubReadError> {
         let generation = self
             .inner
             .access
@@ -468,7 +516,7 @@ impl GithubConnections {
                 .await
                 .map_err(|_| GithubReadError::NotConnected)?,
         );
-        let (serial, mut token) = self.inner.current_token(generation, None)?;
+        let (serial, mut token) = self.inner.current_token(generation, signed_in)?;
         for attempt in 0..2 {
             if read_guard.is_none() {
                 read_guard = Some(

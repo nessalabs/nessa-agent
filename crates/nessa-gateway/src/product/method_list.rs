@@ -324,6 +324,11 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "changes.readFile",
     "changes.getGuide",
     "changes.setGuide",
+    "projectFiles.list",
+    "projectFiles.search",
+    "projectFiles.read",
+    "projectFiles.getBranch",
+    "projects.listBranches",
     "sessions.setProfile",
     "issueProviders.closeIssue",
     "issueProviders.check",
@@ -386,6 +391,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "github.getFeed",
     "github.listIssues",
     "github.getDescription",
+    "github.getPull",
+    "github.listPullFiles",
+    "github.mergePull",
+    "github.createIssue",
     "github.listComments",
     "github.addComment",
     "github.addReaction",
@@ -535,6 +544,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "terminals.getResumeSettings",
     "terminals.setResumeSettings",
     "terminals.deleteSaved",
+    "localPages.request",
+    "localPages.read",
+    "window.publishBrowserPages",
+    "browserPages.list",
 ];
 
 pub fn action_for_method(method: &str) -> Option<&'static str> {
@@ -865,6 +878,11 @@ pub enum ProductMethod {
     ChangesReadFile,
     ChangesGetGuide,
     ChangesSetGuide,
+    ProjectFilesList,
+    ProjectFilesSearch,
+    ProjectFilesRead,
+    ProjectFilesGetBranch,
+    ProjectsListBranches,
     SessionsSetProfile,
     IssueProvidersCloseIssue,
     IssueProvidersCheck,
@@ -927,6 +945,10 @@ pub enum ProductMethod {
     GithubGetFeed,
     GithubListIssues,
     GithubGetDescription,
+    GithubGetPull,
+    GithubListPullFiles,
+    GithubMergePull,
+    GithubCreateIssue,
     GithubListComments,
     GithubAddComment,
     GithubAddReaction,
@@ -1077,6 +1099,10 @@ pub enum ProductMethod {
     TerminalsGetResumeSettings,
     TerminalsSetResumeSettings,
     TerminalsDeleteSaved,
+    LocalPagesRequest,
+    LocalPagesRead,
+    WindowPublishBrowserPages,
+    BrowserPagesList,
 }
 
 impl ProductMethod {
@@ -1404,6 +1430,11 @@ impl ProductMethod {
         ProductMethod::ChangesReadFile,
         ProductMethod::ChangesGetGuide,
         ProductMethod::ChangesSetGuide,
+        ProductMethod::ProjectFilesList,
+        ProductMethod::ProjectFilesSearch,
+        ProductMethod::ProjectFilesRead,
+        ProductMethod::ProjectFilesGetBranch,
+        ProductMethod::ProjectsListBranches,
         ProductMethod::SessionsSetProfile,
         ProductMethod::IssueProvidersCloseIssue,
         ProductMethod::IssueProvidersCheck,
@@ -1466,6 +1497,10 @@ impl ProductMethod {
         ProductMethod::GithubGetFeed,
         ProductMethod::GithubListIssues,
         ProductMethod::GithubGetDescription,
+        ProductMethod::GithubGetPull,
+        ProductMethod::GithubListPullFiles,
+        ProductMethod::GithubMergePull,
+        ProductMethod::GithubCreateIssue,
         ProductMethod::GithubListComments,
         ProductMethod::GithubAddComment,
         ProductMethod::GithubAddReaction,
@@ -1616,6 +1651,10 @@ impl ProductMethod {
         ProductMethod::TerminalsGetResumeSettings,
         ProductMethod::TerminalsSetResumeSettings,
         ProductMethod::TerminalsDeleteSaved,
+        ProductMethod::LocalPagesRequest,
+        ProductMethod::LocalPagesRead,
+        ProductMethod::WindowPublishBrowserPages,
+        ProductMethod::BrowserPagesList,
     ];
 
     pub fn parse(method: &str) -> Option<Self> {
@@ -1945,6 +1984,11 @@ impl ProductMethod {
             "changes.readFile" => Some(ProductMethod::ChangesReadFile),
             "changes.getGuide" => Some(ProductMethod::ChangesGetGuide),
             "changes.setGuide" => Some(ProductMethod::ChangesSetGuide),
+            "projectFiles.list" => Some(ProductMethod::ProjectFilesList),
+            "projectFiles.search" => Some(ProductMethod::ProjectFilesSearch),
+            "projectFiles.read" => Some(ProductMethod::ProjectFilesRead),
+            "projectFiles.getBranch" => Some(ProductMethod::ProjectFilesGetBranch),
+            "projects.listBranches" => Some(ProductMethod::ProjectsListBranches),
             "sessions.setProfile" => Some(ProductMethod::SessionsSetProfile),
             "issueProviders.closeIssue" => Some(ProductMethod::IssueProvidersCloseIssue),
             "issueProviders.check" => Some(ProductMethod::IssueProvidersCheck),
@@ -2007,6 +2051,10 @@ impl ProductMethod {
             "github.getFeed" => Some(ProductMethod::GithubGetFeed),
             "github.listIssues" => Some(ProductMethod::GithubListIssues),
             "github.getDescription" => Some(ProductMethod::GithubGetDescription),
+            "github.getPull" => Some(ProductMethod::GithubGetPull),
+            "github.listPullFiles" => Some(ProductMethod::GithubListPullFiles),
+            "github.mergePull" => Some(ProductMethod::GithubMergePull),
+            "github.createIssue" => Some(ProductMethod::GithubCreateIssue),
             "github.listComments" => Some(ProductMethod::GithubListComments),
             "github.addComment" => Some(ProductMethod::GithubAddComment),
             "github.addReaction" => Some(ProductMethod::GithubAddReaction),
@@ -2157,6 +2205,10 @@ impl ProductMethod {
             "terminals.getResumeSettings" => Some(ProductMethod::TerminalsGetResumeSettings),
             "terminals.setResumeSettings" => Some(ProductMethod::TerminalsSetResumeSettings),
             "terminals.deleteSaved" => Some(ProductMethod::TerminalsDeleteSaved),
+            "localPages.request" => Some(ProductMethod::LocalPagesRequest),
+            "localPages.read" => Some(ProductMethod::LocalPagesRead),
+            "window.publishBrowserPages" => Some(ProductMethod::WindowPublishBrowserPages),
+            "browserPages.list" => Some(ProductMethod::BrowserPagesList),
             _ => None,
         }
     }
@@ -2486,6 +2538,11 @@ impl ProductMethod {
             ProductMethod::ChangesReadFile => "changes.readFile",
             ProductMethod::ChangesGetGuide => "changes.getGuide",
             ProductMethod::ChangesSetGuide => "changes.setGuide",
+            ProductMethod::ProjectFilesList => "projectFiles.list",
+            ProductMethod::ProjectFilesSearch => "projectFiles.search",
+            ProductMethod::ProjectFilesRead => "projectFiles.read",
+            ProductMethod::ProjectFilesGetBranch => "projectFiles.getBranch",
+            ProductMethod::ProjectsListBranches => "projects.listBranches",
             ProductMethod::SessionsSetProfile => "sessions.setProfile",
             ProductMethod::IssueProvidersCloseIssue => "issueProviders.closeIssue",
             ProductMethod::IssueProvidersCheck => "issueProviders.check",
@@ -2548,6 +2605,10 @@ impl ProductMethod {
             ProductMethod::GithubGetFeed => "github.getFeed",
             ProductMethod::GithubListIssues => "github.listIssues",
             ProductMethod::GithubGetDescription => "github.getDescription",
+            ProductMethod::GithubGetPull => "github.getPull",
+            ProductMethod::GithubListPullFiles => "github.listPullFiles",
+            ProductMethod::GithubMergePull => "github.mergePull",
+            ProductMethod::GithubCreateIssue => "github.createIssue",
             ProductMethod::GithubListComments => "github.listComments",
             ProductMethod::GithubAddComment => "github.addComment",
             ProductMethod::GithubAddReaction => "github.addReaction",
@@ -2698,6 +2759,10 @@ impl ProductMethod {
             ProductMethod::TerminalsGetResumeSettings => "terminals.getResumeSettings",
             ProductMethod::TerminalsSetResumeSettings => "terminals.setResumeSettings",
             ProductMethod::TerminalsDeleteSaved => "terminals.deleteSaved",
+            ProductMethod::LocalPagesRequest => "localPages.request",
+            ProductMethod::LocalPagesRead => "localPages.read",
+            ProductMethod::WindowPublishBrowserPages => "window.publishBrowserPages",
+            ProductMethod::BrowserPagesList => "browserPages.list",
         }
     }
 
@@ -3026,6 +3091,11 @@ impl ProductMethod {
             ProductMethod::ChangesReadFile => Some("projects.read"),
             ProductMethod::ChangesGetGuide => Some("projects.read"),
             ProductMethod::ChangesSetGuide => Some("projects.change"),
+            ProductMethod::ProjectFilesList => Some("projects.read"),
+            ProductMethod::ProjectFilesSearch => Some("projects.read"),
+            ProductMethod::ProjectFilesRead => Some("projects.read"),
+            ProductMethod::ProjectFilesGetBranch => Some("projects.read"),
+            ProductMethod::ProjectsListBranches => Some("projects.read"),
             ProductMethod::SessionsSetProfile => Some("sessions.change"),
             ProductMethod::IssueProvidersCloseIssue => Some("issues.change"),
             ProductMethod::IssueProvidersCheck => Some("issues.manage"),
@@ -3088,6 +3158,10 @@ impl ProductMethod {
             ProductMethod::GithubGetFeed => Some("issues.manage"),
             ProductMethod::GithubListIssues => Some("issues.manage"),
             ProductMethod::GithubGetDescription => Some("issues.manage"),
+            ProductMethod::GithubGetPull => Some("issues.manage"),
+            ProductMethod::GithubListPullFiles => Some("issues.manage"),
+            ProductMethod::GithubMergePull => Some("issues.manage"),
+            ProductMethod::GithubCreateIssue => Some("issues.manage"),
             ProductMethod::GithubListComments => Some("issues.manage"),
             ProductMethod::GithubAddComment => Some("issues.manage"),
             ProductMethod::GithubAddReaction => Some("issues.manage"),
@@ -3238,6 +3312,10 @@ impl ProductMethod {
             ProductMethod::TerminalsGetResumeSettings => Some("terminals.manage"),
             ProductMethod::TerminalsSetResumeSettings => Some("terminals.manage"),
             ProductMethod::TerminalsDeleteSaved => Some("terminals.manage"),
+            ProductMethod::LocalPagesRequest => Some("terminals.manage"),
+            ProductMethod::LocalPagesRead => Some("terminals.manage"),
+            ProductMethod::WindowPublishBrowserPages => Some("window.change"),
+            ProductMethod::BrowserPagesList => Some("projects.read"),
         }
     }
 
@@ -3978,6 +4056,31 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Own,
             }),
+            ProductMethod::ProjectFilesList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::ProjectFilesSearch => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::ProjectFilesRead => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::ProjectFilesGetBranch => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::ProjectsListBranches => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
             ProductMethod::SessionsSetProfile => None,
             ProductMethod::IssueProvidersCloseIssue => None,
             ProductMethod::IssueProvidersCheck => None,
@@ -4106,6 +4209,10 @@ impl ProductMethod {
             ProductMethod::GithubGetFeed => None,
             ProductMethod::GithubListIssues => None,
             ProductMethod::GithubGetDescription => None,
+            ProductMethod::GithubGetPull => None,
+            ProductMethod::GithubListPullFiles => None,
+            ProductMethod::GithubMergePull => None,
+            ProductMethod::GithubCreateIssue => None,
             ProductMethod::GithubListComments => None,
             ProductMethod::GithubAddComment => None,
             ProductMethod::GithubAddReaction => None,
@@ -4432,6 +4539,10 @@ impl ProductMethod {
             ProductMethod::TerminalsGetResumeSettings => None,
             ProductMethod::TerminalsSetResumeSettings => None,
             ProductMethod::TerminalsDeleteSaved => None,
+            ProductMethod::LocalPagesRequest => None,
+            ProductMethod::LocalPagesRead => None,
+            ProductMethod::WindowPublishBrowserPages => None,
+            ProductMethod::BrowserPagesList => None,
         }
     }
 
@@ -4760,6 +4871,11 @@ impl ProductMethod {
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
             ProductMethod::ChangesSetGuide => false,
+            ProductMethod::ProjectFilesList => false,
+            ProductMethod::ProjectFilesSearch => false,
+            ProductMethod::ProjectFilesRead => false,
+            ProductMethod::ProjectFilesGetBranch => false,
+            ProductMethod::ProjectsListBranches => false,
             ProductMethod::SessionsSetProfile => false,
             ProductMethod::IssueProvidersCloseIssue => false,
             ProductMethod::IssueProvidersCheck => false,
@@ -4822,6 +4938,10 @@ impl ProductMethod {
             ProductMethod::GithubGetFeed => false,
             ProductMethod::GithubListIssues => false,
             ProductMethod::GithubGetDescription => false,
+            ProductMethod::GithubGetPull => false,
+            ProductMethod::GithubListPullFiles => false,
+            ProductMethod::GithubMergePull => false,
+            ProductMethod::GithubCreateIssue => false,
             ProductMethod::GithubListComments => false,
             ProductMethod::GithubAddComment => false,
             ProductMethod::GithubAddReaction => false,
@@ -4972,6 +5092,10 @@ impl ProductMethod {
             ProductMethod::TerminalsGetResumeSettings => false,
             ProductMethod::TerminalsSetResumeSettings => false,
             ProductMethod::TerminalsDeleteSaved => false,
+            ProductMethod::LocalPagesRequest => false,
+            ProductMethod::LocalPagesRead => false,
+            ProductMethod::WindowPublishBrowserPages => false,
+            ProductMethod::BrowserPagesList => false,
         }
     }
 
@@ -5300,6 +5424,11 @@ impl ProductMethod {
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
             ProductMethod::ChangesSetGuide => false,
+            ProductMethod::ProjectFilesList => false,
+            ProductMethod::ProjectFilesSearch => false,
+            ProductMethod::ProjectFilesRead => false,
+            ProductMethod::ProjectFilesGetBranch => false,
+            ProductMethod::ProjectsListBranches => false,
             ProductMethod::SessionsSetProfile => false,
             ProductMethod::IssueProvidersCloseIssue => false,
             ProductMethod::IssueProvidersCheck => false,
@@ -5362,6 +5491,10 @@ impl ProductMethod {
             ProductMethod::GithubGetFeed => false,
             ProductMethod::GithubListIssues => false,
             ProductMethod::GithubGetDescription => false,
+            ProductMethod::GithubGetPull => false,
+            ProductMethod::GithubListPullFiles => false,
+            ProductMethod::GithubMergePull => false,
+            ProductMethod::GithubCreateIssue => false,
             ProductMethod::GithubListComments => false,
             ProductMethod::GithubAddComment => false,
             ProductMethod::GithubAddReaction => false,
@@ -5512,6 +5645,10 @@ impl ProductMethod {
             ProductMethod::TerminalsGetResumeSettings => false,
             ProductMethod::TerminalsSetResumeSettings => false,
             ProductMethod::TerminalsDeleteSaved => false,
+            ProductMethod::LocalPagesRequest => false,
+            ProductMethod::LocalPagesRead => false,
+            ProductMethod::WindowPublishBrowserPages => false,
+            ProductMethod::BrowserPagesList => false,
         }
     }
 
@@ -5840,6 +5977,11 @@ impl ProductMethod {
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
             ProductMethod::ChangesSetGuide => true,
+            ProductMethod::ProjectFilesList => false,
+            ProductMethod::ProjectFilesSearch => false,
+            ProductMethod::ProjectFilesRead => false,
+            ProductMethod::ProjectFilesGetBranch => false,
+            ProductMethod::ProjectsListBranches => false,
             ProductMethod::SessionsSetProfile => true,
             ProductMethod::IssueProvidersCloseIssue => true,
             ProductMethod::IssueProvidersCheck => true,
@@ -5902,6 +6044,10 @@ impl ProductMethod {
             ProductMethod::GithubGetFeed => false,
             ProductMethod::GithubListIssues => false,
             ProductMethod::GithubGetDescription => false,
+            ProductMethod::GithubGetPull => false,
+            ProductMethod::GithubListPullFiles => false,
+            ProductMethod::GithubMergePull => true,
+            ProductMethod::GithubCreateIssue => true,
             ProductMethod::GithubListComments => false,
             ProductMethod::GithubAddComment => true,
             ProductMethod::GithubAddReaction => true,
@@ -6052,6 +6198,10 @@ impl ProductMethod {
             ProductMethod::TerminalsGetResumeSettings => false,
             ProductMethod::TerminalsSetResumeSettings => true,
             ProductMethod::TerminalsDeleteSaved => true,
+            ProductMethod::LocalPagesRequest => true,
+            ProductMethod::LocalPagesRead => false,
+            ProductMethod::WindowPublishBrowserPages => true,
+            ProductMethod::BrowserPagesList => false,
         }
     }
 
@@ -6380,6 +6530,11 @@ impl ProductMethod {
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
             ProductMethod::ChangesSetGuide => false,
+            ProductMethod::ProjectFilesList => false,
+            ProductMethod::ProjectFilesSearch => false,
+            ProductMethod::ProjectFilesRead => false,
+            ProductMethod::ProjectFilesGetBranch => false,
+            ProductMethod::ProjectsListBranches => false,
             ProductMethod::SessionsSetProfile => true,
             ProductMethod::IssueProvidersCloseIssue => false,
             ProductMethod::IssueProvidersCheck => false,
@@ -6442,6 +6597,10 @@ impl ProductMethod {
             ProductMethod::GithubGetFeed => false,
             ProductMethod::GithubListIssues => false,
             ProductMethod::GithubGetDescription => false,
+            ProductMethod::GithubGetPull => false,
+            ProductMethod::GithubListPullFiles => false,
+            ProductMethod::GithubMergePull => true,
+            ProductMethod::GithubCreateIssue => true,
             ProductMethod::GithubListComments => false,
             ProductMethod::GithubAddComment => false,
             ProductMethod::GithubAddReaction => false,
@@ -6592,6 +6751,10 @@ impl ProductMethod {
             ProductMethod::TerminalsGetResumeSettings => false,
             ProductMethod::TerminalsSetResumeSettings => false,
             ProductMethod::TerminalsDeleteSaved => false,
+            ProductMethod::LocalPagesRequest => true,
+            ProductMethod::LocalPagesRead => false,
+            ProductMethod::WindowPublishBrowserPages => true,
+            ProductMethod::BrowserPagesList => false,
         }
     }
 
@@ -6920,6 +7083,11 @@ impl ProductMethod {
             ProductMethod::ChangesReadFile => ProductLane::ChangeReads,
             ProductMethod::ChangesGetGuide => ProductLane::ChangeReads,
             ProductMethod::ChangesSetGuide => ProductLane::ChangeReads,
+            ProductMethod::ProjectFilesList => ProductLane::ChangeReads,
+            ProductMethod::ProjectFilesSearch => ProductLane::ChangeReads,
+            ProductMethod::ProjectFilesRead => ProductLane::ChangeReads,
+            ProductMethod::ProjectFilesGetBranch => ProductLane::ChangeReads,
+            ProductMethod::ProjectsListBranches => ProductLane::ChangeReads,
             ProductMethod::SessionsSetProfile => ProductLane::Requests,
             ProductMethod::IssueProvidersCloseIssue => ProductLane::Requests,
             ProductMethod::IssueProvidersCheck => ProductLane::Requests,
@@ -6982,6 +7150,10 @@ impl ProductMethod {
             ProductMethod::GithubGetFeed => ProductLane::Requests,
             ProductMethod::GithubListIssues => ProductLane::Requests,
             ProductMethod::GithubGetDescription => ProductLane::Requests,
+            ProductMethod::GithubGetPull => ProductLane::Requests,
+            ProductMethod::GithubListPullFiles => ProductLane::Requests,
+            ProductMethod::GithubMergePull => ProductLane::Requests,
+            ProductMethod::GithubCreateIssue => ProductLane::Requests,
             ProductMethod::GithubListComments => ProductLane::Requests,
             ProductMethod::GithubAddComment => ProductLane::Requests,
             ProductMethod::GithubAddReaction => ProductLane::Requests,
@@ -7132,6 +7304,10 @@ impl ProductMethod {
             ProductMethod::TerminalsGetResumeSettings => ProductLane::Requests,
             ProductMethod::TerminalsSetResumeSettings => ProductLane::Requests,
             ProductMethod::TerminalsDeleteSaved => ProductLane::Requests,
+            ProductMethod::LocalPagesRequest => ProductLane::Requests,
+            ProductMethod::LocalPagesRead => ProductLane::Requests,
+            ProductMethod::WindowPublishBrowserPages => ProductLane::Requests,
+            ProductMethod::BrowserPagesList => ProductLane::Requests,
         }
     }
 
@@ -7480,6 +7656,16 @@ impl ProductMethod {
             ProductMethod::GithubGetDescription => {
                 within::<nessa_contract_work::methods::GithubGetDescription>()
             }
+            ProductMethod::GithubGetPull => within::<nessa_contract_work::methods::GithubGetPull>(),
+            ProductMethod::GithubListPullFiles => {
+                within::<nessa_contract_work::methods::GithubListPullFiles>()
+            }
+            ProductMethod::GithubMergePull => {
+                within::<nessa_contract_work::methods::GithubMergePull>()
+            }
+            ProductMethod::GithubCreateIssue => {
+                within::<nessa_contract_work::methods::GithubCreateIssue>()
+            }
             ProductMethod::GithubListComments => {
                 within::<nessa_contract_work::methods::GithubListComments>()
             }
@@ -7522,6 +7708,9 @@ impl ProductMethod {
             ProductMethod::PagesCopy => within::<nessa_contract_cloud::methods::PagesCopy>(),
             ProductMethod::PagesCreateArtifact => {
                 within::<nessa_contract_cloud::methods::PagesCreateArtifact>()
+            }
+            ProductMethod::LocalPagesRequest => {
+                within::<nessa_contract_desk::methods::LocalPagesRequest>()
             }
             _ => TimeLimit::Ordinary,
         }
@@ -8499,6 +8688,21 @@ impl ProductMethod {
             ProductMethod::ChangesSetGuide => {
                 decodes::<nessa_contract_sessions::methods::ChangesSetGuide>(params)
             }
+            ProductMethod::ProjectFilesList => {
+                decodes::<nessa_contract_sessions::methods::ProjectFilesList>(params)
+            }
+            ProductMethod::ProjectFilesSearch => {
+                decodes::<nessa_contract_sessions::methods::ProjectFilesSearch>(params)
+            }
+            ProductMethod::ProjectFilesRead => {
+                decodes::<nessa_contract_sessions::methods::ProjectFilesRead>(params)
+            }
+            ProductMethod::ProjectFilesGetBranch => {
+                decodes::<nessa_contract_sessions::methods::ProjectFilesGetBranch>(params)
+            }
+            ProductMethod::ProjectsListBranches => {
+                decodes::<nessa_contract_sessions::methods::ProjectsListBranches>(params)
+            }
             ProductMethod::SessionsSetProfile => {
                 decodes::<nessa_contract_sessions::methods::SessionsSetProfile>(params)
             }
@@ -8684,6 +8888,18 @@ impl ProductMethod {
             }
             ProductMethod::GithubGetDescription => {
                 decodes::<nessa_contract_work::methods::GithubGetDescription>(params)
+            }
+            ProductMethod::GithubGetPull => {
+                decodes::<nessa_contract_work::methods::GithubGetPull>(params)
+            }
+            ProductMethod::GithubListPullFiles => {
+                decodes::<nessa_contract_work::methods::GithubListPullFiles>(params)
+            }
+            ProductMethod::GithubMergePull => {
+                decodes::<nessa_contract_work::methods::GithubMergePull>(params)
+            }
+            ProductMethod::GithubCreateIssue => {
+                decodes::<nessa_contract_work::methods::GithubCreateIssue>(params)
             }
             ProductMethod::GithubListComments => {
                 decodes::<nessa_contract_work::methods::GithubListComments>(params)
@@ -9116,6 +9332,18 @@ impl ProductMethod {
             }
             ProductMethod::TerminalsDeleteSaved => {
                 decodes::<nessa_contract_desk::methods::TerminalsDeleteSaved>(params)
+            }
+            ProductMethod::LocalPagesRequest => {
+                decodes::<nessa_contract_desk::methods::LocalPagesRequest>(params)
+            }
+            ProductMethod::LocalPagesRead => {
+                decodes::<nessa_contract_desk::methods::LocalPagesRead>(params)
+            }
+            ProductMethod::WindowPublishBrowserPages => {
+                decodes::<nessa_contract_desk::methods::WindowPublishBrowserPages>(params)
+            }
+            ProductMethod::BrowserPagesList => {
+                decodes::<nessa_contract_desk::methods::BrowserPagesList>(params)
             }
         }
     }

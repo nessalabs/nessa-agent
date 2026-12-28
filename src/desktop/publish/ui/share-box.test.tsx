@@ -40,7 +40,10 @@ const notes = here(tripArtifacts.notes)
 const tripPage = "page-trip-planner"
 
 let window_: ShareWindow
-afterEach(() => window_.close())
+afterEach(async () => {
+  window_.close()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+})
 
 async function opened(scene: string, artifact = trip, name = "Trip planner") {
   window_ = shareWindow(scene)

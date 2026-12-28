@@ -199,7 +199,7 @@ async fn spec_machfolder_006_only_the_owner() {
         let grant = action_for_method(method).unwrap();
         assert_eq!(right_of(method), None, "{method}: an app");
         assert!(
-            !nessa_types::permissions::OWNER_PHONE.contains(&grant),
+            nessa_types::permissions::OWNER_PHONE.contains(&grant),
             "{method}: a phone"
         );
     }

@@ -164,7 +164,7 @@ function Problem({
   return (
     <Dialog
       open
-      size="sm"
+      size="md"
       title="Nessa couldn’t make your key"
       description="You need one before anything is synced or shared privately."
       data-account-key-step=""
@@ -173,7 +173,7 @@ function Problem({
       }}
       footer={
         <>
-          <Button variant="outline" onClick={close}>
+          <Button variant="tinted" onClick={close}>
             Close
           </Button>
           {onAgain || busy ? (

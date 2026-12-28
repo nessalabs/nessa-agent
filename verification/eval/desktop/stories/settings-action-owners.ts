@@ -140,7 +140,7 @@ export default story(
         abort,
         "workspace to mount before opening Settings",
       )
-      await openSettings(page, abort, "Privacy & Permissions")
+      await openSettings(page, abort, "Privacy and permissions")
 
       const claude = page.locator(CLAUDE_TOGGLE)
       const codex = page.locator(CODEX_TOGGLE)

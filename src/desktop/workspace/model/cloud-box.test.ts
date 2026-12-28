@@ -2,10 +2,11 @@ import { CloudBoxErrorCode } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import {
   cloudBoxActions,
-  cloudBoxNote,
+  cloudBoxNotes,
   cloudBoxRefusalIsFinal,
   cloudBoxRefusalWords,
   connectedBoxDetail,
+  mayCost,
   recordedStateOf,
   type CloudBox,
   type CloudBoxState,
@@ -34,54 +35,51 @@ const states: readonly CloudBoxState[] = [
   "failed",
 ]
 
-const costs = /cost(s)? money/
-
 describe("spec_boxmachine_007 what a box's row says", () => {
-  it("says of every box that may run and isn't in use that it may cost money", () => {
-    for (const state of states) {
-      if (state === "running" || state === "sleeping" || state === "failed") continue
-      for (const refusedFor of ["another_machine", "not_as_agreed"] as const) {
-        const said = cloudBoxNote({ ...box, state, refusedFor }, "Boat")
-        expect(said, state).toMatch(costs)
-      }
-    }
+  it("counts every box that may have a machine as one that may cost money", () => {
+    for (const state of states) expect(mayCost({ ...box, state }), state).toBe(true)
+    const none = { ...box, state: "failed" as const, mayRun: false }
+    expect(mayCost(none)).toBe(false)
+    expect(mayCost({ ...none, extraMachines: ["vm-2"] })).toBe(true)
+  })
+
+  it("says that a box that should rest may still run", () => {
+    for (const state of ["refused", "removing", "stopping"] as const)
+      expect(cloudBoxNotes({ ...box, state }, "Boat"), state).toContain("May still run")
   })
 
   it("says nothing of a box that works", () => {
-    expect(cloudBoxNote(box, "Boat")).toBeUndefined()
-    expect(
-      cloudBoxNote({ ...box, state: "sleeping", mayRun: false }, "Boat"),
-    ).toBeUndefined()
+    expect(cloudBoxNotes(box, "Boat")).toEqual([])
+    expect(cloudBoxNotes({ ...box, state: "sleeping", mayRun: false }, "Boat")).toEqual(
+      [],
+    )
   })
 
   it("doesn't say that a machine at rest runs", () => {
-    const said = cloudBoxNote(
+    const said = cloudBoxNotes(
       { ...box, state: "refused", refusedFor: "not_as_agreed", mayRun: false },
       "Boat",
     )
-    expect(said).not.toMatch(/still run/)
-    expect(said).toContain("may hold your work")
+    expect(said).toHaveLength(1)
+    expect(said[0]).toContain("may hold your work")
   })
 
   it("says of a refused machine without its label only what the person can do", () => {
-    const said = cloudBoxNote(
+    const said = cloudBoxNotes(
       { ...box, state: "refused", refusedFor: "lost_its_label", lostItsLabel: true },
       "Boat",
     )
-    expect(said).toContain("Delete it on Boat’s site")
-    expect(said).toMatch(costs)
-    expect(said).not.toContain("no longer has its machine")
+    expect(said).toEqual(["Delete vm-1 on Boat’s site"])
   })
 
   it("names every extra machine, also on a box that works", () => {
-    const said = cloudBoxNote({ ...box, extraMachines: ["vm-2", "vm-3"] }, "Boat")
-    expect(said).toContain("vm-2, vm-3")
-    expect(said).toMatch(costs)
+    const said = cloudBoxNotes({ ...box, extraMachines: ["vm-2", "vm-3"] }, "Boat")
+    expect(said).toEqual(["Also has unused machines: vm-2, vm-3"])
   })
 
   it("says that Nessa can't delete a machine that lost its label", () => {
     const lost = { ...box, state: "removing" as const, lostItsLabel: true }
-    expect(cloudBoxNote(lost, "Boat")).toContain("vm-1")
+    expect(cloudBoxNotes(lost, "Boat")).toContain("Delete vm-1 on Boat’s site")
     expect(cloudBoxActions(lost)).toEqual([])
   })
 })
@@ -132,18 +130,20 @@ describe("spec_boxmachine_009 the words for a refusal", () => {
   })
 
   it("says once that a machine may exist, and what it may cost", () => {
-    const asking = cloudBoxNote({ ...box, state: "asking" }, "Boat")
+    const asking = cloudBoxNotes({ ...box, state: "asking" }, "Boat")
     const failure = cloudBoxRefusalWords({
       refusal: CloudBoxErrorCode.BoxNoClearAnswer,
     })
     expect(failure).toContain("cost money")
     expect(connectedBoxDetail(failure, asking)).toBe(failure)
-    expect(connectedBoxDetail("Offline.", asking)).toBe(`Offline. ${asking}`)
+    expect(connectedBoxDetail("Offline.", asking)).toBe(
+      "Offline · Checking for a machine",
+    )
     for (const state of states)
       for (const onAnotherAccount of [false, true]) {
         const said = connectedBoxDetail(
           failure,
-          cloudBoxNote({ ...box, state, onAnotherAccount, mayRun: true }, "Boat"),
+          cloudBoxNotes({ ...box, state, onAnotherAccount, mayRun: true }, "Boat"),
         )
         expect(said.match(/cost money/g), state).toHaveLength(1)
       }

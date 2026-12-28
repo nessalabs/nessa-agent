@@ -1069,7 +1069,7 @@ mod tests {
 
     use super::{OpenedReplica, SharedChats};
     use crate::app::dependencies::RuntimeDependencies;
-    use crate::conversation::application::{AccessAction, ConversationCaller, ConversationLimits};
+    use crate::conversation::application::{ConversationCaller, ConversationLimits};
     use crate::product::chat_access::tests::dispatch;
     use crate::product::{ArtifactAccess, ChatAccess, ProductDependencies, ProductRouteState};
     use nessa_gateway_frame::{testing::admitted, AdmittedAs};
@@ -1532,46 +1532,30 @@ mod tests {
             ("questions.read", true),
             ("sessions.listDecisions", false),
         ] {
-            let opened = door
-                .open(
-                    method,
-                    &owner,
-                    &chat,
-                    "read-1".to_owned(),
-                    AccessAction::Act,
-                )
-                .await;
+            let opened = door.open(method, &owner, &chat, "read-1".to_owned()).await;
             assert_eq!(opened.is_ok(), answered, "{method}");
         }
-        for when_deleted in [AccessAction::Act, AccessAction::Erase] {
-            for (admitted_as, code) in [
-                (AdmittedAs::Owner, "capabilities_refused"),
-                (
-                    AdmittedAs::Grant {
-                        receiver: "phone".to_owned(),
-                        policy_revision: 1,
-                    },
-                    "not_allowed",
-                ),
-                (
-                    AdmittedAs::Share {
-                        person: "ada".to_owned(),
-                    },
-                    "not_allowed",
-                ),
-            ] {
-                let caller = admitted(session.clone(), admitted_as);
-                let opened = door
-                    .open(
-                        "sessions.rename",
-                        &caller,
-                        &chat,
-                        "change-1".to_owned(),
-                        when_deleted,
-                    )
-                    .await;
-                assert_eq!(opened, Err(code));
-            }
+        for (admitted_as, code) in [
+            (AdmittedAs::Owner, "capabilities_refused"),
+            (
+                AdmittedAs::Grant {
+                    receiver: "phone".to_owned(),
+                    policy_revision: 1,
+                },
+                "not_allowed",
+            ),
+            (
+                AdmittedAs::Share {
+                    person: "ada".to_owned(),
+                },
+                "not_allowed",
+            ),
+        ] {
+            let caller = admitted(session.clone(), admitted_as);
+            let opened = door
+                .open("sessions.rename", &caller, &chat, "change-1".to_owned())
+                .await;
+            assert_eq!(opened, Err(code));
         }
 
         let artifacts = ArtifactAccess::over(state.clone());

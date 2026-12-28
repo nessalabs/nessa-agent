@@ -215,10 +215,10 @@ export function SidebarViewToggle({ view }: { view: SidebarView }) {
       tooltipSide="above"
       label={
         places
-          ? "Show Tasks"
+          ? "Show tasks"
           : flagged
-            ? `Show Places (${attention.label})`
-            : "Show Places"
+            ? `Show places (${attention.label})`
+            : "Show places"
       }
       aria-pressed={places}
       onClick={() => view.dispatch({ type: "flip" })}

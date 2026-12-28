@@ -367,7 +367,7 @@ export const screens = [
       await page.locator("[data-artifact-chip]").first().click()
       await page.locator(".nessa-document-content").first().waitFor()
       await page.locator('[data-slot="focus-view-actions"] button').first().click()
-      await page.getByRole("menuitem", { name: "Show in Outputs" }).click()
+      await page.getByRole("menuitem", { name: "Show in outputs" }).click()
       await page.locator("[data-output-row]").first().waitFor()
       await page.waitForTimeout(600)
     },
@@ -818,7 +818,7 @@ export const screens = [
         await page.locator("[data-owner-ask-decide]").first().click()
       } else {
         await page
-          .locator('.decisions-entry, button.issues-side-row[aria-label^="Needs you"]')
+          .locator('.decisions-entry, button.issues-side-row[aria-label^="Decisions"]')
           .first()
           .click()
       }

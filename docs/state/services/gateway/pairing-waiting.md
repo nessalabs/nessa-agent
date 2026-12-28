@@ -41,8 +41,8 @@ modelCheck:
 # Tell the owner which phones are waiting
 
 Every product socket starts one forwarder, and every read is admitted to
-`pairings.list` as a request is; an owner-phone session is refused there by
-the default Cedar deny, so its forwarder stops before it sends anything. It reads
+`pairings.list` as a request is; the owner's phone is admitted there as its
+owner is, and one that is no longer its owner is refused, which stops its forwarder. It reads
 the Claimed introductions ([account-introduced phones](account-introduced-phone.md)),
 sends them as a `pairings.waitingChanged` snapshot, and sleeps until the
 introductions-changed signal moves or the earliest open record expires. Expiry

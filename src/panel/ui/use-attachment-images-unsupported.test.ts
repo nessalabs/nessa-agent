@@ -2,7 +2,7 @@
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { beforeAll, afterEach, beforeEach, expect, it, vi } from "vitest"
 
 vi.mock("../../conversation", () => import("../../conversation/testing"))
 vi.mock("../../host", () => ({
@@ -85,6 +85,10 @@ async function mounted(imageInput: boolean | undefined) {
 }
 
 const screenshot = () => new File(["png"], "screenshot.png", { type: "image/png" })
+
+beforeAll(async () => {
+  await import("./attachment-preview")
+}, 30_000)
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
