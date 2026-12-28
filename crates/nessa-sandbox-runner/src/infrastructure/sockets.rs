@@ -7,6 +7,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
         Arc, Mutex,
     },
+    time::Duration,
 };
 
 use nessa_agent_launch::protocol::{HelperAnswer, HelperRefusal, HelperRequest};
@@ -28,6 +29,7 @@ use crate::{
 };
 
 pub const MAX_LINE: usize = 4096;
+const WRITER_DRAIN: Duration = Duration::from_secs(5);
 
 #[derive(Debug)]
 pub enum ArchiveReply {
@@ -372,9 +374,14 @@ pub fn serve_mcp(
                         }
                     }
                 }
-                writer_tasks.abort_all();
                 if let Ok(mut channels) = channels.lock() {
                     channels.remove(&(run.clone(), channel.clone()));
+                }
+                if nessa_timer::clock::timeout(WRITER_DRAIN, writer_tasks.join_next())
+                    .await
+                    .is_err()
+                {
+                    writer_tasks.abort_all();
                 }
                 let _ = inbox.send(Event::ChannelClosed { run, channel });
             });
