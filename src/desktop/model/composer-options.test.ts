@@ -9,6 +9,7 @@ import {
   offeredLevelIndex,
   levelRank,
   type ComposerModel,
+  pickerModels,
   shortModelName,
 } from "./composer-options"
 import { catalogModels } from "./model-catalog"
@@ -200,5 +201,30 @@ describe("a model's short name", () => {
   it("keeps a name whole where nothing is shared, or it is the only one", () => {
     expect(shortModelName(catalogue[2], catalogue)).toBe("GPT-6 Astra")
     expect(shortModelName(catalogue[4], catalogue)).toBe("Solo One")
+  })
+})
+
+describe("the models a picker shows", () => {
+  const model = (modelId: string, unlisted?: true) => ({
+    provider: "anthropic",
+    modelId,
+    displayName: modelId,
+    reasoning: null,
+    fastMode: false,
+    maxContextWindowTokens: 1,
+    ...(unlisted ? { unlisted } : {}),
+  })
+  const models = [model("new"), model("old", true), model("older", true)]
+  const shown = (kept?: { provider: string; modelId: string }) =>
+    pickerModels(models, kept).map((each) => each.modelId)
+
+  it("leaves out what the agent no longer lists (CATALOG-038)", () => {
+    expect(shown()).toEqual(["new"])
+    expect(shown({ provider: "anthropic", modelId: "new" })).toEqual(["new"])
+  })
+
+  it("keeps the one in use (CATALOG-038)", () => {
+    expect(shown({ provider: "anthropic", modelId: "old" })).toEqual(["new", "old"])
+    expect(shown({ provider: "openai", modelId: "old" })).toEqual(["new"])
   })
 })

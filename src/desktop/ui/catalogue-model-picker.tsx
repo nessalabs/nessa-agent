@@ -12,6 +12,7 @@ import {
   groupByProvider,
   listedModel,
   offeredLevelIndex,
+  pickerModels,
   shortModelName,
   startLevelsFor,
   thinkingLevelsFor,
@@ -114,7 +115,7 @@ export function ComposerModelPicker({
 }) {
   const [starred, setStarred] = useStarredModels()
   useDescribedAgents()
-  const levelGroups = levelPickerGroups(models, useMockedAgents())
+  const levelGroups = levelPickerGroups(pickerModels(models, value), useMockedAgents())
   const current = value ? listedModel(models, value.provider, value.modelId) : undefined
   const groups = onModelChange
     ? levelGroups
@@ -207,7 +208,7 @@ export function CatalogueModelPicker({
   const [starred, setStarred] = useStarredModels()
   useDescribedAgents()
   const levelled = level !== undefined
-  const all = catalogueGroups(models, useMockedAgents(), levelled)
+  const all = catalogueGroups(pickerModels(models, value), useMockedAgents(), levelled)
   const groups = agents
     ? all.filter((group) => {
         const agent = agentForProvider(group.id)

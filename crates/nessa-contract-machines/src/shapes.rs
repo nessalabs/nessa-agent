@@ -31,6 +31,8 @@ pub struct AgentModelOption {
     pub effort_levels: Vec<String>,
     pub start_levels: Vec<String>,
     pub fast_mode: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unlisted: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

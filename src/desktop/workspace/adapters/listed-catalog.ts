@@ -15,6 +15,7 @@ export function modelCatalog(listing: AgentsListResult): ModelCatalog {
           : null,
         fastMode: model.fastMode,
         maxContextWindowTokens: model.maxContextWindowTokens,
+        ...(model.unlisted ? { unlisted: true as const } : {}),
       })),
     })),
   }

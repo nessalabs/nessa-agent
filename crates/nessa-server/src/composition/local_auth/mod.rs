@@ -2288,7 +2288,7 @@ async fn conversations(
         for &agent in &host_adapters {
             if built.started_sources.get(agent)
                 != crate::agents::application::StartedSource::Default
-                || !nessa_sdk::acp::vendors::discovery::supported(agent, local_team.is_some())
+                || !nessa_sdk::acp::vendors::discovery::supported(agent)
             {
                 continue;
             }

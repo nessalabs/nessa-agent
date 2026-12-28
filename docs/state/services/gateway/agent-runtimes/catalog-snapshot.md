@@ -111,7 +111,11 @@ probes on a changed identity or after 15 minutes. An unavailable runtime or
 failed session removes its additions. An audit failure leaves the published
 snapshot in place and the worker retries after 30 seconds.
 
-The ACP model select owns the label and launch value, including moving aliases.
+The ACP model select owns the choices and their labels. Codex's values are model
+IDs. Claude's are moving aliases, so the worker also starts the installed CLI
+once, sends only its `initialize` control request and reads the exact ID,
+effort levels and fast mode of each value. A choice is listed under that ID, so
+a later release that compiles the same model names the same model.
 A successful selection confirms the adapter's choice. It does not establish
 account entitlement or which upstream model served a turn. A catalog refresh
 does not rewrite committed conversation IDs. A choice missing after restart
@@ -119,26 +123,34 @@ can be unavailable until the first successful refresh. Registered launches use
 the configured entries before default-account discovery, including their
 original image limits. A gateway that hosts agents in sandboxes, or runs them on
 an account of its own, retains the configured catalog. A desktop gateway that can
-also run team turns reads only adapters that list their whole account (Codex);
-its team chats never use that list, because another key pays for them. What a
-team's key has is read separately (MACC-007).
+also run team turns asks Claude and Codex too; its team chats never use those
+lists, because another key pays for them. What a team's key has is read
+separately (MACC-007).
 
 Configured entries win on the exact provider and model ID. Missing modality
 evidence retains their recorded image support. An explicit text-only native
 response narrows it. A new Codex choice needs both adapter image support and
 an exact native `model/list` match with image input before the existing image
-defaults apply. Claude's adapter-wide flag alone leaves new aliases without
-image limits. The binding supplies admission ceilings for new choices.
-Discovery supplies no price, training cutoff, effort levels, fast mode or
-additional approval presets. A team turn still requires a price stamp.
+defaults apply. Claude's CLI says nothing about images, so a Claude model no
+release has compiled takes none. The binding supplies admission ceilings for
+new choices. Discovery supplies no price, training cutoff or additional
+approval presets, and effort levels and fast mode only for Claude. A team turn still requires a price stamp.
 
 Codex's choices are its own model IDs and the whole list its account offers.
 A compiled OpenAI model missing from a non-empty Codex list is marked
 unoffered in the snapshot (`CatalogSnapshot::offered`), and `agents.list`
 leaves it out unless it is the agent's configured default or an override
 added it. It stays in `models()`, so a conversation already on it still
-builds. Claude's aliases name no catalog IDs and mark nothing. A list with
-a row discovery rejected marks nothing either.
+builds. A list with a row discovery rejected marks nothing.
+
+Claude's list is the models it puts forward now, not all its account can run.
+A compiled Claude model missing from it is marked unlisted
+(`CatalogSnapshot::unlisted`): `agents.list` still carries it with
+`unlisted: true`, pickers leave it out unless it is the one in use, and it
+launches as before. Without an answer from Claude nothing is marked, so the
+compiled list is what a person sees. A discovered model that Claude stops
+listing before a release compiles it is gone from the snapshot, and a chat on
+it is refused as `model_unavailable` until another model is chosen.
 
 On a custom model provider (a non-OpenAI `model_provider` in Codex's
 `config.toml`, such as Amazon Bedrock), Codex lists the provider's own IDs,
@@ -327,7 +339,7 @@ the worker with controlled model replies and an in-memory catalog. It checks
 that a late result for a replaced executable never publishes, a failure removes
 the extra choices and a later refresh restores them.
 `crates/nessa-catalog/tests/override/discovery.rs` checks replacement, fallback,
-alias identities, image evidence, the unpriced turn refusal and the models a
+exact Claude IDs and unlisted models (`spec_catalog_037_*`, `spec_catalog_038_*`), image evidence, the unpriced turn refusal and the models a
 Codex list leaves unoffered (`spec_catalog_018_*`) and a custom provider's
 own IDs and default (`spec_catalog_034_*`).
 `crates/nessa-catalog/tests/override.rs` (`spec_catalog_002` to `_012`),

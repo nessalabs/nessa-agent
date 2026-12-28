@@ -12,6 +12,7 @@ export interface ComposerModel {
   reasoning: { effortLevels: readonly string[]; startLevels: readonly string[] } | null
   fastMode: boolean
   maxContextWindowTokens: number
+  unlisted?: true
 }
 
 export interface ComposerProvider {
@@ -44,6 +45,17 @@ export function groupByProvider(models: readonly ComposerModel[]): ComposerProvi
       })
   }
   return groups
+}
+
+export function pickerModels(
+  models: readonly ComposerModel[],
+  kept: { provider: string; modelId: string } | null | undefined,
+): readonly ComposerModel[] {
+  return models.filter(
+    (model) =>
+      model.unlisted === undefined ||
+      (model.provider === kept?.provider && model.modelId === kept.modelId),
+  )
 }
 
 export function composerModelById(

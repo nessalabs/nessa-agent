@@ -7,8 +7,8 @@ use crate::process::{probe_process, ProcessScope};
 use crate::sessions::AcpConfig;
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::providers::ExecutableUseSnapshot;
-use nessa_agent_ports::dto::{KnowledgeCutoffDto, ModalitiesDto, ModelMetadataDto};
-use nessa_agent_ports::model_catalog::ModelChoices;
+use nessa_agent_ports::dto::{KnowledgeCutoffDto, ModalitiesDto, ModelMetadataDto, ReasoningDto};
+use nessa_agent_ports::model_catalog::{ListCoverage, ModelChoices};
 use nessa_types::agents::{
     launch::{LaunchIdentity, OpeningGate, OpeningPurpose},
     AgentId,
@@ -24,10 +24,23 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 const FRAME: usize = 512 * 1024;
 
+pub(super) enum NativeReply {
+    Other,
+    Refused,
+    Answer(Value),
+}
 pub(super) struct NativeList {
     pub args: &'static [&'static str],
-    pub method: &'static str,
-    pub modalities: fn(&Value, &str) -> Option<bool>,
+    pub requests: fn() -> Vec<Value>,
+    pub reply: fn(&Value, &Value) -> NativeReply,
+}
+#[derive(Default)]
+pub(super) struct Choice {
+    pub id: String,
+    pub label: String,
+    pub image: Option<bool>,
+    pub reasoning: Option<ReasoningDto>,
+    pub fast_mode: bool,
 }
 pub(super) struct Profile {
     pub validate: fn(&Value) -> Result<(), AgentError>,
@@ -35,18 +48,19 @@ pub(super) struct Profile {
     pub options: fn(&AcpConfig) -> Value,
     pub forwarded: fn(&AcpConfig) -> BTreeMap<OsString, OsString>,
     pub environment: &'static [(&'static str, &'static str)],
-    pub selectable: fn(&str) -> bool,
-    pub whole_list: bool,
+    pub choice: fn(&str, &str, Option<&Value>) -> Option<Choice>,
+    pub default_row: Option<&'static str>,
+    pub coverage: ListCoverage,
     pub native: Option<NativeList>,
 }
 
 /// Whether the installed adapter supplies model choices for the local gateway.
-/// Beside team turns, only an agent whose list is every model its account
-/// offers does.
-pub fn supported(agent: AgentId, beside_team_turns: bool) -> bool {
-    vendor(agent)
-        .and_then(|vendor| vendor.discovery.as_ref())
-        .is_some_and(|profile| profile.whole_list || !beside_team_turns)
+pub fn supported(agent: AgentId) -> bool {
+    vendor(agent).is_some_and(|vendor| vendor.discovery.is_some())
+}
+
+fn readable(text: &str) -> bool {
+    !text.trim().is_empty() && text.len() <= 256 && !text.chars().any(char::is_control)
 }
 
 /// Read an ACP session response and optional native evidence for the same launch.
@@ -85,40 +99,44 @@ pub fn read_model_choices(
         audio: false,
     };
     let mut text_only = BTreeSet::new();
+    let mut named = BTreeSet::new();
+    let mut unread = false;
     let models: Vec<_> = rows
         .iter()
         .filter_map(|row| {
-            let id = row["value"].as_str()?;
-            let label = row["name"].as_str()?;
-            if duplicates.contains(id)
-                || !(profile.selectable)(id)
-                || id.is_empty()
-                || id.len() > 256
-                || id.chars().any(|c| c.is_control() || c.is_whitespace())
-                || label.trim().is_empty()
-                || label.len() > 256
-                || label.chars().any(char::is_control)
-            {
+            let value = row["value"].as_str();
+            if value.is_some() && value == profile.default_row {
                 return None;
             }
-            let evidence = profile
-                .native
-                .as_ref()
-                .and_then(|n| (n.modalities)(native?, id));
-            if evidence == Some(false) {
-                text_only.insert(id.to_owned());
+            let choice = value
+                .filter(|value| !duplicates.contains(value))
+                .and_then(|value| (profile.choice)(value, row["name"].as_str()?, native))
+                .filter(|choice| {
+                    readable(&choice.id)
+                        && !choice.id.chars().any(char::is_whitespace)
+                        && readable(&choice.label)
+                });
+            let Some(choice) = choice else {
+                unread = true;
+                return None;
+            };
+            if !named.insert(choice.id.clone()) {
+                return None;
             }
-            let image = images && evidence == Some(true);
+            if choice.image == Some(false) {
+                text_only.insert(choice.id.clone());
+            }
+            let image = images && choice.image == Some(true);
             Some(ModelMetadataDto {
                 provider: vendor.descriptor.catalog_provider.into(),
-                model_id: id.into(),
-                display_name: label.into(),
+                model_id: choice.id,
+                display_name: choice.label,
                 input: ModalitiesDto { image, ..text },
                 output: text,
                 image_input: None,
                 tool_use: true,
-                reasoning: None,
-                fast_mode: false,
+                reasoning: choice.reasoning,
+                fast_mode: choice.fast_mode,
                 max_context_window_tokens: limits.max_context_window(),
                 max_output_tokens: limits.max_output(),
                 documentation_url: profile.documentation.into(),
@@ -127,16 +145,21 @@ pub fn read_model_choices(
             })
         })
         .collect();
-    let whole_list = profile.whole_list && models.len() == rows.len();
+    let coverage = if unread {
+        ListCoverage::Partial
+    } else {
+        profile.coverage
+    };
     let current = group["currentValue"]
         .as_str()
-        .filter(|value| models.iter().any(|m| m.model_id.as_str() == *value))
-        .map(str::to_owned);
+        .and_then(|value| (profile.choice)(value, value, native))
+        .map(|choice| choice.id)
+        .filter(|id| models.iter().any(|m| m.model_id == *id));
     Some(ModelChoices {
         agent,
         models,
         text_only,
-        whole_list,
+        coverage,
         current,
     })
 }
@@ -179,7 +202,8 @@ impl LocalDiscovery<'_> {
 
     /// Probe in a private empty directory, without sending a prompt. Each exchange
     /// has a deadline and owns its process group. Cancellation drops the scope.
-    /// Unavailable adapters return no choices. Native failure leaves images unknown.
+    /// Unavailable adapters return no choices. Native failure leaves unknown what
+    /// only the native list says.
     pub async fn probe(mut self) -> Option<ModelChoices> {
         let profile = vendor(self.agent)?.discovery.as_ref()?;
         self.config
@@ -209,7 +233,7 @@ impl LocalDiscovery<'_> {
             .ok()?;
         let (session, images) = result.ok()??;
         let native = match &profile.native {
-            Some(list) if images => self.native(&cwd, list).await,
+            Some(list) => self.native(&cwd, list).await,
             _ => None,
         };
         read_model_choices(self.agent, &session, images, native.as_ref())
@@ -218,11 +242,9 @@ impl LocalDiscovery<'_> {
     async fn native(&self, cwd: &Path, list: &NativeList) -> Option<Value> {
         let args = list.args.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         let mut process = self.start(self.cli, &args, cwd)?;
-        let result = nessa_timer::clock::timeout(
-            Duration::from_secs(8),
-            native_list(&mut process, list.method),
-        )
-        .await;
+        let result =
+            nessa_timer::clock::timeout(Duration::from_secs(8), native_list(&mut process, list))
+                .await;
         process
             .cleanup(Duration::from_millis(200), Duration::from_secs(2))
             .await
@@ -277,35 +299,23 @@ async fn session(
     None
 }
 
-async fn native_list(process: &mut ProcessScope, method: &str) -> Option<Value> {
+async fn native_list(process: &mut ProcessScope, list: &NativeList) -> Option<Value> {
     let mut lines = BufReader::new(process.stdout.take()?.take(FRAME as u64)).lines();
     let input = process.stdin.as_mut()?;
-    for (id, method, params) in [
-        (
-            1,
-            "initialize",
-            json!({"clientInfo":{"name":"nessa","version":env!("CARGO_PKG_VERSION")}}),
-        ),
-        (2, method, json!({})),
-    ] {
-        let message = json!({"id":id,"method":method,"params":params});
-        input.write_all(&encode(message, FRAME).ok()?).await.ok()?;
-        loop {
-            let line = lines.next_line().await.ok()??;
-            let answer: Value = serde_json::from_str(&line).ok()?;
-            if answer.get("id").is_none() {
-                continue;
+    let mut last = None;
+    for request in (list.requests)() {
+        input
+            .write_all(&encode(request.clone(), FRAME).ok()?)
+            .await
+            .ok()?;
+        last = loop {
+            let answer: Value = serde_json::from_str(&lines.next_line().await.ok()??).ok()?;
+            match (list.reply)(&request, &answer) {
+                NativeReply::Other => continue,
+                NativeReply::Refused => return None,
+                NativeReply::Answer(answer) => break Some(answer),
             }
-            if answer["id"] != id || answer.get("error").is_some() || answer.get("method").is_some()
-            {
-                return None;
-            }
-            let result = answer.get("result")?;
-            if id == 2 {
-                return Some(result.clone());
-            }
-            break;
-        }
+        };
     }
-    None
+    last
 }

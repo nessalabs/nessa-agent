@@ -1661,6 +1661,62 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
 }
 
 #[test]
+fn spec_catalog_038_the_listing_marks_what_claude_no_longer_lists() {
+    use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
+    use nessa_catalog::domain::OverrideState;
+    use nessa_catalog::infrastructure::CompiledBaseline;
+    use nessa_sdk::acp::vendors::discovery::read_model_choices;
+    use serde_json::json;
+
+    let inputs = CompiledBaseline::load().unwrap();
+    let agent = AgentId::CLAUDE;
+    let session = json!({"configOptions":[{"id":"model","type":"select","options":[
+        {"value":"fable","name":"Fable 5.2"},{"value":"opus","name":"Opus 5.9"}
+    ]}]});
+    let native = json!([
+        {"value":"fable","resolvedModel":"claude-fable-5-2"},
+        {"value":"opus","resolvedModel":"claude-opus-5-9"}
+    ]);
+    let choices = read_model_choices(agent, &session, true, Some(&native)).unwrap();
+    let sources = CatalogSources {
+        discovery: [(agent, choices)].into(),
+        ..Default::default()
+    };
+    let snapshot = Catalog::start(
+        inputs.revision(),
+        inputs.source(),
+        inputs.members_with(None, &sources).unwrap(),
+        OverrideState::None,
+    )
+    .current();
+    let config: AgentsConfig = serde_json::from_value(json!({
+        "workspace":"/workspace","selected":"claude",
+        "runtimes":{"claude":{"command":"/claude","model":"claude-sonnet-5","toolsEnabled":true}}
+    }))
+    .unwrap();
+    let offered = listed(&config, &HashSet::from([agent]), agent, &snapshot);
+    let shown: Vec<&str> = offered.items[0]
+        .models
+        .iter()
+        .filter(|model| model.unlisted.is_none())
+        .map(|model| model.model_id.as_str())
+        .collect();
+    assert_eq!(shown, ["claude-fable-5-2", "claude-opus-5-9"]);
+    let older = offered.items[0]
+        .models
+        .iter()
+        .find(|model| model.model_id == "claude-opus-5-5")
+        .unwrap();
+    assert_eq!(older.unlisted, Some(true));
+    assert_eq!(older.display_name, "Claude Opus 5.5");
+    let runtime = super::super::agent::AgentRuntime {
+        model: older.model_id.clone(),
+        ..config.runtime(agent).unwrap().clone()
+    };
+    assert!(super::super::agent::model(agent, &snapshot, &runtime).is_ok());
+}
+
+#[test]
 fn spec_catalog_034_a_custom_provider_opens_on_its_own_model() {
     use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
     use nessa_catalog::domain::OverrideState;

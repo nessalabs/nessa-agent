@@ -44,11 +44,19 @@ fn shipped_catalog_loads_from_a_file_and_contains_only_the_current_lineup() {
     assert_eq!(
         keys,
         [
+            ("openai", "gpt-6.3-astra"),
+            ("openai", "gpt-6.2-sol"),
+            ("openai", "gpt-6.1-terra"),
+            ("openai", "gpt-6-luna"),
             ("openai", "gpt-6-astra"),
             ("openai", "gpt-6.1-sol"),
             ("openai", "gpt-5.6-sol"),
             ("openai", "gpt-5.6-terra"),
             ("openai", "gpt-5.6-luna"),
+            ("anthropic", "claude-fable-5-2"),
+            ("anthropic", "claude-opus-5-6"),
+            ("anthropic", "claude-sonnet-5-6"),
+            ("anthropic", "claude-haiku-5-5"),
             ("anthropic", "claude-fable-5-1"),
             ("anthropic", "claude-opus-5-5"),
             ("anthropic", "claude-opus-5"),
@@ -410,14 +418,22 @@ fn shipped_catalog_records_each_models_published_levels_and_fast_mode() {
     )
     .unwrap();
     assert_eq!(catalog.verified_on(), "2026-09-29");
-    let openai_5_6 = &["none", "low", "medium", "high", "xhigh", "max"][..];
+    let from_none = &["none", "low", "medium", "high", "xhigh", "max"][..];
     let five = &["low", "medium", "high", "xhigh", "max"][..];
     let unrecorded = &[][..];
     for (model_id, levels, fast_mode) in [
+        ("gpt-6.3-astra", five, true),
+        ("gpt-6.2-sol", five, true),
+        ("gpt-6.1-terra", from_none, true),
+        ("gpt-6-luna", from_none, true),
         ("gpt-6-astra", five, true),
-        ("gpt-5.6-sol", openai_5_6, true),
-        ("gpt-5.6-terra", openai_5_6, true),
-        ("gpt-5.6-luna", openai_5_6, true),
+        ("gpt-5.6-sol", from_none, true),
+        ("gpt-5.6-terra", from_none, true),
+        ("gpt-5.6-luna", from_none, true),
+        ("claude-fable-5-2", five, true),
+        ("claude-opus-5-6", five, false),
+        ("claude-sonnet-5-6", five, false),
+        ("claude-haiku-5-5", five, false),
         ("claude-fable-5-1", five, false),
         ("claude-opus-5", five, true),
         ("claude-sonnet-5", five, false),

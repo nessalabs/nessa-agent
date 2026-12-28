@@ -36,12 +36,18 @@ function groups(
       id: entry.agent,
       label: entry.launchSource === "mock" ? `${name} mock` : name,
       icon: mark,
-      models: entry.models.map((model) => ({
-        id: model.modelId,
-        label: model.displayName,
-        description: `${contextLabel(model.maxContextWindowTokens)} model max`,
-        icon: mark,
-      })),
+      models: entry.models
+        .filter(
+          (model) =>
+            model.unlisted === undefined ||
+            (entry.agent === value.agent && model.modelId === value.model),
+        )
+        .map((model) => ({
+          id: model.modelId,
+          label: model.displayName,
+          description: `${contextLabel(model.maxContextWindowTokens)} model max`,
+          icon: mark,
+        })),
     }
   })
   const group = listed.find((item) => item.id === value.agent)

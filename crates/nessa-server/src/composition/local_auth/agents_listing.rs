@@ -159,6 +159,7 @@ impl nessa_gateway_machines::agent_programs::AgentsListing for ComposedAgentsLis
                                 .collect(),
                             effort_levels,
                             fast_mode: model.fast_mode,
+                            unlisted: snapshot.unlisted(provider, &model.model_id).then_some(true),
                         }
                     })
                     .collect::<Vec<_>>();
