@@ -22,10 +22,12 @@ export const useRunningFirstPreference = flag(
   "desktop-running-first",
 ).usePreference
 
-export const usePictureInConversationsPreference = flag(
+export const pictureInConversationsPreference = flag(
   "picture-in-conversations",
   "desktop-picture-in-conversations",
-).usePreference
+)
+export const usePictureInConversationsPreference =
+  pictureInConversationsPreference.usePreference
 
 export const useSubagentsPreview = flag("subagents", "desktop-subagents").usePreference
 

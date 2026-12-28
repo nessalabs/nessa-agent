@@ -114,7 +114,7 @@ import {
   type DevicesGateway,
   type PairingNews,
 } from "./devices"
-import { openPlaceEvent } from "./workspace/adapters/open-place"
+import { openPlace } from "./workspace/adapters/open-place"
 import { gatewayVault, type VaultSource } from "../vault"
 import type {
   ClientFollows,
@@ -132,7 +132,7 @@ import {
   browserReviewNotifier,
   hostReviewNotices,
   mergedNotices,
-  openReviewEvent,
+  openReview,
   waitingReviewNotices,
   type HostNotices,
   type WaitingReview,
@@ -622,9 +622,7 @@ export function createDesktopDependencies(
       : undefined
   if (devices && !options.reviewNotices)
     devices.onWaiting(
-      waitingPhoneNotices(
-        browserPhoneNotifier(() => window.dispatchEvent(openPlaceEvent("devices"))),
-      ),
+      waitingPhoneNotices(browserPhoneNotifier(() => openPlace("devices"))),
     )
   const sampleArtifacts = samples?.artifacts
   const heldFiles: HeldFileReader = source
@@ -1167,7 +1165,7 @@ function reviewWaiting(host: HostNotices | undefined): {
     ? hostReviewNotices(host)
     : waitingReviewNotices(
         browserReviewNotifier((conversationId) => {
-          window.dispatchEvent(openReviewEvent(conversationId))
+          openReview(conversationId)
         }),
       )
   bindWaitingReviewNotices(notices.showWaiting)

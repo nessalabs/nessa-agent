@@ -31,6 +31,7 @@ import { workspaceShellSplitViolations } from "./architecture/workspace-shell-sp
 import { teamsGatewayRuleViolations } from "./architecture/teams-gateway-rules.mjs"
 import { personNameViolations } from "./architecture/person-names.mjs"
 import { streamOwnerViolations } from "./architecture/stream-owners.mjs"
+import { windowCustomEventViolations } from "./architecture/window-custom-events.mjs"
 import { answerListViolations } from "./architecture/answer-lists.mjs"
 import { AREA_HANDLERS, areaHandlerFailures } from "./architecture/area-handlers.mjs"
 import { CRATE_INCLUDES, crateIncludeFailures } from "./architecture/crate-includes.mjs"
@@ -360,6 +361,10 @@ for (const file of walk(src)) {
   }
 
   for (const violation of streamOwnerViolations(path, withoutComments(text))) {
+    fail(file, violation)
+  }
+
+  for (const violation of windowCustomEventViolations(path, text)) {
     fail(file, violation)
   }
 
