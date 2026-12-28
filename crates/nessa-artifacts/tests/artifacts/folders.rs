@@ -8,7 +8,10 @@ use nessa_artifacts::{
     domain::{FolderId, Place, ProjectId, Refusal, MAX_FOLDERS, MAX_FOLDER_DEPTH},
     infrastructure::{RecordsFault, SqlArtifactRecords},
 };
-use nessa_auth_ports::{application::group_admin::GroupResources, domain::GroupRefusal};
+use nessa_auth_ports::{
+    application::group_admin::GroupResources,
+    domain::{GroupRefusal, OrganizationId, Owner, PrincipalId},
+};
 
 type Answer = Result<Arranged, ArtifactStoreError>;
 
@@ -544,6 +547,7 @@ async fn folders(world: &World, project: Option<ProjectId>) -> Vec<String> {
         let page = world
             .store
             .folders(FolderWalk {
+                organization: None,
                 project: project.clone(),
                 after,
                 limit: 2,
@@ -775,5 +779,84 @@ async fn spec_folder_002_what_was_in_a_removed_project_is_at_the_top_of_the_libr
         assert_eq!(last.before.as_deref(), Some("project:ch_gone"));
         assert_eq!(last.after.as_deref(), Some("top"));
         assert_eq!(last.by, by("remove"));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_folder_011_walk_isolates_organizations() {
+    let other_org = OrganizationId::new("org_other").unwrap();
+    let other_owner = Owner::person(other_org.clone(), PrincipalId::new("bob").unwrap());
+    for world in worlds() {
+        make(&world, "org-one-top", Place::Top).await;
+        make(&world, "org-one-proj", in_project("ch_shared")).await;
+        ask(
+            &world,
+            "other-top",
+            Arrange::NewFolder {
+                owner: other_owner.clone(),
+                name: name("org-two-top"),
+                place: Place::Top,
+                fresh: FolderId::fresh(),
+            },
+        )
+        .await
+        .unwrap();
+        ask(
+            &world,
+            "other-proj",
+            Arrange::NewFolder {
+                owner: other_owner.clone(),
+                name: name("org-two-proj"),
+                place: in_project("ch_shared"),
+                fresh: FolderId::fresh(),
+            },
+        )
+        .await
+        .unwrap();
+
+        let walk_org = |org: Option<OrganizationId>, proj: Option<ProjectId>| {
+            let store = &world.store;
+            async move {
+                store
+                    .folders(FolderWalk {
+                        organization: org,
+                        project: proj,
+                        after: 0,
+                        limit: 20,
+                    })
+                    .await
+                    .unwrap()
+                    .into_iter()
+                    .map(|listed| listed.folder.name.as_str().to_owned())
+                    .collect::<Vec<_>>()
+            }
+        };
+
+        let org_one = ann().owner.organization().clone();
+        assert_eq!(
+            walk_org(Some(org_one.clone()), None).await,
+            ["org-one-top", "org-one-proj"],
+            "{}",
+            world.kind
+        );
+        assert_eq!(
+            walk_org(Some(org_one), Some(project("ch_shared"))).await,
+            ["org-one-proj"],
+            "{}",
+            world.kind
+        );
+        assert_eq!(
+            walk_org(Some(other_org.clone()), None).await,
+            ["org-two-top", "org-two-proj"],
+            "{}",
+            world.kind
+        );
+        assert_eq!(
+            walk_org(Some(other_org.clone()), Some(project("ch_shared"))).await,
+            ["org-two-proj"],
+            "{}",
+            world.kind
+        );
+        assert_eq!(walk_org(None, None).await.len(), 4, "{}", world.kind);
     }
 }
