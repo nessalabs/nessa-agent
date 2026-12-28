@@ -48,6 +48,7 @@ import {
 import { canPark } from "../../model/parked-tabs"
 import type { ArtifactAsk } from "../../../workspace/model/artifacts"
 import {
+  focusPane,
   paneCount,
   panesOf,
   paneByKey,
@@ -838,9 +839,13 @@ function ownSplit(
     const home = projectOfKey(key)
     if (id === leadTab && home !== at.project) continue
     const split = liveLayout(saved, workspace)
-    if (split === null || !paneShowingItem(split, item)) continue
+    const pane = split && paneShowingItem(split, item)
+    if (!split || !pane) continue
     if (itemsOf(split).some((each) => !seen.includes(each)))
-      return { home, split: closed.reduce<PaneLayout | null>(leftBehind, split) }
+      return {
+        home,
+        split: closed.reduce<PaneLayout | null>(leftBehind, focusPane(split, pane.key)),
+      }
   }
   return { home: at.project, split: null }
 }

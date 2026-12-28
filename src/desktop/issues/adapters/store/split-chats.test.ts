@@ -285,3 +285,17 @@ it("[SPLITCHAT-005|integration|lead-in-recents] parks no project's lead from Rec
   expect(ids(store)).toEqual([])
   expect(place(store)).toEqual({ kind: "project", project: "desktop" })
 })
+
+it.each(["close", "park"] as const)(
+  "[SPLITCHAT-005|integration|keyboard-in-saved-split] keeps the keyboard when %s brings a saved split back",
+  async (how) => {
+    const store = await start(["c"], "desktop", "b")
+    store.dispatch(workspaceActions.focusPane({ pane: paneOf(store, "c") }))
+    open(store, "x", "desktop")
+    beside(store, "b")
+    if (how === "close") close(store, "x")
+    else store.dispatch(parkPane(paneOf(store, "x")))
+    expect(shown(store)).toEqual(["b", "c"])
+    expect(store.getState().workspace.panes!.focused).toBe(paneOf(store, "b"))
+  },
+)
