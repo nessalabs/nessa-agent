@@ -175,3 +175,20 @@ test("detects job-level env secrets regardless of indentation width", () => {
   assert.match(violations[0], /job-level env/)
   assert.match(violations[1], /job-level env/)
 })
+
+test("rejects whole-context secrets references such as toJSON(secrets) and ignores string literals", () => {
+  const workflow = [
+    "jobs:",
+    "  build:",
+    "    runs-on: ubuntu-latest",
+    "    env:",
+    "      ALL_SECRETS: ${{ toJSON(secrets) }}",
+    "      SAFE_LABEL: ${{ 'secrets' }}",
+    "    steps:",
+    "      - run: echo ok",
+  ].join("\n")
+
+  const violations = workflowSecurityViolations(".github/workflows/release.yml", workflow)
+  assert.equal(violations.length, 1)
+  assert.match(violations[0], /job-level env/)
+})

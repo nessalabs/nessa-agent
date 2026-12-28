@@ -1,11 +1,13 @@
 const EXTERNAL_SHA_PATTERN = /^[^@\s]+@[0-9a-f]{40}$/
 const USES_LINE_PATTERN = /^\s*(?:-\s+)?uses:\s*([^\s#]+)/
 const EXPR_BLOCK_PATTERN = /\$\{\{([\s\S]*?)\}\}/g
-const SECRET_REF_PATTERN = /\bsecrets(?:\.|\[)/
+const SINGLE_QUOTED_PATTERN = /'(?:''|[^'])*'/g
+const SECRET_REF_PATTERN = /(?<![.\w-])secrets\b/
 
 function referencesSecret(line) {
   for (const match of line.matchAll(EXPR_BLOCK_PATTERN)) {
-    if (SECRET_REF_PATTERN.test(match[1])) return true
+    const withoutStrings = match[1].replace(SINGLE_QUOTED_PATTERN, "")
+    if (SECRET_REF_PATTERN.test(withoutStrings)) return true
   }
   return false
 }
