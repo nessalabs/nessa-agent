@@ -12,9 +12,18 @@ CREATE INDEX IF NOT EXISTS comment_threads_by_resolved ON comment_threads(artifa
 CREATE INDEX IF NOT EXISTS audit_by_artifact_action ON audit(artifact, action, principal, request);",
 };
 
+const TO_THIRD: SqlStep = SqlStep {
+    from: 2,
+    sqlite: "CREATE INDEX IF NOT EXISTS artifacts_by_org_seq ON artifacts(organization, seq);
+CREATE INDEX IF NOT EXISTS artifacts_by_org_recent ON artifacts(organization, recent_at, seq);
+PRAGMA user_version = 3;",
+    postgres: "CREATE INDEX IF NOT EXISTS artifacts_by_org_seq ON artifacts(organization, seq);
+CREATE INDEX IF NOT EXISTS artifacts_by_org_recent ON artifacts(organization, recent_at, seq);",
+};
+
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "artifacts",
-    sqlite: "PRAGMA user_version = 2;
+    sqlite: "PRAGMA user_version = 3;
 CREATE TABLE scopes(
     scope TEXT PRIMARY KEY,
     gone_at INTEGER);
@@ -41,6 +50,8 @@ CREATE INDEX artifacts_by_owner ON artifacts(organization, owner_kind, owner, id
 CREATE INDEX artifacts_by_chat ON artifacts(made_in);
 CREATE INDEX artifacts_by_folder ON artifacts(folder, id);
 CREATE INDEX artifacts_by_project ON artifacts(project, id);
+CREATE INDEX artifacts_by_org_seq ON artifacts(organization, seq);
+CREATE INDEX artifacts_by_org_recent ON artifacts(organization, recent_at, seq);
 CREATE TABLE folders(
     id TEXT PRIMARY KEY,
     organization TEXT NOT NULL,
@@ -228,6 +239,8 @@ CREATE INDEX artifacts_by_owner ON artifacts(organization, owner_kind, owner, id
 CREATE INDEX artifacts_by_chat ON artifacts(made_in);
 CREATE INDEX artifacts_by_folder ON artifacts(folder, id);
 CREATE INDEX artifacts_by_project ON artifacts(project, id);
+CREATE INDEX artifacts_by_org_seq ON artifacts(organization, seq);
+CREATE INDEX artifacts_by_org_recent ON artifacts(organization, recent_at, seq);
 CREATE TABLE folders(
     id text PRIMARY KEY,
     organization text NOT NULL,
@@ -389,5 +402,5 @@ CREATE TABLE audit(
 CREATE INDEX audit_by_artifact ON audit(artifact, position);
 CREATE INDEX audit_by_chat ON audit(conversation, position);
 CREATE INDEX audit_by_artifact_action ON audit(artifact, action, principal, request);",
-    steps: &[TO_SECOND],
+    steps: &[TO_SECOND, TO_THIRD],
 };

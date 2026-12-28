@@ -565,6 +565,7 @@ async fn project_listed(world: &World, id: ArtifactId) -> Option<ProjectId> {
     let page = world
         .store
         .walk(LibraryWalk {
+            organization: None,
             person: "ann".into(),
             order: LibraryOrder::Recent { below: None },
             limit: 10,
