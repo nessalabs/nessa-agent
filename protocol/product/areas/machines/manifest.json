@@ -872,7 +872,7 @@
       "grant": "simulators.manage",
       "right": "simulators.change.everywhere",
       "lane": "requests",
-      "result": "EmptyResult"
+      "result": "SimulatorSpot"
     },
     "simulators.drag": {
       "params": "SimulatorDragParams",

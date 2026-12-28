@@ -1685,6 +1685,8 @@ pub struct CompanionUse {
     pub number: u64,
     pub tool: String,
     pub sent: Vec<CompanionUseNumber>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answered: Option<Vec<CompanionUseNumber>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

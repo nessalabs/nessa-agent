@@ -1,11 +1,11 @@
 use nessa_contract_machines::shapes::{
-    Simulator as WireSimulator, SimulatorElement, SimulatorPower, SimulatorScreen, Simulators,
-    SimulatorsInstall, SimulatorsMissing, SimulatorsPart,
+    Simulator as WireSimulator, SimulatorElement, SimulatorPower, SimulatorScreen, SimulatorSpot,
+    Simulators, SimulatorsInstall, SimulatorsMissing, SimulatorsPart,
 };
 use nessa_gateway_frame::fit;
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use nessa_simulators::domain::{
-    Element, Install, Listed, Missing, Part, Power, Simulator, MOST_LISTED,
+    Element, Install, Listed, Missing, Part, Power, Simulator, Spot, MOST_LISTED,
 };
 
 use super::WHOLE;
@@ -96,6 +96,13 @@ pub(super) fn simulators(listed: Listed) -> Simulators {
 
 fn part(length: f64) -> u64 {
     (length.clamp(0.0, 1.0) * WHOLE as f64).round() as u64
+}
+
+pub(super) fn spot(at: Spot) -> SimulatorSpot {
+    SimulatorSpot {
+        x: part(at.x()),
+        y: part(at.y()),
+    }
 }
 
 fn element(element: Element) -> SimulatorElement {
