@@ -42,7 +42,7 @@ pub fn org(name: &str) -> OrganizationId {
 }
 
 pub fn person(seed: u8) -> PersonId {
-    PersonId::from_random([seed; 17])
+    PersonId::from_bytes([seed; 17])
 }
 
 pub fn caller() -> Caller {

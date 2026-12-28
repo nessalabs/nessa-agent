@@ -27,6 +27,7 @@ nessa-secrets = { path = "../nessa-secrets" }
 nessa-data = { path = "../nessa-data" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-types = { path = "../nessa-types" }
+rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-webpki = { version = "0.103", default-features = false, features = ["ring", "std"] }
 serde = { version = "1", features = ["derive"] }

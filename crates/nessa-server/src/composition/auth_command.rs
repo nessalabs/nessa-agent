@@ -87,11 +87,10 @@ pub(super) fn execute_with_leader(
     } else {
         let gateway_id = Uuid::new_v4().to_string();
         let organization_id = Uuid::new_v4().to_string();
-        let principal_id = nessa_enterprise::application::EnterpriseIdSource::person_id(
-            &nessa_enterprise::link::infrastructure::RandomIds,
-        )
-        .as_str()
-        .to_owned();
+        let binding = super::enterprise_link::local_owner_binding(&gateway_id)?;
+        let principal_id = nessa_enterprise::domain::PersonId::of(&binding)
+            .as_str()
+            .to_owned();
         store.bootstrap(BootstrapRequest {
             gateway_id: gateway_id.clone(),
             organization: OrganizationInputDto {

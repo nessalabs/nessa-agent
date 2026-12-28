@@ -4564,7 +4564,9 @@ mod owner_head_tests {
         assert_eq!(owner_head(&connection, &alice).unwrap(), highest);
 
         let mut statement = connection.prepare(OWNER_HEAD_LATEST_SQL).unwrap();
-        let latest: Option<i64> = statement.query_row(owned_by(&alice), |row| row.get(0)).unwrap();
+        let latest: Option<i64> = statement
+            .query_row(owned_by(&alice), |row| row.get(0))
+            .unwrap();
         assert_eq!(latest, Some(highest));
 
         let vm_steps = statement.get_status(rusqlite::StatementStatus::VmStep);
@@ -4574,4 +4576,3 @@ mod owner_head_tests {
         );
     }
 }
-

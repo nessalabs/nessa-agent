@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct JoiningPerson {
     pub person: PersonId,
     pub binding: Binding,
+    pub standing: Standing,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -63,6 +64,7 @@ pub struct Acceptance {
     pub keys: OrgKeys,
     pub origin: Option<HttpOrigin>,
     pub people: JoiningPeople,
+    pub accepted_by: PersonId,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -701,7 +703,10 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
     }
     let invite = open_invite(draft.invites.get(&acceptance.invite), facts.now_ms)?;
     let name = invite.organization_name.clone();
-    if acceptance.enterprise != draft.id || of_one.as_ref() != Some(&acceptance.current_enterprise)
+    if acceptance.enterprise != draft.id
+        || of_one
+            .as_ref()
+            .is_some_and(|of_one| *of_one != acceptance.current_enterprise)
     {
         return Err(Refusal::AcceptanceStale);
     }
@@ -733,12 +738,18 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
     if held_people.keys().any(|person| !listed.contains(person)) {
         return Err(Refusal::IdentitySourceMismatch);
     }
-    let relaxed = held_people.iter().any(|(person, held)| {
+    let brought = |joining: &JoiningPerson| {
+        held_people
+            .get(&joining.person)
+            .copied()
+            .unwrap_or(joining.standing)
+    };
+    let relaxed = acceptance.people.iter().any(|joining| {
         draft
             .people
-            .get(person)
+            .get(&joining.person)
             .map(PersonRecord::admin_standing)
-            .is_some_and(|here| here < *held)
+            .is_some_and(|here| here < brought(joining))
     });
     if relaxed {
         return Err(Refusal::StandingRelaxed);
@@ -750,10 +761,7 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
         ProviderListing::Listed
     };
     for joining in to_adopt {
-        let standing = held_people
-            .get(&joining.person)
-            .copied()
-            .unwrap_or(Standing::Active);
+        let standing = brought(joining);
         draft.people.insert(
             joining.person.clone(),
             PersonRecord::from_split_parts(
@@ -768,6 +776,14 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
                 changed_at,
             ),
         );
+    }
+    if draft.admins == Admins::FirstToJoin {
+        let founder = &acceptance.accepted_by;
+        let active = draft.people.get(founder).map(PersonRecord::admin_standing);
+        if !listed.contains(founder) || active != Some(Standing::Active) {
+            return Err(Refusal::AcceptanceStale);
+        }
+        draft.admins = Admins::Named(BTreeSet::from([founder.clone()]));
     }
     if let Some(found) = draft.invites.get_mut(&acceptance.invite) {
         found.state = InviteState::Used;

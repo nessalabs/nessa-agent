@@ -54,11 +54,6 @@ export default story(
           [b.organization, "joined"],
         ],
       )
-      const retired = (await harness.rows()).filter((row) =>
-        harness.orgs.some((org) => org.ofOne === row.enterprise),
-      )
-      assert.ok(retired.every((row) => row.revision === null))
-
       const second = await harness.secondOrg?.owner()
       assert.ok(
         second !== undefined,

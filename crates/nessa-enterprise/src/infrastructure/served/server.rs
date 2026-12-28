@@ -1,4 +1,4 @@
-use super::tls::{self, Accepting};
+use super::tls;
 use crate::application::{Answer, AuthorityCalls, CallerCheck, CallerRefused, ErrorCode};
 use crate::domain::Digest;
 use crate::infrastructure::wire::{decode_request, encode_response, Response};
@@ -30,11 +30,11 @@ const ACCEPT_BACKOFF: std::time::Duration = std::time::Duration::from_millis(50)
 
 pub async fn serve_on(
     listener: TcpListener,
-    accepting: Accepting,
+    accepting: Arc<rustls::ServerConfig>,
     endpoint: Arc<ServedEndpoint>,
     mut shutdown: oneshot::Receiver<()>,
 ) {
-    let acceptor = TlsAcceptor::from(accepting.config);
+    let acceptor = TlsAcceptor::from(accepting);
     loop {
         tokio::select! {
             biased;

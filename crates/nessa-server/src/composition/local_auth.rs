@@ -1275,27 +1275,6 @@ pub(super) async fn product_state(
                 .await?
             }
         };
-    let enterprise_identity: Option<Arc<dyn nessa_deployment::application::WorkloadIdentity>> =
-        config
-            .shared_deployment()
-            .map(|shared| {
-                Arc::new(nessa_relay::leader_relay::FileIdentity::new(
-                    shared.identity_directory.clone(),
-                    shared.deployment.replica_name(),
-                )) as Arc<dyn nessa_deployment::application::WorkloadIdentity>
-            })
-            .or_else(|| {
-                std::env::var("NESSA_ENTERPRISE_IDENTITY_DIR")
-                    .ok()
-                    .filter(|dir| !dir.is_empty())
-                    .map(|dir| {
-                        Arc::new(nessa_relay::leader_relay::FileIdentity::new(
-                            std::path::PathBuf::from(dir),
-                            organization.as_str().to_owned(),
-                        ))
-                            as Arc<dyn nessa_deployment::application::WorkloadIdentity>
-                    })
-            });
     let registry_members: Vec<nessa_auth::domain::PrincipalId> =
         nessa_auth::application::org_publication::OrganizationRegistry::snapshot(
             org_registry.as_ref(),
@@ -1325,7 +1304,6 @@ pub(super) async fn product_state(
         },
         leader,
         config,
-        enterprise_identity.clone(),
         statement_signer.clone(),
     )
     .await?;
@@ -1366,14 +1344,11 @@ pub(super) async fn product_state(
             nessa_enterprise::domain::DEFAULT_MAX_AGE_MS,
         )),
     );
-    let connector = enterprise_identity.map(|identity| {
-        super::enterprise_link::served_connector(
-            organization.clone(),
-            identity,
-            statement_signer.clone(),
-            product.clock.clone(),
-        )
-    });
+    let connector = Some(super::enterprise_link::served_connector(
+        organization.clone(),
+        statement_signer.clone(),
+        product.clock.clone(),
+    ));
     let enterprise_policy = Arc::new(CedarEnterprisePolicy::new().map_err(setup_error)?);
     let linked = Arc::new(nessa_enterprise::link::application::LinkedOrganization {
         link: enterprise.link.clone(),

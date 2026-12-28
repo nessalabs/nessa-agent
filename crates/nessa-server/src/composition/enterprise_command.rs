@@ -4,16 +4,14 @@ use super::local_auth::SystemClock;
 use super::stores::secrets::key_wraps;
 use crate::core::RunError;
 use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::PersonName;
 use nessa_deployment::application::{Initiator, WorkloadIdentity};
 use nessa_enterprise::application::{
     operator_of, reconcile_rotation_audit, rotate_key_audited, Authority, AuthorityCalls,
-    EnterpriseIdSource, EnterpriseStore, RotationAuditError, RotationOutcome, StoreAnswer,
+    EnterpriseStore, RotationAuditError, RotationOutcome, StoreAnswer,
 };
 use nessa_enterprise::domain::{
-    Actor, AuthorityAddress, Binding, ClientId, EnterpriseId, EnterpriseName, Founder,
-    IdentitySource, Issuer, MembershipSource, Milliseconds, Operator, OrgName, ServedEnterprise,
-    Subject, DEFAULT_MAX_AGE_MS,
+    Actor, AuthorityAddress, ClientId, EnterpriseId, EnterpriseName, IdentitySource, Issuer,
+    MembershipSource, Milliseconds, Operator, OrgName, ServedEnterprise, DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::served::caller::ServedCallerCheck;
@@ -25,8 +23,7 @@ use nessa_enterprise::infrastructure::sql::SqlEnterpriseStore;
 use nessa_enterprise::infrastructure::wire::encode_invite_token;
 use nessa_enterprise::link::infrastructure::RandomIds;
 use nessa_gateway_host::cli::entrypoint::{
-    EnterpriseCommand, EnterpriseFoundOptions, EnterpriseInviteOptions,
-    EnterpriseRegisterOrgOptions, ENTERPRISE_HELP,
+    EnterpriseCommand, EnterpriseFoundOptions, EnterpriseInviteOptions, ENTERPRISE_HELP,
 };
 use nessa_gateway_host::env::Environment;
 use nessa_relay::leader_relay::FileIdentity;
@@ -167,7 +164,6 @@ pub(super) async fn execute(command: EnterpriseCommand) -> Result<(), RunError> 
         EnterpriseCommand::Serve => serve().await,
         EnterpriseCommand::Found(options) => found(options).await,
         EnterpriseCommand::Invite(options) => invite(options).await,
-        EnterpriseCommand::RegisterOrg(options) => register_org(options).await,
         EnterpriseCommand::RotateKey => rotate_key().await,
     }
 }
@@ -199,27 +195,15 @@ impl PemFiles for FsPemFiles {
     }
 }
 
-fn load_tls_roots(
-    files: &dyn PemFiles,
-    client_roots_path: &str,
-    next_tls_root_path: Option<&str>,
-) -> Result<(Vec<u8>, Option<[u8; 32]>), RunError> {
-    let client_roots_pem = files
-        .read(client_roots_path)
-        .map_err(|error| failed("read NESSA_ENTERPRISE_CLIENT_ROOTS")(&error))?;
-    let next_tls_root = match next_tls_root_path {
-        Some(path) => {
-            let pem = files
-                .read(path)
-                .map_err(|error| failed("read NESSA_ENTERPRISE_NEXT_TLS_ROOT")(&error))?;
-            Some(
-                tls::root_spki_sha256(&pem)
-                    .map_err(|error| failed("parse NESSA_ENTERPRISE_NEXT_TLS_ROOT")(&error))?,
-            )
-        }
-        None => None,
-    };
-    Ok((client_roots_pem, next_tls_root))
+fn next_tls_root(files: &dyn PemFiles, path: Option<&str>) -> Result<Option<[u8; 32]>, RunError> {
+    path.map(|path| {
+        let pem = files
+            .read(path)
+            .map_err(|error| failed("read NESSA_ENTERPRISE_NEXT_TLS_ROOT")(&error))?;
+        tls::root_spki_sha256(&pem)
+            .map_err(|error| failed("parse NESSA_ENTERPRISE_NEXT_TLS_ROOT")(&error))
+    })
+    .transpose()
 }
 
 async fn serve() -> Result<(), RunError> {
@@ -227,24 +211,16 @@ async fn serve() -> Result<(), RunError> {
         RunError::Agent("nessa enterprise serve: NESSA_ENTERPRISE_LISTEN is not set".into())
     })?;
     let public_origin = parse_public_origin()?;
-    let client_roots_path = variable("NESSA_ENTERPRISE_CLIENT_ROOTS").ok_or_else(|| {
-        RunError::Agent("nessa enterprise serve: NESSA_ENTERPRISE_CLIENT_ROOTS is not set".into())
-    })?;
     let next_tls_root_path = variable("NESSA_ENTERPRISE_NEXT_TLS_ROOT");
 
     let config = Environment::from_system()?;
     let leader = leader::lead(&config).await?;
     let result = async {
-        let (client_roots_pem, next_tls_root) = load_tls_roots(
-            &FsPemFiles,
-            &client_roots_path,
-            next_tls_root_path.as_deref(),
-        )?;
+        let next_tls_root = next_tls_root(&FsPemFiles, next_tls_root_path.as_deref())?;
         let credentials = workload_credentials(&config).await?;
-        let (accepting, root_spki) = tls::accepting_with_client_roots(
+        let (accepting, root_spki) = tls::accepting_any_client(
             &credentials.certificate_chain_pem,
             &credentials.private_key_pem,
-            &client_roots_pem,
         )
         .map_err(|error| failed("configure mTLS")(&error))?;
         serve_leading(
@@ -270,7 +246,7 @@ async fn serve_leading(
     public_origin: HttpOrigin,
     root_spki: [u8; 32],
     next_tls_root: Option<[u8; 32]>,
-    accepting: tls::Accepting,
+    accepting: Arc<rustls::ServerConfig>,
 ) -> Result<(), RunError> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let store = open_enterprise_store(leader, clock.clone())?;
@@ -441,55 +417,6 @@ async fn issue_authority_invite(
     }
 }
 
-async fn register_of_one_in_store(
-    store: &dyn EnterpriseStore,
-    raw_org: &str,
-    raw_key: &str,
-    explicit_of_one: Option<&str>,
-    identity: &IdentitySource,
-) -> Result<(nessa_auth::domain::OrganizationId, EnterpriseId), RunError> {
-    use base64::Engine as _;
-    let org_id = nessa_auth::domain::OrganizationId::new(raw_org.to_owned())
-        .map_err(|error| failed("of-one organization id")(&error))?;
-    let decoded = base64::engine::general_purpose::URL_SAFE_NO_PAD
-        .decode(raw_key)
-        .map_err(|error| failed("of-one key base64url")(&error))?;
-    let key_bytes: [u8; nessa_auth::domain::pairing::DeviceKey::LENGTH] = decoded
-        .try_into()
-        .map_err(|_| RunError::Agent("nessa enterprise: of-one key must be 32 bytes".into()))?;
-    let device_key = nessa_auth::domain::pairing::DeviceKey::new(key_bytes);
-    let mut start = nessa_enterprise::link::application::of_one_start(
-        &nessa_enterprise::link::application::OfOneSettings {
-            organization: &org_id,
-            organization_name: None,
-            key: device_key,
-            sign_in: None,
-            gateway: org_id.as_str(),
-            origin: None,
-        },
-    )
-    .map_err(|error| failed("of-one record")(&error))?;
-    if let Some(raw) = explicit_of_one {
-        start.id = EnterpriseId::new(raw.to_owned())
-            .map_err(|error| failed("of-one enterprise id")(&error))?;
-    }
-    start.identity = identity.clone();
-    let of_one_id = start.id.clone();
-    let of_one_record = nessa_enterprise::domain::EnterpriseRecord::of_one(start);
-    match store.found(of_one_record, &Actor::Authority).await {
-        StoreAnswer::Committed(_) => Ok((org_id, of_one_id)),
-        StoreAnswer::Refused(refusal) => Err(RunError::Agent(format!(
-            "nessa enterprise: register of-one {} refused ({})",
-            org_id.as_str(),
-            refusal.as_str()
-        ))),
-        other => Err(RunError::Agent(format!(
-            "nessa enterprise: register of-one {} failed ({other:?})",
-            org_id.as_str()
-        ))),
-    }
-}
-
 async fn found(options: EnterpriseFoundOptions) -> Result<(), RunError> {
     let enterprise_id =
         EnterpriseId::new(options.id).map_err(|error| failed("enterprise id")(&error))?;
@@ -498,45 +425,25 @@ async fn found(options: EnterpriseFoundOptions) -> Result<(), RunError> {
     let issuer = Issuer::new(options.issuer).map_err(|error| failed("issuer")(&error))?;
     let client = ClientId::new(options.client).map_err(|error| failed("client")(&error))?;
     let membership = parse_membership_source(&options.membership)?;
-    let founder_subject =
-        Subject::new(options.founder_subject).map_err(|error| failed("founder subject")(&error))?;
-    let founder_name = PersonName::unnamed();
-    let first_org = options
-        .first_organization_name
-        .map(|name| OrgName::new(name).map_err(|error| failed("first organization name")(&error)))
-        .transpose()?;
+    let first_org = OrgName::new(options.first_organization_name)
+        .map_err(|error| failed("first organization name")(&error))?;
 
     let config = Environment::from_system()?;
     let leader = leader::lead_now(&config).await?;
     let result = async {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
         let store = open_enterprise_store(&leader, clock.clone())?;
-        let invite_context = if first_org.is_some() {
-            Some(prepare_invite_context(&config, &leader).await?)
-        } else {
-            None
-        };
-        let founder_id = RandomIds.person_id();
+        let context = prepare_invite_context(&config, &leader).await?;
         let record = nessa_enterprise::domain::EnterpriseRecord::served(ServedEnterprise {
             id: enterprise_id.clone(),
             name: enterprise_name,
             identity: IdentitySource {
-                issuer: issuer.clone(),
-                client: client.clone(),
+                issuer,
+                client,
                 membership,
             },
-            founder: Founder {
-                person: founder_id.clone(),
-                binding: Binding {
-                    issuer,
-                    client,
-                    subject: founder_subject,
-                },
-                email: None,
-                display_name: founder_name,
-            },
+            founder: None,
         });
-        let of_one_identity = record.identity().clone();
         let revision = match store.found(record, &Actor::Authority).await {
             StoreAnswer::Committed(revision) => revision,
             StoreAnswer::Refused(refusal) => {
@@ -551,41 +458,20 @@ async fn found(options: EnterpriseFoundOptions) -> Result<(), RunError> {
                 )));
             }
         };
-        let mut seeded_of_ones = Vec::new();
-        for (raw_org, raw_key) in &options.of_ones {
-            let (org_id, of_one_id) =
-                register_of_one_in_store(store.as_ref(), raw_org, raw_key, None, &of_one_identity)
-                    .await?;
-            seeded_of_ones.push(serde_json::json!({
-                "organization": org_id.as_str(),
-                "ofOne": of_one_id.as_str(),
-            }));
-        }
-        let invite_json = match (first_org, invite_context) {
-            (Some(org_name), Some(context)) => Some(
-                issue_authority_invite(
-                    context,
-                    store,
-                    &enterprise_id,
-                    org_name,
-                    options.invite_ttl_secs.unwrap_or(DEFAULT_INVITE_TTL_SECS),
-                    clock,
-                )
-                .await?,
-            ),
-            _ => None,
-        };
-        let mut output = serde_json::json!({
+        let invite = issue_authority_invite(
+            context,
+            store,
+            &enterprise_id,
+            first_org,
+            options.invite_ttl_secs.unwrap_or(DEFAULT_INVITE_TTL_SECS),
+            clock,
+        )
+        .await?;
+        let output = serde_json::json!({
             "enterprise": enterprise_id.as_str(),
             "revision": revision.get(),
-            "founder": founder_id.as_str(),
+            "invite": invite,
         });
-        if let Some(invite) = invite_json {
-            output["invite"] = invite;
-        }
-        if !seeded_of_ones.is_empty() {
-            output["ofOnes"] = serde_json::Value::Array(seeded_of_ones);
-        }
         let line = format!("{output}\n");
         let _ = std::io::stdout().write_all(line.as_bytes());
         Ok(())
@@ -615,49 +501,6 @@ async fn invite(options: EnterpriseInviteOptions) -> Result<(), RunError> {
             clock,
         )
         .await?;
-        let line = format!("{output}\n");
-        let _ = std::io::stdout().write_all(line.as_bytes());
-        Ok(())
-    }
-    .await;
-    let _ = leader.release().await;
-    result
-}
-
-async fn register_org(options: EnterpriseRegisterOrgOptions) -> Result<(), RunError> {
-    let enterprise_id =
-        EnterpriseId::new(options.enterprise).map_err(|error| failed("enterprise id")(&error))?;
-    let config = Environment::from_system()?;
-    let leader = leader::lead_now(&config).await?;
-    let result = async {
-        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
-        let store = open_enterprise_store(&leader, clock)?;
-        let record = store
-            .read(&enterprise_id)
-            .await
-            .map_err(|_| {
-                RunError::Agent(
-                    "nessa enterprise register-org: enterprise store unavailable".into(),
-                )
-            })?
-            .ok_or_else(|| {
-                RunError::Agent(format!(
-                    "nessa enterprise register-org: enterprise '{}' not found",
-                    enterprise_id.as_str()
-                ))
-            })?;
-        let (org_id, of_one_id) = register_of_one_in_store(
-            store.as_ref(),
-            &options.organization,
-            &options.key,
-            options.of_one.as_deref(),
-            record.identity(),
-        )
-        .await?;
-        let output = serde_json::json!({
-            "organization": org_id.as_str(),
-            "ofOne": of_one_id.as_str(),
-        });
         let line = format!("{output}\n");
         let _ = std::io::stdout().write_all(line.as_bytes());
         Ok(())
@@ -796,28 +639,18 @@ mod tests {
     }
 
     #[test]
-    fn load_tls_roots_refuses_missing_client_roots_file() {
+    fn a_missing_next_tls_root_is_refused() {
         let files = FakePemFiles(BTreeMap::new());
-        let err = load_tls_roots(&files, "/missing/roots.pem", None).unwrap_err();
-        assert!(err.to_string().contains("NESSA_ENTERPRISE_CLIENT_ROOTS"));
-    }
-
-    #[test]
-    fn load_tls_roots_refuses_missing_next_tls_root_file() {
-        let mut map = BTreeMap::new();
-        map.insert("/roots.pem".to_owned(), b"client-roots".to_vec());
-        let files = FakePemFiles(map);
-        let err = load_tls_roots(&files, "/roots.pem", Some("/missing/next.pem")).unwrap_err();
+        let err = next_tls_root(&files, Some("/missing/next.pem")).unwrap_err();
         assert!(err.to_string().contains("NESSA_ENTERPRISE_NEXT_TLS_ROOT"));
     }
 
     #[test]
-    fn load_tls_roots_refuses_malformed_next_tls_root_pem() {
+    fn a_malformed_next_tls_root_is_refused() {
         let mut map = BTreeMap::new();
-        map.insert("/roots.pem".to_owned(), b"client-roots".to_vec());
         map.insert("/next.pem".to_owned(), b"not-a-valid-pem".to_vec());
         let files = FakePemFiles(map);
-        let err = load_tls_roots(&files, "/roots.pem", Some("/next.pem")).unwrap_err();
+        let err = next_tls_root(&files, Some("/next.pem")).unwrap_err();
         assert!(err.to_string().contains("NESSA_ENTERPRISE_NEXT_TLS_ROOT"));
     }
 
@@ -882,48 +715,5 @@ mod tests {
             .unwrap();
         assert_eq!(history.entries().len(), 2);
         let _ = next.release().await;
-    }
-
-    #[tokio::test]
-    async fn register_of_one_creates_holder_and_rejects_duplicate() {
-        use base64::Engine as _;
-        let store = nessa_enterprise::infrastructure::memory::MemoryAuthority::new(
-            DEFAULT_MAX_AGE_MS,
-            Arc::new(SystemClock),
-        );
-        let identity = IdentitySource {
-            issuer: Issuer::new("https://idp.example").unwrap(),
-            client: ClientId::new("client-1").unwrap(),
-            membership: MembershipSource::Roster,
-        };
-        let key = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([7u8; 32]);
-        let (org_id, of_one_id) =
-            register_of_one_in_store(&store, "org-alpha", &key, None, &identity)
-                .await
-                .unwrap();
-        assert_eq!(org_id.as_str(), "org-alpha");
-        assert_eq!(of_one_id.as_str(), "of-one-org-alpha");
-        assert_eq!(
-            store.holder_of(&org_id).await.unwrap(),
-            Some(of_one_id.clone())
-        );
-
-        let dup = register_of_one_in_store(&store, "org-alpha", &key, None, &identity).await;
-        assert!(dup.is_err());
-
-        let (org_beta, custom_id) =
-            register_of_one_in_store(&store, "org-beta", &key, Some("solo-custom"), &identity)
-                .await
-                .unwrap();
-        assert_eq!(custom_id.as_str(), "solo-custom");
-        assert_eq!(store.holder_of(&org_beta).await.unwrap(), Some(custom_id));
-
-        let long_org = "a".repeat(65);
-        let (org_long, long_of_one) =
-            register_of_one_in_store(&store, &long_org, &key, None, &identity)
-                .await
-                .unwrap();
-        assert_eq!(org_long.as_str(), long_org);
-        assert_eq!(store.holder_of(&org_long).await.unwrap(), Some(long_of_one));
     }
 }

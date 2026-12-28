@@ -178,13 +178,6 @@ fn token(prefix: &str) -> String {
 }
 
 impl EnterpriseIdSource for RandomIds {
-    fn person_id(&self) -> PersonId {
-        let mut bytes = [0u8; 17];
-        bytes[..16].copy_from_slice(uuid::Uuid::new_v4().as_bytes());
-        bytes[16] = uuid::Uuid::new_v4().as_bytes()[0];
-        PersonId::from_random(bytes)
-    }
-
     fn enterprise_id(&self) -> EnterpriseId {
         EnterpriseId::new(token("en_")).expect("a uuid token is a valid enterprise id")
     }

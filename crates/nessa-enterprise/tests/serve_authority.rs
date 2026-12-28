@@ -1,6 +1,5 @@
 mod common;
 
-use async_trait::async_trait;
 use common::*;
 use http::{header, Method, Request, StatusCode};
 use http_body_util::{BodyExt, Full};
@@ -15,7 +14,6 @@ use nessa_auth::domain::org_statement::StatementKind;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::OrganizationId;
 use nessa_data::SqlStore;
-use nessa_deployment::application::{IdentityUnavailable, WorkloadCredentials, WorkloadIdentity};
 use nessa_deployment::Epoch;
 use nessa_enterprise::application::{
     AdminSessions, ApplyAnswer, AuthorityApply, AuthorityCalls, AuthorityFeed, EnterpriseIdSource,
@@ -24,7 +22,7 @@ use nessa_enterprise::application::{
 use nessa_enterprise::domain::{
     Acceptance, Actor, AuthorityAddress, Change, Digest, EnterpriseId, EnterpriseName,
     EnterpriseOfOne, EnterpriseRecord, IdentitySource, InviteId, JoiningPeople, Milliseconds,
-    OrgKeys, OrgName, PersonId, PinnedKeys, Refusal, Revision, ViewApplied, DEFAULT_MAX_AGE_MS,
+    OrgKeys, OrgName, PinnedKeys, Refusal, Revision, ViewApplied, DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::served::caller::ServedCallerCheck;
@@ -39,7 +37,8 @@ use nessa_secrets::domain::ScopeClass;
 use nessa_secrets::infrastructure::{MemoryKeyWrap, SqlSealedRows, SQL_SCHEMA as SECRETS_SCHEMA};
 use nessa_types::http_origin::HttpOrigin;
 use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, Issuer, KeyPair};
-use rustls::pki_types::ServerName;
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, ServerName};
 use serde_json::json;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -99,10 +98,6 @@ impl StatementSigner for OrgSigner {
 struct Counter(AtomicU8);
 
 impl EnterpriseIdSource for Counter {
-    fn person_id(&self) -> PersonId {
-        person(100 + self.0.fetch_add(1, Ordering::SeqCst))
-    }
-
     fn enterprise_id(&self) -> EnterpriseId {
         enterprise(&format!("solo-{}", self.0.fetch_add(1, Ordering::SeqCst)))
     }
@@ -112,20 +107,9 @@ impl EnterpriseIdSource for Counter {
     }
 }
 
-struct StaticIdentity(WorkloadCredentials);
-
-#[async_trait]
-impl WorkloadIdentity for StaticIdentity {
-    async fn credentials(&self) -> Result<WorkloadCredentials, IdentityUnavailable> {
-        Ok(self.0.clone())
-    }
-}
-
 struct Pki {
     server_chain_pem: Vec<u8>,
     server_key_pem: Vec<u8>,
-    client_roots_pem: Vec<u8>,
-    client_creds: WorkloadCredentials,
     root_spki: Digest,
 }
 
@@ -145,37 +129,12 @@ fn make_pki() -> Pki {
         .signed_by(&server_leaf_key, &server_ca_issuer)
         .unwrap();
 
-    let mut client_ca_params = CertificateParams::new(Vec::new()).unwrap();
-    client_ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-    client_ca_params
-        .distinguished_name
-        .push(DnType::CommonName, "Client CA");
-    let client_ca_key = KeyPair::generate().unwrap();
-    let client_ca_cert = client_ca_params.self_signed(&client_ca_key).unwrap();
-    let client_ca_issuer = Issuer::from_params(&client_ca_params, &client_ca_key);
-
-    let client_leaf_params = CertificateParams::new(vec!["gateway.internal".to_owned()]).unwrap();
-    let client_leaf_key = KeyPair::generate().unwrap();
-    let client_leaf_cert = client_leaf_params
-        .signed_by(&client_leaf_key, &client_ca_issuer)
-        .unwrap();
-
     let server_chain_pem =
         format!("{}\n{}", server_leaf_cert.pem(), server_ca_cert.pem()).into_bytes();
     let root_spki = tls::root_spki_sha256(&server_chain_pem).unwrap();
-    let client_roots_pem = client_ca_cert.pem().into_bytes();
-    let client_creds = WorkloadCredentials {
-        certificate_chain_pem: format!("{}\n{}", client_leaf_cert.pem(), client_ca_cert.pem())
-            .into_bytes(),
-        private_key_pem: client_leaf_key.serialize_pem().into_bytes(),
-        trust_roots_pem: client_roots_pem.clone(),
-        peer_name: "enterprise.example".to_owned(),
-    };
     Pki {
         server_chain_pem,
         server_key_pem: server_leaf_key.serialize_pem().into_bytes(),
-        client_roots_pem,
-        client_creds,
         root_spki,
     }
 }
@@ -224,12 +183,8 @@ async fn start_replica(
     let signer = Arc::new(AuthoritySigner::ensure(secrets, epoch(ep)).unwrap());
     let view_key = signer.key().unwrap();
 
-    let (accepting, root_spki) = tls::accepting_with_client_roots(
-        &pki.server_chain_pem,
-        &pki.server_key_pem,
-        &pki.client_roots_pem,
-    )
-    .unwrap();
+    let (accepting, root_spki) =
+        tls::accepting_any_client(&pki.server_chain_pem, &pki.server_key_pem).unwrap();
     let address = AuthorityAddress::new(origin(), root_spki);
     let calls = Arc::new(AuthorityCalls::new(
         store.clone(),
@@ -280,7 +235,6 @@ fn client_for(
     ServedAuthority::new(
         address,
         TlsRootPins::single(pki.root_spki),
-        Arc::new(StaticIdentity(pki.client_creds.clone())),
         signer,
         organization,
         clock,
@@ -347,6 +301,7 @@ async fn seed_and_join(
             keys: OrgKeys::new(vec![signer_a.key()]).unwrap(),
             origin: None,
             people: JoiningPeople::new(Vec::new()).unwrap(),
+            accepted_by: person(1),
         })
         .await;
     assert!(matches!(joined, JoinAnswer::Joined { .. }));
@@ -568,8 +523,7 @@ async fn spec_entorg_025_http_answers_per_case() {
     );
     seed_and_join(r1.store.as_ref(), &org_a, &signer_a, &c1).await;
 
-    let dialing =
-        tls::dialing_pinned(&pki.client_creds, TlsRootPins::single(pki.root_spki)).unwrap();
+    let dialing = tls::dialing_pinned(TlsRootPins::single(pki.root_spki)).unwrap();
     let tcp = TcpStream::connect(r1.addr).await.unwrap();
     let tls_stream = TlsConnector::from(dialing.config)
         .connect(
@@ -646,20 +600,33 @@ async fn spec_entorg_025_http_answers_per_case() {
     driver.abort();
     r1.leading.store(true, Ordering::SeqCst);
 
-    let untrusted_pki = make_pki();
-    let untrusted_client = ServedAuthority::new(
-        AuthorityAddress::new(origin(), pki.root_spki),
-        TlsRootPins::single(pki.root_spki),
-        Arc::new(StaticIdentity(untrusted_pki.client_creds)),
-        signer_a.clone(),
-        org_a.clone(),
-        clock.clone(),
-    )
-    .with_connect_addr(r1.addr);
-    assert_eq!(
-        untrusted_client.view(&org_a, None).await,
-        FeedAnswer::Unreachable
-    );
+    let mut roots = rustls::RootCertStore::empty();
+    for cert in CertificateDer::pem_slice_iter(&pki.server_chain_pem) {
+        let _ = roots.add(cert.unwrap());
+    }
+    let nameless = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_root_certificates(roots)
+    .with_no_client_auth();
+    let tcp = TcpStream::connect(r1.addr).await.unwrap();
+    let answered = match TlsConnector::from(Arc::new(nameless))
+        .connect(
+            ServerName::try_from("enterprise.example".to_owned()).unwrap(),
+            tcp,
+        )
+        .await
+    {
+        Ok(mut stream) => {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            let _ = stream.write_all(b"POST /call HTTP/1.1\r\n\r\n").await;
+            matches!(stream.read(&mut [0u8; 1]).await, Ok(1))
+        }
+        Err(_) => false,
+    };
+    assert!(!answered, "a connection with no client certificate");
 
     let wrong_client = client_for(
         &pki,
@@ -872,12 +839,8 @@ async fn leadership_lost_mid_view_returns_unavailable() {
         leading: leading.clone(),
     });
 
-    let (accepting, root_spki) = tls::accepting_with_client_roots(
-        &pki.server_chain_pem,
-        &pki.server_key_pem,
-        &pki.client_roots_pem,
-    )
-    .unwrap();
+    let (accepting, root_spki) =
+        tls::accepting_any_client(&pki.server_chain_pem, &pki.server_key_pem).unwrap();
     let address = AuthorityAddress::new(origin(), root_spki);
     let calls = Arc::new(AuthorityCalls::new(
         store.clone(),

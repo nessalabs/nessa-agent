@@ -39,7 +39,7 @@ pub fn org(name: &str) -> OrganizationId {
 }
 
 pub fn person(seed: u8) -> PersonId {
-    PersonId::from_random([seed; 17])
+    PersonId::from_bytes([seed; 17])
 }
 
 pub fn invite(name: &str) -> InviteId {
@@ -98,12 +98,12 @@ pub fn served(id: &str, founder: PersonId, founder_subject: &str) -> EnterpriseR
         id: enterprise(id),
         name: EnterpriseName::new("Acme").unwrap(),
         identity: identity(),
-        founder: Founder {
+        founder: Some(Founder {
             person: founder,
             binding: binding(founder_subject),
             email: None,
             display_name: named("Founder"),
-        },
+        }),
     })
 }
 

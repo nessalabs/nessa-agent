@@ -40,7 +40,6 @@ pub trait EnterprisePolicyEvaluator: Send + Sync {
 }
 
 pub trait EnterpriseIdSource: Send + Sync {
-    fn person_id(&self) -> PersonId;
     fn enterprise_id(&self) -> EnterpriseId;
     fn invite_id(&self) -> InviteId;
 }

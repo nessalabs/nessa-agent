@@ -3,7 +3,8 @@ use crate::application::{
     SessionRefused,
 };
 use crate::domain::{
-    CallerProof, Digest, EnterpriseRecord, Milliseconds, Nonce, Observed, OrgState, Standing,
+    CallerProof, Digest, EnterpriseId, EnterpriseRecord, Milliseconds, Nonce, Observed, OrgState,
+    Standing,
 };
 use crate::infrastructure::caller_proof::{admin_intent, claim};
 use crate::infrastructure::wire::encode_bytes;
@@ -40,6 +41,14 @@ impl ServedCallerCheck {
         }
     }
 
+    async fn record(&self, enterprise: &EnterpriseId) -> Result<EnterpriseRecord, CallerRefused> {
+        self.store
+            .read(enterprise)
+            .await
+            .map_err(|_| CallerRefused::Unavailable)?
+            .ok_or(CallerRefused::Unauthenticated)
+    }
+
     async fn holding(
         &self,
         organization: &OrganizationId,
@@ -49,19 +58,25 @@ impl ServedCallerCheck {
             .store
             .holder_of(organization)
             .await
-            .map_err(|_| CallerRefused::Unavailable)?
-            .ok_or(CallerRefused::Unauthenticated)?;
-        if let Call::Join { acceptance } = call {
-            if &acceptance.organization != organization || acceptance.current_enterprise != holder {
+            .map_err(|_| CallerRefused::Unavailable)?;
+        let holder = match (holder, call) {
+            (None, Call::Join { acceptance }) if &acceptance.organization == organization => {
+                let record = self.record(&acceptance.enterprise).await?;
+                return match record.invite(&acceptance.invite) {
+                    Some(_) => Ok((record, acceptance.keys.keys().to_vec())),
+                    None => Err(CallerRefused::Unauthenticated),
+                };
+            }
+            (Some(holder), Call::Join { acceptance })
+                if &acceptance.organization != organization
+                    || acceptance.current_enterprise != holder =>
+            {
                 return Err(CallerRefused::Unauthenticated);
             }
-        }
-        let record = self
-            .store
-            .read(&holder)
-            .await
-            .map_err(|_| CallerRefused::Unavailable)?
-            .ok_or(CallerRefused::Unauthenticated)?;
+            (Some(holder), _) => holder,
+            (None, _) => return Err(CallerRefused::Unauthenticated),
+        };
+        let record = self.record(&holder).await?;
         if matches!(call, Call::Join { .. }) && !record.is_of_one() {
             return Err(CallerRefused::Unauthenticated);
         }
