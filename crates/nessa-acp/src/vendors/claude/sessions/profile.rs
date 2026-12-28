@@ -35,13 +35,13 @@ const FULL: ApprovalModeChoice = ApprovalModeChoice {
     description: "Claude may run allowed actions without asking; Nessa's fixed denied tools remain unavailable.",
 };
 
-/// Additional presets are verified on macOS only (review report #239, issue #3135).
+/// Additional presets are verified on macOS only (review report #239, issues #3135 and #3159).
 /// Haiku 4.5's advertised `auto` falls back to `acceptEdits`, which is not Auto.
 pub(super) fn approval_modes(model_id: &str) -> &'static [ApprovalModeChoice] {
     match model_id {
         "claude-sonnet-5" => &[ASK, AUTO, FULL],
-        "claude-fable-5-2" | "claude-fable-5-1" | "claude-opus-5" | "claude-opus-5-6"
-        | "claude-sonnet-5-6" | "claude-haiku-5-5"
+        "claude-fable-5-2" | "claude-fable-5-1" | "claude-opus-5" | "claude-opus-5-5"
+        | "claude-opus-5-6" | "claude-sonnet-5-5" | "claude-sonnet-5-6" | "claude-haiku-5-5"
             if cfg!(target_os = "macos") =>
         {
             &[ASK, AUTO, FULL]
