@@ -161,7 +161,7 @@ fn service_stored_wired(
     wiring: crate::application::ConversationWiring,
 ) -> ConversationService {
     let provider = Arc::new(ProviderFactory::default());
-    let service = ConversationService::with_wiring(
+    ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -192,8 +192,7 @@ fn service_stored_wired(
             wiring
         },
     )
-    .unwrap();
-    service
+    .unwrap()
 }
 
 struct AdminOnly;

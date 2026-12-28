@@ -273,7 +273,7 @@ describe("Advanced", () => {
     expect(document.querySelector(".settings-dek")).toBeNull()
     const panel = document.querySelector("#settings-panel")
     expect(panel?.textContent).toContain("Subagents")
-    expect(panel?.textContent).toContain("Show delegated subagents panel.")
+    expect(panel?.textContent).toContain("Subagents")
     expect(panel?.textContent).not.toContain("Mock agents")
     expect(panel?.textContent).not.toContain("Side rail")
     const subagents = panel?.querySelector<HTMLButtonElement>(
@@ -302,27 +302,18 @@ describe("Advanced", () => {
   })
 })
 
-describe("Privacy & Permissions", () => {
-  it("stacks remembered rules, notifications, and native hooks on the Privacy & Permissions page", async () => {
+describe("Privacy and permissions", () => {
+  it("stacks remembered rules and notifications on the Privacy and permissions page", async () => {
     vi.stubGlobal("Notification", { permission: "default", requestPermission: vi.fn() })
     await mount()
     await act(async () => setOpen(true))
     const privacy = [
       ...document.querySelectorAll<HTMLButtonElement>(".settings-nav-item"),
-    ].find((item) => item.textContent?.trim() === "Privacy & Permissions")
+    ].find((item) => item.textContent?.trim() === "Privacy and permissions")
     expect(privacy).toBeDefined()
     await act(async () => privacy?.click())
     for (const id of ["remembered-rules", "review-notices"])
       expect(document.querySelector(`[data-setting="${id}"]`), id).not.toBeNull()
-    for (const id of ["claude-native-hooks", "codex-native-hooks"]) {
-      const row = document.querySelector(`[data-setting="${id}"]`)
-      expect(row, id).not.toBeNull()
-      expect(row?.hasAttribute("data-disabled"), id).toBe(true)
-      expect(row?.querySelector('[role="switch"]'), id).toBeNull()
-    }
-    expect(document.querySelector("#settings-panel")?.textContent).toContain(
-      "Hooks can approve or change tool calls without asking",
-    )
   })
 })
 

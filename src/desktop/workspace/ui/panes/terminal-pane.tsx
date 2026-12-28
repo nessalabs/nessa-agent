@@ -84,7 +84,7 @@ export const TerminalPane = memo(function TerminalPane({
             {terminal ? <TerminalDetails terminal={terminal} /> : null}
             <IconButton
               icon="close"
-              label={gone || terminal?.state === "exited" ? "Close" : "End Terminal"}
+              label={gone || terminal?.state === "exited" ? "Close" : "End terminal"}
               draggable={false}
               onClick={close}
             />
@@ -147,7 +147,7 @@ function TerminalDetails({ terminal }: { terminal: TerminalEntry }) {
       <IconButton
         ref={trigger}
         icon="details"
-        label="Terminal Details"
+        label="Terminal details"
         draggable={false}
         popoverTarget={id}
         aria-expanded={open}

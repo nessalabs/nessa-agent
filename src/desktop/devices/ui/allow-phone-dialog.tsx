@@ -84,7 +84,7 @@ function AllowPhone({
         <>
           <Button
             type="button"
-            variant="outline"
+            variant="tinted"
             disabled={busy}
             onClick={decline}
             data-allow-phone-action="decline"

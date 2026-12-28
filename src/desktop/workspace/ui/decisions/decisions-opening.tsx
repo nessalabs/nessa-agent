@@ -35,7 +35,7 @@ export function DecisionsHost({
   open,
   on,
   onClose,
-  title = "Needs you",
+  title = "Decisions",
   issueLink,
 }: {
   open: boolean

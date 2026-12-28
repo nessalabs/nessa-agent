@@ -166,17 +166,17 @@ export default story(
     const panesBefore = await page.locator(PANE).count()
     const terminalPane = page.locator(".workspace-terminal-pane")
     const openBesideAndClose = async (block: Locator, run: string, after: string) => {
-      await block.getByRole("button", { name: "Open Beside" }).click()
+      await block.getByRole("button", { name: "Open beside" }).click()
       await waitFor(
         () => terminalPane.count(),
         (count) => count > 0,
         abort,
-        `Open Beside to open a terminal pane for ${run}`,
+        `Open beside to open a terminal pane for ${run}`,
       )
       assert.equal(
         await page.locator(PANE).count(),
         panesBefore + 1,
-        `Open Beside adds a pane beside the chat for ${run}`,
+        `Open beside adds a pane beside the chat for ${run}`,
       )
       assert.equal(
         await block.locator("[data-run-output]").count(),
@@ -185,7 +185,7 @@ export default story(
       )
       await terminalPane
         .first()
-        .getByRole("button", { name: /^(Close|End Terminal)$/ })
+        .getByRole("button", { name: /^(Close|End terminal)$/ })
         .click()
       await waitFor(
         async () => ({

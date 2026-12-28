@@ -8,7 +8,7 @@ import {
 } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { FailureState } from "@nessa-ui/react/failure-art"
-import { CopyErrorDetails } from "../ui/copy-error-details"
+import { CopyDetailsButton } from "../ui/copy-error-details"
 import { createPortal } from "react-dom"
 import type { SurfaceLoad } from "./surface-load"
 import { reloadWindow } from "../../host/window"
@@ -159,9 +159,9 @@ export class SurfaceBoundary extends Component<
         <FailureState
           title={loading ? "Couldn’t load this part" : "This part stopped working"}
           description={loading ? "Check the gateway connection." : undefined}
-          copy={<CopyErrorDetails details={failure.details} />}
           action={
             <div className="desktop-surface-failure-actions">
+              <CopyDetailsButton details={failure.details} />
               {onClose ? (
                 <Button variant="ghost" size="sm" onClick={() => this.close()}>
                   Close
@@ -170,7 +170,7 @@ export class SurfaceBoundary extends Component<
               <WindowReload.Consumer>
                 {(reload) => (
                   <Button
-                    variant="outline"
+                    variant="tinted"
                     size="sm"
                     onClick={() =>
                       loading ? reload() : this.setState({ failure: null })

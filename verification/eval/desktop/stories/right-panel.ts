@@ -66,13 +66,13 @@ export default story(
       abort,
     )
 
-    const expandButton = page.getByRole("button", { name: "Expand Panel" })
+    const expandButton = page.getByRole("button", { name: "Expand panel" })
     await expandButton.click()
     await waitFor(
       () => panelAttr("data-maximized"),
       (value) => value !== null && value !== undefined,
       abort,
-      "Expand Panel to maximize the right panel",
+      "Expand panel to maximize the right panel",
     )
 
     const chatTabCount = await page.evaluate(
@@ -130,7 +130,7 @@ export default story(
       () => panelAttr("data-maximized"),
       (value) => value !== null && value !== undefined,
       abort,
-      "Expand Panel to maximize the right panel again",
+      "Expand panel to maximize the right panel again",
     )
     await page.keyboard.press("Escape")
     await waitFor(

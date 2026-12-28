@@ -108,7 +108,7 @@ export const PaneHeader = memo(function PaneHeader({
                   <DropdownMenuTrigger asChild>
                     <IconButton
                       icon="moreHorizontal"
-                      label="Pane Actions"
+                      label="Pane actions"
                       draggable={false}
                     />
                   </DropdownMenuTrigger>

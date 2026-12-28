@@ -60,12 +60,12 @@ export function HandoffFailed({
                 Close this window
               </Button>
               {recovery.offer === "hand-over-again" ? (
-                <Button variant="outline" size="sm" onClick={onRetry}>
+                <Button variant="tinted" size="sm" onClick={onRetry}>
                   Try again
                 </Button>
               ) : null}
               {recovery.offer === "save-again" ? (
-                <Button variant="outline" size="sm" onClick={onSaveAgain}>
+                <Button variant="tinted" size="sm" onClick={onSaveAgain}>
                   Save again
                 </Button>
               ) : null}

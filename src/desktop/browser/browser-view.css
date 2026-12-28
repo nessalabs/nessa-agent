@@ -159,6 +159,13 @@
     opacity: 0.25;
   }
 }
+.browser-failure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
 .workspace-browser-page {
   flex: 1;
   min-height: 0;
@@ -403,4 +410,14 @@
   .workspace-browser-toolbar > .workspace-browser-travel:not(:first-child) {
     display: none;
   }
+}
+
+.workspace-browser-clear-list [data-slot="checkbox-list-card"] {
+  border: 0;
+  background: none;
+}
+
+.workspace-browser-clear-list [data-slot="checkbox-list-row"] {
+  padding-inline: 0;
+  border: 0;
 }

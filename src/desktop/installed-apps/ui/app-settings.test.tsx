@@ -706,7 +706,7 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
   act(() => void add?.({ appId: "notes", digest: DIGEST, name: "Notes" }))
   await settle()
   expect(document.querySelector('[data-setup-trust="local"]')?.textContent).toBe(
-    "Local app · not checked by Nessa",
+    "A local app. Nessa hasn’t checked it.",
   )
   expect(
     document.querySelector('[data-setup-critical="sessions.read.everywhere"]'),
@@ -812,7 +812,7 @@ it("[PLUGIN-005|test|local-update-asks-again] shows the setup sheet again for a 
   const sheet = document.querySelector("[data-setup-sheet]")
   expect(sheet?.getAttribute("data-setup-purpose")).toBe("update")
   expect(document.querySelector("[data-setup-trust]")?.textContent).toBe(
-    "Local app · not checked by Nessa",
+    "A local app. Nessa hasn’t checked it.",
   )
   const switched = (name: string) =>
     document

@@ -27,7 +27,7 @@ diagramDetails:
 
 # Configure native harness hooks
 
-Settings → Privacy & Permissions → Native hooks controls whether the next Claude or Codex process start omits Nessa's request to suppress that harness's own hooks. It does not change an already running process. Both start on: a gateway with no saved choice allows each harness's own hooks until someone turns them off. OpenCode has no setting in this flow.
+Settings → Privacy and permissions → Native hooks controls whether the next Claude or Codex process start omits Nessa's request to suppress that harness's own hooks. It does not change an already running process. Both start on: a gateway with no saved choice allows each harness's own hooks until someone turns them off. OpenCode has no setting in this flow.
 
 The mounted rows own the displayed choice and pending save. The gateway owns the stored configuration and authorization. Hook behavior can approve, deny or alter tool work outside the ordinary review UI, so the page displays that warning beside the choices.
 
@@ -48,7 +48,7 @@ stateDiagram-v2
 
 ## What the choice changes
 
-The adapter reads both the stored boolean and whether each harness is configured. A missing catalog entry does not replace the saved choice; the row says the agent is not set up. The gateway remains responsible for whether a change is permitted.
+The adapter reads both the stored boolean and whether each harness is configured. A missing catalog entry does not replace the saved choice; the agent gets no row. The gateway remains responsible for whether a change is permitted.
 
 This is a next-start configuration acknowledgement. It is not proof that a live provider restarted or ran hooks. Native hooks and Nessa permission-review policy remain separate owners.
 

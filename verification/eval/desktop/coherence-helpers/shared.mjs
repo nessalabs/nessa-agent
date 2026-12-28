@@ -260,7 +260,7 @@ const handedChat = (page) =>
 
 const handedInTheMenu = async (page) => {
   await handedChat(page)
-  await page.getByRole("button", { name: "Pane Actions" }).first().click()
+  await page.getByRole("button", { name: "Pane actions" }).first().click()
 }
 
 const inTheProject = async (page) => {
@@ -282,14 +282,14 @@ const handoverScreens = [
   handover("menu", "ready", handedInTheMenu),
   handover("dialog", "ready", async (page) => {
     await handedInTheMenu(page)
-    await page.getByRole("menuitem", { name: "Hand Off…" }).click()
+    await page.getByRole("menuitem", { name: "Hand off…" }).click()
     await page.locator("[data-handover-dialog]").waitFor()
   }),
   handover("key", "ready&cloud=publish-new-computer", async (page) => {
-    await page.getByRole("button", { name: "Pane Actions" }).first().click()
-    await page.getByRole("menuitem", { name: "Hand Off…" }).click()
+    await page.getByRole("button", { name: "Pane actions" }).first().click()
+    await page.getByRole("menuitem", { name: "Hand off…" }).click()
     await page.getByPlaceholder("Username").fill("alex")
-    await page.getByRole("button", { name: "Hand Off", exact: true }).click()
+    await page.getByRole("button", { name: "Hand off", exact: true }).click()
     await page.locator("[data-account-key-opening]").waitFor()
   }),
   handover("take-back", "theirs", async (page) => {
@@ -625,8 +625,8 @@ const companionScreens = [
 
 async function simulatorOff(page) {
   await page.locator("[data-session-row]").first().click()
-  await page.getByRole("button", { name: "Pane Actions" }).first().click()
-  await page.getByRole("menuitem", { name: "Open Simulator" }).click()
+  await page.getByRole("button", { name: "Pane actions" }).first().click()
+  await page.getByRole("menuitem", { name: "Open simulator" }).click()
   await page.locator('[data-companion-view="simulator"]').waitFor()
   await page.mouse.move(900, 20)
   await page.waitForTimeout(400)

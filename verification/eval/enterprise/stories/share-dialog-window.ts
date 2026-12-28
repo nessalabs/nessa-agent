@@ -628,12 +628,12 @@ export default story(
         const said = await page.locator(SEL.shareEmpty).innerText()
         assert.equal(
           said.replace(/\s+/g, " ").trim(),
-          "No linked devices yet. Link a Device",
+          "No linked devices yet. Link a device",
         )
         const buttons = await page.locator(`${SEL.shareDialog} button`).allInnerTexts()
         assert.equal(
           buttons.filter((each) => each.trim() !== "").join("|"),
-          "Link a Device",
+          "Link a device",
         )
         await page.locator(SEL.shareLinkDevice).click()
         assert.equal(await page.locator(SEL.shareDialog).count(), 0)

@@ -86,6 +86,13 @@ test("a list row with two icon tools is found", () => {
   )
 })
 
+test("a row whose two actions belong together may show both, and no more", () => {
+  const paired = (names: readonly string[]) =>
+    actionFindings([{ ...tools(false, names, false), paired: true }])
+  assert.deepEqual(paired(["Decline", "Accept"]), [])
+  assert.equal(paired(["Decline", "Accept", "Later"]).length, 1)
+})
+
 test("an action whose name has a comma counts once", () => {
   assert.match(
     actionFindings([tools(false, ["Move up, first", "Remove"])])[0] ?? "",

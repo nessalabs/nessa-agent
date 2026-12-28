@@ -122,8 +122,8 @@ const conversation: TranscriptValue = {
       origin: { kind: "agent" },
       options: [
         { id: "deny", label: "Deny", choice: "deny" },
-        { id: "always", label: "Always Allow", choice: "always" },
-        { id: "once", label: "Allow Once", choice: "once" },
+        { id: "always", label: "Always allow", choice: "always" },
+        { id: "once", label: "Allow once", choice: "once" },
       ],
       ask: "tool",
     },
@@ -232,7 +232,7 @@ describe("a conversation that cannot be read", () => {
       readFailureCopy("unavailable", "conversation"),
     )
     expect(note?.querySelector("p")?.textContent).not.toBe(failureCopy("unavailable"))
-    expect(note?.querySelector("button")?.textContent).toBe("Try Again")
+    expect(note?.querySelector("button")?.textContent).toBe("Try again")
     source.refuse("transcript", undefined)
     const asked = source.calls.filter(
       (call) => call[0] === "transcript" && call[1] === "b",
@@ -1203,14 +1203,14 @@ describe("a transcript", () => {
     })
     const command = () => host.querySelector(".workspace-approval-command")?.textContent
     const unfold = host.querySelector<HTMLButtonElement>(".workspace-approval-disclose")
-    expect(unfold?.textContent).toBe("Show All 8 Lines")
+    expect(unfold?.textContent).toBe("Show all 8 lines")
     expect(unfold?.getAttribute("aria-expanded")).toBe("false")
     expect(command()).toBe("$ echo 0;\necho 1;\necho 2;\necho 3;")
     const block = document.getElementById(unfold?.getAttribute("aria-controls") ?? "")
     expect(block?.contains(host.querySelector(".workspace-approval-command"))).toBe(true)
     const copy = host.querySelector<HTMLButtonElement>(".workspace-approval-copy")
     expect(copy?.closest(".workspace-approval-command-block")?.contains(block)).toBe(true)
-    expect(copy?.getAttribute("aria-label")).toBe("Copy Command")
+    expect(copy?.getAttribute("aria-label")).toBe("Copy command")
     expect(copy?.textContent).toBe("")
     expect(copy?.querySelector("svg")).not.toBeNull()
     clipboardWrite.mockClear()
@@ -1222,7 +1222,7 @@ describe("a transcript", () => {
     clipboardWrite.mockRejectedValueOnce(new Error("denied"))
     await act(async () => copy?.click())
     expect(said()?.textContent).toBe("Couldn’t copy")
-    expect(copy?.getAttribute("aria-label")).toBe("Couldn’t Copy")
+    expect(copy?.getAttribute("aria-label")).toBe("Couldn’t copy")
     await act(async () => unfold?.click())
     expect(unfold?.getAttribute("aria-expanded")).toBe("true")
     expect(command()).toBe(`$ ${steps.join(";\n")}`)
@@ -2263,7 +2263,7 @@ it("offers the way back to the latest only half a screen from the end, and retur
     scroller.scrollTop = 200
     await act(async () => scroller.dispatchEvent(new Event("scroll")))
     expect(jump.hasAttribute("data-hidden")).toBe(false)
-    expect(jump.getAttribute("aria-label")).toBe("Jump to Latest")
+    expect(jump.getAttribute("aria-label")).toBe("Jump to latest")
 
     scroller.style.setProperty("--desktop-slow", "240ms")
     await act(async () => jump.click())
@@ -2487,7 +2487,7 @@ describe("usage limit card", () => {
 })
 
 describe("earlier turns loading and fallback row", () => {
-  it("stops requesting when loadEarlier returns false and shows a Load Earlier control", async () => {
+  it("stops requesting when loadEarlier returns false and shows a Load earlier control", async () => {
     const frames: FrameRequestCallback[] = []
     const raf = vi
       .spyOn(window, "requestAnimationFrame")
@@ -2558,7 +2558,7 @@ describe("earlier turns loading and fallback row", () => {
       const loadRow = host.querySelector('[data-earlier-turns="load"]')
       expect(loadRow).not.toBeNull()
       const button = loadRow?.querySelector("button")
-      expect(button?.textContent).toBe("Load Earlier")
+      expect(button?.textContent).toBe("Load earlier")
       await act(async () => {
         scroller?.dispatchEvent(new Event("scroll"))
         await settle()
@@ -2606,7 +2606,7 @@ describe("earlier turns loading and fallback row", () => {
       expect(host.querySelectorAll(".workspace-message")).toHaveLength(0)
       expect(host.querySelector(".workspace-live")?.textContent).toContain("Working")
       expect(host.querySelector('[data-earlier-turns="load"] button')?.textContent).toBe(
-        "Load Earlier",
+        "Load earlier",
       )
     } finally {
       window.localStorage.removeItem("nessa.desktop.transcript-view")

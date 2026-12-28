@@ -66,9 +66,9 @@ const views = {
   },
   "New chat": ({ key }: PlayContext) => key(keyFor("newSession")),
   "Split right": morePanes("splitRight"),
-  Places: ({ press }: PlayContext) => press("Show Places"),
+  Places: ({ press }: PlayContext) => press("Show places"),
   "Project settings": ({ press }: PlayContext) => press("Settings for desktop-app"),
-  "Pane actions": ({ press }: PlayContext) => press("Pane Actions"),
+  "Pane actions": ({ press }: PlayContext) => press("Pane actions"),
   "Composer more": ({ press }: PlayContext) => press("More"),
 } satisfies Record<string, (context: PlayContext) => Promise<void>>
 

@@ -11,7 +11,8 @@ import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
 const RESUME_ROW = '[data-setting="terminal-resume"]'
 const RESUME_SWITCH = `${RESUME_ROW} [role="switch"]`
-const PROGRAM_INPUT = "[data-terminal-resume-program]"
+const OPEN_BUTTON = "[data-terminal-resume-open]"
+const PROGRAM_INPUT = '[data-terminal-resume-field="program"]'
 const ADD_BUTTON = "[data-terminal-resume-add-button]"
 
 const TERM_ALLOWED = "t_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -158,6 +159,7 @@ export default story(
       )
       assert.equal(state.enabled, true)
 
+      await page.locator(OPEN_BUTTON).click()
       await page.locator(PROGRAM_INPUT).fill("resume-probe.sh")
       await page.locator(ADD_BUTTON).click()
       await waitFor(

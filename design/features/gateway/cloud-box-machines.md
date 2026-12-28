@@ -27,7 +27,7 @@ Nobody has an older version of Nessa to keep working (Saurav, 2026-12-22).
   Required scenarios: nothing-is-asked-on-another-account, disconnected-is-not-gone, a-new-key-of-the-same-account-is-recognised, a-box-not-found-by-a-new-key-is-never-gone, an-entry-is-taken-off-without-giving-up-the-key
 - **BOXMACHINE-006**: Every removal is recorded with the key, the cloud, why, and who began it (the person, or Nessa), before the key is given up, and again with how it ended. That holds for the sweep too, and for a removal that fails.
   Required scenarios: a-removal-is-recorded-before-and-after, a-removal-that-fails-is-recorded, a-sweep-that-fails-is-recorded, nothing-is-given-up-without-a-record, no-box-leaves-the-list-without-a-record, a-sweep-says-deleted-only-once-it-is
-- **BOXMACHINE-007**: A refused machine is asked to stop. Until the cloud says that it rests, the box says that it may still run and cost money. "May run" is saved before a machine is started. A machine that lost its key is never called gone or asleep.
+- **BOXMACHINE-007**: A refused machine is asked to stop. Until the cloud says that it rests, the box's row says "May still run", and the note under the list says that boxes cost money while they run. "May run" is saved before a machine is started. A machine that lost its key is never called gone or asleep.
   Required scenarios: a-refused-machine-is-stopped-and-says-so, a-wake-that-failed-halfway-leaves-a-box-that-can-be-put-to-sleep, a-machine-that-never-started-is-not-said-to-run, a-machine-that-starts-late-is-said-to-run, a-second-wake-is-given-its-own-time-to-start, a-box-started-elsewhere-is-put-to-sleep, a-machine-without-its-label-is-never-said-to-sleep, a-machine-without-its-label-is-not-called-gone, a-refused-box-on-its-way-out-gives-no-reason
 - **BOXMACHINE-008**: A person can't remove a box that a project lives on. When Nessa gives up a machine for which no good answer was saved, the box keeps its name and its project, and "Try again" gets it a new machine.
   Required scenarios: a-projects-box-is-not-removed
@@ -94,7 +94,7 @@ the cloud's site.
 
 On Boat the list gives only an id for a machine without a key, so an old box
 looks like any machine the person made. The words say that: "Nessa can't tell
-whose these are. One may be a Cloud Box from an older Nessa." Nessa never
+whose these are. They may cost money." Nessa never
 deletes one.
 
 ## Who owns what

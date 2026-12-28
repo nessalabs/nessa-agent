@@ -5,7 +5,7 @@ kind: statechart
 status: implemented
 sourceRevision: "8fdac35e690cf63bc83772c8fbde3631352d3a63"
 parent: desktop-workspace
-summary: Settings › Usage & limits and a team's Cost limit section read
+summary: Settings › Usage and limits and a team's Cost limit section read
   budgets.list and usage.getSummary and show what they answer. A limit change is
   sent one at a time, naming the revision the window read and a request id
   minted once; the gateway alone decides whether it is saved and who may read.
@@ -29,7 +29,7 @@ diagramLinks: {}
 
 # See usage and set cost limits
 
-An organization admin opens Settings › Usage & limits. The tab shows
+An organization admin opens Settings › Usage and limits. The tab shows
 what the organization spent in a period, the cost of each UTC day as bars,
 and a table by team or by person with only cost and limit. A team row opens that team's people. The organization, a team and
 a person can each hold a cost limit for a day and for a month. A team's page
@@ -121,10 +121,10 @@ The gateway owns who may see usage and limits (`usage.manage`); the window has n
 The window asks the limits when it connects and again each time Settings
 opens, showing the last answer while it asks so the tab strip is settled
 before a person reaches the organization's tab. That read is the one limits read of the window
-(`useLimits`, held by `TeamsProvider`): the tab strip, the Usage & limits tab
+(`useLimits`, held by `TeamsProvider`): the tab strip, the Usage and limits tab
 and the team page all show it, so a Try again on a page and the tab's gate
 cannot disagree. The
-tab strip and Settings search list Usage & limits only while the answer is
+tab strip and Settings search list Usage and limits only while the answer is
 Open (`usageAccess` in `src/desktop/usage/model/usage-access.ts`). Unknown
 hides the tab, so a member never sees it appear and go. The tab itself still
 shows the admin line when a read is refused while it is open.
@@ -146,7 +146,7 @@ against a real gateway; eval story `verification/eval/enterprise/stories/usage-l
 
 A turn the gateway ended as `budgetExhausted` ends on one line in the chat
 ("This team reached its cost limit.") in place of its Failed mark and its
-Send again, with Change limit only when the window may open Usage & limits.
+Send again, with Change limit only when the window may open Usage and limits.
 `turn-outcomes.mjs` checks it in the browser and stress step
 `budgetExhausted` checks it against a real gateway.
 

@@ -27,7 +27,7 @@ export function OpenSimulatorItem({
       onSelect={() => dispatch(openView({ kind: "companion", sessionId, companion }))}
     >
       <DesktopIcon name="phone" />
-      Open Simulator
+      Open simulator
     </MenuItem>
   )
 }

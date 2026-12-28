@@ -85,7 +85,7 @@ export default function LinkPreview({
       {landing.beside && besideFits ? (
         <IconButton
           icon="openBeside"
-          label="Open Beside"
+          label="Open beside"
           className="workspace-browser-kept"
           onClick={() => landing.beside && keep(landing.beside.open)}
         />

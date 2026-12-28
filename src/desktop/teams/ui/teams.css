@@ -726,10 +726,16 @@ button.teams-item,
   min-width: 0;
 }
 
+.teams-people-bar .teams-people-search {
+  flex: 0 1 240px;
+  margin-inline-start: auto;
+}
+
 .teams-people-bar {
   display: flex;
   align-items: center;
-  margin-top: 8px;
+  gap: 12px;
+  margin-bottom: 8px;
 }
 
 .teams-people-list {

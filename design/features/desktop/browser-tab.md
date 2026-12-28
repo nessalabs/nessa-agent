@@ -2,7 +2,7 @@
 
 ## User intent
 
-Opening a Browser tab from Pane Actions shows its address bar in the right panel
+Opening a Browser tab from Pane actions shows its address bar in the right panel
 and reports the tab as front to an agent reading the window; hiding and restoring
 the right panel preserves the same browser tab, and pressing Delete on the focused
 tab closes it and removes it from the window snapshot.
@@ -21,7 +21,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **BROWTAB-001**: Opening a Browser tab from Pane Actions shows it in the right panel and reports `desktop-browser` as front via `read_window`, toggling the panel hides and restores the exact same tab, and pressing Delete on the focused tab closes it and removes it from the panel snapshot.
+- **BROWTAB-001**: Opening a Browser tab from Pane actions shows it in the right panel and reports `desktop-browser` as front via `read_window`, toggling the panel hides and restores the exact same tab, and pressing Delete on the focused tab closes it and removes it from the panel snapshot.
   Required scenarios: browser-tab-open-hide-restore-and-close
 - **BROWTAB-002**: The browser view loads with the first browser tab, not with the window: while its code loads, the front browser tab shows an empty busy panel and a background browser tab shows nothing; a failed load shows the window's failure card on the front tab only, and each other browser tab shows its own card when brought to front; Try again opens a fresh window, where a new browser tab loads the view, in Chromium and WebKit.
   Required scenarios: browser-tab-cold-load, browser-tab-cold-load-webkit

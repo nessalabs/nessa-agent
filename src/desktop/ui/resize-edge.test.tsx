@@ -13,7 +13,7 @@ it("says where a focusable resize edge stands, and between what bounds", async (
   await act(async () =>
     root.render(
       <ResizeEdge
-        label="Resize Sidebar"
+        label="Resize sidebar"
         value={{ now: 240.4, min: 200, max: 320 }}
         onStart={() => {}}
         onMove={() => {}}
@@ -40,7 +40,7 @@ it("hovering a resize edge does not measure layout or start a resize", async () 
     await act(async () =>
       root.render(
         <ResizeEdge
-          label="Resize Sidebar"
+          label="Resize sidebar"
           value={{ now: 240, min: 200, max: 320 }}
           onStart={onStart}
           onMove={onMove}

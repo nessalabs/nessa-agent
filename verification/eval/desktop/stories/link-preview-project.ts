@@ -93,7 +93,7 @@ export default story(
       abort,
       "the page under the pop-up to be taken out of its way",
     )
-    await preview.getByRole("button", { name: "Open Beside" }).click()
+    await preview.getByRole("button", { name: "Open beside" }).click()
     await preview.waitFor({ state: "detached" })
     const beside = await waitFor(
       () => livePages(page),

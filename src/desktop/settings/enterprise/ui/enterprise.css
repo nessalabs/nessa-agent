@@ -1,3 +1,13 @@
+.settings-panel:has([data-enterprise="not-configured"]) {
+  display: flex;
+  flex-direction: column;
+}
+
+[data-enterprise="not-configured"] {
+  flex: 1;
+  padding-block-end: 120px;
+}
+
 .enterprise-head {
   align-items: flex-start;
 }

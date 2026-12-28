@@ -152,7 +152,7 @@ it.each<[string, (sessionId: string) => ReactNode, string]>([
         onChooseHeaderPicture={() => {}}
       />
     ),
-    "Close Pane",
+    "Close pane",
   ],
 ])(
   "[PLUGCMD-002|unit|nessas-own-items-come-first] puts them after everything of Nessa's in the menu of %s",

@@ -48,7 +48,7 @@ export default story(
       abort,
       "opened shell pane to render its prompt",
     )
-    await terminalPane.getByRole("button", { name: "End Terminal" }).click()
+    await terminalPane.getByRole("button", { name: "End terminal" }).click()
     await waitFor(
       () => terminalPane.count(),
       (count) => count === 0,

@@ -183,7 +183,7 @@ describe("reads that fail or are overtaken", () => {
     expect(logged).toHaveLength(1)
   })
 
-  it("offers Try Again for a read the window cannot use, logged as a fault", async () => {
+  it("offers Try again for a read the window cannot use, logged as a fault", async () => {
     const source = fakeSource()
     const read = source.transcript
     source.transcript = (sessionId) =>

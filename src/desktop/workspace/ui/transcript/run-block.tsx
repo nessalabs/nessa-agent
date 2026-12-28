@@ -120,7 +120,7 @@ export const RunBlock = memo(function RunBlock({
         {run && !inPane ? (
           <IconButton
             icon={shut ? "chevronRight" : "chevronDown"}
-            label={shut ? "Show Output" : "Hide Output"}
+            label={shut ? "Show output" : "Hide output"}
             size="sm"
             aria-expanded={!shut}
             data-run-fold
@@ -167,7 +167,7 @@ export const RunBlock = memo(function RunBlock({
         {run ? (
           <IconButton
             icon="terminal"
-            label="Open Beside"
+            label="Open beside"
             onClick={() => dispatch(openTerminalBeside({ terminalId: run.id }))}
           />
         ) : null}

@@ -49,7 +49,7 @@ export default function ApproveDialog({
           </Button>
         ) : (
           <>
-            <RestedButton variant="outline" disabled={busy} onClick={onTurnAway}>
+            <RestedButton variant="tinted" disabled={busy} onClick={onTurnAway}>
               {doing === "turn_away" ? "Turning away…" : "Not me"}
             </RestedButton>
             <RestedButton disabled={busy} onClick={onApprove}>

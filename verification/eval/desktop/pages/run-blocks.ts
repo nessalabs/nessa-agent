@@ -76,7 +76,7 @@ export async function replyWithRunBlocks(
 
 type Place = { readonly x: number; readonly y: number }
 
-async function centre(button: Locator, name = "Open Beside"): Promise<Place> {
+async function centre(button: Locator, name = "Open beside"): Promise<Place> {
   const box = await button.boundingBox()
   assert.ok(box, `${name} is drawn`)
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
@@ -99,7 +99,7 @@ async function settledCentre(
     },
     ({ atEnd, still }) => atEnd && still,
     abort,
-    `${name ?? "Open Beside"} to stand still with the chat at its end`,
+    `${name ?? "Open beside"} to stand still with the chat at its end`,
   ).then(({ place }) => place)
 }
 
@@ -156,7 +156,7 @@ export async function runBlockButtonsStay(
   )
   const block = blocks.first()
   const otherRun = blocks.nth(1).locator("[data-run-button]")
-  const beside = block.getByRole("button", { name: "Open Beside" })
+  const beside = block.getByRole("button", { name: "Open beside" })
   const output = block.locator("[data-run-output]")
   const grid = output.locator('[data-slot="terminal-grid"]')
 
@@ -223,7 +223,7 @@ export async function runBlockButtonsStay(
     end: (terminalId: string) => Promise<unknown>,
   ) => {
     const terminalId = await startRun()
-    const place = await endsWithPointerOn(terminalId, beside, "Open Beside", end, on)
+    const place = await endsWithPointerOn(terminalId, beside, "Open beside", end, on)
     return { terminalId, place }
   }
 
@@ -252,7 +252,7 @@ export async function runBlockButtonsStay(
     () => centre(beside),
     (place) => place.y - first.place.y > PLACE_TOLERANCE,
     abort,
-    "the box shrinking to move Open Beside down",
+    "the box shrinking to move Open beside down",
   )
 
   const leftRunning = await startRun()
@@ -277,7 +277,7 @@ export async function runBlockButtonsStay(
     () => page.locator(".workspace-terminal-pane").count(),
     (count) => count === 1,
     abort,
-    "a click where Open Beside was to open the terminal",
+    "a click where Open beside was to open the terminal",
   )
 
   for (const terminalId of [first.terminalId, leftRunning, overOther, second.terminalId])

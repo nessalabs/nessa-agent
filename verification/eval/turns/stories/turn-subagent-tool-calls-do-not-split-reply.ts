@@ -94,7 +94,7 @@ async function chooseTranscriptView(
     .locator("[data-pane-key]")
     .filter({ has: page.locator(".workspace-conversation .workspace-dock") })
     .first()
-  await pane.locator('[aria-label^="Pane Actions"]').click()
+  await pane.locator('[aria-label^="Pane actions"]').click()
   const item = page.getByRole("menuitemradio", { name: label, exact: true })
   await item.waitFor()
   await item.click()

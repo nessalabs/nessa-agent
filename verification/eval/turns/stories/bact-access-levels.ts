@@ -98,7 +98,7 @@ async function alwaysAllow(
   )
   assert.deepEqual(
     permission.options.map((option) => option.label),
-    ["Allow once", "Always allow using wiki.test", "Deny"],
+    ["Allow once", "Always allow on wiki.test", "Deny"],
     "Always allow names the site the rule saves",
   )
   const card = page.locator(chat.reviewCard(review)).first()
@@ -106,7 +106,7 @@ async function alwaysAllow(
   const head = (await card.locator(".workspace-approval-head").textContent()) ?? ""
   assert.match(head, /Codex wants to click .* on wiki\.test/, `card head: ${head}`)
   await card
-    .getByRole("button", { name: "Always allow using wiki.test", exact: true })
+    .getByRole("button", { name: "Always allow on wiki.test", exact: true })
     .click({ timeout: STEP_MS })
 }
 

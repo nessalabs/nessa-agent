@@ -17,7 +17,7 @@ beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   host = document.createElement("div")
   host.innerHTML = `<div data-surface="window" data-desktop-theme="ember">
-      <button aria-label="Close Pane (⌘W)" data-tooltip="Close Pane" data-tooltip-shortcut="⌘W">×</button>
+      <button aria-label="Close pane (⌘W)" data-tooltip="Close pane" data-tooltip-shortcut="⌘W">×</button>
       <button aria-label="Add channel" data-tooltip="Adding projects isn’t available yet">+</button>
     </div>`
   document.body.append(host)
@@ -45,7 +45,7 @@ it("shows a control's words and chord in its surface after a one-second rest, an
   expect(tooltip()?.hidden ?? true).toBe(true)
   act(() => vi.advanceTimersByTime(200))
   expect(tooltip()?.hidden).toBe(false)
-  expect(tooltip()?.querySelector("span")?.textContent).toBe("Close Pane")
+  expect(tooltip()?.querySelector("span")?.textContent).toBe("Close pane")
   expect(tooltip()?.querySelector(".desktop-tooltip-shortcut")?.textContent).toBe("⌘W")
   expect(tooltip()?.closest("[data-surface]")?.getAttribute("data-desktop-theme")).toBe(
     "ember",

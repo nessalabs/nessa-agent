@@ -200,7 +200,7 @@ describe("Integrations", () => {
     await mount(undefined)
     const group = host.querySelector('[data-setting="mcp-servers"]')
     expect(group?.hasAttribute("data-pending")).toBe(true)
-    expect(button("Add Server…")?.disabled).toBe(true)
+    expect(button("Add server…")?.disabled).toBe(true)
   })
 
   it("U2: a list refused forbidden is the notice, no controls, and nothing more asked", async () => {
@@ -223,7 +223,7 @@ describe("Integrations", () => {
     expect(
       host.querySelectorAll("[data-mcp-skeleton] .desktop-skeleton-bar"),
     ).toHaveLength(2)
-    expect(button("Add Server…")?.disabled).toBe(true)
+    expect(button("Add server…")?.disabled).toBe(true)
     expect(fake.requests.map((each) => each.method)).toEqual(["list"])
   })
 
@@ -234,7 +234,7 @@ describe("Integrations", () => {
     expect(host.querySelector("[data-mcp-empty]")?.textContent).toContain(
       "No servers yet",
     )
-    expect(button("Add Server…")?.disabled).toBe(false)
+    expect(button("Add server…")?.disabled).toBe(false)
     expect(host.querySelector('[data-mcp-server="nessa"]')).not.toBeNull()
   })
 
@@ -257,7 +257,7 @@ describe("Integrations", () => {
     expect(more("charts")?.getAttribute("aria-label")).toBe("More for charts")
     for (const action of ["edit", "inspect", "remove"])
       expect(await offered("charts", action)).toBe(true)
-    expect(managed.textContent).toContain("Managed by Nessa")
+    expect(managed.textContent).toContain("Built in")
     expect(managed.textContent).not.toContain(nessa.command)
     expect(managed.textContent).toContain("Nessa")
     expect(managed.querySelectorAll("button:not([role=switch])").length).toBe(0)
@@ -409,7 +409,7 @@ describe("Integrations", () => {
       "The server list is too large to show. Removing a server fixes it: enter its name.",
     )
     expect(host.querySelector("[data-mcp-server]")).toBeNull()
-    expect(button("Add Server…")).toBeUndefined()
+    expect(button("Add server…")).toBeUndefined()
     const field = host.querySelector(
       '[data-mcp-action="removeByName"]',
     ) as HTMLInputElement
@@ -671,7 +671,7 @@ describe("Integrations", () => {
     const note = document.querySelector("[data-mcp-values-needed]")
     expect(note?.textContent).toBe("")
     expect(button("Save")?.disabled).toBe(false)
-    await click(button("Add Variable", form()))
+    await click(button("Add variable", form()))
     const added = form().querySelectorAll("[data-mcp-variable-key]")[1]
     await type(added.querySelector("input"), "C")
     await type(added.querySelector("[data-mcp-secret]"), "c")
@@ -841,7 +841,7 @@ describe("Integrations", () => {
 
     it("V3 and V7: a variable added while another is kept asks for every value; removed, kept again", async () => {
       const fake = await editing()
-      await click(button("Add Variable", form()))
+      await click(button("Add variable", form()))
       const added = form().querySelectorAll("[data-mcp-variable-key]")[2]
       await type(added.querySelector("input"), "C")
       await type(added.querySelector("[data-mcp-secret]"), "c")
@@ -960,7 +960,7 @@ describe("Integrations", () => {
       const rows = [...group().querySelectorAll("[data-mcp-shared-row]")]
       expect(rows.map((each) => each.textContent)).toEqual([
         "/usr/bin/node first.mjs1 variable",
-        "/usr/bin/node second.mjs1 variable · Not offered",
+        "/usr/bin/node second.mjs1 variable · Off",
         "/usr/bin/node third.mjs1 variable",
       ])
       expect(group().querySelectorAll("button").length).toBe(1)
@@ -1037,7 +1037,7 @@ describe("Integrations", () => {
       const fake = fakeGateway()
       await mount(fake.gateway)
       await answer(fake, "list", list(charts, nessa))
-      await click(button("Add Server…"))
+      await click(button("Add server…"))
       return fake
     }
     const fields = () =>
@@ -1059,10 +1059,10 @@ describe("Integrations", () => {
 
     it("F11 and F12: Add argument focuses the new field; Enter adds the next after it, focused", async () => {
       await adding()
-      await click(button("Add Argument", form()))
+      await click(button("Add argument", form()))
       expect(document.activeElement).toBe(fields()[0])
       await type(fields()[0], "a")
-      await click(button("Add Argument", form()))
+      await click(button("Add argument", form()))
       await type(fields()[1], "c")
       const enter = await key(fields()[0], { key: "Enter" })
       expect(enter.defaultPrevented).toBe(true)
@@ -1072,7 +1072,7 @@ describe("Integrations", () => {
 
     it("F11: Shift+Enter is a line break, marked under its field", async () => {
       await adding()
-      await click(button("Add Argument", form()))
+      await click(button("Add argument", form()))
       const shifted = await key(fields()[0], { key: "Enter", shiftKey: true })
       expect(shifted.defaultPrevented).toBe(false)
       expect(fields()).toHaveLength(1)
@@ -1090,7 +1090,7 @@ describe("Integrations", () => {
 
     it("F11: Enter while composing is the input method's", async () => {
       await adding()
-      await click(button("Add Argument", form()))
+      await click(button("Add argument", form()))
       const event = new KeyboardEvent("keydown", {
         key: "Enter",
         bubbles: true,
@@ -1105,7 +1105,7 @@ describe("Integrations", () => {
 
     it("F11 (M1): Enter that Safari marks only by keyCode 229 is the input method's", async () => {
       await adding()
-      await click(button("Add Argument", form()))
+      await click(button("Add argument", form()))
       const event = new KeyboardEvent("keydown", {
         key: "Enter",
         bubbles: true,
@@ -1122,31 +1122,31 @@ describe("Integrations", () => {
     it("F12: removing an argument focuses the next one, or Add argument", async () => {
       await adding()
       for (const value of ["a", "b"]) {
-        await click(button("Add Argument", form()))
+        await click(button("Add argument", form()))
         await type(fields().at(-1) ?? null, value)
       }
       await click(form().querySelector('[aria-label="Remove argument 1"]') ?? undefined)
       expect(fields().map((each) => each.value)).toEqual(["b"])
       expect(document.activeElement).toBe(fields()[0])
       await click(form().querySelector('[aria-label="Remove argument 1"]') ?? undefined)
-      expect(document.activeElement).toBe(button("Add Argument", form()))
+      expect(document.activeElement).toBe(button("Add argument", form()))
     })
 
     it("F12: Add variable focuses its name; removing one focuses the next, or Add variable", async () => {
       await adding()
       const names = () =>
         [...form().querySelectorAll('[aria-label="Variable name"]')] as HTMLInputElement[]
-      await click(button("Add Variable", form()))
+      await click(button("Add variable", form()))
       expect(document.activeElement).toBe(names()[0])
       await type(names()[0], "A")
-      await click(button("Add Variable", form()))
+      await click(button("Add variable", form()))
       expect(document.activeElement).toBe(names()[1])
       await type(names()[1], "B")
       await click(form().querySelector('[aria-label="Remove A"]') ?? undefined)
       expect(document.activeElement).toBe(names()[0])
       expect(names()[0].value).toBe("B")
       await click(form().querySelector('[aria-label="Remove B"]') ?? undefined)
-      expect(document.activeElement).toBe(button("Add Variable", form()))
+      expect(document.activeElement).toBe(button("Add variable", form()))
     })
   })
 
@@ -1163,24 +1163,24 @@ describe("Integrations", () => {
 
     it("Add puts it on the form's first field; Cancel, Escape and Save put it back on Add", async () => {
       const fake = await listedTab()
-      await click(button("Add Server…"))
+      await click(button("Add server…"))
       expect(active()).toBe(nameField())
       await click(button("Cancel", form()))
       await settle()
-      expect(active()).toBe(button("Add Server…"))
-      await click(button("Add Server…"))
+      expect(active()).toBe(button("Add server…"))
+      await click(button("Add server…"))
       await press(nameField(), "Escape")
       await settle()
       expect(document.querySelector("[data-mcp-form]")).toBeNull()
-      expect(active()).toBe(button("Add Server…"))
-      await click(button("Add Server…"))
+      expect(active()).toBe(button("Add server…"))
+      await click(button("Add server…"))
       await type(nameField(), "maps")
       await type(document.querySelector("[data-mcp-form] textarea"), "/bin/maps")
       await click(button("Save"))
       await answer(fake, "save", { ok: true, value: { live: true } })
       await answer(fake, "list", list(charts, { ...charts, name: "maps" }, nessa))
       await settle()
-      expect(active()).toBe(button("Add Server…"))
+      expect(active()).toBe(button("Add server…"))
     })
 
     it("Edit puts it on the first field; Cancel or Save puts it back on the row's menu, under the name saved", async () => {
@@ -1229,10 +1229,10 @@ describe("Integrations", () => {
       await answer(fake, "remove", { ok: true, value: { live: true } })
       await answer(fake, "list", list(nessa))
       await settle()
-      expect(active()).toBe(button("Add Server…"))
+      expect(active()).toBe(button("Add server…"))
     })
 
-    it("Show Tools opens a dialog; Done puts focus back on the row's menu", async () => {
+    it("Show tools opens a dialog; Done puts focus back on the row's menu", async () => {
       const fake = await listedTab()
       await choose("charts", "inspect")
       const panel = document.querySelector("[data-mcp-inspection]")
@@ -1278,7 +1278,7 @@ describe("Integrations", () => {
     await mount(fake.gateway)
     await answer(fake, "list", list(docs, nessa))
     const docsRow = row("docs")
-    expect(docsRow.textContent).toContain("Consent needed")
+    expect(docsRow.textContent).toContain("Needs sign-in")
     expect(await offered("docs", "authorize")).toBe(true)
     expect(await offered("docs", "revoke")).toBe(true)
     expect(row("nessa").querySelector('[data-mcp-action="more"]')).toBeNull()

@@ -259,21 +259,6 @@ fn team_with_wiring(
     )
 }
 
-fn team_binding(
-    policy: crate::infrastructure::CedarConversationAccessPolicy,
-    bindings: fn(Arc<TeamProfileStore>) -> Arc<dyn ProfileBindings>,
-) -> Team {
-    team_over(policy, |store| TeamProfiles {
-        profiles: store.clone(),
-        bindings: bindings(store.clone()),
-        connectors: store.clone(),
-        roots: Arc::new(Groups),
-        accounts: store,
-        prices: Arc::new(Priced),
-        models: Arc::new(Offered::default()),
-    })
-}
-
 fn team_over(
     policy: crate::infrastructure::CedarConversationAccessPolicy,
     stores: impl FnOnce(Arc<TeamProfileStore>) -> TeamProfiles,

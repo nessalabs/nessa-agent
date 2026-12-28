@@ -328,7 +328,7 @@ function RowKeys({ beside }: { beside: boolean }) {
     <span className="workspace-result-keys" aria-hidden="true">
       {beside ? (
         <>
-          Open Beside <Kbd>↩</Kbd>
+          Open beside <Kbd>↩</Kbd>
         </>
       ) : (
         <>

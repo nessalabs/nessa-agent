@@ -131,7 +131,7 @@ export const SessionList = memo(function SessionList() {
           action={
             <IconButton
               icon="newSession"
-              label="New Chat"
+              label="New chat"
               shortcut={frame.shortcut("newSession")}
               onClick={() => dispatch(newSession())}
             />

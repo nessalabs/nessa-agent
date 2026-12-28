@@ -15,7 +15,7 @@
 .handoffs-title {
   outline: none;
   margin: 0;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -24,14 +24,22 @@
   text-align: start;
 }
 
-.handoffs-empty {
-  margin: 16px 0 0;
-  color: var(--desktop-muted);
+.handoffs-page:has([data-slot="empty-state"]) {
+  display: flex;
+}
+
+.handoffs-page:has([data-slot="empty-state"]) .handoffs-in {
+  display: flex;
+  flex-direction: column;
+}
+
+.handoffs-page [data-slot="empty-state"] {
+  flex: 1;
+  padding-block-end: 120px;
 }
 
 .handoffs-head {
   margin: 24px 0 4px;
-  padding-inline: 10px;
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
   font-weight: 500;
@@ -50,8 +58,7 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 8px 10px;
-  border-radius: var(--desktop-radius-sm);
+  padding: 8px 0;
 }
 
 .handoffs-person {
@@ -112,7 +119,7 @@ button.handoffs-words:focus-visible {
   flex: none;
   align-self: center;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 
 .handoffs-actions [aria-disabled="true"] {
@@ -126,7 +133,8 @@ button.handoffs-words:focus-visible {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .handoffs-row:has(button.handoffs-words:hover) {
-    background: var(--desktop-hover);
+  button.handoffs-words:hover .handoffs-name {
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
 }

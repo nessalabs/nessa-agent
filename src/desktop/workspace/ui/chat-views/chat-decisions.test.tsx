@@ -291,16 +291,16 @@ describe("Decisions in the focus view", () => {
     expect(detail?.textContent).toContain("Fixed today")
     expect(detail?.textContent).toContain("Users wait")
     expect(detail?.textContent).toContain("Small effort")
-    expect(detail?.querySelector('[data-undo="costly"]')?.textContent).toBe(
-      "Costly to undo",
+    expect(detail?.textContent).toContain("Costly to undo")
+    expect(detail?.querySelector("[data-decisions-reason]")?.textContent).toBe(
+      "It is ready.",
     )
-    expect(detail?.textContent).toContain("Why Ship")
     const send = () => document.querySelector<HTMLButtonElement>("[data-decisions-send]")
-    expect(send()?.textContent).toBe("Pick a choice")
-    expect(send()?.disabled).toBe(true)
-    await click(detail?.querySelector('[data-decisions-pick="1"]'))
-    expect(send()?.textContent).toBe("Answer: Wait")
-    const note = document.querySelector<HTMLInputElement>("[data-decisions-note]")
+    expect(send()?.textContent).toBe("Go with Ship")
+    expect(send()?.disabled).toBe(false)
+    await click(detail?.querySelector('[data-decisions-choice="Wait"]'))
+    expect(send()?.getAttribute("aria-label")).toBe("Send Wait")
+    const note = document.querySelector<HTMLInputElement>("[data-decisions-own]")
     if (!note) throw new Error("no note")
     await act(async () => {
       const set = Object.getOwnPropertyDescriptor(
@@ -343,7 +343,7 @@ describe("Decisions in the focus view", () => {
     })
     await openOn("live")
     const send = () => dialog()?.querySelector<HTMLButtonElement>("[data-decisions-send]")
-    await click(dialog()?.querySelector('[data-decisions-pick="1"]'))
+    await click(dialog()?.querySelector('[data-decisions-choice="Wait"]'))
     await click(send())
     expect(dialog()?.textContent).not.toContain("Not sent")
     expect(dialog()?.querySelector("[data-decisions-waiting]")?.textContent).toBe(
@@ -401,7 +401,7 @@ describe("Decisions in the focus view", () => {
     const detail = dialog()?.querySelector('[data-decision-detail="live"]')
     expect(detail?.textContent).toContain("Answer it in the chat.")
     expect(document.querySelector("[data-decisions-answer]")).toBeNull()
-    expect(detail?.querySelector("[data-decisions-pick]")).toBeNull()
+    expect(detail?.querySelector("[data-decisions-choice]")).toBeNull()
   })
 
   it("reads again when the chat's ask changes, and says so when a read fails", async () => {

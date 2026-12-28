@@ -315,7 +315,7 @@ export default story(
             measured.button &&
               measured.button.bottom - measured.button.top >= 24 &&
               measured.buttonOnTop,
-            `${scenario.name}: Try Again button visible and on top`,
+            `${scenario.name}: Try again button visible and on top`,
           )
 
           const beforeAsks = measured.asked.load_gateway_endpoint
@@ -340,7 +340,7 @@ export default story(
               ),
             (asked) => asked > beforeAsks,
             abort,
-            `${scenario.name}: Try Again to ask host endpoint`,
+            `${scenario.name}: Try again to ask host endpoint`,
           )
           await waitFor(
             () =>
@@ -350,13 +350,13 @@ export default story(
               ),
             (left) => left,
             abort,
-            `${scenario.name}: Try Again to re-read index`,
+            `${scenario.name}: Try again to re-read index`,
           )
           await waitFor(
             () => page.locator(WORKSPACE_EMPTY).count(),
             (count) => count > 0,
             abort,
-            `${scenario.name}: signed-out status to settle again after Try Again`,
+            `${scenario.name}: signed-out status to settle again after Try again`,
           )
         }
 

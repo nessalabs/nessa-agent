@@ -306,7 +306,7 @@ describe("Settings This device vs Workspace split", () => {
     try {
       await showSettings(LOCAL_GATEWAY_ID, "nobody", async () => ({ ofOne: true }))
       expect(scopeNames()).toEqual(["General", "Agents"])
-      expect(pageNames()).toEqual(expect.arrayContaining(["People", "Usage & limits"]))
+      expect(pageNames()).toEqual(expect.arrayContaining(["People", "Usage and limits"]))
       expect(pageNames()).not.toContain("Teams")
       expect(pageNames()).not.toContain("Enterprise")
 
@@ -320,7 +320,7 @@ describe("Settings This device vs Workspace split", () => {
       act(() => buttons[0]?.click())
       expect(joinListener).toHaveBeenCalledTimes(1)
 
-      await openPage("Usage & limits")
+      await openPage("Usage and limits")
       expect(document.querySelector("[data-usage-total]")).not.toBeNull()
       expect(document.querySelector("[data-usage-grouping]")).toBeNull()
 
@@ -332,10 +332,10 @@ describe("Settings This device vs Workspace split", () => {
   })
 
   it.each([
-    { ofOne: true, pages: ["People", "Teams", "Organization", "Usage & limits"] },
+    { ofOne: true, pages: ["People", "Teams", "Organization", "Usage and limits"] },
     {
       ofOne: false,
-      pages: ["People", "Teams", "Organization", "Enterprise", "Usage & limits"],
+      pages: ["People", "Teams", "Organization", "Enterprise", "Usage and limits"],
     },
   ])(
     "[WORKSP-005|test|enterprise-only-in-an-enterprise] lists $pages in an organization whose enterprise is of one: $ofOne",
@@ -368,7 +368,7 @@ describe("Settings This device vs Workspace split", () => {
     expect(pageNames()).toContain("Enterprise")
     ofOne = true
     await openPage("Enterprise")
-    expect(pageNames()).toEqual(["People", "Teams", "Organization", "Usage & limits"])
+    expect(pageNames()).toEqual(["People", "Teams", "Organization", "Usage and limits"])
     expect(document.querySelector("#settings-heading")?.textContent).toBe("People")
   })
 
@@ -446,7 +446,7 @@ describe("Settings This device vs Workspace split", () => {
     await showSettings(LOCAL_GATEWAY_ID, "withheld", async () => ({ ofOne: true }))
     expect(scopeNames()).toEqual(["General", "Agents", "Organization"])
     await openTeamsScope()
-    expect(pageNames()).toEqual(["People", "Teams", "Organization", "Usage & limits"])
+    expect(pageNames()).toEqual(["People", "Teams", "Organization", "Usage and limits"])
     expect(document.querySelector("[data-people-alone]")).toBeNull()
   })
 

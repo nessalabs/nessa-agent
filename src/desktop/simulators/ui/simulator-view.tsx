@@ -153,7 +153,7 @@ export function SimulatorView({
           {trouble?.words ?? note}
         </span>
         {picture?.state.is === "lost" ? (
-          <Button type="button" variant="outline" size="sm" onClick={picture.again}>
+          <Button type="button" variant="tinted" size="sm" onClick={picture.again}>
             Try again
           </Button>
         ) : null}
@@ -185,7 +185,7 @@ export function SimulatorView({
               shown.why === "denied" ? undefined : (
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="tinted"
                   size="sm"
                   onClick={() => void phone.look()}
                 >
