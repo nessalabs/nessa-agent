@@ -327,6 +327,26 @@
     "readOnly": false,
     "destructive": false
   },
+  "projectFiles.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "projectFiles.search": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "projectFiles.read": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "projectFiles.getBranch": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "projects.listBranches": {
+    "readOnly": true,
+    "destructive": false
+  },
   "sessions.setProfile": {
     "readOnly": false,
     "destructive": false

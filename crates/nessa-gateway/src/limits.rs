@@ -525,7 +525,7 @@ fn catalogue() -> &'static [Limit] {
             id: "server.change_reads",
             tier: "fixed",
             owner: "changes ChangesService::CONCURRENT_READS",
-            meaning: "changes requests the gateway runs git for at once, apart from server.requests; past this one is refused busy at once",
+            meaning: "changes and project file requests the gateway runs git for at once, apart from server.requests; past this one is refused busy at once",
         },
         Limit {
             id: "artifact.publish_deadline",

@@ -84,6 +84,7 @@ export const methodErrorEnums = {
     "sessions.getCatalogEntry",
   ],
   ChangesErrorCode: ["changes."],
+  ProjectFileErrorCode: ["projectFiles.", "projects.listBranches"],
   ProjectErrorCode: [
     "projects.create",
     "projects.getIcon",

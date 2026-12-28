@@ -604,6 +604,10 @@
       "layer": "adapters",
       "area": "people"
     },
+    "nessa-gateway-project-files": {
+      "layer": "adapters",
+      "area": "sessions"
+    },
     "nessa-gateway-sessions": {
       "layer": "adapters",
       "area": "sessions"
@@ -614,7 +618,7 @@
     },
     "nessa-changes-git": {
       "layer": "adapters",
-      "only": ["nessa-changes"]
+      "only": ["nessa-changes", "nessa-local-storage"]
     },
     "nessa-github-https": {
       "layer": "adapters",

@@ -56,6 +56,13 @@
       "area": "sessions",
       "client": "projects"
     },
+    "projectFiles": {
+      "one": "projectFile",
+      "many": "projectFiles",
+      "area": "sessions",
+      "client": "projects",
+      "permission": "projects"
+    },
     "replyStyles": {
       "one": "replyStyle",
       "many": "replyStyles",
@@ -499,6 +506,36 @@
     "projects.list": {
       "area": "sessions",
       "client": "projects.list",
+      "permission": "projects.read",
+      "right": "projects.read"
+    },
+    "projectFiles.list": {
+      "area": "sessions",
+      "client": "projects.listProjectFiles",
+      "permission": "projects.read",
+      "right": "projects.change"
+    },
+    "projectFiles.search": {
+      "area": "sessions",
+      "client": "projects.searchProjectFile",
+      "permission": "projects.read",
+      "right": "projects.change"
+    },
+    "projectFiles.read": {
+      "area": "sessions",
+      "client": "projects.readProjectFile",
+      "permission": "projects.read",
+      "right": "projects.change"
+    },
+    "projectFiles.getBranch": {
+      "area": "sessions",
+      "client": "projects.getProjectFileBranch",
+      "permission": "projects.read",
+      "right": "projects.read"
+    },
+    "projects.listBranches": {
+      "area": "sessions",
+      "client": "projects.listBranches",
       "permission": "projects.read",
       "right": "projects.read"
     },

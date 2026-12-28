@@ -81,6 +81,11 @@ export const areaProductGroups = {
     setReplyStyle: "replyStyles.set",
     getStepAgent: "stepAgents.get",
     setStepAgent: "stepAgents.set",
+    listProjectFiles: "projectFiles.list",
+    searchProjectFile: "projectFiles.search",
+    readProjectFile: "projectFiles.read",
+    getProjectFileBranch: "projectFiles.getBranch",
+    listBranches: "projects.listBranches",
   },
   voice: {
     getStatus: "voice.getStatus",
@@ -132,6 +137,11 @@ export const areaPluginGroups = {
     packFolder: "projects.packFolder",
     readFolderPack: "projects.readFolderPack",
     getIcon: "projects.getIcon",
+    listProjectFiles: "projectFiles.list",
+    searchProjectFile: "projectFiles.search",
+    readProjectFile: "projectFiles.read",
+    getProjectFileBranch: "projectFiles.getBranch",
+    listBranches: "projects.listBranches",
   },
   voice: { getStatus: "voice.getStatus", startCall: "voice.startCall" },
 } as const

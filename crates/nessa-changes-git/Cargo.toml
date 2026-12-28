@@ -12,6 +12,7 @@ adapter = true
 
 [dependencies]
 nessa-changes = { path = "../nessa-changes" }
+nessa-local-storage = { path = "../nessa-local-storage" }
 tokio = { version = "1", features = ["rt"] }
 
 [target.'cfg(unix)'.dependencies]

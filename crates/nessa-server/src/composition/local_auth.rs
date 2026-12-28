@@ -2796,10 +2796,15 @@ async fn conversations(
                 )
             })?,
     );
+    let repository_reader = Arc::new(nessa_changes_git::GitRepositoryReader::new("git"));
     let changes_service = Arc::new(nessa_changes::application::ChangesService::new(
-        Arc::new(nessa_changes_git::GitRepositoryReader::new("git")),
+        repository_reader.clone(),
         channel_file.clone(),
         Arc::new(nessa_conversation::changes_wire::SchemaGuideShape::new()),
+    ));
+    let project_files = Arc::new(nessa_changes::application::ProjectFiles::new(
+        repository_reader,
+        changes_service.clone(),
     ));
     let channel_folders = Arc::new(
         nessa_conversation_stores::infrastructure::LocalChannelFolders::new(
@@ -3052,6 +3057,7 @@ async fn conversations(
             fence_capture: Some(fence_capture),
             changes: Some(changes_service),
             changes_audit: Some(changes_audit),
+            project_files: Some(project_files),
             folder_files: Some(folder_files),
             ownership: Some(crate::conversation::application::OwnershipWiring::new(
                 move |factory| {

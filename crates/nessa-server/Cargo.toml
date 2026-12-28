@@ -46,6 +46,7 @@ nessa-away-core = { path = "../nessa-away-core" }
 nessa-gateway-live = { path = "../nessa-gateway-live" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines" }
 nessa-gateway-simulators = { path = "../nessa-gateway-simulators" }
+nessa-gateway-project-files = { path = "../nessa-gateway-project-files" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }
 nessa-gateway-work = { path = "../nessa-gateway-work" }
 nessa-product-values = { path = "../nessa-product-values" }

@@ -9,6 +9,7 @@ use nessa_gateway::product::{
     admission_code, admit_grant, admit_now, ChatAccess, NotRead, ProductRouteState,
 };
 use nessa_gateway_frame::{Caller, Routes};
+use nessa_gateway_project_files::{ProjectFilesArea, ServiceProjectFiles};
 use nessa_gateway_sessions::{voice::application::VoiceCalls, *};
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_sdk::executions::AdmissionNotice;
@@ -47,6 +48,11 @@ pub(super) fn sessions(
         clock: product.clock.clone(),
     }
     .routes();
+    let project_files = ProjectFilesArea {
+        files: Arc::new(ServiceProjectFiles(
+            conversation.service.as_deref().cloned(),
+        )),
+    };
     let follows = SessionFollows {
         door,
         service: conversation.service.clone(),
@@ -57,7 +63,7 @@ pub(super) fn sessions(
         focus: product.follow_focus.clone(),
         event_readers: product.event_readers.clone(),
     };
-    (routes, follows)
+    (routes.join(project_files.routes()), follows)
 }
 
 struct Door(ChatAccess, Option<Arc<WebhookRuntime>>);
