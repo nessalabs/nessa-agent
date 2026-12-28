@@ -59,6 +59,8 @@ and only the packing and the record are shared.
   Required scenarios: quiet-until-something-is-there, each-project-lists-its-own, asked-for-once-a-minute-while-seen, signed-out-asks-for-nothing, another-account-shows-its-own, received-and-sent-in-one-place, opens-by-itself-once-here
 - **HANDOVER-019**: When a step did nothing, the person reads why where they asked for it: in the dialog, on the bar or on the invitation. A step without an answer is looked up, or an acceptance asked for again: what was done counts as done, and otherwise nothing is claimed.
   Required scenarios: no-answer-is-looked-up, a-refusal-is-handed-to-who-asked, a-refused-step-says-why-on-the-bar
+- **HANDOVER-020**: Handing off and accepting need the person's account key on this computer. When it isn't here, the window makes or opens it first, in place, and then goes on with what was asked. When the person puts that off, nothing is sent and what they typed stays. While it waits the person can still leave, and then nothing is sent.
+  Required scenarios: handing-off-opens-the-key, a-key-put-off-sends-nothing, leaving-while-the-key-is-read, accepting-opens-the-key
 
 ## Rules of the later steps
 
