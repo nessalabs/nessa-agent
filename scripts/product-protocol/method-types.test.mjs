@@ -6,7 +6,7 @@ import {
   methodTypeName,
   rustMethodTypes,
   sharedErrorEntries,
-  typescriptMethodMap,
+  typescriptMethodRows,
   typescriptSharedErrors,
 } from "./method-types.mjs"
 import { shapeAreas, placedByHand, SHARED } from "./areas.mjs"
@@ -120,7 +120,10 @@ test("[CONTRACT-007|test|every-method-in-the-client] the client map names every 
     assert.equal(result, [spec.result].flat().join(" | "), name)
   }
   assert.match(
-    typescriptMethodMap({ "a.b": { params: null, result: "AResult" } }, { "a.b": {} }),
+    typescriptMethodRows(
+      { "a.b": { params: null, result: "AResult" } },
+      { "a.b": {} },
+    ).join("\n"),
     /"a\.b": \{ params: Record<string, never>; result: AResult \}/,
   )
 })

@@ -52,6 +52,7 @@ export type AreaShapeName =
   | "AwsSetupListProfilesResult"
   | "AwsSetupOffer"
   | "AwsSetupResult"
+  | "AwsSetupSignIn"
   | "AwsSetupSizes"
   | "AwsSetupStep"
   | "AwsSetupTrouble"
@@ -275,9 +276,9 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   AwsRegion:
     '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":5,"maxLength":32},"name":{"type":["string"],"minLength":1,"maxLength":64}},"required":["id","name"]}',
   AwsSetupForm:
-    '{"type":["object"],"additionalProperties":false,"properties":{"gatewayAddress":{"type":["string"],"minLength":1,"maxLength":253},"adminEmail":{"type":["string"],"minLength":3,"maxLength":254},"sizes":{"$ref":"AwsSetupSizes"}},"required":["gatewayAddress","adminEmail","sizes"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"gatewayAddress":{"type":["string"],"minLength":1,"maxLength":253},"adminEmail":{"type":["string"],"minLength":3,"maxLength":254},"sizes":{"$ref":"AwsSetupSizes"},"signIn":{"$ref":"AwsSetupSignIn"}},"required":["gatewayAddress","adminEmail","sizes"]}',
   AwsSetupGetGatewayResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"origin":{"type":["string"],"minLength":1,"maxLength":512},"pointAt":{"type":["string"],"minLength":7,"maxLength":15},"recorded":{"type":["boolean"]}},"required":["recorded"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"origin":{"type":["string"],"minLength":1,"maxLength":512},"pointAt":{"type":["string"],"minLength":7,"maxLength":15},"recorded":{"type":["boolean"]},"issuer":{"type":["string"],"minLength":1}},"required":["recorded"]}',
   AwsSetupGetResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"$ref":"AwsSetupView"}},"required":[]}',
   AwsSetupGetTemplateResult:
@@ -287,6 +288,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   AwsSetupOffer: '{"type":["string"],"enum":["create","update"]}',
   AwsSetupResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"$ref":"AwsSetupView"}},"required":["setup"]}',
+  AwsSetupSignIn:
+    '{"type":["object"],"additionalProperties":false,"properties":{"issuer":{"type":["string"],"minLength":1},"clientId":{"type":["string"],"minLength":1}},"required":["issuer","clientId"]}',
   AwsSetupSizes:
     '{"type":["object"],"additionalProperties":false,"properties":{"gateway":{"$ref":"AwsGatewaySize"},"database":{"$ref":"AwsDatabaseSize"},"twoZones":{"type":["boolean"]}},"required":["gateway","database","twoZones"]}',
   AwsSetupStep:

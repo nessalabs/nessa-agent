@@ -15,7 +15,10 @@ use std::sync::Arc;
 
 impl ConversationService {
     pub fn bind_note_authors(&self, grants: Arc<dyn ShareGrants>) {
-        let _ = self.inner.sending.note_authors.set(grants);
+        assert!(
+            self.inner.sending.note_authors.set(grants).is_ok(),
+            "note_authors wired once"
+        );
     }
 
     pub(in crate::application::service) async fn note_candidates(

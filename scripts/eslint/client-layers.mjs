@@ -16,6 +16,7 @@ export const CLIENT_FOLDERS = {
   transport: INSIDE,
   presentation: [...INSIDE, "application"],
   entrances: "everything",
+  exports: "everything",
 }
 
 export const NOT_YET = {}

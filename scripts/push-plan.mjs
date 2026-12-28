@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url"
 
-import { changedPaths, gitBase, gitOutput } from "./check-changed.mjs"
+import { changedPaths, gitBase, gitOutput } from "./diff-plan-support.mjs"
 import { filesystemTestsFor } from "./check-frontend-inputs.mjs"
 import { inertPath } from "./documentation-only.mjs"
 import {

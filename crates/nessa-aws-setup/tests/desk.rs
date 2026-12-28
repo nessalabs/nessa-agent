@@ -82,6 +82,7 @@ fn team() -> Served {
         origin: "https://team.example.com".to_owned(),
         address: Some("203.0.113.10".to_owned()),
         recorded: false,
+        issuer: None,
     }
 }
 
@@ -138,6 +139,7 @@ fn form() -> Form {
             database: "db.t4g.micro".to_owned(),
             two_zones: false,
         },
+        sign_in: None,
     }
 }
 

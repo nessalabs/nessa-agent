@@ -37,7 +37,10 @@ impl IssueTools {
     }
 
     pub(super) fn attach(&self, service: ConversationService) {
-        let _ = self.conversations.set(service);
+        assert!(
+            self.conversations.set(service).is_ok(),
+            "conversations wired once"
+        );
     }
 }
 

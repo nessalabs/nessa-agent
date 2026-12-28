@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { desktopEventBus } from "../../adapters/desktop-event-bus"
 import { CloudRefused, inRun } from "../../cloud/model/refusal"
 import {
   sampleCloud,
@@ -312,8 +313,7 @@ describe("the Share box", () => {
 
   it("[PAGEUI-001|test|sign-in-on-its-computer] opens Accounts for the computer that holds the artifact", async () => {
     const opened: unknown[] = []
-    const record = (event: Event) => opened.push((event as CustomEvent).detail)
-    window.addEventListener("nessa:open-settings", record)
+    const stop = desktopEventBus.on("open-settings", (at) => opened.push(at))
     try {
       window_ = shareWindow("publish-sign-in")
       await window_.show(<ShareBoxHost />)
@@ -321,7 +321,7 @@ describe("the Share box", () => {
       await press("button", "Sign in with Nessa")
       expect(opened).toEqual([{ tab: "accounts", environment: "local" }])
     } finally {
-      window.removeEventListener("nessa:open-settings", record)
+      stop()
     }
   })
 

@@ -428,8 +428,8 @@ describe("AWS emulator end-to-end", () => {
       "decoded gateway userData is a shell boot script",
     )
     assert.ok(
-      decoded.includes("nessa deployment check"),
-      "decoded gateway boot script runs nessa deployment check",
+      decoded.includes("nessa deployment aws-gateway-setup"),
+      "decoded gateway boot script runs the setup its release carries",
     )
 
     const ltId = aws.outputs.get("SandboxLaunchTemplateId") ?? ""

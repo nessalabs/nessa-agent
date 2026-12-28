@@ -9,3 +9,8 @@ export type WorkspaceGraph = {
 }
 
 export function readWorkspace(root: string): WorkspaceGraph
+export function memberOf(graph: WorkspaceGraph, path: string): WorkspaceMember | undefined
+export function reachableDependents(
+  startNames: Iterable<string>,
+  graph: WorkspaceGraph,
+): string[]

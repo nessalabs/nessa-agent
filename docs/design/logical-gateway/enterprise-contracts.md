@@ -1281,7 +1281,7 @@ Deleted: `NESSA_RUNNER_ENDPOINT`, `runner.<A>`, the "egress + leader only" allow
 The sandbox CA is a **separate self-signed root**. It is not an intermediate of the replica CA.
 - The egress trust store holds only this root.
 - The leader relay's roots never include it.
-- The operator makes it with `openssl` (`docs/guides/hosted-gateway/`). The AWS stack's gateway unit makes one on the instance when the store holds none (`deploy/aws/cdk/lib/boot/gateway-boot.sh`).
+- The operator makes it with `openssl` (`docs/guides/hosted-gateway/`). The AWS stack's gateway unit makes one on the instance when the store holds none (`deploy/aws/cdk/lib/boot/gateway-setup.sh`).
 - `nessa deployment import-sandbox-ca --cert <pem> --key <pem>` (P2-H thread H-B, in `composition/deployment_command.rs`) is the only writer of its key. It writes `SecretStore` cell scope subject `sandbox-root-ca`, sealed with the cell KMS key named by `NESSA_CELL_KMS_KEY_ID`. This is a `KeyWrap` adapter instance bound to that key and used only for cell scope. The per-org keys never seal cell-scope secrets.
 - P2-3 builds `SecretStore` and `KeyWrap` now, with one KMS key per org. The cell scope and the `KeyWrap` bound to the cell key are asks of P2-3 (§18); H-B builds this command on them.
 - Running the command again replaces the key. Certificates already issued stay valid until they expire (at most 24 h), and the egress trusts both roots for that long.
@@ -1352,7 +1352,7 @@ R = required in a hosted cell, O = optional, — = must be unset in hosted. Owne
 | `NESSA_CELL_GATEWAY`, `NESSA_CELL_GATEWAY_ARGUMENTS` | `env::cell` (P3-1) | O | the gateway program (default: the cell's own) and its arguments (default `server`) |
 | `NESSA_SERVICE_GENERATION`, `NESSA_SOCKET_DIR`, `NESSA_INSTANCE` | desktop host | — | refused in hosted composition |
 
-A hosted cell is the AWS stack `Nessa` (`deploy/aws/cdk`). There is no container image and no cell manifest: the stack's boot script `deploy/aws/cdk/lib/boot/gateway-boot.sh` installs the gateway from its release and is the only writer of the env file `/etc/nessa/gateway.env`, from the stack's own outputs. The KMS names it writes are `NESSA_KMS_KEY_ID`, `NESSA_CELL_KMS_KEY_ID` and `NESSA_KMS_REGION`. The sandbox rows above name the Fly provider; a cell on AWS uses the EC2 provider and the names in `docs/guides/hosted-gateway/`.
+A hosted cell is the AWS stack `Nessa` (`deploy/aws/cdk`). There is no container image and no cell manifest: the stack's boot script `deploy/aws/cdk/lib/boot/gateway-boot.sh` installs the gateway from its release, and the script that release carries (`lib/boot/gateway-setup.sh`, printed by `nessa deployment aws-gateway-setup`) is the only writer of the env file `/etc/nessa/gateway.env`, from the stack's own outputs. The KMS names it writes are `NESSA_KMS_KEY_ID`, `NESSA_CELL_KMS_KEY_ID` and `NESSA_KMS_REGION`. The sandbox rows above name the Fly provider; a cell on AWS uses the EC2 provider and the names in `docs/guides/hosted-gateway/`.
 
 ## 13. Restore semantics for each deployment
 

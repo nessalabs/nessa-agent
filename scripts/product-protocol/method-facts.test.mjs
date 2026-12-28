@@ -6,7 +6,7 @@ import {
   changesWithoutRequestId,
   methodFacts,
   neverGivenCodes,
-  typescriptMethodRules,
+  typescriptMethodRuleRows,
   withoutListedErrors,
 } from "./method-facts.mjs"
 import {
@@ -202,16 +202,13 @@ test("[CONTRACT-015|test|missing-means-careful] the client's table leaves out on
   for (const [method, { anyErrorDetails: _, ...rule }] of Object.entries(facts))
     assert.deepEqual(productMethodRules[method] ?? careful, rule, method)
   assert.equal(Object.hasOwn(productMethodRules, "window.openTab"), false)
-  assert.doesNotMatch(
-    typescriptMethodRules({ "a.b": careful }, timeLimits.common),
-    /"a\.b"/,
-  )
+  assert.doesNotMatch(typescriptMethodRuleRows({ "a.b": careful }).join("\n"), /"a\.b"/)
   assert.match(
-    typescriptMethodRules({ "a.b": { ...careful, requestId: true } }, timeLimits.common),
+    typescriptMethodRuleRows({ "a.b": { ...careful, requestId: true } }).join("\n"),
     /"a\.b": \{"changes":true,"repeat":"once","requestId":true\}/,
   )
   assert.match(
-    typescriptMethodRules({ "a.b": { ...careful, errors: ["c"] } }, timeLimits.common),
+    typescriptMethodRuleRows({ "a.b": { ...careful, errors: ["c"] } }).join("\n"),
     /"a\.b": \{.*"errors":\["c"\]\}/,
   )
 })

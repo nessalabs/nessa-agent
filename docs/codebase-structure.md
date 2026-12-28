@@ -2838,31 +2838,42 @@ and app Send remain consuming integration work.
 IO, no runtime and none of our own crates below it.
 `src/methods.rs` in the method's area crate implements `Method` once per
 manifest method, and `packages/nessa-client/src/generated/product-methods.ts` is
-the client's map of the same methods. `scripts/generate-product-protocol.mjs`
-writes the generated files through `scripts/product-protocol/method-types.mjs`;
-`method-facts.mjs` there checks `protocol/product/method-facts.json`, which says
-what a method changes, what a repeat does and which errors are its own, and
-writes the client's run-time table of it, `product-method-rules.ts`.
-`method-groups.mjs` writes `product-groups.ts`: which group and action each method
-is, from `protocol/product/names.json`, and which of them a plugin may call.
-`method-errors.mjs` names the enum each handler takes its codes from: the error
-type of a method that does not list its own, and the limit for one that does. Rules: [method contract](../design/features/gateway/method-contract.md).
+the client's static barrel aggregating the per-area method maps under
+`packages/nessa-client/src/generated/areas/*/methods.ts`.
+`scripts/generate-product-protocol.mjs` writes the generated Rust and TypeScript
+files through `scripts/product-protocol/rust-contract.mjs` and
+`scripts/product-protocol/ts-contract.mjs`, using `method-types.mjs` for method
+row shapes, `method-facts.mjs` to check `protocol/product/method-facts.json`
+(what a method changes, what a repeat does, and which errors are its own) for
+`product-method-rules.ts` and `areas/*/method-rules.ts`, `method-groups.mjs` for
+which group and action each method is from `protocol/product/names.json` (and
+which a plugin may call) in `product-groups.ts` and `areas/*/groups.ts`, and
+`method-errors.mjs` for the enum each handler takes its codes from: the error
+type of a method that does not list its own, and the limit for one that does.
+Rules: [method contract](../design/features/gateway/method-contract.md).
 
 ### The product contract by area
 
 The gateway's API is six crates, one per area: `crates/nessa-contract-people`,
 `-machines`, `-sessions`, `-work`, `-cloud` and `-desk`. Each holds that area's
 shapes and errors (`shapes.rs`), methods and their names (`methods.rs`), event names
-(`events.rs`) and bounds (`limits.rs`). Every file in them is generated, so there is
-nothing to edit there: change `protocol/product/` and run
-`pnpm protocol:generate`. No area crate names another.
+(`events.rs`) and bounds (`limits.rs`). The TypeScript client mirrors the same
+area split under `packages/nessa-client/src/generated/areas/{shared,people,machines,sessions,work,cloud,desk}/`
+(`types.ts`, `shapes.ts`, `methods.ts`, `method-rules.ts`, and `groups.ts` per
+product area), aggregated by static top-level barrels (`product.ts`,
+`product-shapes.ts`, `product-methods.ts`, `product-method-rules.ts`, and
+`product-groups.ts`). Every file in them is generated, so there is nothing to
+edit there: change `protocol/product/` and run `pnpm protocol:generate`. No
+area crate or area client module names another product area.
 
 A shape goes to the area whose methods and events use it. One that two areas use goes
-to `crates/nessa-product-values`, with what the connection itself speaks.
-`protocol/product/areas.json` places only what use cannot: a shape no method names, a
-bound, and the connection's events. A line there that says what use already says is
-refused. `scripts/product-protocol/areas.mjs` decides, `rust-contract.mjs` writes the
-files.
+to `crates/nessa-product-values` and `packages/nessa-client/src/generated/areas/shared/`,
+with what the connection itself speaks. `protocol/product/areas.json` places only
+what use cannot: a shape no method names, a bound, and the connection's events.
+A line there that says what use already says is refused.
+`scripts/product-protocol/areas.mjs` decides, `rust-contract.mjs` writes the
+Rust files, and `ts-contract.mjs` writes the TypeScript area files and static
+top-level barrels.
 
 `crates/nessa-gateway/src/product/method_list.rs` is the one list of all methods: the
 decoded params, the grant each needs and what the gateway advertises.
@@ -2890,13 +2901,14 @@ source files to it. Tests may cross layers.
 
 | Folder | Holds |
 | --- | --- |
-| `generated/`, `protocol/` | The wire types and their checks |
+| `generated/`, `protocol/` | The wire types and their checks (`generated/areas/*` sharded by product area behind static `generated/product*.ts` barrels) |
 | `domain/` | Rules and values that need no connection, such as targets, stages and the [step of one call](state/services/client/call.md) |
 | `ports/` | What the client needs from outside, and the errors an adapter may raise. `ports/testing/` has the fakes, and the wire tests that the fake and the WebSocket both pass |
 | `application/` | Connecting, reconnecting, sign-in and what a refusal means |
 | `transport/` | The WebSocket, HTTP and private file adapters |
 | `presentation/` | `client-groups.ts` makes the [groups](../design/features/client/groups.md) from the generated table. |
 | `entrances/` | Picks the real adapters. The only folder that does |
+| `exports/` | Per-area public re-export barrels (`shared`, `people`, `machines`, `sessions`, `work`, `cloud`, `desk`) aggregated statically by `index.ts` |
 
 The two HTTP ports, `ports/attachment-upload.ts` and `ports/mcp-resource-fetch.ts`,
 share these terms. An adapter rejects only when no answer arrived. The status

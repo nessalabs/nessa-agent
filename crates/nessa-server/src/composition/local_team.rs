@@ -191,7 +191,10 @@ impl LocalTeamTurns {
     }
 
     pub(crate) fn attach(&self, service: &ConversationService) {
-        let _ = self.conversations.0.set(service.clone());
+        assert!(
+            self.conversations.0.set(service.clone()).is_ok(),
+            "conversations wired once"
+        );
     }
 }
 

@@ -624,11 +624,15 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const modelOf = (sessionId: string) =>
     modelFor(knownModel(sessionId), gatewayAgents && gatewayDefaultModel(gatewayAgents))
 
-  const publish = (sessionId: string): void => {
+  const SESSION_BATCH_LIMIT = 128
+
+  const prepareSummary = (
+    sessionId: string,
+  ): { readonly summary: SessionSummary; readonly guest: boolean } | undefined => {
     const own = rows.get(sessionId)
     const guest = own ? undefined : guestChats.get(sessionId)
     const row = own ?? guest?.row
-    if (!row) return
+    if (!row) return undefined
     const said = {
       ...summaryFrom(row, {
         model: modelOf(sessionId),
@@ -641,14 +645,44 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       ...(guest?.away === undefined ? {} : { away: guest.away }),
     }
     const held = summaries.get(sessionId)
-    if (held && !takenOut(sessionId) && sameSummary(held, said)) return
+    if (held && !takenOut(sessionId) && sameSummary(held, said)) return undefined
     const revision = (summaryCounts.get(sessionId) ?? 0) + 1
     summaryCounts.set(sessionId, revision)
     const summary: SessionSummary = { ...said, revision }
     summaries.set(sessionId, summary)
     removedIds.delete(sessionId)
-    emit({ kind: "session", session: summary })
-    if (indexAnswered && !guest) askForUnknownChannel(summary.channelId)
+    return { summary, guest: guest !== undefined }
+  }
+
+  const emitSummaryBatch = (batch: readonly SessionSummary[]): void => {
+    if (batch.length === 0) return
+    if (batch.length === 1) emit({ kind: "session", session: batch[0] })
+    else emit({ kind: "sessions", sessions: batch })
+  }
+
+  const publish = (sessionId: string): void => {
+    const prepared = prepareSummary(sessionId)
+    if (!prepared) return
+    emit({ kind: "session", session: prepared.summary })
+    if (indexAnswered && !prepared.guest) askForUnknownChannel(prepared.summary.channelId)
+  }
+
+  const publishMany = (sessionIds: Iterable<string>): void => {
+    let batch: SessionSummary[] = []
+    const unknownCandidates: string[] = []
+    for (const sessionId of sessionIds) {
+      const prepared = prepareSummary(sessionId)
+      if (!prepared) continue
+      batch.push(prepared.summary)
+      if (indexAnswered && !prepared.guest)
+        unknownCandidates.push(prepared.summary.channelId)
+      if (batch.length >= SESSION_BATCH_LIMIT) {
+        emitSummaryBatch(batch)
+        batch = []
+      }
+    }
+    emitSummaryBatch(batch)
+    for (const channelId of unknownCandidates) askForUnknownChannel(channelId)
   }
   const askForUnknownChannel = (channelId: string): void => {
     if (
@@ -732,14 +766,16 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
 
   const applyList = (result: ListedRows, clock: number): void => {
     const listed = new Set<string>()
+    const toPublish: string[] = []
     for (const row of result.conversations) {
       if ((omittedAt.get(row.sessionId) ?? 0) > clock) continue
       listed.add(row.sessionId)
       const named = namedAt.get(row.sessionId) ?? 0
       if (clock >= named) namedAt.set(row.sessionId, clock)
       rows.set(row.sessionId, row)
-      publish(row.sessionId)
+      toPublish.push(row.sessionId)
     }
+    publishMany(toPublish)
     if (!result.complete) {
       noteAsks()
       return
@@ -933,13 +969,13 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     if (same) return
     heldCatalog = catalog
     emit(catalogUpdate(catalog))
-    for (const sessionId of [...rows.keys(), ...guestChats.keys()]) publish(sessionId)
+    publishMany([...rows.keys(), ...guestChats.keys()])
     if (before && indexAnswered && !sameStarts(before, listing)) resync()
   }
 
   const stopDescriptions = subscribeAgents(() => {
     if (disposed || !gatewayAgents) return
-    for (const sessionId of [...rows.keys(), ...guestChats.keys()]) publish(sessionId)
+    publishMany([...rows.keys(), ...guestChats.keys()])
     if (indexAnswered) resync()
   })
 

@@ -11,7 +11,6 @@ import {
 
 const pinnedProjectsPreference = storedPreference<PinnedProjects>({
   key: "nessa.desktop.pinned-projects",
-  event: "nessa:pinned-projects",
   parse: parsePinnedProjects,
   serialize: serializePinnedProjects,
 })

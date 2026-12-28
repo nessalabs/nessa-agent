@@ -1,5 +1,6 @@
 use crate::application::{
-    Change, ChangeAction, Form, HostImages, Release, Sizes, StackError, StackFile, Stacks, Zones,
+    Change, ChangeAction, CompanySignIns, Form, HostImages, Release, Sizes, StackError, StackFile,
+    Stacks, Zones,
 };
 use crate::domain::{
     progress, ChangeSetId, ExecuteAnswer, Happened, Offer, Progress, Run, Seen, Settled,
@@ -20,7 +21,10 @@ pub const API_VERSION: &str = "2010-05-15";
 pub const MAX_TEMPLATE_BYTES: usize = 51_200;
 const SHIPPED_TEMPLATE: &str =
     include_str!("../../../../deploy/aws/cdk/template/nessa.template.json");
+pub const GATEWAY_SETUP: &str =
+    include_str!("../../../../deploy/aws/cdk/lib/boot/gateway-setup.sh");
 pub(super) const ZONE_PARAMETER: &str = "HostedZoneId";
+pub(super) const ISSUER_PARAMETER: &str = "IdentityIssuer";
 const SERVICE: &str = "cloudformation";
 const MAX_PAGES: usize = 20;
 const WAITS: u32 = 150;
@@ -373,6 +377,7 @@ pub struct CloudFormationStacks {
     template: Template,
     images: Arc<dyn HostImages>,
     zones: Arc<dyn Zones>,
+    sign_ins: Arc<dyn CompanySignIns>,
     poll: Duration,
 }
 
@@ -403,6 +408,7 @@ impl CloudFormationStacks {
         template: Template,
         images: Arc<dyn HostImages>,
         zones: Arc<dyn Zones>,
+        sign_ins: Arc<dyn CompanySignIns>,
         poll: Duration,
     ) -> Self {
         Self {
@@ -410,6 +416,7 @@ impl CloudFormationStacks {
             template,
             images,
             zones,
+            sign_ins,
             poll,
         }
     }
@@ -476,6 +483,11 @@ impl CloudFormationStacks {
                     "a first setup needs the gateway address and the admin's email".to_owned(),
                 )
             })?;
+            if let Some(company) = &form.sign_in {
+                let company = self.sign_ins.checked(company).await?;
+                given.insert(ISSUER_PARAMETER, company.issuer().to_owned());
+                given.insert("IdentityClientId", company.client_id().to_owned());
+            }
             given.insert("GatewayAddress", form.gateway_address.clone());
             given.insert(
                 ZONE_PARAMETER,

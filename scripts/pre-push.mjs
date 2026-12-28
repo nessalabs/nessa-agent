@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-import { runScripts } from "./check-changed.mjs"
+import { runScripts } from "./diff-plan-support.mjs"
 
 const DELETED = /^0+$/
 

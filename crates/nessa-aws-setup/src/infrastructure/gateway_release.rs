@@ -1,4 +1,4 @@
-use super::cloudformation::{CloudFormationStacks, ZONE_PARAMETER};
+use super::cloudformation::{CloudFormationStacks, ISSUER_PARAMETER, ZONE_PARAMETER};
 use crate::application::{GatewayOrigin, Release, Releases, Served, StackError};
 use async_trait::async_trait;
 use std::net::Ipv4Addr;
@@ -17,16 +17,16 @@ impl GatewayOrigin for CloudFormationStacks {
             return Ok(None);
         };
         let output = |name: &str| stack.outputs.get(name).filter(|value| !value.is_empty());
-        let recorded = stack
-            .parameters
-            .get(ZONE_PARAMETER)
-            .is_some_and(|zone| !zone.is_empty());
+        let given = |name: &str| stack.parameters.get(name).filter(|value| !value.is_empty());
+        let recorded = given(ZONE_PARAMETER).is_some();
+        let issuer = given(ISSUER_PARAMETER).cloned();
         Ok(output(GATEWAY_NAME).map(|name| Served {
             origin: format!("https://{name}"),
             address: output(PUBLIC_ADDRESS)
                 .filter(|address| address.parse::<Ipv4Addr>().is_ok())
                 .cloned(),
             recorded,
+            issuer,
         }))
     }
 }

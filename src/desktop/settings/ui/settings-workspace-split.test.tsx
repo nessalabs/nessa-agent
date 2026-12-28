@@ -5,9 +5,9 @@ import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { learnAgents } from "../../../onboarding/model/onboarding"
 import { ClockProvider } from "../../../clock"
+import { desktopEventBus } from "../../adapters/desktop-event-bus"
 import {
   ActiveWorkspaceProvider,
-  JOIN_ORGANIZATION_EVENT,
   LOCAL_GATEWAY_ID,
   createActiveWorkspaceController,
   memoryActiveWorkspaceStore,
@@ -302,7 +302,7 @@ describe("Settings This device vs Workspace split", () => {
 
   it("[WORKSP-005|test|alone-sees-people-and-usage-in-general] shows someone alone themselves and one way in, and no Teams or Enterprise", async () => {
     const joinListener = vi.fn()
-    window.addEventListener(JOIN_ORGANIZATION_EVENT, joinListener)
+    const stopJoin = desktopEventBus.on("join-organization", joinListener)
     try {
       await showSettings(LOCAL_GATEWAY_ID, "nobody", async () => ({ ofOne: true }))
       expect(scopeNames()).toEqual(["General", "Agents"])
@@ -327,7 +327,7 @@ describe("Settings This device vs Workspace split", () => {
       expect(await search("teams")).not.toContain("Teams")
       expect(await search("enterprise")).toEqual([])
     } finally {
-      window.removeEventListener(JOIN_ORGANIZATION_EVENT, joinListener)
+      stopJoin()
     }
   })
 

@@ -608,6 +608,10 @@ fn deployment_commands_parse_and_anything_else_prints_their_help() {
     ] {
         assert!(parse(&args(&refused)).is_err(), "{refused:?}");
     }
+    assert_eq!(
+        parse(&args(&["deployment", "aws-gateway-setup"])).unwrap(),
+        Command::Deployment(DeploymentCommand::AwsGatewaySetup)
+    );
     for help in [vec!["deployment"], vec!["deployment", "--help"]] {
         assert_eq!(
             parse(&args(&help)).unwrap(),
@@ -619,6 +623,7 @@ fn deployment_commands_parse_and_anything_else_prints_their_help() {
         vec!["deployment", "recreate", "acme"],
         vec!["deployment", "recreate", "--confirm", "--yes"],
         vec!["deployment", "check", "now"],
+        vec!["deployment", "aws-gateway-setup", "now"],
         vec!["deployment", "destroy"],
         vec!["deployment", "adopt-restore", "--confirm", "acme"],
         vec!["deployment", "import-sandbox-ca"],

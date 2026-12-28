@@ -14,6 +14,7 @@ export const awsSetupStates = {
     page: "create",
     fill: { "gateway-address": "team.example.com", "admin-email": "sam@example.com" },
   },
+  company: { page: "create" },
   refused: { page: "create" },
   confirm: { page: "create", confirm: true },
   working: { page: "working" },

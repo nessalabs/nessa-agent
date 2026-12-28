@@ -25,7 +25,9 @@ import {
 import { tabsOf, type PlacesState } from "../adapters/store/places-slice"
 import { chooseInNewTab } from "../adapters/store/project-tabs-commands"
 import type { NewTabChoice } from "../model/project-tabs"
+import { desktopEventBus } from "../../adapters/desktop-event-bus"
 import { DecisionAnswersProvider } from "../../workspace/ui/decisions/decision-answers"
+import { computerFilterPreference } from "./computers"
 import { IssuesProvider } from "./issues-context"
 import { IssuesLayout } from "./issues-layout"
 
@@ -168,10 +170,9 @@ describe("the Issues sidebar", () => {
     const { root, store } = await render({ waiting: true })
     expect(rows()).toContain("Needs you, 1 waits on you")
     const opened: unknown[] = []
-    const heard = (event: Event) => opened.push((event as CustomEvent).detail)
-    window.addEventListener("nessa:open-decisions", heard)
+    const stop = desktopEventBus.on("open-decisions", (target) => opened.push(target))
     await act(async () => row("Needs you")?.click())
-    window.removeEventListener("nessa:open-decisions", heard)
+    stop()
     expect(opened).toEqual([{}])
     expect(store.getState().workspace.content).toBe("panes")
     expect(current()).toEqual(["Tasks, 3"])
@@ -300,12 +301,12 @@ describe("the Issues sidebar", () => {
     })
     expect(all()?.getAttribute("aria-label")).toBe("Tasks")
     await act(async () => {
-      window.dispatchEvent(new CustomEvent("nessa:computer-filter", { detail: "desk" }))
+      computerFilterPreference.choose({ gatewayId: "desk" })
       await settle(20)
     })
     expect(all()?.getAttribute("aria-label")).toBe("Tasks on dev-desktop")
     await act(async () => {
-      window.dispatchEvent(new CustomEvent("nessa:computer-filter", { detail: "all" }))
+      computerFilterPreference.choose("all")
       await settle(20)
     })
     expect(all()?.getAttribute("aria-label")).toBe("Tasks")

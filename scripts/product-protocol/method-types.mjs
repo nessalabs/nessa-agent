@@ -169,23 +169,6 @@ export function typescriptMethodRows(methods, facts) {
   })
 }
 
-export function typescriptMethodMap(methods, facts) {
-  const specs = Object.values(methods)
-  const imports = new Set(
-    specs
-      .flatMap(({ params, result, change }) => [params, result, change].flat())
-      .filter(Boolean),
-  )
-  const rows = typescriptMethodRows(methods, facts)
-  return `import type { ${[...imports].sort().join(", ")} } from "./product.js"
-
-/** Every product method by its wire name, with the params it takes and what it answers. Where requestId is true, the request id belongs to the call and is not among the params. Errors are the codes the method adds to the shared refusals; without them, its codes are not listed yet. A follow tells changes of the type named by change. */
-export interface ProductMethods {
-${rows.join("\n")}
-}
-`
-}
-
 export function sharedErrorEntries(declared) {
   if (!declared || typeof declared !== "object" || Array.isArray(declared))
     throw new Error("Product manifest sharedErrors must be an object")

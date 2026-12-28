@@ -23,14 +23,13 @@ import {
   useActiveWorkspace,
   useActiveWorkspaceController,
 } from "./active-workspace-context"
+import { desktopEventBus } from "../../adapters/desktop-event-bus"
 import "./workspace-switcher.css"
 
 const LazyAddOrganization = lazy(() =>
   loadAddOrganization().then((m) => ({ default: m.AddOrganization })),
 )
 const defaultOpenInBrowser = (url: string) => openInBrowser(hasNativeHost())(url)
-
-export const JOIN_ORGANIZATION_EVENT = "nessa:join-organization"
 
 export interface WorkspaceSwitcherProps {
   readonly registry?: GatewayRegistryPort
@@ -49,11 +48,7 @@ export function WorkspaceSwitcher({
   const registry = givenRegistry ?? contextRegistry
   const [joinOpen, setJoinOpen] = useState(false)
 
-  useEffect(() => {
-    const onJoin = () => setJoinOpen(true)
-    window.addEventListener(JOIN_ORGANIZATION_EVENT, onJoin)
-    return () => window.removeEventListener(JOIN_ORGANIZATION_EVENT, onJoin)
-  }, [])
+  useEffect(() => desktopEventBus.on("join-organization", () => setJoinOpen(true)), [])
 
   if (!activeWorkspace || !controller) return null
 

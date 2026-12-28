@@ -115,6 +115,7 @@ export interface OutgoingMessage {
 
 export type WorkspaceUpdate =
   | { readonly kind: "session"; readonly session: SessionSummary }
+  | { readonly kind: "sessions"; readonly sessions: readonly SessionSummary[] }
   | {
       readonly kind: "session-removed"
       readonly sessionId: string

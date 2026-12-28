@@ -39,7 +39,10 @@ pub trait HostNoteGate: Send + Sync {
 
 impl ConversationService {
     pub fn bind_note_gate(&self, gate: Arc<dyn HostNoteGate>) {
-        let _ = self.inner.sending.note_gate.set(gate);
+        assert!(
+            self.inner.sending.note_gate.set(gate).is_ok(),
+            "note_gate wired once"
+        );
     }
 
     pub(in crate::application::service) async fn host_note_candidates(
