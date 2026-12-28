@@ -839,6 +839,7 @@ export const screens = [
     size: { width: 1440, height: 900 },
     sources: [
       "src/desktop/settings/ui/privacy-tab.tsx",
+      "src/desktop/settings/ui/native-hooks-rows.tsx",
       "src/desktop/settings/ui/permission-rule-rows.tsx",
     ],
   },
@@ -1171,7 +1172,7 @@ export const screens = [
     ready: "[data-people-page]",
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator(".settings-nav-item", { hasText: "Usage & limits" }).click()
+      await page.locator(".settings-nav-item", { hasText: "Usage and limits" }).click()
       await page.getByText("Deleted team").waitFor()
     },
     sources: [
@@ -1186,7 +1187,7 @@ export const screens = [
     ready: "[data-people-alone]",
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator(".settings-nav-item", { hasText: "Usage & limits" }).click()
+      await page.locator(".settings-nav-item", { hasText: "Usage and limits" }).click()
       await page.locator("[data-usage-total]").waitFor()
     },
     sources: [

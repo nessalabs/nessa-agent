@@ -231,14 +231,14 @@ const offerPrefix = "catalogue"
 const offerId = ({ appId, digest }: { appId: string; digest: string }) =>
   `${offerPrefix}:${appId}:${digest}`
 
-function offerCard(offer: AppOffer): PluginCard {
+function offerCard(offer: AppOffer, isOneOfSeveral: boolean): PluginCard {
   return {
     id: offerId(offer),
     kind: "app",
     name: offer.name,
-    says: `Version ${offer.version}`,
+    ...(isOneOfSeveral ? { says: `Version ${offer.version}` } : {}),
     attention: false,
-    author: appAuthor(offer.trust, undefined),
+    author: `${appAuthor(offer.trust, undefined)} · Version ${offer.version}`,
     parts: [
       appParts(offer),
       ...askParts("askInNessa", offer.inNessa),
@@ -258,9 +258,13 @@ function offerCards({ app, catalogue }: PluginSources): PluginCard[] {
   const installed = new Set(
     app.kind === "read" ? app.items.map((each) => each.appId) : [],
   )
-  return catalogue.items
-    .filter((offer) => offer.replaces === undefined && !installed.has(offer.appId))
-    .map(offerCard)
+  const offers = catalogue.items.filter(
+    (offer) => offer.replaces === undefined && !installed.has(offer.appId),
+  )
+  const names = new Set<string>()
+  const shared = new Set<string>()
+  for (const { name } of offers) (names.has(name) ? shared : names).add(name)
+  return offers.map((offer) => offerCard(offer, shared.has(offer.name)))
 }
 
 function offeredDetail(server: ListedRow["server"]): string {

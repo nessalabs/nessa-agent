@@ -30,7 +30,7 @@ const PAGE_SCOPE: Readonly<Record<string, string>> = {
   People: "teams",
   Teams: "teams",
   Organization: "teams",
-  "Usage & limits": "teams",
+  "Usage and limits": "teams",
   Enterprise: "teams",
 }
 
@@ -42,7 +42,7 @@ const TAB_PAGE: Readonly<Record<string, string>> = {
   Gateways: "Gateways",
   Webhooks: "Webhooks",
   "All teams": "Teams",
-  "Usage & limits": "Usage & limits",
+  "Usage and limits": "Usage and limits",
 }
 
 function category(page: Page, name: string): Locator {

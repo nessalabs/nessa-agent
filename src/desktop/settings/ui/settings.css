@@ -819,6 +819,14 @@ html
   padding-inline-start: 36px;
 }
 
+.settings-row[data-disabled] [data-slot="settings-row-label"] {
+  color: var(--desktop-muted);
+}
+
+.settings-row-actions > .choice-menu {
+  min-width: 0;
+}
+
 .settings-row-actions {
   display: flex;
   align-items: center;

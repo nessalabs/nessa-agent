@@ -111,6 +111,7 @@ export const selectionScreens = [
     "chat-decisions",
     [
       "src/desktop/workspace/ui/chat-views/chat-decisions.tsx",
+      "src/desktop/workspace/ui/decisions/answer-status.tsx",
       "src/desktop/workspace/ui/chrome/decisions-source.tsx",
     ],
     async (page, dock) => {

@@ -516,6 +516,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+[data-aws-confirm] [data-slot="settings-row"] {
+  padding-inline: 0;
+}
+
+:is(.aws-form, .aws-count) [data-slot="input"] {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
 .aws-confirm-value {
   font-size: var(--desktop-text-body);
   color: var(--desktop-muted);

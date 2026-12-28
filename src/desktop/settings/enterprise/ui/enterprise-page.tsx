@@ -1,4 +1,5 @@
 import { Button } from "@nessa-ui/react/button"
+import { EmptyArt } from "@nessa-ui/react/empty-art"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { FailureState } from "@nessa-ui/react/failure-art"
 import { ReadFailure, TeamMark } from "../../../teams"
@@ -124,7 +125,7 @@ export function EnterprisePage({
       return (
         <EmptyState
           data-enterprise="not-configured"
-          media={<DesktopIcon name="teams" />}
+          media={<EmptyArt scene="handoffs" />}
           title="This gateway isn’t set up for an enterprise yet"
         />
       )

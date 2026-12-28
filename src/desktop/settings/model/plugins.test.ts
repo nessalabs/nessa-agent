@@ -598,13 +598,19 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
     ).toEqual([
       [
         "Made by Nessa",
-        [["Student workspace", "Courses and deadlines in one place.", "By Nessa"]],
+        [
+          [
+            "Student workspace",
+            "Courses and deadlines in one place.",
+            "By Nessa · Version 0.1.0",
+          ],
+        ],
       ],
       [
         "From your team",
         [
-          ["Lab notes", "App · Version 0.4.2", "Approved by your team"],
-          ["Lab notes", "App · Version 0.5.0", "Approved by your team"],
+          ["Lab notes", "App · Version 0.4.2", "Approved by your team · Version 0.4.2"],
+          ["Lab notes", "App · Version 0.5.0", "Approved by your team · Version 0.5.0"],
         ],
       ],
     ])

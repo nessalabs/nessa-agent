@@ -140,7 +140,7 @@ gateway (`source.connected()`), and its Voice row in Accounts is shown only when
 **This Mac** is active.
 
 On **This Mac** (where `organization.getMembershipSource` reports an unmanaged local gateway),
-the person is alone: `placeOf` puts People and Usage & limits in General and lists
+the person is alone: `placeOf` puts People and Usage and limits in General and lists
 none of Teams, Organization and Enterprise, so the third tab is gone. In an organization
 that tab carries the organization's name: `organizationName` reads it from the active
 workspace, and `scopeLabel` says "Organization" when there is none. People shows the person and
