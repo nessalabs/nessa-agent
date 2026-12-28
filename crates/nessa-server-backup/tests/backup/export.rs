@@ -129,12 +129,12 @@ async fn a_read_and_a_send_finish_while_the_export_is_still_reading() {
     use nessa_auth::domain::{OrganizationId, PrincipalId};
     use nessa_session_view::domain::ConversationId;
 
-    use crate::composition::backup::ConversationAdmission;
-    use crate::conversation::application::ConversationCaller;
-    use crate::conversation::application::{
+    use crate::backup::ConversationAdmission;
+    use crate::conversation_test_support::image_fixture;
+    use nessa_conversation::application::ConversationCaller;
+    use nessa_conversation::application::{
         ReadOpening, RequestedConversation, SubmissionMode, SubmittedMessage,
     };
-    use crate::conversation_test_support::image_fixture;
 
     fn caller(action: &str) -> ConversationCaller {
         ConversationCaller {

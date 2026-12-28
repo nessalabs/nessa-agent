@@ -24,19 +24,19 @@
     "since": "2026-12-03"
   },
   {
-    "path": "crates/nessa-server/src/composition/serving_restore.rs",
+    "path": "crates/nessa-server-backup/src/serving_restore.rs",
     "rule": "event-stream-tables",
     "count": 1,
     "since": "2026-12-03"
   },
   {
-    "path": "crates/nessa-server/src/composition/serving_restore.rs",
+    "path": "crates/nessa-server-backup/src/serving_restore.rs",
     "rule": "foreign-schema",
     "count": 1,
     "since": "2026-12-03"
   },
   {
-    "path": "crates/nessa-server/src/composition/stress_restore.rs",
+    "path": "crates/nessa-server-backup/src/stress_restore.rs",
     "rule": "foreign-schema",
     "count": 2,
     "since": "2026-12-03"

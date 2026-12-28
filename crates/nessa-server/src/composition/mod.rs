@@ -1,30 +1,14 @@
 mod account_key;
 mod account_name;
 mod areas;
-pub mod backup;
-mod backup_output;
-mod backup_verification;
 mod cloud_area;
 mod cloud_copies;
 pub mod conversation_receivers;
-mod restore_command;
-mod restore_planning;
 mod root;
-mod serving_restore;
 mod sessions_area;
-mod stress_restore;
 
-pub use backup_verification::run_backup_verifier;
 #[cfg(test)]
 use leader::{lead_locally, ARTIFACTS};
-pub use restore_command::run_backup_restore;
-pub(crate) use restore_command::{preparation_for, startup_authority, GatewayDeferredOpen};
-pub use restore_planning::run_restore_planner;
-#[cfg(test)]
-pub(crate) use serving_restore::{
-    bind_installed_owner, bind_restored_owner, exclude_deleted_streams, install_serving_stores,
-    install_serving_stores_audited, merge_published_session, Merged,
-};
 
 pub use root::CompositionRoot;
 
@@ -157,9 +141,6 @@ mod warm_up;
 #[cfg(test)]
 #[path = "../../tests/backup/gateway_restore.rs"]
 mod backup_gateway_restore_tests;
-#[cfg(test)]
-#[path = "../../tests/backup/restore.rs"]
-mod backup_restore_tests;
 mod cli;
 #[cfg(test)]
 #[path = "../../tests/composition/peer_reading.rs"]

@@ -325,7 +325,7 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
     let mut accepted_restore = None;
     if let Some(namespace) = config.namespace() {
         start_older_stores_again(namespace, config.auth_directory.as_deref())?;
-        accepted_restore = super::startup_authority(namespace)?;
+        accepted_restore = nessa_server_backup::startup_authority(namespace)?;
     }
     let database = nessa_postgres::BlockingDatabase::open(
         &shared.database_url,
@@ -461,7 +461,7 @@ pub(in crate::composition) async fn lead_locally(
                     }
                 })?;
             start_older_stores_again(namespace, auth)?;
-            accepted_restore = super::startup_authority(namespace)?;
+            accepted_restore = nessa_server_backup::startup_authority(namespace)?;
             let fence = RecordStorage::stored_fence(&local_records(namespace))
                 .await
                 .map_err(|error| RunError::Runtime(error.to_string()))?

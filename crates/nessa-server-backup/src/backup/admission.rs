@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 
-use crate::conversation::application::{ConversationService, ExportAdmission, ExportHoldFailure};
 use nessa_backup::application::{AdmissionFailure, AdmissionLease, MutationAdmission};
+use nessa_conversation::application::{ConversationService, ExportAdmission, ExportHoldFailure};
 
 pub struct ConversationAdmission {
     service: ConversationService,

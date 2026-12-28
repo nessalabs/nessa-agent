@@ -326,7 +326,7 @@ export const TENANT_GLOBALS = {
       "the tool server's skill text, compiled in",
     ),
   },
-  "crates/nessa-server/src/composition/serving_restore.rs": {
+  "crates/nessa-server-backup/src/serving_restore.rs": {
     GATE: capacity(
       "Mutex<()>",
       "one first fetch of a serving file at a time; one deployment's can wait behind another's",

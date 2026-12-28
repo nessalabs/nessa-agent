@@ -1586,7 +1586,7 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
     std::fs::write(live.join("journal.txt"), "nessa-restore-journal/1\n").unwrap();
 
     let hosted_namespace = dir.path().join("hosted-ns");
-    super::super::serving_restore::install_serving_stores(&hosted_namespace, &live).unwrap();
+    nessa_server_backup::install_serving_stores(&hosted_namespace, &live).unwrap();
     let hosted_auth = dir.path().join("hosted-auth");
     nessa_local_storage::create_directory(&hosted_auth).unwrap();
     let hosted_store = SignInStore::new(std::sync::Arc::new(
@@ -1621,7 +1621,7 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
     assert!(matches!(non_hosted_err, RunError::Authentication(_)));
 
     let local_namespace = dir.path().join("local-ns");
-    super::super::serving_restore::install_serving_stores(&local_namespace, &live).unwrap();
+    nessa_server_backup::install_serving_stores(&local_namespace, &live).unwrap();
     let local_auth = dir.path().join("local-auth");
     nessa_local_storage::create_directory(&local_auth).unwrap();
     let local_store = SignInStore::new(std::sync::Arc::new(

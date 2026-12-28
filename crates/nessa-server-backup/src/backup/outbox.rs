@@ -11,7 +11,7 @@ use nessa_backup::application::{CopiedStore, ExportSource, PinnedStore};
 use nessa_backup::domain::{outbox_watermark, CapturedRecord, Sensitivity, SourceCut, StoreKind};
 
 #[cfg(test)]
-#[path = "../../../tests/backup/outbox_lock.rs"]
+#[path = "../../tests/backup/outbox_lock.rs"]
 mod lock_tests;
 
 pub struct OutboxDirectory {

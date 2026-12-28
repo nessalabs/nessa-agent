@@ -10,7 +10,7 @@ use async_trait::async_trait;
 use serde_json::Value;
 
 #[cfg(test)]
-#[path = "../../../tests/backup/publication_lock.rs"]
+#[path = "../../tests/backup/publication_lock.rs"]
 mod publication_lock_tests;
 
 use nessa_backup::application::{

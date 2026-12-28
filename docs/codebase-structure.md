@@ -2354,13 +2354,13 @@ or logs.
 
 The gateway's export cut and deletion inventory (#271, the capture half of
 #272) is the `crates/nessa-backup/` crate; paths below without a crate are
-in it. What meets the conversation context is in the server,
-`crates/nessa-server/src/composition/backup/`: `gateway.rs`
+in it. What meets the conversation context is in `crates/nessa-server-backup/`,
+under `src/backup/`: `gateway.rs`
 (`capture_namespace`, the sources over the namespace's stores),
 `outbox.rs` (both outboxes), `admission.rs` (the conversation service's
 admission lock) and `committed.rs` (`CommittedInventory`, the
 `FenceCapture` the conversation context calls), with the tests that drive
-a whole namespace in the server's `tests/backup/`. The ordering table is
+a whole namespace in `crates/nessa-server-backup/tests/backup/`. The ordering table is
 [the export cut](design/export-cut.md). `domain/` says what a cut may hold
 and which stores it names. `application/` holds the conversation service's
 admission lock only while it pins each store and appends fences already
@@ -2381,8 +2381,8 @@ or fetch when the cause is operator, and forbids a device, peer, environment
 peer, or worker. The ordering table is
 [quarantined restore](design/quarantined-restore.md).
 
-The separate `nessa-backup-verify` binary enters through `backup_verify_main.rs`
-and `composition/backup_verification.rs`, without gateway bootstrap.
+The separate `nessa-backup-verify` binary in `crates/nessa-server-backup` enters through
+`backup_verify_main.rs` and `backup_verification.rs`, without gateway bootstrap.
 `entrypoint/arguments.rs` parses explicit input paths; `application/verification.rs`
 authenticates and streams the supplied cut through read-only ports;
 `domain/verification.rs` owns validated cut metadata; `application/verification_format.rs`
@@ -2390,29 +2390,29 @@ owns the typed decoding port and authentication offsets. `infrastructure/manifes
 and `deletion_decode.rs` own persisted grammars, shared by live storage and the injected
 `ExportFormat` verification adapter. The directory and
 key readers live in `infrastructure/verification.rs`. Tests follow these owners
-under the crate's `tests/verification*.rs`; the server's `tests/backup_verifier.rs` exercises the
+under `nessa-backup`'s `tests/verification*.rs`; `nessa-server-backup`'s `tests/backup_verifier.rs` exercises the
 actual binary. [Standalone verification](design/backup-verification.md) defines
 the limits and the remaining restore contracts (#270).
 
-`backup_plan_main.rs` and `composition/restore_planning.rs` expose the separate
+`backup_plan_main.rs` and `restore_planning.rs` in `crates/nessa-server-backup` expose the separate
 `nessa-backup-plan` inspection command. `application/restore_planning.rs` forwards
 the application's format port to the verifier; composition supplies the shared
 `ExportFormat`. It reports omissions, unresolved prerequisites and unimplemented
 quarantine/import ordering; it acquires no activation or destination capability.
-`composition/backup_output.rs` owns JSON output for both offline commands.
-The crate's `tests/restore_planning.rs` and the server's `tests/backup_restore_plan.rs` cover the
+`backup_output.rs` owns JSON output for both offline commands.
+`nessa-backup`'s `tests/restore_planning.rs` and `nessa-server-backup`'s `tests/backup_restore_plan.rs` cover the
 application decoder refusals and actual process. [Offline restore planning](design/offline-restore-planning.md)
 defines that command's boundary; #324 storage changes remain separately owned.
-`tests/backup/restore.rs` covers quarantine, acceptance, audit failure, and the
+`nessa-server-backup`'s `tests/backup/restore.rs` covers quarantine, acceptance, audit failure, and the
 oversized-session drill. The plan command does not call those use cases.
 
-`backup_restore_main.rs` and `composition/restore_command.rs` are
+`backup_restore_main.rs` and `restore_command.rs` in `crates/nessa-server-backup` are
 `nessa-backup-restore`: stage into `destination/quarantine`, accept onto the
 empty `destination/live`, list deferred conversations, and open one.
 `application/gateway_restore.rs` is the accepted-live check, the credential
 and outbox refusal, and the deferred open `sessions.get` calls first.
 A namespace pointer that is not an accepted live restore refuses gateway
-startup. `tests/backup/gateway_restore.rs` is that drill.
+startup. `nessa-server`'s `tests/backup/gateway_restore.rs` is that drill.
 
 ## Attachments
 
