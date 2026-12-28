@@ -204,6 +204,10 @@ impl AcpProfile for ClaudeProfile {
         Some(("claude", self.native_hooks_allowed))
     }
 
+    fn session_servers_win(&self) -> bool {
+        true
+    }
+
     fn supports_questions(&self) -> bool {
         true
     }

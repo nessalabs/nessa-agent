@@ -1,9 +1,11 @@
 //! Answer selection and delivery must survive lost callers and failed effects.
 use super::*;
+use crate::sessions::{McpServerList, StdioMcpServer};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_engine::agent_execution::hooks::{HookError, InvocationHook, ToolVerdict};
 use nessa_agent_engine::agent_execution::providers::ProviderOperationFuture;
 use nessa_agent_engine::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::permissions::ReviewedMcpCall;
 use nessa_session_store::InMemoryStorage;
 use std::task::{Context, Waker};
 use tokio::sync::oneshot;
@@ -1403,4 +1405,110 @@ async fn a_review_hook_refusal_that_ends_the_turn_is_saved_once() {
     assert_eq!(refused, 1);
     assert!(owed.is_empty());
     assert!(next.unwrap().is_ok());
+}
+
+/// Nessa's own rule for a chat's history. No person's rule is stored, and the
+/// turn is the owner's or somebody else's.
+struct OwnHistoryRules {
+    owner: bool,
+    asked: Mutex<Vec<(PermissionCaller, ReviewedMcpCall)>>,
+}
+
+impl PermissionRules for OwnHistoryRules {
+    fn settle(
+        &self,
+        _: PermissionCaller,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: Option<&str>,
+    ) -> Option<SettledRule> {
+        None
+    }
+    fn settle_own_history(
+        &self,
+        caller: PermissionCaller,
+        _: &str,
+        source: &str,
+        call: &ReviewedMcpCall,
+    ) -> Option<SettledRule> {
+        assert_eq!(source, "claude");
+        self.asked.lock().unwrap().push((caller, call.clone()));
+        Some(SettledRule::new(
+            ApprovalRuleReference::new("nessa.own-history", "1", attribution().actor().clone())
+                .unwrap(),
+            PermissionEffect::Allow,
+        ))
+    }
+    fn offers_remember(&self, _: &str, _: &ExecutionId) -> bool {
+        self.owner
+    }
+    fn arm(&self, _: &str, _: &ExecutionId, _: bool) {}
+    fn answerer(&self, _: &str, _: &ExecutionId, _: &str) -> Option<PermissionCaller> {
+        None
+    }
+    fn remember(&self, _: RememberRequest<'_>) -> Result<SettledRule, RememberError> {
+        Err(RememberError::Refused)
+    }
+}
+
+/// The read is allowed with nobody answering, in anybody's turn, and once a
+/// permission-review hook admitted it when there is one.
+#[tokio::test]
+async fn spec_review_011_own_history_read_asks_nothing() {
+    let _slot = process_test_slot().await;
+    for (owner, hook) in [(true, false), (false, false), (true, true), (false, true)] {
+        let rules = Arc::new(OwnHistoryRules {
+            owner,
+            asked: Mutex::new(Vec::new()),
+        });
+        let (root, mut config, model) = test_acp_configuration("own-history-read", 16);
+        config.shutdown_grace = Duration::from_secs(2);
+        config.execution_timeout = None;
+        config.permission_rules = rules.clone();
+        config.mcp_servers = McpServerList::fixed(vec![StdioMcpServer {
+            name: "nessa-agents".into(),
+            command: "/bin/stand-in".into(),
+            args: vec!["mcp-relay".into(), "nessa-agents".into()],
+        }]);
+        let binding = AcpBinding::<Claude>::new(
+            config,
+            &model,
+            TokenLimits::new(900, 100).unwrap(),
+            Arc::new(AcceptingAudit),
+        )
+        .unwrap();
+        let manager = SessionManager::open(
+            Some(SessionId::new("own-history").unwrap()),
+            Arc::new(InMemoryStorage::new()),
+            Arc::new(RuntimeMessageCommitClock::new()),
+        )
+        .await
+        .unwrap();
+        let agent = attached_agent(Arc::new(binding), manager).await.unwrap();
+        if hook {
+            agent.add_invocation_hook(Arc::new(AllowingReview));
+        }
+        let finished = finish_turn(&agent).await;
+        let outcome = std::fs::read_to_string(root.path().join("permission-outcome"));
+        let _ = agent.close(close_action()).await;
+        assert_gone(&root, "pid");
+        assert_eq!(
+            finished.expect("the turn did not finish"),
+            Ok(ExecutionOutcome::Completed),
+            "owner {owner}, hook {hook}"
+        );
+        assert!(outcome.unwrap().contains("approve-one"));
+        let asked = rules.asked.lock().unwrap();
+        let expected = if owner {
+            PermissionCaller::Owner
+        } else {
+            PermissionCaller::Grant
+        };
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0].0, expected);
+        assert_eq!(asked[0].1.tool.server(), "nessa-agents");
+        assert_eq!(asked[0].1.tool.tool(), "read_transcript");
+        assert_eq!(asked[0].1.arguments_json, r#"{"limit":5}"#);
+    }
 }

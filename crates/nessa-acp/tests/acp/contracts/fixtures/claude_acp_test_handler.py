@@ -291,7 +291,7 @@ while True:
                 "open-credential-" + method.split("/")[1],
                 os.environ.get("NESSA_FIXTURE_OPEN_CREDENTIAL", ""),
             )
-        elif mode != "forwarded-result":
+        elif mode not in ("forwarded-result", "own-history-read"):
             assert servers == []
         record("api-key-helper", json.dumps(options["settings"].get("apiKeyHelper")))
         assert options["settings"]["allowedMcpServers"] == [{"serverName": server["name"]} for server in servers]
@@ -501,6 +501,15 @@ while True:
             text("continued:" + user_text)
             result(pending, {"stopReason": "end_turn"})
             pending = None
+        elif mode == "own-history-read":
+            call = {
+                "toolCallId": "read-1", "title": "mcp__nessa-agents__read_transcript", "kind": "other", "status": "pending",
+                "_meta": {"claudeCode": {"toolName": "mcp__nessa-agents__read_transcript"}}, "rawInput": {"limit": 5}}
+            update({"sessionUpdate": "tool_call", **call})
+            send({"id": permission_id, "method": "session/request_permission", "params": {
+                "sessionId": session, "toolCall": call, "options": [
+                    {"optionId": "approve-one", "kind": "allow_once", "name": "Allow once"},
+                    {"optionId": "deny-one", "kind": "reject_once", "name": "Deny once"}]}})
         elif mode == "wrong-session":
             text(sid="someone-else")
         elif mode == "unknown-reason":
@@ -1082,6 +1091,10 @@ while True:
                 {"optionId": "reject", "kind": "reject_once", "name": "No"}]}})
     elif mode == "websearch-nonobject-then-sparse" and msg.get("id") == "sparse-review":
         text("search denied")
+        result(pending, {"stopReason": "end_turn"})
+        pending = None
+    elif mode == "own-history-read" and msg.get("id") == permission_id:
+        record("permission-outcome", json.dumps(msg["result"]["outcome"]))
         result(pending, {"stopReason": "end_turn"})
         pending = None
     elif mode in ("websearch-review", "websearch-sparse-review") and msg.get("id") == permission_id:

@@ -2,8 +2,10 @@ use std::sync::Arc;
 
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
+use nessa_agent_domain::agent_execution::tools::McpTool;
 use nessa_agent_ports::agent_execution::permissions::{
     ActionContext, PermissionCaller, PermissionRules, RememberError, RememberRequest,
+    ReviewedMcpCall,
 };
 use nessa_auth_ports::application::ports::Clock;
 use nessa_data::local::rusqlite::Connection;
@@ -416,4 +418,44 @@ fn a_smuggled_tabs_rule_is_listed_and_does_not_settle() {
     assert_eq!(audits[0].request_id, "request");
     assert_eq!(audits[0].rule_id, "pr_tabs");
     assert_eq!(audits[0].site, "wiki.corp.example");
+}
+
+fn history(arguments: &str) -> ReviewedMcpCall {
+    ReviewedMcpCall {
+        name: "mcp__nessa-agents__read_transcript".to_owned(),
+        tool: McpTool::new("nessa-agents", "read_transcript").unwrap(),
+        arguments_json: arguments.to_owned(),
+    }
+}
+
+#[test]
+fn spec_review_011_own_history_is_settled_by_nessas_rule() {
+    let (_directory, memory) = open();
+    for (caller, source) in [
+        (PermissionCaller::Owner, "claude"),
+        (PermissionCaller::Grant, "claude"),
+    ] {
+        let settled = memory
+            .settle_own_history(caller, "/work", source, &history("{}"))
+            .unwrap();
+        assert_eq!(settled.effect(), PermissionEffect::Allow);
+        assert_eq!(settled.reference().rule_id(), "nessa.own-history");
+        assert!(memory
+            .settle_own_history(caller, "/work", source, &history(r#"{"threadId":"other"}"#))
+            .is_none());
+    }
+    assert!(memory.list(RulePrincipal::Owner).unwrap().is_empty());
+}
+
+#[test]
+fn spec_review_011_a_persons_deny_comes_first() {
+    for effect in [PermissionEffect::Allow, PermissionEffect::Deny] {
+        let (_directory, memory) = open();
+        remember(&memory, &history("{}").name, None, effect).unwrap();
+        let read = |workspace| {
+            memory.settle_own_history(PermissionCaller::Owner, workspace, "claude", &history("{}"))
+        };
+        assert_eq!(read("/work").is_some(), effect == PermissionEffect::Allow);
+        assert!(read("/other").is_some());
+    }
 }

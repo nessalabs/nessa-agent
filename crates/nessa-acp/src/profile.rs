@@ -293,6 +293,13 @@ pub(crate) trait AcpProfile: Send + Sync + 'static {
     fn permission_names_a_tool(&self, _request: &Value) -> bool {
         true
     }
+    /// Whether an MCP server a review names is always the one this session was
+    /// opened with, even when the agent's own files configure one of that name.
+    ///
+    /// Nessa's own rule for its own tools holds only then. The default is no.
+    fn session_servers_win(&self) -> bool {
+        false
+    }
     /// Which denial a deadline selects, and which of those stop the turn.
     ///
     /// The default is that a one-request refusal continues the turn, which is

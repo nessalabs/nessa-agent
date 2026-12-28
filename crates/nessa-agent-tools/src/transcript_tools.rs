@@ -6,7 +6,7 @@ use nessa_contract_sessions::shapes::{
     AttachmentsReadParams, SessionsGetTranscriptParams, SessionsSearchTranscriptParams,
 };
 use nessa_conversation::application::{
-    transcript::{ATTACHMENT, READ, SEARCH, WHOAMI},
+    transcript::{ATTACHMENT, OTHER_CHAT, READ, SEARCH, WHOAMI},
     AgentToolRequest, ConversationError, ConversationService,
 };
 use nessa_conversation_core::ConversationId;
@@ -35,7 +35,7 @@ pub(super) fn definitions() -> Vec<Value> {
                 .expect("object params")
                 .remove("sessionId");
             if matches!(name, READ | SEARCH) {
-                input["properties"]["threadId"] = json!({"type": "string", "description": "Another chat of the project this chat leads. Leave it out for this chat."});
+                input["properties"][OTHER_CHAT] = json!({"type": "string", "description": "Another chat of the project this chat leads. Leave it out for this chat."});
             }
             input["required"]
                 .as_array_mut()
@@ -55,7 +55,7 @@ pub(super) fn thread_named(tool: &str, arguments: &mut Value) -> Result<Option<S
     }
     match arguments
         .as_object_mut()
-        .and_then(|fields| fields.remove("threadId"))
+        .and_then(|fields| fields.remove(OTHER_CHAT))
     {
         None => Ok(None),
         Some(Value::String(named)) => Ok(Some(named)),
@@ -231,13 +231,34 @@ pub(super) async fn run(
 
 #[cfg(test)]
 mod tests {
-    use super::{with_links, MAX_ANSWER_BYTES};
+    use super::{definitions, with_links, ATTACHMENT, MAX_ANSWER_BYTES, OTHER_CHAT, READ, SEARCH};
     use nessa_conversation_core::ConversationId;
     use serde_json::{json, Value};
 
     fn page(turns: usize, said: usize) -> Value {
         let item = |turn: usize| json!({"turn": turn, "turnId": "(".repeat(256), "said": "a".repeat(said), "reply": "b"});
         json!({"items": (0..turns).map(item).collect::<Vec<_>>()})
+    }
+
+    #[test]
+    fn spec_review_011_only_one_argument_names_another_chat() {
+        for tool in definitions() {
+            let name = tool["name"].as_str().unwrap();
+            let mut takes: Vec<_> = tool["inputSchema"]["properties"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect();
+            takes.sort_unstable();
+            let expected: &[&str] = match name {
+                READ => &["before", "includeTools", "limit", OTHER_CHAT],
+                SEARCH => &["before", "limit", "query", OTHER_CHAT],
+                ATTACHMENT => &["attachmentId", "offset"],
+                _ => continue,
+            };
+            assert_eq!(takes, expected, "{name}");
+        }
     }
 
     #[test]

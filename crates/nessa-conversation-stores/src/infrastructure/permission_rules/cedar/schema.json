@@ -25,9 +25,26 @@
           },
           "additionalAttributes": false
         }
+      },
+      "HistoryRead": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "server": { "type": "String", "required": true },
+            "tool": { "type": "String", "required": true },
+            "namesAChat": { "type": "Boolean", "required": true }
+          },
+          "additionalAttributes": false
+        }
       }
     },
     "actions": {
+      "history.read_own": {
+        "appliesTo": {
+          "principalTypes": ["Owner", "Grant"],
+          "resourceTypes": ["HistoryRead"]
+        }
+      },
       "rule.settle": {
         "appliesTo": {
           "principalTypes": ["Owner", "Grant"],

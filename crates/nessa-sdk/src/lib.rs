@@ -207,7 +207,7 @@ pub mod permissions {
         PermissionCancellationRequest, PermissionResolution, PermissionRules,
         PermissionSelectionState, QuestionAnswer, QuestionAnswerRecord, QuestionRefusalRecord,
         RefusedAsk, RememberError, RememberRequest, ReviewDeclineRecord, ReviewNotice,
-        ReviewNotices, SettledRule, StopKind, REMEMBER_ALLOW,
+        ReviewNotices, ReviewedMcpCall, SettledRule, StopKind, REMEMBER_ALLOW,
     };
 }
 

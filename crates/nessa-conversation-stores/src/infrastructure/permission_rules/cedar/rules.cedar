@@ -51,3 +51,15 @@ permit (
   action == Nessa::Action::"rule.list",
   resource is Nessa::Tool
 );
+
+@id("history.read_own")
+permit (
+  principal,
+  action == Nessa::Action::"history.read_own",
+  resource is Nessa::HistoryRead
+)
+when {
+  resource.server == "nessa-agents" &&
+  ["read_transcript", "search_transcript", "read_attachment"].contains(resource.tool) &&
+  !resource.namesAChat
+};

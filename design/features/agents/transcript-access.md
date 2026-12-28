@@ -13,7 +13,7 @@ IDs for navigating a branch. Issue assignments stay on their assigned chat.
 - **HIST-002**: search_transcript matches case-insensitive literal text in saved messages and tool details. Check blank queries, matches and no matches.
 - **HIST-003**: read_attachment serves a retained image or upload referenced by the selected chat. Check ranges, invalid offsets, foreign digests and released holds.
 - **HIST-004**: rootSessionId is stable across switches and nested forks. parentSessionId identifies the immediate fork source and is absent on originals. Check A → B → C and restore.
-- **HIST-005**: MCP, CLI and client calls use the same reads. Check agent tool admission and product catalog routing. No read opens a provider.
+- **HIST-005**: MCP, CLI and client calls use the same reads. Check agent tool admission and product catalog routing. No read opens a provider. [REVIEW-011](reviews-and-questions.md) says when an agent's read of its own chat needs no review.
 
 ## Plan
 

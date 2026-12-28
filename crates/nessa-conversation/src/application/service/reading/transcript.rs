@@ -12,6 +12,7 @@ pub const WHOAMI: &str = "whoami";
 pub const READ: &str = "read_transcript";
 pub const SEARCH: &str = "search_transcript";
 pub const ATTACHMENT: &str = "read_attachment";
+pub const OTHER_CHAT: &str = "threadId";
 
 const CHUNK: usize = 21 * 1024;
 

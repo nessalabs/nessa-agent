@@ -77,9 +77,12 @@ the agent goes on with that answer. The sources:
 - **REVIEW-010**: A choice that picks a folder opens the folder window, and its answer is the choice's label with the folder's path and the computer it is on. Only the person sends it: a timer, a helper, a voice call and Accept all leave it to them. It gives the agent no access to the folder.
   Required scenarios: folder-goes-with-the-answer, only-the-person-sends-it, path-typed-without-a-window
   Tier: merge
+- **REVIEW-011**: Claude reads and searches the messages and files of the chat it runs in with no card, whoever started the turn. A call that names a chat, or whose arguments can't be read, asks as before, and a person's own deny comes first. The answer is recorded as Nessa's rule `nessa.own-history`. It holds only for an agent whose session servers win over a server of the same name in its own files. Codex doesn't ask about these read-only tools itself; the other agents keep asking.
+  Required scenarios: own-history-read-asks-nothing
+  Tier: merge
 
 ## Plan
 
 - [ ] `window` Page helpers for review cards, the Needs you row and Decisions in `verification/eval/turns/window/`.
-- [ ] `stories` Stories for REVIEW-001 to REVIEW-010.
+- [ ] `stories` Stories for REVIEW-001 to REVIEW-011.
 - [ ] `delete` The old steps permission, reviews, large, notice, waitingRow, question, ask and the checks approval-deadline, question-pages and command-order, with their receipts.
