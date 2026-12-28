@@ -49,7 +49,7 @@ it("[LOADFALL-002|test|window-tree-throws-after-mount] shows the startup screen,
     ),
   )
   expect(host.querySelector("[data-nessa-startup-line]")?.textContent).toBe(
-    "Nessa couldn’t start",
+    "Nessa can’t start",
   )
   const code = host.querySelector<HTMLButtonElement>("[data-nessa-startup-code]")
   expect(code?.textContent).toBe("STARTUP_PAGE")

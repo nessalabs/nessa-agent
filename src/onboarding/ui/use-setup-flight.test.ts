@@ -99,6 +99,26 @@ describe("the opening", () => {
     expect(walked).toEqual(["glow", "fill", "form", "open"])
   })
 
+  it("[ONBOARD-005|test|opening-waits-for-the-window] waits until the window is on screen, then plays from the start", async () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get")
+    visibility.mockReturnValue("hidden")
+    await render(false)
+    await advance(10_000)
+    expect(seen.beat).toBe("waiting")
+    visibility.mockReturnValue("visible")
+    await React.act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    expect(seen.beat).toBe("glow")
+    visibility.mockReturnValue("hidden")
+    await React.act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    await advance(OPENING_BEATS[1].at)
+    expect(seen.beat).toBe("fill")
+    visibility.mockRestore()
+  })
+
   it("is simply open under reduced motion", async () => {
     reduced = true
     await render(false)
