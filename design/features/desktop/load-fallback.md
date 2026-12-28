@@ -4,7 +4,7 @@
 
 Before the frontend mounts, `index.html` renders `"Loading"` inside the visible
 bottom-right panel window (centred once the host reports window size) with no
-avatar mark or animations, and shows the calm `"Nessa couldn’t start"` screen
+avatar mark or animations, and shows the calm `"Nessa can’t start"` screen
 (`STARTUP_MODULE`, Restart, Quit) if scripts fail to load. When the host reports
 `install-required`, the guidance screen fits inside the 320x320 panel, tracks
 copying and installation snapshots safely across reloads and observer loss, and
@@ -29,7 +29,7 @@ Sources, each quoted where a rule below rests on it:
 
 - **LOADFALL-001**: The load fallback stays inside the visible window with zero animations or avatar mark, shows `STARTUP_MODULE` when scripts are held back, and enforces the macOS Move-to-Applications guidance lifecycle.
   Required scenarios: load-fallback-and-macos-install-guidance-lifecycle
-- **LOADFALL-002**: Once a window has mounted (the desktop window and the panel or browser window alike), a throw in its tree that no inner boundary catches replaces it with the same `"Nessa couldn’t start"` screen (`STARTUP_PAGE`, Restart, Quit) instead of an empty page; the error and the components it came from are logged, the code button copies the code with that error, and Restart loads the page again in a browser, before mount as after.
+- **LOADFALL-002**: Once a window has mounted (the desktop window and the panel or browser window alike), a throw in its tree that no inner boundary catches replaces it with the same `"Nessa can’t start"` screen (`STARTUP_PAGE`, Restart, Quit) instead of an empty page; the error and the components it came from are logged, the code button copies the code with that error, and Restart loads the page again in a browser, before mount as after.
   Required scenarios: window-tree-throws-after-mount, restart-reloads-in-browser
 
 ## Plan

@@ -185,6 +185,8 @@ fn validate_private_tree(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+const FINDER_VIEW_FILE: &str = ".DS_Store";
+
 pub(super) fn tree_fingerprint(directory: &Path) -> Result<String, String> {
     let root = directory
         .canonicalize()
@@ -217,6 +219,14 @@ fn hash_entry(root: &Path, path: &Path, name: &str, hash: &mut Sha256) -> Result
                 .into_string()
                 .map_err(|_| "Runtime names must be UTF-8")?;
             if name.is_empty() && child == "manifest.json" {
+                continue;
+            }
+            if child == FINDER_VIEW_FILE
+                && entry
+                    .file_type()
+                    .map_err(|error| error.to_string())?
+                    .is_file()
+            {
                 continue;
             }
             let relative = if name.is_empty() {
@@ -2178,6 +2188,22 @@ fn sync_directory(path: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spec_onboard_006_host_ignores_finder_files() {
+        let temporary = private_tempdir();
+        let runtime = temporary.path().join("runtime");
+        fs::create_dir_all(runtime.join("nested")).unwrap();
+        fs::write(runtime.join("nessa"), b"gateway").unwrap();
+        fs::write(runtime.join("nested/agent"), b"agent").unwrap();
+        let expected = tree_fingerprint(&runtime).unwrap();
+        fs::write(runtime.join(".DS_Store"), b"view").unwrap();
+        fs::write(runtime.join("nested/.DS_Store"), b"view").unwrap();
+        assert_eq!(tree_fingerprint(&runtime).unwrap(), expected);
+        fs::remove_file(runtime.join(".DS_Store")).unwrap();
+        fs::create_dir(runtime.join(".DS_Store")).unwrap();
+        assert_ne!(tree_fingerprint(&runtime).unwrap(), expected);
+    }
 
     fn private_tempdir() -> tempfile::TempDir {
         let temporary = tempfile::Builder::new()

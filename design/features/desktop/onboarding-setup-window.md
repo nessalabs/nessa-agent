@@ -17,11 +17,32 @@ Sources:
 
 - **ONBOARD-001**: The onboarding setup window mounts without a vault dialog, navigates forward and back between welcome and the Claude/Codex agent picker, and notifies the host with `completed: false` on Close.
   Required scenarios: onboarding-setup-welcome-picker-back-and-close
+- **ONBOARD-002**: The agents are offered, and can be chosen, while Nessa is still starting, from the list built into the app and with no progress shown. The first answer that rules an early choice out returns to the picker, which says what that agent needs.
+  Required scenarios: agents-offered-while-starting
+- **ONBOARD-003**: When the gateway cannot start, setup says "Nessa can’t start" with Try again and art on the right, and no icon or technical reason. Try again asks the host once, and the agents are offered again as soon as the host reports starting.
+  Required scenarios: cannot-start-shows-art-and-try-again
+- **ONBOARD-004**: A registration that fails is published as failed at once. Its runtime copy is neither planned nor started, and its label lock is free for the next try.
+  Required scenarios: failed-registration-skips-the-copy
+- **ONBOARD-005**: The opening light and its sound start when the setup window is on screen, not before.
+  Required scenarios: opening-waits-for-the-window
+- **ONBOARD-006**: A regular file named `.DS_Store`, which Finder writes into a folder it opens, is not part of the bundled runtime's fingerprint. A link or a folder of that name still is. The packaging script, the gateway and both hosts agree.
+  Required scenarios: packaging-ignores-finder-files, gateway-ignores-finder-files, host-ignores-finder-files
 
 ## Plan
 
 - [x] `spec-test` Eval story opening `/index.html?surface=setup` with the desktop host shim and verifying welcome, no vault prompt, picker navigation, Back, Close handoff, and zero errors.
+- [x] The agent list starts from `protocol/defaults/agents-described.json`, and the
+  gateway's own answer replaces it.
+- [x] `publish_runtime_behind_ready` plans and runs the copy only behind a gateway
+  that registered.
+- [x] `platform/macos/overlay.rs` raises the setup window above other apps until it
+  has been focused once, then returns it to the normal level.
 
 ## Verification
 
 - `verification/eval/desktop/stories/onboarding-setup-window.ts`
+- `verification/eval/desktop/stories/onboarding-agents-while-starting.ts`
+- `verification/eval/desktop/stories/onboarding-cannot-start.ts`
+- `docs/state/tla/services/host/startup/OnboardingChoice.tla` and `GatewayDeferredStage.tla`
+- By hand on a Mac: the first window comes to the front over another app, and its
+  opening light is seen from the start. No test reaches the window level.

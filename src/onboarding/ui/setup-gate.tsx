@@ -2,11 +2,17 @@ import * as React from "react"
 import { BloomField } from "@nessa-ui/react/bloom-field"
 import { Button } from "@nessa-ui/react/button"
 import { FailureState } from "@nessa-ui/react/failure-art"
-import { AgentShowcase, Onboarding, SETUP_HEADING_ID, showsPicker } from "./onboarding"
+import {
+  AgentShowcase,
+  CannotStartArt,
+  cannotStart,
+  Onboarding,
+  SETUP_HEADING_ID,
+  showsPicker,
+} from "./onboarding"
 import { SetupChrome } from "./setup-chrome"
 import { useIntroSound } from "./use-intro-sound"
 import { useOnboarding } from "./use-onboarding"
-import { useRuntimeCopy } from "./use-runtime-copy"
 import { useSetupHandoff } from "./use-setup-handoff"
 import { useOpening } from "./use-opening"
 import { useSetupFlight } from "./use-setup-flight"
@@ -89,8 +95,8 @@ export function SetupGate({
   onHandOver?: (agent: string) => void
 }) {
   const onboarding = useOnboarding(agents)
-  const runtimeCopy = useRuntimeCopy()
-  useIntroSound(onboarding.active)
+  const beat = useOpening()
+  useIntroSound(onboarding.active && beat !== "waiting")
   const completed = isOnboardingCompleted(onboarding.state)
   const shell = React.useRef<HTMLDivElement>(null)
   const { flying } = useSetupFlight(completed, shell)
@@ -107,8 +113,8 @@ export function SetupGate({
   if (onboarding.active) lastShown.current = onboarding.state
   const shown = lastShown.current
 
-  const beat = useOpening()
   const picking = showsPicker(shown, onboarding.gatewayStartup)
+  const failed = cannotStart(shown, onboarding.gatewayStartup)
   const field = setupField(beat)
 
   if (!onScreen) {
@@ -169,7 +175,6 @@ export function SetupGate({
           gatewayStartup={onboarding.gatewayStartup}
           checking={onboarding.checking}
           platform={onboarding.platform}
-          runtimeCopy={runtimeCopy}
         />
         <div
           aria-hidden="true"
@@ -178,6 +183,7 @@ export function SetupGate({
           data-tauri-drag-region
         >
           {beat === "open" ? <AgentShowcase chosen={shown.agent} /> : null}
+          {beat === "open" && failed ? <CannotStartArt /> : null}
         </div>
       </div>
     </div>

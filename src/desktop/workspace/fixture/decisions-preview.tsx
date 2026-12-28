@@ -397,6 +397,8 @@ function Preview() {
                 <DecisionAnswersProvider holdMs={held}>
                   <div data-surface="window" style={{ minHeight: "100svh" }}>
                     <DecisionsHost
+                      host="macos"
+                      surface="window"
                       open
                       on={{ sessionId: firstId() }}
                       onClose={() => {}}

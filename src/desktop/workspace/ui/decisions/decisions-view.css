@@ -106,7 +106,7 @@
   flex: none;
   width: 280px;
   height: 100%;
-  padding: 12px 12px 16px 16px;
+  padding: 10px 12px 16px 16px;
   box-sizing: border-box;
 }
 
@@ -114,7 +114,8 @@
   display: flex;
   align-items: center;
   height: 28px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
+  padding-left: max(0px, calc(var(--desktop-window-controls-inset) - 16px));
 }
 
 .decisions-view-head {
@@ -228,6 +229,12 @@ button.decisions-view-row:not([aria-current="true"]) .decisions-view-row-q {
   height: 48px;
   padding: 0 16px 0 18px;
   border-bottom: 1px solid var(--decisions-line);
+}
+
+.decisions-view[data-place="page"]
+  .decisions-view-frame[data-side="closed"]
+  .decisions-view-bar {
+  padding-left: max(18px, calc(var(--desktop-window-controls-inset) - 9px));
 }
 
 .decisions-view-crumb {

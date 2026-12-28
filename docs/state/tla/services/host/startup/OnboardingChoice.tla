@@ -1,16 +1,24 @@
 ---- MODULE OnboardingChoice ----
-EXTENDS Naturals, FiniteSets
-VARIABLES phase, ready, chosen, outcome
-vars == <<phase, ready, chosen, outcome>>
-Init == /\ phase = "Welcome" /\ ready = FALSE /\ chosen = FALSE /\ outcome = "None"
-Report == /\ phase \in {"Welcome","Agent"} /\ ready' \in BOOLEAN /\ chosen' = (chosen /\ ready') /\ UNCHANGED <<phase,outcome>>
-Picker == /\ phase = "Welcome" /\ phase' = "Agent" /\ UNCHANGED <<ready,chosen,outcome>>
-Choose == /\ phase = "Agent" /\ ready /\ chosen' = TRUE /\ UNCHANGED <<phase,ready,outcome>>
-Confirm == /\ phase = "Agent" /\ chosen /\ phase' = "Summon" /\ UNCHANGED <<ready,chosen,outcome>>
-Complete == /\ phase = "Summon" /\ phase' = "Done" /\ outcome' = "Completed" /\ UNCHANGED <<ready,chosen>>
-Dismiss == /\ phase # "Done" /\ phase' = "Done" /\ outcome' = "Dismissed" /\ chosen' = FALSE /\ UNCHANGED ready
-Next == Report \/ Picker \/ Choose \/ Confirm \/ Complete \/ Dismiss
+VARIABLES phase, answer, chosen, stood, outcome
+vars == <<phase, answer, chosen, stood, outcome>>
+Init == /\ phase = "Welcome" /\ answer = "None" /\ chosen = FALSE /\ stood = FALSE /\ outcome = "None"
+Choosable == answer \in {"None","Ready"}
+Report == /\ phase # "Done"
+          /\ answer' \in {"Ready","NotReady"}
+          /\ LET ruledOut == answer' = "NotReady" /\ (phase # "Summon" \/ answer = "None")
+             IN /\ phase' = IF ruledOut /\ phase = "Summon" THEN "Agent" ELSE phase
+                /\ chosen' = (chosen /\ ~ruledOut)
+                /\ stood' = ((stood \/ answer' = "Ready") /\ chosen')
+          /\ UNCHANGED outcome
+Restart == /\ phase # "Done" /\ answer' = "None" /\ stood' = FALSE /\ UNCHANGED <<phase,chosen,outcome>>
+Picker == /\ phase = "Welcome" /\ phase' = "Agent" /\ UNCHANGED <<answer,chosen,stood,outcome>>
+Choose == /\ phase = "Agent" /\ Choosable /\ chosen' = TRUE /\ stood' = (answer = "Ready") /\ UNCHANGED <<phase,answer,outcome>>
+Confirm == /\ phase = "Agent" /\ chosen /\ phase' = "Summon" /\ UNCHANGED <<answer,chosen,stood,outcome>>
+Complete == /\ phase = "Summon" /\ phase' = "Done" /\ outcome' = "Completed" /\ UNCHANGED <<answer,chosen,stood>>
+Dismiss == /\ phase # "Done" /\ phase' = "Done" /\ outcome' = "Dismissed" /\ chosen' = FALSE /\ stood' = FALSE /\ UNCHANGED answer
+Next == Report \/ Restart \/ Picker \/ Choose \/ Confirm \/ Complete \/ Dismiss
 Spec == Init /\ [][Next]_vars
-PickerHasReadyChoice == phase \in {"Welcome","Agent"} /\ chosen => ready
+PickerHoldsNoRuledOutChoice == phase \in {"Welcome","Agent"} /\ chosen => answer # "NotReady"
+SummonNeedsAChoiceThatStood == phase = "Summon" => chosen /\ (answer = "NotReady" => stood)
 CompletionHasChoice == outcome = "Completed" => chosen
 ====

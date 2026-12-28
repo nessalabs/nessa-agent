@@ -16,6 +16,7 @@ import { AutoPickLine } from "../chrome/auto-pick"
 import { Button } from "@nessa-ui/react/button"
 import { CheckboxList } from "@nessa-ui/react/checkbox-list"
 import { Dialog } from "@nessa-ui/react/dialog"
+import type { HostKind } from "../../../../host/features"
 import { undoLabels } from "../../../../conversation"
 import { DesktopIcon } from "../../../ui/icons"
 import { useWorkspaceSelector, useWorkspaceStore } from "../../adapters/store/hooks"
@@ -122,11 +123,15 @@ export default function DecisionsSurface({
   onClose,
   title,
   issueLink,
+  host,
+  surface,
 }: {
   on: DecisionTarget | undefined
   onClose: () => void
   title: string
   issueLink: IssueLink | undefined
+  host: HostKind
+  surface: "browser" | "window"
 }) {
   const { viewer, change, send, release, unhold } = useDecisionAnswers()
   const store = useWorkspaceStore()
@@ -309,6 +314,8 @@ export default function DecisionsSurface({
             : "decisions-view-overlay"
         }
         data-decisions-view=""
+        data-host={host}
+        data-surface={surface}
         data-place={modal ? "modal" : "page"}
         onKeyDown={onKeyDown}
       >

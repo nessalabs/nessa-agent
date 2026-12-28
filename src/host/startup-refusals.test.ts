@@ -51,7 +51,7 @@ describe("startup refusals", () => {
 
   it("publishes one line and a code for every startup failure", () => {
     expect(startupLine()).toBe(COULD_NOT_START)
-    expect(startupLine()).toBe("Nessa couldn’t start")
+    expect(startupLine()).toBe("Nessa can’t start")
     const codes: Record<StartupCodeKey, string> = {
       "not-provisioned": "STARTUP_GATEWAY",
       "not-ready": "STARTUP_GATEWAY",

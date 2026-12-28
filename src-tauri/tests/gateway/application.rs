@@ -4319,6 +4319,77 @@ fn a_rejected_stage_plan_does_not_start_the_copy_or_publish_ready() {
 }
 
 #[test]
+fn spec_onboard_004_failed_registration_skips_the_copy() {
+    struct Host {
+        started: Arc<AtomicBool>,
+    }
+    impl GatewayHost for Host {
+        fn register(
+            &self,
+            _: &Path,
+            _: &str,
+            attempt: &GatewayReconciliationAttempt,
+            progress: &dyn GatewayReconciliationProgress,
+        ) -> Result<ReconciledGateway, GatewayError> {
+            admit(attempt, progress, "deferred-stage");
+            let started = self.started.clone();
+            progress.begin_deferred_stage(
+                &"a".repeat(64),
+                DeferredStageLaunch::new(move |reporter| {
+                    started.store(true, Ordering::SeqCst);
+                    reporter.finish(Ok(()));
+                }),
+            )?;
+            Err(GatewayError::Registration("the gateway gave up".into()))
+        }
+
+        fn published_runtime_is_present(&self, _: &str) -> Result<bool, GatewayError> {
+            Ok(false)
+        }
+
+        fn stop_agents(
+            &self,
+            _: &GatewayStopSession,
+            _: &dyn GatewayReconciliationJournalSession,
+            _: &AuditDeliveryReceipt,
+        ) -> Result<LifecycleObservation, GatewayError> {
+            Err(GatewayError::Stop("unused".into()))
+        }
+    }
+    let started = Arc::new(AtomicBool::new(false));
+    let events = Arc::new(RecordingEvents::default());
+    let capture = Arc::new(DeferredPublicationCapture {
+        ready_before_result: AtomicBool::new(false),
+        plan_id: Mutex::new(None),
+        cleanup_steps: Mutex::new(0),
+        completion: Mutex::new(None),
+        artifact_present: Mutex::new(None),
+        confirmed: AtomicBool::new(false),
+    });
+    let gateway = Gateway::bootstrap(
+        Arc::new(Host {
+            started: started.clone(),
+        }),
+        events.clone(),
+        testing::sequential_reconciliation_ids(),
+        Arc::new(DeferredPublicationAudit {
+            capture: capture.clone(),
+            fail_plan: false,
+            fail_completion: false,
+        }),
+        "/runtime".into(),
+        "ci".into(),
+    );
+    assert!(tauri::async_runtime::block_on(gateway.wait_ready(BundledSurface::Main)).is_err());
+    assert!(!started.load(Ordering::SeqCst));
+    assert!(capture.plan_id.lock().unwrap().is_none());
+    let observed = events.wait_for(1);
+    assert!(observed
+        .iter()
+        .any(|startup| matches!(startup.phase(), GatewayStartupPhase::Failed(_))));
+}
+
+#[test]
 fn surface_readiness_returns_while_the_deferred_copy_is_still_running() {
     let (started_tx, started_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel::<()>();

@@ -41,6 +41,7 @@ export function supersedes(
 }
 
 export interface AgentDescriptions {
+  begin(bundled: AgentsListDetailsResult): void
   learn(answer: AgentsListDetailsResult): void
   choices(): readonly AgentChoice[]
   stamp(): DescribedStamp | undefined
@@ -61,6 +62,11 @@ export function createAgentDescriptions(): AgentDescriptions {
     }
   }
   return {
+    begin(bundled) {
+      if (describedAt !== undefined) return
+      described = choicesFrom(bundled)
+      for (const watcher of watchers) watcher()
+    },
     learn(answer) {
       if (!supersedes(describedAt, answer)) return
       describedAt = { gatewayEpoch: answer.gatewayEpoch, snapshotId: answer.snapshotId }
@@ -108,7 +114,11 @@ function sameDescriptions(
 
 export const windowAgents: AgentDescriptions = createAgentDescriptions()
 
+export const beginWithAgents = windowAgents.begin
+
 export const learnAgents = windowAgents.learn
+
+export const agentsStamp = windowAgents.stamp
 
 export const subscribeAgents = windowAgents.subscribe
 
@@ -157,12 +167,30 @@ function withAnswer(
   readiness: AgentReadinessReport | undefined,
   readinessFailure: AgentReadinessFailure | undefined,
 ): OnboardingState {
-  return keepChoosable({ ...state, readiness, readinessFailure })
+  const answered = { ...state, readiness, readinessFailure }
+  return keepChoosable(
+    state.step === "summon" && awaitsAnswer(state) && !agentStands(answered)
+      ? leaveSummon({ ...answered, step: "agent" })
+      : answered,
+  )
+}
+
+function agentStands(state: OnboardingState): boolean {
+  return state.agent === undefined || isChoosable(state, state.agent)
 }
 
 function keepChoosable(state: OnboardingState): OnboardingState {
-  if ((state.step !== "agent" && state.step !== "welcome") || !state.agent) return state
-  return isChoosable(state, state.agent) ? state : { ...state, agent: undefined }
+  if (state.step !== "agent" && state.step !== "welcome") return state
+  return agentStands(state) ? state : { ...state, agent: undefined }
+}
+
+function leaveSummon(state: OnboardingState): OnboardingState {
+  const { summon: _summon, summonTaught: _taught, linger: _linger, ...kept } = state
+  return kept
+}
+
+function awaitsAnswer(state: OnboardingState): boolean {
+  return state.readiness === undefined && state.readinessFailure === undefined
 }
 
 export function recordReadiness(
@@ -189,7 +217,8 @@ export function agentReadiness(state: OnboardingState, id: AgentId): AgentReadin
 }
 
 export function isChoosable(state: OnboardingState, id: AgentId): boolean {
-  return agentReadiness(state, id) === "ready"
+  const readiness = agentReadiness(state, id)
+  return readiness === "ready" || (readiness === "unknown" && awaitsAnswer(state))
 }
 
 export function startAgentChoice(state: OnboardingState): OnboardingState {
@@ -228,7 +257,7 @@ export function canGoBack(state: OnboardingState): boolean {
 export function goBack(state: OnboardingState): OnboardingState {
   const step = previousStep(state.step)
   if (!step) return state
-  const { summon: _summon, summonTaught: _taught, linger: _linger, ...kept } = state
+  const kept = leaveSummon(state)
   return step === "summon"
     ? { ...kept, step, summonTaught: true }
     : keepChoosable({ ...kept, step })

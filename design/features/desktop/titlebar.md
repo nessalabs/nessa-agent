@@ -27,6 +27,8 @@ the next page, so it is one rule of the window and not something a page provides
   Required scenarios: controls-keep-their-press
 - **TITLEBAR-003**: A plugin's page that reaches into the row moves and zooms the window the same way, only on a press that Nessa's own script in that page reports, and the page's own controls keep theirs. An element of the page that handles presses itself keeps them with a control's role, such as `role="application"` on a canvas.
   Required scenarios: plugin-page-moves-and-zooms, plugin-page-moves-and-zooms-webkit
+- **TITLEBAR-004**: Decisions, which covers the whole window, starts its top row after the window's own controls, with its list open or closed. In a browser, where nothing is drawn there, it keeps no such gap.
+  Required scenarios: decisions-clear-the-window-controls
 
 ## Plan
 
@@ -47,5 +49,6 @@ the next page, so it is one rule of the window and not something a page provides
 - `scripts/eslint/one-titlebar.test.mjs`
 - `verification/eval/desktop/stories/titlebar.ts`, `titlebar-webkit.ts`
 - `verification/eval/desktop/stories/titlebar-plugin-page.ts`, `titlebar-plugin-page-webkit.ts`
+- `verification/eval/desktop/stories/titlebar-decisions-clearance.ts`
 - By hand on a Mac: the window follows the pointer, and a double-click fills the
   screen and puts it back.

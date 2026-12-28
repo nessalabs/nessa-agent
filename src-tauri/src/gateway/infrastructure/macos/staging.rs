@@ -1462,6 +1462,17 @@ fn publication_checks(directory: &Path, expected: &str) -> Result<(), String> {
     Ok(())
 }
 
+const FINDER_VIEW_FILE: &str = ".DS_Store";
+
+fn is_finder_view_file(name: &str, path: &Path) -> Result<bool, String> {
+    if name != FINDER_VIEW_FILE {
+        return Ok(false);
+    }
+    fs::symlink_metadata(path)
+        .map(|metadata| metadata.is_file())
+        .map_err(|error| error.to_string())
+}
+
 fn tree_fingerprint(directory: &Path) -> Result<String, String> {
     let root = directory
         .canonicalize()
@@ -1497,6 +1508,9 @@ fn plan_entry(
         plan.push(PlanStep::Bytes(framed(json!([name, "directory"]))?));
         for (child, path) in children(path)? {
             if name.is_empty() && child == "manifest.json" {
+                continue;
+            }
+            if is_finder_view_file(&child, &path)? {
                 continue;
             }
             let relative = if name.is_empty() {

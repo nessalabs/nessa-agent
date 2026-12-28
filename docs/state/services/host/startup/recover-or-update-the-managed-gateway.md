@@ -40,13 +40,14 @@ model:
   steps:
     Init: Start with a registered but uncalled deferred launch holding the label
       lock.
+    DropUnmatchedLaunch: Drop the unused launch and its label lock when registration
+      did not confirm the service, without asking for a plan.
     AcceptPlan: Acknowledge the stage plan for the admitted attempt and matching
       runtime fingerprint.
     RefusePlan: Refuse the stage plan and drop the unused launch and its label lock.
     PublishEarlyReady: Publish Ready for the current owner and matched service
       before starting the copy.
-    SkipEarlyReady: Continue without early Ready when registration did not confirm
-      the service or the attempt cannot publish.
+    SkipEarlyReady: Continue without early Ready when the attempt cannot publish.
     LaunchCopy: Invoke the one-shot launch after the durable plan even if early
       Ready was skipped.
     ForwardProgress: Forward settled copy progress without settling the attempt or
@@ -145,13 +146,13 @@ native installed-app acceptance remains separate.
 
 ## Bounded rule model
 
-On macOS, the gateway can serve from the app bundle before a copy of that runtime exists on disk. Registration holds the per-label lock and prepares a one-shot launch for that copy. When registration returns, the attempt owner asks the journal to record `stage-runtime` / `primary` for the acknowledged intent and the same runtime fingerprint. Without acknowledgement the owner drops the launch without starting a copy or publishing Ready. That refusal concerns what the caller was allowed to do, not proof that no journal record survived a failed write or lost acknowledgement. [Registration and lock transfer](../../../../../src-tauri/src/gateway/infrastructure/macos.rs#L1740-L1799) · [Plan admission](../../../../../src-tauri/src/gateway/application/service.rs#L560-L592) · [Fingerprint check](../../../../../src-tauri/src/gateway/domain/value_objects/lifecycle_journal.rs#L1042-L1051)
+On macOS, the gateway can serve from the app bundle before a copy of that runtime exists on disk. Registration holds the per-label lock and prepares a one-shot launch for that copy. When registration fails, the owner drops the launch at once: no plan, no copy, and the label lock is free, so Failed is published without a wait and Try again starts straight away. When registration returns a reconciled gateway, the attempt owner asks the journal to record `stage-runtime` / `primary` for the acknowledged intent and the same runtime fingerprint. Without acknowledgement the owner drops the launch without starting a copy or publishing Ready. That refusal concerns what the caller was allowed to do, not proof that no journal record survived a failed write or lost acknowledgement. [Registration and lock transfer](../../../../../src-tauri/src/gateway/infrastructure/macos.rs#L1740-L1799) · [Plan admission](../../../../../src-tauri/src/gateway/application/service.rs#L560-L592) · [Fingerprint check](../../../../../src-tauri/src/gateway/domain/value_objects/lifecycle_journal.rs#L1042-L1051)
 
-After plan acceptance, the current attempt can publish early Ready only if native registration returned a reconciled gateway. A port response alone does not establish that match: the managed health identity must agree with launchd's process and the expected fingerprint and generation. The host releases the surface wait and dispatches Ready before it invokes the deferred launch. That is host-side order, not a guarantee that the renderer has received or painted Ready before the worker starts. If registration fails or the attempt cannot publish early Ready, the accepted plan still takes the copy path. The journal can yield its in-process writer gate on the early Ready path; that does not release the separate label lock, which the worker keeps until it reports its result. [Identity check](../../../../../src-tauri/src/gateway/infrastructure/macos/control.rs#L59-L92) · [Ready and launch order](../../../../../src-tauri/src/gateway/application/service.rs#L2216-L2258) · [Worker and lock release](../../../../../src-tauri/src/gateway/infrastructure/macos.rs#L1427-L1482)
+After plan acceptance, the current attempt can publish early Ready. A port response alone does not establish that match: the managed health identity must agree with launchd's process and the expected fingerprint and generation. The host releases the surface wait and dispatches Ready before it invokes the deferred launch. That is host-side order, not a guarantee that the renderer has received or painted Ready before the worker starts. If the attempt cannot publish early Ready, the accepted plan still takes the copy path. The journal can yield its in-process writer gate on the early Ready path; that does not release the separate label lock, which the worker keeps until it reports its result. [Identity check](../../../../../src-tauri/src/gateway/infrastructure/macos/control.rs#L59-L92) · [Ready and launch order](../../../../../src-tauri/src/gateway/application/service.rs#L2216-L2258) · [Worker and lock release](../../../../../src-tauri/src/gateway/infrastructure/macos.rs#L1427-L1482)
 
 | What happened | What it means for startup |
 | --- | --- |
-| The progress bar settles. | The worker has stopped reporting copy progress. The application forwards the update without changing startup; progress is not a command result. |
+| The copy progress settles. | The worker has stopped reporting copy progress. The application forwards the update without changing startup; progress is not a command result. |
 | The worker returns success or failure, or the result channel closes. | The attempt records an accepted or failed stage command result, then observes the artifact. A worker failure alone does not turn an already matched service into a startup failure if the records are accepted. |
 | The stage completion or artifact observation cannot be recorded. | The attempt fails. If it published early Ready, it restores the prior snapshot internally so that the Failed snapshot is published at a newer revision. A later reconciliation outcome delivery failure also prevents final Ready. |
 | The process stops with the stage step unresolved. | Recovery observes the recorded effect and closes it without relaunching the copy. This plan declares no cleanup, so recovering it does not prune the stage. Pruning during normal registration is separately protected by the per-label lock. |

@@ -122,6 +122,8 @@ fn rust_fingerprint_matches_javascript_with_unicode_and_escape_framing() {
     fs::write(source.join("nested/manifest.json"), b"included").unwrap();
     symlink("quote\"\\\n\u{2028}.txt", source.join("link")).unwrap();
     let expected = Fixture::manifest(&source);
+    fs::write(source.join(".DS_Store"), b"view").unwrap();
+    fs::write(source.join("nested/.DS_Store"), b"view").unwrap();
     let script = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()

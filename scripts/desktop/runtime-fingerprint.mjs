@@ -2,6 +2,8 @@ import { createHash } from "node:crypto"
 import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs"
 import { isAbsolute, join, relative, sep } from "node:path"
 
+const FINDER_VIEW_FILE = ".DS_Store"
+
 export function runtimeFingerprint(directory) {
   const root = realpathSync(directory)
   const hash = createHash("sha256")
@@ -17,6 +19,7 @@ export function runtimeFingerprint(directory) {
       hash.update(JSON.stringify([name, "directory"]) + "\n")
       for (const child of readdirSync(path).sort()) {
         if (name === "" && child === "manifest.json") continue
+        if (child === FINDER_VIEW_FILE && lstatSync(join(path, child)).isFile()) continue
         visit(join(path, child), name ? `${name}/${child}` : child)
       }
     } else if (stat.isFile()) {
