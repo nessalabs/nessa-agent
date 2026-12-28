@@ -10,7 +10,7 @@ import {
 import type { ChordEvent } from "../model/keyboard"
 import { BrowserForwards, type BrowserForwardSource } from "./browser-forwards"
 import { BrowserBoundary } from "./browser-failure"
-import { BrowserResidency } from "./browser-residency"
+import { BrowserResidency, type PageUse } from "./browser-residency"
 import {
   BrowserSurface,
   type BrowserControls,
@@ -209,6 +209,7 @@ function OwnedBrowser({
     (visible: boolean) => residency.attach(park, visible),
     [park],
   )
+  const weigh = useCallback((use: PageUse) => residency.weigh(park, use), [park])
   const remember = useCallback(
     (location: BrowserLocation) => {
       if (disconnect !== generation.current) return
@@ -223,9 +224,11 @@ function OwnedBrowser({
     shown.current = active
   }, [active])
   const failing = useRef<(cause: unknown) => void>(() => undefined)
+  const [reopened, setReopened] = useState(0)
   const failed = useCallback(
-    (cause: unknown) => {
-      if (shown.current) failing.current(cause)
+    (cause: unknown, unseen: boolean) => {
+      if (!unseen) failing.current(cause)
+      else if (shown.current) setReopened((times) => times + 1)
       else park()
     },
     [park],
@@ -239,7 +242,7 @@ function OwnedBrowser({
     <BrowserBoundary
       {...region}
       hidden={!active}
-      key={disconnect}
+      key={`${disconnect}:${reopened}`}
       bar={bar}
       trailing={trailing}
     >
@@ -276,6 +279,7 @@ function OwnedBrowser({
             pageAsk={pageAsk}
             resolveAddress={resolveAddress}
             onAttach={attach}
+            onUse={weigh}
             onDetach={detach}
             onFailure={failed}
           />

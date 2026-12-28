@@ -145,10 +145,13 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
   useEffect(() => {
     const tabs = heldBrowsers(state.tabs, parking, pageDrawn)
     void publishBrowserTabs(project, tabs)
-    return () => {
-      void publishBrowserTabs(project, [])
-    }
   }, [project, pageDrawn, state.tabs, parking])
+  useEffect(
+    () => () => {
+      void publishBrowserTabs(project, [])
+    },
+    [project],
+  )
   const openTask: OpenIssue = useCallback(
     (issueId, inTab) =>
       dispatch(

@@ -290,7 +290,12 @@
   text-align: center;
 }
 
+.issues-side-playing {
+  color: var(--desktop-muted);
+}
+
 .issues-side-space-count[data-signs] {
+  align-items: center;
   width: 16px;
   grid-auto-columns: 16px;
   grid-auto-flow: column;

@@ -13,9 +13,20 @@ import { shownTab, tabsOf } from "../adapters/store/places-slice"
 import { chooseInNewTab, closeTab } from "../adapters/store/project-tabs-commands"
 import { generalSpaceOf } from "../model/general-tabs"
 import { useIssuesSelector } from "./issues-selector"
-import { KeptPages, useKeptPages } from "./kept-pages"
+import {
+  KeptPages,
+  KeptPagesProvider,
+  useKeptPages,
+  usePlacesPlaying,
+} from "./kept-pages"
 
-const { log } = vi.hoisted(() => ({ log: [] as string[] }))
+const { log, tell } = vi.hoisted(() => ({
+  log: [] as string[],
+  tell: new Map<
+    string,
+    (at: { url: string; favicon: string; audible?: boolean }) => void
+  >(),
+}))
 vi.mock("../../model/project-mock", () => ({ projectMockOn: false }))
 vi.mock("../../browser/browser-view", () => ({
   BrowserView: function View({
@@ -34,7 +45,9 @@ vi.mock("../../browser/browser-view", () => ({
       return () => void log.push(`close ${tabId}`)
     }, [tabId])
     useEffect(() => {
-      onLocationChange({ url: initialUrl, favicon: `icon ${tabId}` })
+      const before = tell.has(tabId)
+      tell.set(tabId, onLocationChange)
+      if (!before) onLocationChange({ url: initialUrl, favicon: `icon ${tabId}` })
     }, [initialUrl, onLocationChange, tabId])
     return <p data-view={tabId} data-active={active} />
   },
@@ -51,6 +64,10 @@ function Shown() {
   )
 }
 
+function Playing() {
+  return <output>{[...usePlacesPlaying()].join(" ")}</output>
+}
+
 const one = generalSpaceOf("one")
 const two = generalSpaceOf("two")
 const host = document.createElement("div")
@@ -59,6 +76,7 @@ let root: ReturnType<typeof createRoot>
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   log.length = 0
+  tell.clear()
   root = createRoot(host)
 })
 afterEach(async () => {
@@ -74,9 +92,11 @@ async function twoPages() {
     root.render(
       <Provider store={store}>
         <BrowserRuntimeProvider>
-          <KeptPages>
+          <KeptPagesProvider>
             <Shown />
-          </KeptPages>
+            <Playing />
+            <KeptPages />
+          </KeptPagesProvider>
         </BrowserRuntimeProvider>
       </Provider>,
     ),
@@ -137,4 +157,29 @@ it("[BROWTAB-004|component|out-of-sight] opens a tab an unseen page asks for beh
     store.dispatch(openTabFrom(two, { url: "https://link.test/" }))
   })
   expect(shownTab(places())?.tab).toMatchObject({ url: "https://link.test/" })
+})
+
+it("[BROWTAB-006|component|elsewhere] names the place an unseen page plays sound in, also once docked and back", async () => {
+  const { store, places, first, second } = await twoPages()
+  const playing = () => host.querySelector("output")?.textContent
+  const sound = (audible: boolean) =>
+    act(async () =>
+      tell.get(first)?.({ url: "https://one.test/", favicon: "icon", audible }),
+    )
+  expect(shownTab(places())?.tab?.id).toBe(second)
+  expect(playing()).toBe("")
+  await sound(true)
+  expect(playing()).toBe(one)
+  await act(async () => {
+    store.dispatch(issuesActions.tabParked({ project: one, tab: first }))
+  })
+  const [docked] = places().parking.parked
+  expect(playing()).toBe(one)
+  await sound(false)
+  expect(playing()).toBe("")
+  await sound(true)
+  await act(async () => {
+    store.dispatch(issuesActions.parkedClosed({ key: docked?.key ?? "" }))
+  })
+  expect(playing()).toBe("")
 })

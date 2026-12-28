@@ -95,8 +95,11 @@ element between panes without mounting it again, so the page stays loaded.
 Every open page is mounted once, by `ui/kept-pages.tsx`, above the project that
 is shown. A project page only offers the slot, so showing another project, a
 Recents row or Tasks hides the page and coming back shows the same one.
-`browser-residency.ts` alone lets a hidden page go: after an hour, or the one
-hidden longest once more than ten are open.
+`browser-residency.ts` alone lets a hidden page go. The host says how much memory
+each page's process uses and how much room hidden pages have
+(`src-tauri/src/preview_pane/memory.rs`); once they no longer fit, the one
+hidden longest goes, never the one hidden last or one that
+plays sound.
 
 ## Bounded rule model
 

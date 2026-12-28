@@ -54,7 +54,8 @@ help tell them apart without switching to them:
   a small card under it: the page's title, its host with the site's icon, and
   a picture of the page. The front tab shows no card, since its page is on
   screen already.
-- **A speaker.** A tab whose page is playing sound shows a speaker, front or not. The card shows it too.
+- **A speaker.** A tab whose page is playing sound shows a speaker, front or not. The card shows it too, and so does the sidebar row of
+  the place the tab is in.
 
 A browser tab is labelled with its page's title once the page has one, else
 its host.
@@ -63,7 +64,7 @@ its host.
 
 | Fact | Owner | How the window learns it |
 | --- | --- | --- |
-| The page's address, title and sound | the native page | a `read` every 800ms while shown, every 1s while hidden |
+| The page's address, title and sound | the native page | a `read` every 800ms while shown, every 1s while hidden (every 5s after half a minute without sound) |
 | A picture of the page | the native page | a `snapshot`, answered with a PNG or JPEG data URL |
 | The colour at the page's top edge | the native page; the header's tint is changed only by `stepTint` (`src/desktop/browser/model/page-tint.ts`) | the same `read`, asked for at once when the shown page says its top may have changed; see [the header's colour](../../../../../design/features/desktop/browser-page-tint.md) |
 | Which request a picture answers | the browser surface (`asked`, `navigation`) | stamped on the request, checked on the reply |
@@ -81,7 +82,7 @@ orders of these events. A hidden page is still
 read, because its tab shows its sound and its title. A hidden read that fails
 lets the page go without a failure screen, and showing the tab loads it again;
 a shown one that fails shows the failure screen. A parked tab
-(one hidden long enough that its native view was let go) has no page and
+(one whose native view was let go to make room) has no page and
 reports no sound.
 
 ## The card

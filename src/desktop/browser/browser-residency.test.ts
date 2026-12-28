@@ -1,44 +1,115 @@
-import { afterEach, expect, it, vi } from "vitest"
+import { expect, it, vi } from "vitest"
 import { BrowserResidency } from "./browser-residency"
 
-afterEach(() => vi.useRealTimers())
+const room = 1_000
+const settled = () => Promise.resolve()
+const views = (count: number) => Array.from({ length: count }, () => vi.fn())
+const gone = (all: ReturnType<typeof views>) =>
+  all.flatMap((view, id) => (view.mock.calls.length > 0 ? [id] : []))
 
-it("parks after an hour hidden, cancelling on reveal and close", () => {
+function pool(used: readonly number[], process = (id: number) => id) {
+  const pages = new BrowserResidency()
+  const all = views(used.length)
+  const weigh = (view: () => void, process: number, used: number, audible = false) =>
+    pages.weigh(view, { memory: { process, used, room }, audible })
+  all.forEach((view, id) => {
+    pages.attach(view)
+    weigh(view, process(id), used[id] ?? 0)
+  })
+  return { pages, all, weigh }
+}
+
+it("[BROWTAB-003|unit|room] keeps every hidden page that fits, however many", async () => {
   vi.useFakeTimers()
-  const pool = new BrowserResidency()
-  const park = vi.fn()
-  pool.attach(park)
-  pool.visibility(park, false)
-  vi.advanceTimersByTime(3_599_999)
-  pool.visibility(park, true)
-  vi.advanceTimersByTime(3_600_000)
-  expect(park).not.toHaveBeenCalled()
-  pool.visibility(park, false)
-  vi.advanceTimersByTime(3_600_000)
-  expect(park).toHaveBeenCalledTimes(1)
-  pool.attach(park)
-  pool.visibility(park, false)
-  pool.release(park)
-  vi.runAllTimers()
-  expect(park).toHaveBeenCalledTimes(1)
+  const { pages, all } = pool(Array.from({ length: 50 }, () => 20))
+  for (const view of all) pages.visibility(view, false)
+  vi.advanceTimersByTime(24 * 60 * 60_000)
+  expect(vi.getTimerCount()).toBe(0)
+  vi.useRealTimers()
+  await settled()
+  expect(gone(all)).toEqual([])
 })
 
-it("parks the least recently hidden live view under pressure and protects visible views", () => {
-  vi.useFakeTimers()
-  const pool = new BrowserResidency()
-  const views = Array.from({ length: 13 }, () => vi.fn())
-  for (const view of views.slice(0, 10)) pool.attach(view)
-  for (const id of [0, 1]) pool.visibility(views[id], false)
-  pool.visibility(views[0], true)
-  pool.visibility(views[0], false)
-  pool.attach(views[10])
-  expect(views[1]).toHaveBeenCalledTimes(1)
-  expect(views[0]).not.toHaveBeenCalled()
-  pool.attach(views[11])
-  pool.attach(views[12])
-  expect(views[0]).toHaveBeenCalledTimes(1)
-  expect(views.slice(2).some((view) => view.mock.calls.length)).toBe(false)
-  pool.visibility(views[12], false)
-  expect(views[12]).toHaveBeenCalledTimes(1)
-  expect(vi.getTimerCount()).toBe(0)
+it("[BROWTAB-003|unit|over] lets go of the page hidden longest once they no longer fit", async () => {
+  const { pages, all, weigh } = pool([400, 400, 400, 900])
+  for (const view of all.slice(0, 2)) pages.visibility(view, false)
+  pages.visibility(all[0], true)
+  pages.visibility(all[0], false)
+  await settled()
+  expect(gone(all)).toEqual([])
+  pages.visibility(all[2], false)
+  await settled()
+  expect(gone(all)).toEqual([1])
+  weigh(all[2], 2, 700)
+  await settled()
+  expect(gone(all)).toEqual([0, 1])
+})
+
+it("[BROWTAB-003|unit|last-left] keeps the page left last, however large, and never lets a shown one go", async () => {
+  const { pages, all, weigh } = pool([5_000, 5_000])
+  pages.visibility(all[0], false)
+  weigh(all[0], 0, 9_000)
+  await settled()
+  expect(gone(all)).toEqual([])
+  pages.visibility(all[1], false)
+  await settled()
+  expect(gone(all)).toEqual([0])
+})
+
+it("[BROWTAB-003|unit|shared] counts a shared process once, and not while a shown page uses it", async () => {
+  const { pages, all, weigh } = pool([600, 600, 600], () => 7)
+  pages.visibility(all[0], false)
+  pages.visibility(all[1], false)
+  weigh(all[1], 7, 2_000)
+  await settled()
+  expect(gone(all)).toEqual([])
+  weigh(all[1], 7, 600)
+  weigh(all[0], 7, 600)
+  pages.visibility(all[2], false)
+  await settled()
+  expect(gone(all)).toEqual([])
+})
+
+it("[BROWTAB-003|unit|shared-with-last] keeps a page whose going would free nothing", async () => {
+  const { pages, all } = pool([600, 2_000, 2_000], (id) => Math.min(id, 1))
+  for (const view of all) pages.visibility(view, false)
+  await settled()
+  expect(gone(all)).toEqual([0])
+})
+
+it("[BROWTAB-003|unit|switch] never lets go of the page a switch is about to show", async () => {
+  const { pages, all } = pool([600, 600])
+  pages.visibility(all[1], false)
+  await settled()
+  pages.visibility(all[0], false)
+  pages.visibility(all[1], true)
+  await settled()
+  expect(gone(all)).toEqual([])
+  pages.visibility(all[1], false)
+  await settled()
+  expect(gone(all)).toEqual([0])
+})
+
+it("[BROWTAB-003|unit|playing] keeps a page that plays sound, and lets the next one go", async () => {
+  const { pages, all, weigh } = pool([600, 600, 600])
+  weigh(all[0], 0, 600, true)
+  for (const view of all) pages.visibility(view, false)
+  await settled()
+  expect(gone(all)).toEqual([1])
+})
+
+it("[BROWTAB-003|unit|unmeasured] keeps ten hidden pages where memory cannot be read", async () => {
+  const pages = new BrowserResidency()
+  const all = views(12)
+  for (const view of all) pages.attach(view)
+  for (const view of all.slice(0, 10)) pages.visibility(view, false)
+  await settled()
+  expect(gone(all)).toEqual([])
+  pages.release(all[3])
+  pages.visibility(all[10], false)
+  await settled()
+  expect(gone(all)).toEqual([])
+  pages.visibility(all[11], false)
+  await settled()
+  expect(gone(all)).toEqual([0])
 })

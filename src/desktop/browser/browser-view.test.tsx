@@ -7,6 +7,7 @@ import { listenBrowserBlocked, previewPane, type BrowserBlocked } from "../../ho
 import { browserFavicons } from "./favicon-cache"
 import { BrowserView, type BrowserControls } from "./browser-view"
 import { answerOutsideApp } from "./browser-everyday"
+import { BrowserRuntimeProvider, createBrowserRuntime } from "./browser-runtime"
 import { ClockProvider } from "../../clock"
 
 const ticks = 0
@@ -49,6 +50,33 @@ afterEach(async () => {
   env.IS_REACT_ACT_ENVIRONMENT = previous
   vi.useRealTimers()
 })
+
+const makeRoom = async () => {
+  const keys: string[] = []
+  const each = invoke.getMockImplementation()
+  invoke.mockImplementation(async (key, action) => {
+    if (!keys.includes(key)) keys.push(key)
+    const answer = await each?.(key, action)
+    return action.kind === "read" && answer && typeof answer === "object"
+      ? { ...answer, memory: { process: keys.indexOf(key), used: 2, room: 1 } }
+      : (answer ?? null)
+  })
+  const later = document.createElement("div")
+  const other = createRoot(later)
+  const see = (active: boolean) =>
+    act(async () =>
+      other.render(
+        <ClockProvider now={clockNow} elapsed={clockNow}>
+          <BrowserView initialUrl="http://localhost:3000/later" active={active} />
+        </ClockProvider>,
+      ),
+    )
+  await see(true)
+  await see(false)
+  await act(async () => vi.advanceTimersByTimeAsync(5_000))
+  await act(async () => other.unmount())
+  if (each) invoke.mockImplementation(each)
+}
 
 it("mounts outside the sidebar, parks its hidden webview, and restores the last observed address", async () => {
   const start = "http://localhost:3000/"
@@ -94,11 +122,16 @@ it("mounts outside the sidebar, parks its hidden webview, and restores the last 
   })
   await render(false)
   invoke.mockClear()
-  await act(async () => vi.advanceTimersByTimeAsync(3_599_999))
+  await act(async () => vi.advanceTimersByTimeAsync(6 * 60 * 60_000))
   expect(new Set(invoke.mock.calls.map(([, a]) => a.kind))).toEqual(new Set(["read"]))
-  invoke.mockClear()
-  await act(async () => vi.advanceTimersByTimeAsync(1))
-  expect(invoke.mock.calls.map(([, a]) => a.kind).at(-1)).toBe("close")
+  const before = invoke.mock.calls[0]?.[0]
+  await makeRoom()
+  expect(
+    invoke.mock.calls
+      .filter(([id]) => id === before)
+      .map(([, a]) => a.kind)
+      .at(-1),
+  ).toBe("close")
   invoke.mockClear()
   await act(async () => vi.advanceTimersByTimeAsync(5000))
   expect(invoke).not.toHaveBeenCalled()
@@ -615,6 +648,40 @@ it("[BROWTAB-005|component|lost-out-of-sight] lets a hidden page go when its bac
   expect(invoke.mock.calls.filter(([, a]) => a.kind === "show")).toHaveLength(1)
 })
 
+it("[BROWTAB-005|component|back-before-the-read] loads a page again that stopped while hidden and is shown before that was read, once", async () => {
+  let stopped = false
+  invoke.mockImplementation(async (_, action) => {
+    if (action.kind === "show") return null
+    if (stopped && (action.kind !== "place" || action.bounds !== null))
+      throw new Error("The browser's page process stopped")
+    if (action.kind !== "read") return null
+    return {
+      url: "https://a.test/deep",
+      favicon: null,
+      faviconSettled: true,
+      title: null,
+      audible: false,
+      snapshot: null,
+      canGoBack: false,
+      canGoForward: false,
+    }
+  })
+  const render = (active: boolean) =>
+    act(async () => show(<BrowserView initialUrl="https://a.test/" active={active} />))
+  const shows = () => invoke.mock.calls.filter(([, a]) => a.kind === "show")
+  await render(true)
+  await act(async () => vi.advanceTimersByTimeAsync(1_000))
+  await render(false)
+  stopped = true
+  invoke.mockClear()
+  await render(true)
+  await act(async () => vi.advanceTimersByTimeAsync(2_000))
+  expect(shows()).toEqual([
+    [expect.any(String), expect.objectContaining({ url: "https://a.test/deep" })],
+  ])
+  expect(host.querySelector('[role="alert"]')).not.toBeNull()
+})
+
 it("starts a private tab as a private view", async () => {
   invoke.mockResolvedValue(null)
   await act(async () =>
@@ -946,7 +1013,7 @@ it("[BROWSERMARK-009] keeps a cloud page's own address known in the bar and once
     )
     expect(mark()?.disabled).toBe(true)
     await render(false)
-    await act(async () => vi.advanceTimersByTimeAsync(3_600_000))
+    await makeRoom()
     expect(changed).toHaveBeenLastCalledWith(
       expect.objectContaining({
         url: passing,
@@ -975,4 +1042,94 @@ it("[BROWSERMARK-009] offers no bookmark of a cloud page while its port is still
     ),
   )
   expect(host.querySelector<HTMLButtonElement>(".browser-bookmark")?.disabled).toBe(true)
+})
+
+it("[BROWTAB-003|component|switch-over-room] shows the page a switch picks when both no longer fit, and keeps counting it", async () => {
+  const at = new Map<string, string>()
+  const open = new Set<string>()
+  invoke.mockImplementation(async (key, action) => {
+    if (action.kind === "show") {
+      at.set(key, action.url)
+      open.add(at.get(key) ?? "")
+    }
+    if (action.kind === "close") open.delete(at.get(key) ?? "")
+    if (action.kind !== "read") return null
+    const url = at.get(key) ?? ""
+    return {
+      url,
+      favicon: null,
+      faviconSettled: true,
+      title: null,
+      audible: false,
+      snapshot: null,
+      canGoBack: false,
+      canGoForward: false,
+      memory: { process: url.charCodeAt(8), used: 600, room: 1_000 },
+    }
+  })
+  const pages = ["https://a.test/", "https://b.test/"]
+  const told = vi.fn()
+  const render = async (front: string | null) => {
+    await act(async () =>
+      show(
+        pages.map((url) => (
+          <BrowserView
+            key={url}
+            initialUrl={url}
+            active={url === front}
+            onLocationChange={told}
+          />
+        )),
+      ),
+    )
+    await act(async () => vi.advanceTimersByTimeAsync(2_000))
+  }
+  const [a, b] = pages as [string, string]
+  await render(b)
+  await render(a)
+  await render(b)
+  expect([...open].sort()).toEqual([a, b])
+  expect(told).not.toHaveBeenCalledWith(expect.objectContaining({ parked: true }))
+  await render(null)
+  expect([...open]).toEqual([b])
+})
+
+it("[BROWTAB-005|component|reopened-out-of-sight] raises no failure for a hidden page that signing out loaded again", async () => {
+  let fails = false
+  invoke.mockImplementation(async (_, action) => {
+    if (action.kind !== "read") return null
+    if (fails) throw new Error("The browser's page process stopped")
+    return {
+      url: "https://a.test/",
+      favicon: null,
+      faviconSettled: true,
+      title: null,
+      audible: false,
+      snapshot: null,
+      canGoBack: false,
+      canGoForward: false,
+    }
+  })
+  const runtime = createBrowserRuntime()
+  const render = (active: boolean) =>
+    act(async () =>
+      show(
+        <BrowserRuntimeProvider runtime={runtime}>
+          <BrowserView initialUrl="https://a.test/" active={active} />
+        </BrowserRuntimeProvider>,
+      ),
+    )
+  await render(true)
+  await act(async () => vi.advanceTimersByTimeAsync(1_000))
+  await render(false)
+  await act(async () => {
+    await runtime.session.signOutAll(async () => ({ kind: "wiped" }))
+  })
+  await act(async () => vi.advanceTimersByTimeAsync(1_500))
+  fails = true
+  await act(async () => vi.advanceTimersByTimeAsync(1_500))
+  expect(host.querySelector('[role="alert"]')).toBeNull()
+  fails = false
+  await render(true)
+  expect(host.querySelector('[role="alert"]')).toBeNull()
 })

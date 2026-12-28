@@ -96,14 +96,14 @@ export function ParkedDock({
           {shownParked ? (
             <ParkedFace
               each={shownParked}
-              favicon={favicons.get(shownParked.key)}
+              favicon={favicons.get(shownParked.tab.id)}
               selected
             />
           ) : null}
           {shownParked ? (
             <ParkedFrontLabel
               each={shownParked}
-              favicon={favicons.get(shownParked.key)}
+              favicon={favicons.get(shownParked.tab.id)}
             />
           ) : null}
           <span className="project-park-faces" data-tucked={shownParked ? "" : undefined}>
@@ -111,7 +111,7 @@ export function ParkedDock({
               <ParkedFace
                 key={each.key}
                 each={each}
-                favicon={favicons.get(each.key)}
+                favicon={favicons.get(each.tab.id)}
                 selected={false}
               />
             ))}
@@ -149,7 +149,7 @@ export function ParkedDock({
                 each={each}
                 query={query}
                 selected={parking.front === each.key}
-                favicon={favicons.get(each.key)}
+                favicon={favicons.get(each.tab.id)}
                 onPicked={() => setListOpen(false)}
               />
             ))}

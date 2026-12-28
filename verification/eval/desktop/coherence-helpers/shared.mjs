@@ -906,7 +906,7 @@ async function answerBrowserPane(page) {
           faviconSettled: true,
           title: "Example Domain",
           color: "#0d1117",
-          audible: false,
+          audible: window.__coherenceLoud === true,
           snapshot: null,
           canGoBack: false,
           canGoForward: false,
