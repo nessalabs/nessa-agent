@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 
 import { resolve } from "node:path"
 
@@ -78,6 +78,7 @@ export function parseBuildArguments(args) {
     target: optionValue(args, "--target", "-t"),
     bundles: optionValue(args, "--bundles", "-b"),
     release: args.includes("--release") || args.includes("-r"),
+    unsignedUpdater: args.includes("--unsigned-updater"),
   }
 }
 
@@ -102,10 +103,11 @@ export function runDesktopBuild({
   spawn,
   now = Date.now,
   present = existsSync,
+  productName,
 }) {
   const { own, runner: runnerArgs } = splitRunnerArguments(args)
   const parsed = parseBuildArguments(own)
-  const { stage: requestedStage, target } = parsed
+  const { stage: requestedStage, target, unsignedUpdater } = parsed
   if (platform === "linux" && choosesBundles(own))
     throw new Error(
       "A Linux build makes the release's bundles; drop --bundles and --no-bundle",
@@ -127,23 +129,29 @@ export function runDesktopBuild({
     requested: requestedStage,
   })
   const buildEnvironment = desktopStageEnvironment(environment, stage)
-  const tauriArgs = withoutOption(own, "--stage")
+  const tauriArgs = withoutOption(own, "--stage").filter(
+    (argument) => argument !== "--unsigned-updater",
+  )
   if (bundles && !parsed.bundles) tauriArgs.push("--bundles", bundles)
+  const root = resolve(import.meta.dirname, "../..")
   if (platform === "darwin" || platform === "linux") {
     const bundle = { resources: bundleResources({ environment, present }) }
+    if (unsignedUpdater) bundle.createUpdaterArtifacts = false
     if (platform === "darwin") {
       const identity = environment.APPLE_SIGNING_IDENTITY?.trim() || "-"
       bundle.macOS = {
         signingIdentity: identity,
         files: {
-          [PANEL_BUNDLE_FILE]: stagedPanelBundle(
-            environment,
-            resolve(import.meta.dirname, "../.."),
-          ),
+          [PANEL_BUNDLE_FILE]: stagedPanelBundle(environment, root),
         },
       }
     }
     tauriArgs.push("--config", JSON.stringify({ bundle }))
+  } else if (unsignedUpdater) {
+    tauriArgs.push(
+      "--config",
+      JSON.stringify({ bundle: { createUpdaterArtifacts: false } }),
+    )
   }
   const command = ["exec", "tauri", "build", ...tauriArgs, ...runnerArgs]
 
@@ -174,5 +182,36 @@ export function runDesktopBuild({
     stdio: "inherit",
   })
   if (verify.error) throw verify.error
-  return verify.status ?? 1
+  if (verify.status !== 0) return verify.status ?? 1
+
+  if (platform === "darwin" && unsignedUpdater) {
+    const appProductName =
+      productName ??
+      JSON.parse(readFileSync(resolve(root, "src-tauri/tauri.conf.json"), "utf8"))
+        .productName
+    const targetDirectory = environment.CARGO_TARGET_DIR
+      ? resolve(root, environment.CARGO_TARGET_DIR)
+      : resolve(root, "target")
+    const macosBundleDirectory = target
+      ? resolve(targetDirectory, target, "release/bundle/macos")
+      : resolve(targetDirectory, "release/bundle/macos")
+    const archive = spawn(
+      "tar",
+      [
+        "-czf",
+        resolve(macosBundleDirectory, `${appProductName}.app.tar.gz`),
+        "-C",
+        macosBundleDirectory,
+        `${appProductName}.app`,
+      ],
+      {
+        env: { ...buildEnvironment, COPYFILE_DISABLE: "1" },
+        stdio: "inherit",
+      },
+    )
+    if (archive.error) throw archive.error
+    return archive.status ?? 1
+  }
+
+  return 0
 }

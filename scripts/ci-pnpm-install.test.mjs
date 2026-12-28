@@ -65,10 +65,10 @@ test("workflow installs go through the shared pnpm action", () => {
     localAuth.match(/save: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/g)?.length,
     2,
   )
-  assert.equal(release.match(/uses: \.\/\.github\/actions\/pnpm-install/g)?.length, 2)
+  assert.equal(release.match(/uses: \.\/\.github\/actions\/pnpm-install/g)?.length, 3)
   assert.equal(
     release.match(/save: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/g)?.length,
-    2,
+    3,
   )
 
   const smoke = localAuth.slice(

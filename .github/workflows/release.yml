@@ -24,6 +24,8 @@
 #                                              ├─▶ build (macos-15-intel, x86_64) ──┤
 #                                              └─▶ build (ubuntu-22.04,   x86_64) ──┤
 #                                                                                   ▼
+#                                              sign-updater (ubuntu-latest, updater key)
+#                                                                                   ▼
 #                                      release (draft): latest.json, host-manifest.json
 #
 # Arrows are `needs`: nothing to the right starts until everything to its left
@@ -321,8 +323,8 @@ jobs:
         if: runner.os == 'macOS'
         run: node scripts/desktop/import-certificate.mjs
       # The same list `local-auth` compiles and tests the host against. Linux
-      # has no code signing; the updater signature is TAURI_SIGNING_PRIVATE_KEY,
-      # as on macOS.
+      # has no code signing; updater signing happens in the dedicated
+      # `sign-updater` job after all builds finish.
       - name: Install the desktop host's Linux build dependencies
         if: runner.os == 'Linux'
         # The same 65 minute step bound as local-auth (#653), above the
@@ -360,12 +362,10 @@ jobs:
       # .app.tar.gz an update installs, and `dmg`, which is what a person
       # downloads. On Linux the build command makes the .deb, both what a
       # person downloads and what an update of a .deb install installs.
-      - name: Build, sign and verify the bundle
+      - name: Build and verify the bundle
         env:
           NESSA_REQUIRE_HOST_BUNDLES: "1"
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm app:build --target ${{ matrix.target }} ${{ matrix.bundles && format('--bundles {0}', matrix.bundles) || '' }}
+        run: pnpm app:build --unsigned-updater --target ${{ matrix.target }} ${{ matrix.bundles && format('--bundles {0}', matrix.bundles) || '' }}
       - name: Remove the App Store Connect key and the signing keychain
         if: always() && runner.os == 'macOS'
         run: |
@@ -377,12 +377,13 @@ jobs:
           fi
       # Both macOS runners' bundlers write the identical name Nessa.app.tar.gz.
       # A release has one flat asset namespace, so they are renamed to the names
-      # the manifest will point at before they leave the runner.
-      - name: Stage the published assets
+      # the manifest will point at before they leave the runner, alongside a
+      # SHA-256 checksum manifest verified before updater signing.
+      - name: Stage the unsigned release assets
         run: node scripts/desktop/release-assets.mjs stage --target ${{ matrix.target }} --into release-staging
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: release-${{ matrix.updater-target }}
+          name: unsigned-release-${{ matrix.updater-target }}
           path: release-staging/
           if-no-files-found: error
           retention-days: 7
@@ -400,9 +401,45 @@ jobs:
       version: ${{ needs.version.outputs.version }}
     secrets: inherit
 
+  # Signs the verified unsigned updater artifacts on a clean Linux runner so
+  # build scripts, proc-macros, and bundlers never see the updater signing key.
+  sign-updater:
+    name: Sign updater artifacts
+    needs: [version, build, host-bundle]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - uses: ./.github/actions/pnpm-install
+        with:
+          save: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: unsigned-release-*
+          path: unsigned-assets
+          merge-multiple: true
+      - name: Verify the staged unsigned release assets
+        run: node scripts/desktop/release-assets.mjs verify-unsigned --directory unsigned-assets
+      - name: Sign the updater artifacts
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node scripts/desktop/release-assets.mjs sign --directory unsigned-assets --into signed-assets
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-desktop
+          path: signed-assets/
+          if-no-files-found: error
+          retention-days: 7
+
   release:
     name: Draft release
-    needs: [version, build, host-bundle]
+    needs: [version, sign-updater, host-bundle]
     runs-on: ubuntu-latest
     # Publishing the draft finished in under a minute on the one green release.
     # Fifteen minutes bounds an artifact upload that stalls.
@@ -416,9 +453,9 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
-      # Every platform lands in one directory. `needs: build` already means
-      # none is missing; the manifest step checks again anyway, because the
-      # thing it is preventing is invisible after the fact.
+      # Every platform lands in one directory. `needs: sign-updater` already
+      # means none is missing; the manifest step checks again anyway, because
+      # the thing it is preventing is invisible after the fact.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: release-*
