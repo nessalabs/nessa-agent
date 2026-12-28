@@ -1,6 +1,5 @@
 //! Native acknowledgement and local configuration settlement keep distinct evidence.
 use super::*;
-use nessa_agent_engine::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_session_store::InMemoryStorage;
 
 #[derive(Clone, Copy)]
@@ -227,32 +226,20 @@ impl Drop for SaveDrop {
         }
     }
 }
-struct Audit {
-    attempts: Mutex<Vec<EffortLevelChangeRecord>>,
-    fail_terminal: bool,
-    requested: Arc<AtomicBool>,
-}
-impl ExecutionAudit for Audit {
-    fn record(&self, record: ExecutionAuditRecord) -> AgentFuture<'_, ()> {
-        let fail = if let ExecutionAuditRecord::EffortLevelChanged(change) = record {
-            let terminal = change.stage() != EffortChangeStage::Requested;
-            if !terminal {
-                self.requested.store(true, Ordering::SeqCst);
-            }
-            self.attempts.lock().unwrap().push(change);
-            terminal && self.fail_terminal
-        } else {
-            false
-        };
-        Box::pin(async move {
-            if fail {
-                Err(AgentError::AuditFailure)
-            } else {
-                Ok(())
-            }
-        })
+fn panic_message(error: tokio::task::JoinError) -> String {
+    if !error.is_panic() {
+        return error.to_string();
+    }
+    let payload = error.into_panic();
+    if let Some(message) = payload.downcast_ref::<&str>() {
+        (*message).to_string()
+    } else if let Some(message) = payload.downcast_ref::<String>() {
+        message.clone()
+    } else {
+        "non-string panic payload".to_string()
     }
 }
+
 async fn check(fault: Fault, audit_fails: bool) {
     let requested = Arc::new(AtomicBool::new(false));
     let drops = Arc::new(AtomicUsize::new(0));
@@ -272,7 +259,7 @@ async fn check(fault: Fault, audit_fails: bool) {
         requested: requested.clone(),
         cleanup_drops: drops.clone(),
     });
-    let manager = SessionManager::open(
+    let manager = open_session_manager(
         None,
         Arc::new(Store {
             inner: InMemoryStorage::new(),
@@ -280,15 +267,26 @@ async fn check(fault: Fault, audit_fails: bool) {
             drop_save: Arc::new(AtomicBool::new(matches!(fault, Fault::SaveDrop))),
             drops: drops.clone(),
         }),
-        Arc::new(RuntimeMessageCommitClock::new()),
     )
-    .await
-    .unwrap();
-    let audit = Arc::new(Audit {
-        attempts: Mutex::new(Vec::new()),
-        fail_terminal: audit_fails,
-        requested,
-    });
+    .await;
+    let audit = Arc::new(
+        RecordingAudit::new()
+            .with_on_record(move |record| {
+                if let ExecutionAuditRecord::EffortLevelChanged(change) = record {
+                    if change.stage() == EffortChangeStage::Requested {
+                        requested.store(true, Ordering::SeqCst);
+                    }
+                }
+            })
+            .with_fail_on(move |record| {
+                audit_fails
+                    && matches!(
+                        record,
+                        ExecutionAuditRecord::EffortLevelChanged(change)
+                            if change.stage() != EffortChangeStage::Requested
+                    )
+            }),
+    );
     let agent = Agent::prepare(
         Arc::new(Factory {
             native: native.clone(),
@@ -390,7 +388,7 @@ async fn check(fault: Fault, audit_fails: bool) {
         drops.load(Ordering::SeqCst),
         usize::from(matches!(fault, Fault::SaveDrop | Fault::NativeCleanup))
     );
-    let attempts = audit.attempts.lock().unwrap();
+    let attempts = audit.effort_changes();
     assert_eq!(
         attempts.iter().map(|r| r.stage()).collect::<Vec<_>>(),
         [
@@ -421,71 +419,60 @@ async fn check(fault: Fault, audit_fails: bool) {
         assert!(snapshot.current_configuration.is_none());
     }
 }
-#[tokio::test]
-async fn effort_settlement_storage_failure_keeps_ack() {
-    check(Fault::Storage, false).await;
-}
-#[tokio::test]
-async fn effort_settlement_storage_success() {
-    check(Fault::None, false).await;
-}
-#[tokio::test]
-async fn effort_settlement_retention_failure_keeps_ack() {
-    check(Fault::Retain, false).await;
-}
-#[tokio::test]
-async fn effort_settlement_retention_panic_keeps_ack() {
-    check(Fault::RetainPanic, false).await;
-}
-#[tokio::test]
-async fn effort_settlement_storage_and_audit_preserve_primary() {
-    check(Fault::Storage, true).await;
-}
-#[tokio::test]
-async fn effort_settlement_retention_and_audit_preserve_primary() {
-    check(Fault::Retain, true).await;
-}
-#[tokio::test]
-async fn effort_settlement_unverified_native_is_failed() {
-    check(Fault::Native, false).await;
-}
-#[tokio::test]
-async fn effort_settlement_native_panic_is_failed() {
-    check(Fault::NativePanic, false).await;
-}
 
 #[tokio::test]
-async fn effort_settlement_post_ack_getter_panic_keeps_terminal_ack() {
-    check(Fault::PostAckGetter, false).await;
-}
-
-#[tokio::test]
-async fn effort_settlement_post_ack_getter_positive_keeps_terminal_ack() {
-    check(Fault::None, false).await;
-}
-
-#[tokio::test]
-async fn effort_settlement_before_native_getter_panic_is_failed() {
-    check(Fault::BeforeGetter, false).await;
-}
-#[tokio::test]
-async fn effort_settlement_native_constructor_panic_is_failed() {
-    check(Fault::NativeConstructor, false).await;
-}
-#[tokio::test]
-async fn effort_settlement_save_future_drop_keeps_ack() {
-    check(Fault::SaveDrop, false).await;
-}
-#[tokio::test]
-async fn effort_settlement_post_ack_getter_and_audit_preserve_primary() {
-    check(Fault::PostAckGetter, true).await;
-}
-#[tokio::test]
-async fn effort_settlement_save_future_drop_and_audit_preserve_primary() {
-    check(Fault::SaveDrop, true).await;
-}
-
-#[tokio::test]
-async fn effort_settlement_native_future_cleanup_is_failed() {
-    check(Fault::NativeCleanup, false).await;
+async fn effort_settlement_matrix() {
+    let cases = [
+        ("storage_failure_keeps_ack", Fault::Storage, false),
+        ("storage_success", Fault::None, false),
+        ("terminal_audit_failure_after_ack", Fault::None, true),
+        ("retention_failure_keeps_ack", Fault::Retain, false),
+        ("retention_panic_keeps_ack", Fault::RetainPanic, false),
+        ("storage_and_audit_preserve_primary", Fault::Storage, true),
+        ("retention_and_audit_preserve_primary", Fault::Retain, true),
+        ("unverified_native_is_failed", Fault::Native, false),
+        ("native_panic_is_failed", Fault::NativePanic, false),
+        (
+            "post_ack_getter_panic_keeps_terminal_ack",
+            Fault::PostAckGetter,
+            false,
+        ),
+        (
+            "before_native_getter_panic_is_failed",
+            Fault::BeforeGetter,
+            false,
+        ),
+        (
+            "native_constructor_panic_is_failed",
+            Fault::NativeConstructor,
+            false,
+        ),
+        ("save_future_drop_keeps_ack", Fault::SaveDrop, false),
+        (
+            "post_ack_getter_and_audit_preserve_primary",
+            Fault::PostAckGetter,
+            true,
+        ),
+        (
+            "save_future_drop_and_audit_preserve_primary",
+            Fault::SaveDrop,
+            true,
+        ),
+        (
+            "native_future_cleanup_is_failed",
+            Fault::NativeCleanup,
+            false,
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (name, fault, audit_fails) in cases {
+        if let Err(error) = tokio::spawn(check(fault, audit_fails)).await {
+            failures.push(format!("{name}: {}", panic_message(error)));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "effort settlement matrix failures:\n{}",
+        failures.join("\n")
+    );
 }
