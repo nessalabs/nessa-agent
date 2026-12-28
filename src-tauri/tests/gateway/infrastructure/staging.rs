@@ -1,12 +1,10 @@
 use super::super::generation::random_generation;
 use super::{
-    begin_stage_measurement, clone_file, copy_percent, end_stage_measurement, entry_name,
-    finalize_file, launch_settings, parallelism, publish, stage_runtime, stage_runtime_cached,
-    stage_runtime_reporting, stage_runtime_sequential, stage_runtime_tree, stage_runtime_using,
-    tree_fingerprint, utf8, validate_runtime, CopyHookGuard, StagePhases, SyncHookGuard,
-    ValidatedRuntimes,
+    begin_stage_measurement, clone_file, end_stage_measurement, entry_name, finalize_file,
+    launch_settings, parallelism, publish, stage_runtime, stage_runtime_cached,
+    stage_runtime_sequential, stage_runtime_tree, stage_runtime_using, tree_fingerprint, utf8,
+    validate_runtime, CopyHookGuard, StagePhases, ValidatedRuntimes,
 };
-use crate::gateway::application::{RuntimeCopyPhase, RuntimeCopyProgress};
 use serde_json::json;
 use std::{
     ffi::{CString, OsString},
@@ -21,7 +19,7 @@ use std::{
     process::{Command, Stdio},
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
-        Arc, Mutex,
+        Arc,
     },
     thread,
     time::{Duration, Instant},
@@ -213,7 +211,7 @@ fn refused_tree_clone_still_publishes_a_private_runtime() {
     let fingerprint = Fixture::manifest(&source);
     let versions = fixture.0.join("versions");
 
-    let staged = stage_runtime_tree(&source, &versions, &fingerprint, None, &|_, destination| {
+    let staged = stage_runtime_tree(&source, &versions, &fingerprint, &|_, destination| {
         fs::create_dir(destination).unwrap();
         fs::write(destination.join("junk"), b"junk").unwrap();
         Ok(false)
@@ -264,17 +262,11 @@ fn a_cloned_tree_that_matches_the_survey_is_sealed() {
     let fingerprint = Fixture::manifest(&source);
     let versions = fixture.0.join("versions");
 
-    let staged = stage_runtime_tree(
-        &source,
-        &versions,
-        &fingerprint,
-        None,
-        &|source, destination| {
-            reproduce_tree(source, destination);
-            set_test_attribute(&destination.join("nessa"));
-            Ok(true)
-        },
-    )
+    let staged = stage_runtime_tree(&source, &versions, &fingerprint, &|source, destination| {
+        reproduce_tree(source, destination);
+        set_test_attribute(&destination.join("nessa"));
+        Ok(true)
+    })
     .unwrap();
 
     assert_eq!(tree_fingerprint(&staged).unwrap(), fingerprint);
@@ -312,18 +304,12 @@ fn a_cloned_directory_extended_attribute_is_stripped_before_publication() {
     let fingerprint = Fixture::manifest(&source);
     let versions = fixture.0.join("versions");
 
-    let staged = stage_runtime_tree(
-        &source,
-        &versions,
-        &fingerprint,
-        None,
-        &|source, destination| {
-            reproduce_tree(source, destination);
-            set_test_attribute(destination);
-            set_test_attribute(&destination.join("pkg"));
-            Ok(true)
-        },
-    )
+    let staged = stage_runtime_tree(&source, &versions, &fingerprint, &|source, destination| {
+        reproduce_tree(source, destination);
+        set_test_attribute(destination);
+        set_test_attribute(&destination.join("pkg"));
+        Ok(true)
+    })
     .unwrap();
 
     assert!(has_test_attribute(&source));
@@ -368,19 +354,13 @@ fn a_directory_replaced_by_a_symlink_is_refused_before_sealing() {
         started.store(true, Ordering::SeqCst);
         Ok(())
     });
-    let error = stage_runtime_tree(
-        &source,
-        &versions,
-        &fingerprint,
-        None,
-        &|source, destination| {
-            let pkg = source.join("pkg");
-            fs::remove_dir_all(&pkg).unwrap();
-            symlink(&outside, &pkg).unwrap();
-            reproduce_tree(source, destination);
-            Ok(true)
-        },
-    )
+    let error = stage_runtime_tree(&source, &versions, &fingerprint, &|source, destination| {
+        let pkg = source.join("pkg");
+        fs::remove_dir_all(&pkg).unwrap();
+        symlink(&outside, &pkg).unwrap();
+        reproduce_tree(source, destination);
+        Ok(true)
+    })
     .unwrap_err();
 
     assert!(error.contains("substituted a symlink"), "{error}");
@@ -415,17 +395,11 @@ fn an_unsurveyed_symlink_is_refused_before_sealing() {
         started.store(true, Ordering::SeqCst);
         Ok(())
     });
-    let error = stage_runtime_tree(
-        &source,
-        &versions,
-        &fingerprint,
-        None,
-        &|source, destination| {
-            reproduce_tree(source, destination);
-            symlink(&outside, destination.join("extra")).unwrap();
-            Ok(true)
-        },
-    )
+    let error = stage_runtime_tree(&source, &versions, &fingerprint, &|source, destination| {
+        reproduce_tree(source, destination);
+        symlink(&outside, destination.join("extra")).unwrap();
+        Ok(true)
+    })
     .unwrap_err();
 
     assert!(error.contains("substituted a symlink"), "{error}");
@@ -451,17 +425,11 @@ fn a_clone_missing_a_surveyed_file_is_refused_before_sealing() {
         Ok(())
     });
 
-    let error = stage_runtime_tree(
-        &source,
-        &versions,
-        &fingerprint,
-        None,
-        &|source, destination| {
-            reproduce_tree(source, destination);
-            fs::remove_file(destination.join("node")).unwrap();
-            Ok(true)
-        },
-    )
+    let error = stage_runtime_tree(&source, &versions, &fingerprint, &|source, destination| {
+        reproduce_tree(source, destination);
+        fs::remove_file(destination.join("node")).unwrap();
+        Ok(true)
+    })
     .unwrap_err();
 
     assert!(
@@ -479,7 +447,7 @@ fn tree_clone_error_removes_the_unpublished_runtime() {
     let fingerprint = Fixture::manifest(&source);
     let versions = fixture.0.join("versions");
 
-    let error = stage_runtime_tree(&source, &versions, &fingerprint, None, &|_, _| {
+    let error = stage_runtime_tree(&source, &versions, &fingerprint, &|_, _| {
         Err("forced tree failure".into())
     })
     .unwrap_err();
@@ -487,40 +455,6 @@ fn tree_clone_error_removes_the_unpublished_runtime() {
     assert_eq!(error, "forced tree failure");
     assert!(!versions.join(&fingerprint).exists());
     assert_eq!(fs::read_dir(versions).unwrap().count(), 0);
-}
-
-#[test]
-fn the_zero_report_is_sent_before_tree_clone_returns() {
-    let fixture = Fixture::new();
-    let source = fixture.source();
-    let fingerprint = Fixture::manifest(&source);
-    let versions = fixture.0.join("versions");
-    let events = Arc::new(Mutex::new(Vec::<RuntimeCopyProgress>::new()));
-    let during_clone = events.clone();
-
-    stage_runtime_tree(
-        &source,
-        &versions,
-        &fingerprint,
-        Some(&|progress| {
-            events.lock().expect("progress").push(progress);
-        }),
-        &|_, destination| {
-            assert!(
-                !destination.exists(),
-                "clonefile was asked to write onto an existing directory"
-            );
-            let seen = during_clone.lock().expect("progress");
-            assert!(
-                seen.iter().any(|event| {
-                    event.files_completed == 0 && event.files_total == 3 && event.bytes_total > 0
-                }),
-                "the bar was still waiting on clonefile: {seen:?}"
-            );
-            Ok(false)
-        },
-    )
-    .unwrap();
 }
 
 #[test]
@@ -547,8 +481,7 @@ fn byte_copy_fallback_preserves_the_published_runtime_contract() {
     let fingerprint = Fixture::manifest(&source);
     let versions = fixture.0.join("versions");
 
-    let staged =
-        stage_runtime_using(&source, &versions, &fingerprint, force_byte_copy, None).unwrap();
+    let staged = stage_runtime_using(&source, &versions, &fingerprint, force_byte_copy).unwrap();
 
     assert_eq!(staged, versions.join(&fingerprint));
     assert_eq!(fs::read(staged.join("nessa")).unwrap(), b"gateway\0bytes");
@@ -572,8 +505,8 @@ fn clone_attempt_failure_removes_its_unpublished_runtime() {
     let fingerprint = Fixture::manifest(&source);
     let versions = fixture.0.join("versions");
 
-    let error = stage_runtime_using(&source, &versions, &fingerprint, fail_clone_attempt, None)
-        .unwrap_err();
+    let error =
+        stage_runtime_using(&source, &versions, &fingerprint, fail_clone_attempt).unwrap_err();
 
     assert_eq!(error, "forced clone failure");
     assert!(!versions.join(&fingerprint).exists());
@@ -789,20 +722,14 @@ fn file_copies_overlap_when_the_machine_has_more_than_one_worker() {
     let versions = fixture.0.join("versions");
     let in_flight = AtomicUsize::new(0);
     let max_in_flight = AtomicUsize::new(0);
-    stage_runtime_using(
-        &source,
-        &versions,
-        &fingerprint,
-        |path, output| {
-            let now = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
-            max_in_flight.fetch_max(now, Ordering::SeqCst);
-            thread::sleep(Duration::from_millis(50));
-            let result = force_byte_copy(path, output);
-            in_flight.fetch_sub(1, Ordering::SeqCst);
-            result
-        },
-        None,
-    )
+    stage_runtime_using(&source, &versions, &fingerprint, |path, output| {
+        let now = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+        max_in_flight.fetch_max(now, Ordering::SeqCst);
+        thread::sleep(Duration::from_millis(50));
+        let result = force_byte_copy(path, output);
+        in_flight.fetch_sub(1, Ordering::SeqCst);
+        result
+    })
     .unwrap();
     let max = max_in_flight.load(Ordering::SeqCst);
     if parallelism() > 1 {
@@ -813,166 +740,17 @@ fn file_copies_overlap_when_the_machine_has_more_than_one_worker() {
 }
 
 #[test]
-fn sync_progress_counts_a_file_only_after_its_sync_returns() {
-    let fixture = Fixture::new();
-    let source = fixture.0.join("source");
-    nessa_local_storage::create_directory(&source).unwrap();
-    let fingerprint = Fixture::manifest(&source);
-    let versions = fixture.0.join("versions");
-    let events = Arc::new(Mutex::new(Vec::<RuntimeCopyProgress>::new()));
-    let during_sync = events.clone();
-    let _hook = SyncHookGuard::set(move || {
-        let events = during_sync.lock().expect("progress");
-        assert!(
-            events.iter().all(|event| event.files_completed == 0),
-            "progress counted a file before sync_all: {events:?}"
-        );
-        assert!(
-            events
-                .last()
-                .is_some_and(|event| event.files_total == 1 && event.bytes_total > 0),
-            "the copy total is known before sync_all: {events:?}"
-        );
-    });
-    let recorded = events.clone();
-    stage_runtime_using(
-        &source,
-        &versions,
-        &fingerprint,
-        clone_file,
-        Some(&|progress| recorded.lock().expect("progress").push(progress)),
-    )
-    .unwrap();
-    let events = events.lock().expect("progress");
-    let last = events.last().expect("progress after sync");
-    assert_eq!(last.state, RuntimeCopyPhase::Copying);
-    assert_eq!(last.files_completed, 1);
-    assert_eq!(last.files_total, 1);
-    assert_eq!(last.bytes_completed, last.bytes_total);
-    assert!(last.bytes_total > 0);
-}
-
-#[test]
-fn a_slower_progress_report_does_not_move_the_percent_backwards() {
-    let fixture = Fixture::new();
-    let source = fixture.0.join("source");
-    nessa_local_storage::create_directory(&source).unwrap();
-    fs::write(source.join("large-a"), vec![b'a'; 4096]).unwrap();
-    fs::write(source.join("large-b"), vec![b'b'; 4096]).unwrap();
-    let fingerprint = Fixture::manifest(&source);
-    let versions = fixture.0.join("versions");
-    let parallel = parallelism() > 1;
-    let hold = Arc::new(AtomicBool::new(parallel));
-    let inside = Arc::new(AtomicBool::new(false));
-    let events = Arc::new(Mutex::new(Vec::<RuntimeCopyProgress>::new()));
-    let watcher = parallel.then(|| {
-        let events = events.clone();
-        let inside = inside.clone();
-        let hold = hold.clone();
-        thread::spawn(move || {
-            let deadline = Instant::now() + Duration::from_secs(3);
-            while !inside.load(Ordering::SeqCst) {
-                assert!(
-                    Instant::now() < deadline,
-                    "no partial progress report started"
-                );
-                thread::yield_now();
-            }
-            thread::sleep(Duration::from_millis(40));
-            let events = events.lock().expect("progress");
-            let partials = events
-                .iter()
-                .filter(|event| {
-                    event.files_completed > 0 && event.files_completed < event.files_total
-                })
-                .count();
-            let finished = events
-                .iter()
-                .filter(|event| event.files_total > 0 && event.files_completed == event.files_total)
-                .count();
-            assert_eq!(
-                partials, 1,
-                "another report ran while the first callback held the count: {events:?}"
-            );
-            assert_eq!(
-                finished, 0,
-                "the final report landed while an earlier callback was still running: {events:?}"
-            );
-            hold.store(false, Ordering::SeqCst);
-        })
-    });
-    let recorded = events.clone();
-    let hold_for_report = hold.clone();
-    let inside_for_report = inside.clone();
-    stage_runtime_using(
-        &source,
-        &versions,
-        &fingerprint,
-        clone_file,
-        Some(&|progress| {
-            recorded.lock().expect("progress").push(progress);
-            if parallel
-                && progress.files_completed > 0
-                && progress.files_completed < progress.files_total
-            {
-                inside_for_report.store(true, Ordering::SeqCst);
-                let deadline = Instant::now() + Duration::from_secs(3);
-                while hold_for_report.load(Ordering::SeqCst) {
-                    assert!(
-                        Instant::now() < deadline,
-                        "the following sync did not stay behind this report"
-                    );
-                    thread::yield_now();
-                }
-            }
-        }),
-    )
-    .unwrap();
-    if let Some(watcher) = watcher {
-        watcher.join().expect("progress watcher");
-    }
-    let events = events.lock().expect("progress");
-    let mut previous = 0u64;
-    for event in events.iter() {
-        let percent = copy_percent(
-            event.files_completed,
-            event.bytes_completed,
-            event.files_total,
-            event.bytes_total,
-        );
-        assert!(percent >= previous, "progress moved backwards: {events:?}");
-        previous = percent;
-    }
-    let last = events.last().expect("final progress");
-    assert_eq!(last.files_completed, last.files_total);
-    assert_eq!(last.bytes_completed, last.bytes_total);
-    assert_eq!(
-        events
-            .iter()
-            .position(|event| event.files_completed == event.files_total),
-        Some(events.len() - 1)
-    );
-}
-
-#[test]
-fn a_reused_generation_reports_no_copy_progress() {
+fn a_reused_generation_is_not_copied_again() {
     let fixture = Fixture::new();
     let source = fixture.source();
     let fingerprint = Fixture::manifest(&source);
     let versions = fixture.0.join("versions");
     stage_runtime(&source, &versions, &fingerprint).unwrap();
-    let reports = AtomicUsize::new(0);
-    stage_runtime_using(
-        &source,
-        &versions,
-        &fingerprint,
-        clone_file,
-        Some(&|_| {
-            reports.fetch_add(1, Ordering::SeqCst);
-        }),
-    )
+    let reused = stage_runtime_using(&source, &versions, &fingerprint, |_, _| {
+        Err("copied again".into())
+    })
     .unwrap();
-    assert_eq!(reports.load(Ordering::SeqCst), 0);
+    assert_eq!(reused, versions.join(&fingerprint));
 }
 
 #[test]
@@ -1467,7 +1245,6 @@ fn purge_disk_cache(required: bool) -> (bool, String) {
 
 struct StrategyTiming {
     wall: Duration,
-    first_progress: Duration,
     phases: StagePhases,
 }
 
@@ -1479,26 +1256,15 @@ fn time_staging(
 ) -> StrategyTiming {
     let mut armed = ArmedMeasurement::begin();
     let started = Instant::now();
-    let first = Mutex::new(None);
-    let report = |progress: RuntimeCopyProgress| {
-        let mut slot = first.lock().expect("progress");
-        if slot.is_none() && progress.files_total > 0 {
-            *slot = Some(started.elapsed());
-        }
-    };
     let result = if sequential {
-        stage_runtime_sequential(source, installations, expected, Some(&report))
+        stage_runtime_sequential(source, installations, expected)
     } else {
-        stage_runtime_reporting(source, installations, expected, &report)
+        stage_runtime(source, installations, expected)
     };
     let wall = started.elapsed();
     let phases = armed.end();
     result.expect("stage_runtime");
-    StrategyTiming {
-        wall,
-        first_progress: first.into_inner().expect("progress").expect("zero report"),
-        phases,
-    }
+    StrategyTiming { wall, phases }
 }
 
 fn strategy_report(timing: &StrategyTiming, workers: usize) -> serde_json::Value {
@@ -1518,7 +1284,6 @@ fn strategy_report(timing: &StrategyTiming, workers: usize) -> serde_json::Value
     serde_json::json!({
         "workers": workers,
         "copy_wall_ms": millis(timing.wall),
-        "first_progress_ms": millis(timing.first_progress),
         "setup_usable_added_ms": 0,
         "cloned_files": phases.cloned_files,
         "copied_files": phases.copied_files,
@@ -1621,20 +1386,18 @@ fn compare_runtime_staging_strategies() {
         "cache_purge": purge_required,
         "setup_usable": {
             "copy_wait_ms": 0,
-            "note": "Ready is published before either copy starts. The copy adds nothing to time-until-setup-is-usable. Agents stay selectable. first_progress_ms is when the bar can appear."
+            "note": "Ready is published before either copy starts. The copy adds nothing to time-until-setup-is-usable. Agents stay selectable."
         },
         "sequential": sequential_report,
         "tree_clone": tree_report,
     });
     let line = serde_json::to_string(&report).unwrap();
     println!(
-        "strategy     copy_wall_ms  first_progress_ms  setup_usable_added_ms\n\
-         sequential   {sequential_wall:>12}  {sequential_first:>17}  0\n\
-         tree_clone   {tree_wall:>12}  {tree_first:>17}  0",
+        "strategy     copy_wall_ms  setup_usable_added_ms\n\
+         sequential   {sequential_wall:>12}  0\n\
+         tree_clone   {tree_wall:>12}  0",
         sequential_wall = sequential_report["copy_wall_ms"],
-        sequential_first = sequential_report["first_progress_ms"],
         tree_wall = tree_report["copy_wall_ms"],
-        tree_first = tree_report["first_progress_ms"],
     );
     println!("NESSA_STAGE_COMPARE {line}");
     if let Ok(path) = std::env::var("NESSA_STAGING_MEASUREMENT_OUT") {
@@ -1649,8 +1412,6 @@ fn compare_runtime_staging_strategies() {
         "directory clonefile did not run; the tree path fell back to per-file copy"
     );
     assert!(tree.phases.cloned_files > 0, "tree APFS clone did not run");
-    assert!(sequential.first_progress <= sequential.wall);
-    assert!(tree.first_progress <= tree.wall);
 }
 
 struct ReleaseOnDrop(Arc<super::super::StagePause>);
