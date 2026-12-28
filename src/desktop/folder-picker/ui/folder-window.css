@@ -501,6 +501,11 @@
   stroke: rgb(0 0 0 / 0.28);
 }
 
+.file-glyph[width="16"] .file-glyph-page {
+  stroke: rgb(0 0 0 / 0.75);
+  stroke-width: 2;
+}
+
 .file-glyph-corner {
   fill: #d5d9de;
 }

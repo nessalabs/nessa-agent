@@ -131,7 +131,9 @@ export default function FolderWindow({
           places={view.places}
           room={view.placesRoom}
           projects={projects(machineId)}
-          shown={searching ? null : shown}
+          shown={
+            searching ? null : layout === "columns" ? (spot?.columns[0] ?? null) : shown
+          }
           onVisit={(path) => {
             view.search("")
             view.move((all) => visit(all, machineId, path))

@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react"
+import { useRef } from "react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -6,9 +6,9 @@ import {
   MenuRadioGroup,
   MenuRadioItem,
 } from "../../ui/menu"
-import { DesktopIcon } from "../../ui/icons"
+import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
+import type { FolderPlaceKind } from "../application/ports"
 import type { PickerMachine } from "../model/picker-machines"
-import { PlaceGlyph } from "./place-glyph"
 import type { Places } from "./use-folder-view"
 
 export interface ProjectFolder {
@@ -17,6 +17,13 @@ export interface ProjectFolder {
 }
 
 const placeRowHeight = 32
+
+const placeIcons: Readonly<Record<FolderPlaceKind, DesktopIconRole>> = {
+  home: "home",
+  desktop: "desktopPlace",
+  documents: "documentsPlace",
+  downloads: "downloadsPlace",
+}
 
 export function FolderSide({
   machines,
@@ -41,7 +48,7 @@ export function FolderSide({
 }) {
   const moved = useRef(false)
   const machine = machines.find((each) => each.machineId === machineId)
-  const row = (name: string, path: string, glyph: ReactNode) => (
+  const row = (name: string, path: string, icon: DesktopIconRole) => (
     <button
       key={path}
       type="button"
@@ -49,7 +56,7 @@ export function FolderSide({
       aria-current={path === shown || undefined}
       onClick={() => onVisit(path)}
     >
-      {glyph}
+      <DesktopIcon name={icon} size={18} />
       <span>{name}</span>
     </button>
   )
@@ -65,7 +72,7 @@ export function FolderSide({
             >
               {places.kind === "ready"
                 ? places.items.map(({ kind, name, path }) =>
-                    row(name, path, <PlaceGlyph kind={kind} />),
+                    row(name, path, placeIcons[kind]),
                   )
                 : null}
             </div>
@@ -74,9 +81,7 @@ export function FolderSide({
         {projects.length > 0 && (places.kind !== "loading" || room > 0) ? (
           <>
             <p>Projects</p>
-            {projects.map(({ name, path }) =>
-              row(name, path, <DesktopIcon name="folder" size={18} />),
-            )}
+            {projects.map(({ name, path }) => row(name, path, "folder"))}
           </>
         ) : null}
       </div>

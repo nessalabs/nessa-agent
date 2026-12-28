@@ -309,6 +309,17 @@ describe("the folder window", () => {
     })
   })
 
+  it("keeps the place the columns began at lit while a person goes deeper", async () => {
+    await opened()
+    row("code")
+    await click(the('nav button[title$="/Documents"]'))
+    await press(row("Taxes"))
+    const lit = () => the("nav [aria-current]").textContent
+    expect(lit()).toBe("Documents")
+    await click(button("Desktop"))
+    expect(lit()).toBe("Desktop")
+  })
+
   it("[APPPICK-004|unit|by-keyboard] moves within the folder shown when a list replaces the columns", async () => {
     const { onChoose } = await opened()
     const area = the("[data-folder-area]")
