@@ -183,6 +183,8 @@ pub(super) fn runtime_identity(
     RunningRuntime::new(configured, instance, process_id, generation).map_err(unusable_runtime)
 }
 
+const FINDER_VIEW_FILE: &str = ".DS_Store";
+
 pub(super) fn installed_tree_fingerprint(directory: &Path) -> Result<String, String> {
     let root = directory
         .canonicalize()
@@ -228,6 +230,14 @@ fn hash_runtime_entry(
                 .into_string()
                 .map_err(|_| "Runtime names must be UTF-8")?;
             if name.is_empty() && child == "manifest.json" {
+                continue;
+            }
+            if child == FINDER_VIEW_FILE
+                && entry
+                    .file_type()
+                    .map_err(|error| error.to_string())?
+                    .is_file()
+            {
                 continue;
             }
             let relative = if name.is_empty() {

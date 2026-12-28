@@ -4808,6 +4808,7 @@ version = "0.1.0"
 dependencies = [
  "nessa-projection-core",
  "nessa-timer",
+ "nessa-types",
  "serde_json",
  "sha1",
  "sha2 0.10.9",

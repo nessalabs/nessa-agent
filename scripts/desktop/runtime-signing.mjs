@@ -9,9 +9,9 @@ export function signingIdentity(value) {
 
 export function signingArguments(path, { identity, entitlements } = {}) {
   const real = signingIdentity(identity)
-  if (!real) return ["--force", "--sign", "-", path]
-
-  const args = ["--force", "--sign", real, "--timestamp", "--options", "runtime"]
+  const args = real
+    ? ["--force", "--sign", real, "--timestamp", "--options", "runtime"]
+    : ["--force", "--sign", "-"]
   if (entitlements) args.push("--entitlements", entitlements)
   args.push(path)
   return args

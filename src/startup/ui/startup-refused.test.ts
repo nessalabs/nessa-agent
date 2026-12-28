@@ -51,7 +51,7 @@ it("shows the calm screen, logs the reason, and restarts or quits from the icons
 
   expect(container.querySelector("h1")).toBeNull()
   expect(container.querySelector("details")).toBeNull()
-  expect(container.textContent).toContain("Nessa couldn’t start")
+  expect(container.textContent).toContain("Nessa can’t start")
   expect(container.textContent).toContain("STARTUP_HOST")
   expect(container.querySelector("[data-nessa-startup-mark]")).toBeNull()
   expect(container.innerHTML).not.toContain("nessa-avatar")

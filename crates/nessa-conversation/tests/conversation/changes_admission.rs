@@ -9,6 +9,8 @@ use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use std::sync::Mutex;
 use uuid::Uuid;
 
+mod pushes;
+
 #[derive(Default)]
 struct Audit {
     records: Mutex<Vec<ChangesAuditRecord>>,

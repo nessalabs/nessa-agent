@@ -45,6 +45,12 @@ pub fn refocus_setup(app: &AppHandle) {
     }
 }
 
+pub fn setup_window_focused(app: &AppHandle) {
+    if let Some(setup) = app.get_webview_window(SETUP_WINDOW) {
+        platform::current().settle_overlay(&setup);
+    }
+}
+
 pub const SETUP_WINDOW: &str = "setup";
 
 const SETUP_WIDTH: f64 = 860.0;

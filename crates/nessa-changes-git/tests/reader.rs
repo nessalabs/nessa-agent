@@ -3,7 +3,7 @@ use nessa_changes::application::{
     ChangesError, ChangesRead, ChangesService, FileAnswer, FileRequest, FileSide, GuideStore,
     ReadyChange, StoreFuture, StoredGuide,
 };
-use nessa_changes::domain::NewSide;
+use nessa_changes::domain::{NewSide, Push, PushCommand};
 use nessa_changes::plain_guides::PlainGuides;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -31,8 +31,12 @@ impl GuideStore for Guides {
 }
 
 fn service() -> ChangesService {
+    service_with("git".into())
+}
+
+fn service_with(program: PathBuf) -> ChangesService {
     ChangesService::new(
-        Arc::new(GitRepositoryReader::new("git")),
+        Arc::new(GitRepositoryReader::new(program)),
         Arc::new(Guides::default()),
         Arc::new(PlainGuides),
     )
@@ -41,6 +45,8 @@ fn service() -> ChangesService {
 fn git(dir: &Path, args: &[&str]) {
     let status = Command::new("git")
         .current_dir(dir)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_AUTHOR_NAME", "t")
         .env("GIT_AUTHOR_EMAIL", "t@example.com")
         .env("GIT_COMMITTER_NAME", "t")
@@ -804,4 +810,343 @@ async fn every_added_modified_or_renamed_row_has_a_new_side() {
             );
         }
     }
+}
+
+struct Pushable {
+    _remote: TempDir,
+    work: TempDir,
+}
+
+fn pushable() -> Pushable {
+    let remote = TempDir::new().unwrap();
+    git(remote.path(), &["init", "-q", "--bare"]);
+    let work = repository();
+    let address = remote.path().to_str().unwrap();
+    git(work.path(), &["remote", "add", "origin", address]);
+    git(work.path(), &["push", "-q", "-u", "origin", "main"]);
+    Pushable {
+        _remote: remote,
+        work,
+    }
+}
+
+fn commit(dir: &Path, title: &str) {
+    git(dir, &["commit", "-q", "--allow-empty", "-m", title]);
+}
+
+async fn would_push(dir: &Path, line: &str) -> Option<Push> {
+    would_push_in(dir, None, line).await
+}
+
+async fn would_push_in(dir: &Path, named: Option<&Path>, line: &str) -> Option<Push> {
+    let place = TempDir::new().unwrap();
+    would_push_with(git_after(place.path(), ""), dir, named, line).await
+}
+
+#[cfg(unix)]
+fn git_after(place: &Path, first: &str) -> PathBuf {
+    let program = place.join("git");
+    let run = format!(
+        "#!/bin/sh\nexport GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null\n{first}\nexec git \"$@\"\n"
+    );
+    let written = Command::new("sh")
+        .args([
+            "-c",
+            r#"printf '%s' "$1" > "$2" && chmod +x "$2""#,
+            "sh",
+            &run,
+        ])
+        .arg(&program)
+        .status()
+        .unwrap();
+    assert!(written.success());
+    program
+}
+
+#[cfg(not(unix))]
+fn git_after(_: &Path, _: &str) -> PathBuf {
+    "git".into()
+}
+
+async fn would_push_with(
+    program: PathBuf,
+    dir: &Path,
+    named: Option<&Path>,
+    line: &str,
+) -> Option<Push> {
+    let argv: Vec<String> = line.split(' ').map(str::to_owned).collect();
+    let command = PushCommand::read(&argv).unwrap();
+    service_with(program)
+        .push(dir, named, &command)
+        .await
+        .unwrap()
+}
+
+fn told(push: Option<Push>) -> Option<(String, Vec<String>, u64)> {
+    push.map(|push| {
+        (
+            format!("{}/{}", push.remote, push.branch),
+            push.commits
+                .into_iter()
+                .map(|commit| commit.title)
+                .collect(),
+            push.more,
+        )
+    })
+}
+
+fn to(place: &str, titles: &[&str]) -> Option<(String, Vec<String>, u64)> {
+    let titles = titles.iter().map(|title| (*title).to_owned()).collect();
+    Some((place.to_owned(), titles, 0))
+}
+
+#[tokio::test]
+async fn spec_pushreview_002_a_known_branch_gets_what_it_lacks() {
+    let Pushable { work, _remote } = pushable();
+    let dir = work.path();
+    commit(dir, "second");
+    commit(dir, "third");
+    let expected = to("origin/main", &["third", "second"]);
+    for line in [
+        "git push",
+        "git push origin",
+        "git push origin main",
+        "git push origin HEAD",
+        "git push origin HEAD:main",
+    ] {
+        assert_eq!(told(would_push(dir, line).await), expected, "{line}");
+    }
+    git(dir, &["push", "-q"]);
+    let nothing = told(would_push(dir, "git push").await);
+    assert_eq!(nothing, to("origin/main", &[]));
+}
+
+#[tokio::test]
+async fn spec_pushreview_002_a_new_branch_gets_what_the_remote_lacks() {
+    let Pushable { work, _remote } = pushable();
+    let dir = work.path();
+    git(dir, &["checkout", "-q", "-b", "work"]);
+    commit(dir, "mine");
+    let pushed = told(would_push(dir, "git push -u origin work").await);
+    assert_eq!(pushed, to("origin/work", &["mine"]));
+    let line = "git push origin work:refs/heads/theirs";
+    assert_eq!(
+        told(would_push(dir, line).await),
+        to("origin/theirs", &["mine"])
+    );
+}
+
+#[tokio::test]
+async fn spec_pushreview_003_twenty_commits_and_the_number_left_out() {
+    let Pushable { work, _remote } = pushable();
+    for number in 0..23 {
+        commit(work.path(), &format!("{number} {}", "\u{e9}".repeat(300)));
+    }
+    let push = would_push(work.path(), "git push").await.unwrap();
+    assert_eq!((push.commits.len(), push.more), (20, 3));
+    assert!(push.commits[0].title.starts_with("22 "));
+    assert_eq!(push.commits[0].title.chars().count(), 200);
+}
+
+#[tokio::test]
+async fn spec_pushreview_004_what_git_would_refuse_or_change_is_not_told() {
+    let Pushable { work, _remote } = pushable();
+    let dir = work.path();
+    commit(dir, "second");
+    for line in [
+        "git push upstream main",
+        "git push https:/example.com/x main",
+        "git push origin nowhere",
+    ] {
+        assert_eq!(would_push(dir, line).await, None, "{line}");
+    }
+    git(dir, &["tag", "v1"]);
+    assert_eq!(would_push(dir, "git push origin v1").await, None);
+    git(dir, &["tag", "main"]);
+    assert_eq!(would_push(dir, "git push origin main").await, None);
+    git(dir, &["tag", "-d", "main"]);
+    for (key, value) in [
+        ("push.default", "matching"),
+        ("push.followTags", "true"),
+        ("remote.origin.push", "main"),
+        ("remote.origin.pushurl", "/elsewhere"),
+        ("url./elsewhere.pushInsteadOf", "/"),
+    ] {
+        git(dir, &["config", key, value]);
+        assert_eq!(would_push(dir, "git push origin main").await, None, "{key}");
+        git(dir, &["config", "--unset", key]);
+    }
+    let twice = ["config", "--add", "remote.origin.url", "/elsewhere"];
+    git(dir, &twice);
+    assert_eq!(would_push(dir, "git push origin main").await, None);
+    git(
+        dir,
+        &["config", "--unset", "remote.origin.url", "/elsewhere"],
+    );
+    assert!(would_push(dir, "git push origin main").await.is_some());
+    git(dir, &["config", "push.default", "upstream"]);
+    assert_eq!(would_push(dir, "git push origin main").await, None);
+    git(dir, &["config", "--unset", "push.default"]);
+    git(dir, &["checkout", "-q", "-b", "alone"]);
+    assert_eq!(would_push(dir, "git push").await, None);
+    git(dir, &["checkout", "-q", "--detach"]);
+    assert_eq!(would_push(dir, "git push").await, None);
+    assert_eq!(would_push(dir, "git push origin HEAD").await, None);
+}
+
+#[tokio::test]
+async fn spec_pushreview_002_a_replaced_commit_is_told_as_it_is_sent() {
+    let Pushable { work, _remote } = pushable();
+    let dir = work.path();
+    commit(dir, "harmless");
+    git(dir, &["branch", "harmless"]);
+    git(dir, &["reset", "-q", "--hard", "HEAD~1"]);
+    commit(dir, "what is sent");
+    git(dir, &["replace", "main", "harmless"]);
+    git(dir, &["config", "i18n.logOutputEncoding", "UTF-16"]);
+    let push = told(would_push(dir, "git push").await);
+    assert_eq!(push, to("origin/main", &["what is sent"]));
+}
+
+#[tokio::test]
+async fn spec_pushreview_004_a_destination_that_may_be_a_tag() {
+    let Pushable { work, _remote } = pushable();
+    let dir = work.path();
+    git(dir, &["push", "-q", "origin", "main:refs/tags/release"]);
+    commit(dir, "second");
+    for line in [
+        "git push --force origin HEAD:release",
+        "git push origin main:release",
+    ] {
+        assert_eq!(would_push(dir, line).await, None, "{line}");
+    }
+    let line = "git push origin main:main";
+    assert!(would_push(dir, line).await.is_some());
+    git(dir, &["tag", "main", "HEAD~1"]);
+    assert_eq!(would_push(dir, "git push origin HEAD:main").await, None);
+}
+
+#[tokio::test]
+async fn spec_pushreview_004_names_git_would_refuse() {
+    let Pushable { work, _remote } = pushable();
+    let dir = work.path();
+    commit(dir, "second");
+    for line in [
+        "git push origin main:refs/heads/bad.lock",
+        "git push origin main~1",
+        "git push origin main@{0}",
+    ] {
+        assert_eq!(would_push(dir, line).await, None, "{line}");
+    }
+    git(dir, &["tag", "main", "HEAD:a.txt"]);
+    for line in ["git push origin main", "git push origin HEAD:main"] {
+        assert_eq!(would_push(dir, line).await, None, "a tag of a file: {line}");
+    }
+    let line = "git push origin HEAD:refs/heads/main";
+    assert!(would_push(dir, line).await.is_some());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_pushreview_004_a_remote_seen_anew_while_reading() {
+    let Pushable { work, _remote } = pushable();
+    let dir = work.path();
+    git(dir, &["checkout", "-q", "-b", "work"]);
+    commit(dir, "one");
+    commit(dir, "two");
+    let place = TempDir::new().unwrap();
+    let fetched =
+        r#"case " $* " in *" log "*) git update-ref refs/remotes/origin/main HEAD~1;; esac"#;
+    let program = git_after(place.path(), fetched);
+    let line = "git push origin work";
+    let push = would_push_with(program.clone(), dir, None, line).await;
+    assert_eq!(push, None);
+    let push = would_push_with(program, dir, None, line).await;
+    assert_eq!(told(push), to("origin/work", &["two"]));
+}
+
+#[tokio::test]
+async fn spec_pushreview_004_a_remote_kept_under_other_names() {
+    let Pushable { work, _remote } = pushable();
+    let dir = work.path();
+    let other = "+refs/heads/*:refs/remotes/origin/prefix/*";
+    git(dir, &["config", "remote.origin.fetch", other]);
+    git(dir, &["fetch", "-q"]);
+    commit(dir, "second");
+    for line in ["git push", "git push origin main"] {
+        assert_eq!(would_push(dir, line).await, None, "{line}");
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_pushreview_004_the_computers_own_settings_count() {
+    let Pushable { work, _remote } = pushable();
+    let dir = work.path();
+    let place = TempDir::new().unwrap();
+    git(place.path(), &["init", "-q", "--bare", "other"]);
+    let other = place.path().join("other");
+    git(dir, &["remote", "add", "other", other.to_str().unwrap()]);
+    git(dir, &["push", "-q", "other", "main"]);
+    commit(dir, "sent to origin only");
+    git(dir, &["push", "-q"]);
+    let settings = place.path().join("settings");
+    std::fs::write(
+        &settings,
+        "[remote]\n\tpushDefault = other\n[push]\n\tdefault = current\n",
+    )
+    .unwrap();
+    let first = format!("export GIT_CONFIG_SYSTEM='{}'", settings.display());
+    let program = git_after(place.path(), &first);
+    let push = would_push_with(program, dir, None, "git push").await;
+    assert_eq!(told(push), to("other/main", &["sent to origin only"]));
+}
+
+#[tokio::test]
+async fn spec_pushreview_004_a_push_that_takes_commits_away() {
+    let Pushable { work, _remote } = pushable();
+    let dir = work.path();
+    commit(dir, "theirs");
+    git(dir, &["push", "-q"]);
+    git(dir, &["reset", "-q", "--hard", "HEAD~1"]);
+    commit(dir, "mine");
+    for line in ["git push", "git push --force", "git push origin +main"] {
+        assert_eq!(would_push(dir, line).await, None, "{line}");
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_pushreview_005_a_link_out_of_the_chats_folder_tells_nothing() {
+    use std::os::unix::fs::symlink;
+    let Pushable { work, _remote } = pushable();
+    let chat = TempDir::new().unwrap();
+    let place = chat.path();
+    std::fs::rename(work.path(), place.join("inner")).unwrap();
+    symlink("inner", place.join("in")).unwrap();
+    let outside = pushable();
+    symlink(outside.work.path(), place.join("out")).unwrap();
+    for (named, shown) in [
+        ("inner", true),
+        ("in", true),
+        ("out", false),
+        ("gone", false),
+    ] {
+        let push = would_push_in(place, Some(Path::new(named)), "git push").await;
+        assert_eq!(push.is_some(), shown, "{named}");
+    }
+    let beside = TempDir::new().unwrap();
+    let linked = beside.path().join("chat");
+    symlink(place, &linked).unwrap();
+    let named = linked.join("inner");
+    let push = would_push_in(&linked, Some(&named), "git push").await;
+    assert!(push.is_some(), "the chat's own folder may be a link");
+}
+
+#[tokio::test]
+async fn spec_pushreview_004_a_folder_that_is_no_repository_tells_nothing() {
+    let dir = TempDir::new().unwrap();
+    assert_eq!(would_push(dir.path(), "git push").await, None);
+    let gone = dir.path().join("gone");
+    assert_eq!(would_push(&gone, "git push").await, None);
 }
