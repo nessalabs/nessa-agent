@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "ws": "8.21.3"
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "esbuild": "0.28.2"
