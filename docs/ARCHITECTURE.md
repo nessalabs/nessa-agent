@@ -90,7 +90,7 @@ colours in OKLab and derives the three theme colours from them, the edge from
 the colour both vivid and plentiful, the light from above in its hue, the
 light from below from a second hue or an analogous one, neutral for a
 colourless picture, all held within the built-in themes' ranges; the palette
-shows in the Customize menu, and the theme tints the window, over the chosen
+shows in the Customize menu, and the theme tints the window, over the
 light theme and fading in, unless "Tint app from picture" is turned off; the same picture shows as a quiet, still sliver at the top of each conversation pane — `HeaderSliver`, one decoded file shared by every reader in the window, a GIF moving only in the focused pane — unless Settings › Appearance › Header › "Show picture in conversations" is off), the greeting
 by the hour (`model/greeting.ts`)
 and the composer (`ui/composer.tsx`), which takes text but cannot send, and says so on its send button, until conversations
@@ -168,9 +168,8 @@ pane's rim, stopping where its corners curve. The ambient light, resize glow,
 focus halo, and text selection take their colours from a light theme:
 `model/theme.ts` lists the themes (Graphite, the neutral default; Ocean; Ember;
 Dusk), and each is three custom properties under its `[data-desktop-theme]`
-block in `styles.css`. Settings › Appearance switches them;
-`adapters/theme-preference.ts` remembers the choice in the webview's storage and
-falls back to the default when storage is unavailable or holds an unknown name.
+block in `styles.css`. Settings does not offer them: the window wears
+`defaultDesktopTheme`.
 A fine grain over the light keeps its falloff from banding.
 Inline sidebars explicitly use z-index 0 at all widths so the design system
 mobile sidebar stacking level cannot cover the fixed header controls.
@@ -192,7 +191,7 @@ file of its own, and `settings/ui/` renders the rest generically: a match jumps
 to its category and tab and briefly lights the row. The sidebar toggle sits
 where the app's does and Cmd/Ctrl+B toggles it; with it hidden, a Close
 Settings button at the bar's right returns to the app, as "nessa Agent" at the
-sidebar's foot does. Theme, icons, tint and layout are real; the other settings are local
+sidebar's foot does. Light or dark, tint and layout are real; the other settings are local
 state that shows their shape, and actions not wired up are shown disabled.
 
 The window's menus are `ui/menu/`: nessa_ui's dropdown and context menus
@@ -203,7 +202,7 @@ checked, and a chosen item that blinks once as its menu fades. The content
 says which kind of menu it is, so a list of `Menu*` items is written once and
 shown in either. The look selects any Radix menu that wears
 `.desktop-popover`, so menus still built from nessa_ui's parts directly match.
-Menus portal outside every surface, so the window also carries the chosen
+Menus portal outside every surface, so the window also carries the
 theme on the document root (`useThemeOnDocument`). Right-clicks the window's
 menus do not take open nothing: `adapters/use-webview-menu.ts` keeps the
 webview's own menu to editable and selected text, and a development build
@@ -217,13 +216,13 @@ the nearest provider, its parents, the built-in family) and nested partial
 overrides, and are to be replaced by it once nessa_ui ships it. A family owns
 artwork and stroke; the consumer owns size, colour and accessibility. Two
 families draw every role: Nessa's own 20-unit drawings (the built-in default)
-and Lucide. Settings › Appearance chooses between them;
-`adapters/icon-family-preference.ts` remembers the choice the way the theme
-preference does, and `main.tsx` mounts the root provider. The home header's
+and Lucide. Settings does not offer the choice: `main.tsx` mounts the root
+`DesktopIconFamilyProvider`, which draws `defaultIconFamily` unless it is given
+another `family`. The home header's
 Customize control and picture toolbar draw through it too. The composer's access
 shield is the one icon the window does not resolve: nessa_ui's
 ComposerAccessMode has no icon slot, so `styles.css` still masks Lucide
-outlines over it. Theme, icon family, workspace layout, tint, motion and the
+outlines over it. Light or dark, workspace layout, tint, motion and the
 window's on-or-off preferences are each a `storedPreference`
 (`adapters/stored-preference.ts`): remembered in the webview's storage,
 applied at once to every reader in the window, falling back when storage

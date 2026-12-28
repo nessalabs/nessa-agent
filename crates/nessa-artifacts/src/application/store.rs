@@ -440,6 +440,18 @@ impl ArtifactStore {
         Ok(self.records.artifact(id).await?)
     }
 
+    pub async fn version(
+        &self,
+        id: ArtifactId,
+        number: u32,
+    ) -> Result<Option<ArtifactVersion>, ArtifactStoreError> {
+        Ok(self
+            .records
+            .version(id, number)
+            .await?
+            .map(|(version, _)| version))
+    }
+
     pub async fn versions(
         &self,
         id: ArtifactId,

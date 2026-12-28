@@ -1026,6 +1026,111 @@
       }
     }
   ],
+  "alerts": [
+    {
+      "operation": "sendPhoneAlert",
+      "name": "a chat needs an answer",
+      "request": {
+        "body": {
+          "token": "abababababababababababababababababababababababababababababababab",
+          "environment": "production",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": "chat-7",
+          "thing": "chat-7/run-2/ask-1"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "outcome": "sent"
+        }
+      }
+    },
+    {
+      "operation": "sendPhoneAlert",
+      "name": "a chat is offered",
+      "request": {
+        "body": {
+          "token": "abababababababababababababababababababababababababababababababab",
+          "environment": "production",
+          "kind": "handoff",
+          "computer": "gateway-1",
+          "chat": null,
+          "thing": "invitation_11111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "outcome": "sent"
+        }
+      }
+    },
+    {
+      "operation": "sendPhoneAlert",
+      "name": "the app was removed from the phone",
+      "request": {
+        "body": {
+          "token": "abababababababababababababababababababababababababababababababab",
+          "environment": "production",
+          "kind": "finished",
+          "computer": "gateway-1",
+          "chat": "chat-7",
+          "thing": "chat-7"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "outcome": "phone_gone"
+        }
+      }
+    },
+    {
+      "operation": "sendPhoneAlert",
+      "name": "a phone with a development build, and no key for those",
+      "request": {
+        "body": {
+          "token": "abababababababababababababababababababababababababababababababab",
+          "environment": "development",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": "chat-7",
+          "thing": "chat-7/run-2/ask-1"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "outcome": "not_offered"
+        }
+      }
+    },
+    {
+      "operation": "sendPhoneAlert",
+      "name": "a phone may not send",
+      "request": {
+        "body": {
+          "token": "abababababababababababababababababababababababababababababababab",
+          "environment": "production",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": "chat-7",
+          "thing": "chat-7/run-2/ask-1"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    }
+  ],
   "copies": [
     {
       "operation": "listCopyShelves",

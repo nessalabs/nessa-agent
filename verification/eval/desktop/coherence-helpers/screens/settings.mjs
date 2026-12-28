@@ -789,7 +789,10 @@ export const screens = [
         .click()
       await page.locator('[data-compute-dialog="lambda"]').waitFor()
     },
-    sources: ["src/desktop/settings/ui/rented-machines-rows.tsx"],
+    sources: [
+      "src/desktop/settings/ui/rented-machines-rows.tsx",
+      "src/desktop/settings/ui/connect-cloud-dialog.tsx",
+    ],
   },
   {
     name: "settings-accounts-connect-modal",
@@ -800,7 +803,10 @@ export const screens = [
       await page.locator('[data-setting="modal"] [data-compute-action="connect"]').click()
       await page.locator('[data-compute-dialog="modal"]').waitFor()
     },
-    sources: ["src/desktop/settings/ui/rented-machines-rows.tsx"],
+    sources: [
+      "src/desktop/settings/ui/rented-machines-rows.tsx",
+      "src/desktop/settings/ui/connect-cloud-dialog.tsx",
+    ],
   },
   {
     name: "settings-accounts-connect-modal-narrow",
@@ -811,7 +817,10 @@ export const screens = [
       await page.locator('[data-setting="modal"] [data-compute-action="connect"]').click()
       await page.locator('[data-compute-dialog="modal"]').waitFor()
     },
-    sources: ["src/desktop/settings/ui/rented-machines-rows.tsx"],
+    sources: [
+      "src/desktop/settings/ui/rented-machines-rows.tsx",
+      "src/desktop/settings/ui/connect-cloud-dialog.tsx",
+    ],
   },
   {
     name: "settings-accounts-stop-machines",

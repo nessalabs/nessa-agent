@@ -8,7 +8,3 @@ export const desktopThemes = [
 export type DesktopThemeId = (typeof desktopThemes)[number]["id"]
 
 export const defaultDesktopTheme: DesktopThemeId = "graphite"
-
-export function parseDesktopTheme(value: unknown): DesktopThemeId {
-  return desktopThemes.find((theme) => theme.id === value)?.id ?? defaultDesktopTheme
-}

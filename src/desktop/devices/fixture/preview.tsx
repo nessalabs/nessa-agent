@@ -3,7 +3,9 @@ import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
 import "../../styles.css"
 import { ClockProvider } from "../../../clock"
+import type { PairingOwnerStatus } from "@nessa/client/internal"
 import type { DevicesGateway } from "../adapters/devices-gateway"
+import type { GatewayPairing } from "../adapters/gateway-pairing"
 import type { IntroducedPhone } from "../model/introduced-phones"
 import { DevicesProvider } from "../ui/devices-context"
 import DevicesView from "../ui/devices-view"
@@ -35,11 +37,55 @@ const phone: IntroducedPhone = {
 
 const pending = () => new Promise<never>(() => {})
 
+const invitation = (extra: Partial<PairingOwnerStatus> = {}): PairingOwnerStatus => ({
+  invitationId: Array(16).fill(1),
+  consentId: Array(16).fill(2),
+  generation: 1,
+  class: "peer-gateway-conversation-read",
+  grant: {
+    action: "sessions.history",
+    resource: { organizationId: "org", id: "gateway" },
+  },
+  createdAtMs: now - 120_000,
+  expiresAtMs: now + 480_000,
+  phase: "available",
+  cleanupPending: false,
+  samePerson: false,
+  ...extra,
+})
+const claimed = invitation({ phase: "claimed", claimedDeviceKey: Array(32).fill(7) })
+const pairing = params.get("pairing")
+
+const gatewayPairing: GatewayPairing = {
+  after: () => () => {},
+  open: async () => ({
+    close: () => {},
+    pairing: {
+      pending: async () => ({
+        complete: true,
+        items:
+          pairing === "unfinished"
+            ? [claimed, invitation({ invitationId: Array(16).fill(3), samePerson: true })]
+            : [],
+      }),
+      create: async ({ samePerson }) => ({
+        code: "ABCD-EFGH",
+        status: invitation({ samePerson: samePerson ?? false }),
+      }),
+      status: async () => claimed,
+      approve: async () => ({ status: invitation({ phase: "active" }) }),
+      cancel: async () => invitation({ phase: "terminal" }),
+    },
+  }),
+}
+
 const gateway: DevicesGateway = {
+  gatewayPairing,
   pollMs: 60_000,
   list: async () => ({
     ok: true,
     value: {
+      ...(pairing === "off" ? {} : { listening: "0.0.0.0:47650" }),
       hub: {
         hostname: "Studio",
         os: "macos",

@@ -117,7 +117,7 @@ describe("the folder window", () => {
       path: `${home}/code`,
     })
     row("home-lab")
-    await click(button("New folder"))
+    await click(the<HTMLButtonElement>('[aria-label="New folder"]'))
     const field = nameField()
     expect(field.value).toBe("New folder")
     expect(create).not.toHaveBeenCalled()
@@ -137,7 +137,7 @@ describe("the folder window", () => {
       path: `${home}/code`,
     })
     row("home-lab")
-    await click(button("New folder"))
+    await click(the<HTMLButtonElement>('[aria-label="New folder"]'))
     await key(nameField(), "Escape")
     expect(document.querySelector('[aria-label="Name of the new folder"]')).toBeNull()
     expect(create).not.toHaveBeenCalled()
@@ -147,7 +147,7 @@ describe("the folder window", () => {
   it("[APPPICK-005|unit|refused-name-stays] says why a name was refused and keeps it to be changed", async () => {
     await opened(undefined, { machineId: "local", path: `${home}/code` })
     row("home-lab")
-    await click(button("New folder"))
+    await click(the<HTMLButtonElement>('[aria-label="New folder"]'))
     const field = nameField()
     await write(field, "home-lab")
     await key(field, "Enter")
@@ -182,7 +182,7 @@ describe("the folder window", () => {
     const create = vi.spyOn(source, "create")
     const { onChoose } = await opened(source, code)
     row("home-lab")
-    await click(button("New folder"))
+    await click(the<HTMLButtonElement>('[aria-label="New folder"]'))
     await write(nameField(), "Speed")
     await press(row("home-lab"))
     expect(create.mock.calls).toEqual([["local", `${home}/code`, "Speed"]])
@@ -197,7 +197,7 @@ describe("the folder window", () => {
   it("[APPPICK-005|unit|refused-name-stays] stays at a refused name when another folder is pressed", async () => {
     await opened(undefined, code)
     row("home-lab")
-    await click(button("New folder"))
+    await click(the<HTMLButtonElement>('[aria-label="New folder"]'))
     await write(nameField(), "home-lab")
     await press(row("home-lab"))
     expect(nameField().value).toBe("home-lab")
@@ -214,16 +214,16 @@ describe("the folder window", () => {
     })
     await opened(source, code)
     row("home-lab")
-    await click(button("New folder"))
+    await click(the<HTMLButtonElement>('[aria-label="New folder"]'))
     await write(nameField(), "Speed")
     await key(nameField(), "Enter")
     await press(row("home-lab"))
     await key(nameField(), "Escape")
-    expect(button("New folder").disabled).toBe(true)
+    expect(the<HTMLButtonElement>('[aria-label="New folder"]').disabled).toBe(true)
     await act(async () => answer())
     expect(create).toHaveBeenCalledTimes(1)
     row("Speed")
-    await click(button("New folder"))
+    await click(the<HTMLButtonElement>('[aria-label="New folder"]'))
     expect(nameField().value).toBe("New folder")
   })
 
@@ -232,7 +232,7 @@ describe("the folder window", () => {
     const create = vi.spyOn(source, "create")
     const { onCancel } = await opened(source, code)
     row("home-lab")
-    await click(button("New folder"))
+    await click(the<HTMLButtonElement>('[aria-label="New folder"]'))
     await click(button("Cancel"))
     expect(onCancel).toHaveBeenCalledTimes(1)
     expect(create).not.toHaveBeenCalled()
@@ -307,6 +307,133 @@ describe("the folder window", () => {
       machine: mac,
       path: `${home}/code/desktop-app`,
     })
+  })
+
+  const pathField = () => the<HTMLInputElement>('[aria-label="Path of the folder"]')
+  const pressPath = () => click(the("[data-folder-here]"))
+
+  it("[APPPICK-007|unit|goes-to-a-path] goes to a path typed over the breadcrumb, and chooses it", async () => {
+    const { onChoose } = await opened()
+    row("code")
+    await pressPath()
+    expect(pathField().value).toBe(home)
+    await write(pathField(), "~/code/home-lab/")
+    await key(pathField(), "Enter")
+    row("README.md")
+    expect(document.activeElement).toBe(the("[data-folder-area]"))
+    await choose()
+    expect(onChoose).toHaveBeenCalledWith({ machine: mac, path: `${home}/code/home-lab` })
+  })
+
+  it("[APPPICK-007|unit|goes-to-a-path] chooses the typed path when Choose is pressed at once", async () => {
+    const { onChoose } = await opened()
+    await press(row("Desktop"))
+    await pressPath()
+    await write(pathField(), `${home}/code`)
+    await choose()
+    expect(onChoose.mock.calls).toEqual([[{ machine: mac, path: `${home}/code` }]])
+  })
+
+  it("[APPPICK-007|unit|goes-to-a-path] keeps the typed path while Tab moves to Cancel and Choose, and drops it elsewhere", async () => {
+    const { onChoose } = await opened()
+    await press(row("Desktop"))
+    vi.spyOn(document, "hasFocus").mockReturnValue(true)
+    const [cancel] = the(".folder-foot").querySelectorAll("button")
+    await pressPath()
+    await write(pathField(), `${home}/code`)
+    await act(async () => cancel?.focus())
+    expect(pathField().value).toBe(`${home}/code`)
+    await choose()
+    expect(onChoose.mock.calls).toEqual([[{ machine: mac, path: `${home}/code` }]])
+    await pressPath()
+    await act(async () => {
+      pathField().focus()
+      the("[data-folder-area]").focus()
+    })
+    expect(document.querySelector(".folder-typed")).toBeNull()
+  })
+
+  it("[APPPICK-007|unit|starts-with-a-key] begins a path when / or ~ is pressed in the list", async () => {
+    await opened()
+    row("code")
+    await key(the("[data-folder-area]"), "~")
+    expect(pathField().value).toBe("~")
+  })
+
+  it("[APPPICK-007|unit|refused-path-stays] says why a path was refused, keeps it and chooses nothing", async () => {
+    const { onChoose } = await opened()
+    row("code")
+    await pressPath()
+    for (const [path, why] of [
+      [`${home}/nowhere`, "There's no folder at this path."],
+      [`${home}/Downloads/invoice-1204.pdf`, "This isn't a folder."],
+      [`${home}/Documents/Taxes`, "This computer doesn't let Nessa open this folder."],
+    ] as const) {
+      await write(pathField(), path)
+      expect(the('[role="alert"]').textContent).toBe("")
+      await choose()
+      expect(the('[role="alert"]').textContent).toBe(why)
+      expect(pathField().value).toBe(path)
+    }
+    expect(onChoose).not.toHaveBeenCalled()
+  })
+
+  it("[APPPICK-007|unit|left-alone] stays where it was when the path is left with Escape", async () => {
+    const { onCancel } = await opened()
+    row("code")
+    await pressPath()
+    await write(pathField(), "/Users")
+    await key(pathField(), "Escape")
+    expect(the("[data-folder-here]").textContent).toBe("saurav")
+    expect(onCancel).not.toHaveBeenCalled()
+  })
+
+  it("[APPPICK-007|unit|left-alone] goes nowhere when the path is left while the computer is slow", async () => {
+    const source = sampleMachineFolders()
+    const { onChoose } = await opened(source)
+    row("code")
+    const list = source.list
+    let answer = () => {}
+    vi.spyOn(source, "list").mockImplementation(async (...asked) => {
+      await new Promise<void>((done) => (answer = done))
+      return list(...asked)
+    })
+    await pressPath()
+    await write(pathField(), `${home}/code`)
+    await choose()
+    await key(pathField(), "Escape")
+    await act(async () => answer())
+    expect(the("[data-folder-here]").textContent).toBe("saurav")
+    expect(onChoose).not.toHaveBeenCalled()
+  })
+
+  it("[APPPICK-006|unit|computer-left] chooses no typed path on a computer that left while it was asked", async () => {
+    const source = sampleMachineFolders()
+    const { onChoose, draw } = await opened(source)
+    row("code")
+    const list = source.list
+    let answer = () => {}
+    vi.spyOn(source, "list").mockImplementation(async (...asked) => {
+      await new Promise<void>((done) => (answer = done))
+      return list(...asked)
+    })
+    await pressPath()
+    await write(pathField(), `${home}/code`)
+    await choose()
+    await draw([boat])
+    await act(async () => answer())
+    expect(onChoose).not.toHaveBeenCalled()
+  })
+
+  it("keeps the place the columns began at lit while a person goes deeper", async () => {
+    await opened()
+    row("code")
+    await click(the('nav button[title$="/Documents"]'))
+    await press(row("Taxes"))
+    const lit = () => the("nav [aria-current]").textContent
+    expect(lit()).toBe("Documents")
+    await click(button("Desktop"))
+    expect(lit()).toBe("Desktop")
   })
 
   it("[APPPICK-004|unit|by-keyboard] moves within the folder shown when a list replaces the columns", async () => {

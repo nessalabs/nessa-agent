@@ -491,6 +491,118 @@
       }
     ]
   },
+  "alerts": {
+    "valid": [
+      {
+        "type": "SendPhoneAlertRequest",
+        "value": {
+          "token": "abababababababababababababababababababababababababababababababab",
+          "environment": "production",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": "chat-7",
+          "thing": "chat-7/run-2/ask-1"
+        }
+      },
+      {
+        "type": "SendPhoneAlertRequest",
+        "value": {
+          "token": "abababababababababababababababababababababababababababababababab",
+          "environment": "production",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": null,
+          "thing": "chat-7/run-2/ask-1"
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "type": "SendPhoneAlertRequest",
+        "why": "a token in capitals",
+        "value": {
+          "token": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+          "environment": "production",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": "chat-7",
+          "thing": "chat-7/run-2/ask-1"
+        }
+      },
+      {
+        "type": "SendPhoneAlertRequest",
+        "why": "half a byte at the end",
+        "value": {
+          "token": "ababababababababababababababababababababababababababababababababa",
+          "environment": "production",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": "chat-7",
+          "thing": "chat-7/run-2/ask-1"
+        }
+      },
+      {
+        "type": "SendPhoneAlertRequest",
+        "why": "a token that is too short",
+        "value": {
+          "token": "ababababababababababababababababababababababababababababababab",
+          "environment": "production",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": "chat-7",
+          "thing": "chat-7/run-2/ask-1"
+        }
+      },
+      {
+        "type": "SendPhoneAlertRequest",
+        "why": "words of its own",
+        "value": {
+          "token": "abababababababababababababababababababababababababababababababab",
+          "environment": "production",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": "chat-7",
+          "thing": "chat-7/run-2/ask-1",
+          "title": "rm -rf"
+        }
+      },
+      {
+        "type": "SendPhoneAlertRequest",
+        "why": "a space, so a name",
+        "value": {
+          "token": "abababababababababababababababababababababababababababababababab",
+          "environment": "production",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": "My chat",
+          "thing": "chat-7/run-2/ask-1"
+        }
+      },
+      {
+        "type": "SendPhoneAlertRequest",
+        "why": "no thing",
+        "value": {
+          "token": "abababababababababababababababababababababababababababababababab",
+          "environment": "production",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": "chat-7"
+        }
+      },
+      {
+        "type": "SendPhoneAlertRequest",
+        "why": "an unknown kind",
+        "value": {
+          "token": "abababababababababababababababababababababababababababababababab",
+          "environment": "production",
+          "kind": "news",
+          "computer": "gateway-1",
+          "chat": "chat-7",
+          "thing": "chat-7/run-2/ask-1"
+        }
+      }
+    ]
+  },
   "common": {
     "valid": [
       {

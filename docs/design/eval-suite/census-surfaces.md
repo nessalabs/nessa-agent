@@ -190,7 +190,7 @@ Totals: 20 files, 177 policies, 177 with `@id` (every policy carries one; counte
 | Installed apps | src/desktop/installed-apps/ | apps | `apps`, `appDesktop`, `dynamicApps` | no |
 | App mode (Simple/Advanced) | src/desktop/app-mode/ | window | `appMode` | no |
 | Capture | src/desktop/capture/ | window | none found | no |
-| Settings › Appearance (theme, header, motion) | src/desktop/settings/model/settings-catalogue.ts:6-11 | window | `seeThrough` (motion), vds/settings-page.mjs | no |
+| Settings › Appearance (light or dark, header, motion) | src/desktop/settings/model/settings-catalogue.ts:6-11 | window | `seeThrough` (motion), vds/settings-page.mjs | no |
 | Settings › Workspace (layout, sessions, keyboard) | settings-catalogue.ts:15-23 | window | `sidebarView`, vds/columns.mjs | no |
 | Settings › Chat settings › Decisions | settings-catalogue.ts:29-34 | turns | partial: `groupAsk` pauses auto-pick over the wire (groupAsk.mjs:76); the settings rows: none | no |
 | Settings › Terminal › Resume | settings-catalogue.ts:40-46 | window | `resume` | no |
