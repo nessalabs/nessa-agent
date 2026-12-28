@@ -122,11 +122,12 @@ version does not matter.
 
 - Pull requests ignore the variable, since Boat refuses public-repository runs
   from people it was not told about and the job would never start.
-- The aarch64 build stays on GitHub, because Boat has no arm64 machines.
-- The manifest is signed on GitHub's runner, so the updater key never reaches
+- The aarch64 build and the sandbox archive stay on GitHub, because Boat has no
+  arm64 machines.
+- The manifests are signed on GitHub's runner, so the updater key never reaches
   the build machine.
 
-Running the workflow by hand from the Actions tab builds both archives and
+Running the workflow by hand from the Actions tab builds every archive and
 signs with a key made for that run: the way to try a runner before a release
 uses it.
 
