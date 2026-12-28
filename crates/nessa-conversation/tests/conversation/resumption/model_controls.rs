@@ -4,7 +4,11 @@ use crate::application::SubmittedMessage;
 use crate::application::{
     ConversationModelRequest, ConversationModelRequestState, ConversationRepository,
 };
-use crate::conversation_test_support::mode_fixture;
+use crate::conversation_test_support::{
+    mode_agents, AcceptingCreationAudit, AcceptingDeletionAudit, MemoryListing, MemoryRepository,
+    MemorySummaries, RecordingFileLinkAudit, RecordingModeAudit, RecordingModeExecutionAudit,
+    RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
+};
 use crate::infrastructure::LocalConversationStore;
 use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
 use nessa_agent_ports::agent_execution::providers::CloseOutcome;
@@ -16,18 +20,51 @@ fn start_model_run(
     storage: Arc<InMemoryStorage>,
     marks: Arc<MemoryMarks>,
 ) -> (ConversationService, Arc<ProviderFactory>) {
-    let (mut service, provider, _, _, _) = mode_fixture();
-    let inner = Arc::get_mut(&mut service.inner).unwrap();
-    inner.metadata = metadata;
-    inner.storage = storage;
-    service.bind_unfinished_turns(
-        marks,
-        FailureBackoff {
-            first: Duration::from_secs(3600),
-            most: Duration::from_secs(3600),
-            attempts: 8,
+    let provider = Arc::new(ProviderFactory::default());
+    let execution_audit = Arc::new(RecordingModeExecutionAudit::default());
+    let summaries = Arc::new(MemorySummaries::default());
+    let repository = Arc::new(MemoryRepository::default());
+    let service = ConversationService::with_wiring(
+        ConversationDependencies {
+            input_files: None,
+            access_policy: access_policy(),
+            agents: mode_agents(provider.clone(), execution_audit),
+            storage,
+            metadata,
+            mode_audit: Arc::new(RecordingModeAudit::default()),
+            creation_audit: Arc::new(AcceptingCreationAudit),
+            file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
+            attachments: None,
+            summaries: summaries.clone(),
+            listing: Arc::new(MemoryListing {
+                repository,
+                summaries,
+            }),
+            deletion_audit: Arc::new(AcceptingDeletionAudit),
+            provider_sessions: ProviderSessionErasers::default(),
+            deletion_budgets: DELETION_BUDGETS,
+            message_commit_clock: Arc::new(
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
+            ),
+            clock: Arc::new(TestClock),
+            environment: crate::infrastructure::in_process_environment().into(),
         },
-    );
+        ConversationLimits::default(),
+        None,
+        crate::application::ConversationWiring {
+            unfinished_turns: Some(crate::application::UnfinishedTurnsWiring {
+                marks,
+                backoff: FailureBackoff {
+                    first: Duration::from_secs(3600),
+                    most: Duration::from_secs(3600),
+                    attempts: 8,
+                },
+            }),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     (service, provider)
 }
 

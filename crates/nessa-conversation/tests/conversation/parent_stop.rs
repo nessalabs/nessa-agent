@@ -60,13 +60,12 @@ async fn bind_with_capacity(
 
 async fn bind_bounded(
     service: &ConversationService,
-    storage: &Arc<RecordStorage>,
+    _storage: &Arc<RecordStorage>,
     root: &Path,
     cascade: bool,
     capacity: usize,
     live_threads: Option<usize>,
 ) -> OwnershipCoordinator {
-    service.bind_commands(storage.clone());
     let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
         store: Arc::new(SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap()),
         audit: Arc::new(
@@ -815,10 +814,17 @@ async fn queued_child_report_is_retained_across_stop_restart_and_only_person_wor
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let mut reports = None;
+    let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, _| {
+        let store = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
+        reports = Some(store.clone());
+        crate::application::ConversationWiring {
+            thread_reports: Some(store),
+            ..Default::default()
+        }
+    });
+    let reports = reports.unwrap();
     bind(&service, &storage, &root, true).await;
-    let reports = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
-    service.bind_thread_reports(reports.clone());
     let parent = id();
     opened(&service, &provider, &parent).await;
     let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -915,9 +921,15 @@ async fn queued_child_report_is_retained_across_stop_restart_and_only_person_wor
 
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let (service, storage, metadata) = fixture_with_wiring(
+        &root,
+        provider.clone(),
+        crate::application::ConversationWiring {
+            thread_reports: Some(reports.clone()),
+            ..Default::default()
+        },
+    );
     bind(&service, &storage, &root, true).await;
-    service.bind_thread_reports(reports.clone());
     assert_eq!(service.resume_thread_reports().await.unwrap(), 1);
     let automated = id();
     opened(&service, &provider, &automated).await;
@@ -1357,10 +1369,17 @@ async fn person_input_releases_report_pause(later_person: &str) {
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let mut reports = None;
+    let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, _| {
+        let store = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
+        reports = Some(store.clone());
+        crate::application::ConversationWiring {
+            thread_reports: Some(store),
+            ..Default::default()
+        }
+    });
+    let reports = reports.unwrap();
     bind(&service, &storage, &root, true).await;
-    let reports = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
-    service.bind_thread_reports(reports.clone());
     let parent = id();
     opened(&service, &provider, &parent).await;
     let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -2195,10 +2214,17 @@ async fn failed_queued_report_withdrawal_keeps_root_active_and_retries_before_ro
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let mut reports = None;
+    let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, _| {
+        let store = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
+        reports = Some(store.clone());
+        crate::application::ConversationWiring {
+            thread_reports: Some(store),
+            ..Default::default()
+        }
+    });
+    let reports = reports.unwrap();
     bind(&service, &storage, &root, true).await;
-    let reports = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
-    service.bind_thread_reports(reports.clone());
     let parent = id();
     opened(&service, &provider, &parent).await;
     let held_parent = hold_turn(&service, &provider, &parent, "parent").await;
@@ -2455,7 +2481,6 @@ async fn failed_child_preparation_cannot_claim_a_foreign_live_slot_during_storag
             crate::conversation_test_support::access_policy(),
             crate::conversation_test_support::claude_erasers(),
         );
-        service.bind_commands(storage.clone());
         let unrelated = id();
         let mut foreign = caller("foreign-create");
         foreign.principal_id = PrincipalId::new("foreign").unwrap();
@@ -2687,12 +2712,16 @@ async fn startup_retains_attempted_child_creation_without_binding_or_replaying_i
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
     let child = id();
-    service.bind_commands(Arc::new(RejectChildReadyCommands {
-        storage: storage.clone(),
-        child: child.clone(),
-    }));
+    let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |storage, _| {
+        crate::application::ConversationWiring {
+            commands: Some(Arc::new(RejectChildReadyCommands {
+                storage: storage.clone(),
+                child: child.clone(),
+            })),
+            ..Default::default()
+        }
+    });
     let owned = Arc::new(SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap());
     let captured = Arc::new(CaptureReservedOwnership {
         inner: owned.clone(),
@@ -2794,7 +2823,6 @@ async fn a_thread_reserved_but_never_made_does_not_block_its_parents_stop() {
         let root = directory.path().join("data");
         let provider = Arc::new(ProviderFactory::default());
         let (service, storage, metadata) = fixture(&root, provider.clone());
-        service.bind_commands(storage.clone());
         let owned = Arc::new(SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap());
         let captured = Arc::new(CaptureReservedOwnership {
             inner: owned.clone(),
@@ -3205,10 +3233,17 @@ async fn explicit_report_turn_stop(active: bool, expected: MutationOutcome) {
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let mut retained = None;
+    let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, _| {
+        let store = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
+        retained = Some(store.clone());
+        crate::application::ConversationWiring {
+            thread_reports: Some(store),
+            ..Default::default()
+        }
+    });
+    let retained = retained.unwrap();
     bind(&service, &storage, &root, true).await;
-    let retained = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
-    service.bind_thread_reports(retained.clone());
     let parent = id();
     opened(&service, &provider, &parent).await;
     let mut parent_work = Some(hold_turn(&service, &provider, &parent, "parent").await);
@@ -3337,20 +3372,34 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    let observed = Arc::new(PausedMutationObservation {
-        inner: storage.clone(),
-        gate: Default::default(),
+    let mut observed = None;
+    let mut retained = None;
+    let mut reports = None;
+    let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |storage, _| {
+        let paused_commands = Arc::new(PausedMutationObservation {
+            inner: storage.clone(),
+            gate: Default::default(),
+        });
+        let retained_store =
+            Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
+        let paused_reports = Arc::new(PausedPendingReports {
+            inner: retained_store.clone(),
+            settled: Notify::new(),
+            gate: Default::default(),
+        });
+        observed = Some(paused_commands.clone());
+        retained = Some(retained_store);
+        reports = Some(paused_reports.clone());
+        crate::application::ConversationWiring {
+            commands: Some(paused_commands),
+            thread_reports: Some(paused_reports),
+            ..Default::default()
+        }
     });
-    service.bind_commands(observed.clone());
+    let observed = observed.unwrap();
+    let retained = retained.unwrap();
+    let reports = reports.unwrap();
     bind(&service, &storage, &root, true).await;
-    let retained = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
-    let reports = Arc::new(PausedPendingReports {
-        inner: retained.clone(),
-        settled: Notify::new(),
-        gate: Default::default(),
-    });
-    service.bind_thread_reports(reports.clone());
     let parent = id();
     opened(&service, &provider, &parent).await;
     let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -3521,20 +3570,34 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
     retire(service, storage, metadata).await;
     if phase == ReportPhase::Owed {
         let provider = Arc::new(ProviderFactory::default());
-        let (service, storage, metadata) = fixture(&root, provider.clone());
-        let observed = Arc::new(PausedMutationObservation {
-            inner: storage.clone(),
-            gate: Default::default(),
+        let mut observed = None;
+        let mut retained = None;
+        let mut reports = None;
+        let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |storage, _| {
+            let paused_commands = Arc::new(PausedMutationObservation {
+                inner: storage.clone(),
+                gate: Default::default(),
+            });
+            let retained_store =
+                Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
+            let paused_reports = Arc::new(PausedPendingReports {
+                inner: retained_store.clone(),
+                settled: Notify::new(),
+                gate: Default::default(),
+            });
+            observed = Some(paused_commands.clone());
+            retained = Some(retained_store);
+            reports = Some(paused_reports.clone());
+            crate::application::ConversationWiring {
+                commands: Some(paused_commands),
+                thread_reports: Some(paused_reports),
+                ..Default::default()
+            }
         });
-        service.bind_commands(observed.clone());
+        let observed = observed.unwrap();
+        let retained = retained.unwrap();
+        let reports = reports.unwrap();
         bind(&service, &storage, &root, true).await;
-        let retained = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
-        let reports = Arc::new(PausedPendingReports {
-            inner: retained.clone(),
-            settled: Notify::new(),
-            gate: Default::default(),
-        });
-        service.bind_thread_reports(reports.clone());
         assert_eq!(service.resume_thread_reports().await.unwrap(), 1);
         assert_report_poll_retains(&service, &parent, &observed, &reports, &retained).await;
         assert!(
@@ -3724,10 +3787,17 @@ async fn restored_report_successor(active: bool, person_command: Option<ReportPe
     {
         let provider = Arc::new(ProviderFactory::default());
         provider.turn_cancel.store(true, Ordering::SeqCst);
-        let (service, storage, metadata) = fixture(&root, provider.clone());
+        let mut reports = None;
+        let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, _| {
+            let store = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
+            reports = Some(store.clone());
+            crate::application::ConversationWiring {
+                thread_reports: Some(store),
+                ..Default::default()
+            }
+        });
+        let reports = reports.unwrap();
         bind(&service, &storage, &root, true).await;
-        let reports = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
-        service.bind_thread_reports(reports.clone());
         opened(&service, &provider, &parent).await;
         let p = hold_turn(&service, &provider, &parent, "before-restart").await;
         let child_id = child(&service, &parent, "before-restart", "create-reporter").await;
@@ -3822,15 +3892,26 @@ async fn restored_report_successor(active: bool, person_command: Option<ReportPe
     }
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    bind(&service, &storage, &root, true).await;
-    let retained = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
-    let reports = Arc::new(PausedPendingReports {
-        inner: retained.clone(),
-        settled: Notify::new(),
-        gate: Default::default(),
+    let mut retained = None;
+    let mut reports = None;
+    let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, _| {
+        let retained_store =
+            Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
+        let paused_reports = Arc::new(PausedPendingReports {
+            inner: retained_store.clone(),
+            settled: Notify::new(),
+            gate: Default::default(),
+        });
+        retained = Some(retained_store);
+        reports = Some(paused_reports.clone());
+        crate::application::ConversationWiring {
+            thread_reports: Some(paused_reports),
+            ..Default::default()
+        }
     });
-    service.bind_thread_reports(reports.clone());
+    let retained = retained.unwrap();
+    let reports = reports.unwrap();
+    bind(&service, &storage, &root, true).await;
     let admission = service.thread_admission(&parent).await;
     let live = service.resolve(&parent, &caller("reopen")).await.unwrap();
     let (release_parent, gate) = oneshot::channel();

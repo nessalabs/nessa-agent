@@ -139,15 +139,45 @@ fn stored_under(
     limits: ConversationLimits,
     policy: Arc<dyn ConversationAccessPolicyEvaluator>,
 ) -> Stored {
-    stored_with_agents(limits, policy, |provider| {
-        only(Arc::new(Provider::new(provider)))
-    })
+    stored_with_agents_and_wiring(
+        limits,
+        policy,
+        |provider| only(Arc::new(Provider::new(provider))),
+        crate::application::ConversationWiring::default(),
+    )
+}
+
+fn stored_under_with_wiring(
+    limits: ConversationLimits,
+    policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+    wiring: crate::application::ConversationWiring,
+) -> Stored {
+    stored_with_agents_and_wiring(
+        limits,
+        policy,
+        |provider| only(Arc::new(Provider::new(provider))),
+        wiring,
+    )
 }
 
 fn stored_with_agents(
     limits: ConversationLimits,
     policy: Arc<dyn ConversationAccessPolicyEvaluator>,
     agents: impl FnOnce(Arc<ProviderFactory>) -> crate::application::ConversationAgents,
+) -> Stored {
+    stored_with_agents_and_wiring(
+        limits,
+        policy,
+        agents,
+        crate::application::ConversationWiring::default(),
+    )
+}
+
+fn stored_with_agents_and_wiring(
+    limits: ConversationLimits,
+    policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+    agents: impl FnOnce(Arc<ProviderFactory>) -> crate::application::ConversationAgents,
+    wiring: crate::application::ConversationWiring,
 ) -> Stored {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("conversations");
@@ -160,7 +190,7 @@ fn stored_with_agents(
     );
     let provider = Arc::new(ProviderFactory::default());
     let storage = Arc::new(CountingStorage::default());
-    let service = ConversationService::new(
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: policy,
@@ -186,6 +216,7 @@ fn stored_with_agents(
         },
         limits,
         None,
+        wiring,
     )
     .unwrap();
     Stored {
@@ -2142,8 +2173,14 @@ async fn an_observation_walks_the_callers_catalogue_then_each_group_they_are_in(
             .unwrap()
             .with_groups(closure.clone()),
     );
-    let listing = stored_under(ConversationLimits::default(), policy);
-    listing.service.bind_group_closure(closure);
+    let listing = stored_under_with_wiring(
+        ConversationLimits::default(),
+        policy,
+        crate::application::ConversationWiring {
+            group_closure: Some(closure),
+            ..Default::default()
+        },
+    );
     let mine = stored_many(&listing, "org", "person", 2, false, |n| n + 1);
     let team = stored_owned(&listing, "org", ("group", "team"), 2, false, |n| n + 10);
     let root = stored_owned(&listing, "org", ("group", "root"), 1, false, |n| n + 20);
@@ -2221,8 +2258,14 @@ async fn a_pending_change_on_group_work_is_settled_for_a_member_and_not_for_a_st
             .unwrap()
             .with_groups(closure.clone()),
     );
-    let listing = stored_under(ConversationLimits::default(), policy);
-    listing.service.bind_group_closure(closure);
+    let listing = stored_under_with_wiring(
+        ConversationLimits::default(),
+        policy,
+        crate::application::ConversationWiring {
+            group_closure: Some(closure),
+            ..Default::default()
+        },
+    );
     let team = stored_owned(&listing, "org", ("group", "team"), 1, false, |n| n + 1);
     let id = team[0].clone();
     let pending = |initiator: &str| {
@@ -2509,8 +2552,14 @@ async fn a_pending_change_outlives_a_transfer_to_a_group_its_initiator_is_in() {
             .unwrap()
             .with_groups(closure.clone()),
     );
-    let listing = stored_under(ConversationLimits::default(), policy);
-    listing.service.bind_group_closure(closure);
+    let listing = stored_under_with_wiring(
+        ConversationLimits::default(),
+        policy,
+        crate::application::ConversationWiring {
+            group_closure: Some(closure),
+            ..Default::default()
+        },
+    );
     let mine = stored_many(&listing, "org", "person", 2, false, |n| n + 1);
     for id in &mine {
         Connection::open(&listing.path).unwrap().execute(

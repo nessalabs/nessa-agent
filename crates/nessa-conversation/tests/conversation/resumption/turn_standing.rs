@@ -139,8 +139,7 @@ async fn spec_answer_002_a_turn_a_restart_cut_off_has_not_ended() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_answer_002_a_continued_turn_ends_with_its_continuation() {
-    let desk = Desk::new().await;
-    desk.service.bind_scheduled_messages(desk.schedule.clone());
+    let desk = Desk::new(true).await;
     let id = desk.limited().await;
     assert_eq!(standing(&desk.service, &id, "work").await, WORKING);
     let next = desk.schedule.open(&id.to_string()).await.unwrap().unwrap();
@@ -157,10 +156,10 @@ async fn spec_answer_002_a_continued_turn_ends_with_its_continuation() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_answer_002_a_limit_that_is_not_planned_yet_is_no_end() {
-    let desk = Desk::new().await;
+    let mut desk = Desk::new(false).await;
     let id = desk.limited().await;
     assert_eq!(ended(&desk.service, &id).await, failed());
-    desk.service.bind_scheduled_messages(desk.schedule.clone());
+    desk.restart_with_schedule().await;
     assert_eq!(standing(&desk.service, &id, "work").await, WORKING);
     assert!(desk.schedule.open(&id.to_string()).await.unwrap().is_some());
     desk.service.shutdown().await.unwrap();
@@ -168,8 +167,7 @@ async fn spec_answer_002_a_limit_that_is_not_planned_yet_is_no_end() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_answer_002_a_continuation_that_never_comes_ends_it() {
-    let desk = Desk::new().await;
-    desk.service.bind_scheduled_messages(desk.schedule.clone());
+    let desk = Desk::new(true).await;
     let id = desk.limited().await;
     assert_eq!(standing(&desk.service, &id, "work").await, WORKING);
     desk.schedule

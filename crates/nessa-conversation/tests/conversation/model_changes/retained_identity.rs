@@ -15,10 +15,13 @@ async fn a_model_request_stays_pending_until_usage_limit_invalidation_commits() 
             .unwrap()
             .with_access_policy(access_policy()),
     );
-    let (mut service, _, _, _, _) = mode_fixture();
-    Arc::get_mut(&mut service.inner).unwrap().metadata = metadata.clone();
     let path = private.join("scheduled-chat-messages.sqlite3");
-    service.bind_scheduled_messages(Arc::new(LocalScheduledMessages::open(&path).unwrap()));
+    let (mut service, _, _, _, _) =
+        mode_fixture_with_wiring(crate::application::ConversationWiring {
+            scheduled_messages: Some(Arc::new(LocalScheduledMessages::open(&path).unwrap())),
+            ..Default::default()
+        });
+    Arc::get_mut(&mut service.inner).unwrap().metadata = metadata.clone();
     let connection = Connection::open(&path).unwrap();
     connection
         .execute_batch(

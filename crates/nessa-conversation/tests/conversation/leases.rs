@@ -386,6 +386,26 @@ fn harness(
     harness_in(root, environment.into(), stop, provider, binding)
 }
 
+fn harness_with_wiring(
+    root: &Path,
+    environment: impl Into<Environments>,
+    stop: Duration,
+    provider: Arc<ProviderFactory>,
+    binding: Arc<dyn AgentProvider>,
+    wiring: impl FnOnce(&Arc<LocalConversationStore>) -> super::ConversationWiring,
+) -> Harness {
+    harness_working_in_with_wiring(
+        root,
+        environment.into(),
+        stop,
+        provider,
+        binding,
+        None,
+        None,
+        wiring,
+    )
+}
+
 fn harness_in(
     root: &Path,
     environment: Environments,
@@ -408,6 +428,32 @@ fn harness_working_in(
     binding: Arc<dyn AgentProvider>,
     workspace: Option<String>,
     attachments: Option<Arc<dyn ConversationAttachments>>,
+) -> Harness {
+    harness_working_in_with_wiring(
+        root,
+        environment,
+        stop,
+        provider,
+        binding,
+        workspace,
+        attachments,
+        |_| super::ConversationWiring::default(),
+    )
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "each is a part of the gateway a test varies"
+)]
+fn harness_working_in_with_wiring(
+    root: &Path,
+    environment: Environments,
+    stop: Duration,
+    provider: Arc<ProviderFactory>,
+    binding: Arc<dyn AgentProvider>,
+    workspace: Option<String>,
+    attachments: Option<Arc<dyn ConversationAttachments>>,
+    wiring: impl FnOnce(&Arc<LocalConversationStore>) -> super::ConversationWiring,
 ) -> Harness {
     let clock: Arc<dyn Clock> = Arc::new(TestClock);
     let agents = ConversationAgents::new(
@@ -444,7 +490,8 @@ fn harness_working_in(
         saved_changed: Arc::default(),
     });
     let metadata_store = Arc::clone(&metadata);
-    let service = ConversationService::new(
+    let wiring = wiring(&metadata_store);
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -483,6 +530,7 @@ fn harness_working_in(
         },
         ConversationLimits::default(),
         workspace,
+        wiring,
     )
     .unwrap();
     service.disable_artifacts();
@@ -499,6 +547,23 @@ fn in_process(root: &Path, stop: Duration) -> Harness {
     let provider = Arc::new(ProviderFactory::default());
     let binding = Arc::new(Provider::new(provider.clone()));
     harness(root, in_process_environment(), stop, provider, binding)
+}
+
+fn in_process_with_wiring(
+    root: &Path,
+    stop: Duration,
+    wiring: impl FnOnce(&Arc<LocalConversationStore>) -> super::ConversationWiring,
+) -> Harness {
+    let provider = Arc::new(ProviderFactory::default());
+    let binding = Arc::new(Provider::new(provider.clone()));
+    harness_with_wiring(
+        root,
+        in_process_environment(),
+        stop,
+        provider,
+        binding,
+        wiring,
+    )
 }
 
 impl Harness {
@@ -2052,11 +2117,22 @@ async fn j26_a_drive_turn_nothing_can_check_is_refused_and_reaches_no_agent() {
     let harness = in_process(root.path(), DELETION_BUDGETS.stop);
     harness.create().await;
     assert!(!harness.send_as_driver("unbound", "phone", 3).await);
-    harness.service.bind_drive_tools(super::DriveTools {
-        grants: Arc::new(NoEntry),
-        evaluator: Arc::new(crate::infrastructure::CedarToolPolicyEvaluator::new().unwrap()),
-        audit: Arc::new(RecordedDriveTools::default()),
+    assert!(harness.provider.executions.lock().unwrap().is_empty());
+
+    let wired_root = tempfile::tempdir().unwrap();
+    let harness = in_process_with_wiring(wired_root.path(), DELETION_BUDGETS.stop, |_| {
+        super::ConversationWiring {
+            drive_tools: Some(super::DriveTools {
+                grants: Arc::new(NoEntry),
+                evaluator: Arc::new(
+                    crate::infrastructure::CedarToolPolicyEvaluator::new().unwrap(),
+                ),
+                audit: Arc::new(RecordedDriveTools::default()),
+            }),
+            ..Default::default()
+        }
     });
+    harness.create().await;
     assert!(!harness.send_as_driver("no-entry", "phone", 3).await);
     assert!(harness.provider.executions.lock().unwrap().is_empty());
 }
@@ -2113,12 +2189,12 @@ impl super::ShareGrants for PausingGrants {
     }
 }
 
-fn bind_live_grants(harness: &Harness, grants: Arc<dyn super::ShareGrants>) {
-    harness.service.bind_drive_tools(super::DriveTools {
+fn live_drive_tools(grants: Arc<dyn super::ShareGrants>) -> super::DriveTools {
+    super::DriveTools {
         grants,
         evaluator: Arc::new(crate::infrastructure::CedarToolPolicyEvaluator::new().unwrap()),
         audit: Arc::new(RecordedDriveTools::default()),
-    });
+    }
 }
 
 async fn grant_drive(harness: &Harness, receiver: &str) -> u64 {
@@ -2221,16 +2297,17 @@ async fn submit_drive(
 async fn moved_during_admission(revoke: bool) {
     use crate::domain::{Capabilities, ShareAccess, ToolPolicy, ToolPreset};
     let root = tempfile::tempdir().unwrap();
-    let harness = in_process(root.path(), DELETION_BUDGETS.stop);
     let (entered, release) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
-    bind_live_grants(
-        &harness,
-        Arc::new(PausingGrants {
-            inner: Arc::clone(&harness.metadata),
-            entered: Arc::clone(&entered),
-            release: Arc::clone(&release),
-        }),
-    );
+    let harness = in_process_with_wiring(root.path(), DELETION_BUDGETS.stop, |metadata| {
+        super::ConversationWiring {
+            drive_tools: Some(live_drive_tools(Arc::new(PausingGrants {
+                inner: Arc::clone(metadata),
+                entered: Arc::clone(&entered),
+                release: Arc::clone(&release),
+            }))),
+            ..Default::default()
+        }
+    });
     harness.create().await;
     let revision = grant_drive(&harness, "phone").await;
     let service = harness.service.clone();
@@ -2316,21 +2393,22 @@ async fn a_revoked_admission_settles_the_command_and_the_same_request_is_revoked
     };
     use nessa_session_store::RecordStorage;
     let root = tempfile::tempdir().unwrap();
-    let harness = in_process(root.path(), DELETION_BUDGETS.stop);
     let (entered, release) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
-    bind_live_grants(
-        &harness,
-        Arc::new(PausingGrants {
-            inner: Arc::clone(&harness.metadata),
-            entered: Arc::clone(&entered),
-            release: Arc::clone(&release),
-        }),
-    );
-    harness.create().await;
-    let revision = grant_drive(&harness, "phone").await;
     let commands: Arc<dyn CreationStorage> =
         Arc::new(RecordStorage::new(root.path().join("commands")).unwrap());
-    harness.service.bind_commands(Arc::clone(&commands));
+    let harness = in_process_with_wiring(root.path(), DELETION_BUDGETS.stop, |metadata| {
+        super::ConversationWiring {
+            drive_tools: Some(live_drive_tools(Arc::new(PausingGrants {
+                inner: Arc::clone(metadata),
+                entered: Arc::clone(&entered),
+                release: Arc::clone(&release),
+            }))),
+            commands: Some(Arc::clone(&commands)),
+            ..Default::default()
+        }
+    });
+    harness.create().await;
+    let revision = grant_drive(&harness, "phone").await;
     let service = harness.service.clone();
     let id = harness.id.clone();
     let stored = Arc::clone(&commands);
@@ -2481,20 +2559,26 @@ async fn a_saved_steer_revoked_after_save_settles_the_command_and_the_same_reque
     };
     use nessa_session_store::RecordStorage;
     let root = tempfile::tempdir().unwrap();
-    let harness = in_process(root.path(), DELETION_BUDGETS.stop);
-    harness
-        .provider
-        .native_steering
-        .store(true, Ordering::SeqCst);
     let grants = Arc::new(SecondHoldRevokes {
         holds: AtomicUsize::new(0),
         after_save: ConversationError::Revoked,
     });
-    bind_live_grants(&harness, Arc::clone(&grants) as Arc<dyn super::ShareGrants>);
-    harness.create().await;
     let commands: Arc<dyn CreationStorage> =
         Arc::new(RecordStorage::new(root.path().join("commands")).unwrap());
-    harness.service.bind_commands(Arc::clone(&commands));
+    let harness = in_process_with_wiring(root.path(), DELETION_BUDGETS.stop, |_| {
+        super::ConversationWiring {
+            drive_tools: Some(live_drive_tools(
+                Arc::clone(&grants) as Arc<dyn super::ShareGrants>
+            )),
+            commands: Some(Arc::clone(&commands)),
+            ..Default::default()
+        }
+    });
+    harness
+        .provider
+        .native_steering
+        .store(true, Ordering::SeqCst);
+    harness.create().await;
     let initiation = Initiation::grant(GrantInitiator::new("phone", 1).unwrap());
     let sent = harness
         .service
@@ -2598,20 +2682,26 @@ async fn a_saved_steer_unavailable_after_save_settles_the_command_and_the_same_r
     };
     use nessa_session_store::RecordStorage;
     let root = tempfile::tempdir().unwrap();
-    let harness = in_process(root.path(), DELETION_BUDGETS.stop);
-    harness
-        .provider
-        .native_steering
-        .store(true, Ordering::SeqCst);
     let grants = Arc::new(SecondHoldRevokes {
         holds: AtomicUsize::new(0),
         after_save: ConversationError::Metadata,
     });
-    bind_live_grants(&harness, Arc::clone(&grants) as Arc<dyn super::ShareGrants>);
-    harness.create().await;
     let commands: Arc<dyn CreationStorage> =
         Arc::new(RecordStorage::new(root.path().join("commands")).unwrap());
-    harness.service.bind_commands(Arc::clone(&commands));
+    let harness = in_process_with_wiring(root.path(), DELETION_BUDGETS.stop, |_| {
+        super::ConversationWiring {
+            drive_tools: Some(live_drive_tools(
+                Arc::clone(&grants) as Arc<dyn super::ShareGrants>
+            )),
+            commands: Some(Arc::clone(&commands)),
+            ..Default::default()
+        }
+    });
+    harness
+        .provider
+        .native_steering
+        .store(true, Ordering::SeqCst);
+    harness.create().await;
     let initiation = Initiation::grant(GrantInitiator::new("phone", 1).unwrap());
     let sent = harness
         .service
@@ -2712,11 +2802,14 @@ async fn a_saved_steer_unavailable_after_save_settles_the_command_and_the_same_r
 #[tokio::test]
 async fn a_grant_change_waits_until_the_turn_is_saved() {
     let root = tempfile::tempdir().unwrap();
-    let harness = in_process(root.path(), DELETION_BUDGETS.stop);
-    bind_live_grants(
-        &harness,
-        Arc::clone(&harness.metadata) as Arc<dyn super::ShareGrants>,
-    );
+    let harness = in_process_with_wiring(root.path(), DELETION_BUDGETS.stop, |metadata| {
+        super::ConversationWiring {
+            drive_tools: Some(live_drive_tools(
+                Arc::clone(metadata) as Arc<dyn super::ShareGrants>
+            )),
+            ..Default::default()
+        }
+    });
     harness.create().await;
     let revision = grant_drive(&harness, "phone").await;
     let (entered, release) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
@@ -2799,11 +2892,14 @@ async fn a_grant_change_waits_until_the_turn_is_saved() {
 async fn a_stalled_save_on_one_conversation_does_not_block_another() {
     use crate::domain::{Capabilities, ShareAccess, ToolPolicy, ToolPreset};
     let root = tempfile::tempdir().unwrap();
-    let harness = in_process(root.path(), DELETION_BUDGETS.stop);
-    bind_live_grants(
-        &harness,
-        Arc::clone(&harness.metadata) as Arc<dyn super::ShareGrants>,
-    );
+    let harness = in_process_with_wiring(root.path(), DELETION_BUDGETS.stop, |metadata| {
+        super::ConversationWiring {
+            drive_tools: Some(live_drive_tools(
+                Arc::clone(metadata) as Arc<dyn super::ShareGrants>
+            )),
+            ..Default::default()
+        }
+    });
     harness.create().await;
     let revision = grant_drive(&harness, "phone").await;
     let other = ConversationId::new("6c0a9f2e-1d3b-4c7a-8e6f-2b9d4a1c7e31").unwrap();
@@ -2927,11 +3023,14 @@ async fn submit_drive_on(
 #[tokio::test]
 async fn a_saved_drive_turn_is_retried_after_its_grant_is_revoked() {
     let root = tempfile::tempdir().unwrap();
-    let harness = in_process(root.path(), DELETION_BUDGETS.stop);
-    bind_live_grants(
-        &harness,
-        Arc::clone(&harness.metadata) as Arc<dyn super::ShareGrants>,
-    );
+    let harness = in_process_with_wiring(root.path(), DELETION_BUDGETS.stop, |metadata| {
+        super::ConversationWiring {
+            drive_tools: Some(live_drive_tools(
+                Arc::clone(metadata) as Arc<dyn super::ShareGrants>
+            )),
+            ..Default::default()
+        }
+    });
     harness.create().await;
     let revision = grant_drive(&harness, "phone").await;
     assert!(submit_drive(&harness, "driven", revision).await.is_ok());
@@ -2999,7 +3098,10 @@ async fn a_follower_reads_each_setup_step_while_the_machine_is_made_and_how_long
     let root = tempfile::tempdir().unwrap();
     let provider = Arc::new(ProviderFactory::default());
     let id = ConversationId::new("00000000-0000-4000-8000-0000000000aa").unwrap();
-    let steps = crate::application::SetupSteps::new(Arc::new(TestClock));
+    let steps = crate::application::SetupSteps::new(
+        Arc::new(TestClock),
+        Arc::new(crate::application::LiveChanges::default()),
+    );
     let gate = Arc::new(tokio::sync::Semaphore::new(0));
     let environment = Arc::new(MadeReady {
         inner: Arc::new(Substitute::new(SandboxProfiles::HARNESS_DEFAULT)),
@@ -3010,15 +3112,18 @@ async fn a_follower_reads_each_setup_step_while_the_machine_is_made_and_how_long
         entered: Arc::default(),
     });
     let binding = Arc::new(Provider::new(provider.clone()));
-    let mut harness = harness(
+    let mut harness = harness_with_wiring(
         root.path(),
-        environment,
+        environment as Arc<dyn Environment>,
         DELETION_BUDGETS.stop,
         provider,
         binding,
+        |_| super::ConversationWiring {
+            setup_steps: Some(steps.clone()),
+            ..Default::default()
+        },
     );
     harness.id = id.clone();
-    harness.service.bind_setup_steps(steps.clone());
     let harness = Arc::new(harness);
     let created = tokio::spawn({
         let harness = harness.clone();
@@ -3122,7 +3227,10 @@ async fn a_follower_behind_a_send_reads_at_once_and_is_woken_by_the_first_setup_
     let root = tempfile::tempdir().unwrap();
     let provider = Arc::new(ProviderFactory::default());
     let id = ConversationId::new("00000000-0000-4000-8000-0000000000ab").unwrap();
-    let steps = crate::application::SetupSteps::new(Arc::new(TestClock));
+    let steps = crate::application::SetupSteps::new(
+        Arc::new(TestClock),
+        Arc::new(crate::application::LiveChanges::default()),
+    );
     let gate = Arc::new(tokio::sync::Semaphore::new(0));
     let ahead = Arc::new(tokio::sync::Semaphore::new(0));
     let entered = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -3135,15 +3243,18 @@ async fn a_follower_behind_a_send_reads_at_once_and_is_woken_by_the_first_setup_
         entered: entered.clone(),
     });
     let binding = Arc::new(Provider::new(provider.clone()));
-    let mut harness = harness(
+    let mut harness = harness_with_wiring(
         root.path(),
-        environment,
+        environment as Arc<dyn Environment>,
         DELETION_BUDGETS.stop,
         provider,
         binding,
+        |_| super::ConversationWiring {
+            setup_steps: Some(steps.clone()),
+            ..Default::default()
+        },
     );
     harness.id = id.clone();
-    harness.service.bind_setup_steps(steps.clone());
     let harness = Arc::new(harness);
     let created = tokio::spawn({
         let harness = harness.clone();

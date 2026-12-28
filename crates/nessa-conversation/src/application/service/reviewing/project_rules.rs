@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_agent_domain::agent_execution::prompts::ProjectRuleContext;
 use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
@@ -326,25 +324,18 @@ impl ConversationService {
         self.inner.reviewing.rule_changes.subscribe()
     }
 
-    pub fn bind_decision_helper_hook(&self, hook: Arc<dyn DecisionHelperHook>) {
-        assert!(
-            self.inner.reviewing.decision_helper_hook.set(hook).is_ok(),
-            "decision_helper_hook wired once"
-        );
-    }
-
     pub(in crate::application::service) fn notify_decision_explained(
         &self,
         event: DecisionExplainedEvent,
     ) {
-        if let Some(hook) = self.inner.reviewing.decision_helper_hook.get() {
+        if let Some(hook) = self.inner.reviewing.decision_helper_hook.as_ref() {
             hook.on_decision_explained(event);
         }
         self.inner.reviewing.owed_helper_turns_wakeup.notify_one();
     }
 
     fn notify_rule_confirmed(&self, event: RuleConfirmedEvent) {
-        if let Some(hook) = self.inner.reviewing.decision_helper_hook.get() {
+        if let Some(hook) = self.inner.reviewing.decision_helper_hook.as_ref() {
             hook.on_rule_confirmed(event.clone());
         }
         let service = self.clone();

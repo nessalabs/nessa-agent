@@ -157,19 +157,41 @@ async fn setup(
     Arc<LocalBackgroundTasks>,
     Arc<Runner>,
 ) {
-    let (mut service, storage, metadata) = fixture(root, provider);
+    setup_with(root, provider, None).await
+}
+
+async fn setup_with(
+    root: &Path,
+    provider: Arc<ProviderFactory>,
+    principal_admission: Option<Arc<dyn crate::application::PrincipalAdmission>>,
+) -> (
+    ConversationService,
+    Arc<RecordStorage>,
+    Arc<LocalConversationStore>,
+    Arc<LocalBackgroundTasks>,
+    Arc<Runner>,
+) {
+    nessa_local_storage::create_directory(root).unwrap();
+    let tasks = Arc::new(LocalBackgroundTasks::open(&root.join("tasks.sqlite3")).unwrap());
+    let runner = Arc::new(Runner::default());
+    let (mut service, storage, metadata) = fixture_with_wiring(
+        root,
+        provider,
+        crate::application::ConversationWiring {
+            agent_tool_audit: Some(Arc::new(Audit)),
+            background_tasks: Some(crate::application::BackgroundTasksWiring {
+                store: tasks.clone(),
+                runner: runner.clone(),
+                matcher: Arc::new(Matcher),
+                timer: Arc::new(crate::timer::TokioTimer::new()),
+            }),
+            principal_admission,
+            ..Default::default()
+        },
+    );
     Arc::get_mut(&mut service.inner)
         .expect("new service has one owner")
         .workspace = Some(root.to_str().unwrap().into());
-    let tasks = Arc::new(LocalBackgroundTasks::open(&root.join("tasks.sqlite3")).unwrap());
-    let runner = Arc::new(Runner::default());
-    service.bind_agent_tool_audit(Arc::new(Audit));
-    service.bind_background_tasks(
-        tasks.clone(),
-        runner.clone(),
-        Arc::new(Matcher),
-        Arc::new(crate::timer::TokioTimer::new()),
-    );
     service.resume_background_tasks().await.unwrap();
     (service, storage, metadata, tasks, runner)
 }
@@ -529,12 +551,25 @@ async fn background_restart_records_unknown_cleanup_without_reexecuting_command(
     use crate::domain::TaskLifecycle;
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
+    nessa_local_storage::create_directory(&root).unwrap();
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    let target = id();
-    opened(&service, &provider, &target).await;
     let tasks = Arc::new(LocalBackgroundTasks::open(&root.join("tasks.sqlite3")).unwrap());
     let runner = Arc::new(Runner::default());
+    let (service, storage, metadata) = fixture_with_wiring(
+        &root,
+        provider.clone(),
+        crate::application::ConversationWiring {
+            background_tasks: Some(crate::application::BackgroundTasksWiring {
+                store: tasks.clone(),
+                runner: runner.clone(),
+                matcher: Arc::new(Matcher),
+                timer: Arc::new(crate::timer::TokioTimer::new()),
+            }),
+            ..Default::default()
+        },
+    );
+    let target = id();
+    opened(&service, &provider, &target).await;
     let record = BackgroundRecord {
         id: BackgroundTaskId::new("recovered").unwrap(),
         command: BackgroundCommand::new("make", 120).unwrap(),
@@ -548,12 +583,6 @@ async fn background_restart_records_unknown_cleanup_without_reexecuting_command(
         lifecycle: TaskLifecycle::admitted(0),
     };
     tasks.save(record, None).await.unwrap();
-    service.bind_background_tasks(
-        tasks.clone(),
-        runner.clone(),
-        Arc::new(Matcher),
-        Arc::new(crate::timer::TokioTimer::new()),
-    );
     assert_eq!(service.resume_background_tasks().await.unwrap(), 1);
     assert_eq!(service.resume_background_tasks().await.unwrap(), 0);
     let recovered = wait_delivery(&tasks, &target, "recovered").await;
@@ -903,7 +932,7 @@ async fn a_running_background_command_is_reported_until_its_end_is_settled() {
             .inner
             .sending
             .background_tasks
-            .get()
+            .as_ref()
             .unwrap()
             .running_for(&target)
     };
@@ -923,7 +952,7 @@ async fn a_running_background_command_is_reported_until_its_end_is_settled() {
         .inner
         .sending
         .background_tasks
-        .get()
+        .as_ref()
         .unwrap()
         .running_for(&id()));
     release.send(()).unwrap();
@@ -970,8 +999,8 @@ async fn a_principals_stop_ends_the_command_its_settled_turn_left_running() {
     provider
         .session_resume
         .store(true, std::sync::atomic::Ordering::SeqCst);
-    let (service, _storage, _metadata, tasks, runner) = setup(&root, provider.clone()).await;
-    service.bind_principal_admission(Arc::new(GovernAll));
+    let (service, _storage, _metadata, tasks, runner) =
+        setup_with(&root, provider.clone(), Some(Arc::new(GovernAll))).await;
     let target = id();
     opened(&service, &provider, &target).await;
     let release = turn(
@@ -1043,8 +1072,8 @@ async fn a_principals_stop_ends_commands_without_waiting_for_a_held_up_close() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, _storage, _metadata, _tasks, runner) = setup(&root, provider.clone()).await;
-    service.bind_principal_admission(Arc::new(GovernAll));
+    let (service, _storage, _metadata, _tasks, runner) =
+        setup_with(&root, provider.clone(), Some(Arc::new(GovernAll))).await;
     let target = id();
     opened(&service, &provider, &target).await;
     let release = turn(
@@ -1082,8 +1111,8 @@ async fn a_principals_stop_ends_a_command_its_turn_starts_while_the_close_is_hel
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, _storage, _metadata, _tasks, runner) = setup(&root, provider.clone()).await;
-    service.bind_principal_admission(Arc::new(GovernAll));
+    let (service, _storage, _metadata, _tasks, runner) =
+        setup_with(&root, provider.clone(), Some(Arc::new(GovernAll))).await;
     let target = id();
     opened(&service, &provider, &target).await;
     let release = turn(

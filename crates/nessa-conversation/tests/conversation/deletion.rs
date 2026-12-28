@@ -183,11 +183,35 @@ fn service_admitted_by(
     store: Option<Arc<dyn ProviderSessionEraser>>,
     policy: Arc<dyn ConversationAccessPolicyEvaluator>,
 ) -> ConversationService {
+    service_admitted_by_with_wiring(
+        provider,
+        repository,
+        storage,
+        summaries,
+        audit,
+        attachments,
+        store,
+        policy,
+        crate::application::ConversationWiring::default(),
+    )
+}
+#[allow(clippy::too_many_arguments)]
+fn service_admitted_by_with_wiring(
+    provider: Arc<ProviderFactory>,
+    repository: Arc<MemoryRepository>,
+    storage: Arc<InMemoryStorage>,
+    summaries: Arc<MemorySummaries>,
+    audit: Arc<RecordingDeletionAudit>,
+    attachments: Arc<MemoryAttachments>,
+    store: Option<Arc<dyn ProviderSessionEraser>>,
+    policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+    wiring: crate::application::ConversationWiring,
+) -> ConversationService {
     let mut provider_sessions = ProviderSessionErasers::default();
     if let Some(store) = store {
         provider_sessions.register(AgentId::CLAUDE, store);
     }
-    let service = ConversationService::new(
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: policy,
@@ -216,6 +240,7 @@ fn service_admitted_by(
         },
         ConversationLimits::default(),
         None,
+        wiring,
     )
     .unwrap();
     service.disable_artifacts();
@@ -225,6 +250,9 @@ fn deleting() -> Deleting {
     deleting_with(true)
 }
 fn deleting_with(handled: bool) -> Deleting {
+    deleting_with_wiring(handled, crate::application::ConversationWiring::default())
+}
+fn deleting_with_wiring(handled: bool, wiring: crate::application::ConversationWiring) -> Deleting {
     let provider = Arc::new(ProviderFactory::default());
     let repository = Arc::new(MemoryRepository::default());
     let storage = Arc::new(InMemoryStorage::new());
@@ -234,7 +262,7 @@ fn deleting_with(handled: bool) -> Deleting {
     let store = Arc::new(AgentStore::default());
     *store.watching.lock().unwrap() = Some((provider.clone(), audit.clone(), summaries.clone()));
     let policy = Arc::new(ObservedPolicy::default());
-    let service = service_admitted_by(
+    let service = service_admitted_by_with_wiring(
         provider.clone(),
         repository.clone(),
         storage.clone(),
@@ -243,6 +271,7 @@ fn deleting_with(handled: bool) -> Deleting {
         attachments.clone(),
         handled.then(|| store.clone() as Arc<dyn ProviderSessionEraser>),
         policy.clone(),
+        wiring,
     );
     Deleting {
         service,
@@ -918,7 +947,21 @@ fn service_with(
     metadata: Arc<dyn ConversationRepository>,
     storage: Arc<dyn SessionStorage>,
 ) -> ConversationService {
-    let service = ConversationService::new(
+    service_with_wiring(
+        fixture,
+        metadata,
+        storage,
+        crate::application::ConversationWiring::default(),
+    )
+}
+
+fn service_with_wiring(
+    fixture: &Deleting,
+    metadata: Arc<dyn ConversationRepository>,
+    storage: Arc<dyn SessionStorage>,
+    wiring: crate::application::ConversationWiring,
+) -> ConversationService {
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -947,6 +990,7 @@ fn service_with(
         },
         ConversationLimits::default(),
         None,
+        wiring,
     )
     .unwrap();
     service.disable_artifacts();
@@ -5597,8 +5641,13 @@ impl FenceCapture for FailingCapture {
 
 #[tokio::test]
 async fn a_failed_inventory_capture_leaves_the_deletion() {
-    let fixture = deleting();
-    fixture.service.bind_fence_capture(Arc::new(FailingCapture));
+    let fixture = deleting_with_wiring(
+        true,
+        crate::application::ConversationWiring {
+            fence_capture: Some(Arc::new(FailingCapture)),
+            ..Default::default()
+        },
+    );
     let id = talked_in(&fixture).await;
     assert!(matches!(
         fixture.service.delete(id.clone(), caller("delete")).await,
@@ -5622,9 +5671,14 @@ impl FenceCapture for RecordingCapture {
 
 #[tokio::test]
 async fn a_deletion_asks_the_inventory_after_the_fence() {
-    let fixture = deleting();
     let asked = Arc::new(RecordingCapture(AtomicBool::new(false)));
-    fixture.service.bind_fence_capture(asked.clone());
+    let fixture = deleting_with_wiring(
+        true,
+        crate::application::ConversationWiring {
+            fence_capture: Some(asked.clone()),
+            ..Default::default()
+        },
+    );
     let id = talked_in(&fixture).await;
     assert!(matches!(
         fixture.service.delete(id, caller("delete")).await,
@@ -5633,21 +5687,22 @@ async fn a_deletion_asks_the_inventory_after_the_fence() {
     assert!(asked.0.load(Ordering::SeqCst));
 }
 
-fn bind_deletion_channels(
-    service: &ConversationService,
+fn deletion_channels_wiring(
     store: Arc<LocalChannelStore>,
     root: &Path,
-) {
-    service.bind_channels(
-        store,
-        Arc::new(LocalChannelFolders::with_system(root, None, vec![]).unwrap()),
-    );
+) -> crate::application::ConversationWiring {
+    crate::application::ConversationWiring {
+        channels: Some(crate::application::ChannelsWiring {
+            store,
+            folders: Arc::new(LocalChannelFolders::with_system(root, None, vec![]).unwrap()),
+        }),
+        ..Default::default()
+    }
 }
 
 async fn coordinator_channel(
-    fixture: &Deleting,
     root: &Path,
-) -> (Arc<LocalChannelStore>, Channel, ConversationId) {
+) -> (Deleting, Arc<LocalChannelStore>, Channel, ConversationId) {
     let private = root.join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
     let store = Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap());
@@ -5676,17 +5731,16 @@ async fn coordinator_channel(
     )
     .unwrap();
     store.create(channel.clone()).await.unwrap();
-    bind_deletion_channels(&fixture.service, store.clone(), root);
-    let main = talked_in_as(fixture, channel.coordinator_id()).await;
+    let fixture = deleting_with_wiring(true, deletion_channels_wiring(store.clone(), root));
+    let main = talked_in_as(&fixture, channel.coordinator_id()).await;
     store.place(&main, channel.id()).await.unwrap();
-    (store, channel, main)
+    (fixture, store, channel, main)
 }
 
 #[tokio::test]
 async fn a_failed_coordinator_retirement_keeps_deletion_unfinished_until_channel_commit() {
-    let fixture = deleting();
     let directory = tempfile::tempdir().unwrap();
-    let (store, channel, main) = coordinator_channel(&fixture, directory.path()).await;
+    let (fixture, store, channel, main) = coordinator_channel(directory.path()).await;
     let database = nessa_data::local::rusqlite::Connection::open(
         directory.path().join("conversations/channels.sqlite3"),
     )
@@ -5759,16 +5813,19 @@ async fn a_failed_coordinator_retirement_keeps_deletion_unfinished_until_channel
 
 #[tokio::test]
 async fn an_unconfirmed_history_erasure_does_not_retire_its_coordinator() {
-    let fixture = deleting();
     let directory = tempfile::tempdir().unwrap();
-    let (store, channel, main) = coordinator_channel(&fixture, directory.path()).await;
+    let (fixture, store, channel, main) = coordinator_channel(directory.path()).await;
     fixture.service.shutdown().await.unwrap();
     let storage = Arc::new(CleanupReplyFailsOnce {
         storage: fixture.storage.clone(),
         fail_first: Arc::new(AtomicBool::new(true)),
     });
-    let service = service_with(&fixture, fixture.repository.clone(), storage.clone());
-    bind_deletion_channels(&service, store.clone(), directory.path());
+    let service = service_with_wiring(
+        &fixture,
+        fixture.repository.clone(),
+        storage.clone(),
+        deletion_channels_wiring(store.clone(), directory.path()),
+    );
     let failures = incomplete(service.delete(main.clone(), caller("delete-main")).await);
     assert!(matches!(
         failures.history,
@@ -5790,8 +5847,12 @@ async fn an_unconfirmed_history_erasure_does_not_retire_its_coordinator() {
     );
     service.shutdown().await.unwrap();
 
-    let restarted = service_with(&fixture, fixture.repository.clone(), storage);
-    bind_deletion_channels(&restarted, store.clone(), directory.path());
+    let restarted = service_with_wiring(
+        &fixture,
+        fixture.repository.clone(),
+        storage,
+        deletion_channels_wiring(store.clone(), directory.path()),
+    );
     restarted
         .delete(main.clone(), caller("retry-main"))
         .await

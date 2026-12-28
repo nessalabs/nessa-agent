@@ -151,18 +151,21 @@ fn page(
 #[tokio::test]
 async fn incomplete_history_cannot_prove_absence() {
     let reads = Arc::new(Reads::default());
-    let (mut service, _, _, _, _) = mode_fixture();
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("gateway");
+    nessa_local_storage::create_directory(&root).unwrap();
+    let schedule = Arc::new(LocalScheduledMessages::open(&root.join("scheduled.sqlite3")).unwrap());
+    let (mut service, _, _, _, _) =
+        mode_fixture_with_wiring(crate::application::ConversationWiring {
+            scheduled_messages: Some(schedule.clone()),
+            ..Default::default()
+        });
     Arc::get_mut(&mut service.inner).unwrap().storage = reads.clone();
     let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     service
         .create(id.clone(), caller(), RequestedConversation::default())
         .await
         .unwrap();
-    let directory = tempfile::tempdir().unwrap();
-    let root = directory.path().join("gateway");
-    nessa_local_storage::create_directory(&root).unwrap();
-    let schedule = Arc::new(LocalScheduledMessages::open(&root.join("scheduled.sqlite3")).unwrap());
-    service.bind_scheduled_messages(schedule.clone());
     let selection = SelectionRequest {
         change: SelectionChange::Agent,
         id: "incomplete",
@@ -400,7 +403,15 @@ async fn cold_history_keeps_the_acknowledged_approval_mode() {
 #[tokio::test]
 async fn a_saved_invalidation_precedes_an_unreadable_history() {
     let reads = Arc::new(Reads::default());
-    let (mut service, _, _, _, _) = mode_fixture();
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("gateway");
+    nessa_local_storage::create_directory(&root).unwrap();
+    let schedule = Arc::new(LocalScheduledMessages::open(&root.join("scheduled.sqlite3")).unwrap());
+    let (mut service, _, _, _, _) =
+        mode_fixture_with_wiring(crate::application::ConversationWiring {
+            scheduled_messages: Some(schedule.clone()),
+            ..Default::default()
+        });
     Arc::get_mut(&mut service.inner).unwrap().storage = reads.clone();
     let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     service
@@ -408,11 +419,6 @@ async fn a_saved_invalidation_precedes_an_unreadable_history() {
         .await
         .unwrap();
     service.read(id.clone(), caller()).await.unwrap();
-    let directory = tempfile::tempdir().unwrap();
-    let root = directory.path().join("gateway");
-    nessa_local_storage::create_directory(&root).unwrap();
-    let schedule = Arc::new(LocalScheduledMessages::open(&root.join("scheduled.sqlite3")).unwrap());
-    service.bind_scheduled_messages(schedule.clone());
     let invalidate = || {
         service.invalidate_selection_usage_limit(
             SelectionChange::Agent,

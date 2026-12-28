@@ -336,15 +336,24 @@ impl OnTheKey {
             .map(|_| ())
     }
 
-    async fn team_project(&self, home: &std::path::Path) -> Channel {
-        let service = &self.team.stored.service;
+    async fn with_projects(home: &std::path::Path) -> Self {
         let root = home.join("projects");
         nessa_local_storage::create_directory(&root).unwrap();
         let channels = Arc::new(ProjectsInMemory::default());
-        service.bind_step_agents(channels.clone());
-        service.bind_startable_agents(Arc::new(OneStarts));
-        service.bind_channels(channels, Arc::new(Made(root)));
-        service.bind_settings_audit(Arc::new(Recorded));
+        Self::with_wiring(crate::application::ConversationWiring {
+            step_agents: Some(channels.clone()),
+            startable_agents: Some(Arc::new(OneStarts)),
+            channels: Some(crate::application::ChannelsWiring {
+                store: channels,
+                folders: Arc::new(Made(root)),
+            }),
+            settings_audit: Some(Arc::new(Recorded)),
+            ..Default::default()
+        })
+        .await
+    }
+
+    async fn team_project(&self) -> Channel {
         let team = OwnerRef::Group(GroupId::new("team").unwrap());
         self.project("project", Owner::new(owner().organization_id, team))
             .await
@@ -380,10 +389,13 @@ impl OnTheKey {
 
 #[tokio::test]
 async fn spec_macc_009_a_send_that_names_no_model_is_refused_with_who_asked_every_time() {
-    let on = OnTheKey::new().await;
     let commands = tempfile::tempdir().unwrap();
     let receipts = Arc::new(RecordStorage::new(commands.path().join("receipts")).unwrap());
-    on.team.stored.service.bind_commands(receipts.clone());
+    let on = OnTheKey::with_wiring(crate::application::ConversationWiring {
+        commands: Some(receipts.clone()),
+        ..Default::default()
+    })
+    .await;
     on.bind("bind", &on.missing).await;
     on.lacks("second-model");
     let shared = Initiation::shared(SharedInitiator::new("kai").unwrap());
@@ -424,13 +436,22 @@ async fn spec_macc_009_a_retry_of_a_saved_message_is_answered_after_its_model_le
 
 #[tokio::test]
 async fn spec_macc_009_a_finished_commands_refused_turn_waits_for_the_next_start() {
-    let on = OnTheKey::new().await;
+    let tasks = Arc::new(OneTask::default());
+    let on = OnTheKey::with_wiring(crate::application::ConversationWiring {
+        background_tasks: Some(crate::application::BackgroundTasksWiring {
+            store: tasks.clone(),
+            runner: Arc::new(NothingRuns),
+            matcher: Arc::new(NothingRuns),
+            timer: Arc::new(Hurried(TokioTimer::new())),
+        }),
+        ..Default::default()
+    })
+    .await;
     on.bind("bind", &on.missing).await;
     on.lacks("second-model");
     let home = tempfile::tempdir().unwrap();
     let root = home.path().join("tasks");
     nessa_local_storage::create_directory(&root).unwrap();
-    let tasks = Arc::new(OneTask::default());
     let task = BackgroundTaskId::new("build").unwrap();
     let record = BackgroundRecord {
         id: task.clone(),
@@ -446,12 +467,6 @@ async fn spec_macc_009_a_finished_commands_refused_turn_waits_for_the_next_start
     };
     tasks.save(record, None).await.unwrap();
     let service = &on.team.stored.service;
-    service.bind_background_tasks(
-        tasks.clone(),
-        Arc::new(NothingRuns),
-        Arc::new(NothingRuns),
-        Arc::new(Hurried(TokioTimer::new())),
-    );
     assert_eq!(service.resume_background_tasks().await.unwrap(), 1);
     let refused = async {
         while on.refused().is_empty() {
@@ -471,9 +486,9 @@ async fn spec_macc_009_a_finished_commands_refused_turn_waits_for_the_next_start
 
 #[tokio::test]
 async fn spec_macc_008_a_team_projects_model_is_one_its_key_has() {
-    let on = OnTheKey::new().await;
     let home = tempfile::tempdir().unwrap();
-    let project = on.team_project(home.path()).await;
+    let on = OnTheKey::with_projects(home.path()).await;
+    let project = on.team_project().await;
     let set = async |model: &AgentProfile| {
         let service = &on.team.stored.service;
         let caller = OnTheKey::acting("defaults");
@@ -495,9 +510,9 @@ async fn spec_macc_008_a_team_projects_model_is_one_its_key_has() {
 
 #[tokio::test]
 async fn spec_macc_009_a_team_chats_agent_never_asks_the_persons_own_account() {
-    let on = OnTheKey::new().await;
     let home = tempfile::tempdir().unwrap();
-    let project = on.team_project(home.path()).await;
+    let on = OnTheKey::with_projects(home.path()).await;
+    let project = on.team_project().await;
     let briefs = || std::mem::take(&mut *on.team.stored.provider.team_briefs.lock().unwrap());
     let of_a_team = |briefs: Vec<bool>| !briefs.is_empty() && briefs.iter().all(|team| *team);
     let service = &on.team.stored.service;
@@ -533,9 +548,9 @@ async fn spec_macc_009_a_team_chats_agent_never_asks_the_persons_own_account() {
 
 #[tokio::test]
 async fn spec_whodoes_005_a_team_projects_main_agent_is_not_told() {
-    let on = OnTheKey::new().await;
     let home = tempfile::tempdir().unwrap();
-    let teams = on.team_project(home.path()).await;
+    let on = OnTheKey::with_projects(home.path()).await;
+    let teams = on.team_project().await;
     let own = on.project("own", owner().owner()).await;
     let service = &on.team.stored.service;
     assert!(service.told_steps(&own).await.is_some());

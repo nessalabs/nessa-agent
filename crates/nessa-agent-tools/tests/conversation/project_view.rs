@@ -38,12 +38,24 @@ pub(super) struct Project {
 
 impl Project {
     pub(super) async fn at_work() -> Self {
-        Self::at_work_in(Fixture::new()).await
+        Self::at_work_with(false, |_| ConversationWiring::default()).await
     }
 
-    pub(super) async fn at_work_in(fixture: Fixture) -> Self {
+    pub(super) async fn at_work_with(
+        owned: bool,
+        extra: impl FnOnce(&std::path::Path) -> ConversationWiring,
+    ) -> Self {
         let audit = Arc::new(RecordedTools::default());
-        fixture.service.bind_agent_tool_audit(audit.clone());
+        let build = |root: &std::path::Path| {
+            let mut wiring = extra(root);
+            wiring.agent_tool_audit = Some(audit.clone());
+            wiring
+        };
+        let fixture = if owned {
+            Fixture::owned_with(build).await
+        } else {
+            Fixture::with_wiring(build)
+        };
         let tools =
             ConversationTools::new(Arc::new(nessa_types::agents::AgentRegistry::compiled()));
         tools.attach(fixture.service.clone());

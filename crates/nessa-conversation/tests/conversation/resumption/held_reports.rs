@@ -27,13 +27,11 @@ pub(super) struct Desk {
 pub(super) const RESET_AFTER_MS: u64 = 60_000;
 
 impl Desk {
-    pub(super) async fn new() -> Self {
+    pub(super) async fn new(with_schedule: bool) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
         let clock = Arc::new(MovingClock(AtomicU64::new(TestClock.unix_milliseconds())));
         let durable = Durable::new();
-        let service = durable.start_at(storage.clone(), FailureBackoff::default(), clock.clone());
-        service.bind_commands(storage.clone());
         let private = directory.path().join("private");
         nessa_local_storage::create_directory(&private).unwrap();
         let schedule = scheduled_messages(&private);
@@ -41,15 +39,44 @@ impl Desk {
             .set_preference(true, ScheduleActor::system(), 1)
             .await
             .unwrap();
+        let reports = thread_reports(&private);
+        let service = durable.start_at_wired(
+            storage.clone(),
+            FailureBackoff::default(),
+            clock.clone(),
+            crate::application::ConversationWiring {
+                commands: Some(storage.clone()),
+                scheduled_messages: with_schedule.then(|| schedule.clone()),
+                thread_reports: Some(reports.clone()),
+                ..Default::default()
+            },
+        );
         Self {
             durable,
             service,
             storage,
             schedule,
-            reports: thread_reports(&private),
+            reports,
             clock,
             _directory: directory,
         }
+    }
+
+    pub(super) async fn restart_with_schedule(&mut self) {
+        self.service.shutdown().await.unwrap();
+        self.storage =
+            Arc::new(RecordStorage::new(self._directory.path().join("records")).unwrap());
+        self.service = self.durable.start_at_wired(
+            self.storage.clone(),
+            FailureBackoff::default(),
+            self.clock.clone(),
+            crate::application::ConversationWiring {
+                commands: Some(self.storage.clone()),
+                scheduled_messages: Some(self.schedule.clone()),
+                thread_reports: Some(self.reports.clone()),
+                ..Default::default()
+            },
+        );
     }
 
     fn limit(&self) -> AgentError {
@@ -114,7 +141,6 @@ impl Desk {
             .await
             .unwrap();
         arm_failure(&self.durable, &self.limit(), ProviderSessionState::Usable);
-        self.service.bind_thread_reports(self.reports.clone());
         self.service.resume_thread_reports().await.unwrap();
         tokio::time::sleep(Duration::from_secs(1)).await;
         *self.durable.provider.execution_reply.lock().unwrap() = None;
@@ -154,8 +180,7 @@ fn assert_continued_then_told(texts: &[String]) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_childs_report_waits_for_its_parents_scheduled_continuation() {
-    let desk = Desk::new().await;
-    desk.service.bind_scheduled_messages(desk.schedule.clone());
+    let desk = Desk::new(true).await;
     let parent = desk.limited().await;
     let child = desk.limited().await;
     tokio::time::timeout(BOUND, async {
@@ -179,10 +204,10 @@ async fn a_childs_report_waits_for_its_parents_scheduled_continuation() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_childs_report_waits_for_a_continuation_its_parent_has_yet_to_schedule() {
-    let desk = Desk::new().await;
+    let mut desk = Desk::new(false).await;
     let parent = desk.limited().await;
     let child = desk.limited().await;
-    desk.service.bind_scheduled_messages(desk.schedule.clone());
+    desk.restart_with_schedule().await;
     desk.reports_to(&parent, &child).await;
     let texts = desk.turns_after_the_reset(&parent).await;
     desk.service.shutdown().await.unwrap();

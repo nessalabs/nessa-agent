@@ -82,16 +82,14 @@ impl super::DriveToolAudit for NoAudit {
     }
 }
 
-fn bound() -> OnceLock<DriveTools> {
-    let drive = OnceLock::new();
-    let _ = drive.set(DriveTools {
+fn bound() -> Option<DriveTools> {
+    Some(DriveTools {
         grants: Arc::new(NoJournal),
         evaluator: Arc::new(Listed {
             refused: &["Write"],
         }),
         audit: Arc::new(NoAudit),
-    });
-    drive
+    })
 }
 
 fn grant(revision: u64) -> Initiation {
@@ -109,9 +107,14 @@ fn call(name: &str) -> ToolCall<'_> {
 #[test]
 fn the_owners_turn_is_never_refused() {
     let admitted = AdmittedPolicies::default();
-    for drive in [OnceLock::new(), bound()] {
+    for drive in [None, bound()] {
         assert_eq!(
-            refusal(&drive, &admitted, &Initiation::owner(), call("Write")),
+            refusal(
+                drive.as_ref(),
+                &admitted,
+                &Initiation::owner(),
+                call("Write")
+            ),
             None
         );
     }
@@ -122,13 +125,16 @@ fn a_grants_call_is_decided_by_its_policy_at_the_turns_revision() {
     let drive = bound();
     let admitted = AdmittedPolicies::default();
     admitted.admit("phone", 3, read_only());
-    assert_eq!(refusal(&drive, &admitted, &grant(3), call("Read")), None);
     assert_eq!(
-        refusal(&drive, &admitted, &grant(3), call("Write")).as_deref(),
+        refusal(drive.as_ref(), &admitted, &grant(3), call("Read")),
+        None
+    );
+    assert_eq!(
+        refusal(drive.as_ref(), &admitted, &grant(3), call("Write")).as_deref(),
         Some(r#"Drive grant "phone" at revision 3 does not allow "Write" (rules: deny.Write)"#)
     );
     assert_eq!(
-        refusal(&drive, &admitted, &grant(3), call("unlisted")).as_deref(),
+        refusal(drive.as_ref(), &admitted, &grant(3), call("unlisted")).as_deref(),
         Some(
             r#"Drive grant "phone" at revision 3 does not allow "unlisted" (rules: none allows it)"#
         )
@@ -139,22 +145,22 @@ fn a_grants_call_is_decided_by_its_policy_at_the_turns_revision() {
         )
     };
     assert_eq!(
-        refusal(&drive, &admitted, &grant(4), call("Read")),
+        refusal(drive.as_ref(), &admitted, &grant(4), call("Read")),
         Some(unavailable(4))
     );
     let other = Initiation::checked_grant(GrantInitiator::new("laptop", 3).unwrap());
-    assert!(refusal(&drive, &admitted, &other, call("Read")).is_some());
+    assert!(refusal(drive.as_ref(), &admitted, &other, call("Read")).is_some());
 }
 
 #[test]
 fn a_grants_call_nothing_can_check_is_refused() {
     let admitted = AdmittedPolicies::default();
     admitted.admit("phone", 3, read_only());
-    assert!(refusal(&OnceLock::new(), &admitted, &grant(3), call("Read")).is_some());
+    assert!(refusal(None, &admitted, &grant(3), call("Read")).is_some());
     let drive = bound();
-    assert!(refusal(&drive, &admitted, &grant(3), call("broken")).is_some());
+    assert!(refusal(drive.as_ref(), &admitted, &grant(3), call("broken")).is_some());
     admitted.admit("phone", 5, ToolPolicy::preset(ToolPreset::All));
-    assert!(refusal(&drive, &admitted, &grant(5), call("Read"))
+    assert!(refusal(drive.as_ref(), &admitted, &grant(5), call("Read"))
         .is_some_and(|reason| reason.contains("unavailable")));
 }
 
@@ -168,10 +174,10 @@ fn admitted_policies_keep_at_most_their_bound() {
     }
     admitted.admit("phone", 0, read_only());
     admitted.admit("phone", bound, read_only());
-    assert!(refusal(&drive, &admitted, &grant(1), call("Read")).is_some());
+    assert!(refusal(drive.as_ref(), &admitted, &grant(1), call("Read")).is_some());
     for revision in [0, 2, bound] {
         assert_eq!(
-            refusal(&drive, &admitted, &grant(revision), call("Read")),
+            refusal(drive.as_ref(), &admitted, &grant(revision), call("Read")),
             None
         );
     }

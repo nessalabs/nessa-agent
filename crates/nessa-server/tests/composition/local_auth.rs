@@ -509,7 +509,7 @@ async fn startup_records_offline_credential_rotations_once() {
     .await
     .unwrap();
     drop(
-        product_state(&config, Arc::new(StartupClock), None, &leader)
+        product_state(&config, Arc::new(StartupClock), None, &leader, None)
             .await
             .unwrap(),
     );
@@ -540,7 +540,7 @@ async fn startup_records_offline_credential_rotations_once() {
 
     let leader = super::super::leader::lead(&config).await.unwrap();
     drop(
-        product_state(&config, Arc::new(StartupClock), None, &leader)
+        product_state(&config, Arc::new(StartupClock), None, &leader, None)
             .await
             .unwrap(),
     );
@@ -575,7 +575,7 @@ async fn startup_refuses_an_unreadable_committed_fence_source() {
     log.store(&empty, &before).await.unwrap();
     let config = startup_environment(&namespace);
     let leader = super::super::leader::lead(&config).await.unwrap();
-    let result = product_state(&config, Arc::new(StartupClock), None, &leader).await;
+    let result = product_state(&config, Arc::new(StartupClock), None, &leader, None).await;
     assert!(matches!(result, Err(RunError::Authentication(_))));
     assert_eq!(log.load().await.unwrap(), before);
 }
@@ -1437,7 +1437,7 @@ async fn waiting_in_a_composed_server(settings: Option<&str>) -> Vec<&'static st
             nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew).unwrap();
         std::io::Write::write_all(&mut file, settings.as_bytes()).unwrap();
     }
-    let product = product_state(&config, Arc::new(StartupClock), None, &leader)
+    let product = product_state(&config, Arc::new(StartupClock), None, &leader, None)
         .await
         .unwrap();
     let bound = std::net::SocketAddr::from(([127, 0, 0, 1], 8080));
@@ -1524,7 +1524,7 @@ async fn hosted_first_boot_initializes_registry_without_local_tokens_and_is_idem
     let config = Environment::load(&env).unwrap();
 
     let leader = super::super::leader::lead_now(&config).await.unwrap();
-    let first = product_state(&config, Arc::new(StartupClock), None, &leader)
+    let first = product_state(&config, Arc::new(StartupClock), None, &leader, None)
         .await
         .unwrap();
     let first_gateway = first.routes.gateway.clone();
@@ -1570,7 +1570,7 @@ async fn hosted_first_boot_initializes_registry_without_local_tokens_and_is_idem
     drop(store);
 
     let leader = super::super::leader::lead_now(&config).await.unwrap();
-    let second = product_state(&config, Arc::new(StartupClock), None, &leader)
+    let second = product_state(&config, Arc::new(StartupClock), None, &leader, None)
         .await
         .unwrap();
     assert_eq!(second.routes.gateway, first_gateway);
@@ -1789,7 +1789,7 @@ async fn spec_follow_027_places_carry_the_stores_name() {
         .set("NESSA_IDENTITY_FIRST_ADMIN", "ada@example.com");
     let config = Environment::load(&env).unwrap();
     let leader = super::super::leader::lead_now(&config).await.unwrap();
-    let product = product_state(&config, Arc::new(StartupClock), None, &leader)
+    let product = product_state(&config, Arc::new(StartupClock), None, &leader, None)
         .await
         .unwrap();
     let stores = leader.store_incarnation().to_string().replace('-', "");

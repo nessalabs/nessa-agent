@@ -1,5 +1,4 @@
 use super::super::{ConversationService, LiveConversation};
-use crate::application::drive_tools::DriveTools;
 use crate::application::ConversationError;
 use nessa_agent_domain::agent_execution::executions::GrantInitiator;
 use nessa_agent_engine::handles::Phase;
@@ -27,13 +26,13 @@ impl ConversationService {
         non_default_mode: bool,
     ) -> Result<Result<(), ConversationError>, ConversationError> {
         let refused = Ok(Err(ConversationError::DrivePolicyUnenforceable));
-        let Some(drive) = self.inner.drive.get() else {
+        let Some(drive) = self.inner.drive.as_ref() else {
             return refused;
         };
         if live.tool_source.is_none() || non_default_mode {
             return refused;
         }
-        if self.inner.directory.get().is_some_and(|directory| {
+        if self.inner.directory.as_ref().is_some_and(|directory| {
             crate::application::drive_tools::folder_grant_unkept(
                 directory,
                 grant.grant(),
@@ -61,9 +60,5 @@ impl ConversationService {
             Ok(None) => refused,
             Err(error) => Err(error),
         }
-    }
-
-    pub fn bind_drive_tools(&self, drive: DriveTools) {
-        assert!(self.inner.drive.set(drive).is_ok(), "drive wired once");
     }
 }

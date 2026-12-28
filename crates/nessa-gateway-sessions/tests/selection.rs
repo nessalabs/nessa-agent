@@ -9,9 +9,15 @@ use nessa_contract_sessions::methods::{
     SessionsSend, SessionsSetApprovalMode, SessionsSetModel, SessionsSteer,
 };
 use nessa_conversation::application::{
-    ConversationCaller, ConversationService, RequestedConversation,
+    ConversationCaller, ConversationDependencies, ConversationLimits, ConversationService,
+    ConversationWiring, RequestedConversation,
 };
-use nessa_conversation_stores::conversation_test_support::mode_fixture;
+use nessa_conversation_stores::conversation_test_support::{
+    access_policy, claude_erasers, in_process_environment, mode_agents, mode_fixture,
+    runtime_message_commit_clock, AcceptingCreationAudit, AcceptingDeletionAudit, InMemoryStorage,
+    MemoryRepository, MemorySummaries, ProviderFactory, RecordingFileLinkAudit, RecordingModeAudit,
+    RecordingModeExecutionAudit, RecordingTurnOriginAudit, TestClock, Unlisted, DELETION_BUDGETS,
+};
 use nessa_gateway_frame::testing::{ask, owner, person, Said, SignedIn};
 use nessa_gateway_sessions::stand_ins::{StandInDoor, StandInPhone, StandInTimes};
 use nessa_gateway_sessions::{RunningArea, SendingArea, ServiceRunning, ServiceSending, Standings};
@@ -68,11 +74,42 @@ async fn choose(area: &RunningArea, agent: &str) -> Result<Value, Said> {
 
 #[tokio::test]
 async fn spec_model_070_selection_changed_send_steer_set_model() {
-    let (service, provider, ..) = mode_fixture();
-    made(&service).await;
     let directory = tempfile::tempdir().unwrap();
     let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
-    service.bind_commands(storage.clone());
+    let provider = Arc::new(ProviderFactory::default());
+    let repository = Arc::new(MemoryRepository::default());
+    let execution_audit = Arc::new(RecordingModeExecutionAudit::default());
+    let mode_audit = Arc::new(RecordingModeAudit::default());
+    let service = ConversationService::with_wiring(
+        ConversationDependencies {
+            input_files: None,
+            access_policy: access_policy(),
+            agents: mode_agents(provider.clone(), execution_audit),
+            storage: Arc::new(InMemoryStorage::new()),
+            metadata: repository,
+            mode_audit,
+            creation_audit: Arc::new(AcceptingCreationAudit),
+            file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
+            deletion_audit: Arc::new(AcceptingDeletionAudit),
+            attachments: None,
+            summaries: Arc::new(MemorySummaries::default()),
+            listing: Arc::new(Unlisted),
+            provider_sessions: claude_erasers(),
+            deletion_budgets: DELETION_BUDGETS,
+            message_commit_clock: runtime_message_commit_clock(),
+            clock: Arc::new(TestClock),
+            environment: in_process_environment(),
+        },
+        ConversationLimits::default(),
+        None,
+        ConversationWiring {
+            commands: Some(storage.clone()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    made(&service).await;
     let (area, me) = (sending(&service), owner(person("person", "org")));
 
     for (method, agent, outcome) in [

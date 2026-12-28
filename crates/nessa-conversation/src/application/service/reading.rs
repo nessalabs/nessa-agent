@@ -9,20 +9,23 @@ pub(super) mod summaries;
 pub mod transcript;
 pub(super) mod views;
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use tokio::sync::oneshot;
 
 pub(super) struct ReadingState {
-    changes: OnceLock<Arc<nessa_changes::application::ChangesService>>,
-    changes_audit: OnceLock<Arc<dyn crate::application::ChangesAudit>>,
+    changes: Option<Arc<nessa_changes::application::ChangesService>>,
+    changes_audit: Option<Arc<dyn crate::application::ChangesAudit>>,
     drain: std::sync::Mutex<Option<oneshot::Sender<()>>>,
 }
 
 impl ReadingState {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(
+        changes: Option<Arc<nessa_changes::application::ChangesService>>,
+        changes_audit: Option<Arc<dyn crate::application::ChangesAudit>>,
+    ) -> Self {
         Self {
-            changes: OnceLock::new(),
-            changes_audit: OnceLock::new(),
+            changes,
+            changes_audit,
             drain: std::sync::Mutex::new(None),
         }
     }

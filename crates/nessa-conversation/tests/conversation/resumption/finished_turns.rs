@@ -82,11 +82,17 @@ async fn the_parent_is_told(
     storage: Arc<dyn SessionStorage>,
 ) {
     let directory = tempfile::tempdir().unwrap();
-    let service = durable.start_on(storage, FailureBackoff::default());
-    service.bind_commands(Arc::new(
-        RecordStorage::new(directory.path().join("records")).unwrap(),
-    ));
-    service.bind_thread_reports(Arc::new(WaitingReports::default()));
+    let service = durable.start_on_wired(
+        storage,
+        FailureBackoff::default(),
+        crate::application::ConversationWiring {
+            commands: Some(Arc::new(
+                RecordStorage::new(directory.path().join("records")).unwrap(),
+            )),
+            thread_reports: Some(Arc::new(WaitingReports::default())),
+            ..Default::default()
+        },
+    );
     let parent = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     let requested = crate::application::RequestedConversation::default();
     let created = service.create(parent.clone(), caller("parent"), requested);
@@ -140,8 +146,10 @@ async fn spec_embed_018_a_stop_of_a_finished_turn_after_the_restart_says_it_was_
     let commands = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
     let durable = Durable::new();
     let id = died_after_the_report(&durable).await;
-    let service = durable.start();
-    service.bind_commands(commands.clone());
+    let service = durable.start_with_wiring(crate::application::ConversationWiring {
+        commands: Some(commands.clone()),
+        ..Default::default()
+    });
     let stopped = service.stop_command(commands, id.clone(), caller("stop"), "work".into());
     let receipt = tokio::time::timeout(BOUND, stopped).await.unwrap().unwrap();
     assert_eq!(receipt.outcome(), Some(MutationOutcome::AlreadyFinal));
@@ -203,8 +211,10 @@ async fn a_stop_that_meets_a_reopening_ends_the_message_and_opens_nothing() {
     let directory = tempfile::tempdir().unwrap();
     let commands = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
     let durable = Durable::new();
-    let service = durable.start();
-    service.bind_commands(commands.clone());
+    let service = durable.start_with_wiring(crate::application::ConversationWiring {
+        commands: Some(commands.clone()),
+        ..Default::default()
+    });
     let (id, release) = running_turn(&service, &durable).await;
     let (closes, close_gate) = tokio::sync::oneshot::channel();
     *durable.provider.close_gate.lock().unwrap() = Some(close_gate);

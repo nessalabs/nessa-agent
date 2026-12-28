@@ -74,15 +74,8 @@ fn binding_result(result: BindingApplied) -> Result<bool, ConversationError> {
 }
 
 impl ConversationService {
-    pub fn bind_team_profiles(&self, team: TeamProfiles) {
-        assert!(
-            self.inner.sharing.team_profiles.set(team).is_ok(),
-            "team_profiles wired once"
-        );
-    }
-
     pub(in crate::application::service) fn team_profiles(&self) -> Option<&TeamProfiles> {
-        self.inner.sharing.team_profiles.get()
+        self.inner.sharing.team_profiles.as_ref()
     }
 
     fn profile_ask<'a>(

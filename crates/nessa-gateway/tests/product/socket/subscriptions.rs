@@ -305,6 +305,7 @@ fn conversation_service_with_repository(
         metadata.clone(),
         storage.clone(),
         crate::conversation_test_support::access_policy(),
+        crate::conversation::application::ConversationWiring::default(),
     )
 }
 
@@ -318,8 +319,18 @@ fn conversation_service_with_summaries(
     summaries: Arc<dyn crate::conversation::application::ConversationSummaries>,
     commands: Arc<dyn nessa_agent_ports::agent_execution::commands::CreationStorage>,
     access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+    mut wiring: crate::conversation::application::ConversationWiring,
 ) -> Arc<ConversationService> {
-    let service = ConversationService::new(
+    wiring.commands = Some(commands);
+    wiring.note_authors = Some(metadata.clone());
+    wiring.drive_tools = Some(crate::conversation::application::DriveTools {
+        grants: metadata.clone(),
+        evaluator: Arc::new(
+            nessa_conversation_stores::infrastructure::CedarToolPolicyEvaluator::new().unwrap(),
+        ),
+        audit: Arc::new(AcceptingDriveToolAudit),
+    });
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy,
@@ -347,17 +358,9 @@ fn conversation_service_with_summaries(
         },
         ConversationLimits::default(),
         None,
+        wiring,
     )
     .unwrap();
-    service.bind_commands(commands);
-    service.bind_note_authors(metadata.clone());
-    service.bind_drive_tools(crate::conversation::application::DriveTools {
-        grants: metadata.clone(),
-        evaluator: Arc::new(
-            nessa_conversation_stores::infrastructure::CedarToolPolicyEvaluator::new().unwrap(),
-        ),
-        audit: Arc::new(AcceptingDriveToolAudit),
-    });
     Arc::new(service)
 }
 
@@ -440,6 +443,24 @@ impl SubscriptionFixture {
         Self::with_summaries(|metadata| metadata.clone()).await
     }
 
+    async fn new_with_wiring(
+        wiring: impl FnOnce(
+            &std::path::Path,
+            &Arc<LocalConversationStore>,
+        ) -> crate::conversation::application::ConversationWiring,
+    ) -> Self {
+        Self::open_with_wiring(
+            |metadata| metadata.clone(),
+            |storage| {
+                storage.clone()
+                    as Arc<dyn nessa_agent_ports::agent_execution::commands::CreationStorage>
+            },
+            |_| crate::conversation_test_support::access_policy(),
+            wiring,
+        )
+        .await
+    }
+
     async fn with_summaries(
         summaries: impl FnOnce(
             &Arc<LocalConversationStore>,
@@ -480,6 +501,27 @@ impl SubscriptionFixture {
             -> Arc<dyn nessa_agent_ports::agent_execution::commands::CreationStorage>,
         policy: impl FnOnce(&std::path::Path) -> Arc<dyn ConversationAccessPolicyEvaluator>,
     ) -> Self {
+        Self::open_with_wiring(summaries, commands, policy, |_, _| {
+            crate::conversation::application::ConversationWiring::default()
+        })
+        .await
+    }
+
+    async fn open_with_wiring(
+        summaries: impl FnOnce(
+            &Arc<LocalConversationStore>,
+        )
+            -> Arc<dyn crate::conversation::application::ConversationSummaries>,
+        commands: impl FnOnce(
+            &Arc<RecordStorage>,
+        )
+            -> Arc<dyn nessa_agent_ports::agent_execution::commands::CreationStorage>,
+        policy: impl FnOnce(&std::path::Path) -> Arc<dyn ConversationAccessPolicyEvaluator>,
+        wiring: impl FnOnce(
+            &std::path::Path,
+            &Arc<LocalConversationStore>,
+        ) -> crate::conversation::application::ConversationWiring,
+    ) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let private = directory.path().join("conversations");
         nessa_local_storage::create_directory(&private).unwrap();
@@ -501,6 +543,7 @@ impl SubscriptionFixture {
             summaries(&metadata),
             commands(&storage),
             access_policy,
+            wiring(&private, &metadata),
         );
         let (state, authority) = fixture(MembershipRole::Member);
         grants(
@@ -3788,16 +3831,22 @@ async fn a_host_marked_note_is_taken_at_most_once_by_the_turn_its_gate_allows() 
     use nessa_agent_engine::agent_execution::sessions::NoteWithdrawal;
     use nessa_agent_ports::agent_execution::permissions::ActionContext;
     use nessa_agent_ports::agent_execution::sessions::{HostMark, NoteRetirementReason, NoteState};
-    let fixture = SubscriptionFixture::new().await;
-    fixture.turn("first").await;
-    fixture.settled_read(1).await;
     let gate = Arc::new(PausingGate {
         says: Mutex::new(GateSays::Allow),
         pause: AtomicBool::new(false),
         entered: Notify::new(),
         release: Notify::new(),
     });
-    fixture.service.bind_note_gate(gate.clone());
+    let gate_for_wiring = gate.clone();
+    let fixture = SubscriptionFixture::new_with_wiring(move |_, _| {
+        crate::conversation::application::ConversationWiring {
+            note_gate: Some(gate_for_wiring),
+            ..Default::default()
+        }
+    })
+    .await;
+    fixture.turn("first").await;
+    fixture.settled_read(1).await;
     let access = caller(&fixture.session, "host".into());
     let mark = |key: &str| HostMark::new("issue", key).unwrap();
     let leave = |key: &'static str| {
@@ -3924,19 +3973,6 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
         SqliteDirectoryGrants,
     };
     use std::os::unix::fs::PermissionsExt;
-    let mut fixture = SubscriptionFixture::new()
-        .await
-        .with_devices(Devices::new(&[
-            ("phone", "phone-receiver", "principal", true),
-            ("stranger", "stranger", "someone-else", true),
-            ("gone", "gone", "principal", false),
-        ]));
-    *fixture.authority.snapshot.lock().unwrap() =
-        snapshot(MembershipRole::Admin, MembershipStatus::Active);
-    grants(
-        &fixture.authority,
-        &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
-    );
     let store = TempDir::new().unwrap();
     std::fs::set_permissions(store.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let path = directory_grants_path(store.path());
@@ -3947,13 +3983,30 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
             1_700_000_000_000
         }
     }
-    let grants = SqliteDirectoryGrants::open(&path, Arc::new(Ticks)).unwrap();
-    fixture.service.bind_directory_access(
-        Arc::new(DirectoryAccess::new(
-            Arc::new(grants),
-            Arc::new(CedarDirectoryPolicyEvaluator),
-        )),
-        Arc::new(LocalDirectoryFiles),
+    let directory_grants = SqliteDirectoryGrants::open(&path, Arc::new(Ticks)).unwrap();
+    let mut fixture = SubscriptionFixture::new_with_wiring(move |_, _| {
+        crate::conversation::application::ConversationWiring {
+            directory_access: Some(crate::conversation::application::DirectoryAccessWiring {
+                access: Arc::new(DirectoryAccess::new(
+                    Arc::new(directory_grants),
+                    Arc::new(CedarDirectoryPolicyEvaluator),
+                )),
+                files: Arc::new(LocalDirectoryFiles),
+            }),
+            ..Default::default()
+        }
+    })
+    .await
+    .with_devices(Devices::new(&[
+        ("phone", "phone-receiver", "principal", true),
+        ("stranger", "stranger", "someone-else", true),
+        ("gone", "gone", "principal", false),
+    ]));
+    *fixture.authority.snapshot.lock().unwrap() =
+        snapshot(MembershipRole::Admin, MembershipStatus::Active);
+    grants(
+        &fixture.authority,
+        &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
     );
     let devices = fixture.state.reads.passive_read.as_ref();
     let folders = nessa_gateway_people::FoldersArea {

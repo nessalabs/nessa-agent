@@ -2544,6 +2544,64 @@ fn assemble(
     )
 }
 
+pub fn fixture_with_wiring(
+    limits: ConversationLimits,
+    wiring: crate::application::ConversationWiring,
+) -> (
+    ConversationService,
+    Arc<ProviderFactory>,
+    Arc<MemoryRepository>,
+    Arc<InMemoryStorage>,
+) {
+    let summaries = Arc::new(MemorySummaries::default());
+    let repository = Arc::new(MemoryRepository::default());
+    assemble_with_wiring(
+        Chosen {
+            agents: |provider| only(Arc::new(Provider::new(provider))),
+            access_policy: crate::conversation_test_support::access_policy(),
+        },
+        limits,
+        crate::infrastructure::in_process_environment().into(),
+        Arc::new(MemoryListing {
+            repository: repository.clone(),
+            summaries: summaries.clone(),
+        }),
+        repository,
+        Arc::new(InMemoryStorage::new()),
+        summaries,
+        wiring,
+    )
+}
+
+pub fn fixture_with_summaries_and_wiring(
+    limits: ConversationLimits,
+    wiring: crate::application::ConversationWiring,
+) -> (
+    ConversationService,
+    Arc<MemoryRepository>,
+    Arc<MemorySummaries>,
+) {
+    let summaries = Arc::new(MemorySummaries::default());
+    let repository = Arc::new(MemoryRepository::default());
+    let (service, _, repository, _) = assemble_with_wiring(
+        Chosen {
+            agents: |provider| only(Arc::new(Provider::new(provider))),
+            access_policy: crate::conversation_test_support::access_policy(),
+        },
+        limits,
+        crate::infrastructure::in_process_environment().into(),
+        Arc::new(MemoryListing {
+            repository: repository.clone(),
+            summaries: summaries.clone(),
+        }),
+        repository,
+        Arc::new(InMemoryStorage::new()),
+        summaries.clone(),
+        wiring,
+    );
+    (service, repository, summaries)
+}
+
 struct Chosen {
     agents: fn(Arc<ProviderFactory>) -> ConversationAgents,
     access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
@@ -2563,8 +2621,36 @@ fn assemble_with(
     Arc<MemoryRepository>,
     Arc<InMemoryStorage>,
 ) {
+    assemble_with_wiring(
+        chosen,
+        limits,
+        environment,
+        listing,
+        repository,
+        storage,
+        summaries,
+        crate::application::ConversationWiring::default(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn assemble_with_wiring(
+    chosen: Chosen,
+    limits: ConversationLimits,
+    environment: crate::application::Environments,
+    listing: Arc<dyn crate::application::ConversationListing>,
+    repository: Arc<MemoryRepository>,
+    storage: Arc<InMemoryStorage>,
+    summaries: Arc<MemorySummaries>,
+    wiring: crate::application::ConversationWiring,
+) -> (
+    ConversationService,
+    Arc<ProviderFactory>,
+    Arc<MemoryRepository>,
+    Arc<InMemoryStorage>,
+) {
     let provider = Arc::new(ProviderFactory::default());
-    let service = ConversationService::new(
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: chosen.access_policy,
@@ -2590,6 +2676,7 @@ fn assemble_with(
         },
         limits,
         None,
+        wiring,
     )
     .unwrap();
     (service, provider, repository, storage)

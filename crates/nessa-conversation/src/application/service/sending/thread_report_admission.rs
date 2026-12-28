@@ -271,7 +271,7 @@ impl ConversationService {
                 continue;
             };
             let expected = receipts[index].binding().clone();
-            if let Some(store) = self.inner.sending.scheduled_messages.get() {
+            if let Some(store) = self.inner.sending.scheduled_messages.as_ref() {
                 if let Some(evidence) = store
                     .command_evidence(&id.to_string(), record.request.execution_id.as_str())
                     .await?

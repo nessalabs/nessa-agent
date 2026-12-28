@@ -54,6 +54,7 @@ const TOO_OLD_FOR: Duration = Duration::from_secs(600);
 pub(super) struct Away {
     pub(super) threads: Arc<Aways>,
     chats: Arc<FileChatRecords>,
+    calls: Arc<FolderCalls>,
     pub(super) moved: Arc<MovedChats>,
     audit: Arc<FileAwayAudit>,
     handed: PathBuf,
@@ -85,9 +86,11 @@ pub(super) fn compose(
     ));
     let root = namespace.join("moved-chats");
     let chats = Arc::new(FileChatRecords::new(root.join("records")));
+    let calls = Arc::new(FolderCalls::new(chats.clone()));
     Ok(Away {
         threads,
         moved: Arc::new(MovedChats::new(chats.clone())),
+        calls,
         chats,
         audit,
         handed: root.join("histories"),
@@ -142,13 +145,16 @@ impl Away {
         Arc::new(AwayThreads::new(self.threads.clone(), self.chats.clone()))
     }
 
+    pub(super) fn far_folders(&self) -> Arc<dyn nessa_conversation::application::FarFolders> {
+        self.calls.clone()
+    }
+
     pub(super) fn serve(&self, served: ServedChats) -> Moving {
         self.threads.bind_threads(Arc::new(SavedThreads {
             saved: served.saved.clone(),
             chats: self.chats.clone(),
         }));
-        let calls = Arc::new(FolderCalls::new(self.chats.clone()));
-        served.service.bind_far_folders(calls.clone());
+        let calls = self.calls.clone();
         let folders = Arc::new(FolderRuns::new(
             self.threads.clone(),
             self.chats.clone(),

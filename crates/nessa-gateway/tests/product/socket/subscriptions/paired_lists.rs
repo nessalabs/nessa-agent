@@ -159,9 +159,21 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
     };
     use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
 
-    let fixture = SubscriptionFixture::new()
-        .await
-        .with_devices(this_device(true));
+    let kept_channels = Arc::new(std::sync::OnceLock::new());
+    let store_channels = kept_channels.clone();
+    let fixture = SubscriptionFixture::new_with_wiring(move |private, _| {
+        let channels = Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap());
+        let _ = store_channels.set(channels.clone());
+        crate::conversation::application::ConversationWiring {
+            channels: Some(crate::conversation::application::ChannelsWiring {
+                store: channels,
+                folders: Arc::new(LocalChannelFolders::new(private, None).unwrap()),
+            }),
+            ..Default::default()
+        }
+    })
+    .await
+    .with_devices(this_device(true));
     grants(
         &fixture.authority,
         &[
@@ -174,11 +186,7 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
     let shared = stored_row(&fixture, 1, true).await;
     let hidden = stored_row(&fixture, 2, false).await;
     let private = fixture._directory.path().join("conversations");
-    let channels = Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap());
-    fixture.service.bind_channels(
-        channels.clone(),
-        Arc::new(LocalChannelFolders::new(&private, None).unwrap()),
-    );
+    let channels = kept_channels.get().unwrap().clone();
     let visible_channel = ChannelId::new("ch_aaaaaaaaaa").unwrap();
     for (channel_id, conversation) in [
         (visible_channel.clone(), &shared),

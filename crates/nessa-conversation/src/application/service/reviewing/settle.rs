@@ -282,16 +282,6 @@ impl ConversationService {
             .map(|_| deadline))
     }
 
-    pub fn bind_voice_lease_authority(
-        &self,
-        authority: std::sync::Arc<dyn crate::application::VoiceLeaseAuthority>,
-    ) {
-        assert!(
-            self.inner.reviewing.voice_lease.set(authority).is_ok(),
-            "voice_lease wired once"
-        );
-    }
-
     pub(in crate::application::service) fn voice_grant_live(
         &self,
         organization: &OrganizationId,
@@ -301,7 +291,7 @@ impl ConversationService {
         self.inner
             .reviewing
             .voice_lease
-            .get()
+            .as_ref()
             .is_some_and(|authority| authority.grant_live(organization, principal, grant_id))
     }
 
@@ -313,7 +303,7 @@ impl ConversationService {
         self.inner
             .reviewing
             .voice_lease
-            .get()
+            .as_ref()
             .is_some_and(|authority| authority.lease_live(organization, principal))
     }
 
@@ -325,7 +315,7 @@ impl ConversationService {
         self.inner
             .reviewing
             .voice_lease
-            .get()
+            .as_ref()
             .and_then(|authority| authority.expired_lease_end_ms(organization, principal))
     }
 

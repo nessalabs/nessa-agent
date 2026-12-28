@@ -88,10 +88,12 @@ impl SessionStorageLease for HeldEndLease {
 async fn a_report_waits_until_the_turns_end_is_saved() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
+    nessa_local_storage::create_directory(&root).unwrap();
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
     let held = HeldEnd::default();
-    let (service, storage, metadata) = fixture_saving_through(
+    let store = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
+    let (service, storage, metadata) = fixture_saving_through_with_wiring(
         &root,
         provider.clone(),
         nessa_conversation_stores::infrastructure::in_process_environment().into(),
@@ -103,10 +105,12 @@ async fn a_report_waits_until_the_turns_end_is_saved() {
                 held: held.clone(),
             })
         },
+        |storage| ConversationWiring {
+            commands: Some(storage.clone()),
+            thread_reports: Some(store.clone()),
+            ..ConversationWiring::default()
+        },
     );
-    service.bind_commands(storage.clone());
-    let store = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
-    service.bind_thread_reports(store.clone());
     let parent = id();
     let child = id();
     opened(&service, &provider, &parent).await;
@@ -190,12 +194,16 @@ async fn a_report_waits_until_the_turns_end_is_saved() {
 async fn failed_send_cleanup_for_another_child_preserves_the_saved_report() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
+    nessa_local_storage::create_directory(&root).unwrap();
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    service.bind_commands(storage.clone());
     let store = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
-    service.bind_thread_reports(store.clone());
+    let (service, storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
+            commands: Some(storage.clone()),
+            thread_reports: Some(store.clone()),
+            ..ConversationWiring::default()
+        });
     let parent = id();
     let child = id();
     let other = id();
@@ -268,16 +276,20 @@ async fn failed_send_cleanup_for_another_child_preserves_the_saved_report() {
 async fn a_pending_mcp_report_survives_a_conflicting_target_retry() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
+    nessa_local_storage::create_directory(&root).unwrap();
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    service.bind_commands(storage.clone());
-    super::super::parent_stop::bind(&service, &storage, &root, true).await;
     let store = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
-    service.bind_thread_reports(store.clone());
-    service.bind_agent_tool_audit(Arc::new(
-        DurableAgentToolAudit::new(root.join("agent-audit"), Arc::new(TestClock)).unwrap(),
-    ));
+    let (service, storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
+            commands: Some(storage.clone()),
+            thread_reports: Some(store.clone()),
+            agent_tool_audit: Some(Arc::new(
+                DurableAgentToolAudit::new(root.join("agent-audit"), Arc::new(TestClock)).unwrap(),
+            )),
+            ..ConversationWiring::default()
+        });
+    super::super::parent_stop::bind(&service, &storage, &root, true).await;
     let source = id();
     opened(&service, &provider, &source).await;
     let release_source = hold_turn(&service, &provider, &source, "source-turn").await;
@@ -414,10 +426,13 @@ async fn a_pending_mcp_report_survives_a_conflicting_target_retry() {
     assert!(store.save(&before[0]).await.unwrap());
     drop(store);
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider);
-    service.bind_commands(storage.clone());
     let store = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
-    service.bind_thread_reports(store.clone());
+    let (service, storage, metadata) =
+        fixture_with_wiring(&root, provider, |storage| ConversationWiring {
+            commands: Some(storage.clone()),
+            thread_reports: Some(store.clone()),
+            ..ConversationWiring::default()
+        });
     assert_eq!(service.resume_thread_reports().await.unwrap(), 1);
     assert_eq!(reports_in(&service, &source, 1).await.len(), 1);
     settled_reports(&store).await;

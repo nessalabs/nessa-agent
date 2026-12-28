@@ -338,8 +338,7 @@ async fn a_schedule_store_failure_fails_the_conversation_view() {
         .await
         .unwrap();
 
-    let (off, _, _, _, _) = mode_fixture();
-    off.bind_scheduled_messages(Arc::new(ScheduleReads::new(false, false, false)));
+    let off = mode_service_with_schedule(Arc::new(ScheduleReads::new(false, false, false)));
     state.conversation.service = Some(Arc::new(off));
     let wire = wire_view(&state, projection.read(), WithoutListing::Unavailable)
         .await
@@ -357,8 +356,7 @@ async fn a_schedule_store_failure_fails_the_conversation_view() {
         .await
         .unwrap();
 
-    let (preference, _, _, _, _) = mode_fixture();
-    preference.bind_scheduled_messages(Arc::new(ScheduleReads::new(true, false, true)));
+    let preference = mode_service_with_schedule(Arc::new(ScheduleReads::new(true, false, true)));
     state.conversation.service = Some(Arc::new(preference));
     assert!(
         wire_view(&state, projection.read(), WithoutListing::Unavailable)
@@ -375,8 +373,7 @@ async fn a_schedule_store_failure_fails_the_conversation_view() {
         .await
         .unwrap();
 
-    let (open, _, _, _, _) = mode_fixture();
-    open.bind_scheduled_messages(Arc::new(ScheduleReads::new(false, true, true)));
+    let open = mode_service_with_schedule(Arc::new(ScheduleReads::new(false, true, true)));
     state.conversation.service = Some(Arc::new(open));
     assert!(
         wire_view(&state, projection.read(), WithoutListing::Unavailable)
@@ -392,6 +389,49 @@ async fn a_schedule_store_failure_fails_the_conversation_view() {
         .shutdown()
         .await
         .unwrap();
+}
+
+fn mode_service_with_schedule(
+    reads: Arc<ScheduleReads>,
+) -> crate::conversation::application::ConversationService {
+    let provider = Arc::new(crate::conversation_test_support::ProviderFactory::default());
+    let repository = Arc::new(crate::conversation_test_support::MemoryRepository::default());
+    let execution_audit =
+        Arc::new(crate::conversation_test_support::RecordingModeExecutionAudit::default());
+    let mode_audit = Arc::new(crate::conversation_test_support::RecordingModeAudit::default());
+    crate::conversation::application::ConversationService::with_wiring(
+        crate::conversation::application::ConversationDependencies {
+            input_files: None,
+            access_policy: crate::conversation_test_support::access_policy(),
+            agents: crate::conversation_test_support::mode_agents(provider, execution_audit),
+            storage: Arc::new(crate::conversation_test_support::InMemoryStorage::new()),
+            metadata: repository,
+            mode_audit,
+            creation_audit: Arc::new(crate::conversation_test_support::AcceptingCreationAudit),
+            file_link_audit: Arc::new(
+                crate::conversation_test_support::RecordingFileLinkAudit::default(),
+            ),
+            turn_origin_audit: Arc::new(
+                crate::conversation_test_support::RecordingTurnOriginAudit::default(),
+            ),
+            deletion_audit: Arc::new(crate::conversation_test_support::AcceptingDeletionAudit),
+            attachments: None,
+            summaries: Arc::new(crate::conversation_test_support::MemorySummaries::default()),
+            listing: Arc::new(crate::conversation_test_support::Unlisted),
+            provider_sessions: crate::conversation_test_support::claude_erasers(),
+            deletion_budgets: crate::conversation_test_support::DELETION_BUDGETS,
+            message_commit_clock: crate::conversation_test_support::runtime_message_commit_clock(),
+            clock: Arc::new(crate::conversation_test_support::TestClock),
+            environment: crate::conversation_test_support::in_process_environment(),
+        },
+        crate::conversation::application::ConversationLimits::default(),
+        None,
+        crate::conversation::application::ConversationWiring {
+            scheduled_messages: Some(reads),
+            ..Default::default()
+        },
+    )
+    .unwrap()
 }
 
 #[tokio::test]
@@ -414,11 +454,10 @@ async fn view_snapshot(withdrawn: bool, first: bool, expect_enabled: bool, expec
     }
     let mut view = projection.read();
     view.messages.push(limit_message("turn-1"));
-    let (service, _, _, _, _) = mode_fixture();
     let mut reads = ScheduleReads::new(false, false, !first);
     reads.flip_first = Some(first);
     reads.open_row = Some(open_row("turn-1"));
-    service.bind_scheduled_messages(Arc::new(reads));
+    let service = mode_service_with_schedule(Arc::new(reads));
     state.conversation.service = Some(Arc::new(service));
     let wire = wire_view(&state, view, WithoutListing::Unavailable)
         .await
