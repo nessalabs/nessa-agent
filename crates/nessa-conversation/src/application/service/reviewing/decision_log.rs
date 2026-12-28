@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, HashMap};
 
 use nessa_agent_domain::agent_execution::executions::Initiator;
-use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, OwnerRef, PrincipalId};
 use nessa_conversation_core::decision_explain::{cut_utf8_prefix, day_bucket_start, DAY_MS};
 use nessa_conversation_core::decision_helper::MAX_DECISION_CHANGE_BYTES;
-use nessa_conversation_core::project_rules::{RuleState, MAX_OVERVIEW_GUESSES};
+use nessa_conversation_core::project_rules::{RuleState, ALL_PROJECTS, MAX_OVERVIEW_GUESSES};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::{
     is_interaction_key, AssumptionBasis, DecisionActor, OwnerAsk, OwnerDecisionOutcome,
@@ -849,9 +849,14 @@ impl ConversationService {
             .await?;
         let rows = self.admit_decision_rows(&caller, raw_rows).await?;
         let mut known_projects = Vec::new();
+        let mut project_people =
+            HashMap::from([(ChannelId::DEFAULT.to_owned(), caller.answerer().clone())]);
         match self.list_channels_admitted(&caller, &admission).await {
             Ok(listing) => {
                 for channel in listing.channels {
+                    if let OwnerRef::Person(person) = channel.owner().subject() {
+                        project_people.insert(channel.id().as_str().to_owned(), person.clone());
+                    }
                     known_projects.push(ProjectOverviewMeta {
                         project_id: channel.id().as_str().to_owned(),
                         name: channel.name().as_str().to_owned(),
@@ -895,21 +900,51 @@ impl ConversationService {
             .await?;
         let mut confirmed_by_project: HashMap<String, u64> = HashMap::new();
         for rule in &all_rules {
-            if rule.state == RuleState::Confirmed && visible_projects.contains(&rule.project_id) {
+            if rule.state == RuleState::Confirmed
+                && (rule.project_id == ALL_PROJECTS || visible_projects.contains(&rule.project_id))
+            {
                 *confirmed_by_project
                     .entry(rule.project_id.clone())
                     .or_default() += 1;
             }
         }
+        let confirmed_in = |project: &str| confirmed_by_project.get(project).copied().unwrap_or(0);
+        let mut for_all_projects =
+            HashMap::from([(caller.answerer().clone(), confirmed_in(ALL_PROJECTS))]);
+        let mut others_for_all_projects = 0;
+        for person in project_people.values() {
+            if for_all_projects.contains_key(person) {
+                continue;
+            }
+            let kept = self
+                .inner
+                .summaries
+                .list_project_rules(
+                    &caller.organization_id,
+                    ALL_PROJECTS,
+                    person.as_str(),
+                    false,
+                    false,
+                )
+                .await?
+                .len() as u64;
+            for_all_projects.insert(person.clone(), kept);
+            others_for_all_projects += kept;
+        }
+        let in_force = |project: &str| {
+            confirmed_in(project)
+                + project_people
+                    .get(project)
+                    .and_then(|person| for_all_projects.get(person))
+                    .copied()
+                    .unwrap_or(0)
+        };
         for project in &mut overview.projects {
-            project.totals.rules = confirmed_by_project
-                .get(&project.project_id)
-                .copied()
-                .unwrap_or(0);
+            project.totals.rules = in_force(&project.project_id);
         }
         overview.totals.rules = match project_id.as_deref() {
-            Some(target) => confirmed_by_project.get(target).copied().unwrap_or(0),
-            None => confirmed_by_project.values().copied().sum(),
+            Some(target) => in_force(target),
+            None => confirmed_by_project.values().copied().sum::<u64>() + others_for_all_projects,
         };
 
         let raw_proposals = self

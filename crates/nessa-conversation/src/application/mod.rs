@@ -278,13 +278,14 @@ pub use service::{
     ThreadEvent,
 };
 pub use service::{
-    format_stale_rule_basis, DecisionExplainedEvent, DecisionHelperHook, DecisionScreenInput,
-    DecisionScreenOutcome, HelperNotesEditInput, HelperProposeRuleInput, ProjectRuleProposalView,
-    ProjectRulesRead, RuleChangeNotice, RuleChangeOutcome, RuleChangeRequest, RuleConfirmedEvent,
-    DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL, HELPER_NOTES_EDIT_TOOL,
-    HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL, HELPER_READ_PROJECT_ARTIFACT_TOOL,
-    HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS, PROJECT_RULES_TOOL,
-    RULE_QUESTION_CONFIRM_LABEL, RULE_QUESTION_DECLINE_LABEL, RULE_QUESTION_ONCE_LABEL,
+    format_stale_rule_basis, rule_told_to_agent, DecisionExplainedEvent, DecisionHelperHook,
+    DecisionScreenInput, DecisionScreenOutcome, HelperNotesEditInput, HelperProposeRuleInput,
+    ProjectRuleProposalView, ProjectRulesRead, RuleChangeNotice, RuleChangeOutcome,
+    RuleChangeRequest, RuleConfirmedEvent, DECISION_SCREEN_TOOL,
+    HELPER_LIST_PROJECT_ARTIFACTS_TOOL, HELPER_NOTES_EDIT_TOOL, HELPER_PROPOSE_RULE_TOOL,
+    HELPER_READ_CHAT_TOOL, HELPER_READ_PROJECT_ARTIFACT_TOOL, HELPER_READ_PROJECT_CONTEXT_TOOL,
+    MAX_CHAT_READ_TURNS, PROJECT_RULES_TOOL, RULE_QUESTION_CONFIRM_LABEL,
+    RULE_QUESTION_DECLINE_LABEL, RULE_QUESTION_ONCE_LABEL,
 };
 pub use service::{
     AccessRequestOutcome, ChainEnd, Device, ProjectThread, ProjectThreads, ProjectThreadsAsked,
