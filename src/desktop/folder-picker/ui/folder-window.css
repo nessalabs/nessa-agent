@@ -27,6 +27,7 @@
   border-radius: inherit;
   background: var(--folder-surface);
   font-size: var(--desktop-text-body);
+  letter-spacing: normal;
   line-height: 18px;
   -webkit-user-select: none;
   user-select: none;
@@ -472,6 +473,11 @@
 .folder-refused > button {
   padding-inline: 14px;
   border-radius: var(--desktop-radius-pill);
+}
+
+.folder-window :is(.folder-foot, .folder-refused) > button {
+  font-size: var(--desktop-text-footnote);
+  font-weight: 500;
 }
 
 .folder-foot p {

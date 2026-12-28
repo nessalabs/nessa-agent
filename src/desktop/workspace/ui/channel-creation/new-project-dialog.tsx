@@ -305,7 +305,10 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
             <div className="new-project-where">
               <DesktopIcon name="folder" size={14} />
               <span>
-                Agents work in <b>{folder ? pathName(folder) : "a new folder"}</b>
+                Agents work in{" "}
+                <b title={folder ?? undefined}>
+                  {folder ? pathName(folder) : "a new folder"}
+                </b>
               </span>
               <button
                 type="button"
