@@ -48,7 +48,7 @@ looked at but never read.
 | --- | --- | --- |
 | A layer, its colour, fade, picture or place changed | yes | in that frame |
 | A fade is running at the top | yes, in every frame | in every frame, up to 60 in a row, then 20 a second |
-| A scroll, or a picture, transition or animation finished at the top; the page is built, loaded, shown again, or paints first | not always | in the next frame, at most every 100 ms |
+| A scroll; an animated picture at the top (a filter, say); a picture, transition or animation finished there; the page is built, loaded, shown again, or paints first | not always | in the next frame, at most every 100 ms |
 | Anything else changed | no difference | no |
 
 A change no element or event tells of (a hover that repaints the top, or one

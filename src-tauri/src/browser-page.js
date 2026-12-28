@@ -150,7 +150,9 @@
   const repaintRest = 100
   const repaintBurst = 60
   const repaintRefill = 50
+  let pictures = new Set()
   const topNow = () => {
+    pictures = new Set()
     const fades = new Map()
     const fadeOf = (element) => {
       if (!element) return 1
@@ -163,13 +165,16 @@
     const parts = []
     const coveredBy = (element) => {
       const fade = fadeOf(element)
-      const { backgroundColor, backgroundImage } = styleOf(element)
+      const { backgroundColor, backgroundImage, backgroundPosition, backgroundSize } =
+        styleOf(element)
       const source = element.currentSrc ?? element.src
       const drawn = backgroundImage !== "none" || Boolean(source)
       if (fade === 0 || (!drawn && backgroundColor === "rgba(0, 0, 0, 0)")) return false
       parts.push(backgroundColor, fade)
       if (drawn) {
+        pictures.add(element)
         const { left, top } = element.getBoundingClientRect()
+        parts.push(backgroundPosition, backgroundSize)
         parts.push(backgroundImage, source, Math.round(left), Math.round(top))
       }
       return fade === 1 && (drawn || backgroundColor.startsWith("rgb("))
@@ -192,16 +197,18 @@
     }
     return parts.join()
   }
-  const movingAtTop = () => {
+  const isMoving = (where) => {
     try {
-      return document.getAnimations().some(({ playState, effect }) => {
-        if (playState !== "running" || !effect?.target) return false
-        const { top, bottom } = effect.target.getBoundingClientRect()
-        return top <= 1 && bottom >= 0
-      })
+      return document
+        .getAnimations()
+        .some(({ playState, effect }) => playState === "running" && effect?.target && where(effect.target))
     } catch {
       return false
     }
+  }
+  const overTop = (element) => {
+    const { top, bottom } = element.getBoundingClientRect()
+    return top <= 1 && bottom >= 0
   }
   let top = ""
   let looking = false
@@ -214,6 +221,7 @@
   const look = (at) => {
     const now = topNow()
     const changed = now !== top
+    if (pictures.size > 0 && isMoving((element) => pictures.has(element))) owed = true
     still = changed ? 0 : still + 1
     credit = Math.min(repaintBurst, credit + (at - lookedAt) / repaintRefill)
     lookedAt = at
@@ -232,7 +240,7 @@
     }
     if (unsettled) post({ kind: "repainted" })
     unsettled = false
-    looking = movingAtTop()
+    looking = isMoving(overTop)
     if (looking) frame(look)
   }
   const watchTop = () => {

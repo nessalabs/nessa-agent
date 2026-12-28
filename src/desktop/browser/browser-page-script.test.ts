@@ -364,6 +364,30 @@ it("[BROWSERTINT-006|unit|late-step] keeps looking while an animation at the top
   expect(page.frame(16), "one lower on the page is not waited for").toBe(false)
 })
 
+it("[BROWSERTINT-006|unit|moving-picture] follows a picture that moves within its layer, and reads one that changes in ways a look can't tell", () => {
+  const { page, layer, stack, asks, frames, settle } = topOf()
+  const hero = layer({ image: "url(a.png)" })
+  stack.unshift(hero)
+  let playState = "running"
+  page.shown.getAnimations = () => [{ playState, effect: { target: hero } }]
+  page.tell("animationstart", { target: hero })
+  frames(20)
+  page.frame(4000)
+  const before = asks()
+  for (let step = 0; step < 20; step += 1) {
+    hero.style.backgroundPosition = `${step}px 0px`
+    frames(1)
+  }
+  expect(asks() - before).toBe(20)
+  const filtered = asks()
+  frames(100)
+  expect(asks() - filtered).toBeGreaterThanOrEqual(13)
+  expect(asks() - filtered).toBeLessThanOrEqual(17)
+  playState = "finished"
+  settle()
+  expect(page.frame(16)).toBe(false)
+})
+
 it("[BROWSERTINT-006|unit|unseen] reads at most every 100ms for what a look can't tell, such as a picture arriving", () => {
   const { page, layer, asks, frames, settle } = topOf()
   settle()
