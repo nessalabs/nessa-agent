@@ -4,7 +4,7 @@ use nessa_contract_work::shapes::{
     GithubListPullFilesParams, GithubListPullFilesResult, GithubPullFile,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_github::domain::GithubReadKind;
+use nessa_github::domain::{CommitSha, GithubReadKind};
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use serde_json::Value;
 
@@ -47,6 +47,7 @@ async fn files(
     if passed == GithubReadKind::MAX_PULL_FILES {
         return Ok(GithubListPullFilesResult {
             items: Vec::new(),
+            head: None,
             next: None,
         });
     }
@@ -63,6 +64,7 @@ async fn files(
     let entries = answer.as_array().ok_or(Refused::Because(
         GithubListPullFilesError::GithubUnreachable,
     ))?;
+    let head = entries.iter().find_map(head_of);
     let mut room = Room::new(LISTED_ROOM_BYTES);
     let mut items: Vec<GithubPullFile> = Vec::new();
     let mut next = passed;
@@ -72,6 +74,7 @@ async fn files(
                 if !items.is_empty() {
                     return Ok(GithubListPullFilesResult {
                         items,
+                        head,
                         next: Some(u64::from(next)),
                     });
                 }
@@ -84,8 +87,17 @@ async fn files(
     let more = entries.len() >= PER_PAGE as usize && next < GithubReadKind::MAX_PULL_FILES;
     Ok(GithubListPullFilesResult {
         items,
+        head,
         next: more.then_some(u64::from(next)),
     })
+}
+
+fn head_of(entry: &Value) -> Option<String> {
+    if entry["status"].as_str() == Some("removed") {
+        return None;
+    }
+    let (_, at) = entry["contents_url"].as_str()?.rsplit_once("?ref=")?;
+    CommitSha::parse(at).map(|head| head.as_str().to_owned())
 }
 
 fn cut(file: &mut GithubPullFile, room: &mut Room) {

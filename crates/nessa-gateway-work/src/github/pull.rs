@@ -110,7 +110,7 @@ fn rows(answer: Value) -> Option<Vec<Value>> {
 }
 
 fn rows_in(mut answer: Value, field: &str) -> Option<Vec<Value>> {
-    rows(answer[field].take())
+    rows(answer.get_mut(field)?.take())
 }
 
 fn rows_told(answer: &Value, field: &str) -> bool {
