@@ -27,6 +27,7 @@ export function messageAt<M extends Message>(
       (message.role === "user" || message.role === "agent") &&
       (message.id === inputId(turnId) ||
         message.id === replyId(turnId) ||
+        message.splitAnswer?.turnId === turnId ||
         message.retriedAs?.includes(turnId)),
   )
   const role = reply ? "agent" : "user"

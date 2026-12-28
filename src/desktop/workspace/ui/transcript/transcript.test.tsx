@@ -34,6 +34,7 @@ import { Transcript } from "./transcript"
 import { LimitsContext } from "../../../settings/ui/teams-context"
 import { qualifyEntityId } from "../../model/gateway-id"
 import { Message } from "./message"
+import type { Message as MessageValue } from "../../model/transcript"
 import { noLimits, type LimitsRead } from "../../../settings/ui/use-limits"
 
 class Observer {
@@ -1050,6 +1051,65 @@ describe("a transcript", () => {
     expect(risen).toContain("On it.")
     expect(risen).not.toContain("one")
     expect(risen).not.toContain("two")
+  })
+
+  it("[MIDTURN-009] brings in the rest of an answer below the message that joined it, with no row for a part that draws nothing", async () => {
+    const { store } = await shown(fakeSource())
+    const base = store.getState().workspace.transcripts.b
+    if (!base) throw new Error("The chat has no transcript")
+    const said = (id: string, turn: number, text: string) => ({
+      id,
+      role: "user" as const,
+      at: 1,
+      turn,
+      parts: [{ kind: "text" as const, text }],
+    })
+    const piece = (id: string, text: string | null, ended: boolean) => ({
+      id,
+      role: "agent" as const,
+      at: 1,
+      turn: 90,
+      parts: text === null ? [] : [{ kind: "text" as const, text }],
+      splitAnswer: { turnId: "run", ended },
+    })
+    let revision = base.revision
+    const show = (messages: readonly MessageValue[]) =>
+      act(async () => {
+        store.dispatch(
+          workspaceActions.updateReceived({
+            update: {
+              kind: "transcript",
+              transcript: {
+                ...base,
+                revision: (revision += 1),
+                messages: [...base.messages, ...messages],
+              },
+            },
+          }),
+        )
+        await settle()
+      })
+    const before = [said("run", 90, "go"), piece("run/reply", "One.", false)]
+    await show([...before, said("wait", 91, "and this")])
+    await show([
+      ...before,
+      said("wait", 91, "and this"),
+      piece("wait/reply", "Two.", false),
+    ])
+    const risen = [...host.querySelectorAll(".workspace-message[data-new]")].map(
+      (message) => message.textContent,
+    )
+    expect(risen).toContain("Two.")
+    const drawn = () => host.querySelectorAll("[data-virtual-row]").length
+    const rows = drawn()
+    await show([
+      said("run", 90, "go"),
+      piece("run/reply", "One.", true),
+      said("wait", 91, "and this"),
+      piece("wait/reply", null, true),
+    ])
+    expect(rows).toBeGreaterThan(0)
+    expect(drawn()).toBe(rows - 1)
   })
 
   it("sends a refused message again, or lets it go, from the composer recovery row", async () => {

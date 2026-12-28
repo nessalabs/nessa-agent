@@ -17,6 +17,8 @@ import {
   type OwnerAsk as WireOwnerAsk,
 } from "@nessa/client/internal"
 import {
+  answerRuns,
+  joinedByTurn,
   referencedContent,
   type AgentSource,
   type UploadedFileReference,
@@ -40,21 +42,22 @@ import {
   showsTerminal,
 } from "../../model/retry"
 import { encodeId } from "../../../model/id-encoding"
-import type {
-  Approval,
-  ApprovalChoice,
-  ApprovalOption,
-  ApprovalOrigin,
-  Handoff,
-  Message,
-  MessageApp,
-  FilePart,
-  Part,
-  Transcript,
-  TranscriptQuestion,
-  TranscriptUnread,
-  TurnMessage,
-  TurnTerminal,
+import {
+  stepActive,
+  type Approval,
+  type ApprovalChoice,
+  type ApprovalOption,
+  type ApprovalOrigin,
+  type Handoff,
+  type Message,
+  type MessageApp,
+  type FilePart,
+  type Part,
+  type Transcript,
+  type TranscriptQuestion,
+  type TranscriptUnread,
+  type TurnMessage,
+  type TurnTerminal,
 } from "../../model/transcript"
 import { inputId, replyId } from "../../model/message-turn"
 import { isScreeningAsk } from "../../model/waiting-decisions"
@@ -567,6 +570,14 @@ function inputParts(
   ]
 }
 
+interface AnswerPiece {
+  readonly id: string
+  readonly joined: readonly (readonly SessionView["messages"][number][])[]
+  readonly parts: readonly Part[]
+}
+
+const partActive = (part: Part) => part.kind === "step" && stepActive(part)
+
 export function transcriptFrom(
   view: SessionView & { readonly unread?: TranscriptUnread },
   revision: number,
@@ -683,10 +694,35 @@ export function transcriptFrom(
     })
   let activity: Transcript["activity"] = null
   const chains = retryChains(view.messages)
-  for (const chain of chains) {
+  const joinedTurns = joinedByTurn(
+    chains.flatMap((chain) => {
+      const said = chain[0]
+      const newest = chain.at(-1)
+      if (!said || !newest) return []
+      const shown = inputParts(said.userText, said.attachments, said.files, said.uploads)
+      if (shown.length === 0) return []
+      const { steeringTarget, steeringOffset } = newest
+      return [{ chain, steeringTarget, steeringOffset }]
+    }),
+    new Set(
+      view.messages.flatMap((turn) => (turn.status === "injected" ? [] : [turn.turnId])),
+    ),
+  )
+  const drawnInAnswer = new Set(
+    [...joinedTurns.values()].flatMap((list) => list.map(({ chain }) => chain)),
+  )
+  const pushAfter = (chain: readonly SessionView["messages"][number][]) => {
+    for (const { turnId } of chain) {
+      pushUnreadable(unreadable.byExecution.get(turnId) ?? [])
+      pushNotes(notes.byExecution.get(turnId) ?? [])
+      pushHandoffs(switches.byExecution.get(turnId) ?? [])
+      for (const joined of joinedTurns.get(turnId) ?? []) pushAfter(joined.chain)
+    }
+  }
+  const pushTurn = (chain: readonly SessionView["messages"][number][]) => {
     const first = chain[0]
     const turn = chain.at(-1)
-    if (!first || !turn) continue
+    if (!first || !turn) return
     const input = inputId(first.turnId)
     const working = turn.status === "running" || turn.status === "queued"
     const stood = retryCaption(
@@ -733,49 +769,59 @@ export function transcriptFrom(
           }
         : {}),
     }
-    const parts: Part[] = []
+    let parts: Part[] = []
+    const runs: AnswerPiece[] = [{ id: replyId(first.turnId), joined: [], parts }]
     let lastTool: SessionTool | undefined
     let planned: string | undefined
     for (const attempt of chain) {
       if (plannedTurns.has(attempt.turnId)) planned = attempt.turnId
       const attemptWorking = attempt.status === "running" || attempt.status === "queued"
-      const attemptStart = parts.length
-      for (const part of attempt.parts) {
-        if (part.kind === "text" || part.kind === "local_notice") {
-          const last = parts.length > attemptStart ? parts[parts.length - 1] : undefined
-          if (
-            part.kind === "text" &&
-            last?.kind === "text" &&
-            part.messageId !== undefined &&
-            last.messageId === part.messageId
-          )
-            parts[parts.length - 1] = {
-              kind: "text",
-              text: last.text + part.text,
-              messageId: last.messageId,
-            }
-          else
-            parts.push({
-              kind: "text",
-              text: part.text,
-              ...(part.kind === "text" && part.messageId !== undefined
-                ? { messageId: part.messageId }
-                : {}),
-            })
-        } else if (part.kind === "tool") {
-          const tool = tools.get(JSON.stringify([attempt.turnId, part.toolId]))
-          if (!tool) continue
-          if (isPlanCall(tool)) continue
-          lastTool = tool
-          parts.push(
-            toolStep(tool, {
-              turnEnded: !attemptWorking,
-              serverNowMs: view.serverNowMs,
-              receivedAtMs,
-            }),
-          )
-          const widget = gatewayToolWidget(view.sessionId, tool)
-          if (widget) parts.push(widget)
+      let attemptStart = parts.length
+      for (const run of answerRuns(attempt.parts, joinedTurns.get(attempt.turnId))) {
+        const before = run.joined.map((each) => each.chain)
+        const latest = before.at(-1)?.[0]
+        if (latest) {
+          parts = []
+          attemptStart = 0
+          runs.push({ id: replyId(latest.turnId), joined: before, parts })
+        }
+        for (const part of run.parts) {
+          if (part.kind === "text" || part.kind === "local_notice") {
+            const last = parts.length > attemptStart ? parts[parts.length - 1] : undefined
+            if (
+              part.kind === "text" &&
+              last?.kind === "text" &&
+              part.messageId !== undefined &&
+              last.messageId === part.messageId
+            )
+              parts[parts.length - 1] = {
+                kind: "text",
+                text: last.text + part.text,
+                messageId: last.messageId,
+              }
+            else
+              parts.push({
+                kind: "text",
+                text: part.text,
+                ...(part.kind === "text" && part.messageId !== undefined
+                  ? { messageId: part.messageId }
+                  : {}),
+              })
+          } else if (part.kind === "tool") {
+            const tool = tools.get(JSON.stringify([attempt.turnId, part.toolId]))
+            if (!tool) continue
+            if (isPlanCall(tool)) continue
+            lastTool = tool
+            parts.push(
+              toolStep(tool, {
+                turnEnded: !attemptWorking,
+                serverNowMs: view.serverNowMs,
+                receivedAtMs,
+              }),
+            )
+            const widget = gatewayToolWidget(view.sessionId, tool)
+            if (widget) parts.push(widget)
+          }
         }
       }
       parts.push(...(published.byExecution.get(attempt.turnId) ?? []).map(publishedPart))
@@ -800,28 +846,10 @@ export function transcriptFrom(
             ...(usageLimit ? { usageLimit } : {}),
           }
         : undefined
-    if (parts.length > 0 || planned !== undefined) {
-      const reply = replyId(first.turnId)
-      const ready = chain
-        .map((attempt) => readyFor.get(attempt.turnId))
-        .filter((each) => each !== undefined)
-        .at(-1)
-      const agent: TurnMessage = {
-        id: reply,
-        ...retriedAs,
-        role: "agent",
-        at: seen(reply),
-        turn: first.turn,
-        parts,
-        ...(ready ? { setup: ready } : {}),
-        ...(working ? { working: true as const } : {}),
-        ...(planned !== undefined ? { plan: planned } : {}),
-      }
-      if (user.parts.length > 0) messages.push(user)
-      messages.push(marked ? { ...agent, ...marked } : agent)
-    } else if (user.parts.length > 0)
-      messages.push(marked ? { ...user, ...marked } : user)
-    else if (marked)
+    const answered = planned !== undefined || runs.some((run) => run.parts.length > 0)
+    if (user.parts.length > 0)
+      messages.push(marked && !answered ? { ...user, ...marked } : user)
+    else if (marked && !answered)
       messages.push({
         id: replyId(first.turnId),
         ...retriedAs,
@@ -831,13 +859,41 @@ export function transcriptFrom(
         parts: [],
         ...marked,
       })
-    for (const attempt of chain) {
-      pushUnreadable(unreadable.byExecution.get(attempt.turnId) ?? [])
-      pushNotes(notes.byExecution.get(attempt.turnId) ?? [])
-      pushHandoffs(switches.byExecution.get(attempt.turnId) ?? [])
+    let ready = chain
+      .map((attempt) => readyFor.get(attempt.turnId))
+      .filter((each) => each !== undefined)
+      .at(-1)
+    for (const run of runs) {
+      run.joined.forEach(pushTurn)
+      const last = run === runs.at(-1)
+      const ends = last && (planned !== undefined || (answered && marked !== undefined))
+      if (run.parts.length === 0 && !ends) continue
+      messages.push({
+        id: run.id,
+        ...retriedAs,
+        role: "agent",
+        at: seen(run.id),
+        turn: first.turn,
+        parts: run.parts,
+        ...(ready ? { setup: ready } : {}),
+        ...(working && (last || run.parts.some(partActive))
+          ? { working: true as const }
+          : {}),
+        ...(runs.length > 1
+          ? { splitAnswer: { turnId: first.turnId, ended: !working } }
+          : {}),
+        ...(last && planned !== undefined ? { plan: planned } : {}),
+        ...(last ? marked : {}),
+      })
+      ready = undefined
     }
     if (working && (view.postsOnly || parts[parts.length - 1]?.kind !== "text"))
       activity = { label: lastTool?.title || "Thinking", since: seen(input) }
+  }
+  for (const chain of chains) {
+    if (drawnInAnswer.has(chain)) continue
+    pushTurn(chain)
+    pushAfter(chain)
   }
   const setting = runningSetup(setups)
   const step = setting?.steps.at(-1)
