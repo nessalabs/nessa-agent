@@ -706,10 +706,10 @@ async fn a_read_only_view_fetches_deferred_history_and_a_deleted_one_does_not() 
         ConversationLimits::default(),
         crate::conversation::application::ConversationWiring {
             before_open: Some(std::sync::Arc::new(CountedPreparation(calls.clone()))),
+            chat_parts: Some(crate::conversation::application::ChatPartsWiring::disabled()),
             ..Default::default()
         },
     );
-    service.disable_artifacts();
     let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     let caller = ConversationCaller {
         organization_id: OrganizationId::new("org").unwrap(),

@@ -75,12 +75,14 @@ async fn an_owned_opening_sealed_during_placement_does_not_acquire_a_lease() {
         inner: in_process_environment(),
         opened: AtomicUsize::new(0),
     });
-    let (service, storage, metadata) = fixture_in(
+    let (service, storage, metadata, coordinator) = bound_fixture_with_capacity(
         &root,
         provider.clone(),
         Environments::new(environment.clone(), placements.clone()),
-    );
-    let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
+        true,
+        1,
+    )
+    .await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let work = hold_turn(&service, &provider, &parent, "parent").await;
@@ -216,12 +218,14 @@ async fn a_root_sealed_during_first_placement_closes_from_its_actual_opening() {
         inner: in_process_environment(),
         opened: AtomicUsize::new(0),
     });
-    let (service, storage, metadata) = fixture_in(
+    let (service, storage, metadata, coordinator) = bound_fixture_with_capacity(
         &root,
         provider.clone(),
         Environments::new(environment.clone(), placements.clone()),
-    );
-    let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
+        true,
+        1,
+    )
+    .await;
     let target = id();
     let before = environment.opened.load(Ordering::SeqCst);
     placements.pause.store(true, Ordering::SeqCst);
@@ -346,12 +350,14 @@ async fn a_root_sealed_during_first_placement_closes_from_its_actual_opening() {
     assert_eq!(row.initiator, Some(original));
     retire(service, storage, metadata).await;
     drop(coordinator);
-    let (service, storage, metadata) = fixture_in(
+    let (service, storage, metadata, coordinator) = bound_fixture_with_capacity(
         &root,
         provider.clone(),
         Environments::new(environment.clone(), placements.clone()),
-    );
-    let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
+        true,
+        1,
+    )
+    .await;
     assert_eq!(
         coordinator.lifetime_state(&lifetime),
         Some(LifetimeState::Closed)
@@ -379,8 +385,8 @@ async fn a_root_without_completed_nonacquisition_cannot_claim_absence() {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("data");
         let provider = Arc::new(ProviderFactory::default());
-        let (service, storage, metadata) = fixture(&root, provider.clone());
-        let coordinator = bind(&service, &storage, &root, true).await;
+        let (service, storage, metadata, coordinator) =
+            bound_fixture(&root, provider.clone(), true).await;
         let target = id();
         let acquisition = fact.map(|value| {
             let receipt = Arc::new(crate::application::service::OpeningResources::default());
@@ -428,8 +434,8 @@ async fn an_earlier_root_absence_cannot_release_a_later_held_lease() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    let coordinator = bind(&service, &storage, &root, true).await;
+    let (service, storage, metadata, coordinator) =
+        bound_fixture(&root, provider.clone(), true).await;
     let target = id();
     let acquisition = Arc::new(crate::application::service::OpeningResources::default());
     acquisition.completion.set(false).unwrap();
@@ -550,13 +556,30 @@ async fn a_root_nonacquisition_receipt_cannot_replace_a_failed_history_read() {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("data");
         let provider = Arc::new(ProviderFactory::default());
-        let (mut service, storage, metadata) = fixture(&root, provider.clone());
-        let fault = Arc::new(RootReadFault {
-            inner: storage.clone(),
-            mode: AtomicUsize::new(mode),
-        });
-        Arc::get_mut(&mut service.inner).unwrap().storage = fault.clone();
-        let coordinator = bind(&service, &storage, &root, true).await;
+        let (ownership, built) = ownership_wiring(&root, true, 32, None);
+        let mut fault_slot = None;
+        let (service, storage, metadata) = fixture_saving_through_wired(
+            &root,
+            provider.clone(),
+            in_process_environment().into(),
+            crate::conversation_test_support::access_policy(),
+            ProviderSessionErasers::default(),
+            |storage| {
+                let fault = Arc::new(RootReadFault {
+                    inner: storage,
+                    mode: AtomicUsize::new(mode),
+                });
+                fault_slot = Some(fault.clone());
+                fault
+            },
+            |_, _| crate::application::ConversationWiring {
+                ownership: Some(ownership),
+                ..Default::default()
+            },
+        );
+        let fault = fault_slot.unwrap();
+        recover_owned(&service, &root).await;
+        let coordinator = built.lock().unwrap().take().unwrap();
         let target = id();
         let acquisition = Arc::new(crate::application::service::OpeningResources::default());
         acquisition.completion.set(false).unwrap();
@@ -650,13 +673,16 @@ async fn spec_away_016_a_thread_that_is_refused_gives_its_place_back() {
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     let places = Arc::new(Places::default());
-    let (service, storage, metadata) = fixture_in(
+    let (service, storage, metadata, _coordinator) = bound_fixture_bounded(
         &root,
         provider.clone(),
         Environments::new(in_process_environment(), Arc::new(FilePlaces::new(&root)))
             .with_other_machines(places.clone()),
-    );
-    let _coordinator = bind_bounded(&service, &storage, &root, true, 32, Some(1)).await;
+        true,
+        32,
+        Some(1),
+    )
+    .await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let work = hold_turn(&service, &provider, &parent, "parent").await;

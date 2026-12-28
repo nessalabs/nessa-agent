@@ -250,10 +250,10 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
                 ),
                 folders: Arc::new(super::channel::AnyFolder),
             }),
+            chat_parts: Some(crate::conversation::application::ChatPartsWiring::disabled()),
             ..Default::default()
         },
     );
-    service.disable_artifacts();
     let service = Arc::new(service);
     let context = phone.session.context();
     let desktop = ConversationCaller {

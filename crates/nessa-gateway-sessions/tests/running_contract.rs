@@ -7,7 +7,7 @@ use nessa_conversation::application::{
     ConversationCaller, ConversationService, RequestedConversation, SubmissionMode,
     SubmittedMessage,
 };
-use nessa_conversation_stores::conversation_test_support::{mode_fixture, ProviderFactory};
+use nessa_conversation_stores::conversation_test_support::ProviderFactory;
 use nessa_gateway_sessions::contract_tests::{
     running_contract, Chosen, RunningHarness, FIRST_MODEL,
 };
@@ -34,8 +34,13 @@ struct Real {
 
 impl Real {
     fn new() -> Self {
-        let (service, provider, ..) = mode_fixture();
-        service.disable_artifacts();
+        let (service, provider, ..) =
+            nessa_conversation_stores::conversation_test_support::mode_fixture_with_wiring(
+                nessa_conversation::application::ConversationWiring {
+                    chat_parts: Some(nessa_conversation::application::ChatPartsWiring::disabled()),
+                    ..Default::default()
+                },
+            );
         Self {
             running: ServiceRunning(service.clone()),
             service,

@@ -311,10 +311,17 @@ impl Fixture {
             },
             ConversationLimits::default(),
             Some(absolute("/work/default")),
-            wiring,
+            {
+                let mut wiring = wiring;
+                if wiring.chat_parts.is_none() {
+                    let (_, chat_parts, _) =
+                        nessa_conversation_stores::conversation_test_support::memory_chat_artifacts_wiring();
+                    wiring.chat_parts = Some(chat_parts);
+                }
+                wiring
+            },
         )
         .unwrap();
-        nessa_conversation_stores::conversation_test_support::bind_memory_artifacts(&service);
         Self {
             service,
             source,
@@ -349,24 +356,37 @@ impl Fixture {
         use nessa_conversation_stores::infrastructure::DurableOwnershipAudit;
         use nessa_session_store::SqliteOwnershipStore;
 
-        let fixture = Self::with_wiring(extra);
+        let fixture = Self::with_wiring(|root| {
+            let mut wiring = extra(root);
+            let root = root.to_path_buf();
+            wiring.ownership = Some(nessa_conversation::application::OwnershipWiring::new(
+                move |factory| {
+                    OwnershipCoordinator::new(OwnershipDependencies {
+                        store: Arc::new(
+                            SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap(),
+                        ),
+                        audit: Arc::new(
+                            DurableOwnershipAudit::new(
+                                root.join("ownership-audit"),
+                                Arc::new(TestClock),
+                            )
+                            .unwrap(),
+                        ),
+                        factory,
+                        room: Arc::new(LiveCapacity::new(32)),
+                    })
+                },
+                true,
+                None,
+            ));
+            wiring
+        });
         fixture
             .source
             .factory
             .turn_cancel
             .store(true, std::sync::atomic::Ordering::SeqCst);
-        let root = fixture._directory.path().join("gateway");
-        let ownership = OwnershipCoordinator::new(OwnershipDependencies {
-            store: Arc::new(SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap()),
-            audit: Arc::new(
-                DurableOwnershipAudit::new(root.join("ownership-audit"), Arc::new(TestClock))
-                    .unwrap(),
-            ),
-            factory: fixture.service.owned_thread_factory(),
-            room: Arc::new(LiveCapacity::new(32)),
-        });
-        ownership.resume().await.unwrap();
-        fixture.service.bind_owned_threads(ownership, true).unwrap();
+        fixture.service.resume_owned_threads().await.unwrap();
         fixture
     }
 

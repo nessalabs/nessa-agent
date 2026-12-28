@@ -554,6 +554,8 @@ impl Fixture {
         let kept = Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
         let settings =
             Arc::new(crate::conversation_test_support::RecordingSettingsAudit::default());
+        let (artifact_store, chat_parts, built_artifacts) =
+            crate::conversation_test_support::memory_chat_artifacts_wiring();
         let mut wiring = crate::application::ConversationWiring {
             commands: Some(storage.clone()),
             reply_styles: Some(kept.clone()),
@@ -562,6 +564,7 @@ impl Fixture {
                 folders: Arc::new(folders.clone()),
             }),
             settings_audit: Some(settings.clone()),
+            chat_parts: Some(chat_parts),
             ..Default::default()
         };
         configure(root, &metadata, &mut wiring);
@@ -591,8 +594,7 @@ impl Fixture {
             wiring,
         )
         .unwrap();
-        let (artifact_store, artifacts) =
-            crate::conversation_test_support::bind_memory_chat_artifacts(&service);
+        let artifacts = built_artifacts.get();
         Self {
             service,
             artifacts,
@@ -1241,22 +1243,42 @@ async fn owned_threads_use_channel_start_and_an_asked_access_but_no_channel_over
         ConversationApprovalMode::Auto,
         ConversationApprovalMode::Ask,
     ] {
-        let fixture = Fixture::new();
-        let root = fixture._directory.path().join("gateway");
-        let ownership = OwnershipCoordinator::new(OwnershipDependencies {
-            store: Arc::new(SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap()),
-            audit: Arc::new(
-                DurableOwnershipAudit::new(root.join("ownership-audit"), Arc::new(TestClock))
-                    .unwrap(),
-            ),
-            factory: fixture.service.owned_thread_factory(),
-            room: Arc::new(LiveCapacity::new(32)),
-        });
-        ownership.resume().await.unwrap();
-        fixture
-            .service
-            .bind_owned_threads(ownership.clone(), true)
-            .unwrap();
+        let built_ownership = Arc::new(Mutex::new(None));
+        let ownership_sink = built_ownership.clone();
+        let fixture = Fixture::built_with_wiring(
+            ProviderSessionErasers::default(),
+            None,
+            |_| crate::infrastructure::in_process_environment().into(),
+            crate::conversation_test_support::access_policy(),
+            |root, _, wiring| {
+                let root = root.to_path_buf();
+                wiring.ownership = Some(crate::application::OwnershipWiring::new(
+                    move |factory| {
+                        let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
+                            store: Arc::new(
+                                SqliteOwnershipStore::open(&root.join("ownership.sqlite3"))
+                                    .unwrap(),
+                            ),
+                            audit: Arc::new(
+                                DurableOwnershipAudit::new(
+                                    root.join("ownership-audit"),
+                                    Arc::new(TestClock),
+                                )
+                                .unwrap(),
+                            ),
+                            factory,
+                            room: Arc::new(LiveCapacity::new(32)),
+                        });
+                        *ownership_sink.lock().unwrap() = Some(coordinator.clone());
+                        coordinator
+                    },
+                    true,
+                    None,
+                ));
+            },
+        );
+        let ownership = built_ownership.lock().unwrap().take().unwrap();
+        fixture.service.resume_owned_threads().await.unwrap();
         let channel = fixture.channel("owned-channel", None).await;
         let parent = new_id();
         fixture
@@ -1894,11 +1916,20 @@ fn home(box_id: &str, seed: u8) -> crate::domain::ChannelTwin {
     .unwrap()
 }
 
-fn held(fixture: &Fixture) -> Arc<HeldBoxes> {
+fn fixture_with_held() -> (Fixture, Arc<HeldBoxes>) {
     let boxes = Arc::new(HeldBoxes::default());
     boxes.0.lock().unwrap().insert(HELD_BOX.to_owned());
-    fixture.service.bind_home_boxes(boxes.clone());
-    boxes
+    let boxes_for_wiring = boxes.clone();
+    let fixture = Fixture::built_with_wiring(
+        ProviderSessionErasers::default(),
+        None,
+        |_| crate::infrastructure::in_process_environment().into(),
+        crate::conversation_test_support::access_policy(),
+        |_, _, wiring| {
+            wiring.home_boxes = Some(boxes_for_wiring);
+        },
+    );
+    (fixture, boxes)
 }
 
 fn placed(result: crate::application::PlacedChannel) -> crate::domain::ChannelPlace {
@@ -1908,8 +1939,7 @@ fn placed(result: crate::application::PlacedChannel) -> crate::domain::ChannelPl
 #[tokio::test]
 async fn a_channels_home_moves_only_from_the_version_read_and_only_to_a_held_box() {
     use crate::application::{ChannelError, HomeAt, SettingsChange, SettingsOutcome};
-    let fixture = Fixture::new();
-    let boxes = held(&fixture);
+    let (fixture, boxes) = fixture_with_held();
     let made = fixture.channel("project", None).await;
     let who = caller("person", "home");
     assert_eq!(
@@ -2002,8 +2032,7 @@ async fn a_channels_home_moves_only_from_the_version_read_and_only_to_a_held_box
 #[tokio::test]
 async fn spec_noproject_002_no_project_has_no_settings_and_is_not_listed() {
     use crate::application::ChannelError;
-    let fixture = Fixture::new();
-    held(&fixture);
+    let (fixture, _) = fixture_with_held();
     let who = caller("person", "home");
     let none = ChannelId::default_channel();
     let listed = fixture.service.list_channels(&who).await.unwrap();
@@ -2058,8 +2087,7 @@ async fn a_home_is_never_moved_to_a_box_with_no_box_store_bound() {
 async fn a_home_switch_is_recorded_before_and_after_and_an_audit_failure_blocks_it() {
     use crate::application::{ChannelError, SettingsOutcome};
     use std::sync::atomic::Ordering;
-    let fixture = Fixture::new();
-    held(&fixture);
+    let (fixture, _) = fixture_with_held();
     let made = fixture.channel("project", None).await;
     let who = caller("person", "home");
     fixture.settings.failing.store(true, Ordering::SeqCst);

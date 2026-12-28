@@ -8,9 +8,7 @@ use nessa_conversation::application::{
     ConversationCaller, ConversationLimits, ConversationService,
 };
 use nessa_conversation::domain::{Conversation, Creation};
-use nessa_conversation_stores::conversation_test_support::{
-    fixture_with_summaries, MemoryRepository, MemorySummaries,
-};
+use nessa_conversation_stores::conversation_test_support::{MemoryRepository, MemorySummaries};
 use nessa_gateway_sessions::contract_tests::{upkeep_contract, Listed, UpkeepHarness};
 use nessa_gateway_sessions::stand_ins::{Chat, KeptUpkeep};
 use nessa_gateway_sessions::{ChatUpkeep, Failed, Opened, ServiceUpkeep};
@@ -45,8 +43,13 @@ struct Real {
 impl Real {
     fn new() -> Self {
         let (service, repository, summaries) =
-            fixture_with_summaries(ConversationLimits::default());
-        service.disable_artifacts();
+            nessa_conversation_stores::conversation_test_support::fixture_with_summaries_and_wiring(
+                ConversationLimits::default(),
+                nessa_conversation::application::ConversationWiring {
+                    chat_parts: Some(nessa_conversation::application::ChatPartsWiring::disabled()),
+                    ..Default::default()
+                },
+            );
         Self {
             upkeep: ServiceUpkeep(service.clone()),
             service,

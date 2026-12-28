@@ -80,11 +80,11 @@ fn fixture(kept: u64, busy: u64) -> Fixture {
         None,
         crate::application::ConversationWiring {
             principal_admission: Some(limits.clone()),
+            chat_parts: Some(crate::application::ChatPartsWiring::disabled()),
             ..Default::default()
         },
     )
     .unwrap();
-    service.disable_artifacts();
     Fixture {
         service,
         provider,

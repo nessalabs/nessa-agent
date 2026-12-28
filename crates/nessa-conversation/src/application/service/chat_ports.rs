@@ -9,6 +9,7 @@ use crate::application::{
 use crate::domain::{ChannelId, Conversation, ConversationRefusal};
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::{LeaseWrite, StorageError};
+use nessa_auth_ports::application::ports::Clock;
 use nessa_auth_ports::domain::{AppNamespace, Owner, OwnerRef};
 use nessa_chat_ports::{
     ChatAdmission, ChatArtifactAction, ChatCaller, ChatFacts, ChatFolder, ChatLibraryDecision,
@@ -18,7 +19,7 @@ use nessa_conversation_core::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
 use std::any::Any;
 use std::collections::HashMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Weak};
 
 pub const OWNER_ARTIFACT_READ: &str = "owner.artifact_read";
 
@@ -28,23 +29,27 @@ pub const SHARE_READ: &str = "share.read";
 
 #[derive(Clone)]
 pub struct ChatFactsHost {
-    inner: Arc<Inner>,
+    inner: Weak<Inner>,
+    clock: Arc<dyn Clock>,
 }
 
 impl ChatFactsHost {
-    pub(super) fn new(inner: Arc<Inner>) -> Self {
-        Self { inner }
+    pub(super) fn new(inner: Weak<Inner>, clock: Arc<dyn Clock>) -> Self {
+        Self { inner, clock }
     }
 
-    fn view(&self) -> ConversationService {
-        ConversationService {
-            inner: self.inner.clone(),
-            parts: Arc::new(OnceLock::new()),
-        }
+    fn upgrade(&self) -> Result<Arc<Inner>, ChatPortError> {
+        self.inner.upgrade().ok_or(ChatPortError::Unavailable)
+    }
+
+    fn view(&self) -> Result<ConversationService, ChatPortError> {
+        Ok(ConversationService {
+            inner: self.upgrade()?,
+        })
     }
 
     fn library_reach(
-        &self,
+        inner: &Inner,
         conversation: &Conversation,
         caller: &ConversationCaller,
     ) -> LibraryReachOutcome {
@@ -54,7 +59,7 @@ impl ChatFactsHost {
             &caller.organization_id,
             &caller.principal_id,
         );
-        match self.inner.access_policy.evaluate(&ask) {
+        match inner.access_policy.evaluate(&ask) {
             AccessDecision::Allow { policies } => {
                 let by = |id: &str| policies.iter().any(|policy| policy == id);
                 if by(OWNER_ARTIFACT_READ) || APP_ARTIFACT_READS.into_iter().any(by) {
@@ -247,35 +252,51 @@ fn refusal_to_port(refusal: ConversationRefusal) -> ChatPortError {
 #[async_trait]
 impl ChatFacts for ChatFactsHost {
     async fn admit(&self) -> Result<ChatAdmission, ChatPortError> {
-        let permit = self.inner.admission.clone().read_owned().await;
-        if self.inner.retirement.get().is_some() {
+        let inner = self.upgrade()?;
+        let permit = inner.admission.clone().read_owned().await;
+        if inner.retirement.get().is_some() {
             return Err(ChatPortError::Retiring);
         }
         Ok(ChatAdmission::new(permit))
     }
 
     async fn owners_steady(&self) -> ChatOwnersSteady {
-        ChatOwnersSteady::new(self.inner.owner_moves.steady().await)
+        match self.inner.upgrade() {
+            Some(inner) => ChatOwnersSteady::new(inner.owner_moves.steady().await),
+            None => ChatOwnersSteady::new(()),
+        }
     }
 
     async fn retired(&self) {
-        self.view().retired().await;
+        if let Some(inner) = self.inner.upgrade() {
+            ConversationService { inner }.retired().await;
+        }
     }
 
     fn is_retiring(&self) -> bool {
-        self.inner.retirement.get().is_some()
+        self.inner
+            .upgrade()
+            .is_none_or(|inner| inner.retirement.get().is_some())
     }
 
     fn now_ms(&self) -> u64 {
-        self.inner.clock.unix_milliseconds()
+        self.clock.unix_milliseconds()
     }
 
     fn notify_changed(&self, conversation: &ConversationId) {
-        self.inner.live_changes.publish(conversation);
+        if let Some(inner) = self.inner.upgrade() {
+            inner.live_changes.publish(conversation);
+        }
     }
 
     async fn is_running(&self, conversation: &ConversationId) -> bool {
-        self.view().live(conversation).await.is_some()
+        match self.inner.upgrade() {
+            Some(inner) => ConversationService { inner }
+                .live(conversation)
+                .await
+                .is_some(),
+            None => false,
+        }
     }
 
     async fn while_lease_writes(
@@ -285,7 +306,7 @@ impl ChatFacts for ChatFactsHost {
         work: LeaseWriteWork,
     ) -> Result<Box<dyn Any + Send>, ChatPortError> {
         let live = self
-            .view()
+            .view()?
             .live(conversation)
             .await
             .ok_or(ChatPortError::LeaseEnded)?;
@@ -297,7 +318,7 @@ impl ChatFacts for ChatFactsHost {
     }
 
     async fn folder(&self, conversation: &ConversationId) -> Result<ChatFolder, ChatPortError> {
-        self.view()
+        self.view()?
             .conversation_folder(conversation)
             .await
             .map(ChatFolder::from)
@@ -308,7 +329,8 @@ impl ChatFacts for ChatFactsHost {
         &self,
         conversation: &ConversationId,
     ) -> Result<Option<ChatOwner>, ChatPortError> {
-        let record = load_conversation(self.inner.metadata.as_ref(), conversation)
+        let inner = self.upgrade()?;
+        let record = load_conversation(inner.metadata.as_ref(), conversation)
             .await
             .map_err(port_error)?;
         Ok(record.as_ref().map(chat_owner))
@@ -321,7 +343,8 @@ impl ChatFacts for ChatFactsHost {
         caller: &ChatCaller,
         use_answerer: bool,
     ) -> Result<ChatOwner, ChatPortError> {
-        let record = load_conversation(self.inner.metadata.as_ref(), conversation)
+        let inner = self.upgrade()?;
+        let record = load_conversation(inner.metadata.as_ref(), conversation)
             .await
             .map_err(port_error)?
             .ok_or(ChatPortError::NotFound)?;
@@ -330,7 +353,7 @@ impl ChatFacts for ChatFactsHost {
         } else {
             &caller.principal_id
         };
-        self.view()
+        ConversationService { inner }
             .access()
             .admit_to(
                 access_action(action),
@@ -350,9 +373,10 @@ impl ChatFacts for ChatFactsHost {
         owner: &Owner,
         owner_app: Option<&ExtensionAppId>,
     ) -> Result<bool, ChatPortError> {
+        let inner = self.upgrade()?;
         let caller_ns = namespace_of_app(caller_app);
         let owner_ns = namespace_of_app(owner_app);
-        let decision = self.inner.access_policy.evaluate(&AccessAsk {
+        let decision = inner.access_policy.evaluate(&AccessAsk {
             subject: AccessSubject::Person {
                 organization: &caller.organization_id,
                 principal: &caller.principal_id,
@@ -380,7 +404,8 @@ impl ChatFacts for ChatFactsHost {
         caller: &ChatCaller,
         owner: &Owner,
     ) -> Result<bool, ChatPortError> {
-        let decision = self.inner.access_policy.evaluate(&AccessAsk {
+        let inner = self.upgrade()?;
+        let decision = inner.access_policy.evaluate(&AccessAsk {
             subject: AccessSubject::Person {
                 organization: &caller.organization_id,
                 principal: &caller.principal_id,
@@ -410,11 +435,11 @@ impl ChatFacts for ChatFactsHost {
         if conversations.is_empty() {
             return Ok(HashMap::new());
         }
+        let inner = self.upgrade()?;
         let caller = ConversationCaller::from(caller);
         let mut found: HashMap<ConversationId, ListedConversation> = HashMap::new();
         for archived in [false, true] {
-            for listed in self
-                .inner
+            for listed in inner
                 .listing
                 .listed(&conversations, archived, &Reader::Owner)
                 .await
@@ -430,7 +455,7 @@ impl ChatFacts for ChatFactsHost {
                 decisions.insert(conversation.clone(), ChatLibraryDecision::Denied);
                 continue;
             };
-            match self.library_reach(&listed.conversation, &caller) {
+            match Self::library_reach(&inner, &listed.conversation, &caller) {
                 LibraryReachOutcome::By(reach) => {
                     admitted.push((
                         conversation.clone(),
@@ -449,8 +474,7 @@ impl ChatFacts for ChatFactsHost {
                 }
             }
         }
-        let channels = self
-            .view()
+        let channels = ConversationService { inner }
             .listed_channels(admitted.iter().map(|(id, _, _)| id.clone()).collect())
             .await
             .map_err(port_error)?;
@@ -477,7 +501,7 @@ impl ChatFacts for ChatFactsHost {
     ) -> Result<Option<Owner>, ChatPortError> {
         let channel = ChannelId::new(project_id).map_err(|_| ChatPortError::InvalidInput)?;
         let caller = ConversationCaller::from(caller);
-        self.view()
+        self.view()?
             .channel_use_owner(&caller, &channel)
             .await
             .map_err(port_error)
@@ -488,7 +512,7 @@ impl ChatFacts for ChatFactsHost {
         conversations: Vec<ConversationId>,
     ) -> Result<HashMap<ConversationId, String>, ChatPortError> {
         let channels = self
-            .view()
+            .view()?
             .listed_channels(conversations)
             .await
             .map_err(port_error)?;
@@ -500,7 +524,7 @@ impl ChatFacts for ChatFactsHost {
 
     fn writing_app(&self, caller: &ChatCaller) -> Result<Option<WritingApp>, ChatPortError> {
         let caller = ConversationCaller::from(caller);
-        let reach = self.view().writing_app(&caller).map_err(port_error)?;
+        let reach = self.view()?.writing_app(&caller).map_err(port_error)?;
         Ok(reach.map(|app| WritingApp {
             app: app.app,
             acts_for: app.acts_for,

@@ -159,11 +159,11 @@ fn lab_with_projects(installed_in: Option<u8>) -> (Lab, Option<Arc<LocalChannelS
             agent_tool_audit: Some(audit.clone()),
             app_holdings,
             channels: channels_wiring,
+            chat_parts: Some(nessa_conversation::application::ChatPartsWiring::disabled()),
             ..ConversationWiring::default()
         },
     )
     .unwrap();
-    service.disable_artifacts();
     let service = Arc::new(service);
     let database = WorkflowDatabase::open(&root.join("workflows.sqlite3")).unwrap();
     let store = Arc::new(SqlWorkflows::new(database.clone()));

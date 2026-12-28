@@ -1,17 +1,23 @@
 pub(super) mod artifacts;
 pub(super) mod publish_page;
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 pub(super) struct PublishingState {
-    agent_pages: OnceLock<Arc<dyn crate::application::AgentPages>>,
+    parts: Option<Arc<dyn nessa_chat_ports::ChatParts>>,
+    agent_pages: Option<Arc<dyn crate::application::AgentPages>>,
     folder_files: Option<Arc<dyn crate::application::FolderFiles>>,
 }
 
 impl PublishingState {
-    pub(super) fn new(folder_files: Option<Arc<dyn crate::application::FolderFiles>>) -> Self {
+    pub(super) fn new(
+        parts: Option<Arc<dyn nessa_chat_ports::ChatParts>>,
+        agent_pages: Option<Arc<dyn crate::application::AgentPages>>,
+        folder_files: Option<Arc<dyn crate::application::FolderFiles>>,
+    ) -> Self {
         Self {
-            agent_pages: OnceLock::new(),
+            parts,
+            agent_pages,
             folder_files,
         }
     }

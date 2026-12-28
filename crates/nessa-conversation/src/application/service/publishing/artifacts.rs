@@ -16,8 +16,8 @@ use nessa_artifacts::{application::Written, domain::CommentAuthor};
 use nessa_auth_ports::domain::Owner;
 use nessa_chat_ports::{
     ChatAppArtifactSave, ChatCaller, ChatDeleted, ChatDeletionDisposition, ChatFacts, ChatParts,
-    ChatPortError, ChatRevise, ChatRevisePreflight, ChatWritten, DisabledChatParts, OwnerChanged,
-    ProjectLeft, ReadHeldBytes,
+    ChatPortError, ChatRevise, ChatRevisePreflight, ChatWritten, OwnerChanged, ProjectLeft,
+    ReadHeldBytes,
 };
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::ConversationView;
@@ -65,24 +65,20 @@ fn written_from_port(written: ChatWritten) -> Written {
 
 impl ConversationService {
     pub fn facts(&self) -> Arc<dyn ChatFacts> {
-        Arc::new(ChatFactsHost::new(self.inner.clone()))
-    }
-
-    pub fn bind_chat_parts(&self, parts: Arc<dyn ChatParts>) {
-        assert!(self.parts.set(parts).is_ok(), "parts wired once");
-    }
-
-    pub fn disable_artifacts(&self) {
-        assert!(
-            self.parts.set(Arc::new(DisabledChatParts)).is_ok(),
-            "parts wired once"
-        );
+        Arc::new(ChatFactsHost::new(
+            Arc::downgrade(&self.inner),
+            self.inner.clock.clone(),
+        ))
     }
 
     pub(in crate::application::service) fn chat_parts(
         &self,
     ) -> Result<&Arc<dyn ChatParts>, ConversationError> {
-        self.parts.get().ok_or(ConversationError::MethodUnavailable)
+        self.inner
+            .publishing
+            .parts
+            .as_ref()
+            .ok_or(ConversationError::MethodUnavailable)
     }
 
     pub(in crate::application::service) fn folder_files(&self) -> Option<Arc<dyn FolderFiles>> {
@@ -156,7 +152,7 @@ impl ConversationService {
         id: &ConversationId,
         manager: &SessionManager,
     ) {
-        if let Some(parts) = self.parts.get() {
+        if let Some(parts) = self.inner.publishing.parts.as_ref() {
             if let Some(shown) = parts.shown_artifacts(id) {
                 manager.bind_shown_artifacts(shown);
             }
@@ -168,7 +164,7 @@ impl ConversationService {
         id: &ConversationId,
         view: &mut ConversationView,
     ) {
-        if let Some(parts) = self.parts.get() {
+        if let Some(parts) = self.inner.publishing.parts.as_ref() {
             parts.show_in_view(id, view).await;
         }
     }
@@ -272,7 +268,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<Vec<nessa_chat_ports::LinkedChatArtifact>, ConversationError> {
-        let Some(parts) = self.parts.get() else {
+        let Some(parts) = self.inner.publishing.parts.as_ref() else {
             return Ok(Vec::new());
         };
         parts.linked_artifacts(id).await.map_err(from_port_error)

@@ -23,7 +23,9 @@ use nessa_contract_work::methods::{
 use nessa_conversation::application::{
     ArtifactRevise, ConversationCaller, ConversationLimits, ConversationService,
 };
-use nessa_conversation_stores::conversation_test_support::{bind_artifact_store, fixture};
+use nessa_conversation_stores::conversation_test_support::{
+    artifact_store_wiring, fixture_with_wiring,
+};
 use nessa_gateway_frame::testing::{admitted, person};
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused};
 use nessa_gateway_work::artifacts::{
@@ -330,12 +332,19 @@ fn every_method() -> impl Iterator<Item = &'static str> {
 
 #[tokio::test]
 async fn spec_workarea_024_an_artifact_is_read_and_talked_about_without_a_chat() {
-    let (service, ..) = fixture(ConversationLimits::default());
     let store = ArtifactStore::new(
         Arc::new(MemoryRecords::default()),
         Arc::new(MemoryBytes::default()),
     );
-    let artifacts = bind_artifact_store(&service, store);
+    let (chat_parts, built_artifacts) = artifact_store_wiring(store);
+    let (service, ..) = fixture_with_wiring(
+        ConversationLimits::default(),
+        nessa_conversation::application::ConversationWiring {
+            chat_parts: Some(chat_parts),
+            ..Default::default()
+        },
+    );
+    let artifacts = built_artifacts.get();
     let service: Arc<ConversationService> = Arc::new(service);
     let caller = ann(AdmittedAs::Owner);
     let made = artifacts

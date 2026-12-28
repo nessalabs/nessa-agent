@@ -516,9 +516,10 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
         fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
             commands: Some(storage.clone()),
             agent_tool_audit: Some(audit.clone()),
+            ownership: Some(super::parent_stop::wiring(&root, true)),
             ..ConversationWiring::default()
         });
-    super::parent_stop::bind(&service, &storage, &root, true).await;
+    super::parent_stop::recover(&service, &root).await;
     let source = id();
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
@@ -762,9 +763,10 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
         fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
             commands: Some(storage.clone()),
             agent_tool_audit: Some(audit.clone()),
+            ownership: Some(super::parent_stop::wiring(&root, true)),
             ..ConversationWiring::default()
         });
-    super::parent_stop::bind(&service, &storage, &root, true).await;
+    super::parent_stop::recover(&service, &root).await;
     let source = id();
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
@@ -1431,9 +1433,10 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
             commands: Some(storage.clone()),
             agent_tool_audit: Some(Arc::new(Audit::default())),
+            ownership: Some(super::parent_stop::wiring(&root, true)),
             ..ConversationWiring::default()
         });
-    super::parent_stop::bind(&service, &storage, &root, true).await;
+    super::parent_stop::recover(&service, &root).await;
     let source = id();
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
@@ -1771,9 +1774,10 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
         fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
             commands: Some(storage.clone()),
             agent_tool_audit: Some(Arc::new(Audit::default())),
+            ownership: Some(super::parent_stop::wiring(&root, true)),
             ..ConversationWiring::default()
         });
-    super::parent_stop::bind(&service, &storage, &root, true).await;
+    super::parent_stop::recover(&service, &root).await;
     let source = id();
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
@@ -2051,9 +2055,10 @@ async fn a_relayed_message_reads_back_to_the_person_and_its_creator_closes_it() 
         fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
             commands: Some(storage.clone()),
             agent_tool_audit: Some(Arc::new(Audit::default())),
+            ownership: Some(super::parent_stop::wiring(&root, true)),
             ..ConversationWiring::default()
         });
-    super::parent_stop::bind(&service, &storage, &root, true).await;
+    super::parent_stop::recover(&service, &root).await;
     let source = id();
     opened(&service, &provider, &source).await;
     let stranger = id();
@@ -2208,9 +2213,10 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
         fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
             commands: Some(storage.clone()),
             agent_tool_audit: Some(audit.clone()),
+            ownership: Some(super::parent_stop::wiring(&root, true)),
             ..ConversationWiring::default()
         });
-    super::parent_stop::bind(&service, &storage, &root, true).await;
+    super::parent_stop::recover(&service, &root).await;
     let source = id();
     opened(&service, &provider, &source).await;
     settled_send(&service, &source, "first-turn", "first ask").await;
@@ -3234,9 +3240,10 @@ async fn an_access_request_is_nessas_card_with_the_agents_reason() {
         fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
             commands: Some(storage.clone()),
             agent_tool_audit: Some(audit.clone()),
+            ownership: Some(super::parent_stop::wiring(&root, true)),
             ..ConversationWiring::default()
         });
-    super::parent_stop::bind(&service, &storage, &root, true).await;
+    super::parent_stop::recover(&service, &root).await;
     let source = id();
     opened(&service, &provider, &source).await;
     settled_send(&service, &source, "first-turn", "set up the toolchain").await;
@@ -3758,13 +3765,14 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, _metadata) =
+    let (service, _storage, _metadata) =
         fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
             commands: Some(storage.clone()),
             agent_tool_audit: Some(Arc::new(Audit::default())),
+            ownership: Some(super::parent_stop::wiring(&root, true)),
             ..ConversationWiring::default()
         });
-    super::parent_stop::bind(&service, &storage, &root, true).await;
+    super::parent_stop::recover(&service, &root).await;
     let source = id();
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;

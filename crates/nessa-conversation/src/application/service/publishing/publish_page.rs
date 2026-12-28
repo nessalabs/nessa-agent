@@ -1,23 +1,14 @@
-use std::sync::Arc;
-
 use tokio::sync::watch;
 
 use super::super::ConversationService;
 use crate::application::{
     app_reviews::{new_review_id, ReviewAnswerer, ReviewEnd, APP_REVIEW_DEADLINE},
     drive_tools::DIRECTORY_TOOL_SERVER,
-    AgentPages, AgentPublish, AgentPublished, AgentToolSource, ConversationError, McpAppRef,
-    NotPublished, ReadyToPublish,
+    AgentPublish, AgentPublished, AgentToolSource, ConversationError, McpAppRef, NotPublished,
+    ReadyToPublish,
 };
 
 impl ConversationService {
-    pub fn bind_agent_pages(&self, pages: Arc<dyn AgentPages>) {
-        assert!(
-            self.inner.publishing.agent_pages.set(pages).is_ok(),
-            "agent_pages wired once"
-        );
-    }
-
     pub async fn publish_page(
         &self,
         source: AgentToolSource,
@@ -29,8 +20,7 @@ impl ConversationService {
             .inner
             .publishing
             .agent_pages
-            .get()
-            .cloned()
+            .clone()
             .ok_or("nessa_cloud_not_configured")?;
         let versions = self
             .artifact_version_numbers(&source.source, &source.caller, publish.artifact)

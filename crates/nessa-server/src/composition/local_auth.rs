@@ -796,6 +796,31 @@ pub(super) async fn product_state(
         (conversation_work, channel_work),
     ) = match (&settings.agents, receivers.clone()) {
         (Some(agents), Some(receivers)) => {
+            #[cfg(unix)]
+            let doc_person_keys = match &deployment_secrets {
+                Some(secrets) => Some(secrets.doc_person_keys().await?),
+                None => None,
+            };
+            let pages = nessa_cloud.as_ref().map(|cloud| ConversationPagesSettings {
+                accounts: cloud.accounts.clone(),
+                account_key: Some(cloud.account_key.parts.keeper.clone()),
+                pages_url: cloud.pages_url.clone(),
+                approvers: Approvers {
+                    audience: audience.clone(),
+                    gateway: nessa_auth::domain::Resource::new(
+                        organization.clone(),
+                        gateway.clone(),
+                    ),
+                    access: Arc::new(AdmissionAccess(store.clone())),
+                    policy: policy.clone(),
+                    clock: Arc::new(SystemClock),
+                },
+                builders_store: leader
+                    .sql(&super::leader::PAGE_BUILDERS)
+                    .map(|opened| opened.store),
+                #[cfg(unix)]
+                shared_account: Some(cloud.account_key.clone()),
+            });
             let mut built = conversations(
                 agents,
                 directory,
@@ -818,6 +843,12 @@ pub(super) async fn product_state(
                     moved_chats: aways.as_ref().map(|away| away.moved.clone() as _),
                     #[cfg(unix)]
                     far_folders: aways.as_ref().map(super::away::Away::far_folders),
+                    #[cfg(unix)]
+                    home_boxes: Some(
+                        nessa_gateway_machines::cloud_boxes::infrastructure::held_cloud_boxes(
+                            &cloud_boxes_service,
+                        ),
+                    ),
                     read_work_budget: limits.read_work_budget(),
                     live_conversations: limits.live_conversations(),
                     agent_idle: limits.agent_idle(),
@@ -862,6 +893,11 @@ pub(super) async fn product_state(
                     apps_by_principal: apps_by_principal.clone(),
                     #[cfg(unix)]
                     lending_policy: lending_policy.clone(),
+                    #[cfg(unix)]
+                    people: people_store.clone(),
+                    #[cfg(unix)]
+                    doc_person_keys,
+                    pages,
                 },
             )
             .await?;
@@ -875,8 +911,8 @@ pub(super) async fn product_state(
                 RunError::Authentication(format!("person attribution reconciliation: {error:?}"))
             })?;
             #[cfg(unix)]
-            nessa_gateway_machines::cloud_boxes::infrastructure::bind_box_homes(
-                &built.service,
+            nessa_gateway_machines::cloud_boxes::infrastructure::bind_channel_box_homes(
+                built.channels.clone(),
                 &cloud_boxes_service,
             );
             #[cfg(unix)]
@@ -932,6 +968,7 @@ pub(super) async fn product_state(
                     built.record_watches,
                     built.catalogue_watches,
                     built.permission_memory,
+                    built.cloud,
                 )),
                 Some(built.gateway_agents),
                 (built.agent_probe, built.standard_sign_ins),
@@ -1166,13 +1203,9 @@ pub(super) async fn product_state(
         }
         .routes(),
     );
-    let publishing = nessa_cloud
-        .as_ref()
-        .map(|cloud| (cloud.accounts.clone(), cloud.pages_url.clone()));
     let nessa_cloud_hooks_admitter = nessa_cloud
         .as_ref()
         .map(|nc| (nc.admitter.clone(), nc.webhooks.clone()));
-    let mut shared_account = None;
     let mut cloud = super::cloud_area::Cloud::default();
     let copied_artifacts = nessa_cloud
         .as_ref()
@@ -1186,7 +1219,6 @@ pub(super) async fn product_state(
         cloud.webhooks = Some(nessa_cloud.webhooks);
         cloud.account_key = Some(nessa_cloud.account_key.parts.clone());
         cloud.copies = nessa_cloud.copies;
-        shared_account = Some(nessa_cloud.account_key);
     }
     let kept_remotes = nessa_gateway_machines::KeptRemotesArea::new(remote_gateways);
     product = product.with_areas(kept_remotes.routes());
@@ -1474,6 +1506,7 @@ pub(super) async fn product_state(
         record_watches,
         catalogue_watches,
         permission_memory,
+        built_cloud,
     )) = conversations
     {
         let review_audit = DurableReviewNoticeAudit::new(
@@ -1534,71 +1567,12 @@ pub(super) async fn product_state(
             let _ = hooks.list_hooks().await;
         }
         #[cfg(unix)]
-        let mut shared_docs = None;
-        #[cfg(unix)]
-        if let (Some(artifacts), Some(docs)) =
-            (chat_artifacts.artifact_store(), chat_artifacts.live_docs())
-        {
-            let people = product.accounts.people.clone();
-            let mut hub = nessa_gateway_cloud::live_docs::DocHub::new(docs.clone(), people);
-            if let Some(secrets) = &deployment_secrets {
-                hub = hub.with_person_keys(secrets.doc_person_keys().await?);
-            }
-            shared_docs = shared_account.map(|account| super::shared_docs::Inputs {
-                account,
-                docs: docs.clone(),
-                names: Arc::new(hub.clone()),
-                artifacts: artifacts.clone(),
-            });
+        if let Some(hub) = built_cloud.documents {
             cloud.documents = Some(hub);
         }
-        #[cfg(not(unix))]
-        drop(shared_account);
-        if let Some((accounts, pages_url)) = publishing {
-            if let Some(composed) = super::pages::compose(
-                super::pages::Inputs {
-                    directory,
-                    accounts,
-                    account_key: cloud.account_key.as_ref().map(|key| key.keeper.clone()),
-                    pages_url,
-                    conversations: shared_service.clone(),
-                    artifacts: chat_artifacts.clone(),
-                    builders_store: leader
-                        .sql(&super::leader::PAGE_BUILDERS)
-                        .map(|opened| opened.store),
-                    approvers: Approvers {
-                        audience: product.audience.clone(),
-                        gateway: product.gateway.clone(),
-                        access: product.access.clone(),
-                        policy: product.policy.clone(),
-                        clock: product.clock.clone(),
-                    },
-                },
-                |ledger| {
-                    #[cfg(unix)]
-                    if let Some(shared) =
-                        shared_docs.and_then(|inputs| super::shared_docs::start(inputs, ledger))
-                    {
-                        return super::pages::Shared {
-                            keys: Arc::new(
-                                nessa_gateway_cloud::nessa_cloud::shared_docs::BuilderKeys::new(
-                                    shared.documents.keeper.clone(),
-                                ),
-                            ),
-                            content: shared,
-                        };
-                    }
-                    #[cfg(not(unix))]
-                    drop(ledger);
-                    super::pages::Shared {
-                        keys: Arc::new(PageKeysNotReady),
-                        content: Arc::new(nessa_publish::application::AppsStay),
-                    }
-                },
-            ) {
-                cloud.pages = Some(composed.pages);
-                cloud.builders = composed.builders;
-            }
+        if let Some(composed) = built_cloud.pages {
+            cloud.pages = Some(composed.pages);
+            cloud.builders = composed.builders;
         }
         product = product
             .with_conversations(shared_service)
@@ -1902,6 +1876,24 @@ struct BuiltConversations {
     mcp_authorization: Option<Arc<nessa_mcp_authorization::application::AuthorizationOwner>>,
     resource_route: Option<(Arc<ResourceTicketStore>, Arc<dyn McpAppAudit>)>,
     permission_memory: Arc<nessa_conversation_stores::infrastructure::PermissionMemory>,
+    cloud: BuiltCloud,
+}
+
+struct BuiltCloud {
+    #[cfg(unix)]
+    documents: Option<nessa_gateway_cloud::live_docs::DocHub>,
+    pages: Option<super::pages::Composed>,
+}
+
+#[cfg_attr(not(unix), allow(dead_code))]
+struct ConversationPagesSettings {
+    accounts: Arc<nessa_gateway_cloud::nessa_cloud::publish::SignedInAccounts>,
+    account_key: Option<Arc<nessa_account_key::application::AccountKeeper>>,
+    pages_url: url::Url,
+    approvers: Approvers,
+    builders_store: Option<nessa_data::SqlStore>,
+    #[cfg(unix)]
+    shared_account: Option<super::account_key::AccountKey>,
 }
 
 #[cfg_attr(not(unix), allow(dead_code))]
@@ -1919,6 +1911,8 @@ struct ConversationSettings {
     moved_chats: Option<Arc<dyn nessa_conversation::application::ConversationPlaces>>,
     #[cfg(unix)]
     far_folders: Option<Arc<dyn crate::conversation::application::FarFolders>>,
+    #[cfg(unix)]
+    home_boxes: Option<Arc<dyn crate::conversation::application::HomeBoxes>>,
     read_work_budget: std::time::Duration,
     live_conversations: usize,
     agent_idle: Option<std::time::Duration>,
@@ -1953,6 +1947,11 @@ struct ConversationSettings {
     apps_by_principal: Option<Arc<super::record_tools::AppsByPrincipal>>,
     #[cfg(unix)]
     lending_policy: Arc<dyn nessa_app_package::LentToolPolicyEvaluator>,
+    #[cfg(unix)]
+    people: Arc<PeopleStore>,
+    #[cfg(unix)]
+    doc_person_keys: Option<nessa_gateway_cloud::live_docs::PersonKeys>,
+    pages: Option<ConversationPagesSettings>,
 }
 
 #[cfg(not(unix))]
@@ -2244,6 +2243,8 @@ async fn conversations(
         moved_chats,
         #[cfg(unix)]
         far_folders,
+        #[cfg(unix)]
+        home_boxes,
         read_work_budget,
         live_conversations,
         agent_idle,
@@ -2275,6 +2276,9 @@ async fn conversations(
         voice_lease_authority,
         apps_by_principal,
         lending_policy,
+        people,
+        doc_person_keys,
+        pages,
     } = settings;
     let startup_capture =
         nessa_gateway_machines::agents::application::settled(&*host_environment).await;
@@ -2946,6 +2950,25 @@ async fn conversations(
             as Arc<dyn crate::conversation::application::IssueShareAdmission>
     });
     let note_gate = issue_notes.as_ref().map(|notes| notes.note_gate());
+    let artifact_store = super::artifacts::open(leader, directory)?;
+    let live_docs = artifact_store
+        .as_ref()
+        .and_then(|store| super::live_docs::open(leader, store, access_policy.clone()));
+    let incarnation_bytes = *leader.store_incarnation().as_bytes();
+    let ownership_path = root.join("ownership.sqlite3");
+    let ownership_store = Arc::new(
+        SqliteOwnershipStore::open(&ownership_path)
+            .map_err(|error| RunError::Agent(format!("ownership store: {error}")))?,
+    );
+    let ownership_audit = Arc::new(
+        DurableOwnershipAudit::new(root.join("audit").join("ownership"), clock.clone())
+            .map_err(|error| RunError::Agent(error.to_string()))?,
+    );
+    let ownership_store_for_wiring = ownership_store.clone();
+    let built_chat_out = Arc::new(std::sync::Mutex::new(None));
+    let built_chat_sink = built_chat_out.clone();
+    let pages_directory = directory.to_path_buf();
+    let folder_files_for_artifacts = folder_files.clone();
     let service = ConversationService::with_wiring(
         dependencies,
         limits,
@@ -3020,52 +3043,123 @@ async fn conversations(
                 store: channel_store,
                 folders: channel_folders,
             }),
+            home_boxes,
             group_closure: Some(group_closure),
             app_reaches: Some(app_reaches),
             channel_work: Some(channel_work),
             fence_capture: Some(fence_capture),
             changes: Some(changes_service),
             changes_audit: Some(changes_audit),
-            folder_files: Some(folder_files.clone()),
+            folder_files: Some(folder_files),
+            ownership: Some(crate::conversation::application::OwnershipWiring::new(
+                move |factory| {
+                    OwnershipCoordinator::new(OwnershipDependencies {
+                        store: ownership_store_for_wiring,
+                        audit: ownership_audit,
+                        factory,
+                        room: Arc::new(LiveCapacity::new(live_conversations)),
+                    })
+                },
+                stop_children_on_parent_stop,
+                live_threads,
+            )),
+            chat_parts: Some(
+                crate::conversation::application::ChatPartsWiring::with_agent_pages(move |facts| {
+                    let chat_artifacts = Arc::new(nessa_chat_artifacts::ChatArtifacts::new(facts));
+                    let parts: Arc<dyn nessa_chat_ports::ChatParts> =
+                        if let Some(store) = artifact_store {
+                            if let Some(docs) = live_docs {
+                                chat_artifacts.bind_live_docs(docs);
+                            }
+                            chat_artifacts.bind_artifacts(store, incarnation_bytes);
+                            chat_artifacts.clone()
+                        } else {
+                            Arc::new(nessa_chat_ports::DisabledChatParts)
+                        };
+                    chat_artifacts.bind_folder_files(folder_files_for_artifacts);
+                    let mut documents = None;
+                    let mut shared_docs = None;
+                    let shared_account = pages
+                        .as_ref()
+                        .and_then(|pages| pages.shared_account.clone());
+                    if let (Some(artifacts), Some(docs)) =
+                        (chat_artifacts.artifact_store(), chat_artifacts.live_docs())
+                    {
+                        let mut hub = nessa_gateway_cloud::live_docs::DocHub::new(
+                            docs.clone(),
+                            Some(people),
+                        );
+                        if let Some(keys) = doc_person_keys {
+                            hub = hub.with_person_keys(keys);
+                        }
+                        shared_docs = shared_account.map(|account| super::shared_docs::Inputs {
+                            account,
+                            docs: docs.clone(),
+                            names: Arc::new(hub.clone()),
+                            artifacts: artifacts.clone(),
+                        });
+                        documents = Some(hub);
+                    }
+                    let composed_pages = pages.and_then(|pages| {
+                        super::pages::compose(
+                            super::pages::Inputs {
+                                directory: &pages_directory,
+                                accounts: pages.accounts,
+                                account_key: pages.account_key,
+                                pages_url: pages.pages_url,
+                                artifacts: chat_artifacts.clone(),
+                                builders_store: pages.builders_store,
+                                approvers: pages.approvers,
+                            },
+                            |ledger| {
+                                if let Some(shared) = shared_docs
+                                    .and_then(|inputs| super::shared_docs::start(inputs, ledger))
+                                {
+                                    return super::pages::Shared {
+                                        keys: Arc::new(
+                                            nessa_gateway_cloud::nessa_cloud::shared_docs::BuilderKeys::new(
+                                                shared.documents.keeper.clone(),
+                                            ),
+                                        ),
+                                        content: shared,
+                                    };
+                                }
+                                super::pages::Shared {
+                                    keys: Arc::new(PageKeysNotReady),
+                                    content: Arc::new(nessa_publish::application::AppsStay),
+                                }
+                            },
+                        )
+                    });
+                    let agent_pages = composed_pages
+                        .as_ref()
+                        .map(|composed| composed.agent_pages.clone());
+                    *built_chat_sink
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                        Some((chat_artifacts, documents, composed_pages));
+                    crate::conversation::application::ChatPartsBuilt { parts, agent_pages }
+                }),
+            ),
+            agent_pages: None,
         },
     )
     .map_err(|error| RunError::Agent(error.to_string()))?;
-    let chat_artifacts = Arc::new(nessa_chat_artifacts::ChatArtifacts::new(service.facts()));
-    if let Some(store) = super::artifacts::open(leader, directory)? {
-        if let Some(docs) = super::live_docs::open(leader, &store, access_policy.clone()) {
-            chat_artifacts.bind_live_docs(docs);
-            let docs_runner = chat_artifacts.clone();
-            leader.scheduler().spawn(
-                "live_docs_versions",
-                Box::pin(async move { docs_runner.run_live_versions().await }),
-            );
-        }
-        chat_artifacts.bind_artifacts(store, *leader.store_incarnation().as_bytes());
-        service.bind_chat_parts(chat_artifacts.clone());
-    } else {
-        service.disable_artifacts();
+    let (chat_artifacts, documents, composed_pages) = built_chat_out
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+        .expect("chat_parts closure runs during ConversationService::with_wiring");
+    if chat_artifacts.live_docs().is_some() {
+        let docs_runner = chat_artifacts.clone();
+        leader.scheduler().spawn(
+            "live_docs_versions",
+            Box::pin(async move { docs_runner.run_live_versions().await }),
+        );
     }
-    chat_artifacts.bind_folder_files(folder_files);
-    let ownership_path = root.join("ownership.sqlite3");
-    let ownership_store = Arc::new(
-        SqliteOwnershipStore::open(&ownership_path)
-            .map_err(|error| RunError::Agent(format!("ownership store: {error}")))?,
-    );
-    let ownership = OwnershipCoordinator::new(OwnershipDependencies {
-        store: ownership_store.clone(),
-        audit: Arc::new(
-            DurableOwnershipAudit::new(root.join("audit").join("ownership"), clock.clone())
-                .map_err(|error| RunError::Agent(error.to_string()))?,
-        ),
-        factory: service.owned_thread_factory(),
-        room: Arc::new(LiveCapacity::new(live_conversations)),
-    });
-    ownership
-        .resume()
-        .await
-        .map_err(|error| RunError::Agent(error.to_string()))?;
     service
-        .bind_owned_threads_bounded(ownership, stop_children_on_parent_stop, live_threads)
+        .resume_owned_threads()
+        .await
         .map_err(|error| RunError::Agent(error.to_string()))?;
     let ownership_snapshot = OwnershipStore::read(ownership_store.as_ref())
         .await
@@ -3138,6 +3232,10 @@ async fn conversations(
         mcp_authorization,
         resource_route,
         permission_memory,
+        cloud: BuiltCloud {
+            documents,
+            pages: composed_pages,
+        },
     })
 }
 

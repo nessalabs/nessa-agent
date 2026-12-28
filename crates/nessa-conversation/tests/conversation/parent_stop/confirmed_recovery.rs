@@ -89,15 +89,34 @@ fn confirmed_stop_crash_child() {
         .block_on(async {
             let provider = Arc::new(ProviderFactory::default());
             provider.turn_cancel.store(true, Ordering::SeqCst);
-            let (mut service, storage, _metadata) = fixture(&root, provider.clone());
             let died = Arc::new(AtomicBool::new(false));
-            if stage == "finished" {
-                Arc::get_mut(&mut service.inner).unwrap().storage = Arc::new(FaultyStorage {
-                    fault: Fault::DiesAfterTheReport { died: died.clone() },
-                    inner: storage.clone(),
-                });
-            }
-            bind(&service, &storage, &root, cascade).await;
+            let (ownership, _) = ownership_wiring(&root, cascade, 32, None);
+            let is_finished = stage == "finished";
+            let died_for_storage = died.clone();
+            let (service, storage, _metadata) = fixture_saving_through_wired(
+                &root,
+                provider.clone(),
+                crate::infrastructure::in_process_environment().into(),
+                crate::conversation_test_support::access_policy(),
+                ProviderSessionErasers::default(),
+                move |storage| {
+                    if is_finished {
+                        Arc::new(FaultyStorage {
+                            fault: Fault::DiesAfterTheReport {
+                                died: died_for_storage,
+                            },
+                            inner: storage,
+                        })
+                    } else {
+                        storage
+                    }
+                },
+                |_, _| crate::application::ConversationWiring {
+                    ownership: Some(ownership),
+                    ..Default::default()
+                },
+            );
+            recover_owned(&service, &root).await;
             opened(&service, &provider, &target).await;
             let parent_turn = hold_turn(&service, &provider, &target, "parent").await;
             let root_only = stage == "owed-root-close";
@@ -247,16 +266,18 @@ async fn a_confirmed_stop_survives_process_loss_before_turn_settlement() {
         let child_id = crash_after_stop(&root, &target, cascade, "settled").await;
         let provider = Arc::new(ProviderFactory::default());
         provider.turn_cancel.store(true, Ordering::SeqCst);
+        let (ownership, _built_coord) = ownership_wiring(&root, !cascade, 32, None);
         let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, metadata| {
             crate::application::ConversationWiring {
                 unfinished_turns: Some(crate::application::UnfinishedTurnsWiring {
                     marks: metadata.clone(),
                     backoff: FailureBackoff::default(),
                 }),
+                ownership: Some(ownership),
                 ..Default::default()
             }
         });
-        bind(&service, &storage, &root, !cascade).await;
+        recover_owned(&service, &root).await;
         service.mark_unfinished(&target).await.unwrap();
         let live = service
             .resolve(&target, &caller("inspect-reopened"))
@@ -377,8 +398,7 @@ async fn a_prefixed_standalone_stop_keeps_its_own_actor() {
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    bind(&service, &storage, &root, true).await;
+    let (service, storage, metadata, _) = bound_fixture(&root, provider.clone(), true).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let held_parent = hold_turn(&service, &provider, &parent, "parent").await;
@@ -442,16 +462,18 @@ async fn an_unconfirmed_stop_remains_uncertain_after_process_loss() {
         crash_after_stop(&root, &target, false, stage).await;
         let provider = Arc::new(ProviderFactory::default());
         provider.turn_cancel.store(true, Ordering::SeqCst);
+        let (ownership, _built_coord) = ownership_wiring(&root, true, 32, None);
         let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, metadata| {
             crate::application::ConversationWiring {
                 unfinished_turns: Some(crate::application::UnfinishedTurnsWiring {
                     marks: metadata.clone(),
                     backoff: FailureBackoff::default(),
                 }),
+                ownership: Some(ownership),
                 ..Default::default()
             }
         });
-        bind(&service, &storage, &root, true).await;
+        recover_owned(&service, &root).await;
         service.mark_unfinished(&target).await.unwrap();
         let live = service
             .resolve(&target, &caller("read-pending"))
@@ -482,25 +504,34 @@ async fn a_declined_turn_keeps_its_mark_until_retained_history_is_acknowledged()
             let target = id();
             crash_after_stop(&root, &target, false, "owed-root-close").await;
             let provider = Arc::new(ProviderFactory::default());
-            let (mut service, storage, metadata) =
-                fixture_wired(&root, provider.clone(), |_, metadata| {
-                    crate::application::ConversationWiring {
-                        unfinished_turns: Some(crate::application::UnfinishedTurnsWiring {
-                            marks: metadata.clone(),
-                            backoff: FailureBackoff::default(),
-                        }),
-                        ..Default::default()
-                    }
-                });
             let fault = Arc::new(DeclineFault {
                 remaining: Mutex::new(0),
                 commit,
             });
-            Arc::get_mut(&mut service.inner).unwrap().storage = Arc::new(DeclineStorage {
-                storage: storage.clone(),
-                fault: fault.clone(),
-            });
-            bind(&service, &storage, &root, false).await;
+            let (ownership, _) = ownership_wiring(&root, false, 32, None);
+            let fault_for_storage = fault.clone();
+            let (service, storage, metadata) = fixture_saving_through_wired(
+                &root,
+                provider.clone(),
+                crate::infrastructure::in_process_environment().into(),
+                crate::conversation_test_support::access_policy(),
+                ProviderSessionErasers::default(),
+                move |storage| {
+                    Arc::new(DeclineStorage {
+                        storage,
+                        fault: fault_for_storage,
+                    })
+                },
+                |_, metadata| crate::application::ConversationWiring {
+                    unfinished_turns: Some(crate::application::UnfinishedTurnsWiring {
+                        marks: metadata.clone(),
+                        backoff: FailureBackoff::default(),
+                    }),
+                    ownership: Some(ownership),
+                    ..Default::default()
+                },
+            );
+            recover_owned(&service, &root).await;
             let live = service
                 .resolve(&target, &caller("recovery-save"))
                 .await
@@ -590,8 +621,8 @@ async fn a_declined_turn_keeps_its_mark_until_retained_history_is_acknowledged()
             drop(live);
             retire(service, storage, metadata).await;
             let provider = Arc::new(ProviderFactory::default());
-            let (service, storage, metadata) = fixture(&root, provider.clone());
-            bind(&service, &storage, &root, false).await;
+            let (service, storage, metadata, _) =
+                bound_fixture(&root, provider.clone(), false).await;
             let live = service
                 .resolve(&target, &caller("verify-reopened"))
                 .await
@@ -618,16 +649,19 @@ async fn direct_root_close_declines_preexisting_owed_history_and_its_unfinished_
     let target = id();
     crash_after_stop(&root, &target, false, "owed-root-close").await;
     let provider = Arc::new(ProviderFactory::default());
+    let (ownership, built_coord) = ownership_wiring(&root, true, 32, None);
     let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, metadata| {
         crate::application::ConversationWiring {
             unfinished_turns: Some(crate::application::UnfinishedTurnsWiring {
                 marks: metadata.clone(),
                 backoff: FailureBackoff::default(),
             }),
+            ownership: Some(ownership),
             ..Default::default()
         }
     });
-    let coordinator = bind(&service, &storage, &root, true).await;
+    recover_owned(&service, &root).await;
+    let coordinator = built_coord.lock().unwrap().take().unwrap();
     service.mark_unfinished(&target).await.unwrap();
     let submissions = service.inner.records.mode_changes().lock(&target).await;
     let live = service
@@ -686,16 +720,18 @@ async fn direct_root_close_declines_preexisting_owed_history_and_its_unfinished_
     drop(live);
     retire(service, storage, metadata).await;
     drop(coordinator);
+    let (ownership, _built_coord) = ownership_wiring(&root, true, 32, None);
     let (service, storage, metadata) = fixture_wired(&root, provider, |_, metadata| {
         crate::application::ConversationWiring {
             unfinished_turns: Some(crate::application::UnfinishedTurnsWiring {
                 marks: metadata.clone(),
                 backoff: FailureBackoff::default(),
             }),
+            ownership: Some(ownership),
             ..Default::default()
         }
     });
-    bind(&service, &storage, &root, true).await;
+    recover_owned(&service, &root).await;
     service.mark_unfinished(&target).await.unwrap();
     service.resume_unfinished().await.unwrap();
     let history = storage
@@ -718,16 +754,18 @@ async fn spec_embed_018_a_turn_that_finished_as_a_stop_reached_it_is_settled_by_
     let target = id();
     crash_after_stop(&root, &target, false, "finished").await;
     let provider = Arc::new(ProviderFactory::default());
+    let (ownership, _built_coord) = ownership_wiring(&root, true, 32, None);
     let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, metadata| {
         crate::application::ConversationWiring {
             unfinished_turns: Some(crate::application::UnfinishedTurnsWiring {
                 marks: metadata.clone(),
                 backoff: FailureBackoff::default(),
             }),
+            ownership: Some(ownership),
             ..Default::default()
         }
     });
-    bind(&service, &storage, &root, true).await;
+    recover_owned(&service, &root).await;
     service.mark_unfinished(&target).await.unwrap();
     let live = service
         .resolve(&target, &caller("read-finished"))
@@ -794,15 +832,6 @@ async fn historical_decline_audit_failure_cannot_acknowledge_root_release() {
     let target = id();
     crash_after_stop(&root, &target, false, "owed-root-close").await;
     let provider = Arc::new(ProviderFactory::default());
-    let (mut service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, metadata| {
-        crate::application::ConversationWiring {
-            unfinished_turns: Some(crate::application::UnfinishedTurnsWiring {
-                marks: metadata.clone(),
-                backoff: FailureBackoff::default(),
-            }),
-            ..Default::default()
-        }
-    });
     let audit = Arc::new(DeclineAuditFault {
         durable: Arc::new(
             crate::infrastructure::DurableExecutionAudit::new(
@@ -815,9 +844,26 @@ async fn historical_decline_audit_failure_cannot_acknowledge_root_release() {
         reject: AtomicBool::new(true),
         attempts: Mutex::new(Vec::new()),
     });
-    Arc::get_mut(&mut service.inner).unwrap().agents =
-        crate::conversation_test_support::mode_agents(provider, audit.clone());
-    let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
+    let (ownership, built) = ownership_wiring(&root, true, 1, None);
+    let (service, storage, metadata) = fixture_with_agents_and_wiring(
+        &root,
+        crate::conversation_test_support::mode_agents(provider, audit.clone()),
+        crate::infrastructure::in_process_environment().into(),
+        crate::conversation_test_support::access_policy(),
+        ProviderSessionErasers::default(),
+        Arc::new(AcceptingCreationAudit),
+        |storage| storage,
+        |_, metadata| crate::application::ConversationWiring {
+            unfinished_turns: Some(crate::application::UnfinishedTurnsWiring {
+                marks: metadata.clone(),
+                backoff: FailureBackoff::default(),
+            }),
+            ownership: Some(ownership),
+            ..Default::default()
+        },
+    );
+    recover_owned(&service, &root).await;
+    let coordinator = built.lock().unwrap().take().unwrap();
     service.mark_unfinished(&target).await.unwrap();
     let live = service
         .resolve(&target, &caller("read-before-close"))
@@ -992,16 +1038,6 @@ fn historical_decline_crash_child() {
         .unwrap()
         .block_on(async {
             let provider = Arc::new(ProviderFactory::default());
-            let (mut service, storage, _metadata) =
-                fixture_wired(&root, provider.clone(), |_, metadata| {
-                    crate::application::ConversationWiring {
-                        unfinished_turns: Some(crate::application::UnfinishedTurnsWiring {
-                            marks: metadata.clone(),
-                            backoff: FailureBackoff::default(),
-                        }),
-                        ..Default::default()
-                    }
-                });
             let audit = Arc::new(DeclineAuditFault {
                 durable: Arc::new(
                     crate::infrastructure::DurableExecutionAudit::new(
@@ -1014,27 +1050,52 @@ fn historical_decline_crash_child() {
                 reject: AtomicBool::new(true),
                 attempts: Mutex::new(Vec::new()),
             });
-            let inner = Arc::get_mut(&mut service.inner).unwrap();
-            inner.agents = crate::conversation_test_support::mode_agents(provider.clone(), audit);
-            if std::env::var("NESSA_DECLINE_PHYSICAL").as_deref() == Ok("unknown") {
-                inner.environment = (Arc::new(LostEndAckEnvironment(
-                    crate::infrastructure::in_process_environment(),
-                )) as Arc<dyn Environment>)
-                    .into();
-            }
+            let environment: crate::application::Environments =
+                if std::env::var("NESSA_DECLINE_PHYSICAL").as_deref() == Ok("unknown") {
+                    (Arc::new(LostEndAckEnvironment(
+                        crate::infrastructure::in_process_environment(),
+                    )) as Arc<dyn Environment>)
+                        .into()
+                } else {
+                    crate::infrastructure::in_process_environment().into()
+                };
             if stage == "sdk-and-decline" {
                 provider.close_reports.lock().unwrap().push_back(
                     CleanupReport::confirmed(CloseOutcome { forced: false })
                         .with_audit(Err(AgentError::AuditFailure)),
                 );
             }
-            if stage == "prepared" {
-                inner.storage = Arc::new(PreparedDeclineStorage {
-                    storage: storage.clone(),
-                    root: root.clone(),
-                });
-            }
-            let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
+            let (ownership, built) = ownership_wiring(&root, true, 1, None);
+            let is_prepared = stage == "prepared";
+            let storage_root = root.clone();
+            let (service, _storage, _metadata) = fixture_with_agents_and_wiring(
+                &root,
+                crate::conversation_test_support::mode_agents(provider.clone(), audit),
+                environment,
+                crate::conversation_test_support::access_policy(),
+                ProviderSessionErasers::default(),
+                Arc::new(AcceptingCreationAudit),
+                move |storage| {
+                    if is_prepared {
+                        Arc::new(PreparedDeclineStorage {
+                            storage,
+                            root: storage_root,
+                        })
+                    } else {
+                        storage
+                    }
+                },
+                |_, metadata| crate::application::ConversationWiring {
+                    unfinished_turns: Some(crate::application::UnfinishedTurnsWiring {
+                        marks: metadata.clone(),
+                        backoff: FailureBackoff::default(),
+                    }),
+                    ownership: Some(ownership),
+                    ..Default::default()
+                },
+            );
+            recover_owned(&service, &root).await;
+            let coordinator = built.lock().unwrap().take().unwrap();
             service.mark_unfinished(&target).await.unwrap();
             let live = service
                 .resolve(&target, &caller("inspect-before-crash"))
@@ -1118,24 +1179,6 @@ async fn original_decline_preparation_and_audit_receipt_survive_actual_process_l
             .collect::<Vec<_>>();
         assert_eq!(original_audit.len(), usize::from(stage == "audit-lost-ack"));
         let provider = Arc::new(ProviderFactory::default());
-        let mut marks = None;
-        let (mut service, storage, metadata) =
-            fixture_wired(&root, provider.clone(), |_, metadata| {
-                let fault_marks = Arc::new(UnfinishedClearFault {
-                    inner: metadata.clone(),
-                    reject: AtomicBool::new(true),
-                    commit: stage == "audit-lost-ack",
-                });
-                marks = Some(fault_marks.clone());
-                crate::application::ConversationWiring {
-                    unfinished_turns: Some(crate::application::UnfinishedTurnsWiring {
-                        marks: fault_marks,
-                        backoff: FailureBackoff::default(),
-                    }),
-                    ..Default::default()
-                }
-            });
-        let marks = marks.unwrap();
         let audit = Arc::new(DeclineAuditFault {
             durable: Arc::new(
                 crate::infrastructure::DurableExecutionAudit::new(
@@ -1148,9 +1191,36 @@ async fn original_decline_preparation_and_audit_receipt_survive_actual_process_l
             reject: AtomicBool::new(true),
             attempts: Mutex::new(Vec::new()),
         });
-        Arc::get_mut(&mut service.inner).unwrap().agents =
-            crate::conversation_test_support::mode_agents(provider.clone(), audit.clone());
-        let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
+        let (ownership, built) = ownership_wiring(&root, true, 1, None);
+        let mut marks = None;
+        let (service, storage, metadata) = fixture_with_agents_and_wiring(
+            &root,
+            crate::conversation_test_support::mode_agents(provider.clone(), audit.clone()),
+            crate::infrastructure::in_process_environment().into(),
+            crate::conversation_test_support::access_policy(),
+            ProviderSessionErasers::default(),
+            Arc::new(AcceptingCreationAudit),
+            |storage| storage,
+            |_, metadata| {
+                let fault_marks = Arc::new(UnfinishedClearFault {
+                    inner: metadata.clone(),
+                    reject: AtomicBool::new(true),
+                    commit: stage == "audit-lost-ack",
+                });
+                marks = Some(fault_marks.clone());
+                crate::application::ConversationWiring {
+                    unfinished_turns: Some(crate::application::UnfinishedTurnsWiring {
+                        marks: fault_marks,
+                        backoff: FailureBackoff::default(),
+                    }),
+                    ownership: Some(ownership),
+                    ..Default::default()
+                }
+            },
+        );
+        let marks = marks.unwrap();
+        recover_owned(&service, &root).await;
+        let coordinator = built.lock().unwrap().take().unwrap();
         let retry = || CloseCommand {
             lifetime: lifetime.clone(),
             cause: LifetimeCause::HostClose,
@@ -1357,6 +1427,7 @@ async fn unfinished_clear_rejection_or_lost_ack_cannot_retire_the_root_evidence_
         let root = directory.path().join("data");
         let provider = Arc::new(ProviderFactory::default());
         let mut marks = None;
+        let (ownership, built_coord) = ownership_wiring(&root, true, 1, None);
         let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, metadata| {
             let fault_marks = Arc::new(UnfinishedClearFault {
                 inner: metadata.clone(),
@@ -1369,11 +1440,13 @@ async fn unfinished_clear_rejection_or_lost_ack_cannot_retire_the_root_evidence_
                     marks: fault_marks,
                     backoff: FailureBackoff::default(),
                 }),
+                ownership: Some(ownership),
                 ..Default::default()
             }
         });
         let marks = marks.unwrap();
-        let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
+        recover_owned(&service, &root).await;
+        let coordinator = built_coord.lock().unwrap().take().unwrap();
         let target = id();
         opened(&service, &provider, &target).await;
         service.mark_unfinished(&target).await.unwrap();

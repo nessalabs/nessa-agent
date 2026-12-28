@@ -23,6 +23,7 @@ impl MovingState {
     pub(super) fn new(
         settings_audit: Option<Arc<dyn crate::application::SettingsAudit>>,
         channels: Option<ChannelsWiring>,
+        home_boxes: Option<Arc<dyn channels::HomeBoxes>>,
         group_closure: Option<
             Arc<dyn nessa_auth_ports::application::group_admin::GroupClosureReader>,
         >,
@@ -31,7 +32,7 @@ impl MovingState {
     ) -> Self {
         Self {
             settings_audit,
-            channels: channels::ChannelBinding::new(channels),
+            channels: channels::ChannelBinding::new(channels, home_boxes),
             channel_switches: tokio::sync::Mutex::new(()),
             group_closure,
             app_reaches,

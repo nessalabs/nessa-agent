@@ -9,8 +9,12 @@ use nessa_chat_artifacts::{
     ArtifactChatRow, ArtifactChatsPage, ArtifactReach, CommentReader, LibraryAsk, LibraryChange,
     LibraryPage,
 };
-use nessa_conversation::application::{ConversationCaller, ConversationLimits};
-use nessa_conversation_stores::conversation_test_support::{bind_artifact_store, fixture};
+use nessa_conversation::application::{
+    ConversationCaller, ConversationLimits, ConversationService, ConversationWiring,
+};
+use nessa_conversation_stores::conversation_test_support::{
+    artifact_store_wiring, fixture_with_wiring,
+};
 use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{Caller, LaneSizes, Lanes, WayIn};
 use nessa_gateway_frame_core::Happened;
@@ -46,7 +50,7 @@ impl LibraryDoor for Door {
     }
 }
 
-struct Gateway(WayIn<StandInWire>);
+struct Gateway(WayIn<StandInWire>, Option<ConversationService>);
 
 impl Gateway {
     fn behind(door: Result<(), SharedRefusal>, artifacts: Option<Arc<dyn Artifacts>>) -> Self {
@@ -54,17 +58,28 @@ impl Gateway {
             door: Arc::new(Door(door)),
             artifacts,
         };
-        Self(WayIn::new(area.routes(), StandInWire::default()))
+        Self(WayIn::new(area.routes(), StandInWire::default()), None)
     }
 
     fn real() -> Self {
-        let (service, ..) = fixture(ConversationLimits::default());
         let store = ArtifactStore::new(
             Arc::new(MemoryRecords::default()),
             Arc::new(MemoryBytes::default()),
         );
-        let artifacts = bind_artifact_store(&service, store);
-        Self::behind(Ok(()), Some(Arc::new(ServiceArtifacts(artifacts))))
+        let (chat_parts, built_artifacts) = artifact_store_wiring(store);
+        let (service, ..) = fixture_with_wiring(
+            ConversationLimits::default(),
+            ConversationWiring {
+                chat_parts: Some(chat_parts),
+                ..ConversationWiring::default()
+            },
+        );
+        let mut gateway = Self::behind(
+            Ok(()),
+            Some(Arc::new(ServiceArtifacts(built_artifacts.get()))),
+        );
+        gateway.1 = Some(service);
+        gateway
     }
 
     async fn asked(&self, method: &str, params: Value) -> Told {

@@ -383,29 +383,35 @@ async fn hold_turn(
 mod parent_stop {
     use super::*;
 
-    pub async fn bind(
-        service: &ConversationService,
-        _storage: &Arc<RecordStorage>,
-        root: &Path,
-        cascade: bool,
-    ) -> OwnershipCoordinator {
-        let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
-            store: Arc::new(SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap()),
-            audit: Arc::new(
-                DurableOwnershipAudit::new(root.join("ownership-audit"), Arc::new(TestClock))
-                    .unwrap(),
-            ),
-            factory: service.owned_thread_factory(),
-            room: Arc::new(LiveCapacity::new(32)),
-        });
-        coordinator.resume().await.unwrap();
-        service
-            .bind_owned_threads_bounded(coordinator.clone(), cascade, None)
-            .unwrap();
+    pub fn wiring(root: &Path, cascade: bool) -> nessa_conversation::application::OwnershipWiring {
+        let root = root.to_path_buf();
+        nessa_conversation::application::OwnershipWiring::new(
+            move |factory| {
+                OwnershipCoordinator::new(OwnershipDependencies {
+                    store: Arc::new(
+                        SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap(),
+                    ),
+                    audit: Arc::new(
+                        DurableOwnershipAudit::new(
+                            root.join("ownership-audit"),
+                            Arc::new(TestClock),
+                        )
+                        .unwrap(),
+                    ),
+                    factory,
+                    room: Arc::new(LiveCapacity::new(32)),
+                })
+            },
+            cascade,
+            None,
+        )
+    }
+
+    pub async fn recover(service: &ConversationService, root: &Path) {
+        service.resume_owned_threads().await.unwrap();
         let restored = SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap();
         let snapshot = OwnershipStore::read(&restored).await.unwrap();
         service.recover_owned_threads(&snapshot).await.unwrap();
-        coordinator
     }
 }
 

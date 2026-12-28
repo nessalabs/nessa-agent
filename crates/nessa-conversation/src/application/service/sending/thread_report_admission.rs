@@ -140,7 +140,7 @@ impl ConversationService {
         id: &ConversationId,
         caller: &ConversationCaller,
     ) -> Result<HashSet<String>, ConversationError> {
-        if self.inner.ownership.get().is_none() {
+        if self.inner.ownership.as_ref().is_none() {
             return Ok(HashSet::new());
         }
         let selected: Vec<_> = self
@@ -292,7 +292,7 @@ impl ConversationService {
         caller: &ConversationCaller,
         history: &[InvocationRecord],
     ) -> Result<bool, ConversationError> {
-        if self.inner.ownership.get().is_none() {
+        if self.inner.ownership.as_ref().is_none() {
             return Ok(false);
         }
         let roots: Vec<_> = self

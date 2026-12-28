@@ -179,8 +179,9 @@ pub use tools::workspace_windows::{
     WINDOW_ANSWER_TIMEOUT,
 };
 pub use wiring::{
-    BackgroundTasksWiring, BrowserActsWiring, BrowserReadsWiring, ChannelsWiring,
-    ConversationWiring, DirectoryAccessWiring, SharedUseWiring, UnfinishedTurnsWiring,
+    BackgroundTasksWiring, BrowserActsWiring, BrowserReadsWiring, ChannelsWiring, ChatPartsBuilt,
+    ChatPartsWiring, ConversationWiring, DirectoryAccessWiring, OwnershipWiring, SharedUseWiring,
+    UnfinishedTurnsWiring,
 };
 
 use tokio::{
@@ -893,7 +894,7 @@ struct Inner {
     deletion_budgets: ConversationDeletionBudgets,
     environment: Environments,
     clock: Arc<dyn Clock>,
-    ownership: OnceLock<creating::owned_threads::Ownership>,
+    ownership: Option<creating::owned_threads::Ownership>,
 
     telemetry: Option<nessa_telemetry::Telemetry>,
     owner_moves: OwnerMoves,
@@ -930,25 +931,22 @@ pub trait OpenPreparation: Send + Sync {
 #[derive(Clone)]
 pub struct ConversationService {
     inner: Arc<Inner>,
-    parts: Arc<OnceLock<Arc<dyn nessa_chat_ports::ChatParts>>>,
 }
 
 #[derive(Clone)]
 pub(super) struct WeakService {
     inner: std::sync::Weak<Inner>,
-    parts: std::sync::Weak<OnceLock<Arc<dyn nessa_chat_ports::ChatParts>>>,
 }
 
 impl WeakService {
     pub(super) fn upgrade(&self) -> Option<ConversationService> {
         Some(ConversationService {
             inner: self.inner.upgrade()?,
-            parts: self.parts.upgrade()?,
         })
     }
 
     pub(super) fn is_alive(&self) -> bool {
-        self.inner.strong_count() > 0 && self.parts.strong_count() > 0
+        self.inner.strong_count() > 0
     }
 }
 
@@ -956,7 +954,6 @@ impl ConversationService {
     pub(super) fn downgrade(&self) -> WeakService {
         WeakService {
             inner: Arc::downgrade(&self.inner),
-            parts: Arc::downgrade(&self.parts),
         }
     }
 
@@ -1360,6 +1357,7 @@ impl ConversationService {
             principal_admission,
             settings_audit,
             channels,
+            home_boxes,
             group_closure,
             app_reaches,
             channel_work,
@@ -1367,6 +1365,9 @@ impl ConversationService {
             changes,
             changes_audit,
             folder_files,
+            ownership,
+            chat_parts,
+            agent_pages,
         } = wiring;
         let has_shared_use = shared_use.is_some();
         let (directory, directory_files) = match directory_access {
@@ -1378,98 +1379,125 @@ impl ConversationService {
             .map(|steps| steps.changes())
             .unwrap_or_default();
         let service = Self {
-            inner: Arc::new(Inner {
-                workspace,
-                input_files,
-                agents,
-                storage,
-                metadata,
-                mode_audit,
-                file_link_audit,
-                attachments,
-                summaries,
-                listing,
-                records: Default::default(),
-                deletion_budgets,
-                environment,
-                clock,
-                ownership: OnceLock::new(),
-                owner_moves: Default::default(),
-                telemetry,
-                helper_creation: tokio::sync::Mutex::new(()),
-                access_policy,
-                limits,
-                conversations: Mutex::new(HashMap::new()),
-                retirement: OnceLock::new(),
-                admission: Arc::new(RwLock::new(())),
-                stops: watch::channel(0).0,
-                retired: watch::channel(false).0,
-                tool_uis: tool_uis.unwrap_or_else(|| Arc::new(NoMcpToolUis)),
-                live_changes,
-                drive: drive_tools.map(Arc::new),
-                directory,
-                setup: setup_steps,
-                companions: super::Companions::new(companion_views, lent_tools),
-                permission_rules,
-                creating: creating::CreatingState::new(
-                    message_commit_clock,
-                    creation_audit,
-                    before_open,
-                    reply_styles,
-                    step_agents,
-                    startable_agents,
-                ),
-                sending: sending::SendingState::new(
-                    turn_origin_audit,
-                    thread_reports,
-                    project_notices,
-                    background_tasks,
-                    scheduled_messages,
-                    credential_devices,
-                    sign_in_reports,
-                    usage_limit_preference_policy,
-                    commands,
-                    note_authors,
-                    note_gate,
-                    unfinished_turns,
-                    named_file_nudges,
-                ),
-                tools: tools::ToolsState::new(
-                    mcp_apps,
-                    agent_tool_audit,
-                    window_control_audit,
-                    browser_reads,
-                    browser_acts,
-                    directory_files,
-                    app_holdings,
-                    far_folders,
-                ),
-                reviewing: reviewing::ReviewingState::new(
-                    voice_lease_authority,
-                    decision_helper_hook,
-                ),
-                sharing: sharing::SharingState::new(
-                    connector_use_audit,
-                    team_profiles,
-                    resource_shares,
-                    org_links,
-                    issue_shares,
-                    shared_use,
-                    principal_admission,
-                ),
-                moving: moving::MovingState::new(
-                    settings_audit,
-                    channels,
-                    group_closure,
-                    app_reaches,
-                    channel_work,
-                ),
-                ending: ending::EndingState::new(deletion_audit, provider_sessions, fence_capture),
-                reading: reading::ReadingState::new(changes, changes_audit),
-                publishing: publishing::PublishingState::new(folder_files),
-                tasks: nessa_deployment::TermTasks::new(),
+            inner: Arc::new_cyclic(|weak| {
+                let ownership = ownership.map(|wiring| {
+                    let factory = creating::owned_threads::owned_thread_factory(WeakService {
+                        inner: weak.clone(),
+                    });
+                    creating::owned_threads::Ownership {
+                        coordinator: (wiring.build)(factory),
+                        cascade: wiring.cascade,
+                        live_threads: wiring.live_threads,
+                        unstarted: std::sync::Mutex::default(),
+                    }
+                });
+                let (parts, built_agent_pages) = match chat_parts {
+                    Some(wiring) => {
+                        let facts: Arc<dyn nessa_chat_ports::ChatFacts> =
+                            Arc::new(chat_ports::ChatFactsHost::new(weak.clone(), clock.clone()));
+                        let built = (wiring.build)(facts);
+                        (Some(built.parts), built.agent_pages)
+                    }
+                    None => (None, None),
+                };
+                let agent_pages = built_agent_pages.or(agent_pages);
+                Inner {
+                    workspace,
+                    input_files,
+                    agents,
+                    storage,
+                    metadata,
+                    mode_audit,
+                    file_link_audit,
+                    attachments,
+                    summaries,
+                    listing,
+                    records: Default::default(),
+                    deletion_budgets,
+                    environment,
+                    clock,
+                    ownership,
+                    owner_moves: Default::default(),
+                    telemetry,
+                    helper_creation: tokio::sync::Mutex::new(()),
+                    access_policy,
+                    limits,
+                    conversations: Mutex::new(HashMap::new()),
+                    retirement: OnceLock::new(),
+                    admission: Arc::new(RwLock::new(())),
+                    stops: watch::channel(0).0,
+                    retired: watch::channel(false).0,
+                    tool_uis: tool_uis.unwrap_or_else(|| Arc::new(NoMcpToolUis)),
+                    live_changes,
+                    drive: drive_tools.map(Arc::new),
+                    directory,
+                    setup: setup_steps,
+                    companions: super::Companions::new(companion_views, lent_tools),
+                    permission_rules,
+                    creating: creating::CreatingState::new(
+                        message_commit_clock,
+                        creation_audit,
+                        before_open,
+                        reply_styles,
+                        step_agents,
+                        startable_agents,
+                    ),
+                    sending: sending::SendingState::new(
+                        turn_origin_audit,
+                        thread_reports,
+                        project_notices,
+                        background_tasks,
+                        scheduled_messages,
+                        credential_devices,
+                        sign_in_reports,
+                        usage_limit_preference_policy,
+                        commands,
+                        note_authors,
+                        note_gate,
+                        unfinished_turns,
+                        named_file_nudges,
+                    ),
+                    tools: tools::ToolsState::new(
+                        mcp_apps,
+                        agent_tool_audit,
+                        window_control_audit,
+                        browser_reads,
+                        browser_acts,
+                        directory_files,
+                        app_holdings,
+                        far_folders,
+                    ),
+                    reviewing: reviewing::ReviewingState::new(
+                        voice_lease_authority,
+                        decision_helper_hook,
+                    ),
+                    sharing: sharing::SharingState::new(
+                        connector_use_audit,
+                        team_profiles,
+                        resource_shares,
+                        org_links,
+                        issue_shares,
+                        shared_use,
+                        principal_admission,
+                    ),
+                    moving: moving::MovingState::new(
+                        settings_audit,
+                        channels,
+                        home_boxes,
+                        group_closure,
+                        app_reaches,
+                        channel_work,
+                    ),
+                    ending: ending::EndingState::new(
+                        deletion_audit,
+                        provider_sessions,
+                        fence_capture,
+                    ),
+                    reading: reading::ReadingState::new(changes, changes_audit),
+                    publishing: publishing::PublishingState::new(parts, agent_pages, folder_files),
+                    tasks: nessa_deployment::TermTasks::new(),
+                }
             }),
-            parts: Arc::new(OnceLock::new()),
         };
         if has_shared_use {
             service.start_shared_use_settler();

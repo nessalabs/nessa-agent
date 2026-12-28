@@ -1,6 +1,6 @@
 use super::creating::reply_styles::ReplyStyleStore;
 use super::creating::step_agents::{StartableAgents, StepAgentStore};
-use super::moving::channels::{ChannelFolders, ChannelStore};
+use super::moving::channels::{ChannelFolders, ChannelStore, HomeBoxes};
 use super::moving::group_owners::ChannelWorkStores;
 use super::reviewing::project_rules::DecisionHelperHook;
 use super::sending::host_notes::HostNoteGate;
@@ -20,20 +20,23 @@ use crate::application::mcp_apps::McpAppPorts;
 use crate::application::sign_in_reports::AgentSignInReports;
 use crate::application::usage_limit_policy::UsageLimitPreferencePolicyEvaluator;
 use crate::application::{
-    AgentToolAudit, AppHoldings, BrowserAudit, BrowserPolicyEvaluator, BrowserReadBridge,
-    ChangesAudit, CompanionViews, ConnectorUseAudit, DirectoryAccess, DirectoryFiles, FarFolders,
-    FolderFiles, IssueShareAdmission, LentToolNames, NamedFileNudgeAudit, OrgLinkStore,
-    ResourceShares, SettingsAudit, SetupSteps, ShareGrants, UnfinishedTurns, VoiceLeaseAuthority,
-    WindowControlAudit,
+    AgentPages, AgentToolAudit, AppHoldings, BrowserAudit, BrowserPolicyEvaluator,
+    BrowserReadBridge, ChangesAudit, CompanionViews, ConnectorUseAudit, DirectoryAccess,
+    DirectoryFiles, FarFolders, FolderFiles, IssueShareAdmission, LentToolNames,
+    NamedFileNudgeAudit, OrgLinkStore, ResourceShares, SettingsAudit, SetupSteps, ShareGrants,
+    UnfinishedTurns, VoiceLeaseAuthority, WindowControlAudit,
 };
-use nessa_agent_ports::agent_execution::commands::CreationStorage;
-use nessa_agent_ports::agent_execution::permissions::PermissionRules;
+use nessa_agent_engine::agent_execution::subagents::OwnershipCoordinator;
+use nessa_agent_ports::agent_execution::{
+    commands::CreationStorage, permissions::PermissionRules, subagents::ChildFactory,
+};
 use nessa_auth_pairing::application::pairing::CredentialDeviceSource;
 use nessa_auth_ports::application::{
     app_credential::AppReaches, credential_admin::AuthRevisionSource,
     group_admin::GroupClosureReader, ports::RegistryFence, resource_shares::ShareRows,
 };
 use nessa_changes::application::ChangesService;
+use nessa_chat_ports::{ChatFacts, ChatParts, DisabledChatParts};
 use nessa_projection::McpToolUis;
 use nessa_session_view::fence_capture::FenceCapture;
 use nessa_timer::Timer;
@@ -62,6 +65,58 @@ pub struct BrowserActsWiring {
 pub struct ChannelsWiring {
     pub store: Arc<dyn ChannelStore>,
     pub folders: Arc<dyn ChannelFolders>,
+}
+
+pub struct OwnershipWiring {
+    pub build: Box<dyn FnOnce(Arc<dyn ChildFactory>) -> OwnershipCoordinator>,
+    pub cascade: bool,
+    pub live_threads: Option<usize>,
+}
+
+impl OwnershipWiring {
+    pub fn new(
+        build: impl FnOnce(Arc<dyn ChildFactory>) -> OwnershipCoordinator + 'static,
+        cascade: bool,
+        live_threads: Option<usize>,
+    ) -> Self {
+        Self {
+            build: Box::new(build),
+            cascade,
+            live_threads,
+        }
+    }
+}
+
+pub struct ChatPartsBuilt {
+    pub parts: Arc<dyn ChatParts>,
+    pub agent_pages: Option<Arc<dyn AgentPages>>,
+}
+
+pub struct ChatPartsWiring {
+    pub build: Box<dyn FnOnce(Arc<dyn ChatFacts>) -> ChatPartsBuilt>,
+}
+
+impl ChatPartsWiring {
+    pub fn new(build: impl FnOnce(Arc<dyn ChatFacts>) -> Arc<dyn ChatParts> + 'static) -> Self {
+        Self {
+            build: Box::new(move |facts| ChatPartsBuilt {
+                parts: build(facts),
+                agent_pages: None,
+            }),
+        }
+    }
+
+    pub fn with_agent_pages(
+        build: impl FnOnce(Arc<dyn ChatFacts>) -> ChatPartsBuilt + 'static,
+    ) -> Self {
+        Self {
+            build: Box::new(build),
+        }
+    }
+
+    pub fn disabled() -> Self {
+        Self::new(|_| Arc::new(DisabledChatParts))
+    }
 }
 
 pub struct BackgroundTasksWiring {
@@ -125,6 +180,7 @@ pub struct ConversationWiring {
     pub principal_admission: Option<Arc<dyn PrincipalAdmission>>,
     pub settings_audit: Option<Arc<dyn SettingsAudit>>,
     pub channels: Option<ChannelsWiring>,
+    pub home_boxes: Option<Arc<dyn HomeBoxes>>,
     pub group_closure: Option<Arc<dyn GroupClosureReader>>,
     pub app_reaches: Option<Arc<dyn AppReaches>>,
     pub channel_work: Option<ChannelWorkStores>,
@@ -132,4 +188,7 @@ pub struct ConversationWiring {
     pub changes: Option<Arc<ChangesService>>,
     pub changes_audit: Option<Arc<dyn ChangesAudit>>,
     pub folder_files: Option<Arc<dyn FolderFiles>>,
+    pub ownership: Option<OwnershipWiring>,
+    pub chat_parts: Option<ChatPartsWiring>,
+    pub agent_pages: Option<Arc<dyn AgentPages>>,
 }

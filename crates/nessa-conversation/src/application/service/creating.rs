@@ -51,11 +51,6 @@ impl CreatingState {
     }
 
     #[cfg(test)]
-    pub(super) fn replace_audit(&mut self, audit: Arc<dyn ConversationCreationAudit>) {
-        self.creation_audit = audit;
-    }
-
-    #[cfg(test)]
     pub(super) fn replace_commit_clock(&mut self, clock: Arc<dyn MessageCommitClock>) {
         self.message_commit_clock = clock;
     }

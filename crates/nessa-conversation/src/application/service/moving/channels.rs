@@ -298,11 +298,14 @@ You are the main agent for this channel. Coordinate the user's work here. Use th
 pub struct ChannelBinding {
     store: Option<Arc<dyn ChannelStore>>,
     folders: Option<Arc<dyn ChannelFolders>>,
-    home_boxes: std::sync::OnceLock<Arc<dyn HomeBoxes>>,
+    home_boxes: Option<Arc<dyn HomeBoxes>>,
 }
 
 impl ChannelBinding {
-    pub(super) fn new(channels: Option<super::super::wiring::ChannelsWiring>) -> Self {
+    pub(super) fn new(
+        channels: Option<super::super::wiring::ChannelsWiring>,
+        home_boxes: Option<Arc<dyn HomeBoxes>>,
+    ) -> Self {
         let (store, folders) = match channels {
             Some(channels) => (Some(channels.store), Some(channels.folders)),
             None => (None, None),
@@ -310,7 +313,7 @@ impl ChannelBinding {
         Self {
             store,
             folders,
-            home_boxes: std::sync::OnceLock::new(),
+            home_boxes,
         }
     }
 }
@@ -937,13 +940,6 @@ impl ConversationService {
         Ok(changed)
     }
 
-    pub fn bind_home_boxes(&self, boxes: Arc<dyn HomeBoxes>) {
-        assert!(
-            self.inner.moving.channels.home_boxes.set(boxes).is_ok(),
-            "home_boxes wired once"
-        );
-    }
-
     pub async fn channel_place(&self, channel: &Channel) -> Result<ChannelPlace, ChannelError> {
         match self.channel_store() {
             Some(store) => Ok(store.channel_place(channel.owner(), channel.id()).await?),
@@ -1044,7 +1040,7 @@ impl ConversationService {
             .moving
             .channels
             .home_boxes
-            .get()
+            .as_ref()
             .ok_or(ChannelError::BoxNotFound)?;
         boxes.hold(box_id).await?.ok_or(ChannelError::BoxNotFound)
     }

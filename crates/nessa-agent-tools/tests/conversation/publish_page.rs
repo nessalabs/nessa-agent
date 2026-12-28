@@ -100,9 +100,8 @@ struct Asking {
 
 impl Asking {
     async fn new() -> Self {
-        let fixture = published().await;
         let pages = Arc::new(Pages::default());
-        fixture.service.bind_agent_pages(pages.clone());
+        let fixture = published_with_pages(pages.clone()).await;
         let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
         let mut tools = client(&fixture).await;
         fs::write(fixture.folder.path().join("plan.md"), b"# Plan\n").unwrap();

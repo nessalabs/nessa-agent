@@ -799,7 +799,7 @@ impl ConversationService {
     async fn deliver_report(&self, mut taken: Taken) {
         let report = taken.report.clone();
         let text = taken.text.clone();
-        let retain_for_stop = self.inner.ownership.get().is_some()
+        let retain_for_stop = self.inner.ownership.as_ref().is_some()
             && self.inner.sending.thread_reports.store.is_some();
         let pending = PendingReport {
             child: taken.child.clone(),

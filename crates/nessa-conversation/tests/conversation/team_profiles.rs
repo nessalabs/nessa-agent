@@ -862,8 +862,13 @@ async fn spec_tprof_003_inherit_profile() {
 #[tokio::test]
 async fn spec_tprof_003_transfer_moves_then_binds() {
     use nessa_auth_ports::domain::{Owner, OwnerRef};
-    let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
-    team.stored.service.disable_artifacts();
+    let team = team_with_wiring(
+        crate::infrastructure::CedarConversationAccessPolicy::new().unwrap(),
+        crate::application::ConversationWiring {
+            chat_parts: Some(crate::application::ChatPartsWiring::disabled()),
+            ..Default::default()
+        },
+    );
     let ours = profile(1, "team");
     let org = profile(2, "root");
     for each in [&ours, &org] {
@@ -946,8 +951,22 @@ async fn a_profile_that_goes_after_the_chat_moved_does_not_say_that_nothing_move
     use crate::application::{ChannelError, TransferredWork};
     use nessa_auth_ports::domain::{Owner, OwnerRef};
     let policy = crate::infrastructure::CedarConversationAccessPolicy::new().unwrap();
-    let team = team_binding(policy, |store| Arc::new(GoneWhenMoved(store)));
-    team.stored.service.disable_artifacts();
+    let team = team_over_wired(
+        policy,
+        |store| TeamProfiles {
+            profiles: store.clone(),
+            bindings: Arc::new(GoneWhenMoved(store.clone())),
+            connectors: store.clone(),
+            roots: Arc::new(Groups),
+            accounts: store,
+            prices: Arc::new(Priced),
+            models: Arc::new(Offered::default()),
+        },
+        crate::application::ConversationWiring {
+            chat_parts: Some(crate::application::ChatPartsWiring::disabled()),
+            ..Default::default()
+        },
+    );
     let org = profile(2, "root");
     save(&team, MembershipRole::Admin, &org).await.unwrap();
     let chat = stored_owned(&team.stored, "org", ("group", "team"), 1, false, |n| n + 1)
@@ -1002,14 +1021,13 @@ impl HalfMoved {
 }
 
 async fn half_moved() -> HalfMoved {
-    use crate::conversation_test_support::{bind_artifact_store, publish_named};
+    use crate::conversation_test_support::{artifact_store_wiring, publish_named};
     use nessa_agent_ports::agent_execution::sessions::ArtifactId;
     use nessa_artifacts::{
         application::ArtifactStore,
         infrastructure::{Faults, FaultyRecords, MemoryBytes, MemoryRecords, RecordsFault},
     };
     use nessa_auth_ports::domain::{Owner, OwnerRef};
-    let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
     let faults = Faults::default();
     let store = ArtifactStore::new(
         Arc::new(FaultyRecords::new(
@@ -1018,7 +1036,15 @@ async fn half_moved() -> HalfMoved {
         )),
         Arc::new(MemoryBytes::default()),
     );
-    let artifacts = bind_artifact_store(&team.stored.service, store.clone());
+    let (chat_parts, built_artifacts) = artifact_store_wiring(store.clone());
+    let team = team_with_wiring(
+        crate::infrastructure::CedarConversationAccessPolicy::new().unwrap(),
+        crate::application::ConversationWiring {
+            chat_parts: Some(chat_parts),
+            ..Default::default()
+        },
+    );
+    let artifacts = built_artifacts.get();
     let chat = stored_owned(&team.stored, "org", ("person", "person"), 1, false, |n| {
         n + 1
     })

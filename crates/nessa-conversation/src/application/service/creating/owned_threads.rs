@@ -127,36 +127,18 @@ impl Preparation {
     }
 }
 
+pub(in crate::application::service) fn owned_thread_factory(
+    service: super::super::WeakService,
+) -> Arc<dyn ChildFactory> {
+    Arc::new(Factory { service })
+}
+
 impl ConversationService {
-    pub fn owned_thread_factory(&self) -> Arc<dyn ChildFactory> {
-        Arc::new(Factory {
-            service: self.downgrade(),
-        })
-    }
-
-    pub fn bind_owned_threads(
-        &self,
-        coordinator: OwnershipCoordinator,
-        cascade: bool,
-    ) -> Result<(), ConversationError> {
-        self.bind_owned_threads_bounded(coordinator, cascade, None)
-    }
-
-    pub fn bind_owned_threads_bounded(
-        &self,
-        coordinator: OwnershipCoordinator,
-        cascade: bool,
-        live_threads: Option<usize>,
-    ) -> Result<(), ConversationError> {
-        self.inner
-            .ownership
-            .set(Ownership {
-                coordinator,
-                cascade,
-                live_threads,
-                unstarted: std::sync::Mutex::default(),
-            })
-            .map_err(|_| ConversationError::RequestConflict)
+    pub async fn resume_owned_threads(&self) -> Result<(), OwnershipFailure> {
+        let Some(ownership) = self.inner.ownership.as_ref() else {
+            return Ok(());
+        };
+        ownership.coordinator.resume().await
     }
 
     pub async fn create_owned_thread(
@@ -221,7 +203,7 @@ impl ConversationService {
         })
         .await
         .map_err(|error| CreationFailure::TaskFault(CreationTaskFault::from_join_error(error)))??;
-        if let Some(ownership) = self.inner.ownership.get() {
+        if let Some(ownership) = self.inner.ownership.as_ref() {
             if ownership.live_threads.is_some() && !replay {
                 ownership.unstarted().insert(made);
             }
@@ -275,7 +257,7 @@ impl ConversationService {
     fn thread_family(&self, id: &ConversationId) -> ConversationId {
         self.inner
             .ownership
-            .get()
+            .as_ref()
             .map(|ownership| {
                 ownership
                     .coordinator
@@ -328,7 +310,7 @@ impl ConversationService {
         let ownership = self
             .inner
             .ownership
-            .get()
+            .as_ref()
             .ok_or(CreationFailure::Target(ConversationError::Unavailable))?;
         let parent = self
             .resolve(source.conversation(), &caller)
@@ -426,7 +408,7 @@ impl ConversationService {
         &self,
         snapshot: &OwnershipSnapshot,
     ) -> Result<usize, ConversationError> {
-        let Some(ownership) = self.inner.ownership.get() else {
+        let Some(ownership) = self.inner.ownership.as_ref() else {
             return Ok(0);
         };
         for row in &snapshot.lifetimes {
@@ -533,7 +515,7 @@ impl ConversationService {
         id: &ConversationId,
         actor: &ActionContext,
     ) -> Result<(), ConversationError> {
-        let Some(ownership) = self.inner.ownership.get() else {
+        let Some(ownership) = self.inner.ownership.as_ref() else {
             return Ok(());
         };
         let Some(lifetime) = ownership
@@ -652,7 +634,7 @@ impl ConversationService {
         actor: &ActionContext,
         acquisition: Option<Arc<super::super::OpeningResources>>,
     ) -> Result<Option<Arc<dyn OwnedLifetime>>, ConversationError> {
-        let Some(ownership) = self.inner.ownership.get() else {
+        let Some(ownership) = self.inner.ownership.as_ref() else {
             return Ok(None);
         };
         let session = conversation_session(id);
@@ -722,7 +704,7 @@ impl ConversationService {
         actor: &ActionContext,
         opening: Arc<super::super::Slot>,
     ) -> Result<Option<Arc<dyn OwnedLifetime>>, ConversationError> {
-        let Some(ownership) = self.inner.ownership.get() else {
+        let Some(ownership) = self.inner.ownership.as_ref() else {
             return Ok(None);
         };
         let session = conversation_session(id);
@@ -801,7 +783,7 @@ impl ConversationService {
         id: &ConversationId,
         lifetime: &AgentLifetimeId,
     ) -> Result<bool, ConversationError> {
-        let Some(ownership) = self.inner.ownership.get() else {
+        let Some(ownership) = self.inner.ownership.as_ref() else {
             return Ok(false);
         };
         let Some(binding) = ownership.coordinator.spawn_binding_for_lifetime(lifetime) else {
@@ -827,7 +809,7 @@ impl ChildFactory for Factory {
             cleanup: None,
         };
         let service = self.service.upgrade().ok_or_else(refused)?;
-        let Some(ownership) = service.inner.ownership.get() else {
+        let Some(ownership) = service.inner.ownership.as_ref() else {
             return Err(refused());
         };
         if ownership
@@ -980,7 +962,7 @@ impl Resources {
         let Some(scope) = service
             .inner
             .ownership
-            .get()
+            .as_ref()
             .and_then(|ownership| ownership.coordinator.cleanup_scope(&self.lifetime))
         else {
             return Ok(false);
@@ -1284,7 +1266,7 @@ impl ConversationService {
                 )
                 .await;
             if submitted.is_ok() {
-                if let Some(ownership) = service.inner.ownership.get() {
+                if let Some(ownership) = service.inner.ownership.as_ref() {
                     ownership.unstarted().remove(&started);
                 }
             }
@@ -1308,7 +1290,7 @@ pub const CREATE_STEP: &str = "create";
 
 impl ConversationService {
     pub fn creation_spawned(&self, principal: &str, surface: &str, action: &str) -> bool {
-        self.inner.ownership.get().is_some_and(|ownership| {
+        self.inner.ownership.as_ref().is_some_and(|ownership| {
             ownership
                 .coordinator
                 .spawn_progress(&creation_request(principal, surface, action))
@@ -1342,7 +1324,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> bool {
-        let Some(ownership) = self.inner.ownership.get() else {
+        let Some(ownership) = self.inner.ownership.as_ref() else {
             return false;
         };
         let session = conversation_session(id);

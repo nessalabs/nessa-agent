@@ -19,10 +19,10 @@ fn rooms() -> Rooms {
                 store: Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap()),
                 folders: Arc::new(LocalChannelFolders::new(&root, None).unwrap()),
             }),
+            chat_parts: Some(nessa_conversation::application::ChatPartsWiring::disabled()),
             ..ConversationWiring::default()
         },
     );
-    service.disable_artifacts();
     Rooms {
         service: Arc::new(service),
         _folder: folder,

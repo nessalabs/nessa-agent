@@ -95,18 +95,6 @@ impl Here {
             audit: publishing.audit.clone(),
             entropy: Arc::new(Fixed),
         }));
-        let (conversations, ..) = chats(
-            ConversationLimits::default(),
-            ConversationWiring {
-                channels: Some(ChannelsWiring {
-                    store: Arc::new(
-                        LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap(),
-                    ),
-                    folders: Arc::new(LocalChannelFolders::new(&private, None).unwrap()),
-                }),
-                ..ConversationWiring::default()
-            },
-        );
         let store = ArtifactStore::new(
             Arc::new(nessa_artifacts::infrastructure::MemoryRecords::default()),
             Arc::new(nessa_artifacts::infrastructure::MemoryBytes::default()),
@@ -120,12 +108,32 @@ impl Here {
             clock: Arc::new(WallClock),
             document_bytes: 1 << 20,
         }));
-        let artifacts = Arc::new(nessa_chat_artifacts::ChatArtifacts::new(
-            conversations.facts(),
-        ));
-        artifacts.bind_live_docs(docs.clone());
-        artifacts.bind_artifacts(store.clone(), [0xaa; 16]);
-        conversations.bind_chat_parts(artifacts.clone());
+        let built_artifacts = Arc::new(std::sync::Mutex::new(None));
+        let artifacts_sink = built_artifacts.clone();
+        let docs_for_wiring = docs.clone();
+        let store_for_wiring = store.clone();
+        let (conversations, ..) = chats(
+            ConversationLimits::default(),
+            ConversationWiring {
+                channels: Some(ChannelsWiring {
+                    store: Arc::new(
+                        LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap(),
+                    ),
+                    folders: Arc::new(LocalChannelFolders::new(&private, None).unwrap()),
+                }),
+                chat_parts: Some(nessa_conversation::application::ChatPartsWiring::new(
+                    move |facts| {
+                        let artifacts = Arc::new(nessa_chat_artifacts::ChatArtifacts::new(facts));
+                        artifacts.bind_live_docs(docs_for_wiring);
+                        artifacts.bind_artifacts(store_for_wiring, [0xaa; 16]);
+                        *artifacts_sink.lock().unwrap() = Some(artifacts.clone());
+                        artifacts
+                    },
+                )),
+                ..ConversationWiring::default()
+            },
+        );
+        let artifacts = built_artifacts.lock().unwrap().take().unwrap();
         let conversations = Arc::new(conversations);
         let shelf = Arc::new(ArtifactShelf::new(
             artifacts.clone(),

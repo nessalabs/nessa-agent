@@ -215,7 +215,7 @@ impl Fixture {
             None => storage.clone(),
         };
         let clock = Arc::new(ManualClock(AtomicU64::new(1_700_000_000_000)));
-        let service = ConversationService::new(
+        let service = ConversationService::with_wiring(
             ConversationDependencies {
                 input_files: None,
                 access_policy: access_policy(),
@@ -247,9 +247,12 @@ impl Fixture {
                 ..ConversationLimits::default()
             },
             None,
+            crate::application::ConversationWiring {
+                chat_parts: Some(crate::application::ChatPartsWiring::disabled()),
+                ..Default::default()
+            },
         )
         .unwrap();
-        service.disable_artifacts();
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         service
             .create(
