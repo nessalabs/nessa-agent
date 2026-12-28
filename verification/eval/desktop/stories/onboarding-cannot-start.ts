@@ -21,7 +21,12 @@ export default story(
         const art = page.locator('.nessa-setup-art [data-slot="failure-art"]')
         await page.getByRole("button", { name: "Get started", exact: true }).click()
         await heading.waitFor()
-        assert.equal(await pane.locator("svg").count(), 0)
+        await waitFor(
+          () => pane.locator("svg").count(),
+          (count) => count === 0,
+          abort,
+          "the step to hold no icon",
+        )
         assert.equal((await pane.innerText()).includes("out of sight"), false)
         const drawn = await art.boundingBox()
         const written = await pane.boundingBox()
@@ -29,14 +34,13 @@ export default story(
         assert.ok(drawn.x >= written.x + written.width)
 
         await page.getByRole("button", { name: "Try again", exact: true }).click()
-        assert.equal(
-          await page.evaluate(
+        const retries = () =>
+          page.evaluate(
             () =>
               (window as unknown as { __fakeHostStartupRetries: number })
                 .__fakeHostStartupRetries,
-          ),
-          1,
-        )
+          )
+        await waitFor(retries, (count) => count > 0, abort, "the host to be asked")
         await report(page, { revision: 2, state: "starting", step: "preparing" })
         await waitFor(
           () => page.getByRole("button", { name: "Claude", exact: true }).count(),
@@ -44,8 +48,13 @@ export default story(
           abort,
           "the agents to be offered again at once",
         )
-        assert.equal(await heading.count(), 0)
-        assert.equal(await art.count(), 0)
+        await waitFor(
+          async () => (await heading.count()) + (await art.count()),
+          (count) => count === 0,
+          abort,
+          "the failure and its art to leave",
+        )
+        assert.equal(await retries(), 1)
       },
     )
     assert.deepEqual(base.errors(), [])

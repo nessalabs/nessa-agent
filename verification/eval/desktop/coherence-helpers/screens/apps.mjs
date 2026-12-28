@@ -358,6 +358,7 @@ export const screens = [
       await page.goto(new URL("/index.html?surface=setup", page.url()).href)
       await page.getByRole("button", { name: "Get started" }).click()
       await page.getByRole("heading", { name: "Nessa can’t start" }).waitFor()
+      await page.waitForTimeout(600)
     },
     sources: [
       "src/composition/setup-window.tsx",
