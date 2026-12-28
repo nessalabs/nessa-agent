@@ -1,3 +1,39 @@
+mod admin;
+mod agent_accounts;
+#[cfg(unix)]
+mod agents_listing;
+mod billings;
+#[cfg(unix)]
+mod boxes;
+mod closure;
+mod journal;
+mod providers;
+mod restore;
+mod terminal_runtime;
+
+use self::admin::{AdmissionAccess, LocalAdmin};
+use self::agent_accounts::agent_accounts;
+#[cfg(unix)]
+use self::agents_listing::{launch_files, ComposedAgentsListing};
+use self::billings::LaunchBillings;
+#[cfg(unix)]
+use self::boxes::{boat_app, child_program, cloud_box_host, test_boxes};
+use self::closure::live_closure;
+pub(crate) use self::journal::conversation_root;
+#[cfg(test)]
+pub(super) use self::journal::receiver_journal;
+#[cfg(all(test, unix))]
+use self::journal::{
+    adopt_legacy_journal, open_receiver_journal, receiver_cleanup_owed, JournalEntry, JournalFiles,
+    OsJournalFiles,
+};
+use self::journal::{prepare_access_grants_path, receiver_access};
+#[cfg(unix)]
+use self::providers::github_provider;
+use self::providers::issue_provider;
+use self::restore::{accepted_restore_live, bind_restored_catalogue_owner};
+use self::terminal_runtime::prepare_terminal_runtime;
+
 use super::agent::AgentsConfig;
 use crate::timer::clock;
 #[cfg(unix)]
@@ -10,11 +46,10 @@ use crate::{
         },
         domain::Cloud,
         infrastructure::{
-            agent37_template, boat_image, Agent37Provider, Agent37VaultSettings, BoatApp,
-            BoatOAuthHttps, BoatProvider, BoxReleases, FileCloudBoxAudit, FileCloudBoxStore,
-            FileCloudChoice, GitHubBoxReleases, HelperBoxSetup, LocalBoxCloud, LocalBoxHost,
-            LocalBoxSettings, LoopbackCallbacks, SdkAgent37Enrollment, TestBoxes, VaultSettings,
-            BOAT,
+            agent37_template, boat_image, Agent37Provider, Agent37VaultSettings, BoatOAuthHttps,
+            BoatProvider, BoxReleases, FileCloudBoxAudit, FileCloudBoxStore, FileCloudChoice,
+            GitHubBoxReleases, HelperBoxSetup, LocalBoxCloud, LocalBoxSettings, LoopbackCallbacks,
+            SdkAgent37Enrollment, TestBoxes, VaultSettings, BOAT,
         },
     },
 };
@@ -22,7 +57,6 @@ use crate::{
 use nessa_conversation_stores::infrastructure::{LocalChannelStore, ShepherdBackgroundTasks};
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::link::application::ViewCachePersonNames;
-use nessa_gateway::providers::Probe;
 use nessa_gateway_frame::{FollowOpeners, OnConnections};
 use nessa_gateway_simulators::SimulatorsArea;
 use nessa_server_backup::backup::CommittedInventory;
@@ -30,7 +64,7 @@ use nessa_server_backup::backup::CommittedInventory;
 #[cfg(unix)]
 use super::current_agent::{CurrentAgentResolver, CurrentAgentResolverInput};
 #[cfg(unix)]
-use super::keyed_profile::{is_keyed, keyed, EffectiveKeyedProfile};
+use super::keyed_profile::{is_keyed, EffectiveKeyedProfile};
 #[cfg(unix)]
 use super::warm_up::{CurrentKeyedWarmUp, PreparedRuntime};
 #[cfg(unix)]
@@ -43,56 +77,57 @@ use crate::{
         application::{AgentWarmUp, WarmUpSessionPorts},
         infrastructure::{DurableWarmUpAudit, FileWarmUpRecords},
     },
-    agents::infrastructure::AgentLaunchFiles,
     conversation::application::{
         ConversationAgents, ConversationDependencies, ConversationLimits, DriveTools, Environments,
         McpAppPorts,
     },
 };
+#[cfg(all(test, unix))]
+use crate::{
+    agents::application::AgentCredentialKind,
+    conversation::application::{AgentBilling, AgentBillings},
+};
 use crate::{
     agents::{
-        application::{AgentCredentialKind, AgentCredentialSource, AgentProbe},
-        infrastructure::{LaunchedAgentCredentials, LocalAgentCredentials, LocalAgentProbe},
+        application::{AgentCredentialSource, AgentProbe},
+        infrastructure::{LocalAgentCredentials, LocalAgentProbe},
     },
     conversation::application::{
-        AgentBilling, AgentBillings, ConversationAccessPolicyEvaluator, ConversationService,
-        McpAppAudit, ReceiverAuthority, ReviewNoticeAuditor, ShareGrants, WatchCatalogue,
-        WatchRecords,
+        ConversationAccessPolicyEvaluator, ConversationService, McpAppAudit, ReceiverAuthority,
+        ReviewNoticeAuditor, ShareGrants, WatchCatalogue, WatchRecords,
     },
     core::RunError,
     env::Environment,
     product::{ProductDependencies, ProductRouteState},
 };
 use nessa_agent_credentials::CredentialNamespace;
-use nessa_agent_launch::spec::LaunchAgent;
 use nessa_attachments::application::{AttachmentService, HeldReads};
 #[cfg(unix)]
 use nessa_attachments::infrastructure::ModelImageNormalizer;
+#[cfg(all(test, unix))]
+use nessa_auth::application::{
+    credential_admin::{CredentialAdmin, RevokeCredentialRequest},
+    ports::AccessError,
+};
 use nessa_auth::{
     application::{
-        credential_admin::{
-            CredentialAdmin, CredentialAdminError, CredentialListing, IssueCredentialOutcome,
-            IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialOutcome,
-            RevokeCredentialRequest,
-        },
         credential_registry::LocalStoreError,
         dto::OrganizationInputDto,
         group_admin::{OwnerWorkStores, WorkStore},
-        ports::{AccessError, Clock, PortFuture},
+        ports::Clock,
     },
-    domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
+    domain::{AudienceId, OrganizationId, Resource, ResourceId},
 };
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
     local::{
         AppStore, DeviceStore, GroupStore, HostedBootstrapRequest, OrganizationStore, PeopleStore,
-        RegistryFile, SignInStore,
+        SignInStore,
     },
 };
-use nessa_auth_pairing::application::pairing::PairingStore;
 use nessa_browser_session_store::PersistentSessions;
-#[cfg(unix)]
-use nessa_contract_machines::shapes::{AgentModelOption, AgentOption, AgentsListResult};
+#[cfg(all(test, unix))]
+use nessa_contract_machines::shapes::AgentsListResult;
 use nessa_conversation_local::mcp_servers::infrastructure::ResourceTicketStore;
 #[cfg(unix)]
 use nessa_conversation_local::mcp_servers::infrastructure::{ConfigCheck, ConfigJson};
@@ -113,28 +148,22 @@ use nessa_conversation_stores::infrastructure::{
     LocalReceiverAuthority, MonotonicReviewNoticeClock, NessaCatalogueReadSource,
     NessaRecordReadSource, PairedDevices,
 };
-use nessa_data::local::OpenError;
 use nessa_gateway_cloud::nessa_cloud::{builders::PageKeysNotReady, publish::Approvers};
 use nessa_gateway_cloud::ConnectedCloud;
-#[cfg(unix)]
-use nessa_product_values::shapes::{
-    ApprovalMode as WireApprovalMode, ApprovalModeChoice as WireApprovalModeChoice,
-};
+#[cfg(all(test, unix))]
+use nessa_product_values::shapes::ApprovalMode as WireApprovalMode;
 #[cfg(unix)]
 use nessa_projection::{McpToolUis, NoMcpToolUis};
 use nessa_protocol::clock::Clock as ServerClock;
 #[cfg(unix)]
 use nessa_sdk::clock::RuntimeClock;
 #[cfg(unix)]
-use nessa_sdk::providers::{ApprovalMode, ApprovalModeChoice};
-#[cfg(unix)]
 use nessa_sdk::session_storage::{InMemoryStorage, SqliteOwnershipStore};
 #[cfg(unix)]
 use nessa_sdk::subagents::{
     LiveCapacity, OwnershipCoordinator, OwnershipDependencies, OwnershipStore,
 };
-#[cfg(unix)]
-use nessa_sdk::EffortLevel;
+#[cfg(all(test, unix))]
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::fence_capture::FenceCapture;
 use nessa_sync::replication::domain::Id as RecordId;
@@ -143,13 +172,9 @@ use nessa_types::agents::AgentId;
 use nessa_webhooks::infrastructure::{HttpsWebhook, SystemResolver};
 #[cfg(unix)]
 use std::collections::HashSet;
-use std::{
-    collections::HashMap,
-    io,
-    path::{Path, PathBuf},
-    sync::Arc,
-    time::UNIX_EPOCH,
-};
+#[cfg(all(test, unix))]
+use std::io;
+use std::{collections::HashMap, path::Path, sync::Arc, time::UNIX_EPOCH};
 #[cfg(unix)]
 use tokio::runtime::Handle;
 use uuid::Uuid;
@@ -1747,122 +1772,6 @@ pub(super) async fn product_state(
     })
 }
 
-#[cfg(unix)]
-const PROVIDER_ENVIRONMENT: [&str; 8] = [
-    "HOME",
-    "PATH",
-    "USER",
-    "LANG",
-    "TMPDIR",
-    "DBUS_SESSION_BUS_ADDRESS",
-    "XDG_RUNTIME_DIR",
-    "NESSA_GITHUB_APP",
-];
-
-#[cfg(unix)]
-fn github_provider(
-    namespace: &Path,
-    connections: Option<Arc<nessa_github_access::GithubConnections>>,
-) -> Option<super::issues::GithubProvider> {
-    let executable = std::env::current_exe().ok()?;
-    let environment = PROVIDER_ENVIRONMENT
-        .iter()
-        .filter_map(|name| Some(((*name).to_owned(), std::env::var(name).ok()?)))
-        .collect();
-    let sign_ins = connections?;
-    let processes = nessa_gateway::providers::github_host::ServeGithub::new(
-        executable,
-        environment,
-        Arc::new(crate::infrastructure::SupervisedPrograms),
-    )?;
-    Some(super::issues::GithubProvider {
-        processes: Arc::new(processes),
-        sign_ins,
-        data: namespace.join("providers").join("github"),
-    })
-}
-
-fn issue_provider(
-    namespace: &Path,
-    mirrors: Option<(
-        Arc<dyn nessa_issues::application::MirrorStore>,
-        Arc<dyn nessa_issues::application::ProviderWriteJournal>,
-    )>,
-) -> Option<Probe> {
-    let program = std::path::PathBuf::from(std::env::var_os("NESSA_ISSUE_PROVIDER_PROGRAM")?);
-    let scope = std::env::var("NESSA_ISSUE_PROVIDER_SCOPE").ok()?;
-    let mcp = match std::env::var("NESSA_ISSUE_PROVIDER_PROTOCOL")
-        .ok()
-        .as_deref()
-    {
-        None => false,
-        Some("mcp") => true,
-        Some(_) => return None,
-    };
-    let mut scopes: Vec<String> = scope.split_whitespace().map(str::to_owned).collect();
-    scopes.sort();
-    let probe = Probe::local(
-        program,
-        if mcp { scopes.first()?.clone() } else { scope },
-        std::env::var("NESSA_ISSUE_PROVIDER_ORGANIZATION").ok()?,
-        std::env::var("NESSA_ISSUE_PROVIDER_PRINCIPAL").ok()?,
-        namespace.join("provider-probe-audit"),
-        Arc::new(crate::infrastructure::SupervisedPrograms),
-    )?;
-    let probe = if mcp {
-        let (mirrors, journal) = mirrors?;
-        probe.over_mcp(
-            scopes,
-            mirrors,
-            journal,
-            super::issues::provider_connections()?,
-        )?
-    } else {
-        probe
-    };
-    match (
-        std::env::var_os("NESSA_ISSUE_PROVIDER_ID"),
-        std::env::var_os("NESSA_ISSUE_PROVIDER_PROJECT"),
-    ) {
-        (None, None) => Some(probe),
-        (Some(id), Some(project)) => {
-            let bound = probe.for_project(id.into_string().ok()?, project.to_str()?)?;
-            match std::env::var_os("NESSA_ISSUE_PROVIDER_INSTANCE") {
-                None => Some(bound),
-                Some(value) => bound.persistent(value.to_str()?),
-            }
-        }
-        _ => None,
-    }
-}
-
-#[cfg(unix)]
-fn launch_files(
-    agents: Option<&AgentsConfig>,
-    unavailable: &HashSet<AgentId>,
-    captured: &nessa_gateway_machines::agents::application::Capture,
-) -> HashMap<AgentId, AgentLaunchFiles> {
-    agents
-        .map(|agents| {
-            agents
-                .agents()
-                .into_iter()
-                .filter(|(id, _)| !unavailable.contains(id))
-                .map(|(id, runtime)| {
-                    (
-                        id,
-                        AgentLaunchFiles {
-                            command: runtime.command.executable().to_owned(),
-                            paths: runtime.paths(),
-                            environment: super::agent::launch_environment(id, captured),
-                        },
-                    )
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 struct BuiltConversations {
     service: ConversationService,
     artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>,
@@ -1999,237 +1908,6 @@ pub(super) fn mcp_app_ports(
         policy: mcp.app_policy.clone(),
         trusted,
     }
-}
-
-fn receiver_access(
-    namespace: &Path,
-    store: &DeviceStore,
-    policy_revision: &str,
-) -> Result<Arc<LocalReceiverAuthority>, RunError> {
-    open_receiver_journal(
-        namespace,
-        policy_revision,
-        receiver_cleanup_owed(store)?,
-        &OsJournalFiles,
-    )
-}
-
-fn open_receiver_journal(
-    namespace: &Path,
-    policy_revision: &str,
-    cleanup_owed: bool,
-    files: &dyn JournalFiles,
-) -> Result<Arc<LocalReceiverAuthority>, RunError> {
-    let path = receiver_journal(namespace);
-    adopt_legacy_journal(namespace, &path, files)?;
-    if cleanup_owed {
-        return open_owed_journal(&path, policy_revision);
-    }
-    if journal_absent(&path, files)? {
-        let root = path
-            .parent()
-            .ok_or_else(|| RunError::Agent("invalid receiver journal path".into()))?;
-        files
-            .create_directory(root)
-            .map_err(|error| RunError::Agent(error.to_string()))?;
-    }
-    LocalReceiverAuthority::open(&path, policy_revision, Arc::new(SystemClock))
-        .map(Arc::new)
-        .map_err(|cause| RunError::opening(crate::core::Dataset::ReceiverAccess, &path, cause))
-}
-
-trait JournalFiles {
-    fn metadata(&self, path: &Path) -> io::Result<JournalEntry>;
-    fn rename(&self, from: &Path, to: &Path) -> io::Result<()>;
-    fn remove_dir(&self, path: &Path) -> io::Result<()>;
-    fn sync_directory(&self, path: &Path) -> io::Result<()>;
-    fn create_directory(&self, path: &Path) -> io::Result<()>;
-}
-
-enum JournalEntry {
-    RegularFile,
-    Other,
-}
-
-struct OsJournalFiles;
-
-impl JournalFiles for OsJournalFiles {
-    fn metadata(&self, path: &Path) -> io::Result<JournalEntry> {
-        let metadata = std::fs::symlink_metadata(path)?;
-        Ok(if metadata.is_file() {
-            JournalEntry::RegularFile
-        } else {
-            JournalEntry::Other
-        })
-    }
-
-    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
-        std::fs::rename(from, to)
-    }
-
-    fn remove_dir(&self, path: &Path) -> io::Result<()> {
-        std::fs::remove_dir(path)
-    }
-
-    fn sync_directory(&self, path: &Path) -> io::Result<()> {
-        nessa_local_storage::sync_directory(path)
-    }
-
-    fn create_directory(&self, path: &Path) -> io::Result<()> {
-        nessa_local_storage::create_directory(path)
-    }
-}
-
-fn open_owed_journal(
-    path: &Path,
-    policy_revision: &str,
-) -> Result<Arc<LocalReceiverAuthority>, RunError> {
-    match LocalReceiverAuthority::open_existing(path, policy_revision, Arc::new(SystemClock)) {
-        Ok(authority) => Ok(Arc::new(authority)),
-        Err(OpenError::File(error) | OpenError::Directory(error))
-            if error.kind() == std::io::ErrorKind::NotFound =>
-        {
-            Err(RunError::ReceiverJournal(
-                crate::core::MissingReceiverJournal::new(path.to_path_buf()),
-            ))
-        }
-        Err(cause) => Err(RunError::opening(
-            crate::core::Dataset::ReceiverAccess,
-            path,
-            cause,
-        )),
-    }
-}
-
-const JOURNAL_SIDECARS: &[&str] = &["-journal", "-wal", "-shm"];
-
-fn adopt_legacy_journal(
-    namespace: &Path,
-    path: &Path,
-    files: &dyn JournalFiles,
-) -> Result<(), RunError> {
-    let legacy_dir = conversation_root(namespace);
-    let legacy = legacy_dir.join("receiver-access.sqlite3");
-    let legacy_is_file = match files.metadata(&legacy) {
-        Ok(JournalEntry::RegularFile) => true,
-        Ok(JournalEntry::Other) => false,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
-        Err(error) => return Err(journal_io(&legacy, error)),
-    };
-    if legacy_is_file && !journal_absent(path, files)? {
-        return Ok(());
-    }
-    let root = path
-        .parent()
-        .ok_or_else(|| RunError::Agent("invalid receiver journal path".into()))?;
-    let mut moved = false;
-    if legacy_is_file {
-        files
-            .create_directory(root)
-            .map_err(|error| RunError::Agent(error.to_string()))?;
-        files
-            .rename(&legacy, path)
-            .map_err(|error| journal_io(&legacy, error))?;
-        moved = true;
-    }
-    if journal_absent(path, files)? {
-        return Ok(());
-    }
-    let file_name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| RunError::Agent("invalid receiver journal path".into()))?;
-    for suffix in JOURNAL_SIDECARS {
-        moved |= move_regular_file(
-            files,
-            &legacy_dir.join(format!("{file_name}{suffix}")),
-            &root.join(format!("{file_name}{suffix}")),
-        )?;
-    }
-    if moved {
-        sync_journal_directory(files, root)?;
-        sync_journal_directory(files, namespace)?;
-        sync_journal_directory(files, &legacy_dir)?;
-    }
-    match files.remove_dir(&legacy_dir) {
-        Ok(()) => sync_journal_directory(files, namespace)?,
-        Err(error)
-            if error.kind() == io::ErrorKind::NotFound
-                || error.kind() == io::ErrorKind::DirectoryNotEmpty => {}
-        Err(error) => {
-            return Err(RunError::Agent(format!(
-                "conversations directory at {}: {error}",
-                legacy_dir.display()
-            )));
-        }
-    }
-    Ok(())
-}
-
-fn sync_journal_directory(files: &dyn JournalFiles, path: &Path) -> Result<(), RunError> {
-    files
-        .sync_directory(path)
-        .map_err(|error| journal_io(path, error))
-}
-
-fn journal_io(path: &Path, error: io::Error) -> RunError {
-    RunError::Agent(format!("receiver access at {}: {error}", path.display()))
-}
-
-fn move_regular_file(files: &dyn JournalFiles, from: &Path, to: &Path) -> Result<bool, RunError> {
-    match files.metadata(from) {
-        Ok(JournalEntry::RegularFile) => {}
-        Ok(JournalEntry::Other) => return Ok(false),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(journal_io(from, error)),
-    }
-    files
-        .rename(from, to)
-        .map_err(|error| journal_io(from, error))?;
-    Ok(true)
-}
-
-fn receiver_cleanup_owed(store: &DeviceStore) -> Result<bool, RunError> {
-    let pending = store.pending_pairings().map_err(|error| {
-        RunError::Authentication(format!(
-            "could not read whether receiver cleanup is owed: {error}"
-        ))
-    })?;
-    Ok(pending.iter().any(|record| record.cleanup_pending()))
-}
-
-fn journal_absent(path: &Path, files: &dyn JournalFiles) -> Result<bool, RunError> {
-    match files.metadata(path) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
-        Err(error) => Err(journal_io(path, error)),
-        Ok(_) => Ok(false),
-    }
-}
-
-pub(super) fn receiver_journal(namespace: &Path) -> std::path::PathBuf {
-    namespace
-        .join("receiver-access")
-        .join("receiver-access.sqlite3")
-}
-
-fn prepare_access_grants_path(namespace: &Path) -> Result<std::path::PathBuf, RunError> {
-    let path = nessa_conversation_stores::infrastructure::access_grants_path(namespace);
-    let parent = path
-        .parent()
-        .ok_or_else(|| setup_error("invalid grant root"))?;
-    nessa_local_storage::create_directory(parent).map_err(setup_error)?;
-    Ok(path)
-}
-
-pub(crate) fn conversation_root(namespace: &Path) -> std::path::PathBuf {
-    namespace.join("conversations")
-}
-
-fn accepted_restore_live(namespace: &Path) -> Option<std::path::PathBuf> {
-    let text =
-        std::fs::read_to_string(namespace.join("backup").join("accepted-restore.txt")).ok()?;
-    let pointer = nessa_backup::domain::decode_accepted_restore(&text).ok()?;
-    Some(std::path::PathBuf::from(pointer.live))
 }
 
 #[cfg(unix)]
@@ -3277,558 +2955,6 @@ fn environments(root: &Path) -> Environments {
     )
 }
 
-#[cfg(unix)]
-struct ComposedAgentsListing {
-    gateway: nessa_gateway_machines::agents::application::GatewayCatalog,
-    defaults: Vec<(AgentId, String, bool)>,
-    selected: AgentId,
-    started_sources: Arc<super::agent::StartedSources>,
-}
-
-#[cfg(unix)]
-impl ComposedAgentsListing {
-    fn new(
-        gateway: nessa_gateway_machines::agents::application::GatewayCatalog,
-        config: &AgentsConfig,
-        configured: &HashSet<AgentId>,
-        selected: AgentId,
-        keyed_models: &[(AgentId, String)],
-        started_sources: Arc<super::agent::StartedSources>,
-    ) -> Result<Self, RunError> {
-        let defaults = nessa_types::agents::vendors::ids()
-            .filter(|agent| configured.contains(agent))
-            .map(|agent| {
-                let keyed_model = keyed_models
-                    .iter()
-                    .find(|(keyed_agent, _)| *keyed_agent == agent);
-                let default_model = match keyed(agent) {
-                    Some(spec) => keyed_model.map(|(_, model)| model.clone()).ok_or_else(|| {
-                        RunError::Agent(format!("{} profile missing", spec.descriptor.display_name))
-                    })?,
-                    None => config
-                        .runtime(agent)
-                        .map(|runtime| runtime.model.clone())
-                        .ok_or_else(|| RunError::Agent("agent runtime missing".into()))?,
-                };
-                let one_model =
-                    keyed(agent).is_some_and(|spec| !spec.launch.model_per_conversation);
-                Ok((agent, default_model, one_model))
-            })
-            .collect::<Result<Vec<_>, RunError>>()?;
-        Ok(Self {
-            gateway,
-            defaults,
-            selected,
-            started_sources,
-        })
-    }
-
-    fn compiled_defaults(
-        self,
-        start: &nessa_catalog::application::CatalogSnapshot,
-    ) -> Result<Self, RunError> {
-        for (agent, default_model, _) in &self.defaults {
-            let provider = super::agent::catalog_provider(*agent, start);
-            if start.added_by_override(provider, default_model) {
-                return Err(RunError::Agent(format!(
-                    "default model {default_model} is added by override.json; a configured default must be a compiled catalog model"
-                )));
-            }
-        }
-        Ok(self)
-    }
-}
-
-#[cfg(unix)]
-impl nessa_gateway_machines::agent_programs::AgentsListing for ComposedAgentsListing {
-    fn list(
-        &self,
-        snapshot: &nessa_catalog::application::CatalogSnapshot,
-    ) -> Result<AgentsListResult, String> {
-        let wire = self.gateway.wire_of(snapshot);
-        let models = snapshot.models().models();
-        let standard = snapshot.agents().listed().filter_map(|entry| {
-            let enabled = entry.standard()?.enabled()?;
-            Some((entry.id(), enabled.model.clone(), false))
-        });
-        let agents = self
-            .defaults
-            .iter()
-            .filter(|(agent, _, _)| snapshot.agents().get(*agent).is_some())
-            .cloned()
-            .chain(standard)
-            .map(|(agent, configured_model, one_model)| {
-                let provider = super::agent::catalog_provider(agent, snapshot);
-                let default_model = &match snapshot.account_default(agent) {
-                    Some(own) if !snapshot.offered(provider, &configured_model) => own.to_owned(),
-                    _ => configured_model,
-                };
-                let options = models
-                    .iter()
-                    .filter(|model| {
-                        model.provider == provider
-                            && (!one_model || &model.model_id == default_model)
-                            && (&model.model_id == default_model
-                                || snapshot.offered(provider, &model.model_id))
-                    })
-                    .map(|model| {
-                        let modes = super::agent::offered_modes(agent, snapshot, &model.model_id);
-                        let effort_levels = model
-                            .reasoning
-                            .as_ref()
-                            .map(|reasoning| reasoning.effort_levels.clone())
-                            .unwrap_or_default();
-                        AgentModelOption {
-                            model_id: model.model_id.clone(),
-                            display_name: model.display_name.clone(),
-                            max_context_window_tokens: u64::from(model.max_context_window_tokens),
-                            reasoning: model.reasoning.is_some(),
-                            image_input: super::agent::image_limits_for(
-                                snapshot,
-                                agent,
-                                &model.model_id,
-                            )
-                            .is_some(),
-                            approval_modes: modes.into_iter().map(wire_mode_choice).collect(),
-                            start_levels: effort_levels
-                                .iter()
-                                .filter(|level| {
-                                    EffortLevel::new((*level).clone())
-                                        .is_ok_and(|level| level.starts())
-                                })
-                                .cloned()
-                                .collect(),
-                            effort_levels,
-                            fast_mode: model.fast_mode,
-                        }
-                    })
-                    .collect::<Vec<_>>();
-                if !options.iter().any(|model| &model.model_id == default_model) {
-                    return Err(format!(
-                        "default model {default_model} missing from {provider} catalog"
-                    ));
-                }
-                Ok(AgentOption {
-                    agent: agent.name().into(),
-                    default_model: default_model.clone(),
-                    models: options,
-                    launch_source: wire_started_source(self.started_sources.get(agent)),
-                })
-            })
-            .collect::<Result<Vec<_>, String>>()?;
-        let default_agent = agents
-            .iter()
-            .find(|option| option.agent == self.selected.name())
-            .or_else(|| agents.first())
-            .map(|option| option.agent.clone())
-            .ok_or_else(|| "the catalog lists no configured agent".to_owned())?;
-        Ok(AgentsListResult {
-            items: agents,
-            default_agent,
-            native_hooks: serde_json::from_value(
-                crate::agents::application::NativeHooksAgent::all()
-                    .map(|agent| {
-                        (
-                            nessa_types::agents::vendors::named_back(agent.name()),
-                            serde_json::json!("off"),
-                        )
-                    })
-                    .collect::<serde_json::Map<_, _>>()
-                    .into(),
-            )
-            .map_err(|error| error.to_string())?,
-            launch_sources: Vec::new(),
-            runtimes: Vec::new(),
-            catalog: nessa_gateway_machines::agent_programs::catalog_status(&wire),
-            snapshot_id: wire.snapshot_id,
-            gateway_epoch: wire.gateway_epoch,
-        })
-    }
-}
-
-#[cfg(unix)]
-fn wire_started_source(
-    started: crate::agents::application::StartedSource,
-) -> nessa_contract_machines::shapes::AgentStartedSource {
-    use crate::agents::application::StartedSource;
-    use nessa_contract_machines::shapes::AgentStartedSource;
-    match started {
-        StartedSource::Default => AgentStartedSource::Default,
-        StartedSource::Mock => AgentStartedSource::Mock,
-        StartedSource::MockMissing => AgentStartedSource::MockMissing,
-    }
-}
-
-#[cfg(unix)]
-fn wire_mode_choice(choice: ApprovalModeChoice) -> WireApprovalModeChoice {
-    WireApprovalModeChoice {
-        id: match choice.id {
-            ApprovalMode::Ask => WireApprovalMode::Ask,
-            ApprovalMode::Auto => WireApprovalMode::Auto,
-            ApprovalMode::Full => WireApprovalMode::Full,
-        },
-        name: choice.name.into(),
-        description: choice.description.into(),
-    }
-}
-
-struct LocalAdmin {
-    store: Arc<SignInStore>,
-    inventory: Option<Arc<dyn FenceCapture>>,
-}
-impl nessa_auth::application::credential_admin::WindowCredentials for LocalAdmin {
-    fn issue_window<'a>(
-        &'a self,
-        request: nessa_auth::application::credential_admin::IssueWindowRequest,
-    ) -> PortFuture<'a, IssueCredentialOutcome, CredentialAdminError> {
-        let store = self.store.clone();
-        Box::pin(async move {
-            nessa_telemetry::blocking(move || {
-                store.issue_window(
-                    request.credential_id,
-                    &request.minter_credential_id,
-                    &SystemClock,
-                    request.lifetime_seconds,
-                )
-            })
-            .await
-            .map_err(|_| CredentialAdminError::Unavailable)?
-            .map_err(CredentialAdminError::from)
-        })
-    }
-}
-impl CredentialAdmin for LocalAdmin {
-    fn issue<'a>(
-        &'a self,
-        request: IssueCredentialRequest,
-    ) -> PortFuture<'a, IssueCredentialOutcome, CredentialAdminError> {
-        let store = self.store.clone();
-        Box::pin(async move {
-            nessa_telemetry::blocking(move || store.issue_sync(request))
-                .await
-                .map_err(|_| CredentialAdminError::Unavailable)?
-                .map_err(CredentialAdminError::from)
-        })
-    }
-    fn list<'a>(
-        &'a self,
-        request: ListCredentialsRequest,
-    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
-        let store = self.store.clone();
-        Box::pin(async move {
-            nessa_telemetry::blocking(move || store.listing_sync(&request))
-                .await
-                .map_err(|_| CredentialAdminError::Unavailable)?
-                .map_err(CredentialAdminError::from)
-        })
-    }
-    fn revoke<'a>(
-        &'a self,
-        request: RevokeCredentialRequest,
-    ) -> PortFuture<'a, RevokeCredentialOutcome, CredentialAdminError> {
-        let store = self.store.clone();
-        let inventory = self.inventory.clone();
-        Box::pin(async move {
-            let runtime = tokio::runtime::Handle::current();
-            let outcome =
-                nessa_telemetry::blocking(move || runtime.block_on(store.revoke(request)))
-                    .await
-                    .map_err(|_| CredentialAdminError::Unavailable)??;
-            if let Some(inventory) = inventory {
-                if let Err(error) = inventory.capture().await {
-                    tracing::warn!(
-                        ?error,
-                        "the deletion inventory was not updated after a credential revocation"
-                    );
-                }
-            }
-            Ok(outcome)
-        })
-    }
-}
-
 #[cfg(all(test, unix))]
-#[path = "../../tests/composition/local_auth.rs"]
+#[path = "../../../tests/composition/local_auth.rs"]
 mod tests;
-
-#[cfg(unix)]
-fn child_program() -> io::Result<PathBuf> {
-    std::env::current_exe()
-}
-
-#[cfg(unix)]
-fn cloud_box_host() -> Option<LocalBoxHost> {
-    if !cfg!(debug_assertions) {
-        return None;
-    }
-    std::env::var_os("NESSA_CLOUD_BOX_HOST").map(|root| LocalBoxHost::new(root.into()))
-}
-
-#[cfg(unix)]
-fn test_boxes() -> Result<Option<TestBoxes>, RunError> {
-    let at = std::env::var_os("NESSA_TEST_BOXES");
-    TestBoxes::of(cfg!(debug_assertions), at.as_deref())
-        .map_err(|error| setup_error(format!("NESSA_TEST_BOXES can't be read: {error}")))
-}
-
-#[cfg(unix)]
-fn boat_app() -> BoatApp {
-    let Some(path) = std::env::var_os("NESSA_BOAT_APP") else {
-        return BoatApp::released();
-    };
-    match std::fs::read(&path).map(|bytes| BoatApp::parse(&bytes)) {
-        Ok(Ok(app)) => app,
-        Ok(Err(problem)) => {
-            tracing::error!(
-                ?problem,
-                "NESSA_BOAT_APP does not describe a Boat app; using the released one"
-            );
-            BoatApp::released()
-        }
-        Err(error) => {
-            tracing::error!(%error, "NESSA_BOAT_APP could not be read; using the released one");
-            BoatApp::released()
-        }
-    }
-}
-
-struct LaunchBillings {
-    credentials: Arc<LaunchedAgentCredentials>,
-    team_egress: bool,
-}
-
-impl AgentBillings for LaunchBillings {
-    fn billing(
-        &self,
-        conversation: Option<&ConversationId>,
-        owner: &Owner,
-        agent: AgentId,
-    ) -> Result<AgentBilling, AccessError> {
-        let billed = |kind: Option<AgentCredentialKind>| match kind {
-            Some(AgentCredentialKind::ApiKey) => AgentBilling::ApiKey,
-            Some(AgentCredentialKind::OAuthToken) | None => AgentBilling::Subscription,
-        };
-        if let Some(started) = conversation.and_then(|conversation| {
-            self.credentials
-                .started_with(&conversation.to_string(), agent)
-        }) {
-            return Ok(billed(started));
-        }
-        if self.team_egress
-            && matches!(owner.subject(), OwnerRef::Group(_))
-            && LaunchAgent::of(agent).is_some()
-        {
-            return Ok(AgentBilling::ApiKey);
-        }
-        match self.credentials.read(agent) {
-            Ok(credential) => Ok(billed(credential.map(|credential| credential.kind()))),
-            Err(_) => Err(AccessError::Unavailable),
-        }
-    }
-}
-
-fn live_closure(
-    file: &Arc<RegistryFile>,
-) -> Arc<dyn nessa_auth::application::group_admin::GroupClosureReader> {
-    Arc::new(LiveClosure(Arc::downgrade(file)))
-}
-
-struct LiveClosure(std::sync::Weak<RegistryFile>);
-
-impl nessa_auth::application::group_admin::GroupClosureReader for LiveClosure {
-    fn closure(
-        &self,
-        organization: &OrganizationId,
-        principal: &nessa_auth::domain::PrincipalId,
-    ) -> Result<
-        nessa_auth::application::group_admin::GroupClosure,
-        nessa_auth::application::ports::AccessError,
-    > {
-        let file = self
-            .0
-            .upgrade()
-            .ok_or(nessa_auth::application::ports::AccessError::Unavailable)?;
-        GroupStore::new(file).closure(organization, principal)
-    }
-}
-
-fn agent_accounts(
-    directory: &std::path::Path,
-    credentials: CredentialNamespace,
-    catalog: Arc<dyn nessa_catalog::application::CatalogReader>,
-    #[cfg(unix)] host: super::host_adapter::HostLaunch,
-) -> Result<Arc<nessa_gateway_machines::agents::application::AgentAccounts>, RunError> {
-    use nessa_gateway_machines::agents::application::{
-        gateway_run, AdmissionParts, AgentAccounts, ProcessGroups,
-    };
-    use nessa_gateway_machines::agents::infrastructure::accounts::{
-        agent_accounts_path, CedarAgentAccountPolicy, DiskAccountFolders, KeychainAccountKeys,
-        RandomAccountIds, SqliteAgentAccounts, SystemProcessGroups,
-    };
-    let unavailable = |_| RunError::Agent("the agent accounts store could not be opened".into());
-    let store = SqliteAgentAccounts::open(&agent_accounts_path(directory)).map_err(unavailable)?;
-    let policy = CedarAgentAccountPolicy::new()
-        .map_err(|_| RunError::Agent("the agent account policy did not validate".into()))?;
-    let accounts = AgentAccounts::new(
-        Box::new(store.clone()),
-        Box::new(policy),
-        Box::new(DiskAccountFolders::new(directory)),
-        Box::new(RandomAccountIds),
-        catalog,
-        AdmissionParts {
-            records: Box::new(store),
-            groups: Box::new(SystemProcessGroups),
-            gateway_run: gateway_run(SystemProcessGroups.boot(), &Uuid::new_v4().to_string()),
-            now_ms: || {
-                nessa_timer::clock::wall_now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0, |since| {
-                        i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
-                    })
-            },
-        },
-    )
-    .with_keys(Arc::new(KeychainAccountKeys::new(credentials)))
-    .with_removal(
-        Arc::new(nessa_gateway_machines::agents::application::NoIdleHarnesses),
-        Arc::new(crate::infrastructure::ProcessAccountSignOut),
-    );
-    #[cfg(unix)]
-    let accounts = accounts.with_programs(Arc::new(host));
-    accounts
-        .start()
-        .map_err(|_| RunError::Agent("the agent accounts start could not run".into()))?;
-    let accounts = Arc::new(accounts);
-    let owed = accounts
-        .removals_left()
-        .map_err(|_| RunError::Agent("the agent accounts store could not be read".into()))?;
-    for (agent, id) in owed {
-        let accounts = accounts.clone();
-        std::thread::Builder::new()
-            .name("account-removal".into())
-            .spawn(move || {
-                if let Err(error) = accounts.finish_removal(agent, &id) {
-                    tracing::warn!(
-                        agent = agent.name(),
-                        ?error,
-                        "an account's removal stopped; the next start carries it on"
-                    );
-                }
-            })
-            .map_err(|_| RunError::Agent("an account removal could not start".into()))?;
-    }
-    Ok(accounts)
-}
-
-fn prepare_terminal_runtime(
-    namespace: &Path,
-    helper: Option<PathBuf>,
-    host: &Arc<crate::terminal::SystemTerminalHost>,
-) -> Option<Arc<crate::terminal::TerminalHub>> {
-    match crate::terminal::prepared_engine(namespace, helper) {
-        Ok(engine) => {
-            let hub = crate::terminal::TerminalHub::with_resume(
-                Some(engine),
-                Arc::new(crate::terminal::SystemTerminalClock),
-                Some(crate::terminal::ResumeParts {
-                    store: Arc::new(crate::terminal::FileResumeStore::new(
-                        namespace.join("terminals"),
-                    )),
-                    processes: Arc::new(crate::terminal::SystemProcesses),
-                }),
-            );
-            if hub.restore_when_ready(std::time::Duration::from_secs(2)) {
-                let resumed = hub.resume_saved(host.as_ref());
-                if resumed > 0 {
-                    tracing::info!(resumed, "terminal programs resumed after restart");
-                }
-            } else {
-                let later = Arc::clone(&hub);
-                let later_host = Arc::clone(host);
-                let _ = std::thread::Builder::new()
-                    .name("terminal-restore".into())
-                    .spawn(move || {
-                        if later.restore_when_ready(std::time::Duration::from_secs(24 * 60 * 60)) {
-                            let resumed = later.resume_saved(later_host.as_ref());
-                            if resumed > 0 {
-                                tracing::info!(resumed, "terminal programs resumed after restart");
-                            }
-                        }
-                    });
-            }
-            Some(hub)
-        }
-        Err(unavailable) => {
-            tracing::warn!(
-                reason = unavailable.reason(),
-                detail = %unavailable,
-                "terminals unavailable at startup"
-            );
-            None
-        }
-    }
-}
-
-fn bind_restored_catalogue_owner(
-    store: &SignInStore,
-    namespace: &Path,
-    live: &Path,
-    hosted_identity_configured: bool,
-    artifacts: Option<&nessa_artifacts::infrastructure::SqlArtifactRecords>,
-) -> Result<(), RunError> {
-    if !nessa_server_backup::serving_restore::restore_install_matches(namespace, live) {
-        return Ok(());
-    }
-    match store.catalogue_owner() {
-        Ok((organization_id, principal_id)) => {
-            nessa_server_backup::serving_restore::bind_installed_owner(
-                namespace,
-                &organization_id,
-                &principal_id,
-                artifacts,
-            )
-            .map_err(|error| {
-                RunError::Restore(format!(
-                    "restored conversations were not bound to this owner: {error}"
-                ))
-            })
-        }
-        Err(LocalStoreError::NotInitialized) if hosted_identity_configured => {
-            tracing::info!(
-                "skipping local owner rebinding for restored conversations on hosted registry without a local owner",
-            );
-            artifacts
-                .map_or(Ok(()), |artifacts| {
-                    nessa_server_backup::serving_restore::settle_restored_artifacts(
-                        namespace, artifacts, None,
-                    )
-                })
-                .map_err(|error| {
-                    RunError::Restore(format!("restored artifacts were not settled: {error}"))
-                })
-        }
-        Err(error) => Err(RunError::Authentication(format!(
-            "the local owner could not be read: {error}"
-        ))),
-    }
-}
-
-struct AdmissionAccess<A: ?Sized>(Arc<A>);
-impl<A: nessa_auth::application::ports::AccessReader + ?Sized>
-    nessa_auth::application::ports::AccessReader for AdmissionAccess<A>
-{
-    fn read<'a>(
-        &'a self,
-        credential: &'a nessa_auth::domain::CredentialId,
-    ) -> nessa_auth::application::ports::PortFuture<
-        'a,
-        nessa_auth::application::ports::AccessSnapshot,
-    > {
-        if nessa_eval_control::flag(nessa_eval_control::Flag::AccessUnavailable) {
-            return Box::pin(async {
-                Err(nessa_auth::application::ports::AccessError::Unavailable)
-            });
-        }
-        self.0.read(credential)
-    }
-}
