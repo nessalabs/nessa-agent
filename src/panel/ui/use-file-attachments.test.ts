@@ -3,7 +3,7 @@ import { AttachmentResource } from "../../conversation/testing"
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { beforeAll, afterEach, beforeEach, expect, it, vi } from "vitest"
 
 vi.mock("../../conversation", () => import("../../conversation/testing"))
 
@@ -151,6 +151,10 @@ const pressRemove = async () => {
 
 const draftOf = (store: ReturnType<typeof makeStore>, id = "c0") =>
   store.getState().conversation.conversations.find((item) => item.id === id)!.draft
+
+beforeAll(async () => {
+  await import("./attachment-preview")
+}, 30_000)
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true

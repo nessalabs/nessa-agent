@@ -813,6 +813,8 @@ describe("the window's workspace", () => {
     await workspace.index()
     const notified = vi.fn()
     const unsubscribe = decisionInsights.subscribe(notified)
+    await vi.waitFor(() => expect(notified).toHaveBeenCalledTimes(1))
+    notified.mockClear()
 
     gateway.rows.set(conversationId, {
       sessionId: conversationId,

@@ -4,7 +4,7 @@ import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { act } from "react"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { beforeAll, afterEach, beforeEach, expect, it, vi } from "vitest"
 
 vi.mock("../../conversation", () => import("../../conversation/testing"))
 
@@ -87,6 +87,10 @@ let container: HTMLDivElement
 let root: Root
 let store: ReturnType<typeof makeStore>
 const clickedInput = vi.fn()
+
+beforeAll(async () => {
+  await import("./attachment-preview")
+}, 30_000)
 
 beforeEach(async () => {
   ticketCount = 0
