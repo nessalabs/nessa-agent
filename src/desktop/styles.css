@@ -41,6 +41,14 @@ body {
   --desktop-gutter: 8px;
   --desktop-radius-xs: 6px;
   --desktop-radius-sm: 8px;
+  --desktop-tab-height: 30px;
+  --desktop-tab-inset: 4px;
+  --desktop-tab-pad: 10px;
+  --desktop-tab-gap: 8px;
+  --desktop-tab-action: calc(var(--desktop-tab-height) - 2 * var(--desktop-tab-inset));
+  --desktop-tab-action-radius: var(--desktop-radius-xs);
+  --desktop-tab-radius: calc(var(--desktop-tab-action-radius) + var(--desktop-tab-inset));
+  --desktop-tab-fade: linear-gradient(90deg, #000 calc(100% - 14px), transparent);
   --desktop-row-pad: 8px;
   --desktop-row-gap: 8px;
   --desktop-text-caption: 11px;

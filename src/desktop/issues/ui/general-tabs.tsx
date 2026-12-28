@@ -124,6 +124,7 @@ export function GeneralTabs({ active }: { active: boolean }) {
         <IconButton
           className="issues-side-new"
           icon="add"
+          size="tab"
           label="New tab"
           tone="faint"
           {...tooltip("New tab")}
@@ -297,7 +298,7 @@ function GeneralRow({
               ) : null}
             </span>
           ) : null}
-          <IconButton icon="close" label="Close" tone="faint" onClick={onClose} />
+          <IconButton icon="close" size="tab" label="Close" onClick={onClose} />
         </span>
       }
       data-space={space}

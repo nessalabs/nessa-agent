@@ -289,6 +289,7 @@ function ProjectGroupRows({
             <IconButton
               className="issues-side-add"
               icon="add"
+              size="tab"
               label={addLabel}
               tone="faint"
               {...tooltip(addLabel)}
@@ -329,7 +330,11 @@ function ProjectGroupRows({
                 current={isPlace(current, { project: channel.id })}
                 count=""
                 trailing={
-                  <ChannelSettingsButton channelId={channel.id} name={channel.name} />
+                  <ChannelSettingsButton
+                    channelId={channel.id}
+                    name={channel.name}
+                    size="tab"
+                  />
                 }
                 onClick={open}
                 onDoubleClick={() => {

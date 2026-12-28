@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, story, waitFor } from "../../src/index.ts"
 
-const SIZES: Readonly<Record<string, number>> = { sm: 26, md: 28, lg: 32 }
+const SIZES: Readonly<Record<string, number>> = { tab: 22, sm: 26, md: 28, lg: 32 }
 
 export default story(
   {

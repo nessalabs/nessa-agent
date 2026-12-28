@@ -22,7 +22,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **ICONBTN-001**: Every visible `.desktop-icon-button` is square at its declared size (26, 28, or 32 px), matches its rounded or pill radius, carries an `aria-label` matching its tooltip and shortcut when enabled, leaves no legacy icon-button classes mounted, fills with `--desktop-hover-strong` on hover, and draws a visible outline on keyboard focus.
+- **ICONBTN-001**: Every visible `.desktop-icon-button` is square at its declared size (22, 26, 28, or 32 px), matches its rounded or pill radius, carries an `aria-label` matching its tooltip and shortcut when enabled, leaves no legacy icon-button classes mounted, fills with `--desktop-hover-strong` on hover, and draws a visible outline on keyboard focus.
   Required scenarios: icon-buttons-contract-hover-and-focus
 
 ## Plan
