@@ -819,7 +819,7 @@ html
   padding-inline-start: 36px;
 }
 
-.settings-row[data-disabled] [data-slot="settings-row-label"] {
+.settings-outside-key[data-disabled] [data-slot="settings-row-label"] {
   color: var(--desktop-muted);
 }
 

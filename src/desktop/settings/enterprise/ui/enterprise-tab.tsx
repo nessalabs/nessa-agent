@@ -17,6 +17,7 @@ export function EnterpriseTab() {
   if (!gateway)
     return (
       <EmptyState
+        data-enterprise="not-configured"
         media={<EmptyArt scene="handoffs" />}
         title="Connect a gateway to view its enterprise"
       />

@@ -138,6 +138,7 @@ export function OutsideApps({
       {dialog.phase === "closed" && (
         <ItemRow
           label="Key for an outside program"
+          className="settings-outside-key"
           unavailable={listing.kind !== "ready"}
           control={
             <RowAction
