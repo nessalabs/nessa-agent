@@ -31,7 +31,7 @@ Sources, each quoted where a rule below rests on it:
 - **CHATDET-001**: The chat details card sits below the pane header and at least 12px above the composer, returns focus on Escape, opens with `data-instant` via `ControlOrMeta+Alt+KeyI`, opens Decisions in focus view while suppressing the card shortcut, toggles the side chat via Show/Hide chat, and answering the decision clears the list ask and withdraws the host review notice.
   Required scenarios: chat-details-card-and-decisions-focus-view
 - **CHATDET-002**: While the chat details card is open its chat shows no scroll bar, keeps its messages in line with the composer and still scrolls; closing the card brings the scroll bar back.
-  Required scenarios: chat-scroll-bar-leaves-with-the-card
+  Required scenarios: chat-scroll-bar-leaves-with-the-card, chat-scroll-bar-leaves-with-the-card-in-webkit
 
 ## Plan
 
@@ -39,9 +39,11 @@ Sources, each quoted where a rule below rests on it:
   a local world with the Chromium desktop-host window and mock Codex. It replaces
   the stress step `chatDetails`.
 - [x] `eval` Story `verification/eval/desktop/stories/chat-details-scroll-bar.ts`
-  on a local world with the Chromium desktop-host window and mock Codex.
+  and `chat-details-scroll-bar-webkit.ts` on a local world with the desktop-host
+  window of each engine and mock Codex.
 
 ## Verification
 
 - `verification/eval/desktop/stories/chat-details-decisions.ts`
 - `verification/eval/desktop/stories/chat-details-scroll-bar.ts`
+- `verification/eval/desktop/stories/chat-details-scroll-bar-webkit.ts`
