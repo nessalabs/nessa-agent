@@ -137,6 +137,8 @@ pub(crate) fn reader(config: &Environment) -> Result<SecretReader, RunError> {
     let wraps = key_wraps(config, auth)?;
     let rows = nessa_data::SqlReader::sqlite(&auth.join(SECRETS.file()), SQL_SCHEMA)
         .map_err(|error| failed("store")(&error))?;
+    #[cfg(feature = "eval")]
+    let rows = rows.with_eval_hooks(super::super::eval_control::data_eval_hooks());
     Ok(SecretReader::new(
         Arc::new(SqlSealedReads::new(rows)),
         wraps,

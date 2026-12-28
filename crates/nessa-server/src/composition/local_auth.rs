@@ -264,7 +264,13 @@ pub(super) async fn product_state(
     #[cfg(unix)]
     let host_launch =
         super::host_adapter::HostLaunch::start(&gateway_catalog, host_environment.clone());
-    let policy = Arc::new(CedarPolicyEvaluator::new().map_err(setup_error)?);
+    let policy = Arc::new(
+        CedarPolicyEvaluator::new()
+            .map_err(setup_error)?
+            .with_unavailable_probe(Arc::new(|| {
+                nessa_eval_control::flag(nessa_eval_control::Flag::PolicyUnavailable)
+            })),
+    );
     let owner_phone_policy = Arc::new(
         nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
             .map_err(setup_error)?,
