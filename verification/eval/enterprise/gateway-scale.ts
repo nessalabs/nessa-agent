@@ -34,6 +34,7 @@ import {
   parseProcStat,
   parseProcStatus,
   parseScaleConfig,
+  resolveBinaryPath,
   runBounded,
   summarizeLatencies,
   summarizeResources,
@@ -86,23 +87,6 @@ function usageText(): string {
     "  --agent <path>         scale_agent binary path (NESSA_SCALE_AGENT)",
     "  --help                 Show this help",
   ].join("\n")
-}
-
-function resolveBinary(
-  explicit: string | undefined,
-  candidates: readonly string[],
-  hint: string,
-): string {
-  if (explicit !== undefined) {
-    if (!existsSync(explicit)) {
-      throw new Error(`binary not found at ${explicit} (${hint})`)
-    }
-    return explicit
-  }
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) return candidate
-  }
-  throw new Error(`binary not found in ${candidates.join(", ")} (${hint})`)
 }
 
 function readClaudeHarnessSpec(): { readonly name: string; readonly version: string } {
@@ -160,8 +144,8 @@ function readProcSnapshot(gatewayPid: number, atMs: number): ResourceSnapshot {
       gatewayRssBytes: null,
       gatewayThreads: null,
       gatewayFds: null,
-      agentProcesses: 0,
-      agentsRssBytes: 0,
+      agentProcesses: null,
+      agentsRssBytes: null,
     }
   }
   let gatewayRssBytes: number | null = null
@@ -205,8 +189,8 @@ function readProcSnapshot(gatewayPid: number, atMs: number): ResourceSnapshot {
       gatewayRssBytes,
       gatewayThreads,
       gatewayFds,
-      agentProcesses: 0,
-      agentsRssBytes: 0,
+      agentProcesses: null,
+      agentsRssBytes: null,
     }
   }
   const children = descendantPids(gatewayPid, procEntries)
@@ -330,20 +314,22 @@ async function runScaleWorkload(config: ScaleConfig): Promise<number> {
   const runStart = timer.now()
   const tag = `gateway-scale-${randomUUID()}`
 
-  const gatewayBinary = resolveBinary(
+  const gatewayBinary = resolveBinaryPath(
     config.gatewayBinary,
     [
       join(repoRoot, `target/release/nessa${EXECUTABLE_SUFFIX}`),
       join(repoRoot, `target/debug/nessa${EXECUTABLE_SUFFIX}`),
     ],
+    existsSync,
     "build with: cargo build --release -p nessa-server",
   )
-  const agentBinary = resolveBinary(
+  const agentBinary = resolveBinaryPath(
     config.agentBinary,
     [
       join(repoRoot, `target/release/examples/scale_agent${EXECUTABLE_SUFFIX}`),
       join(repoRoot, `target/debug/examples/scale_agent${EXECUTABLE_SUFFIX}`),
     ],
+    existsSync,
     "build with: cargo build --release -p nessa-sdk --example scale_agent",
   )
   const harness = readClaudeHarnessSpec()
@@ -366,8 +352,8 @@ async function runScaleWorkload(config: ScaleConfig): Promise<number> {
   let pagesWalkedTotal = 0
   let holdGatewayAlive = true
   let holdActualSeconds = 0
-  let holdStartAgents = 0
-  let holdEndAgents = 0
+  let holdStartAgents: number | null = null
+  let holdEndAgents: number | null = null
   let socketDurationMs = 0
   let createDurationMs = 0
   let turnsDurationMs = 0
@@ -381,9 +367,10 @@ async function runScaleWorkload(config: ScaleConfig): Promise<number> {
   let parkResume: ParkResumeResult = {
     enabled: config.idleSeconds > 0,
     idleSeconds: config.idleSeconds,
+    measurementAvailable: false,
     parkedAll: false,
     parkDurationMs: 0,
-    remainingAgents: 0,
+    remainingAgents: null,
     resumedTurns: 0,
     resumeLatencyMs: summarizeLatencies([]),
   }
@@ -447,13 +434,11 @@ async function runScaleWorkload(config: ScaleConfig): Promise<number> {
       async (index) => {
         const started = timer.now()
         const client = await connectPerson(endpoint, `scale-sock-${index}`, credential)
+        clients.push(client)
         return { client, durationMs: timer.now() - started }
       },
     )
     socketDurationMs = timer.now() - socketsStart
-    for (const item of socketResults) {
-      clients.push(item.client)
-    }
     socketLatencies = socketResults.map((item) => item.durationMs)
     achievedSockets = clients.length
     if (achievedSockets !== config.sockets) {
@@ -526,7 +511,7 @@ async function runScaleWorkload(config: ScaleConfig): Promise<number> {
         gatewayPid !== undefined
           ? readProcSnapshot(gatewayPid, Math.round(holdStart - runStart))
           : null
-      holdStartAgents = startSnap?.agentProcesses ?? 0
+      holdStartAgents = startSnap?.agentProcesses ?? null
       await timer.sleep(Math.round(config.holdSeconds * 1000))
       try {
         await waitHealthy(url, AbortSignal.timeout(10_000))
@@ -540,7 +525,7 @@ async function runScaleWorkload(config: ScaleConfig): Promise<number> {
         gatewayPid !== undefined
           ? readProcSnapshot(gatewayPid, Math.round(holdEnd - runStart))
           : null
-      holdEndAgents = endSnap?.agentProcesses ?? 0
+      holdEndAgents = endSnap?.agentProcesses ?? null
     }
 
     if (config.idleSeconds > 0 && gatewayPid !== undefined) {
@@ -550,7 +535,11 @@ async function runScaleWorkload(config: ScaleConfig): Promise<number> {
         gatewayPid,
         Math.round(parkStart - runStart),
       ).agentProcesses
-      while (remaining > 0 && timer.now() - parkStart < parkDeadlineMs) {
+      while (
+        remaining !== null &&
+        remaining > 0 &&
+        timer.now() - parkStart < parkDeadlineMs
+      ) {
         await timer.sleep(1000)
         remaining = readProcSnapshot(
           gatewayPid,
@@ -558,7 +547,8 @@ async function runScaleWorkload(config: ScaleConfig): Promise<number> {
         ).agentProcesses
       }
       const parkDurationMs = Math.round((timer.now() - parkStart) * 100) / 100
-      const parkedAll = remaining === 0
+      const measurementAvailable = remaining !== null
+      const parkedAll = measurementAvailable && remaining === 0
       let resumeLatencies: number[] = []
       if (parkedAll) {
         resumeLatencies = await runBounded(
@@ -571,6 +561,7 @@ async function runScaleWorkload(config: ScaleConfig): Promise<number> {
       parkResume = {
         enabled: true,
         idleSeconds: config.idleSeconds,
+        measurementAvailable,
         parkedAll,
         parkDurationMs,
         remainingAgents: remaining,

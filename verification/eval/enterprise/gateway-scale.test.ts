@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { isAbsolute, resolve } from "node:path"
 import test from "node:test"
 import {
   DEFAULT_SCALE_CONFIG,
@@ -8,6 +9,7 @@ import {
   parseProcStatus,
   parseScaleConfig,
   percentile,
+  resolveBinaryPath,
   runBounded,
   summarizeLatencies,
   summarizeResources,
@@ -87,6 +89,38 @@ test("parseScaleConfig lets CLI flags override env vars and rejects bad values",
   assert.throws(() => parseScaleConfig(["--conversations"], {}), /requires a value/)
 })
 
+test("resolveBinaryPath resolves relative explicit and candidate binary paths to absolute paths", () => {
+  const expectedAgent = resolve("target/release/examples/scale_agent")
+  const seenPaths: string[] = []
+  const resolvedExplicit = resolveBinaryPath(
+    "target/release/examples/scale_agent",
+    [],
+    (candidate) => {
+      seenPaths.push(candidate)
+      return candidate === expectedAgent
+    },
+    "build scale_agent",
+  )
+  assert.equal(isAbsolute(resolvedExplicit), true)
+  assert.equal(resolvedExplicit, expectedAgent)
+  assert.deepEqual(seenPaths, [expectedAgent])
+
+  const expectedCandidate = resolve("target/debug/nessa")
+  const resolvedCandidate = resolveBinaryPath(
+    undefined,
+    ["target/release/nessa", "target/debug/nessa"],
+    (candidate) => candidate === expectedCandidate,
+    "build nessa",
+  )
+  assert.equal(isAbsolute(resolvedCandidate), true)
+  assert.equal(resolvedCandidate, expectedCandidate)
+
+  assert.throws(
+    () => resolveBinaryPath("missing/bin", [], () => false, "hint"),
+    new RegExp(resolve("missing/bin").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+  )
+})
+
 test("summarizeLatencies computes exact nearest-rank percentiles and mean", () => {
   assert.deepEqual(summarizeLatencies([]), {
     count: 0,
@@ -162,6 +196,27 @@ test("parseProcStatus, parseProcStat, descendantPids, and summarizeResources par
     minAgentProcesses: 0,
     peakAgentsRssBytes: 400,
   })
+
+  const unavailable = summarizeResources([
+    {
+      atMs: 0,
+      gatewayAlive: true,
+      gatewayRssBytes: null,
+      gatewayThreads: null,
+      gatewayFds: null,
+      agentProcesses: null,
+      agentsRssBytes: null,
+    },
+  ])
+  assert.deepEqual(unavailable, {
+    sampleCount: 1,
+    gatewayPeakRssBytes: null,
+    gatewayPeakThreads: null,
+    gatewayPeakFds: null,
+    peakAgentProcesses: null,
+    minAgentProcesses: null,
+    peakAgentsRssBytes: null,
+  })
 })
 
 test("runBounded enforces concurrency ceiling and preserves item order", async () => {
@@ -171,7 +226,7 @@ test("runBounded enforces concurrency ceiling and preserves item order", async (
   const output = await runBounded(items, 4, async (item) => {
     inFlight += 1
     if (inFlight > peak) peak = inFlight
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    await new Promise((resolvePromise) => setTimeout(resolvePromise, 5))
     inFlight -= 1
     return item * 2
   })
@@ -188,6 +243,37 @@ test("runBounded enforces concurrency ceiling and preserves item order", async (
   )
 })
 
+test("runBounded stops scheduling on failure, drains in-flight work, and preserves registered items", async () => {
+  const started: number[] = []
+  const opened: number[] = []
+  let slowFinished = false
+  let releaseSlow: (() => void) | undefined
+  const slowGate = new Promise<void>((resolvePromise) => {
+    releaseSlow = resolvePromise
+  })
+
+  const run = runBounded([0, 1, 2, 3, 4], 2, async (item) => {
+    started.push(item)
+    if (item === 0) {
+      await slowGate
+      opened.push(item)
+      slowFinished = true
+      return item
+    }
+    if (item === 1) {
+      setTimeout(() => releaseSlow?.(), 15)
+      throw new Error("socket-1 failed")
+    }
+    opened.push(item)
+    return item
+  })
+
+  await assert.rejects(run, /socket-1 failed/)
+  assert.equal(slowFinished, true)
+  assert.deepEqual(started, [0, 1])
+  assert.deepEqual(opened, [0])
+})
+
 test("evaluateScaleVerdict enforces requested vs achieved counts, p99 threshold, and park/resume", () => {
   const baseInput = {
     config: { conversations: 10, sockets: 4, rounds: 2, p99Ms: 100 },
@@ -202,9 +288,10 @@ test("evaluateScaleVerdict enforces requested vs achieved counts, p99 threshold,
     parkResume: {
       enabled: false,
       idleSeconds: 0,
+      measurementAvailable: false,
       parkedAll: false,
       parkDurationMs: 0,
-      remainingAgents: 0,
+      remainingAgents: null,
       resumedTurns: 0,
       resumeLatencyMs: summarizeLatencies([]),
     },
@@ -266,6 +353,7 @@ test("evaluateScaleVerdict enforces requested vs achieved counts, p99 threshold,
     parkResume: {
       enabled: true,
       idleSeconds: 10,
+      measurementAvailable: true,
       parkedAll: false,
       parkDurationMs: 30_000,
       remainingAgents: 2,
@@ -277,5 +365,25 @@ test("evaluateScaleVerdict enforces requested vs achieved counts, p99 threshold,
   assert.ok(parkFailed.reasons.some((reason) => reason.includes("agents failed to park")))
   assert.ok(
     parkFailed.reasons.some((reason) => reason.includes("resume turn count mismatch")),
+  )
+
+  const parkUnavailable = evaluateScaleVerdict({
+    ...baseInput,
+    parkResume: {
+      enabled: true,
+      idleSeconds: 10,
+      measurementAvailable: false,
+      parkedAll: false,
+      parkDurationMs: 0,
+      remainingAgents: null,
+      resumedTurns: 0,
+      resumeLatencyMs: summarizeLatencies([]),
+    },
+  })
+  assert.equal(parkUnavailable.ok, false)
+  assert.ok(
+    parkUnavailable.reasons.some((reason) =>
+      reason.includes("process measurements are unavailable"),
+    ),
   )
 })

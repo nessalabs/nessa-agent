@@ -1,3 +1,5 @@
+import { resolve } from "node:path"
+
 export type ScaleEnv = Readonly<Record<string, string | undefined>>
 
 export type ScaleConfig = {
@@ -42,8 +44,8 @@ export type ResourceSnapshot = {
   readonly gatewayRssBytes: number | null
   readonly gatewayThreads: number | null
   readonly gatewayFds: number | null
-  readonly agentProcesses: number
-  readonly agentsRssBytes: number
+  readonly agentProcesses: number | null
+  readonly agentsRssBytes: number | null
 }
 
 export type ResourceSummary = {
@@ -51,9 +53,9 @@ export type ResourceSummary = {
   readonly gatewayPeakRssBytes: number | null
   readonly gatewayPeakThreads: number | null
   readonly gatewayPeakFds: number | null
-  readonly peakAgentProcesses: number
-  readonly minAgentProcesses: number
-  readonly peakAgentsRssBytes: number
+  readonly peakAgentProcesses: number | null
+  readonly minAgentProcesses: number | null
+  readonly peakAgentsRssBytes: number | null
 }
 
 export type AchievedCounts = {
@@ -67,9 +69,10 @@ export type AchievedCounts = {
 export type ParkResumeResult = {
   readonly enabled: boolean
   readonly idleSeconds: number
+  readonly measurementAvailable: boolean
   readonly parkedAll: boolean
   readonly parkDurationMs: number
-  readonly remainingAgents: number
+  readonly remainingAgents: number | null
   readonly resumedTurns: number
   readonly resumeLatencyMs: LatencySummary
 }
@@ -355,6 +358,26 @@ export function descendantPids(
   return result
 }
 
+export function resolveBinaryPath(
+  explicit: string | undefined,
+  candidates: readonly string[],
+  exists: (path: string) => boolean,
+  hint: string,
+): string {
+  if (explicit !== undefined) {
+    const absolute = resolve(explicit)
+    if (!exists(absolute)) {
+      throw new Error(`binary not found at ${absolute} (${hint})`)
+    }
+    return absolute
+  }
+  for (const candidate of candidates) {
+    const absolute = resolve(candidate)
+    if (exists(absolute)) return absolute
+  }
+  throw new Error(`binary not found in ${candidates.join(", ")} (${hint})`)
+}
+
 export function summarizeResources(
   snapshots: readonly ResourceSnapshot[],
 ): ResourceSummary {
@@ -364,17 +387,17 @@ export function summarizeResources(
       gatewayPeakRssBytes: null,
       gatewayPeakThreads: null,
       gatewayPeakFds: null,
-      peakAgentProcesses: 0,
-      minAgentProcesses: 0,
-      peakAgentsRssBytes: 0,
+      peakAgentProcesses: null,
+      minAgentProcesses: null,
+      peakAgentsRssBytes: null,
     }
   }
   let gatewayPeakRssBytes: number | null = null
   let gatewayPeakThreads: number | null = null
   let gatewayPeakFds: number | null = null
-  let peakAgentProcesses = 0
-  let minAgentProcesses = Number.POSITIVE_INFINITY
-  let peakAgentsRssBytes = 0
+  let peakAgentProcesses: number | null = null
+  let minAgentProcesses: number | null = null
+  let peakAgentsRssBytes: number | null = null
 
   for (const snap of snapshots) {
     if (
@@ -395,13 +418,22 @@ export function summarizeResources(
     ) {
       gatewayPeakFds = snap.gatewayFds
     }
-    if (snap.agentProcesses > peakAgentProcesses) {
+    if (
+      snap.agentProcesses !== null &&
+      (peakAgentProcesses === null || snap.agentProcesses > peakAgentProcesses)
+    ) {
       peakAgentProcesses = snap.agentProcesses
     }
-    if (snap.agentProcesses < minAgentProcesses) {
+    if (
+      snap.agentProcesses !== null &&
+      (minAgentProcesses === null || snap.agentProcesses < minAgentProcesses)
+    ) {
       minAgentProcesses = snap.agentProcesses
     }
-    if (snap.agentsRssBytes > peakAgentsRssBytes) {
+    if (
+      snap.agentsRssBytes !== null &&
+      (peakAgentsRssBytes === null || snap.agentsRssBytes > peakAgentsRssBytes)
+    ) {
       peakAgentsRssBytes = snap.agentsRssBytes
     }
   }
@@ -412,7 +444,7 @@ export function summarizeResources(
     gatewayPeakThreads,
     gatewayPeakFds,
     peakAgentProcesses,
-    minAgentProcesses: Number.isFinite(minAgentProcesses) ? minAgentProcesses : 0,
+    minAgentProcesses,
     peakAgentsRssBytes,
   }
 }
@@ -427,16 +459,28 @@ export async function runBounded<T, R>(
   }
   const results = new Array<R>(items.length)
   let cursor = 0
+  let failed = false
+  let firstError: unknown
   const laneCount = Math.min(concurrency, items.length)
   const lanes = Array.from({ length: laneCount }, async () => {
     for (;;) {
+      if (failed) return
       const index = cursor
       cursor += 1
       if (index >= items.length) return
-      results[index] = await worker(items[index]!, index)
+      try {
+        results[index] = await worker(items[index]!, index)
+      } catch (error) {
+        if (!failed) {
+          failed = true
+          firstError = error
+        }
+        return
+      }
     }
   })
-  await Promise.all(lanes)
+  await Promise.allSettled(lanes)
+  if (failed) throw firstError
   return results
 }
 
@@ -491,7 +535,14 @@ export function evaluateScaleVerdict(input: {
     }
   }
   if (input.parkResume.enabled) {
-    if (!input.parkResume.parkedAll || input.parkResume.remainingAgents > 0) {
+    if (
+      !input.parkResume.measurementAvailable ||
+      input.parkResume.remainingAgents === null
+    ) {
+      reasons.push(
+        "agent parking could not be verified: process measurements are unavailable",
+      )
+    } else if (!input.parkResume.parkedAll || input.parkResume.remainingAgents > 0) {
       reasons.push(
         `agents failed to park: ${input.parkResume.remainingAgents} still running`,
       )
