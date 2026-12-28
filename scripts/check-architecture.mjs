@@ -91,6 +91,7 @@ import {
   crateSizeFailures,
   parseCrateSizeBudgets,
 } from "./architecture/crate-size.mjs"
+import { gatesFreshnessFailures } from "./generate-gates.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const src = join(root, "src")
@@ -448,6 +449,7 @@ const architecture = join(root, "scripts", "architecture")
 for (const file of [
   join(root, "scripts", "check-architecture.mjs"),
   join(root, "scripts", "check-runtime-dependencies.mjs"),
+  join(root, "scripts", "generate-gates.mjs"),
   join(root, "scripts", "nessa-ui-paths.mjs"),
   ...walk(architecture),
 ]) {
@@ -715,6 +717,7 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
     },
   }))
     failures.push(failure)
+  for (const failure of gatesFreshnessFailures(root)) failures.push(failure)
 }
 
 if (failures.length > 0) {
