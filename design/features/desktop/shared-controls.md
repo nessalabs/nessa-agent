@@ -27,7 +27,7 @@ Sources, each quoted where a rule below rests on it:
 
 - **SHAREDCTL-001**: Identity buttons, empty states, `Kbd` key caps, sidebar/list rows, and the overview’s group heading buttons match their component slots and window token scale. The identity row's icon stands as far from the window's left edge as from its bottom edge, on a row as tall as the titlebar, in the workspace and in Settings, with no line above it.
   Required scenarios: shared-controls-identity-empty-state-keycaps-rows-and-segmented
-- **SHAREDCTL-002**: Every row of the workspace sidebar sits in a list and shows no bullet, in the columns and the sidebar layout, pinned files included. The top rows and pinned files keep one left edge and width; rows of the columns layout's top list stand 1px apart, those of the sidebar layout touch.
+- **SHAREDCTL-002**: Every list item of the workspace sidebar (the top rows, pinned files, projects and chats, not the section headings) sits in a list and shows no bullet, in the columns and the sidebar layout. Agents, Decisions and Library are in the top list. The top rows and pinned files keep one left edge and width; rows of the columns layout's top list stand 1px apart, those of the sidebar layout touch.
   Required scenarios: sidebar-rows-show-no-bullets, sidebar-rows-show-no-bullets-webkit
 
 ## Plan

@@ -104,8 +104,8 @@ export async function rowsShowNoBullets(
       PINS.map(({ name }) => name),
     )
     assert.deepEqual(
-      top.slice(0, 2).map(({ name }) => name),
-      ["Agents", "Decisions"],
+      top.slice(0, 3).map(({ name }) => name),
+      ["Agents", "Decisions", "Library"],
     )
     standsInSteps(`${layout}, top rows`, top, gap)
     standsInSteps(`${layout}, pinned files`, pinned, 0)
