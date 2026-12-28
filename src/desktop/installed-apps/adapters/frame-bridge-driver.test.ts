@@ -6,6 +6,8 @@ import {
   NessaSessionUnavailableError,
   type AppFollowTold,
   type ConnectionState,
+  type LiveFeedReader,
+  type LiveFeeds,
 } from "@nessa/client/internal"
 import {
   appSessions,
@@ -69,6 +71,7 @@ function world(issue?: () => Promise<{ credential: string }>) {
         observers.push(observer)
         return () => {}
       },
+      live: noFeeds,
       appRelay: {
         onFollowTold: (follower) => {
           followers.push(follower)
@@ -100,6 +103,12 @@ function world(issue?: () => Promise<{ credential: string }>) {
   return { sessions, issueCredential, connect, clients }
 }
 
+const noFeeds: LiveFeeds = {
+  open: () => {
+    throw new Error("no feed was expected")
+  },
+}
+
 const noTabs = {
   open: () => {},
   refused: () => {},
@@ -108,7 +117,7 @@ const noTabs = {
   inFront: () => true,
 }
 
-function frame(sessions: ReturnType<typeof world>["sessions"], holder: string) {
+function frame(sessions: AppSessions, holder: string) {
   const posted: unknown[] = []
   const bridge = frameBridge("student-workspace", shown, sessions, holder, noTabs)
   bridge.opened((message) => posted.push(message))
@@ -155,6 +164,7 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
       {
         want: (_app, _holder, tell) => tell({ type: "sessionOpened" }),
         release: () => false,
+        openFeed: () => ({ close: () => {} }),
         call: () => Promise.reject(new NessaRpcError("not_found", "", undefined)),
       },
       "a",
@@ -263,6 +273,7 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
     const refusing = appSessions({
       gateway: { issueCredential: async () => ({ credential: "x" }) as never },
       connect: async () => ({
+        live: noFeeds,
         appRelay: {
           onFollowTold: () => () => {},
           call: async () => {
@@ -303,6 +314,7 @@ describe("what a page's client needs of the bridge", () => {
       {
         want: (_app, _holder, tell) => tell({ type: "sessionOpened" }),
         release: () => false,
+        openFeed: () => ({ close: () => {} }),
         call,
       },
       "a",
@@ -317,6 +329,7 @@ describe("what a page's client needs of the bridge", () => {
     const sessions = appSessions({
       gateway: { issueCredential: async () => ({ credential: SECRET }) as never },
       connect: async () => ({
+        live: noFeeds,
         appRelay: {
           onFollowTold: () => () => {},
           call: async (_method, _params, deadline) => {
@@ -480,6 +493,7 @@ describe("a session that reconnects (PLUGIN-015)", () => {
           turn = observer
           return () => {}
         },
+        live: noFeeds,
         appRelay: {
           onFollowTold: () => () => {},
           call: () => new Promise((resolve) => (settleCall = resolve)),
@@ -557,6 +571,7 @@ describe("a session that closes before it is heard (PLUGIN-015)", () => {
         const record = { closed: connected.length === 0, calls: 0 }
         connected.push(record)
         return {
+          live: noFeeds,
           appRelay: {
             onFollowTold: () => () => {},
             call: async (method) => {
@@ -1095,4 +1110,55 @@ describe("following through the frame bridge (PAGECLIENT-011)", () => {
       expect(clients[1]?.calls).toHaveLength(1)
     },
   )
+})
+
+describe("a live feed of a page (FEED-008)", () => {
+  it.each([["left"], ["end"]] as const)(
+    "[FEED-008|test|page-leaves] is carried by the app's own client and closed when the page has %s",
+    async (goes) => {
+      const readers: [string, string, LiveFeedReader][] = []
+      let closed = 0
+      const sessions: AppSessions = {
+        want: () => {},
+        release: () => false,
+        call: () => Promise.resolve(),
+        openFeed: (appId, ticket, reader) => {
+          readers.push([appId, ticket, reader])
+          return { close: () => void (closed += 1) }
+        },
+      }
+      const { bridge, posted } = frame(sessions, "a")
+      bridge.live({ type: "open", feed: "f1", ticket: "secret" })
+      expect(readers[0]?.slice(0, 2)).toEqual(["student-workspace", "secret"])
+      const packet = Uint8Array.of(1)
+      void readers[0]?.[2].packet(packet)
+      expect(posted).toEqual([
+        {
+          jsonrpc: "2.0",
+          method: "nessa/live",
+          params: { type: "packet", feed: "f1", packet },
+        },
+      ])
+      bridge[goes]()
+      expect(closed).toBe(1)
+      if (goes === "end") bridge.live({ type: "open", feed: "f2", ticket: "late" })
+      expect(readers).toHaveLength(1)
+    },
+  )
+
+  it("[FEED-008|test|page-reads] opens on the client of the app's session, and is lost without one", async () => {
+    const { sessions } = world()
+    const ends: string[] = []
+    sessions.openFeed("student-workspace", "secret", {
+      packet: () => {},
+      ended: (why) => void ends.push(why),
+    })
+    await settle()
+    expect(ends).toEqual(["lost"])
+    sessions.want("student-workspace", "a", () => {})
+    await settle()
+    expect(() =>
+      sessions.openFeed("student-workspace", "secret", { packet: () => {} }),
+    ).toThrow("no feed was expected")
+  })
 })

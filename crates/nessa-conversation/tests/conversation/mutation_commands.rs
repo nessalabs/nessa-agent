@@ -1,4 +1,3 @@
-//! Submit and exact-turn Stop use the same record runtime as creation.
 use super::*;
 use crate::app_call_test_support::{ExecutionRecords, Fixture as AppFixture, INSTANCE};
 use crate::conversation_test_support::{
@@ -95,7 +94,6 @@ fn fixture(
     )
 }
 
-/// [`fixture`], with every environment its conversations may run in.
 fn fixture_in(
     root: &Path,
     provider: Arc<ProviderFactory>,
@@ -113,7 +111,6 @@ fn fixture_in(
     )
 }
 
-/// [`fixture_in`], its service admitted by `policy`.
 fn fixture_admitted_by(
     root: &Path,
     provider: Arc<ProviderFactory>,
@@ -198,6 +195,7 @@ fn fixture_saving_through(
         None,
     )
     .unwrap();
+    service.disable_artifacts();
     (service, storage, metadata)
 }
 async fn retire(
@@ -271,9 +269,6 @@ async fn finish_turn(
                 .any(|id| id == execution);
             if started {
                 let live = service.resolve(target, &caller("create")).await.unwrap();
-                // Settled is recorded after the after-hook returns. The result
-                // alone is earlier, and a report saved in that gap is not part
-                // of the look armed when the result was saved.
                 let settled = live
                     .agent
                     .session()
@@ -313,10 +308,6 @@ async fn send(service: &ConversationService, target: &ConversationId, execution:
         .await
         .unwrap();
 }
-/// Hang ceiling while a held turn is still reaching the provider.
-///
-/// The wait is `execution_started`, armed before submit. Five seconds expired
-/// on a loaded Windows runner before that notify (#558).
 const TURN_HOLD_HANG: Duration = Duration::from_secs(60);
 async fn hold_turn(
     service: &ConversationService,
@@ -498,9 +489,6 @@ async fn spec_sessarea_016_a_steer_that_fails_after_it_was_saved_may_have_happen
     service.shutdown().await.unwrap();
 }
 
-/// Two granted peers that reuse one request id each keep their own send and
-/// their own stop. Opening the conversation uses the owner. The command
-/// history is the peer's.
 #[tokio::test]
 async fn two_peers_keep_separate_sends_and_stops_under_one_request_id() {
     let directory = tempfile::tempdir().unwrap();
@@ -643,7 +631,6 @@ async fn submit_commits_the_attempt_before_enqueue() {
     retire(service, storage, metadata).await;
 }
 
-/// Holds the first command opened here until `release`, telling `opening`.
 struct HoldFirstOpen {
     storage: Arc<RecordStorage>,
     held: AtomicBool,
@@ -670,9 +657,6 @@ impl nessa_agent_ports::agent_execution::commands::CreationStorage for HoldFirst
     }
 }
 
-/// A submit holds admission through its effect. Asking for it again there
-/// queues the second read behind a retirement that waits on the first, so
-/// shutdown stalled until it gave up waiting, and a running turn with it.
 #[tokio::test]
 async fn a_submit_admitted_before_retirement_does_not_hold_it_back() {
     let directory = tempfile::tempdir().unwrap();
@@ -707,7 +691,6 @@ async fn a_submit_admitted_before_retirement_does_not_hold_it_back() {
                 .await
         })
     };
-    // Admitted, and held before its effect.
     tokio::time::timeout(Duration::from_secs(5), opening.notified())
         .await
         .unwrap();
@@ -715,7 +698,6 @@ async fn a_submit_admitted_before_retirement_does_not_hold_it_back() {
         let service = service.clone();
         tokio::spawn(async move { service.shutdown().await })
     };
-    // Retirement is fenced and waiting on the submit's admission.
     tokio::time::timeout(Duration::from_secs(5), async {
         while service.inner.retirement.get().is_none() || service.inner.admission.try_read().is_ok()
         {
@@ -730,7 +712,6 @@ async fn a_submit_admitted_before_retirement_does_not_hold_it_back() {
         .expect("retirement is not held back by a submit it already admitted")
         .unwrap()
         .unwrap();
-    // Fenced before its effect ran, the submit is refused with nothing taken.
     match task.await.unwrap() {
         Err(MutationFailure::Target(ConversationError::Unavailable)) => {}
         Err(other) => panic!("refused with {other:?}"),
@@ -1169,10 +1150,6 @@ async fn deletion_refuses_submit_lookup_after_reopen() {
     retire(service, storage, metadata).await;
 }
 
-/// A submit or a stop whose target the policy cannot decide is refused as
-/// storage trouble before any stage: nothing is recorded or sent, rather
-/// than a deleted conversation being let through as one it could not tell
-/// about.
 #[tokio::test]
 async fn a_command_the_policy_cannot_decide_is_refused_before_any_stage() {
     let directory = tempfile::tempdir().unwrap();
@@ -1441,9 +1418,6 @@ fn stop_crash_child() {
         let marker = root.join("stop-attempted.pending");
         std::fs::write(&marker, b"1").unwrap();
         std::fs::rename(marker, root.join("stop-attempted")).unwrap();
-        // Hold the cancel until this process is killed. Releasing the gate
-        // lets the attempt settle before the signal arrives, and the parent
-        // then sees a finished stop.
         let _held_cancel = release_cancel;
         std::future::pending::<()>().await;
     });
@@ -1678,9 +1652,6 @@ async fn wait_marker(root: &Path, name: &str, child: &mut ChildOwner, log: &Path
     .unwrap();
 }
 
-/// A conversation an earlier build placed on another computer is never run
-/// here (ADR 1417): its history stays readable, while a message to it and a
-/// fork of it are refused `EnvironmentNotConfigured` and no agent opens.
 #[tokio::test]
 async fn a_conversation_placed_elsewhere_by_an_earlier_build_is_refused_never_run_here() {
     let directory = tempfile::tempdir().unwrap();
@@ -1699,7 +1670,6 @@ async fn a_conversation_placed_elsewhere_by_an_earlier_build_is_refused_never_ru
         opened(&service, &provider, &source).await;
         retire(service, storage, metadata).await;
     }
-    // What an earlier build kept for a conversation it placed on `devbox`.
     {
         use std::io::Write;
         let folder = root.join("places");
@@ -1751,8 +1721,6 @@ async fn a_conversation_placed_elsewhere_by_an_earlier_build_is_refused_never_ru
         format!("{forked:?}").contains("EnvironmentNotConfigured"),
         "{forked:?}"
     );
-    // Run on one of its replies' commands would run them against this
-    // machine's files: refused, the same as a send.
     let terminal = service
         .terminal_place(
             &caller("terminal"),
@@ -1767,9 +1735,6 @@ async fn a_conversation_placed_elsewhere_by_an_earlier_build_is_refused_never_ru
     retire(service, storage, metadata).await;
 }
 
-/// An owner initiation is not enough. The membership flag is what arms the
-/// remember offer, so a member whose turn is still saved as the owner's is
-/// not offered a choice they cannot use.
 #[tokio::test]
 async fn an_owner_turn_offers_remember_only_when_the_membership_may() {
     let directory = tempfile::tempdir().unwrap();
@@ -1854,12 +1819,9 @@ impl PermissionRules for RecordingRules {
 mod stopped_source_report_tests;
 #[path = "window_control.rs"]
 mod window_control;
-/// The display can evict the Running parent after many Injected children.
-/// Activity selection belongs to the live lifecycle even in that state.
 #[tokio::test]
 async fn active_execution_ignores_truncated_display_and_opens_no_provider() {
     let directory = tempfile::tempdir().unwrap();
-    // The temporary locator's mode follows umask. Storage owns a private child.
     let root = directory.path().join("conversations");
     nessa_local_storage::create_directory(&root).unwrap();
     let provider = Arc::new(ProviderFactory::default());
@@ -1905,10 +1867,6 @@ async fn active_execution_ignores_truncated_display_and_opens_no_provider() {
 
 #[path = "parent_stop.rs"]
 mod parent_stop;
-/// A turn leaving the queue is for a moment neither queued nor running: it
-/// was selected and is being prepared. A stop that meets it then waits for it
-/// to start, and stops it, instead of answering that the conversation was
-/// not found. Found by the conversation chaos check.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stop_that_meets_a_turn_leaving_the_queue_stops_it() {
     let directory = tempfile::tempdir().unwrap();
@@ -1966,9 +1924,6 @@ async fn a_stop_that_meets_a_turn_leaving_the_queue_stops_it() {
     retire(service, storage, metadata).await;
 }
 
-/// A stop whose cancel finds the agent ending (a close tearing it down) while
-/// its turn is still listed as running is answered by how the turn ends, not
-/// by the cancel's refusal.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stop_whose_cancel_meets_the_agent_ending_is_answered_by_the_turns_end() {
     let directory = tempfile::tempdir().unwrap();
@@ -2001,7 +1956,6 @@ async fn a_stop_whose_cancel_meets_the_agent_ending_is_answered_by_the_turns_end
     tokio::time::timeout(Duration::from_secs(5), cancelling)
         .await
         .expect("the cancel reaches the agent");
-    // The cancel has failed with the turn still running; then it ends.
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert!(!stopping.is_finished(), "the stop waits for the turn's end");
     release.send(()).unwrap();
@@ -2018,9 +1972,6 @@ async fn a_stop_whose_cancel_meets_the_agent_ending_is_answered_by_the_turns_end
     retire(service, storage, metadata).await;
 }
 
-/// A stop whose cancel the provider refuses because the turn has not reached
-/// it yet (the agent lists it running; the provider has not started it) asks
-/// again and stops it, rather than answering with the refusal.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stop_whose_cancel_meets_the_turn_not_yet_in_the_provider_stops_it() {
     let directory = tempfile::tempdir().unwrap();
@@ -2032,8 +1983,6 @@ async fn a_stop_whose_cancel_meets_the_turn_not_yet_in_the_provider_stops_it() {
     opened(&service, &provider, &target).await;
     let (release, execution_gate) = oneshot::channel::<()>();
     *provider.execution_gate.lock().unwrap() = Some(execution_gate);
-    // Refused once with the session usable, as the ACP worker refuses a
-    // turn it has not started.
     *provider.cancel_failure.lock().unwrap() =
         Some(AgentError::Unsupported("turn is not active".into()));
     let started = provider.execution_started.notified();
@@ -2063,10 +2012,6 @@ async fn a_stop_whose_cancel_meets_the_turn_not_yet_in_the_provider_stops_it() {
     retire(service, storage, metadata).await;
 }
 
-/// A stop that meets a close of its conversation, the turn still listed
-/// running while the close takes its attachment away, is answered by how the
-/// turn ends rather than refused as a provider that cannot cancel one turn.
-/// Found by the conversation chaos check.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stop_that_meets_a_close_is_answered_by_the_turns_end() {
     let directory = tempfile::tempdir().unwrap();
@@ -2123,8 +2068,6 @@ async fn a_stop_that_meets_a_close_is_answered_by_the_turns_end() {
     retire(service, storage, metadata).await;
 }
 
-/// A stop whose cancel reaches the turn as it ends is answered by how the
-/// turn ended, not by the cancel's refusal of a turn no longer running.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stop_whose_cancel_meets_the_turn_ending_is_answered_by_its_end() {
     let directory = tempfile::tempdir().unwrap();

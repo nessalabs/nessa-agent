@@ -20,21 +20,11 @@ import {
 } from "./ci-plan.mjs"
 import { packageArguments } from "./rust-packages.mjs"
 
-/**
- * This plan decides which Rust suites a pull request runs. Every case here is
- * about the direction it may be wrong in: a suite that runs and could not have
- * failed costs minutes, and a suite skipped that would have failed is silent.
- * So most cases are about what still reaches everything.
- */
-
 const manifest = (name, deps = []) =>
   `[package]\nname = "${name}"\n\n[dependencies]\n${deps
     .map((dep) => `${dep} = { path = "../${dep}" }`)
     .join("\n")}\n`
 
-// A small workspace with the real crates' shape: storage at the bottom, the
-// SDK over it, the protocol over the SDK, the server over everything, and a
-// desktop crate that reads a frontend file.
 const graph = workspaceGraph([
   {
     dir: "crates/nessa-local-storage",
@@ -88,8 +78,6 @@ test("a change with no Rust consequence runs no Rust suite", () => {
 })
 
 test("a frontend file the desktop crate embeds reaches only the desktop crate", () => {
-  // nessa-app is outside the tested crate list; its own checks are the
-  // desktop jobs, which this plan never skips.
   const embedded = plan("src/host/window.ts")
   assert.equal(embedded.rust, false)
   assert.ok(embedded.reasons.some((reason) => reason.includes("named by nessa-app")))
@@ -189,8 +177,6 @@ test("anything outside the members and the frontend roots reaches every crate", 
   for (const path of [
     "Cargo.lock",
     "Cargo.toml",
-    // Cargo unifies features across every listed crate, so one crate's
-    // manifest can change how the others build.
     "crates/nessa-timer/Cargo.toml",
     "src-tauri/Cargo.toml",
     "rust-toolchain.toml",
@@ -355,8 +341,6 @@ test("macOS and Windows test suites run only for platform code", () => {
     })
     assert.equal(changed.platformTests, true, line)
   }
-  // A platform word in an unchanged context line of a shared file is not a
-  // change to it.
   assert.equal(
     plan({
       filename: "crates/nessa-server/src/a.rs",
@@ -367,8 +351,6 @@ test("macOS and Windows test suites run only for platform code", () => {
 })
 
 test("any change to a platform file or module runs the platform suites", () => {
-  // The edited line names no platform, but the file holds platform code, so
-  // the line may sit inside a `#[cfg(windows)]` block.
   for (const filename of [
     "crates/nessa-server/src/keychain.rs",
     "crates/nessa-server/src/sandbox.rs",
@@ -439,19 +421,15 @@ test("a module declared under a platform cfg marks its file and folder", () => {
     "crates/x/tests/windows_acl.rs",
     "crates/x/tests/windows_acl/",
   ])
-  // A file that is not `mod.rs` or `lib.rs` usually holds its children in its
-  // own folder.
   assert.deepEqual(
     platformModuleFiles("crates/x/src/gateway.rs", "#[cfg(unix)]\nmod peer;"),
     [
-      // `gateway.rs` may be a crate root (a `[[bin]]`), so both homes count.
       "crates/x/src/peer.rs",
       "crates/x/src/peer/",
       "crates/x/src/gateway/peer.rs",
       "crates/x/src/gateway/peer/",
     ],
   )
-  // rustfmt wraps a long cfg; a comment may sit between it and the module.
   assert.deepEqual(
     platformModuleFiles(
       "crates/x/tests/it.rs",
@@ -477,7 +455,6 @@ test("a platform-named path or a missing diff runs the platform suites", () => {
   )
   assert.equal(plan("crates/nessa-server/src/platform_paths.rs").platformTests, true)
   assert.equal(plan({ filename: "crates/nessa-server/src/big.rs" }).platformTests, true)
-  // The files API sends `null` for a missing diff or an unrenamed file.
   assert.equal(
     plan({
       filename: "crates/nessa-server/src/big.rs",
@@ -548,7 +525,6 @@ test("the real workspace reads, and every tested crate is a member", () => {
   const real = readWorkspace(new URL("..", import.meta.url).pathname)
   const names = real.members.map((member) => member.name)
   for (const name of RUST_TEST_PACKAGES) assert.ok(names.includes(name), name)
-  // Facts the narrowing relies on, checked against the tree rather than assumed.
   assert.ok(real.dependents.get("nessa-sdk").has("nessa-server"))
   assert.ok(real.dependents.get("nessa-types").has("nessa-protocol"))
   const ui = planChange(
@@ -567,8 +543,6 @@ test("the real workspace reads, and every tested crate is a member", () => {
       "nessa-gateway-machines",
     ),
   )
-  // `windows-server-tests` is skipped on `platform_tests` alone. That is right
-  // only while every tested crate leads to the server.
   for (const name of RUST_TEST_PACKAGES) {
     const reach = new Set([name])
     const queue = [name]
@@ -580,7 +554,6 @@ test("the real workspace reads, and every tested crate is a member", () => {
       `${name} does not lead to nessa-server: give it a CI step and an entry in NOT_SHARED (scripts/rust-packages.mjs)`,
     )
   }
-  // The platform scan sees the real platform modules.
   const storage = real.members.find((member) => member.name === "nessa-local-storage")
   assert.ok(storage.platformFiles.includes("crates/nessa-local-storage/src/windows/"))
 })
@@ -601,8 +574,6 @@ test("the workflow builds this script's list and narrows only the Linux run", ()
     ),
   )
   assert.ok(workflow.includes("node scripts/ci-plan.mjs --files-jsonl --github-output"))
-  // The macOS and Windows suites, and the steps that only they run, wait on
-  // the plan's platform answer.
   assert.match(
     workflow,
     /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.rust != 'false' && \(runner\.os == 'Linux' \|\| needs\.changes\.outputs\.platform_tests != 'false'\)/,

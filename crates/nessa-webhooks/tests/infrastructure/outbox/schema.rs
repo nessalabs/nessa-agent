@@ -33,8 +33,6 @@ fn retained_progress_inventory_covers_the_canonical_tables() {
         .filter(|entry| entry.kind == "table")
         .map(|entry| entry.name)
         .collect();
-    // Owners and proof rules are documented together in the design's retained
-    // initial-publication table. A new persisted family needs an explicit rule.
     assert_eq!(
         tables,
         [

@@ -1,9 +1,3 @@
-/**
- * The window's gateways as its conversations route to them: the registry's,
- * then one guest-only gateway for each personal gateway the window reaches
- * (`application/reached-gateways.ts`), which only the chats shared from it
- * open in and the index never lists.
- */
 import type {
   ManagedWorkspaceGateway,
   MultiGatewayWorkspaceBacking,

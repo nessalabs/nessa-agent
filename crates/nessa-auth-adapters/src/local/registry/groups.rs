@@ -1,10 +1,3 @@
-//! Each organization's groups, stored in the registry beside its memberships.
-//!
-//! A change is admitted under the registry's admission write fence, so every
-//! held effect has finished and no new one starts until it is saved. It
-//! applies only when the registry is still at the revision the admin read,
-//! is checked by [`GroupTree`] against the whole tree, bumps the registry
-//! revision, and is saved together with its transition.
 use super::{LocalStoreError, Registry, RegistryFile, RegistrySlot};
 use std::sync::Arc;
 
@@ -37,15 +30,10 @@ use nessa_auth::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The most live groups an organization keeps, the root included.
 pub const MAX_LIVE_GROUPS: usize = 64;
-/// The most groups an organization has ever made: deleted ids are kept.
 pub const MAX_GROUP_RECORDS: usize = 512;
-/// The most members one group has.
 pub const MAX_GROUP_MEMBERS: usize = 32;
-/// How many of the newest group transitions the registry keeps.
 pub const KEPT_GROUP_TRANSITIONS: usize = 512;
-/// The name every organization's root group starts with.
 const ROOT_NAME: &str = "Everyone";
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -73,29 +61,14 @@ pub(super) struct StoredGroupMember {
     tag = "kind"
 )]
 enum StoredGroupChange {
-    Create {
-        parent_id: String,
-        name: String,
-    },
-    Rename {
-        name: String,
-    },
-    Move {
-        parent_id: String,
-    },
-    /// The memberships the delete took out with the group.
-    Delete {
-        membership_ids: Vec<String>,
-    },
-    AddMember {
-        membership_id: String,
-    },
-    RemoveMember {
-        membership_id: String,
-    },
+    Create { parent_id: String, name: String },
+    Rename { name: String },
+    Move { parent_id: String },
+    Delete { membership_ids: Vec<String> },
+    AddMember { membership_id: String },
+    RemoveMember { membership_id: String },
 }
 
-/// A group's own fields at one side of a change.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct StoredGroupState {
@@ -118,9 +91,6 @@ impl StoredGroupState {
     }
 }
 
-/// One saved group change: what was asked, the group before and after it,
-/// who made it, and the revision that saved it. Sequences count up from the
-/// first change ever made.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct StoredGroupTransition {
@@ -129,7 +99,6 @@ pub(super) struct StoredGroupTransition {
     organization_id: String,
     group_id: String,
     change: StoredGroupChange,
-    /// `None` for a create.
     before: Option<StoredGroupState>,
     after: StoredGroupState,
     initiator: InitiatorDto,
@@ -167,7 +136,6 @@ impl StoredGroupChange {
     }
 }
 
-/// A new organization's root group.
 pub(super) fn root_group(organization_id: &str) -> Result<StoredGroup, LocalStoreError> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|_| LocalStoreError::Corrupt)?;
@@ -181,7 +149,6 @@ pub(super) fn root_group(organization_id: &str) -> Result<StoredGroup, LocalStor
     })
 }
 
-/// `organization`'s tree as the registry stores it.
 pub(super) fn tree(
     registry: &Registry,
     organization: &OrganizationId,
@@ -221,7 +188,6 @@ pub(super) fn tree(
     GroupTree::from_parts(organization.clone(), groups, members)
 }
 
-/// Write `tree` back as the registry's record of its organization.
 fn store(registry: &mut Registry, tree: &GroupTree) {
     let organization = tree.organization().as_str();
     let ids: BTreeSet<&str> = tree
@@ -256,7 +222,6 @@ fn store(registry: &mut Registry, tree: &GroupTree) {
         );
 }
 
-/// The membership a principal holds in `organization`.
 pub(super) fn membership_of<'a>(
     registry: &'a Registry,
     organization: &OrganizationId,
@@ -268,9 +233,6 @@ pub(super) fn membership_of<'a>(
     })
 }
 
-/// The groups `principal` reaches and who reaches each: every active human
-/// membership of the organization, counted once per person, whose closure
-/// holds the group. The registry is the one place that answers this.
 fn owner_reach(
     registry: &Registry,
     organization: &OrganizationId,
@@ -315,18 +277,12 @@ fn owner_reach(
     })
 }
 
-/// An organization's person: their own membership, who they are, and every
-/// group any of their memberships reaches (the root always among them).
 pub(super) struct OrganizationPerson {
     pub(super) membership: MembershipId,
     pub(super) principal: PrincipalId,
     pub(super) reached: Vec<GroupId>,
 }
 
-/// The organization's active people, one per person: a surface folds into
-/// the person it stands for, and only humans are people. The one reading of
-/// who is in an organization, for who reaches an owner and for who the
-/// root team holds.
 pub(super) fn people_of(
     registry: &Registry,
     organization: &OrganizationId,
@@ -401,9 +357,6 @@ fn as_person(
     })
 }
 
-/// The person a membership stands for. A surface is the owner's own window,
-/// and only offline provisioning mints a surface id, so it stands for the
-/// owner.
 pub(super) fn person_of<'a>(registry: &'a Registry, membership: &'a str) -> &'a str {
     if membership.starts_with(super::SURFACE_PREFIX) {
         registry
@@ -415,8 +368,6 @@ pub(super) fn person_of<'a>(registry: &'a Registry, membership: &'a str) -> &'a 
     }
 }
 
-/// The checks a change needs beyond the tree's own: that its member is in
-/// the organization, and how much the organization keeps.
 fn admit(
     registry: &Registry,
     request: &GroupChangeRequest,
@@ -666,9 +617,6 @@ impl GroupClosureReader for GroupStore {
     }
 }
 
-/// The group rules every stored registry keeps: each organization has a
-/// valid tree, members are memberships of that organization, ids and
-/// sequences are unique, and the kept history is in order.
 pub(super) fn validate_groups(registry: &Registry) -> Result<(), CredentialRegistryFault> {
     let invalid = Err(CredentialRegistryFault::InvalidState(
         RegistryInvariant::Groups,
@@ -736,8 +684,6 @@ pub(super) fn validate_groups(registry: &Registry) -> Result<(), CredentialRegis
     {
         return invalid;
     }
-    // Each group's retained changes chain, one's after to the next's before,
-    // and the newest ends at the group as saved.
     let mut newest: BTreeMap<&str, &StoredGroupState> = BTreeMap::new();
     for transition in &registry.group_transitions {
         if let Some(previous) = newest.get(transition.group_id.as_str()) {
@@ -763,9 +709,6 @@ pub(super) fn validate_groups(registry: &Registry) -> Result<(), CredentialRegis
     Ok(())
 }
 
-/// Whether one saved transition names its group in its organization, an
-/// initiator with a membership there, and a before and after its change can
-/// make.
 fn transition_is_legal(registry: &Registry, transition: &StoredGroupTransition) -> bool {
     let in_organization = registry.groups.iter().any(|group| {
         group.id == transition.group_id && group.organization_id == transition.organization_id

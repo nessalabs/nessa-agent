@@ -35,8 +35,6 @@ fn grant(action: &str) -> CredentialGrantDto {
     }
 }
 
-/// A registry whose admin is the fixture's own principal, with a second
-/// member, "reader-membership".
 pub(crate) fn registry(directory: &tempfile::TempDir) -> Arc<RegistryFile> {
     let auth = directory.path().join("auth");
     nessa_local_storage::create_directory(&auth).unwrap();
@@ -410,8 +408,6 @@ async fn a_member_is_forbidden_every_group_method() {
     }
 }
 
-/// The largest list and the largest member page the registry can hold each
-/// fit one frame, with ids at their longest and every byte escaped.
 #[test]
 fn the_largest_answers_fit_one_frame() {
     use nessa_auth::domain::{MAX_GROUP_NAME_CHARS, MAX_IDENTIFIER_BYTES};
@@ -440,7 +436,6 @@ fn the_largest_answers_fit_one_frame() {
             })
             .collect(),
     };
-    // Room is left for the response envelope and the longest request id.
     let budget = MAX_PAYLOAD_BYTES as usize - 1024;
     for bytes in [
         serde_json::to_vec(&list).unwrap().len(),

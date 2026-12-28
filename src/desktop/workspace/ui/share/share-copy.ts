@@ -1,10 +1,3 @@
-/**
- * The words the share dialog says (nessa_ui#128, #129): each failure kind as
- * a sentence a person reads — never a wire code — by total tables, so a kind
- * the model adds is a type error here rather than a blank line; the roles and
- * presets by name; a grant's one-line summary; and the notes on what a tool
- * policy does not stop.
- */
 import { dayOf } from "../../../model/when"
 import type {
   DraftHold,
@@ -16,7 +9,6 @@ import type {
   ToolPreset,
 } from "../../model/sharing"
 
-/** Why a share or a revoke did not happen. */
 export const changeFailureCopy: Record<SharingFailure, string> = {
   "not-paired":
     "That device is no longer linked to you, or may not read chats. Link it again in Settings › Linked devices.",
@@ -39,7 +31,6 @@ export const changeFailureCopy: Record<SharingFailure, string> = {
     "No answer this window could read came from the gateway, so whether it happened isn’t known. Reading the list again shows where sharing stands.",
 }
 
-/** Why the dialog could not read who the conversation is shared with. */
 export const readFailureCopy: Record<SharingFailure, string> = {
   "not-paired": "The gateway couldn’t list your linked devices.",
   invalid: "The gateway didn’t accept the request for this chat’s sharing.",
@@ -57,10 +48,6 @@ export const readFailureCopy: Record<SharingFailure, string> = {
   unanswered: "No answer this window could read came from the gateway.",
 }
 
-/**
- * Why the dialog could not read the linked devices it offers. The
- * grants it did read stay, and each can still be revoked.
- */
 const choicesUnread =
   "The gateway couldn’t list your linked devices. You can still revoke a device below."
 export const choicesFailureCopy: Record<SharingFailure, string> = {
@@ -110,11 +97,6 @@ export const presetCopy: Record<
   custom: { label: "Custom", description: "Tools you allow and deny by name." },
 }
 
-/**
- * What a policy does not stop, said beside the Drive controls (nessa_ui#128).
- * The one note there: what the conversation's mode allows is said by the
- * gateway's refusal (`changeFailureCopy`).
- */
 export const driveNote =
   "Calls the agent doesn’t ask about aren’t checked: some agents read files or run commands in their own sandbox without asking. A deny pattern doesn’t stop those, and the agent’s own hooks still run."
 
@@ -129,13 +111,11 @@ function policyLine(policy: ToolPolicy): string {
         .join(", ")
 }
 
-/** A grant in one line: its role, and for Drive its tools. */
 export function grantSummary(grant: ShareGrant): string {
   const role = roleCopy[grant.role].label
   return grant.policy ? `${role} · ${policyLine(grant.policy)}` : role
 }
 
-/** A linked device's line, in Settings' words, and the end of its id to tell two linked the same day apart. */
 export function deviceDetail(
   credentialId: string,
   issuedAt: number,
@@ -144,7 +124,6 @@ export function deviceDetail(
   return `Linked ${dayOf(issuedAt * 1000, now)} · ID …${credentialId.slice(-6)}`
 }
 
-/** Why the Share button cannot send yet. */
 export function draftReasonCopy(reason: DraftHold, limits: SharingLimits): string {
   const said: Record<DraftHold, string> = {
     "no-target": "Choose a device to share with.",
@@ -156,7 +135,6 @@ export function draftReasonCopy(reason: DraftHold, limits: SharingLimits): strin
   return said[reason]
 }
 
-/** Why the form waits on a change on its way (one change at a time), by whose sharing it changes. */
 export const waitingCopy = {
   "this-session": "Waiting for your change to this chat’s sharing to finish.",
   "another-session":

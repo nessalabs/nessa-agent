@@ -1,9 +1,3 @@
-//! Whether the host could put itself together, and what the person sees when it
-//! could not (ADR 221).
-//!
-//! `setup` never returns an error to Tauri: Tauri panics on one, inside a
-//! macOS callback that cannot unwind, and the process aborts with no message.
-
 use crate::host;
 #[cfg(target_os = "macos")]
 use crate::platform::{InstallCopyReport, InstallSource, APP_INSTALL_DESTINATION};
@@ -20,29 +14,21 @@ mod install;
 #[cfg(target_os = "macos")]
 type NativeInstallOffer = Arc<InstallOffer<InstallCopyReport>>;
 
-/// What setup could not do. Only the install refusal is a separate state on
-/// the wire; other details remain diagnostic.
 #[derive(Debug)]
 pub enum StartupRefusal {
     #[cfg(any(target_os = "macos", test))]
     InstallRequired,
-    /// A Tauri plugin would not register.
     Plugin {
         plugin: &'static str,
         detail: String,
     },
-    /// The gateway's settings could not be read, so its port, instance and data
-    /// root are unknown and must not be guessed.
     Settings(io::Error),
-    /// The home directory could not be resolved.
     Home(String),
-    /// No gateway port is defined for this stage.
-    Port { stage: String },
-    /// The gateway's settings describe a service that cannot exist.
+    Port {
+        stage: String,
+    },
     ServiceConfiguration(String),
-    /// The app's bundled resources could not be found.
     Resources(String),
-    /// The platform's standard folders could not be resolved.
     PlatformPaths(io::Error),
 }
 
@@ -78,9 +64,6 @@ impl fmt::Display for StartupRefusal {
     }
 }
 
-/// Managed by `setup` on both of its paths, before it returns. The page's
-/// `host_startup` is a synchronous command, so Tauri answers it on the main
-/// thread after `setup` has run: the first question always has an answer.
 pub enum HostStartup {
     Ready,
     Refused(StartupRefusal),
@@ -198,8 +181,6 @@ pub fn present_on_open(
     }
 }
 
-/// **Try again** on the refusal: the whole host is put together again from the
-/// start, which is the only retry a refused setup has.
 #[tauri::command]
 pub fn restart_nessa(app: AppHandle) {
     tracing::info!(target: "nessa.retry", command = "restart_nessa", "attempt");
@@ -216,13 +197,10 @@ pub fn restart_nessa(app: AppHandle) {
         "outcome"
     );
     crate::host_log::flush();
-    // A restart skips `RunEvent::Exit`, where notices are taken back.
     crate::review_notices::infrastructure::leave_before_exit(&app);
     app.restart();
 }
 
-/// **Quit** on the refusal. With no tray, and a refusal that trying again may
-/// not clear, the page has to offer a way out that needs no keyboard shortcut.
 #[tauri::command]
 pub fn quit_nessa(app: AppHandle) {
     #[cfg(target_os = "macos")]
@@ -232,9 +210,6 @@ pub fn quit_nessa(app: AppHandle) {
     app.exit(0);
 }
 
-/// Put the panel on screen for the refusal. Nothing else runs: no gateway, no
-/// tray, no shortcut, because each of them needs what setup could not build.
-/// Without a tray the panel has to be findable, so it joins the taskbar.
 pub fn show_refusal(app: &AppHandle) {
     let window = match app.get_webview_window(crate::panel::MAIN_WINDOW) {
         Some(window) => window,

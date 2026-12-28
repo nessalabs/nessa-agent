@@ -1,5 +1,3 @@
-//! Pure application evidence uses the real manifest/reader and an injected MAC port.
-
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read};
@@ -56,7 +54,6 @@ impl VerificationSource for Memory {
     }
 }
 
-// A synthetic authentication port; the actual CLI tests use the real HMAC/key reader.
 struct Mac;
 impl ManifestMacVerifier for Mac {
     fn verify(&self, canonical: &str, mac: Fingerprint) -> Result<(), VerificationFailure> {

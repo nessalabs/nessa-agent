@@ -1,4 +1,3 @@
-// Build a relocatable, self-contained runtime. No user config or credentials enter the bundle.
 import { execFileSync, spawnSync } from "node:child_process"
 import { resolve, join } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -11,7 +10,6 @@ import {
   signingIdentity,
   signingProblems,
 } from "./runtime-signing.mjs"
-/** Prepare the signed macOS runtime with the shared verified Node acquisition. */
 export function prepareMacosRuntime({
   arch = process.arch,
   platform = process.platform,
@@ -41,8 +39,6 @@ export function prepareMacosRuntime({
       })
     },
     finalizeExecutables({ executables, out: runtime }) {
-      // Sign the nested executables before fingerprinting: Tauri treats resources
-      // as files, so these ship with the signatures they have at this point.
       for (const name of executables) {
         const plist = runtimeEntitlements(name)
         execFileSync(
@@ -54,7 +50,6 @@ export function prepareMacosRuntime({
           { stdio: "inherit" },
         )
       }
-      // Read back before the bundler reaches Apple's notary service.
       if (identity) {
         const problems = executables.flatMap((name) => {
           const shown = spawnSync(
@@ -66,7 +61,6 @@ export function prepareMacosRuntime({
             throw new Error(
               `Could not read the signature of runtime/${name}:\n${shown.stderr}`,
             )
-          // codesign writes the display to stderr and nothing to stdout.
           return signingProblems(name, shown.stderr)
         })
         if (problems.length > 0)

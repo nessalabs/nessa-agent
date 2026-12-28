@@ -11,14 +11,6 @@ type ConnectOptions = Omit<
   "auth" | "credentialSource"
 >
 
-/**
- * Connect to a hosted gateway at `options.url`, keep the session signed in,
- * and `save` each refreshed credential (or `null` when the provider ended
- * the sign-in). The tokens belong to the gateway entry, not this
- * connection: `load` reads the entry's saved credential each time the
- * tokens are taken, so a reconnect that waited for this connection's
- * refresh reads the tokens that refresh wrote.
- */
 export async function connectHosted(
   options: ConnectOptions & { url: string },
   deps: {

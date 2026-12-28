@@ -50,7 +50,7 @@ export interface EnterpriseGetResult {
   name: string
   /** True when the organization is alone in its enterprise of one, which behaves as a solo organization always has. */
   ofOne: boolean
-  /** The caller's role in an enterprise of one, whose admins are its organization's admins. Null in a served enterprise: the view does not name enterprise admins yet (E3). */
+  /** The caller's role at the enterprise. In an enterprise of one its organization's admins are its admins; in a served enterprise the held view names them. Null when that view does not list the caller as a member of this organization. */
   role: EnterpriseRole | null
   /** The organizations the view lists, this one first, at most 1000. */
   organizations: EnterpriseOrganization[]
@@ -186,6 +186,22 @@ export interface EnterpriseListInvitesResult {
   items: EnterpriseOpenInvite[]
   /** False when the held view lists more open invites than fit in one response. */
   complete: boolean
+}
+/** Result of enterprise.listAdmins: the enterprise's admins from the held view, sorted by name; one whose name this gateway is not sent comes last. */
+export interface EnterpriseListAdminsResult {
+  /** The enterprise admins. */
+  items: EnterpriseAdminRow[]
+  /** False when there are more admins than fit in one response. */
+  complete: boolean
+}
+/** One enterprise admin. */
+export interface EnterpriseAdminRow {
+  /** The admin's enterprise person id. */
+  person: string
+  /** The admin's name, or null when the held view does not hold them, such as an admin from an organization hidden from the directory. */
+  name: string | null
+  /** An organization the admin is a member of that the caller may see, the caller's own first, or null when there is none. */
+  organization: DirectoryOrganization | null
 }
 /** How the enterprise's sign-in source determines membership. */
 export const EnterpriseMembershipSource = {
@@ -371,13 +387,13 @@ export interface SharedResourceRef {
   /** The project, session or issue id. */
   id: string
 }
-/** Who a share reaches: one person of the organization, or one team (and everyone in it and in the teams under it). */
+/** Who a share reaches: one person, or one team (and everyone in it and in the teams under it). */
 export interface ShareSubjectRef {
   /** A person, or a team (group). */
   kind: "person" | "group"
-  /** The person's principal id or the group's id. */
+  /** The person's principal id (their enterprise person id with an organizationId of another organization of the enterprise) or the group's id. */
   id: string
-  /** For a person or team of the organization this gateway is linked to (organization.link): that organization's id. Absent for this gateway's own people and teams. */
+  /** For a person or team of the organization this gateway is linked to (organization.link), or of another organization of the enterprise: that organization's id. Absent for this gateway's own people and teams. */
   organizationId?: string
 }
 /** What the share allows. read: read it. comment: read it and leave comments. use: read, comment and drive it (start, steer and answer turns). */
@@ -483,14 +499,38 @@ export interface SharesGetCandidatesParams {
   /** Only the people whose principal id, and the teams whose name or id, contain this text, ignoring case: how a picker reaches someone a full answer left out. */
   query?: string
 }
-/** The people of the caller's organization, the caller first, and its teams, the root first. Nobody outside the organization is listed. Whether a share is given is still shares.set's to decide. */
+/** The people of the caller's organization, the caller first, and its teams, the root first; then the people and teams of each other organization of the enterprise that may be shared with. Whether a share is given is still shares.set's to decide. */
 export interface SharesGetCandidatesResult {
   /** At most 128. */
   people: OwnerPerson[]
   /** At most 256. */
   teams: ShareCandidateTeam[]
-  /** False when the organization has more people or teams than one answer lists. */
+  /** The other organizations with somebody to share with, sorted by name. A person in several of them is listed once, and nobody already in people. Absent when there are none. */
+  elsewhere?: ShareCandidateOrganization[]
+  /** False when there are more people or teams than one answer lists. */
   complete: boolean
+}
+/** Another organization of the enterprise, and who in it may be shared with. A share names its id as the subject's organizationId. */
+export interface ShareCandidateOrganization {
+  organization: DirectoryOrganization
+  /** At most 128, sorted by name. */
+  people: ShareCandidatePerson[]
+  /** At most 256, sorted by name. */
+  teams: ShareCandidateOutsideTeam[]
+}
+/** A person of another organization of the enterprise. */
+export interface ShareCandidatePerson {
+  /** Their enterprise person id, as a share subject. */
+  id: string
+  /** What they are called. */
+  name: PersonName
+}
+/** A team of another organization of the enterprise. */
+export interface ShareCandidateOutsideTeam {
+  /** The team id, as a share subject. */
+  id: string
+  /** The team name. */
+  name: string
 }
 /** A team of the caller's organization. */
 export interface ShareCandidateTeam {
@@ -3585,7 +3625,7 @@ export interface SessionsArchiveParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
 }
-/** Put one of the calling plugin's views beside a session, or change what is said of the one there. From a plugin's own connection only; a person's is refused not_allowed. The view must name the place focus in the plugin's manifest, or the answer is not_supported. A session has at most 8, and one more is refused plugin_limit_reached. applied is false when it already said the same. Kept in memory: a gateway that starts again has none. */
+/** Put a view beside a session, or change what is said of the one there. A plugin puts one of its own there, which must name the place focus in its manifest. A person puts one of Nessa's own there: simulator, with the simulator's id as at. Any other view is answered not_supported. A session has at most 8, and one more is refused plugin_limit_reached. applied is false when it already said the same. Kept in memory: a gateway that starts again has none. */
 export interface SessionsSetCompanionParams {
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
   sessionId: string
@@ -3600,7 +3640,7 @@ export interface SessionsSetCompanionParams {
   /** How it is doing now, in a few words. Absent when there is nothing to say. */
   status?: string
 }
-/** Take a view away from beside a session. applied is false when it was not there. A plugin takes away only its own. */
+/** Take a view away from beside a session. applied is false when it was not there, or showed something else than at. A plugin takes away only its own. */
 export interface SessionsRemoveCompanionParams {
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
   sessionId: string
@@ -3610,6 +3650,8 @@ export interface SessionsRemoveCompanionParams {
   pluginId?: string
   /** Which view. */
   view: string
+  /** Take it away only while this is what it shows. Leave it out to take it away whatever it shows. */
+  at?: string
 }
 /** Rename a session: the title sessions.list and a read show from now on. A later message does not rename it back. applied is false when it already has that title, and for a session nothing was said in, which has no title to change. */
 export interface SessionsRenameParams {
@@ -6494,6 +6536,7 @@ export const PairingTerminalCause = {
   Cancelled: "cancelled",
   Expired: "expired",
   Restarted: "restarted",
+  SignedOut: "signed_out",
 } as const
 export type PairingTerminalCause =
   (typeof PairingTerminalCause)[keyof typeof PairingTerminalCause]
@@ -11020,6 +11063,25 @@ export interface VisitorsAttestResult {
   untilMs: number
   /** The origin of the organization being visited. */
   origin: string
+  /** The gateway's clock when it vouched, Unix milliseconds. */
+  serverNowMs: number
+}
+/** Result of visitors.listOffers: the organizations of this enterprise that share something with the caller, each once, sorted by name. */
+export interface VisitorsListOffersResult {
+  /** At most 256. */
+  items: VisitorOffer[]
+  /** The gateway's clock when it read them, Unix milliseconds. */
+  serverNowMs: number
+  /** False when more organizations share with the caller than one answer lists. */
+  complete: boolean
+}
+/** One organization that shares something with the caller, and what to name when visiting it. */
+export interface VisitorOffer {
+  organization: DirectoryOrganization
+  /** Who the organization shares with: the caller, or a team the caller reaches. organizationId is the caller's own organization. */
+  subject: ShareSubjectRef
+  /** The offer's revision, which the visit names. */
+  offerRevision: number
 }
 /** Keep the caller's dial to a teammate's personal gateway with a guest statement the organization signed for this gateway's guest key. The dial belongs to the person behind the caller; their windows share it. An older statement than the held one is kept out, not refused. */
 export interface GuestsDialParams {
@@ -11934,7 +11996,7 @@ export const DirectoryErrorCode = {
 } as const
 export type DirectoryErrorCode =
   (typeof DirectoryErrorCode)[keyof typeof DirectoryErrorCode]
-/** Why this gateway vouches for nobody in visitors.attest; nothing was sealed, and the refusal is recorded when the journal can be written. not_active_member: the caller is no active member of this organization in the enterprise. not_a_person: only a person's own window may ask. sharing_in_off: this organization takes nothing shared from others. target_has_no_origin: the organization has no address to visit. target_not_joined: toward is not another organization of this enterprise. view_too_old: this gateway holds no enterprise view, or one past its maximum age; ask again. */
+/** Why this gateway vouches for nobody in visitors.attest, or lists no offers in visitors.listOffers; nothing was sealed, and a refused vouch is recorded when the journal can be written. not_active_member: the caller is no active member of this organization in the enterprise. not_a_person: only a person's own window may ask. sharing_in_off: this organization takes nothing shared from others. target_has_no_origin: the organization has no address to visit. target_not_joined: toward is not another organization of this enterprise. view_too_old: this gateway holds no enterprise view, or one past its maximum age; ask again. */
 export const VisitorStatementErrorCode = {
   NotActiveMember: "not_active_member",
   NotAPerson: "not_a_person",
@@ -13622,14 +13684,47 @@ export const SimulatorPower = {
   Stopping: "stopping",
 } as const
 export type SimulatorPower = (typeof SimulatorPower)[keyof typeof SimulatorPower]
-/** What this computer lacks for simulators. mac: simulators run only on a Mac. xcode: Xcode is not installed or not chosen. system: Xcode has no iOS to run. helper: serve-sim, which reads the screen and does input, is not installed. */
+/** What this computer lacks for simulators. mac: simulators run only on a Mac. silicon: Xcode is not there, and the one Apple offers needs a Mac with Apple silicon. macos: Xcode is not there, and the one Apple offers needs a newer macOS. xcode: Xcode is not installed. xcode_opened: Xcode must be opened once, where the person agrees to Apple's terms. system: there is no iOS to run. phone: there is no simulator. node: Node.js, which runs serve-sim, is not installed; the person installs it. helper: serve-sim, which reads the screen and does input, is not installed. */
 export const SimulatorsMissing = {
   Mac: "mac",
+  Silicon: "silicon",
+  Macos: "macos",
   Xcode: "xcode",
+  XcodeOpened: "xcode_opened",
   System: "system",
+  Phone: "phone",
+  Node: "node",
   Helper: "helper",
 } as const
 export type SimulatorsMissing = (typeof SimulatorsMissing)[keyof typeof SimulatorsMissing]
+/** What Nessa can install itself. system: iOS, which Apple's Xcode downloads; it is several gigabytes. phone: one simulator, of the newest iPhone. helper: serve-sim. */
+export const SimulatorsPart = {
+  System: "system",
+  Phone: "phone",
+  Helper: "helper",
+} as const
+export type SimulatorsPart = (typeof SimulatorsPart)[keyof typeof SimulatorsPart]
+/** An install that runs, or the last one when it failed or when how it ended could not be recorded. */
+export interface SimulatorsInstall {
+  /** What is installed. */
+  part: SimulatorsPart
+  /** How far it is. Absent until that is known. */
+  percent?: number
+  /** Why it failed. Absent while it runs. At most 600 characters. */
+  failed?: string
+}
+/** Begin installing what is missing (simulators.install). */
+export interface SimulatorsInstallParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** What to install: the first thing missing. When it is not missing nothing is done. */
+  part: SimulatorsPart
+}
+/** End the install that runs (simulators.cancelInstall). It answers once the install has ended and that is recorded. One that was done before it could be ended stays installed, which the list shows. */
+export interface SimulatorsCancelInstallParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+}
 /** Attached to a refusal coded simulators_not_ready. */
 export interface SimulatorsNotReadyDetails {
   /** The first thing missing. */
@@ -13670,8 +13765,12 @@ export interface Simulators {
   complete: boolean
   /** The first thing this computer lacks. Absent when simulators can be used. */
   missing?: SimulatorsMissing
+  /** What Nessa is installing, or why it could not. Absent otherwise. */
+  install?: SimulatorsInstall
+  /** Free space on this computer. There while iOS is missing. */
+  freeMegabytes?: number
 }
-/** One simulator (simulators.getScreen). */
+/** One simulator (simulators.getScreen, simulators.watch). */
 export interface SimulatorParams {
   /** The simulator, from simulators.list. */
   simulatorId: string
@@ -13718,6 +13817,20 @@ export interface SimulatorScreen {
   /** False when some did not fit. */
   complete: boolean
 }
+/** A live feed that is ready to be opened (simulators.watch). */
+export interface LiveFeed {
+  /** Opens the feed once, within 15 seconds, as the first message on /live. It is a secret. */
+  ticket: string
+}
+/** Why the gateway ended a live feed, as the reason of its closing message on /live. ended: what it shows ended. not_allowed: its opener may no longer make the call that gave the ticket. not_found: the ticket is unknown, used or late. too_slow: the reader took no packet for 30 seconds. closing: the gateway closes. */
+export const LiveFeedEnd = {
+  Ended: "ended",
+  NotAllowed: "not_allowed",
+  NotFound: "not_found",
+  TooSlow: "too_slow",
+  Closing: "closing",
+} as const
+export type LiveFeedEnd = (typeof LiveFeedEnd)[keyof typeof LiveFeedEnd]
 /** Touch a simulator's screen (simulators.tap). Exactly one of elementId and spot is given; anything else is refused invalid_request. An element is looked up again right before the touch. */
 export interface SimulatorTapParams {
   /** Stable action identifier retained for retries of one logical command. */
@@ -13742,7 +13855,7 @@ export interface SimulatorDragParams {
   /** How long it takes. Left out, 300. */
   milliseconds?: number
 }
-/** Paste text into the field in use on a simulator (simulators.type). It replaces what the simulator's clipboard held. */
+/** Put text into the field in use on a simulator (simulators.type). It is pasted, which replaces what the simulator's clipboard held, unless byKeys is true. */
 export interface SimulatorTypeParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -13750,9 +13863,16 @@ export interface SimulatorTypeParams {
   simulatorId: string
   /** The text. It is kept in no log and no record. */
   text: string
+  /** Press the keys instead, as a person at a keyboard does, for at most 200 letters. What a US keyboard has no key for is pasted. A pasted text can get a space before it from iOS. */
+  byKeys?: boolean
 }
-/** A button of the phone. side locks and wakes it. */
-export const SimulatorButton = { Home: "home", Side: "side" } as const
+/** A button of the phone, or a key of its keyboard. side locks and wakes it. delete takes away what is before the cursor. */
+export const SimulatorButton = {
+  Home: "home",
+  Side: "side",
+  Delete: "delete",
+  Return: "return",
+} as const
 export type SimulatorButton = (typeof SimulatorButton)[keyof typeof SimulatorButton]
 /** Press a button of a simulator (simulators.press). */
 export interface SimulatorPressParams {
@@ -14457,9 +14577,11 @@ export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const nessaRelay = "relay.nessalabs.ai:443" as const
 export const maxConnectionFollows = 64 as const
+export const liveFeedWire = { feedsOfOne: 8, closeCode: 4000, took: "took" } as const
 export const maxViewCursorIncarnationLength = 128 as const
 export const maxLibraryPage = 200 as const
 export const maxLibraryQueryCharacters = 128 as const
+export const simulatorLimits = { dragMs: 5000, textBytes: 16384, keys: 200 } as const
 export const transcriptStates = [
   "not_loaded",
   "partial",
@@ -15120,6 +15242,7 @@ export const ProductMethod = {
   EnterpriseJoin: "enterprise.join",
   EnterpriseRenewLink: "enterprise.renewLink",
   EnterpriseListInvites: "enterprise.listInvites",
+  EnterpriseListAdmins: "enterprise.listAdmins",
   EnterprisePrepareChange: "enterprise.prepareChange",
   EnterpriseCreateInvite: "enterprise.createInvite",
   EnterpriseRevokeInvite: "enterprise.revokeInvite",
@@ -15142,6 +15265,7 @@ export const ProductMethod = {
   GuestsDial: "guests.dial",
   GuestsHangUp: "guests.hangUp",
   VisitorsAttest: "visitors.attest",
+  VisitorsListOffers: "visitors.listOffers",
   BudgetsList: "budgets.list",
   BudgetsSet: "budgets.set",
   BudgetsDelete: "budgets.delete",
@@ -15259,12 +15383,15 @@ export const ProductMethod = {
   ComputeJobsStop: "computeJobs.stop",
   SimulatorsList: "simulators.list",
   SimulatorsGetScreen: "simulators.getScreen",
+  SimulatorsWatch: "simulators.watch",
   SimulatorsStart: "simulators.start",
   SimulatorsStop: "simulators.stop",
   SimulatorsTap: "simulators.tap",
   SimulatorsDrag: "simulators.drag",
   SimulatorsType: "simulators.type",
   SimulatorsPress: "simulators.press",
+  SimulatorsInstall: "simulators.install",
+  SimulatorsCancelInstall: "simulators.cancelInstall",
   WorkflowsList: "workflows.list",
   WorkflowsFollowList: "workflows.followList",
   WorkflowsGet: "workflows.get",
@@ -15904,6 +16031,7 @@ export const productReadyMethods = [
   "enterprise.join",
   "enterprise.renewLink",
   "enterprise.listInvites",
+  "enterprise.listAdmins",
   "enterprise.prepareChange",
   "enterprise.createInvite",
   "enterprise.revokeInvite",
@@ -15926,6 +16054,7 @@ export const productReadyMethods = [
   "guests.dial",
   "guests.hangUp",
   "visitors.attest",
+  "visitors.listOffers",
   "budgets.list",
   "budgets.set",
   "budgets.delete",
@@ -16043,12 +16172,15 @@ export const productReadyMethods = [
   "computeJobs.stop",
   "simulators.list",
   "simulators.getScreen",
+  "simulators.watch",
   "simulators.start",
   "simulators.stop",
   "simulators.tap",
   "simulators.drag",
   "simulators.type",
   "simulators.press",
+  "simulators.install",
+  "simulators.cancelInstall",
   "workflows.list",
   "workflows.followList",
   "workflows.get",
@@ -16435,6 +16567,7 @@ export const productMethodGrants = {
   "enterprise.join": "organization.manage",
   "enterprise.renewLink": "organization.manage",
   "enterprise.listInvites": "organization.read",
+  "enterprise.listAdmins": "organization.read",
   "enterprise.prepareChange": "organization.read",
   "enterprise.createInvite": "organization.change",
   "enterprise.revokeInvite": "organization.change",
@@ -16457,6 +16590,7 @@ export const productMethodGrants = {
   "guests.dial": "sharing.manage",
   "guests.hangUp": "sharing.manage",
   "visitors.attest": "organization.visit",
+  "visitors.listOffers": "organization.visit",
   "budgets.list": "usage.manage",
   "budgets.set": "usage.manage",
   "budgets.delete": "usage.manage",
@@ -16574,12 +16708,15 @@ export const productMethodGrants = {
   "computeJobs.stop": "compute.manage",
   "simulators.list": "simulators.manage",
   "simulators.getScreen": "simulators.manage",
+  "simulators.watch": "simulators.manage",
   "simulators.start": "simulators.manage",
   "simulators.stop": "simulators.manage",
   "simulators.tap": "simulators.manage",
   "simulators.drag": "simulators.manage",
   "simulators.type": "simulators.manage",
   "simulators.press": "simulators.manage",
+  "simulators.install": "simulators.manage",
+  "simulators.cancelInstall": "simulators.manage",
   "workflows.list": "workflows.read",
   "workflows.followList": "workflows.read",
   "workflows.get": "workflows.read",

@@ -14,8 +14,6 @@ thread_local! {
 }
 
 const CAPACITY: usize = 2048;
-// Every retained string: span names, attributes, and pending note text.
-// Twice the 4 MiB user-message limit.
 const RETAINED_BUDGET: usize = 8 * 1024 * 1024;
 const OP_AGENT: &str = "invoke_agent";
 const CONVERSATION: &str = "gen_ai.conversation.id";
@@ -345,7 +343,6 @@ impl SpanExporter for LocalTraceStore {
         if let Some(extra) = extra {
             EXPORTING.with(|stack| stack.borrow_mut().push(me));
             let _frame = ExportFrame;
-            // The span is already stored. An exporter panic must not fail the turn.
             let _ = catch_unwind(AssertUnwindSafe(|| extra.export(&finished)));
         }
     }

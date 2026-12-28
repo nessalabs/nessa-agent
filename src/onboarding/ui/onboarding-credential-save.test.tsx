@@ -73,7 +73,6 @@ describe("onboarding credential-save outcomes", () => {
     )
 
     await React.act(async () => root.render(view({ revision: 1, state: "ready" })))
-    // OpenCode is not offered at setup, so neither is a key form for it.
     expect(container.textContent).not.toContain("OpenCode")
     expect(container.querySelectorAll("input")).toHaveLength(1)
     const input = container.querySelector("input") as HTMLInputElement

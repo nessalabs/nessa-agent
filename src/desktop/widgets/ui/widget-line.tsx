@@ -1,10 +1,3 @@
-/**
- * What a host says in a widget's stead, drawn one way wherever it is said:
- * the quiet placeholder with the plugin's name while a widget is not read or
- * an app loads, and one line — in a card, plain; in the panel or the window,
- * with close — for what it cannot draw (`model/host-table.ts`,
- * `app/model/app-view.ts`).
- */
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 
@@ -19,11 +12,6 @@ export function WidgetWaiting({ name, className }: { name: string; className?: s
   )
 }
 
-/**
- * One line, with close when `closes` (`closesIn`, the table's rule): a place
- * with chrome of its own draws it centred, with its close; a card in a
- * message, which has none, as plain text.
- */
 export function WidgetLine({
   text,
   closes,

@@ -1,16 +1,12 @@
-//! The immutable identity of one saved attachment generation.
 use sha2::{Digest, Sha256};
 
-/// An opaque registration identity encoded from the minted hold generation.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ArtifactId(Box<str>);
 
-/// An artifact identity was not canonical lowercase hexadecimal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InvalidArtifactId;
 
 impl ArtifactId {
-    /// Parse the canonical identity used by the attachment source.
     pub fn parse(value: &str) -> Result<Self, InvalidArtifactId> {
         if value.len() != 64
             || !value
@@ -22,7 +18,6 @@ impl ArtifactId {
         Ok(Self(value.into()))
     }
 
-    /// Borrow the canonical opaque identity.
     pub fn as_str(&self) -> &str {
         &self.0
     }

@@ -5,7 +5,6 @@ import {
   type DismissKeyTarget,
 } from "./dismiss-shortcut"
 
-/** A stand-in for `window` that records what is listening to it. */
 function keyTarget() {
   const handlers = new Set<(event: DismissKeyPress) => void>()
   const target: DismissKeyTarget = {
@@ -63,10 +62,6 @@ describe("the keys that leave setup", () => {
     expect(dismiss).not.toHaveBeenCalled()
   })
 
-  // The browser path keeps the setup component mounted after setup finishes: it
-  // starts rendering the panel instead. A listener left attached went on eating
-  // every Escape and Command-Q from then on, and neither the panel nor the
-  // browser saw them again.
   it("listens to nothing once setup is no longer showing", () => {
     const keys = keyTarget()
     const dismiss = vi.fn()

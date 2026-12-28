@@ -76,8 +76,6 @@ beforeEach(() => {
   host.stopInstalledApp.mockReset().mockResolvedValue(undefined)
   host.runningInstalledApps.mockReset().mockResolvedValue([])
   host.handInstalledAppCredential.mockReset().mockResolvedValue(undefined)
-  // Dynamic apps here were installed with this computer's yes: their
-  // program may run, so they are handed a credential.
   host.installedAppGrants
     .mockReset()
     .mockResolvedValue({ requested: [], granted: ["localCode"] })
@@ -121,7 +119,6 @@ const updating: {
   review: Partial<CheckedAppPackage["review"]>
 } = { onCheck: false, turnedOff: [], review: {} }
 
-/** A gateway that keeps what it installs, as the real one does. */
 function keeping() {
   const installed = new Map<string, InstalledPlugin>()
   const servers = new Map<string, PluginServerRuntime>()
@@ -405,8 +402,6 @@ it("issues no credential under a server the host says is running", async () => {
   await settle()
   await addNotes(gateway, "node")
   expect(gateway.issueCredential).toHaveBeenCalledTimes(1)
-  // Opened from the Dock a moment ago: the list has not caught up, the host
-  // has. Issuing would end the credential that server signed in with.
   host.runningInstalledApps.mockResolvedValue(["notes"])
   await press('[data-installed-app-open="notes"]')
   expect(gateway.issueCredential).toHaveBeenCalledTimes(1)
@@ -470,9 +465,7 @@ it("says the chats an app started, and Stop ends the ones still running", async 
   await settle()
   const notes = container.querySelector('[data-installed-app="notes"]')
   expect(standing("notes")).toContain("3 chats, 2 running")
-  // No window open, but its chats run: it can be stopped.
   expect(notes?.hasAttribute("data-installed-app-running")).toBe(true)
-  // An app with no chats says nothing about them.
   expect(
     container.querySelector('[data-installed-app="maps"]')?.textContent,
   ).not.toContain("chat")
@@ -502,7 +495,6 @@ it("asks the gateway to stop an app's chats even when none showed running", asyn
   draw(gateway)
   await settle()
   expect(standing("notes")).toContain("1 chat")
-  // The count may predate a chat the app started since: Stop still asks.
   await press('[data-installed-app-stop="notes"]')
   expect(host.stopInstalledApp).toHaveBeenCalledWith("notes")
   expect(gateway.stop).toHaveBeenCalledWith("notes", "req")
@@ -611,7 +603,6 @@ it("says why a switch did not turn, and shows what the host holds after", async 
     views: [wholeAppView],
     commands: [],
   })
-  // The host took the grant away but could not keep its audit line.
   let granted = ["notifications"]
   host.installedAppGrants.mockImplementation(async () => ({
     requested: ["notifications"],
@@ -657,7 +648,6 @@ it("hands no credential to a program this computer has not let run, and asks bef
   )
   draw(gateway)
   await settle()
-  // Installed from another client: Open runs it without a credential.
   await press('[data-installed-app-open="notes"]')
   expect(gateway.issueCredential).not.toHaveBeenCalled()
   expect(host.openInstalledApp).toHaveBeenCalledTimes(1)
@@ -683,7 +673,6 @@ it("hands no credential to a program this computer has not let run, and asks bef
   expect(gateway.revokeCredentials).toHaveBeenCalledWith("notes", expect.any(String))
   expect(program()?.getAttribute("aria-checked")).toBe("false")
 
-  // Turned off but not recorded: the credentials still go, and it is said.
   granted = ["localCode"]
   await act(async () => gateway.revokeCredentials.mockClear())
   host.setInstalledAppGrant.mockImplementationOnce(async () => {

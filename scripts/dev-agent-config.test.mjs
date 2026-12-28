@@ -25,20 +25,11 @@ import { agentsBlock, installedAgents, namespaceRoot } from "./dev-agent-config.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const script = join(root, "scripts/dev-agent-config.mjs")
 
-/**
- * Configuring a dev agent is a Unix capability — `dev-agent-config.mjs` says so
- * itself and writes nothing on Windows — so there is nothing here for a Windows
- * checkout to be right or wrong about. That covers the paths as much as the
- * writing: they are built with POSIX separators for the machine that would run
- * the agent, and asserting them against `win32` semantics would be testing a
- * shape this script never produces there.
- */
 const unixOnly =
   process.platform === "win32"
     ? { skip: "Claude ACP needs Unix process supervision" }
     : {}
 
-/** Run the script against an isolated data root; never the developer's own. */
 function run(dataDir, extra = {}) {
   return execFileSync("node", [script], {
     cwd: root,
@@ -51,13 +42,6 @@ function temporaryRoot() {
   return mkdtempSync(join(tmpdir(), "nessa-dev-agent-"))
 }
 
-/**
- * Run `body` with what the script prints collected into `into`.
- *
- * The script writes to stdout directly rather than through an injected sink,
- * because printing is all it does with these lines; a test that wants to read
- * one takes it from where a person would.
- */
 function withStdout(into, body) {
   const write = process.stdout.write.bind(process.stdout)
   process.stdout.write = (chunk) => {
@@ -71,12 +55,6 @@ function withStdout(into, body) {
   }
 }
 
-/**
- * An agents block that launches Claude from `entry`.
- *
- * The lock tests care about which run's block reaches the file, not what is in
- * one, so they vary the entry script alone and share the rest.
- */
 function agentsLaunching(entry) {
   return {
     workspace: "/data/dev/workspaces/default",
@@ -134,9 +112,6 @@ test("every configured path is absolute and the MCP server is opt-in", unixOnly,
 })
 
 test("the agent to run on is stated whenever there is a choice to make", unixOnly, () => {
-  // The gateway refuses to guess between configured agents, so a block that
-  // named two and chose neither would fail every dev launch — and the developer
-  // would be answering a question this script never told them it had asked.
   const both = agentsBlock({
     checkout: "/checkout",
     namespace: "/data/dev",
@@ -153,7 +128,6 @@ test("the agent to run on is stated whenever there is a choice to make", unixOnl
   assert.equal(both.runtimes.claude.contextTokens, 200000)
   assert.equal(both.runtimes.claude.outputTokens, 64000)
 
-  // Claude absent, Codex installed: the one that is there is the one chosen.
   const codexOnly = agentsBlock({
     checkout: "/checkout",
     namespace: "/data/dev",
@@ -165,9 +139,6 @@ test("the agent to run on is stated whenever there is a choice to make", unixOnl
 })
 
 test("an agent whose harness is not installed is left out entirely", unixOnly, () => {
-  // Writing it anyway would name a path that is not there, and the gateway
-  // refuses to start on one of those — so a Codex nobody installed would cost
-  // the developer their working Claude, not just Codex.
   const entries = []
   const present = installedAgents("/checkout", (path) => {
     entries.push(path)
@@ -189,8 +160,6 @@ test(
     assert.match(output, /dev agents configured/)
     const path = join(data, "dev/config.json")
     const config = JSON.parse(readFileSync(path, "utf8"))
-    // Exactly the agents whose harness is on disk, each launchable as written
-    // and running on a model, with the choice between them already made.
     assert.deepEqual(Object.keys(config.agents.runtimes).sort(), [...present].sort())
     for (const [name, runtime] of Object.entries(config.agents.runtimes)) {
       assert.ok(existsSync(runtime.command), `${name} launches something that is there`)
@@ -200,11 +169,9 @@ test(
     assert.ok(present.includes(config.agents.selected), "the chosen agent is installed")
     assert.equal(config.agents.catalog, undefined)
     assert.ok(statSync(config.agents.workspace).isDirectory())
-    // The gateway refuses to read anything under this root that others can see.
     assert.equal(statSync(path).mode & 0o077, 0)
     assert.equal(statSync(config.agents.workspace).mode & 0o077, 0)
 
-    // Running the dev loop again must not churn the file.
     const before = readFileSync(path, "utf8")
     assert.match(run(data), /already configured/)
     assert.equal(readFileSync(path, "utf8"), before)
@@ -236,7 +203,6 @@ test(
     writeFileSync(path, JSON.stringify(mine), { mode: 0o600 })
     const output = run(data)
     assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), mine)
-    // A hand-written block that cannot launch is reported rather than repaired.
     assert.match(output, /point at files that are not there/)
     assert.match(output, /\/nowhere\/node/)
   },
@@ -246,15 +212,6 @@ test(
   "a config carrying both the retired key and the new one has the retired one taken out",
   unixOnly,
   () => {
-    // What a developer who ran the dev loop on this branch before the retirement
-    // landed now has on disk. The `agents` block answers the question this
-    // script asks, so it writes no block of its own — and used to stand down
-    // saying the file was fine, while `deny_unknown_fields` refused to start
-    // the gateway on the `agent` key still sitting beside it.
-    //
-    // That key is this script's own and nothing reads it, so it is removed
-    // rather than reported as a chore. The `agents` answer beside it belongs to
-    // whoever wrote it and comes back exactly as it went in.
     const data = temporaryRoot()
     mkdirSync(join(data, "dev"), { recursive: true, mode: 0o700 })
     const path = join(data, "dev/config.json")
@@ -275,11 +232,8 @@ test(
     const saved = JSON.parse(readFileSync(path, "utf8"))
     assert.equal(saved.agent, undefined, "the gateway still refuses to start on this")
     assert.deepEqual(saved.agents, agents, "somebody else's answer was rewritten")
-    // Only the key this script owned. Another setting in the same file is not
-    // its to tidy either.
     assert.equal(saved.session.writeTimeoutMs, 75)
 
-    // And a second run has nothing left to say about it.
     assert.doesNotMatch(run(data), /retired "agent" block/)
   },
 )
@@ -315,11 +269,6 @@ test(
   "publishing onto that config repairs it in the caller's process rather than ending it",
   unixOnly,
   async () => {
-    // `publish` asks the same question again under the lock, and this suite
-    // calls it here, in the process running the tests. Whatever that path
-    // decides, it must not end the process the way the stand-down path does: a
-    // regression there would stop this file at whichever test reached it first
-    // and report the tests that did run as a pass.
     const { publish } = await import("./dev-agent-config.mjs")
     const data = temporaryRoot()
     mkdirSync(join(data, "dev"), { recursive: true, mode: 0o700 })
@@ -345,24 +294,11 @@ test(
 test(
   "a repair that cannot be written fails the caller instead of reporting success",
   {
-    // One reason, not two options merged: spreading `unixOnly` and then naming
-    // `skip` again replaced its answer with `false`, so this ran on Windows and
-    // failed there while every other test in the file was skipped.
-    //
-    // Root writes through a read-only directory, so the write cannot be made to
-    // fail as root either. It fails for an ordinary user, which is what the
-    // Linux and macOS runners are.
     skip:
       unixOnly.skip ??
       (process.getuid?.() === 0 ? "run as root; a write here cannot fail" : false),
   },
   async () => {
-    // The one path left that reports a configuration the gateway will refuse,
-    // and it throws rather than exiting, for the reason the test above gives.
-    //
-    // The directory is closed from `interrupt`, which runs with the lock
-    // already held — closing it before `publish` is called would only stop the
-    // lock being taken, and that is a different answer entirely.
     const { publish } = await import("./dev-agent-config.mjs")
     const data = temporaryRoot()
     const directory = join(data, "dev")
@@ -384,7 +320,6 @@ test(
           }),
         /could not be repaired/,
       )
-      // Said, and not half done: the key is still there for the next run.
       assert.notEqual(JSON.parse(readFileSync(path, "utf8")).agent, undefined)
     } finally {
       chmodSync(directory, 0o700)
@@ -396,24 +331,15 @@ test(
   "a generated document the gateway would refuse fails the caller, not the run",
   unixOnly,
   async () => {
-    // The guards that check what this script itself produced, reached on the
-    // path where `agents` is absent so a document is actually built. They are
-    // bug reports, not stand-downs, and they run in whatever process called
-    // `publish` — so a regression in the retirement that feeds them must fail
-    // the caller rather than end its run with the status a stand-down carries.
     const { publish } = await import("./dev-agent-config.mjs")
     const data = temporaryRoot()
     mkdirSync(join(data, "dev"), { recursive: true, mode: 0o700 })
     const path = join(data, "dev/config.json")
     const agents = agentsLaunching("/checkout/dist/index.js")
-    // Only the retired key, so the question is still open and the document is
-    // built — which is the path the retirement, and its round-trip guard, are
-    // on. A file holding `agents` too stands down long before this.
     writeFileSync(path, JSON.stringify({ agent: { node: "/old/node" } }), {
       mode: 0o600,
     })
 
-    // The ordinary run retires it and says so.
     assert.equal(
       publish({ configPath: path, agents, node: agents.runtimes.claude.command }),
       true,
@@ -426,12 +352,6 @@ test(
   "standing down does not end the process that called it either",
   unixOnly,
   async () => {
-    // The same rule as the guard above, for the other answer. `skip` is the
-    // stand-down, and a stand-down that exited would end a caller's run at
-    // whichever line reached it, carrying the status that says all was well.
-    // Reached here through the lock. The throw lets `finally` release it; an
-    // exit would have ended this test run. The directory was removed, so the
-    // lock path is gone with it.
     const { publish } = await import("./dev-agent-config.mjs")
     const data = temporaryRoot()
     const directory = join(data, "dev")
@@ -445,8 +365,6 @@ test(
           configPath: path,
           agents,
           node: agents.runtimes.claude.command,
-          // Somebody removed the directory out from under the run, so the write
-          // cannot happen and there is no agent configured.
           interrupt: () => rmSync(directory, { recursive: true }),
         }),
       /dev agent not configured|could not write/,
@@ -487,8 +405,6 @@ test(
       },
     )
     assert.match(output, /no ACP harness is installed/)
-    // Every agent it could have configured is named, so the developer knows
-    // both are a `npm ci` away rather than only the one this script prefers.
     for (const agent of ["claude-acp", "codex-acp"])
       assert.match(output, new RegExp(`${agent} && npm ci --omit=dev`))
     assert.equal(existsSync(join(data, "dev/config.json")), false)
@@ -499,9 +415,6 @@ test(
   "a config that says agents is null is an answer, not a gap to fill",
   unixOnly,
   () => {
-    // The server reads `agents` as an Option, so null is a gateway with no agents
-    // — a configuration that starts. Before, it reached into the block and took
-    // `pnpm server:run` down with it, because the two are chained with `&&`.
     const data = temporaryRoot()
     mkdirSync(join(data, "dev"), { recursive: true, mode: 0o700 })
     const path = join(data, "dev/config.json")
@@ -515,12 +428,6 @@ test(
   },
 )
 
-/**
- * The window between reading the configuration and writing it back is real:
- * locating a node, asking cargo about the MCP binary, making the workspace.
- * Another writer in that window — a second checkout's dev loop, an editor
- * saving settings — must not have their work renamed away by this one.
- */
 test(
   "a writer during the run keeps their settings, and their agent",
   unixOnly,
@@ -531,7 +438,6 @@ test(
     const path = join(data, "dev/config.json")
     const agents = agentsLaunching("/checkout/dist/index.js")
 
-    // A setting written after this run read the file, and before it writes.
     writeFileSync(path, JSON.stringify({ session: { writeTimeoutMs: 75 } }), {
       mode: 0o600,
     })
@@ -550,7 +456,6 @@ test(
     assert.equal(saved.session.writeTimeoutMs, 321, "the newer setting survives")
     assert.deepEqual(saved.agents, agents)
 
-    // And an agent that arrived in that window is theirs, not this run's.
     writeFileSync(path, JSON.stringify({}), { mode: 0o600 })
     const theirs = {
       runtimes: { claude: { command: "/their/node", args: ["/their/entry.js"] } },
@@ -568,16 +473,6 @@ test(
   },
 )
 
-/**
- * Every checkout that ran the dev loop before agents became a map has an
- * `agent` block in its `config.json`. The server reads its configuration with
- * `deny_unknown_fields`, so that key left in place is a gateway that will not
- * start — and the run that left it there says it configured the dev agents.
- *
- * This script wrote that block, so retiring it is this script's job: local
- * development data brought to the current shape by the tool that owns it, which
- * is what the standard asks for instead of a reader in the server.
- */
 test(
   "the agent block an older version wrote is retired, not left beside",
   unixOnly,
@@ -588,8 +483,6 @@ test(
     const path = join(data, "dev/config.json")
     const agents = agentsLaunching("/checkout/dist/index.js")
 
-    // Exactly what the previous version of this script left behind, beside a
-    // setting that has nothing to do with it.
     writeFileSync(
       path,
       JSON.stringify({
@@ -610,17 +503,10 @@ test(
     assert.deepEqual(saved.agents, agents)
     assert.equal(saved.agent, undefined, "the old block would refuse the gateway")
     assert.deepEqual(Object.keys(saved).sort(), ["agents", "session"])
-    // Only the key this script owned. Somebody else's settings are not its to tidy.
     assert.equal(saved.session.writeTimeoutMs, 75)
   },
 )
 
-/**
- * Two runs configuring at once. The window the earlier `interrupt` test could
- * not reach is the one after the final read: both runs decide to write, and the
- * second rename replaces the first — atomic, and still a lost update. The lock
- * is what makes the second stand down instead.
- */
 test(
   "a second run standing on the same file leaves it to the first",
   unixOnly,
@@ -636,8 +522,6 @@ test(
     let second
     const said = []
 
-    // The other run happens while this one holds the lock, which is exactly the
-    // interleaving that used to lose a write.
     const first = publish({
       configPath: path,
       agents: mine,
@@ -664,11 +548,6 @@ test(
   },
 )
 
-/**
- * Hold `config.json.lock` with `flock(2)`, the call the gateway's
- * `OsConfigFiles::try_lock` makes, from another process. Returns a function
- * that releases it.
- */
 function holdFlock(lockPath) {
   const fd = openSync(
     lockPath,
@@ -697,9 +576,7 @@ sleep 60;
   const closeFd = () => {
     try {
       closeSync(fd)
-    } catch {
-      // Closed once the child had the lock, or already closed on failure.
-    }
+    } catch {}
   }
   return new Promise((resolve, reject) => {
     let settled = false
@@ -732,11 +609,6 @@ sleep 60;
   })
 }
 
-/**
- * An empty lock file, or one still carrying a pid line from the old
- * exclusive-create lock, is not a holder. The gateway leaves the file in
- * place. The script takes the flock and writes.
- */
 test("an empty lock file left by the gateway is not a holder", unixOnly, async () => {
   const { publish } = await import("./dev-agent-config.mjs")
   const data = temporaryRoot()
@@ -777,10 +649,6 @@ test("an empty lock file left by the gateway is not a holder", unixOnly, async (
   )
 })
 
-/**
- * A live `flock(2)` — the gateway's lock, not the file's bytes — makes this
- * script stand down, and releasing it lets the next run take the same file.
- */
 test("a flock held on the lock file makes the script stand down", unixOnly, async () => {
   const { publish } = await import("./dev-agent-config.mjs")
   const data = temporaryRoot()
@@ -819,7 +687,6 @@ test("a flock held on the lock file makes the script stand down", unixOnly, asyn
   assert.deepEqual(JSON.parse(readFileSync(path, "utf8")).agents, agents)
 })
 
-/** A FIFO planted as the lock is refused at once, not waited on. */
 test(
   "a lock that is not a regular file is refused without blocking",
   unixOnly,
@@ -851,7 +718,6 @@ test(
   },
 )
 
-/** A symlink at the lock path is refused, as the gateway's O_NOFOLLOW open is. */
 test("a symlink lock is refused", unixOnly, async () => {
   const { publish } = await import("./dev-agent-config.mjs")
   const data = temporaryRoot()
@@ -876,10 +742,6 @@ test("a symlink lock is refused", unixOnly, async () => {
   assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), {})
 })
 
-/**
- * Replacing the lock file's bytes does not hand the flock to anyone, and
- * release does not delete the file. The flock is on the inode.
- */
 test("releasing does not remove the lock file", unixOnly, async () => {
   const { publish } = await import("./dev-agent-config.mjs")
   const data = temporaryRoot()

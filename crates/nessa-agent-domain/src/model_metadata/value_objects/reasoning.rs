@@ -143,7 +143,6 @@ impl EffortLevels {
     }
 }
 
-// Offered levels are positions in one list, held as the bits of a u16.
 const _: () = assert!(EffortLevels::MAX_LEVELS <= u16::BITS as usize);
 
 /// Which of one model's catalogue effort levels its connected agent also

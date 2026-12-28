@@ -2,14 +2,6 @@ import { useRef } from "react"
 import type { EdgePeekControls } from "../adapters/use-edge-peek"
 import { draggedEdge } from "../model/side-column"
 
-/**
- * The strip along the window's left edge where a folded sidebar waits:
- * resting the pointer on it reveals the sidebar (`useEdgePeek`), and
- * dragging out from it opens the sidebar for good (`onDragOut`, once the
- * drag has come `collapseSnap` out) — the way a sidebar dragged closed comes
- * back. Drawn only while the sidebar is folded; the same strip in every
- * surface that has one.
- */
 export function EdgePeekStrip({
   peek,
   onDragOut,

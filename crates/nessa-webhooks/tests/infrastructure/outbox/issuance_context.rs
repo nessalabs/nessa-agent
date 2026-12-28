@@ -1,4 +1,3 @@
-//! Initial acknowledgement cannot be resurrected after retained later effects.
 use super::*;
 
 fn insert_issue(f: &Fixture, issue: &Value, published: bool) {
@@ -106,7 +105,6 @@ async fn later_history(kind: usize, reader: ExpiryObserver) -> (Fixture, Value) 
         }
         _ => unreachable!(),
     }
-    // Establish valid adjacent retained state independently of the new refusal.
     let c = f.store.owner.connection.lock().unwrap();
     assert_eq!(restoration::validate(&c), Ok(()));
     drop(c);
@@ -170,8 +168,6 @@ async fn published_original_issue_remains_valid_with_later_history() {
 async fn genuine_initial_issue_lost_publication_ack_recovers_before_work() {
     for file_written in [false, true] {
         let mut f = Fixture::new().await;
-        // Another registration's retained work does not prove this one's Issue
-        // has acknowledged. The relationship is scoped by stable identity.
         f.store.queue(f.record(1)).await.unwrap();
         let mut registration = f.registration.clone();
         registration.id = Uuid::new_v4();
@@ -239,8 +235,6 @@ async fn retained_progress_uses_registration_keys_at_retained_capacity() {
         let f = Fixture::new().await;
         let mut c = f.store.owner.connection.lock().unwrap();
         let registration = f.registration.id.to_string();
-        // SQL selection metadata only; no permission or restorable history is
-        // claimed for these bounded query-plan inputs.
         let tx = c.transaction().unwrap();
         for i in 0..count {
             tx.execute("INSERT INTO cursors(registration,conversation,scope,position) VALUES(?2,?1,'{}',0)", params![i.to_string(),registration]).unwrap();
@@ -377,8 +371,6 @@ async fn all_erased_proof_leaves_initial_acknowledgement_undetermined() {
         .into_iter()
         .find(|v| v["cause"] == "credential_issue")
         .unwrap();
-    // Deliberately erase SQL proof. The original file alone cannot establish
-    // SQL acknowledgement: it is also the valid file-written/ack-lost case.
     f.store
         .owner
         .connection
@@ -424,7 +416,6 @@ async fn retained_audit_summary_reads_only_its_registration_at_real_limit() {
     use nessa_data::local::rusqlite::StatementStatus;
     let f = Fixture::new().await;
     let mut c = f.store.owner.connection.lock().unwrap();
-    // Query-plan metadata only, not claimed as valid restorable evidence.
     let tx = c.transaction().unwrap();
     for i in 0..RETAINED_LIMIT {
         tx.execute("INSERT INTO audit(id,registration,record,published) VALUES(?1,'other-registration','{}',1)", [i.to_string()]).unwrap();
@@ -459,7 +450,6 @@ async fn unowned_reset_is_contradictory_evidence_before_initial_effects() {
     {
         let c = f.store.owner.connection.lock().unwrap();
         c.execute("DELETE FROM audit", []).unwrap();
-        // Explicit malformed-state substitution, not fabricated valid history.
         c.execute(
             "INSERT INTO source_reset_facts(id,registration,fact,refs) VALUES(?1,?2,'{}',0)",
             params![Uuid::new_v4().to_string(), f.registration.id.to_string()],

@@ -15,8 +15,6 @@ use axum::routing::{get, post, put, Router};
 use nessa_browser_sessions::served_origin::BearerOrigin;
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 
-/// Every RPC path uses the same mandatory authentication and authorization flow.
-/// The HTTP probe reports liveness only and exposes no product state.
 pub fn router(product: crate::product::ProductRouteState) -> Router {
     let in_a_run = |name: &'static str| {
         let runs = product.runs.clone();
@@ -24,9 +22,6 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
     };
     Router::new()
         .route("/health", get(health_handler::handle_http_health))
-        // Asked while Nessa is being set up, when there is no session yet and
-        // nothing to authenticate with. Discloses which agents could start
-        // here and nothing else — no paths, no accounts, never a credential.
         .route(
             "/onboarding/agents",
             get(agents_handler::handle_http_agents),
@@ -80,9 +75,6 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
                 .layer(in_a_run("github_app.confirm")),
         )
         .layer(axum::extract::DefaultBodyLimit::max(20 * 1024))
-        // Added after the limit above so that limit does not apply to it. An
-        // upload is bounded by its ticket instead: the body is streamed, and
-        // abandoned as soon as it runs past the size the ticket was issued for.
         .route(
             "/attachments",
             put(attachments_handler::handle_upload)
@@ -90,7 +82,6 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
                 .layer(axum::extract::DefaultBodyLimit::disable())
                 .layer(in_a_run("attachment.upload")),
         )
-        // A GET has no body to bound; the route reads only its ticket header.
         .route(
             "/mcp-resources",
             get(mcp_resources_handler::handle_resource)
@@ -100,9 +91,6 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
         .with_state(product)
 }
 
-/// Readable from any page: a desktop app's window and a browser window on
-/// another origin both ask before they can sign in. The answer names no
-/// person and no secret, and no cookie is read or sent with it.
 async fn identity_discovery(State(state): State<crate::product::ProductRouteState>) -> Response {
     use nessa_contract_people::shapes::{AuthorizeParameter, IdentityProviderDiscovery};
     const ANY_ORIGIN: (header::HeaderName, &str) = (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");

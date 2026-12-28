@@ -47,7 +47,7 @@ fn a_deadline_interrupts_the_owned_operation_before_reporting_failure() {
             let result = execute(vault.clone(), request, std::time::Duration::ZERO).await;
             let interrupted = vault.interrupted.load(Ordering::SeqCst);
             let cancelled = *vault.cancelled.lock().unwrap();
-            vault.close(); // The test also releases the worker if its assertion fails.
+            vault.close();
             assert!(matches!(result, Err(Failure::VaultUnavailable)));
             assert_eq!(interrupted, 7);
             assert!(cancelled);

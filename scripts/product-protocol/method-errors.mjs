@@ -199,6 +199,7 @@ export const methodErrorEnums = {
   EnterpriseErrorCode: [
     "enterprise.get",
     "enterprise.listInvites",
+    "enterprise.listAdmins",
     "enterprise.prepareChange",
     "enterprise.leave",
     ...enterpriseInviteMethods,
@@ -308,7 +309,7 @@ export const methodErrorEnums = {
   TabErrorCode: ["window.openTab"],
   TerminalErrorCode: ["terminals."],
   VaultErrorCode: ["vault."],
-  VisitorStatementErrorCode: ["visitors.attest"],
+  VisitorStatementErrorCode: ["visitors.attest", "visitors.listOffers"],
   VoiceErrorCode: [
     "voice.deleteKey",
     "voice.endCall",

@@ -205,7 +205,7 @@ enum Command {
 
 impl Engine for PostgresEngine {
     fn transaction(&self, access: Access, body: Body<'_>) -> Result<(), SqlError> {
-        if self.read_only && matches!(access, Access::Fenced(_)) {
+        if self.read_only && matches!(access, Access::Fenced { .. }) {
             return Err(SqlError::Invalid(READ_ONLY.into()));
         }
         let (commands, mut receiver) = tokio::sync::mpsc::unbounded_channel::<Command>();
@@ -239,9 +239,9 @@ impl Engine for PostgresEngine {
                     opened(&transaction, &schema, component, version).await?;
                 }
                 transaction.batch_execute(&search_path).await?;
-                if let Access::Fenced(epoch) = access {
+                if let Access::Fenced { epoch, fence_off } = access {
                     let answer = fence.check(&transaction, epoch).await?;
-                    if !super::fence_off() {
+                    if !fence_off {
                         admitted(answer)?;
                     }
                 }

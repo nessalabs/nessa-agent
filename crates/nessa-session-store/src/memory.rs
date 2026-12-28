@@ -174,7 +174,6 @@ impl SessionStorageLease for MemoryStore {
             {
                 return Err(StorageError::IdentityMismatch);
             }
-            // A retry's units apply to the state before the save it retries.
             if retry {
                 entry
                     .state
@@ -228,7 +227,6 @@ impl SessionStorageLease for MemoryStore {
                 .entries
                 .lock()
                 .map_err(|_| StorageError::Io("memory storage lock poisoned".into()))?;
-            // The entry stays: it carries this lease's exclusion.
             if let Some(entry) = entries.get_mut(self.id.as_str()) {
                 let next_revision = entry
                     .revision

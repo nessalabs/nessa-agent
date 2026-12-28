@@ -196,11 +196,6 @@ pub fn validate(snapshot: &SessionSnapshot) -> Result<(), StorageError> {
 pub(super) fn continuation(
     snapshot: &SessionSnapshot,
 ) -> Result<Vec<InvocationContinuation>, StorageError> {
-    // The last model change chose the provider and the model. The context
-    // part of the fingerprint may have changed since
-    // (`ProviderIdentityChanged`, which keeps the name and the model): the
-    // saved context was not restored here, or it was and a new native
-    // session was opened in its place.
     if snapshot.model_change.as_ref().is_some_and(|record| {
         let chosen = record.change().after();
         chosen.name() != snapshot.provider.name()
@@ -265,8 +260,6 @@ pub(super) fn continuation(
     let mut states = Vec::with_capacity(snapshot.invocations.len());
     let mut identities = HashMap::with_capacity(snapshot.invocations.len());
     let mut event_counts = HashMap::new();
-    // The invocations already walked, by identity: a message is asked
-    // against those before it, through each one's observation index.
     let mut positions = HashMap::with_capacity(snapshot.invocations.len());
     for invocation in &snapshot.invocations {
         validate_saved_resumption(
@@ -277,8 +270,6 @@ pub(super) fn continuation(
                     .map(|&index: &usize| &snapshot.invocations[index])
             }),
         )?;
-        // The snapshot holds a steered message's target whole, so the offset
-        // bounds which of its calls came before the message.
         let steered = SteeringPosition::saved(invocation)?;
         app_sources::validate_saved(
             &invocation.request.user_message,
@@ -295,8 +286,6 @@ pub(super) fn continuation(
         )
         .map_err(corrupt)?;
         if let Some(position) = steered {
-            // A target with no preceding history at all fails the same way an
-            // offset past that history does: neither can be a position in it.
             if event_counts
                 .get(position.target())
                 .is_none_or(|count| position.offset() > *count)
@@ -312,8 +301,6 @@ pub(super) fn continuation(
         );
         let state = InvocationContinuation::rebuild(snapshot, invocation)?;
         let history = state.history.as_ref().expect("rebuilt history");
-        // Derive target eligibility once per record, without rescanning a long
-        // prior execution for every subsequent steering input.
         if identities
             .insert(
                 &invocation.request.execution_id,
@@ -697,15 +684,10 @@ pub fn validate_report_against_local_result(
     settlement: &ExecutionReport,
     result: &Result<ExecutionOutcome, AgentError>,
 ) -> Result<(), StorageError> {
-    if result.is_ok() {
-        // The domain checks outcome agreement, including causally recorded local
-        // cancellation. Public success still cannot hide report delivery or cleanup
-        // failures, which the pure history deliberately does not interpret.
-        if settlement.clone().into_result().is_err() {
-            return Err(corrupt(
-                "successful local settlement contradicts provider settlement facts",
-            ));
-        }
+    if result.is_ok() && settlement.clone().into_result().is_err() {
+        return Err(corrupt(
+            "successful local settlement contradicts provider settlement facts",
+        ));
     }
     Ok(())
 }

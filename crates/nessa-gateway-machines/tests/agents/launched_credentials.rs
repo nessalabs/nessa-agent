@@ -23,12 +23,9 @@ fn a_session_keeps_what_its_running_process_started_with_until_it_ends() {
     );
     let second = launched.launched("chat", AgentId::CLAUDE, None);
     assert_eq!(launched.started_with("chat", AgentId::CLAUDE), Some(None));
-    // The earlier process ending does not retire the later start's record.
     drop(first);
     assert_eq!(launched.started_with("chat", AgentId::CLAUDE), Some(None));
     assert_eq!(launched.started_with("other", AgentId::CLAUDE), None);
-    // Its own process ending does: a parked agent is asked about what its
-    // next start would read.
     drop(second);
     assert_eq!(launched.started_with("chat", AgentId::CLAUDE), None);
 }

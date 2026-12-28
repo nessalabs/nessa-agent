@@ -11,7 +11,6 @@ async fn settled_observation_boundary_rejects_old_output_in_each_delivery_mode()
             ExecutionUpdate::Finished(ExecutionOutcome::Completed),
         ] {
             let (agent, backend, storage) = workflow().await;
-            // No terminal observation: this reply ends A's stream with Ok(None).
             *backend.execution_report.lock().unwrap() = Some(ExecutionReport::new(
                 Some(Ok(ExecutionOutcome::Completed)),
                 None,
@@ -27,7 +26,6 @@ async fn settled_observation_boundary_rejects_old_output_in_each_delivery_mode()
             *backend.execution_report.lock().unwrap() = None;
             let (_release, gate) = oneshot::channel();
             *backend.execution_gate.lock().unwrap() = Some(gate);
-            // Consume the first invocation's notification before waiting for B.
             bounded(backend.dispatched.notified()).await;
             let running = mode.start(agent.clone(), request("second"));
             bounded(backend.dispatched.notified()).await;
@@ -128,7 +126,6 @@ async fn settled_observation_boundary_keeps_only_correlated_trailing_cancellatio
             .send(Some(ExecutionEvent::new(execution.clone(), update)))
             .unwrap();
     }
-    // Release normal completion after the ready review observations have drained.
     _release.send(()).unwrap();
     assert_eq!(
         bounded(first).await.unwrap(),

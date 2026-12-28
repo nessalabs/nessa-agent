@@ -1,12 +1,6 @@
-//! The grant file is opened and version-checked before the conversation file.
-//! The existing SQL adapter attaches it as `grants`; explicit qualifiers keep
-//! old metadata grant tables outside the read and write paths. An attached
-//! transaction retains atomic grant evidence and catalogue publication.
 use nessa_data::local::{rusqlite::Connection, OpenError, Schema, Upgrade};
 use std::path::{Path, PathBuf};
 
-/// Production grants are identity/access data, independent of conversation
-/// presence and listener configuration. Retirement inspects `conversations/`.
 pub fn access_grants_path(namespace: &Path) -> PathBuf {
     namespace
         .join("access-grants")
@@ -17,9 +11,6 @@ pub(super) fn path(metadata: &Path) -> PathBuf {
     metadata.with_extension("grants.sqlite3")
 }
 
-/// The steps that bring an older grant file to [`schema`]'s version. Version 1
-/// is the grant rows without the log. The step adds the empty log tables and
-/// leaves every grant row where it was.
 static UPGRADES: [Upgrade; 3] = [
     Upgrade::new(1, include_str!("grants_from_1.sql")),
     Upgrade::new(2, include_str!("grants_from_2.sql")),
@@ -55,8 +46,6 @@ pub(super) fn attach(
     Ok(())
 }
 
-/// Snapshots attach without write permission and enforce the same schema
-/// version before any grant query. A missing file is not created.
 pub(super) fn attach_read_only(connection: &Connection, path: &Path) -> Result<(), OpenError> {
     let mut uri = url::Url::from_file_path(path).map_err(|_| {
         OpenError::File(std::io::Error::new(
@@ -75,12 +64,9 @@ pub(super) fn attach_read_only(connection: &Connection, path: &Path) -> Result<(
     validate_shape(connection, "grants.")
 }
 
-/// Identify the refused file without directing recovery at another dataset.
 #[derive(Debug)]
 pub enum ConversationStoreOpenError {
-    /// The conversation metadata opener refused its own file.
     Metadata(OpenError),
-    /// The grant opener refused before the metadata file was opened.
     Grants { path: PathBuf, cause: OpenError },
 }
 impl From<OpenError> for ConversationStoreOpenError {
@@ -106,7 +92,6 @@ impl std::error::Error for ConversationStoreOpenError {
     }
 }
 
-/// One owner of the current grant columns, for live and read-only openers.
 fn validate_shape(connection: &Connection, database: &str) -> Result<(), OpenError> {
     for (table,columns) in [
         ("share_grants","subject_kind, subject_id, principal_id, resource_kind, resource_id, receiver_id, credential_id, capabilities, policy, policy_revision, granted_at_ms"),

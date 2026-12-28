@@ -1,4 +1,3 @@
-//! Public phone evidence mapping; fresh policy and signature verification stay in Auth.
 use nessa_auth::domain::{
     pairing::{
         ConsentClass, DeviceKey, OwnerPhoneContext, OwnerPhoneRequest, OwnerPhoneRequestId,
@@ -12,24 +11,15 @@ use nessa_contract_machines::shapes::{
 use nessa_product_values::shapes::{ProductGrant, ProductResource};
 use std::net::SocketAddr;
 
-/// Structural conversion refusal. None of these facts establish current authority.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PhoneDtoError {
-    /// Public byte array has another width than the receiving Auth type.
     Length,
-    /// A wire integer is not an octet.
     Octet,
-    /// Original identity is invalid or its gateway resource contradicts its audience.
     Source,
-    /// Native destination is invalid or unusable according to Auth.
     Endpoint,
-    /// Other immutable original value is invalid according to Auth.
     Original,
-    /// Submitted consent differs from the canonical Auth publication.
     Consent,
 }
-/// Checked public bytes. Callers infer the fixed width from the consuming Auth API.
-/// This is a representation conversion, not a key/signature/digest verification.
 pub fn octets<const N: usize>(value: &[u64]) -> Result<[u8; N], PhoneDtoError> {
     if value.len() != N {
         return Err(PhoneDtoError::Length);
@@ -71,8 +61,6 @@ fn same_consent(left: &PhoneConsent, right: &PhoneConsent) -> bool {
                 && left.resource.id == right.resource.id
         })
 }
-/// Composition supplies this exact source, endpoint and public pin. This mapper
-/// performs no discovery, fresh authorization or cryptographic pin validation.
 pub fn discovery(
     source: &OwnerPhoneSource,
     endpoint: SocketAddr,
@@ -93,7 +81,6 @@ pub fn discovery(
         consent: canonical_consent(source.resource())?,
     })
 }
-/// Preserve the exact stored original. It is historical correlation, not a new approval.
 pub fn original(request: &OwnerPhoneRequest) -> Result<PhoneOriginal, PhoneDtoError> {
     Ok(PhoneOriginal {
         request_id: public_bytes(request.id().bytes()),
@@ -101,8 +88,6 @@ pub fn original(request: &OwnerPhoneRequest) -> Result<PhoneOriginal, PhoneDtoEr
         device_key: *request.device_key().bytes(),
     })
 }
-/// Validate discovery facts before any permanent device key exists. The route
-/// still owns fresh current-source policy and signature verification.
 pub fn context(discovery: PhoneDiscovery) -> Result<OwnerPhoneContext, PhoneDtoError> {
     let source = discovery.source;
     let resource = Resource::new(
@@ -128,7 +113,6 @@ pub fn context(discovery: PhoneDiscovery) -> Result<OwnerPhoneContext, PhoneDtoE
     OwnerPhoneContext::new(source, octets(&discovery.gateway_key)?, endpoint)
         .map_err(|_| PhoneDtoError::Endpoint)
 }
-/// Reconstruct Auth original using the same source/consent conversion as native preparation.
 pub fn request(value: PhoneOriginal) -> Result<OwnerPhoneRequest, PhoneDtoError> {
     context(value.discovery)?
         .request(

@@ -115,11 +115,8 @@ function gatewayView(): SessionView {
   }
 }
 
-/** A backoff nothing in the test should reach: waiting here is the failure. */
 const unexpectedWait = () => Promise.reject(new Error("no wait expected"))
-/** The gateway's time each view here is stamped with. */
 const SERVER_NOW_MS = 1_700_000_000_000
-/** The panel's clock, standing still at the gateway's time. */
 const panelNow = () => SERVER_NOW_MS
 const effectsOf = (client: () => ChatConnection | null) =>
   gatewayEffects(client, unexpectedWait, panelNow)
@@ -198,8 +195,6 @@ it("joins concurrent creation and forwards exact stable submission IDs", async (
   })
   const first = effects.create("00000000-0000-4000-8000-000000000001")
   const second = effects.create("00000000-0000-4000-8000-000000000001")
-  // The agent setup chose is asked for before the creation goes out, so the
-  // call lands a turn later; joining it does not wait for that.
   expect(first).toBe(second)
   await settle()
   expect(create).toHaveBeenCalledOnce()
@@ -327,7 +322,6 @@ const storingThePreference: Answers = {
   }),
 }
 
-/** Lets every promise already settled run its callbacks. */
 const settle = () => new Promise<void>((done) => setTimeout(done, 0))
 
 it.each([true, false])(
@@ -493,7 +487,6 @@ it("keeps preference RPC failures and no-follow completions independent of refre
   expect(gateway.follows).toEqual([])
 })
 
-/** What a follower is told, in order. */
 function told() {
   const said: Array<{ view: unknown } | { failed: string; cause: unknown }> = []
   return {
@@ -612,7 +605,6 @@ it("lists a 100 KB Write review as loading, reads what it shows from its live ow
   expect(pieces).toBeGreaterThan(1)
   expect(shown(1).reviewsWaiting).toEqual([])
   expect(shown(1).permissions).toEqual([review])
-  // The next frame listing the review shows it without reading it again.
   await gateway.tell(0, { ...gatewayView(), revision: "2", permissions: [entry] })
   expect(shown(2).permissions).toEqual([review])
   expect(permissionReview).toHaveBeenCalledTimes(pieces)
@@ -668,7 +660,6 @@ it("lists a question as loading, reads all it asks from its live owner, and only
   ])
   expect(shown(1).questionsWaiting).toEqual([])
   expect(shown(1).questions).toEqual([asked])
-  // Answered, it is no longer listed, and nothing of it is offered.
   await gateway.tell(0, { ...gatewayView(), revision: "2", questions: [] })
   expect(shown(2).questions).toEqual([])
   expect(shown(2).questionsWaiting).toEqual([])
@@ -679,7 +670,6 @@ it("lists a question as loading, reads all it asks from its live owner, and only
 it("puts a review's deadline on the panel's clock as the view arrives, so skew between the machines does not move the countdown", async () => {
   for (const skewMs of [0, 60_000, -60_000]) {
     const gateway = followedGateway()
-    // The panel's clock, `skewMs` ahead of the gateway's.
     let panelMs = SERVER_NOW_MS + skewMs
     const effects = gatewayEffects(
       () => gateway.client,
@@ -701,7 +691,6 @@ it("puts a review's deadline on the panel's clock as the view arrives, so skew b
       origin: { kind: "harness" },
       ask: "tool",
       argumentsJson: "{}",
-      // Due 30 s after the gateway sent the view, on its clock.
       deadline: {
         waitMs: 30_000,
         dueAtMs: SERVER_NOW_MS + 30_000,
@@ -716,7 +705,6 @@ it("puts a review's deadline on the panel's clock as the view arrives, so skew b
       permissions: [{ reviewId: key, origin: "harness", toolName: "bash" }],
     })
     await settle()
-    // Read once, as the frame arrives: a later reading changes nothing told.
     const receivedAtMs = panelMs
     panelMs += 5_000
     const heard = said.at(-1) as { view: ConversationViewOf }
@@ -725,7 +713,6 @@ it("puts a review's deadline on the panel's clock as the view arrives, so skew b
     expect(deadlinePendingLine(deadline, receivedAtMs)).toBe(
       "If nobody answers within 30 seconds, this is denied automatically.",
     )
-    // What the panel's model holds is its own: the gateway's time is not carried on.
     expect(heard.view).not.toHaveProperty("serverNowMs")
     stop()
   }
@@ -802,9 +789,6 @@ it("asks nobody which agent to use while there is no gateway to create on", asyn
 })
 
 it("asks the host again after a failed answer instead of keeping the failure", async () => {
-  // Every conversation is created through this, so a remembered rejection is
-  // not one lost answer — it is a panel that can no longer start, send, close
-  // or answer a permission until it is restarted.
   const create = vi.fn(async ({ sessionId }: { sessionId: string }) => ({
     sessionId,
   }))
@@ -834,8 +818,6 @@ it("asks the host again after a failed answer instead of keeping the failure", a
 })
 
 it("sends the creation over the session of the moment, not the one checked first", async () => {
-  // Asking the host is a round trip, and a session retired inside it must not
-  // be the one this create goes out on.
   const retired = vi.fn()
   const live = vi.fn(async ({ sessionId }: { sessionId: string }) => ({
     sessionId,
@@ -855,10 +837,6 @@ it("sends the creation over the session of the moment, not the one checked first
   expect(live).toHaveBeenCalledOnce()
 })
 
-/**
- * What a follow refused with `error` says it was translated from: the
- * panel's word and its cause. Stopped once told, so it tries nothing again.
- */
 const reading = async (error: unknown, client = followedGateway({ 0: error }).client) => {
   const effects = effectsOf(() => client)
   return new Promise<unknown>((done) => {
@@ -873,13 +851,8 @@ const reading = async (error: unknown, client = followedGateway({ 0: error }).cl
 }
 
 it.each([
-  // The gateway lost the configuration this conversation was created against:
-  // the one read failure this panel has a separate word for.
   ["session_setup_changed", "configuration-changed"],
-  // And the gateway not being able to read what it saved, which it caches and
-  // answers every later read from — so there is nothing left to keep trying.
   ["session_unreadable", "state-unreadable"],
-  // Known codes with nothing extra to tell somebody watching a stale transcript.
   ["session_not_found", "unavailable"],
   ["agent_not_configured", "unavailable"],
   ["unavailable", "unavailable"],
@@ -889,9 +862,6 @@ it.each([
 ] as const)(
   "turns the gateway's refused follow %s into the panel's own word",
   async (code, reason) => {
-    // The gateway sends the code as the message too, which is exactly the
-    // coincidence nothing may depend on: the message here names another code
-    // entirely and only the typed one is read.
     const error = await reading(refusal(code, "session_setup_changed"))
     expect(error).toBeInstanceOf(ConversationReadFailedError)
     expect(error).toMatchObject({ reason })
@@ -908,13 +878,8 @@ it.each([SessionErrorCode.Busy, SessionErrorCode.AgentStartupDeadline] as const)
 
 it("does not read a code this build has never heard of as one it has", async () => {
   for (const cause of [
-    // A code from a newer gateway, whose message is a code the panel *does*
-    // have a word for: nothing about a read is decided by a string.
     refusal("quantum_flux", "session_setup_changed"),
     refusal("", "busy"),
-    // The reason the wire's code is narrowed before it is looked up, rather
-    // than indexed with as it arrived: these are members of every object, and
-    // the values behind them are truthy and are not reasons.
     refusal("constructor", "constructor"),
     refusal("toString", "toString"),
   ]) {
@@ -925,9 +890,6 @@ it("does not read a code this build has never heard of as one it has", async () 
 })
 
 it("gives a read with no wire answer at all the same honest word", async () => {
-  // A dropped connection, a request that timed out, a view the client would not
-  // validate, and no session to ask: none of them is a view, and none of them
-  // claims more than that.
   for (const cause of [
     new Error("connection closed"),
     new TypeError("Conversation view is malformed"),
@@ -939,9 +901,7 @@ it("gives a read with no wire answer at all the same honest word", async () => {
   expect(offline).toMatchObject({ reason: "unavailable" })
 })
 
-/** The original bytes, described as they are uploaded. */
 const file = { digest: `sha256:${"ab".repeat(32)}`, mediaType: "image/heic", size: 3 }
-/** What the gateway stored them as. */
 const stored = {
   digest: `sha256:${"ef".repeat(32)}`,
   mediaType: "image/jpeg" as const,
@@ -949,7 +909,6 @@ const stored = {
 }
 const ticket = "cd".repeat(32)
 const bytes = new Blob(["raw"], { type: "image/heic" })
-/** A signal nobody aborts. */
 const live = () => new AbortController().signal
 const owed = async ({ requestId }: { requestId: string }) => ({
   requestId,
@@ -987,28 +946,16 @@ function staging(
 }
 
 it("holds every message bound the model keeps to the one the protocol generated", () => {
-  // Two sets of constants on purpose — the conversation model does not import a
-  // client SDK — and this adapter, which sees both, is where they are held to
-  // each other. The client's side of each is generated from
-  // `protocol/product/v1.json`, so a schema change that nobody carried into the
-  // model fails here rather than at the gateway.
   expect([...STORED_IMAGE_TYPES]).toEqual([...IMAGE_ATTACHMENT_TYPES])
   expect(MAX_SEND_TEXT_BYTES).toBe(MAX_MESSAGE_TEXT_BYTES)
   expect(MAX_SEND_IMAGES).toBe(MAX_MESSAGE_IMAGES)
   expect(MAX_SEND_TOTAL_IMAGE_BYTES).toBe(MAX_MESSAGE_IMAGE_BYTES)
-  // What one file may weigh to be attached at all is the upload path's bound.
   expect(MAX_ATTACHMENT_BYTES).toBe(MAX_UPLOAD_BYTES)
   expect(MAX_SEND_FILES).toBe(MAX_MESSAGE_FILES)
   expect(MAX_FILE_PATH_BYTES).toBe(MAX_FILE_PATH_BYTES_WIRE)
 })
 
 it("refuses locally exactly the paths the published rule refuses", () => {
-  // The model states the path rule in its own terms, because it does not
-  // import a client SDK, and the client compiles the one the schema publishes.
-  // Two statements of one rule is how the client came to accept a C1 control
-  // the gateway refused — and a message refused as `invalid_request` shows no
-  // sentence of its own, so that gap said nothing at all. This is where they
-  // are held to each other.
   for (const path of [
     "/a",
     "/Users/ada/report.pdf",
@@ -1360,13 +1307,7 @@ it.each([
     for (const control of controls) {
       const error = await control().catch((error: unknown) => error)
       expect(error).toBeInstanceOf(ControlFailedError)
-      // The reason and the outcome, as two facts: the same reason can arrive
-      // either way, so neither may be read out of the other.
       expect(error).toMatchObject({ reason, outcome })
-      // A control the gateway refused says why, in the client's own words,
-      // where the client has a sentence for that refusal. Where it has none,
-      // the general text stands; what the panel does with either is the
-      // application's to decide.
       expect((error as Error).message).toBe(message)
     }
   },
@@ -1397,9 +1338,6 @@ const answeredWith = (error: Error) =>
   )
 
 it.each([
-  // The gateway sends an ordinary diagnostic code beside a pending review; the
-  // server's own test pairs it with `audit_unavailable`. Two of these have no
-  // word here at all, and the review's state is certain in every one of them.
   ["audit_unavailable", undefined],
   ["stale_permission", undefined],
   ["session_not_found", "conversation-not-found"],
@@ -1408,8 +1346,6 @@ it.each([
   async (code, reason) => {
     const error = await answeredWith(answerRefused(code, "pending"))
     expect(error).toBeInstanceOf(ControlFailedError)
-    // The reason may be unknown; what became of the review is not, and a code
-    // with no word for it must not take the outcome down with it.
     expect(error).toMatchObject({ reason, outcome: "refused" })
   },
 )
@@ -1493,8 +1429,6 @@ it("gives a control failure this build has no word for no reason of its own", as
 })
 
 it("refuses an unopenable conversation in the panel's words, once, for every waiter", async () => {
-  // `create` is the prerequisite of both a send and a control, and is joined
-  // across callers; every one of them gets the same translated refusal.
   const create = vi.fn(() => {
     throw refusing("agent_startup_deadline")
   })
@@ -1509,7 +1443,6 @@ it("refuses an unopenable conversation in the panel's words, once, for every wai
   for (const error of failures) {
     expect(error).toBeInstanceOf(SubmissionRefusedError)
     expect(error).toMatchObject({ reason: "agent-startup-deadline" })
-    // The client's long sentence about a cold runtime, not a word from here.
     expect((error as Error).message).toMatch(/still starting and ran out of time/)
   }
 })
@@ -1546,7 +1479,6 @@ it("uploads the original bytes under the ticket and answers with what was stored
     { ticket, mediaType: "image/heic", bytes },
     { signal: expect.any(AbortSignal) },
   )
-  // The gateway's reference, not a restatement of what was uploaded.
   expect(reference).toEqual(stored)
   expect(reference.digest).not.toBe(file.digest)
 })
@@ -1558,15 +1490,11 @@ it.each([
     { mediaType: "image/heic" },
     "unsupported-image",
   ],
-  // Two different facts, and the tile offers a retry for neither — but it says
-  // something different for each, so a readable 6 MiB PNG is not reported as a
-  // format the gateway could not read.
   [
     "a readable image over the protocol's image bound",
     { size: MAX_IMAGE_ATTACHMENT_BYTES + 1 },
     "too-large",
   ],
-  // Neither fact: the gateway answered something this window cannot use at all.
   ["a reference that is malformed", { digest: "sha256:NOPE" }, "rejected"],
 ] as const)(
   "does not hand a message %s, however validly it was stored",
@@ -1627,11 +1555,9 @@ it.each([
     .catch((error: unknown) => error)
   expect(error).toBeInstanceOf(AttachmentStagingError)
   expect(error).toMatchObject({ reason, cause })
-  // Every one of these spends the ticket or leaves it unknown: no second PUT.
   expect(upload).toHaveBeenCalledOnce()
 })
 
-/** A backoff the test ends by hand: each wait is a promise it resolves. */
 function manualWait() {
   const waits: { ms: number; done: () => void }[] = []
   const asked = { next: () => {} }
@@ -1640,7 +1566,6 @@ function manualWait() {
       waits.push({ ms, done })
       asked.next()
     })
-  /** Resolves once the adapter is waiting for the `count`th time. */
   const reached = (count: number) =>
     new Promise<void>((resolve) => {
       const check = () => (waits.length >= count ? resolve() : undefined)
@@ -1666,7 +1591,6 @@ it("offers the same ticket again after a short wait when the gateway had no room
     live(),
   )
   await clock.reached(1)
-  // Nothing is sent again until the wait is over.
   expect(upload).toHaveBeenCalledOnce()
   clock.waits[0]!.done()
   await clock.reached(2)
@@ -1674,7 +1598,6 @@ it("offers the same ticket again after a short wait when the gateway had no room
   clock.waits[1]!.done()
   expect(await staged).toEqual(stored)
   expect(clock.waits.map((wait) => wait.ms)).toEqual(BUSY_RETRY_DELAYS_MS.slice(0, 2))
-  // One begin, one ticket: that refusal is the one that does not spend it.
   expect(begin).toHaveBeenCalledOnce()
   expect(upload.mock.calls.map(([sent]) => sent.ticket)).toEqual([ticket, ticket, ticket])
 })
@@ -1820,7 +1743,6 @@ it("hands the caller's signal to the upload, and stops offering a busy ticket on
   const begin = vi.fn(owed)
   const stopping = new AbortController()
   const upload = vi.fn(async () => {
-    // Removed while the gateway had no room: the wait is not worth taking.
     stopping.abort()
     throw busy()
   })
@@ -1862,7 +1784,6 @@ it("lists the gateway's conversations as the panel's summaries", async () => {
         archived: false,
       },
     ],
-    // The gateway's word that it left some out is carried, not dropped.
     complete: false,
   })
   expect(list).toHaveBeenLastCalledWith({ archived: false })
@@ -1879,7 +1800,6 @@ it("turns a refused or impossible list into the same word a stale view uses", as
   const failure = await refused.list(false).catch((error: unknown) => error)
   expect(failure).toBeInstanceOf(ConversationReadFailedError)
   expect((failure as ConversationReadFailedError).reason).toBe("unavailable")
-  // No gateway at all rejects the same way rather than throwing synchronously.
   const disconnected = await effectsOf(() => null)
     .list(false)
     .catch((error: unknown) => error)
@@ -1958,7 +1878,6 @@ it.each([SessionErrorCode.Busy, SessionErrorCode.Unavailable])(
       .delete("00000000-0000-4000-8000-000000000001")
       .catch((error: unknown) => error)
     expect(failure).not.toMatchObject({ outcome: "refused" })
-    // Nor read as a delete that happened: no tab is let go on its word.
     const reason = failure instanceof ControlFailedError ? failure.reason : undefined
     expect(deletedAnyway(reason)).toBe(false)
   },
@@ -2042,8 +1961,6 @@ it("tells the follower each note as its row shows it, and nothing it does not", 
     ],
   })
   const author = { kind: "grant", surface: "phone" }
-  // When it was accepted, what it was left for, and the turn that took it
-  // are the gateway's record; the row shows who, where it stands, and what.
   expect(said).toEqual([
     {
       view: expect.objectContaining({
@@ -2084,7 +2001,6 @@ it("reads a held file back through the client's verified fetch", async () => {
     { sessionId: "00000000-0000-4000-8000-000000000001", ...file },
     { signal },
   )
-  // No gateway to ask: not now, and said in the panel's words.
   await expect(
     effectsOf(() => null).readHeldFile(
       "00000000-0000-4000-8000-000000000001",

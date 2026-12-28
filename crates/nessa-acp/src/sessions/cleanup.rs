@@ -202,10 +202,7 @@ impl Drop for ProcessCleanup {
         }
         let grace = self.config.shutdown_grace;
         let kill_timeout = self.config.kill_timeout;
-        // This task is the sole owner after caller loss. Cancellation drops its
-        // retained resource and durable use guard without acknowledging release.
         drop(self.runtime.spawn(async move {
-            // Released with the loop's end: only once release is confirmed.
             let _until_released = until_released;
             let mut state = state;
             let mut backoff = Duration::from_millis(100);

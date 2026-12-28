@@ -9,7 +9,6 @@ import { answeredThreadId, isChatId } from "../../model/chat-id"
 import { answeredOf, isBrowserTool } from "../../model/browser-ask"
 import type { StepDiff, StepKind, StepPart, StepStatus } from "../../model/transcript"
 
-/** What a tool call did, in the window's four kinds; the provider's other kinds read as run. */
 export function stepKind(kind: SessionTool["kind"]): StepKind {
   switch (kind) {
     case "read":
@@ -26,11 +25,6 @@ export function stepKind(kind: SessionTool["kind"]): StepKind {
   }
 }
 
-/**
- * Where a call is. The gateway says pending, running, completed or failed; a
- * call still pending or running once its turn ended never settled, so it is
- * `stopped`. Any status this window does not know reads as finished.
- */
 function stepStatus(status: string, turnEnded: boolean): StepStatus {
   switch (status) {
     case "pending":
@@ -43,11 +37,6 @@ function stepStatus(status: string, turnEnded: boolean): StepStatus {
   }
 }
 
-/**
- * The file a call changed, as its trace draws it: the first the gateway
- * listed, a file the agent created read as empty before. The trace shows one
- * file's diff; the counts below are the call's across them all.
- */
 export function stepDiff(changes: readonly SessionToolChange[]): StepDiff | undefined {
   const [first] = changes
   return (
@@ -60,12 +49,7 @@ export function stepDiff(changes: readonly SessionToolChange[]): StepDiff | unde
   )
 }
 
-/**
- * Lines an edit added and removed, counting each line of one side the other
- * side does not also hold. A moved line counts as neither.
- */
 export function lineDelta(diff: StepDiff): { added: number; removed: number } {
-  // A file's closing newline ends its last line; it does not start another.
   const lines = (text: string) => (text === "" ? [] : text.replace(/\n$/, "").split("\n"))
   const before = new Map<string, number>()
   for (const line of lines(diff.from)) before.set(line, (before.get(line) ?? 0) + 1)
@@ -80,7 +64,6 @@ export function lineDelta(diff: StepDiff): { added: number; removed: number } {
   return { added, removed }
 }
 
-/** A JSON object read from `text`, or `undefined` for anything else. */
 function jsonObject(text: string | undefined): Record<string, unknown> | undefined {
   if (!text) return undefined
   try {
@@ -93,10 +76,6 @@ function jsonObject(text: string | undefined): Record<string, unknown> | undefin
   }
 }
 
-/**
- * The tool's own arguments in an agent's reported input: Codex wraps them as
- * `{server, tool, arguments}`, the others report them bare.
- */
 function mcpInput(
   input: Record<string, unknown> | undefined,
 ): Record<string, unknown> | undefined {
@@ -110,23 +89,12 @@ function mcpInput(
     : input
 }
 
-/**
- * Whether `tool` is a call to Nessa's own shell (`nessa-mcp`, served as
- * `nessa`). Claude and Codex name the server and tool; Opencode names
- * neither and titles the call `nessa_shell`.
- */
 function isNessaShell(tool: SessionTool): boolean {
   return tool.mcp
     ? tool.mcp.server === "nessa" && tool.mcp.tool === "shell"
     : nessaShellNames.has(tool.title)
 }
 
-/**
- * The few words the agent gave Nessa's shell for why it ran a command, which
- * the row shows in place of the tool's name. The arguments the gateway's
- * connection carried win over the agent's reported input, as for an app call
- * (`app-calls.ts`). The Input tab still shows the command. A call without one, or to any other tool, has none.
- */
 export function shellReason(tool: SessionTool): string | undefined {
   if (!isNessaShell(tool)) return undefined
   const args = jsonObject(tool.mcp?.argumentsJson) ?? mcpInput(jsonObject(tool.input))
@@ -193,11 +161,6 @@ export function namedThread(tool: SessionTool): string | undefined {
   return answeredThreadId.exec(tool.details)?.[1]
 }
 
-/**
- * One tool call as a step of its message. Times cross from the gateway's
- * clock to this device's by the view's own `serverNowMs`, as a usage limit's
- * reset does, so a running call's bar and the device's clock agree.
- */
 function subagentStep(
   step: SessionToolStep,
   turnEnded: boolean,

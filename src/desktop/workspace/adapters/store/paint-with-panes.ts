@@ -3,35 +3,8 @@ import { useStore } from "react-redux"
 import type { DesktopState, DesktopStore } from "../../../store"
 import { selectColumnCount, selectPaneShape } from "./selectors"
 
-/**
- * A painted read of the workspace. The click that opens a pane folds the
- * sidebar in the same dispatch (`arranged`). Rendering the window for that
- * dispatch, and painting the fold on the next frame, each missed the frame
- * budget: the click was the window's render, and the next frame restyled
- * the session list.
- *
- * A change that arrives with a new number of pane columns, or the same
- * number in a new shape (a swap, a drop, a pane moved under another), is
- * painted on the third frame, which is when the grid paints the new boxes
- * (`split-panes/ui/split-panes.tsx`). The next frame shows scene text that
- * was already laid out. The session list's measure and its tab stop wait
- * one frame more (`listPaintFrame`), so that commit does not restyle the
- * list. The count and the shape are recorded as painted on the box frame,
- * so a command that puts the old arrangement back waits for the grid again.
- * A change that does neither — a person's toggle, a focus move between
- * panes already open — is painted in the turn it happens. The value a row
- * or a pane compares is its own boolean, so a focus move renders the rows
- * that gained or lost it.
- */
-
-/**
- * The frame before the boxes. The window's fold is recorded then, while the
- * spare hold still keeps the sidebar in the row, so the fold does not lay
- * the panes out on its own.
- */
 export const spareFoldFrame = 2
 
-/** The frame, after the commit, on which the grid paints new boxes. */
 export const paneBoxFrame = 3
 
 export const listPaintFrame = 5
@@ -48,19 +21,11 @@ interface Arrangement {
 
 interface Gate {
   painted: number
-  /** Which pane is where, as last recorded on the box frame. */
   shape: string
-  /** The arrangement the wait is already counting down, so a later dispatch of that same arrangement does not start the wait over. */
   waiting: number | null
   waitingShape: string | null
-  /** How far that wait has run. A listener at or before this has already painted it. */
   at: number
-  /**
-   * The column count the session list has measured. The box frame does not
-   * move it; the list frame of a wait does.
-   */
   settled: number
-  /** Bumps when a wait reaches its last frame, including one that returns to `settled`. */
   epoch: number
   frames: number[]
   listeners: Set<Listener>
@@ -91,13 +56,11 @@ function cancel(gate: Gate) {
   gate.at = 0
 }
 
-/** Records the arrangement the grid is showing once the box frame has run. */
 function recordPainted(gate: Gate, now: Arrangement) {
   gate.painted = now.columns
   gate.shape = now.shape
 }
 
-/** Notifies each painted read on its frame. The last frame ends the wait. */
 function arm(gate: Gate, store: DesktopStore) {
   const now = arrangement(store)
   if (gate.waiting === now.columns && gate.waitingShape === now.shape) return
@@ -109,13 +72,10 @@ function arm(gate: Gate, store: DesktopStore) {
   for (const listener of gate.listeners) span = Math.max(span, listener.frames)
   const queue = (left: number) => {
     const id = requestAnimationFrame(() => {
-      // A newer wait replaced this one. Its own frames notify.
       if (gate.waiting !== paint.columns || gate.waitingShape !== paint.shape) return
       const at = span - left + 1
       gate.at = at
       if (left > 1) queue(left - 1)
-      // The boxes paint on this frame. A later command that restores the
-      // previous count has to wait again, with the grid.
       if (at === paneBoxFrame) recordPainted(gate, paint)
       if (left === 1) {
         gate.frames = []
@@ -152,11 +112,6 @@ function gateFor(store: DesktopStore): Gate {
   }
   gate.unsubscribe = store.subscribe(() => {
     const next = arrangement(store)
-    // The same arrangement is still waiting. This check is first: the box
-    // frame records that arrangement as painted while the list's frame is
-    // still ahead, and a toggle then must not cancel the rest of the wait.
-    // Listeners that already painted it take the toggle now; the ones still
-    // waiting read the store on their own frame.
     if (gate.waiting === next.columns && gate.waitingShape === next.shape) {
       for (const listener of gate.listeners) {
         if (listener.frames <= gate.at) listener.notify()
@@ -174,12 +129,6 @@ function gateFor(store: DesktopStore): Gate {
   return gate
 }
 
-/**
- * Whether the session list keeps the measure it had. True through a column
- * transition's list frame, including a command that puts the previous count
- * back after the boxes have painted: the list's own value never left that
- * count, and the boxes are still the ones just painted.
- */
 export function listMeasureHeld(store: DesktopStore): boolean {
   const gate = gates.get(store)
   if (!gate) return false
@@ -187,7 +136,6 @@ export function listMeasureHeld(store: DesktopStore): boolean {
   return selectColumnCount(store.getState()) !== gate.settled
 }
 
-/** Changes when a column transition reaches the frame that releases the list measure. */
 export function listMeasureEpoch(store: DesktopStore): number {
   return gates.get(store)?.epoch ?? 0
 }
@@ -199,16 +147,10 @@ function release(store: DesktopStore, gate: Gate) {
   gates.delete(store)
 }
 
-/**
- * `select` as last painted. The function may close over the caller's props;
- * it is read when the store notifies, not when this hook renders.
- */
 export function usePaintedWithPanes<T>(
   select: (state: DesktopState) => T,
   frames = paneBoxFrame,
 ): T {
-  // `useStore` directly: `hooks.ts` re-exports the selector, which reads the
-  // frame numbers from this module.
   const store = useStore() as DesktopStore
   const [value, setValue] = useState(() => select(store.getState()))
   const shown = useRef(value)
@@ -226,10 +168,6 @@ export function usePaintedWithPanes<T>(
       },
     }
     gate.listeners.add(listener)
-    // A mount folds the side columns in a layout effect before this gate
-    // exists, so the subscription never hears it. The store has already
-    // moved, and that fold is this frame. A change the gate is counting
-    // keeps its own frames.
     const live = selectRef.current(store.getState())
     const mounted = arrangement(store)
     if (

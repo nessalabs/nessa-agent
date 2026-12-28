@@ -1,18 +1,3 @@
-/**
- * The decisions waiting on the person across every chat: the queue the
- * Decisions view works through. Each is a chat whose list row carries an
- * agent's ask (`SessionSummary.ask`), so the gateway's list is the one
- * authority: a decision leaves the queue when the list says nothing is asked
- * there any more, never because the window guessed it was answered.
- *
- * A question an agent asked with its own question tool is here too, one page
- * per thing it asks (`SessionSummary.questions`), once all it asks is read.
- * The person decides each page; one answer goes to the whole question when
- * every page is decided (`docs/state/services/desktop/workspace/question-pages.md`).
- *
- * An access request is not here: it is answered on its red card in the chat,
- * where Approve raises the chat's access first.
- */
 import { LOCAL_GATEWAY_ID } from "./gateway-id"
 import { isScreeningAsk, screeningLabel } from "../../../conversation"
 import type { TranscriptAsked, TranscriptQuestion } from "./transcript"
@@ -24,44 +9,26 @@ import {
   type SessionSummary,
 } from "./workspace-index"
 
-/** One thing a question asks, as its own page. */
 export interface QuestionPage {
-  /** The question's identity here: its own key, else its execution and ask. */
   readonly key: string
-  /** The source's own key for it, which its answer names, when it gave one. */
   readonly sourceKey?: string
   readonly executionId: string
   readonly questionId: string
-  /** The agent's message the question came with. */
   readonly message: string
   readonly field: TranscriptAsked
-  /** Where the page is among the question's pages, from 0, and how many there are. */
   readonly at: number
   readonly of: number
 }
 
 export interface WaitingDecision {
   readonly sessionId: string
-  /**
-   * What one answer goes to: the ask itself (`ask.askId`), or the whole
-   * question a page belongs to (`page.key`). Sends, flights and what was
-   * decided are kept by it.
-   */
   readonly item: string
-  /** The chat's title, which names what the decision blocks. */
   readonly title: string
   readonly channelId: string
-  /** The asking agent's name as people say it. */
   readonly agent: string
-  /** What the agent is doing, in the source's words, when it said. */
   readonly doing?: string
-  /** For a page: the thing it asks, in the shape of an ask, with no suggestion. */
   readonly ask: OwnerAsk
   readonly page?: QuestionPage
-  /**
-   * When the chat last changed. While it waits on the person nothing else
-   * happens in it, so this is when the agent asked.
-   */
   readonly askedAtMs: number
   readonly blocking: boolean
 }
@@ -140,7 +107,6 @@ export function queueGroups(shown: readonly WaitingDecision[]): QueueGroups {
   return { urgent, ruleQuestions, calm }
 }
 
-/** A question's pages, once all it asks is read; none while it loads. */
 export function questionPages(question: TranscriptQuestion): readonly QuestionPage[] {
   if (question.loading !== undefined) return []
   const key = question.key ?? JSON.stringify([question.executionId, question.questionId])
@@ -156,7 +122,6 @@ export function questionPages(question: TranscriptQuestion): readonly QuestionPa
   }))
 }
 
-/** A page's id: unique among every page and ask, as its question's key is. */
 export function pageId(page: Pick<QuestionPage, "key" | "field">): string {
   return JSON.stringify([page.key, page.field.key])
 }
@@ -177,17 +142,10 @@ function pageAsk(page: QuestionPage): OwnerAsk {
   }
 }
 
-/** The choice the agent suggests, when its index names one. */
 export function suggested(ask: OwnerAsk): OwnerAskChoice | undefined {
   return ask.choices[ask.recommended]
 }
 
-/**
- * What the person's answer says, as their own message: a choice's label, or
- * the label, ". " and a note, which the gateway still reads as that choice;
- * or, for an answer in their own words, those words alone. Undefined when
- * there is nothing to send.
- */
 export function answerText(
   ask: OwnerAsk,
   answer: { readonly choice: number; readonly note?: string } | { readonly own: string },
@@ -226,23 +184,11 @@ export function acceptable(decision: WaitingDecision): boolean {
   return decision.page === undefined && suggested(decision.ask)?.picks === undefined
 }
 
-/**
- * Whether Accept all starts with a decision ticked: only when the suggested
- * choice is easy to undo. One that is costly to take back, can't be undone,
- * or whose agent did not say, is left for the person to tick, since a slip
- * in a bulk answer should only ever cost an undo.
- */
 export function acceptedByDefault(decision: WaitingDecision): boolean {
   if (decision.ask.kind === "rule") return false
   return maySendForPerson(suggested(decision.ask))
 }
 
-/**
- * The facts a decision's options can be compared on, each only when the
- * agent said it for some choice: a row the same blank on every column tells
- * the person nothing. Undo shows only when it differs between the choices,
- * as on the chat's card (`undoDiffers`).
- */
 export type OptionFact = "consequence" | "pros" | "cons" | "effort" | "undo"
 
 export function optionFacts(ask: OwnerAsk): readonly OptionFact[] {

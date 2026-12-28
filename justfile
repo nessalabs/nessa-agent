@@ -217,13 +217,13 @@ worktree +args:
 aws-mock:
     node --test verification/eval/enterprise/aws-emulator/suite.e2e.ts
 
-# Run diff-scoped tests: changed (default), plan, unit, ci, kani, models, or all.
+# Run diff-scoped tests: changed (default), plan, unit, spec, ci, kani, models, or all.
 [unix]
 [positional-arguments]
 test *args:
     node scripts/just-test.mjs "$@"
 
-# Run diff-scoped tests: changed (default), plan, unit, ci, kani, models, or all.
+# Run diff-scoped tests: changed (default), plan, unit, spec, ci, kani, models, or all.
 [windows]
 [positional-arguments]
 test *args:
@@ -256,3 +256,15 @@ rebuild-time +targets:
 [positional-arguments]
 rebuild-time +targets:
     node scripts/architecture/rebuild-time.mjs %*
+
+# Print the codebase health scorecard (hotspots, rebuild blast radius, explicit state).
+[unix]
+[positional-arguments]
+health-metrics *args:
+    node scripts/architecture/health-metrics.mjs "$@"
+
+# Print the codebase health scorecard (hotspots, rebuild blast radius, explicit state).
+[windows]
+[positional-arguments]
+health-metrics *args:
+    node scripts/architecture/health-metrics.mjs %*

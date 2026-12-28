@@ -1,6 +1,3 @@
-//! One terminal's saved record. `step` is the transition table in
-//! `docs/adr/done/1671-supervised-terminal-helper.md`. It performs no I/O.
-
 use super::{ResumeCause, ResumeFact, ResumePending};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

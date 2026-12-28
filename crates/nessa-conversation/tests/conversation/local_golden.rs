@@ -1,20 +1,3 @@
-//! Golden evidence of one local conversation on the real local stores: the
-//! records its stream holds, every audit row written, and the cleanup the
-//! agent was asked for and reported. Captured before the `Environment` port
-//! existed (#698), so a refactor beneath the conversation service that changes
-//! any of it — beyond the lease records that change adds — fails here.
-//!
-//! The golden file is the evidence. It is rewritten only by running this test
-//! with `NESSA_UPDATE_GOLDEN=1`, which a reviewer sees as a diff to it.
-//!
-//! One ordering is fixed by the test, not left to the scheduler. Creating a
-//! conversation returns while its agent's attachment still runs on a task of
-//! its own, so the attachment's `context_published` audit row and the first
-//! send's `queue_admitted` row race for the audit's next sequence number. They
-//! did before the port too (the pre-port code at c83b45f wrote
-//! `queue_admitted` first in 6 of 200 runs under load). The send therefore
-//! waits until the attachment's row is written, so every row is still
-//! compared, in the one order the golden was captured in.
 use super::{
     ConversationAgent, ConversationAgents, ConversationCaller, ConversationDependencies,
     ConversationLimits, ConversationService, RequestedConversation, SubmissionMode, SubmittedFile,
@@ -49,13 +32,8 @@ use std::{
 
 const CONVERSATION: &str = "0b7d3c1e-5a4f-4e2b-9c8d-7f6a5b4c3d2e";
 
-/// The wall-clock moment every event of the golden conversation arrives at.
-/// The SDK stamps each event with the wall clock, which differs run to run;
-/// the commit timing itself stays on the real runtime clock.
 const ARRIVED_AT_MS: u64 = 1_792_000_000_000;
 
-/// Runtime commit timing with a fixed wall clock, so the stamped arrival
-/// times in the records read the same every run.
 struct FixedWallClock(RuntimeMessageCommitClock);
 impl MessageCommitClock for FixedWallClock {
     fn now(&self) -> Duration {
@@ -99,9 +77,6 @@ fn files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     found
 }
 
-/// Whether an execution audit row records the attachment's context as
-/// published. The writer is still at work, so a file listed may be gone (a
-/// temporary one renamed) by the time it is read; that one is skipped.
 fn published(root: &Path) -> bool {
     let Ok(entries) = std::fs::read_dir(root) else {
         return false;
@@ -112,17 +87,10 @@ fn published(root: &Path) -> bool {
     })
 }
 
-/// What one local conversation leaves behind, rendered as text.
 struct Evidence {
-    /// The committed records of the conversation's stream, as the SDK folds
-    /// them, without the lease records `#698` adds.
     records: String,
-    /// Every audit row, by path under the audit directory.
     audit: String,
-    /// The cleanup the agent was asked for and what it reported.
     cleanup: String,
-    /// The lease records `#698` adds, kept out of the golden text and
-    /// asserted on their own.
     lease: Option<CurrentLease>,
 }
 
@@ -130,9 +98,6 @@ async fn run_local_conversation(root: &Path) -> Evidence {
     run_local_conversation_while(root, false).await
 }
 
-/// `hold_discovery` checks out this conversation's discovery entry for the
-/// whole turn. The turn does not read through that cache; a wait for it must
-/// not be what keeps the turn from completing.
 async fn run_local_conversation_while(root: &Path, hold_discovery: bool) -> Evidence {
     let provider = Arc::new(ProviderFactory::default());
     let clock: Arc<dyn Clock> = Arc::new(TestClock);
@@ -209,8 +174,6 @@ async fn run_local_conversation_while(root: &Path, hold_discovery: bool) -> Evid
         )
         .await
         .unwrap();
-    // The attachment publishes its context on its own task; wait for its row
-    // before the send writes one (see the module doc).
     let audit_root = root.join("audit");
     tokio::time::timeout(Duration::from_secs(5), async {
         while !published(&audit_root) {
@@ -257,8 +220,6 @@ async fn run_local_conversation_while(root: &Path, hold_discovery: bool) -> Evid
         .unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            // Stay off the record database until the provider has the turn,
-            // so a committed read is not holding it while the turn starts.
             let provider_has_turn = provider
                 .executions
                 .lock()
@@ -302,8 +263,6 @@ async fn run_local_conversation_while(root: &Path, hold_discovery: bool) -> Evid
         snapshot.invocations,
         snapshot.queue_history,
     );
-    // Execution audit rows are named by a random record identity, so they are
-    // put in the order their writer gave them; every other row by its path.
     let mut rows: Vec<(String, String)> = files(&audit_root)
         .into_iter()
         .map(|(path, bytes)| {
@@ -313,7 +272,6 @@ async fn run_local_conversation_while(root: &Path, hold_discovery: bool) -> Evid
                 let row: serde_json::Value = serde_json::from_str(&text).unwrap();
                 format!("execution/{:08}", row["sequence"].as_u64().unwrap())
             } else {
-                // The same key on every host: `/` between components.
                 relative
                     .components()
                     .map(|part| part.as_os_str().to_string_lossy())
@@ -341,9 +299,6 @@ async fn run_local_conversation_while(root: &Path, hold_discovery: bool) -> Evid
     }
 }
 
-/// The evidence as text, with every random identity other than the
-/// conversation's replaced by its order of first appearance, so two runs of
-/// the same conversation read the same.
 fn render(evidence: &Evidence) -> String {
     let text = format!(
         "### records\n{}\n### audit\n{}\n### cleanup\n{}",
@@ -372,7 +327,6 @@ fn render(evidence: &Evidence) -> String {
     out
 }
 
-/// The first hyphenated lowercase UUID in `text`, and where it starts.
 fn next_uuid(text: &str) -> Option<(usize, &str)> {
     let shape = [8, 4, 4, 4, 12];
     (0..text.len()).find_map(|start| {
@@ -402,8 +356,6 @@ async fn a_local_conversation_leaves_the_golden_records_audit_and_cleanup_eviden
     assert_eq!(evidence, golden);
 }
 
-/// Apart from the golden evidence, the run left exactly one lease: issued
-/// for the run, ended by the person's close, with the close's confirmation.
 #[tokio::test]
 async fn a_local_conversation_leaves_one_lease_for_its_run_ended_by_its_close() {
     let root = tempfile::tempdir().unwrap();
@@ -427,9 +379,6 @@ async fn a_local_conversation_leaves_one_lease_for_its_run_ended_by_its_close() 
     assert_eq!(actor.request_id(), "close");
 }
 
-/// The turn still completes while its discovery entry stays checked out.
-/// The per-stream wait is not on this path; a local turn that needed the
-/// entry would sit in that wait until this hold dropped, past the deadline.
 #[tokio::test]
 async fn a_local_turn_completes_while_its_discovery_entry_is_held() {
     let root = tempfile::tempdir().unwrap();

@@ -1,4 +1,3 @@
-//! Private namespace files adapt the desktop signal protocol and durable upgrade audit.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod files;
 #[cfg(any(target_os = "macos", target_os = "linux"))]

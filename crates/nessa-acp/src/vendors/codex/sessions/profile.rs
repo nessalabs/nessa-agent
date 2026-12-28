@@ -206,20 +206,11 @@ impl AcpProfile for CodexProfile {
         validate_adapter(result)
     }
     fn new_session_params(&self, config: &AcpConfig, _: &EffectiveCapabilities) -> Value {
-        // Codex takes no model, instructions, or tool policy here: its session is
-        // opened from its own configuration, which this binding supplies at
-        // launch and verifies below. Only the workspace and the trusted MCP
-        // servers belong in the request itself.
         let servers = config.mcp_server_entries();
         json!({"cwd":config.workspace,"mcpServers":servers})
     }
 
     fn session_configuration(&self, session_id: &str) -> Vec<Value> {
-        // Model first: the approval preset is Codex's own state, but the model is
-        // a selection the provider can refuse, and refusing it after the mode was
-        // set would leave a session configured half the way this binding asked.
-        // The effort level follows the model, which is what makes Codex list
-        // its effort option at all.
         [json!({"sessionId":session_id,"configId":"model","value":self.model})]
             .into_iter()
             .chain(
@@ -322,10 +313,6 @@ impl AcpProfile for CodexProfile {
         configured: bool,
     ) -> Result<(), AgentError> {
         match kind {
-            // Held to the same standard as the configuration responses, and no
-            // higher: this profile sets the model before the mode, so between
-            // those two requests a provider reporting its options is correct to
-            // say the mode is not `read-only` yet.
             "config_option_update" => {
                 configuration::verify_config(
                     update,
@@ -339,9 +326,6 @@ impl AcpProfile for CodexProfile {
                     configured,
                 )
             }
-            // A mode this binding has already put the session into, changing
-            // afterwards, is a different matter: that is the session leaving
-            // the approval policy it was given, whenever it arrives.
             "current_mode_update" => {
                 let reported = string(update, "currentModeId")?;
                 let selected = native_mode(self.approval_mode);
@@ -362,10 +346,6 @@ impl AcpProfile for CodexProfile {
         input: &ExecutionRequest,
         capabilities: &EffectiveCapabilities,
     ) -> Result<(), AgentError> {
-        // The reservation is Nessa's own budget for this binding. Unlike the
-        // Claude profile there is no matching ceiling handed to the provider:
-        // Codex takes no per-turn output limit through ACP, so this bounds what
-        // Nessa admits, not what Codex generates.
         if input.reserved_output_tokens != capabilities.limits().max_output() {
             return Err(AgentError::InvalidInput(
                 "output reservation must equal this binding's configured output ceiling".into(),

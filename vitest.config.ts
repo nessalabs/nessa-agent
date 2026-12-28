@@ -25,8 +25,6 @@ const designSystemEditorDependencies = designSystemLinked
       "@nessa-ui/react > @tiptap/extension-task-item",
       "@nessa-ui/react > @tiptap/extension-table",
       "@nessa-ui/react > @tiptap/extension-image",
-      // A modal dialog's scroll lock: its CommonJS build would load a second
-      // React (see `server.deps.inline` below); bundled here it shares this one.
       "@nessa-ui/react > radix-ui > @radix-ui/react-dialog > react-remove-scroll",
     ]
   : []
@@ -35,14 +33,10 @@ export default defineConfig({
   plugins: [pageClient(resolve("packages/nessa-client/src/entrances/page.ts"))],
   resolve: {
     dedupe: [...sharedPackages, "yjs"],
-    // The design system's import paths, from the one table
-    // (`scripts/nessa-ui-paths.mjs`) that `vite.config.ts` uses too, against
-    // the source as the `node_modules` link reaches it.
     alias: viteAliases(resolve(linkedSourceRoot)),
   },
   test: {
     include: ["src/**/*.test.ts", "src/**/*.test.tsx", "packages/**/*.test.ts"],
-    // This deployment runs Node's test runner with a real local Workers runtime.
     exclude: [...configDefaults.exclude, "packages/github-webhooks/**"],
     ...(process.env.VITEST_JUNIT_OUT
       ? {
@@ -66,15 +60,6 @@ export default defineConfig({
     },
     server: {
       deps: {
-        // Radix, and the Floating UI it positions popovers with, resolve React
-        // through the vendored design system's own pnpm store, so left to
-        // Node's resolver a component using `Slot` loads a second React and
-        // every hook in it throws on a null dispatcher. Transformed here
-        // instead, they go through the dedupe above. Everything from that
-        // store is inlined, rather than each package as a test meets it; a
-        // CommonJS build (react-remove-scroll's, under a modal menu or
-        // dialog) is required by Node regardless and still loads its own,
-        // unless the optimizer above bundles it, as it does for the dialog's.
         inline: [/radix-ui/, /@floating-ui/, /nessa_ui\/node_modules\//],
       },
     },

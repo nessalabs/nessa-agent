@@ -113,8 +113,6 @@ impl Drop for UnstartedGrant<'_> {
     }
 }
 
-// All observation and timer saves use this same supervisor-owned wait. Evidence
-// remains locked by the manager's one save future while ingress is paused.
 async fn await_supervised_save<Save, Execution, Failure>(
     save: Save,
     execution: Pin<&mut Execution>,
@@ -218,8 +216,6 @@ async fn run_pre_tool_hook<Execution>(
 where
     Execution: Future<Output = (ProviderExecutionReply, Option<InvocationCancellationEvent>)>,
 {
-    // A stop signaled while nothing polled the notice still wins, before any
-    // hook thread can start. A closed notice counts as a stop, as below.
     if !*wait.stop_observed && !matches!(wait.stop_notice.has_changed(), Ok(false)) {
         *wait.stop_observed = true;
     }
@@ -249,9 +245,6 @@ where
         running: Arc::clone(running),
         _permit: permit,
     };
-    // The hook thread can start well after this point. It reads the notice
-    // again as it starts: a stop sent before then wins and the hook never
-    // runs; one sent after it arrives while the hook runs, as any stop can.
     let admission = wait.stop_notice.clone();
     let task = tokio::task::spawn_blocking(move || {
         if !matches!(admission.has_changed(), Ok(false)) {
@@ -278,8 +271,6 @@ where
             outcome = &mut wait.execution, if !wait.result_known && wait.pending_provider_outcome.is_none() => {
                 *wait.pending_provider_outcome = Some(outcome);
             }
-            // The deadline is checked before the hook's result, so a verdict
-            // that is only seen after the deadline passed is a timeout.
             _ = &mut deadline => {
                 return PermissionReviewDecision {
                     index: None,
@@ -726,8 +717,6 @@ impl Agent {
         let before = ModelConfiguration::new(self.approval_mode(), self.effort_level());
         self.configured_provider(&ModelConfiguration::new(Some(mode), self.effort_level()))
             .map_err(ProviderOperationFailure::before_effect)?;
-        // A NextTurn model choice can leave a different binding executing.
-        // A direct preset ACK changes that binding's mode, not its model/effort.
         let active_configured = self
             .inner
             .lifecycle
@@ -746,7 +735,6 @@ impl Agent {
             })
             .await
             .map_err(|failure| {
-                // An adapter cannot reuse another operation's local refusal proof.
                 let (error, state) = failure.into_parts();
                 ProviderOperationFailure::new(error, state)
             });
@@ -879,9 +867,6 @@ impl Agent {
         level: EffortLevel,
         actor: ActionContext,
     ) -> ProviderOperationResult<()> {
-        // Owned by a task of its own, not by the caller: once the request is
-        // recorded, its settlement is recorded and applied to this Agent and
-        // its connection whether or not the caller still waits.
         let agent = self.clone();
         let waiter = CallerWaiter::EffortLevelChange(self.inner.manager.id().clone());
         contain_caller_wake(
@@ -892,7 +877,6 @@ impl Agent {
         )
         .await
         .unwrap_or_else(|_| {
-            // Panicked or cancelled: whether it reached the agent is not known.
             Err(ProviderOperationFailure::new(
                 AgentError::SubmissionUnresolved,
                 ProviderSessionState::CleanupRequired,
@@ -912,8 +896,6 @@ impl Agent {
             )
             .unsent());
         }
-        // Nothing attached is nothing to clean up: this attempt revoked no
-        // admission. Any other refusal here is the agent closing.
         let unavailable = |error: AgentError| {
             let state = if matches!(error, AgentError::AttachmentUnavailable(_)) {
                 ProviderSessionState::Usable
@@ -928,8 +910,6 @@ impl Agent {
             .lifecycle
             .attached_provider(&permit)
             .map_err(unavailable)?;
-        // Attached, but what the agent offers is not known until the
-        // connection is negotiated again (a restore in progress): not yet.
         if !self.operation_capabilities().negotiated() {
             return Err(ProviderOperationFailure::new(
                 AgentError::AttachmentUnavailable(AttachmentPhase::Starting),
@@ -974,8 +954,6 @@ impl Agent {
         record(change.requested())
             .await
             .map_err(ProviderOperationFailure::before_effect)?;
-        // Native verification survives later local failures; all callbacks after
-        // Requested share this owner and its single terminal audit attempt.
         let mut outcome = EffortChangeOutcome::Failed;
         let mut operation = Box::pin(async {
             let before = ModelConfiguration::new(self.approval_mode(), self.effort_level());
@@ -987,8 +965,6 @@ impl Agent {
             match sent {
                 Ok(()) => {
                     outcome = EffortChangeOutcome::Applied;
-                    // Effort cannot change the serialized preset; retain its
-                    // captured value instead of asking the factory again.
                     let configuration =
                         ModelConfiguration::new(before.approval_mode(), Some(level.clone()));
                     async {
@@ -1013,8 +989,6 @@ impl Agent {
                     })
                 }
                 Err(failure) => {
-                    // Only a typed unsent refusal on a usable connection proves
-                    // the old level remains in force.
                     if matches!(
                         failure.error(),
                         AgentError::Busy | AgentError::Unsupported(_)
@@ -1061,7 +1035,6 @@ impl Agent {
             Err(audit) => {
                 let (error, state) = match result {
                     Ok(()) => {
-                        // Verified and unrecorded: no turn may run under it.
                         self.inner
                             .lifecycle
                             .record_control_state(&permit, &ProviderSessionState::CleanupRequired);
@@ -1093,8 +1066,6 @@ impl Agent {
         audit: Arc<dyn ExecutionAudit>,
     ) -> Result<Self, AgentInitializationError> {
         let traces = provider.traces();
-        // A switch leaves the earlier provider's settings behind: they name
-        // that provider, which the new native session never had.
         let saved_configuration = if session_manager.switching() {
             None
         } else {
@@ -1216,8 +1187,6 @@ impl Agent {
         let (start, wait) = self.inner.lifecycle.start_attachment(authorization)?;
         let agent = self.clone();
         let work = self.inner.manager.carried(async move {
-            // Starting was selected synchronously. Close must join its actual
-            // audit receipt even if it fences provider I/O before this task runs.
             let started = agent
                 .inner
                 .lifecycle
@@ -1248,8 +1217,6 @@ impl Agent {
                                     };
                                     AttachmentAttemptFailure::new(failure.cause, source)
                                 })?;
-                            // The current normalized factory opens this attachment at
-                            // persisted settings before it is published.
                             let (published, published_evidence) = lifecycle
                                 .publish_attachment(start.generation, attached)
                                 .map_err(|_| AttachmentAttemptFailure::from(AgentError::Closed))?;
@@ -1320,9 +1287,6 @@ impl Agent {
                     recorded_context,
                 );
                 if let Ok(failed_evidence) = transition {
-                    // Initial attachment has no runner available to own queued
-                    // receipts. Claim their first terminal cause immediately;
-                    // a concurrent close keeps any owners it already cancelled.
                     let settlement = {
                         let mut scheduler = agent.inner.scheduler.lock().await;
                         agent
@@ -1358,10 +1322,6 @@ impl Agent {
                             original,
                         );
                     }
-                    // Failed pending work was already settled under the scheduler
-                    // lock above. Keep that lock available so concurrent admissions
-                    // can observe and reject this Failed attachment while its owned
-                    // resource cleanup is still running.
                     let attempt = agent.start_shutdown(SessionCloseRequest::SessionFailed);
                     let cleanup = lifecycle.complete_stop(&attempt).await;
                     Err(failure.with_cleanup(&attempt, cleanup.into_result().map(|_| ())))
@@ -1450,18 +1410,12 @@ impl Agent {
         work: &WorkPermit,
     ) -> Result<ExecutionOutcome, AgentError> {
         let id = input.execution_id.clone();
-        // Only a grant note is retired. A hook note on a turn that was not
-        // started under a grant must survive until its agent span closes.
         let _retire_unstarted_grant =
             self.note_grant_trace(&id, &submitter)
                 .then(|| UnstartedGrant {
                     agent: self,
                     execution_id: id.clone(),
                 });
-        // Close can retire the attachment after this invocation has acquired its
-        // work permit. Keep panic recovery's observation owner when it is still
-        // available, but never let that optional drain bypass persistence of the
-        // already accepted input.
         let observation_events = self
             .inner
             .lifecycle
@@ -1475,8 +1429,6 @@ impl Agent {
                 Ok(Poll::Pending) => Poll::Pending,
                 Ok(Poll::Ready(result)) => Poll::Ready(Some(result)),
                 Err(_) => {
-                    // Close admission before dropping the failed future. The
-                    // owned invocation slot remains held throughout cleanup.
                     self.stop_control_admission();
                     Poll::Ready(None)
                 }
@@ -1492,9 +1444,6 @@ impl Agent {
             .shutdown_after_failure(SessionCloseRequest::ExecutionFailed)
             .await;
         if cleanup.is_confirmed() {
-            // A storage panic can interrupt observation after the provider queued
-            // its terminal event. Consume ready evidence while this invocation
-            // still owns it; never let that buffer spill into the next run.
             let Some(observation_events) = observation_events else {
                 if let Err(error) = cleanup.into_result() {
                     failure = AgentError::OperationAndCleanupFailure {
@@ -1551,9 +1500,6 @@ impl Agent {
             .await
     }
 
-    // Dispatch preflight and recovery drain only immediately ready observations,
-    // under the same size, ownership, history, and persistence checks as normal delivery. A provider
-    // that remains ready forever cannot extend this loop beyond retention limits.
     async fn drain_ready_observations(
         &self,
         events: &Arc<Mutex<Box<dyn ExecutionEventStream>>>,
@@ -1562,8 +1508,6 @@ impl Agent {
             |error| ObservationFailure::new(error, ObservationFailureCause::ExecutionFailed);
         let mut events = events.lock().await;
         for _ in 0..MAX_RETAINED_OUTPUT_EVENTS {
-            // An exhausted Tokio task budget must not hide already-buffered
-            // input. The event-count and payload limits bound this ready pass.
             let mut next = Box::pin(tokio::task::unconstrained(events.next()));
             let ready = poll_fn(|context| Poll::Ready(next.as_mut().poll(context))).await;
             drop(next);
@@ -1742,13 +1686,9 @@ impl Agent {
                 .settle_undispatched_invocation(index, work, Err(error))
                 .await;
         }
-        // Drop the registry guard before hook code runs: a hook may register another.
         let registered = self.inner.hooks.read().expect("hook registry").clone();
         let hooks = InvocationHooks::new(registered);
         let session_id = attached.session.id().clone();
-        // The saved record says who started this turn. Hooks read it from
-        // there, so a resumed turn is judged as the turn it was saved as.
-        // It is read for every invocation, so a review always has it.
         let capture = !hooks.is_empty();
         let before_gate = match self
             .inner
@@ -1806,10 +1746,6 @@ impl Agent {
                 .await
             }
         };
-        // A prior invocation can leave trailing cancellation evidence or invalid
-        // output buffered. Validate it before this input gains dispatch authority
-        // or reaches the provider. Ready evidence uses the same bounded path as
-        // cleanup recovery; a Pending stream is not awaited here.
         let preparation = match preparation {
             Ok(()) => match self.drain_ready_observations(&attached.events).await {
                 Ok(()) => Ok(()),
@@ -1825,11 +1761,6 @@ impl Agent {
         };
         let preparation =
             preparation.and_then(|()| checked_tools_unsupported(&initiation, self.approval_mode()));
-        // The notes the saved turn took reach the provider with its message,
-        // read from the conversation's records: the saved request never holds
-        // them, so history and retries see the person's words alone.
-        // Checked again with them: what the provider is handed must fit it,
-        // or the turn fails here with nothing sent.
         let dispatched = match preparation {
             Ok(()) => match self.with_taken_notes(index, &input).await {
                 Ok(dispatched) => attached
@@ -1858,9 +1789,6 @@ impl Agent {
                     .await;
             }
         };
-        // Permission-review hooks are this turn's tool policy. A remembered
-        // allow stays parked until they decide, and the hold ends with the
-        // invocation so a later turn without those hooks answers immediately.
         let _remembered_allow_hold = hooks.reviews_permissions().then(|| {
             attached
                 .session
@@ -1887,11 +1815,7 @@ impl Agent {
                 .session
                 .execute(dispatched, work.native_handoff())
                 .await;
-            // Capture the existing stop authority with the reply. A later Stop
-            // cannot retroactively authorize an earlier cancellation report.
             let cancellation_at_reply = work.cancellation();
-            // Session usability is a live lifecycle fact. Apply it before this
-            // future exposes the reply, even when an observation save is stalled.
             if let ProviderExecutionReply::Finished(report) = &outcome {
                 self.inner
                     .lifecycle
@@ -1916,8 +1840,6 @@ impl Agent {
         loop {
             if let Some(error) = pending_save_failure.take() {
                 storage_failure.get_or_insert(error.clone());
-                // Fence admission and start cleanup before a captured report can
-                // require another save. The reply remains pending below.
                 let cleanup = self
                     .shutdown_after_failure(SessionCloseRequest::ExecutionFailed)
                     .await;
@@ -1927,8 +1849,6 @@ impl Agent {
                 }
                 if !cleanup.is_confirmed() && result.is_none() && pending_provider_outcome.is_none()
                 {
-                    // An unconfirmed cleanup cannot promise eventual settlement.
-                    // Preserve a reply only if it is already ready.
                     tokio::select! {
                         biased;
                         outcome = &mut execution => pending_provider_outcome = Some(outcome),
@@ -2019,9 +1939,6 @@ impl Agent {
                 });
             }
             if admission_rejected && observed_current_execution && observation_failure.is_none() {
-                // A rejected attempt cannot own observations. Keep its accepted
-                // prefix, then stop immediately rather than draining an unbounded
-                // ready stream from a provider that already violated the contract.
                 self.inner.manager.reject_dispatch(&input.execution_id);
                 let error = AgentError::Protocol(
                     "provider rejected admission after emitting execution observations".into(),
@@ -2032,16 +1949,11 @@ impl Agent {
                 observation_failure = Some(failure);
             }
             if admission_rejected && (storage_failure.is_some() || observation_failure.is_some()) {
-                // Invalid foreign observations already ran cleanup in the shared
-                // event path too. Do not poll another ready item after that failure.
                 ended = true;
             }
             if result.is_some() && ended {
                 break;
             }
-            // A storage save may hold evidence while the provider settles or
-            // Stop arrives. Reacquire that lock as one select branch instead of
-            // blocking the entire invocation supervisor before the select.
             let message_deadline = self.inner.manager.try_pending_message_deadline();
             if stop_observed && result.is_none() && !work.execution_started() {
                 result = Some(if work.turn_stopped() {
@@ -2055,15 +1967,10 @@ impl Agent {
                 biased;
                 _ = stop_notice.changed(), if !stop_observed => {
                     stop_observed = true;
-                    // Already dispatched: keep draining confirmed provider
-                    // settlement and cancellation evidence while close cleans up.
                 }
                 outcome = &mut execution, if result.is_none() => {
                     pending_provider_outcome = Some(outcome);
                 }
-                // Unconfirmed cleanup cannot promise a finite observation stream.
-                // Capture an already-ready execution reply above, then stop before
-                // another ready chunk can delay settlement or an explicit close.
                 _ = async {}, if stop_after_ready_settlement => break,
                 _ = self.inner.manager.await_admission_writes(), if message_deadline.is_none() => {},
                 () = async {
@@ -2092,8 +1999,6 @@ impl Agent {
                             let event = self.inner.manager.observed(event);
                             observed_current_execution |= event.execution_id() == &input.execution_id;
                             if admission_rejected && observed_current_execution {
-                                // Fence controls before validation or persistence can suspend.
-                                // The shared failure path below joins this cleanup attempt.
                                 self.inner.lifecycle.start_stop_for(work_generation, SessionCloseRequest::ExecutionFailed);
                             }
                             if let Err(error) = self.inner.manager.validate_observation_owner(&event).and_then(|()| event.validate_payload_size()) {
@@ -2162,8 +2067,6 @@ impl Agent {
                             };
                             if let Some(proposed) = proposed {
                                 drop(events);
-                                // The hook wait cannot poll the message-commit
-                                // deadline, so earlier output is saved first.
                                 if let Err(error) = await_supervised_save(
                                     self.inner.manager.flush_pending_messages(),
                                     execution.as_mut(),
@@ -2172,8 +2075,6 @@ impl Agent {
                                     &mut pending_provider_outcome,
                                     result.is_some(),
                                 ).await {
-                                    // Like any failed save, it ends the turn at
-                                    // the top of the loop; no hook runs for it.
                                     self.inner.updates.lost(event.execution_id());
                                     pending_save_failure.get_or_insert(error);
                                     events = attached.events.lock().await;
@@ -2244,8 +2145,6 @@ impl Agent {
                                             ended = true;
                                             stop_after_ready_settlement = !confirmed;
                                         } else if let Some(failure) = applied.failure {
-                                            // The turn ended and the session stays
-                                            // usable; the failure is still reported.
                                             refusal_failure = Some(match refusal_failure.take() {
                                                 None => failure,
                                                 Some(first) => AgentError::MultipleOperationFailures {
@@ -2256,12 +2155,6 @@ impl Agent {
                                         }
                                         events = attached.events.lock().await;
                                     }
-                                    // A refused review is already answered or
-                                    // withdrawn, and a stopping one is not for a
-                                    // person: only an allowed review is published.
-                                    // A remembered rule is read only after the
-                                    // review hook allows the tool
-                                    // (`a_review_hook_refusal_stops_a_remembered_allow_before_the_tool_starts`).
                                     if matches!(decision.verdict, ToolVerdict::Allow) {
                                         let mut released = true;
                                         if hook_reviews {
@@ -2329,8 +2222,6 @@ impl Agent {
                                                     }
                                                 }
                                                 if !answered_by_rule {
-                                                    // No rule answered. The deadline and the
-                                                    // waiting notice start now, after the check.
                                                     let _ = SupervisedWait {
                                                         execution: execution.as_mut(),
                                                         stop_notice: &mut stop_notice,
@@ -2360,24 +2251,17 @@ impl Agent {
                             let cause = error.cause();
                             let error = error.into_error().bounded();
                             ended = true;
-                            // A failed reader cannot deliver further evidence. Ask
-                            // the adapter to stop before awaiting its pending result.
                             let (failure, confirmed) = self.stop_after_observation_failure(error, cause).await;
                             observation_failure = Some(failure);
                             stop_after_ready_settlement = !confirmed;
                         }
                     }
                 }
-                // Drain observations already available at settlement, including a
-                // second terminal event. A conforming stream may remain open for
-                // the next invocation, so do not await future observations here.
                 _ = async {}, if admission_rejected || (result.is_some() && (terminal.is_some() || storage_failure.is_some())) => break,
             }
         }
         self.inner.manager.retire_observations(&input.execution_id);
         if admission_rejected {
-            // A clean rejection reaches here as soon as the ready-event drain
-            // encounters Pending. It never awaits an observation arriving later.
             self.inner.manager.reject_dispatch(&input.execution_id);
         }
         if observation_failure.is_none() {
@@ -2424,11 +2308,6 @@ impl Agent {
             }),
             None => result,
         };
-        // Persist the final local receipt too: a successful provider result can
-        // coexist with a later storage/hook failure. Direct invocation
-        // has no queue runner to perform this final write on its behalf.
-        // The after hook sees the same bounded window a permission-review hook saw.
-        // The suffix is copied first so the evidence lock is not held across the callback.
         let hooked = self
             .settle_after_hooks(&hooks, &session_id, &input, index, result)
             .await;
@@ -2489,9 +2368,6 @@ impl Agent {
         };
         let (reason, outcome) = (refusal.reason(), refusal.outcome());
         if outcome == RefusalOutcome::CloseSession {
-            // The withdrawal is the audit record, and the session can record
-            // it only while it is still open, so it precedes the close. The
-            // panel sentence is that cancellation.
             let recorded = wait
                 .run(self.withdraw_hook_refusal(
                     session,
@@ -2528,8 +2404,6 @@ impl Agent {
             deny_option(event).is_some(),
             self.supports_turn_cancel(),
         );
-        // An end-turn the provider has already finished is continue: the
-        // cancellation would say the turn stopped, and it did not.
         let recorded = if effective == RefusalOutcome::EndTurn && wait.provider_settled() {
             RefusalOutcome::Continue
         } else {
@@ -2542,10 +2416,6 @@ impl Agent {
         if delivery_failure.is_none() && recorded != RefusalOutcome::EndTurn {
             return AppliedVerdict::default();
         }
-        // The provider can settle while the refusal is delivered. Only its
-        // captured reply shows that: a turn no longer active may instead have
-        // been retired by cleanup a failed control reported, and that still
-        // needs the stop.
         if wait.provider_settled() {
             return AppliedVerdict {
                 closed: None,
@@ -2565,9 +2435,6 @@ impl Agent {
                     failure: delivery_failure,
                 }
             }
-            // The reply arrived while the cancel ran, so the cancel found no
-            // turn and sent nothing. A cancel that reached the provider keeps
-            // its failure.
             Err(failure)
                 if wait.provider_settled()
                     && matches!(failure.error(), AgentError::Unsupported(_))
@@ -2613,8 +2480,6 @@ impl Agent {
         outcome: RefusalOutcome,
     ) -> Result<(), AgentError> {
         let (id, attribution, explanation) = hook_attribution(event, index, reason, outcome)?;
-        // Only a continue is an answer. A terminal outcome withdraws the review,
-        // so no answer, and nothing an adapter could replay, carries one.
         let deny = (outcome == RefusalOutcome::Continue)
             .then(|| deny_option(event))
             .flatten();
@@ -2683,9 +2548,6 @@ impl Agent {
             .await
             .map_err(AgentError::Storage)
     }
-    // Confirmed teardown must settle admitted execution work, including audit-only
-    // cleanup errors. Uncertain teardown cannot promise settlement: the caller
-    // polls once for an already-ready result and otherwise retains None.
     async fn stop_after_observation_failure(
         &self,
         error: AgentError,
@@ -2714,9 +2576,6 @@ impl Agent {
         self.inner.lifecycle.complete_stop(&attempt).await
     }
 
-    // The CleanupRequired report owns this stop, so it may name the unstarted
-    // execution-failed fence. An observation deadline uses shutdown_after_failure
-    // and keeps that fence.
     async fn shutdown_naming_fence(&self, request: SessionCloseRequest) -> CleanupReport {
         let attempt = self.start_shutdown_naming_fence(request);
         self.inner.lifecycle.complete_stop(&attempt).await
@@ -3013,7 +2872,6 @@ mod hook_wait_tests {
         let entered = Arc::new(AtomicBool::new(false));
         let hooks = InvocationHooks::new(vec![Arc::new(EnteredHook(entered.clone()))]);
         let (stop, mut stop_notice) = watch::channel(None);
-        // Signaled while the supervisor was not polling the notice.
         stop.send_replace(None);
         let mut stop_observed = false;
         let mut pending_provider_outcome = None;
@@ -3044,7 +2902,6 @@ mod hook_wait_tests {
         .await;
         assert!(matches!(decision.verdict, ToolVerdict::Stopped));
         assert!(stop_observed);
-        // A hook thread, had one started, enters well within this.
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
         assert!(!entered.load(Ordering::SeqCst), "no hook thread started");
     }
@@ -3056,7 +2913,6 @@ mod hook_wait_tests {
             .build()
             .unwrap();
         runtime.block_on(async {
-            // Hold the only blocking thread, so the hook thread is queued.
             let (free, held) = std::sync::mpsc::channel::<()>();
             let occupier = tokio::task::spawn_blocking(move || held.recv());
             let entered = Arc::new(AtomicBool::new(false));
@@ -3093,7 +2949,6 @@ mod hook_wait_tests {
                 &mut wait,
             );
             tokio::pin!(review);
-            // The supervisor checks stop and queues the hook thread.
             let first = std::future::poll_fn(|cx| {
                 std::task::Poll::Ready(Future::poll(review.as_mut(), cx))
             })
@@ -3104,7 +2959,6 @@ mod hook_wait_tests {
             occupier.await.unwrap().unwrap();
             let decision = review.await;
             assert!(matches!(decision.verdict, ToolVerdict::Stopped));
-            // Let the queued hook thread run, had it been going to.
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
             assert!(!entered.load(Ordering::SeqCst), "the hook did not run");
         });

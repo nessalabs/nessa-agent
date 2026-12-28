@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-/** Recovery ordering through local commands, authoritative replacement and actual panel rendering. */
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"

@@ -13,51 +13,37 @@ use std::{
 };
 use tokio::sync::{mpsc, oneshot, Notify};
 
-/// Commands one connection holds unanswered, sent and not yet sent. A window
-/// answers each at once, so more than this means it has stopped reading.
 pub const MAX_WINDOW_COMMANDS: usize = 8;
 
-/// Why a command could not be handed to a window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CommandRefusal {
-    /// No open connection holds that window now.
     Gone,
-    /// The connection holding it has [`MAX_WINDOW_COMMANDS`] unanswered.
     Busy,
 }
 
 type Owner = (OrganizationId, PrincipalId);
 
-/// Every open window, by owner, then by the order its connection opened.
 #[derive(Default)]
 pub struct WorkspaceWindows {
     focus_holds: AtomicU64,
-    /// Counts publications across every connection, so the latest is known.
     published: AtomicU64,
-    /// Numbers commands across every connection.
     commands: AtomicU64,
     windows: Mutex<HashMap<Owner, BTreeMap<u64, Publication>>>,
-    /// Woken by every publication, for a caller waiting on a revision.
     publications: Notify,
 }
 
-/// A connection's place: what it published last, if anything, and its
-/// window, if that publication had one; where its commands go, and the
-/// answers it owes.
 struct Publication {
     said: Option<Said>,
     window: Option<Arc<WorkspaceWindow>>,
     focus_generation: u64,
     focus_holds: HashMap<u64, Box<dyn Send>>,
     commands: mpsc::Sender<WindowCommand>,
-    /// By command id: the window it was for, and its caller's answer.
     owed: HashMap<u64, (String, oneshot::Sender<WindowAnswer>)>,
 }
 
 struct Said {
     id: String,
     revision: u64,
-    /// When, among every connection's publications.
     at: u64,
 }
 
@@ -66,9 +52,6 @@ impl WorkspaceWindows {
         Arc::new(Self::default())
     }
 
-    /// A place for one connection of `principal`'s to publish its window in,
-    /// empty until it does, and the commands sent to its window, for the
-    /// connection to deliver. Dropping the slot withdraws the window.
     pub fn open(
         self: &Arc<Self>,
         organization: OrganizationId,
@@ -112,13 +95,6 @@ impl WorkspaceWindows {
         }
     }
 
-    /// Hands `action` to the connection that holds `window_id`'s latest word,
-    /// and the answer it will owe. The answer's sender is dropped, unsent,
-    /// when that connection closes first.
-    ///
-    /// # Errors
-    /// [`CommandRefusal::Gone`] when no open connection holds that window,
-    /// [`CommandRefusal::Busy`] when the one holding it owes too many answers.
     pub fn command(
         &self,
         organization: &OrganizationId,
@@ -144,7 +120,6 @@ impl WorkspaceWindows {
                 (said.revision, said.at)
             })
             .ok_or(CommandRefusal::Gone)?;
-        // Answers whose caller stopped waiting are owed to nobody.
         holder.owed.retain(|_, (_, answer)| !answer.is_closed());
         if holder.owed.len() >= MAX_WINDOW_COMMANDS {
             return Err(CommandRefusal::Busy);
@@ -165,10 +140,6 @@ impl WorkspaceWindows {
         Ok(answered)
     }
 
-    /// Waits until `window_id`'s latest word is at least `revision`, on any
-    /// of its owner's connections: true then, at once when it is already;
-    /// false once no connection holds the window (it closed, or withdrew
-    /// it). The caller bounds the wait.
     pub async fn published(
         &self,
         organization: &OrganizationId,
@@ -187,15 +158,12 @@ impl WorkspaceWindows {
                 .map(|window| window.revision);
             match held {
                 Some(held) if held >= revision => return true,
-                // Withdrawn: its connection closed, or it said it shows nothing.
                 None => return false,
                 Some(_) => notified.await,
             }
         }
     }
 
-    /// The windows `principal` in `organization` has open and published:
-    /// each window once, as its latest publication says, newest first.
     pub fn of(
         &self,
         organization: &OrganizationId,
@@ -224,8 +192,6 @@ impl WorkspaceWindows {
     }
 
     fn lock(&self) -> MutexGuard<'_, HashMap<Owner, BTreeMap<u64, Publication>>> {
-        // Every change here is one insert or remove: a panic elsewhere while
-        // the lock was held leaves nothing half written.
         self.windows
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -248,15 +214,12 @@ fn latest_windows(owned: &BTreeMap<u64, Publication>) -> HashMap<&str, (u64, &Sa
     latest
 }
 
-/// One connection's window. Dropped with its connection, which withdraws it.
 pub struct WindowSlot {
     windows: Arc<WorkspaceWindows>,
     owner: Owner,
     id: u64,
 }
 
-/// Observes the published pane on this connection. Holding this observer does
-/// not keep the window slot open.
 #[derive(Clone)]
 pub struct WindowFocus {
     windows: Arc<WorkspaceWindows>,
@@ -264,7 +227,6 @@ pub struct WindowFocus {
     id: u64,
 }
 
-/// The focused conversation and the publication that installed this focus.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FocusedConversation {
     conversation: ConversationId,
@@ -293,7 +255,6 @@ fn focused(window: Option<&WorkspaceWindow>) -> Option<&ConversationId> {
     }
 }
 
-/// Unregisters one view's hold. Window publication itself also retires holds.
 pub struct WindowFocusHold {
     focus: WindowFocus,
     generation: u64,
@@ -327,13 +288,11 @@ impl WindowFocus {
         })
     }
 
-    /// The focused conversation while this slot's latest window shows its panes.
     pub fn current(&self) -> Option<FocusedConversation> {
         let windows = self.windows.lock();
         self.current_in(windows.get(&self.owner)?)
     }
 
-    /// The next focus different from `previous`, including withdrawal.
     pub async fn changed(&self, previous: &Option<FocusedConversation>) {
         loop {
             let notified = self.windows.publications.notified();
@@ -346,11 +305,6 @@ impl WindowFocus {
         }
     }
 
-    /// Installs the view's lease only for the current focus generation. This
-    /// slot drops the lease during focus publication, before a close or a
-    /// replacement becomes visible. The registration may outlive the lease.
-    /// Its destructor may finish an admitted local commit and must not call
-    /// into the window registry.
     pub fn hold<Lease: Send + 'static>(
         &self,
         focus: &FocusedConversation,
@@ -376,11 +330,6 @@ impl WindowFocus {
 }
 
 impl WindowSlot {
-    /// Holds `window` as this connection's, or withdraws it when `None`,
-    /// unless a later revision of the window is held already, on this or
-    /// another of its connections: requests may be answered out of order,
-    /// and the newest word wins. `id` is the
-    /// window's own, the same on each of its connections.
     pub fn publish(
         &self,
         id: &str,
@@ -392,8 +341,6 @@ impl WindowSlot {
         let owned = windows
             .get_mut(&self.owner)
             .expect("a slot's place lives until the slot is dropped");
-        // The window's highest revision on any of its connections is the
-        // guard: a late answer on a connection it left behind says less.
         let newest = owned
             .values()
             .filter_map(|other| other.said.as_ref())
@@ -406,8 +353,6 @@ impl WindowSlot {
                 applied: false,
             };
         }
-        // What a connection this window left behind holds is older than this:
-        // forgotten, so it cannot read as open once this connection closes.
         for (slot, other) in owned.iter_mut() {
             let Some(said) = other.said.as_ref() else {
                 continue;
@@ -443,10 +388,6 @@ impl WindowSlot {
         }
     }
 
-    /// Settles the command `command` for `window_id` with `answer`, when
-    /// this connection owes it. False for a command it does not owe:
-    /// answered already, never sent here, for another window, or no longer
-    /// awaited.
     pub fn answer(&self, window_id: &str, command: u64, answer: WindowAnswer) -> bool {
         let mut windows = self.windows.lock();
         let Some(owed) = windows
@@ -477,7 +418,6 @@ impl Drop for WindowSlot {
             }
         }
         drop(windows);
-        // A wait for this window's publication hears it is gone.
         self.windows.publications.notify_waiters();
     }
 }

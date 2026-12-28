@@ -1,5 +1,3 @@
-//! Linux-GNU acceptance of the actual executable's bootstrap wiring. The loaded
-//! fixture's destructor observes only its own synthetic --help process at exit.
 #![cfg(all(target_os = "linux", target_env = "gnu"))]
 use std::{fs, process::Command};
 

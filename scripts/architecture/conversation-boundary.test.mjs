@@ -1,4 +1,3 @@
-/** Bare Node contract, also run where frontend dependencies are absent. */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { conversationImportAllowed } from "./conversation-boundary.mjs"

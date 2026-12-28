@@ -1,6 +1,3 @@
-//! A change sent to a window is recorded as made only once the window says
-//! so, as refused only when it is refused, and as unconfirmed when the window
-//! went quiet or away after it was sent: it may still have made it.
 use super::*;
 use crate::application::{
     ConversationFuture, WindowControlAudit, WindowControlAuditRecord, WindowControlError,
@@ -71,14 +68,12 @@ async fn a_change_the_window_does_not_confirm_is_unconfirmed_not_refused() {
         )
     };
 
-    // Answered once its publication is held: made.
     let (done, ()) = tokio::join!(control(), async {
         let command = commands.recv().await.unwrap();
         slot.publish(WINDOW, 2, Some(shown(false)));
         assert!(slot.answer(WINDOW, command.id, WindowAnswer::Applied { revision: 2 }));
     });
     assert!(done.unwrap().changed);
-    // Refused by the window: refused.
     let (done, ()) = tokio::join!(control(), async {
         let command = commands.recv().await.unwrap();
         assert!(slot.answer(
@@ -91,12 +86,10 @@ async fn a_change_the_window_does_not_confirm_is_unconfirmed_not_refused() {
         done,
         Err(WindowControlError::Refused(WindowCannot::NoRoom))
     ));
-    // Sent, and never answered: the window may yet carry it out.
     let (done, _sent) = tokio::join!(control(), commands.recv());
     let error = done.unwrap_err();
     assert_eq!(error.code(), "window_not_answering");
     assert!(matches!(error, WindowControlError::Unsure(_)));
-    // Sent, and the connection closed before an answer.
     let (done, ()) = tokio::join!(control(), async {
         commands.recv().await.unwrap();
         drop(slot);
@@ -104,7 +97,6 @@ async fn a_change_the_window_does_not_confirm_is_unconfirmed_not_refused() {
     let error = done.unwrap_err();
     assert_eq!(error.code(), "window_unavailable");
     assert!(matches!(error, WindowControlError::Unsure(_)));
-    // Nothing to send to: refused, never sent.
     let error = control().await.unwrap_err();
     assert!(matches!(error, WindowControlError::NoWindow));
 

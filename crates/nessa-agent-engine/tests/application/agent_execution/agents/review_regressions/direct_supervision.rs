@@ -129,8 +129,6 @@ async fn panicked_provider_retains_slot_until_cleanup_and_saves_failure() {
         }
     });
     backend.executing.notified().await;
-    // Probe deliberately unwraps its execution gate; losing this sender panics
-    // inside the provider future after dispatch, outside the hook panic boundary.
     drop(panic);
     backend.closing.notified().await;
     assert!(!caller.is_finished());

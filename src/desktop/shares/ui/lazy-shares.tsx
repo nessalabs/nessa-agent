@@ -17,7 +17,6 @@ const sharedWithSurface = lazySurface<ComponentProps<typeof SharedWithSection>>(
   () => import("./shared-with-section"),
 )
 
-/** A project Access page's Shared with section, loaded when the page first shows. */
 export function LazySharedWithSection(props: ComponentProps<typeof SharedWithSection>) {
   return (
     <SurfaceBoundary place="inline">
@@ -28,7 +27,6 @@ export function LazySharedWithSection(props: ComponentProps<typeof SharedWithSec
   )
 }
 
-/** The Share… dialog, loaded when it first opens. */
 export function LazyShareDialog(props: ComponentProps<typeof ShareDialog>) {
   return (
     <SurfaceBoundary place="overlay" onClose={() => props.onDone(false)}>
@@ -39,7 +37,6 @@ export function LazyShareDialog(props: ComponentProps<typeof ShareDialog>) {
   )
 }
 
-/** Shared with you's page, loaded when it first shows. */
 export function LazySharedWithYouPage() {
   return (
     <SurfaceBoundary place="inline">

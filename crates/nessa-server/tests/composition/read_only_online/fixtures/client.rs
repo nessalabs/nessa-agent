@@ -1,4 +1,3 @@
-//! The actual command composition and bounded wire privilege/budget probes.
 use super::CLIENT;
 use nessa_auth::adapters::pairing::{
     FilePairingState, GatewayTrust, NativeIdentity, NativeTransport,
@@ -73,8 +72,6 @@ pub(crate) fn command(args: Vec<String>, lose: bool) -> (bool, Option<Value>) {
     }
     (output.status.success(), stdout)
 }
-/// A running `follow` command: its stdout lines as they arrive, each stamped
-/// with the moment this process received it.
 pub(crate) struct FollowChild {
     child: Child,
     lines: Receiver<(Value, Instant)>,
@@ -105,19 +102,16 @@ impl FollowChild {
         });
         Self { child, lines }
     }
-    /// The next line and when it arrived, waiting at most 30 s.
     pub(crate) fn next_line(&mut self) -> (Value, Instant) {
         self.lines
             .recv_timeout(Duration::from_secs(30))
             .expect("follow line within 30 s")
     }
-    /// Every line it writes until it exits, and whether it succeeded.
     pub(crate) fn finish(mut self) -> (Vec<Value>, bool) {
         let succeeded = self.child.wait().unwrap().success();
         let lines = self.lines.iter().map(|(line, _)| line).collect();
         (lines, succeeded)
     }
-    /// Whether the command exited successfully, once it has ended.
     pub(crate) fn succeeded(mut self) -> bool {
         self.child.wait().unwrap().success()
     }
@@ -128,13 +122,10 @@ impl Drop for FollowChild {
         let _ = self.child.wait();
     }
 }
-// Boundary probes use the same real paired device and generated request encoder,
-// on a protected native connection of their own.
 pub(crate) struct WireClient {
     transport: NativeTransport<TcpStream>,
     frames: FrameReader,
     next: u64,
-    // Frames that arrived while a call waited for its own response, in order.
     held: VecDeque<Frame>,
 }
 enum Frame {
@@ -149,8 +140,6 @@ impl WireClient {
     pub(crate) fn connect_with_ready(root: &Path) -> (Self, Value) {
         let profile: Value =
             serde_json::from_slice(&std::fs::read(root.join("profile.json")).unwrap()).unwrap();
-        // The fixture owns this profile and opens its real private state only
-        // while reading the credential, so commands can acquire it afterwards.
         let state_root = Path::new(profile["stateRoot"].as_str().unwrap());
         #[cfg(unix)]
         let state_root = state_root.canonicalize().unwrap();
@@ -210,7 +199,6 @@ impl WireClient {
             Frame::Closed => panic!("the gateway closed the probe connection"),
         }
     }
-    /// The next frame in arrival order, held ones first.
     fn frame(&mut self) -> Frame {
         if let Some(frame) = self.held.pop_front() {
             return frame;

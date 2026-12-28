@@ -145,6 +145,13 @@ impl From<Option<PublicOrigin>> for ServedOrigin {
 }
 
 impl ServedOrigin {
+    pub fn address(&self) -> Option<HttpOrigin> {
+        match self {
+            Self::Public(origin) => HttpOrigin::parse(origin.as_str()),
+            Self::Loopback => None,
+        }
+    }
+
     pub fn admits_host(&self, headers: &HeaderMap) -> bool {
         match self {
             Self::Loopback => true,

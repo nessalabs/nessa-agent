@@ -255,8 +255,6 @@ async fn dropping_an_unconfirmed_process_retains_its_private_directory() {
 async fn signalling_an_exited_unreaped_group_is_not_a_cleanup_failure() {
     let mut scope = ProcessScope::spawn(exiting_command()).unwrap();
     let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
-    // WNOWAIT observes the exit and leaves the leader unreaped: the state the
-    // group is in when the adapter quits on stdin EOF just before the signal.
     let waited = unsafe {
         libc::waitid(
             libc::P_PID,
@@ -292,7 +290,6 @@ fn a_group_that_refuses_signals_is_never_confirmed_gone() {
     if unsafe { libc::geteuid() } == 0 {
         return;
     }
-    // Group 1 is excluded: kill(-1, _) means every process, not group 1.
     let refused = (2..4096).find_map(|pid| {
         let group = unsafe { libc::getpgid(pid) };
         (group > 1

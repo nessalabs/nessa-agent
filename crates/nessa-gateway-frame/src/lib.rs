@@ -4,6 +4,7 @@ mod caller;
 mod connection;
 mod end;
 mod enter;
+mod feeds;
 mod fit;
 pub mod follows;
 mod handle;
@@ -21,6 +22,10 @@ pub use connection::{
 };
 pub use end::{End, How};
 pub use enter::{Admitted, Request, WayIn};
+pub use feeds::{
+    Feed, FeedPlace, Feeds, LiveReader, LiveSource, TooManyFeeds, FEEDS_AT_ONCE,
+    OPENED_WITHIN as FEED_OPENED_WITHIN, PACKETS_WAITING, TAKEN_WITHIN as PACKET_TAKEN_WITHIN,
+};
 pub use fit::{fit, page};
 pub use follows::{
     none_is_null, not_admitted, FollowAsk, FollowCaller, FollowCheck, FollowGuard, FollowOpeners,

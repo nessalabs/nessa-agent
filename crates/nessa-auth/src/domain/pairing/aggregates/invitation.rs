@@ -36,6 +36,8 @@ pub enum TerminalCause {
     Expired,
     /// Volatile PAKE setup was lost before a claim was committed.
     Restarted,
+    /// The gateway's Nessa Cloud sign-in ended while the introduced phone waited.
+    SignedOut,
 }
 
 /// Typed cause settling a charged handshake; diagnostics do not determine it.
@@ -368,7 +370,6 @@ impl PairingRecord {
         }
         let approved = match self.phase {
             PairingPhase::Approved | PairingPhase::Staging | PairingPhase::Active => true,
-            // A terminal record keeps its stage only if it was approved first.
             PairingPhase::Terminal => self.stage.is_some(),
             PairingPhase::Available | PairingPhase::Claimed => false,
         };
@@ -504,6 +505,23 @@ impl PairingRecord {
         )
         .map(Some)
     }
+    /// End an introduced record the owner has not answered, because the sign-in
+    /// it was introduced under is over. A past-due record keeps Expired as its
+    /// cause; every other record is left as it stands.
+    pub fn end_with_sign_in(&self, at_ms: u64) -> Result<Option<PairingTransition>, PairingError> {
+        if !self.account_introduced() || self.phase != PairingPhase::Claimed {
+            return Ok(None);
+        }
+        if self.expiry_due(at_ms) {
+            return self.expire_if_due(at_ms);
+        }
+        self.transition(
+            PairingEvent::end(TerminalCause::SignedOut),
+            PairingInitiator::System,
+            at_ms,
+        )
+        .map(Some)
+    }
 
     /// Order a legal event and return causal evidence without changing this value.
     /// Proof/permission validation and atomic persistence are application responsibilities.
@@ -543,7 +561,7 @@ impl PairingRecord {
                     return Err(PairingError::Ineligible);
                 }
                 if self.reservation_status(*id, *key, *input)?.is_some() {
-                    return Err(PairingError::Conflict); // Receipt replay is a read, not another transition.
+                    return Err(PairingError::Conflict);
                 }
                 self.available(at_ms)?;
                 if actor != PairingInitiator::Device(*key) {
@@ -692,6 +710,10 @@ impl PairingRecord {
                         if self.expiry_due(at_ms) && actor == PairingInitiator::System => {}
                     TerminalCause::Restarted
                         if self.phase == PairingPhase::Available
+                            && actor == PairingInitiator::System => {}
+                    TerminalCause::SignedOut
+                        if self.account_introduced()
+                            && self.phase == PairingPhase::Claimed
                             && actor == PairingInitiator::System => {}
                     _ => return Err(PairingError::Invalid),
                 }

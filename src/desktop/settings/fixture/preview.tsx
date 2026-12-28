@@ -71,6 +71,8 @@ import { changeFeatures } from "../../app-mode"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
 import { TeamsProvider } from "../ui/teams-context"
+import { previewAdmin } from "../enterprise/fixture/preview-admin"
+import { aloneGateway } from "../enterprise/fixture/preview-alone"
 import type { CookieHelpersSource } from "../adapters/cookie-helpers-source"
 import { learnAgents } from "../../../onboarding/model/onboarding"
 import describedAgents from "../../../../protocol/defaults/agents-described.json"
@@ -80,6 +82,7 @@ import type { TeamPerson, WaitingInvite } from "../../teams"
 const params = new URLSearchParams(window.location.search)
 const view = params.get("view")
 const directory = params.get("directory")
+const joinable = params.get("enterprise") === "alone"
 
 const vaultLocked = params.get("vault") === "locked"
 const noCode = view === "security-no-code" || params.get("vault") === "no-code"
@@ -1096,6 +1099,10 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                       >
                                         <TeamsProvider
                                           gateway={teamsPreview}
+                                          enterprise={joinable ? aloneGateway : undefined}
+                                          enterpriseAdmin={
+                                            joinable ? previewAdmin : undefined
+                                          }
                                           {...teamsUsage}
                                         >
                                           <ActiveWorkspaceProvider

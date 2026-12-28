@@ -1,25 +1,11 @@
-/**
- * Switching where a project's new sessions start, as one reducer per project
- * (docs/state/services/desktop/workspace/project-place.md, ProjectPlace.tla).
- *
- * The root channel's `place` on the Mac's gateway owns the home; this reducer
- * owns only a switch in progress. Every pick has a version and every answer
- * carries the version of the pick that sent it: an older one changes nothing,
- * except a commit's answer, which always ends the commit it waited on. A pick
- * made while a commit is out waits for that answer and then starts.
- */
-
 import type { CloudKind } from "./cloud-box"
 import { LOCAL_GATEWAY_ID } from "./gateway-id"
 
 export type Place = "here" | "cloud"
 
-/** The steps of a switch, in order. The Mac needs only the commit. */
 export type PlaceStep = "signIn" | "box" | "reach" | "twin" | "commit"
 
-/** Sessions of the project working somewhere other than the picked place. */
 export interface WorkingElsewhere {
-  /** Where they run, as the window names it ("This Mac", "Cloud box"). */
   readonly place: string
   readonly count: number
 }
@@ -87,7 +73,6 @@ export type PlaceSwitch =
 
 export const settledPlace: PlaceSwitch = { phase: "settled", v: 0 }
 
-/** What the store asks of the gateways next, for the pick at version `v`. */
 export interface PlaceEffect {
   readonly step: PlaceStep
   readonly v: number
@@ -96,11 +81,6 @@ export interface PlaceEffect {
 }
 
 export type PlaceEvent =
-  /**
-   * The person picks a place. The reducer alone decides what that means
-   * against the home as the window last read it: the home itself lets any
-   * switch go, unless a commit is out, which can still change the home.
-   */
   | {
       readonly kind: "pick"
       readonly target: Place
@@ -110,7 +90,6 @@ export type PlaceEvent =
   | { readonly kind: "confirm" }
   | { readonly kind: "cancel" }
   | { readonly kind: "retry" }
-  /** A step before the commit answered. */
   | {
       readonly kind: "done"
       readonly v: number
@@ -125,15 +104,10 @@ export type PlaceEvent =
       readonly cloud?: CloudKind
       readonly said?: string
     }
-  /** The commit answered, or its answer was lost. */
   | {
       readonly kind: "committed"
       readonly v: number
       readonly outcome: "ok" | "changed" | "refused" | "lost"
-      /**
-       * The home the gateway said it took: the target on a yes; unknown
-       * otherwise, when a queued pick starts rather than being compared.
-       */
       readonly home: Place | undefined
       readonly said?: string
     }
@@ -185,14 +159,11 @@ export function placeTransition(
 ): PlaceTransition {
   switch (event.kind) {
     case "pick": {
-      // A commit is out: the last pick waits for its answer, whatever it is.
       if (state.phase === "committing")
         return unchanged({
           ...state,
           queued: event.target === state.target ? undefined : event.target,
         })
-      // The home itself: a switch not yet committed is let go; its late
-      // answers are dropped by version.
       if (event.target === event.home)
         return unchanged({ phase: "settled", v: state.v + 1 })
       if (event.working.length > 0)
@@ -261,16 +232,10 @@ export function placeTransition(
   }
 }
 
-/** The place a project's switch shows as ticked: where it is going, else its home. */
 export function shownPlace(state: PlaceSwitch, home: Place): Place {
   return state.phase === "moving" || state.phase === "committing" ? state.target : home
 }
 
-/**
- * The project's sessions working somewhere other than `target`, counted by
- * where they run: they stay there. A session waiting on the person is
- * working too; an idle one is not.
- */
 export function workingElsewhere(
   sessions: Iterable<{
     readonly channelId: string

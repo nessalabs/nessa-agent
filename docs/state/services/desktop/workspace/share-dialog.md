@@ -46,7 +46,8 @@ Sharing shows in Advanced mode only.
   A row's menu changes the access, the end date, or removes it. **Share…**
   opens the Share dialog.
 - **The Share dialog** picks people and teams from `shares.getCandidates` (the
-  organization's people and live teams, nobody outside it), an access
+  organization's people and live teams, then those of the other organizations
+  of its enterprise that it may share with, each named "In *organization*"), an access
   (Can read by default) and an optional end date, and sends one
   `shares.set` for each. Opened from a chat's or an issue's ⋯ menu, it
   lists the shares already on it, each with its own access menu.
@@ -63,7 +64,7 @@ Sharing shows in Advanced mode only.
 | Who a piece of work is shared with, at what access, until when | the share store, through `shares.list` | shows the newest answer, never edits it locally |
 | Whether a share change is allowed and lands | Cedar `shares.set` / `share.manage` and the store's revision | sends the revision it read, shows `revision_moved` and reads again |
 | Whether a share has ended | the gateway's clock (`serverNowMs` beside the shares) | compares `endsAtMs` with that clock only |
-| Who may be shared with | the organization's registry (`shares.getCandidates`) | lists what it answers |
+| Who may be shared with | the organization's registry, and for other organizations the enterprise view it holds, under the policy that decides the share (`shares.getCandidates`) | lists what it answers |
 | What the person it is shared with may do now | Cedar, at each read, comment and send | offers what the newest `shares.listReceived` says, shows the refusal |
 
 ## The owner's list and dialog

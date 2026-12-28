@@ -1,6 +1,3 @@
-//! The registry's adapters: the SQLite rows, the folders under the gateway's
-//! data directory, and random account ids.
-
 use super::open;
 use crate::agents::application::{
     purpose_name, AccountChange, AccountEvidence, AccountFolders, AccountIds,
@@ -12,6 +9,7 @@ use crate::agents::application::{
 use crate::agents::domain::accounts::{AccountLabel, AccountState, AgentAccount};
 use nessa_auth::domain::PrincipalId;
 use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, Row};
+use nessa_processes::groups;
 use nessa_types::agents::accounts::AccountPresence;
 use nessa_types::agents::accounts::AgentAccountId;
 use nessa_types::agents::{AccountKind, AgentId};
@@ -19,8 +17,6 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-/// The rows and process records, in the agent accounts store. A clone
-/// shares the one connection.
 #[derive(Clone)]
 pub struct SqliteAgentAccounts {
     connection: Arc<Mutex<Connection>>,
@@ -146,7 +142,6 @@ fn kind_named(kind: &str) -> Option<AccountKind> {
     }
 }
 
-/// Write one change record in the caller's transaction.
 fn record_change(
     connection: &Connection,
     evidence: &AccountEvidence,
@@ -252,7 +247,6 @@ fn record_change(
     Ok(())
 }
 
-/// What `owner`'s add `request_id` asked for, from its change record.
 fn added_request(
     connection: &Connection,
     owner: &PrincipalId,
@@ -846,42 +840,23 @@ impl AccountProcessRecords for SqliteAgentAccounts {
     }
 }
 
-/// The machine's process groups, read and ended through the system.
 pub struct SystemProcessGroups;
 
 impl ProcessGroups for SystemProcessGroups {
     fn started(&self, group: u32) -> Option<u64> {
-        use nessa_processes::{Processes, SystemProcesses};
-        SystemProcesses.facts(group).map(|facts| facts.started)
+        groups::started(group)
     }
 
     fn boot(&self) -> Option<u64> {
-        boot_time()
+        groups::boot()
     }
 
     fn still_runs(&self, group: u32, started: u64) -> bool {
-        use nessa_processes::{Processes, SystemProcesses};
-        if started == 0 {
-            return false;
-        }
-        match SystemProcesses.facts(group) {
-            Some(facts) => facts.started == started,
-            None => group_members(group).into_iter().any(|member| {
-                SystemProcesses
-                    .facts(member)
-                    .is_some_and(|facts| facts.started >= started)
-            }),
-        }
+        groups::still_runs(group, started)
     }
 
-    #[cfg(unix)]
     fn end(&self, group: u32, started: u64) -> GroupEnd {
-        let Some(target) = libc::pid_t::try_from(group).ok().filter(|group| *group > 1) else {
-            return GroupEnd::Unconfirmed;
-        };
-        // SAFETY: killpg only sends a signal to the named group.
-        let sent = unsafe { libc::killpg(target, libc::SIGKILL) } == 0;
-        if !sent && std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH) {
+        if !groups::end(group, started) {
             return GroupEnd::Unconfirmed;
         }
         for _ in 0..END_CHECKS {
@@ -896,106 +871,16 @@ impl ProcessGroups for SystemProcessGroups {
             GroupEnd::Gone
         }
     }
-
-    #[cfg(not(unix))]
-    fn end(&self, _group: u32, _started: u64) -> GroupEnd {
-        GroupEnd::Unconfirmed
-    }
 }
 
-/// How often, and how many times, ending a group looks whether it is gone:
-/// two seconds in all, once per group an older run left, before serving.
-#[cfg(unix)]
 const END_CHECK_EVERY: std::time::Duration = std::time::Duration::from_millis(20);
-#[cfg(unix)]
 const END_CHECKS: u32 = 100;
 
-/// The processes whose process group is `group`.
-#[cfg(target_os = "linux")]
-fn group_members(group: u32) -> Vec<u32> {
-    let Ok(entries) = std::fs::read_dir("/proc") else {
-        return Vec::new();
-    };
-    entries
-        .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse::<u32>().ok())
-        .filter(|pid| {
-            std::fs::read_to_string(format!("/proc/{pid}/stat"))
-                .ok()
-                .and_then(|stat| {
-                    let rest = &stat[stat.rfind(')')? + 1..];
-                    rest.split_whitespace().nth(2)?.parse::<u32>().ok()
-                })
-                == Some(group)
-        })
-        .collect()
-}
-
-#[cfg(target_os = "macos")]
-fn group_members(group: u32) -> Vec<u32> {
-    const PROC_PGRP_ONLY: u32 = 2;
-    let mut pids = vec![0 as libc::pid_t; 4096];
-    let bytes = libc::c_int::try_from(pids.len() * std::mem::size_of::<libc::pid_t>())
-        .unwrap_or(libc::c_int::MAX);
-    // SAFETY: proc_listpids writes at most `bytes` into the buffer it is given.
-    let wrote =
-        unsafe { libc::proc_listpids(PROC_PGRP_ONLY, group, pids.as_mut_ptr().cast(), bytes) };
-    let count = usize::try_from(wrote).unwrap_or(0) / std::mem::size_of::<libc::pid_t>();
-    pids.into_iter()
-        .take(count)
-        .filter_map(|pid| u32::try_from(pid).ok())
-        .filter(|pid| *pid > 0)
-        .collect()
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn group_members(_: u32) -> Vec<u32> {
-    Vec::new()
-}
-
-/// When the machine booted, in seconds since the epoch.
-#[cfg(target_os = "linux")]
-fn boot_time() -> Option<u64> {
-    std::fs::read_to_string("/proc/stat")
-        .ok()?
-        .lines()
-        .find_map(|line| line.strip_prefix("btime ")?.trim().parse().ok())
-}
-
-#[cfg(target_os = "macos")]
-fn boot_time() -> Option<u64> {
-    let mut booted: libc::timeval = libc::timeval {
-        tv_sec: 0,
-        tv_usec: 0,
-    };
-    let mut size = std::mem::size_of::<libc::timeval>();
-    // SAFETY: sysctlbyname writes at most `size` bytes into the timeval it is given.
-    let read = unsafe {
-        libc::sysctlbyname(
-            c"kern.boottime".as_ptr(),
-            (&mut booted as *mut libc::timeval).cast(),
-            &mut size,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
-    (read == 0)
-        .then(|| u64::try_from(booted.tv_sec).ok())
-        .flatten()
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn boot_time() -> Option<u64> {
-    None
-}
-
-/// `accounts/<agent>/<id>/` under the gateway's data directory, each made
-/// private to this user.
 pub struct DiskAccountFolders {
     root: PathBuf,
 }
 
 impl DiskAccountFolders {
-    /// Folders beneath `data`, in `accounts/`.
     pub fn new(data: &Path) -> Self {
         Self {
             root: data.join("accounts"),
@@ -1072,7 +957,6 @@ impl AccountFolders for DiskAccountFolders {
     }
 }
 
-/// Ids from the operating system's random source.
 pub struct RandomAccountIds;
 
 impl AccountIds for RandomAccountIds {

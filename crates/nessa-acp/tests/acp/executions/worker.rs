@@ -202,8 +202,6 @@ async fn worker_initial_and_fallback_cancellation_share_grace_with_a_full_pipe()
         let mut scope = ProcessScope::spawn(command).unwrap();
         let mut stdout = scope.stdout.take().unwrap();
         stdout.read_exact(&mut [0]).await.unwrap();
-        // Establish actual pipe backpressure before the worker writes.
-        // The child never reads stdin, so this write cannot finish.
         assert!(timeout(
             Duration::from_millis(100),
             scope
@@ -283,8 +281,6 @@ async fn worker_initial_and_fallback_cancellation_share_grace_with_a_full_pipe()
                 .insert(PermissionId::new("review").unwrap(), RpcId::Number(7));
         }
         let deadline = worker.begin_shutdown_grace();
-        // The write into the full pipe is given the earlier of the grace and
-        // the write allowance, and ends only when the clock reaches it.
         let expected = grace.min(Duration::from_secs(1));
         let (initial, _) = promptly(async {
             tokio::join!(
@@ -295,7 +291,6 @@ async fn worker_initial_and_fallback_cancellation_share_grace_with_a_full_pipe()
         .await;
         if grace < Duration::from_secs(1) {
             assert_eq!(initial, Ok(()));
-            // Answered at once: the fallback does not start another grace.
             assert_eq!(
                 promptly(worker.send_cancellation("fixture-context")).await,
                 Ok(())
@@ -525,8 +520,6 @@ mod usage_read;
 
 #[test]
 fn questions_are_advertised_in_the_shape_acp_reads_and_only_where_answerable() {
-    // ACP's schema reads `elicitation.form` as an object and discards anything
-    // else as absent, so `true` told the agent nothing and it never asked.
     let advertised = initialize_params(true, None);
     assert_eq!(
         advertised["clientCapabilities"]["elicitation"],

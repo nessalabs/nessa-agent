@@ -1,4 +1,3 @@
-//! Concrete product command owner. Caller loss does not cancel admitted work.
 #[path = "runtime/delivery.rs"]
 mod delivery;
 pub use delivery::DeliveryDependencies;
@@ -185,8 +184,6 @@ impl WebhookRuntime {
         }));
         Ok(())
     }
-    /// Same canonical source and capacity as the supervised sender. The caller
-    /// supplies current owner authority, not a webhook or paired-reader grant.
     pub async fn owner_head(
         &self,
         selected: nessa_conversation::application::PrincipalRecordScope,
@@ -245,11 +242,7 @@ impl WebhookRuntime {
     pub fn store(&self) -> &SqlOutbox {
         &self.owner.store
     }
-    /// Read-only process-local facts. No database work, publication, authority
-    /// decision or acknowledgement occurs while reporting this snapshot.
     pub fn status(&self) -> WebhookStatus {
-        // No path holds known while acquiring commands. Keep these read-only
-        // guards through the pin sample so pending and admission are coherent.
         let commands = self
             .owner
             .commands
@@ -331,8 +324,6 @@ impl WebhookRuntime {
                         true
                     }
                     Err(_) => {
-                        // Failure is visible before the response can wake a
-                        // racing caller. Reaping task exit is too late.
                         if let Ok(mut commands) = owner.commands.lock() {
                             commands.failed = true;
                             commands.accepting = false;
@@ -347,8 +338,6 @@ impl WebhookRuntime {
             .await
             .map_err(|_| CredentialAdminError::Unavailable)?
     }
-    /// Retain an admitted registered-principal grant mutation through its
-    /// original native completion. This does not replace its authorization.
     pub async fn retain_grant<T: Send + 'static>(
         &self,
         control: bool,
@@ -364,8 +353,6 @@ impl WebhookRuntime {
         request: IssueCredentialRequest,
     ) -> Result<IssueCredentialOutcome, CredentialAdminError> {
         let _issuance = self.owner.issuance.lock().await;
-        // Retained history selects the command route even after seed removal.
-        // Unknown history is not evidence that this is an ordinary principal.
         let originals = self.settled_intents().await?;
         let has_history = originals
             .iter()
@@ -392,9 +379,6 @@ impl WebhookRuntime {
             {
                 let credential = CredentialId::new(&original.issue.credential_id)
                     .map_err(|_| CredentialAdminError::Unavailable)?;
-                // An uninstalled reservation still owns an uncertain issuance.
-                // Installed history can outlive its stopped registration, but
-                // only the canonical credential observation may stop it.
                 if !self
                     .owner
                     .store
@@ -457,7 +441,6 @@ impl WebhookRuntime {
             .map_err(store_error)
     }
 
-    /// Reconcile original private inputs before product/source admission starts.
     pub async fn recover(&self) -> Result<(), CredentialAdminError> {
         let this = self.clone();
         self.owned(false, async move {
@@ -514,8 +497,6 @@ impl WebhookRuntime {
         })
         .await
     }
-    /// Every observer shares one retained physical drain. Cancelling an
-    /// observer leaves both the drain task and its join handle with this owner.
     pub async fn shutdown(&self) -> Result<(), CredentialAdminError> {
         let cleanup = {
             let mut commands = self

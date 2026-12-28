@@ -123,7 +123,6 @@ it("sends Approve only once the chat runs at the access asked for", async () => 
         />,
       )
     })
-  // While the agent works, Approve waits and says why.
   render(access, { working: true, mode: "ask" })
   expect(container.querySelector("[data-access-request='full']")).not.toBeNull()
   expect(button("Approve").getAttribute("aria-disabled")).toBe("true")
@@ -131,13 +130,11 @@ it("sends Approve only once the chat runs at the access asked for", async () => 
   render(access, { mode: "ask" })
   expect(container.querySelector("[data-slot=access-request-grants]")).toBeNull()
   await act(async () => button("Approve").click())
-  // The gateway took the change, but the chat does not run at it yet.
   expect(steps).toEqual(["raised full"])
   render(access)
   expect(steps).toEqual(["raised full"])
   await act(async () => render(access, { mode: "full" }))
   expect(steps).toEqual(["raised full", "sent Approve"])
-  // The list lets the ask go; the card stays to say what was allowed.
   render(undefined, { mode: "full" })
   const grants = [...container.querySelectorAll("[data-slot=access-request-grants] li")]
   expect(grants.map((item) => item.textContent)).toEqual(access.access.grants)
@@ -164,7 +161,6 @@ it("sends no Approve when the ask left before the access changed", async () => {
     })
   render(access, "ask")
   await act(async () => button("Approve").click())
-  // The person answered in words; then the access arrives.
   render(undefined, "ask")
   await act(async () => render(undefined, "full"))
   expect(steps).toEqual([])

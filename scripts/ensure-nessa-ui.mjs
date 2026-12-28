@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-/**
- * Prepare every source-linked package from the pinned Nessa UI workspace.
- *
- * `nessa-ui-revision` is the only pin. This script has three entry points:
- *
- *   node scripts/ensure-nessa-ui.mjs           preinstall: fill or advance .vendor
- *   node scripts/ensure-nessa-ui.mjs --check   check the pin and declared entry files, never fetch
- *   node scripts/ensure-nessa-ui.mjs --update  pnpm ui:types: the same as preinstall
- *
- * pnpm skips preinstall when the lockfile is already satisfied, so after a
- * pull that only moves the pin, `pnpm install` does nothing. `pnpm ui:types`
- * is the reliable way to advance; `--check` says when that is needed.
- */
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs"
 import { spawnSync } from "node:child_process"
 import { dirname, resolve } from "node:path"
@@ -50,7 +37,6 @@ export function command(
     throw new Error(`${executable} failed with ${result.status}`)
 }
 
-/** Run git and return its trimmed stdout, or null when it fails. */
 function gitQuery(args, cwd) {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" })
   if (result.status !== 0) return null
@@ -64,9 +50,6 @@ export function ensureWorkspace(repoRoot, run = command) {
       throw new Error(`Missing linked workspace package ${directory}`)
     return JSON.parse(readFileSync(manifest, "utf8"))
   })
-  // Workspace installs and builds write beneath these roots. A root-level
-  // node_modules symlink can borrow another checkout's dependencies, so unlink
-  // only those roots; package links inside an owned node_modules stay intact.
   for (const directory of [".", ...linkedWorkspacePackages]) {
     const nodeModules = resolve(repoRoot, directory, "node_modules")
     if (lstatSync(nodeModules, { throwIfNoEntry: false })?.isSymbolicLink())
@@ -86,8 +69,6 @@ export function readRevision(root) {
   return revision
 }
 
-// The read-only checker may inspect borrowed input; mutable preparation needs
-// private roots. Both consumers ask this one owner which root is borrowed.
 function borrowedVendorRoot(root) {
   const parent = resolve(root, ".vendor")
   if (lstatSync(parent, { throwIfNoEntry: false })?.isSymbolicLink()) return "parent"
@@ -102,15 +83,12 @@ const hasPackages = (directory) =>
   )
 
 function declaredFiles(value) {
-  // Pattern declarations describe a family of subpaths, not a concrete file.
   if (typeof value === "string") return value.includes("*") ? [] : [value]
   if (value && typeof value === "object")
     return Object.values(value).flatMap(declaredFiles)
   return []
 }
 
-// Substitution arrays are ordered fallbacks. If a pattern participates, leave
-// that mapping to TypeScript; only fully concrete groups can be checked here.
 function declaredTypeAlternatives(value) {
   if (Array.isArray(value)) {
     const files = declaredFiles(value)
@@ -121,13 +99,6 @@ function declaredTypeAlternatives(value) {
   return []
 }
 
-/**
- * Compare the vendored checkout with the pin without touching the network.
- * Checks concrete declared package entry files too; requireOwned also rejects borrowed
- * roots for mutable startup. Default read-only checks may inspect borrowed input.
- * Returns null when ready, otherwise
- * one message naming the preparation remedy.
- */
 export function checkVendor({ root, git = gitQuery, requireOwned = false } = {}) {
   const vendor = resolve(root, ".vendor/nessa_ui")
   const revision = readRevision(root)
@@ -147,7 +118,6 @@ export function checkVendor({ root, git = gitQuery, requireOwned = false } = {})
     const manifest = JSON.parse(
       readFileSync(resolve(packageRoot, "package.json"), "utf8"),
     )
-    // The package owns its entry points; consumers must not copy a dist list.
     const entries = [
       ...new Set([
         ...declaredFiles(manifest.exports),
@@ -195,8 +165,6 @@ export function prepareVendor({ root, run = command, git = gitQuery } = {}) {
         "by this checkout, then run pnpm ui:types.",
     )
   mkdirSync(vendorRoot, { recursive: true })
-  // Build artifacts belong to this checkout. Remove only a borrowed link,
-  // including a dangling one, before cloning; its target remains untouched.
   if (borrowedRoot === "checkout") rmSync(vendor)
   if (!hasPackages(vendor)) {
     if (existsSync(vendor)) rmSync(vendor, { recursive: true, force: true })
@@ -204,8 +172,6 @@ export function prepareVendor({ root, run = command, git = gitQuery } = {}) {
     checkoutRevision()
   }
   if (!revisionAt(vendor)) {
-    // A managed clone is disposable, so it is advanced on its own — unless it
-    // carries edits, which are never thrown away.
     const dirty = git(["status", "--porcelain"], vendor)
     if (dirty === null || dirty)
       throw new Error(
@@ -227,7 +193,6 @@ if (invoked) {
       process.exit(1)
     }
   } else {
-    // --update is the explicit spelling of what preinstall does anyway.
     prepareVendor({ root })
   }
 }

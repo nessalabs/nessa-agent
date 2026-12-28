@@ -1,9 +1,3 @@
-/**
- * A call to a scripted provider (`VoiceTransport.scripted`): the same
- * realtime events as OpenAI's, over a WebSocket, with no audio. The gateway
- * names it only when it was started with `NESSA_VOICE_REALTIME` pointing at
- * one, which is how the conversation stress check talks to the window.
- */
 import type { VoiceCall } from "@nessa/client/internal"
 import {
   TransportRefused,
@@ -46,7 +40,6 @@ export function scriptedTransport(
           if (!opened) reject(new TransportRefused("Couldn’t connect the call."))
           else if (!closing) closedListener()
         })
-        // Ended while it opened: the socket goes, and the connect fails.
         const aborted = () => {
           closing = true
           socket.close()
@@ -64,7 +57,6 @@ export function scriptedTransport(
             levels: () => ({ input: 0, output: 0 }),
             setMicrophone: () => {},
             setSpeaker: () => {},
-            // No audio is carried: only whether the provider has spoken.
             check: async () => ({
               answered,
               microphoneLive: null,

@@ -26,12 +26,8 @@ use tokio::{runtime::Handle, sync::Mutex};
 
 pub(crate) struct AttachmentLease {
     state: Mutex<AttachmentState>,
-    // Operation reports can confirm release while close is still awaiting I/O.
-    // This synchronous evidence also governs final handle drop.
     cleanup_report: StateMutex<Option<CleanupReport>>,
     pending: AtomicBool,
-    // Provider opens still running. Whatever an open launched is armed above
-    // before its count is released, so the two facts leave no gap.
     opening: AtomicUsize,
     drop_reason: StateMutex<CleanupReason>,
     runtime: Handle,
@@ -51,15 +47,12 @@ impl CleanupReason {
 enum AttachmentState {
     Empty,
     Attached(Resources),
-    // An adapter panicked before transferring a cleanup handle. No retry can prove release.
     UnknownOpen(Arc<dyn SessionStorageLease>),
-    // Releasing physical resources does not acknowledge failed audit delivery.
     Cleaned(CleanupReport),
 }
 #[derive(Clone)]
 struct Resources {
     target: CleanupTarget,
-    // This clone outlives the manager if attachment cleanup remains uncertain.
     _lease: Arc<dyn SessionStorageLease>,
     _events: Option<Arc<Mutex<Box<dyn ExecutionEventStream>>>>,
 }
@@ -94,8 +87,6 @@ impl Resources {
         .await;
         if let Err(payload) = catch_unwind(AssertUnwindSafe(|| drop(operation))) {
             std::mem::forget(payload);
-            // Future destruction cannot erase a report already returned by poll.
-            // Preserve physical and audit evidence and record destruction separately.
             let completion_failure = match result.completion_failure().cloned() {
                 Some(first_error) => AgentError::MultipleOperationFailures {
                     first_error: Box::new(first_error),
@@ -222,9 +213,6 @@ impl AttachmentLease {
             .cleanup_report
             .lock()
             .expect("attachment cleanup evidence");
-        // A real retry can acknowledge an earlier failed audit while resources
-        // remain owned. Independent operation confirmation is different: once
-        // confirmed, a competing close result cannot revoke that known release.
         let report = match evidence.as_ref().filter(|prior| prior.is_confirmed()) {
             Some(prior) => Self::merge_cleanup(prior, &report),
             None => report,
@@ -297,8 +285,6 @@ impl AttachmentLease {
             .with_operation_failure(failure)
             .with_completion_failure(completion_failure)
     }
-    // Re-observing a report adds no new failure. Flatten only this diagnostic
-    // grouping; other typed errors retain their own lifecycle meaning intact.
     fn combine_failures(first: AgentError, next: AgentError) -> AgentError {
         let mut pending = vec![next, first];
         let mut failures = Vec::new();
@@ -381,8 +367,6 @@ impl AttachmentLease {
         result
     }
 }
-// Runtime shutdown can cancel the last cleanup task. Without a surviving retry
-// owner, keep the writer fenced for this process rather than claiming release.
 struct CleanupOwner(Option<Resources>);
 impl Drop for CleanupOwner {
     fn drop(&mut self) {
@@ -403,8 +387,6 @@ impl Drop for AttachmentLease {
             return;
         }
         if let AttachmentState::UnknownOpen(lease) = self.state.get_mut() {
-            // No cleanup capability was transferred. Preserve exclusion for this
-            // process rather than treating caller/error/runtime drop as proof.
             std::mem::forget(lease.clone());
             return;
         }
@@ -414,7 +396,6 @@ impl Drop for AttachmentLease {
         let AttachmentState::Attached(resources) = self.state.get_mut() else {
             return;
         };
-        // The task's clones retain the same resource owners after this value drops.
         let mut owner = CleanupOwner(Some(resources.clone()));
         let reason = self
             .drop_reason
@@ -422,8 +403,6 @@ impl Drop for AttachmentLease {
             .expect("attachment drop reason")
             .request
             .clone();
-        // The task owns plain resources, not another AttachmentLease. Runtime
-        // shutdown therefore cannot recursively spawn cleanup from a dropped task.
         drop(self.runtime.spawn(async move {
             let mut backoff = Duration::from_millis(100);
             loop {
@@ -441,7 +420,6 @@ impl Drop for AttachmentLease {
                 nessa_timer::clock::sleep(backoff).await;
                 backoff = backoff.saturating_mul(2).min(Duration::from_secs(5));
             }
-            // Releasing the owned resources releases this last protective lease clone.
         }));
     }
 }

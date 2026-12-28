@@ -9,7 +9,7 @@ async fn without_folders() -> SubscriptionFixture {
     let mut fixture = SubscriptionFixture::new().await;
     let (_store, artifacts) =
         crate::conversation_test_support::bind_memory_chat_artifacts(&fixture.service);
-    fixture.state = fixture.state.with_artifacts(artifacts);
+    fixture.state = with_follows(fixture.state.with_artifacts(artifacts), None);
     let allowed = nessa_types::permissions::person_and(&[]);
     grants(&fixture.authority, &allowed);
     fixture

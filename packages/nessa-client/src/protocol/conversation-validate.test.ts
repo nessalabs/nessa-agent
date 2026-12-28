@@ -20,14 +20,11 @@ import type { ProductShapeName } from "../generated/product-shapes.js"
 
 const CONVERSATION = "c0000000-0000-4000-8000-000000000000"
 
-// Refused by the validator's own rule, or already by the schema at the boundary.
 const refusedFor = (reason: string | RegExp) =>
   new RegExp(
     `${typeof reason === "string" ? reason.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : reason.source}|^Invalid [A-Za-z]+ answer: `,
   )
 
-// What the client does with an answer: the schema's check at the boundary,
-// then the validator's own rules.
 const shaped =
   <A extends unknown[], R>(
     shape: ProductShapeName,
@@ -319,14 +316,12 @@ describe("conversation view agreement", () => {
       conversationView({ ...sample, handoffs: [forked, switched] }, CONVERSATION)
         .handoffs,
     ).toEqual([forked, switched])
-    // A switch from a provider this gateway has no agent for names only its model.
     expect(() =>
       conversationView(
         { ...sample, handoffs: [{ ...switched, from: { model: "old" } }] },
         CONVERSATION,
       ),
     ).not.toThrow()
-    // The schema's floor: a count of none, though the gateway leaves it out.
     expect(() =>
       conversationView(
         { ...sample, handoffs: [{ ...forked, omittedTurns: 0 }] },
@@ -463,7 +458,6 @@ describe("conversation view agreement", () => {
     expect(conversationView(value, CONVERSATION).tools[0]).toMatchObject({
       mcp: { tool: "show", argumentsJson: atBound },
     })
-    // Without them the tool reads as it always has.
     expect(conversationView(view(), CONVERSATION).tools[0]?.mcp).toBeUndefined()
   })
 
@@ -797,8 +791,6 @@ describe("conversation view agreement", () => {
     value.pending[0]!.mcpApp = written
     expect(conversationView(value, CONVERSATION).messages[0]!.mcpApp).toEqual(written)
 
-    // One submission seen twice: an app's turn waiting as the person's is
-    // as contradictory as different text.
     const person = structuredClone(value)
     delete person.pending[0]!.mcpApp
     expect(() => conversationView(person, CONVERSATION)).toThrow(
@@ -948,13 +940,11 @@ describe("conversation view agreement", () => {
       ask: "tool",
       options: [{ id: "allow", label: "Allow", effect: "allow", remembers: false }],
     })
-    // Not JSON, and need not be; and a 100 KB Write is read whole.
     for (const input of [
       '{"content":"é',
       JSON.stringify({ content: "x".repeat(100_000) }),
     ])
       expect(conversationPermission(withInput(input)).argumentsJson).toBe(input)
-    // A review says only what it shows: no account of a part left out.
     expect(() =>
       conversationPermission({ ...withInput("{}"), argumentsComplete: true }),
     ).toThrow(refusedFor("unknown fields"))
@@ -1045,13 +1035,11 @@ describe("conversation view agreement", () => {
         .bytes,
     ).toEqual(new TextEncoder().encode("ll"))
     for (const [value, offset, maxBytes, totalBytes] of [
-      // Another range, a short or long one, a length that moved.
       [{ offset: 1, totalBytes: 5, data: data("hello") }, 0, 8, undefined],
       [{ offset: 0, totalBytes: 5, data: data("hell") }, 0, 8, undefined],
       [{ offset: 0, totalBytes: 5, data: data("hello!") }, 0, 8, undefined],
       [{ offset: 0, totalBytes: 6, data: data("hello") }, 0, 8, 5],
       [{ offset: 5, totalBytes: 5, data: "" }, 5, 8, undefined],
-      // A review is never empty, nor longer than the most one can be.
       [{ offset: 0, totalBytes: 0, data: "" }, 0, 8, undefined],
       [{ offset: 0, totalBytes: bounds.maxReviewBytes + 1, data: "" }, 0, 8, undefined],
       [{ offset: 0, totalBytes: -1, data: "" }, 0, 8, undefined],
@@ -1310,7 +1298,6 @@ describe("conversation view agreement", () => {
       }
       return value
     }
-    // The most a view lists, each at its largest, in any transcript state.
     const most = Array.from({ length: bounds.maxListedReviews }, (_, index) =>
       entry(index, index % 9 === 0 ? "mcpApp" : "harness", "\u{1F600}".repeat(16)),
     )
@@ -1335,7 +1322,6 @@ describe("conversation view agreement", () => {
     value.messages[0]!.userText = ""
     value.pending[0]!.text = ""
     Object.assign(value.messages[0]!, { attachments: [image()] })
-    // Field order belongs to the serializer; the same image is the same image.
     Object.assign(value.pending[0]!, {
       attachments: [{ size: 3, mediaType: "image/png", digest: DIGEST }],
       files: [],
@@ -1505,7 +1491,6 @@ describe("a tool's kind", () => {
     const value = view()
     const { kind: _kind, ...tool } = value.tools[0]!
     value.tools = [tool as (typeof value.tools)[number]]
-    // Required, not optional: a gateway that stopped sending it has changed shape.
     expect(() => conversationView(value, CONVERSATION)).toThrow(
       refusedFor("Invalid conversation kind"),
     )
@@ -1646,13 +1631,10 @@ it("accepts required work beside a usage limit on a failed turn", () => {
 })
 
 it("accepts a joined reply, a long message and many calls up to the frame's own bound", () => {
-  // Streamed chunks join into one part and nothing caps a reply's text, so a
-  // part, a message and a turn's calls are bounded by the frame alone.
   const sample = view()
   const reply = "w".repeat(50_000)
   const long = {
     ...sample,
-    // The view's tool states are bounded; calls past them mark it truncated.
     truncated: true,
     messages: [
       {
@@ -1892,8 +1874,6 @@ describe("the view's lease", () => {
 
   it("knows every field and value the schema gives a view and its lease", () => {
     const defs = protocolFile("v1.json").$defs
-    // A field the schema adds to the view is one the validator must know, or
-    // every view that carries it is refused as unknown.
     for (const key of Object.keys(defs.SessionView.properties)) {
       let error: unknown
       try {
@@ -1909,7 +1889,6 @@ describe("the view's lease", () => {
       refusedFor(/Invalid conversation model/),
     )
     const properties = defs.SessionLease.properties as Record<string, { enum?: string[] }>
-    // Each value on a lease whose state carries that field.
     const carriers: Record<string, Record<string, unknown>> = {
       cause: ended,
       cleanup: ended,
@@ -1925,7 +1904,6 @@ describe("the view's lease", () => {
     }
     for (const [key, schema] of Object.entries(properties)) {
       for (const value of schema.enum ?? []) {
-        // An SSH or paired environment names its host.
         const host =
           key === "environment" && value === "ssh"
             ? { host: "devbox" }
@@ -2134,7 +2112,6 @@ describe("the view's artifacts", () => {
 describe("a share's policy revision", () => {
   it("starts where the schema says", () => {
     const defs = protocolFile("v1.json").$defs
-    // A share answers, and a grant is listed at, a revision the journal gave, never 0.
     expect(defs.GrantsSetResult.properties.revision.minimum).toBe(minPolicyRevision)
     expect(defs.SessionShare.properties.revision.minimum).toBe(minPolicyRevision)
   })

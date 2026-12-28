@@ -23,8 +23,6 @@ pub(super) fn verify_config(
             return Err(protocol("duplicate model or mode config option"));
         }
     }
-    // Establish an unambiguous selection before interpreting either value. Mode
-    // duplicates are invalid even before the host applies its initial default.
     let reported = current(model_option);
     if !(reported == Some(model) || alias.is_some_and(|alias| reported == Some(alias))) {
         return Err(protocol(

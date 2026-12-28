@@ -441,6 +441,11 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   views by `nessa-server/src/composition/companion_views.rs`. The window draws its
   button in `workspace/ui/panes/composer-companions.tsx` and the big view in
   `workspace/ui/chat-views/chat-companion.tsx`.
+  Nessa's own view there is the simulator (SIMVIEW), `src/desktop/simulators/`:
+  `model/phone-session.ts` owns which phone is shown and what was asked of it,
+  `adapters/gateway/simulators.ts` asks the gateway, `adapters/browser/phone-picture.ts`
+  draws the live picture, and `workspace/ui/chat-views/chat-simulator.tsx` puts it
+  beside the chat.
   The tools it lends the chat's agent (LENT) are declared in
   `nessa-app-package/src/domain/lent_tool.rs` and called as the plugin by
   `nessa-gateway/src/product/lent_tools.rs`. The agent's shell reaches them with
@@ -1011,12 +1016,17 @@ values and the order of a list; `application/simulators.rs` lets one thing
 happen at a time on one simulator, and a stop cut in. The programs it needs are
 behind the ports in `application/ports.rs`, and `crates/nessa-simulators-apple`
 runs them: `xcrun.rs` asks Apple's Simulator which there are and turns them on
-and off, and `node_helper.rs` runs one Node program for each simulator in use.
+and off, `start_screen.rs` tells Apple's start screen from any other, `node_helper.rs` runs one Node program for each simulator in use, and `picture.rs`
+reads the live picture from it. What a Mac lacks and how Nessa installs it
+([rules](../design/features/gateway/simulator-setup.md)) is in
+`application/installs.rs`, over `xcode.rs` (which Xcode is used), `xcrun.rs` (iOS
+and a phone) and `serve_sim.rs` (serve-sim from npm, by its hash); `mac.rs` puts
+the programs together.
 That program is `packages/simulator-helper`, built into `helper.mjs` there by
 `pnpm --dir packages/simulator-helper build`; it
 reads the screen and does input through serve-sim, which it loads from a folder.
-`crates/nessa-gateway-machines/src/simulators` answers the `simulators.*` calls
-and keeps the record of each turn on and off, and
+`crates/nessa-gateway-simulators` answers the `simulators.*` calls
+and keeps the record of each turn on and off and each install, and
 `crates/nessa-server/src/composition/simulators.rs` wires it. `crates/nessa-simulators-apple/tests/stand-in`
 has an `xcrun` and a serve-sim for a machine with no Xcode.
 
@@ -1332,7 +1342,9 @@ calls of one connection.
 | Where | What it owns |
 | --- | --- |
 | `crates/nessa-gateway-frame-core` | With no I/O: whether a failed end may say that nothing happened |
-| `crates/nessa-gateway-frame` | `Caller`, `Handle`, `Routes`, `Lanes` and the order a request goes through them. Its `testing` module, behind `test-support`, has the stand-ins for a handler test |
+| `crates/nessa-gateway-frame` | `Caller`, `Handle`, `Routes`, `Lanes` and the order a request goes through them. `feeds.rs` keeps the [live feeds](../design/features/gateway/live-feeds.md): their tickets, limits and ends, which `crates/nessa-gateway-live` serves on `/live`. Its `testing` module, behind `test-support`, has the stand-ins for a handler test |
+| `crates/nessa-gateway-live` | The `/live` WebSocket of a live feed: it checks the page, takes the ticket and carries packets until the feed ends. The gateway does not name this crate: `nessa-server` adds its route ([live feeds](../design/features/gateway/live-feeds.md)) |
+| `crates/nessa-gateway-simulators` | The handlers of the `simulators.*` calls and the record of each turn on and off and each install ([simulators](../design/features/gateway/simulators.md)) |
 | `crates/nessa-gateway-people` | Handlers for groups, people, owners, organizations (`enterprise`, `org_policy`), statements and share offers (`attest`), links and guest visits (`linking`), credentials and browser login codes (`credentials`), shared work and what an enterprise is offered of it (`sharing`), folders shared with a paired device (`folders`), the grants a paired device or a webhook holds on a chat (`chat_grants`, including `grants.follow` via `GrantsFollow`), giving work to another owner (`transfer`), a guest's session (`guest_session`), vouching for a member who visits another organization (`vouching`) and a team's profiles, connectors and GitHub App (`team`) |
 | `crates/nessa-gateway-machines` | `devices` (this computer, as `machines.getOverview` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets), `agents` (which agent programs are here, their accounts, launches and versions), `compute` (the two rented-compute accounts), `remote_gateways` (the gateways on other computers that were added over ssh), `away_keys` (the keys lent to machines made for a thread, who may use them, and the lent key in memory) and `agent_warm_up` (an agent's first launch). `cloud_accounts` answers the requests about Boat, Agent37 and the choice of cloud, `team_setup` those that set up a team gateway in AWS, `rented_machines` those about rented computers, `agent_accounts` those about a person's accounts for an agent, `this_computer` `machines.getOverview` and `machine_folders` `machineFolders.` (the folders of the computer the gateway runs on). `kept_remotes` answers `remoteGateways.`, `cloud_box_methods` `boxes.`, `peers` `peerGateways.`, `device_linking` `pairings.` and `phones.`, `local_vault` `vault.`, `budgets` the limits and the spend read against them, `usage_summary` `usage.getSummary` and `model_accounts` the model keys. `agent_programs` answers `agents.`, gives the readiness and changes that the gateway asks for through its port, and owns `agents.follow` (`agent_programs/follow.rs`, `AgentsFollow`) through `OpensFollows` |
 | `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, answers, reads, attachments, reviews, decisions and voice. `area.rs` puts the area together; `door.rs` asks who may touch a chat and `standings.rs` what a phone may do, which `product/chat_access.rs`, `product/send_access.rs` and `product/call_access.rs` in the gateway answer; `reading` asks `product/chat_views.rs` for a person's view and list, and `webhook_places` asks `nessa-server/src/composition/sessions_area.rs` (backed by `nessa-webhook-delivery/src/webhooks/places.rs`); `voice` keeps the voice key and the calls; `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
@@ -1345,7 +1357,7 @@ calls of one connection.
 | `crates/nessa-sandbox-host` | Sandbox runner hub (`sandbox_runner`: WebSocket route, runner frames, egress policy, turn-token/git-credential minting, MCP channels, and runs) and local team host (`local_team`: turn gate, unix-socket token helper, and local team runs) adapters |
 | `crates/nessa-webhook-delivery` | Outbound webhook delivery adapter (`webhooks`): admission against current credential and share facts, principal share, canonical record source, and the serial `WebhookRuntime` that drives delivery |
 | `crates/nessa-host-release` | Which Nessa build another machine may install: the signed manifest of a release, checked against the updater's key. `nessa host` and Cloud Boxes both ask it, and it reads no network |
-| `crates/nessa-processes` | What the operating system says about a process: its parent, start, account and folder |
+| `crates/nessa-processes` | What the operating system says about a process: its parent, start, account and folder; and a process with everything it starts as one group: held until it is recorded, asked whether it still runs, and ended |
 
 ```text
 Request ──Lanes──▶ Admitted ──Gate──▶ Caller + params ──Handle<M>──▶ answer or refusal
@@ -2662,7 +2674,8 @@ An admin's pin lives in `launch-sources.json` beside the mock choice
 (`agents/{application,infrastructure}/launch_sources.rs`); HostRuntimes reads
 it and nothing else writes it.
 `crates/nessa-https-archives/` (crate
-`nessa-https-archives`) holds the bounded HTTPS download into a staged file and
+`nessa-https-archives`) holds the bounded HTTPS download into a staged file, the
+check of one whose size and hash are known ahead (`pinned.rs`), and
 `install_tls_backend`, which installs *ring* as the process TLS provider when
 none is installed; most gateway HTTPS clients call it, and a few still install
 *ring* themselves. `HttpsArchives` stays on HTTPS, follows a bounded redirect

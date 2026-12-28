@@ -1,4 +1,3 @@
-//! Complete contextual restoration, total over the closed audit representation.
 use super::{
     audit::{self, DeliveryEvidence, Record},
     cursor,
@@ -52,7 +51,6 @@ fn validate_records(connection: &Connection, owed: bool) -> Result<(), OutboxErr
     Ok(())
 }
 
-/// No wildcard arm: adding an audit variant requires its owning relationship.
 pub(super) fn contextual(
     connection: &Connection,
     record: &Record,
@@ -306,7 +304,6 @@ pub(super) fn validate(connection: &Connection) -> Result<(), OutboxError> {
     validate_histories(connection, false)
 }
 
-/// Publication visits only histories named by owed rows; startup checks all.
 fn validate_histories(connection: &Connection, owed: bool) -> Result<(), OutboxError> {
     let filter = if owed {
         " WHERE id IN (SELECT delivery FROM audit WHERE published=0 AND delivery IS NOT NULL)"
@@ -327,8 +324,6 @@ fn validate_histories(connection: &Connection, owed: bool) -> Result<(), OutboxE
             .map_err(unavailable)?;
         let mut previous: Option<DeliveryEvidence> = None;
         let mut capture_seen = saved.capture_before.is_none();
-        // Streaming chain validation keeps one predecessor. Delivery's finite
-        // transition owner rejects any extension past its attempt/terminal budget.
         for row in history {
             let (_, text) = row.map_err(unavailable)?.checked()?;
             let record = Record::decode(&text)?;
@@ -363,7 +358,6 @@ fn validate_histories(connection: &Connection, owed: bool) -> Result<(), OutboxE
     Ok(())
 }
 
-/// Separate SQL shapes let live publication search the published-state index.
 pub(super) fn audit_selection(owed: bool) -> &'static str {
     if owed {
         "SELECT id,registration,delivery,record,published,source_reset FROM audit WHERE published=0"
@@ -372,8 +366,6 @@ pub(super) fn audit_selection(owed: bool) -> &'static str {
     }
 }
 
-/// Only current unstarted work participates. Late Sending outcomes can leave
-/// valid Retry rows, and retained terminal histories do not need another scan.
 pub(super) const QUEUED_REGISTRATIONS: &str =
     "SELECT DISTINCT registration FROM deliveries INDEXED BY ready_deliveries WHERE phase='queued' LIMIT ?1";
 pub(super) fn validate_queued(connection: &Connection) -> Result<(), OutboxError> {

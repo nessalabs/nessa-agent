@@ -87,6 +87,7 @@ pub struct SqlEnterpriseStore {
     store: SqlStore,
     max_age_ms: u64,
     clock: Arc<dyn Clock>,
+    unavailable_probe: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
 }
 
 fn corrupt(error: CodecError) -> SqlError {
@@ -331,7 +332,17 @@ impl SqlEnterpriseStore {
             store,
             max_age_ms,
             clock,
+            unavailable_probe: None,
         }
+    }
+
+    pub fn with_unavailable_probe(mut self, probe: Arc<dyn Fn() -> bool + Send + Sync>) -> Self {
+        self.unavailable_probe = Some(probe);
+        self
+    }
+
+    fn is_unavailable(&self) -> bool {
+        self.unavailable_probe.as_ref().is_some_and(|probe| probe())
     }
 
     async fn blocking<T: Send + 'static>(
@@ -375,7 +386,7 @@ impl SqlEnterpriseStore {
 #[async_trait]
 impl EnterpriseStore for SqlEnterpriseStore {
     async fn found(&self, record: EnterpriseRecord, actor: &Actor) -> StoreAnswer {
-        if nessa_eval_control::flag(nessa_eval_control::Flag::EnterpriseStoreUnavailable) {
+        if self.is_unavailable() {
             return StoreAnswer::Unavailable;
         }
         let actor = actor.clone();
@@ -410,7 +421,7 @@ impl EnterpriseStore for SqlEnterpriseStore {
         change: &Change,
         facts: StoreFacts<'_>,
     ) -> StoreAnswer {
-        if nessa_eval_control::flag(nessa_eval_control::Flag::EnterpriseStoreUnavailable) {
+        if self.is_unavailable() {
             return StoreAnswer::Unavailable;
         }
         let enterprise = enterprise.clone();

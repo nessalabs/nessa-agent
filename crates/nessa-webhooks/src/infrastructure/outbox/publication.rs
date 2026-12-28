@@ -1,4 +1,3 @@
-//! Immutable audit publication with exact durable acknowledgement.
 use super::audit::{Record, AUDIT_BYTES};
 use super::{unavailable, uuid};
 use crate::application::OutboxError;

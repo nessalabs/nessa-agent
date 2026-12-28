@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto"
-import { chmodSync, mkdtempSync, rmSync } from "node:fs"
+import { chmodSync, mkdtempSync, rmSync, writeSync } from "node:fs"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import type { Socket } from "node:net"
 import { tmpdir } from "node:os"
@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url"
 import { NotDone, type Asked } from "./asked"
 import { now } from "./composition/clock"
 import { Simulator } from "./simulator"
-import { ask, InputLine } from "./wire"
+import { ask, InputLine, rawGet } from "./wire"
 
 interface Middleware {
   (asked: IncomingMessage, answer: ServerResponse, next: () => void): void
@@ -32,9 +32,19 @@ interface ServeSim {
 
 const basePath = "/sim"
 
-const say = (line: object) => process.stdout.write(`${JSON.stringify(line)}\n`)
+const answers = 3
 
-async function open(library: string, device: string): Promise<Simulator> {
+function say(line: object) {
+  let left = Buffer.from(`${JSON.stringify(line)}\n`)
+  while (left.length > 0) left = left.subarray(writeSync(answers, left))
+}
+
+interface Opened {
+  readonly simulator: Simulator
+  readonly picture: { readonly socket: string; readonly request: string }
+}
+
+async function open(library: string, device: string): Promise<Opened> {
   const { simMiddleware } = (await import(
     pathToFileURL(join(library, "dist", "middleware.js")).href
   )) as ServeSim
@@ -66,7 +76,7 @@ async function open(library: string, device: string): Promise<Simulator> {
   chmodSync(socketPath, 0o600)
   const reach = { socketPath, secret }
   const helper = `${basePath}/helper/${encodeURIComponent(device)}`
-  return new Simulator({
+  const simulator = new Simulator({
     get: (path) => ask(reach, `${helper}${path}`),
     post: (path, sent) => ask(reach, `${helper}${path}`, sent),
     pasteboard: (sent) =>
@@ -76,6 +86,10 @@ async function open(library: string, device: string): Promise<Simulator> {
     now,
     run: randomBytes(4).toString("hex"),
   })
+  return {
+    simulator,
+    picture: { socket: socketPath, request: rawGet(reach, `${helper}/stream.avcc`) },
+  }
 }
 
 async function answered(simulator: Simulator, asked: Asked): Promise<object> {
@@ -90,13 +104,12 @@ async function answered(simulator: Simulator, asked: Asked): Promise<object> {
   }
 }
 
-for (const method of ["log", "info", "debug"] as const) console[method] = console.error
 const [library = "", device = ""] = process.argv.slice(2)
 const lines = createInterface({ input: process.stdin })
 lines.on("close", () => process.exit(0))
-const simulator = open(library, device)
-simulator.then(
-  () => say({ ready: true }),
+const opened = open(library, device)
+opened.then(
+  ({ picture }) => say({ ready: true, picture }),
   (error: unknown) => {
     say({ ready: false, words: error instanceof Error ? error.message : String(error) })
     process.exitCode = 1
@@ -105,5 +118,5 @@ simulator.then(
 )
 lines.on("line", (line) => {
   const asked = JSON.parse(line) as Asked
-  void simulator.then((ready) => answered(ready, asked)).then(say, () => {})
+  void opened.then(({ simulator }) => answered(simulator, asked)).then(say, () => {})
 })

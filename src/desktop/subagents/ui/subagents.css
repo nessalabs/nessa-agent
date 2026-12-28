@@ -1,9 +1,3 @@
-/*
- * The subagents panel: a list of the agents a conversation put to work, and
- * one child's conversation. Tokens are the window's and the chart series a
- * tag's hue names.
- */
-
 .subagents-panel {
   display: flex;
   flex: 1;

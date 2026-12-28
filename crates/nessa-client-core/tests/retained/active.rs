@@ -1,4 +1,3 @@
-//! Exact binding refusal fixtures; gateway authentication is tested by paired integration.
 use super::*;
 use nessa_auth::{
     application::pairing::{PendingEnrollment, PrivateKeyMaterial},

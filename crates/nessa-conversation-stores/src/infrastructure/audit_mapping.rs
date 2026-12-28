@@ -1,4 +1,3 @@
-//! Explicit mapping retains target, transition, cause, actor, and delivery separately.
 use nessa_agent_domain::agent_execution::{
     executions::{
         ExecutionOutcome, InvocationKind, InvocationStage, SchedulingCause, SubmissionMode,
@@ -29,7 +28,6 @@ use nessa_agent_ports::agent_execution::{
 };
 use serde_json::{json, Value};
 
-/// An owner as an audit record writes it: its kind and id.
 pub(super) fn owner_value(owner: &nessa_auth::domain::Owner) -> Value {
     json!({ "kind": owner.subject().kind(), "id": owner.subject().id() })
 }
@@ -257,9 +255,6 @@ pub(super) fn record_value(record: &ExecutionAuditRecord) -> Value {
                     }),
                 },
                 "delivery":delivery(record.delivery()),
-                // The initiator is whoever actually ended the ask. An answer or
-                // a decline names its verified caller; a cancellation had none,
-                // and is labelled by what caused it rather than given one.
                 "origin":match (record.actor(), record.response()) {
                     (Some(caller), _) => json!({"kind":"client","actor":actor(caller)}),
                     (None, QuestionResponse::Cancelled(QuestionCancellation::ProviderWithdrawal)) => {
@@ -351,19 +346,12 @@ pub(super) fn submission_mode(mode: SubmissionMode) -> &'static str {
         SubmissionMode::Steering => "steering",
     }
 }
-/// An ask the binding refused before anybody was asked.
-///
-/// Its own identity, minted for the refused request, pairs its decision with
-/// its write. No actor, because nobody chose it: the binding did, which
-/// `origin` says.
 fn refused(record: &QuestionRefusalRecord) -> Value {
     json!({
         "kind":"question_refused",
         "sessionId":record.session_id().as_str(),
         "executionId":record.execution_id().as_str(),
         "refusalId":record.id().as_str(),
-        // A refusal for room keeps both sides of its comparison: the ask that
-        // would not fit, what was already open, and the limits applied.
         "refused":record.refused().map(|refused| json!({
             "ask":asked(refused.ask()),
             "askCost":refused.ask().carrying_cost(),
@@ -377,9 +365,6 @@ fn refused(record: &QuestionRefusalRecord) -> Value {
         "origin":{"kind":"runtime"},
     })
 }
-/// The ask as it was asked, kept beside every answer and ending of it: what
-/// was offered, what was required, and where own words were to go — so the
-/// record alone shows a choice was one the question offered.
 fn asked(question: &AgentQuestion) -> Value {
     json!({
         "message":question.message(),
@@ -398,14 +383,6 @@ fn asked(question: &AgentQuestion) -> Value {
         })).collect::<Vec<_>>(),
     })
 }
-/// A review the binding refused before anyone was offered it.
-///
-/// There is no request and no actor here, and neither is omitted by accident: a
-/// decline happens before a request exists, and nobody chose it. The tool name
-/// is the provider's claim about its own frame, never checked against what was
-/// observed, so the field says `declaredTool` rather than `tool`: a reader
-/// deciding anything on it should know whose word it is. It is `null` where the
-/// frame named the tool in a way not worth retaining.
 fn declined(record: &ReviewDeclineRecord) -> Value {
     let decline = record.decline();
     let outcome = match decline.outcome() {
@@ -422,12 +399,6 @@ fn declined(record: &ReviewDeclineRecord) -> Value {
             "grantedBy":actor(rule.granted_by()),
         }),
     };
-    // The turn was running when the tool was about to run. Continue leaves it
-    // running. An end-turn has already finished that execution locally, so
-    // the record says stopped. A close-session is the requested close:
-    // cleanup can still be unconfirmed when this record is written, and the
-    // confirmed transition is the separate session_closed record. The
-    // provider's later result is a different record.
     let after = match decline.outcome() {
         RefusalOutcome::Continue => "running",
         RefusalOutcome::EndTurn => "stopped",
@@ -470,7 +441,6 @@ pub(super) fn review_decline(reason: ReviewDeclineReason) -> &'static str {
         ReviewDeclineReason::UnusableOptions => "unusable_options",
     }
 }
-/// One vocabulary for how a decision reached the provider, answered or refused.
 fn delivery(value: &PermissionAnswerDelivery) -> Value {
     match value {
         PermissionAnswerDelivery::Selected => json!({"stage":"selected"}),
@@ -493,8 +463,6 @@ fn origin(value: &CancellationOrigin) -> Value {
         }
     }
 }
-/// A review's cancellation origin. A deadline's names the same actor and basis
-/// a deadline answer does, so the record says the deadline decided.
 fn cancellation_origin(permission: &PermissionId, value: &CancellationOrigin) -> Value {
     let CancellationOrigin::Deadline(deadline) = value else {
         return origin(value);
@@ -516,7 +484,6 @@ fn deadline_basis(deadline: &PermissionReviewDeadline) -> Value {
         "stopsTurn": deadline.stops_turn(),
     })
 }
-/// The name of what a finished execution reported.
 pub(super) fn execution_outcome(outcome: &ExecutionOutcome) -> &'static str {
     match outcome {
         ExecutionOutcome::Completed => "completed",
@@ -527,8 +494,6 @@ pub(super) fn execution_outcome(outcome: &ExecutionOutcome) -> &'static str {
     }
 }
 
-/// The code of why an execution was stopped; a host's own reason is told
-/// only as `custom`, never its explanation.
 pub(super) fn cancellation_reason(value: &PermissionCancellationReason) -> &'static str {
     match value.view() {
         PermissionCancellationReasonView::ProviderWithdrawal => "provider_withdrawal",

@@ -6,30 +6,17 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use std::{sync::Arc, time::Duration};
 
-/// Why a range was not read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HeldReadError {
-    /// An offset at or past the end, or a range of no bytes or more than
-    /// [`HeldReads::MAX_RANGE_BYTES`].
     InvalidRequest,
-    /// Not the caller's conversation, or not there at all.
     ConversationNotFound,
-    /// The caller's conversation, deleted: it holds nothing.
     ConversationDeleted,
-    /// The conversation does not keep exactly this file now: never held,
-    /// still pending, released, or kept as other bytes.
     NotHeld,
-    /// The source's one slot stayed taken by reads ahead of this one for
-    /// [`HeldReads::BUSY_WAIT`]; the same range may be asked again.
     Busy,
-    /// The store could not say, or could not read the bytes.
     Unavailable,
-    /// Whose conversation it is could not be established now.
     OwnershipUnavailable,
 }
 
-/// Reads held files by range. Cheap to clone; every clone reads the same
-/// source.
 #[derive(Clone)]
 pub struct HeldReads {
     source: Arc<dyn AttachmentArtifacts>,
@@ -37,14 +24,7 @@ pub struct HeldReads {
 }
 
 impl HeldReads {
-    /// The most bytes one range carries. Its base64 in an ordinary product
-    /// response, with the answer's other fields, stays inside the socket's
-    /// 64 KiB frame, which is the smaller of the two frames a surface reads
-    /// it over.
     pub const MAX_RANGE_BYTES: usize = 32 * 1024;
-    /// How long a range waits, queued behind the ranges ahead of it, for the
-    /// source's one read slot before it answers busy. The slot is held for
-    /// one record read and one range's disk read.
     pub const BUSY_WAIT: Duration = Duration::from_secs(2);
     pub const CONCURRENT_READS: usize = 4;
 
@@ -55,8 +35,6 @@ impl HeldReads {
         Self { source, ownership }
     }
 
-    /// At most `max_bytes` of `stored`, from `offset`, when `conversation`
-    /// is `principal`'s and keeps exactly that file.
     pub async fn read(
         &self,
         organization: &OrganizationId,
@@ -116,8 +94,6 @@ impl HeldReads {
             .map_err(refusal)
     }
 
-    /// Fence new reads and wait for the one under way to finish. A drain
-    /// that could not be confirmed is the caller's to report.
     pub async fn shutdown(&self) -> Result<(), ArtifactReadError> {
         self.source.shutdown().await
     }
@@ -126,13 +102,9 @@ impl HeldReads {
 fn refusal(error: ArtifactReadError) -> HeldReadError {
     match error {
         ArtifactReadError::Busy => HeldReadError::Busy,
-        // Pending, retired, absent, or other bytes under its name: all one
-        // fact to the reader, that the conversation does not keep this file.
         ArtifactReadError::Missing | ArtifactReadError::Deleted | ArtifactReadError::Changed => {
             HeldReadError::NotHeld
         }
-        // Checked above, so the source refusing the range is its own fault.
-        // A worker panic fences the source's reads until the gateway restarts.
         ArtifactReadError::InvalidRequest
         | ArtifactReadError::Unavailable
         | ArtifactReadError::WorkerPanicked => HeldReadError::Unavailable,

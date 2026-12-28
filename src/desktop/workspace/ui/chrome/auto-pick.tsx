@@ -9,7 +9,6 @@ import { useFolderAnswer } from "../decisions/folder-answer"
 import { useFollowUp } from "./follow-up"
 import "../chat-views/chat-decisions.css"
 
-/** The line under a waiting ask's choices, when auto-pick will pick it or is paused. */
 export function AutoPickLine({ sessionId, askId }: { sessionId: string; askId: string }) {
   const read = useDecisions(sessionId)
   const source = useDecisionSource()
@@ -72,14 +71,8 @@ export function AutoPickLine({ sessionId, askId }: { sessionId: string; askId: s
   )
 }
 
-/**
- * How long a due pick may stay unsent on screen before the decisions are
- * read again: the gateway may have picked, or the person's settings or a
- * pause from elsewhere moved it.
- */
 const LATE_MS = 5000
 
-/** Ticks each second only while there is a pick to count down to. */
 function Countdown({
   label,
   atMs,
@@ -105,11 +98,6 @@ function Countdown({
   )
 }
 
-/**
- * Under an auto-picked decision: "Change my answer" opens the other choices,
- * and a tapped one goes as the person's own message, which the agent reads
- * after the pick.
- */
 export function ChangeAnswer({
   sessionId,
   decision,

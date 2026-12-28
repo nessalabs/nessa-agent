@@ -1,9 +1,3 @@
-//! ```text
-//! paired session ──▶ binding_of (identity, binding lifecycle)
-//!   ──▶ paired_facts: the conversation, the grant its receiver holds
-//!   ──▶ PairedAccess::admit(action, conversation, role, request shape)
-//!         ──▶ Ok | NotFound | Deleted | Forbidden | Unavailable ──▶ wire code
-//! ```
 use std::sync::Arc;
 
 use super::{conversation::conversation_id, socket::admit_grant, state::ProductRouteState};
@@ -28,8 +22,6 @@ use nessa_session_view::domain::ConversationId;
 use nessa_session_view::read_scope::ReadRefusal;
 use nessa_types::permissions::{PAIRED_READER, WORK};
 
-/// The paired party `session` is now, by its receiver binding: `None` for
-/// the owner's own surface, or when this gateway keeps no receiver bindings.
 pub(super) async fn paired_binding(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -51,15 +43,12 @@ pub(super) async fn reader(
         .map(|scope| scope.reader)
 }
 
-/// The reader and authoritative catalogue owner resolved at list admission.
 pub(super) struct CatalogueReader {
     pub reader: Reader,
     pub owner: PrincipalId,
     pub policy: Option<Arc<dyn ConversationAccessPolicyEvaluator>>,
 }
 
-/// Resolve the reader and the binding's catalogue owner together. A peer's
-/// signed-in principal is not substituted for its grantor's identity.
 pub(super) async fn catalogue_reader(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -104,8 +93,6 @@ pub(super) async fn library_reader(
     }
 }
 
-/// The access policy a paired party is asked of. It is bound with the
-/// receiver bindings; a route holding one without the other cannot decide.
 fn access_policy(
     state: &ProductRouteState,
 ) -> Result<&dyn ConversationAccessPolicyEvaluator, &'static str> {
@@ -116,7 +103,6 @@ fn access_policy(
         .ok_or(refusal_code(ReadRefusal::Unverifiable))
 }
 
-/// `binding`'s party, signed in as `session`'s principal.
 fn party<'a>(binding: &'a ReceiverBinding, session: &'a AuthenticatedSession) -> PairedParty<'a> {
     PairedParty {
         organization: &binding.organization_id,
@@ -126,16 +112,12 @@ fn party<'a>(binding: &'a ReceiverBinding, session: &'a AuthenticatedSession) ->
     }
 }
 
-/// Paired grant admission stays on its existing policy path. An unpaired
-/// result carries the application-owned proof of actual audit acknowledgement.
 pub(super) enum ReviewNoticeVisibility {
     Hidden,
     Paired,
     Audited(AuditedReviewSelection),
 }
 
-/// Resolve the recipient path; the application owns the complete unpaired
-/// checked-metadata/current-authority/Cedar/audit transition.
 pub(super) async fn may_see_review(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -286,10 +268,6 @@ pub(super) async fn admit_conversation(
         .map_err(paired_code)
 }
 
-/// Whether this session is a peer gateway that `grant.artifact_read` admits
-/// to `id`. `Ok(None)` is an owner surface or a device signed in as the
-/// binding owner: those keep the owner check. A peer signs in as itself, so
-/// that check would hide a file the grant allows.
 pub(super) async fn peer_artifact_read(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -324,16 +302,6 @@ pub(super) async fn peer_artifact_read(
         .map_err(paired_code)
 }
 
-/// The handler supplies an ID only after canonical typed decoding. Existing
-/// metadata is independently scoped by Cedar before effects; absence remains
-/// the command owner's fact (missing target, missing receipt, or a new creation),
-/// never fabricated target metadata or a Rust permission verdict.
-///
-/// A live conversation asks `conversation.act`. A tombstone asks
-/// `when_deleted`. Delete passes `conversation.erase`, so the owner of a
-/// committed tombstone can take the idempotent receipt and resume erasure.
-/// Every other command passes `Act`, which the ownership policy refuses once
-/// the conversation is deleted.
 pub(super) async fn admit_command_target(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -362,9 +330,6 @@ pub(super) async fn admit_command_target(
     Ok(())
 }
 
-/// A list/index is buffered as one response. Every actual returned candidate
-/// asks target policy; a failure refuses the whole batch without a cursor or
-/// partial metadata disclosure. Ordinary/legacy readers keep their admission.
 pub(super) async fn admit_index_rows<'a>(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -395,9 +360,6 @@ pub(super) async fn admit_index_rows<'a>(
     Ok(())
 }
 
-/// Admit the current catalogue reader, retaining its verified owner and
-/// receiver for the read. SQL narrows a device's rows before bounds and
-/// each candidate asks Cedar; a peer retains its catalogue-only read path.
 pub(super) async fn admit_list(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -454,17 +416,12 @@ const ADMITTED_BY_ITS_OWN_CHECK: [&str; 9] = [
     "sessions.followList",
 ];
 
-/// Admitted, a request is answered with who it is from: a turn it starts, or
-/// a note it leaves, is saved with the grant that admitted it and the
-/// grant's policy revision as read for this command, never a copy of its
-/// role, and every other with the owner (rows J15, J17). The initiation
-/// says a turn's tools run unchecked; a note runs no tools.
 pub(super) async fn admit_request(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     frame: &RequestFrame,
 ) -> Result<Initiation, &'static str> {
-    if super::socket::is_guest(session) {
+    if super::socket::is_outside(session) {
         return admit_guest(state, session, frame).await;
     }
     let method = frame.method.as_str();
@@ -473,10 +430,6 @@ pub(super) async fn admit_request(
         admit_grant(state, session, action).await?;
         Ok(Initiation::owner())
     };
-    // Canonical first-party purpose is distinct from a share-grant driver.
-    // Cedar admits its published method; decoded target/input admission still
-    // precedes each handler effect. The initiation retains existing owner tool
-    // approval behavior rather than a Drive grant's unchecked tool execution.
     if super::owner_phone::admit_method(state, session, method)
         .await?
         .is_some()
@@ -496,15 +449,10 @@ pub(super) async fn admit_request(
     let Some(binding) = paired_binding(state, session).await? else {
         return shared_or_owner(state, session, frame).await;
     };
-    // A device signs in as its owner. A peer gateway signs in as its own
-    // principal. Comment and drive are the grant's capability either way,
-    // and the turn is saved as that grant.
     let access = PairedAccess::new(access_policy(state)?, party(&binding, session));
     let action = paired_action(method);
     if action == AccessAction::Write {
         access.admit_catalogue(action).map_err(paired_code)?;
-        // No policy permits it today; one that did would let the party
-        // send this command as the owner's surface does.
         return as_owner().await;
     }
     admit_grant(state, session, PAIRING_GRANT).await?;
@@ -525,15 +473,8 @@ pub(super) async fn admit_request(
             request_shape(frame),
         )
         .map_err(paired_code)?;
-    // Every paired permit asks for a grant held, so an admitted command
-    // always has one.
     let held = held.ok_or("not_allowed")?;
     if matches!(action, AccessAction::Comment | AccessAction::Drive) {
-        // The audit names the grant's principal and the epoch just read, and
-        // the person when a same-person link is committed. A failure refuses
-        // the command before it runs. A retry of this receiver's command
-        // keeps the first record. Another receiver, or another command, is
-        // recorded on its own.
         grants
             .record_use(GrantUse {
                 conversation_id: id,
@@ -549,10 +490,6 @@ pub(super) async fn admit_request(
             .await
             .map_err(|_| paired_code(PairedRefusal::Unavailable))?;
     }
-    // A receiver id is at most 128 bytes, inside what a record keeps; one of
-    // only blanks, which no pairing mints, is refused as unverifiable.
-    // The turn names the grant and its revision; what that revision allowed is
-    // the grant journal's to say, not a copy on the turn.
     GrantInitiator::new(binding.receiver_id, held.policy_revision)
         .map(Initiation::grant)
         .map_err(|_| refusal_code(ReadRefusal::Unverifiable))
@@ -560,7 +497,6 @@ pub(super) async fn admit_request(
 
 const PAIRING_GRANT: &str = PAIRED_READER[0];
 
-/// The command's request id, or the frame id when the command names none.
 fn command_request_id(frame: &RequestFrame) -> String {
     ["requestId", "ofRequestId"]
         .iter()
@@ -571,13 +507,6 @@ fn command_request_id(frame: &RequestFrame) -> String {
         .to_owned()
 }
 
-/// The conversation a Drive command or a Comment note names. Its params are
-/// checked in full by the handler; a command naming none, or no valid id, is
-/// refused here as the handler would refuse it.
-/// A person's own surface sending a Drive or Comment command: the owner
-/// when the policy lets them act on the chat, a person a share lets use it
-/// otherwise, and the command saved as theirs. Every other command is
-/// admitted by its method's grant as before.
 async fn shared_or_owner(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -593,7 +522,7 @@ async fn admit_guest(
     session: &AuthenticatedSession,
     frame: &RequestFrame,
 ) -> Result<Initiation, &'static str> {
-    match super::socket::guest_admits(state, session, &frame.method) {
+    match super::socket::outside_admits(state, session, &frame.method) {
         Ok(true) => shared_standing(state, session, frame).await,
         Ok(false) => Err("not_allowed"),
         Err(_) => Err("busy"),
@@ -634,10 +563,6 @@ pub(super) async fn shared_standing(
     }
 }
 
-/// What a command asks of a share, for every command a share can admit:
-/// the Drive and Comment commands, and reading or pausing the decisions a
-/// person's own turns asked them, which are theirs to see while they may
-/// use the chat. Every other command is never admitted through a share.
 pub(super) fn shared_use(method: &str) -> Option<SharedUse> {
     match method {
         "sessions.listDecisions" | "decisions.setAutoPick" => Some(SharedUse::Drive),
@@ -665,9 +590,6 @@ fn drive_target(frame: &RequestFrame) -> Result<ConversationId, &'static str> {
         .ok_or(SessionErrorCode::InvalidRequest.as_str())
 }
 
-/// What a command carries, as far as the policy may care: images named by
-/// a digest in the owner's attachment store, files linked by a path on the
-/// owner's machine, and the operation a receipt lookup names (row J14).
 fn request_shape(frame: &RequestFrame) -> RequestShape<'_> {
     let non_empty = |name: &str| {
         frame
@@ -690,8 +612,6 @@ fn request_shape(frame: &RequestFrame) -> RequestShape<'_> {
     }
 }
 
-/// A paired party's refusal as the socket tells it: a conversation it may
-/// not see is one that does not exist.
 fn paired_code(refusal: PairedRefusal) -> &'static str {
     match refusal {
         PairedRefusal::NotFound => SessionErrorCode::SessionNotFound.as_str(),
@@ -701,8 +621,6 @@ fn paired_code(refusal: PairedRefusal) -> &'static str {
     }
 }
 
-/// `WrongOwner` is how an ungranted id is refused; to the socket that is a
-/// conversation it cannot see.
 fn refusal_code(refusal: ReadRefusal) -> &'static str {
     match refusal {
         ReadRefusal::WrongOwner => SessionErrorCode::SessionNotFound.as_str(),

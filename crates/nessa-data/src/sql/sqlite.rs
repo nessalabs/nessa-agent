@@ -97,7 +97,7 @@ impl SqliteReader {
 
 impl Engine for SqliteReader {
     fn transaction(&self, access: Access, body: Body<'_>) -> Result<(), SqlError> {
-        if matches!(access, Access::Fenced(_)) {
+        if matches!(access, Access::Fenced { .. }) {
             return Err(SqlError::Invalid(READ_ONLY.into()));
         }
         let mut connection = self.connection()?;
@@ -197,14 +197,14 @@ fn raised(connection: &Connection, epoch: Epoch, mine: i64) -> rusqlite::Result<
 impl Engine for SqliteEngine {
     fn transaction(&self, access: Access, body: Body<'_>) -> Result<(), SqlError> {
         let mut connection = self.connection()?;
-        let behavior = if matches!(access, Access::Fenced(_)) {
+        let behavior = if matches!(access, Access::Fenced { .. }) {
             TransactionBehavior::Immediate
         } else {
             TransactionBehavior::Deferred
         };
         let transaction = connection.transaction_with_behavior(behavior)?;
-        if let Access::Fenced(epoch) = access {
-            if epoch.against(fence(&transaction)?) == Fenced::Deposed && !super::fence_off() {
+        if let Access::Fenced { epoch, fence_off } = access {
+            if epoch.against(fence(&transaction)?) == Fenced::Deposed && !fence_off {
                 return Err(SqlError::Deposed);
             }
         }

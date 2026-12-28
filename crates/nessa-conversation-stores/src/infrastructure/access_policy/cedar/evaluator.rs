@@ -1,5 +1,3 @@
-//! The conversation access bundle, loaded and validated once, and each
-//! question decided by it.
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     AgentBillings, CompanionOf, ConversationAccessPolicyEvaluator, EgressAsk, RequestShape,
@@ -29,7 +27,6 @@ use std::{
 };
 
 const SCHEMA: &str = include_str!("schema.json");
-/// The bundle, one file per kind of party: owners, sharing, paired readers.
 pub const POLICIES: [&str; 6] = [
     include_str!("ownership.cedar"),
     include_str!("shares.cedar"),
@@ -39,7 +36,6 @@ pub const POLICIES: [&str; 6] = [
     include_str!("decisions.cedar"),
 ];
 
-/// The checked-in conversation access policy, strictly validated.
 pub struct CedarConversationAccessPolicy {
     schema: Schema,
     policies: PolicySet,
@@ -52,21 +48,15 @@ pub struct CedarConversationAccessPolicy {
     hosted: bool,
 }
 
-/// A step of building a request or its entities, or of evaluating it, that
-/// failed, and how: the access is denied, and this logged.
 struct Unavailable(String);
 
 impl Unavailable {
-    /// `step` failed with `error`.
     fn at(step: &str, error: impl std::fmt::Display) -> Self {
         Self(format!("{step}: {error}"))
     }
 }
 
 impl CedarConversationAccessPolicy {
-    /// Immutable inputs to the composed receiver read-policy fingerprint.
-    /// The receiver profile owner hashes these exact enforcing sources; no
-    /// caller copies this bundle or derives authorization from the digest.
     pub fn profile_sources() -> [&'static str; 6] {
         [
             SCHEMA,
@@ -78,12 +68,6 @@ impl CedarConversationAccessPolicy {
         ]
     }
 
-    /// Load and strictly validate the checked-in bundle.
-    ///
-    /// # Errors
-    /// The bundle does not parse, does not validate without warnings, or
-    /// holds a policy without an `@id` or two under the same one; the
-    /// message says which.
     pub fn new() -> Result<Self, String> {
         Self::from_sources(SCHEMA, &POLICIES.join("\n"))
     }
@@ -100,8 +84,6 @@ impl CedarConversationAccessPolicy {
         })?;
         let parsed = PolicySet::from_str(policies)
             .map_err(|error| format!("the conversation access policies do not parse: {error}"))?;
-        // Each policy is re-identified by its `@id`, so a decision's reasons
-        // are the names the bundle gives and a repeated name fails `add`.
         let mut policies = PolicySet::new();
         for policy in parsed.policies() {
             let Some(id) = policy.annotation("id").filter(|id| !id.is_empty()) else {
@@ -141,9 +123,6 @@ impl CedarConversationAccessPolicy {
         })
     }
 
-    /// Read each person's and turn's group closure from `groups` whenever a
-    /// question is about work a group owns. Without it no group owner is
-    /// ever reached.
     #[must_use]
     pub fn with_groups(mut self, groups: Arc<dyn GroupClosureReader>) -> Self {
         self.groups = Some(groups);
@@ -162,8 +141,6 @@ impl CedarConversationAccessPolicy {
         self
     }
 
-    /// Read what each chat's agent runs on when a share's use is asked.
-    /// Unbound, no share drives a chat.
     #[must_use]
     pub fn with_billings(mut self, billings: Arc<dyn AgentBillings>) -> Self {
         self.billings = Some(billings);
@@ -176,8 +153,6 @@ impl CedarConversationAccessPolicy {
         self
     }
 
-    /// What the chat's agent runs on, read now, when `ask` is a share's use
-    /// of one chat with an agent.
     fn billing(&self, ask: &AccessAsk<'_>) -> Result<Option<&'static str>, Unavailable> {
         if !BILLED_ACTIONS.contains(&ask.action) {
             return Ok(None);
@@ -287,10 +262,6 @@ impl CedarConversationAccessPolicy {
         }
     }
 
-    /// Whether the person asking is an active member of their organization
-    /// now, as the registry answers: a fact Cedar reads (`memberNow`), which
-    /// `share.member_only` holds every share to. With no registry bound,
-    /// nobody is known to be one.
     fn member_now(&self, ask: &AccessAsk<'_>) -> Result<bool, Unavailable> {
         let (organization, principal) = match ask.subject {
             AccessSubject::AgentTurn {
@@ -448,7 +419,6 @@ impl CedarConversationAccessPolicy {
             .collect();
         Ok(match response.decision() {
             Decision::Allow => AccessDecision::Allow { policies },
-            // Cedar denies by a forbid it names, or by no permit at all.
             Decision::Deny if policies.is_empty() => {
                 AccessDecision::Deny(AccessDenial::NotPermitted)
             }
@@ -509,7 +479,6 @@ fn entity(
     member(entity_type, id, attributes, [])
 }
 
-/// An entity that is `in` the owner entities `parents`.
 fn member(
     entity_type: &str,
     id: &str,
@@ -527,12 +496,10 @@ fn member(
     .map_err(|error| Unavailable::at(entity_type, error))
 }
 
-/// The `Owner` entity `owner` is: `person:<id>` or `group:<id>`.
 fn owner_uid(owner: &OwnerRef) -> Result<EntityUid, Unavailable> {
     uid("NessaConversation::Owner", &owner.cedar_id())
 }
 
-/// The `Owner` entity a person is.
 fn person_uid(principal: &PrincipalId) -> Result<EntityUid, Unavailable> {
     owner_uid(&OwnerRef::Person(principal.clone()))
 }
@@ -541,7 +508,6 @@ fn reference(owner: EntityUid) -> RestrictedExpression {
     RestrictedExpression::new_entity_uid(owner)
 }
 
-/// The organization, owner entity and owner kind of a content resource.
 fn owned(owner: &Owner) -> Result<[(&'static str, RestrictedExpression); 3], Unavailable> {
     Ok([
         ("organization", string(owner.organization().as_str())),
@@ -550,8 +516,6 @@ fn owned(owner: &Owner) -> Result<[(&'static str, RestrictedExpression); 3], Una
     ])
 }
 
-/// Who asks, as the schema's person, review recipient, reader or grant holder.
-/// A person and a turn are in their own `person:` owner and in `groups`.
 fn subject(
     subject: &AccessSubject<'_>,
     groups: Vec<EntityUid>,
@@ -655,8 +619,6 @@ fn subject(
     }
 }
 
-/// What is asked about, as the schema's `Conversation`, `Catalogue`,
-/// `Workspace`, `Channel` or `Setting`.
 fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
     match *resource {
         AccessResource::Conversation {
@@ -799,7 +761,6 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
     }
 }
 
-/// The capability set as the policy reads it.
 fn capability_set(capabilities: Capabilities) -> Result<RestrictedExpression, Unavailable> {
     let names = capabilities.names().map(string).collect::<Vec<_>>();
     Ok(RestrictedExpression::new_set(names))
@@ -880,9 +841,6 @@ fn share_target(target: &ShareTarget<'_>) -> Result<RestrictedExpression, Unavai
     ])
 }
 
-/// What is read once for every share row a request is asked under: the
-/// clock, what the chat's agent runs on, and whether the person is an
-/// active member.
 #[derive(Clone, Copy)]
 struct ShareFacts {
     now_ms: i64,
@@ -890,8 +848,6 @@ struct ShareFacts {
     member: bool,
 }
 
-/// The schema's `Ask` context: the capabilities held, the request's shape,
-/// and a share's target, each only as present.
 fn context(
     ask: &AccessAsk<'_>,
     share: Option<(&ShareRow, ShareFacts)>,
@@ -1146,9 +1102,6 @@ const SHARED_ACTIONS: [AccessAction; 7] = [
     AccessAction::Settle,
 ];
 
-/// The Nessa tools a turn a share started may call, each decided by the
-/// share of the person who started it (`share.turn_tools`), never by the
-/// name the chat was opened in.
 const SHARED_TURN_ACTIONS: [AccessAction; 10] = [
     AccessAction::ReadTurns,
     AccessAction::AskOwner,

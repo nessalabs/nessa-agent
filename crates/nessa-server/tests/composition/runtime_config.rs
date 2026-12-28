@@ -1,8 +1,5 @@
-//! `config.json` as the gateway reads it at startup.
 use super::RuntimeConfig;
 
-/// Keys an older build wrote for agents on other computers (ADR 1417): a
-/// file naming them is still read, so a gateway upgraded in place starts.
 #[test]
 fn a_configuration_naming_retired_remote_keys_is_still_read() {
     let peer = format!("peer:{}", "ab".repeat(32));

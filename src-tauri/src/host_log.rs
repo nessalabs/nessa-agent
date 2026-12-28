@@ -1,29 +1,3 @@
-//! The desktop startup log.
-//!
-//! A Finder launch keeps no stderr, so the lines that say whether this process
-//! started, showed a window, registered its background service, and became
-//! ready have to land in a file. That file is `host.log` in the stage data
-//! directory's `logs` folder, beside `gateway.log`.
-//!
-//! The clock starts when [`install`] runs, which `main` does before anything
-//! else. Lines written before a directory is open stay in memory and are
-//! flushed into the file. Every line is also written to stderr, so a terminal
-//! launch still shows it. A file that has reached the cap at open is renamed
-//! aside; this run appends to a new `host.log`.
-//!
-//! The first gateway-ready mark is also written as one millisecond line in
-//! `launch-to-gateway-ready-ms` beside that log. `nessa doctor` reads it.
-//! The file stays on this machine.
-//!
-//! ```text
-//!   main ──install──▶ stderr
-//!                 └── host.log  (default data logs, then the real namespace)
-//!   tracing nessa.* ──▶ the same writer
-//! ```
-//!
-//! Arrows are writes. Only targets under `nessa` are recorded, so opening the
-//! subscriber does not copy every crate's diagnostics into this file.
-
 use std::{
     ffi::OsStr,
     fs,
@@ -37,8 +11,6 @@ use tracing_subscriber::{
     filter::filter_fn, fmt::MakeWriter, layer::SubscriberExt, util::SubscriberInitExt, Layer,
 };
 
-/// `host.log` may be this long at open. One launch writes a short record, so
-/// this is many failed launches and still small enough to send.
 const LIMIT: u64 = 1024 * 1024;
 const FILE_NAME: &str = "host.log";
 const MAX_PENDING: usize = 256;
@@ -48,19 +20,13 @@ static WINDOW_AT: Mutex<Option<Duration>> = Mutex::new(None);
 static GATEWAY_AT: Mutex<Option<Duration>> = Mutex::new(None);
 static ACTIVE: OnceLock<LogWriter> = OnceLock::new();
 
-/// How many launch samples the file keeps. Doctor shows the last eight.
 const LAUNCH_KEPT: usize = 32;
-/// Doctor reads this name (`nessa_server` `LAUNCH_TO_GATEWAY_READY_FILE`).
 pub const LAUNCH_TO_GATEWAY_READY_FILE: &str = "launch-to-gateway-ready-ms";
 
-/// Where a launch-to-gateway-ready duration is kept. Composition builds the
-/// file; tests substitute their own. The startup path does not open the file
-/// itself.
 pub trait LaunchTimingStore: Send + Sync {
     fn record(&self, elapsed_ms: u64);
 }
 
-/// The file beside `host.log`. The mutex covers the whole rewrite.
 pub struct FileLaunchTimings {
     path: PathBuf,
     gate: Mutex<()>,
@@ -88,31 +54,24 @@ impl LaunchTimingStore for FileLaunchTimings {
     }
 }
 
-/// Keeps nothing. Used when the service namespace has no log directory.
 pub struct UnavailableLaunchTimings;
 
 impl LaunchTimingStore for UnavailableLaunchTimings {
     fn record(&self, _elapsed_ms: u64) {}
 }
 
-/// What a cheap look at the executable path can say about the bundle.
-///
-/// A signed copy opened from `/Applications` is inside an `.app` and is not
-/// under `AppTranslocation`. This does not read a signature.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SigningFacts {
     pub app_bundle: bool,
     pub app_translocated: bool,
 }
 
-/// How far two startup marks are from process start, and from each other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StartupDurations {
     pub since_process_start: Duration,
     pub since_other: Option<Duration>,
 }
 
-/// An absolute home directory, or nothing when the value is missing or relative.
 pub fn absolute_home(value: Option<&OsStr>) -> Option<PathBuf> {
     let path = PathBuf::from(value?);
     path.is_absolute().then_some(path)
@@ -127,8 +86,6 @@ pub fn signing_facts(executable: &Path) -> SigningFacts {
     }
 }
 
-/// `other_at` is when the other mark happened, measured from the same start.
-/// A mark that is not in the past contributes no interval.
 pub fn startup_durations(since_start: Duration, other_at: Option<Duration>) -> StartupDurations {
     StartupDurations {
         since_process_start: since_start,
@@ -136,10 +93,6 @@ pub fn startup_durations(since_start: Duration, other_at: Option<Duration>) -> S
     }
 }
 
-/// Install the subscriber and open `directory` when it is already known.
-///
-/// Call this once, from `main`, before any other startup record. A second call
-/// leaves the first subscriber in place.
 pub fn install(directory: Option<&Path>) {
     let _ = STARTED.set(nessa_timer::clock::os::now());
     let writer = LogWriter::new();
@@ -161,10 +114,6 @@ pub fn install(directory: Option<&Path>) {
     }
 }
 
-/// Open `host.log` in `directory`, creating the directory when it is missing.
-///
-/// The same directory again is a no-op. A different directory receives the
-/// lines already written and the previous file says where they continued.
 pub fn open(directory: &Path) -> io::Result<PathBuf> {
     match ACTIVE.get() {
         Some(writer) => writer.open(directory),
@@ -186,7 +135,6 @@ pub fn since_process_start_ms() -> u64 {
     milliseconds(elapsed())
 }
 
-/// A survivable startup failure. The words are the same ones stderr used to get.
 pub fn warn(message: impl std::fmt::Display) {
     tracing::warn!(target: "nessa", "{message}");
 }
@@ -195,7 +143,6 @@ pub fn error(message: impl std::fmt::Display) {
     tracing::error!(target: "nessa", "{message}");
 }
 
-/// The first call is the startup mark. Later shows are still recorded.
 pub fn window_shown(label: &str) {
     let since_start = elapsed();
     let first = {
@@ -236,11 +183,6 @@ pub fn window_shown(label: &str) {
     }
 }
 
-/// The first time the gateway phase becomes ready.
-///
-/// The file write does not run on the caller. When a Tokio runtime is
-/// present it goes to a blocking thread; otherwise the caller is already
-/// outside one and the store is asked directly.
 pub fn gateway_ready(timings: Arc<dyn LaunchTimingStore>) {
     let since_start = elapsed();
     let first = {
@@ -537,7 +479,6 @@ fn refuse_symlink(path: &Path) -> io::Result<()> {
     }
 }
 
-/// What opening did to a log that had already reached `limit`.
 #[derive(Debug, PartialEq, Eq)]
 enum Roll {
     Kept,

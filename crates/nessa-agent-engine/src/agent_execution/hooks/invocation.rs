@@ -297,7 +297,6 @@ impl InvocationHooks {
     /// Freeze `handlers` in registration order for one invocation; clones share
     /// callbacks. An empty list performs no extension work.
     pub fn new(handlers: Vec<Arc<dyn InvocationHook>>) -> Self {
-        // A panic here is kept, so a broken hook refuses rather than being skipped.
         let reviewers = handlers
             .iter()
             .map(

@@ -534,7 +534,6 @@ test("a narrowed run builds and doctests the full list and runs only the named p
     ]),
     { concurrency: 2, partition: "all", runPackages: ["nessa-sdk"], cargoArgs: packages },
   )
-  // An empty selection, as the workflow passes off Linux, is every package.
   assert.equal(
     parseArgs(["--concurrency", "2", "--run-packages", "", "--", ...packages])
       .runPackages,

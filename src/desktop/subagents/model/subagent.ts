@@ -1,59 +1,37 @@
-/**
- * What the panel shows of one agent a conversation has put to work. Activity
- * (`working`, `planning`, `stuck`, `idle`) is separate from the lifetime
- * (`starting`, `open`, `closing`, `closed`): a closed child is not shown as
- * idle (`rowStatus`). The list's order is `byActivity` (`subagent.test.ts`).
- */
 import type { Activity, Message } from "../../workspace/model/transcript"
 
-/** What a subagent is doing, in the order the list reads them. */
 export const subagentActivities = ["working", "planning", "stuck", "idle"] as const
 export type SubagentActivity = (typeof subagentActivities)[number]
 
-/**
- * Where a child stands in its lifetime. Kept apart from activity so closing
- * or closed is not reported as idle.
- */
 export const subagentLifecycles = ["starting", "open", "closing", "closed"] as const
 export type SubagentLifecycle = (typeof subagentLifecycles)[number]
 
-/** A tag's series colour, 1–5 (`--nessa-chart-series-*`). */
 export type TagHue = 1 | 2 | 3 | 4 | 5
 
-/** A tag carried as data: a name and the series colour it is drawn in. */
 export interface SubagentTag {
   readonly id: string
   readonly name: string
   readonly hue: TagHue
 }
 
-/** Measured progress, when the source has some. `total` of 0 is not a fraction. */
 export interface SubagentProgress {
   readonly done: number
   readonly total: number
 }
 
-/** The model a subagent runs on. Absent, and the row draws none. */
 export interface SubagentModel {
   readonly provider: string
   readonly modelId: string
 }
 
-/**
- * One subagent as its source published it. `id` is the source's own id until
- * a join rewrites it (`joinedSubagentId`); the conversation it holds is the
- * child's ordinary transcript.
- */
 export interface Subagent {
   readonly id: string
   readonly name: string
-  /** What its avatar and tagline are painted from. */
   readonly seed: string
   readonly tags: readonly SubagentTag[]
   readonly headline: string
   readonly activity: SubagentActivity
   readonly lifecycle: SubagentLifecycle
-  /** When the current activity began, as a timestamp the caller supplies. */
   readonly since: number
   readonly model?: SubagentModel
   readonly progress?: SubagentProgress
@@ -70,7 +48,6 @@ export const activityLabels: Record<SubagentActivity, string> = {
   idle: "Idle",
 }
 
-/** The tone a status label takes for an open child's activity. */
 export const activityTones = {
   working: "active",
   planning: "neutral",
@@ -78,11 +55,6 @@ export const activityTones = {
   idle: "neutral",
 } as const
 
-/**
- * How far `progress` is, from 0 to 1, or 0 when it is absent or its total
- * is not a positive number. Working children with a larger fraction lead
- * (`byActivity`).
- */
 export function progressFraction(progress: SubagentProgress | undefined): number {
   if (!progress || progress.total <= 0 || !Number.isFinite(progress.done)) return 0
   return progress.done / progress.total
@@ -106,7 +78,6 @@ export function byActivity(subagents: readonly Subagent[]): readonly Subagent[] 
     .map(({ subagent }) => subagent)
 }
 
-/** What a row says of a child: its lifetime when that is not open, otherwise its activity. */
 export function rowStatus(subagent: Subagent): {
   readonly word: string
   readonly tone: "neutral" | "warning" | "active"
@@ -126,19 +97,12 @@ export function rowStatus(subagent: Subagent): {
   }
 }
 
-/** The panel's sections, as the session list groups its rows. */
 export interface SubagentGroup {
   readonly id: "ongoing" | "ended"
   readonly label: string
   readonly subagents: readonly Subagent[]
 }
 
-/**
- * The children in two sections, each in the order given: Ongoing — starting
- * or open, whatever it is doing — and Ended, closing or closed. An empty
- * section is left out. A child does not need the person the way a session
- * can, so there is no "Needs you".
- */
 export function subagentGroups(subagents: readonly Subagent[]): readonly SubagentGroup[] {
   const ended = (subagent: Subagent) =>
     subagent.lifecycle === "closing" || subagent.lifecycle === "closed"

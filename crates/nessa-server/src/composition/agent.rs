@@ -1,40 +1,3 @@
-//! Trusted local agent configuration.
-//!
-//! A request may name which configured agent it wants, and nothing more: the
-//! executable, its arguments, the workspace and the credentials are this file's
-//! to decide. So a request chooses between processes this machine already
-//! trusts; it never supplies one, and never selects a workspace.
-//!
-//! ```text
-//!   config.json "agents"
-//!     ├── shared:   catalog, workspace, mcpServers
-//!     ├── selected: which agent a caller that names none runs on
-//!     └── runtimes: { "<agent>": { command, args, model,
-//!                                   contextTokens, outputTokens,
-//!                                   toolsEnabled } , ... }
-//! ```
-//!
-//! What every agent on this machine shares is stated once: they work in the
-//! same workspace, against the same model catalog, and are offered the same
-//! Nessa MCP servers, because that is what makes them alternatives rather than
-//! separate installations.
-//!
-//! What differs is how the agent is started, which model it runs, the budget it
-//! runs in, and whether its own tools are on. Started is a command and its arguments rather than a
-//! runtime and an entry script: an agent that speaks ACP through a Node harness
-//! is `(node, [entry.js])` and one that speaks it natively is
-//! `(its own binary, ["acp"])`, and the second cannot be said at all in the
-//! narrower shape. `AcpConfig` has always taken a command and arguments; this
-//! is the configuration catching up with it.
-//!
-//! The agents are a map keyed by name rather than a field per agent, so a new
-//! agent is a new [`AgentId`] and nothing here. A name no adapter exists for is
-//! reported by name rather than ignored.
-//!
-//! An agent absent from the configuration is one this server cannot start.
-//! That is reported where it is asked about — setup says the agent is not set
-//! up here, which is a fact about this installation and not about the machine —
-//! rather than substituted for at startup.
 #[cfg(unix)]
 use super::host_adapter::HostAdapter;
 #[cfg(unix)]
@@ -81,60 +44,24 @@ use std::{collections::HashMap, path::PathBuf, time::Duration};
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct AgentsConfig {
     pub workspace: PathBuf,
-    /// The MCP servers configured at startup, each with whether it is on and
-    /// its own variables (`mcp_servers::infrastructure::stored_servers`, the
-    /// one reader of the block). Composition takes them into the gateway's
-    /// live set ([`super::mcp_servers`]) before any agent is built, leaving
-    /// this empty; agents read `mcp_stand_ins` instead.
     #[serde(default, deserialize_with = "stored_servers")]
     pub mcp_servers: Vec<StoredMcpServer>,
-    /// What each provider open's `mcpServers` are read from: the stand-ins
-    /// for the gateway's live set once MCP is composed
-    /// ([`super::mcp_servers`]), none before. Never configured. Unix only,
-    /// as composing MCP and launching an agent are.
     #[cfg(unix)]
     #[serde(skip)]
     pub mcp_stand_ins: nessa_sdk::acp::sessions::McpServerList,
-    /// Where each provider open's MCP stand-ins get their session token: the
-    /// gateway's grants once MCP is composed ([`super::mcp_servers`]), none
-    /// before. Never configured. Unix only, as composing MCP and launching an
-    /// agent are.
     #[cfg(unix)]
     #[serde(skip)]
     pub stand_ins: nessa_sdk::acp::sessions::StandInSessions,
-    /// The agent a conversation runs on when nothing else names one.
-    ///
-    /// Left out where only one agent is configured, because there is nothing to
-    /// choose between; required where more than one is, because guessing which
-    /// of several configured agents the operator meant is not a default, it is
-    /// a coin toss with someone else's work on it.
     #[serde(default)]
     pub selected: Option<String>,
-    /// What this machine can start, by the name each agent is known by.
-    ///
-    /// Kept as written rather than as [`AgentId`] so an unfamiliar name
-    /// survives parsing and can be reported as the name the operator typed.
     #[serde(default)]
     pub runtimes: HashMap<String, AgentRuntime>,
-    /// What an agent started for a conversation in a stored channel is told
-    /// about that channel (`Channel::instructions`), after Nessa's own
-    /// instructions; `None` outside one. Set only on the copy of this
-    /// configuration a channel's agent is built from, with [`Self::workspace`]
-    /// set to the channel's folder. Never configured.
     #[serde(skip)]
     #[cfg_attr(not(unix), allow(dead_code))]
     pub channel_instructions: Option<String>,
-    /// How the agent writes to the person (`ReplyStyle::instructions`), the
-    /// style its conversation was started with, after the channel's text;
-    /// `None` adds nothing. Set only on the copy of this configuration one
-    /// conversation's agent is built from. Never configured.
     #[serde(skip)]
     #[cfg_attr(not(unix), allow(dead_code))]
     pub reply_style: Option<String>,
-    /// The role's job (`StyleRole::job`, a coordinator's), pinned when its
-    /// conversation was started, told after the channel's text and before the
-    /// style; `None` adds nothing. Set only on the copy of this configuration
-    /// one conversation's agent is built from. Never configured.
     #[serde(skip)]
     #[cfg_attr(not(unix), allow(dead_code))]
     pub role_job: Option<String>,
@@ -144,19 +71,12 @@ pub(super) struct AgentsConfig {
     #[serde(skip)]
     #[cfg_attr(not(unix), allow(dead_code))]
     pub effort: Option<EffortLevel>,
-    /// The account the agent runs on (`AgentBrief::account`), from the
-    /// registry; `None` runs it on `default`, as configured. Set only on the
-    /// copy of this configuration one conversation's agent is built from.
-    /// Never configured.
     #[serde(skip)]
     #[cfg_attr(not(unix), allow(dead_code))]
     pub account: Option<crate::agents::application::AccountLaunch>,
     #[serde(skip)]
     #[cfg_attr(not(unix), allow(dead_code))]
     pub team: bool,
-    /// When an unanswered review settles (ADR 141): a read inside the
-    /// workspace is allowed after eight seconds, and any other review is
-    /// denied after `agents.reviewWaitSeconds`, [`REVIEW_WAIT`] when left out.
     #[serde(
         default = "review_deadlines",
         rename = "reviewWaitSeconds",
@@ -172,8 +92,6 @@ pub(super) fn review_deadlines() -> PermissionDeadlinePolicy {
     PermissionDeadlinePolicy::standard_waiting(REVIEW_WAIT).expect("the default review wait")
 }
 
-/// `agents.reviewWaitSeconds`, refused as the deadline refuses it: zero, or
-/// longer than a day.
 fn review_wait<'de, D>(deserializer: D) -> Result<PermissionDeadlinePolicy, D::Error>
 where
     D: Deserializer<'de>,
@@ -187,26 +105,15 @@ where
     })
 }
 
-/// How one agent is started, within the shared configuration above.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct AgentRuntime {
-    /// The executable this server runs for this agent.
     #[serde(deserialize_with = "unmanaged_executable")]
     pub command: ExecutableUseSnapshot,
-    /// Bundled runtime paths Nessa staged for this command, ahead of
-    /// [`Self::args`]. The adapter entry lives here. A release moves these
-    /// with `command`, and the restoration fingerprint does not hash them.
-    /// Empty when this executable is the ACP implementation itself. A path
-    /// in [`Self::args`] is not one of these, however absolute it is.
     #[serde(default)]
     pub staged_runtime: Vec<String>,
-    /// What that executable is handed after the staged runtime paths. Every
-    /// entry is a restoration-identity argument: a subcommand, a flag, or a
-    /// value such as `--config /profiles/staging.toml`.
     #[serde(default)]
     pub args: Vec<String>,
-    /// Kept portable as configuration data even where no provider can consume it.
     #[cfg_attr(
         all(not(unix), not(test)),
         expect(dead_code, reason = "non-Unix parses but cannot launch providers")
@@ -224,32 +131,11 @@ pub(super) struct AgentRuntime {
         expect(dead_code, reason = "non-Unix parses but cannot launch providers")
     )]
     pub output_tokens: u32,
-    /// Whether this agent runs its own tools.
-    ///
-    /// Per agent rather than shared because it is not a preference every agent
-    /// can be asked about the same way: Codex has no text-only mode and refuses
-    /// to be built without it, so one shared `false` — set by someone thinking
-    /// about Claude — would take the whole server down over an agent they were
-    /// not configuring.
-    ///
-    /// Stated rather than defaulted, for the same reason. `false` is the one
-    /// value Codex cannot start on, so a default would have reproduced exactly
-    /// that failure for anyone who simply left the field out — and reproduced it
-    /// as the whole gateway refusing to start, since every configured agent is
-    /// built. Omitting it now fails to parse, naming the field.
-    ///
-    /// Read only where a binding is built, which is Unix alone: the whole point
-    /// of the field is what it tells an agent's binding, and on a platform that
-    /// builds none there is no one to tell. It is still parsed and still
-    /// required there, because a configuration is either well-formed or it is
-    /// not, and that does not vary by host.
     #[cfg_attr(
         all(not(unix), not(test)),
         expect(dead_code, reason = "non-Unix parses but cannot launch providers")
     )]
     pub tools_enabled: bool,
-    /// Whether this agent runs its mock, the descriptor's `mock_command`
-    /// found on the agent's search path, with no account and no credential.
     #[serde(default)]
     #[cfg_attr(
         not(unix),
@@ -259,15 +145,6 @@ pub(super) struct AgentRuntime {
 }
 
 impl AgentRuntime {
-    /// Every path this server would hand the command that has to be on this
-    /// machine for the launch to work.
-    ///
-    /// The staged runtime paths are those composition recorded. An absolute
-    /// entry of [`Self::args`] is a path too — `--config /profiles/staging.toml`
-    /// has to be there — and an argument that is not a path is the agent's
-    /// own vocabulary, which is nothing for this machine to be asked about.
-    /// Which of those the restoration fingerprint hashes is a different
-    /// question: every `args` entry, and none of `staged_runtime`.
     #[cfg_attr(
         all(not(unix), not(test)),
         expect(
@@ -302,7 +179,6 @@ impl AgentsConfig {
         self.account.is_none() && !self.team
     }
 
-    /// How long a review other than a confined read waits for a person.
     pub(super) fn review_wait(&self) -> Duration {
         self.review_deadlines
             .for_class(nessa_sdk::permissions::PermissionToolClass::Other)
@@ -315,17 +191,10 @@ impl AgentsConfig {
             .collect()
     }
 
-    /// What this configuration says about one agent, or nothing when it says
-    /// nothing about it.
     pub fn runtime(&self, agent: AgentId) -> Option<&AgentRuntime> {
         self.runtimes.get(agent.name())
     }
 
-    /// The first configured name this build has no adapter for, if any.
-    ///
-    /// Reported rather than skipped: a typo under `runtimes` would otherwise be
-    /// an agent silently missing from setup, which reads as an agent that is not
-    /// installed on a machine where it is.
     pub fn unknown(&self) -> Option<&str> {
         let mut unknown: Vec<&str> = self
             .runtimes
@@ -337,27 +206,15 @@ impl AgentsConfig {
                     .is_none()
             })
             .collect();
-        // The map has no order of its own, so the same configuration must not
-        // name a different one of its mistakes on each startup.
         unknown.sort_unstable();
         unknown.into_iter().next()
     }
 
-    /// The agent a caller that names none runs on.
-    ///
-    /// # Errors
-    /// Returns [`RunError::Agent`] for a name no adapter exists for, a name with
-    /// no configuration under it, no agents at all, or several agents with no
-    /// choice stated between them.
     #[cfg(test)]
     pub fn selected(&self) -> Result<AgentId, RunError> {
         self.selected_from(&self.agents().into_iter().map(|(agent, _)| agent).collect())
     }
 
-    /// The default agent among the identities composition can resolve.
-    ///
-    /// Deferred agents have no startup runtime entry, but are still concrete
-    /// configured choices because their launch is resolved at cold open.
     #[cfg(any(unix, test))]
     pub fn selected_from(&self, configured: &HashSet<AgentId>) -> Result<AgentId, RunError> {
         if let Some(name) = self.unknown() {
@@ -394,10 +251,6 @@ impl AgentsConfig {
             return Err(RunError::Agent("agent paths must be absolute".into()));
         }
         for (agent, runtime) in self.agents() {
-            // Only the command is required to be absolute. A relative argument
-            // is not a path this server resolves at all — it is the agent's own
-            // vocabulary, passed through untouched — so there is nothing here to
-            // reject it for.
             if !runtime.command.executable().is_absolute()
                 || runtime.model.trim().is_empty()
                 || runtime.output_tokens == 0
@@ -477,13 +330,6 @@ pub(super) fn shell_environment(
         .collect()
 }
 
-/// `process_environment` with the search path already decided, and the rest
-/// read through `lookup` rather than from this process.
-///
-/// Both for the same reason: what the agent is actually launched with has to be
-/// readable back without a test writing to the environment every other test is
-/// reading. `path` is the entry `agent_search_path` already settled; `lookup`
-/// is every other key.
 #[cfg(unix)]
 fn inherited_environment(
     agent: AgentId,
@@ -509,13 +355,6 @@ fn inherited_environment(
     environment
 }
 
-/// The sign-in this agent is started with, read from this server's own
-/// environment. Named per agent so none is handed another's key.
-///
-/// OpenCode names none here. Its one static profile chooses either the injected
-/// packaged credential source or the standalone `OPENCODE_API_KEY` captured by
-/// composition. Keeping that choice out of this fixed-provider helper prevents
-/// ambient credentials from widening packaged policy.
 #[cfg(unix)]
 fn credential_environment(agent: AgentId) -> BTreeMap<OsString, OsString> {
     let mut environment = BTreeMap::new();
@@ -553,15 +392,6 @@ pub(super) fn discovery_config(
     acp
 }
 
-/// Exactly what a launched agent's environment is, for anything that has to
-/// ask about the agent rather than start it.
-///
-/// The readiness probe runs the agent's own tool to ask whether it is signed
-/// in, and an answer from a different environment is an answer about a
-/// different installation: `CODEX_HOME` decides which account it reads, and the
-/// session-bus variables decide whether a keyring can be opened at all.
-/// Inheriting this server's whole environment would let the probe find a
-/// sign-in the launch then cannot use.
 #[cfg(unix)]
 pub(super) fn launch_environment(
     agent: AgentId,
@@ -577,11 +407,6 @@ pub(super) fn launch_environment(
     environment
 }
 
-/// Which model catalog entries an agent's harness is allowed to run.
-///
-/// Not a preference: each harness speaks to one vendor's API and is signed in
-/// to it, so a catalog entry from another vendor is a model that agent cannot
-/// reach, and saying so at startup beats a provider refusing every prompt.
 pub(super) fn catalog_provider(agent: AgentId, catalog: &CatalogSnapshot) -> &'static str {
     catalog
         .agents()
@@ -617,11 +442,6 @@ pub(super) fn offered_modes(
         .collect()
 }
 
-/// The model this agent runs, as the catalog records it.
-///
-/// Read here rather than inside the provider because two things need it: the
-/// provider is built for it, and uploaded images are fitted to the image
-/// limits it publishes.
 #[cfg(unix)]
 pub(super) fn model(
     agent: AgentId,
@@ -652,7 +472,6 @@ fn model_by_id(
         .map_err(|e| RunError::Agent(e.to_string()))
 }
 
-/// A keyed agent's model, budgets, and tool policy, validated without effects.
 #[cfg(unix)]
 pub(super) struct ValidatedKeyedPolicy {
     agent: AgentId,
@@ -710,30 +529,6 @@ impl nessa_attachments::infrastructure::ModelImageLimits for CatalogImageLimits 
     }
 }
 
-/// Build a provider for every configured agent that can be built.
-///
-/// All of them, not only the selected one: a conversation records the agent it
-/// was created on and is reopened on that same agent afterwards, so a server
-/// that had only built the selected one could not reopen the conversations
-/// already on disk.
-///
-/// Every one that can be, and not every one: an agent whose provider cannot be
-/// built is left out of the map rather than ending the build of the rest. What
-/// [`build::provider`] refuses on is ordinary and local to one agent — a model
-/// the catalog does not serve under that agent's vendor, a command that is not
-/// an existing file, token limits the pair will not take — and none of that is
-/// a statement about the other agents. Failing all of them together meant a
-/// person with Claude installed and Codex merely configured got a gateway that
-/// would not start, with a message about Codex and no way to reach the setup
-/// page that would have fixed it.
-///
-/// Left out is a real answer downstream rather than a silence: the conversation
-/// service refuses an agent it has no provider for with
-/// `ConversationError::AgentNotConfigured`, which reaches a client as
-/// `agent_not_configured` on the one conversation that asked for it. What is
-/// *not* downgraded is the agent the installation is set to use. That one is
-/// still fatal, because a server that cannot start a conversation on the agent
-/// it is set to is not a degraded server.
 #[cfg(unix)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn providers(
@@ -801,10 +596,6 @@ pub(super) fn providers(
         if super::keyed_profile::is_keyed(agent) || deferred.contains(&agent) {
             continue;
         }
-        // Every agent is given the source, not only the one whose profile is
-        // known to use it: the runtime sends an image only to an agent that
-        // advertised `promptCapabilities.image`, so an agent that takes none is
-        // offered none without this having to know which those are.
         let build::ProviderComposition {
             workspace,
             provider,
@@ -828,30 +619,17 @@ pub(super) fn providers(
                 return Err(failure)
             }
             Err(failure) => {
-                // Loud, because it is the only place the reason is said. A
-                // person who never opens a conversation on this agent will see
-                // nothing else, and the refusal downstream knows only that
-                // there is no provider.
                 tracing::error!(
                     agent = agent.name(),
                     %failure,
                     "configured agent is unavailable this run; the others are unaffected"
                 );
-                // Asked after the failure rather than before it, because it is
-                // not a second opinion on the failure. It is the one question
-                // about it readiness needs answered: is this something
-                // installing the agent would fix?
                 if build::present(config, runtime) {
                     unavailable.insert(agent);
                 }
                 continue;
             }
         };
-        // The one place an agent's way of deleting its own record of a session
-        // is registered: whichever agent `build::provider` built, keyed by it.
-        // One that could not be built this run is left out, which the
-        // registry answers as temporary (`AgentNotConfigured`), not as an
-        // agent it can never ask.
         erasers.register(agent, session_eraser);
         providers.insert(
             agent,
@@ -860,9 +638,6 @@ pub(super) fn providers(
                 provider,
                 execution_audit,
                 reserved_output_tokens: runtime.output_tokens,
-                // Filled in by whoever has somewhere to keep warm-up records.
-                // This builds providers and knows nothing about the durable
-                // directories a warm-up writes to.
                 readiness: None,
                 sandbox,
             },
@@ -879,15 +654,12 @@ pub(super) fn providers(
     })
 }
 
-/// What a keyed launch signs in with: its credential variables, and the
-/// agent's own login folder when it runs on that login instead.
 #[cfg(unix)]
 pub(super) struct KeyedLaunchSignIn {
     pub(super) environment: BTreeMap<OsString, OsString>,
     pub(super) sign_in_folder: Option<PathBuf>,
 }
 
-/// Build one provider from a launch and credential observation owned by composition.
 #[cfg(unix)]
 pub(super) fn provider_for(
     agent: AgentId,
@@ -922,8 +694,6 @@ pub(super) fn provider_for(
     })
 }
 
-/// Build a fixed agent for one conversation's catalog model and approval
-/// preset. Its launch and credential inputs remain composition-owned.
 #[cfg(unix)]
 pub(super) fn provider_for_fixed(
     agent: AgentId,
@@ -1111,9 +881,6 @@ fn standard_composition(
     Ok((runtime, composed))
 }
 
-/// How one agent built from a current observation deletes its own record of a
-/// session: the same binding [`provider_for`] would build, for the eraser
-/// alone.
 #[cfg(unix)]
 pub(super) fn session_eraser_for(
     agent: AgentId,
@@ -1134,46 +901,17 @@ pub(super) fn session_eraser_for(
     )
     .map(|built| built.session_eraser)
 }
-/// What building every configured agent settled.
 #[cfg(unix)]
 pub(super) struct ConfiguredAgents {
-    /// Every agent a conversation can be created on or reopened on this run.
     pub providers: HashMap<AgentId, ConversationAgent>,
-    /// The configured agents that could not be built although everything they
-    /// launch was already on the machine.
-    ///
-    /// A narrower set than "absent from [`Self::providers`]", and the
-    /// difference is the whole reason it is carried separately. An agent
-    /// missing only because its command is not installed yet is one an install
-    /// fixes, and readiness has to go on saying `not-installed` for it, or
-    /// setup stops offering the install button for the one agent it would help.
-    /// An agent whose command is right there and which still could not be built
-    /// failed on something no amount of installing re-asks: a model its vendor
-    /// does not serve, token limits the pair will not take, a catalog that will
-    /// not parse. Reporting that one `ready` offers a person a conversation
-    /// that cannot be opened, so composition drops it from the launch files the
-    /// probe reads and readiness answers `not-configured` — not set up on this
-    /// installation, which is what happened.
-    ///
-    /// Empty in the ordinary case, including the one this whole path exists
-    /// for: an agent in the configuration that nobody has installed.
     pub unavailable: HashSet<AgentId>,
-    /// How each agent in [`Self::providers`] deletes its own record of a
-    /// session, keyed by agent.
     pub erasers: ProviderSessionErasers,
-    /// The choice Claude and Codex launches read. The same value is given to
-    /// later provider builds and to the product command that changes it.
     pub native_hooks: Arc<NativeHooksPreferences>,
-    /// The stored launch sources, which `agents.setLaunchSource` changes for
-    /// the next start.
     pub launch_sources: Arc<LaunchSourcePreferences>,
-    /// The source each agent started from this run.
     pub started_sources: Arc<StartedSources>,
-    /// Rules Claude and Codex remember, and the notices a waiting review raises.
     pub permission_memory: Arc<nessa_conversation_stores::infrastructure::PermissionMemory>,
 }
 
-/// Effects shared by every provider generation built for one conversation root.
 #[derive(Clone)]
 #[cfg(unix)]
 pub(super) struct ProviderDependencies {
@@ -1182,29 +920,17 @@ pub(super) struct ProviderDependencies {
     pub(super) images: Arc<dyn UserImageSource>,
     pub(super) credentials: Arc<dyn AgentCredentialSource>,
     pub(super) native_hooks: Arc<NativeHooksPreferences>,
-    /// Rules offered to Claude and Codex. OpenCode is given none.
     pub(super) permission_rules: Arc<dyn nessa_sdk::permissions::PermissionRules>,
     pub(super) review_notices: Arc<dyn nessa_sdk::permissions::ReviewNotices>,
-    /// Where each agent's written execution audit is also told as turn spans.
     pub(super) telemetry: nessa_telemetry::Telemetry,
-    /// The one clock every agent binding measures on. One, not one per
-    /// binding: a model change hands the new binding the old one's trace
-    /// store, whose telemetry exporter turns span times into wall time with
-    /// the clock it was installed with, so every binding must share it.
     pub(super) agent_clock: Arc<dyn nessa_sdk::clock::Clock>,
-    /// Where team chats run here keep their agents' native homes, when local
-    /// team turns are on: a deletion asks there before the agent's own home.
     pub(super) team_homes: Option<PathBuf>,
-    /// Admits or refuses each opening of an agent before its process starts.
     pub(super) gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
-    /// The program each agent starts from this run, read once at start.
     pub(super) started_sources: Arc<StartedSources>,
     pub(super) catalog: Arc<dyn CatalogReader>,
     pub(super) capture: Capture,
 }
 
-/// The source each agent's providers are built from this run: the stored
-/// launch source as it was at start, and whether a chosen mock was found.
 #[cfg(unix)]
 #[derive(Debug, Default)]
 pub(super) struct StartedSources(HashMap<AgentId, StartedSource>);
@@ -1231,9 +957,6 @@ impl StartedSources {
         )
     }
 
-    /// The agents among `agents` started on a mock that was not found. They
-    /// stay configured, with no provider, so a selected one still lets the
-    /// gateway start and serve the switch back; each launch on one is refused.
     pub(super) fn mock_missing(
         &self,
         agents: impl IntoIterator<Item = AgentId>,
@@ -1253,8 +976,6 @@ impl StartedSources {
     }
 }
 
-/// The stored launch sources, seeded once from the agents config.json marks
-/// `"mock": true` when nothing is stored yet.
 #[cfg(unix)]
 fn open_launch_sources(
     directory: &Path,
@@ -1275,8 +996,6 @@ fn open_launch_sources(
         .map_err(|_| RunError::Agent("launch-sources.json could not be stored".into()))
 }
 
-/// The variables that put `agent` in the native home team chats run in
-/// under `team_homes`, for an agent the launch spec names.
 #[cfg(unix)]
 fn team_context(team_homes: &Path, agent: AgentId) -> Option<Vec<(OsString, OsString)>> {
     let launch = nessa_agent_launch::spec::LaunchAgent::named(agent.name())?;
@@ -1291,8 +1010,6 @@ fn team_context(team_homes: &Path, agent: AgentId) -> Option<Vec<(OsString, OsSt
     )])
 }
 
-/// Claude and Codex keep the composed rules. OpenCode is given none, so it
-/// neither offers a remember choice nor answers a review from one.
 #[cfg(unix)]
 pub(super) fn remembered_rules(
     agent: AgentId,
@@ -1353,55 +1070,14 @@ pub(super) mod build {
         pub(in crate::composition) workspace: Option<String>,
         pub(in crate::composition) provider: Arc<dyn AgentProvider>,
         pub(in crate::composition) execution_audit: Arc<dyn ExecutionAudit>,
-        /// The sandbox profiles the binding declares it can set up.
         pub(in crate::composition) sandbox: SandboxProfiles,
-        /// How this agent deletes its own record of a session: its binding,
-        /// whose own module says what a delete means for it.
         pub(in crate::composition) session_eraser: Arc<dyn ProviderSessionEraser>,
     }
 
-    /// The largest ACP frame, derived from the largest message rather than
-    /// chosen beside it. One `session/prompt` carries every image of a message
-    /// as base64, which grows bytes by a third: `UserMessage::MAX_IMAGE_BYTES`
-    /// (10 MiB) becomes 13⅓ MiB. 16 MiB is the round number that also holds
-    /// the rest of the largest message ([`LARGEST_MESSAGE_FRAME_BYTES`]), and
-    /// the most `AcpConfig` accepts, so the image budget cannot grow without
-    /// the SDK's ceiling growing first.
     const MAX_FRAME_BYTES: usize = AcpConfig::MAX_FRAME_BYTES;
 
-    /// The most bytes one input byte takes once written as a JSON string: a
-    /// control byte becomes `\u00XX`. Every other byte takes two at most.
     const ESCAPED_ONCE: usize = 6;
-    /// The most bytes one input byte takes once written as a JSON string
-    /// inside a JSON string. An app's context is: each of its strings is
-    /// escaped into the JSON array of contexts, and that array is the string
-    /// of one text block. `\u00XX`'s backslash is then escaped again, `\\u00XX`;
-    /// a quote or a backslash takes four.
     const ESCAPED_TWICE: usize = ESCAPED_ONCE + 1;
-    /// The most the SDK can measure the largest message at
-    /// (`fits_one_frame`), so it never refuses as `MessageTooLarge` a message
-    /// this gateway admitted, whatever an app's context adds to it.
-    ///
-    /// - Images: `MAX_IMAGE_BYTES` (10 MiB) across at most `MAX_IMAGES` (10),
-    ///   each rounded up to whole base64 quanta: (10 485 760 + 2 × 10) / 3 × 4
-    ///   = 13 981 040.
-    /// - Text: `MAX_MCP_MESSAGE_BYTES` (8 KiB), which the conversation's own
-    ///   input bound never exceeds (a larger one is refused when the
-    ///   conversation service is built), escaped once: 6 × 8 192 = 49 152.
-    /// - App contexts, which a message admitted while the conversation is
-    ///   idle takes: `UserMessage::MAX_APP_MODEL_CONTEXTS` (4), each at most
-    ///   `AppModelContext::MAX_BYTES` (8 KiB) of text and structured content,
-    ///   naming its server and tool (`MAX_MCP_NAME_BYTES`, 128 each) and its
-    ///   tool call (`McpAppSource::MAX_TOOL_ID_BYTES`, 256), all escaped
-    ///   twice: 4 × 7 × (8 192 + 128 + 128 + 256) = 243 712.
-    /// - Files: `UserMessage::MAX_FILES` (10) links, each a percent-encoded
-    ///   URI (3 bytes for each path byte, never escaped again) and a label
-    ///   (the path's last component, punctuation backslash-escaped and then
-    ///   escaped once, 6 bytes at most for each byte), both from at most
-    ///   `LinkedFile::MAX_PATH_BYTES` (4 096): 10 × 9 × 4 096 = 368 640.
-    /// - The earlier turns the first turn after a fork or an agent switch is
-    ///   given: at most `CarriedHistory::MAX_TEXT_BYTES` (64 KiB) of text,
-    ///   escaped twice: 7 × 65 536 = 458 752.
     const LARGEST_MESSAGE_FRAME_BYTES: usize =
         (UserMessage::MAX_IMAGE_BYTES as usize + 2 * UserMessage::MAX_IMAGES) / 3 * 4
             + ESCAPED_ONCE * MAX_MCP_MESSAGE_BYTES
@@ -1429,10 +1105,6 @@ pub(super) mod build {
         "the largest message, with its images encoded and the most app context, notes and carried history it may carry, must fit one ACP frame"
     );
 
-    /// Nessa's own instructions, attributed to Nessa rather than to the agent.
-    ///
-    /// The same text for either agent: it describes what Nessa is and how its
-    /// tools are reached, and none of that changes with the harness underneath.
     pub(super) fn system_prompt(config: &AgentsConfig) -> Result<SystemPrompt, RunError> {
         let builder = SystemPromptBuilder::new()
             .text(
@@ -1477,17 +1149,6 @@ pub(super) mod build {
         builder.build().map_err(|e| RunError::Agent(e.to_string()))
     }
 
-    /// Whether everything this agent would launch is on the machine now.
-    ///
-    /// Asked in two places and written once, because the two have to agree.
-    /// [`provider`] refuses when the answer is no, and [`super::providers`] uses
-    /// it to tell that refusal apart from every other one: a command that is not
-    /// there yet becomes a command that is there the moment somebody installs
-    /// it, and nothing else [`provider`] refuses on works that way.
-    ///
-    /// Re-asked of the filesystem each time rather than remembered. That is the
-    /// whole point of it: the answer is allowed to change while the gateway
-    /// runs.
     pub(super) fn present(config: &AgentsConfig, runtime: &AgentRuntime) -> bool {
         config
             .workspace
@@ -1533,14 +1194,6 @@ pub(super) mod build {
         (environment, runtime)
     }
 
-    /// The launch configuration composition injects, separated from resolving
-    /// what goes into it so a test can read back the values actually used.
-    /// Everything here is a decision; nothing here reads the filesystem or this
-    /// process's own environment.
-    ///
-    /// `images` is the one dependency passed in rather than decided: the
-    /// source a binding reads a message's uploads from, and `None` is a
-    /// binding that sends none. The clock its budgets run on is the runtime's.
     pub(super) fn launch_configuration(
         config: &AgentsConfig,
         runtime: &AgentRuntime,
@@ -1561,10 +1214,6 @@ pub(super) mod build {
             provider_settings: Default::default(),
             workspace,
             tools_enabled: runtime.tools_enabled,
-            // MCP servers are tools: a runtime with tools off is given none,
-            // so a server saved later cannot break its opens or deletes,
-            // which the SDK refuses with servers and no tools
-            // (`a_tools_disabled_agent_opens_and_deletes_with_a_server_saved`).
             mcp_servers: if runtime.tools_enabled {
                 config.mcp_stand_ins.clone()
             } else {
@@ -1578,16 +1227,6 @@ pub(super) mod build {
             permissions: PermissionOfferPolicy::once_only(),
             refusal: nessa_sdk::permissions::ConfiguredRefusal::continue_turn(),
             permission_deadlines: config.review_deadlines.clone(),
-            // All four from protocol/defaults/agent-startup-budgets.json,
-            // which the client compiles in too: a client that gives up before
-            // the gateway has finished failing never sees the typed answer.
-            // Spawning is the operating system's work — a runtime staged by a
-            // fresh install is scanned on its first execution — so it has its
-            // own, far larger budget than protocol work.
-            //
-            // One table for every agent, because a budget here is the user's
-            // patience with a cold runtime rather than anything a vendor
-            // decides.
             launch_timeout: budgets::launch_timeout(),
             startup_timeout: budgets::startup_timeout(),
             execution_timeout: None,
@@ -1856,8 +1495,6 @@ pub(super) mod build {
             None => TokenLimits::new(runtime.context_tokens, runtime.output_tokens)
                 .map_err(|e| RunError::Agent(e.to_string()))?,
         };
-        // Each record written is then told as the turn's span
-        // (`ObservedExecutionAudit`); with telemetry off it is the audit alone.
         let audit = Arc::new(ObservedExecutionAudit::new(
             Arc::new(
                 DurableExecutionAudit::new(
@@ -1889,8 +1526,6 @@ pub(super) mod build {
         let (permission_rules, review_notices) = super::remembered_rules(agent, dependencies);
         acp.permission_rules = permission_rules;
         acp.review_notices = review_notices;
-        // Shared by every binding, so the trace store a model change hands
-        // over keeps measuring on the clock its exporter converts with.
         acp.clock = dependencies.agent_clock.clone();
         let prompt = system_prompt(config)?;
         let failed = |e: AgentError| RunError::Agent(format!("{}: {e}", agent.name()));
@@ -1942,10 +1577,6 @@ pub(super) mod build {
         .map_err(failed)?;
         let provider: Arc<dyn AgentProvider> = launched.clone();
         let binding: Arc<dyn ProviderSessionDeleter> = launched;
-        // The SDK's tool and model spans, told inside each turn's span. With
-        // telemetry off the store keeps them for views only. A store that
-        // captures content is never forwarded: a captured tool title can be
-        // built from the model's arguments, and it names the span.
         if dependencies.telemetry.keeps_spans() {
             if let Some(traces) = provider
                 .traces()

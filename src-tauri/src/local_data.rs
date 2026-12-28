@@ -1,8 +1,3 @@
-//! Stage-scoped on-disk roots for client data ([ADR 0005](../../docs/adr/done/0005-stage-scoped-local-data.md)).
-//!
-//! The stage is embedded by the build; a runtime override can only confirm it,
-//! never silently move a bundle into another namespace.
-
 use std::{
     error::Error,
     ffi::OsString,
@@ -20,7 +15,6 @@ const ENV_INSTANCE: &str = "NESSA_INSTANCE";
 const ENV_DATA_DIR: &str = "NESSA_DATA_DIR";
 const BUNDLE_STAGE: &str = env!("NESSA_BUNDLE_STAGE");
 
-/// A runtime override that disagrees with the stage recorded in this bundle.
 #[derive(Debug, PartialEq, Eq)]
 pub struct StageMismatch {
     bundle: String,
@@ -44,7 +38,6 @@ pub fn shared_config_dir(app: &AppHandle) -> Option<PathBuf> {
     Some(app.path().config_dir().ok()?.join(identifier))
 }
 
-/// Directory under which `settings.json`, `shortcuts.json`, and later stores live.
 pub fn config_root(app: &AppHandle, stage: &str) -> Option<PathBuf> {
     let base = shared_config_dir(app)?;
     match namespace_segment(stage, None) {
@@ -53,7 +46,6 @@ pub fn config_root(app: &AppHandle, stage: &str) -> Option<PathBuf> {
     }
 }
 
-/// The stage embedded in this bundle, unless an equal runtime override confirms it.
 pub fn process_stage() -> Result<String, StageMismatch> {
     let runtime = std::env::var_os(ENV_STAGE).map(|value| {
         value
@@ -147,7 +139,6 @@ fn settings_overruled(home: &Path, settings: &GatewayHome, run: &GatewayHome) ->
     settings != run && *settings != GatewayHome::new(home, None, None)
 }
 
-/// `None` means use the bare config dir (`prod` only).
 fn namespace_segment(stage: &str, instance: Option<&str>) -> Option<String> {
     if stage.trim().eq_ignore_ascii_case("prod") {
         return None;
@@ -159,9 +150,6 @@ fn namespace_segment(stage: &str, instance: Option<&str>) -> Option<String> {
     }
 }
 
-/// Filesystem-safe single path segment: letters, digits, `.`, `_`, `-`.
-/// Path separators split into joined parts; `.` / `..` parts are dropped.
-/// Empty input becomes `unnamed`.
 fn sanitize_segment(raw: &str) -> String {
     let mut parts: Vec<String> = Vec::new();
     for part in raw.split(['/', '\\']) {

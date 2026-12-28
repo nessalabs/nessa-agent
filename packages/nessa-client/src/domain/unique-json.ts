@@ -1,10 +1,3 @@
-/**
- * Parse JSON from outside, refusing it when any object repeats a key.
- * `JSON.parse` keeps the last copy of a repeated key, so an answer with two
- * `error` fields would be read as whichever came last; such an answer is
- * ambiguous and means nothing. Answers `undefined` for that or for text that
- * is not JSON.
- */
 export function parseUniqueJson(text: string): unknown {
   if (repeatsAKey(text)) return undefined
   try {

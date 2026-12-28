@@ -418,7 +418,6 @@ impl LocalProduct {
             return;
         }
         self.retired = true;
-        // A late answer must not be consumed by the next call.
         let _ = self
             .socket
             .get_ref()
@@ -446,9 +445,6 @@ impl LocalProduct {
             self.retire();
             return Err(LocalProductError::Transport);
         }
-        // Product sessions may push review snapshots before a command response.
-        // This command-only transport does not subscribe; bound ignored notices
-        // as well as bytes and time so a stream cannot starve correlation.
         let response = match self.correlated(&id) {
             Ok(response) => response,
             Err(error) => {
@@ -457,8 +453,6 @@ impl LocalProduct {
             }
         };
         if !response.ok {
-            // The shared envelope decoder has already proved a boolean outcome
-            // with exactly one error/payload. Arbitrary server text stays private.
             let Some(error) = response.error else {
                 self.retire();
                 return Err(LocalProductError::Protocol);
@@ -469,8 +463,6 @@ impl LocalProduct {
             self.retire();
             return Err(LocalProductError::Protocol);
         };
-        // Validate before generic decoding: Value callers must obey the same
-        // Locked-only change contract as callers requesting the generated DTO.
         if method == "vault.setPassphrase"
             && decode::<VaultPassphraseChangeStatus>(payload.clone()).is_err()
         {

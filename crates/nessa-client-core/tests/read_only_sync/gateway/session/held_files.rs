@@ -36,8 +36,6 @@ fn refuse(socket: &mut PeerSocket, code: &str) {
     );
 }
 
-/// The range size and the largest file are written once in the domain, as
-/// the schema publishes them; this fails when the two differ.
 #[test]
 fn ranges_and_sizes_are_the_schema_bounds() {
     let path = concat!(
@@ -143,7 +141,6 @@ fn refusals_are_typed_and_end_the_connection() {
             SessionErrorCode::NotSupported.as_str(),
             GatewayError::HeldFile(HeldFileRefusal::UnknownMethod),
         ),
-        // A code this client was not taught is not passed on as if known.
         ("constructor", GatewayError::Protocol),
     ] {
         let (endpoint, peer) = peer(move |socket| refuse(socket, code));

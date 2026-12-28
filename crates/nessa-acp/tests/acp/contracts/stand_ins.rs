@@ -411,8 +411,6 @@ async fn each_open_reads_the_hosts_servers_and_keeps_them_through_a_relaunch() {
     };
     let opened = provider.open(open("one")).await.unwrap();
     assert_eq!(names(&recorded(&root, "new")), ["first"]);
-    // Replaced while open: its process ends and the binding resumes it, with
-    // the set it opened with.
     live.set(&["second"]);
     opened
         .session
@@ -426,7 +424,6 @@ async fn each_open_reads_the_hosts_servers_and_keeps_them_through_a_relaunch() {
         .await
         .into_result();
     assert_eq!(names(&recorded(&root, "resume")), ["first"]);
-    // A new open gets the set as it is now.
     let next = provider.open(open("two")).await.unwrap();
     assert_eq!(names(&recorded(&root, "new")), ["second"]);
     for session in [opened.session, next.session] {
@@ -470,8 +467,6 @@ async fn each_open_reads_the_hosts_credentials(
     };
     let opened = provider.open(open("one")).await.unwrap();
     assert_eq!(credential("new"), "first-token");
-    // Ended while open: its process ends and the binding resumes it with the
-    // credential it opened with.
     *sign_in.0.lock().unwrap() = None;
     opened
         .session
@@ -485,7 +480,6 @@ async fn each_open_reads_the_hosts_credentials(
         .await
         .into_result();
     assert_eq!(credential("resume"), "first-token");
-    // A new open is given none.
     let next = provider.open(open("two")).await.unwrap();
     assert_eq!(credential("new"), "");
     for session in [opened.session, next.session] {

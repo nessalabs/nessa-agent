@@ -64,7 +64,6 @@ fn create(name: &str, parent: &GroupId) -> GroupChange {
     }
 }
 
-/// A bootstrapped store with a second member, "reader-membership".
 fn store(directory: &tempfile::TempDir) -> (SignInStore, GroupId, u64) {
     let store = open_store(directory.path().join("auth/credentials.v1.json")).unwrap();
     store.bootstrap(bootstrap()).unwrap();
@@ -639,9 +638,6 @@ fn a_transition_keeps_the_group_before_and_after_and_the_members_a_delete_took()
     );
 }
 
-/// A surface id is the registry's binding to the owner, so only offline
-/// provisioning mints one: an ordinary member issued under that prefix would
-/// otherwise count as the owner and could never be put in a group.
 #[test]
 fn only_surface_provisioning_mints_a_surface_id() {
     let directory = tempfile::tempdir().unwrap();
@@ -664,9 +660,6 @@ fn only_surface_provisioning_mints_a_surface_id() {
     ));
 }
 
-/// Saved history is checked on open: each change's before and after must be
-/// one its change can make, chain one to the next, end at the group as saved,
-/// and name an organization and initiator the registry knows.
 #[test]
 fn saved_group_history_that_does_not_add_up_is_refused() {
     let directory = tempfile::tempdir().unwrap();

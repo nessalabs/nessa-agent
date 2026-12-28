@@ -1,6 +1,3 @@
-//! Files the cut reads: a bad line is named, a secret is not copied, and
-//! both outboxes are part of the same cut.
-
 use std::fs;
 use std::path::Path;
 
@@ -245,7 +242,6 @@ async fn a_secret_is_fingerprinted_and_left_out_of_the_bundle() {
     )));
     assert!(!text.contains("CONFIG-TOKEN"));
     assert!(text.contains("redacted environment-peer-pairings"));
-    // A remote worker's lease ledger an older gateway left (ADR 1417) is not cut.
     assert!(text.contains("watermark lease-records absent"));
     assert!(!holds(&bundle_bytes, b"{\"lease\":\"live\"}"));
     assert!(text.contains("device-1"));
@@ -1875,7 +1871,6 @@ async fn a_rewritten_deferred_inventory_is_not_published_as_a_complete_cut() {
     assert!(!bundle.path().join("cut/manifest.txt").exists());
 }
 
-/// The journal, markers, and acceptance audit a real accept writes.
 fn accept_deferred_inventory(live: &Path, audit_dir: &Path) {
     fs::write(live.join("identity.txt"), IDENTITY_BODY).unwrap();
     fs::write(live.join("replay.blocked"), REPLAY_BODY).unwrap();
@@ -1932,8 +1927,6 @@ fn accept_deferred_inventory(live: &Path, audit_dir: &Path) {
         .unwrap();
 }
 
-/// Rewrite `journal.txt` so it seals the files now in `live`. The acceptance
-/// audit is left naming the previous journal.
 fn reseal_journal(live: &Path) -> String {
     let files = ["deferred.txt", "identity.txt", "replay.blocked"].map(|name| {
         let bytes = fs::read(live.join(name)).unwrap();
@@ -2183,11 +2176,6 @@ fn a_sqlite_snapshot_excludes_a_later_write() {
     assert_eq!(current, 2);
 }
 
-/// Sees a `nessa-export-*` file created in the process temp directory.
-///
-/// On Linux the watch is inotify, so a file created and removed during
-/// [`SqliteSnapshot::backup_bytes`] is still reported. Other hosts only
-/// check that no such file remains.
 struct TempCreateWatch {
     #[cfg(target_os = "linux")]
     fd: i32,

@@ -222,6 +222,7 @@ import type {
   EnterpriseGetResult,
   EnterpriseJoinResult,
   EnterpriseLeaveResult,
+  EnterpriseListAdminsResult,
   EnterpriseListInvitesResult,
   EnterpriseListPeopleParams,
   EnterpriseListPeopleResult,
@@ -365,6 +366,7 @@ import type {
   LinkedFoldersAddParams,
   LinkedFoldersListParams,
   LinkedFoldersRemoveParams,
+  LiveFeed,
   MachineEntry,
   MachineFoldersCreateParams,
   MachineFoldersListParams,
@@ -686,6 +688,8 @@ import type {
   SimulatorTapParams,
   SimulatorTypeParams,
   Simulators,
+  SimulatorsCancelInstallParams,
+  SimulatorsInstallParams,
   StepAgents,
   StepAgentsGetParams,
   StepAgentsSetParams,
@@ -720,6 +724,7 @@ import type {
   VaultStatus,
   VisitorsAttestParams,
   VisitorsAttestResult,
+  VisitorsListOffersResult,
   VoiceCall,
   VoiceCallLeaseParams,
   VoiceCallToolParams,
@@ -4167,6 +4172,11 @@ export interface ProductMethods {
     result: EnterpriseListInvitesResult
     errors: never
   }
+  "enterprise.listAdmins": {
+    params: Record<string, never>
+    result: EnterpriseListAdminsResult
+    errors: never
+  }
   "enterprise.prepareChange": {
     params: EnterprisePrepareChangeParams
     result: EnterprisePrepareChangeResult
@@ -4307,6 +4317,11 @@ export interface ProductMethods {
       | "target_has_no_origin"
       | "target_not_joined"
       | "view_too_old"
+  }
+  "visitors.listOffers": {
+    params: Record<string, never>
+    result: VisitorsListOffersResult
+    errors: "not_a_person" | "sharing_in_off" | "view_too_old"
   }
   "budgets.list": { params: BudgetsListParams; result: BudgetsListResult; errors: never }
   "budgets.set": {
@@ -5694,6 +5709,16 @@ export interface ProductMethods {
       | "simulator_stopped"
       | "simulators_not_ready"
   }
+  "simulators.watch": {
+    params: SimulatorParams
+    result: LiveFeed
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulators_not_ready"
+  }
   "simulators.start": {
     params: Omit<SimulatorPowerParams, "requestId">
     result: EmptyResult
@@ -5754,6 +5779,18 @@ export interface ProductMethods {
       | "simulator_off"
       | "simulator_stopped"
       | "simulators_not_ready"
+  }
+  "simulators.install": {
+    params: Omit<SimulatorsInstallParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "simulator_failed" | "simulators_not_ready"
+  }
+  "simulators.cancelInstall": {
+    params: Omit<SimulatorsCancelInstallParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "simulator_failed"
   }
   "workflows.list": {
     params: Record<string, never>

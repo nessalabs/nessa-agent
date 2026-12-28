@@ -448,9 +448,11 @@ impl Place {
             let directory = path.parent().unwrap_or_else(|| Path::new("."));
             nessa_local_storage::create_directory(directory)
                 .map_err(|error| failed("ledger")(&error))?;
-            SqlStore::sqlite(&path, SCHEMA, Epoch::FIRST)
-                .and_then(Ledger::retrofitted)
-                .map_err(|error| failed("ledger")(&error))
+            let store = SqlStore::sqlite(&path, SCHEMA, Epoch::FIRST)
+                .map_err(|error| failed("ledger")(&error))?;
+            #[cfg(feature = "eval")]
+            let store = store.with_eval_hooks(super::eval_control::data_eval_hooks());
+            Ledger::retrofitted(store).map_err(|error| failed("ledger")(&error))
         })
         .await
         .map_err(|error| failed("ledger")(&error))?

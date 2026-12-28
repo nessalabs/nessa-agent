@@ -28,7 +28,7 @@ pub use credentials::{
 pub use enterprise::EnterpriseArea;
 pub use folders::{FolderAsk, FolderGrants, FoldersArea, LinkedFolders};
 pub use groups::{GroupsArea, WhoReaches};
-pub use guest_session::{GuestSessionArea, GuestSessions};
+pub use guest_session::{GuestSessionArea, GuestSessions, VisitorSessions};
 pub use linking::{
     GatewayProver, GuestVisits, LinkAndShares, LinkDecision, LinkingArea, NotLinked, OrgLinkKeeper,
     ThisGateway, VisitRefusal,

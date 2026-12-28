@@ -595,6 +595,7 @@ async fn spec_follow_030_a_chat_that_moves_to_a_team_and_back_stays_listed() {
     )
     .await;
     fixture.service.bind_group_closure(closure);
+    fixture.service.disable_artifacts();
     let me = fixture.session.context().clone();
     let mine = Owner::person(me.organization_id().clone(), me.principal_id().clone());
     let theirs = Owner::new(me.organization_id().clone(), OwnerRef::Group(team));

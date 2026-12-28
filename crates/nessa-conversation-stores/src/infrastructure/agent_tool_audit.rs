@@ -1,4 +1,3 @@
-//! Immutable, acknowledged source/target admission records for agent tools.
 use super::evidence_record::told_id;
 use super::mode_audit::write_telling;
 use crate::application::{

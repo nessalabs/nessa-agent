@@ -187,8 +187,6 @@ impl ProviderSessionBackend for GatedBackend {
                         .unwrap()
                         .push(record.clone());
                     self.provider.steered.lock().unwrap().push((target, input));
-                    // The fixture has the steer. Release what the host held
-                    // until this handoff, then wait for the response.
                     started();
                     let wait = self.provider.steering_wait.lock().unwrap().take();
                     self.provider.steering_started.notify_one();
@@ -249,7 +247,6 @@ impl ProviderSessionBackend for GatedBackend {
                         .push(host_context::caller());
                     self.provider.closed.fetch_add(1, Ordering::SeqCst);
                     self.closing.send_replace(true);
-                    // Closing the stream lets execution settle even before its Finished observation.
                     self.events.lock().unwrap().take();
                     Ok(CloseOutcome { forced: false })
                 }
@@ -712,7 +709,6 @@ async fn scheduling_a_panicked_native_steer_does_not_block_unshare() {
     }
     assert_eq!(provider.closed.load(Ordering::SeqCst), 1);
     assert!(provider.steered.lock().unwrap().is_empty());
-    // Cleanup already closed the provider, which cancels the running turn.
     let _ = running.release.send(Ok(ExecutionOutcome::Completed));
     within(first.wait()).await.unwrap();
     agent.close(close_action()).await.unwrap();
@@ -754,11 +750,8 @@ async fn scheduling_unsupported_and_ambiguous_steering_are_never_replayed() {
                 .1,
             SubmissionEffect::Unconfirmed
         );
-        // Every rejection in this fixture explicitly reports a usable provider.
-        // Diagnostic wording cannot cancel unrelated waiting input.
         complete(started(&mut calls, "pending").await);
         within(pending.wait()).await.unwrap();
-        // A later explicit receipt proves no ambiguous input was replayed.
         let next = agent
             .enqueue(request("explicit"), Submitter::owner(actor()))
             .await
@@ -1649,7 +1642,6 @@ async fn an_app_a_running_turn_drew_is_injected_into_that_turn() {
     )
     .await
     .unwrap();
-    // The re-attached agent restored the steered message as saved.
     let restored_shown = restored
         .session_manager()
         .snapshot()

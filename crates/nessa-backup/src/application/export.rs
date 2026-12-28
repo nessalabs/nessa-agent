@@ -1,6 +1,3 @@
-//! One cut. Admission is held only while stores are pinned, then released
-//! before records are read and the bundle is published.
-
 use std::collections::BTreeMap;
 
 use super::super::domain::{
@@ -14,8 +11,6 @@ use super::ports::{
     PublishedRecord,
 };
 
-/// Everything one capture needs. The caller supplies the stores; this
-/// module does not open them.
 pub struct ExportRequest<'a> {
     pub admission: &'a dyn MutationAdmission,
     pub sources: &'a [&'a dyn ExportSource],
@@ -26,30 +21,15 @@ pub struct ExportRequest<'a> {
     pub authenticator: &'a dyn Authenticator,
 }
 
-/// Why a cut was not published.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExportFailure {
-    /// A required store had no source. Admission was not taken.
     Inventory,
-    /// The gateway is retiring.
     Retired,
-    /// The mac could not be produced. Nothing was published.
     Authenticator,
-    /// The bundle could not be written. Nothing is claimed as published.
     Publish,
-    /// A device or environment outbox failed, or skipped a row. Nothing was published.
     Outbox,
 }
 
-/// Pin every store, append fences, release admission, then read and publish.
-///
-/// The write hold joins in-flight commands and covers only the pin: each
-/// store's watermark, an open SQLite read snapshot or a copy of a small
-/// file, both outboxes' rows, and the deletion-inventory append. Other
-/// records, the mac, and publish run after the hold is dropped, from those
-/// snapshots, so a later write is not in the cut and a command can proceed
-/// while they run. An outbox that fails or skips a row aborts before publish.
-/// The hold is dropped before this returns, including on failure and panic.
 pub async fn capture_export(
     request: ExportRequest<'_>,
 ) -> Result<AuthenticatedManifest, ExportFailure> {
@@ -98,7 +78,6 @@ pub async fn capture_export(
     Ok(sealed)
 }
 
-/// Snapshots and the fence append. Admission is still held by the caller.
 async fn pin_held(
     hold: &dyn AdmissionLease,
     request: &ExportRequest<'_>,
@@ -115,17 +94,12 @@ async fn pin_held(
             continue;
         }
         let mut snapshot = pin_or_skip(*source).await?;
-        // Outbox rows are read here, still inside the hold and before
-        // fences are appended, so a skipped row does not commit the other
-        // source's fences either.
         if source.kind().requires_every_row() {
             let cut = accept_cut(source.kind(), snapshot.read().await)?;
             snapshot = Box::new(CopiedStore::new(cut));
         }
         pinned.push(snapshot);
     }
-    // The append is inside the hold, after the snapshots it reads, so the
-    // inventory pin below sees the log those fences produced.
     let appended = capture_fences(request.fences, request.inventory).await;
     if let Some(index) = inventory_at {
         pinned[index] = pin_or_skip(request.sources[index]).await?;
@@ -144,7 +118,6 @@ async fn pin_or_skip(source: &dyn ExportSource) -> Result<Box<dyn PinnedStore>, 
     }
 }
 
-/// An outbox cut that names a skipped row is not a complete snapshot.
 fn outbox_kept(cut: &SourceCut) -> bool {
     !cut.store().requires_every_row() || cut.skipped().is_empty()
 }

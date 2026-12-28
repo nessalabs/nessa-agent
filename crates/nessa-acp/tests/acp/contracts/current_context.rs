@@ -47,8 +47,6 @@ async fn open(
     id: &SessionId,
     before: Option<ProviderIdentity>,
 ) -> Result<(Agent, Arc<RecordStorage>), AgentError> {
-    // Reconstruct the adapter as well as the native process: a previous
-    // in-memory snapshot cannot provide the admission watermark on reopen.
     let storage = Arc::new(RecordStorage::new(storage_path).unwrap());
     let mut manager = SessionManager::open(
         Some(id.clone()),
@@ -199,8 +197,6 @@ async fn current_context_survives_cold_reopen(switching: bool, used: bool) {
     third_storage.shutdown().await.unwrap();
 
     if used {
-        // A failed native resume does not authorize context replacement, and
-        // opening the adapter anew must retain the original invocation evidence.
         std::fs::remove_file(root.path().join("saved-session")).unwrap();
         std::fs::write(root.path().join("new-session-refused"), "").unwrap();
         let error = open(current, &storage_path, &id, None)
@@ -441,8 +437,6 @@ async fn withdrawal_while_fresh_context_opens_preserves_admitted_work_after_rest
     std::fs::write(root.path().join("release-new-context"), "release").unwrap();
     promptly(attachment.wait()).await.unwrap();
     let used = agent.session_manager().snapshot().await.unwrap();
-    // Confirm cleanup before the load-bearing assertion, so its fail-before
-    // result leaves neither a native process nor a writer lease outstanding.
     agent.close(close_action()).await.unwrap();
     drop(agent);
     storage.shutdown().await.unwrap();
@@ -457,8 +451,6 @@ async fn withdrawal_while_fresh_context_opens_preserves_admitted_work_after_rest
     );
     assert_eq!(count(root.path(), "new-session-count"), 2);
     assert_eq!(count(root.path(), "prompt-count"), 1);
-    // The fixture persisted only the old context: withdrawal never sent a
-    // prompt to the new native context. Admitted work still forbids reset.
     let native: serde_json::Value =
         serde_json::from_slice(&std::fs::read(root.path().join("saved-session")).unwrap()).unwrap();
     assert_eq!(

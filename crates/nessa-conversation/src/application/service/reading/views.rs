@@ -19,7 +19,6 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 impl ConversationService {
-    /// Read a bounded current replacement projection; never replay provider input to reconstruct it.
     pub async fn read(
         &self,
         id: ConversationId,
@@ -30,8 +29,6 @@ impl ConversationService {
             .map(|(view, _)| view)
     }
 
-    /// Capture the current locally owned execution after target admission.
-    /// Opens no provider and does not infer activity from a bounded display view.
     pub async fn active_execution(
         &self,
         id: ConversationId,
@@ -39,21 +36,17 @@ impl ConversationService {
     ) -> Result<Option<String>, ConversationError> {
         let _admission = self.admit().await?;
         let live = self.live_now(&id, &caller).await?;
-        // Waiting for an already opening slot must not retain old target authority.
         self.check_view_access(&id, &caller).await?;
         Ok(live
             .and_then(|live| live.agent.state().running().cloned())
             .map(|execution| execution.as_str().to_owned()))
     }
 
-    /// Wakes an open view when a peer commits new facts for that conversation.
     pub fn retained_transcript_publisher(&self) -> Arc<dyn Fn(&ConversationId) + Send + Sync> {
         let changes = self.inner.live_changes.clone();
         Arc::new(move |id| changes.publish(id))
     }
 
-    /// Follow `id`'s live facts: subscribe before [`Self::read_at`], and a
-    /// change during or after that read is not missed.
     pub fn live_changes(&self, id: &ConversationId) -> tokio::sync::watch::Receiver<u64> {
         self.inner.live_changes.subscribe(id)
     }
@@ -62,11 +55,6 @@ impl ConversationService {
         self.inner.live_changes.subscribe_unseen(id)
     }
 
-    /// [`Self::read`], with where in the committed history the view was
-    /// folded through: the projection's accepted position, so the cursor
-    /// never runs ahead of, or behind, what the view shows. `opening` says
-    /// whether a conversation with no agent live is opened to be read
-    /// ([`ReadOpening`]).
     pub async fn read_at(
         &self,
         id: ConversationId,
@@ -88,8 +76,6 @@ impl ConversationService {
             }
             (_, read) => read?,
         };
-        // Read after the rest: a step that began during the read is shown,
-        // and its change wakes the reader for the next one anyway.
         if let Some(steps) = setup {
             view.setup = steps.view(&id);
         }
@@ -115,8 +101,6 @@ impl ConversationService {
         opening: ReadOpening,
     ) -> Result<(ConversationView, Option<CommittedCursor>), ConversationError> {
         let _admission = self.admit().await?;
-        // An explicit Open can recover a stopped owner; a follower may only
-        // publish a readable owner. The same ordering applies to both controls.
         let ready = if matches!(opening, ReadOpening::Open) {
             self.inner.records.mode_changes().try_lock(&id)
         } else {
@@ -168,8 +152,6 @@ impl ConversationService {
                 };
                 if let Err(error) = recovered {
                     tracing::warn!(conversation_id = %id, %error, "a pending selection change could not be settled on opening; the view shows it pending");
-                    // Read again after recovery: cleanup may have ended or
-                    // replaced the owner a preceding view would have captured.
                     if let Some(read) = self.pending_change_view(&id, &caller).await? {
                         return Ok(read);
                     }
@@ -211,8 +193,6 @@ impl ConversationService {
             projection.transcript_state(committed.state().into_view());
         }
         let operation_capabilities = *live.agent.about().operations();
-        // The last known answer stands while the agent is being restored, so the
-        // view never says no to what a send at the same moment would admit.
         let image_input = self
             .takes_images(&live.agent, live.opened_agent, operation_capabilities)
             .unwrap_or(projection.view().capabilities.image_input);
@@ -238,9 +218,6 @@ impl ConversationService {
         view.title = self.title(&id).await;
         view.sandbox = self.sandbox_view(&id);
         self.show_artifacts(&id, &mut view).await;
-        // Every review waiting is listed from its live owner, never from
-        // history: an answer by a person or a remembered choice leaves no
-        // event there, so only the owner knows it is settled.
         let view = super::super::tools::app_calls::with_reviews(
             view,
             agent_review_entries(&live, committed.snapshot()),
@@ -283,15 +260,11 @@ impl ConversationService {
         self.check_view_access(id, caller).await?;
         let slot = self.readable_slot(id).await?;
         match slot {
-            // `wait_for_slot` fails only with the slot's own opening failure.
             Some(slot) => Ok(self.wait_for_slot(id, slot).await.ok()),
             None => Ok(None),
         }
     }
 
-    /// The existing slot owns both submission admission and current publication.
-    /// A retained stop cannot produce a clean replacement from its old projection
-    /// (`retained_stopping_publication_refuses_current_reads_until_confirmed_cleanup`).
     pub(in crate::application::service) async fn readable_slot(
         &self,
         id: &ConversationId,
@@ -317,8 +290,6 @@ impl ConversationService {
         Ok((bound_view(view), cursor))
     }
 
-    /// A conversation nothing has open, as its committed records fold with
-    /// no agent: read-only, lifecycle absent, nothing awaiting an answer.
     pub(in crate::application) async fn read_unopened(
         &self,
         id: &ConversationId,
@@ -344,10 +315,6 @@ impl ConversationService {
         record: &Conversation,
     ) -> Result<(ConversationView, Option<CommittedCursor>), ConversationError> {
         let id = record.id();
-        // A view does not start an agent, but a deferred restored conversation
-        // still has to be fetched before its history is read. A tombstone
-        // already on the record is left alone: importing after a finished
-        // delete would keep history nothing erases again.
         self.prepare_restored_history(id).await?;
         let (committed, order) = self.committed_with_order(id).await?;
         let mut projection = self.detached(id, &committed, &order);
@@ -371,11 +338,6 @@ impl ConversationService {
         Ok((view, projection.committed_cursor()))
     }
 
-    /// What came before `before` in `id`'s committed history — after
-    /// `after`, when given — for a reader scrolling back past what its view
-    /// lists (`earlier_turns`). Reads only what is saved: nothing is opened.
-    /// A point that names no turn of the history, or no place in its turn, is
-    /// refused as invalid input: the reader's view is from another history.
     pub async fn read_earlier(
         &self,
         id: &ConversationId,
@@ -385,8 +347,6 @@ impl ConversationService {
     ) -> Result<ConversationEarlier, ConversationError> {
         let _admission = self.admit().await?;
         self.check_view_access(id, caller).await?;
-        // Whatever has it open now, without waiting on one opening or
-        // stopping: a page of history needs neither.
         let running = self
             .inner
             .conversations
@@ -400,8 +360,6 @@ impl ConversationService {
             })
             .and_then(|live| live.agent.state().running().cloned());
         let (committed, order) = self.committed_with_order(id).await?;
-        // Turns this gateway runs or holds queued are not ones a restart
-        // left unresolved.
         let live: HashSet<String> = order
             .iter()
             .chain(running.as_ref())
@@ -424,8 +382,6 @@ impl ConversationService {
         Ok(page)
     }
 
-    /// A view nothing can act on through: the selection from the record,
-    /// every capability off, nothing awaiting an answer, bounded.
     pub(in crate::application::service) async fn read_only(
         &self,
         (mut view, cursor): (ConversationView, Option<CommittedCursor>),
@@ -452,10 +408,6 @@ impl ConversationService {
         Ok((view, cursor))
     }
 
-    /// The title a list shows for the conversation, which a read shows too:
-    /// one rule, the summary's, whichever of the two is drawing it
-    /// (`a_read_carries_the_title_the_list_shows`). A summary that cannot be
-    /// read is logged and the view goes without a title.
     pub async fn title(&self, id: &ConversationId) -> Option<String> {
         self.saved_title(id).await.unwrap_or_else(|error| {
             tracing::warn!(

@@ -1,10 +1,3 @@
-/**
- * One image from attached to staged, driven through its ports.
- *
- * Every wait in `uploadImage` is a promise this file holds the other end of, so
- * "the tile was removed while the image was being hashed" is a line of test
- * rather than a timing. Nothing sleeps.
- */
 import { AttachmentResource } from "../../conversation/testing"
 import { describe, expect, it, vi } from "vitest"
 
@@ -27,7 +20,6 @@ const file = {
     path: null,
   }),
 } as const
-/** A Blob of a given weight without allocating it: only `size` is read here. */
 const blob = (size: number) => ({ size, type: "image/heic" }) as Blob
 
 function deferred<T>() {
@@ -40,10 +32,8 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-/** A signal nobody aborts. */
 const live = () => new AbortController().signal
 
-/** Ports over a tiny resource store of one file, which a test can remove. */
 function ports(original: Blob | undefined, overrides: Partial<UploadPorts> = {}) {
   let held = original
   const changes: unknown[] = []
@@ -61,7 +51,6 @@ function ports(original: Blob | undefined, overrides: Partial<UploadPorts> = {})
 }
 
 it("marks the file uploading, then hashes and stages exactly the original bytes", async () => {
-  // 18 MB of HEIC: nothing here scales, converts, or refuses it for its weight.
   const original = blob(18 * 1024 * 1024)
   const { all, changes } = ports(original)
   await uploadImage(file, all, live())
@@ -95,7 +84,6 @@ describe("a tile removed while its upload is in flight", () => {
     hashing.resolve(DIGEST)
     await running
     expect(all.stage).not.toHaveBeenCalled()
-    // No state is written for a file that is no longer there.
     expect(changes).toEqual([{ conversationId: "c0", placementId: "f", to: "uploading" }])
   })
 
@@ -172,16 +160,12 @@ describe("how many uploads run at once", () => {
   })
 
   it("never starts a file that is already in flight, even if it still looks not started", () => {
-    // The snapshot is older than the call that started it.
     expect(nextUploads(files.slice(0, 2), new Set(["a"]))).toEqual([{ placementId: "b" }])
     expect(nextUploads(files, new Set(["a", "b", "c", "x"]))).toEqual([])
   })
 })
 
 it("sends nothing for a file the conversation did not take to uploading", async () => {
-  // A snapshot a render behind offered a file that has since gone, or that
-  // another pass already started. Uploading it anyway would spend a gateway
-  // slot on a result nobody records.
   const { all } = ports(blob(8), { change: () => false })
   await uploadImage(file, all, live())
   expect(all.digest).not.toHaveBeenCalled()

@@ -1,6 +1,3 @@
-//! Switching a conversation to another agent and forking one, through the real
-//! metadata store and record storage (issue #1080,
-//! `docs/design/conversation-handoffs.md`).
 use super::*;
 use crate::application::{
     ConversationAgentSwitch, ConversationAgentSwitchState, FailureBackoff, HistoryGeneration,
@@ -41,16 +38,8 @@ use nessa_session_view::view::{ConversationHandoffKind, ConversationMessageStatu
 use uuid::Uuid;
 
 const BOUND: Duration = Duration::from_secs(10);
-/// How long a wait in these tests rests between two looks. A wait that only
-/// yields runs again at once: it keeps a worker busy and keeps asking for the
-/// scheduler lock and the store's read workers that the turn it waits for
-/// needs, so on a loaded runner the waiting slows the very thing it awaits.
 const POLL: Duration = Duration::from_millis(5);
 
-/// What a bounded wait last saw, and when: a wait that runs out says which
-/// step it was on and how long the run had gone, so a timeout on a loaded
-/// runner tells a stalled turn from a turn that ended and an agent that did
-/// not go idle.
 #[derive(Default)]
 struct Seen(
     std::sync::Mutex<Option<(String, std::time::Instant)>>,
@@ -193,6 +182,7 @@ impl Fixture {
             None,
         )
         .unwrap();
+        service.disable_artifacts();
         service.bind_commands(storage.clone());
         Self {
             clock,
@@ -218,7 +208,6 @@ impl Fixture {
         id
     }
 
-    /// Send `action` to `id` and wait until its turn completed.
     async fn turn(&self, id: &ConversationId, action: &str) {
         tokio::time::timeout(
             BOUND,
@@ -307,8 +296,6 @@ impl Fixture {
             .unwrap()
     }
 
-    /// Leave a switch journaled and not settled, as a gateway that stopped
-    /// in its middle does: the agent stopped, the journal pending.
     async fn interrupt_switch(&self, id: &ConversationId) {
         let slot = self
             .service
@@ -467,9 +454,6 @@ impl Fixture {
     }
 }
 
-/// Rows W1, W4: a switch stops the agent it leaves, opens a fresh session
-/// of the new one, commits its agent and model, and shows one switch line;
-/// the next turn on the new agent is given the turns before it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_model_033_s14_handoff_applied() {
     let fixture = Fixture::new();
@@ -527,17 +511,13 @@ async fn spec_model_033_s14_handoff_applied() {
         .cloned()
         .unwrap();
     assert!(given.history().is_none(), "only the first turn after it");
-    // The agent left was given nothing after the switch.
     assert_eq!(fixture.claude.messages.lock().unwrap().len(), 1);
 
-    // The same request answers as it did, opening nothing more.
     assert!(matches!(fixture.switch(&id, "switch").await, Ok(true)));
     assert_eq!(fixture.codex.provider_opens.lock().unwrap().len(), 1);
     fixture.retire().await;
 }
 
-/// Row W2: the agent the conversation runs on is refused, and so is an
-/// agent this gateway does not run; a turn at work keeps its agent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_switch_is_refused_to_the_same_agent_and_while_a_turn_runs() {
     let fixture = Fixture::new();
@@ -587,8 +567,6 @@ async fn a_switch_is_refused_to_the_same_agent_and_while_a_turn_runs() {
             )
             .await
     });
-    // The first turn left a notification behind, so wait for this one's
-    // prompt to reach the agent rather than for any notification.
     tokio::time::timeout(BOUND, async {
         while !fixture
             .claude
@@ -614,8 +592,6 @@ async fn a_switch_is_refused_to_the_same_agent_and_while_a_turn_runs() {
     fixture.retire().await;
 }
 
-/// Row W3: a switch the gateway stopped in the middle of, journaled and not
-/// settled, is carried on by the next opening, which settles it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_model_033_s16_resume_pending() {
     let fixture = Fixture::new();
@@ -761,9 +737,6 @@ async fn named_file_nudges_leave_a_stopped_switch_pending() {
     .await;
 }
 
-/// Rows F1–F3: a fork is a new conversation on the source's agent and
-/// model, listed as the source is, whose transcript starts with the copied
-/// turns and whose first turn is given them; the source is unchanged.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_fork_starts_a_new_conversation_from_the_sources_turns() {
     let fixture = Fixture::new();
@@ -819,7 +792,6 @@ async fn a_fork_starts_a_new_conversation_from_the_sources_turns() {
     assert_eq!(given.history().unwrap().turns().len(), 2);
     assert!(fixture.snapshot(&source).await.handoffs.is_empty());
 
-    // A retry of the same fork answers as the first did, copying nothing again.
     fixture
         .service
         .fork(
@@ -833,7 +805,6 @@ async fn a_fork_starts_a_new_conversation_from_the_sources_turns() {
         .await
         .unwrap();
     assert_eq!(fixture.snapshot(&fork).await.handoffs.len(), 1);
-    // A conversation is not its own fork.
     assert!(matches!(
         fixture
             .service
@@ -848,8 +819,6 @@ async fn a_fork_starts_a_new_conversation_from_the_sources_turns() {
             .await,
         Err(CreationFailure::Target(ConversationError::InvalidInput))
     ));
-    // A retry after the source is gone is still answered by the creation the
-    // fork made: the source is not read again once the fork is saved.
     let deleted = fixture
         .service
         .delete(source.clone(), caller("delete"))
@@ -1031,9 +1000,6 @@ async fn spec_model_033_s19_settle_before_new_request() {
     fixture.retire().await;
 }
 
-/// Row W5: a new agent that cannot open leaves no handoff in the history, so
-/// the switch is not made: the conversation stays on its agent, and its next
-/// turn runs there, given nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_model_033_s15_handoff_not_applied() {
     let fixture = Fixture::new();
@@ -1060,7 +1026,6 @@ async fn spec_model_033_s15_handoff_not_applied() {
     assert_eq!(record.agent(), Some(AgentId::CLAUDE));
     assert_eq!(record.model().as_str(), "test");
     assert!(fixture.snapshot(&id).await.handoffs.is_empty());
-    // The same request answers as it settled, trying nothing again.
     assert!(matches!(
         fixture.switch(&id, "switch").await,
         Err(ConversationError::SelectionNotApplied {
@@ -1082,9 +1047,6 @@ async fn spec_model_033_s15_handoff_not_applied() {
     fixture.retire().await;
 }
 
-/// An agent that answers its opening with "authentication required" is not
-/// signed in where the conversation runs: the switch is refused with that
-/// reason, not a bare not-applied, and the conversation stays on its agent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_model_040_failure_code_before_slot_publish() {
     let fixture = Fixture::new();
@@ -1117,8 +1079,6 @@ async fn spec_model_040_failure_code_before_slot_publish() {
     fixture.retire().await;
 }
 
-/// Row F3, and a target that already has turns: neither is created as a
-/// fork, and nothing is copied into a conversation that said something.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_fork_of_a_source_not_its_own_or_into_a_conversation_with_turns_is_refused() {
     let fixture = Fixture::new();
@@ -1170,10 +1130,6 @@ async fn a_fork_of_a_source_not_its_own_or_into_a_conversation_with_turns_is_ref
     fixture.retire().await;
 }
 
-/// Row F3, a fork that made the id after another request looked: that
-/// request reaches the creation with the target already saved by the first
-/// fork. The creation refuses it rather than reopening the first's fork as
-/// its own, and the fork keeps the one copy its own request recorded.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_fork_reaching_a_target_another_fork_just_made_is_refused() {
     let fixture = Fixture::new();
@@ -1194,7 +1150,6 @@ async fn a_fork_reaching_a_target_another_fork_just_made_is_refused() {
         .await
         .unwrap();
 
-    // Where the late request stands once its early check found nothing.
     let late = fixture
         .service
         .create_command(
@@ -1208,7 +1163,6 @@ async fn a_fork_reaching_a_target_another_fork_just_made_is_refused() {
         )
         .await;
     assert!(matches!(late, Err(CreationFailure::Conflict)), "{late:?}");
-    // The fork's own request is still answered by the fork it made.
     fixture
         .service
         .fork(store, fork.clone(), caller("fork"), source, None, false)
@@ -1221,9 +1175,6 @@ async fn a_fork_reaching_a_target_another_fork_just_made_is_refused() {
     fixture.retire().await;
 }
 
-/// Row W2, owed turns: a turn a restart left owed is carried on by the agent
-/// it was given to, so a switch waits for it. The durable mark says so, read
-/// before resumption has caught up with it after a start.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_switch_is_refused_while_a_restart_left_a_turn_owed() {
     let fixture = Fixture::new();
@@ -1258,9 +1209,6 @@ async fn a_switch_is_refused_while_a_restart_left_a_turn_owed() {
     fixture.retire().await;
 }
 
-/// Row F2, a retry while the first still runs: it is answered busy, as a
-/// request still running is, never as a conflict and never by a creation of
-/// its own; the first keeps its seed, so the fork is saved once.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_fork_retried_while_the_first_runs_is_saved_once() {
     let fixture = Fixture::new();
@@ -1281,7 +1229,6 @@ async fn a_fork_retried_while_the_first_runs_is_saved_once() {
                 .await
         }
     });
-    // The fork's own opening, not a notification an earlier one left.
     tokio::time::timeout(BOUND, async {
         while fixture.claude.open_calls.load(Ordering::SeqCst) == opened {
             tokio::time::sleep(POLL).await;
@@ -1499,8 +1446,6 @@ async fn a_pending_agent_switch_retries_invalidation_as_its_original_request() {
     drop(connection);
     let fixture = fixture.restart().await;
     let schedule = fixture.schedules(false).await;
-    // A read can open the requested native agent but cannot authorize a new
-    // submission before the original selection invalidation commits.
     let _ = fixture
         .service
         .read(id.clone(), caller("read-after-restart"))
@@ -1537,8 +1482,6 @@ async fn a_pending_agent_switch_retries_invalidation_as_its_original_request() {
     connection
         .execute_batch("DROP TRIGGER fail_agent_invalidation;")
         .unwrap();
-    // The invalidation may commit while finalizing the switch metadata fails.
-    // A retry must reuse that receipt rather than sampling a newer turn.
     let metadata =
         Connection::open(fixture._directory.path().join("gateway/metadata.sqlite3")).unwrap();
     metadata.execute_batch("CREATE TRIGGER fail_agent_applied BEFORE UPDATE ON agent_switches WHEN NEW.state = 'applied' BEGIN SELECT RAISE(ABORT, 'injected Applied failure'); END;").unwrap();
@@ -1620,7 +1563,6 @@ async fn a_pending_agent_switch_retries_invalidation_as_its_original_request() {
         audit,
         ("person".into(), "panel".into(), "original-switch".into())
     );
-    // Let the admitted turn settle before a later independent usage limit.
     tokio::time::timeout(BOUND, async {
         loop {
             let live = fixture.service.resolve(&id, &caller("read")).await.unwrap();
@@ -1655,8 +1597,6 @@ async fn a_pending_agent_switch_retries_invalidation_as_its_original_request() {
     fixture.retire().await;
 }
 
-/// A stopped gateway may have claimed a submit without admitting a command.
-/// Applied seals it even if selection returns to the original agent before recovery.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_agent_switch_seals_a_crash_left_unattempted_continuation() {
     for enabled in [true, false] {
@@ -1755,8 +1695,6 @@ async fn scheduled_delivery_recovers_pending_selection_before_fresh_classificati
         Connection::open(fixture._directory.path().join("gateway/scheduled.sqlite3")).unwrap();
     connection.execute_batch("CREATE TRIGGER fail_pending_selection BEFORE INSERT ON usage_limit_invalidation BEGIN SELECT RAISE(ABORT, 'injected invalidation failure'); END;").unwrap();
     assert!(fixture.switch(&id, "pending-selection").await.is_err());
-    // Reset is still future. Fresh classification would defer this row. A
-    // pending switch must recover first, and its failure must leave it held.
     let now = i64::try_from(TestClock.unix_milliseconds()).unwrap();
     connection
         .execute(
@@ -1783,7 +1721,6 @@ async fn scheduled_delivery_recovers_pending_selection_before_fresh_classificati
     connection
         .execute_batch("DROP TRIGGER fail_pending_selection;")
         .unwrap();
-    // Positive control: pending recovery can finish once its durable write works.
     assert!(fixture.switch(&id, "pending-selection").await.unwrap());
     assert_eq!(
         fixture
@@ -1819,9 +1756,6 @@ async fn pending_selection_recovery_retains_its_refusal_when_selection_matches_a
     schedule.release_submit(&row.execution_id).await.unwrap();
     drop(schedule);
     let fixture = fixture.restart().await;
-    // Reproduce a persisted pre-fix ordering: selection changed while the
-    // continuation's command had not been admitted or sealed. This service
-    // has not bound scheduling yet, so the old row survives the first switch.
     assert!(fixture.switch(&id, "away-before-recovery").await.unwrap());
     let schedule = fixture.schedules(true).await;
     let connection =
@@ -2023,8 +1957,6 @@ async fn an_applied_pre_fix_selection_still_refuses_its_continuation_after_retur
             preference_revision: schedule.preference().await.unwrap().revision,
             ..token
         };
-        // Reconstruct the old writer's durable boundary: invalidation did not
-        // seal a submitting command. The current application wrapper is omitted.
         assert!(schedule
             .invalidate_usage_limit(
                 SelectionRequest {
@@ -2042,8 +1974,6 @@ async fn an_applied_pre_fix_selection_still_refuses_its_continuation_after_retur
         drop(connection);
         drop(schedule);
         let fixture = fixture.restart().await;
-        // Scheduling is unbound during both real controls, preserving that old
-        // writer's no-receipt state while each selection reaches Applied.
         assert!(fixture.switch(&id, "old-away").await.unwrap());
         assert!(fixture
             .service
@@ -2182,9 +2112,6 @@ async fn unread_retained_selection_evidence_holds_admission_for_bounded_retry() 
     fixture.retire().await;
 }
 
-/// A fork of a deferred conversation fetches that history before copying it.
-/// Copying the empty serving session, then fetching later, leaves the fork
-/// without the turns.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_fork_fetches_deferred_source_history_before_copying_it() {
     let fixture = Fixture::new();
@@ -2360,7 +2287,6 @@ async fn write_deferred_turn(storage: &RecordStorage, id: &str) -> Result<(), St
     Ok(())
 }
 
-/// What the test registry says each credential was issued to.
 struct Devices;
 impl nessa_auth::application::pairing::CredentialDeviceSource for Devices {
     fn credential_device<'a>(
@@ -2376,10 +2302,6 @@ impl nessa_auth::application::pairing::CredentialDeviceSource for Devices {
     }
 }
 
-/// A continuation the gateway sent after a usage limit reads as continued,
-/// and leads back to the turn the person sent, from the device they sent it
-/// from. A turn admitted for an external event reads as that event, though
-/// both were submitted as the person.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_continuation_reads_back_to_the_persons_turn_and_its_device() {
     use crate::application::{

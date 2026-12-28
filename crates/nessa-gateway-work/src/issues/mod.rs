@@ -134,12 +134,11 @@ impl IssuesArea {
         owner: Option<&WorkOwner>,
     ) -> Result<(Opened<'a>, Held), Refused<E>> {
         match caller.admitted_as() {
-            AdmittedAs::Owner | AdmittedAs::Grant { .. } | AdmittedAs::Share { .. } => {
-                self.open_board(method, caller, owner).await
-            }
-            AdmittedAs::App { .. } | AdmittedAs::Visitor { .. } => {
-                Err(refused(IssueErrorCode::NotAllowed))
-            }
+            AdmittedAs::Owner
+            | AdmittedAs::Grant { .. }
+            | AdmittedAs::Share { .. }
+            | AdmittedAs::Visitor { .. } => self.open_board(method, caller, owner).await,
+            AdmittedAs::App { .. } => Err(refused(IssueErrorCode::NotAllowed)),
         }
     }
 

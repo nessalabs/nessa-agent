@@ -1,4 +1,3 @@
-//! Pairing history lives inside the existing registry, with one replay owner.
 use super::owner_phone_original::StoredOwnerPhoneOriginal;
 use nessa_auth::application::dto::{
     CredentialMetadataDto, CredentialTransitionDto, InitiatorDto, IssuanceCauseDto,
@@ -34,9 +33,6 @@ pub(crate) struct StoredPairing {
     created_at_ms: u64,
     lifetime_ms: u64,
     attempts: u8,
-    /// Who the invitation enrolls. Absent means a device: every enrollment
-    /// before peer gateways was one, and a device enrollment is still written
-    /// without it.
     #[serde(default, skip_serializing_if = "StoredClass::is_device")]
     class: StoredClass,
     #[serde(default, skip_serializing_if = "is_false")]
@@ -46,8 +42,6 @@ pub(crate) struct StoredPairing {
     owner_phone_original: Option<StoredOwnerPhoneOriginal>,
     #[serde(default, skip_serializing_if = "is_false")]
     introduced: bool,
-    /// Discovery key agreement for this peer enrollment. Absent means `none`.
-    /// The pairing phase is not stored here and is not changed by writing it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     discovery: Option<String>,
 }
@@ -183,6 +177,7 @@ enum StoredTerminal {
     Cancelled,
     Expired,
     Restarted,
+    SignedOut,
 }
 
 impl StoredPairing {
@@ -261,7 +256,6 @@ impl StoredPairing {
         &self,
         canonical: &[CredentialTransitionDto],
     ) -> Result<OwnerPhoneOriginalReceipt, PairingError> {
-        // restore owns source/approval/key/digest agreement with the stored original.
         let record = self.restore(canonical)?;
         let original = self.owner_phone_request()?.ok_or(PairingError::Conflict)?;
         if !self.still_signed() {
@@ -274,7 +268,6 @@ impl StoredPairing {
             original, digest, record,
         ))
     }
-    /// Who this enrollment enrolls, as stored.
     pub(crate) fn class(&self) -> ConsentClass {
         self.class.domain()
     }
@@ -513,6 +506,7 @@ impl StoredTerminal {
             TerminalCause::Cancelled => Self::Cancelled,
             TerminalCause::Expired => Self::Expired,
             TerminalCause::Restarted => Self::Restarted,
+            TerminalCause::SignedOut => Self::SignedOut,
         }
     }
     fn domain(self) -> TerminalCause {
@@ -522,6 +516,7 @@ impl StoredTerminal {
             Self::Cancelled => TerminalCause::Cancelled,
             Self::Expired => TerminalCause::Expired,
             Self::Restarted => TerminalCause::Restarted,
+            Self::SignedOut => TerminalCause::SignedOut,
         }
     }
 }

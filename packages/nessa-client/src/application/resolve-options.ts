@@ -13,20 +13,18 @@ export type ResolvedProductConnectOptions = ProductConnectOptions & {
 export type ResolvedConnectOptions = ResolvedProductConnectOptions
 
 const BROWSER_ROUTE = "/browser/session"
+export const VISITOR_ROUTE = "/visitor/session"
 
 function productUrl(url: string): string {
   const parsed = new URL(url)
   const path = parsed.pathname.replace(/\/$/, "")
   parsed.pathname =
-    path === BROWSER_ROUTE || path.endsWith("/connection") ? path : `${path}/connection`
+    path === BROWSER_ROUTE || path === VISITOR_ROUTE || path.endsWith("/connection")
+      ? path
+      : `${path}/connection`
   return parsed.toString()
 }
 
-/**
- * Validate stage/URL policy and resolve defaults. Product credentials are always
- * loaded before resolution.
- * Non-dev requires an explicit URL. Non-loopback connections require wss in every stage.
- */
 export function resolveConnectOptions(
   options: NessaClientConnectOptions,
   defaultUrl: string,

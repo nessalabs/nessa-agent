@@ -76,35 +76,17 @@ pub const ENTERPRISE_HELP: &str = "nessa enterprise serve|found|invite|register-
 
 pub const HELP: &str = "Nessa\n\n  nessa server [--provision-local] [--vault-passphrase-file PATH] [--runtime DIR] [--web DIR]\n  nessa auth init --local [--owner-token-file PATH]\n  nessa auth token [--local] [--ttl 12h|7d|30m|60s | --no-expiry] [--credential-file PATH]\n  nessa doctor [--local] [--credential-file PATH]\n  nessa call METHOD --params JSON [--credential-file PATH | --gateway URL]\n  nessa tool [NAME [JSON]] [--help]\n  nessa login URL\n  nessa logout URL\n  nessa mcp [--credential-file PATH]\n  nessa issue-provider github [sign-in|sign-out]\n  nessa web link [--credential-file PATH]\n  nessa github connect OWNER/REPO --passphrase-stdin [--accept-gap]\n  nessa github events OWNER/REPO --passphrase-stdin\n  nessa github disconnect OWNER/REPO --passphrase-stdin\n  nessa limits [--json]\n  nessa relay serve --listen HOST:PORT [--org ORG --org-keys HEX[,HEX]]\n  nessa egress serve [--help]\n  nessa enterprise serve|found|invite|rotate-key [--help]\n  nessa deployment check|recreate|adopt-restore|import-sandbox-ca [--help]\n  nessa cell serve|tenancy [--help]\n  nessa host list|add|update|status|remove|open [ALIAS] [--bundle PATH | --version V] [--uninstall [--purge]] [--json]\n  nessa service status|stage|activate|repair|drain|reopen|credential|identity|login-code|revoke|prune|uninstall --nonce N\n  nessa auth provision-surface --local --surface-id NAME [--grants ACTIONS]\n  nessa auth recover-owner --local --owner-token-file PATH\n\n`relay serve` runs a relay at HOST:PORT that a gateway and its paired readers\nboth connect out to, so a reader that cannot reach the gateway directly is\njoined to it there. The relay copies their bytes and cannot read them: what\ncrosses is the same TLS a direct connection carries. It keeps nothing and runs\nuntil stopped. With `--org` it is an organization's relay: a gateway serves there\nonly with a registration the organization's keys signed, and a reader joins only\nwith a guest session statement they signed for its own key.\n\n`limits` and `limits --json` print the effective operational limits as JSON\non stdout. A missing config file prints the defaults. An unusable config\nfile prints nothing and fails.\n\n`host add ALIAS` installs Nessa on a Linux machine this computer reaches with `ssh ALIAS`,\nas a user service there, and registers it with this computer's gateway; `host update` moves\nit to this build's release (or `--version V`, or the bundle `--bundle PATH` names), rolling\nback when the new one does not answer. `host list` names the hosts in ~/.ssh/config,\n`host status` checks one, `host open` signs this computer's browser in to it until stopped,\nand `host remove` forgets one (`--uninstall` also removes Nessa there, `--purge` its data).\nssh must sign in without asking: run `ssh ALIAS` once yourself first.\n\nLocal is the current backend. Cloud auth is not implemented.\n`server --provision-local` creates the owner, panel, and nessa-mcp credentials of the selected\nnamespace when they are absent, then serves; it never replaces existing ones.\nWithout it, `nessa server` only serves what the offline auth commands provisioned.\n`server --vault-passphrase-file PATH` unlocks (or initializes on first boot) the\nnamespace's encrypted vault from an absolute, non-symlink file before listening,\nfor headless Linux servers and containers.\n`server --runtime DIR` runs the agents a prepared desktop runtime at DIR carries\n(its Node, agent adapters and model catalog), as the desktop app does, and serves\nthe desktop window in its `web/` to a browser at http://127.0.0.1:PORT/.\n`server --web DIR` serves the window bundle at DIR instead. When it serves the window it prints a\nsign-in link; `web link` prints a fresh one. Opening the link signs that browser in as the desktop\nwindow; each link works once, within two minutes.\n`call` sends one manifest method on the signed-in gateway session and prints the\nhandler's JSON on stdout; `--params -` reads the JSON from stdin; with `--gateway URL` it calls the hosted organization gateway there.\n`login URL` signs in to a hosted organization gateway with the identity provider it names:\nit prints the provider's address, waits for you to sign in in a browser on this computer, and\nkeeps the provider's tokens in a private file for that gateway only. `logout URL` forgets them. `mcp` serves those same methods as MCP tools, using the\nnessa-mcp credential and only the grants that credential holds. Cedar on the gateway\ndecides both. A method the surface catalog excludes is not a call and not a tool.\nNESSA_HOST, NESSA_PORT, NESSA_STAGE, NESSA_DATA_DIR and NESSA_INSTANCE select the local gateway.\n`issue-provider github` serves GitHub issues as an issue provider on stdio\n(MCP, protocol/providers/mcp); the gateway starts it with NESSA_PROVIDER_DATA set\nto the provider's own directory. `sign-in` signs that provider in to GitHub with a\ndevice code and `sign-out` forgets its token; both print JSON lines on stdout.\nToken defaults to no expiry (capped by issuer expiry) and prints only the secret to stdout; pipe it to pbcopy.\n";
 
-/// Whether a serving process may create the local credentials it needs.
-///
-/// Creating them mints an owner credential and writes it to disk, which is a
-/// decision an operator makes, not a side effect of starting a server. A
-/// developer's local loop and the packaged desktop app ask for it explicitly;
-/// a plain `nessa server` never does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LocalProvisioning {
-    /// Serve only what the offline `auth` commands already provisioned.
     Manual,
-    /// Create the owner and panel credentials when absent, then serve. Existing
-    /// credentials are never rotated or replaced.
     Automatic,
 }
 
-/// Options parsed for `nessa server`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerOptions {
     pub provisioning: LocalProvisioning,
-    /// Optional absolute path to a passphrase file used to initialize or unlock
-    /// the encrypted vault on headless startup before binding listeners.
     pub vault_passphrase_file: Option<PathBuf>,
-    /// Optional absolute path to a prepared desktop runtime (the bundled
-    /// Node, agent adapters and model catalog `scripts/desktop/prepare-*.mjs`
-    /// make): with it the server runs the agents the desktop app runs, as a
-    /// Cloud Box does (#1427), without the desktop host's launch.
     pub runtime: Option<PathBuf>,
-    /// Optional absolute path to a built desktop window bundle to serve to a
-    /// browser at `/`, in place of the runtime's own `web/`.
     pub web: Option<PathBuf>,
 }
 
@@ -127,21 +109,17 @@ pub struct RelayOrg {
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
-    /// Retain one app-owned encrypted-vault session over anonymous pipes.
     VaultSession,
     Help,
-    /// Connect using the current gh account in this binary's namespace.
     GithubConnect {
         repository: String,
         accept_gap: bool,
         passphrase_stdin: bool,
     },
-    /// Read the private local event inbox without contacting GitHub.
     GithubEvents {
         repository: String,
         passphrase_stdin: bool,
     },
-    /// Remove this owner's local binding and retained events.
     GithubDisconnect {
         repository: String,
         passphrase_stdin: bool,
@@ -156,68 +134,42 @@ pub enum Command {
     Doctor {
         credential_file: Option<PathBuf>,
     },
-    /// Print the effective operational limits as JSON on stdout.
     Limits,
     IssueProvider(IssueProviderCommand),
-    /// Stand in for a configured MCP server in a harness's session (ADR 344):
-    /// relay this process's stdin and stdout to the gateway's one connection
-    /// to that server. Not for people: the gateway gives it to the harness.
     McpRelay {
-        /// The gateway's relay socket, absolute.
         socket: PathBuf,
-        /// The configured server's name.
         server: String,
-        /// The digest of the server's configuration when the stand-in was made.
         configuration: String,
     },
     LentTool(LentToolCommand),
-    /// Run a relay gateways and their readers connect out to, joining a
-    /// reader to its gateway when it cannot reach it directly (#266).
     RelayServe {
-        /// The address to listen on, `host:port`.
         listen: String,
-        /// The organization whose statements admit, when an org relay.
         org: Option<RelayOrg>,
     },
-    /// Run the model egress: check turn tokens, admit spending, forward to
-    /// the provider with the payer's key, and settle one ledger row per request.
     EgressServe {
-        /// Print what the command reads and exit.
         help: bool,
     },
-    /// Print a turn token for the team chat turn the harness is running:
-    /// the model credential helper the gateway gives a local team chat's
-    /// agent. Not for people.
     TokenHelper {
-        /// The model provider the token is for: `anthropic` or `openai`.
         provider: String,
     },
-    /// Administer this gateway's shared deployment from one of its machines.
     Deployment(DeploymentCommand),
-    /// Run a cell, or read and write its tenancy rows.
     Cell(CellCommand),
     Enterprise(EnterpriseCommand),
-    /// Send one manifest method on the signed-in gateway session.
     Call {
         method: String,
-        /// JSON text of the method's params.
         params: String,
         credential_file: Option<PathBuf>,
-        /// A hosted organization gateway's address, signed in with `login`.
         gateway: Option<String>,
     },
     ServeFolder {
         root: PathBuf,
     },
-    /// Sign in to the hosted organization gateway at `gateway`.
     Login {
         gateway: String,
     },
-    /// Forget the sign-in to the hosted organization gateway at `gateway`.
     Logout {
         gateway: String,
     },
-    /// Serve the manifest methods as an MCP server, on this process's stdio.
     Mcp {
         credential_file: Option<PathBuf>,
     },
@@ -644,8 +596,6 @@ fn only_credential_file(rest: &[String], usage: &str) -> Result<Option<PathBuf>,
     }
 }
 
-/// A positive whole number of seconds, minutes, hours or days (`90s`,
-/// `10m`, `12h`, `7d`), in seconds; `None` for anything else, or too large.
 fn duration_seconds(text: &str) -> Option<u64> {
     let (number, unit) = text.split_at_checked(text.len().checked_sub(1)?)?;
     let factor = match unit {

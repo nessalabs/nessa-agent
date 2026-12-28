@@ -1,4 +1,3 @@
-/** Verify that source documentation survives schema generation and TypeDoc export. */
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 
@@ -19,7 +18,7 @@ for (const path of [
 ]) {
   for (const [name, definition] of Object.entries(read(path).$defs)) {
     const reflection = exported(name)
-    if (!reflection) continue // Only public interfaces are part of this reference.
+    if (!reflection) continue
     interfaces += 1
     assert(definition.description, `${name} needs a source description`)
     assert.equal(

@@ -620,6 +620,7 @@
     "unpublish": "Take down what was published, and keep it here.",
     "update": "Change the fields that are named and leave the rest.",
     "wake": "Start a sleeping machine.",
+    "watch": "Open a live feed of it.",
     "write": "Send a piece of something too large for one request."
   },
   "callers": {
@@ -742,6 +743,12 @@
     "enterprise.listInvites": {
       "area": "people",
       "client": "organization.listEnterpriseInvites",
+      "permission": "organization.read",
+      "right": null
+    },
+    "enterprise.listAdmins": {
+      "area": "people",
+      "client": "organization.listEnterpriseAdmins",
       "permission": "organization.read",
       "right": null
     },
@@ -970,6 +977,12 @@
     "visitors.attest": {
       "area": "people",
       "client": "organization.attestVisitor",
+      "permission": "organization.visit",
+      "right": null
+    },
+    "visitors.listOffers": {
+      "area": "people",
+      "client": "organization.listVisitorOffers",
       "permission": "organization.visit",
       "right": null
     },
@@ -3706,6 +3719,12 @@
       "permission": "simulators.manage",
       "right": "simulators.read.everywhere"
     },
+    "simulators.watch": {
+      "area": "machines",
+      "client": "simulators.watch",
+      "permission": "simulators.manage",
+      "right": "simulators.read.everywhere"
+    },
     "simulators.start": {
       "area": "machines",
       "client": "simulators.start",
@@ -3739,6 +3758,18 @@
     "simulators.press": {
       "area": "machines",
       "client": "simulators.press",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.install": {
+      "area": "machines",
+      "client": "simulators.install",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.cancelInstall": {
+      "area": "machines",
+      "client": "simulators.cancelInstall",
       "permission": "simulators.manage",
       "right": "simulators.change.everywhere"
     },
@@ -4118,6 +4149,7 @@
     "session.enter": "connection.enter"
   },
   "unexpectedRights": {
+    "visitors.listOffers": "A window asks it only to visit those organizations, as visitors.attest does.",
     "artifacts.markOpened": "It keeps when the person last looked, and changes no artifact.",
     "agentAccounts.getSignInCommand": "The command signs an account in.",
     "mcpApps.getResource": "It runs the MCP server, as a call to a tool does.",

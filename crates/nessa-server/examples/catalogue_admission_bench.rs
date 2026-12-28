@@ -72,7 +72,6 @@ fn arguments() -> Result<Arguments, Box<dyn Error>> {
     Ok(parsed)
 }
 
-/// Allows everything: admission bypassed.
 struct AllowAll;
 impl ConversationAccessPolicyEvaluator for AllowAll {
     fn evaluate(&self, _: &AccessAsk<'_>) -> AccessDecision {
@@ -82,7 +81,6 @@ impl ConversationAccessPolicyEvaluator for AllowAll {
     }
 }
 
-/// Counts what it passes on.
 struct Counting(Arc<dyn ConversationAccessPolicyEvaluator>, AtomicUsize);
 impl ConversationAccessPolicyEvaluator for Counting {
     fn evaluate(&self, ask: &AccessAsk<'_>) -> AccessDecision {
@@ -148,7 +146,6 @@ fn bench_size(
     );
     println!("\n== N = {size} ==");
 
-    // Manifest: the receiver's whole catalogue, page by page.
     let counted = Arc::new(Counting(cedar.clone(), AtomicUsize::new(0)));
     let admitted = manifest_pass(&store, counted.clone(), &incarnation, repeats)?;
     let evaluations = counted.1.load(Ordering::Relaxed);
@@ -164,7 +161,6 @@ fn bench_size(
     report("  whole read, Cedar per entry", &admitted.reads);
     report("  whole read, admission bypassed", &bypassed.reads);
 
-    // List: as `ConversationService::list` at its bound.
     let caller = caller();
     let mut sql = Vec::new();
     let mut cached = Vec::new();
@@ -218,9 +214,6 @@ fn bench_size(
     Ok(())
 }
 
-/// N conversations of the owner's, each summarized and shared with the
-/// receiver, Read and Comment in turn, every tenth one then deleted. Returns
-/// the catalogue's incarnation.
 async fn seed(store: &Arc<LocalConversationStore>, size: usize) -> Result<String, Box<dyn Error>> {
     for index in 0..size {
         let id = ConversationId::new(&uuid::Uuid::new_v4().to_string())?;
@@ -305,8 +298,6 @@ struct Pass {
     entries: usize,
 }
 
-/// Read the receiver's whole manifest `repeats` times through a source whose
-/// entries `policy` admits, timing each page and each whole read.
 fn manifest_pass(
     store: &Arc<LocalConversationStore>,
     policy: Arc<dyn ConversationAccessPolicyEvaluator>,
@@ -365,8 +356,6 @@ fn manifest_pass(
     Ok(pass)
 }
 
-/// Single Cedar evaluations: a paired reader's catalogue entry and an
-/// owner's act.
 fn bench_evaluations(count: usize, cedar: &CedarConversationAccessPolicy) {
     let (organization, owner) = (organization(), owner());
     let content_owner = nessa_auth::domain::Owner::person(organization.clone(), owner.clone());

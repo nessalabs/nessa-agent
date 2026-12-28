@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Composition registers the sample widget plugin only beside the sample
- * workspace, whose session its widgets belong to, and the fixture MCP App
- * there only where apps are drawn; a window on another source starts with
- * the plugins it is given, and two under one id stop it. With a gateway,
- * real servers' apps are registered as the views name them.
- */
 import type { ClientFiles, ClientGroups } from "@nessa/client/internal"
 import { answeringClient, losing } from "@nessa/client/testing"
 import { describe, expect, it, vi } from "vitest"
@@ -22,7 +15,6 @@ import { defaultGatewayTiming, qualifyEntityId } from "./workspace"
 import { sampleAppSession } from "./workspace/sample"
 import { fakeSource } from "./workspace/testing"
 
-/** What a fake client holds for Settings' servers: nothing these tests ask of it. */
 const undescribed = {
   "sessionPlaces.list": () => ({ items: [], complete: true }),
   "handovers.list": () => ({ items: [], complete: true }),
@@ -37,6 +29,7 @@ const noWorkflows = () => {
 const settingsParts = {
   ...describedCalls,
   files: {} as ClientFiles,
+  live: {} as import("@nessa/client/internal").LiveFeeds,
   docs: {} as import("@nessa/client/internal").DocEvents,
   records: {
     ...describedCalls.records,
@@ -141,13 +134,11 @@ describe("the window's widget plugins", () => {
       server: "mcptest",
     })
 
-    // Without apps, the same view registers none.
     const undrawn = gatewayWithApp()
     const plain = createDesktopDependencies({ gateway: undrawn.connect })
     await plain.workspace.transcript(conversation)
     expect(plain.widgets.plugin(appPluginId("mcptest"))).toBeUndefined()
 
-    // Beside a named source, the gateway is not asked at all.
     const ignored = gatewayWithApp()
     const named = createDesktopDependencies({
       workspace: fakeSource(),
@@ -196,7 +187,6 @@ describe("the window's widget plugins", () => {
         },
       ],
     ])
-    // One connection: the app was asked on the client its conversation is followed on.
     expect(drawn.connects()).toBe(1)
   })
 
@@ -211,7 +201,6 @@ describe("the window's widget plugins", () => {
     const plugin = widgets.plugin(appPluginId("mcptest"))
     if (plugin?.kind !== "app") throw new Error("no app plugin")
     const app = { turnId: "run", toolId: "call-1", instanceId: "mount" }
-    // Let go (a frame too large to send): only the app's call follows it again.
     drawn.letGo()
     expect(drawn.subscribes()).toBe(1)
     const call = plugin.ports.server.callTool(
@@ -244,8 +233,6 @@ describe("the window's widget plugins", () => {
       app: { turnId: "run", toolId: "call-1", instanceId: "mount" },
     }
     drawn.letGo()
-    // A context waits on nobody: while the gateway has not answered it, as
-    // after, it follows nothing.
     const given = port.updateModelContext(
       address,
       { content: [{ type: "text", text: "Showing April" }] },
@@ -266,7 +253,6 @@ describe("the window's widget plugins", () => {
     drawn.contexted.resolve({ requestId: "request", applied: true })
     expect(await given).toEqual({ kind: "ok", result: {} })
     expect(drawn.subscribes()).toBe(1)
-    // A message waits on the person's review there: its conversation is followed again.
     const sent = port.sendMessage(address, [{ type: "text", text: "Plot May" }])
     await settled()
     expect(drawn.subscribes()).toBe(2)
@@ -298,14 +284,12 @@ describe("the window's widget plugins", () => {
       parts: [{ kind: "text", text: "Plot May next to April" }],
       app: { server: fixtureServer, tool: "show_fixture" },
     })
-    // Its agent is at work now: another is refused, and adds nothing.
     expect(
       (await port.sendMessage(address, [{ type: "text", text: "Again" }])).kind,
     ).toBe("refused")
     expect((await workspace.transcript(sampleAppSession)).messages).toHaveLength(
       transcript.messages.length,
     )
-    // The sample has no model: a context is refused, never answered as taken.
     expect(
       await port.updateModelContext(address, {}, new AbortController().signal),
     ).toEqual({
@@ -325,7 +309,6 @@ describe("the window's widget plugins", () => {
 
 const conversation = "0b9a3c1e-5d2f-4a7b-8c6d-1e2f3a4b5c6d"
 
-/** Lets the promises already on their way settle. */
 const settled = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve()
 }
@@ -356,7 +339,6 @@ function gatewayWithApp() {
   )
   const released: unknown[][] = []
   const contexts: unknown[][] = []
-  // Each tool call, message and context waits until the test answers it.
   const called = deferred<unknown>()
   const messaged = deferred<unknown>()
   const contexted = deferred<unknown>()
@@ -409,6 +391,7 @@ function fixtureCalls(
     workflows: { ...settingsParts.workflows, ...calls.workflows },
     issues: { ...calls.issues, follow: settingsParts.issues.follow },
     files: { ...settingsParts.files, ...client.files },
+    live: settingsParts.live,
     agents: { ...calls.agents, ...client.agents },
     projects: { ...calls.projects, ...client.projects },
     connection: { ...calls.connection, ...client.connection },
@@ -675,7 +658,6 @@ describe("the window's workspace", () => {
         })
       },
     })
-    // Not the sample: none of its plugins.
     expect(widgets.natives()).toEqual([])
     expect(connects).toBe(0)
     await workspace.index()
@@ -741,7 +723,6 @@ describe("the window's workspace", () => {
       ok: true,
       value: { revision: "r1", servers: [] },
     })
-    // The one client the workspace connected, not a second connection.
     expect(connects).toBe(1)
     expect(
       createDesktopDependencies({ sample: sampleWorkspace }).mcpServers,

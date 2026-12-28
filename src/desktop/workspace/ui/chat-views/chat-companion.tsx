@@ -1,20 +1,35 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useContext, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { FocusView } from "@nessa-ui/react/focus-view"
-import { IconButton } from "../../../ui/icon-button"
-import { removeCompanion } from "../../adapters/store/commands"
-import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
+import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession, selectTranscript } from "../../adapters/store/selectors"
-import { companionNamed, type CompanionRef } from "../../model/companion"
+import { companionNamed, simulatorView, type CompanionRef } from "../../model/companion"
+import { SimulatorsContext } from "../../../simulators/ui/simulators-context"
 import { useAppContent } from "../app-content"
 import { sharedHere } from "../share-people"
+import { ChatSimulator } from "./chat-simulator"
 import "../artifacts/artifacts.css"
 import "./chat-companion.css"
-import { useReturnFocus } from "./return-focus"
+import { RemoveFromChat } from "./remove-from-chat"
+import { useRemoveCompanion } from "./use-remove-companion"
 import type { ViewFrame } from "./view-frame"
 
-export function ChatCompanion({
+export function ChatCompanion(props: {
+  sessionId: string
+  companion: CompanionRef
+  frame: ViewFrame
+}) {
+  const simulators = useContext(SimulatorsContext)
+  const { appId, view } = props.companion
+  return simulators && appId === null && view === simulatorView ? (
+    <ChatSimulator {...props} here={simulators} />
+  ) : (
+    <CompanionPage {...props} />
+  )
+}
+
+function CompanionPage({
   sessionId,
   companion,
   frame,
@@ -23,7 +38,6 @@ export function ChatCompanion({
   companion: CompanionRef
   frame: ViewFrame
 }) {
-  const dispatch = useWorkspaceDispatch()
   const content = useAppContent()
   const chat = useWorkspaceSelector((state) => selectSession(state, sessionId)?.title)
   const standing = useWorkspaceSelector((state) =>
@@ -32,25 +46,11 @@ export function ChatCompanion({
   const [last, setLast] = useState(standing)
   if (standing && standing !== last) setLast(standing)
   const title = standing?.title ?? last?.title ?? "Closed"
-  const [refused, setRefused] = useState(false)
-  const open = useRef(true)
-  useEffect(() => {
-    open.current = true
-    return () => {
-      open.current = false
-    }
-  }, [])
-  const removed = useRef(false)
-  const onCloseAutoFocus = useReturnFocus(useCallback(() => removed.current, []))
-  const remove = () => {
-    setRefused(false)
-    void dispatch(removeCompanion({ sessionId, companion })).then((outcome) => {
-      if (!open.current) return
-      if (outcome !== "sent") return setRefused(true)
-      removed.current = true
-      frame.onClose()
-    })
-  }
+  const { refused, remove, onCloseAutoFocus } = useRemoveCompanion({
+    sessionId,
+    companion,
+    onClose: frame.onClose,
+  })
   return (
     <FocusView
       container={frame.container}
@@ -73,19 +73,11 @@ export function ChatCompanion({
             </span>
           ) : null}
           <span className="artifact-toolbar-spacer" />
-          {refused ? (
-            <span className="artifact-toolbar-note chat-companion-refused" role="alert">
-              Couldn’t remove it. Try again.
-            </span>
-          ) : null}
-          {standing ? (
-            <IconButton
-              icon="delete"
-              label="Remove from chat"
-              className="artifact-action"
-              onClick={remove}
-            />
-          ) : null}
+          <RemoveFromChat
+            standing={standing !== undefined}
+            refused={refused}
+            onRemove={remove}
+          />
         </div>
       }
     >

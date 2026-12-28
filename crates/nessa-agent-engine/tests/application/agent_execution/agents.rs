@@ -49,8 +49,6 @@ struct SavedState {
     panic_provider_settlement: Option<bool>,
     at_provider_settlement: Option<SessionSnapshot>,
 }
-// Snapshot-only fixture capability. Raw restored snapshots are intentional
-// test inputs; this owner makes no physical record or disk-durability claim.
 struct SnapshotSaveState {
     incarnation: [u8; 16],
     revision: u64,
@@ -206,8 +204,6 @@ impl SessionStorageLease for MemoryStore {
                 }
                 snapshot
             };
-            // This private fixture fingerprint is not a wire encoding. Exact
-            // typed equality above owns retry refusal, not digest-only matching.
             let mut hash = Sha256::new();
             for unit in &units {
                 let value = format!("{unit:?}");
@@ -729,7 +725,6 @@ async fn invocation_drains_and_persists_without_any_subscriber() {
         ));
     }
     assert_eq!(provider.calls.opens.lock().unwrap().as_slice(), &[None]);
-    // The open names the SDK session it is for: what a host keys its grant to.
     assert_eq!(
         provider.calls.sessions.lock().unwrap().as_slice(),
         &[Some(agent.session_manager().id().clone())]
@@ -803,7 +798,6 @@ async fn an_idle_queued_turn_hands_the_provider_the_notes_it_took() {
     let saved = storage.snapshot();
     assert!(saved.invocations[0].request.user_message.notes().is_empty());
     assert_eq!(saved.invocations[0].notes, vec![taken.id.clone()]);
-    // A plain enqueue takes none, and the note no host checked still waits.
     finish_plain(&agent, "second").await;
     assert!(provider.calls.inputs.lock().unwrap()[1]
         .user_message
@@ -1001,7 +995,6 @@ async fn close_can_interrupt_an_active_invocation_from_a_clone() {
         .unwrap()
         .unwrap()
         .unwrap();
-    // Live text does not cause a write; close/settlement saves accumulated output.
     assert!(storage.snapshot().invocations[0].events.is_empty());
     tokio::time::timeout(Duration::from_secs(2), agent.close(close_action()))
         .await

@@ -2,8 +2,6 @@ use crate::application::{MacKey, Message};
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 
-/// W-post: three big-endian u64 length-prefixed fields. The timestamp is
-/// canonical decimal Unix milliseconds and the body is used byte-for-byte.
 pub fn signature(key: &MacKey, message: &Message) -> String {
     let timestamp = message.timestamp_ms().to_string();
     let id = message.id().to_string();

@@ -1,6 +1,3 @@
-//! Bounded anonymous-pipe surface for the native app's retained vault connection.
-//! Input EOF interrupts a pending RPC independently, so a crashed host cannot
-//! leave a late unlock alive. No input field is printed in diagnostics.
 use crate::core::RunError;
 use nessa_client_core::local_product::{LocalProduct, LocalProductError};
 use serde::Deserialize;
@@ -69,7 +66,6 @@ pub(super) fn serve() -> Result<(), RunError> {
     drop(reader);
     let cancellation = client.cancellation().map_err(|_| problem())?;
     let (send, receive) = mpsc::sync_channel(1);
-    // This reader owns only input and cancellation, never the current RPC's lifetime.
     std::thread::spawn(move || {
         let mut reader = io::stdin().lock();
         while let Ok(Some(command)) = line(&mut reader) {

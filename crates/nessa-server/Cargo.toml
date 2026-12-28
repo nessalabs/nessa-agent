@@ -31,7 +31,7 @@ path = "src/backup_restore_main.rs"
 # the pinned Ghostty library is a separate cargo invocation
 # (scripts/terminal/ghostty.sh).
 terminals = ["nessa-gateway-desk/terminals"]
-eval = ["nessa-eval-control/active", "nessa-enterprise/eval"]
+eval = ["nessa-eval-control/active", "nessa-data/eval", "nessa-enterprise/eval"]
 
 [dependencies]
 nessa-auth-adapters = { path = "../nessa-auth-adapters" }
@@ -54,7 +54,9 @@ nessa-gateway-people = { path = "../nessa-gateway-people" }
 nessa-gateway-cloud = { path = "../nessa-gateway-cloud" }
 nessa-away = { path = "../nessa-away" }
 nessa-away-core = { path = "../nessa-away-core" }
+nessa-gateway-live = { path = "../nessa-gateway-live" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines" }
+nessa-gateway-simulators = { path = "../nessa-gateway-simulators" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }
 nessa-gateway-work = { path = "../nessa-gateway-work" }
 nessa-product-values = { path = "../nessa-product-values" }

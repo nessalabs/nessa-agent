@@ -1,4 +1,3 @@
-//! Creation acknowledgements are correlated through the public service and typed ports.
 use crate::application::{
     ConversationCaller, ConversationCreation, ConversationCreationAudit,
     ConversationCreationAuditRecord, ConversationCreationCause, ConversationCreationDisposition,
@@ -143,7 +142,6 @@ async fn creation_metadata_target_refuses_foreign_acknowledgement_and_accepts_st
         );
         let audits = fixture.audit.0.lock().unwrap().clone();
         let opens = fixture.provider.open_calls.load(Ordering::SeqCst);
-        // The legitimate proposal is durable despite a contradictory acknowledgement.
         let stored = fixture.repository.load(&target).await.unwrap().unwrap();
         assert_eq!(stored.id(), &target);
         assert_eq!(stored.creation().action(), actor.action_id);

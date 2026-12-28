@@ -31,15 +31,15 @@ pub(crate) fn names_a_system_encoding(input: &[u8]) -> bool {
     const JPEG_XL_CONTAINER: [u8; 12] = [0, 0, 0, 12, b'J', b'X', b'L', b' ', 13, 10, 0x87, 10];
     let starts = |magic: &[u8]| input.starts_with(magic);
     iso_media_image(input)
-        || starts(&[0xff, 0x0a]) // a bare JPEG XL codestream
+        || starts(&[0xff, 0x0a])
         || starts(&JPEG_XL_CONTAINER)
-        || starts(b"8BPS") // PSD
-        || starts(b"FUJIFILMCCD-RAW") // RAF
-        || starts(b"IIU\0") // RW2
-        || starts(b"IIRO") // ORF
+        || starts(b"8BPS")
+        || starts(b"FUJIFILMCCD-RAW")
+        || starts(b"IIU\0")
+        || starts(b"IIRO")
         || starts(b"IIRS")
         || starts(b"MMOR")
-        || starts(b"FOVb") // X3F
+        || starts(b"FOVb")
 }
 
 /// Whether `input` opens with an ISO media `ftyp` box whose major brand, or any
@@ -52,7 +52,6 @@ fn iso_media_image(input: &[u8]) -> bool {
     let declared = u32::from_be_bytes([input[0], input[1], input[2], input[3]]) as usize;
     let end = declared.min(input.len());
     let is_image = |brand: &[u8]| IMAGE_BRANDS.iter().any(|known| brand == *known);
-    // The major brand, four bytes of version, then the compatible brands.
     input.get(8..12).is_some_and(is_image)
         || input.get(16..end).is_some_and(|brands| {
             brands
@@ -121,7 +120,6 @@ pub(crate) fn tiff_holds_only_a_preview(input: &[u8]) -> bool {
     let Some(entries) = u16_at(directory) else {
         return false;
     };
-    // A SHORT or a LONG, both of which sit at the start of the value field.
     let number_at = |entry: usize| match u16_at(entry + 2) {
         Some(3) => u16_at(entry + 8).map(u32::from),
         Some(4) => u32_at(entry + 8),

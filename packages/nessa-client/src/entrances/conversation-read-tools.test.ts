@@ -18,8 +18,6 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-// This fixture implements the product socket, not the gateway's Cedar authority.
-// The existing gateway suites own current credential/membership/Cedar decisions.
 it("reads synthetic gateway data, preserves denial, and reauthenticates without replay", async () => {
   vi.stubGlobal("WebSocket", WebSocket)
   server = new WebSocketServer({ host: "127.0.0.1", port: 0 })

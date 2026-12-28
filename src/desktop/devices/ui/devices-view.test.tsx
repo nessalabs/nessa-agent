@@ -62,7 +62,6 @@ function fakeGateway(overrides: Partial<DevicesGateway> = {}) {
         { credentialId: "c2", issuedAt: 1_700_000_000, access: "outdated" },
       ],
     }),
-    introduced: async () => ({ ok: true, value: [] }),
     allow: async () => ({ ok: false, failure: { kind: "unanswered" } }),
     decline: async () => ({ ok: false, failure: { kind: "unanswered" } }),
     onWaiting: () => () => {},
@@ -114,12 +113,9 @@ const text = (host: HTMLElement, selector: string) =>
 
 it("lists the hub, the cloud and the linked phone, and no other computer", async () => {
   const { host, root } = await mount(fakeGateway().gateway)
-  // The title stands alone: no line of instructions under it.
   expect(host.querySelector(".devices-heading p")).toBeNull()
   expect(text(host, "#devices-hub-name")).toBe("Studio")
   expect(text(host, '[data-devices-stat="CPU"] .devices-stat-value')).toBe("61%")
-  // Every gateway runs only its own agents (ADR 1417): no computer works
-  // for this one, so none is listed.
   expect(host.querySelector("[data-devices-worker]")).toBeNull()
   expect(
     host.querySelector("[data-devices-cloud]")?.getAttribute("data-devices-cloud"),
@@ -129,7 +125,6 @@ it("lists the hub, the cloud and the linked phone, and no other computer", async
     "Set it up again",
   )
   await act(async () => root.unmount())
-  // Nothing keeps reading once the page is gone.
   expect(vi.getTimerCount()).toBe(0)
 })
 
@@ -138,10 +133,7 @@ it("shows every device in one list, each saying what it is, and one Add device",
   const list = host.querySelector("[data-devices-list]")
   expect(
     [...(list?.children ?? [])]
-      .map(
-        // A tile with a star is held beside it.
-        (child) => child.querySelector(":scope > .devices-tile") ?? child,
-      )
+      .map((child) => child.querySelector(":scope > .devices-tile") ?? child)
       .map((tile) =>
         tile.hasAttribute("data-devices-cloud")
           ? "cloud"
@@ -194,7 +186,6 @@ it("manages Boat from its own page, with no trip to Settings", async () => {
   expect(calls).toEqual(["disconnect"])
   expect(text(host, "[data-devices-cloud-state]")).toContain("Not connected")
   expect(pageBoat()?.hasAttribute("data-afloat")).toBe(false)
-  // The list reads again, so going back shows the new state.
   expect(reads.filter((call) => call === "list").length).toBeGreaterThan(before)
   await act(async () => root.unmount())
 })
@@ -218,7 +209,6 @@ it("offers Unlock, not Sign in with Boat, while the vault is locked, then reads 
   expect(text(host, "[data-devices-cloud-state]")).toContain("Locked")
   expect(host.querySelector('[data-boat-action="sign-in"]')).toBeNull()
   expect(host.querySelector('[data-boat-action="unlock"]')).not.toBeNull()
-  // The vault opens elsewhere: the list's next read notices, and the page reads again.
   locked = false
   cloud = "connected"
   await act(async () => vi.advanceTimersByTime(5_000))
@@ -293,7 +283,6 @@ it("adds a phone or the cloud from Add device, and no computer", async () => {
   await act(async () =>
     (host.querySelector('[data-devices-add="cloud"]') as HTMLElement).click(),
   )
-  // Every cloud in the registry is offered, each leading to its own page.
   expect(
     [...host.querySelectorAll("[data-devices-add-cloud]")].map((each) =>
       each.getAttribute("data-devices-add-cloud"),
@@ -341,41 +330,23 @@ const phone: IntroducedPhone = {
   expiresAtMs: 2_000_000,
 }
 
-it("keeps what a later read and a push said when an earlier read answers last", async () => {
-  type Answered = Awaited<ReturnType<DevicesGateway["introduced"]>>
-  const answers: ((read: Answered) => void)[] = []
+it("[NINTRO-001|test|a-read-leaves-the-pushed-phones] a read of the devices leaves the phones the gateway pushed", async () => {
   let push: (phones: readonly IntroducedPhone[]) => void = () => {}
-  const { gateway } = fakeGateway({
-    introduced: () => new Promise((resolve) => answers.push(resolve)),
+  const { gateway, calls } = fakeGateway({
     onWaiting: (listener) => {
       push = listener
       return () => {}
     },
   })
   const { host, root } = await mount(gateway)
-  await act(async () => vi.advanceTimersByTime(5_000))
-  await act(async () => answers[1]?.({ ok: true, value: [] }))
-  await act(async () => answers[0]?.({ ok: true, value: [phone] }))
-  expect(host.textContent).not.toContain("Mira’s iPhone")
-  await act(async () => vi.advanceTimersByTime(5_000))
-  await act(async () => push([]))
-  await act(async () => answers[2]?.({ ok: true, value: [phone] }))
-  expect(host.textContent).not.toContain("Mira’s iPhone")
   await act(async () => push([phone]))
+  const reads = calls.filter((call) => call === "list").length
+  await act(async () => vi.advanceTimersByTime(5_000))
+  expect(calls.filter((call) => call === "list")).toHaveLength(reads + 1)
   expect(host.textContent).toContain("Mira’s iPhone")
-  await act(async () => root.unmount())
-})
-
-it("takes its own first read over the waiting phones it was handed on opening", async () => {
-  const { gateway } = fakeGateway({
-    introduced: async () => ({ ok: true, value: [phone] }),
-    onWaiting: (listener) => {
-      listener([])
-      return () => {}
-    },
-  })
-  const { host, root } = await mount(gateway)
-  expect(host.textContent).toContain("Mira’s iPhone")
+  await act(async () => push([]))
+  await act(async () => vi.advanceTimersByTime(5_000))
+  expect(host.textContent).not.toContain("Mira’s iPhone")
   await act(async () => root.unmount())
 })
 

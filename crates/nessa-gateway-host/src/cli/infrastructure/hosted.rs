@@ -1,6 +1,3 @@
-//! The CLI's hosted sign-in adapters: a loopback return address for the
-//! provider's answer (RFC 8252 §7.3), and a private token file per gateway
-//! origin beneath the auth directory.
 use nessa_client_core::hosted::{
     kept::{SlotTokenStore, TokenSlots, Turn},
     HostedError, ReturnAddress,
@@ -174,14 +171,10 @@ pub fn callback_path(line: &str) -> Option<String> {
     callback_path_for(line, &config.callback_path)
 }
 
-/// One private file per gateway origin, named by the origin's digest, in
-/// `<auth directory>/hosted/`; a lock file beside it gives each holder its
-/// turn, across processes.
 struct TokenFiles {
     root: PathBuf,
 }
 
-/// The CLI's sign-ins, kept beneath `auth_directory`.
 pub fn token_store(auth_directory: &Path) -> SlotTokenStore {
     SlotTokenStore::new(Arc::new(TokenFiles {
         root: auth_directory.to_path_buf(),

@@ -189,7 +189,6 @@ async fn nothing_is_sent_until_negotiated_nor_a_level_not_offered() {
     )
     .await
     .unwrap();
-    // Attached, but not negotiated (a restore in progress): not yet, not "not offered".
     let failure = agent
         .set_effort_level(level("low"), close_action())
         .await
@@ -202,7 +201,6 @@ async fn nothing_is_sent_until_negotiated_nor_a_level_not_offered() {
     assert_eq!(agent.effort_levels(), None);
 
     backend.negotiated.store(true, Ordering::SeqCst);
-    // A catalogue level the agent does not offer.
     let failure = agent
         .set_effort_level(level("high"), close_action())
         .await
@@ -329,7 +327,6 @@ async fn a_change_whose_caller_goes_away_still_settles_and_is_recorded() {
         .wait()
         .await
         .unwrap();
-    // The caller gives up while the request is being recorded.
     let waited = tokio::time::timeout(
         std::time::Duration::from_millis(20),
         agent.set_effort_level(level("low"), close_action()),
@@ -402,7 +399,6 @@ async fn a_sink_that_panics_on_the_settlement_has_not_recorded_it() {
         .set_effort_level(level("low"), close_action())
         .await
         .unwrap_err();
-    // Applied, and not recorded: in force, and no turn may run under it.
     assert_eq!(failure.error(), &AgentError::AuditFailure);
     assert_eq!(
         failure.session_state(),
@@ -621,8 +617,6 @@ fn runtime_cancellation_contains_audit_capture_cleanup_without_deferred_panic_pa
     let cancelled = catch_unwind(AssertUnwindSafe(|| {
         runtime.shutdown_timeout(Duration::from_secs(5))
     }));
-    // A surviving Agent owner can confirm cleanup on a later runtime. No provider
-    // effect was sent by the canceled effort operation.
     let cleanup = Builder::new_current_thread().enable_all().build().unwrap();
     cleanup.block_on(agent.close(close_action())).unwrap();
     assert!(cancelled.is_ok());

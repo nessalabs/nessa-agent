@@ -16,7 +16,6 @@ import { terminalGateway, type TerminalClient } from "./terminal-gateway"
 const refusedStart = (code: string, applied: "no" | "unknown") =>
   new Refusal("terminals.open", code, applied, { message: code, listed: true })
 
-/** Past every queued send: they wait in line, so a few microtasks are not enough. */
 const drained = () => new Promise((resolve) => setTimeout(resolve, 30))
 
 function setup() {
@@ -98,8 +97,6 @@ describe("the gateway's terminals", () => {
   it("send keys in the order they were typed, though the gateway answers out of order", async () => {
     const gateway = fakeGateway()
     const arrived: string[] = []
-    // Like the gateway, each input lands when its own request runs: an
-    // earlier one can take longer than a later one.
     let delay = 8
     vi.spyOn(gateway.client.window, "writeTerminal").mockImplementation(
       ({ data }) =>
@@ -125,7 +122,6 @@ describe("the gateway's terminals", () => {
     }
     await new Promise((resolve) => setTimeout(resolve, 60))
     expect(arrived.join("")).toBe("echo s1\r")
-    // Keys typed while one was on its way went together.
     expect(arrived.length).toBeLessThan(8)
     view.release()
   })

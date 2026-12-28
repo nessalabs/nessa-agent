@@ -1,6 +1,5 @@
 use super::TaskOutcome;
 
-/// Whether a persisted task outcome still needs its one model continuation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TaskDelivery {
     Waiting,
@@ -8,7 +7,6 @@ pub enum TaskDelivery {
     Discarded,
 }
 
-/// A stop's cause and initiator, retained even when physical exit wins the race.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TaskStop {
     Requested {
@@ -16,13 +14,10 @@ pub enum TaskStop {
         initiator: TaskInitiator,
     },
     ConversationDeleted(TaskInitiator),
-    /// Its conversation's work was stopped as a whole: its principal's
-    /// revoke, or its owner's stop of everything that principal runs.
     ConversationStopped(TaskInitiator),
     GatewayStopped(TaskInitiator),
 }
 
-/// Who made a consequential task decision, independent of its original caller.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TaskInitiator {
     principal: Box<str>,
@@ -67,8 +62,6 @@ pub enum TaskTransitionError {
     RevisionExhausted,
 }
 
-/// Immutable lifecycle facts. Commands ask for a replacement; persistence is
-/// responsible for committing that replacement against its expected revision.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TaskLifecycle {
     admitted_at_ms: u64,
@@ -91,7 +84,6 @@ impl TaskLifecycle {
         }
     }
 
-    /// Restore facts only when all fields describe the same lifecycle state.
     pub fn restore(
         admitted_at_ms: u64,
         ended_at_ms: Option<u64>,
@@ -180,7 +172,6 @@ impl TaskLifecycle {
         })
     }
 
-    /// Whether this is exactly one permitted decision after `previous`.
     pub fn follows(&self, previous: &Self) -> bool {
         if let Some(stop) = self.stop.clone() {
             if previous.request_stop(stop).as_ref() == Ok(self) {

@@ -1,18 +1,3 @@
-/**
- * The workspace's commands: what a person or an agent dispatches to drive the
- * window. This module is the one list. The plain ones are the slice's
- * actions, re-exported here. Those that need a fresh id, the time, or the
- * source are thunks in the file that owns them — the index, the panes, or
- * the session — and re-exported here, taking what they need from the store's
- * extra argument.
- *
- * ```ts
- * store.dispatch(openBeside({ sessionId: "retry" }))
- * store.dispatch(closePane())              // the focused pane
- * store.dispatch(openWidget({ widget: { plugin: "experiments", id: "run" }, place: "window" }))
- * await store.dispatch(sendMessage({ sessionId: "retry", text: "Run it.", initiator: "agent" }))
- * ```
- */
 import type { ThunkAction, UnknownAction } from "@reduxjs/toolkit"
 import type { WorkspaceDependencies } from "../../application/ports"
 import type { WorkspaceState } from "../../application/workspace-state"
@@ -135,6 +120,7 @@ export {
   providerLoginAvailable,
   removeComposerImage,
   renameSession,
+  putCompanion,
   removeCompanion,
   forkSession,
   loadEarlier,

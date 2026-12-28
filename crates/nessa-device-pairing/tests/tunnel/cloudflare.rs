@@ -1,10 +1,8 @@
-//! The Cloudflare provider without Cloudflare: the pins, the checked
-//! install, what it runs, and how it reads a ready tunnel's address.
 use super::*;
 use crate::tunnel::application::TunnelToken;
 use nessa_https_archives::application::SourceFailure;
+use sha2::{Digest, Sha256};
 
-/// Serves the bytes it was given for any URL.
 struct Serving(Vec<u8>);
 impl ArchiveSource for Serving {
     fn download(
@@ -87,7 +85,6 @@ fn a_pinned_program_is_installed_runnable_and_kept() {
         std::fs::metadata(&program).unwrap().permissions().mode() & 0o777,
         0o700
     );
-    // Already there and matching: nothing is fetched.
     let refusing = Serving(b"anything else".to_vec());
     assert_eq!(
         install(directory.path(), &build, &refusing).unwrap(),
@@ -107,7 +104,6 @@ fn a_program_from_its_archive_is_installed() {
 #[test]
 fn nothing_that_does_not_match_its_pin_is_made_runnable() {
     let directory = tempfile::tempdir().unwrap();
-    // A download that is not the pinned archive.
     let pinned = a_build(Packaging::Program, PROGRAM_BYTES);
     assert_eq!(
         install(
@@ -118,14 +114,12 @@ fn nothing_that_does_not_match_its_pin_is_made_runnable() {
         Err(TunnelFailure::Unavailable("unverified"))
     );
     assert!(!installed(directory.path(), &pinned).exists());
-    // The pinned archive, holding no program by that name.
     let archive = tgz("elsewhere", PROGRAM_BYTES);
     let build = a_build(Packaging::Tgz, &archive);
     assert_eq!(
         install(directory.path(), &build, &Serving(archive)),
         Err(TunnelFailure::Unavailable("unverified"))
     );
-    // The pinned archive, holding a program that is not the pinned one.
     let archive = tgz("cloudflared", b"#!/bin/sh\nexit 2\n");
     let build = a_build(Packaging::Tgz, &archive);
     assert_eq!(
@@ -154,7 +148,6 @@ fn a_quick_answer_names_an_https_address_or_a_loopback_stand_in() {
         address(r#"{"hostname":"a-b-c.trycloudflare.com"}"#, false).as_deref(),
         Some("https://a-b-c.trycloudflare.com")
     );
-    // Whatever answers the metrics port names only a quick tunnel's address.
     for refused in [
         r#"{"hostname":"https://evil.example"}"#,
         r#"{"hostname":"evil.example"}"#,
@@ -187,7 +180,6 @@ fn an_answer_is_its_status_and_body() {
     assert_eq!(parse_answer(b"garbage"), None);
 }
 
-/// A kept-program record that answers as it is told.
 enum Kept {
     Nothing,
     Unreadable,
@@ -243,14 +235,10 @@ fn no_record() -> ServiceInstance {
     }
 }
 
-/// A record left by a last run is reused only when it is exactly this
-/// launch, never once a launch of this run has run, and one that cannot be
-/// read takes back nothing.
 #[tokio::test]
 async fn a_launch_takes_back_only_the_identical_kept_program() {
     let directory = tempfile::tempdir().unwrap();
     let recorded = service(directory.path(), CloudflareTunnel::Quick)
-        // Below the range the OS hands out, so no free port is ever it.
         .launch_on(1_023)
         .unwrap();
     let left = |launch: &ServiceLaunch| LeftRunning {
@@ -269,12 +257,10 @@ async fn a_launch_takes_back_only_the_identical_kept_program() {
 
     let same = with(CloudflareTunnel::Quick, Kept::Left(left(&recorded)));
     assert_eq!(same.launch_spec().await.unwrap(), recorded);
-    // A launch that did not start (a failed claim, say) keeps asking.
     assert_eq!(same.launch_spec().await.unwrap(), recorded);
     same.ready(&no_record()).await.unwrap();
     assert_ne!(same.launch_spec().await.unwrap(), recorded);
 
-    // The same port, started as something else: not taken back.
     let other = recorded.clone().revision("token other");
     let changed = with(CloudflareTunnel::Quick, Kept::Left(left(&other)));
     assert_ne!(
@@ -286,7 +272,6 @@ async fn a_launch_takes_back_only_the_identical_kept_program() {
         metrics_port_in(&args(&named.launch_spec().await.unwrap())),
         Some(1_023)
     );
-    // A record naming no metrics port, or one that cannot be read.
     let portless = LeftRunning {
         args: vec!["tunnel".into()],
         started_as: StartedAs::of(&recorded),
@@ -301,8 +286,6 @@ async fn a_launch_takes_back_only_the_identical_kept_program() {
     }
 }
 
-/// A refused launch's reason is recorded for the status to read, never its
-/// wording, and a launch that goes ahead empties it.
 #[tokio::test]
 async fn a_refused_launch_records_its_reason() {
     let directory = tempfile::tempdir().unwrap();
@@ -320,7 +303,6 @@ async fn a_refused_launch_records_its_reason() {
             Some(TunnelFailure::Unavailable("unsupported"))
         );
     }
-    // Any file will do: the launch is only made, never run.
     let present = directory.path().join("present");
     std::fs::write(&present, b"").unwrap();
     let (service, refused) = service_with(
@@ -396,7 +378,6 @@ async fn a_named_tunnel_reads_its_token_from_the_file_never_the_command_line() {
     assert!(args.iter().all(|arg| !arg.contains("secret-token")));
     let revision = launch.revision.unwrap();
     assert!(!revision.contains("secret-token"));
-    // Another token in the same file is another program.
     let other = service(directory.path(), named("other-token"))
         .launch_spec()
         .await
@@ -404,9 +385,6 @@ async fn a_named_tunnel_reads_its_token_from_the_file_never_the_command_line() {
     assert_ne!(other.revision.unwrap(), revision);
 }
 
-/// Ends a kept program's group when dropped, so a failed assertion leaves
-/// nothing running. Disarmed once the test has seen it end, so a group id
-/// another test's program has since taken is never signalled.
 struct EndsGroup(Option<u32>);
 impl EndsGroup {
     fn ended(mut self) {
@@ -417,7 +395,6 @@ impl Drop for EndsGroup {
     fn drop(&mut self) {
         if let Some(pid) = self.0 {
             // SAFETY: kill takes plain integers; the group is the test's
-            // own kept program, still running.
             unsafe {
                 libc::kill(-(pid as libc::pid_t), libc::SIGKILL);
             }
@@ -425,9 +402,6 @@ impl Drop for EndsGroup {
     }
 }
 
-/// Until a launch of this run has run, a launch that is exactly the kept
-/// program's own reports on its port, so shepherd takes it back; a
-/// different launch, or any after one has run, takes a port free now.
 #[tokio::test]
 async fn a_launch_reports_on_the_kept_programs_port_only_when_it_is_that_launch() {
     use std::os::unix::fs::PermissionsExt;
@@ -450,14 +424,12 @@ async fn a_launch_reports_on_the_kept_programs_port_only_when_it_is_that_launch(
             LaunchRefusal::default(),
         )
     };
-    // Nothing kept: a free port.
     let nothing = with_kept(CloudflareTunnel::Quick)
         .launch_spec()
         .await
         .unwrap();
     assert!(metrics_port_in(&args(&nothing)).is_some());
 
-    // A last run's quick tunnel, left running on `port`.
     let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = held.local_addr().unwrap().port();
     let recorded = with_kept(CloudflareTunnel::Quick).launch_on(port).unwrap();
@@ -468,13 +440,11 @@ async fn a_launch_reports_on_the_kept_programs_port_only_when_it_is_that_launch(
     let ends = EndsGroup(Some(left.os_pid()));
     left.release();
 
-    // Another tunnel never reuses its port.
     let other = with_kept(named("token")).launch_spec().await.unwrap();
     assert_ne!(metrics_port_in(&args(&other)), Some(port));
 
     let service = with_kept(CloudflareTunnel::Quick);
     assert_eq!(service.launch_spec().await.unwrap(), recorded);
-    // A launch that did not start (a failed claim, say) keeps asking.
     assert_eq!(service.launch_spec().await.unwrap(), recorded);
     service
         .ready(&ServiceInstance {
@@ -494,8 +464,6 @@ async fn a_launch_reports_on_the_kept_programs_port_only_when_it_is_that_launch(
     ends.ended();
 }
 
-/// A metrics server answering `/ready` with `ready` and `/quicktunnel` with
-/// `hostname`, for as many requests as come.
 async fn metrics(ready: u16, hostname: &'static str) -> u16 {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -565,7 +533,6 @@ async fn a_tunnel_not_ready_reports_nothing_and_a_named_one_its_own_address() {
             .as_deref(),
         Some("https://gateway.example.com")
     );
-    // A launch naming no loopback metrics port is never asked.
     let elsewhere = vec!["--metrics".to_owned(), "10.0.0.1:80".to_owned()];
     assert!(quick.address(&elsewhere).await.is_none());
 }

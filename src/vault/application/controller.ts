@@ -13,7 +13,6 @@ export type VaultDialog =
   | (Open & {
       readonly kind: "unlock"
       readonly way: "password" | "code"
-      /** The system's Touch ID prompt is up. */
       readonly fingerprint?: boolean
     })
   | (Open & { readonly kind: "new-password" })
@@ -25,8 +24,6 @@ interface Open {
 }
 type OpenDialog = Extract<VaultDialog, Open>
 const none: BiometricStatus = { available: false, saved: false }
-/** Coalesces protected-use requests into one dialog. It stores lifecycle only;
- * passphrase input belongs to the transient form and is not retained here. */
 export class VaultController {
   private view: VaultDialog = { kind: "closed" }
   private listeners = new Set<() => void>()
@@ -34,7 +31,6 @@ export class VaultController {
     { promise: Promise<boolean>; resolve: (accepted: boolean) => void } | undefined
   private active = true
   private readRevision = 0
-  /** The request whose Touch ID prompt has been shown on its own already. */
   private prompted: Promise<boolean> | undefined
   constructor(private readonly source: VaultSource) {}
   snapshot = () => this.view
@@ -75,7 +71,6 @@ export class VaultController {
         this.finish(true)
         return
       }
-      // Read only where Touch ID can exist, so no other source waits on it.
       const biometric = this.source.biometrics ? await this.biometricStatus() : none
       if (!this.active || this.pending !== pending || revision !== this.readRevision)
         return
@@ -87,8 +82,6 @@ export class VaultController {
           ...(failure ? { failure } : {}),
         }),
       )
-      // Asked once on its own per request: a dismissed prompt leaves the
-      // form, and the window regaining focus from the prompt must not reopen it.
       const asks =
         kind === "unlock" && biometric.saved && standing.retryAfterSeconds === 0
       if (asks && this.prompted !== pending.promise) {
@@ -135,8 +128,6 @@ export class VaultController {
       return none
     }
   }
-  /** Touch ID instead of typing: the host shows its prompt and unlocks with
-   * the passphrase it kept. Any refusal leaves the passphrase form. */
   useBiometric = async () => {
     const { view } = this
     const { biometrics } = this.source

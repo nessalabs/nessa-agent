@@ -1,4 +1,3 @@
-//! launchd registration and loopback readiness. Service lifetime belongs to launchd.
 use crate::gateway::application::{
     DeferredStageLaunch, DeferredStageReporter, DesktopHostClaim, GatewayError, GatewayHost,
     GatewayLifecycleRecovery, GatewayPhysicalResult, GatewayReconciliationAttempt,
@@ -17,7 +16,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 #[cfg(test)]
 use std::sync::Condvar;
-#[allow(clippy::disallowed_types)] // the process adapter's own spawn
+#[allow(clippy::disallowed_types)]
 use std::{
     collections::HashSet,
     fmt::{self, Display, Formatter},
@@ -50,18 +49,11 @@ use staging::{
     ValidatedRuntimes,
 };
 
-/// launchd and the loopback health endpoint: what the bootstrap step and
-/// recovery read, and the two commands the bootstrap step runs.
 pub(super) trait Launchctl: Send + Sync {
     fn status(&self, service: &str) -> Result<ServiceStatus, String>;
     fn health(&self, port: u16) -> Option<Health>;
-    /// `launchctl bootstrap <domain> <plist>`, with its raw output.
     fn bootstrap(&self, domain: &str, plist: &Path) -> std::io::Result<Output>;
-    /// `launchctl bootout <service>`.
     fn bootout(&self, service: &str) -> Result<(), String>;
-    /// `launchctl kill <signal> <service>`. `keep_waiting` is asked while
-    /// launchctl has not returned; once it answers false the command is
-    /// abandoned and its result is indeterminate.
     fn signal(
         &self,
         service: &str,
@@ -79,7 +71,7 @@ impl Launchctl for NativeLaunchctl {
     fn health(&self, port: u16) -> Option<Health> {
         health(port)
     }
-    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
+    #[allow(clippy::disallowed_types)]
     fn bootstrap(&self, domain: &str, plist: &Path) -> std::io::Result<Output> {
         bounded_output(
             Command::new("/bin/launchctl")
@@ -99,7 +91,7 @@ impl Launchctl for NativeLaunchctl {
     fn bootout(&self, service: &str) -> Result<(), String> {
         launchctl(&["bootout", service])
     }
-    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
+    #[allow(clippy::disallowed_types)]
     fn signal(
         &self,
         service: &str,
@@ -140,9 +132,6 @@ impl Launchctl for NativeLaunchctl {
     }
 }
 
-/// Where one launchd registration keeps what its steps observe, and what
-/// each step's observation means. The live steps and recovery record the same
-/// fact for the same step.
 struct LaunchdArtifacts {
     runtimes: PathBuf,
     plist: PathBuf,
@@ -160,12 +149,6 @@ impl LaunchdArtifacts {
         }
     }
 
-    /// Whether `effect`'s artifact is present: the runtime directory for
-    /// staging and pruning, the staging directory for staging cleanup, the
-    /// plist for publication and retirement, and whether launchd has the
-    /// label loaded for bootstrap, unload, adoption and agent stop. Every
-    /// launchd observation, live or recovered, records this.
-    /// A file that cannot be examined is an error, never "absent".
     fn present(&self, effect: &LifecycleEffect, loaded: bool) -> Result<bool, String> {
         match effect {
             LifecycleEffect::StageRuntime { fingerprint }
@@ -181,7 +164,6 @@ impl LaunchdArtifacts {
             | LifecycleEffect::UnloadService { .. }
             | LifecycleEffect::AdoptReadyIncarnation { .. }
             | LifecycleEffect::StopAgents { .. } => Ok(loaded),
-            // Not a launchd effect: recovery refuses it before observing.
             _ => Err("Not a launchd effect".into()),
         }
     }
@@ -193,8 +175,6 @@ pub(super) struct Launchd {
     disabled_services: Arc<dyn DisabledServiceStatus>,
     configuration: Mutex<ServiceConfiguration>,
     home: PathBuf,
-    /// Fingerprints this process launched from the bundle. Publication must
-    /// not make a later registration in this process retarget that job.
     bundle_launches: Mutex<HashSet<String>>,
 }
 
@@ -204,9 +184,6 @@ enum BootstrapRecoveryDecision {
     Refuse,
 }
 
-/// The planned target, when launchd runs it: `observed_incarnation` already
-/// requires the label loaded with the healthy process's PID, so the target is
-/// all that is left to compare. The one definition of "exact target running".
 fn exact_target<'a>(
     observed: Option<&'a ReconciliationIncarnation>,
     target: &ReconciliationTarget,
@@ -369,9 +346,6 @@ impl GatewayHost for Launchd {
             .map_err(GatewayError::Registration)?;
         let observed =
             observed_incarnation(target.service(), port, &status, self.launchctl.health(port));
-        // Whether the target is present for an attempt closed before any
-        // plan: launchd runs it, or the installed plist carries its
-        // generation, and it was not the prior.
         let target_artifact_present = (observed
             .as_ref()
             .is_some_and(|incarnation| incarnation.target() == target)
@@ -388,8 +362,6 @@ impl GatewayHost for Launchd {
         let close = |settled: Settled, message: &str| close_failed(journal, settled, message);
         let Some(step) = recovery.pending_step() else {
             if !recovery.has_effect_plan() {
-                // No plan authorized no effect, so whatever is there now was
-                // not caused by this attempt.
                 let observation = LifecycleObservation::new(
                     recovery
                         .latest_observation()
@@ -408,9 +380,6 @@ impl GatewayHost for Launchd {
                     "Recovered admitted intent before any effect-capable plan",
                 );
             }
-            // Every plan settled and was observed. A step's observation
-            // records only that step's artifact, so it is not compared with a
-            // fresh one.
             let observation = recovery.latest_observation().cloned().ok_or_else(|| {
                 GatewayError::Registration(
                     "The unresolved gateway plan has no completion observation and requires exact resume"
@@ -427,7 +396,6 @@ impl GatewayHost for Launchd {
         };
         match step.step().effect() {
             LifecycleEffect::BootstrapService { target: planned } => {
-                // launchd's recorded refusal is never adopted, whatever runs now.
                 let refused = step
                     .completion()
                     .is_some_and(|result| !matches!(result, LifecycleCommandResult::Accepted));
@@ -562,8 +530,6 @@ impl GatewayHost for Launchd {
         let observation_version = 1;
         session.prove(&token, candidate.clone(), observation_version)?;
         session.claim(token, plan, &candidate, observation_version)?;
-        // Claim and spawn are adjacent: no filesystem, lock, health, or manager
-        // query can invalidate an unconsumed proof between them.
         let command = dispatch_stop_command(self.launchctl.as_ref(), gateway.service(), session);
         session.command_result(command.clone())?;
         retry_journal_delivery(|| {
@@ -671,9 +637,6 @@ fn matches_reconciled_gateway(
     )
 }
 
-/// The unload plan a retirement's answer leads to (ADR 221), once the shared
-/// rule has recorded why the stop is allowed; otherwise the failure that ends
-/// the attempt with the old service preserved.
 fn unload_plan_after_retirement(
     progress: &dyn GatewayReconciliationProgress,
     service: &str,
@@ -778,7 +741,6 @@ fn cleanup_bootstrap_with(
                 .to_owned(),
         ),
     };
-    // A refusal is this cleanup's recorded result, not an unrecorded skip.
     let command = match &cleanup_result {
         Ok(()) if decision == BootstrapCleanupDecision::UnloadExactTarget => {
             LifecycleCommandResult::Accepted
@@ -821,10 +783,6 @@ fn run_planned_effect<T>(
         .map_err(RegisterFailure::Physical)
 }
 
-/// [`run_planned_effect`] for a caller that decides from how the effect
-/// failed. The journal records the failure's text exactly as it does there;
-/// the typed failure is handed back instead of being flattened. The outer
-/// error is the journal's own.
 fn run_planned_effect_answering<T, E: Display>(
     progress: &dyn GatewayReconciliationProgress,
     plan_id: &str,
@@ -958,16 +916,11 @@ fn prune_planned(
     Ok(())
 }
 
-/// The last observation recovery recorded, and whether any settled step had
-/// not returned.
 struct Settled {
     observation: LifecycleObservation,
     unreturned: bool,
 }
 
-/// Closes the attempt as failed, keeping whatever is there. An attempt whose
-/// steps had not all returned failed at dispatch; one whose steps had, at
-/// observation.
 fn close_failed(
     journal: &dyn GatewayReconciliationJournalSession,
     settled: Settled,
@@ -990,13 +943,6 @@ fn close_failed(
     .map(|_| ())
 }
 
-/// Settles every step the domain lists as unsettled, in its order, without
-/// running any. The pending step takes `decided` when given; any other
-/// unreturned primary is recorded indeterminate because the interrupted
-/// attempt may have returned it unrecorded, and an unreturned cleanup as not
-/// run by recovery, though the attempt may have run it. Each settled step is observed with `artifact_present` for
-/// its effect, and the last observation is returned for the outcome, since no
-/// outcome may leave a due step unsettled.
 fn settle_without_replay(
     recovery: &GatewayLifecycleRecovery,
     journal: &dyn GatewayReconciliationJournalSession,
@@ -1052,8 +998,6 @@ fn settle_without_replay(
     })
 }
 
-/// The bootout a bootstrap declares, owed only when the bootstrap did not
-/// succeed: after a success nothing is left pending for the next step.
 fn bootstrap_cleanup(service: &str) -> Result<LifecyclePlanStep, String> {
     LifecyclePlanStep::new(
         "unload-bootstrapped-service".into(),
@@ -1065,9 +1009,6 @@ fn bootstrap_cleanup(service: &str) -> Result<LifecyclePlanStep, String> {
     .map_err(|error| error.to_string())
 }
 
-/// Unloads the service as one journaled plan, observing what launchd shows
-/// afterwards. The stale, legacy and unavailable registrations all leave this
-/// way.
 fn unload_service(
     progress: &dyn GatewayReconciliationProgress,
     launchctl: &dyn Launchctl,
@@ -1094,7 +1035,6 @@ fn unload_service(
     )
 }
 
-/// What one bootstrap step needs to know about its registration.
 struct BootstrapRequest<'a> {
     domain: &'a str,
     label: &'a str,
@@ -1104,9 +1044,6 @@ struct BootstrapRequest<'a> {
     target: &'a ReconciliationTarget,
 }
 
-/// Bootstraps the published definition as one journaled plan: its result and
-/// observation are recorded, and a bootout it owes runs only once the journal
-/// holds a refused result. Every launchd call goes through `launchctl`.
 fn bootstrap_service(
     progress: &dyn GatewayReconciliationProgress,
     launchctl: &dyn Launchctl,
@@ -1171,8 +1108,6 @@ fn bootstrap_service(
     ) {
         return Err(audit_after_physical(audit, &bootstrap));
     }
-    // A bootstrap launchd refused owes its bootout, run and recorded before
-    // the failure is reported; one it refuses is recorded as refused.
     let cleanup = if bootstrap_cleanup.predicate().is_due(
         Some(&bootstrap_completion),
         observed_after_bootstrap.as_ref(),
@@ -1239,22 +1174,6 @@ fn launch_definition(
     environment: &Map<String, Value>,
     log: &Path,
 ) -> Value {
-    // `KeepAlive: true` restarts the service whatever it did, so a server that
-    // could never start was relaunched every five seconds for as long as the
-    // user was logged in. `SuccessfulExit: false` restarts it only when the
-    // process ended unsuccessfully, which still covers every crash and every
-    // failure the server thinks retrying can fix — those keep their non-zero
-    // exit code from `protocol/defaults/gateway-exit-codes.json`. A failure
-    // retrying cannot fix exits zero on purpose and is left alone, with its
-    // reason in `logs/gateway-startup-failure.json` for this host to read.
-    //
-    // Verified against launchd on macOS 26 (Darwin 25.6) rather than assumed:
-    // a job exiting 0 under this dictionary runs once and stops, one exiting 1
-    // is respawned every ThrottleInterval, and one killed by SIGSEGV is
-    // respawned too — launchd prints no `last exit code` for that at all, only
-    // the terminating signal.
-    // The gateway serves user requests, and its agents inherit its scheduling
-    // policy. Keep the independent service responsive with app-level resources.
     serde_json::json!({
         "Label":label, "ProgramArguments":arguments,
         "WorkingDirectory":data, "EnvironmentVariables": environment, "RunAtLoad":true,
@@ -1264,16 +1183,6 @@ fn launch_definition(
     })
 }
 
-/// Where this registration's launchd job runs.
-///
-/// A published generation is the immutable copy. Until that directory exists,
-/// the job runs the bundled tree of the same fingerprint so the gateway can
-/// bind. The publication starts only after the attempt accepts its plan.
-/// `keep_bundle` is that same choice for the rest of
-/// this process: publication must not replace a healthy bundle-backed job
-/// before the next launch. The server advertises that fingerprint only when
-/// the tree it is about to serve still digests to it, including after launchd
-/// restarts this job.
 fn registration_runtime<'a>(
     published: bool,
     keep_bundle: bool,
@@ -1287,8 +1196,6 @@ fn registration_runtime<'a>(
     }
 }
 
-/// The installed definition is the bundle path this process registered, for
-/// this fingerprint.
 fn definition_uses_bundle(definition: Option<&Value>, bundled: &Path, fingerprint: &str) -> bool {
     let Some(definition) = definition else {
         return false;
@@ -1312,14 +1219,6 @@ struct DeferredStage {
     pause: Option<Arc<StagePause>>,
 }
 
-/// The per-label lock, and a publication a test did not wait for.
-///
-/// Drop releases the lock. A test publication moves the lock to the thread
-/// that runs `stage_runtime`, which releases it only after that returns, so
-/// pruning — which runs only while the lock is held — cannot remove the
-/// attempt's temporary directory. Production moves the lock into
-/// [`DeferredStageLaunch`] instead, and that launch starts the thread only
-/// after the stage plan is accepted.
 struct HeldRegistration {
     lock: Option<control::NamespaceLock>,
     stage: Option<DeferredStage>,
@@ -1371,8 +1270,6 @@ impl Drop for HeldRegistration {
 
 fn spawn_deferred_publish(stage: DeferredStage, lock: Option<control::NamespaceLock>) {
     let fingerprint = stage.fingerprint.clone();
-    // A failed spawn drops `stage`, and with it the reporter. The attempt
-    // records that missing result as a failed publication.
     if let Err(error) = std::thread::Builder::new()
         .name("nessa-stage-runtime".into())
         .spawn(move || publish_deferred(stage, lock))
@@ -1396,8 +1293,6 @@ fn publish_deferred(mut stage: DeferredStage, lock: Option<control::NamespaceLoc
             &stage.fingerprint,
             &|progress| reporter.report(progress),
         );
-        // Reporting stops here, whether the rename ran or the attempt failed
-        // before it. The bar is not a publication result.
         reporter.report(RuntimeCopyProgress::settled());
         reported
     } else {
@@ -1418,8 +1313,6 @@ fn publish_deferred(mut stage: DeferredStage, lock: Option<control::NamespaceLoc
     if let Some(reporter) = stage.reporter.take() {
         reporter.finish(publication);
     }
-    // Release the label lock before telling a test the publication finished,
-    // so "finished" means pruning is allowed to look at the directory.
     drop(lock);
     #[cfg(test)]
     if let Some(pause) = pause {
@@ -1427,11 +1320,6 @@ fn publish_deferred(mut stage: DeferredStage, lock: Option<control::NamespaceLoc
     }
 }
 
-/// Test rendezvous for a deferred publication: the thread holds the label lock
-/// and has not entered `stage_runtime` until `release`.
-///
-/// The three flags share one mutex. A condition variable may be waited on
-/// with only that mutex; waiting on a second one aborts the staging thread.
 #[cfg(test)]
 struct StagePauseState {
     started: bool,
@@ -1510,10 +1398,6 @@ impl StagePause {
     }
 }
 
-/// How long each step of a registration took, in the host's log: a launch
-/// that is slow to reach Ready says which step was slow (a 26.7 s launch on a
-/// busy Mac left no record of where its time went). Log only; nothing
-/// branches on it.
 struct StartupCheckClock {
     started: std::time::Instant,
     last: std::time::Instant,
@@ -1560,18 +1444,12 @@ fn register(
     }
     let instance = configuration.instance();
     let base = configuration.data_root();
-    // One table decides where a stage listens. A packaged build registers the
-    // `prod` service and keeps 7420; a stage with no entry gets no service at
-    // all rather than silently taking the product's socket.
     let port = configuration.port();
     let data = data_directory_path(base, stage, instance)?;
     let log = data.join("logs/gateway.log");
     let label = service_label(stage, instance);
     let lock_directory = service_lock_directory(home, &label);
     nessa_local_storage::create_directory(&lock_directory).map_err(|e| e.to_string())?;
-    // Held through registration. An unpublished generation moves the lock into
-    // the deferred launch, which keeps it until the accepted plan starts the
-    // copy or the launch is dropped.
     let mut clock = StartupCheckClock::start();
     let mut label_lock = HeldRegistration::lock(&lock_directory)?;
     clock.step("label_lock");
@@ -1593,8 +1471,6 @@ fn register(
     let path = artifacts.plist.clone();
     let installed = read_definition(&path).ok();
     let published = fs::symlink_metadata(&planned_runtime).is_ok();
-    // A bundle-backed job this process registered keeps that path until the
-    // next launch, including after this process finishes publishing it.
     let keep_bundle = host.bundle_launch_noted(&fingerprint)
         && definition_uses_bundle(installed.as_ref(), runtime, &fingerprint);
     let runtime_for_definition =
@@ -1612,9 +1488,6 @@ fn register(
         .and_then(Value::as_str)
         .map(PathBuf::from)
         .filter(|path| path.is_absolute());
-    // Where the loaded registration writes its log, and beside it the record it
-    // leaves when it stops for good. A definition we cannot read leaves only
-    // this host's own namespace to look in.
     let installed_logs = installed_data
         .clone()
         .unwrap_or_else(|| data.clone())
@@ -1685,9 +1558,6 @@ fn register(
         .map_err(RegisterFailure::Audit)?;
     clock.step("journal");
     if published {
-        // The exact runtime is already published: this plan reuses it, and
-        // its name says so in the journal. The full-tree check stays here, in
-        // front of any service change, so a corrupt generation is not launched.
         run_planned_effect(
             progress,
             "reuse-staged-runtime",
@@ -1712,12 +1582,6 @@ fn register(
             },
         )?;
     } else {
-        // The copy stays off this attempt until `stage-runtime` is accepted.
-        // The data directory is prepared here. The plan has no cleanup. The
-        // launch holds the label lock and starts the copy only when the
-        // attempt calls it after that plan. `stage_runtime` still requires
-        // private modes, normalised extended attributes, a matching full-tree
-        // digest, and removal of only this attempt's temporary directory.
         prepare_data_directory(base, stage, instance)?;
         let source = runtime.to_path_buf();
         let stage_installations = installations.clone();
@@ -1742,10 +1606,6 @@ fn register(
     }
     match state {
         ServiceState::ManagedCurrent(running) => {
-            // The loaded service already matches this registration, so the
-            // versions nothing can be running are known here too. Collecting
-            // only after a replacement would leave an ordinary launch holding
-            // whatever the last update left behind until the next one.
             let gateway = ReconciledGateway::new(
                 service.clone(),
                 running.fingerprint.clone(),
@@ -1822,8 +1682,6 @@ fn register(
             progress.history_observed(ReconciliationHistoryFact::OldServiceUnloaded);
         }
         ServiceState::LegacyExactService => {
-            // This exact pre-upgrade registration has no retirement protocol.
-            // SIGTERM cancels its active agents; never send it SIGUSR2.
             eprintln!("[nessa] Retiring legacy gateway {service}; active agents will be stopped by server shutdown");
             progress.step_started(StartupStep::Replacing);
             progress.readiness_invalidated();
@@ -1844,11 +1702,6 @@ fn register(
             .into())
         }
         ServiceState::UnavailableLoadedService => {
-            // A service that gave up is loaded with no process and will not be
-            // restarted by launchd, so nothing but this host will ever start it
-            // again — and whatever it gave up over may well have been fixed
-            // since. Its own record, for the registration that is actually
-            // installed, is what says so.
             let recorded = startup::recorded_failure(&installed_logs).filter(|record| {
                 installed_generation(installed.as_ref())
                     .is_some_and(|generation| record.belongs_to(generation))
@@ -1860,9 +1713,6 @@ fn register(
                 return Err(unavailable_service(recorded.as_ref(), port).into());
             }
             if let Some(recorded) = &recorded {
-                // What is being replaced, why, and on whose say-so, in the log
-                // of the process doing it. The registration has no running
-                // process to retire and no conversations to stop.
                 eprintln!(
                     "[nessa] Replacing gateway {service}, which launchd will not start again: {}",
                     recorded.describe()
@@ -1894,7 +1744,6 @@ fn register(
             PrivateDirectory::open_shared_path(&agents).map_err(|error| error.to_string())?;
         let logs = log.parent().ok_or("invalid log directory")?;
         nessa_local_storage::create_directory(logs).map_err(|e| e.to_string())?;
-        // Reserve the log privately before launchd opens it.
         let _ =
             nessa_local_storage::open(&log, OpenMode::OpenOrCreate).map_err(|e| e.to_string())?;
         let definition_json = serde_json::to_vec(&definition).map_err(|error| error.to_string())?;
@@ -2016,15 +1865,12 @@ fn register(
                     step_id: "primary".into(),
                 },
                 Some(running_identity),
-                // The ready gateway is running, so launchd has its label loaded.
                 artifacts.present(readiness_step.effect(), true)?,
             )
             .map_err(RegisterFailure::Audit)?;
         Ok(running)
     })();
     let running = installation?;
-    // An installation that failed leaves the old registration, and possibly an
-    // old process, alive for a retry.
     let retained = retained_runtimes(
         &fingerprint,
         &running.fingerprint,
@@ -2083,7 +1929,6 @@ fn service_environment(
     environment
 }
 
-/// Shared directory for lifetime ownership and transaction reconciliation.
 fn service_lock_directory(home: &Path, label: &str) -> PathBuf {
     home.join("Library/Application Support/Nessa/gateway-locks")
         .join(label)
@@ -2197,7 +2042,7 @@ fn service_matches(path: &Path, expected: &Value) -> bool {
     read_definition(path).is_ok_and(|actual| actual == *expected)
 }
 
-#[allow(clippy::disallowed_types)] // the process adapter's own spawn
+#[allow(clippy::disallowed_types)]
 fn convert_definition_to_xml(definition: &[u8]) -> Result<Vec<u8>, String> {
     let mut child = Command::new("/usr/bin/plutil")
         .args(["-convert", "xml1", "-o", "-", "--", "-"])
@@ -2226,7 +2071,7 @@ fn convert_definition_to_xml(definition: &[u8]) -> Result<Vec<u8>, String> {
     Ok(output.stdout)
 }
 
-#[allow(clippy::disallowed_types)] // the process adapter's own spawn
+#[allow(clippy::disallowed_types)]
 fn read_definition(path: &Path) -> Result<Value, String> {
     let output = Command::new("/usr/bin/plutil")
         .args(["-convert", "json", "-o", "-"])
@@ -2238,18 +2083,9 @@ fn read_definition(path: &Path) -> Result<Value, String> {
     }
     serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())
 }
-/// Where a gateway on `port` answers. Loopback only; the service never binds wider.
 fn address(port: u16) -> SocketAddr {
     ([127, 0, 0, 1], port).into()
 }
-/// Whether a loaded service that gave up may be replaced with a fresh attempt.
-///
-/// launchd will not start it again — that is what giving up means — so it would
-/// otherwise stay loaded and dead forever, including after someone has repaired
-/// the thing it gave up over. Booting out a registration with no process of its
-/// own destroys nothing; what has to be established is that there is no process,
-/// unambiguously, and that the record is this registration's own. The same
-/// Its authority is the gateway's own startup-failure record, from different evidence.
 fn gave_up_retry(
     loaded_pid: Option<u32>,
     process_identity_known: bool,
@@ -2258,7 +2094,6 @@ fn gave_up_retry(
     process_identity_known && loaded_pid.is_none() && recorded_for_this_registration
 }
 
-/// The generation the installed definition registered, if it names one.
 fn installed_generation(installed: Option<&Value>) -> Option<&str> {
     installed?
         .get("EnvironmentVariables")?
@@ -2266,9 +2101,6 @@ fn installed_generation(installed: Option<&Value>) -> Option<&str> {
         .as_str()
 }
 
-/// What a loaded service that is not answering is reported as. A gateway that
-/// said why it stopped is quoted; "no valid health response" is what is left
-/// when nothing said anything.
 fn unavailable_service(recorded: Option<&startup::RecordedFailure>, port: u16) -> String {
     match recorded.and_then(|record| record.sentence(port)) {
         Some(cause) => {
@@ -2287,17 +2119,10 @@ fn unreadable_process_identity() -> &'static str {
 #[derive(Debug, PartialEq, Eq)]
 enum BootstrapFailure {
     CouldNotRun(String),
-    /// `launchctl bootstrap` was ended at its deadline (ADR 221). launchd may
-    /// already have accepted it, so this is not a refusal.
     Unfinished(String),
-    Refused {
-        status: Option<i32>,
-        detail: String,
-    },
+    Refused { status: Option<i32>, detail: String },
 }
 
-/// What the journal records for a bootstrap. A command ended at its deadline is
-/// indeterminate: the status observation that follows says what launchd did.
 fn bootstrap_completion(bootstrap: &Result<(), BootstrapFailure>) -> LifecycleCommandResult {
     match bootstrap {
         Ok(()) => LifecycleCommandResult::Accepted,
@@ -2335,7 +2160,7 @@ pub(super) trait DisabledServiceStatus: Send + Sync {
 pub(super) struct LaunchctlDisabledServiceStatus;
 
 impl DisabledServiceStatus for LaunchctlDisabledServiceStatus {
-    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
+    #[allow(clippy::disallowed_types)]
     fn is_disabled(&self, domain: &str, label: &str) -> Result<bool, String> {
         let output = bounded_output(
             Command::new("/bin/launchctl")
@@ -2593,9 +2418,6 @@ mod tests {
         )
     }
 
-    /// ADR 221: a bootstrap ended at its deadline may already have been
-    /// accepted by launchd, so the journal records it as indeterminate, never
-    /// as refused.
     #[test]
     fn a_bootstrap_ended_at_its_deadline_is_indeterminate_not_rejected() {
         assert_eq!(
@@ -2622,8 +2444,6 @@ mod tests {
         }
     }
 
-    /// ADR 221: only a refusal naming missing data lets the host unload an old
-    /// gateway without its acknowledgement; every other answer preserves it.
     #[test]
     fn only_missing_data_lets_the_host_stop_a_gateway_that_would_not_retire() {
         let answer = |retired| {
@@ -2773,7 +2593,6 @@ mod tests {
             "the label is loaded, but not by the exact healthy bootstrap target; bootout refused";
         assert_eq!(result, Err(refusal.into()));
         assert!(!unloaded.load(Ordering::SeqCst));
-        // The refusal is the cleanup's recorded result, with fresh state.
         assert!(events
             .lock()
             .unwrap()
@@ -3115,26 +2934,15 @@ mod tests {
         assert!(message.contains("lifecycle evidence"));
     }
 
-    /// A service that gave up is loaded, has no process, and launchd will
-    /// never start it again — so this host is the only thing that can, and the
-    /// cause may well have been repaired since. It may boot out only what it
-    /// can establish has no process of its own and wrote the record itself.
     #[test]
     fn a_service_that_gave_up_may_be_replaced_only_on_its_own_unambiguous_absence() {
         assert!(gave_up_retry(None, true, true));
-        // No record, or one belonging to another registration.
         assert!(!gave_up_retry(None, true, false));
-        // An answer we did not get is not absence.
         assert!(!gave_up_retry(None, false, true));
-        // Something is running under this label; a record is not licence to
-        // boot it out.
         assert!(!gave_up_retry(Some(42), true, true));
         assert!(!gave_up_retry(Some(42), false, true));
     }
 
-    /// The generation is read from the definition that is actually installed,
-    /// which is what makes a record this registration's own rather than
-    /// whatever ran in this directory before it.
     #[test]
     fn the_installed_generation_comes_from_the_installed_definition() {
         let generation = "a".repeat(64);
@@ -3150,9 +2958,6 @@ mod tests {
         }
     }
 
-    /// The generic sentence said nothing about why. A gateway that recorded a
-    /// reason is quoted instead, and a service that recorded nothing still
-    /// gets the only honest answer there is.
     #[test]
     fn an_unavailable_service_says_why_when_the_gateway_said_why() {
         let recorded = startup::parse_record(
@@ -3334,9 +3139,6 @@ mod tests {
         assert_eq!(differences, ["CLAUDE_CONFIG_DIR"]);
     }
 
-    /// Dock versus a terminal exports different process variables. Those variables
-    /// are not service input, so two renders of one configuration stay equal and
-    /// cannot retire the running gateway. Secrets are not service input either.
     #[test]
     fn launch_environment_drift_does_not_change_a_healthy_definition() {
         let configuration = ServiceConfiguration::new(
@@ -3380,9 +3182,6 @@ mod tests {
 
 #[cfg(test)]
 mod recovery_tests {
-    //! Recovery against a journal that applies the domain's own lifecycle
-    //! rules, so an outcome the domain would refuse fails the test, and every
-    //! row asserts what recovery wrote.
     use super::*;
     use crate::gateway::domain::value_objects::{AgentDirectories, ReconciliationCause};
     use crate::gateway::{
@@ -3465,25 +3264,17 @@ mod recovery_tests {
         target: ReconciliationTarget,
         records: Vec<LifecycleRecordPayload>,
         before: Option<ReconciliationIncarnation>,
-        /// What launchd and the health endpoint report.
         running: Option<u32>,
         loaded: bool,
-        /// The runtime the running gateway reports, when not the target's.
         running_fingerprint: Option<String>,
     }
 
-    /// launchd and health as a test sets them. A command is allowed only
-    /// where the test scripts one, so recovery running any command panics.
     struct FakeLaunchctl {
         target: ReconciliationTarget,
         state: Mutex<FakeState>,
-        /// The exit code `bootstrap` returns, and the state it leaves.
         bootstrap: Option<(i32, FakeState)>,
-        /// Whether commands may run at all; recovery's fake allows none.
         commands: bool,
-        /// What a bootout returns when it fails.
         bootout_failure: Option<String>,
-        /// What a signal returns.
         signal_result: Option<LifecycleCommandResult>,
         bootouts: Mutex<usize>,
         signals: Mutex<Vec<String>>,
@@ -3597,7 +3388,6 @@ mod recovery_tests {
             }
         }
 
-        /// launchd runs another runtime under the label.
         fn other_running(mut self, pid: u32) -> Self {
             self.loaded = true;
             self.running = Some(pid);
@@ -3605,7 +3395,6 @@ mod recovery_tests {
             self
         }
 
-        /// launchd runs the exact target with `pid`.
         fn target_running(mut self, pid: u32) -> Self {
             self.loaded = true;
             self.running = Some(pid);
@@ -3769,8 +3558,6 @@ mod recovery_tests {
     }
 
     impl Recovered {
-        /// The completions and observations recovery wrote, then its outcome's
-        /// phase and message.
         fn closed(self, row: &str) -> (Vec<Written>, LifecycleFailedPhase, String) {
             if let Err(error) = &self.result {
                 panic!("{row}: {error}");
@@ -3800,7 +3587,6 @@ mod recovery_tests {
     }
 
     impl Recovered {
-        /// The records recovery wrote before a Confirmed adoption.
         fn adopted(self, row: &str) -> Vec<Written> {
             if let Err(error) = &self.result {
                 panic!("{row}: {error}");
@@ -3939,8 +3725,6 @@ mod recovery_tests {
 
     #[test]
     fn settled_plans_close_on_their_last_saved_observation() {
-        // #210: a first staging succeeded and was observed with its runtime
-        // present; its cleanup is owed only if staging failed.
         let scenario = Scenario::new(None);
         let (stage, prune) = (scenario.stage(), scenario.prune());
         let (written, phase, message) = scenario
@@ -3977,7 +3761,6 @@ mod recovery_tests {
             "d".repeat(64),
         )
         .unwrap();
-        // The prior gateway is gone, or restarted with another PID.
         let prior = ReconciliationIncarnation::new(
             prior_target,
             "550e8400-e29b-41d4-a716-446655440000".into(),
@@ -3991,7 +3774,6 @@ mod recovery_tests {
             [Written::Observed(LifecycleObservationSource::Intent, false)]
         );
         assert_eq!(phase, LifecycleFailedPhase::Observation);
-        // An installed plist of the target is recorded present.
         let (written, _, _) = Scenario::new(None)
             .published()
             .recover()
@@ -4106,7 +3888,6 @@ mod recovery_tests {
             );
         }
 
-        // Retiring the prior gateway, whose plist is installed.
         let retirement = LifecycleEffect::RequestRetirement {
             incarnation: retired.clone(),
         };
@@ -4123,8 +3904,6 @@ mod recovery_tests {
 
     #[test]
     fn an_unconditional_cleanup_already_journaled_is_not_settled_again() {
-        // Journals written before cleanups were conditional declared them
-        // always due, so the live path could journal one before its primary.
         let scenario = Scenario::new(None);
         let (stage, prune) = (scenario.stage(), scenario.prune());
         let (written, _, _) = scenario
@@ -4173,8 +3952,6 @@ mod recovery_tests {
             )
             .recover()
             .adopted("exact bootstrap");
-        // Unreturned, so recorded indeterminate; that makes the bootout owed,
-        // and recovery records it as not run rather than stopping the gateway.
         assert_eq!(
             written,
             [
@@ -4253,8 +4030,6 @@ mod recovery_tests {
         }
     }
 
-    /// Registration progress over a journal applying the domain's rules; it
-    /// can refuse one delivery to model a journal write that failed.
     struct JournalProgress {
         journal: DomainJournal,
         target: ReconciliationTarget,
@@ -4454,7 +4229,6 @@ mod recovery_tests {
 
     #[test]
     fn a_refused_bootstrap_records_its_owed_bootout_before_failing() {
-        // Nothing loaded: the bootout has nothing to stop and says so.
         let (result, progress, bootouts) = bootstrap_with(5, FakeState::default(), None);
         assert!(matches!(result, Err(RegisterFailure::Physical(_))));
         assert_eq!(bootouts, 0);
@@ -4470,8 +4244,6 @@ mod recovery_tests {
         );
         assert!(progress.settled());
 
-        // launchd refused, yet the exact target runs: the owed bootout stops
-        // it and is recorded.
         let (result, progress, bootouts) = bootstrap_with(5, running_target(), None);
         assert!(result.is_err());
         assert_eq!(bootouts, 1);
@@ -4484,9 +4256,6 @@ mod recovery_tests {
         );
         assert!(progress.settled());
 
-        // The label is loaded, but not by the exact healthy target (another
-        // runtime, or the target not answering yet): the bootout refuses and
-        // records that refusal, and launchd's own diagnosis is kept.
         for (row, state) in [
             (
                 "another runtime",
@@ -4543,8 +4312,6 @@ mod recovery_tests {
 
     #[test]
     fn journals_stuck_before_this_fix_recover_without_running_anything() {
-        // The #210 shape on disk: an always-owed prune left pending after a
-        // staging that succeeded and was observed.
         let scenario = Scenario::new(None);
         let (stage, prune) = (scenario.stage(), scenario.prune());
         let (written, phase, _) = scenario
@@ -4559,8 +4326,6 @@ mod recovery_tests {
         );
         assert_eq!(phase, LifecycleFailedPhase::NativeDispatch);
 
-        // An always-owed bootout left pending after a bootstrap that succeeded:
-        // the healthy gateway is neither adopted here nor booted out.
         let scenario = Scenario::new(None).target_running(42);
         let bootstrap = LifecycleEffect::BootstrapService {
             target: scenario.target.clone(),
@@ -4613,8 +4378,6 @@ mod recovery_tests {
 
     #[test]
     fn observations_mean_the_target_itself_and_the_file_itself() {
-        // No plan while the running gateway is the prior: nothing of this
-        // attempt is present.
         let scenario = Scenario::new(None).target_running(42);
         let prior = ReconciliationIncarnation::new(
             scenario.target.clone(),
@@ -4641,7 +4404,6 @@ mod recovery_tests {
             [Written::Observed(LifecycleObservationSource::Intent, false)]
         );
 
-        // Publication means the plist, not whether launchd has the label.
         let scenario = Scenario::new(None).label_loaded();
         let publish = LifecycleEffect::PublishServiceDefinition {
             target: scenario.target.clone(),
@@ -4655,7 +4417,6 @@ mod recovery_tests {
             [completed("primary", UNRETURNED), observed("primary", false)]
         );
 
-        // Staging cleanup means its staging directory.
         let scenario = Scenario::new(None);
         fs::create_dir_all(
             scenario
@@ -4715,8 +4476,6 @@ mod recovery_tests {
         );
         assert!(progress.settled());
 
-        // launchd refuses the bootout: the failure is recorded, with the label
-        // still loaded.
         let (result, progress, bootouts) =
             unload_with(running_target(), Some("Boot-out failed: 5"));
         let Err(RegisterFailure::Physical(message)) = result else {

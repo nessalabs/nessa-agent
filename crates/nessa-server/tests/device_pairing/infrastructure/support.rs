@@ -1,4 +1,3 @@
-//! Real registry/Cedar/private roots and actual injected native sockets.
 use nessa_auth::{
     adapters::pairing::{FilePairingState, OsEntropy},
     application::{
@@ -65,7 +64,6 @@ impl GatewayIdSource for RegistryGatewayId {
     }
 }
 
-/// Wall time the owner session is authenticated at.
 pub const NOW_MS: u64 = 110_001;
 pub struct Time;
 impl Clock for Time {
@@ -73,7 +71,6 @@ impl Clock for Time {
         NOW_MS
     }
 }
-/// The gateway runtime's wall clock, which a test may move forward.
 pub struct GatewayTime(AtomicU64);
 impl GatewayTime {
     pub fn set(&self, unix_milliseconds: u64) {
@@ -85,7 +82,6 @@ impl Clock for GatewayTime {
         self.0.load(Ordering::SeqCst)
     }
 }
-/// The owner's credential outlives every invitation a test creates.
 const OWNER_EXPIRES_S: u64 = 100_000;
 pub const WAIT: Duration = Duration::from_secs(30);
 
@@ -105,20 +101,16 @@ pub fn pending(parent: &Path, name: &str) -> (PathBuf, Arc<FilePairingState>) {
     (root, state)
 }
 
-/// What the fixture's owner holds unless a constructor says otherwise.
 const OWNER_GRANTS: &[&str] = &["machines.manage", "sessions.history", "artifacts.read"];
 pub struct Fixture {
     pub directory: TempDir,
     pub registry: Arc<SignInStore>,
     pub devices: Arc<DeviceStore>,
-    /// The real receiver authority the gateway pairs and fences receivers in.
     pub receivers: Arc<LocalReceiverAuthority>,
     pub session: AuthenticatedSession,
-    /// The owner's bearer credential, for authenticating a product socket.
     pub owner_token: String,
     pub gateway: Arc<GatewayPairing>,
     pub time: Arc<GatewayTime>,
-    /// The gateway's own key store, which its runtime holds open.
     pub keys: Arc<FilePairingState>,
 }
 impl Fixture {
@@ -133,8 +125,6 @@ impl Fixture {
         };
         Self::build(grants, OWNER_EXPIRES_S, |registry| registry, real_receivers).await
     }
-    /// An owner who also writes and reads the server, so they can hand all of
-    /// it to their own phone.
     pub async fn phone_owner() -> Self {
         Self::build(
             &nessa_types::permissions::owner(),
@@ -144,18 +134,14 @@ impl Fixture {
         )
         .await
     }
-    /// The owner's credential expires at 500 s, before an invitation created now.
     pub async fn short_lived_owner() -> Self {
         Self::build(OWNER_GRANTS, 500, |registry| registry, real_receivers).await
     }
-    /// A fixture whose runtime reaches the registry through `enrollments`.
     pub async fn with_store(
         enrollments: impl FnOnce(Arc<DeviceStore>) -> Arc<dyn PairingStore>,
     ) -> Self {
         Self::build(OWNER_GRANTS, OWNER_EXPIRES_S, enrollments, real_receivers).await
     }
-    /// A fixture whose runtime reaches the real receiver authority through
-    /// `receivers`.
     pub async fn with_receivers(
         receivers: impl FnOnce(Arc<LocalReceiverAuthority>) -> Arc<dyn PairingReceivers>,
     ) -> Self {
@@ -273,8 +259,6 @@ impl Fixture {
             keys,
         }
     }
-    /// Reopen actual current registry/private owners after their physical drains.
-    /// No domain record or private seed is synthesized by the fixture.
     pub async fn reopen(self) -> Self {
         let Self {
             directory,
@@ -366,7 +350,6 @@ impl Fixture {
     ) {
         self.listener_serving(None).await
     }
-    /// A listener whose `openProduct` connections are served by `sessions`.
     pub async fn listener_serving(
         &self,
         sessions: Option<Arc<dyn ProtectedSessions>>,
@@ -399,8 +382,6 @@ impl Fixture {
     }
 }
 
-/// The fixture's receiver journal, opened as composition opens it:
-/// `receiver-access/receiver-access.sqlite3`, not under `conversations/`.
 pub fn receiver_authority(parent: &Path) -> Arc<LocalReceiverAuthority> {
     let root = private_root(parent, "receiver-access");
     Arc::new(
@@ -427,18 +408,14 @@ pub fn sockets() -> (TcpStream, TcpStream) {
     (server, client)
 }
 
-/// Store calls a `FaultyStore` can refuse, each with `Unavailable`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
     Reserve,
     Settle,
     Claim,
-    /// Every read after a claim commits.
     ReadsAfterClaim,
-    /// Every read.
     Reads,
 }
-/// The real registry behind the `PairingStore` port, refusing one chosen call.
 pub struct FaultyStore {
     inner: Arc<DeviceStore>,
     fault: Mutex<Option<Fault>>,
@@ -460,25 +437,18 @@ impl FaultyStore {
             parked: AtomicBool::new(false),
         })
     }
-    /// The next store read parks its thread: the first receiver fires when it
-    /// has parked, and it stays parked until the sender fires.
     pub fn park_next_read(&self) -> (oneshot::Receiver<()>, SyncSender<()>) {
         let (entered, has_entered) = oneshot::channel();
         let (release, released) = sync_channel(1);
         *self.park.lock().unwrap() = Some((entered, released));
         (has_entered, release)
     }
-    /// Whether a read is parked now.
     pub fn parked(&self) -> bool {
         self.parked.load(Ordering::SeqCst)
     }
-    /// Count every later store call made on `thread`. On a current-thread
-    /// runtime every async task runs on the thread that drives it, and blocking
-    /// workers run elsewhere, so a call on that thread is async-thread work.
     pub fn count_calls_on(&self, thread: ThreadId) {
         *self.async_thread.lock().unwrap() = Some(thread);
     }
-    /// Store calls made on the counted thread so far.
     pub fn calls_on_async_thread(&self) -> usize {
         self.calls_on_async_thread.load(Ordering::SeqCst)
     }

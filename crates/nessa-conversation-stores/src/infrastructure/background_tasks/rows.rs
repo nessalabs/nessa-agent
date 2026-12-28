@@ -1,4 +1,3 @@
-//! Correlate indexed facts with the domain record and immutable admission audit.
 use super::{encoding, BackgroundRecord, BackgroundTaskError};
 use crate::domain::TaskLifecycle;
 use nessa_data::local::rusqlite::{self, Row};

@@ -1,4 +1,3 @@
-//! Supervisor ordering observed at the actual response wake, before task exit.
 use super::*;
 use nessa_auth::application::credential_admin::CredentialIssuePurpose;
 use nessa_auth::application::dto::{

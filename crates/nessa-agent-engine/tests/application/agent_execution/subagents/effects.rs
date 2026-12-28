@@ -299,8 +299,6 @@ async fn store_constructor_poll_and_ready_drop_keep_completion_and_writer_only_r
 #[tokio::test]
 async fn recovery_audit_fault_does_not_strand_original_publication_failure() {
     let mut world = World::new(2);
-    // Constructor failure occurs inside THIS rejected admission's fallback
-    // revocation publication, rather than in the primary audit call.
     let audit = Arc::new(FaultAudit {
         fault: Mutex::new(Some(Fault::Constructor)),
         selected: None,

@@ -1,5 +1,3 @@
-//! The conversations folder starts again only for an older store, never for
-//! a newer one (docs/state/services/storage/conversation-store-reset.md).
 use super::*;
 use crate::infrastructure::{LocalChannelStore, LocalConversationStore};
 use nessa_data::local::rusqlite::Connection;

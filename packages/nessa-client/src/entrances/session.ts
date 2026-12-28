@@ -25,12 +25,18 @@ import type { ConnectionReady } from "../protocol/product-types.js"
 import { attachmentUploadUrl } from "../application/attachment-upload.js"
 import type { AttachmentUploadRequest } from "../ports/attachment-upload.js"
 import { fetchAttachmentUpload } from "../transport/attachment-upload.js"
+import { liveFeedUrl } from "../application/gateway-http.js"
+import { liveReading } from "../application/live-reading.js"
+import { heldLiveFeeds } from "../application/held-live-feeds.js"
+import { openLiveFeed } from "../transport/live-feed.js"
 import { mcpResourceUrl } from "../application/mcp-resource-fetch.js"
 import type { McpResourceRequest } from "../ports/mcp-resource-fetch.js"
 import { fetchMcpResource } from "../transport/mcp-resource-fetch.js"
 import { WireSession } from "../transport/wire-session.js"
 import { systemClock } from "../transport/system-clock.js"
 import { systemIds } from "../transport/system-ids.js"
+import type { VisitorDial } from "../ports/visitor-dial.js"
+import { DialedWire } from "../transport/dialed-wire.js"
 import { WebSocketWire } from "../transport/web-socket-wire.js"
 import { wait } from "../application/wait.js"
 
@@ -49,34 +55,32 @@ type PreparedAttempt = {
 }
 
 async function establishPreparedAttempt(
-  options: NessaClientConnectOptions,
+  options: NessaClientConnectOptions & { dial?: VisitorDial },
   signal?: AbortSignal,
 ): Promise<PreparedAttempt> {
   signal?.throwIfAborted()
   const located = await locateEndpoint(options)
   signal?.throwIfAborted()
   const resolved = resolveConnectOptions(await loadCredential(located), defaultUrl)
-  return { session: await establishAttempt(resolved, signal), resolved }
+  return { session: await establishAttempt(resolved, signal, options.dial), resolved }
 }
 
 async function establishAttempt(
   resolved: ResolvedConnectOptions,
   signal?: AbortSignal,
+  dial?: VisitorDial,
 ): Promise<EstablishedSession> {
   signal?.throwIfAborted()
-  const socket = new WebSocketWire(new WebSocket(resolved.url), systemClock)
+  const plain = new WebSocketWire(new WebSocket(resolved.url), systemClock)
+  const socket = dial === undefined ? plain : new DialedWire(plain, dial)
   const wire = new WireSession(socket, {
     clock: systemClock,
     newRunId: systemIds.runId,
     requestTimeoutMs: resolved.config.requestTimeoutMs,
   })
 
-  // Subscribe before open so a fast challenge cannot race past the listener.
   const profile = resolved.profile
   const challengePromise = waitForSessionChallenge(wire, systemClock)
-  // If open fails we close the socket (rejecting challengePromise). Attach a
-  // no-op catch so that rejection cannot become an unhandled rejection before
-  // we await it on the success path.
   challengePromise.catch(() => {})
 
   const opening = new AbortController()
@@ -104,7 +108,9 @@ async function establishAttempt(
   }
 }
 
-export async function establishManagedSession(options: NessaClientConnectOptions) {
+export async function establishManagedSession(
+  options: NessaClientConnectOptions & { dial?: VisitorDial },
+) {
   const config = options.config ?? new NessaClientConfig()
   const initial = await retryProductConnection(
     () => establishPreparedAttempt(options),
@@ -147,9 +153,6 @@ export async function establishManagedSession(options: NessaClientConnectOptions
     newRequestId: systemIds.requestId,
     requester,
     requestTimeoutMs: config.requestTimeoutMs,
-    // Uploads go to the gateway this session is connected to, and nowhere a
-    // caller names later. `fetch` is looked up per request, so a runtime
-    // without one fails at the upload, as a typed `unreachable`.
     upload: {
       put(request: AttachmentUploadRequest) {
         const url = managed.url
@@ -159,7 +162,6 @@ export async function establishManagedSession(options: NessaClientConnectOptions
         ).put(request)
       },
     },
-    // An app's resources come from the same gateway, on the same terms.
     resources: {
       get(request: McpResourceRequest) {
         const url = managed.url
@@ -169,6 +171,14 @@ export async function establishManagedSession(options: NessaClientConnectOptions
         ).get(request)
       },
     },
+    live: heldLiveFeeds(managed, (ticket, reader) => {
+      if (managed.url)
+        return openLiveFeed(new WebSocket(liveFeedUrl(managed.url)), ticket, (from) =>
+          liveReading(reader, from),
+        )
+      queueMicrotask(() => reader.ended?.("lost"))
+      return { close: () => {} }
+    }),
     httpTimer: systemClock.after,
   }
 }

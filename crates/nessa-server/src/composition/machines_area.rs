@@ -15,8 +15,8 @@ use nessa_gateway_machines::{
     machine_folders::infrastructure::LocalMachineFiles,
     AgentAccountsArea, AgentProgramsArea, AgentProgramsParts, AwsSignInArea, BudgetsArea,
     DeviceLinkingArea, Ledger, MachineFoldersArea, ModelAccountsArea, ModelKeys, OwnersPairing,
-    OwnersPeers, PeersArea, RentedMachinesArea, SimulatorsArea, TeamSetupArea, ThisComputerArea,
-    UsageSummaryArea, WorkedOn,
+    OwnersPeers, PeersArea, RentedMachinesArea, TeamSetupArea, ThisComputerArea, UsageSummaryArea,
+    WorkedOn,
 };
 #[cfg(unix)]
 use nessa_gateway_machines::{
@@ -28,8 +28,6 @@ use nessa_gateway_machines::{
     workspaces::application::{CloudBoxes, Workspaces},
     CloudAccountsArea, CloudBoxesArea,
 };
-
-use nessa_simulators::application::Simulators;
 
 use super::shown_agents::GatewayAgents;
 
@@ -91,10 +89,6 @@ pub(super) fn aws_setup(desk: Option<Arc<Desk>>, sign_in: Option<Arc<SignIn>>) -
 
 pub(super) fn rented_machines(desk: Arc<ComputeDesk>) -> Routes {
     RentedMachinesArea { desk }.routes()
-}
-
-pub(super) fn simulators(simulators: Arc<Simulators>) -> Routes {
-    SimulatorsArea { simulators }.routes()
 }
 
 pub(super) fn this_computer(devices: Arc<Devices>) -> Routes {

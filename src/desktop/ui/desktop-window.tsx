@@ -71,7 +71,6 @@ function usePreloadedSurfaces() {
   }, [])
 }
 
-/** What each of the sidebar's places shows (`workspace/ui/chrome/sidebar-view.tsx`). */
 const placeViews = {
   handoffs: (
     <SurfaceBoundary place="inline">
@@ -125,7 +124,6 @@ const renderMountedApp = (shown: ShownApp) => {
   )
 }
 
-/** What the whole window reads: answers to decisions, and what is shared. */
 function WindowProviders({ children }: { children: ReactNode }) {
   return (
     <DecisionAnswersProvider>
@@ -134,7 +132,6 @@ function WindowProviders({ children }: { children: ReactNode }) {
   )
 }
 
-/** The rows features add to the top of the Tasks sidebar. */
 const sidebarRows = (
   <>
     <HandoffsRow />
@@ -150,14 +147,6 @@ function PlacesAttention({ children }: { children: ReactNode }) {
   return <PlaceAttentionProvider attention={attention}>{children}</PlaceAttentionProvider>
 }
 
-/**
- * The window: the workspace in the layout chosen in Settings › Workspace ›
- * Layout — three columns, sessions in the sidebar, or Issues — and Settings and
- * Decisions, which open over whichever it is.
- *
- * `inspectable` is a development build: the webview's own right-click menu,
- * kept off the window otherwise, stays on ⌥-right-click for Inspect Element.
- */
 export function DesktopWindow({
   inspectable,
   ...props
@@ -168,16 +157,11 @@ export function DesktopWindow({
 }) {
   const [layout] = useWorkspaceLayoutPreference()
   usePreloadedSurfaces()
-  // One tooltip for the whole window, in its own glass.
   useWindowTooltips()
-  // Right-clicks open the window's menus or none: the webview's only on text.
   useWebviewMenu({ inspectable })
-  // The theme on the root too, for the menus and pickers that portal outside every surface.
   useThemeOnDocument()
-  // The motion chosen in Settings, or the system's, on the root for everything that moves.
   useMotionInEffect()
   useDriftInEffect()
-  // The zoom chosen with ⌘=, ⌘- and ⌘0, applied by the host, and those keys.
   useWindowZoomInEffect()
   const settings = useSettingsOpening()
   const decisions = useDecisionsOpening()
@@ -257,12 +241,11 @@ export function DesktopWindow({
         title={issues ? "Needs you" : "Decisions"}
         issueLink={issues ? needsYouLink : undefined}
       />
-      {startup === null && !connecting && !firstLaunch ? (
-        <PhoneRequestNotices
-          host={props.hostKind}
-          surface={props.browserSurface ? "browser" : "window"}
-        />
-      ) : null}
+      <PhoneRequestNotices
+        covered={startup !== null || connecting || firstLaunch}
+        host={props.hostKind}
+        surface={props.browserSurface ? "browser" : "window"}
+      />
       <Toaster />
       {startup === null && firstLaunch ? (
         <div inert={connecting || undefined}>

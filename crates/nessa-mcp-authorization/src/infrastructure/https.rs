@@ -1,7 +1,3 @@
-//! HTTPS calls to an authorization server. HTTP is not sent. A redirect is
-//! the status, not a followed `Location`. Loopback HTTP is not an
-//! authorization-server endpoint; the resource probe is the one caller that
-//! may use a loopback MCP URL, and it still sends no bearer.
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -10,12 +6,8 @@ use crate::application::{https_url, OAuthCallFailure, OAuthHttp, OAuthResponse};
 use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
 use nessa_mcp_protocol::NEWEST_INITIALIZE_VERSION;
 
-/// Shorter than [`CALL_TIMEOUT`]. A connect that never completes has to fail
-/// on its own: the call timeout replaces that failure with a plain timeout,
-/// which is how a refused connect was reported as lost on Windows.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
-/// One metadata or token document. A larger body is dropped, not stored.
 const BODY_LIMIT: usize = 1_048_576;
 
 pub struct HttpsOAuth {
@@ -39,9 +31,6 @@ impl HttpsOAuth {
             .map(|client| Self { client, body_limit })
     }
 
-    /// A short total timeout and a small body cap, for the loopback tests.
-    /// The connect timeout stays shorter so a refused connect is not rewritten
-    /// as the call timeout.
     #[cfg(test)]
     fn bounded(timeout: Duration, body_limit: usize) -> Self {
         let connect = (timeout / 4).max(Duration::from_millis(50));
@@ -181,10 +170,6 @@ impl HttpsOAuth {
     }
 }
 
-/// `NotSent` is only a failure that cannot have left the machine: building
-/// the request, connecting, or a refused connect Windows did not mark
-/// `is_connect`. `is_request` does not say the bytes stayed local, so every
-/// other send error, including a timeout, is [`OAuthCallFailure::Lost`].
 fn classify_send(error: &reqwest::Error) -> OAuthCallFailure {
     if error.is_builder() || error.is_connect() || connection_refused(error) {
         OAuthCallFailure::NotSent
@@ -208,7 +193,6 @@ fn connection_refused(error: &(dyn std::error::Error + 'static)) -> bool {
     false
 }
 
-/// Authorization-server URLs are HTTPS. A resource probe may be loopback HTTP.
 fn allowed(url: &str) -> bool {
     if https_url(url) {
         return true;
@@ -219,7 +203,6 @@ fn allowed(url: &str) -> bool {
     parsed.scheme() == "http"
         && matches!(
             parsed.host_str(),
-            // `host_str` keeps the brackets `Url` parsed from `[::1]`.
             Some("localhost") | Some("127.0.0.1") | Some("::1") | Some("[::1]")
         )
 }

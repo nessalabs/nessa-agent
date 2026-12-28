@@ -34,13 +34,6 @@ const choiceIcons: Readonly<Record<AgentsScope | AgentsRange, DesktopIconRole>> 
   month: "lastMonth",
 }
 
-/**
- * What the overview lists, chosen beside its title: a quiet chip that names
- * the choice, opening the window's own menu — Ongoing or All, a span of time,
- * and tags, which sessions do not carry yet and the menu says so. Each
- * choice carries its number, and pressing it picks the choice and closes
- * the menu.
- */
 export function FilterMenu({
   filter,
   onChange,
@@ -67,10 +60,7 @@ export function FilterMenu({
         onKeyDown={(event) => {
           if (event.metaKey || event.ctrlKey || event.altKey || !/^\d$/.test(event.key))
             return
-          // Ahead of the menu's own type-to-find, which would read the digit.
           event.preventDefault()
-          // The row the number names, chosen as a click chooses it: the same
-          // pick, blink and close.
           event.currentTarget
             .querySelector<HTMLElement>(`[aria-keyshortcuts="${event.key}"]`)
             ?.click()

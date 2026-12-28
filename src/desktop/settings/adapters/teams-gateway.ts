@@ -22,7 +22,6 @@ import type { Membership } from "../model/belonging"
 
 export type TeamsCalls = Pick<ClientGroups, "account" | "organization">
 
-/** The teams at one registry revision, the root first. */
 export interface TeamsRead {
   readonly revision: number
   readonly teams: readonly Team[]
@@ -30,7 +29,6 @@ export interface TeamsRead {
 
 export interface TeamsGateway {
   list(): Promise<TeamsRead>
-  /** One team's direct people, the caller marked. */
   people(teamId: string): Promise<readonly TeamPerson[]>
   create(
     revision: number,

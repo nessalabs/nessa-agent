@@ -25,6 +25,7 @@ use nessa_enterprise::link::publication::OwnFacts;
 use nessa_gateway_host::env::{Environment, HostedIdentity, HostedMembership};
 use nessa_secrets::application::SecretStore;
 use nessa_secrets::infrastructure::SqlSealedRows;
+use nessa_types::http_origin::HttpOrigin;
 use std::fmt;
 use std::sync::Arc;
 
@@ -42,6 +43,7 @@ pub(super) struct OfOne<'a> {
     pub key: DeviceKey,
     pub hosted: Option<&'a HostedIdentity>,
     pub gateway: &'a str,
+    pub origin: Option<HttpOrigin>,
     pub clock: Arc<dyn Clock>,
     pub registry_members: &'a [PrincipalId],
 }
@@ -137,6 +139,7 @@ where
         key: start.key,
         sign_in: start.hosted.map(sign_in),
         gateway: start.gateway,
+        origin: start.origin.clone(),
     };
     let desired = of_one_start(&settings)
         .map_err(|error| OfOneStartError::InvalidSettings(error.to_string()))?;
@@ -404,10 +407,9 @@ pub(super) async fn of_one(
                     "reconnecting joined served enterprise while NESSA_IDENTITY_* is still set; the served enterprise view owns identity"
                 );
             }
-            let origin =
-                nessa_types::http_origin::HttpOrigin::parse(raw_origin).ok_or_else(|| {
-                    RunError::Agent(format!("invalid persisted authority origin: {raw_origin}"))
-                })?;
+            let origin = HttpOrigin::parse(raw_origin).ok_or_else(|| {
+                RunError::Agent(format!("invalid persisted authority origin: {raw_origin}"))
+            })?;
             let identity = served_identity.ok_or_else(|| {
                 RunError::Agent(
                     "joined served enterprise requires workload identity to reconnect".into(),
@@ -444,7 +446,7 @@ pub(super) async fn of_one(
             let own = OwnFacts {
                 keys: nessa_enterprise::domain::OrgKeys::new(vec![start.key])
                     .map_err(|error| RunError::Agent(error.to_string()))?,
-                origin: None,
+                origin: start.origin,
                 local_issuer: None,
             };
             let link = Arc::new(EnterpriseLink::new(
@@ -471,11 +473,12 @@ pub(super) async fn of_one(
     let opened_record = leader
         .sql(&ENTERPRISE_OF_ONE)
         .ok_or_else(|| RunError::Agent("enterprise-of-one SQL store unavailable".into()))?;
-    let store = Arc::new(SqlEnterpriseStore::new(
-        opened_record.store,
-        DEFAULT_MAX_AGE_MS,
-        start.clock.clone(),
-    ));
+    let store = Arc::new(
+        SqlEnterpriseStore::new(opened_record.store, DEFAULT_MAX_AGE_MS, start.clock.clone())
+            .with_unavailable_probe(Arc::new(|| {
+                nessa_eval_control::flag(nessa_eval_control::Flag::EnterpriseStoreUnavailable)
+            })),
+    );
     if let Some(link_state) = &persisted {
         let existing = match store.holder_of(start.organization).await {
             Ok(Some(holder)) => store
@@ -554,6 +557,7 @@ pub(super) async fn bind_local_owner_in_of_one(
         key,
         sign_in: None,
         gateway,
+        origin: None,
     };
     let desired = of_one_start(&settings)
         .map_err(|error| RunError::Agent(format!("enterprise-of-one settings: {error}")))?;
@@ -571,11 +575,13 @@ pub(super) async fn bind_local_owner_in_of_one(
     let opened = leader
         .sql(&ENTERPRISE_OF_ONE)
         .ok_or_else(|| RunError::Agent("enterprise-of-one SQL store unavailable".into()))?;
-    let store = Arc::new(SqlEnterpriseStore::new(
-        opened.store,
-        DEFAULT_MAX_AGE_MS,
-        clock,
-    ));
+    let store = Arc::new(
+        SqlEnterpriseStore::new(opened.store, DEFAULT_MAX_AGE_MS, clock).with_unavailable_probe(
+            Arc::new(|| {
+                nessa_eval_control::flag(nessa_eval_control::Flag::EnterpriseStoreUnavailable)
+            }),
+        ),
+    );
     let enterprise_id = match store.holder_of(organization).await {
         Ok(Some(id)) => id,
         Ok(None) => {
@@ -748,7 +754,7 @@ mod tests {
         AuthorityAddress, EnterpriseId, EnterpriseName, InviteId, InviteToken, Milliseconds,
         OrgKeys, OrgName,
     };
-    use nessa_types::http_origin::HttpOrigin;
+    use nessa_enterprise::link::application::PersistedLinkState;
 
     struct DummyIdentity;
 
@@ -935,6 +941,7 @@ mod tests {
                     key: self.key,
                     hosted,
                     gateway: "gw-1",
+                    origin: None,
                     clock: self.clock.clone(),
                     registry_members: &[],
                 },
@@ -1107,6 +1114,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn spec_visit_018_restart_keeps_the_address() {
+        let fx = DurableFixture::new();
+        let leader = fx.lead().await;
+        fx.open_link(&leader)
+            .save(&PersistedLinkState {
+                pinned: PinnedKeys::new(
+                    EnterpriseId::new("ent-1").unwrap(),
+                    fx.org.clone(),
+                    [fx.key],
+                ),
+                tls_root: Some([0x11; 32]),
+                authority_origin: Some("https://127.0.0.1:1".to_owned()),
+                last_view: None,
+            })
+            .unwrap();
+        let address = HttpOrigin::parse("https://team.example.com").unwrap();
+        let started = of_one(
+            OfOne {
+                organization: &fx.org,
+                organization_name: Some("Org A"),
+                key: fx.key,
+                hosted: None,
+                gateway: "gw-1",
+                origin: Some(address.clone()),
+                clock: fx.clock.clone(),
+                registry_members: &[],
+            },
+            &leader,
+            &fx.config(),
+            Some(Arc::new(DummyIdentity)),
+            Arc::new(DummySigner(fx.key)),
+        )
+        .await
+        .unwrap();
+        let _ = leader.release().await;
+        assert_eq!(started.link.own().origin, Some(address));
+    }
+
+    #[tokio::test]
     async fn spec_entid_011_settings_change_updates_identity() {
         let fx = DurableFixture::new();
         let l1 = fx.lead().await;
@@ -1154,6 +1200,7 @@ mod tests {
                 key: fx.key,
                 hosted: None,
                 gateway: "gw-local",
+                origin: None,
                 clock: fx.clock.clone(),
                 registry_members: std::slice::from_ref(&missing),
             },

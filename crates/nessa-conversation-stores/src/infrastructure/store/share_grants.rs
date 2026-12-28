@@ -1,19 +1,3 @@
-//! The share grant table in the separate, versioned grant database. The
-//! existing SQL adapter attaches it to publish grant audit and the affected
-//! conversation catalogue revisions in one SQLite transaction.
-//!
-//! [`granted`] is the one statement of "this receiver holds a grant on this
-//! conversation". `held_grant` reads the capabilities and grant epoch from
-//! the same row for one conversation, and the catalogue page and resolve
-//! ask it for a paired device's rows (`store.rs`), so a device's list and
-//! its reads cannot disagree about what it may see. They read the
-//! capabilities from that row too ([`held_capabilities`]), for the access
-//! policy to admit each entry they return.
-//!
-//! A grant's capabilities and constraints are stored as this adapter spells
-//! them: the set as [`Capabilities::as_str`], and a drive grant's tool
-//! policy as JSON ([`policy_text`]), read back through the domain's
-//! constructors.
 use super::cached::CachedSql;
 use super::{
     cells, failed, next_revision, read, stored_time, time, unreadable, LocalConversationStore,
@@ -43,9 +27,6 @@ use std::task::{Context, Poll};
 use tokio::sync::watch;
 use uuid::Uuid;
 
-/// One target selector for gate acquisition and the transaction. An ordinary
-/// omitted receiver keeps this credential's row; a credential-owned principal
-/// write selects receiver absence. Receiver subjects remain independent.
 fn target_query(columns: &str) -> String {
     format!(
         "SELECT {columns} FROM grants.share_grants
@@ -59,7 +40,6 @@ fn target_query(columns: &str) -> String {
     )
 }
 
-/// The synchronization key uses the same two subject kinds as the durable row.
 fn subject_key(principal: &str, receiver: Option<&str>) -> String {
     match receiver {
         Some(receiver) => format!("receiver:{receiver}"),
@@ -67,29 +47,18 @@ fn subject_key(principal: &str, receiver: Option<&str>) -> String {
     }
 }
 
-/// One admission mutex, shared by every permit for that grant.
 type GrantGate = Arc<tokio::sync::Mutex<()>>;
 
-/// This slice's resource kind. A directory grant uses the other kind under
-/// the same `(subject, kind, resource)` lock.
 pub(super) const CONVERSATION: &str = ResourceKind::Conversation.as_str();
 
-/// `(resource kind, resource id, tagged subject)` as the map stores it.
 type GrantKey = (String, String, String);
 
-/// Per-grant admission. The map holds one mutex per `(kind, resource, subject)`
-/// that a hold or a change is using. The entry is removed when the last permit
-/// drops, and when a wait cancelled before it acquired the lock was the last
-/// clone of that gate.
 pub(super) struct GrantGates {
     gates: Mutex<HashMap<GrantKey, GrantGate>>,
 }
 
-/// `lock_owned` for one gate. The future inside holds one `Arc`; drop it
-/// before counting.
 type OwnedWait = Pin<Box<dyn Future<Output = tokio::sync::OwnedMutexGuard<()>> + Send>>;
 
-/// The permit `hold_revision` keeps until the turn's save has been decided.
 struct GrantPermit {
     key: GrantKey,
     gates: Arc<GrantGates>,
@@ -104,13 +73,6 @@ impl GrantGates {
         })
     }
 
-    /// Lock `(resource kind, resource id, tagged subject)`. A caller that already
-    /// holds the metadata connection must not call this: the connection is
-    /// taken only after the permit, inside `run`.
-    ///
-    /// A wait cancelled before the permit is built removes the map entry when
-    /// it was the last clone of that gate. The lock future is dropped before
-    /// that count, so its `Arc` is not mistaken for another waiter.
     async fn lock(
         self: &Arc<Self>,
         kind: String,
@@ -132,14 +94,9 @@ impl GrantGates {
     }
 }
 
-/// One `lock_owned` that has not returned a permit yet. Dropped while the
-/// wait is still pending, it removes the map entry when this wait is the
-/// last clone of that gate.
 struct LockWait {
     key: GrantKey,
     gates: Arc<GrantGates>,
-    /// `None` once the permit has taken the gate. Drop then leaves the map
-    /// to the permit.
     gate: Option<GrantGate>,
     waiting: Option<OwnedWait>,
 }
@@ -185,8 +142,6 @@ impl Future for LockWait {
 
 impl Drop for LockWait {
     fn drop(&mut self) {
-        // The lock future holds one Arc. Release it before this wait's own
-        // clone, so the count is not that future.
         self.waiting.take();
         let Some(gate) = self.gate.take() else {
             return;
@@ -197,8 +152,6 @@ impl Drop for LockWait {
 
 impl Drop for GrantPermit {
     fn drop(&mut self) {
-        // Release waiters before the map lock. A woken waiter takes that
-        // lock next.
         self.guard.take();
         let Some(gate) = self.gate.take() else {
             return;
@@ -207,11 +160,6 @@ impl Drop for GrantPermit {
     }
 }
 
-/// Drop this caller's gate, then remove `key` when the map's gate is unused.
-///
-/// The clone is dropped while the map lock is held. A permit and a cancelled
-/// wait that both counted before either dropped would each still see the
-/// other and leave the entry behind.
 fn release_gate(gates: &GrantGates, key: GrantKey, gate: GrantGate) {
     let mut map = gates.gates.lock().unwrap_or_else(PoisonError::into_inner);
     drop(gate);
@@ -222,9 +170,6 @@ fn release_gate(gates: &GrantGates, key: GrantKey, gate: GrantGate) {
         map.remove(&key);
     }
     drop(map);
-    // After the decision, so a test can hold one releaser here while the
-    // other still owns its clone. Dropping the clone only after this point
-    // leaves the entry in the map.
     #[cfg(any(test, feature = "test-support"))]
     if let Some(barrier) = RELEASE_PAUSE.with(|slot| slot.take()) {
         barrier.wait();
@@ -237,18 +182,11 @@ thread_local! {
         const { std::cell::Cell::new(None) };
 }
 
-/// What one attempt to write a grant change did.
 enum ChangeAttempt {
     Applied(ShareGrantReceipt),
-    /// The principal this attempt locked is not the row it would write.
     Retry,
 }
 
-/// SQL naming the one grant row the receiver bound to parameter `receiver`
-/// holds on the conversation whose id is `conversation`, as `g`. Both are
-/// names this adapter writes, never a caller's text. [`granted`] asks whether
-/// it exists and `held_grant` reads its capabilities and epoch, so the two cannot
-/// disagree.
 fn grant_row(conversation: &str, receiver: &str) -> String {
     format!(
         "grants.share_grants AS g
@@ -258,8 +196,6 @@ fn grant_row(conversation: &str, receiver: &str) -> String {
     )
 }
 
-/// SQL that is true when the receiver bound to parameter `receiver` holds a
-/// grant on the conversation whose id is `conversation`.
 pub(super) fn granted(conversation: &str, receiver: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM {})",
@@ -267,10 +203,6 @@ pub(super) fn granted(conversation: &str, receiver: &str) -> String {
     )
 }
 
-/// SQL naming the capabilities the receiver bound to parameter `receiver`
-/// holds on the conversation whose id is `conversation`, as stored, or NULL
-/// when it holds none: the row [`granted`] asks about. Read back by
-/// [`stored_capabilities`].
 pub(super) fn held_capabilities(conversation: &str, receiver: &str) -> String {
     format!(
         "(SELECT g.capabilities FROM {})",
@@ -278,8 +210,6 @@ pub(super) fn held_capabilities(conversation: &str, receiver: &str) -> String {
     )
 }
 
-/// The capabilities [`held_capabilities`] read for row `id`; a spelling this
-/// adapter never writes is that row's damage.
 pub(super) fn stored_capabilities(
     stored: Option<String>,
     id: &str,
@@ -289,14 +219,10 @@ pub(super) fn stored_capabilities(
         .transpose()
 }
 
-/// What a party holds on a conversation, as stored: the capabilities, or
-/// [`NONE`], and the constraint text a drive grant carries.
 type Held = (String, Option<String>);
 
-/// The journal's spelling of "no grant", before a grant or after a revoke.
 const NONE: &str = "none";
 
-/// The preset's stored spelling.
 fn preset_name(preset: ToolPreset) -> &'static str {
     match preset {
         ToolPreset::ReadOnlyTools => "read_only_tools",
@@ -317,10 +243,6 @@ fn preset_named(name: &str) -> Option<ToolPreset> {
     .find(|preset| preset_name(*preset) == name)
 }
 
-/// A policy as its stored JSON: `{"preset": …}` or `{"allow": […], "deny":
-/// […]}`. One policy has one spelling, so two are the same policy exactly
-/// when their texts are equal, which is how a change and a retry compare
-/// them.
 fn policy_text(policy: &ToolPolicy) -> String {
     match policy.tools() {
         ToolChoice::Preset(preset) => json!({ "preset": preset_name(*preset) }),
@@ -329,17 +251,8 @@ fn policy_text(policy: &ToolPolicy) -> String {
     .to_string()
 }
 
-/// The field an older build stored a policy's command hosts under: the
-/// machines a grant's turns could run commands on before every gateway ran
-/// only its own agents (ADR 1417). No command runs anywhere but here now, so
-/// a policy that still names some is read without them; the journal keeps
-/// them as the owner granted them.
 const RETIRED_COMMAND_HOSTS: &str = "commandHosts";
 
-/// The most bytes an older build's [`RETIRED_COMMAND_HOSTS`] took in one
-/// stored policy: 16 hosts of at most 253 bytes, each quoted and separated,
-/// and the field's name. Counted in [`MAX_POLICY_TEXT_BYTES`] so a policy
-/// stored then is still read rather than taken for damage.
 const RETIRED_COMMAND_HOSTS_BYTES: usize = 16 * (253 + 3) + 16;
 
 fn policy_from(text: &str) -> Option<ToolPolicy> {
@@ -366,22 +279,14 @@ fn policy_from(text: &str) -> Option<ToolPolicy> {
     }
 }
 
-/// The longest policy text a valid policy writes: every pattern at its
-/// longest and every byte of it a quote or backslash, which JSON writes in two
-/// (a control character, which it writes in six, is refused by `ToolRules`),
-/// the command hosts an older build may have stored beside them, and the
-/// object around them. A stored text past it is read as damage before it is
-/// parsed.
 const MAX_POLICY_TEXT_BYTES: usize = 2 * ToolRules::MAX_RULES * (2 * ToolRules::MAX_RULE_BYTES + 3)
     + RETIRED_COMMAND_HOSTS_BYTES
     + 64;
 
-/// A stored journal sequence, which SQLite numbers from 1.
 fn sequence(value: i64) -> Option<u64> {
     u64::try_from(value).ok().filter(|sequence| *sequence > 0)
 }
 
-/// What a transition asks the party to hold.
 fn wanted(transition: &ShareGrantTransition) -> Held {
     match transition {
         ShareGrantTransition::Grant(access) => (
@@ -392,11 +297,6 @@ fn wanted(transition: &ShareGrantTransition) -> Held {
     }
 }
 
-/// The policy revision `principal`'s grant on conversation `id` held once
-/// journal row `at` was written: the latest row at or before it that changed
-/// the grant's capabilities or constraints, which is the row that stamped the grant then.
-/// Read for a retried share, which answers what its first answer did; only
-/// asked of a row that left the party a grant, so one such row exists.
 fn revision_after(
     transaction: &Transaction<'_>,
     id: &str,
@@ -600,10 +500,6 @@ impl ShareGrants for LocalConversationStore {
     fn grants<'a>(&'a self, id: &'a ConversationId) -> ConversationFuture<'a, ShareGrantList> {
         let id = id.clone();
         self.run(move |connection| {
-            // One read transaction. This store holds its own connection one
-            // call at a time; another opener of the file can still commit
-            // between two statements, and the revision would then name a
-            // different catalogue than the grants.
             let transaction = connection.transaction().map_err(failed)?;
             let revision: i64 = transaction
                 .cached_row(
@@ -690,7 +586,6 @@ impl ShareGrants for LocalConversationStore {
     ) -> ConversationFuture<'a, Option<ToolPolicy>> {
         let (id, receiver_id) = (id.to_string(), receiver_id.to_owned());
         self.run(move |connection| {
-            // A revision past what SQLite numbers names no entry.
             let Ok(sequence) = i64::try_from(policy_revision) else {
                 return Ok(None);
             };
@@ -862,7 +757,6 @@ fn position(stored: i64) -> Result<u64, ConversationError> {
     u64::try_from(stored).map_err(|_| ConversationError::Metadata)
 }
 
-/// Append this commit to each receiver it changes, in the grant's transaction.
 fn append_grant_log(
     transaction: &Transaction<'_>,
     conversation: &str,
@@ -962,8 +856,6 @@ fn append_receiver_log(
 }
 
 impl LocalConversationStore {
-    /// The subject `hold_revision` locks for `receiver` on `id`, or `None`
-    /// when that receiver holds no grant.
     fn subject_of<'a>(
         &'a self,
         id: &'a ConversationId,
@@ -987,9 +879,6 @@ impl LocalConversationStore {
         })
     }
 
-    /// The tagged subject a change locks: the live row's, or the one a new
-    /// grant names. `None` when a revoke finds no row and names no subject, so
-    /// there is no grant to exclude.
     fn subject_to_lock<'a>(
         &'a self,
         change: &'a ShareGrantChange,
@@ -1024,7 +913,6 @@ impl LocalConversationStore {
         })
     }
 
-    /// Same grant write path, optionally retaining one original Auth owner.
     fn change_owned(
         &self,
         change: ShareGrantChange,
@@ -1032,9 +920,6 @@ impl LocalConversationStore {
     ) -> ConversationFuture<'_, ShareGrantReceipt> {
         Box::pin(async move {
             let credential = credential.map(|held| Arc::new(Mutex::new(held)));
-            // A revoke names the live subject only by credential. Look it up,
-            // lock that grant, and write. If its subject differs from the one
-            // locked, write nothing and try again with the current subject.
             for _ in 0..4 {
                 let key = self.subject_to_lock(&change, credential.is_some()).await?;
                 let permit = match &key {
@@ -1049,9 +934,6 @@ impl LocalConversationStore {
                     ),
                     None => None,
                 };
-                // The permit moves into the blocking write. Dropping this
-                // future detaches that write; it does not drop the permit
-                // while the write can still commit.
                 match self
                     .apply_change(change.clone(), key, permit, credential.clone())
                     .await?
@@ -1064,13 +946,6 @@ impl LocalConversationStore {
             Err(ConversationError::Metadata)
         })
     }
-    /// Write `change` while `expected` is the tagged subject the caller locked.
-    /// `Retry` when that is not the row this write would touch; nothing is
-    /// committed. The connection is taken here, after the grant lock.
-    ///
-    /// `permit` is held by this blocking write until the transaction ends,
-    /// including when the awaiting caller is cancelled. Dropping the returned
-    /// future detaches the write; it does not release the gate first.
     fn apply_change(
         &self,
         change: ShareGrantChange,
@@ -1097,14 +972,7 @@ impl LocalConversationStore {
             let links = links?;
             nessa_telemetry::blocking(move || {
                 let write = move || {
-                // Held until this task returns, after the transaction commits
-                // or rolls back. Dropping the caller's future detaches the
-                // task; it does not release the gate while the write can
-                // still commit.
                 let _permit = permit;
-                // Same original Auth owner as the application, retained in
-                // actual blocking work even if its awaiting caller disappears.
-                // This mutex is never locked; it makes the Send hold shareable.
                 let credential_owner = credential;
                 #[cfg(any(test, feature = "test-support"))]
                 if let Some(pause) = pause {
@@ -1140,8 +1008,6 @@ impl LocalConversationStore {
                     principal,
                 )?;
                 let after = wanted(&change.transition);
-                // A principal write cannot reinterpret a paired row, including
-                // an older receiver-absent replay. Check before either outcome.
                 if credential_owner.is_some() {
                     let receiver_present: bool = transaction.query_row(
                         "SELECT EXISTS(SELECT 1 FROM grants.share_grants WHERE resource_kind=?1 AND resource_id=?2 AND principal_id=?3 AND receiver_id IS NOT NULL)",
@@ -1150,14 +1016,6 @@ impl LocalConversationStore {
                     ).map_err(failed)?;
                     if receiver_present { return Err(ConversationError::ShareTargetNotPaired); }
                 }
-                // A retried request answers what it answered the first time, so
-                // a share whose reply was lost cannot, retried after a later
-                // unshare, grant again (row G16). That holds for a request that
-                // changed nothing too: it is journaled with before equal to after.
-                // The same request naming another principal, device, capabilities
-                // or constraints, or the other change is refused (row J6). A retry is answered
-                // before the expected revision is compared: its first answer may
-                // be what moved the grant past it (row J29).
                 let replayed: Option<(String, Option<String>, Held, Held, String, i64)> =
                     transaction
                         .cached_row(
@@ -1196,18 +1054,11 @@ impl LocalConversationStore {
                     at,
                 )) = replayed
                 {
-                    // The request's identity is the principal, the receiver, and
-                    // the credential it first named. A retry that names another
-                    // of those, on a grant or a revoke, answers nothing and
-                    // writes nothing. Omitting the principal or the receiver
-                    // is the lost reply, and answers the first receipt.
                     let other_principal = change
                         .principal_id
                         .as_ref()
                         .is_some_and(|named| named.as_str() != granted);
                     let other_receiver = if credential_owner.is_some() {
-                        // Principal None is exact absence, never the paired
-                        // path's omitted/lost-reply receiver selector.
                         journaled_receiver.is_some()
                     } else {
                         change.receiver_id.is_some()
@@ -1220,9 +1071,6 @@ impl LocalConversationStore {
                     {
                         return Err(ConversationError::InvalidInput);
                     }
-                    // A retry answers the first receipt. A switch of receiver
-                    // or credential applies even when the capability set does
-                    // not change, so the receipt is not that comparison alone.
                     let replaced: Option<(Option<String>, String)> = transaction
                         .cached_row(
                             &format!(
@@ -1253,8 +1101,6 @@ impl LocalConversationStore {
                     .principal_id
                     .as_ref()
                     .map(|principal| principal.as_str().to_owned());
-                // Resolve the same target used for its permit. An omitted
-                // ordinary receiver keeps that credential's existing receiver.
                 let existing: Option<(String, Option<String>, String, Held, i64)> = transaction
                     .cached_row(
                         &target_query("principal_id, receiver_id, credential_id, capabilities, policy, policy_revision"),
@@ -1285,8 +1131,6 @@ impl LocalConversationStore {
                 }
                 if matches!(change.transition, ShareGrantTransition::Revoke) {
                     if let Some((_, receiver, _, _, _)) = existing.as_ref() {
-                        // Optional selectors assert the credential's one row;
-                        // they are not alternative targets for a revoke.
                         if change.receiver_id.as_ref().is_some_and(|named| Some(named) != receiver.as_ref())
                         { return Err(ConversationError::InvalidInput); }
                     } else if let Some(receiver) = change.receiver_id.as_ref() {
@@ -1323,9 +1167,6 @@ impl LocalConversationStore {
                             ),
                         },
                     };
-                // A grant stores the receiver it names, or keeps the one the
-                // row already has when this change names none. A revoke
-                // journals the receiver the row held.
                 let receiver = match &change.transition {
                     ShareGrantTransition::Grant(_) => {
                         change.receiver_id.clone().or(stored_receiver.clone())
@@ -1334,10 +1175,6 @@ impl LocalConversationStore {
                         stored_receiver.clone().or(change.receiver_id.clone())
                     }
                 };
-                // The permit the caller holds is for `expected`. A row that names
-                // another principal, or one that appeared after a revoke looked
-                // and found nothing, is written on the next attempt under that
-                // subject's permit. Nothing is committed here.
                 let covered = match &expected {
                     Some(locked) => locked == &subject_key(&principal, receiver.as_deref()),
                     None => !row_present,
@@ -1345,32 +1182,17 @@ impl LocalConversationStore {
                 if !covered {
                     return Ok(ChangeAttempt::Retry);
                 }
-                // Compared in the transaction that writes the change, and only
-                // once this attempt holds that subject's permit, so no other
-                // change of this grant can land between the comparison and the
-                // write (row J30). Not a policy: whether the caller may share was
-                // asked above and before; this keeps the caller from overwriting a
-                // grant it has not seen. A revision is a journal sequence, which
-                // starts at 1, so 0 names no grant held: a first grant built on
-                // a list without one is refused once another grant lands.
                 if let Some(expected_revision) = change.expected_policy_revision {
                     if held_revision.unwrap_or(0) != expected_revision {
                         return Err(ConversationError::ShareGrantChanged);
                     }
                 }
-                // Capabilities and constraints are one change. Replacing the
-                // receiver or the credential is another: the row has to name
-                // the party that now holds it, and both catalogues have to
-                // move. The grant epoch stays when the set and the
-                // constraints do not.
                 let access_changed = before != after;
                 let party_changed = stored_credential.is_some()
                     && matches!(change.transition, ShareGrantTransition::Grant(_))
                     && (stored_receiver.as_deref() != receiver.as_deref()
                         || stored_credential.as_deref() != Some(change.credential_id.as_str()));
                 let applied = access_changed || party_changed;
-                // The bounds a new grant, and a change to Drive, must fit (rows
-                // G17 and J9), checked before anything is written.
                 if applied && before.0 == NONE && after.0 != NONE {
                     let held = count(
                         &transaction,
@@ -1399,13 +1221,6 @@ impl LocalConversationStore {
                         return Err(ConversationError::InvalidInput);
                     }
                 }
-                // A grant, a revoke, or a replacement of the receiver or
-                // credential is a catalogue change: the device's next pass
-                // starts past what it completed, so a newly granted row must
-                // carry a revision past it (row G5). A change of capabilities
-                // or constraints, for the same party, leaves what the device
-                // reads as it was, so it keeps the revision it found, as a
-                // request that changed nothing does (rows G9, J4).
                 let reads_change = (before.0 == NONE) != (after.0 == NONE) || party_changed;
                 let revision = if reads_change {
                     let revision = next_revision(&transaction, conversation.owner(), false)?;
@@ -1451,9 +1266,6 @@ impl LocalConversationStore {
                         ],
                     )
                     .map_err(failed)?;
-                // The capabilities and constraints a grant holds are stamped with the journal
-                // row that set them, so a later change moves its policy revision
-                // and a request that changed nothing leaves it (rows J4, J5).
                 let sequence = transaction.last_insert_rowid();
                 let policy_revision = if after.0 == NONE {
                     None
@@ -1465,15 +1277,9 @@ impl LocalConversationStore {
                 } else {
                     held_revision
                 };
-                // The epoch moves only with the capabilities or the
-                // constraints. A party switch stamps the epoch the row
-                // already held.
                 let stamped_epoch = if access_changed {
                     sequence
                 } else {
-                    // A no-op revoke has no row and no epoch. Nothing is
-                    // stamped; the value is unused when the change is not
-                    // applied.
                     stored_epoch.unwrap_or(sequence)
                 };
                 if applied {
@@ -1571,9 +1377,6 @@ impl LocalConversationStore {
 }
 
 impl LocalConversationStore {
-    /// The revision the live grant row holds, `None` when the row is absent
-    /// or its revision is not one this build can read. A row that cannot be
-    /// read is skipped, not a failure of the store.
     fn live_revision<'a>(
         &'a self,
         id: &'a ConversationId,
@@ -1602,10 +1405,6 @@ impl LocalConversationStore {
     }
 }
 
-/// The first admission of this receiver's command stands. A later call with
-/// the same conversation, receiver, command, and request keeps that file,
-/// including when the person link or the epoch has since changed. Another
-/// receiver, or another command, is a different record.
 fn commit_grant_use(directory: &Path, admitted: &GrantUse) -> Result<(), ConversationError> {
     create_directory(directory).map_err(|_| ConversationError::Audit)?;
     let correlation = format!(
@@ -1756,9 +1555,6 @@ mod cancelled_wait {
     use super::*;
     use std::time::Duration;
 
-    /// A second task blocks inside `lock_owned` while the holder keeps the
-    /// permit. Cancelling that wait, then dropping the holder, leaves no
-    /// map entry.
     #[tokio::test]
     async fn a_cancelled_contended_wait_leaves_the_map_empty_once_the_holder_drops() {
         let gates = GrantGates::new();
@@ -1783,9 +1579,6 @@ mod cancelled_wait {
                     let map = gates.gates.lock().unwrap_or_else(PoisonError::into_inner);
                     map.get(&key).map(Arc::strong_count).unwrap_or(0)
                 };
-                // The map, the holder's gate, the holder's guard, the waiter's
-                // gate, and the lock future. Five means the wait is inside
-                // `lock_owned`, not still walking up to it.
                 if count >= 5 {
                     break;
                 }
@@ -1807,9 +1600,6 @@ mod cancelled_wait {
         );
     }
 
-    /// The permit and a cancelled wait release the same gate together. They
-    /// meet after each has finished the map update and before returning, so
-    /// a clone dropped only after that meeting is still visible to the other.
     #[test]
     fn a_permit_and_a_cancelled_wait_that_release_together_leave_the_map_empty() {
         let gates = GrantGates::new();

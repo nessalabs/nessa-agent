@@ -99,8 +99,6 @@ impl Tool {
         status: &Option<ToolStatus>,
         locations: &Option<Vec<FileLocation>>,
         content: &Option<Vec<ToolContent>>,
-        // What the call was made with: its MCP identity and arguments, and
-        // the input the agent reported.
         asked: (
             Option<&McpTool>,
             Option<&McpCallArguments>,

@@ -204,9 +204,6 @@ impl RetainedCache {
             return Ok(CataloguePresence::Tombstone);
         }
         let Some(scope) = self.catalogue_scope(&receiver_id)? else {
-            // A purge can commit after the check above and delete catalogue
-            // progress in that same commit. Absence is only the state with no
-            // scope and still no receipt.
             if self.receiver_purged(receiver)? {
                 return Ok(CataloguePresence::Tombstone);
             }

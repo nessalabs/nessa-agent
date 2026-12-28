@@ -1,10 +1,3 @@
-//! The host's one local-file repair (ADR 221): a settings file, or its folder,
-//! that only the person can write but others can read is made private, and the
-//! change is recorded before and after it is made.
-//!
-//! The record is the audit evidence. If the record of what is about to change
-//! cannot be written, nothing is changed and the read stays refused.
-
 use nessa_local_storage::{find_shared_read, SharedReadKind};
 use std::{
     io::{self, Write},
@@ -12,10 +5,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-/// Folder, beneath the config root, holding one record per repair step.
 pub(crate) const RECORDS: &str = "local-storage-repairs";
 
-/// One repair, as it is recorded.
 pub(crate) struct RepairChange<'a> {
     pub path: &'a Path,
     pub kind: SharedReadKind,
@@ -23,40 +14,26 @@ pub(crate) struct RepairChange<'a> {
     pub mode_after: u32,
 }
 
-/// Where repair evidence goes: the host's audit port for this one change. The
-/// real sink writes private files; a test substitutes one to fail either step.
 pub(crate) trait RepairRecords: Send + Sync {
-    /// Record what is about to change. The answer is the repair's identity,
-    /// which the outcome is recorded under.
     fn intent(&self, change: &RepairChange<'_>) -> io::Result<String>;
-    /// Record what happened: `tightened`, or why not.
     fn outcome(&self, repair: &str, change: &RepairChange<'_>, outcome: &str) -> io::Result<()>;
 }
 
-/// One repair at a time in this process. Two reads that find the same shared
-/// folder would otherwise both record a change only one of them made.
 static REPAIRING: Mutex<()> = Mutex::new(());
 
-/// Makes shared-read settings objects private, recording each change.
 pub(crate) struct SharedReadRepair {
     records: Arc<dyn RepairRecords>,
 }
 
 impl SharedReadRepair {
-    /// Records go through `records`.
     pub(crate) fn recording_to(records: Arc<dyn RepairRecords>) -> Self {
         Self { records }
     }
 
-    /// Records go in `records`, a folder created private when first needed.
     pub(crate) fn recording_in(records: PathBuf) -> Self {
         Self::recording_to(Arc::new(FileRepairRecords { directory: records }))
     }
 
-    /// Tighten `path` if it is shared only for reading. `Ok(false)` means it
-    /// was already private. An error means the repair is not confirmed:
-    /// `path` was not repairable, the intent could not be recorded (and nothing
-    /// changed), or the change or its outcome record failed.
     pub(crate) fn repair(&self, path: &Path, kind: SharedReadKind) -> io::Result<bool> {
         let _one_at_a_time = REPAIRING
             .lock()
@@ -87,7 +64,6 @@ impl SharedReadRepair {
     }
 }
 
-/// The real sink: one private JSON file per step, synced before it counts.
 struct FileRepairRecords {
     directory: PathBuf,
 }
@@ -203,8 +179,6 @@ mod tests {
         let path = root.path().join("settings.json");
         std::fs::write(&path, b"{}").unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
-        // A shared folder where the records belong: the record cannot be
-        // written privately, so the repair must not happen.
         let records = root.path().join(RECORDS);
         std::fs::create_dir(&records).unwrap();
         std::fs::set_permissions(&records, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -215,9 +189,6 @@ mod tests {
         assert_eq!(mode_of(&path), 0o644);
     }
 
-    /// The change happened but its outcome could not be recorded: the repair
-    /// is not confirmed, so the caller keeps its refusal for this read, and
-    /// the intent says what was about to change.
     #[test]
     fn a_change_whose_outcome_cannot_be_recorded_is_not_confirmed() {
         struct IntentOnly(Mutex<Vec<String>>);

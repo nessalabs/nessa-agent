@@ -1,8 +1,3 @@
-/**
- * What an app may say, read from the spec's own message examples (MCP Apps
- * 2026-01-26, *MCP Apps Specific Messages*, *Display Modes*, *Transport
- * Layer*), and refused when it says something else (#349, L28).
- */
 import { describe, expect, it } from "vitest"
 import { errorCodes, readEnvelope } from "./json-rpc"
 import { contentText, readFromFrame } from "./messages"
@@ -261,7 +256,6 @@ describe("what a report and a message may carry", () => {
     })
     for (const block of [
       { type: "image", data: "AAAA", mimeType: "image/png" },
-      // Another modality that also carries text: refused by its type.
       { type: "image", text: "caption", data: "AAAA", mimeType: "image/png" },
       { type: "resource_link", uri: "https://a.example" },
       { type: "text" },
@@ -363,7 +357,6 @@ describe("what an app's blocks say (#390, D-A)", () => {
     expect(contentText([text(""), text("a"), text(""), text("b"), text("")])).toBe(
       "a\n\nb",
     )
-    // Blank but not empty is kept as given: whether it says anything is the gateway's (M3).
     expect(contentText([text(" "), text("\n")])).toBe(" \n\n\n")
     expect(contentText([])).toBe("")
     expect(contentText([text(""), text("")])).toBe("")

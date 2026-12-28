@@ -10,12 +10,6 @@ import {
   type MachineSetup,
 } from "../../model/machine-setup"
 
-/**
- * How long a reply's cloud machine took to get ready, as one folded line
- * above the reply ("Container ready in 39s"), drawn as a tool run is: it
- * opens to each step and how long it took. A machine ready at once says
- * nothing.
- */
 export function SetupTrace({
   sessionId,
   setup,

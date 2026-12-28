@@ -1,5 +1,3 @@
-//! A phone may answer once. Remembering a permission rule is `conversation.remember`,
-//! which this purpose forbids before the rule catalog is asked.
 use super::{fixture, ActualHolding};
 use crate::conversation::application::{
     ConversationLimits, OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator,

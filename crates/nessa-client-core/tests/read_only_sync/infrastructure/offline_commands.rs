@@ -1,4 +1,3 @@
-//! Offline commands exercise actual private storage and shared passive projection.
 use super::{catalogue_tests, fixtures::*, ReadOnlyCache};
 use crate::read_only_sync::domain::CacheReset;
 use crate::read_only_sync::entrypoint::{parse, run_local, CommandError};
@@ -115,7 +114,6 @@ fn offline_catalogue_reset_is_not_empty_source_evidence() {
     let path = cache_path(root.path(), "reset-empty.sqlite3");
     let mut store = cache(&path);
     let old = catalogue_tests::catalogue_scope();
-    // Genuine complete zero source observation is the accepted counterpart.
     CatalogueStore::begin(&mut store, &old, None, 0).unwrap();
     let valid = render(&mut store, "list", "catalogue");
     assert_eq!(valid["entries"], serde_json::json!([]));
@@ -151,8 +149,6 @@ fn offline_catalogue_reset_is_not_empty_source_evidence() {
     let reset = render(&mut store, "list", "catalogue");
     assert_eq!(reset["state"], "stale");
     assert_eq!(reset["entries"], serde_json::json!([]));
-    // Retained deletion evidence is not erased by reset and is even returned
-    // alongside stale inactive progress.
     let expected = CatalogueStore::progress(&mut store, &next).unwrap();
     let pass = CatalogueStore::begin(&mut store, &next, expected, 2)
         .unwrap()

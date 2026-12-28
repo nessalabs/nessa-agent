@@ -1,13 +1,3 @@
-//! Windows retained-directory authority built from top-down Win32 handles.
-//!
-//! Directory and mutation-capable file handles omit `FILE_SHARE_DELETE`,
-//! pinning their names. Read-only handles and transient identity probes share
-//! deletion so they can coexist with a publication handle; they acquire no
-//! naming authority. Publication uses the shared Windows rename encoder on the reservation
-//! handle with a validated extended absolute destination. The retained chain
-//! pins that destination from the caller-trusted root down; authority above the
-//! root remains the caller's. Windows exposes no directory-fsync guarantee.
-
 use super::{check, information, verify_acl, wide, User};
 use crate::{
     retained_directory::{PrivateDirectoryEntry, PrivateFileIdentity, PrivateFileType},
@@ -148,9 +138,6 @@ impl RetainedDirectory {
     }
 
     pub fn sync(&self) -> io::Result<()> {
-        // Win32 has no directory-fsync equivalent. The public operation wraps
-        // this validation-only step in binding checks and makes no durability
-        // claim for the directory entry.
         if file_identity(&self.directory().file)? == self.directory().identity {
             Ok(())
         } else {
@@ -364,9 +351,6 @@ fn open_existing(path: &Path, access: u32, directory: bool) -> io::Result<File> 
 }
 
 fn open_identity_probe(path: &Path, access: u32) -> io::Result<File> {
-    // A reservation requests DELETE so it can rename and clean up by handle.
-    // This short-lived probe must share that access; it acquires no mutation
-    // authority and closes as soon as the two identities are compared.
     open_existing_with_sharing(
         path,
         access,
@@ -423,9 +407,6 @@ fn open_named(path: PathBuf, mode: OpenMode, additional_access: u32) -> io::Resu
         OpenMode::CreateNew => CREATE_NEW,
     };
     unsafe {
-        // Read handles can coexist with the still-open publication handle,
-        // which retains DELETE across rename. Mutation-capable handles omit
-        // delete sharing and continue to pin stable lock names.
         let sharing = FILE_SHARE_READ
             | FILE_SHARE_WRITE
             | if matches!(mode, OpenMode::Read | OpenMode::ReadNonblocking) {

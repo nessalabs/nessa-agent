@@ -1,4 +1,3 @@
-//! Attribution has no credential class or capability of its own.
 use nessa_auth::domain::{
     pairing::*, AudienceId, Credential, CredentialId, Grant, Initiator, MembershipId,
     OrganizationId, PrincipalId, Resource, ResourceId,
@@ -224,9 +223,6 @@ fn unrelated_credential_or_principal_cannot_supply_a_link() {
         ),
     ] {
         let organization = OrganizationId::new(organization).unwrap();
-        // Keep the credential independently valid, including its grants. An
-        // empty grant list would hide a missing identity check behind the
-        // separate grant-comparison refusal.
         let grants = credential
             .grants()
             .iter()

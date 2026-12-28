@@ -1,6 +1,3 @@
-//! Reading preamble frames off an async stream, for the relay and for a
-//! gateway that serves through one. A frame is read exactly, so the first
-//! TLS bytes after `Joined` stay on the stream for whoever reads next.
 use super::{
     parse_body, parse_header, Credential, GatewayKey, RelayFrame, RelayFrameError, RelayRefusal,
     HEADER, MAX_FRAME,
@@ -8,7 +5,6 @@ use super::{
 use std::io;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadHalf};
 
-/// Read exactly one frame and not a byte more.
 pub async fn read_frame(stream: &mut (impl AsyncRead + Unpin)) -> io::Result<RelayFrame> {
     let mut header = [0; HEADER];
     stream.read_exact(&mut header).await?;
@@ -19,8 +15,6 @@ pub async fn read_frame(stream: &mut (impl AsyncRead + Unpin)) -> io::Result<Rel
     parse_body(header, body).map_err(invalid)
 }
 
-/// [`read_frame`] as a future that owns its half, so a serve loop can keep
-/// one read going across its other waits without losing a byte of it.
 pub async fn next_frame<S: AsyncRead>(
     mut reader: ReadHalf<S>,
 ) -> (ReadHalf<S>, io::Result<RelayFrame>) {
@@ -28,7 +22,6 @@ pub async fn next_frame<S: AsyncRead>(
     (reader, frame)
 }
 
-/// Write one frame and flush it.
 pub async fn write_frame(
     stream: &mut (impl AsyncWrite + Unpin),
     frame: RelayFrame,
@@ -37,19 +30,11 @@ pub async fn write_frame(
     stream.flush().await
 }
 
-/// What a guest shows an organization's relay before it is joined: its
-/// statement, and its signature over the relay's challenge.
 pub struct GuestJoin<'a> {
-    /// The sealed guest session statement.
     pub credential: Credential,
-    /// Signs the relay's challenge with the guest key.
     pub sign: &'a (dyn Fn(&[u8; 32]) -> Option<[u8; 64]> + Sync),
 }
 
-/// A reader's side of a relay: ask for `key`, as a guest when `guest` is
-/// given, until `Joined`, which leaves the gateway's own bytes next on the
-/// stream. `Offline` and `NoAnswer` are `ConnectionRefused` carrying the
-/// [`RelayRefusal`].
 pub async fn join(
     stream: &mut (impl AsyncRead + AsyncWrite + Unpin),
     key: GatewayKey,

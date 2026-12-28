@@ -1,5 +1,3 @@
-//! Embedded bundle validation and application policy-port implementation.
-
 use cedar_policy::{
     Authorizer, Context, Decision as CedarDecision, Entities, EntityTypeName, PolicySet, Request,
     Response, Schema, ValidationMode, Validator,
@@ -19,31 +17,32 @@ use super::entities::{cedar_uid, entities, holding, recipient};
 const SCHEMA: &str = include_str!("schema.json");
 const POLICIES: &str = include_str!("policies.cedar");
 
-/// A pre-parsed, strictly validated embedded Cedar policy bundle.
-///
-/// Construct this once in composition and inject it behind [`PolicyEvaluator`].
-/// Evaluation fails closed when requests, entities, or Cedar diagnostics are invalid.
 pub struct CedarPolicyEvaluator {
     schema: Schema,
     policies: PolicySet,
     authorizer: Authorizer,
+    unavailable_probe: Option<std::sync::Arc<dyn Fn() -> bool + Send + Sync>>,
 }
 
 impl CedarPolicyEvaluator {
-    /// Identity of the embedded read policy and schema for receiver epochs.
     pub fn profile_digest() -> String {
         let mut digest = Sha256::new();
         digest.update(SCHEMA.as_bytes());
         digest.update(POLICIES.as_bytes());
         format!("{:x}", digest.finalize())
     }
-    /// Load and strictly validate the checked-in schema and policy bundle.
     pub fn new() -> Result<Self, AccessError> {
         Self::from_sources(SCHEMA, POLICIES)
     }
 
-    /// Every policy must carry a non-empty `@id`, so each decision can name
-    /// the policies that made it.
+    pub fn with_unavailable_probe(
+        mut self,
+        probe: std::sync::Arc<dyn Fn() -> bool + Send + Sync>,
+    ) -> Self {
+        self.unavailable_probe = Some(probe);
+        self
+    }
+
     fn from_sources(schema_source: &str, policy_source: &str) -> Result<Self, AccessError> {
         let schema = Schema::from_json_str(schema_source).map_err(|_| AccessError::Unavailable)?;
         let policies = PolicySet::from_str(policy_source).map_err(|_| AccessError::Unavailable)?;
@@ -62,12 +61,10 @@ impl CedarPolicyEvaluator {
             schema,
             policies,
             authorizer: Authorizer::new(),
+            unavailable_probe: None,
         })
     }
 
-    /// Whether `action` is one the schema lets `principal` take on a
-    /// `Nessa::Resource`. The schema is the one list of actions: anything else
-    /// is denied, not an unavailable authority.
     fn applies(
         &self,
         principal: &str,
@@ -84,10 +81,6 @@ impl CedarPolicyEvaluator {
         Ok(applies)
     }
 
-    /// Cedar's answer as Nessa's: any evaluation error denies, even when
-    /// another policy permits. Every refusal is logged with the `@id`s of the
-    /// policies that decided it, or as matched by none; `asked` names the
-    /// question for that log.
     fn decide(&self, request: &Request, entities: &Entities, asked: &str) -> Decision {
         let response: Response = self
             .authorizer
@@ -114,9 +107,6 @@ impl CedarPolicyEvaluator {
         }
     }
 
-    /// Whether the snapshot is the session's own identity. This is
-    /// authentication, not policy, so it stays here rather than in Cedar: a
-    /// request for one identity is never evaluated against another's facts.
     fn identity_matches(context: &AuthContext, snapshot: &AccessSnapshot) -> bool {
         snapshot
             .origin
@@ -139,7 +129,7 @@ impl PolicyEvaluator for CedarPolicyEvaluator {
         resource: &Resource,
         snapshot: &AccessSnapshot,
     ) -> Result<Decision, AccessError> {
-        if nessa_eval_control::flag(nessa_eval_control::Flag::PolicyUnavailable) {
+        if self.unavailable_probe.as_ref().is_some_and(|probe| probe()) {
             return Err(AccessError::Unavailable);
         }
         if !Self::identity_matches(context, snapshot) {

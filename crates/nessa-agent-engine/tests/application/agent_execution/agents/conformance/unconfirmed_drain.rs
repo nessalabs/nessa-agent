@@ -9,7 +9,6 @@ struct ReadyOutputProvider {
 }
 struct ReadyOutput {
     backend: Arc<WorkflowBackend>,
-    // Retain the paired receiver; the backend's normal completion send stays valid.
     _original: Box<dyn ExecutionEventStream>,
     polls: Arc<AtomicUsize>,
     release: Option<oneshot::Sender<()>>,
@@ -40,7 +39,6 @@ impl AgentProvider for ReadyOutputProvider {
 impl ExecutionEventStream for ReadyOutput {
     fn next(&mut self) -> ProviderObservationFuture<'_> {
         Box::pin(async move {
-            // This fixture produces invocation observations only after execute starts.
             if self.backend.executions.lock().unwrap().is_empty() {
                 return std::future::pending().await;
             }
@@ -48,8 +46,6 @@ impl ExecutionEventStream for ReadyOutput {
             if let Some(release) = self.release.take() {
                 release.send(()).unwrap();
             }
-            // A finite sentinel keeps the broken version's regression cheap. All
-            // preceding chunks are immediately ready, as with an endless stream.
             if poll == 1_024 {
                 return Ok(None);
             }
@@ -201,8 +197,6 @@ async fn unconfirmed_cleanup_stops_ready_output_and_preserves_settlement() {
                 assert_eq!(saved.invocations[0].provider_report, Some(report));
                 assert_eq!(saved.invocations[0].result, Some(result));
                 assert_eq!(backend.executions.lock().unwrap().len(), 1);
-                // A later confirmed retry can finish close without waiting for the
-                // old stream to exhaust. It cannot turn its prior result into success.
                 *backend.cleanup.lock().unwrap() =
                     CleanupReport::confirmed(CloseOutcome { forced: false });
                 bounded(agent.close(actor())).await.unwrap();

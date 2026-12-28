@@ -1,4 +1,7 @@
 pub const MAX_PEERS: usize = 64;
+pub const MAX_SIMULATOR_DRAG_MS: u64 = 5000;
+pub const MAX_SIMULATOR_KEYS: usize = 200;
+pub const MAX_SIMULATOR_TEXT_BYTES: usize = 16384;
 pub const MAX_RUNTIME_REQUEST_ID_BYTES: usize = 256;
 pub const MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS: usize = 1;
 pub const MAX_NATIVE_HOOKS_REQUEST_ID_BYTES: usize = 256;

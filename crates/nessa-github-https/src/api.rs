@@ -1,10 +1,3 @@
-//! The device flow and the account read, over HTTPS to GitHub (or HTTP to a
-//! fake on this machine, which [`GithubApp`] alone admits).
-//!
-//! What GitHub's answers mean is decided by the pure functions below
-//! ([`device_authorization`], [`poll_answer`], [`account`]), each tested on
-//! GitHub's documented shapes; the client only carries bytes. A redirect is
-//! a status, never followed.
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -20,24 +13,15 @@ use nessa_github::domain::{
 };
 use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
 
-/// Shorter than [`CALL_TIMEOUT`], so a connect that never completes fails
-/// as itself.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
-/// Every answer here is a few hundred bytes; a larger one is not GitHub's.
 const BODY_LIMIT: usize = 65_536;
-/// GitHub's own default when an answer names no interval.
 const DEFAULT_INTERVAL: Duration = Duration::from_secs(5);
-/// The fastest the gateway polls, whatever an answer asks.
 const MIN_INTERVAL: Duration = Duration::from_secs(1);
-/// What GitHub adds to the interval on `slow_down` when it names none.
 const SLOW_DOWN_STEP: Duration = Duration::from_secs(5);
-/// The longest values the wire carries (`GithubCode`, `GithubAccount` in
-/// `protocol/product/v1.json`); a longer one is not an answer this reads.
 const MAX_USER_CODE_BYTES: usize = 64;
 const MAX_URI_BYTES: usize = 2048;
 const MAX_LOGIN_BYTES: usize = 256;
-/// Never shown; bounded so the poll's form stays small.
 const MAX_DEVICE_CODE_BYTES: usize = 1024;
 const MAX_ETAG_BYTES: usize = 256;
 const GRAPHQL_ANSWER_LIMIT: usize = 4 * 1024 * 1024;
@@ -49,7 +33,6 @@ pub struct GithubHttps {
 }
 
 impl GithubHttps {
-    /// `None` when no HTTP client can be built on this machine.
     pub fn new(app: GithubApp) -> Option<Self> {
         install_tls_backend();
         reqwest::Client::builder()
@@ -174,7 +157,6 @@ fn meta(headers: &reqwest::header::HeaderMap) -> GithubAnswerMeta {
     }
 }
 
-/// One HTTP answer, before it means anything.
 pub(super) struct Failed {
     failure: ApiFailure,
     meta: Box<GithubAnswerMeta>,
@@ -182,8 +164,6 @@ pub(super) struct Failed {
 
 pub(super) struct Answer {
     pub(super) status: u16,
-    /// GitHub said its rate limit was reached: no requests left, or wait
-    /// before the next.
     pub(super) rate_limited: bool,
     pub(super) body: Vec<u8>,
     pub(super) meta: GithubAnswerMeta,
@@ -383,9 +363,6 @@ fn conditional_answer(
     })
 }
 
-/// What a repository read's answer means. A 403 is a rate limit when
-/// GitHub says so in its headers or names a rate limit in its message
-/// (the secondary limit), and a refused sign-in otherwise.
 fn repository_answer(answer: &Answer) -> Result<Value, GithubReadFailure> {
     match answer.status {
         200 => serde_json::from_slice(&answer.body).map_err(|_| GithubReadFailure::InvalidAnswer),
@@ -419,8 +396,6 @@ fn names_rate_limit(body: &[u8]) -> bool {
         .is_some_and(|message| message.contains("rate limit"))
 }
 
-/// A server failure or a rate limit (403 and 429, as GitHub sends them) is no
-/// answer yet; any other refusal is GitHub's refusal of the app.
 fn refused(status: u16) -> ApiFailure {
     if status >= 500 || status == 403 || status == 429 {
         ApiFailure::Unreachable
@@ -591,7 +566,6 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(eager.interval, MIN_INTERVAL, "never a busy loop");
-        // The device flow switched off for the app is a refusal of the app.
         assert_eq!(
             device_authorization(&answer(400, json!({"error": "device_flow_disabled"}))),
             Err(ApiFailure::Rejected)
@@ -675,7 +649,6 @@ mod tests {
             account(&answer(200, json!({"login": "octo"}))),
             Err(ApiFailure::Malformed)
         );
-        // A rate limit is no answer yet, never a refused token.
         for status in [403, 429] {
             assert_eq!(
                 account(&answer(status, json!({}))),
@@ -686,7 +659,6 @@ mod tests {
                 Err(ApiFailure::Unreachable)
             );
         }
-        // Longer than the wire carries is not an answer.
         assert_eq!(
             account(&answer(200, json!({"id": 7, "login": "o".repeat(257)}))),
             Err(ApiFailure::Malformed)

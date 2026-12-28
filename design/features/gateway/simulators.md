@@ -11,8 +11,9 @@ Saurav, 2026-12-27: "lets support this as a native thing but still yk we can do
 the work so any plugin can get the same level of access as well".
 
 So Nessa owns the calls, and its own screen uses only calls a plugin can be
-given. This document is the calls. The picture is a stream of its own and comes
-after it, as do the steps that install what a Mac lacks.
+given. This document is the calls. The picture goes over a
+[live feed](live-feeds.md). What a Mac lacks, and how Nessa
+installs it, is in [getting a Mac ready](simulator-setup.md).
 
 ## The pieces
 
@@ -50,10 +51,16 @@ has to know a phone's size.
 - **One thing at a time on one simulator.** Its calls wait for each other in the
   order they came. A stop does not wait for a start: it ends it, and refuses
   what came before it and still waits.
+- **The picture says when it takes taps.** On a real Mac the iPhone took taps 5
+  to 6 seconds after `simctl bootstatus` ended, about a second after its home screen
+  came, and none of iOS's own notices came at that moment. So a start looks at the
+  picture: a start screen is nearly all one color (98% there), a home screen is not (71%).
 - **An element that is gone is refused, never guessed at.**
-- **Text is pasted.** Keys reach only what a US keyboard has. The text is in no
-  log and no program's arguments. It replaces what the simulator's own
-  clipboard held.
+- **Text is pasted, or typed by its keys when asked.** A paste takes any letter,
+  but it replaces what the simulator's own clipboard held, and iOS can put a space
+  before it when there is text already. Keys do neither, so a person's typing goes by
+  keys (`byKeys`). Each key is waited for, so it is at most 200 letters. They reach only what a US keyboard has, and the rest is pasted.
+  The text is in no log and no program's arguments.
 - **What the Mac lacks is an answer, not an error.** The list says the first
   thing missing, so a screen can say what to do about it.
 
@@ -89,25 +96,25 @@ sequenceDiagram
 
 - **SIM-001** [test]: `simulators.list` answers every iOS simulator that can be used, with its id, name, system and whether it is on, those that are on first and then the newest system. At most 200 are listed and `complete` is false when some were left out.
   Required scenarios: ios-only, on-first, at-most-200
-- **SIM-002** [test]: When something is missing the list names the first of: a Mac, Xcode, a system for the phone, the helper. The simulators that were found are still listed. A call that needs it then changes nothing and says the same.
+- **SIM-002** [test]: When something is missing the list names the first thing, in the order of [SIMSETUP-001](simulator-setup.md#requirements). The simulators that were found are still listed. A call that needs it then changes nothing and says the same.
   Required scenarios: each-missing-part, calls-refused
-- **SIM-003** [test]: `simulators.start` turns a simulator on and answers when it is ready to use. One that is on is left as it is. Two starts turn it on once. One that takes longer than 3 minutes is answered as perhaps done, however it looks then, and so is a stop.
-  Required scenarios: ready-when-answered, already-on, two-starts, too-slow
+- **SIM-003** [test]: `simulators.start` turns a simulator on and answers when it takes taps: once Apple says it has started and its picture is no longer the start screen, and one and a half seconds more. A picture that can't be read is taken again. A start screen that stays, or pictures that can't be read, hold it 30 seconds at most, and the log says so. One turned off meanwhile is refused. One that is on is left as it is. Two starts turn it on once. One that takes longer than 3 minutes is answered as perhaps done, however it looks then, and so is a stop.
+  Required scenarios: ready-when-answered, start-screen, start-screen-stays, turned-off-meanwhile, already-on, two-starts, too-slow
 - **SIM-004** [test]: `simulators.stop` turns it off and ends its helper. It cuts a start short. What was asked before the stop and still waits is refused with `simulator_stopped`; what is asked after it is not. A start that was cut, or took too long, is turned off even while it still looks off, also by a later stop when the first could not find it.
   Required scenarios: stops-a-start, earlier-refused, later-runs, still-looks-off
 - **SIM-005** [test]: `simulators.getScreen` answers what is on the screen, each element with a name, role, words, place and whether it can be used. An answer too large for one call is cut at the end and says so.
   Required scenarios: elements, cut-when-large
 - **SIM-006** [test]: `simulators.tap` touches an element by name or a place. An element is looked up again right before the touch, and one that is gone or off the screen is refused with `simulator_element_gone` and nothing is touched. A name is good only for the helper that gave it: after another took over, it is gone.
   Required scenarios: by-name, by-place, gone-refused, helper-replaced
-- **SIM-007** [test]: `simulators.drag`, `simulators.type` and `simulators.press` move a finger from one place to another, put text in the field that is in use, and press the home or side button. A place means the same spot whichever way the phone is turned. When the phone shows a sideways picture and nobody told the helper which way it was turned, nothing is touched and the answer says to turn it upright. A finger that was put down is lifted, also when a step fails.
-  Required scenarios: turned-phone, turned-elsewhere, any-letter, finger-lifted, slow-phone
+- **SIM-007** [test]: `simulators.drag`, `simulators.type` and `simulators.press` move a finger from one place to another, put text in the field that is in use by pasting it or by pressing its keys, and press the home or side button, or the delete or return key. A drag that begins at the bottom edge is told to iOS as one, so it goes home. A place means the same spot whichever way the phone is turned. When the phone shows a sideways picture and nobody told the helper which way it was turned, nothing is touched and the answer says to turn it upright. A finger that was put down is lifted, also when a step fails.
+  Required scenarios: turned-phone, turned-elsewhere, no-accessibility, any-letter, by-keys, by-keys-broken, keys, finger-lifted, slow-phone, from-the-edge
 - **SIM-008** [test]: Calls on one simulator run one at a time in the order they came. A call on one never waits for another simulator. One that waited 4 minutes, a stop too, is refused as busy and does nothing.
   Required scenarios: in-order, apart, too-long
-- **SIM-009** [test]: A helper ends when Nessa does, also when Nessa is killed. One that ends by itself, or doesn't answer in time, is let go and the next call starts another. An input it may have done is answered as perhaps done.
+- **SIM-009** [test]: A helper ends when Nessa does, also when Nessa is killed. One that ends by itself, or doesn't answer in time, or whose simulator fails it, is let go and the next call starts another. An input it may have done is answered as perhaps done.
   Required scenarios: ends-with-nessa, next-call-starts-another, perhaps-done
 - **SIM-010** [test]: Only a process that has the run's secret is served by the helper, over a socket only this person of the computer can reach. No port is opened.
   Required scenarios: no-secret-refused, no-port
-- **SIM-011** [test]: Every call asks Cedar for `simulators.manage`. A plugin can be given `simulators.read` (the list and a screen) and `simulators.change` (the rest), both everywhere, since a simulator belongs to the computer and not to a chat.
+- **SIM-011** [test]: Every call asks Cedar for `simulators.manage`. A plugin can be given `simulators.read` (the list, a screen and the picture) and `simulators.change` (the rest), both everywhere, since a simulator belongs to the computer and not to a chat.
   Required scenarios: rights, member-refused
 - **SIM-012** [test]: Turning one on or off is recorded twice under its request id: who asked and what it was before, ahead of doing it, and then how it ended, also when it fails. So who asked is kept when Nessa ends in between. A start whose first record can't be written is not done; a stop is. When any other record can't be written the caller is not told that it is done, but that it perhaps is. Text that is typed is never recorded.
   Required scenarios: start-and-stop-recorded, asked-first, record-fails, text-not-recorded
@@ -115,18 +122,23 @@ sequenceDiagram
   Required scenarios: agent-taps-through-a-plugin
 - **SIM-014** [test]: A change with a request id that its caller used before is not done again: the caller gets the first answer, also while the first still runs. The same id for something else is refused. One that did nothing is forgotten, so asking again tries again. The last 1000 are remembered, in memory only, and one that still runs always is.
   Required scenarios: done-once, nothing-done-tries-again, id-reused, still-running
+- **SIM-015** [test]: `simulators.watch` answers a ticket for the live picture of a simulator that is on ([live feeds](live-feeds.md)). Each packet is one byte that says what it is (1 how to read the pictures, 2 a whole one, 3 what changed, 4 a JPEG to show first) and then its bytes, as serve-sim made them. The picture ends with a stop and with its helper. An input or a second picture that is refused leaves it as it is. Watching keeps no other call waiting.
+  Required scenarios: packets, off-refused, ends-with-a-stop, refused-leaves-it, others-go-on
+- **SIM-016** [eval]: A plugin's own page shows that the picture of a simulator arrives, and that it ends with a stop.
+  Required scenarios: page-watches
 
 ## Cost
 
-A list is one run of `simctl`, O(n) for n simulators. A call on a simulator is
+A list is one run of `simctl`, O(n) for n simulators, and at most two more of
+Apple's programs when there are none. A call on a simulator is
 one run of `simctl` when no helper is running, and one message to the helper. A
-description is O(e) for e elements. Nessa keeps one lock and at most one Node
+description is O(e) for e elements. A start takes a picture about once a second until
+the start screen is gone, about 13 MB each, one at a time in a temporary folder. Nessa keeps one lock and at most one Node
 process for each simulator that is in use.
 
 ## Not here
 
-- The picture, and touches while a finger moves: a stream of its own.
-- Installing Xcode, a system or serve-sim.
+- Touches while a finger moves.
 - Turning the phone, photos and recordings.
 - Android.
 
@@ -135,6 +147,12 @@ process for each simulator that is in use.
 serve-sim knows how a phone is turned only when it turned it itself. A phone
 turned upside down in Apple's window looks upright to it, so a place on it is
 the wrong one. Turning a phone through Nessa comes with its screen.
+
+When the phone's accessibility can't be read, nobody can tell whether it was turned.
+A touch then goes to the place on the picture, as if the phone were as serve-sim says.
+
+serve-sim's own native code prints to the program's output. The helper's answers go
+through a pipe of their own, so nothing serve-sim prints can be taken for one.
 
 A plugin's calls run one at a time, as any plugin's do. So its own stop waits
 for its own start; a person's stop, or another plugin's, does not.

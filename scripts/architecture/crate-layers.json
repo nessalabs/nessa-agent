@@ -452,7 +452,7 @@
     },
     "nessa-data": {
       "layer": "I/O tools",
-      "beside": ["nessa-eval-control", "nessa-local-storage", "nessa-postgres"]
+      "beside": ["nessa-local-storage", "nessa-postgres"]
     },
     "nessa-local-storage": {
       "layer": "I/O tools"
@@ -481,6 +481,7 @@
         "nessa-agent-domain",
         "nessa-agent-launch",
         "nessa-agent-ports",
+        "nessa-processes",
         "nessa-timer",
         "nessa-types"
       ]
@@ -574,6 +575,13 @@
       "area": "desk"
     },
     "nessa-gateway-machines": {
+      "layer": "adapters",
+      "area": "machines"
+    },
+    "nessa-gateway-live": {
+      "layer": "adapters"
+    },
+    "nessa-gateway-simulators": {
       "layer": "adapters",
       "area": "machines"
     },

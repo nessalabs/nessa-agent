@@ -20,7 +20,6 @@ function storeAt() {
   })
 }
 
-/** A timer the test runs by hand. */
 function timer() {
   const due: (() => void)[] = []
   return {
@@ -53,14 +52,12 @@ describe("a change asked of the window", () => {
     expect(await run({ kind: "sidebar", open: false })).toEqual({ kind: "unchanged" })
     expect(await run({ kind: "show", view: "agents" })).toEqual({ kind: "applied" })
     expect(store.getState().workspace.content).toBe("agents")
-    // Opening a session goes back to the panes, beside the focused one.
     expect(await run({ kind: "open", sessionId: "b", place: "beside" })).toEqual({
       kind: "applied",
     })
     const panes = store.getState().workspace.panes!
     expect(store.getState().workspace.content).toBe("panes")
     expect(panes.columns.flatMap((column) => column.panes)).toHaveLength(2)
-    // On screen already: focused where it is, and nothing else moves.
     expect(await run({ kind: "focus", sessionId: "b" })).toEqual({ kind: "unchanged" })
     expect(await run({ kind: "close", sessionId: "b" })).toEqual({ kind: "applied" })
     expect(
@@ -99,13 +96,11 @@ describe("a change asked of the window", () => {
       clock.after,
     )
     expect(store.getState().workspace.panelSet).toEqual({ count: 1, open: true })
-    // The layout draws it.
     store.dispatch(panelShown({ open: true }))
     expect(await opening).toEqual({ kind: "applied" })
     expect(
       await carryOutWindowChange(store, { kind: "panel", open: true }, clock.after),
     ).toEqual({ kind: "unchanged" })
-    // Asked closed, and the layout never says so: past the wait it is covered.
     const closing = carryOutWindowChange(
       store,
       { kind: "panel", open: false },

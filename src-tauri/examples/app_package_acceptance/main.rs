@@ -1,5 +1,3 @@
-//! Standalone Linux acceptance fixture for rendering an installed static package.
-
 use std::process::ExitCode;
 
 #[cfg(target_os = "linux")]

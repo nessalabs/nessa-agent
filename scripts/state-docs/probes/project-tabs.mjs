@@ -1,5 +1,3 @@
-// Finite safety weakenings for the project tabs of the Tasks layout.
-// The harness resolves each document through the catalog and never edits its model.
 const document = "desktop-workspace-project-tabs"
 
 export const probes = [

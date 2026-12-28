@@ -123,8 +123,38 @@ export function rebuildReport(costs, budgets, wanted) {
   return report.join("\n")
 }
 
+export function ratchetBudgets(costs, budgets, { headroom = 0.05, step = 1000 } = {}) {
+  return budgets.map((entry) => {
+    const cost = costs.get(entry.crate)
+    if (!cost) return entry
+    const target = Math.ceil((cost.lines * (1 + headroom)) / step) * step
+    return {
+      ...entry,
+      most: Math.max(entry.most, target),
+    }
+  })
+}
+
 const invoked = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
 if (invoked) {
+  const args = process.argv.slice(2)
+  const ratchetIndex = args.indexOf("--ratchet")
+  const ratchet = ratchetIndex !== -1
+  let headroom = 0.05
+  const wanted = []
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === "--ratchet") continue
+    if (args[i] === "--headroom") {
+      headroom = Number(args[i + 1])
+      if (!Number.isFinite(headroom) || headroom < 0) {
+        console.error("--headroom must be a non-negative number (e.g. 0.05)")
+        process.exit(2)
+      }
+      i += 1
+      continue
+    }
+    wanted.push(args[i])
+  }
   const metadata = JSON.parse(
     execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
       cwd: root,
@@ -133,9 +163,19 @@ if (invoked) {
     }),
   )
   const costs = rebuildCosts(metadata.packages, crateSizes(metadata.packages))
-  const budgets = JSON.parse(readFileSync(join(root, REBUILD_BUDGETS), "utf8"))
+  const budgetsPath = join(root, REBUILD_BUDGETS)
+  const budgets = JSON.parse(readFileSync(budgetsPath, "utf8"))
+  if (ratchet) {
+    const updated = ratchetBudgets(costs, budgets, { headroom })
+    const { writeFileSync } = await import("node:fs")
+    writeFileSync(budgetsPath, `${JSON.stringify(updated, null, 2)}\n`, "utf8")
+    console.log(
+      `Ratcheted ${updated.length} budgets in ${REBUILD_BUDGETS} with ${Math.round(headroom * 100)}% headroom.`,
+    )
+    process.exit(0)
+  }
   try {
-    console.log(rebuildReport(costs, budgets, process.argv.slice(2)))
+    console.log(rebuildReport(costs, budgets, wanted))
   } catch (error) {
     console.error(error.message)
     process.exit(1)

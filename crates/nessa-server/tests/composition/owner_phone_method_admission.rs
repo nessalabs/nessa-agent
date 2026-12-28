@@ -1,4 +1,3 @@
-//! Draft actual native product requests with canonical policy invocation accounting.
 use super::*;
 use crate::conversation::application::{
     OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator, OwnerPhonePolicyFacts,
@@ -199,8 +198,6 @@ async fn ordinary_native_request_asks_method_once_and_denial_has_zero_handler_ef
             vec!["agentAccounts.add".to_owned()]
         );
         assert_eq!(health.0.load(Ordering::SeqCst), 1);
-        // The phone's card reads what a review or question asks before it is
-        // answered: the method policy admits both reads, as it does the answers.
         for (method, key) in [("reviews.read", "review"), ("questions.read", "question")] {
             policy.methods.lock().unwrap().clear();
             let read = probe.call(

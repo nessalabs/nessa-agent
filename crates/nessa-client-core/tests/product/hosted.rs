@@ -1,5 +1,3 @@
-//! A session to a hosted organization gateway opens over its WebSocket with
-//! the ID token, and is then the same session a paired gateway's is.
 use super::fixtures::ready;
 use super::limits;
 use crate::local_product::HostedAddress;
@@ -22,7 +20,6 @@ impl Gateway {
             .send(Message::text(message.to_wire_text().unwrap()))
             .unwrap();
     }
-    /// The next request, or `None` once the phone has closed.
     fn request(&mut self) -> Option<RequestFrame> {
         loop {
             match self.0.read() {
@@ -34,8 +31,6 @@ impl Gateway {
     }
 }
 
-/// A hosted gateway on loopback that signs `token` in as a person whose
-/// credential id is not the token, then runs `script`.
 fn hosted(
     token: &'static str,
     script: impl FnOnce(&mut Gateway) + Send + 'static,

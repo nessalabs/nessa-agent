@@ -1,4 +1,3 @@
-//! Bridge the registry's one serialized history to the grant owner's effect.
 use super::super::{
     domain_credential, principal_kind, revocation_of, LocalStoreError, Registry, RegistryFile,
 };
@@ -48,7 +47,6 @@ pub(super) fn evidence(registry: &Registry) -> Result<Vec<PairingLinkEvidence>, 
         let Some(id) = record.credential() else {
             continue;
         };
-        // Staging has a reserved id, but no published credential yet.
         let Some(stored) = registry
             .credentials
             .iter()
@@ -147,8 +145,6 @@ impl RegistryFile {
 }
 
 impl DeviceStore {
-    /// Bind the existing grant owner once at composition and reconcile before
-    /// serving. A failed effect remains owed by durable credential history.
     pub fn bind_person_links(
         &self,
         links: Arc<dyn PairingPersonLinks>,

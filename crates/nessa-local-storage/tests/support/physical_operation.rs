@@ -1,4 +1,3 @@
-//! Physical-operation gates with an independent wall-clock watchdog.
 use std::future::Future;
 use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -10,9 +9,6 @@ pub(super) struct Gate {
     entered: mpsc::Sender<()>,
     once: AtomicBool,
     release: Mutex<mpsc::Receiver<()>>,
-    /// How long `enter` waits for release before panicking. `None` waits until
-    /// the test releases the gate. `Some` is a hang detector for a watchdog
-    /// that does not release. It is not the observation window.
     limit: Option<Duration>,
 }
 impl Gate {
@@ -40,7 +36,6 @@ where
         entered: entered_tx,
         once: AtomicBool::new(false),
         release: Mutex::new(release_rx),
-        // Hang detector if the heartbeat watchdog does not release.
         limit: Some(Duration::from_secs(5)),
     });
     let ticks = Arc::new(AtomicUsize::new(0));
@@ -77,11 +72,6 @@ where
     );
 }
 
-/// Releases physical work on an OS thread even if the sole runtime thread freezes.
-///
-/// The 200ms sleep is the observation window for a neighbor that does no
-/// physical write of its own. A neighbor that writes can outlast it; that
-/// test holds with [`hold_until_released`] and releases after it has looked.
 pub(super) fn hold(
     probe: Arc<Probe>,
 ) -> (Arc<Gate>, std::thread::JoinHandle<(usize, usize, usize)>) {
@@ -91,19 +81,9 @@ pub(super) fn hold(
         entered: entered_tx,
         once: AtomicBool::new(false),
         release: Mutex::new(release_rx),
-        // Hang detector if this watchdog does not release. The observation
-        // window is the sleep below.
         limit: Some(Duration::from_secs(5)),
     });
     let watchdog = std::thread::spawn(move || {
-        // This clock starts before the caller spawns work. A `before` gate is
-        // entered at the start of the call. An input-drop gate is entered from
-        // capture drop, after the physical operation returns, so the wait
-        // includes that operation. Five seconds ran out during the ownership
-        // SQLite write on a loaded Windows runner: the worker entered after
-        // this receiver had been dropped (`worker_input_drop_keeps_slot`).
-        // Thirty seconds is the hang detector for that operation. The
-        // observation window is the sleep below.
         entered_rx
             .recv_timeout(Duration::from_secs(30))
             .expect("physical worker entered the gate");
@@ -122,16 +102,6 @@ pub(super) fn hold(
     (gate, watchdog)
 }
 
-/// Keeps the capture entered until `release` is signaled or dropped.
-///
-/// A neighbor write can outlast [`hold`]'s 200ms sleep, so this waits for
-/// the caller. The caller releases after it has observed the neighbor.
-/// Dropping the handle also releases, so a panicked test does not leave the
-/// worker parked. The join value is the probe counts taken at release,
-/// before the capture is allowed to finish.
-///
-/// `nessa-local-storage`'s own tests do not call this. The attribute keeps
-/// that crate's warning set quiet; the server and SDK tests do call it.
 #[allow(dead_code)]
 pub(super) fn hold_until_released(
     probe: Arc<Probe>,
@@ -150,9 +120,6 @@ pub(super) fn hold_until_released(
         limit: None,
     });
     let watchdog = std::thread::spawn(move || {
-        // The worker signals as it enters. Five seconds is the hang detector
-        // for a worker that has not entered. The hold lasts until the test
-        // releases it.
         entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
         let _ = signal_rx.recv();
         probe
@@ -169,7 +136,6 @@ pub(super) fn hold_until_released(
     (gate, HoldRelease(Some(signal_tx)), watchdog)
 }
 
-/// Signals [`hold_until_released`] to record probe counts and let the capture finish.
 #[allow(dead_code)]
 pub(super) struct HoldRelease(Option<mpsc::Sender<()>>);
 #[allow(dead_code)]
@@ -245,7 +211,6 @@ pub(super) struct Probe {
 }
 
 impl Probe {
-    // Observe the actual owned clone constructor, not a later independent counter.
     pub(super) fn clone_input<T>(&self, clone: impl FnOnce() -> T) -> T {
         self.inputs.fetch_add(1, Ordering::SeqCst);
         clone()
@@ -267,8 +232,6 @@ impl Probe {
     }
 }
 
-// This fixture owns real captured F and observes its call/destruction. It contains
-// no permit, executor, admission, join mapping, or panic-containment policy.
 struct ObservedCapture<F> {
     operation: F,
     gate: Option<Arc<Gate>>,
@@ -313,7 +276,6 @@ impl<F> Drop for ObservedCapture<F> {
         if self.fault {
             std::panic::panic_any(Payload(self.completion.0.clone()));
         }
-        // Automatic fields drop actual capture before the completion observer.
     }
 }
 struct Completion(Arc<Probe>);

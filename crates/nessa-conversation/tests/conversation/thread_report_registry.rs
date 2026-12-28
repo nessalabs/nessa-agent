@@ -1,4 +1,3 @@
-//! Registry ownership when cleanup overtakes a report already taken for delivery.
 use super::super::super::close_release_tests;
 use super::*;
 use crate::application::{ConversationLimits, RequestedConversation};
@@ -73,7 +72,6 @@ async fn thread_report_cleanup_preserves_other_ownership_and_clears_an_absent_ro
         .contains("report"));
     assert_eq!(store.pending().await.unwrap().len(), 1);
 
-    // Delivery owns the report now; deletion no longer finds it among watches.
     let taken = service
         .inner
         .sending
@@ -88,7 +86,6 @@ async fn thread_report_cleanup_preserves_other_ownership_and_clears_an_absent_ro
         .thread_reports
         .fresh()
         .contains("report"));
-    // This is the final cleanup of that Taken, after deletion removed its row.
     service.settle_saved(&child, "report").await;
     assert!(service.inner.sending.thread_reports.fresh().is_empty());
     drop(taken);
@@ -376,8 +373,6 @@ async fn unavailable_stop_receipts_cannot_acknowledge_a_declined_failed_report()
         .report_thread_turn(child.clone(), "child-work".into(), report)
         .await;
     let text = report_text(&child, "child-work", "completed", None, 1000);
-    // The real registry transfers delivery ownership before the child's hook
-    // runs, so this test owns/polls that future instead of a background task.
     let taken = service
         .inner
         .sending
@@ -451,9 +446,6 @@ async fn unavailable_stop_receipts_cannot_acknowledge_a_declined_failed_report()
     });
     service.bind_commands(commands.clone());
     let mut delivery = Box::pin(service.deliver_report(taken));
-    // Current-thread execution records only this future's reads. Once its
-    // unavailable fact is ready, one poll reaches either retry sleep or the
-    // settlement call. The adapter observes that call before any SQLite await.
     tokio::time::timeout(
         Duration::from_secs(60),
         poll_fn(|cx| {
@@ -483,9 +475,6 @@ async fn unavailable_stop_receipts_cannot_acknowledge_a_declined_failed_report()
     service.shutdown().await.unwrap();
 }
 
-/// A sender call waiting on a turn holds its report back; once let go, the
-/// report is taken as usual. A claim while it is being queued calls it off,
-/// and a claim before it is taken leaves nothing to take.
 #[tokio::test]
 async fn an_awaited_report_is_held_and_a_claim_calls_off_one_being_queued() {
     let directory = tempfile::tempdir().unwrap();
@@ -535,7 +524,6 @@ async fn an_awaited_report_is_held_and_a_claim_calls_off_one_being_queued() {
         );
     }
 
-    // Held while a call waits on it, taken once that call lets go.
     reports.await_turn(&child, "work", &parent, 1);
     let taken = reports.take(
         &child,
@@ -560,14 +548,11 @@ async fn an_awaited_report_is_held_and_a_claim_calls_off_one_being_queued() {
     assert_eq!(taken.len(), 1);
     assert!(!taken[0].delivering.claimed());
     assert_eq!(reports.delivering.load(Ordering::SeqCst), 1);
-    // Submission/Stop releases live admission, but the same guard still
-    // owns the claim. Releasing twice cannot consume another report's count.
     taken[0].delivering.release();
     taken[0].delivering.release();
     assert_eq!(reports.delivering.load(Ordering::SeqCst), 0);
     assert_eq!(reports.queuing.lock().unwrap().len(), 1);
     assert!(!taken[0].delivering.claimed());
-    // The sender read the reply while the report was being queued.
     assert!(reports.claim(&child, "work", &parent).is_empty());
     assert!(
         taken[0].delivering.claimed(),
@@ -588,7 +573,6 @@ async fn an_awaited_report_is_held_and_a_claim_calls_off_one_being_queued() {
         .is_empty());
     assert!(provider.executions.lock().unwrap().is_empty());
 
-    // Claimed before it is taken: no report is left to send.
     assert_eq!(
         reports.claim(&child, "other", &parent),
         vec!["report-2".to_owned()]

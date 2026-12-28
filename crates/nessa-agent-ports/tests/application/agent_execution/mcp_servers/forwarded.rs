@@ -48,7 +48,6 @@ fn w1_a_completed_update_with_content_gets_its_forwarded_result_after_its_conten
 #[test]
 fn w2_an_update_without_content_or_before_the_end_leaves_the_result_waiting() {
     let forwarded = forwarded_rows();
-    // Claude's PostToolUse frame: completed-looking or not, it has no content.
     for status in [None, Some(ToolStatus::Completed)] {
         let update = attach_forwarded(call_update(status, None, true), Some(&forwarded));
         assert_eq!(update.content(), &None);
@@ -57,7 +56,6 @@ fn w2_an_update_without_content_or_before_the_end_leaves_the_result_waiting() {
         let update = attach_forwarded(call_update(status, Some(vec![]), true), Some(&forwarded));
         assert_eq!(update.content(), &Some(vec![]));
     }
-    // Still there for the completed update.
     let update = attach_forwarded(completed(vec![]), Some(&forwarded));
     assert_eq!(update.content(), &Some(vec![rows()]));
 }
@@ -96,8 +94,6 @@ fn w6_an_open_without_forwarded_results_leaves_the_update_as_it_was() {
 
 #[test]
 fn w7_a_failed_update_takes_nothing() {
-    // The harness reports an `isError` result `failed`: its text is told,
-    // and its structured content is not attached.
     let forwarded = forwarded_rows();
     let refused = vec![ToolContent::text("This tool always fails, on purpose.")];
     let update = attach_forwarded(
@@ -110,8 +106,6 @@ fn w7_a_failed_update_takes_nothing() {
 
 #[test]
 fn w8_a_call_to_another_server_takes_nothing() {
-    // Kept for `toolu_1` as `mcptest`'s answer; a call of that id to another
-    // server is not the call it answered.
     let forwarded = forwarded_rows();
     let other = ToolCallUpdate::new(
         id("toolu_1"),
@@ -194,7 +188,6 @@ fn a7_an_id_kept_again_holds_the_later_arguments_once() {
     forwarded.record_arguments(id("toolu_1"), "mcptest", arguments(r#"{"n":1}"#));
     forwarded.record_arguments(id("toolu_1"), "other", arguments(r#"{"n":2}"#));
     assert_eq!(forwarded.arguments_len(), 1);
-    // Replacing by id drops the first server's: a take as that server finds nothing.
     assert_eq!(forwarded.take_arguments(&id("toolu_1"), "mcptest"), None);
     assert_eq!(
         forwarded

@@ -115,10 +115,6 @@ impl SchedulingTransition {
                 SchedulingCause::Interrupted,
                 SchedulingInitiator::Automatic,
             ) => true,
-            // The host's decision on owed work: from a turn still Queued or
-            // Running, or after the cancellation or failed settlement that
-            // left it owed (which `InvocationHistory::schedule` checks it
-            // follows).
             (
                 Some(
                     InvocationStage::Queued

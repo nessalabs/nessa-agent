@@ -13,18 +13,12 @@ import {
 import { Message } from "./message"
 import { AgentProse } from "./rich-text"
 
-// Agent replies are drawn by Words, which the kit loads on first draw.
 beforeAll(() => preloadReplyMarkdown())
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 })
 
-/**
- * A reply as the gateway streams it: one provider message in fragments that
- * break mid-line and mid-link, so the structure exists only once they are
- * joined, exactly as written.
- */
 const fragments = [
   "## Where to go\n\nThree places worth a day:\n\n",
   "- [Old Montreal](https://example.com/old) — cobbled streets\n",
@@ -102,7 +96,6 @@ it("draws an agent's Markdown reply as blocks, not one run-on paragraph", async 
       ["Old Montreal", "https://example.com/old", null],
       ["official site", "https://example.com/site", null],
     ])
-    // A single newline inside a paragraph is a soft break; blank lines part paragraphs.
     const paragraphs = [...body.querySelectorAll(":scope > div > p")].map(
       (p) => p.textContent,
     )
@@ -112,7 +105,6 @@ it("draws an agent's Markdown reply as blocks, not one run-on paragraph", async 
     ])
     expect(body.textContent).not.toContain("](")
     expect(body.textContent).not.toContain("## ")
-    // Fenced code goes to the design system's code surface, which highlights lazily.
     expect(body.querySelector("[data-slot=code-block]")).not.toBeNull()
   } finally {
     await dispose()
@@ -176,23 +168,18 @@ function streamed() {
 it("reveals a new reply's words over frames, and its last words never go back", async () => {
   const view = streamed()
   await view.draw("Three places ", true, true)
-  // Its first chunk, like any burst, is released over frames, not set down in one.
   expect(view.prose()).not.toBe("Three places ")
-  // Revealed in full before more arrives: the reveal has caught up.
   for (let wait = 0; wait < 60 && view.prose().trim() !== "Three places"; wait++)
     await view.frame()
   expect(view.prose().trim()).toBe("Three places")
-  // The last words land with the turn's end, in one render.
   await view.draw("Three places worth a day.", false, true)
   const seen = [view.prose().length]
-  // Watched past the reveal and its fades, not only until it first reads whole.
   for (let wait = 0; wait < 80; wait++) {
     await view.frame()
     seen.push(view.prose().length)
   }
   expect(seen).toEqual([...seen].sort((a, b) => a - b))
   expect(view.prose()).toBe("Three places worth a day.")
-  // Every fade finished, the reply is plain text again.
   expect(view.host.querySelector(".workspace-prose span")).toBeNull()
   await view.done()
 })

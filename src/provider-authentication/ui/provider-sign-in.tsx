@@ -3,12 +3,6 @@ import { signInName, type SignInAgent } from "../model/recovery"
 import { AgentActionButton } from "./agent-action-card"
 import { AgentMarkCard } from "./agent-mark-card"
 
-/**
- * The agent's login expired, so its turn was refused and not retried. Sign in
- * opens the agent's own login, an external flow that does not dismiss the
- * card; Try again sends the refused message once more, and a new message is
- * what retires the card.
- */
 export function ProviderSignInCard({
   provider,
   onSignIn,
@@ -18,7 +12,6 @@ export function ProviderSignInCard({
   provider: SignInAgent
   onSignIn?: (provider: SignInAgent) => Promise<void>
   canSignIn?: (provider: SignInAgent) => Promise<boolean>
-  /** Sends the refused message again; absent when there is nothing to resend. */
   onRetry?: () => Promise<unknown>
 }) {
   const [capability, setCapability] = useState<{

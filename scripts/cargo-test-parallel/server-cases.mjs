@@ -1,4 +1,3 @@
-// Windows execution ownership; test bodies and libtest concurrency are unchanged.
 export const cataloguePrefix =
   "product::socket::tests::subscriptions::paired_lists::stress::paired_catalogue_seeded_mock_agent_stress_"
 export const catalogueCases = ["seed_1", "seed_7", "seed_41", "under_load"].map(
@@ -6,7 +5,6 @@ export const catalogueCases = ["seed_1", "seed_7", "seed_41", "under_load"].map(
 )
 export const conversationFilter = "conversation::"
 
-/** Parse libtest's complete --list output, including ignored tests as cases. */
 export function testRegistry(output) {
   const lines = output.trim().split(/\r?\n/)
   const summary = /^(\d+) tests?, (\d+) benchmarks?$/.exec(lines.pop() ?? "")

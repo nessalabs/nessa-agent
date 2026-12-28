@@ -1,5 +1,3 @@
-//! The product schema publishes the identifier limit this crate enforces, so a
-//! client that builds a principal id reads the same limit.
 use nessa_auth::domain::{PrincipalId, MAX_IDENTIFIER_BYTES};
 
 #[test]

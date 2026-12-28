@@ -9,8 +9,81 @@ import tseslint from "typescript-eslint"
 import { rustCommentRanges } from "./architecture/without-comments.mjs"
 import { noProseComments } from "./eslint/no-prose-comments.mjs"
 import { SDK_CRATES } from "./sdk-crates.mjs"
+import { productOutputs } from "./product-protocol/outputs.mjs"
+
+const scriptKinds = [".ts", ".tsx", ".mts", ".mjs", ".js"]
 
 export const cleanRust = [
+  "scripts/rust-test-support/",
+  "verification/external-events/",
+  "src-tauri/",
+  "crates/nessa-server/",
+  "crates/nessa-gateway/",
+  "crates/nessa-gateway-host/",
+  "crates/nessa-gateway-machines/",
+  "crates/nessa-gateway-endpoint/",
+  "crates/nessa-gateway-live/",
+  "crates/nessa-gateway-simulators/",
+  "crates/nessa-acp/",
+  "crates/nessa-device-pairing/",
+  "crates/nessa-peer-gateways/",
+  "crates/nessa-protocol/",
+  "crates/nessa-backup/",
+  "crates/nessa-auth/",
+  "crates/nessa-gateway-desk/",
+  "crates/nessa-mcp-servers/",
+  "crates/nessa-local-storage/",
+  "crates/nessa-auth-adapters/",
+  "crates/nessa-app-package/",
+  "crates/nessa-webhooks/",
+  "crates/nessa-relay/",
+  "crates/nessa-mcp-client/",
+  "crates/nessa-images/",
+  "crates/nessa-mcp-authorization/",
+  "crates/nessa-github-access/",
+  "crates/nessa-installed-apps/",
+  "crates/nessa-data/",
+  "crates/nessa-mcp/",
+  "crates/nessa-changes/",
+  "crates/nessa-desktop-notices/",
+  "crates/nessa-webhook-delivery/",
+  "crates/nessa-vault/",
+  "crates/nessa-github/",
+  "crates/nessa-workspace-windows/",
+  "crates/nessa-browser-sessions/",
+  "crates/nessa-device-client/",
+  "crates/nessa-browser-session-store/",
+  "crates/nessa-agent-credentials/",
+  "crates/nessa-mcp-auth-core/",
+  "crates/nessa-github-https/",
+  "crates/nessa-changes-git/",
+  "crates/nessa-product-codecs/",
+  "crates/nessa-telemetry/",
+  "crates/nessa-processes/",
+  "crates/nessa-gateway-cloud/",
+  "crates/nessa-keychain/",
+  "crates/nessa-sdk/",
+  "crates/nessa-deployment-core/",
+  "crates/nessa-timer/",
+  "crates/nessa-mcp-protocol/",
+  "crates/nessa-types/",
+  "crates/nessa-cloud-contract/",
+  "crates/nessa-conversation/",
+  "crates/nessa-conversation-stores/",
+  "crates/nessa-conversation-local/",
+  "crates/nessa-agent-core/",
+  "crates/nessa-agent-domain/",
+  "crates/nessa-agent-engine/",
+  "crates/nessa-agent-ports/",
+  "crates/nessa-agent-tools/",
+  "crates/nessa-attachments/",
+  "crates/nessa-client-core/",
+  "crates/nessa-conversation-core/",
+  "crates/nessa-projection/",
+  "crates/nessa-projection-core/",
+  "crates/nessa-session-records/",
+  "crates/nessa-session-store/",
+  "crates/nessa-session-view/",
   "crates/nessa-issues/",
   "crates/nessa-cloud-client/",
   "crates/nessa-cloud-client-core/",
@@ -24,8 +97,6 @@ export const cleanRust = [
   "crates/nessa-shared-docs/",
   "crates/nessa-shared-docs-core/",
   "crates/nessa-github-provider/",
-  "crates/nessa-server/src/composition/github_issue_provider.rs",
-  "crates/nessa-server/src/composition/host_registry.rs",
   "crates/nessa-catalog/",
   "crates/nessa-compute/",
   "crates/nessa-simulators/",
@@ -39,113 +110,45 @@ export const cleanRust = [
   "crates/nessa-sandbox/",
   "crates/nessa-aws-setup/",
   "crates/nessa-sandbox-runner/",
-  "crates/nessa-protocol/src/sandbox_runner.rs",
-  "crates/nessa-protocol/tests/sandbox_runner.rs",
   "crates/nessa-postgres/",
   "crates/nessa-secrets/",
   "crates/nessa-aws/",
   "crates/nessa-kms-aws/",
   "crates/nessa-cognito-aws/",
-  "crates/nessa-server/src/composition/aws.rs",
-  "crates/nessa-server/src/composition/stores/secrets.rs",
-  "crates/nessa-server/src/composition/leader.rs",
   "crates/nessa-ssh-forward/",
   "crates/nessa-https-archives/",
-  "crates/nessa-gateway-desk/src/lib.rs",
-  "crates/nessa-gateway-desk/src/host_client/",
-  "crates/nessa-gateway-desk/src/previews/",
-  "crates/nessa-gateway-host/src/cli/entrypoint/host.rs",
-  "crates/nessa-gateway-desk/tests/host_client/",
   "crates/nessa-gateway-follows/",
   "crates/nessa-gateway-frame-core/",
   "crates/nessa-gateway-frame/",
-  "crates/nessa-gateway-machines/src/lib.rs",
   "crates/nessa-gateway-people/",
   "crates/nessa-gateway-sessions/",
   "crates/nessa-gateway-work/",
-  "crates/nessa-gateway-cloud/src/live_docs/",
-  "crates/nessa-gateway-cloud/src/methods/",
-  "crates/nessa-gateway-cloud/tests/methods/",
   "crates/nessa-host-core/",
   "crates/nessa-host-release/",
   "crates/nessa-login-shell/",
-  "crates/nessa-gateway-machines/src/remote_gateways/",
-  "crates/nessa-conversation/src/application/service/sending/host_notes.rs",
-  "crates/nessa-agent-tools/src/owner_ask.rs",
-  "crates/nessa-gateway/src/product/issue_access.rs",
-  "crates/nessa-gateway/tests/product/issue_access.rs",
-  "crates/nessa-gateway/tests/product/socket/subscriptions/issues.rs",
-  "crates/nessa-server/src/composition/issue_notes.rs",
-  "crates/nessa-server/src/composition/issue_tools.rs",
-  "crates/nessa-server/src/composition/issues.rs",
-  "crates/nessa-server/tests/composition/issue_notes.rs",
-  "crates/nessa-server/tests/composition/issue_tools.rs",
 ]
 
-export const cleanCss = [
-  "src/desktop/issues/",
-  "src/desktop/teams/",
-  "src/desktop/toasts/",
-]
+export const cleanCss = ["src/"]
 
 export const cleanScripts = [
-  "packages/modal-client/",
-  "packages/simulator-helper/",
-  "src/desktop/issues/",
-  "src/desktop/toasts/",
-  "src/desktop/teams/",
-  "src/desktop/settings/model/pages/",
-  "src/desktop/settings/model/settings-catalogue.ts",
-  "src/desktop/settings/model/settings-catalogue.test.ts",
-  "src/desktop/settings/model/settings-shape.ts",
-  "src/desktop/settings/ui/about-tab.tsx",
-  "src/desktop/settings/ui/accounts-tab.tsx",
-  "src/desktop/settings/ui/advanced-tab.tsx",
-  "src/desktop/settings/ui/appearance-tab.tsx",
-  "src/desktop/settings/ui/chat-tab.tsx",
-  "src/desktop/settings/ui/privacy-tab.tsx",
-  "src/desktop/settings/ui/security-tab.tsx",
-  "src/desktop/settings/ui/settings-section.tsx",
-  "src/desktop/settings/ui/settings-tabs.tsx",
-  "src/desktop/settings/ui/settings-view.test.tsx",
-  "src/desktop/settings/ui/setup-tab.tsx",
-  "src/desktop/settings/ui/workspace-tab.tsx",
-  "src/desktop/workspace/application/usecases/navigation.test.ts",
-  "packages/nessa-client/src/protocol/issue-validate.ts",
-  "scripts/architecture/logical-gateway.mjs",
-  "scripts/architecture/phase-table.mjs",
-  "scripts/architecture/phase-table.test.mjs",
-  "scripts/architecture/teams-gateway-rules.mjs",
-  "scripts/architecture/teams-gateway-rules.test.mjs",
-  "scripts/source-comments.mjs",
-  "scripts/source-comments.test.mjs",
-  "scripts/state-docs/probes/issues-core.mjs",
-  "scripts/state-docs/probes/issues-desktop.mjs",
-  "scripts/state-docs/probes/issues-github.mjs",
-  "scripts/state-docs/probes/issues-source.mjs",
-  "scripts/state-docs/probes/model-egress.mjs",
-  "scripts/state-docs/probes/sandbox-turn.mjs",
-  "scripts/architecture/vendor-placement.mjs",
-  "scripts/architecture/vendor-placement.test.mjs",
-  "scripts/state-docs/model-copies.test.mjs",
-  "scripts/state-docs/probes/deployment-leader.mjs",
-  "scripts/architecture/fixtures/phase-table/built-step.mjs",
-  "scripts/architecture/fixtures/phase-table/placeholder-step.mjs",
-  "scripts/state-docs/adversary-actions.test.mjs",
-  "scripts/state-docs/probes/cell-routing.mjs",
-  "scripts/state-docs/probes/connector-refresh.mjs",
-  "scripts/state-docs/probes/cost-limits.mjs",
-  "scripts/state-docs/probes/hosted-restore.mjs",
-  "scripts/state-docs/probes/sandbox-lifecycle.mjs",
-  "scripts/state-docs/probes/sandbox-runner.mjs",
-  "scripts/state-docs/probes/team-profile.mjs",
-  "verification/eval/",
-  "scripts/architecture/eval-old-places.mjs",
-  "scripts/architecture/eval-old-places.test.mjs",
+  ".github/",
+  "crates/",
+  "deploy/",
+  "docs/",
+  "experiments/",
+  "packages/",
+  "scripts/",
+  "src-tauri/",
+  "src/",
+  "verification/",
+  "eslint.config.js",
+  "prettier.config.js",
+  "vite.config.ts",
+  "vitest.config.ts",
 ]
 
 export const eslintFiles = cleanScripts.map((path) =>
-  path.endsWith("/") ? `${path}**/*.{ts,tsx,mjs,js}` : path,
+  path.endsWith("/") ? `${path}**/*.{ts,tsx,mts,mjs,js}` : path,
 )
 
 const keptRust = /^\/\/\s*SAFETY:/u
@@ -182,7 +185,7 @@ function scriptComments(text, path) {
     text,
     [
       {
-        files: ["**/*.ts", "**/*.tsx", "**/*.mjs", "**/*.js"],
+        files: ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.mjs", "**/*.js"],
         linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: "off" },
         languageOptions: {
           parser: tseslint.parser,
@@ -395,7 +398,7 @@ export function commentRanges(text, path) {
   const kind = extname(path)
   if (kind === ".rs") return rustComments(text)
   if (kind === ".css") return cssComments(text)
-  if ([".ts", ".tsx", ".mjs", ".js"].includes(kind)) return scriptComments(text, path)
+  if (scriptKinds.includes(kind)) return scriptComments(text, path)
   if (kind === ".sh") return shellComments(text)
   if (kind === ".hcl") return hclComments(text)
   if (kind === ".cedar") return cedarComments(text)
@@ -432,12 +435,29 @@ function tracked(prefixes, kind) {
     .filter((path) => path.endsWith(kind) && existsSync(path))
 }
 
+const filesOwnedElsewhere = new Set([
+  ...Object.values(productOutputs),
+  "crates/nessa-compute/src/infrastructure/modal/helper.mjs",
+  "crates/nessa-simulators-apple/src/helper.mjs",
+  "scripts/cloud/startup.test.mjs",
+  "scripts/subagent-contracts/acp-session.mjs",
+  "scripts/subagent-contracts/capture.mjs",
+  "scripts/subagent-contracts/evidence.mjs",
+  "scripts/subagent-contracts/metadata.mjs",
+  "scripts/subagent-contracts/processes.mjs",
+])
+
+export const isKeptAsWritten = (path) =>
+  filesOwnedElsewhere.has(path) ||
+  /\/generated\/|(?:^|\/)[^/]*generated[^/]*$/u.test(path)
+
 export function cleanFiles() {
   return [
     ...tracked(cleanRust, ".rs"),
     ...tracked(cleanCss, ".css"),
-    ...[".ts", ".tsx", ".mjs", ".js"].flatMap((kind) => tracked(cleanScripts, kind)),
-  ]
+    ...scriptKinds.flatMap((kind) => tracked(cleanScripts, kind)),
+    ...[".sh", ".hcl", ".cedar"].flatMap((kind) => tracked(["."], kind)),
+  ].filter((path) => !isKeptAsWritten(path))
 }
 
 function addedLines(base, path) {
@@ -784,15 +804,35 @@ function rustModuleChain(normalized) {
   })
 }
 
-export const documentedByGate = [
+export const publishedClientFiles = [
+  "packages/nessa-client/src/application/client-config.ts",
+  "packages/nessa-client/src/application/connect-retry.ts",
+  "packages/nessa-client/src/application/events.ts",
+  "packages/nessa-client/src/application/managed-session.ts",
+  "packages/nessa-client/src/application/mcp-servers-error.ts",
+  "packages/nessa-client/src/application/options.ts",
+  "packages/nessa-client/src/application/protocol-compatibility-error.ts",
+  "packages/nessa-client/src/domain/execution-target.ts",
+  "packages/nessa-client/src/domain/permission-target.ts",
+  "packages/nessa-client/src/domain/question-target.ts",
+  "packages/nessa-client/src/domain/stage.ts",
   "packages/nessa-client/src/entrances/connected-client.ts",
   "packages/nessa-client/src/entrances/node.ts",
+  "packages/nessa-client/src/ports/connection-closed-error.ts",
+  "packages/nessa-client/src/ports/credential-source.ts",
+  "packages/nessa-client/src/ports/gateway-endpoint.ts",
+  "packages/nessa-client/src/ports/request-too-large-error.ts",
+  "packages/nessa-client/src/ports/rpc-error.ts",
+  "packages/nessa-client/src/presentation/conversation-read-tools.ts",
+  "packages/nessa-client/src/protocol/attachment-validate.ts",
+  "packages/nessa-client/src/protocol/mcp-app-validate.ts",
+  "packages/nessa-client/src/transport/local-credential-source.ts",
 ]
 
 export function keepsDocumentation(path, text, read = readCached) {
   const normalized = path.replaceAll("\\", "/")
   if (SDK_CRATES.some((name) => normalized.startsWith(`crates/${name}/`))) return true
-  if (documentedByGate.includes(normalized)) return true
+  if (publishedClientFiles.includes(normalized)) return true
   if (!normalized.endsWith(".rs")) return false
   if (moduleDeniesMissingDocs(text)) return true
   if (!/^(crates\/[^/]+|src-tauri)\//.exec(normalized)) return false
@@ -842,9 +882,7 @@ function changedSources(base) {
   })
     .split("\n")
     .filter((path) =>
-      [".rs", ".css", ".ts", ".tsx", ".mjs", ".js", ".sh", ".hcl", ".cedar"].includes(
-        extname(path),
-      ),
+      [".rs", ".css", ...scriptKinds, ".sh", ".hcl", ".cedar"].includes(extname(path)),
     )
     .filter((path) => !path.includes("/generated/"))
 }
@@ -872,7 +910,7 @@ function main(argv) {
     }
     for (const path of cleanFiles()) {
       const text = readFileSync(path, "utf8")
-      for (const [start] of commentRanges(text, path))
+      for (const [start] of proseRanges(text, path))
         failures.push(`${path}:${lineOf(text, start)}`)
     }
     if (failures.length) {
@@ -895,7 +933,7 @@ function main(argv) {
       const keep = base ? addedLines(base, path) : null
       const next = keep
         ? stripAddedProse(text, path, keep)
-        : strip(text, commentRanges(text, path))
+        : strip(text, proseRanges(text, path))
       if (next !== text) writeFileSync(path, next)
     }
     return

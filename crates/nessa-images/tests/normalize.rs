@@ -1,4 +1,3 @@
-//! Every rule in the crate documentation, against images built here. No files.
 mod support;
 
 use image::{
@@ -8,7 +7,6 @@ use image::{
 use nessa_images::{normalize, Encoding, Error, Limits, LimitsError, Normalized};
 use support::{crc32, encoded, limits, turned_a_quarter, ALL, HEIC};
 
-/// Pixels no encoder can compress: what a photograph looks like to PNG.
 fn noise(width: u32, height: u32) -> RgbImage {
     let mut state = 0x2545_f491_u32;
     RgbImage::from_fn(width, height, |_, _| {
@@ -20,7 +18,6 @@ fn noise(width: u32, height: u32) -> RgbImage {
     })
 }
 
-/// Left half red, right half blue: tiny as PNG, and orientation is visible.
 fn halves(width: u32, height: u32) -> RgbImage {
     RgbImage::from_fn(width, height, |x, _| {
         if x < width / 2 {
@@ -45,7 +42,6 @@ fn an_acceptable_image_passes_through_byte_for_byte() {
     ] {
         let pixels = DynamicImage::from(halves(64, 32)).to_rgba8();
         let input = encoded(DynamicImage::from(pixels).to_rgb8(), format);
-        // Exactly at both limits is inside them.
         let fitted = normalize(&input, &limits(&ALL, input.len() as u64, 64)).unwrap();
         assert_eq!(fitted.bytes, input, "{encoding:?}");
         assert_eq!(
@@ -103,21 +99,17 @@ fn an_image_over_the_byte_limit_is_compressed_and_then_scaled_until_it_fits() {
     let input = encoded(noise(600, 600), ImageFormat::Png);
     assert!(input.len() > 1_000_000);
 
-    // PNG cannot fit this noise in 550 KB, and nor can JPEG at its best
-    // quality; a slightly lower quality at full size can.
     let fitted = normalize(&input, &limits(&ALL, 550_000, 4096)).unwrap();
     assert_eq!(fitted.encoding, Encoding::Jpeg);
     assert!(fitted.bytes.len() <= 550_000);
     assert_eq!((fitted.width, fitted.height), (600, 600));
 
-    // Too small for full-size JPEG at a legible quality: scaled down, not smeared.
     let fitted = normalize(&input, &limits(&ALL, 150_000, 4096)).unwrap();
     assert_eq!(fitted.encoding, Encoding::Jpeg);
     assert!(fitted.bytes.len() <= 150_000);
     assert!(fitted.width < 600 && fitted.width == fitted.height);
     assert_eq!(decoded(&fitted.bytes).width(), fitted.width);
 
-    // The same bytes and limits always give the same answer.
     assert_eq!(
         fitted,
         normalize(&input, &limits(&ALL, 150_000, 4096)).unwrap()
@@ -171,7 +163,6 @@ fn transparency_survives_in_png_and_is_flattened_onto_white_for_jpeg() {
     let fitted = normalize(&input, &limits(&[Encoding::Jpeg], 1 << 20, 100)).unwrap();
     assert_eq!(fitted.encoding, Encoding::Jpeg);
     let pixels = decoded(&fitted.bytes).to_rgb8();
-    // White, not the black that discarding alpha would leave.
     assert!(pixels
         .get_pixel(10, 50)
         .0
@@ -191,7 +182,6 @@ fn an_alpha_channel_that_hides_nothing_is_not_written_back() {
 
 #[test]
 fn recorded_rotation_is_applied_to_the_pixels_even_when_nothing_else_needs_changing() {
-    // Stored 80 wide with red on the left; viewed upright it is 40 wide with red on top.
     let input = turned_a_quarter(&encoded(halves(80, 40), ImageFormat::Jpeg));
     let fitted = normalize(&input, &limits(&ALL, 1 << 20, 4096)).unwrap();
     assert!(fitted.changed);
@@ -241,16 +231,12 @@ fn bytes_that_are_not_a_readable_image_are_refused_by_kind() {
 
     let whole = encoded(noise(64, 64), ImageFormat::Png);
     let truncated = &whole[..whole.len() / 2];
-    // Over the byte limit, so it must be decoded rather than passed through.
     assert_eq!(
         normalize(truncated, &limits(&ALL, 100, 4096)),
         Err(Error::Undecodable)
     );
 }
 
-/// Damaged bytes are never the answer. A JPEG is the one encoding whose decoder
-/// still shows part of a damaged file, as every viewer does, so it may be
-/// written again; anything else that is damaged is refused.
 fn never_handed_back(
     result: Result<Normalized, Error>,
     damaged: &[u8],
@@ -267,8 +253,6 @@ fn never_handed_back(
 
 #[test]
 fn an_image_that_would_pass_through_must_first_be_shown_to_decode() {
-    // Every one of these is in an accepted encoding, upright, and inside both
-    // limits by its header. None holds a whole image, so none is "unchanged".
     let roomy = limits(&ALL, 1 << 20, 4096);
     for (format, name) in [
         (ImageFormat::Png, "png"),
@@ -282,7 +266,6 @@ fn an_image_that_would_pass_through_must_first_be_shown_to_decode() {
         let truncated = &whole[..whole.len() / 2];
         never_handed_back(normalize(truncated, &roomy), truncated, format, "cut short");
 
-        // The header is kept so the size still reads; the pixels are overwritten.
         let mut corrupt = whole.clone();
         let body = corrupt.len() / 2;
         for byte in &mut corrupt[body..] {
@@ -290,10 +273,6 @@ fn an_image_that_would_pass_through_must_first_be_shown_to_decode() {
         }
         let result = normalize(&corrupt, &roomy);
         if format == ImageFormat::Gif {
-            // GIF carries no checksum, and nearly any bytes are valid LZW
-            // codes: overwritten pixels can still be a whole image as far as
-            // any decoder can tell. What is promised is that such a file was
-            // decoded to its end, not that damage is always detectable.
             assert!(
                 matches!(&result, Ok(image) if !image.changed) || result == Err(Error::Undecodable),
                 "{name} overwritten"
@@ -303,7 +282,6 @@ fn an_image_that_would_pass_through_must_first_be_shown_to_decode() {
         }
     }
 
-    // A PNG of 75 bytes: a true header, then a data chunk of noise.
     let mut header = b"IHDR".to_vec();
     header.extend(32_u32.to_be_bytes());
     header.extend(32_u32.to_be_bytes());
@@ -322,7 +300,6 @@ fn an_image_that_would_pass_through_must_first_be_shown_to_decode() {
 #[test]
 fn an_image_claiming_enormous_dimensions_is_refused_before_it_is_decoded() {
     let mut bomb = encoded(halves(2, 2), ImageFormat::Png);
-    // IHDR data starts at byte 16: width then height, big-endian.
     bomb[16..20].copy_from_slice(&60_000_u32.to_be_bytes());
     bomb[20..24].copy_from_slice(&60_000_u32.to_be_bytes());
     let crc = crc32(&bomb[12..29]);

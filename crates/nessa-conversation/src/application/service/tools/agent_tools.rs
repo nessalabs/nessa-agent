@@ -1,4 +1,3 @@
-//! Resolve source authority before delegating to existing target operations.
 use super::super::creating::owned_threads::CREATE_STEP;
 use super::super::reviewing::decision_helper::validate_project_id_opt;
 use super::super::sending::running::running_turn;
@@ -25,40 +24,22 @@ use std::sync::Arc;
 use tokio::sync::watch;
 use tokio::sync::OwnedMutexGuard;
 
-/// The one agent tool that only reads, and so is admitted under
-/// [`AccessAction::ReadTurns`] in any turn of the owner's, one another agent
-/// started included.
 pub const READ_TURN_TOOL: &str = "read_turn";
 
-/// The agent tool that asks the owner a question, and so is admitted under
-/// [`AccessAction::AskOwner`] in any turn of the owner's.
 pub const ASK_OWNER_TOOL: &str = "ask_owner";
 
-/// The agent tool that asks the owner to raise the chat's access. It only
-/// asks, as `ask_owner` does, and the owner's own access command is what
-/// raises it; it is admitted under [`AccessAction::RequestAccess`], in a
-/// turn the owner started only.
 pub const REQUEST_ACCESS_TOOL: &str = "request_access";
 
-/// The agent tool that reads its conversation's change, admitted under
-/// [`AccessAction::ChangesRead`] in any turn of the owner's.
 pub const READ_CHANGES_TOOL: &str = "read_changes";
 
-/// The agent tool that writes the guide for that change, admitted under
-/// [`AccessAction::ChangesGuideWrite`] in any turn of the owner's.
 pub const SET_CHANGE_GUIDE_TOOL: &str = "set_change_guide";
 
-/// What became of a request for more access.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccessRequestOutcome {
-    /// The owner is asked, on the red card.
     Asked,
-    /// The chat already runs at that access or more: nothing to ask.
     Held,
 }
 
-/// The agent tool that, given another thread, closes it, and so is also
-/// asked under [`AccessAction::CloseCreated`] on that thread.
 pub const CLOSE_THREAD_TOOL: &str = "close_thread";
 
 pub const CREATE_THREAD_TOOL: &str = "create_thread";
@@ -139,8 +120,6 @@ pub const LIST_ARTIFACTS_TOOL: &str = "list_artifacts";
 
 pub const REPLY_TO_ARTIFACT_COMMENT_TOOL: &str = "reply_to_artifact_comment";
 
-/// The agent tool that records the agent's plan, admitted under
-/// [`AccessAction::PlanWrite`] in any turn of the owner's.
 pub const UPDATE_PLAN_TOOL: &str = nessa_session_view::plan::PLAN_TOOL;
 
 pub const POST_MESSAGE_TOOL: &str = "post_message";
@@ -324,15 +303,6 @@ impl ConversationService {
         Ok(())
     }
 
-    /// Keep the question an admitted turn asked its conversation's owner, in
-    /// place of any earlier one, until the owner writes in the conversation,
-    /// dated now. It is kept on the conversation's summary, written as every
-    /// summary is, under the summary lock a delete erases it under: the list
-    /// shows it from the next read, at the top and out of the archive, and
-    /// the summary write that records the owner's answer takes it down.
-    ///
-    /// In a group's conversation the question is for `initiator`, the
-    /// person who started the turn that asked it, not for every member.
     pub async fn ask_owner(
         &self,
         conversation: &ConversationId,
@@ -344,13 +314,6 @@ impl ConversationService {
             .map(|_| ())
     }
 
-    /// Ask the owner, as [`Self::ask_owner`] does, to raise the chat to
-    /// `access`, for the agent's one-line `reason`. Nessa writes the question
-    /// and the choices. A chat whose saved mode is already that access or
-    /// more is not asked. That read is a courtesy, not a guard: the mode
-    /// changes under its own lock, so a change landing at the same moment
-    /// leaves at most one card too many or too few. Asking never raises the
-    /// access, so neither grants anything.
     pub async fn request_access(
         &self,
         conversation: &ConversationId,
@@ -443,9 +406,6 @@ impl ConversationService {
         Ok(AccessRequestOutcome::Asked)
     }
 
-    /// What the conversation's agents asked its owner (`ask_owner`) and
-    /// what became of each, newest first: for the owner alone, as the ask
-    /// on a list row is.
     pub async fn decisions(
         &self,
         conversation: ConversationId,
@@ -516,9 +476,6 @@ impl ConversationService {
             .await
     }
 
-    /// Pause auto-pick on the caller's waiting ask `ask_id`, or resume it.
-    /// The owner's alone, as the decisions are. False when that ask is not
-    /// waiting, or was already so.
     pub async fn pause_auto_pick(
         &self,
         conversation: ConversationId,
@@ -533,9 +490,6 @@ impl ConversationService {
             .ok_or(ConversationError::NotFound)?;
         self.access().admit(&record, &caller)?;
         let _shared = self.shared_effect(&conversation, &caller).await?;
-        // Read and written under the summary lock auto-pick records its
-        // answer under: a pause either lands first and holds the pick, or
-        // finds the ask answered and says it did not apply.
         let _writes = self
             .inner
             .records
@@ -590,9 +544,6 @@ impl ConversationService {
         let _ = self.inner.tools.agent_tool_audit.set(audit);
     }
 
-    /// The relay supplies the source identity; the saved running turn supplies
-    /// its actor. Cedar decides whether it may represent the source owner.
-    /// An admitted audit write is supervised even when its caller disappears.
     pub async fn admit_agent_tool(
         &self,
         source: ConversationId,
@@ -676,9 +627,6 @@ impl ConversationService {
         if *stop.borrow() {
             return Err(ConversationError::Unavailable);
         }
-        // Acquire before spawning, and transfer ownership into the detached
-        // task. Source cancellation may release an observation slot, but not a
-        // physical source admission still waiting for metadata or audit I/O.
         let physical = self
             .take_agent_tool_place(&source)
             .ok_or(ConversationError::Unavailable)?;
@@ -704,8 +652,6 @@ impl ConversationService {
         .map_err(|_| ConversationError::Unavailable)?
     }
 
-    /// Resolve and audit authority under the caller's existing admission. The
-    /// held read prevents export/retirement from cutting this operation in two.
     #[allow(clippy::too_many_arguments)]
     pub(in crate::application::service) async fn authorize_admitted_agent_tool(
         &self,
@@ -722,8 +668,6 @@ impl ConversationService {
         _physical: crate::application::SourcePermit,
         _admission: &tokio::sync::RwLockReadGuard<'_, ()>,
     ) -> Result<AgentToolSource, ConversationError> {
-        // Preserve an early existence diagnostic; this record is not the
-        // source authority used after waiting for runtime evidence.
         load_conversation(self.inner.metadata.as_ref(), &source)
             .await?
             .ok_or(ConversationError::NotFound)?;
@@ -756,8 +700,6 @@ impl ConversationService {
             ),
             Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => None,
         };
-        // A shared person's turn calls a tool only while a share still lets
-        // them use the chat, asked as each of the agent's own calls is.
         let share_holds = match &shared {
             Some(person) => {
                 self.shared_call(
@@ -796,15 +738,9 @@ impl ConversationService {
             Some(chat) => Some(self.project_facts(chat).await?),
             None => None,
         };
-        // The snapshot fixes provenance; current metadata fixes resource
-        // authority. In particular, a fence may have landed during live()
-        // or snapshot(). Read it last, directly before synchronous Cedar.
         let record = load_conversation(self.inner.metadata.as_ref(), &source)
             .await?
             .ok_or(ConversationError::NotFound)?;
-        // Closing another thread is also asked on that thread, with the
-        // thread that created it, as the SDK's record of the spawn says, as
-        // a fact: the policy decides whether this turn's thread is it.
         let closed = match (&target, tool.as_str()) {
             (Some(target), CLOSE_THREAD_TOOL) => Some((
                 load_conversation(self.inner.metadata.as_ref(), target).await?,
@@ -813,9 +749,6 @@ impl ConversationService {
             _ => None,
         };
         let conversation = source.to_string();
-        // A turn a share started is asked about as the person who started
-        // it, whose share decides it (`share.turn_tools`), never as the name
-        // the chat was opened in, which may no longer act on it.
         let asked_as = shared.as_ref().unwrap_or(&principal);
         let subject = AccessSubject::AgentTurn {
             organization: record.organization(),
@@ -880,7 +813,6 @@ impl ConversationService {
         });
         let decision = match (decision, &closed) {
             (AccessDecision::Allow { mut policies }, Some((child, creator))) => {
-                // A thread that is not saved is never another's to close.
                 let Some(child) = child else {
                     return Err(ConversationError::NotFound);
                 };
@@ -1026,8 +958,6 @@ impl ConversationService {
             principal_id: principal,
             surface_id: actor.surface_id().into(),
             action_id: request.command,
-            // A tool of a turn a share started opens the chat on that share,
-            // as every command a share admitted does.
             person: shared.clone(),
         };
         caller.actor()?;

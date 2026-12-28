@@ -1,5 +1,3 @@
-//! Scheduler application and durable-adapter recovery regressions.
-
 use super::super::super::{records::SelectionHeld, sending::mutation::SubmissionPermit};
 use super::fold_catalogue_page;
 use crate::application::ConversationError;
@@ -136,7 +134,7 @@ fn service_stored(
     storage: Arc<dyn SessionStorage>,
 ) -> ConversationService {
     let provider = Arc::new(ProviderFactory::default());
-    ConversationService::new(
+    let service = ConversationService::new(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -160,11 +158,11 @@ fn service_stored(
         ConversationLimits::default(),
         None,
     )
-    .unwrap()
+    .unwrap();
+    service.disable_artifacts();
+    service
 }
 
-/// Allows an active admin and refuses every other role. The Cedar bundle is
-/// tested beside its policies; this double is what the service is shown.
 struct AdminOnly;
 
 impl UsageLimitPreferencePolicyEvaluator for AdminOnly {
@@ -184,57 +182,36 @@ impl UsageLimitPreferencePolicyEvaluator for AdminOnly {
     }
 }
 
-/// Preference changes and outcome timestamps, without a database.
 struct RecordingStore {
     enabled: AtomicBool,
     revision: AtomicU64,
-    /// False only for an enable this store has not settled or reverted.
     settled: AtomicBool,
-    /// `(enabled, person)` for each change. An unchanged write is absent.
     changes: Mutex<Vec<(bool, bool)>>,
     outcomes: Mutex<Vec<(String, u64)>>,
-    /// `(allowed, policy ids)` for each Cedar decision that committed.
     decisions: Mutex<Vec<(bool, Vec<String>)>>,
     fail_decision: AtomicBool,
     submits: AtomicUsize,
     opens: AtomicUsize,
-    /// Conversation ids passed to `open`, in order.
     opened: Mutex<Vec<String>>,
-    /// While set, `open` fails and a delivery or model reconciliation cannot commit.
     fail_open: AtomicBool,
     pass_open_once: AtomicBool,
-    /// While set, a delivery pass finds nothing due instead of failing the read.
     idle_delivery: AtomicBool,
-    /// `preference` fails this many times, then returns the stored boolean.
     preference_failures: AtomicUsize,
-    /// When set, delivery claims `due_row` and a submit retry is held until `retry_at_ms`.
     submit_attempts: AtomicBool,
     due_row: Mutex<Option<ScheduledMessage>>,
     retry_at_ms: AtomicU64,
     retry_failures: AtomicU32,
-    /// `(execution id, failures, retry_at_ms)` for each committed submit hold.
     defers: Mutex<Vec<(String, u32, u64)>>,
     reconciles: Mutex<HashMap<String, (u32, u64)>>,
-    /// The next reconcile-debt write fails. The service keeps the debt in memory.
     fail_reconcile_note: AtomicBool,
-    /// Receipts that committed, keyed by request id.
     commands: Mutex<HashMap<String, PreferenceCommandReceipt>>,
-    /// The request that installed the current unsettled enable.
     installed_request: Mutex<String>,
-    /// The next settlement loses, as a concurrent disable would.
     lose_settle: AtomicBool,
-    /// The next revert returns an error and writes nothing.
     fail_revert: AtomicBool,
-    /// The next this many outcome writes fail and leave the row due.
     fail_outcome: AtomicUsize,
-    /// The next outcome write reports the row gone and writes nothing.
     outcome_missing: AtomicBool,
-    /// The next submit hold returns false and writes no retry time.
     fail_defer: AtomicBool,
-    /// The next `begin_submit` returns an error and does not claim the row.
     fail_begin: AtomicBool,
-    /// `status` returns this. The outer `None` means the read fails.
-    /// The inner `None` means the row is gone.
     known_status: Mutex<Option<Option<String>>>,
 }
 
@@ -274,7 +251,6 @@ impl RecordingStore {
         }
     }
 
-    /// Settle `revision` when it is still the enabled preference.
     fn settle_revision(&self, revision: u64) -> bool {
         if self.lose_settle.swap(false, Ordering::SeqCst) {
             return false;
@@ -323,8 +299,6 @@ impl ScheduledMessageStore for RecordingStore {
         Box::pin(async { Ok(None) })
     }
 
-    // This double exercises unrelated store behavior; model invalidation has
-    // dedicated tests against LocalScheduledMessages.
     fn invalidate_usage_limit(
         &self,
         _: SelectionRequest<'_>,
@@ -722,7 +696,6 @@ impl ScheduledMessageStore for RecordingStore {
             .lock()
             .unwrap()
             .push((execution_id.to_owned(), at_ms));
-        // A committed outcome is terminal. The row is no longer due.
         self.due_row.lock().unwrap().take();
         Box::pin(async { Ok(()) })
     }
@@ -895,8 +868,6 @@ impl ScheduledMessageStore for NotifyOnDue {
         Box::pin(async { Ok(None) })
     }
 
-    // This double exercises unrelated store behavior; model invalidation has
-    // dedicated tests against LocalScheduledMessages.
     fn invalidate_usage_limit(
         &self,
         _: SelectionRequest<'_>,
@@ -963,8 +934,6 @@ impl ScheduledMessageStore for NotifyOnDue {
         Box::pin(async { Ok(Vec::new()) })
     }
     fn next_due(&self, _: u64) -> ConversationFuture<'_, Option<u64>> {
-        // One accept, during the first read. A later read must not notify:
-        // the loop would otherwise stay ready and never park.
         let scan = self.scans.fetch_add(1, Ordering::SeqCst);
         if scan == 0 {
             self.wakeup.notify_waiters();
@@ -1061,8 +1030,6 @@ impl CreationStorage for ShiftStorage {
         _: String,
         create: bool,
     ) -> CreationFuture<'_, Option<Arc<dyn CreationStorageLease>>> {
-        // Read-only receipt recovery does not perform the simulated submit.
-        // Advance time only when the command effect opens its writable stream.
         if create {
             self.clock.0.store(9_000, Ordering::SeqCst);
         }
@@ -1342,7 +1309,6 @@ async fn the_outcome_clock_is_read_after_submission() {
     );
 }
 
-/// A committed-session read that fails. Absence is `Ok(None)`.
 struct UnreadableSessions;
 
 impl SessionStorage for UnreadableSessions {
@@ -1542,7 +1508,6 @@ async fn a_failed_outcome_waits_out_its_backoff_and_the_replay_records_it() {
         [("exec-1".into(), 1, 5_000 + SCHEDULE_RETRY_MS)]
     );
 
-    // The row is not due yet. A second pass does not take the lease again.
     assert_eq!(
         service.deliver_due_scheduled().await,
         Some(SCHEDULE_RETRY_MS)
@@ -1667,8 +1632,6 @@ async fn a_failed_outcome_whose_retry_does_not_commit_still_waits() {
     assert!(store.defers.lock().unwrap().is_empty());
 }
 
-/// A `begin_submit` whose transaction does not commit is the same retry.
-/// A missed compare-and-set is not: this error leaves the row `delivering`.
 #[tokio::test]
 async fn a_begin_submit_error_waits_out_its_backoff() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
@@ -1703,9 +1666,6 @@ async fn a_begin_submit_error_waits_out_its_backoff() {
     assert!(store.defers.lock().unwrap().is_empty());
 }
 
-/// A `begin_submit` error keeps its attempt only while the row is still
-/// `delivering`. A cancel, including a preference that is now off, and a
-/// missing row drop it before the backoff ends.
 #[tokio::test]
 async fn a_cancelled_or_missing_row_drops_the_submit_attempt_this_process_kept() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
@@ -1751,8 +1711,6 @@ async fn a_cancelled_or_missing_row_drops_the_submit_attempt_this_process_kept()
     assert!(service.submit_retries().is_empty());
 }
 
-/// A retry the database refused is dropped once the outcome commits.
-/// Later passes do not keep walking that execution.
 #[tokio::test]
 async fn a_committed_outcome_drops_the_submit_attempt_this_process_kept() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
@@ -1777,8 +1735,6 @@ async fn a_committed_outcome_drops_the_submit_attempt_this_process_kept() {
     assert!(service.submit_retries().is_empty());
 }
 
-/// A missing row is terminal the same way. The attempt this process kept
-/// for the uncommitted retry does not stay behind.
 #[tokio::test]
 async fn a_missing_row_drops_the_submit_attempt_this_process_kept() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
@@ -2122,7 +2078,6 @@ async fn a_failed_delivery_plan_waits_out_its_backoff() {
     );
     let store = Arc::new(RecordingStore::new(true));
     store.submit_attempts.store(true, Ordering::SeqCst);
-    // This row has been claimed for delivery but has not crossed begin_submit.
     *store.known_status.lock().unwrap() = Some(Some("delivering".into()));
     store.fail_open.store(true, Ordering::SeqCst);
     *store.due_row.lock().unwrap() = Some(due_row("owner"));
@@ -2205,7 +2160,6 @@ async fn a_delivery_plan_the_database_refuses_does_not_spin() {
     );
     let store = Arc::new(RecordingStore::new(true));
     store.submit_attempts.store(true, Ordering::SeqCst);
-    // This row has been claimed for delivery but has not crossed begin_submit.
     *store.known_status.lock().unwrap() = Some(Some("delivering".into()));
     store.fail_open.store(true, Ordering::SeqCst);
     store.fail_reconcile_note.store(true, Ordering::SeqCst);
@@ -2479,7 +2433,6 @@ async fn a_failed_model_reconciliation_is_retried_when_nothing_is_pending() {
     service.shutdown().await.unwrap();
 }
 
-/// A catalogue page that settles the enable, then fails the walk.
 struct SettleThenFail {
     store: Arc<RecordingStore>,
 }
@@ -2567,7 +2520,6 @@ async fn a_settled_enable_is_not_rolled_back_by_a_later_scan_failure() {
     assert_eq!(store.changes.lock().unwrap().as_slice(), &[(true, true)]);
 }
 
-/// Schedule-store reads that fail a counted number of times, and a scripted renew.
 struct ScriptedSchedule {
     enabled: AtomicBool,
     preference_failures: AtomicUsize,
@@ -2631,8 +2583,6 @@ impl ScheduledMessageStore for ScriptedSchedule {
         Box::pin(async { Ok(None) })
     }
 
-    // This double exercises unrelated store behavior; model invalidation has
-    // dedicated tests against LocalScheduledMessages.
     fn invalidate_usage_limit(
         &self,
         _: SelectionRequest<'_>,
@@ -2925,8 +2875,6 @@ fn catch_up_backoff_doubles_until_it_is_capped() {
     assert_eq!(super::attempt_backoff(30), super::CATCH_UP_RETRY_MAX_MS);
 }
 
-/// The first page of `person-a` cannot say where to resume. `person-b`
-/// is the owner that page skips.
 struct FailThenPlan {
     conversation: crate::domain::Conversation,
     summary: ConversationSummary,
@@ -3119,8 +3067,6 @@ async fn a_failed_catch_up_scan_schedules_the_skipped_owner_on_a_later_pass() {
         .unwrap();
 }
 
-/// A preference read that fails must not park the loop when delivery has
-/// nothing due. The next pass, after the backoff, traverses the owners.
 #[tokio::test(start_paused = true)]
 async fn a_failed_preference_read_retries_catch_up_when_nothing_is_due() {
     let id = ConversationId::new("33333333-3333-4333-8333-333333333333").unwrap();
@@ -3246,9 +3192,6 @@ fn blocked_conversation(id: &ConversationId) -> crate::domain::Conversation {
     .unwrap()
 }
 
-/// Catch-up has finished. A settlement whose plan cannot be read is tried
-/// again only after the backoff, and not on the tight loop that would
-/// otherwise see nothing due.
 #[tokio::test(start_paused = true)]
 async fn a_failed_settlement_is_retried_after_the_backoff() {
     let id = ConversationId::new("11111111-1111-4111-8111-111111111111").unwrap();
@@ -3457,8 +3400,6 @@ fn submitting_row(conversation: &str) -> ScheduledMessage {
     }
 }
 
-/// A retryable submit failure stays retryable, and the same process does
-/// not acquire the row again before the backoff.
 #[tokio::test]
 async fn a_retryable_submit_does_not_spin() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
@@ -3560,8 +3501,6 @@ async fn a_retryable_submit_whose_retry_does_not_commit_still_waits() {
     assert!(store.outcomes.lock().unwrap().is_empty());
     assert!(store.defers.lock().unwrap().is_empty());
 }
-/// Real schedule and command stores exercise preference changes after the
-/// schedule fence, including a restarted delivery owner.
 async fn disabled_recovery_fixture(
     directory: &Path,
     model: &str,
@@ -3878,8 +3817,6 @@ async fn preference_off_recovers_a_saved_turn_after_its_delivery_audit_failed() 
         )
         .await
         .is_err());
-    // Delete through the real owner: it erases saved history before the
-    // schedule payload. The durable Dispatched receipt must still recover.
     assert!(service
         .delete(id.clone(), caller_as("delete"))
         .await
@@ -4103,8 +4040,6 @@ async fn deletion_recovers_original_command_outcomes_after_failed_audit_and_rest
                         .unwrap();
                 }
                 drop(lease);
-                // Adopt the original owner's expired fence, then lose only the
-                // schedule outcome audit. The command journal stays committed.
                 let first_adoption = 5_000 + FENCE_LEASE_MS;
                 clock.0.store(first_adoption, Ordering::SeqCst);
                 schedule.fail_next_outcome_audit();
@@ -4405,9 +4340,6 @@ async fn a_retained_schedule_intent_does_not_relabel_a_distinct_person_command()
         .await
         .unwrap()
         .is_some());
-    // The schedule crossed its original begin_submit but its process died
-    // before SDK admission. This is a different real person action, not an
-    // exact retry of the automatic command's original request identity.
     let person = caller_as("distinct-person-request");
     tokio::time::timeout(
         Duration::from_secs(5),
@@ -4450,8 +4382,6 @@ async fn a_retained_schedule_intent_does_not_relabel_a_distinct_person_command()
 #[tokio::test]
 async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
     let directory = tempfile::tempdir().unwrap();
-    // Real SQLite schedule accept -> claim_due -> begin_submit -> close/reopen;
-    // real RecordStorage command + session store. No fabricated receipt/evidence.
     let (service, schedule, commands, clock, draft_row) =
         disabled_recovery_fixture(directory.path(), "test").await;
     let id = ConversationId::new(&draft_row.conversation).unwrap();
@@ -4468,9 +4398,6 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
         .await
         .unwrap();
 
-    // The reopened store must adopt the expired ORIGINAL fence. Obtain the
-    // actual row as decoded from SQLite, including its retained non-content
-    // command evidence; do not set command_evidence on a struct in the test.
     let adopted_at = 5_000 + FENCE_LEASE_MS;
     clock.0.store(adopted_at, Ordering::SeqCst);
     let rows = schedule.claim_due(adopted_at, 8).await.unwrap();
@@ -4489,9 +4416,6 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
     );
     let original_binding = super::scheduled_submit_binding(&id, &stored).unwrap();
 
-    // Invoke the real scheduler recovery/effect owner, not submit_command with
-    // a caller-supplied boolean claiming to be scheduled. It acquires the real
-    // thread/admission/selection permit and performs begin_submit adoption.
     tokio::time::timeout(Duration::from_secs(5), service.deliver_due_scheduled())
         .await
         .expect("automatic delivery completes within the existing five-second fixture bound");
@@ -4533,9 +4457,6 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
     schedule.fail_next_command_evidence_read();
     let failed_evidence_read = service.person_turns(&id, &automatic_caller, &history).await;
 
-    // Both positives use genuine public person admission. Identical prompt,
-    // surface, and a scheduling-looking execution spelling must not substitute
-    // for durable origin evidence. A prefix filter would fail this positive.
     let genuine = "explicit-person-after-automatic".to_owned();
     let lookalike = format!("{}-person-lookalike", stored.execution_id);
     for execution in [&genuine, &lookalike] {
@@ -4567,8 +4488,6 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
         .await
         .unwrap();
 
-    // Cleanup precedes the intended failing regression assertion, so the
-    // negative control does not leave the real process/storage fixture running.
     service.shutdown().await.unwrap();
     drop(service);
     commands.shutdown().await.unwrap();
@@ -4591,10 +4510,6 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
         "only real person receipts reauthorize report delivery; spelling and text confer no origin"
     );
 }
-
-// One real resolved SDK owner competes at the actual resume/export/delivery
-// entry points. The existing scheduled fixture refuses its stale target after
-// admission; this does not claim provider dispatch or the historical #1030 cause.
 
 #[derive(Default)]
 struct AdmissionOrderMarks(Mutex<HashMap<ConversationId, crate::application::UnfinishedMark>>);
@@ -4653,10 +4568,6 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
     let store = Arc::new(RecordingStore::new(true));
     let service = delivering(&clock, &store, "owner");
-    // These are different conversations: the thread guard is global. The
-    // existing delivery fixture's stale target must still complete its normal
-    // begin_submit/refusal cleanup once admitted. No nonexistent SDK owner is
-    // substituted for recovery's real resolved one.
     let id = ConversationId::new("22222222-2222-4222-8222-222222222222").unwrap();
     service
         .create(
@@ -4681,8 +4592,6 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
         live.agent.state().phase(),
         Phase::Ready | Phase::NotStarted | Phase::Recovering
     ));
-    // Observe the same full slot precondition without widening the private
-    // resumption helper's production visibility for this test.
     {
         let slots = service.inner.conversations.lock().await;
         assert!(slots.get(&id).is_some_and(|slot| {
@@ -4716,8 +4625,6 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
         .thread_families()
         .try_lock(&id)
         .is_none();
-    // Writer FIFO is essential to the reported cycle: queue this writer after
-    // recovery's reader and before delivery's reader.
     let mut export = Box::pin(service.hold_for_export());
     assert!(futures_util::poll!(&mut export).is_pending());
     let mut delivery = Box::pin(service.deliver_due_scheduled());
@@ -4731,8 +4638,6 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
     assert_eq!(store.submits.load(Ordering::SeqCst), 0);
     wake.0.store(0, Ordering::SeqCst);
     drop(initial);
-    // The release synchronously wakes a queued reader. This distinguishes an
-    // actual admission waiter from an earlier attachment-owner/SDK wait.
     let reached_admission = wake.0.load(Ordering::SeqCst) > 0;
 
     let mut recovery_result = None;
@@ -4744,7 +4649,7 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
             },
             async {
                 let held = export.as_mut().await.unwrap();
-                drop(held); // The export cut ends; do not hold it over join!
+                drop(held);
             },
             async {
                 delivery.as_mut().await;
@@ -4754,9 +4659,6 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
     })
     .await;
     let stalled = finished.is_err();
-    // Cancellation here belongs only to the test's export waiter. In the
-    // negative control it breaks writer preference so real delivery and
-    // recovery can finish and release their own actual guards before failure.
     drop(export);
     if stalled {
         tokio::time::timeout(bound, async {

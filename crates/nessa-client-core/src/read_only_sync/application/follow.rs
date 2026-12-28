@@ -186,8 +186,6 @@ pub(crate) fn follow<S: FollowSession, E: FollowEvents<S::Report>>(
         Err(cause) => return Ok(failed(cause)),
     };
     events.following(&following)?;
-    // The recheck pass reads at least what the first view saw, so a later
-    // view at the same cursor brings no record the cache lacks.
     let mut seen = match following.first {
         Wait::View { cursor, .. } => cursor,
         Wait::Ended(ended) => return Ok(follow_ended(ended)),
@@ -203,8 +201,6 @@ pub(crate) fn follow<S: FollowSession, E: FollowEvents<S::Report>>(
         events.pass(trigger, &pass.report)?;
         attempts += 1;
         match pass.result {
-            // Not ready yet. The same pass again, uncounted, until
-            // its attempts are spent; then the cause ends the run.
             PassResult::Failed(Some(cause))
                 if preparing(cause) && attempts < PREPARING_ATTEMPTS =>
             {
@@ -242,7 +238,6 @@ pub(crate) fn follow<S: FollowSession, E: FollowEvents<S::Report>>(
                     trigger = Trigger::View;
                     break;
                 }
-                // Live facts changed, no record did: nothing to copy.
                 Ok(Wait::View { .. }) => {}
                 Ok(Wait::Ended(ended)) => return Ok(follow_ended(ended)),
                 Err(GatewayError::TimedOut) => return Ok(end(EndReason::Idle, None)),

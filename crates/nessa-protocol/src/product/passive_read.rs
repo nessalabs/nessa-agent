@@ -12,14 +12,12 @@ use nessa_sync::replication::domain::{Id, Scope};
 use serde::Serialize;
 use std::io::{Error, Result as IoResult, Write};
 
-/// The product response could not be encoded within its published byte budget.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReadEncodeError {
     ResponseTooLarge,
     InvalidPayload,
 }
 
-/// Invalid wire shape or a source page that failed the sync-engine contract.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReadWireError {
     InvalidRequest,
@@ -84,7 +82,6 @@ pub fn wire_scope(scope: &Scope) -> RecordScope {
     }
 }
 
-/// Decode standard canonical base64 into at most the admitted payload bytes.
 pub fn decode_payload(value: &str, maximum: usize) -> Result<Vec<u8>, ReadWireError> {
     let encoded_max = maximum
         .checked_add(2)
@@ -145,8 +142,6 @@ impl Write for CappedWriter {
     }
 }
 
-/// Serialize the actual generated page result in the product response envelope.
-/// The writer stops before allocating beyond `MAX_RECORD_RESPONSE_BYTES`.
 pub fn encode_response<T: Serialize>(
     request_id: &str,
     result: &T,
@@ -169,7 +164,6 @@ pub fn encode_response<T: Serialize>(
         .map_err(|_| ReadEncodeError::InvalidPayload)
 }
 
-/// Serialize a generated parameter DTO using the existing request frame owner.
 pub fn encode_request<T: Serialize>(
     id: &str,
     method: &str,

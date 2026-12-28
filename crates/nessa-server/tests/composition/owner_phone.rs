@@ -1,4 +1,3 @@
-//! Empty-ledger signed setup through the real authenticated product socket.
 use super::*;
 use nessa_auth::{
     adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial,

@@ -198,7 +198,6 @@ fn disclosure_retains_received_scope_on_retry() {
             .unwrap(),
     )
     .unwrap();
-    // The first client disclosure cannot infer undisclosed selectors from opaque IDs.
     foreign_private.correlate(public(), None).unwrap();
     assert_eq!(
         foreign_private.correlate(public(), Some(&received)),
@@ -261,10 +260,6 @@ fn disclosure_retains_received_scope_on_retry() {
         );
     }
 }
-/// Each class discloses the one grant it asks for and no other: an
-/// environment consent carries `environment.serve` and never the read, and a
-/// reading consent never `environment.serve`, so a relabelled grant does not
-/// decode.
 #[test]
 fn each_class_discloses_only_its_own_grant() {
     let gateway = resource("org-1", "gateway-1");
@@ -367,7 +362,6 @@ fn owner_phone_disclosure_requires_full_same_resource_ordered_capabilities() {
         DisclosedConsent::new(public, audience, grants[0].clone()),
         Err(PairingError::Invalid)
     );
-    // A device client takes an owner-phone invitation; a peer client does not.
     assert!(ConsentClass::DeviceRead.accepts(class));
     assert!(!ConsentClass::PeerRead.accepts(class));
     assert!(!ConsentClass::PeerEnvironment.accepts(class));

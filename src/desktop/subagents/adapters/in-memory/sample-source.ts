@@ -1,11 +1,3 @@
-/**
- * Subagents for the sample workspace, on the injected clock. Independent of
- * experiments. Joined under `sample` from composition. A conversation other
- * than the retry-budget sample has none. Three lines are added to Mara's
- * conversation after the source is first read, far enough apart that a
- * transcript can follow one and then stay put for the next
- * (`sample-source.test.ts`, `verification/desktop/scripts/subagents.mjs`).
- */
 import type { Message } from "../../../workspace/model/transcript"
 import { retryBudgetSession } from "../../../workspace/adapters/in-memory/sample-labs"
 import type { Subagent, SubagentTag } from "../../model/subagent"
@@ -17,13 +9,11 @@ export interface SampleSubagentSchedule {
 }
 
 export interface SampleSubagentSource extends SubagentSource {
-  /** Cancels the lines still waiting to be added. */
   dispose(): void
 }
 
 const none: SubagentRead = { kind: "ready", subagents: [], unreadable: [] }
 
-/** Lines added to Mara's conversation, and when, after the source is first read. */
 const followUps = [
   ["The bucket holds.", 15_000],
   ["The wait stays bounded.", 25_000],
@@ -37,7 +27,6 @@ const tags = {
   history: { id: "history", name: "History", hue: 4 },
 } as const satisfies Record<string, SubagentTag>
 
-/** The sample source. `dispose` cancels a follow-up that has not run. */
 export function sampleSubagentSource(
   schedule: SampleSubagentSchedule,
 ): SampleSubagentSource {
@@ -127,8 +116,6 @@ function build(now: number, extras: readonly Message[]): SubagentRead {
           "Three of the five cases hold. Two are still running.",
           now - 4 * 60_000,
         ),
-        // Long enough that the pane's scroller overflows at 1440×900
-        // (`subagents.mjs` measures a gap past 40px before a line arrives).
         ...Array.from({ length: 18 }, (_, index) =>
           said(
             `mara-pad-${index}`,

@@ -1,9 +1,3 @@
-/**
- * One current attempt at a time
- * (`docs/state/services/auth/auth-hosted-token-holder.md`). Every await in an
- * attempt goes through `step`, which answers only while the attempt is still
- * the current one; a newer attempt or `end()` stops it there.
- */
 export class Superseded extends Error {
   constructor() {
     super("superseded")

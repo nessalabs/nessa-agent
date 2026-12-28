@@ -30,11 +30,6 @@ test("packaged desktop content policy permits required local capabilities", () =
   )
   assert.deepEqual(directives, {
     "default-src": ["'self'"],
-    // Agent replies are parsed by Words (@pierre/words, through the kit's
-    // ReplyMarkdown), which compiles WebAssembly when the window loads. A
-    // policy without 'wasm-unsafe-eval' refuses that compile, and the
-    // window's scripts fail to load at all. It allows compiling WebAssembly
-    // only, not eval.
     "script-src": ["'self'", "'wasm-unsafe-eval'"],
     "style-src": ["'self'", "'unsafe-inline'"],
     "font-src": ["'self'", "data:"],
@@ -42,23 +37,15 @@ test("packaged desktop content policy permits required local capabilities", () =
     "img-src": ["'self'", "asset:", "http://asset.localhost", "blob:", "data:", "https:"],
     "connect-src": [
       "'self'",
-      // The window reads a pasted image's or attached file's bytes back from
-      // its object URL to upload them (desktop/dependencies.ts, `imageBytes`).
-      // 'self' does not match blob: URLs, so without it every attachment
-      // fails as unreadable before anything reaches the gateway.
       "blob:",
       "ipc:",
       "http://ipc.localhost",
-      // Every loopback port: the gateway's stage ports and the ports the app
-      // holds for SSH hosts (src-tauri/src/ssh_hosts/), kept per host.
       "ws://127.0.0.1:*",
       "http://127.0.0.1:*",
       "https:",
     ],
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
-    // Only the MCP Apps sandbox proxy (src-tauri/src/app_sandbox.rs), as a
-    // scheme where the platform gives it one and an http host on Windows.
     "frame-src": ["nessa-sandbox:", "http://nessa-sandbox.localhost"],
     "form-action": ["'none'"],
   })
@@ -76,13 +63,8 @@ test("the updater checks published releases against a public key only", () => {
   assert.deepEqual(updater.endpoints, [
     "https://github.com/nessalabs/nessa-agent/releases/latest/download/latest.json",
   ])
-  // Without this the bundler produces no update artifacts at all, and the
-  // endpoint above would describe releases nothing can install.
   assert.equal(config.bundle.createUpdaterArtifacts, true)
 
-  // The signing key's other half lives outside the repository. A secret key
-  // pasted in here would verify signatures just as happily, so the guard is on
-  // what the configured key actually says it is.
   const key = Buffer.from(updater.pubkey, "base64").toString("utf8")
   assert.match(key, /^untrusted comment: minisign public key: [0-9A-F]+\n/)
   assert.doesNotMatch(key, /secret key/i)
@@ -313,9 +295,6 @@ test("equal-form build arguments reach final verification unchanged", () => {
   assert.ok(!calls[0].args.includes("--stage=dev"), "private stage option reached Tauri")
   assert.equal(calls[0].options.env.NESSA_STAGE, "dev")
   assert.equal(calls[0].options.env.VITE_NESSA_STAGE, "dev")
-  // Build, then staple the disk image, then verify. The staple is between the
-  // two because the bundler notarizes the app and builds the image around it,
-  // leaving the image itself without a ticket for the verification to find.
   assert.equal(calls.length, 3)
   assert.deepEqual(calls[1].args, ["scripts/desktop/notarize-disk-image.mjs"])
   assert.deepEqual(calls[2].args, ["scripts/desktop/verify-macos-bundle.mjs"])
@@ -327,7 +306,6 @@ test("equal-form build arguments reach final verification unchanged", () => {
   }
 })
 
-/** A disk image that cannot be stapled is not one to go on and verify. */
 test("a failed staple stops the build before verification", () => {
   const calls = []
   const status = runDesktopBuild({
@@ -365,8 +343,6 @@ test("a Linux build verifies its packages and staples nothing", () => {
 })
 
 test("a Linux build makes exactly what a Linux release builds", () => {
-  // The config's "all" would include an AppImage, whose bundler rewrites the
-  // runtime (release-assets.mjs says why).
   const calls = []
   const status = runDesktopBuild({
     args: [],
@@ -381,8 +357,6 @@ test("a Linux build makes exactly what a Linux release builds", () => {
   const bundles = calls[0].args.indexOf("--bundles")
   assert.equal(calls[0].args[bundles + 1], releaseBundles("x86_64-unknown-linux-gnu"))
   assert.equal(calls[1].options.env.NESSA_BUILD_BUNDLES, "deb")
-  // A choice of bundles is refused before the build starts, in every form
-  // Tauri reads one: the release's bundles are the only Linux build.
   for (const args of [
     ["--bundles", "rpm"],
     ["--bundles", "deb", "rpm"],
@@ -465,13 +439,11 @@ test("arguments after -- are the runner's: no option of ours is read there", () 
   assert.equal(calls[0].options.env.NESSA_STAGE, "prod")
   assert.equal(choosesBundles(["-vb", "deb"]), true)
   assert.equal(choosesBundles(["--config", "{}"]), false)
-  // Errs toward refusing: an attached value is read as flags.
   assert.equal(choosesBundles(['-c{"bundle":{}}']), true)
   assert.equal(choosesBundles(["--config", '{"bundle":{}}']), false)
 })
 
 test("the verifier is told when the build began", () => {
-  // It checks the package this build wrote, not one an earlier build left.
   const calls = []
   runDesktopBuild({
     args: [],
@@ -537,14 +509,6 @@ test("runtime preparation assembles supported POSIX resources without enabling W
   assert.deepEqual(loaded, ["darwin", "darwin-panel", "linux"])
 })
 
-/**
- * The CSP is a string in a JSON file and the ports are a table in another; only
- * a test can hold the two together. A packaged build names the port its own
- * stage listens on, so a stage whose port the policy does not allow produces a
- * bundle where every gateway request is blocked — visible as "gateway
- * unavailable" and a console violation, and only in a packaged build, because
- * `devCsp` is null and neither `tauri dev` nor `pnpm web` enforces this.
- */
 test("the content policy reaches every port a stage can listen on", () => {
   const table = JSON.parse(readFileSync("protocol/defaults/gateway-ports.json", "utf8"))
   const config = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"))
@@ -564,7 +528,6 @@ test("the content policy reaches every port a stage can listen on", () => {
   }
 })
 
-/** The bundler deletes a .app nobody named, and the .app is what is verified. */
 test("a macOS build that would not keep the .app is refused before it starts", () => {
   for (const args of [["--bundles", "dmg"], ["--bundles=dmg"], ["-b", "dmg"]]) {
     const started = []
@@ -594,11 +557,6 @@ test("a macOS build that would not keep the .app is refused before it starts", (
   }
 })
 
-/**
- * `just release` picks its macOS bundles only on a Mac, and no pull request job
- * runs the recipe there, so the choice is held to the macOS build's own refusal
- * here, where every platform runs it.
- */
 test("the justfile's macOS bundle choices pass the macOS build's own check", () => {
   const recipe = readFileSync("justfile", "utf8")
   for (const name of ["release-bundles", "fast-bundles"]) {
@@ -615,8 +573,6 @@ test("the justfile's macOS bundle choices pass the macOS build's own check", () 
     })
     assert.equal(status, 0, `${name}: ${choice}`)
   }
-  // The checked choices only matter if every build the recipes run takes
-  // them, and no recipe names its own bundles.
   const builds = recipe
     .split("\n")
     .filter((line) => line.includes("scripts/desktop/build.mjs"))

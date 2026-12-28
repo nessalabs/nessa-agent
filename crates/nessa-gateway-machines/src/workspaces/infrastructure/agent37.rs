@@ -19,7 +19,6 @@ use workspace_sdk::{
 const READY_BUDGET: Duration = Duration::from_secs(85);
 
 pub struct Agent37Provider {
-    /// Another API and tunnel, for tests; Agent37's own when `None`.
     pub endpoints: Option<(String, String)>,
     pub retired: Arc<dyn IRetiredKeys>,
 }
@@ -43,10 +42,7 @@ impl Agent37Provider {
     }
 }
 
-/// Enrolls this install in an Agent37 workspace: an SSH key made now with
-/// the system's `ssh-keygen`, and the template release this build pins.
 pub struct SdkAgent37Enrollment {
-    /// The release new VMs are made from; `None` when this build has none.
     pub template: Option<&'static str>,
 }
 #[async_trait]
@@ -60,8 +56,6 @@ impl crate::workspaces::application::Agent37Enrollment for SdkAgent37Enrollment 
             .await
             .map_err(|_| Failure::Provider)?;
         crate::workspaces::domain::Agent37Connection::new(
-            // Moved out, so no copy is left unwiped; the wrapper wipes
-            // the empty string left behind.
             std::mem::take(&mut *key),
             identity.private_key().to_vec(),
             identity.public_key().into(),
@@ -86,8 +80,6 @@ fn identity(account: &Agent37Account) -> Result<Agent37Identity, Failure> {
 impl BoxCloud for Agent37Provider {
     async fn validate(&self, connection: &CloudConnection) -> Result<(), Failure> {
         let account = agent37(connection).map_err(failure)?;
-        // One key for the install, registered for the whole workspace;
-        // registering it again is accepted.
         self.account(account)?
             .register(&identity(account)?, "nessa")
             .await
@@ -124,8 +116,6 @@ impl BoxCloud for Agent37Provider {
         connection.new_box(None)
     }
 
-    /// Agent37's own tunnel to an instance needs the account's API key, so
-    /// no client of a box could open it: Agent37 has no address to give.
     async fn publish(
         &self,
         _connection: &CloudConnection,

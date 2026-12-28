@@ -1,4 +1,3 @@
-//! One registry commit owns both the signed original receipt and owner approval.
 use super::{
     super::DeviceStore, enrollment::validate_pairing_admission, projection::StoredPairing,
 };
@@ -91,7 +90,6 @@ impl OwnerPhoneStore for DeviceStore {
                 let record = entry
                     .restore(&current.transitions)
                     .map_err(PairingStoreError::Domain)?;
-                // A freshly minted intent must never mutate or authorize replay of the original.
                 if record.intent() != admission.intent() {
                     return Err(PairingStoreError::Domain(PairingError::Conflict));
                 }
@@ -183,9 +181,6 @@ impl OwnerPhoneStore for DeviceStore {
             .map_err(|_| PairingStoreError::Unavailable)?;
         let current = slot.as_ref().ok_or(PairingStoreError::Unavailable)?;
         validate_pairing_admission(current, admission, clock.unix_milliseconds(), true)?;
-        // Existing-original issuer belongs to validate_pairing_admission. The
-        // supplied request must equal its stored original, whose restoration
-        // binds source to intent; the receipt's intent is compared below.
         let index = original(&current.pairings, request.source(), request.id())?
             .ok_or(PairingStoreError::NotFound)?;
         let entry = &current.pairings[index];

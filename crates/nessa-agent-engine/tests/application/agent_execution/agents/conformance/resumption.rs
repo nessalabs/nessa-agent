@@ -497,9 +497,6 @@ async fn a_decline_audits_its_applied_decision_despite_a_failed_terminal_save() 
         let saved = cut_off_while_running("decline-save").await;
         let (agent, backend, storage, _hold) = restore_holding(saved).await;
         let turn = agent.owed_turns().await.remove(0);
-        // Interrupted and the original decline preparation commit; the final
-        // NotResumed decision is retained but its adapter rejects that write.
-        // The additional preparation protects audit attribution through restart.
         let failed_write = storage.writes() + 3;
         storage.0.lock().unwrap().fail_write = Some(failed_write);
         backend.audit.reject.store(reject_audit, Ordering::SeqCst);
@@ -572,7 +569,6 @@ async fn a_failed_interrupted_save_does_not_invent_a_decline_decision() {
 #[tokio::test]
 async fn a_spent_chain_of_suspended_turns_is_recorded_ended() {
     let mut saved = stopped_storage(Stop::Suspend).await;
-    // The original and its three successors are each stopped by a shutdown.
     for attempt in 1..=4 {
         let (agent, backend, storage, _hold) = restore_holding(saved).await;
         *backend.execution_report.lock().unwrap() = Some(ExecutionReport::cancelled_locally(
@@ -648,10 +644,6 @@ async fn a_successor_whose_audit_record_fails_still_runs_and_says_so() {
     );
     assert!(!owed_turn_ids(&storage.snapshot()).contains(turn.execution_id()));
     backend.audit.reject.store(false, Ordering::SeqCst);
-    // The host still has the receipt to watch. What the turn then comes to
-    // is the agent's own audit rule (the same sink also refused the
-    // successor's admission record); the original is not owed again, and
-    // a successor that failed this way is owed in its place.
     let successor = admission.id().clone();
     let _ = hold.send(());
     let _ = bounded(admission.wait()).await;
@@ -873,7 +865,6 @@ async fn person_message_while_retry_waits(next_id: &str) {
         successors.push(admission);
     }
     bounded(backend.dispatched.notified()).await;
-    // The person saw the failure and wrote again; it waits behind the retry.
     let next = agent
         .enqueue(request(next_id), Submitter::owner(actor()))
         .await
@@ -1387,8 +1378,6 @@ async fn prepared_cancellation_delivery_waits_for_its_own_history_ack_before_ret
         async move { restored.retry_cancelled_receipts().await }
     });
     bounded(waiting).await.unwrap();
-    // Preparation is already saved. Fail precisely the write after audit ACK,
-    // before any second retry can flush that first owner's pending receipt.
     storage.fail_next();
     release.send(()).unwrap();
     assert!(matches!(
@@ -1564,8 +1553,6 @@ async fn prepared_cancellation_receipt_restarts_under_its_original_decision_and_
     bounded(restored.close(actor())).await.unwrap();
 }
 
-// Test-only additions for disposable exact-85697c4f source copy.
-// Append to tests/application/agent_execution/agents/conformance/resumption.rs.
 #[tokio::test]
 async fn cycle8_same_lease_sdk_proof_is_retired_before_reacquisition() {
     for mode in [0, 1, 2] {
@@ -1670,8 +1657,6 @@ async fn cycle8_same_lease_sdk_proof_is_retired_before_reacquisition() {
             "the actual second cleanup may acknowledge the new acquisition"
         );
         if mode == 2 {
-            // Observe the producer's durable fact directly: another gateway
-            // obligation must not mask an SDK proof issued without its audit ACK.
             reattach_after_explicit_close(&agent).await;
             *backend.cleanup.lock().unwrap() =
                 nessa_agent_engine::agent_execution::providers::CleanupReport::confirmed(
@@ -1737,8 +1722,6 @@ async fn cycle8_overlapping_decline_joins_first_audit_attempt() {
         async move { agent.decline_turn(&turn, resumer()).await }
     });
     bounded(waiting).await.unwrap();
-    // This second deterministic sink gate records whether an overlapping retry
-    // starts another sink call while the first exact decision is still held.
     let (entered_second, mut waiting_second) = oneshot::channel();
     let (release_second, held_second) = oneshot::channel();
     *backend.audit.pause.lock().unwrap() = Some((entered_second, held_second));
@@ -1751,7 +1734,6 @@ async fn cycle8_overlapping_decline_joins_first_audit_attempt() {
         entry = &mut waiting_second => { entry.unwrap(); true }
         () = tokio::time::sleep(Duration::from_secs(1)) => false,
     };
-    // Release both actual writes before reporting a failed oracle.
     release.send(()).unwrap();
     let _ = release_second.send(());
     bounded(first).await.unwrap().unwrap();
@@ -2098,7 +2080,6 @@ fn usage_limit_error_for_resumption() -> AgentError {
 async fn a_canonical_successor_limit_withholds_an_earlier_runner_stopped_tail() {
     let (agent, backend, storage) = failed_with(AgentError::Deadline).await;
     let owed = agent.owed_turns().await;
-    // Setup uses failed_with's existing deterministic failed/behind fixture.
     let failed = owed
         .iter()
         .find(|turn| turn.execution_id().as_str() == "failed")
@@ -2146,8 +2127,6 @@ async fn a_canonical_successor_limit_withholds_an_earlier_runner_stopped_tail() 
     let saved_ids = owed_turn_ids(&snapshot);
     let executions_before_stale = backend.executions.lock().unwrap().clone();
 
-    // Test the stale captured capability too: an empty listing alone is not
-    // proof that settle_owed refuses the earlier RunnerStopped tail.
     let (stale_not_owed, stale_observation) =
         match bounded(agent.resume_turn(&behind, resumer())).await {
             Ok(Resumed::NotOwed) => (true, "NotOwed".to_owned()),
@@ -2172,8 +2151,6 @@ async fn a_canonical_successor_limit_withholds_an_earlier_runner_stopped_tail() 
     *backend.execution_fault.lock().unwrap() = None;
     let closed = bounded(agent.close(actor())).await;
 
-    // Distinguishing assertions run after draining any unexpectedly admitted
-    // work and closing the actual Agent. Observations are from before close.
     assert_eq!(closed, Ok(CloseOutcome { forced: false }));
     assert_eq!(successor_outcome, Err(limit));
     assert_eq!(canonical, Some(successor.clone()));

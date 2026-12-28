@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The `ui/*` bridge, in jsdom, through the real frame transport: an app's
- * frame is a jsdom iframe, what the app says is a `MessageEvent` from that
- * frame's window and the sandbox's origin, and what the host says is what
- * reaches the frame's `postMessage`. The messages are the spec's own
- * examples (MCP Apps 2026-01-26). Each test names the row or ordering of the
- * design table on #349 it holds.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fixtureAppHtml } from "../fixture/fixture-app"
 import { fixtureCall, fixtureServerPort } from "../fixture/fixture-plugin"
@@ -49,7 +41,6 @@ const context: HostContext = {
   safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
 }
 
-/** A deferred answer, so a test decides when a port settles. */
 function deferred<T>() {
   let resolve!: (value: T) => void
   let reject!: (error: unknown) => void
@@ -62,11 +53,9 @@ function deferred<T>() {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-// Each harness's mounts are numbered, so a test can tell one from another.
 let mounts = 0
 const mountId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
 
-/** The address the fixture's call is reached at from mount `instanceId`. */
 const addressOf = (instanceId: string): AppAddress => ({
   sessionId: "session-a",
   server: "weather",
@@ -76,19 +65,14 @@ const addressOf = (instanceId: string): AppAddress => ({
 interface Harness {
   readonly bridge: AppBridge
   readonly frame: HTMLIFrameElement
-  /** Everything posted to the frame, with the origin it was addressed to. */
   readonly posted: { message: Outgoing; origin: string }[]
   readonly views: AppViewState[]
   readonly opened: OpenPlace[]
-  /** The conversations a `nessa:session/<id>` link brought to the front. */
   readonly sessions: string[]
   readonly closed: { count: number }
   readonly timers: { ms: number; run: () => void; cancelled: boolean }[]
-  /** The app (or anything else on the page) says something. */
   say(data: unknown, from?: { source?: Window | null; origin?: string }): void
-  /** The posts since the last call, messages only. */
   take(): Outgoing[]
-  /** Fires the deadline still armed. */
   deadline(): void
   transport: FrameTransport
 }
@@ -139,7 +123,6 @@ function harness(
     }),
     ...options.ports,
   }
-  // The transport is made before the bridge posts anything, as the view's frame is.
   const made: { bridge?: AppBridge } = {}
   const transport = frameTransport(frame, sandbox.origin, (message) =>
     made.bridge?.receive(message),
@@ -209,7 +192,6 @@ const initializeRequest = {
   },
 }
 
-/** Through the handshake to `live`; the posts so far are taken. */
 async function live(app: Harness) {
   await flush()
   app.say({ jsonrpc: "2.0", method: "ui/notifications/sandbox-proxy-ready", params: {} })
@@ -262,13 +244,9 @@ describe("the handshake", () => {
     ).toBe(true)
     expect(html).toContain("connect-src 'none'")
     expect(html.endsWith(fixtureAppHtml)).toBe(true)
-    // The proxy is handed the same policy, for its own document.
     const policy = (ready as unknown as { params: { policy: string } }).params.policy
     expect(policy.startsWith("default-src 'none'; ")).toBe(true)
     expect(html).toContain(`content="${policy}"`)
-    // And how long the app's frame has, after each of its loads, to answer
-    // the proxy's check (L32): as long as the host waits for the app to
-    // initialize.
     expect(
       (ready as unknown as { params: { checkWithin: number } }).params.checkWithin,
     ).toBe(deadlines.initialize)
@@ -624,7 +602,6 @@ describe("what fails", () => {
       expect(app.bridge.view(), stage).toMatchObject({
         lifecycle: { kind: "failed", reason: "load" },
       })
-      // Nothing more reaches a frame that is gone.
       app.take()
       app.say({ jsonrpc: "2.0", id: 9, method: "ping" })
       expect(app.take(), stage).toEqual([])
@@ -632,7 +609,6 @@ describe("what fails", () => {
     const met = harness()
     await live(met)
     expect(met.timers.every((timer) => timer.cancelled)).toBe(true)
-    // A stale deadline that fires anyway changes nothing.
     met.timers[0]!.run()
     expect(met.bridge.view().lifecycle.kind).toBe("live")
   })
@@ -695,7 +671,6 @@ describe("what reaches the bridge", () => {
     const hostile = { jsonrpc: "2.0", id: 3 }
     Object.defineProperty(hostile, "method", { get: getter, enumerable: true })
     app.say(hostile)
-    // Read once into the copy; acted on from the copy alone.
     expect(getter).toHaveBeenCalledTimes(1)
   })
 
@@ -1143,12 +1118,6 @@ describe("the mount and its release (#384)", () => {
   })
 })
 
-/**
- * An app in its conversation (#390): `ui/message` and
- * `ui/update-model-context` through the conversation port, each answered as
- * the desktop's table on #390 says (rows D1–D16; the adapter's own rows are
- * `app-messages.test.ts`'s).
- */
 describe("an app in its conversation (#390)", () => {
   const messageRequest = (
     id: number,
@@ -1166,7 +1135,6 @@ describe("an app in its conversation (#390)", () => {
     params,
   })
 
-  /** A conversation port answering each request with the next of `answers`. */
   function speaking(answers: ConversationAnswer[] = [], within = deadlines.request) {
     const asked: { method: string; address: AppAddress; sent: unknown }[] = []
     const next = async () => answers.shift() ?? ({ kind: "ok", result: {} } as const)
@@ -1198,7 +1166,6 @@ describe("an app in its conversation (#390)", () => {
     expect(asked).toEqual([
       {
         method: "message",
-        // The app's own call and this mount, never anything the app said.
         address: addressOf(mountId(1)),
         sent: [
           { type: "text", text: "Plot May" },
@@ -1393,7 +1360,6 @@ describe("an app in its conversation (#390)", () => {
     app.bridge.remove()
     await flush()
     expect(released).toEqual([addressOf(mountId(1))])
-    // Withdrawn, its answer reaches no app.
     review.resolve({ kind: "refused", reason: "The request was withdrawn" })
     await flush()
     expect(app.take().filter((message) => "id" in message && message.id === 2)).toEqual(
@@ -1531,8 +1497,6 @@ describe("an app in its conversation (#390)", () => {
     app.say(update(3, "B"))
     await flush()
     expect(sent).toEqual(["A"])
-    // The app leaves its frame: the view fails, and is not gone. Only the
-    // mount's release ends the queued request.
     app.say({ jsonrpc: "2.0", method: "ui/notifications/sandbox-app-left", params: {} })
     await flush()
     expect(app.bridge.view().lifecycle.kind).toBe("failed")
@@ -1542,7 +1506,6 @@ describe("an app in its conversation (#390)", () => {
   })
 
   it("D15, D-D (E2-3): a settled request leaves no listener on its mount's signal, however many the mount makes", async () => {
-    // The mount's signal, as its resource read is given it.
     const signals: AbortSignal[] = []
     const server = fixtureServerPort()
     const app = harness({
@@ -1558,7 +1521,6 @@ describe("an app in its conversation (#390)", () => {
     await flush()
     const [mountSignal] = signals
     expect(mountSignal).toBeDefined()
-    // What listens for the mount's abort now, by adding and removing.
     const listening = new Set<unknown>()
     let added = 0
     const add = mountSignal!.addEventListener.bind(mountSignal)
@@ -1586,7 +1548,6 @@ describe("an app in its conversation (#390)", () => {
     expect(
       app.take().filter((message) => "result" in message && message.id !== 1),
     ).toHaveLength(3 * pendingLimit)
-    // One listener a request, each gone once its request was answered.
     expect(added).toBe(3 * pendingLimit)
     expect(listening.size).toBe(0)
   })
@@ -1598,7 +1559,6 @@ describe("an app in its conversation (#390)", () => {
     app.say(update(2, "A"))
     app.say(update(3, "B"))
     await flush()
-    // B's deadline passes while A is still with the gateway.
     const [, bDeadline] = app.timers.filter((timer) => !timer.cancelled)
     bDeadline!.run()
     app.say(update(4, "C"))
@@ -1626,7 +1586,6 @@ describe("an app in its conversation (#390)", () => {
     app.say(update(1, "first"))
     await flush()
     let id = 100
-    // Five waves of as many as the bridge holds, each timed out before its turn.
     for (let wave = 0; wave < 5; wave++) {
       for (let each = 0; each < pendingLimit - 1; each++) app.say(update(id++, "flood"))
       for (const timer of app.timers.filter((timer) => !timer.cancelled)) timer.run()
@@ -1635,7 +1594,6 @@ describe("an app in its conversation (#390)", () => {
     expect(app.take().filter((message) => "error" in message)).toHaveLength(
       5 * (pendingLimit - 1) + 1,
     )
-    // One more, live, after the flood.
     app.say(update(2, "last"))
     answers.shift()?.()
     for (let round = 0; round < 5; round++) await flush()
@@ -1934,7 +1892,6 @@ describe("a live app's other requests", () => {
     answer.resolve({ kind: "ok", result: {} })
     await flush()
     expect(app.take()).toEqual([])
-    // The id is free again: a new request under it is handled.
     app.say({ jsonrpc: "2.0", id: 1, method: "ping" })
     expect(app.take()).toEqual([{ jsonrpc: "2.0", id: 1, result: {} }])
   })
@@ -2058,7 +2015,6 @@ describe("the end", () => {
       { jsonrpc: "2.0", id: teardownId, method: "ui/resource-teardown", params: {} },
     ])
     expect(app.closed.count).toBe(0)
-    // O7: asked again while ending, nothing more.
     app.say({ jsonrpc: "2.0", method: "ui/notifications/request-teardown" })
     expect(app.take()).toEqual([])
     app.say({ jsonrpc: "2.0", id: "another", result: {} })
@@ -2066,7 +2022,6 @@ describe("the end", () => {
     app.say({ jsonrpc: "2.0", id: teardownId, result: {} })
     expect(app.closed.count).toBe(1)
     expect(app.bridge.view().lifecycle.kind).toBe("gone")
-    // O7: an answer after it is gone changes nothing.
     app.say({ jsonrpc: "2.0", id: teardownId, result: {} })
     expect(app.closed.count).toBe(1)
   })

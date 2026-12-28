@@ -129,7 +129,6 @@ impl Registered {
             .unwrap()
     }
     fn reopen(&mut self) {
-        // Replace the handle only after its canonical lock owner is dropped.
         let replacement_root = tempfile::tempdir().unwrap();
         let replacement_private = replacement_root.path().join("private");
         nessa_local_storage::create_directory(&replacement_private).unwrap();
@@ -463,8 +462,6 @@ async fn installed_intent_contradictions_reject_before_live_or_restored_publicat
             "{field}"
         );
         assert_eq!(std::fs::read_dir(&f.audit).unwrap().count(), count_before);
-        // Cold open must also refuse, before publication. Release the original
-        // canonical lock using the same isolated replacement helper.
         let replacement = Registered::new();
         drop(std::mem::replace(&mut f.store, replacement.store));
         assert!(

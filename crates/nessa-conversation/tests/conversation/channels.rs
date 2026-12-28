@@ -1,6 +1,3 @@
-//! A channel is made once per request id, in a folder the person chose or
-//! one made for it; a conversation created in it starts with its defaults
-//! and its agent is built in its folder; nobody else can use it.
 use super::*;
 use crate::application::{
     ConversationAgent, ConversationAgentFuture, ConversationAgentSource, ConversationAgents,
@@ -32,15 +29,11 @@ mod who_does_what;
 
 const CODEX_MODEL: &str = "gpt-5.6-terra";
 
-/// What each resolution asked for, and where.
 type Asked = (AgentId, String, ConversationApprovalMode, Option<PathBuf>);
 
-/// Answers every agent with one fake provider on the model asked for, and
-/// records each ask, with the place a channel's agent was asked to work in.
 struct RecordingSource {
     factory: Arc<ProviderFactory>,
     asked: Mutex<Vec<Asked>>,
-    /// The style each opening was told, in order.
     styles: Mutex<Vec<Option<String>>>,
     briefs: Mutex<Vec<crate::application::AgentBrief>>,
 }
@@ -129,9 +122,6 @@ impl ConversationAgentSource for RecordingSource {
     }
 }
 
-/// Folders as a fixed table says: `/missing` is not there, `/file` is a
-/// file, `/refused` is refused, and a made folder is under `/data/channels`.
-/// A path named in `gone` was removed since it was attached.
 #[derive(Clone, Default)]
 struct TableFolders {
     gone: Arc<Mutex<Vec<String>>>,
@@ -157,7 +147,6 @@ impl ChannelFolders for TableFolders {
             "/missing" => Err(FolderRefusal::NotFound),
             "/file" => Err(FolderRefusal::NotADirectory),
             "/refused" => Err(FolderRefusal::Refused),
-            // A link, kept as where it leads.
             "/link" => Ok(ChannelPath::new(PathBuf::from(absolute("/work/repo"))).unwrap()),
             _ => Ok(chosen.clone()),
         }
@@ -614,14 +603,12 @@ async fn a_chosen_folder_is_kept_resolved_and_a_refused_one_says_why() {
         .await;
     assert!(!linked.folder().made);
     assert_eq!(linked.folder().path.as_str(), absolute("/work/repo"));
-    // A retry naming the same place another way is the same request.
     assert_eq!(
         fixture
             .channel("request-1", Some(absolute("/work/repo").as_str()))
             .await,
         linked
     );
-    // Two channels may share a folder.
     let shared = fixture
         .channel("request-2", Some(absolute("/work/repo").as_str()))
         .await;
@@ -700,8 +687,6 @@ async fn a_conversation_in_a_channel_starts_with_its_defaults_in_its_folder() {
         )
         .await
         .unwrap();
-    // Asked when it is created and again when it is opened: both times in
-    // the channel's folder.
     let asked = fixture.asked();
     assert!(!asked.is_empty());
     for each in asked {
@@ -719,7 +704,6 @@ async fn a_conversation_in_a_channel_starts_with_its_defaults_in_its_folder() {
         fixture.service.channel_id_of(&id).await.unwrap(),
         Some(channel.id().clone())
     );
-    // A conversation is listed once something was said in it.
     fixture
         .service
         .submit(
@@ -755,8 +739,6 @@ async fn a_conversation_in_a_channel_starts_with_its_defaults_in_its_folder() {
     .await
     .expect("the conversation is listed");
     assert_eq!(entry.channel_id.as_deref(), Some(channel.id().as_str()));
-    // What the caller names wins over the channel's defaults; another agent
-    // does not take the channel's model, which is its own agent's.
     let other = new_id();
     fixture
         .service
@@ -831,7 +813,6 @@ async fn nobody_else_can_start_a_conversation_in_a_channel() {
             "{who}: {refused:?}"
         );
     }
-    // A channel's folder is on this machine: it runs nowhere else.
     assert!(matches!(
         fixture
             .service
@@ -858,8 +839,6 @@ async fn nobody_else_can_start_a_conversation_in_a_channel() {
 
 #[tokio::test]
 async fn a_creation_that_names_no_preset_is_judged_by_its_channels() {
-    // What a check of the creation (an owner phone's) is told it starts in
-    // is the channel's preset, the one the conversation then gets.
     let fixture = Fixture::new();
     let channel = fixture.channel("request-1", None).await;
     let asks = |who: &'static str, channel: Option<ChannelId>| {
@@ -916,8 +895,6 @@ async fn a_thread_an_agent_starts_keeps_its_conversations_preset_not_the_channel
             Some(ConversationApprovalMode::Auto)
         )
     );
-    // The person turned it down to Ask: its threads start in Ask, though the
-    // channel's default is Auto. The agent is built again in the folder.
     fixture.asked();
     fixture
         .service
@@ -957,9 +934,6 @@ async fn a_thread_an_agent_starts_keeps_its_conversations_preset_not_the_channel
 
 #[tokio::test]
 async fn a_retry_is_answered_with_the_kept_channel_after_what_it_named_is_gone() {
-    // The answer to a create was lost, and before the retry the attached
-    // folder and the chosen one were removed: the channel was still made,
-    // and the retry is told so rather than asked to change the request.
     let fixture = Fixture::new();
     let made = fixture
         .channel("request-1", Some(absolute("/work/repo").as_str()))
@@ -974,7 +948,6 @@ async fn a_retry_is_answered_with_the_kept_channel_after_what_it_named_is_gone()
             .await,
         made
     );
-    // A new request naming them is refused.
     assert_eq!(
         fixture
             .service
@@ -989,8 +962,6 @@ async fn a_retry_is_answered_with_the_kept_channel_after_what_it_named_is_gone()
     );
 }
 
-/// An agent's own store of sessions: says where each erasure was asked from,
-/// and whether the conversation was still in its channel then.
 struct PlaceEraser {
     channels: Mutex<Option<ConversationService>>,
     asked: Mutex<Vec<(Option<PathBuf>, bool)>>,
@@ -1071,8 +1042,6 @@ async fn a_deleted_conversation_is_erased_from_its_channels_folder_then_let_go()
         )
         .await
         .unwrap();
-    // This bounds fixture completion, not the product's turn latency. The
-    // Windows CI runner runs two server partitions alongside each other.
     tokio::time::timeout(std::time::Duration::from_secs(15), async {
         loop {
             let view = fixture
@@ -1095,7 +1064,6 @@ async fn a_deleted_conversation_is_erased_from_its_channels_folder_then_let_go()
         .delete(id.clone(), caller("person", "delete"))
         .await
         .unwrap();
-    // Asked from the channel's folder, while the conversation was still in it.
     assert_eq!(
         eraser.asked.lock().unwrap().clone(),
         vec![(Some(PathBuf::from(absolute("/work/repo"))), true)]
@@ -1121,8 +1089,6 @@ async fn a_person_keeps_at_most_the_channels_the_rules_allow() {
             .await,
         Err(ChannelError::LimitReached)
     );
-    // A retry of one already made is still answered, and somebody else's
-    // channels are their own.
     fixture.channel("request-0", None).await;
     fixture
         .service
@@ -1248,8 +1214,6 @@ async fn owned_threads_use_channel_start_and_an_asked_access_but_no_channel_over
             mode,
             "the channel start owner's current preset survives owned preparation"
         );
-        // A thread that names where it runs stays in the channel and on the
-        // parent's preset all the same.
         let named = new_id();
         fixture
             .service
@@ -1426,7 +1390,6 @@ async fn only_the_owner_switches_a_coordinator_and_on_again_is_the_same_chat() {
             "{who} switched {id:?}"
         );
     }
-    // Asking for what it already is changes nothing and records nothing.
     let same = fixture
         .service
         .set_channel_coordinator(&caller("person", "switch"), made.id(), true)
@@ -1447,7 +1410,6 @@ async fn only_the_owner_switches_a_coordinator_and_on_again_is_the_same_chat() {
         .await
         .unwrap();
     assert!(on.coordinator_on());
-    // On again is the same chat: nothing about it was retired.
     assert_eq!(on.coordinator_id(), made.coordinator_id());
     let listed = fixture
         .service
@@ -1508,7 +1470,6 @@ async fn a_channel_made_without_a_coordinator_keeps_one_ready_to_turn_on() {
         .await
         .unwrap();
     assert!(!made.coordinator_on());
-    // A retry answers the same channel, still off.
     let again = fixture
         .service
         .create_channel(
@@ -1592,8 +1553,6 @@ async fn a_coordinator_switch_that_cannot_be_recorded_is_refused_and_changes_not
 #[tokio::test]
 async fn a_channels_threads_run_here_and_are_told_its_folder() {
     let fixture = Fixture::new();
-    // Every gateway runs only its own agents (ADR 1417): a channel has no
-    // other computer to name.
     let made = fixture
         .service
         .create_channel(
@@ -1617,7 +1576,6 @@ async fn a_channels_threads_run_here_and_are_told_its_folder() {
         )
         .await
         .unwrap();
-    // Its agent runs here, so it is told the channel's folder.
     let told = fixture
         .service
         .agent_place(&thread)
@@ -1635,15 +1593,12 @@ async fn a_conversation_keeps_the_style_it_started_with_and_only_the_owner_sets_
     let fixture = Fixture::new();
     let channel = fixture.channel("styles", None).await;
     let person = caller("person", "style");
-    // Nothing chosen: a channel's new threads get Nessa's plain style.
     let read = fixture
         .service
         .reply_styles(&person, Some(channel.id().clone()))
         .await
         .unwrap();
     assert_eq!(read.effective(StyleRole::Thread), ReplyStyle::Plain);
-    // The Nessa level's thread style reaches the channel; the channel's own
-    // coordinator choice does not touch threads.
     let one_line = ReplyStyle::custom("Answer in one line.").unwrap();
     fixture
         .service
@@ -1662,7 +1617,6 @@ async fn a_conversation_keeps_the_style_it_started_with_and_only_the_owner_sets_
         .unwrap();
     assert_eq!(read.effective(StyleRole::Thread), one_line);
     assert_eq!(read.effective(StyleRole::Coordinator), ReplyStyle::Off);
-    // Each change is recorded before and after.
     assert_eq!(
         fixture.settings.outcomes(),
         [
@@ -1678,7 +1632,6 @@ async fn a_conversation_keeps_the_style_it_started_with_and_only_the_owner_sets_
             },
         ]
     );
-    // A thread made now is told the Nessa level's text, at every opening.
     fixture.source.styles.lock().unwrap().clear();
     let id = new_id();
     fixture
@@ -1698,7 +1651,6 @@ async fn a_conversation_keeps_the_style_it_started_with_and_only_the_owner_sets_
         told.contains(&Some("Answer in one line.".to_owned())),
         "{told:?}"
     );
-    // A later change reaches new conversations only.
     fixture
         .service
         .set_reply_style(&person, None, StyleRole::Thread, None)
@@ -1708,8 +1660,6 @@ async fn a_conversation_keeps_the_style_it_started_with_and_only_the_owner_sets_
         fixture.role_and_style(&id).await.unwrap(),
         (None, Some("Answer in one line.".to_owned()))
     );
-    // The channel's coordinator was pinned off: it is told its job and no
-    // style.
     let coordinator = channel.coordinator_id();
     fixture
         .service
@@ -1736,7 +1686,6 @@ async fn a_conversation_keeps_the_style_it_started_with_and_only_the_owner_sets_
             .unwrap();
         assert_eq!(view.posts_only, posts_only);
     }
-    // Somebody else may not read or change this channel's style.
     let other = caller("someone-else", "style");
     assert!(matches!(
         fixture
@@ -1773,8 +1722,6 @@ async fn style_changes_at_once_each_record_what_they_replaced() {
         let (a, b) = tokio::join!(set(first), set(second));
         a.unwrap();
         b.unwrap();
-        // Each change that was applied replaced what the one before it left:
-        // no two record the same `before`.
         let befores: Vec<_> = fixture
             .settings
             .records
@@ -1790,7 +1737,6 @@ async fn style_changes_at_once_each_record_what_they_replaced() {
         let unique: std::collections::HashSet<_> =
             befores.iter().map(|before| format!("{before:?}")).collect();
         assert_eq!(unique.len(), befores.len(), "round {round}: {befores:?}");
-        // Clear it again for the next round.
         fixture
             .service
             .set_reply_style(&person, None, StyleRole::Thread, None)
@@ -2034,7 +1980,6 @@ async fn a_home_switch_is_recorded_before_and_after_and_an_audit_failure_blocks_
     );
 }
 
-/// Everyone asked about is an active member in no group.
 struct NoTeams;
 
 impl nessa_auth::application::group_admin::GroupClosureReader for NoTeams {
@@ -2054,9 +1999,6 @@ impl nessa_auth::application::group_admin::GroupClosureReader for NoTeams {
     }
 }
 
-/// A share for `kai` on the conversations and channels named, read. The
-/// rows that reach a conversation are its own and its channel's, as the
-/// grant store reads them through `channel_conversations`.
 #[derive(Default)]
 struct SharesFor {
     shared: Mutex<Vec<String>>,

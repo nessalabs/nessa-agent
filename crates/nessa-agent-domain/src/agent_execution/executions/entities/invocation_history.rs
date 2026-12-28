@@ -134,9 +134,6 @@ impl InvocationHistory {
                 "invalid scheduling transition evidence",
             ));
         }
-        // Only the host's decision follows a cancellation or a settlement,
-        // and only one that left the input owed or ended it with a failure:
-        // every other ending is final.
         if matches!(
             transition.before(),
             Some(InvocationStage::Cancelled | InvocationStage::Settled)
@@ -402,8 +399,6 @@ impl InvocationHistory {
     /// Execution-settled scheduling additionally requires an exact local/provider
     /// outcome or terminal observation, even when a later local result is failure.
     pub fn validate_checkpoint(&self) -> Result<(), InvocationHistoryError> {
-        // Mutators already preserve agreement between retained facts. This check
-        // only rejects incomplete checkpoints assembled through those mutators.
         if self.local_outcome.is_some() && self.local_result.is_none() {
             return Err(InvocationHistoryError(
                 "known local outcome has no current local result",
@@ -444,8 +439,6 @@ impl InvocationHistory {
         cancellation: Option<InvocationCancellation>,
     ) -> Result<(), InvocationHistoryError> {
         if let (Some(last), Some(cancellation)) = (last, cancellation) {
-            // The host's decision follows the ending the stop was checked
-            // against when it was recorded.
             if last.stage() == InvocationStage::Cancelled
                 && !matches!(
                     last.before(),
@@ -462,8 +455,6 @@ impl InvocationHistory {
         Ok(())
     }
 
-    // Validate every candidate against the same independent facts before mutation.
-    // Missing final facts may still be assembled; checkpoints enforce completeness.
     fn validate_facts(
         &self,
         last: Option<&SchedulingTransition>,
@@ -496,9 +487,6 @@ impl InvocationHistory {
                     "successful local result requires dispatch or pending cancellation",
                 ));
             }
-            // A local cancellation ends our scheduling obligation; it does not
-            // claim that the provider stopped or rolled back an already-dispatched
-            // input. Require causal evidence before separating these outcomes.
             let local_cancellation = dispatched && pending_cancellation;
             if !local_cancellation && provider.is_some_and(|provider| provider != Ok(local)) {
                 return Err(InvocationHistoryError(

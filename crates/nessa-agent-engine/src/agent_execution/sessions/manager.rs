@@ -236,23 +236,10 @@ pub struct SessionManager {
     id: SessionId,
     message_commit_clock: Arc<dyn MessageCommitClock>,
     host: Arc<dyn HostContext>,
-    // One exclusive lease; supervised admission writes retain this same handle
-    // until they publish their result, even when the caller drops its future.
     storage_lease: Arc<dyn SessionStorageLease>,
     evidence: Arc<Mutex<Evidence>>,
-    // Live dispatch authority is independent of asynchronous snapshot writes.
-    // Register and poll the provider in one task poll; sharing the evidence mutex
-    // could deadlock when event handling wins select while dispatch waits for it.
-    // Ordinary output authority ends with the invocation observation scope.
-    // Retained IDs authorize only validated trailing permission cancellations.
-    // Imported history never reconstructs this live authority.
     dispatched: RwLock<HashMap<ExecutionId, ObservationAuthority>>,
     attachment: Arc<AttachmentLease>,
-    // Set by prepare when the fingerprint differs and this provider would
-    // resume the saved native session. attach opens a new one and saves the
-    // new fingerprint with that session's id, in one write. In memory only:
-    // a crash before that save leaves the durable identity unchanged, so the
-    // next open takes the same path (docs/design/restoration-fingerprint.md, S6).
     open_fresh_context: AtomicBool,
     handoff: std::sync::Mutex<Option<HandoffIntent>>,
     expected: std::sync::Mutex<Option<ExpectedHandoff>>,
@@ -298,8 +285,6 @@ pub(crate) struct AttachedProvider {
     pub(crate) session: ProviderSession,
     pub(crate) events: Arc<Mutex<Box<dyn ExecutionEventStream>>>,
 }
-// Retire output authority even if provider polling, hooks, or storage panic.
-// The provider reply alone does not end observation: buffered events still drain.
 pub(crate) struct InvocationObservations<'a> {
     manager: &'a SessionManager,
     id: &'a ExecutionId,
@@ -313,15 +298,8 @@ impl Drop for InvocationObservations<'_> {
 struct Evidence {
     save_generation: Option<SessionSaveGeneration>,
     event_usage: HashMap<ExecutionId, ObservationUsage>,
-    // The conversation as observed: the saved records with `pending` applied
-    // after them. It changes only by applying a unit ([`Self::record`]), the
-    // same way storage applies it, so it can never disagree with what is saved.
     observed: Continuation,
-    // How to undo each pending unit, so the saved conversation can be read
-    // without keeping a copy of it.
     applied: AppliedUnits,
-    // Decisions retained after observation but before a confirmed save. A
-    // retry submits the same ordered facts, including earlier failed writes.
     pending: Vec<SessionSaveUnit>,
     message_commit: Option<PendingMessageCommit>,
 }
@@ -792,25 +770,11 @@ impl SessionManager {
             .await
             .map_err(StorageError::bounded)
             .map_err(AgentError::Storage)?;
-        // Initialization derives its plan only from the prior publication and
-        // the provider identity, so a plan this method left unfinished — its
-        // Unit durable, its completion refused or never written — is derived
-        // again here and retried exactly. The writer refuses the retry when
-        // its durable units differ from this plan, and that refusal is reported
-        // as unresolved. It cannot compare units that never became durable, so
-        // a longer plan whose durable prefix is exactly this one would be
-        // completed as this plan (design row O12).
         let unfinished = saved.state() == SessionLoadState::Unfinished;
         let (saved, mut save_generation) =
             checked_load(saved, &self.id).map_err(AgentError::Storage)?;
         let compacted = saved;
         let identity = provider.identity();
-        // A different provider name or model is refused before launch (S1,
-        // S2). Fingerprint changes (S5/S6) defer publication until attach opens
-        // a new native session. Its ID, admission watermark and fingerprint
-        // commit together. docs/design/restoration-fingerprint.md.
-        // Lease-only cleanup evidence cannot consume a pending handoff or
-        // cancel the fresh-context attachment selected by provider preparation.
         let intent = if preparation == Preparation::Provider {
             self.open_fresh_context.store(false, Ordering::Relaxed);
             *self.expected.lock().expect("expected handoff") = None;
@@ -818,8 +782,6 @@ impl SessionManager {
         } else {
             None
         };
-        // A handoff the host asked for, checked against what the history
-        // holds before anything is written (docs/design/conversation-handoffs.md).
         match (&intent, &compacted) {
             (Some(HandoffIntent::Switch { .. }), None) => {
                 return Err(AgentError::InvalidInput(
@@ -860,9 +822,6 @@ impl SessionManager {
         let moved = match (&compacted, preparation) {
             (Some(snapshot), Preparation::Provider) if snapshot.provider != identity => {
                 if super::handoffs::switches(&snapshot.provider, &identity) {
-                    // S1 and S2, unless the host asked for this switch: then
-                    // a new native session is opened as in S6, and attach
-                    // saves the switch with its id.
                     let Some(HandoffIntent::Switch { actor, at_ms, .. }) = &intent else {
                         return Err(AgentError::Storage(StorageError::IdentityMismatch));
                     };
@@ -874,9 +833,6 @@ impl SessionManager {
                         });
                     None
                 } else {
-                    // A different restoration fingerprint selects a fresh native
-                    // context. Publish both facts together only after open succeeds,
-                    // including when the previous context was never invoked.
                     self.open_fresh_context.store(true, Ordering::Relaxed);
                     None
                 }
@@ -908,10 +864,6 @@ impl SessionManager {
         } else {
             Vec::new()
         };
-        // A fork's copy is the first thing its conversation holds, saved with
-        // its opening, or with the first opening after one that ended before
-        // saving it. Derived from the intent alone, so a retry of this plan
-        // writes the same record.
         let forked = observed.snapshot.as_ref().is_some_and(|snapshot| {
             matches!(&intent, Some(HandoffIntent::Fork { actor, .. })
                 if snapshot.handoff(actor.principal_id(), actor.request_id()).is_some())
@@ -961,11 +913,6 @@ impl SessionManager {
             .await
             .map_err(StorageError::bounded)
             .map_err(|error| match error {
-                // The writer refuses a plan that differs from the unfinished
-                // one before appending anything. It has no separate variant for
-                // that refusal, so every corruption refusal of this retry is
-                // reported as unresolved, including a physical conflict or a
-                // store error.
                 StorageError::Corrupt(_) if unfinished => StorageError::Unresolved,
                 error => error,
             })
@@ -974,9 +921,6 @@ impl SessionManager {
                 .next_for(&save_generation, 1)
                 .map_err(AgentError::Storage)?;
         }
-        // S6 returns no recorded context so the lifecycle opens as an initial
-        // attachment. The evidence keeps the saved context until attach
-        // replaces it: clearing it to Absent would fail once a turn has run.
         let context = if self.open_fresh_context.load(Ordering::Relaxed) {
             ProviderContext::Absent
         } else {
@@ -1003,8 +947,6 @@ impl SessionManager {
         provider: &dyn AgentProvider,
         control: ProviderOpenControl,
     ) -> Result<AttachedProvider, AttachmentOpenError> {
-        // Held until this returns: every path that keeps what the open
-        // launched arms the lease first, so an observer never sees neither.
         let _open = self.attachment.opening();
         let fallback = control.same_generation();
         self.open_attachment(provider, control, Some(fallback))
@@ -1020,9 +962,6 @@ impl SessionManager {
         control: ProviderOpenControl,
         fallback: Option<ProviderOpenControl>,
     ) -> Result<AttachedProvider, AttachmentOpenError> {
-        // Saved context is restored only where it was saved and the durable
-        // fingerprint still matches. A context-only mismatch (S6) and a
-        // provider that starts elsewhere open new context, recorded below.
         let fresh = self.open_fresh_context.load(Ordering::Relaxed);
         let (restore, admitted_before, used) = {
             let evidence = self.evidence.lock().await;
@@ -1043,8 +982,6 @@ impl SessionManager {
                         )
                     })
             };
-            // Admission while open waits belongs to this opening even if the
-            // input is withdrawn before native context publication (C11).
             (
                 restore,
                 super::validation::terminal_prefix(&snapshot.invocations),
@@ -1197,22 +1134,14 @@ impl SessionManager {
         self.attachment
             .arm(self.storage_lease.clone(), session.clone(), events.clone())
             .await;
-        // Provider open is deliberately outside the evidence lock. Publish its
-        // context into the current snapshot so queue mutations acknowledged
-        // while open was pending cannot be overwritten by the pre-open view.
         let save_result = {
             let mut evidence = self.evidence.lock().await;
             let mut changes = Vec::new();
-            // The new fingerprint and the new session id are one save. Writing
-            // the fingerprint first would make a crash resume the old session
-            // under the new fingerprint.
             if self.open_fresh_context.load(Ordering::Relaxed) {
                 let current = provider.identity();
                 let saved = evidence.observed().expect("prepared session evidence");
                 let expected = self.expected.lock().expect("expected handoff").clone();
                 match expected {
-                    // The switch the host asked for, and the new native
-                    // session it goes on in, are one save.
                     Some(ExpectedHandoff::Switch { actor, at_ms })
                         if super::handoffs::switches(&saved.provider, &current) =>
                     {
@@ -1255,9 +1184,6 @@ impl SessionManager {
                 .provider_context
                 .clone();
             let snapshot = evidence.observed().expect("prepared session evidence");
-            // A resumed context keeps its original admission boundary. A fresh
-            // open returning the same native ID in the same provider namespace
-            // is also conservative: ID reuse cannot erase admitted work.
             let after = if restore.is_some()
                 || (before.recorded() == Some(session.id())
                     && snapshot.provider.name() == provider.identity().name())
@@ -1301,8 +1227,6 @@ impl SessionManager {
                 },
             ));
         }
-        // Cleared only after the save. A failed save retries this path
-        // instead of resuming the saved session under the new fingerprint.
         self.open_fresh_context.store(false, Ordering::Relaxed);
         *self.expected.lock().expect("expected handoff") = None;
         Ok(AttachedProvider { session, events })
@@ -1391,15 +1315,11 @@ impl SessionManager {
         } = submitter;
         super::authorship::validate_message_author(&initiation, &request.user_message)
             .map_err(|reason| AgentError::InvalidInput(reason.into()))?;
-        // Notes reach the model only from the conversation's own records,
-        // joined at dispatch: a caller cannot hand a turn notes of its own.
         if !request.user_message.notes().is_empty() {
             return Err(AgentError::InvalidInput(
                 "a submitted message carries no notes".into(),
             ));
         }
-        // Nor the earlier turns a handoff carries: those too come only from
-        // the records, so a caller cannot put words in the conversation's past.
         if request.user_message.history().is_some() {
             return Err(AgentError::InvalidInput(
                 "a submitted message carries no history".into(),
@@ -1410,11 +1330,7 @@ impl SessionManager {
             .map_err(|error| AgentError::Storage(StorageError::Corrupt(error.to_string())))?;
         let storage_lease = self.storage_lease.clone();
         let session_id = self.id.clone();
-        // Reserve this write before the caller can release its invocation guard.
-        // Close can then join all supervised writes through the evidence mutex.
         let mut evidence = self.evidence.clone().lock_owned().await;
-        // Read under the lock, as a note's acceptance is: a turn that waited
-        // for it retires and takes notes as of its own admission.
         let now_ms = self.message_commit_clock.unix_milliseconds();
         if let Some(submitted) = scheduling.first_mut() {
             submitted.at_ms = Some(now_ms);
@@ -1426,19 +1342,10 @@ impl SessionManager {
                     "execution ID already belongs to a saved invocation".into(),
                 ));
             }
-            // Asked of the turns saved so far, under the lock that admits
-            // the next: an app it names was drawn before it.
             app_sources::validate_against(&request.user_message, |execution| {
                 evidence.invocation(execution).map(|(_, record)| record)
             })
             .map_err(AgentError::UnknownApp)?;
-            // A steered message's offset is its target's saved event count.
-            // A target not saved has none: a defensive refusal of an
-            // invariant, since no `Agent` entry reaches it (a native steer
-            // targets the running turn, saved at its own admission). The SDK
-            // has no internal-error variant, so it is `InvalidInput`, saving
-            // nothing rather than half a position
-            // (`admission_saves_a_steering_target_with_its_offset_or_refuses_it`).
             let target_event_offset = scheduling
                 .first()
                 .and_then(|edge| edge.target.as_ref())
@@ -1465,8 +1372,6 @@ impl SessionManager {
                 initiation,
                 host_facts,
                 notes: taken,
-                // The first turn saved after a fork or a switch takes it,
-                // whatever its kind: it is the first to run in that session.
                 handoff: super::handoffs::select(snapshot),
                 acknowledgement: SubmissionAcknowledgement::Pending,
                 events: Vec::new(),
@@ -1478,8 +1383,6 @@ impl SessionManager {
                 result: None,
             };
             let execution_id = record.request.execution_id.clone();
-            // Reserve identity before polling untrusted storage. Even a task panic
-            // after committing the write must not erase admission or permit replay.
             let index = snapshot.invocations.len();
             let generation = evidence.generation().map_err(AgentError::Storage)?;
             let pending_before = evidence.pending.len();
@@ -1500,8 +1403,6 @@ impl SessionManager {
             let receipt = match save_result {
                 Ok(receipt) => receipt,
                 Err(error) => {
-                    // save may have replaced the file before failing to acknowledge it.
-                    // Only a successful read proving this identity absent permits retry.
                     let absent = match storage_lease
                         .load()
                         .await
@@ -1736,10 +1637,6 @@ impl SessionManager {
         apply: impl FnOnce() -> Result<(), StorageError>,
     ) -> Result<(), StorageError> {
         let mut evidence = self.evidence.lock().await;
-        // Either both effects happen or neither does, so a refused order change
-        // leaves no retained mutation the live queue never made. Only this
-        // transition rolls back: every other queue record describes an effect
-        // the scheduler has already performed.
         let retained = evidence.pending.len();
         let decision =
             Self::queue_decision(&evidence, QueueMutation::Reordered(change), Some(actor))?;
@@ -1889,9 +1786,6 @@ impl SessionManager {
     /// [`Agent::open`]: crate::handles::Agent::open
     pub async fn record_note(&self, request: NoteRequest) -> Result<NoteRecord, NoteRecordError> {
         let mut evidence = self.evidence.lock().await;
-        // Read under the lock: a note that waited for it is accepted when it
-        // is admitted, never dated before, which would let it fall out of the
-        // rate window at once.
         let now = self.message_commit_clock.unix_milliseconds();
         let snapshot = evidence.observed().ok_or(NoteRecordError::NotLoaded)?;
         let record = match super::notes::admit(snapshot, request, now) {
@@ -1907,8 +1801,6 @@ impl SessionManager {
             Err(NoteRefusal::Busy) => return Err(NoteRecordError::Busy),
             Err(NoteRefusal::RateLimited) => return Err(NoteRecordError::RateLimited),
         };
-        // A note already retained whose write failed is written now, so the
-        // answer always names a saved note.
         self.save_observed(&mut evidence)
             .await
             .map_err(NoteRecordError::Storage)?;
@@ -2247,8 +2139,6 @@ impl SessionManager {
         };
         let held = match current.state() {
             CurrentLeaseState::Held(held) => held,
-            // A refused opening issued no lease to acknowledge. Preserve its
-            // writer obligation without manufacturing resource-release proof.
             CurrentLeaseState::Refused { .. } => return self.save_observed(&mut evidence).await,
             CurrentLeaseState::Unreadable { .. } => {
                 return Err(StorageError::Corrupt(
@@ -2326,8 +2216,6 @@ impl SessionManager {
                 decision,
             }])?;
         }
-        // The preparation, unlike the terminal edge, must be acknowledged
-        // before its independently durable audit can be attempted.
         self.save_observed(&mut evidence).await?;
         Ok(evidence.observed().unwrap().invocations[index]
             .cancellation_delivery
@@ -2381,8 +2269,6 @@ impl SessionManager {
                 decision,
             }])?;
         }
-        // The preparation, unlike the terminal edge, must be acknowledged
-        // before its independently durable audit can be attempted.
         self.save_observed(&mut evidence).await?;
         Ok(evidence.observed().unwrap().invocations[index]
             .decline
@@ -2710,8 +2596,6 @@ impl SessionManager {
             )),
         }
     }
-    // Check before the Agent clones provider output. The cache is private derived
-    // accounting, never persisted authority; imported records rebuild it lazily.
     pub(crate) async fn validate_event_retention(
         &self,
         event: &ExecutionEvent,
@@ -2782,15 +2666,9 @@ impl SessionManager {
         }
         let usage = Self::usage_after(&mut evidence, &event)
             .map_err(|error| StorageError::Corrupt(error.to_string()))?;
-        // Output from an abandoned caller wait still belongs to its original
-        // input; applying it checks the invocation's whole history.
         let id = event.execution_id().clone();
         evidence.record(vec![SessionChange::ProviderObservation(event)])?;
         evidence.event_usage.insert(id, usage);
-        // Text/thought fragments are live output until a bounded output flush
-        // or the next boundary save. Tools, reviews, terminal events and
-        // settlement persist the accumulated observations. A process failure
-        // may lose only the unfinished streaming suffix.
         if save {
             return self.save_observed(&mut evidence).await;
         }
@@ -2812,8 +2690,6 @@ impl SessionManager {
             .retained_bytes
             .saturating_add(message_retained_bytes);
         pending.count = pending.count.saturating_add(1);
-        // The smaller cadence is the normal flush. The larger retained
-        // safety bound remains a backstop for future policy adjustments.
         if pending.bytes >= MESSAGE_COMMIT_BYTES
             || pending.count >= MESSAGE_COMMIT_COUNT
             || pending.retained_bytes >= 8 * 1024 * 1024
@@ -3036,9 +2912,6 @@ impl SessionManager {
         index: usize,
         result: Result<ExecutionOutcome, AgentError>,
     ) -> (Result<ExecutionOutcome, AgentError>, Option<StorageError>) {
-        // The receipt may already contain an earlier storage failure. Return this
-        // save's acknowledgement separately so callers never infer a new effect
-        // by inspecting or comparing diagnostic error values.
         let result = result.map_err(AgentError::bounded);
         let mut evidence = self.evidence.lock().await;
         self.retain_result(&mut evidence, index, result).await
@@ -3085,9 +2958,6 @@ impl SessionManager {
                 .invocations[index];
             let execution_id = record.request.execution_id.clone();
             let local_outcome = record.local_outcome;
-            // The wrapper only describes this failed write. If it does not
-            // apply, the result before it stays retained for the next save,
-            // and the caller still gets this write's failure and the result.
             let _ = evidence.record(vec![SessionChange::LocalSettlement {
                 execution_id,
                 before: Some(before),

@@ -1,12 +1,3 @@
-//! The manifest methods `nessa call` and `nessa mcp` share.
-//!
-//! ```text
-//! manifest.json ──▶ surface-catalog.generated.json ──▶ prepare / tools
-//! v1.json $defs ──┘
-//! ```
-//! Arrows are reads of the generated catalog and the product schema. A method
-//! the catalog excludes is not prepared and is not a tool. Permission is not
-//! decided here.
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Mutex, OnceLock};
@@ -75,24 +66,18 @@ fn catalog() -> &'static Catalog {
     })
 }
 
-/// A method the catalog exposes, with params the schema accepted.
 pub struct Prepared {
     pub method: String,
     pub params: Value,
 }
 
-/// Why a call never reached the gateway, or reached it and was refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PrepareError {
-    /// Not a manifest method.
     Unknown,
-    /// A manifest method this surface does not expose, with its reason.
     Excluded { reason: String },
-    /// Params are not the method's schema.
     Invalid,
 }
 
-/// Look the method up and check `params` against its schema.
 pub fn prepare(method: &str, params: &Value) -> Result<Prepared, PrepareError> {
     let catalog = catalog();
     if let Some(reason) = catalog.excluded.get(method) {
@@ -112,7 +97,6 @@ pub fn prepare(method: &str, params: &Value) -> Result<Prepared, PrepareError> {
     })
 }
 
-/// One MCP tool per exposed method, in catalog order.
 pub fn tools() -> Vec<Value> {
     catalog()
         .methods
@@ -157,8 +141,6 @@ fn input_schema(method: &Method) -> Value {
     let Some(root) = catalog().defs.get(params).cloned() else {
         return empty_object();
     };
-    // The parameter object is the tool schema. MCP requires `type` to be
-    // "object" on the schema itself; a `$ref` wrapper does not count.
     let mut schema = root;
     schema
         .as_object_mut()

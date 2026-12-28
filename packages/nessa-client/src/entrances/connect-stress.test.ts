@@ -32,7 +32,6 @@ it("cleans up 80 concurrent real connections through repeated drops and auth rej
     socket.on("close", () => {
       closed++
     })
-    // Two failures per recovering client, at distinct points in the handshake.
     if (id % 4 === 0 && attempt < 3) {
       socket.close(1012, "restart")
       return
@@ -52,7 +51,7 @@ it("cleans up 80 concurrent real connections through repeated drops and auth rej
       },
     })
     socket.send(challenge)
-    socket.send(challenge) // A duplicate must not cause a second authentication.
+    socket.send(challenge)
     socket.on("message", (raw) => {
       const frame = JSON.parse(String(raw))
       if (frame.method !== "connection.authenticate") unexpectedMethods.push(frame.method)
@@ -118,7 +117,7 @@ it("cleans up 80 concurrent real connections through repeated drops and auth rej
         clients.push(client)
         expect(client.productSession.principalId).toBe(`reader-${id}`)
         client.close()
-        client.close() // Closing twice must not produce new work.
+        client.close()
         return "ready"
       } catch (error) {
         expect(id % 4).toBe(2)
@@ -133,7 +132,6 @@ it("cleans up 80 concurrent real connections through repeated drops and auth rej
   expect(unexpectedMethods).toEqual([])
   expect(new Set(acceptedNonces).size).toBe(acceptedNonces.length)
   expect(acceptedNonces.every((nonce) => nonces.has(nonce))).toBe(true)
-  // Assert cleanup before the teardown safety net terminates anything.
   await vi.waitFor(() => expect(server!.clients.size).toBe(0), { timeout: 2000 })
   expect(closed).toBe(160)
 }, 15_000)
@@ -151,7 +149,6 @@ it("closes a real socket when the server accepts TCP but never completes the Web
       socket.destroy()
     })
     socket.resume()
-    // Deliberately send no upgrade response.
   })
   await new Promise<void>((resolve) => stalled.listen(0, "127.0.0.1", resolve))
   vi.stubGlobal("WebSocket", WebSocket)

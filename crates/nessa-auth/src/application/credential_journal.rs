@@ -1,4 +1,3 @@
-//! Shared journal identity decoding for actual credential lifecycle facts.
 use super::{dto::CredentialTransitionDto, ports::AccessError};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

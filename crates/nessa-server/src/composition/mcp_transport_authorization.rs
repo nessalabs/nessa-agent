@@ -1,6 +1,3 @@
-//! Maps an admitted token onto the MCP transport's authorization port.
-//! The owner decides; this adapter names that decision in the SDK's error
-//! type and builds the bearer one request carries.
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -9,7 +6,6 @@ use uuid::Uuid;
 
 use nessa_mcp_authorization::application::{AdmissionRefusal, AdmittedToken, AuthorizationOwner};
 
-/// The transport's view of [`AuthorizationOwner`].
 pub struct TransportAuthorization {
     owner: Arc<AuthorizationOwner>,
 }

@@ -1,6 +1,5 @@
 import type { GatewayStartup, GatewayStartupSource } from "./ports"
 
-/** What setup can paint from the native lifecycle seam. */
 export type GatewayStartupStatus =
   | GatewayStartup
   | {
@@ -8,22 +7,12 @@ export type GatewayStartupStatus =
       readonly message: string
     }
 
-/** A lifecycle-safe subscription to the host's revisioned startup state. */
 export interface GatewayStartupMonitor {
   start(): void
   stop(): void
   retry(): Promise<void>
 }
 
-/**
- * Subscribe before taking a snapshot, then retain only the newest revision.
- *
- * An event may arrive while the snapshot command is in flight. The revision is
- * the host's ordering evidence, so the older snapshot cannot move setup back
- * from ready or failed to starting. `start` and `stop` may alternate while a
- * subscription is being established, as React Strict Mode does; an obsolete
- * subscription removes itself when its promise settles.
- */
 export function createGatewayStartupMonitor(
   source: GatewayStartupSource,
   changed: (startup: GatewayStartupStatus) => void,
@@ -81,8 +70,6 @@ export function createGatewayStartupMonitor(
       const snapshot = await source.snapshot()
       if (active === lifetime) observe(snapshot)
     } catch {
-      // A subscribed event is newer evidence than a failed snapshot from this
-      // same attempt. Keep it; the failure must not replace ready.
       if (active === lifetime && observations === observationsBeforeSnapshot) {
         unavailable("Nessa could not read its background service startup state.")
       }

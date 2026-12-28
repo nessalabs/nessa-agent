@@ -1,7 +1,6 @@
 use super::*;
 use crate::shell::application::{Audit, Evidence, Runner, Task};
 
-/// The typed stop behind a boxed error, so assertions read fields not prose.
 fn unclean_stop(error: &Error) -> &UncleanStop {
     error
         .downcast_ref::<UncleanStop>()
@@ -22,8 +21,6 @@ fn active(completion: Completion) -> (Option<Active>, watch::Receiver<Option<Sto
 
 #[tokio::test]
 async fn a_command_that_ends_at_eof_keeps_its_cleanup_and_audit_outcome() {
-    // The reply is discarded here — nobody is reading it — so these two facts
-    // would be the ones to disappear with it.
     let (mut audit_failed, observed) = active(Completion {
         response: json!({}),
         cleanup_verified: true,
@@ -38,7 +35,6 @@ async fn a_command_that_ends_at_eof_keeps_its_cleanup_and_audit_outcome() {
         Some("completion audit failed")
     );
     assert!(!unclean.cleanup_unverified);
-    // The command was stopped through its own cause, never aborted.
     assert_eq!(*observed.borrow(), Some(StopCause::ClientClosed));
     assert!(audit_failed.is_none());
 
@@ -54,7 +50,6 @@ async fn a_command_that_ends_at_eof_keeps_its_cleanup_and_audit_outcome() {
         .to_string()
         .contains("could not verify process cleanup"));
 
-    // Both facts hold, so both are named; reporting one would drop the other.
     let (mut both, _observed) = active(Completion {
         response: json!({}),
         cleanup_verified: false,
@@ -81,7 +76,6 @@ async fn a_command_that_ends_at_eof_keeps_its_cleanup_and_audit_outcome() {
     assert!(finish(&mut idle, StopCause::HostShutdown).await.is_ok());
 }
 
-/// Never runs anything. Admission was refused, so being asked to is the failure.
 struct UnusedRunner;
 impl Runner for UnusedRunner {
     fn run<'a>(
@@ -94,7 +88,6 @@ impl Runner for UnusedRunner {
     }
 }
 
-/// Refuses to record anything.
 struct RefusingAudit;
 impl Audit for RefusingAudit {
     fn record<'a>(&'a self, _: &'a RunRequest, _: Evidence) -> Task<'a, Result<(), ()>> {
@@ -104,15 +97,6 @@ impl Audit for RefusingAudit {
 
 #[tokio::test]
 async fn an_admission_audit_that_is_refused_is_not_a_clean_stop() {
-    // Nothing is started, so there is no process cleanup to miss and `main`'s
-    // scope check has nothing to catch. The refusal itself is an audit delivery
-    // that was never acknowledged, and once the client has gone the exit code is
-    // the only thing left to carry it.
-    //
-    // There is no interleaving to arrange here: admission never reads the stop
-    // receiver, so when the stop arrives relative to it does not change the
-    // outcome. What this drives is the real `ShellService` and the real mapping
-    // into `Completion`, rather than a `Completion` built by hand.
     let service = Arc::new(ShellService::new(
         Arc::new(UnusedRunner),
         Arc::new(RefusingAudit),
@@ -146,8 +130,6 @@ async fn an_admission_audit_that_is_refused_is_not_a_clean_stop() {
 
 #[tokio::test]
 async fn a_command_that_ran_and_failed_is_still_a_clean_stop() {
-    // The one thing this must not do is call a command's own failure an
-    // infrastructure fault: a non-zero exit stops nothing.
     let failed = completion(
         json!(1),
         "command",
@@ -169,6 +151,5 @@ async fn a_command_that_ran_and_failed_is_still_a_clean_stop() {
         }),
     );
     assert!(failed.unclean().is_none());
-    // The reply still reports it to whoever is listening.
     assert_eq!(failed.response["result"]["isError"], true);
 }

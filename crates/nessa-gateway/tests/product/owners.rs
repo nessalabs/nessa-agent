@@ -6,7 +6,6 @@ use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession
 use nessa_auth::domain::{MembershipRole, MembershipStatus};
 use serde_json::{json, Value};
 
-/// An admin's session that may also write conversations, as a window's does.
 async fn session(
     file: std::sync::Arc<nessa_auth_adapters::local::RegistryFile>,
 ) -> (ProductRouteState, AuthenticatedSession) {

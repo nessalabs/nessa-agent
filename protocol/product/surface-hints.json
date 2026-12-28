@@ -99,6 +99,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "enterprise.listAdmins": {
+    "readOnly": true,
+    "destructive": false
+  },
   "enterprise.prepareChange": {
     "readOnly": true,
     "destructive": false
@@ -189,6 +193,10 @@
   },
   "visitors.attest": {
     "readOnly": false,
+    "destructive": false
+  },
+  "visitors.listOffers": {
+    "readOnly": true,
     "destructive": false
   },
   "organization.listKeys": {
@@ -1607,6 +1615,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "simulators.watch": {
+    "readOnly": true,
+    "destructive": false
+  },
   "simulators.start": {
     "readOnly": false,
     "destructive": false
@@ -1628,6 +1640,14 @@
     "destructive": true
   },
   "simulators.press": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "simulators.install": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "simulators.cancelInstall": {
     "readOnly": false,
     "destructive": true
   },

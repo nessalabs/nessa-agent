@@ -1,12 +1,3 @@
-//! The saved form of a hold. Domain values are mapped field by field, and a
-//! saved record becomes a hold again only through the domain's constructors.
-//!
-//! Beside the hold, a record says whether it is usable yet and which write
-//! produced it. A `pending` record is a hold whose evidence had not been
-//! committed: nothing that asks what a conversation holds may see it. The
-//! `generation` is what a claim on the record is compared with. Retired records
-//! retain the exact lifetime and actual release or upload-reversal evidence.
-//! Prior state excludes Absent by construction through RetiredFrom.
 use crate::{
     application::{ReleaseCause, ReleaseEvidence, RetiredHold, RetirementEvidence, RevertCause},
     domain::{Attachment, Caller, Hold, MediaType, RetiredFrom},
@@ -16,7 +7,6 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// Whether a saved hold may be used.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum RecordState {
     Pending,
@@ -27,7 +17,6 @@ pub(super) enum RecordState {
     },
 }
 
-// Saved spelling belongs to this codec; the domain supplies the legal states.
 impl Serialize for RetiredFrom {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(match self {
@@ -49,7 +38,6 @@ impl<'de> Deserialize<'de> for RetiredFrom {
     }
 }
 
-/// A saved hold, with what the store alone knows about it.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct HoldRecord {
     pub hold: Hold,
@@ -99,9 +87,6 @@ enum StoredState {
     Retired,
 }
 
-// Missing and present are different: explicit null must not become a missing
-// retirement field on an active record. Typed deserialization also rejects
-// duplicate and unknown keys, including inside the evidence.
 struct SavedField<T>(Option<T>);
 impl<T> Default for SavedField<T> {
     fn default() -> Self {
@@ -175,7 +160,6 @@ pub(super) fn encode(hold: &Hold, state: RecordState, generation: &str) -> Vec<u
     .expect("a hold record is plain strings and numbers")
 }
 
-/// None for a contradictory, ambiguous, or impossible saved hold.
 pub(super) fn decode(bytes: &[u8]) -> Option<HoldRecord> {
     let record: StoredHold = serde_json::from_slice(bytes).ok()?;
     let state = match (record.state, record.was.0, record.retirement.0) {
@@ -299,7 +283,6 @@ impl StoredRetirement {
     }
 }
 
-/// Single persistence/audit representation of an upload reversal cause.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum StoredRevertCause {
@@ -335,7 +318,6 @@ impl From<StoredRevertCause> for RevertCause {
     }
 }
 
-/// Single persistence/audit representation of an explicit release cause.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum StoredReleaseCause {

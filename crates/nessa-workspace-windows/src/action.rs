@@ -1,51 +1,39 @@
 use crate::WidgetRef;
 use nessa_conversation_core::ConversationId;
 
-/// A side column or the right panel, opened or closed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WindowSide {
     Sidebar,
     SessionList,
-    /// The focused chat's right panel.
     Panel,
 }
 
-/// What fills the content region.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WindowView {
     Panes,
-    /// The Agents overview, over the panes.
     Agents,
 }
 
-/// Where a conversation opens, relative to the focused pane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpenPlace {
-    /// In the focused pane, in place of what it shows.
     Here,
-    /// Beside the focused pane: to the right, else below, as ⌘-click asks.
     Beside,
     Right,
     Below,
 }
 
-/// How much an action changes, for the tool and hints it is offered under.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WindowActionSeverity {
-    /// Changes what is on screen; nothing is lost and it is undone the same way.
     Arrange,
-    /// Takes something off the screen the person may have been using.
     Destructive,
 }
 
-/// One change to a window.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WindowAction {
     Show {
         side: WindowSide,
         open: bool,
     },
-    /// Bring this tab of the focused chat's panel to the front, opening the panel.
     PanelTab(WidgetRef),
     View(WindowView),
     Open {
@@ -68,7 +56,6 @@ impl WindowAction {
         }
     }
 
-    /// The conversation the action names, which the person must be able to read.
     pub fn conversation(&self) -> Option<&ConversationId> {
         match self {
             Self::Open { conversation, .. }
@@ -78,7 +65,6 @@ impl WindowAction {
         }
     }
 
-    /// The action's name, as audits and the protocol say it.
     pub fn name(&self) -> &'static str {
         match self {
             Self::Show {

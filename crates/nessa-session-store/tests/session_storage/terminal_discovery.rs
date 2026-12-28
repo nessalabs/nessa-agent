@@ -48,7 +48,6 @@ async fn head(storage: &RecordStorage, id: &SessionId) -> RecordReadStatus<u64> 
     .await
     .unwrap()
 }
-// The blocking head captures the physical tail as its fixed ceiling.
 async fn captured_head(storage: &RecordStorage, id: &SessionId) -> u64 {
     let mut source = storage
         .record_source(id, sid("origin"))
@@ -64,8 +63,6 @@ async fn captured_head(storage: &RecordStorage, id: &SessionId) -> u64 {
     .await
     .unwrap()
 }
-// These discovery fixtures exercise the actual save envelope and typed payload
-// syntax. Canonical semantic application is separately checked by writer/fold tests.
 fn save_facts(stream: &StreamKey, base: u64, generation: u64, bytes: usize) -> [FramedFact; 2] {
     let change = if generation == 0 {
         SessionChange::Opened {
@@ -80,8 +77,6 @@ fn save_facts(stream: &StreamKey, base: u64, generation: u64, bytes: usize) -> [
         }
     };
     let mut payload = snapshot::encode_semantic_batch(&[change]).unwrap();
-    // JSON trailing whitespace preserves the typed unit while controlling the
-    // physical piece budget without inventing an unsupported semantic codec.
     payload.resize(payload.len().max(bytes), b' ');
     let binding = SessionSaveGeneration::record(
         SessionId::new(stream.id.as_str()).unwrap(),
@@ -129,8 +124,6 @@ async fn append_save(
     }
     runtime.bounds(stream).await.unwrap().tail.offset
 }
-
-// Unlike raw envelope fixtures, these saves pass the canonical semantic fold.
 
 #[tokio::test]
 async fn recreated_sources_resume_bounded_large_fact_validation_and_pages_do_not_rescan() {
@@ -363,8 +356,6 @@ async fn partial_tail_preserves_hash_until_seal_and_unknown_target_stays_invalid
             }
         }
     }
-    // The deliberately invalid historical target has its own bounded validation
-    // reads. Measure only the new completion, against the now captured Unit tail.
     let before_completion = storage
         .terminal_cache
         .returned_records
@@ -415,8 +406,6 @@ async fn repeated_head_inside_validated_partial_tail_does_no_read_work() {
         .terminal_cache
         .returned_records
         .load(Ordering::SeqCst);
-    // The unchanged tail lies inside the forward scan's validated range above
-    // its last publication; its answer is that publication, with no replay.
     for _ in 0..3 {
         assert_eq!(captured_head(&storage, &id).await, 0);
     }
@@ -448,8 +437,6 @@ async fn abandoned_answer_retains_progress_and_cold_cache_repeats_only_bounded_s
         .unwrap();
     let scope = source.scope(sid("receiver"), sid("epoch"));
     source.abandon_bounded_head_answer(scope);
-    // Final drop on a non-entered thread joins admitted physical work even
-    // though its reply consumer has gone away.
     tokio::task::spawn_blocking(move || thread::spawn(move || drop(source)).join().unwrap())
         .await
         .unwrap();
@@ -798,8 +785,6 @@ async fn cached_partial_prefix_accepts_abort_then_later_fact_and_refuses_corrupt
         .unwrap()
         .offset;
     assert_eq!(head(&storage, &id).await, RecordReadStatus::Ready(0));
-    // An Abort retires a physical attempt, not its original save binding. Retry
-    // the exact original unit before its original completion can publish.
     let retry = commit_fact(
         runtime,
         &stream,
@@ -1019,8 +1004,6 @@ async fn byte_limited_lookahead_returns_only_prefix_then_validates_or_refuses() 
             .create_stream(&StreamId::new(id.as_str()).unwrap())
             .await
             .unwrap();
-        // Sixteen candidate frames fit the count cap, but fifteen pieces plus
-        // their start consume the byte cap before the next piece can return.
         let mut frames = save_frames(&stream, 0, 0, 2 * 1024 * 1024, 1);
         let first_count = frames[16..]
             .iter()
@@ -1039,8 +1022,6 @@ async fn byte_limited_lookahead_returns_only_prefix_then_validates_or_refuses() 
         assert!(returned + lookahead <= 2 * super::super::MAX_STORED_RECORD_BYTES);
         if malformed {
             frames[16 + first_count].payload = Payload::copy_from_slice(&[99]);
-            // Preserve the original large charge so this malformed frame remains
-            // a lookahead candidate instead of fitting the first returned page.
             frames[16 + first_count].payload = Payload::copy_from_slice(&vec![
                 99;
                 lookahead

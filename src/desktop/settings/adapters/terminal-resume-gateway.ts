@@ -9,15 +9,9 @@ import { RuleRefused, type RefusedPart } from "../model/terminal-resume"
 
 export type TerminalResumeCalls = Pick<ClientGroups, "window">
 
-/** Resume settings and kept programs, as Settings reads and changes them. */
 export interface TerminalResumeGateway {
   read(): Promise<TerminalResumeState>
-  /**
-   * Keep `settings`; answers with what the gateway kept, and the kept
-   * programs. Rejects with {@link RuleRefused} when the gateway refuses a rule.
-   */
   set(settings: TerminalsSetResumeSettingsParams): Promise<TerminalResumeState>
-  /** Forget one kept program; answers with what is kept now. */
   forget(terminalId: string): Promise<TerminalResumeState>
 }
 
@@ -42,7 +36,6 @@ export function terminalResumeGateway({
   }
 }
 
-/** The part a gateway refusal names, when it is a refused rule. */
 function refusedPart(cause: unknown): RefusedPart | undefined {
   const code = refusalCode(cause)
   if (code === "terminal_resume_rule_limit_reached") return "count"

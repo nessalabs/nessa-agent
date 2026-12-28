@@ -1,8 +1,3 @@
-//! Peer records on disk, their audit, the connector enrollments dial with,
-//! the owner commands over them, the poller that reads what each peer
-//! granted, and the local-network announcement of a paired gateway.
-//! Design: `docs/design/auth/peer-gateways.md` ("The dialing side",
-//! "Reading a peer", "Local discovery").
 mod audit;
 mod commands;
 mod connector;

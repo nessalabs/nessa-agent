@@ -1,4 +1,3 @@
-//! Canonical purpose and repository facts are translated into checked Cedar data.
 use crate::application::{
     OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator, OwnerPhonePolicyFacts,
 };
@@ -13,15 +12,12 @@ use std::str::FromStr;
 const SCHEMA: &str = include_str!("schema.json");
 const POLICIES: &str = include_str!("policies.cedar");
 
-/// Checked first-party phone scope, additional to Auth's coarse action policy.
 pub struct CedarOwnerPhonePolicyEvaluator {
     schema: Schema,
     policies: PolicySet,
     authorizer: Authorizer,
 }
 impl CedarOwnerPhonePolicyEvaluator {
-    /// Complete read-policy identity. A change to either authority must advance
-    /// the receiver journal's policy revision before old progress is reused.
     pub fn receiver_profile_digest(auth_profile: &str, conversation_sources: &[&str]) -> String {
         let mut digest = Sha256::new();
         digest.update(b"nessa.receiver-policy.owner-phone.v1\0");
@@ -34,7 +30,6 @@ impl CedarOwnerPhonePolicyEvaluator {
         }
         format!("{:x}", digest.finalize())
     }
-    /// Strictly validate the checked-in bundle before composing any route.
     pub fn new() -> Result<Self, AccessError> {
         Self::from_sources(SCHEMA, POLICIES)
     }

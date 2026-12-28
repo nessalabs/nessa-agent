@@ -23,8 +23,6 @@ struct StoredFileServer {
     env: Entries,
 }
 
-/// An entry as it is written: its variables by name, as the server holds
-/// them.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct WrittenMcpServer<'a> {
@@ -35,8 +33,6 @@ struct WrittenMcpServer<'a> {
     env: &'a BTreeMap<String, String>,
 }
 
-/// An `env` object's entries in the order the file gives them, a name
-/// given twice kept twice.
 #[derive(Default)]
 struct Entries(Vec<(String, String)>);
 impl<'de> Deserialize<'de> for Entries {
@@ -64,11 +60,6 @@ fn enabled() -> bool {
 }
 
 impl StoredFileServer {
-    /// The entry at `index` as the gateway holds it, or why it cannot be: a
-    /// name past [`MAX_MCP_SERVER_NAME_BYTES`], or a variable named twice.
-    /// A name past the bound is logged by its entry's index and its length,
-    /// since `config_invalid` carries no details to say which entry it was
-    /// (`a_stored_name_past_the_sdks_bound_makes_the_configuration_invalid`).
     fn configured(self, index: usize) -> Result<ConfiguredMcpServer, String> {
         check_name(&self.name, index)?;
         let name = self.name.clone();
@@ -97,15 +88,9 @@ struct StoredRemote {
     enabled: bool,
 }
 
-/// Parse an `agents.mcpServers` block: `#[serde(deserialize_with)]` for
-/// `AgentsConfig`. A stdio entry has no `kind`. A remote entry is
-/// `{kind: "remote", id, name, url, enabled?}`.
 pub fn stored_servers<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<StoredMcpServer>, D::Error> {
-    // The entry's own JSON, not a `Value`: a map decoded first keeps one
-    // value when a name is given twice, and the repetition would be lost
-    // (`a_repeated_variable_name_in_the_file_is_refused_in_either_order`).
     let values = Vec::<Box<serde_json::value::RawValue>>::deserialize(deserializer)?;
     values
         .into_iter()
@@ -170,15 +155,10 @@ fn check_name(name: &str, index: usize) -> Result<(), String> {
     Ok(())
 }
 
-/// `block` (an `agents.mcpServers` value) parsed, or `None` when it is not
-/// one.
 pub fn parse_block(block: &Value) -> Option<Vec<StoredMcpServer>> {
     stored_servers(block).ok()
 }
 
-/// `servers` as an `agents.mcpServers` block, every field written; `None`
-/// when a command is not UTF-8, which the SDK's rules refuse first
-/// (`McpServerProblem::Command`).
 pub fn block(servers: &[StoredMcpServer]) -> Option<Value> {
     let mut stored = Vec::with_capacity(servers.len());
     for server in servers {
@@ -204,9 +184,6 @@ pub fn block(servers: &[StoredMcpServer]) -> Option<Value> {
     Some(Value::Array(stored))
 }
 
-/// The revision of a stored block: a digest of its JSON keyed with this
-/// process's `key` ([`stored_revision`]), an absent block being `[]`.
-/// Nothing beside the block is persisted for it.
 pub fn revision(key: &ConfigurationKey, block: Option<&Value>) -> String {
     let empty = Value::Array(Vec::new());
     let bytes = serde_json::to_vec(block.unwrap_or(&empty)).unwrap_or_default();

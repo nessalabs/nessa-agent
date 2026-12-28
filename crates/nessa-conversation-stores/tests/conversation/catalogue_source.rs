@@ -166,7 +166,6 @@ async fn source_reads_owner_scoped_current_values_and_rejects_wrong_scope() {
     let bob_id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     store.create(owned(&alice_id, "alice")).await.unwrap();
     store.create(owned(&bob_id, "bob")).await.unwrap();
-    // The scope's receiver reads what it was granted; the grant takes revision 2.
     crate::conversation_test_support::grant_read(store.as_ref(), &alice_id, "receiver").await;
     let head = store
         .head(&caller().owner(), &crate::application::Reader::Owner)
@@ -374,9 +373,6 @@ async fn source_resolves_deletion_after_manifest_and_keeps_newer_revision() {
     assert!(resolved.payload.is_empty());
 }
 
-/// The checked-in access policy, except that it refuses `catalogue.entry`
-/// for a grant of `refused`, or decides nothing when `undecided`; it counts
-/// the entries it is asked about.
 struct EntryPolicy {
     refused: Option<Capabilities>,
     undecided: bool,
@@ -409,8 +405,6 @@ impl ConversationAccessPolicyEvaluator for EntryPolicy {
     }
 }
 
-/// Alice's conversations, created in order and granted to "receiver" with
-/// the roles given, and the receiver's head over them.
 async fn granted_catalogue(
     roles: &[Capabilities],
 ) -> (
@@ -494,8 +488,6 @@ async fn resolve(
         .unwrap()
 }
 
-/// The store returns, with each row a paired reader's page or resolve
-/// finds, the role its grant holds; the owner's rows hold none.
 #[tokio::test]
 async fn a_catalogue_row_carries_the_role_its_reader_holds() {
     let roles = [
@@ -533,10 +525,6 @@ async fn a_catalogue_row_carries_the_role_its_reader_holds() {
     assert_eq!(resolved.descriptor.held, Some(Capabilities::comment()));
 }
 
-/// A manifest admits each entry the grant index returns: an entry the
-/// policy refuses is left out, and the index is read on past it so the page
-/// is still full and its continuation is its last entry. Each kind of entry
-/// is asked about once per page.
 #[tokio::test]
 async fn a_manifest_leaves_out_what_the_policy_refuses_and_reads_on_to_fill_the_page() {
     let roles = [
@@ -567,8 +555,6 @@ async fn a_manifest_leaves_out_what_the_policy_refuses_and_reads_on_to_fill_the_
     assert_eq!(policy.asked(), 2, "one Read and one Comment entry asked");
     nessa_sync::replication::catalogue::validate_manifest(&request, &page, MAX_CATALOGUE_ENTRIES)
         .unwrap();
-    // The next page starts after the last entry shown and finds only
-    // refused rows: it is empty and final, never "more" with nothing in it.
     let next = ManifestRequest {
         pass: CataloguePass {
             cursor: page.entries.last().map(|entry| entry.key.clone()),
@@ -581,7 +567,6 @@ async fn a_manifest_leaves_out_what_the_policy_refuses_and_reads_on_to_fill_the_
     assert!(!last.has_more);
     nessa_sync::replication::catalogue::validate_manifest(&next, &last, MAX_CATALOGUE_ENTRIES)
         .unwrap();
-    // The checked-in policy shows every granted row.
     let everything = admitted_by(&store, EntryPolicy::new(None, false), &head.incarnation);
     let all = ManifestRequest {
         max_entries: 16,
@@ -593,8 +578,6 @@ async fn a_manifest_leaves_out_what_the_policy_refuses_and_reads_on_to_fill_the_
     );
 }
 
-/// A resolve of an entry the policy refuses is missing, as an ungranted one
-/// is; one it admits resolves.
 #[tokio::test]
 async fn a_resolve_the_policy_refuses_is_missing() {
     let (_directory, store, ids, head) =
@@ -613,8 +596,6 @@ async fn a_resolve_the_policy_refuses_is_missing() {
     assert_eq!(resolved.manifest.key.id.as_str(), ids[1].to_string());
 }
 
-/// A policy that cannot decide makes a manifest and a resolve unavailable,
-/// never shorter or missing.
 #[tokio::test]
 async fn a_catalogue_read_the_policy_cannot_decide_is_unavailable() {
     let (_directory, store, ids, head) = granted_catalogue(&[Capabilities::read()]).await;

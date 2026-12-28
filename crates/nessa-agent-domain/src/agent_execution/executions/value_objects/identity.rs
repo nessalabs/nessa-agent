@@ -19,7 +19,6 @@ impl ExecutionId {
                 max_bytes: Self::MAX_BYTES,
             });
         }
-        // Compact immutable storage makes retained identity bytes equal text length.
         Ok(Self(value.into_boxed_str()))
     }
     /// Borrow the exact identity text without normalization.

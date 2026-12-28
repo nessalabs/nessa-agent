@@ -1,5 +1,3 @@
-//! A gateway that shuts down mid-turn carries the turn on when it starts
-//! again; a person's stop does not (#970).
 use super::*;
 use crate::application::{
     ConversationFuture, FailureBackoff, PendingReport, ScheduledMessageStore, SubmittedMessage,
@@ -100,7 +98,6 @@ impl MemoryMarks {
     }
 }
 
-/// What outlives one gateway run: the history, the records, the marks.
 struct Durable {
     provider: Arc<ProviderFactory>,
     repository: Arc<MemoryRepository>,
@@ -116,7 +113,6 @@ impl Durable {
             marks: Arc::default(),
         }
     }
-    /// One gateway run over what is durable.
     fn start(&self) -> ConversationService {
         self.start_with(FailureBackoff {
             first: Duration::ZERO,
@@ -195,8 +191,6 @@ fn caller(action: &str) -> ConversationCaller {
     }
 }
 
-/// A conversation on `service` whose first turn is running, held by the
-/// provider until the returned sender is let go.
 async fn running_turn(
     service: &ConversationService,
     durable: &Durable,
@@ -212,8 +206,6 @@ async fn running_turn(
         .unwrap();
     let (release, gate) = oneshot::channel();
     *durable.provider.execution_gate.lock().unwrap() = Some(gate);
-    // The fixture's provider ends a turn its close stopped as cancelled, as
-    // a real agent does: it says so, then reports the stop.
     *durable.provider.execution_updates.lock().unwrap() =
         vec![ExecutionUpdate::Finished(ExecutionOutcome::Cancelled)];
     *durable.provider.execution_reply.lock().unwrap() = Some(ProviderExecutionReply::Finished(
@@ -241,8 +233,6 @@ async fn running_turn(
     (id, release)
 }
 
-/// Wait until `id`'s agent is being stopped: its close detaches it first,
-/// then waits for the running turn.
 async fn detaching(service: &ConversationService, id: &ConversationId) {
     let live = match service.inner.conversations.lock().await.get(id) {
         Some(slot) => match slot.value.get() {
@@ -489,8 +479,6 @@ async fn a_turn_owed_behind_a_pending_mode_change_is_resumed_once_it_settles() {
         "nothing runs under an unsettled mode"
     );
     assert!(durable.marks.holds(&id));
-    // A person's read settles the change; the agent opened again carries the
-    // turn on.
     second.read(id.clone(), caller("read")).await.unwrap();
     until(|| durable.texts().len() == 2).await;
     assert!(durable.texts()[1].ends_with("Refactor the parser"));
@@ -498,8 +486,6 @@ async fn a_turn_owed_behind_a_pending_mode_change_is_resumed_once_it_settles() {
     second.shutdown().await.unwrap();
 }
 
-/// A conversation on `service` whose first turn the provider fails with
-/// `error`, leaving its session in `state`.
 async fn failed_turn(
     service: &ConversationService,
     durable: &Durable,
@@ -509,7 +495,6 @@ async fn failed_turn(
     failed_turn_as(service, durable, error, state, &caller).await
 }
 
-/// [`failed_turn`], created and sent by `who`.
 async fn failed_turn_as(
     service: &ConversationService,
     durable: &Durable,
@@ -547,11 +532,9 @@ async fn failed_turn_as(
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_turn_the_provider_failed_is_sent_again_after_its_backoff() {
     for state in [
-        // The agent recovers by itself when its next turn is queued.
         ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
             forced: false,
         })),
-        // The agent waits for its close: it is closed and opened again.
         ProviderSessionState::CleanupRequired,
     ] {
         let durable = Durable::new();
@@ -575,8 +558,6 @@ async fn a_turn_the_provider_failed_is_sent_again_after_its_backoff() {
         );
         assert!(resumed.ends_with("Refactor the parser"), "{resumed}");
         until(|| !durable.marks.holds(&id)).await;
-        // The person sees their own words on the retry, marked as sent
-        // again; the notice is the agent's alone.
         let view = service.read(id.clone(), caller("read")).await.unwrap();
         let shown: Vec<_> = view
             .messages
@@ -596,8 +577,6 @@ async fn a_turn_the_provider_failed_is_sent_again_after_its_backoff() {
     }
 }
 
-/// Only the retry loop promises a try: a failure waits for one, with its due
-/// time, while the loop holds it, and not once the loop has given up on it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_failed_turn_waits_for_a_retry_only_while_the_loop_will_send_one() {
     let durable = Durable::new();
@@ -623,7 +602,6 @@ async fn a_failed_turn_waits_for_a_retry_only_while_the_loop_will_send_one() {
     .await;
     service.shutdown().await.unwrap();
 
-    // The last try the loop allows still follows while it is scheduled.
     let durable = Durable::new();
     let service = durable.start_with(FailureBackoff {
         first: Duration::ZERO,
@@ -646,7 +624,6 @@ async fn a_failed_turn_waits_for_a_retry_only_while_the_loop_will_send_one() {
             .is_some_and(|retry| retry.at_ms.is_some())
     })
     .await;
-    // Once the loop leaves the work to the next opening, nothing is promised.
     service.inner.records.with(&id, |kept| {
         if let Some(retry) = kept.unfinished.as_mut() {
             retry.leave();
@@ -746,7 +723,6 @@ async fn a_failure_that_outlasts_its_retries_stays_failed_once_the_host_stops_re
     tokio::time::timeout(BOUND, retries).await.unwrap().unwrap();
 }
 
-/// Governs `app:` principals and admits all they ask.
 struct AdmitApps;
 impl crate::application::PrincipalAdmission for AdmitApps {
     fn governs(&self, principal: &PrincipalId) -> bool {
@@ -767,7 +743,6 @@ async fn an_apps_turn_owed_a_retry_is_still_at_work_and_its_stop_ends_it() {
         ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
             forced: false,
         })),
-        // The agent is let go while the retry waits.
         ProviderSessionState::CleanupRequired,
     ] {
         let durable = Durable::new();
@@ -777,7 +752,6 @@ async fn an_apps_turn_owed_a_retry_is_still_at_work_and_its_stop_ends_it() {
             principal_id: PrincipalId::new("app:notes").unwrap(),
             ..caller(action)
         };
-        // No retry loop runs yet: the failed turn waits for its retry.
         let id = failed_turn_as(
             &service,
             &durable,
@@ -787,13 +761,11 @@ async fn an_apps_turn_owed_a_retry_is_still_at_work_and_its_stop_ends_it() {
         )
         .await;
         until(|| durable.marks.failures(&id) == Some(1)).await;
-        // Owed a retry is still at work: counted, so the app's limit holds.
         assert_eq!(
             service.principal_activity(&app("activity")).await.unwrap(),
             PrincipalActivity { kept: 1, busy: 1 },
             "{state:?}"
         );
-        // Stopping it ends what it owed, so its retry has nothing to send.
         assert_eq!(service.stop_principal(&app("stop")).await.unwrap(), 1);
         until(|| !durable.marks.holds(&id)).await;
         let retries = {
@@ -840,15 +812,12 @@ async fn after_a_start_an_apps_owed_turn_is_at_work_before_resumption_reads_the_
     until(|| durable.marks.failures(&id) == Some(1)).await;
     first.shutdown().await.unwrap();
 
-    // The app's gate is used before resumption has read the marks: the
-    // turn it owes, which resumes outside the gate, is counted anyway.
     let second = durable.start();
     second.bind_principal_admission(Arc::new(AdmitApps));
     assert_eq!(
         second.principal_activity(&app("activity")).await.unwrap(),
         PrincipalActivity { kept: 1, busy: 1 }
     );
-    // Resumption reads the same marks, once.
     assert_eq!(second.resume_unfinished().await.unwrap(), 1);
     second.shutdown().await.unwrap();
 }
@@ -857,7 +826,6 @@ async fn after_a_start_an_apps_owed_turn_is_at_work_before_resumption_reads_the_
 async fn a_retry_still_waiting_at_shutdown_runs_after_the_next_start() {
     let durable = Durable::new();
     let first = durable.start();
-    // No retry loop runs here: the retry is saved, then the gateway stops.
     let id = failed_turn(
         &first,
         &durable,
@@ -896,7 +864,6 @@ async fn a_retry_whose_agent_cannot_attach_yet_is_tried_again() {
         ProviderSessionState::CleanupRequired,
     )
     .await;
-    // The provider is still down when the retry opens the conversation.
     *durable.provider.open_failure.lock().unwrap() =
         Some(AgentError::Transport("still down".into()));
     release.send(()).unwrap();
@@ -920,10 +887,6 @@ async fn a_retry_whose_agent_cannot_attach_yet_is_tried_again() {
 #[path = "resumption/model_controls.rs"]
 mod model_controls;
 
-/// A close that lands while the agent of a conversation a restart left owed
-/// is still opening lets its history go: the next command opens it again
-/// instead of finding the history still held (`storage: Busy`) until the
-/// gateway restarts.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_close_while_a_resumed_agent_opens_lets_its_history_go() {
     let durable = Durable::new();
@@ -971,11 +934,6 @@ async fn a_close_while_a_resumed_agent_opens_lets_its_history_go() {
     second.shutdown().await.unwrap();
 }
 
-/// The same close, with a read already waiting behind it: the read opens
-/// the conversation again while the opening the close stopped is still
-/// deciding whether to resume. That opening must not keep the closed agent,
-/// and its history, while it waits for the read to finish: the read would
-/// wait out the history's lease and answer `storage: Busy`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_read_behind_a_close_of_an_opening_agent_opens_it_again() {
     let durable = Durable::new();
@@ -1027,11 +985,6 @@ async fn a_read_behind_a_close_of_an_opening_agent_opens_it_again() {
     second.shutdown().await.unwrap();
 }
 
-/// A close ends what a restart cut off. The conversation is closed for good
-/// and its mark let go, so nothing will resume the cut turn: it is recorded
-/// ended with the close, and owes nothing even where a mark outlives it.
-/// Found by the conversation chaos check, where a close met a turn a crash
-/// left unresolved and it stayed unresolved for good.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_close_ends_the_turns_a_restart_cut_off() {
     let durable = Durable::new();
@@ -1050,7 +1003,6 @@ async fn a_close_ends_the_turns_a_restart_cut_off() {
         .unwrap();
     drop(first);
 
-    // Opened by a read before the start's resume reaches it, then closed.
     let second = durable.start();
     let before = second.read(id.clone(), caller("read")).await.unwrap();
     let closed = tokio::time::timeout(BOUND, second.close(id.clone(), caller("close")))
@@ -1060,7 +1012,6 @@ async fn a_close_ends_the_turns_a_restart_cut_off() {
     second.shutdown().await.unwrap();
     drop(second);
 
-    // Even marked again, the next start finds nothing owed.
     durable.marks.mark(&id).await.unwrap();
     let third = durable.start();
     tokio::time::timeout(BOUND, third.resume_unfinished())

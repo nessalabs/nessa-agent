@@ -1,19 +1,3 @@
-//! What this gateway keeps about each gateway it dialed: one private file per
-//! peer, beneath one private directory, holding the peer's pinned key, the
-//! enrollment it claimed, the credential once issued, and the address that
-//! last answered. The key it enrolled with is the gateway's own, read from the
-//! gateway key store each time it is needed; a record names that key by its
-//! public half and never holds a copy of its private half.
-//!
-//! ```text
-//! PeerRecords --> peer-gateways/<peer key hex>.json   (one per peer)
-//!             --> peer-gateways/<peer key hex>.follow.json (the follower's rule)
-//!             --> GatewayKeyStore (the gateway's own key, by reference)
-//! PeerSlot    --> ClientPendingStore for one enrollment, over PeerRecords
-//! ```
-//! Arrows are reads and writes. A record is the peer's own: one that cannot be
-//! read fails that peer's operations and nothing else
-//! (docs/adr/todo/202-versioned-local-datasets.md, record scope).
 use crate::application::{
     discovery_from_json, discovery_to_json, Audit, Discovery, NotCurrentEvidence,
 };
@@ -51,36 +35,21 @@ use std::{
 };
 use subtle::ConstantTimeEq;
 
-/// The shape of a peer record. Bumped only when that shape changes
-/// (docs/adr/todo/202-versioned-local-datasets.md, rule 1).
 const SCHEMA_VERSION: u32 = 2;
-/// Largest record read: identifiers are bounded by their owners, so a real
-/// record is well under this.
 const RECORD_BYTES: usize = 4 * 1024;
 const SUFFIX: &str = ".json";
-/// An Ed25519 SPKI: a fixed 12-byte prefix, then the 32-byte key.
 const SPKI_PREFIX_BYTES: usize = 12;
 
-/// Where a peer's enrollment stands, as this gateway last heard it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PeerPhase {
-    /// Claimed and waiting on the peer's owner, or not yet confirmed.
     Pending,
-    /// The peer issued this gateway a credential.
     Active {
-        /// The issued credential's identifier, not a bearer secret.
         credential: CredentialId,
-        /// The receiver the peer paired with that credential.
         receiver: ResourceId,
     },
-    /// The peer ended this enrollment: its owner revoked the credential, or
-    /// denied, cancelled or let expire the claim, as an authenticated status
-    /// said. Nothing more is read from it; only forgetting it helps.
     Revoked,
 }
 
-/// Distinguish failure before exact authority admission from failure to keep
-/// already-known noncurrent evidence. Only the latter requires publication stop.
 #[derive(Debug)]
 pub enum DiscoveryAuthoritySaveError {
     Unobserved(PrivateStateError),
@@ -92,92 +61,65 @@ impl From<PrivateStateError> for DiscoveryAuthoritySaveError {
     }
 }
 
-/// One readable peer record.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PeerRecord {
     key: DeviceKey,
     pin: [u8; 44],
     address: SocketAddr,
-    /// Where to ask for the peer when its address does not answer.
     relay: Option<RelayAddress>,
     intent: PublicIntent,
     phase: PeerPhase,
-    /// `None` until this enrollment agrees a discovery key. A record written
-    /// before that field existed stays `None`; startup does not invent one.
     discovery: Discovery,
-    /// Enrollment-time eligibility. Absent on pre-discovery records.
     discovery_enabled: bool,
-    /// The JSON of `discovery` and the audit of the write that stored it.
-    /// Absent while discovery is `None` and no refusal audit has been stored.
     discovery_json: Option<String>,
-    /// False once this gateway has seen the peer credential expire or be
-    /// revoked. That observation does not change `phase`.
     not_current: Option<NotCurrentObservation>,
 }
 impl PeerRecord {
-    /// The peer's key: what identifies it, whatever its address.
     pub fn key(&self) -> &DeviceKey {
         &self.key
     }
-    /// The peer's pinned public key, as TLS presents it.
     pub fn pin(&self) -> &[u8; 44] {
         &self.pin
     }
-    /// The address that last answered as this peer.
     pub fn address(&self) -> SocketAddr {
         self.address
     }
-    /// The relay to ask for the peer when its address does not answer.
     pub fn relay(&self) -> Option<&RelayAddress> {
         self.relay.as_ref()
     }
-    /// Where the enrollment stands.
     pub fn phase(&self) -> &PeerPhase {
         &self.phase
     }
-    /// Immutable enrollment identity captured by a discovery attempt.
     pub fn intent(&self) -> PublicIntent {
         self.intent
     }
 
-    /// Compare the enrollment and its issued credential, not just the reusable key.
     pub fn same_enrollment(&self, expected: &Self) -> bool {
         self.key == expected.key && self.intent == expected.intent && self.phase == expected.phase
     }
 
-    /// An eligible Active enrollment retries even after saving its own MAC.
-    /// Local installation does not confirm the grantor received it.
     pub fn needs_discovery_exchange(&self) -> bool {
         self.discovery_enabled
             && self.credential_current()
             && matches!(self.phase, PeerPhase::Active { .. })
     }
 
-    /// The discovery field. `None` is a paired peer this build has no key for.
     pub fn discovery(&self) -> &Discovery {
         &self.discovery
     }
-    /// Whether the peer credential is still current. Expiry does not revoke
-    /// the phase.
     pub fn credential_current(&self) -> bool {
         self.not_current.is_none()
     }
 }
 
-/// A relay change: the record as found, and as left or why its write failed.
 pub type RelaySet = (PeerRecord, Result<PeerRecord, PrivateStateError>);
 
-/// A peer as a listing finds it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PeerEntry {
-    /// Its record reads.
     Readable(Box<PeerRecord>),
-    /// Its record is there but cannot be read: another shape, damaged, or made
-    /// with a key that is no longer this gateway's. Only forgetting it helps.
     Unreadable(DeviceKey),
 }
 impl PeerEntry {
-    /// The peer's key, readable or not.
     pub fn key(&self) -> &DeviceKey {
         match self {
             Self::Readable(record) => record.key(),
@@ -186,91 +128,57 @@ impl PeerEntry {
     }
 }
 
-/// Why a slot refused to save a new enrollment, beyond the store's own error.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SlotRefusal {
-    /// This gateway already holds a record for that peer.
     Exists,
-    /// The address answered with this gateway's own key.
     OwnGateway,
-    /// This gateway already keeps as many peers as the list holds (`MAX_PEERS`).
     Capacity,
 }
 
-/// A peer's record as an enrollment's save found it, before it changed it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SlotFound {
-    /// The save ended before it read the record.
     NotRead,
-    /// No record for that peer.
     Absent,
-    /// The record that was there, readable or not.
     Kept(Box<PeerEntry>),
 }
 
-/// What one enrollment's saves did to its peer's record: the record it
-/// created, one it already had made pending and replaced on a retry, or a
-/// save storage did not confirm.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SlotSave {
-    /// No record was there; this enrollment made it.
     Created,
-    /// This peer's pending record was there and the save replaced it.
     Replaced,
-    /// Storage did not confirm the save: the record may or may not be there.
     Uncertain,
 }
 
-/// Which transition a status read began on a kept peer's record, noted as
-/// the store begins it so a write that then fails is still named by it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SlotTransition {
-    /// An Active status: the issued credential is being saved.
     Approved,
-    /// A Terminal or Unclaimed status: the cache is being removed and the
-    /// record marked revoked.
     Ended,
 }
 
-/// Whether the transition a status read began reached storage: the one
-/// answer to whether that change landed, whatever the status then said.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SlotOutcome {
-    /// Every write of the transition was confirmed.
     Landed,
-    /// A write failed or was not confirmed; the record is as storage left it.
     NotLanded,
 }
 
-/// A stored follow rule, and whether dropping the replica for it finished.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LoadedFollow {
     pub rule: FollowRule,
-    /// The rule is stored and the replica has not yet been dropped.
     pub reset_pending: bool,
 }
 
-/// What storing a follow rule did.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FollowStoreResult {
-    /// The rule that was stored, if the person had chosen one.
     pub before: Option<FollowRule>,
     pub after: FollowRule,
-    /// The replica was removed on this call.
     pub replica_reset: bool,
 }
 
-/// Why a follow rule was not stored.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum FollowFailure {
-    /// No record for that peer.
     Missing,
-    /// The record is there and this build cannot read it.
     Unreadable,
-    /// The rule or the replica could not be written. `Uncertain` means the
-    /// rule may already name the new choice and the reset may be unfinished.
     Storage(PrivateStateError),
-    /// A transition started; retain its known prior rule and completed effects.
     Transition {
         cause: PrivateStateError,
         before: Option<FollowRule>,
@@ -279,13 +187,11 @@ pub enum FollowFailure {
     },
 }
 
-/// The physical reset can precede its failed durability acknowledgement.
 struct CacheRemovalFailure {
     cause: PrivateStateError,
     replica_reset: bool,
 }
 
-/// Local follow recovery, including effects that preceded a failed acknowledgement.
 pub struct FollowRecovery {
     pub rule: FollowRule,
     pub default: bool,
@@ -294,31 +200,19 @@ pub struct FollowRecovery {
     pub outcome: Result<(), PrivateStateError>,
 }
 
-/// Why a forget did not finish, by the step that failed: the cache, which
-/// goes first and leaves the record untouched, or the record.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ForgetFailure {
-    /// The cache could not be removed (the record is as it was), or its
-    /// removal was not confirmed durable (`Uncertain`).
     Cache(PrivateStateError),
-    /// The record could not be read or removed, or its removal was not
-    /// confirmed durable (`Uncertain`).
     Record(PrivateStateError),
 }
 
-/// The private directory of peer records, and the gateway key they refer to.
-/// One per gateway; every operation holds its lock, so a record is never read
-/// half-replaced by this process.
 pub struct PeerRecords {
     directory: PrivateDirectory,
-    /// The same directory by path, where each peer's retained cache opens.
     path: PathBuf,
     keys: Arc<dyn GatewayKeyStore>,
     gateway: AudienceId,
     clock: Arc<dyn Clock>,
     operation: Mutex<()>,
-    /// Bumped when a record is written or removed, so a reader can notice a
-    /// change without scanning the directory.
     listed: AtomicU64,
     #[cfg(test)]
     fail_follow_marker: std::sync::atomic::AtomicBool,
@@ -326,8 +220,6 @@ pub struct PeerRecords {
     fail_cache_sync: std::sync::atomic::AtomicBool,
 }
 impl PeerRecords {
-    /// Open `directory`, already private, beneath the trusted absolute `root`.
-    /// The gateway key is read from `keys` under `gateway` when needed.
     pub fn open(
         root: &Path,
         directory: &Path,
@@ -351,16 +243,12 @@ impl PeerRecords {
         records.keys_present()?;
         Ok(records)
     }
-    /// How many times a record has been written or removed. A listing taken
-    /// against an earlier value is stale.
     pub fn listed_generation(&self) -> u64 {
         self.listed.load(Ordering::Acquire)
     }
     fn note_listed(&self) {
         self.listed.fetch_add(1, Ordering::Release);
     }
-    /// A slot for a new enrollment dialed at `address`, its record to keep
-    /// `relay`.
     pub fn enrolling(
         self: &Arc<Self>,
         address: SocketAddr,
@@ -377,8 +265,6 @@ impl PeerRecords {
             outcome: Mutex::new(None),
         }
     }
-    /// A slot for the peer already recorded under `key`, for reading its
-    /// enrollment status.
     pub fn slot(self: &Arc<Self>, key: DeviceKey) -> PeerSlot {
         PeerSlot {
             records: self.clone(),
@@ -391,10 +277,6 @@ impl PeerRecords {
             outcome: Mutex::new(None),
         }
     }
-    /// Every peer, in key order, at most `MAX_PEERS`: saving refuses one
-    /// more, so only files put there by hand can pass it. A record that cannot
-    /// be read is listed as such rather than failing the list; storage that
-    /// fails does fail it.
     pub fn list(&self) -> Result<Vec<PeerEntry>, PrivateStateError> {
         let _guard = self.lock();
         let mut keys = self.keys_present()?;
@@ -402,30 +284,22 @@ impl PeerRecords {
         let own = self.own_spki()?;
         let mut entries = Vec::with_capacity(keys.len());
         for key in keys {
-            // Removed since the directory was read: not a peer any more.
             if let Some(entry) = self.entry(&key, &own)? {
                 entries.push(entry);
             }
         }
         Ok(entries)
     }
-    /// One peer, if it has a record.
     pub fn get(&self, key: &DeviceKey) -> Result<Option<PeerEntry>, PrivateStateError> {
         let _guard = self.lock();
         self.entry(key, &self.own_spki()?)
     }
-    /// Remove the record for `key`, readable or not, and return what it was.
-    /// Local only: the peer still holds the credential it issued until its
-    /// owner revokes it there.
     pub fn forget(&self, key: &DeviceKey) -> Result<Option<PeerEntry>, ForgetFailure> {
         let _guard = self.lock();
         let own = self.own_spki().map_err(ForgetFailure::Record)?;
         let Some(entry) = self.entry(key, &own).map_err(ForgetFailure::Record)? else {
             return Ok(None);
         };
-        // The cache first: a record left by a failure here can be forgotten
-        // again, while a cache left without its record would be found by
-        // nothing.
         self.remove_cache_locked(key)
             .map_err(ForgetFailure::Cache)?;
         self.remove_follow_locked(key)
@@ -436,11 +310,9 @@ impl PeerRecords {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(ForgetFailure::Record(storage_error(error))),
         };
-        // The open handle names the file read: a replacement is refused.
         self.directory
             .remove_file(&name, &file)
             .map_err(|error| ForgetFailure::Record(storage_error(error)))?;
-        // The file is gone even when the directory sync is not confirmed.
         self.note_listed();
         self.directory
             .sync()
@@ -448,10 +320,6 @@ impl PeerRecords {
         Ok(Some(entry))
     }
 
-    /// Set or clear the relay kept for `key`. `None` when no record is kept
-    /// for it; otherwise the record as found, and the record as left or why
-    /// the write failed. An unreadable record is `Corrupt`: only forgetting
-    /// it helps.
     pub fn set_relay(
         &self,
         key: &DeviceKey,
@@ -474,9 +342,6 @@ impl PeerRecords {
         Ok(Some((found, written)))
     }
 
-    /// Store the discovery field and, when `commit` says the write is durable,
-    /// its audit, in the same record write. The phase is not changed. A missing
-    /// or replaced enrollment is a conflict; an unreadable record is corrupt.
     pub fn write_discovery(
         &self,
         expected: &PeerRecord,
@@ -503,8 +368,6 @@ impl PeerRecords {
         Ok(left)
     }
 
-    /// Store definitive discovery NotCurrent evidence for this exact enrollment.
-    /// The phase stays what it was, including Active when the credential expired.
     pub fn record_discovery_not_current(
         &self,
         expected: &PeerRecord,
@@ -536,29 +399,18 @@ impl PeerRecords {
         Ok(left)
     }
 
-    /// Where the retained cache of what `key` granted this gateway lives:
-    /// beside its record, as `<peer key hex>.sqlite3`.
     pub fn cache_path(&self, key: &DeviceKey) -> PathBuf {
         self.path.join(cache_name(key))
     }
-    /// Remove `key`'s retained cache, and a rollback journal SQLite left
-    /// beside it, if there. The caller holds the cache closed.
     pub fn remove_cache(&self, key: &DeviceKey) -> Result<(), PrivateStateError> {
         let _guard = self.lock();
         self.remove_cache_locked(key)
     }
-    /// The follow rule stored for `key`, if the person has chosen one.
-    /// `Ok(None)` is the default: follow nothing. A file this build cannot
-    /// read is `Corrupt`.
     pub fn load_follow(&self, key: &DeviceKey) -> Result<Option<LoadedFollow>, PrivateStateError> {
         let _guard = self.lock();
         self.load_follow_locked(key)
     }
 
-    /// Store `rule` for `key` and drop that peer's replica, unless the stored
-    /// rule is already `rule` and its replica reset finished. The peer must
-    /// have a readable record. A crash after the rule is stored and before
-    /// the reset is marked finished leaves [`LoadedFollow::reset_pending`].
     pub fn apply_follow(
         &self,
         key: &DeviceKey,
@@ -593,8 +445,6 @@ impl PeerRecords {
         )
     }
 
-    /// Reconcile local default-none or a pending reset before dialing a peer.
-    /// The caller owns the peer turn and publishes the returned system evidence.
     pub fn reconcile_follow(
         &self,
         key: &DeviceKey,
@@ -640,7 +490,6 @@ impl PeerRecords {
         }))
     }
 
-    /// Whether `key` has a retained cache.
     pub fn has_cache(&self, key: &DeviceKey) -> Result<bool, PrivateStateError> {
         let _guard = self.lock();
         match self
@@ -714,14 +563,11 @@ impl PeerRecords {
             Err(error) => Err(error),
         }
     }
-    /// The gateway's own key, restored from its store. Absent means native
-    /// pairing never published one, which composition rules out first.
     fn own_key(&self) -> Result<PrivateKeyMaterial, PrivateStateError> {
         self.keys
             .restore_gateway_key(&self.gateway, self.clock.as_ref())?
             .ok_or(PrivateStateError::Unavailable)
     }
-    /// The public half of the gateway's own key: how a record names it.
     fn own_spki(&self) -> Result<[u8; 44], PrivateStateError> {
         Ok(NativeIdentity::restore(self.own_key()?)
             .map_err(|_| PrivateStateError::Corrupt)?
@@ -743,8 +589,6 @@ impl PeerRecords {
         }
         Ok(keys)
     }
-    /// The record for `key`: `None` when absent, `Corrupt` when it is there
-    /// and cannot be read as a record for that key made with `own`.
     fn read(
         &self,
         key: &DeviceKey,
@@ -800,7 +644,6 @@ impl PeerRecords {
                 self.note_listed();
                 Ok(())
             }
-            // Renamed, then not acknowledged: the record may be there.
             Err(failure) if failure.published().is_some() => {
                 self.note_listed();
                 Err(PrivateStateError::Uncertain)
@@ -810,64 +653,41 @@ impl PeerRecords {
     }
 }
 
-/// One enrollment's view of the peer records, as the enrollment client's
-/// store. It enrolls with the gateway's own key and saves the record under the
-/// peer key the gateway authenticated, which it learns only then.
 pub struct PeerSlot {
     records: Arc<PeerRecords>,
-    /// Where a new enrollment dialed, and the relay its record keeps; `None`
-    /// for a slot over an existing peer.
     address: Option<(SocketAddr, Option<RelayAddress>)>,
     peer: Mutex<Option<DeviceKey>>,
     refusal: Mutex<Option<SlotRefusal>>,
-    /// The peer a save was asked for, from the moment its pin was seen, and
-    /// its record as that save first found it.
     found: Mutex<Option<(DeviceKey, SlotFound)>>,
-    /// What the first save that touched the peer's record did.
     saved: Mutex<Option<SlotSave>>,
-    /// The transition a status read began on the record, if one did.
     transition: Mutex<Option<SlotTransition>>,
-    /// Whether that transition's writes landed, once they returned.
     outcome: Mutex<Option<SlotOutcome>>,
 }
 impl PeerSlot {
-    /// The peer this slot saved or was opened for, once known.
     pub fn peer(&self) -> Option<DeviceKey> {
         *self.peer.lock().unwrap_or_else(PoisonError::into_inner)
     }
-    /// Why the last save was refused, when the refusal was about the peer
-    /// rather than storage.
     pub fn refusal(&self) -> Option<SlotRefusal> {
         *self.refusal.lock().unwrap_or_else(PoisonError::into_inner)
     }
-    /// The peer a save was asked for, and its record as it was read under
-    /// the records' lock before anything changed it. Kept whatever the save
-    /// then did, so every refusal and every success names both.
     pub fn found(&self) -> Option<(DeviceKey, SlotFound)> {
         self.found
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
     }
-    /// How the first save that reached storage did; `None` when none did.
     pub fn saved(&self) -> Option<SlotSave> {
         *self.saved.lock().unwrap_or_else(PoisonError::into_inner)
     }
-    /// The transition a status read began on the record: noted before the
-    /// write, so it names the change whether or not storage then took it.
-    /// `None` when the status changed nothing.
     pub fn transition(&self) -> Option<SlotTransition> {
         *self
             .transition
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
-    /// Whether the transition [`Self::transition`] names landed; `None` when
-    /// none began, or its writes have not returned.
     pub fn outcome(&self) -> Option<SlotOutcome> {
         *self.outcome.lock().unwrap_or_else(PoisonError::into_inner)
     }
-    /// Note how the transition's writes ended, and pass their result on.
     fn note_outcome(
         &self,
         written: Result<(), PrivateStateError>,
@@ -890,8 +710,6 @@ impl PeerSlot {
             .unwrap_or_else(PoisonError::into_inner)
             .get_or_insert(save);
     }
-    /// Note `peer` and what its record held. The first reading stands: a later
-    /// save in the same enrollment finds what an earlier one wrote.
     fn note_found(&self, peer: DeviceKey, found: SlotFound) {
         let mut slot = self.found.lock().unwrap_or_else(PoisonError::into_inner);
         match &*slot {
@@ -904,8 +722,6 @@ impl PeerSlot {
         *self.refusal.lock().unwrap_or_else(PoisonError::into_inner) = Some(refusal);
         PrivateStateError::Conflict
     }
-    /// The record this slot names, with the gateway key restored for the
-    /// client to sign with.
     fn current(&self) -> Result<Option<(PeerRecord, PrivateKeyMaterial)>, PrivateStateError> {
         let Some(peer) = self.peer() else {
             return Ok(None);
@@ -966,8 +782,6 @@ impl ClientPendingStore for PeerSlot {
         if intent.class() != ConsentClass::PeerRead {
             return Err(PrivateStateError::Conflict);
         }
-        // Only the gateway's own key is ever enrolled, so only a reference to
-        // it is ever written.
         if !bool::from(
             self.records
                 .own_key()?
@@ -984,7 +798,6 @@ impl ClientPendingStore for PeerSlot {
             return Err(PrivateStateError::Conflict);
         }
         let existing = match self.records.read(&peer, &own) {
-            // A record this build cannot read is still that peer's.
             Err(PrivateStateError::Corrupt) => {
                 self.note_found(peer, SlotFound::Kept(Box::new(PeerEntry::Unreadable(peer))));
                 return Err(self.refuse(SlotRefusal::Exists));
@@ -1087,12 +900,6 @@ impl ClientPendingStore for PeerSlot {
             }
         }
     }
-    /// The peer's authenticated end of this enrollment. A device's record
-    /// goes so it can enroll again; a peer's stays, marked revoked, so the
-    /// owner sees what happened and forgets it. Its credential goes with it,
-    /// and its retained cache before either, under the records' lock: a
-    /// failure after that removal leaves the record as it was, for the next
-    /// status to end again, and never a revoked record beside a cache.
     fn end_enrollment(&self, expected: PublicIntent) -> Result<(), PrivateStateError> {
         let Some(peer) = self.peer() else {
             return Ok(());
@@ -1123,18 +930,13 @@ impl ClientPendingStore for PeerSlot {
     }
 }
 
-/// The record as written: every byte value base64, the enrollment's class
-/// implied (a peer record is always `PeerRead`).
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Stored {
     schema_version: u32,
-    /// The public half of the key this gateway enrolled with: its own.
     gateway_key: String,
     pin: String,
     address: String,
-    /// Absent when no relay is set, so a record without one keeps the shape
-    /// older builds read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     relay: Option<RelayAddress>,
     invitation: String,
@@ -1142,12 +944,9 @@ struct Stored {
     consent: String,
     generation: u64,
     expiry_ms: u64,
-    /// Required even when false: stripping it cannot relabel retained consent.
     same_person: bool,
     credential: Option<StoredCredential>,
-    /// The peer ended the enrollment; never with a credential.
     revoked: bool,
-    /// Absent means no discovery key. Startup does not fill one in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     discovery: Option<String>,
     #[serde(default)]
@@ -1156,9 +955,6 @@ struct Stored {
     not_current: Option<NotCurrentObservation>,
 }
 
-/// Immutable authority evidence, durably co-located with its enrollment. The
-/// sole variant names cause, prior decision, result and system initiator;
-/// arbitrary booleans/diagnostics cannot manufacture a valid observation.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct NotCurrentObservation {
@@ -1175,8 +971,6 @@ struct NotCurrentObservation {
 }
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 enum NotCurrentTransition {
-    /// The pinned grantor's exact NotCurrent response changed the previously
-    /// current local authority decision to noncurrent. No human is inferred.
     CurrentToNotCurrentByMatchingGrantor,
 }
 impl NotCurrentObservation {
@@ -1281,14 +1075,11 @@ fn encode(record: &PeerRecord, own: &[u8; 44]) -> Result<Vec<u8>, PrivateStateEr
     Ok(bytes)
 }
 
-/// A record for `key`, made with `own`, at this shape; anything else is
-/// `Corrupt`.
 fn decode(bytes: &[u8], key: &DeviceKey, own: &[u8; 44]) -> Result<PeerRecord, PrivateStateError> {
     let stored: Stored = serde_json::from_slice(bytes).map_err(|_| PrivateStateError::Corrupt)?;
     if stored.schema_version != SCHEMA_VERSION {
         return Err(PrivateStateError::Corrupt);
     }
-    // Made with another key than this gateway's own: unusable here.
     if fixed::<44>(&stored.gateway_key)? != *own {
         return Err(PrivateStateError::Corrupt);
     }
@@ -1354,7 +1145,6 @@ fn fixed<const N: usize>(text: &str) -> Result<[u8; N], PrivateStateError> {
         .ok_or(PrivateStateError::Corrupt)
 }
 
-/// The peer key a pin carries: the SPKI without its fixed prefix.
 fn peer_key(pin: &[u8; 44]) -> DeviceKey {
     let mut key = [0; DeviceKey::LENGTH];
     key.copy_from_slice(&pin[SPKI_PREFIX_BYTES..]);
@@ -1481,8 +1271,6 @@ impl PeerRecords {
     }
 }
 
-/// `<64 lowercase hex>.follow.json`: the follower's rule for that peer.
-/// The listing skips it: the suffix is not a bare record name.
 fn follow_name(key: &DeviceKey) -> OsString {
     let mut name = file_name(key).into_string().unwrap_or_default();
     name.truncate(2 * DeviceKey::LENGTH);
@@ -1490,8 +1278,6 @@ fn follow_name(key: &DeviceKey) -> OsString {
     OsString::from(name)
 }
 
-/// `<64 lowercase hex>.sqlite3`: the peer's retained cache, which the
-/// listing passes over.
 fn cache_name(key: &DeviceKey) -> OsString {
     let mut name = file_name(key).into_string().unwrap_or_default();
     name.truncate(2 * DeviceKey::LENGTH);
@@ -1499,7 +1285,6 @@ fn cache_name(key: &DeviceKey) -> OsString {
     OsString::from(name)
 }
 
-/// `<64 lowercase hex>.json`.
 fn file_name(key: &DeviceKey) -> OsString {
     let mut name = String::with_capacity(2 * DeviceKey::LENGTH + SUFFIX.len());
     for byte in key.bytes() {
@@ -1509,7 +1294,6 @@ fn file_name(key: &DeviceKey) -> OsString {
     OsString::from(name)
 }
 
-/// The key a record's file name spells, if it spells one exactly.
 fn key_of(name: &OsStr) -> Option<DeviceKey> {
     let hex = name.to_str()?.strip_suffix(SUFFIX)?;
     if hex.len() != 2 * DeviceKey::LENGTH || hex.bytes().any(|byte| byte.is_ascii_uppercase()) {
@@ -1530,8 +1314,6 @@ fn storage_error(error: io::Error) -> PrivateStateError {
     }
 }
 
-/// Keep completed effects beside any failure; reloading the new rule cannot
-/// recover the previous rule after the first write.
 fn apply_follow_transition(
     before: Option<FollowRule>,
     rule: &FollowRule,

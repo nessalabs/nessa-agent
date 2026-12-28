@@ -43,10 +43,6 @@ impl AgentToolAudit for Audit {
     }
 }
 
-/// An admitted tool may return after the person stopped its source. A whole
-/// reply callback for that exact stopped execution must leave the child's
-/// durable report for later person input; it cannot acknowledge a new turn.
-/// This exercises the trusted application callback, not a physical MCP write.
 #[tokio::test]
 async fn a_stopped_source_reply_claim_retains_the_durable_child_report() {
     stopped_source_reply_claim(false).await;
@@ -169,8 +165,6 @@ async fn stopped_source_reply_claim(resume_source: bool) {
     );
     let held = service.await_thread_turn(&child, "child-turn", source.conversation());
     let release_child = if resume_source {
-        // A whole reply is already available when its delivered callback detaches.
-        // Keep the independent await guard while comparing old and later sources.
         drop(release_child);
         tokio::time::timeout(Duration::from_secs(10), async {
             loop {
@@ -192,8 +186,6 @@ async fn stopped_source_reply_claim(resume_source: bool) {
         Some(release_child)
     };
     let source = Arc::new(source);
-    // The delivered callback already exists independently of its caller. Hold
-    // it before the receipt observation, just as a delayed detached task can be.
     let (release_callback, callback_gate) = oneshot::channel();
     let (callback_started, started_callback) = oneshot::channel();
     let callback = tokio::spawn({
@@ -213,12 +205,8 @@ async fn stopped_source_reply_claim(resume_source: bool) {
         .unwrap()
         .unwrap();
     let (release_parent, stopped_execution, before_resume) = if resume_source {
-        // Same service and process: suspension owes A, and the SDK admits B.
-        // A made-up resumed-looking identifier cannot establish this relation.
         let admission = service.thread_admission(&parent).await;
         super::parent_stop::suspend_child_turn(&service, &provider, &parent, release_parent).await;
-        // The existing host owner releases the suspended runner's slot without
-        // declining its owed work. Keep this service and detached callback.
         let slot = service
             .inner
             .conversations
@@ -357,8 +345,6 @@ async fn stopped_source_reply_claim(resume_source: bool) {
     };
     assert_eq!(reports.pending().await.unwrap().len(), 1);
 
-    // The caller connection still exists. This is the late whole-reply
-    // callback's current application call, after real durable Stop evidence.
     receipts.fail.store(true, Ordering::SeqCst);
     service
         .claim_thread_report(&child, "child-turn", &source)
@@ -394,8 +380,6 @@ async fn stopped_source_reply_claim(resume_source: bool) {
         "Stop and the child report did not restart the parent"
     );
 
-    // A genuine later person input starts a new turn. Keeping the old
-    // await guard excludes report dispatch while comparing both callbacks.
     let (release_next, gate) = oneshot::channel();
     *provider.execution_gate.lock().unwrap() = Some(gate);
     let started = provider.execution_started.notified();

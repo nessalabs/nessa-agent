@@ -1,6 +1,3 @@
-//! A channel holds only values it can keep: an id the gateway made, a name a
-//! sidebar can show, absolute paths, and notes and resources within bounds.
-//! What its agents are told about it is one text, the same for every agent.
 use super::*;
 use crate::conversation_test_support::absolute;
 

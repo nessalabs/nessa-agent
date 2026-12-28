@@ -1,8 +1,3 @@
-//! Why a window was not given the local server, as a value the page can branch
-//! on. The sentences live in `src/host/startup-refusals.json`, which the page
-//! reads too: this module formats them for the host's log and for the document
-//! it shows when the dev server never answers.
-
 use crate::gateway::infrastructure::GatewayUnread;
 use crate::gateway_endpoint::application::EndpointError;
 use serde::Serialize;
@@ -10,8 +5,6 @@ use serde::Serialize;
 mod copy;
 pub(crate) use copy::{code, fill, line, sentence};
 
-/// A refusal the page branches on. Other failures stay a sentence
-/// ([`SurfaceCommandError::Message`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostRefusal {
@@ -27,13 +20,10 @@ pub struct HostRefusal {
 pub enum HostRefusalReason {
     NotProvisioned,
     NotReady,
-    /// Startup is still running: not a failure, so no startup screen.
     StillStarting,
     WrongStage,
 }
 
-/// What a gateway command returns to the page: a typed refusal, or the
-/// sentence an untyped failure already had.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum SurfaceCommandError {

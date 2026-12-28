@@ -145,7 +145,6 @@ test(
     const parent = directory(t)
     const pidFile = join(parent, "version.pid")
     t.after(() => {
-      // Emergency release also runs when an adversarial mutation breaks cleanup.
       if (existsSync(pidFile)) {
         try {
           process.kill(-Number(readFileSync(pidFile, "utf8")), "SIGKILL")
@@ -165,7 +164,6 @@ test(
       (error) => error.code === "ESRCH",
     )
     assert.ok(Date.now() - started < 3000)
-    // The isolated helper also settles unavailable on a missing version command.
     assert.equal(
       (
         await providerVersion(join(parent, "missing-version"), [], {
@@ -197,8 +195,6 @@ test(
   async (t) => {
     const owned = startProbeProcess(process.execPath, [fixture, "leader-first"])
     t.after(async () => {
-      // Keep the test from leaking its deliberately TERM-ignoring process if
-      // an adversarial mutation falsely releases the owning group.
       try {
         process.kill(-owned.child.pid, "SIGKILL")
       } catch {}
@@ -500,9 +496,7 @@ async function readMarker(path, phase) {
       try {
         const parsed = JSON.parse(readFileSync(path, "utf8"))
         if (parsed.phase === phase && Number.isSafeInteger(parsed.pid)) return parsed
-      } catch {
-        // A concurrent writer can be observed mid-replace.
-      }
+      } catch {}
     }
     await sleep(10)
   }
@@ -525,27 +519,19 @@ async function runManual(t, scenario, extra = [], act) {
   t.after(async () => {
     try {
       child.kill("SIGKILL")
-    } catch {
-      // The manual command already exited.
-    }
+    } catch {}
     try {
       for (const line of await commandLines(paths.marker)) {
         const pid = Number(line.split(/\s+/)[0])
         if (!Number.isSafeInteger(pid)) continue
         try {
           process.kill(-pid, "SIGKILL")
-        } catch {
-          // The group leader may already be gone.
-        }
+        } catch {}
         try {
           process.kill(pid, "SIGKILL")
-        } catch {
-          // Already reaped.
-        }
+        } catch {}
       }
-    } catch {
-      // Process-state failure must not hide the test result.
-    }
+    } catch {}
   })
   if (act) await act({ child, paths })
   const finished = await exited
@@ -724,8 +710,6 @@ test(
       async ({ child, paths }) => {
         const versionPid = await readPidFile(`${paths.marker}.version`)
         assert.equal(child.kill("SIGINT"), true)
-        // Let the first signal latch before the second is sent. Two different
-        // pending signals have no delivery order.
         await sleep(50)
         assert.equal(child.kill("SIGTERM"), true)
         paths.versionPid = versionPid

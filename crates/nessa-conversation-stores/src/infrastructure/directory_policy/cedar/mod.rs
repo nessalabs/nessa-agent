@@ -1,5 +1,3 @@
-//! Policy answers without any persistence or claim of audited authorization.
-
 use cedar_policy::{
     Authorizer, Context, Decision, Entities, EntityUid, Policy, PolicyId, PolicySet, Request,
     Schema, ValidationMode, Validator,
@@ -28,7 +26,6 @@ struct DirectoryPolicyFacts<'a> {
     argv: &'a [Box<str>],
 }
 
-/// Cedar adapter for the application's directory policy port.
 pub struct CedarDirectoryPolicyEvaluator;
 
 struct DirectoryBundle {

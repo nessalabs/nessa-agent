@@ -363,7 +363,6 @@ struct StopSocket {
 impl SessionInterrupt for StopSocket {
     fn interrupt(&self) -> IoResult<()> {
         self.interrupted.store(true, Ordering::Release);
-        // The local fence is not evidence that the OS accepted shutdown.
         match self.socket.shutdown(Shutdown::Both) {
             Err(error) if error.kind() == ErrorKind::NotConnected => Ok(()),
             result => result,
@@ -420,7 +419,6 @@ impl ReadStop {
             interrupted: AtomicBool::new(false),
         });
         self.lock().push(handle.clone());
-        // A stop between the check in `connect` and here still reaches it.
         if self.is_stopped() {
             self.stop();
         }
@@ -559,8 +557,6 @@ pub fn dial_native(
     };
     let tunnel = tunnel.clone();
     let secret = *secret;
-    // The direct leg keeps the typed address, so an IPv6 scope id survives;
-    // a `host:port` string would lose it.
     race(
         move |left| TcpStream::connect_timeout(&address, left),
         move |left| crate::tunnel::dial(&tunnel, &secret, left),
@@ -602,11 +598,6 @@ impl StoppableConnector {
         timeout: Duration,
         selection: SocketRoute,
     ) -> IoResult<Socket> {
-        // A dial itself cannot be stopped; it is bounded by `timeout`, at
-        // most [`HANDSHAKE`]. With a relay the race between the two dials
-        // asks the stop and the injected clock's budget as it waits.
-        // This connect's own flag: a relay leg still running after the race
-        // is decided writes only to it, never to a later connect's answer.
         let offline = Arc::new(AtomicBool::new(false));
         let connected = match (&self.relay, address) {
             (None, None) => Err(io::Error::from(ErrorKind::AddrNotAvailable)),
@@ -634,8 +625,6 @@ impl StoppableConnector {
                 )
             }
         };
-        // Read once the race is decided: a failed connect keeps what its
-        // relay said, a successful one clears it.
         self.offline.store(
             connected.is_err() && offline.load(Ordering::SeqCst),
             Ordering::SeqCst,
@@ -744,8 +733,6 @@ impl GatewayStream for Socket {
     }
 }
 
-// Opt-in only in the process fixture; the normal catalogue and retained
-// refresh still choose Product and have one cache owner.
 #[cfg(feature = "joined-record-pilot")]
 #[path = "retained/carrier.rs"]
 mod carrier;
@@ -1228,9 +1215,6 @@ impl RetainedCache {
                 budget,
             )
         });
-        // A budget that cancels the socket is `Stopped` at the stream. The
-        // same end as a catalogue read: a caller stop stays stopped, and a
-        // spent budget that saved nothing is unreachable.
         let progressed = self.progressed || withdrawn.len() > before;
         let end = read_end(result, stop.is_stopped(), ending.spent(), progressed);
         let result = match end {
@@ -2234,7 +2218,6 @@ impl RetainedCache {
     ) -> Result<ReadReport, ReadFailure> {
         let follow = selection.follow;
         let receiver = Id::new(access.receiver).map_err(|_| ReadFailure::Protocol)?;
-        // Local retention choice is independent of remote availability.
         if let (Some(rule), Some(scope)) = (follow, self.catalogue_scope(&receiver)?) {
             self.cache
                 .retain_catalogue(&scope, &|id| rule.contains(id))
@@ -2253,9 +2236,6 @@ impl RetainedCache {
             (Some(Err(error)), None) => return Err(failure(error)),
             (None, None) => return Err(ReadFailure::Protocol),
         };
-        // The cache holds one catalogue per receiver: the scope it first
-        // read. A peer cannot name the owner whose catalogue it is answered,
-        // so an answer naming another stream or origin does not continue it.
         if self
             .catalogue_scope(&receiver)?
             .is_some_and(|kept| kept != scope)
@@ -2332,7 +2312,6 @@ impl RetainedCache {
                 CATALOGUE_PAGES,
             )
         });
-        // Pages it applied stand however the pass then ended.
         let applied = self
             .cache
             .retained_catalogue_progress(&receiver, scope.origin(), scope.stream())
@@ -2426,9 +2405,6 @@ impl RetainedCache {
         let offline = Arc::new(AtomicBool::new(false));
         let session = transient.open_session(&access, &ending, &offline)?;
         let connection = GatewayConnection::new(session);
-        // Each driver pass is bounded to RECORD_PAGES, not the whole explicit
-        // read. Resume that same transient checkpoint while the connection's
-        // original stop/deadline still permits progress.
         loop {
             if ending.cancelled() {
                 return Err(ReadFailure::Unreachable);
@@ -2519,7 +2495,6 @@ impl RetainedCache {
                 wall.as_ref(),
             )
         });
-        // Pages it applied stand however the run then ended.
         self.progressed |= self.transcript_progress(&scope) != saved;
         let attempt = attempt.map_err(failure)?;
         let refusal = self.cache.take_refusal();
@@ -2647,12 +2622,7 @@ fn read_end(
     progressed: bool,
 ) -> ReadEnd {
     match result {
-        // A stop shuts the read's sockets, which the read may see first as a
-        // closed connection: stopped all the same.
         Err(_) if stopped => ReadEnd::Failed(ReadFailure::Stopped),
-        // The budget cut it short, or no conversation started after it. One
-        // that saved nothing made no headway: the peer did not answer in
-        // time, and it is backed off rather than read again soon.
         Err(ReadFailure::Stopped | ReadFailure::Unreachable) if spent => {
             if progressed {
                 ReadEnd::Incomplete
@@ -2701,8 +2671,6 @@ fn read_each(
     let mut complete = true;
     let before = withdrawn.len();
     for id in ids {
-        // No conversation starts once the budget is spent, or once this
-        // read has withdrawn as many as it may.
         if each.spent() || withdrawn.len() - before >= max_withdrawn {
             complete = false;
             break;
@@ -2827,8 +2795,6 @@ enum Conversation {
 /// connection or a stop end the whole read; anything else leaves that one
 /// conversation for next time.
 fn unread(error: GatewayError) -> Result<Conversation, ReadFailure> {
-    // Preserve connection evidence before the per-conversation Protocol bucket
-    // loses the distinction between a close and a source/shape failure.
     if error.connection_outcome().is_some() {
         return Err(failure(error));
     }
@@ -2858,8 +2824,6 @@ fn retained_policy_bytes(database_bytes: u64) -> Result<CachePolicy, CacheError>
     CachePolicy::new(database_bytes, CHECKPOINT_BYTES, limits)
 }
 
-// The stored cursor cannot continue under this source. Both the ordinary
-// product read and an explicit joined record pull require an explicit reset.
 fn record_requires_reset(cause: &RecordDriverCause) -> bool {
     matches!(
         cause,
@@ -2952,7 +2916,6 @@ fn connect_reader(
         access.client_id,
         &StoppableConnector {
             ending: ending.clone(),
-            // A pin that is no Ed25519 key fails TLS whatever the route.
             relay: access.relay.and_then(|address| {
                 Some(RelayRoute {
                     address: address.clone(),

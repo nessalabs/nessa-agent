@@ -1,43 +1,13 @@
-//! One scheduled continuation after a provider usage limit.
-//!
-//! The preference is one boolean for this gateway, default off. A row is the
-//! durable one-shot message. Delivery calls [`ConversationService::submit_command`]
-//! with the causal turn's initiation, so Cedar and a deleted conversation are
-//! decided there. The compare-and-set from `delivering` to `submitting` is the
-//! only permission to submit, and it takes a lease the other processes on this
-//! file can see. A retryable submit, an outcome whose audit does not commit,
-//! a reconciliation whose plan does not commit, and a delivery whose plan
-//! does not commit are one retry: [`next_attempt`]. The next pass does not
-//! enter that work before `retry_at_ms`. When the durable retry does not
-//! commit, this process keeps the same attempt. A lost lease writes nothing.
-//! An unread execution, and a `begin_submit` whose transaction does not
-//! commit, write no `retry_at_ms` and are still that attempt while the row
-//! is `delivering` or `submitting`. A committed outcome, a cancelled row,
-//! and a missing row drop the attempt this process kept.
-//! Cancel and defer lose to that transition. Selection changes share the
-//! submission permit and seal a crash-left unattempted command before Applied.
-//! Attempted and terminal command evidence retains its original meaning.
-//! Cedar's allow and deny of the preference are each one audit before the
-//! command result. That audit and the request's receipt commit together.
-//! An enable stays pending until its scan settles or its rollback commits.
-//! A retry of that receipt resumes the unfinished work. A finished receipt
-//! is returned and is not applied again.
-
-/// How long a `submitting` lease lasts. The owner renews it while the submit runs.
 pub const FENCE_LEASE_MS: u64 = 30_000;
 
-/// How often the owner extends a lease it still holds.
 pub const FENCE_RENEW_EVERY_MS: u64 = 10_000;
 
-/// How long a delivery pass waits after a schedule-store read fails.
 pub const SCHEDULE_RETRY_MS: u64 = 1_000;
 
-/// The longest wait before a failed catch-up scan is tried again.
 pub const CATCH_UP_RETRY_MAX_MS: u64 = 60_000;
 
 const SCHEDULE_LOOK_AGAIN_MS: u64 = 30_000;
 
-/// How long renewal waits after `renew_fence` returns an error.
 pub const FENCE_RENEW_RETRY_MS: u64 = 1_000;
 
 use super::super::records::SelectionHeld;
@@ -66,15 +36,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Which selection request invalidates a blocked continuation. The same kind
-/// owns its durable request namespace and cancellation reason.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SelectionChange {
     Model,
     Agent,
 }
 
-/// The original selection command, including the kind that owns its request id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SelectionRequest<'a> {
     pub change: SelectionChange,
@@ -102,8 +69,6 @@ impl SelectionChange {
     }
 }
 
-/// Who an audit row names. A provider limit is the system. The person is named
-/// for preference changes, selection requests, and their cancellations.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScheduleActor {
     pub person: bool,
@@ -114,7 +79,6 @@ pub struct ScheduleActor {
 }
 
 impl ScheduleActor {
-    /// A provider limit. No person is invented for it.
     pub fn system() -> Self {
         Self {
             person: false,
@@ -125,7 +89,6 @@ impl ScheduleActor {
         }
     }
 
-    /// The person who changed the preference.
     pub fn person(caller: &ConversationCaller) -> Self {
         Self {
             person: true,
@@ -136,7 +99,6 @@ impl ScheduleActor {
         }
     }
 
-    /// The original model request's caller, including during later recovery.
     pub fn model_request(request: &crate::application::ConversationModelRequest) -> Self {
         Self {
             person: true,
@@ -156,8 +118,6 @@ impl ScheduleActor {
     }
 }
 
-/// Immutable, non-content command facts retained when deletion scrubs a
-/// continuation. Identity bounds and validation are owned by ActionContext.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScheduledCommandEvidence {
     actor: ActionContext,
@@ -230,7 +190,6 @@ pub enum Continuation {
     NotComing,
 }
 
-/// A continuation the store has accepted or is delivering.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScheduledMessage {
     pub command_evidence: Option<ScheduledCommandEvidence>,
@@ -250,16 +209,9 @@ pub struct ScheduledMessage {
     pub grant_id: Option<String>,
     pub policy_revision: Option<u64>,
     pub tools_checked: bool,
-    /// How many retryable submit attempts have already failed. Zero is a
-    /// first attempt. The next defer waits the bounded backoff of this count
-    /// plus one, and the row stays `submitting` until that time.
     pub retry_failures: u32,
 }
 
-/// A settlement whose continuation plan did not commit, and when to try it again.
-///
-/// Catch-up being complete does not drop this debt. The delivery loop retries
-/// the plan at `retry_at_ms`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReconcileRetry {
     pub conversation: String,
@@ -267,46 +219,23 @@ pub struct ReconcileRetry {
     pub retry_at_ms: u64,
 }
 
-/// The committed history a plan read, and the fence generation it observed.
-///
-/// `generation` is the `history_fence.generation` at that read, or 0 when the
-/// fence had no row. `position` is ordered only inside one `incarnation`. A
-/// different incarnation, or a later position, replaces the fence only when
-/// `generation` is still the one stored. The same incarnation and position
-/// are current only when that generation is still stored. An older generation
-/// writes nothing, including when the incarnation and position still match.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HistoryGeneration {
     pub incarnation: String,
     pub position: u64,
-    /// The fence generation this plan observed. 0 is an empty fence.
     pub generation: u64,
 }
 
 const SELECTION_CLAIM_ATTEMPTS: u32 = 8;
 
-/// Everything a plan read that a later write can make stale.
-///
-/// A schedule-row change compares this token in one transaction: the history
-/// generation, the preference revision, and the agent and model. The same
-/// session history is not current by itself. A different agent or model,
-/// observed at the stored generation, seals the next generation without a new
-/// session position. An older generation writes nothing, even when the model
-/// has changed back to the one this plan read. A preference revision that no
-/// longer matches writes nothing and does not advance the fence.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlanToken {
     pub history: HistoryGeneration,
     pub preference_revision: u64,
-    /// The agent the plan read. Fixed for a conversation until it changes.
     pub agent: String,
-    /// The model the plan read. A change lives in conversation metadata and
-    /// does not advance the session incarnation or position.
     pub model: String,
 }
 
-/// What accepting a row needs. `execution_id` is used only when no row exists
-/// yet for this causal turn; a later update keeps the id the row was minted with.
 #[derive(Clone, Debug)]
 pub struct ScheduleDraft {
     pub conversation: String,
@@ -326,16 +255,11 @@ pub struct ScheduleDraft {
     pub grant_id: Option<String>,
     pub policy_revision: Option<u64>,
     pub tools_checked: bool,
-    /// The preference revision the planner read. The insert matches only while
-    /// that revision is still enabled.
     pub preference_revision: u64,
-    /// The history generation the planner read. The insert matches only while
-    /// that generation, and the agent and model, are still the ones stored.
     pub history: HistoryGeneration,
 }
 
 impl ScheduleDraft {
-    /// The compare-and-set token this draft observed.
     pub fn token(&self) -> PlanToken {
         PlanToken {
             history: self.history.clone(),
@@ -346,14 +270,10 @@ impl ScheduleDraft {
     }
 }
 
-/// How a fenced submit ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScheduleSettlement {
-    /// The execution was saved or the submit admitted it.
     Delivered,
-    /// The submit will not succeed on retry.
     Refused,
-    /// The journal recorded an attempt and the invocation was not saved.
     Unconfirmed,
 }
 
@@ -367,125 +287,75 @@ impl ScheduleSettlement {
     }
 }
 
-/// One read of the gateway preference: the boolean and the revision that read saw.
-///
-/// `accept` inserts only while this revision is still enabled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PreferenceReading {
     pub enabled: bool,
     pub revision: u64,
 }
 
-/// An enable that is on and not yet settled, and the request that installed it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnsettledEnable {
     pub revision: u64,
     pub installed_request: String,
 }
 
-/// The preference and the open continuation from one store read.
-///
-/// `open` is absent when `enabled` is false, including when a row is still
-/// stored. The view publishes both from this value, so they cannot disagree.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UsageLimitSnapshot {
     pub enabled: bool,
     pub open: Option<ScheduledMessage>,
 }
 
-/// The preference write, or Cedar's refusal. A refusal leaves the store unchanged.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PreferenceUpdate {
-    /// The stored value after the operation.
     Stored(bool),
-    /// Cedar refused. `policies` are the ones that decided.
     Refused { policies: Vec<String> },
-    /// This request's enable has not finished its scan or its rollback.
-    /// The command does not return this. A retry resumes that work.
     Pending,
 }
 
-/// Cedar's decision as it committed, and which enable this request installed.
-///
-/// `installed_enable` is true only when this transaction changed the boolean
-/// from off to on. That write leaves `revision` unsettled. A later scan settles
-/// it, and only a still-unsettled revision may be reverted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecordedPreference {
     pub update: PreferenceUpdate,
-    /// The preference revision after this decision committed.
     pub revision: u64,
-    /// This decision moved the preference from off to on and left it unsettled.
     pub installed_enable: bool,
-    /// This request had already committed. `update` is that result. Nothing
-    /// was written, and the caller does not scan again.
     pub replayed: bool,
 }
 
-/// What one preference request committed. A retry with the same input returns
-/// it. A different input under the same request is a conflict.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PreferenceCommandReceipt {
     pub organization_id: String,
     pub principal_id: String,
     pub surface_id: String,
-    /// The enabled value the request asked for.
     pub enabled: bool,
     pub outcome: PreferenceCommandOutcome,
 }
 
-/// The result stored with a preference request.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PreferenceCommandOutcome {
-    /// The decision committed this value.
     Stored(bool),
-    /// Cedar refused. The preference was not changed.
     Refused { policies: Vec<String> },
-    /// This request's enable was reverted, in the same transaction as that
-    /// rollback's audit. A retry is the same error and does not enable again.
     Failed,
-    /// The decision committed and the scan or rollback has not. A retry
-    /// resumes that work. This is not success.
     Pending,
 }
 
-/// The private dataset of scheduled continuations.
 pub trait ScheduledMessageStore: Send + Sync {
-    /// The gateway preference and the revision of that read. Absent means off
-    /// at revision 0.
     fn preference(&self) -> ConversationFuture<'_, PreferenceReading>;
-    /// Record the preference. Turning it off cancels unsubmitted rows in the
-    /// same transaction. An unchanged value writes nothing.
     fn set_preference(
         &self,
         enabled: bool,
         actor: ScheduleActor,
         at_ms: u64,
     ) -> ConversationFuture<'_, bool>;
-    /// The open row for one conversation, if it is scheduled or delivering.
     fn open(&self, conversation: &str) -> ConversationFuture<'_, Option<ScheduledMessage>>;
-    /// Read immutable automatic-command evidence for this exact conversation
-    /// and execution across all statuses, including deletion-scrubbed rows.
-    /// Absence or a row that never crossed submission returns `None`.
-    /// Missing required or malformed evidence is a typed failure, not absence.
     fn command_evidence(
         &self,
         conversation: &str,
         execution: &str,
     ) -> ConversationFuture<'_, Option<ScheduledCommandEvidence>>;
-    /// Insert the row, or move its due time when it is still open, only while
-    /// the draft's token is current: the preference revision is still enabled,
-    /// and the history generation, agent, and model are still the ones stored.
-    /// A finished causal turn, a revision a preference change has replaced, or
-    /// an older generation returns `None`.
     fn accept(
         &self,
         draft: ScheduleDraft,
         at_ms: u64,
     ) -> ConversationFuture<'_, Option<ScheduledMessage>>;
-    /// Move a scheduled row's due time and audit that move with the status change.
-    /// `token` is compared in that same transaction. A miss writes nothing and
-    /// does not advance the fence.
     fn move_due(
         &self,
         conversation: &str,
@@ -494,9 +364,6 @@ pub trait ScheduledMessageStore: Send + Sync {
         token: &PlanToken,
         at_ms: u64,
     ) -> ConversationFuture<'_, bool>;
-    /// Release a delivering claim back to scheduled at a later due time.
-    /// `token` is compared in that same transaction. A miss writes nothing and
-    /// does not advance the fence.
     fn defer_claim(
         &self,
         conversation: &str,
@@ -505,10 +372,6 @@ pub trait ScheduledMessageStore: Send + Sync {
         token: &PlanToken,
         at_ms: u64,
     ) -> ConversationFuture<'_, bool>;
-    /// Cancel the open row for one conversation. `token` is compared in that
-    /// same transaction. A miss writes nothing and does not advance the fence.
-    /// The preference does not have to be on: a plan that read this revision
-    /// while it was off is the backstop that cancels the row.
     fn cancel_open(
         &self,
         conversation: &str,
@@ -517,40 +380,10 @@ pub trait ScheduledMessageStore: Send + Sync {
         token: &PlanToken,
         at_ms: u64,
     ) -> ConversationFuture<'_, bool>;
-    /// Claim due scheduled rows, then return those claims, rows already
-    /// delivering, and `submitting` rows this process may attempt. A
-    /// submitting row waiting for a later retry is not claimed. A submitting
-    /// row whose lease is still live and owned by another process is not
-    /// claimed; [`Self::next_due`] waits until that deadline. Each execution
-    /// id appears once. The claim is not itself an audit row: the delivery or
-    /// refusal audit follows admission, and a released claim is audited as
-    /// `reset_moved`.
     fn claim_due(&self, now_ms: u64, limit: usize)
         -> ConversationFuture<'_, Vec<ScheduledMessage>>;
-    /// When the next pass should run. `Some(now_ms)` when a scheduled row is
-    /// already due, a row is `delivering`, or a `submitting` row this process
-    /// may attempt: its retry time has arrived and its lease has expired or
-    /// belongs to this process. A submitting row whose retry time is still
-    /// ahead waits until that time. A live lease owned by another process
-    /// waits until `fence_until_ms`, or until `retry_at_ms` when that is
-    /// later. Otherwise the soonest of a later scheduled due time and a later
-    /// submit retry.
     fn next_due(&self, now_ms: u64) -> ConversationFuture<'_, Option<u64>>;
-    /// Move `delivering` to `submitting` under a lease that lasts
-    /// [`FENCE_LEASE_MS`] from `now_ms`, or adopt a `submitting` row whose
-    /// lease has expired or that this process already owns and is not inside,
-    /// and whose retry time has arrived. True is the only permission to
-    /// submit. The in-memory arm is taken only after the update commits, and
-    /// only so this process does not enter twice. Cancel, defer, and a model
-    /// change match `scheduled` and `delivering` only, so exactly one of
-    /// those and this transition can win.
     fn begin_submit(&self, execution_id: &str, now_ms: u64) -> ConversationFuture<'_, bool>;
-    /// Hold a `submitting` row this process owns until `retry_at_ms`.
-    /// `failures` is the count after this attempt and must be one more than
-    /// the count stored on the row. The status stays `submitting`. The audit
-    /// cause is `submission_retry`, written in the same transaction as the
-    /// timestamp. `Ok(false)` is a row this process does not own at that
-    /// count. `Err` rolls the timestamp and the audit back.
     fn defer_submit(
         &self,
         execution_id: &str,
@@ -558,19 +391,8 @@ pub trait ScheduledMessageStore: Send + Sync {
         retry_at_ms: u64,
         at_ms: u64,
     ) -> ConversationFuture<'_, bool>;
-    /// Extend this process's lease on a `submitting` row, only while that
-    /// lease has not expired. False when this process is not the owner, the
-    /// row is no longer `submitting`, or `fence_until_ms` is at or before
-    /// `now_ms`. An expired lease is not extended.
     fn renew_fence(&self, execution_id: &str, now_ms: u64) -> ConversationFuture<'_, bool>;
-    /// Drop this process's in-memory hold on a `submitting` row without
-    /// changing its status or its lease. This process can enter again. Another
-    /// process waits until the lease expires.
     fn release_submit(&self, execution_id: &str) -> ConversationFuture<'_, ()>;
-    /// The turn that `execution` of `conversation` continues, when this store
-    /// minted `execution` for a continuation. A row is never removed and its
-    /// ids never change, so the answer holds for a delivered turn as long as
-    /// its conversation is kept.
     fn continued_from(
         &self,
         conversation: &str,
@@ -581,18 +403,10 @@ pub trait ScheduledMessageStore: Send + Sync {
         conversation: &str,
         causal_execution: &str,
     ) -> ConversationFuture<'_, Option<Continuation>>;
-    /// The fence generation stored for `conversation`, or 0 when none is sealed.
-    /// Read this before the session, then put it on [`HistoryGeneration`].
-    /// The default is an empty fence.
     fn history_generation(&self, conversation: &str) -> ConversationFuture<'_, u64> {
         let _ = conversation;
         Box::pin(async { Ok(0) })
     }
-    /// Invalidate the blocked causal turn when an applied selection request first
-    /// reconciles, including with preference off or no schedule. The request's
-    /// receipt, token compare, cancellation and audit commit together. A repeat
-    /// reads that receipt without invalidating a later turn. False is a stale
-    /// token; absence of a blocked turn is recorded as an empty causal id.
     fn invalidate_usage_limit(
         &self,
         request: SelectionRequest<'_>,
@@ -602,30 +416,15 @@ pub trait ScheduledMessageStore: Send + Sync {
         actor: ScheduleActor,
         at_ms: u64,
     ) -> ConversationFuture<'_, bool>;
-    /// Original causal turn recorded by this selection request. Used to seal
-    /// only that request's submitting command when a pending request recovers.
     fn selection_invalidation_causal(
         &self,
         request: SelectionRequest<'_>,
         conversation: &str,
     ) -> ConversationFuture<'_, Option<String>>;
-    /// Retained selection invalidation for this row's original causal turn.
-    /// Agent invalidation takes precedence when both kinds remain without a
-    /// command receipt; this does not infer historical request order.
     fn invalidated_selection(
         &self,
         execution_id: &str,
     ) -> ConversationFuture<'_, Option<SelectionChange>>;
-    /// Seal `token` when it is still current. A different revision writes
-    /// nothing, including the fence. A later position, a different
-    /// incarnation, or a different agent or model replaces the fence only
-    /// when `token` observed the generation now stored, and that number then
-    /// advances. An older generation writes nothing and returns false,
-    /// including when the incarnation and position still match. The same
-    /// history and the same agent and model are already sealed and return
-    /// true. When `dismiss_open` is true and the token matches, an open
-    /// `scheduled` or `delivering` row is cancelled in that same transaction.
-    /// The default seals nothing.
     fn note_history(
         &self,
         conversation: &str,
@@ -637,26 +436,17 @@ pub trait ScheduledMessageStore: Send + Sync {
         let _ = (conversation, token, dismiss_open, actor, at_ms);
         Box::pin(async { Ok(true) })
     }
-    /// Mark this request's pending receipt failed. A stored or refused
-    /// receipt is left as it is. The preference and any other request stay
-    /// as they are. The default records nothing.
     fn fail_preference_command(&self, request_id: &str) -> ConversationFuture<'_, ()> {
         let _ = request_id;
         Box::pin(async { Ok(()) })
     }
-    /// Mark this request's pending receipt stored. False when it was not
-    /// pending. The default reports that the receipt is already finished.
     fn complete_preference_command(&self, request_id: &str) -> ConversationFuture<'_, bool> {
         let _ = request_id;
         Box::pin(async { Ok(true) })
     }
-    /// The enable that is still unsettled, when one is installed. The default
-    /// is none, for a double that does not record an install.
     fn unsettled_enable(&self) -> ConversationFuture<'_, Option<UnsettledEnable>> {
         Box::pin(async { Ok(None) })
     }
-    /// The receipt for `request_id`, when this store has committed one.
-    /// The default is none, for a double that does not record commands.
     fn preference_command(
         &self,
         request_id: &str,
@@ -664,8 +454,6 @@ pub trait ScheduledMessageStore: Send + Sync {
         let _ = request_id;
         Box::pin(async { Ok(None) })
     }
-    /// The preference and the open row from one read. A durable store reads
-    /// both in one transaction. Off reports no open row.
     fn usage_limit_snapshot(
         &self,
         conversation: &str,
@@ -685,14 +473,6 @@ pub trait ScheduledMessageStore: Send + Sync {
             })
         })
     }
-    /// Record Cedar's decision. Allow writes the preference, the audit, the
-    /// request receipt, and any cancellations in one transaction. Deny writes
-    /// the audit and the receipt. `Err` means that transaction did not commit.
-    /// An unchanged allow is still audited. An allow that changes off to on
-    /// installs one unsettled revision; any other allow leaves the revision
-    /// where it was, or settles a disable. A request that already has a
-    /// receipt returns it and writes nothing. A different input for that
-    /// request is a conflict.
     fn record_preference_decision(
         &self,
         allowed: bool,
@@ -701,27 +481,14 @@ pub trait ScheduledMessageStore: Send + Sync {
         actor: ScheduleActor,
         at_ms: u64,
     ) -> ConversationFuture<'_, RecordedPreference>;
-    /// Mark `revision` settled when it is still the enabled preference.
-    /// True when this call settled it, or it was already settled at that
-    /// same revision. False when the preference was reverted or replaced.
     fn settle_installed_preference(&self, revision: u64) -> ConversationFuture<'_, bool>;
-    /// Turn off the unsettled enable at `revision`, as `actor`, and cancel
-    /// open rows in that transaction. False when that revision is no longer
-    /// an unsettled enable, which leaves the preference as it stands.
     fn revert_installed_preference(
         &self,
         revision: u64,
         actor: ScheduleActor,
         at_ms: u64,
     ) -> ConversationFuture<'_, bool>;
-    /// The row's status text, when it exists.
     fn status(&self, execution_id: &str) -> ConversationFuture<'_, Option<String>>;
-    /// After the outcome has been observed. The status change and the audit
-    /// commit together. A `submitting` row changes only when `fence_owner` is
-    /// this process; a former owner writes no status and no audit. A
-    /// `delivering` row has no owner yet. `Err` leaves the previous status.
-    /// `at_ms` is the clock at the observation, not a reading taken before
-    /// the submit.
     fn record_outcome(
         &self,
         execution_id: &str,
@@ -729,29 +496,17 @@ pub trait ScheduledMessageStore: Send + Sync {
         cause: &str,
         at_ms: u64,
     ) -> ConversationFuture<'_, ()>;
-    /// Blank prompt and payload/grant identifiers for `conversation`, retaining
-    /// non-content canonical command evidence. Unsubmitted rows become cancelled;
-    /// submitting rows retain their status until leased command receipt recovery.
-    /// Terminal rows keep theirs. One audit per row still holding payload;
-    /// a second scrub writes nothing. Older audit rows stay.
     fn erase_conversation(&self, conversation: &str, at_ms: u64) -> ConversationFuture<'_, ()>;
-    /// Remember that planning `conversation` failed. The next attempt is
-    /// `retry_at_ms`. `failures` counts attempts so far, including this one.
-    /// Replaces any earlier debt for that conversation.
     fn note_reconcile_retry(
         &self,
         conversation: &str,
         failures: u32,
         retry_at_ms: u64,
     ) -> ConversationFuture<'_, ()>;
-    /// Drop the reconcile debt after a plan commits.
     fn clear_reconcile_retry(&self, conversation: &str) -> ConversationFuture<'_, ()>;
-    /// Every reconcile debt, due and still ahead.
     fn reconcile_retries(&self) -> ConversationFuture<'_, Vec<ReconcileRetry>>;
 }
 
-/// The result a preference request already committed, or a conflict when this
-/// call is not that request.
 fn replay_preference_command(
     saved: &PreferenceCommandReceipt,
     enabled: bool,
@@ -776,13 +531,10 @@ fn replay_preference_command(
 }
 
 impl ConversationService {
-    /// Bind the continuation store. A second bind is ignored.
     pub fn bind_scheduled_messages(&self, store: Arc<dyn ScheduledMessageStore>) {
         let _ = self.inner.sending.scheduled_messages.set(store);
     }
 
-    /// Bind the preference policy. A second bind is ignored. Unbound refuses
-    /// the change.
     pub fn bind_usage_limit_preference_policy(
         &self,
         policy: Arc<dyn UsageLimitPreferencePolicyEvaluator>,
@@ -790,7 +542,6 @@ impl ConversationService {
         let _ = self.inner.sending.preference_policy.set(policy);
     }
 
-    /// Bind what each credential was issued to. A second bind is ignored.
     pub fn bind_credential_devices(
         &self,
         devices: Arc<dyn nessa_auth::application::pairing::CredentialDeviceSource>,
@@ -810,7 +561,6 @@ impl ConversationService {
         self.inner.sending.scheduled_messages.get().cloned()
     }
 
-    /// The gateway preference. Unbound is off.
     pub async fn usage_limit_auto_continue(&self) -> Result<bool, ConversationError> {
         match self.scheduled_messages() {
             Some(store) => Ok(store.preference().await?.enabled),
@@ -818,8 +568,6 @@ impl ConversationService {
         }
     }
 
-    /// The preference and the open continuation from one store read.
-    /// Unbound storage is off and has no row.
     pub async fn usage_limit_snapshot(
         &self,
         conversation: &ConversationId,
@@ -833,16 +581,6 @@ impl ConversationService {
         store.usage_limit_snapshot(&conversation.to_string()).await
     }
 
-    /// Turn the preference on or off. The caller's action is checked before
-    /// Cedar or any write. A request that already finished returns that
-    /// result and does not apply again. A request whose scan or rollback has
-    /// not finished resumes that work and does not report success. Otherwise
-    /// Cedar decides. Off cancels unsubmitted rows as this person; submitted
-    /// rows recover their command evidence before retirement. On scans every
-    /// catalogue owner and schedules each currently blocked eligible turn.
-    /// The receipt stays pending until that scan settles the revision, or
-    /// until the rollback of the unsettled revision this call installed
-    /// commits. A revert that does not commit leaves the receipt pending.
     pub async fn set_usage_limit_auto_continue(
         &self,
         enabled: bool,
@@ -916,7 +654,6 @@ impl ConversationService {
         }
     }
 
-    /// Continue an enable whose receipt is still pending.
     async fn resume_pending_preference(
         &self,
         store: &Arc<dyn ScheduledMessageStore>,
@@ -948,10 +685,6 @@ impl ConversationService {
             .await
     }
 
-    /// Scan every owner for an enable, then settle it or roll it back.
-    ///
-    /// The receipt stays pending when the revert or the failure write does
-    /// not commit. It becomes stored only after the scan settles.
     async fn finish_enable_scan(
         &self,
         store: &Arc<dyn ScheduledMessageStore>,
@@ -988,9 +721,6 @@ impl ConversationService {
             self.publish_preference(&visited);
             return Err(error);
         }
-        // A scan that finished settles the revision it saw, including one
-        // a concurrent request installed. That request's later revert then
-        // matches nothing.
         if !store.settle_installed_preference(revision).await? {
             store.fail_preference_command(&caller.action_id).await?;
             self.publish_preference(&visited);
@@ -1004,8 +734,6 @@ impl ConversationService {
         Ok(PreferenceUpdate::Stored(true))
     }
 
-    /// An allow changed what a followed transcript shows. Every subscriber
-    /// re-reads the preference and whether a row is auto-resuming.
     fn publish_preference(&self, visited: &[ConversationId]) {
         self.inner.live_changes.publish_followed();
         for id in visited {
@@ -1094,9 +822,6 @@ impl ConversationService {
                 });
             }
         }
-        // A crash can leave a pre-admission submitting row behind. Seal its
-        // original command before Applied, even if the person switches back
-        // before delivery recovers. Terminal and attempted receipts are retained.
         if let Some(row) = store.open(&conversation).await? {
             if store.status(&row.execution_id).await?.as_deref() == Some("submitting")
                 && store
@@ -1120,8 +845,6 @@ impl ConversationService {
         Ok(())
     }
 
-    /// Apply [`plan_continuation`] and return its error. An applied model
-    /// change and a delivery both wait on this. A background settle logs it.
     pub async fn reconcile_usage_limit_schedule(
         &self,
         id: &ConversationId,
@@ -1174,12 +897,6 @@ impl ConversationService {
         Ok(planned.unwrap_or(Continuation::NotComing))
     }
 
-    /// Apply [`plan_continuation`] to one conversation's saved history.
-    ///
-    /// A plan that does not commit is a reconcile debt with a next attempt.
-    /// Catch-up being complete does not drop it. The delivery loop retries
-    /// the plan at that time. A debt the database refuses stays in this
-    /// process until a later pass writes it or the plan commits.
     pub async fn consider_usage_limit(
         &self,
         id: &ConversationId,
@@ -1328,7 +1045,6 @@ impl ConversationService {
             .unwrap_or(0)
     }
 
-    /// How long until this execution's uncommitted retry, when it is still ahead.
     fn submit_wait_remaining(&self, execution_id: &str) -> Option<u64> {
         let now = self.inner.clock.unix_milliseconds();
         self.inner
@@ -1359,10 +1075,6 @@ impl ConversationService {
             .remove(execution_id);
     }
 
-    /// The attempt this process kept applies only while the row can still
-    /// be retried. `delivering` and `submitting` keep it. A cancel, a
-    /// terminal status, and a missing row drop it. A status read that fails
-    /// leaves it.
     async fn retire_finished_submit_retries(&self, store: &Arc<dyn ScheduledMessageStore>) {
         for (execution_id, _) in self.submit_retries() {
             match store.status(&execution_id).await {
@@ -1379,9 +1091,6 @@ impl ConversationService {
         }
     }
 
-    /// The next attempt for a submit or an outcome whose durable retry did
-    /// not commit. Nothing is written on the row. The loop waits this long
-    /// and does not enter the submit again before then.
     fn note_uncommitted_submit(&self, row: &ScheduledMessage) -> u64 {
         let now = self.inner.clock.unix_milliseconds();
         let previous = row
@@ -1392,10 +1101,6 @@ impl ConversationService {
         retry_at.saturating_sub(now)
     }
 
-    /// How long until `conversation`'s reconcile debt, when that retry is
-    /// still ahead. A durable debt and a debt this process is still holding
-    /// both count. The later of the two wins, so a write the database
-    /// refused is not retried on an older stored time.
     async fn reconcile_wait_remaining(
         &self,
         store: &Arc<dyn ScheduledMessageStore>,
@@ -1419,8 +1124,6 @@ impl ConversationService {
         retry_at.map(|retry_at| retry_at - now)
     }
 
-    /// How long until the soonest reconcile debt that is still ahead.
-    /// [`SCHEDULE_RETRY_MS`] when the debts could not be read.
     async fn soonest_reconcile_hold(
         &self,
         store: &Arc<dyn ScheduledMessageStore>,
@@ -1447,9 +1150,6 @@ impl ConversationService {
         soonest
     }
 
-    /// Retry reconcile debts whose time has arrived. The return is how long
-    /// until the soonest debt that is still ahead, or [`SCHEDULE_RETRY_MS`]
-    /// when the debt could not be read or written.
     async fn retry_due_reconciles(&self) -> Option<u64> {
         let store = self.scheduled_messages()?;
         let now = self.inner.clock.unix_milliseconds();
@@ -1465,8 +1165,6 @@ impl ConversationService {
                 .iter_mut()
                 .find(|row| row.conversation == owed.conversation)
             {
-                // A note the database refused is the later attempt. The stored
-                // row is the previous one and must not be entered again.
                 if owed.retry_at_ms >= existing.retry_at_ms {
                     existing.failures = existing.failures.max(owed.failures);
                     existing.retry_at_ms = owed.retry_at_ms;
@@ -1527,9 +1225,6 @@ impl ConversationService {
         enabled_by_person: bool,
         actor: ScheduleActor,
     ) -> Result<(), ConversationError> {
-        // The fence generation is read before the session. A generation
-        // attached after the session read could name a newer fence than the
-        // history that read returned.
         let generation = store.history_generation(&id.to_string()).await?;
         let Some(mut facts) = self.usage_limit_facts(id).await? else {
             return Ok(());
@@ -1564,10 +1259,6 @@ impl ConversationService {
         );
         match decided {
             ContinuationPlan::Hold => {
-                // No row was kept. Seal this token and dismiss a row a stale
-                // accept may have inserted after the plan was read. An empty
-                // incarnation was not a committed history and does not move
-                // the fence.
                 if !token.history.incarnation.is_empty() {
                     store
                         .note_history(
@@ -1614,8 +1305,6 @@ impl ConversationService {
             ContinuationPlan::Switch {
                 due_at_ms, cause, ..
             } => {
-                // Accept cancels the open row and inserts the replacement in
-                // one transaction, against the token it read.
                 self.accept_usage_limit(store, &facts, due_at_ms, cause, actor, standing)
                     .await?;
             }
@@ -1750,9 +1439,6 @@ impl ConversationService {
             principal,
             prompt,
         ) = if let Some(invocation) = observed_invocation {
-            // An agent's turn, and a turn a share started, are not continued:
-            // a share is asked again at every turn, and nobody is there to
-            // ask when the limit resets.
             let agent_authored = matches!(
                 invocation.initiation.initiator(),
                 Initiator::Agent(_) | Initiator::Shared(_)
@@ -1808,8 +1494,6 @@ impl ConversationService {
         }))
     }
 
-    /// Every catalogue owner, every page. `visited` collects the conversations
-    /// already planned, including when a later page fails.
     async fn schedule_every_owner(
         &self,
         store: &Arc<dyn ScheduledMessageStore>,
@@ -1849,10 +1533,6 @@ impl ConversationService {
         Ok(())
     }
 
-    /// Deliver continuations that are due. Returns how long to wait for the
-    /// next one, when a scheduled row is still ahead of the clock. A store
-    /// error waits [`SCHEDULE_RETRY_MS`] and passes again. `None` is an
-    /// unbound store, or a schedule with nothing due and no live lease.
     pub async fn deliver_due_scheduled(&self) -> Option<u64> {
         let store = self.scheduled_messages()?;
         self.retire_finished_submit_retries(&store).await;
@@ -1879,9 +1559,6 @@ impl ConversationService {
             Err(_) => return Some(SCHEDULE_RETRY_MS),
         };
         let mut due = next.map(|at| at.saturating_sub(now).max(1));
-        // A delivering row whose plan did not commit is not due until its
-        // reconcile retry. `next_due` reporting now is that row when every
-        // claim this pass was held, including a debt the database refused.
         if held > 0 && held == claimed && matches!(due, Some(wait) if wait <= 1) {
             due = None;
         }
@@ -1894,15 +1571,6 @@ impl ConversationService {
         }
     }
 
-    /// Run delivery until the gateway retires.
-    ///
-    /// The wakeup is registered before the catch-up scan and before each
-    /// schedule read. Catch-up is complete only after every catalogue owner
-    /// has been traversed while the preference is on, or when the preference
-    /// is off. A failed scan leaves it pending. The next pass tries again
-    /// after [`attempt_backoff`]. A preference read that fails leaves it
-    /// pending the same way. A reconcile debt whose plan did not commit is
-    /// retried at its own time, including when catch-up is already complete.
     pub async fn run_scheduled_messages(&self) {
         let mut caught_up = self.scheduled_messages().is_none();
         let mut catch_up_failures = 0_u32;
@@ -1993,10 +1661,6 @@ impl ConversationService {
         let Ok(id) = ConversationId::new(&row.conversation) else {
             return DeliveredStep::Quiet;
         };
-        // A plan that does not commit leaves the row `delivering`. Submitting
-        // it would deliver a continuation the model change had not cancelled.
-        // The row is not due again until the reconcile debt's retry time, on
-        // the same backoff as a settlement whose plan did not commit.
         if self
             .reconcile_wait_remaining(&store, &row.conversation)
             .await
@@ -2005,8 +1669,6 @@ impl ConversationService {
         {
             return DeliveredStep::Held;
         }
-        // Match person/report admission order before taking the selection lock.
-        // The same permit retains all guards through the detached enqueue.
         let threads = self.thread_admission(&id).await;
         let admission = self.inner.admission.clone().read_owned().await;
         if self.inner.retirement.get().is_some() {
@@ -2057,14 +1719,9 @@ impl ConversationService {
             );
             return DeliveredStep::Held;
         }
-        // Reconciliation above may cancel or defer while the row is still
-        // `delivering`. The transition below is the decision to submit: a
-        // cancel or later reset that wins first leaves this false. Selection
-        // changes wait for this permit; crash recovery seals unattempted work.
         let now = self.inner.clock.unix_milliseconds();
         match store.begin_submit(&row.execution_id, now).await {
             Ok(true) => {}
-            // A missed compare-and-set wrote nothing. `next_due` owns the wait.
             Ok(false) => return DeliveredStep::Quiet,
             Err(error) => {
                 let wait = self.note_uncommitted_submit(&row);
@@ -2108,9 +1765,6 @@ impl ConversationService {
             })
         };
         let _renew = StopRenew(renew);
-        // The lease this process wrote has already expired. Do not start a
-        // submit, and do not record an outcome on a row another process may
-        // adopt. A saved execution is recorded by the process that adopts it.
         if self.inner.clock.unix_milliseconds() >= lease_until {
             lost.store(true, Ordering::SeqCst);
             return false;
@@ -2150,8 +1804,6 @@ impl ConversationService {
                 )
                 .await;
         }
-        // Recover pending metadata before comparing selection, including when
-        // consent is off. Terminal command evidence above keeps its original cause.
         match self
             .recover_scheduled_selection(SelectionHeld::of_permit(&selection), &id, row)
             .await
@@ -2159,8 +1811,6 @@ impl ConversationService {
             Err(_) => return !self.hold_submit_retry(&store, row).await,
             Ok(false) => {}
             Ok(true) => {
-                // Recovery may just have sealed this original command. Read
-                // its cause even when the selected strings now match again.
                 let receipt = self
                     .recover_submission_receipt(commands.clone(), &id, row)
                     .await;
@@ -2178,9 +1828,6 @@ impl ConversationService {
                 }
             }
         }
-        // Old writers could apply an away/back selection without sealing a
-        // submitting command. Matching current strings does not erase that
-        // original causal invalidation (the pre-fix recovery regression).
         let invalidated = store.invalidated_selection(&row.execution_id).await;
         if lost.load(Ordering::SeqCst) {
             return false;
@@ -2237,12 +1884,6 @@ impl ConversationService {
                 .retire_scheduled_submission(&store, commands, id, row, &lost, change)
                 .await;
         }
-        // A stored caller or grant that cannot be rebuilt will never pass
-        // submit. Refuse it. The row stays out of `delivering`. When the
-        // refusal's audit commits, the next pass adopts `submitting` only
-        // until that record is visible. When the audit does not commit, the
-        // row stays `submitting` until a bounded retry and that same refusal
-        // is recorded then.
         let (caller, initiation) = match (schedule_caller(row), continuation_initiation(row)) {
             (Ok(caller), Ok(initiation)) => (caller, initiation),
             _ => {
@@ -2254,9 +1895,6 @@ impl ConversationService {
                     .await;
             }
         };
-        // The store said this process no longer owns the row, or the lease it
-        // wrote has expired. Do not start a second effect, and do not move a
-        // retry time on a row we do not own.
         if lost.load(Ordering::SeqCst) {
             return false;
         }
@@ -2307,7 +1945,6 @@ impl ConversationService {
         }
     }
 
-    /// Called under the selection lock, before fresh eligibility classification.
     async fn recover_scheduled_selection(
         &self,
         held: SelectionHeld<'_>,
@@ -2335,8 +1972,6 @@ impl ConversationService {
         Ok(recovered)
     }
 
-    /// Recover retained command evidence before reading current preference: a
-    /// later enable does not replace the reason a previous retirement recorded.
     async fn recover_submission_receipt(
         &self,
         commands: Arc<dyn CreationStorage>,
@@ -2351,8 +1986,6 @@ impl ConversationService {
             )
             .await
             .map_err(|_| ConversationError::Unavailable)?;
-        // A terminal command result describes after-save refusals more exactly
-        // than the existence of a saved invocation. Recover it before history.
         if let Some(receipt) = &receipt {
             if receipt.stage() == MutationStage::Settled {
                 return submission_receipt_outcome(receipt)
@@ -2372,10 +2005,6 @@ impl ConversationService {
         }
     }
 
-    /// A disabled preference cannot erase an admitted command. Read its durable
-    /// receipt under the command lease, sealing an unattempted command with
-    /// RefusedBeforeAttempt. Then re-read the execution: the original command may have
-    /// finished while recovery waited for its command lease.
     async fn retire_scheduled_submission(
         &self,
         store: &Arc<dyn ScheduledMessageStore>,
@@ -2416,15 +2045,6 @@ impl ConversationService {
         }
     }
 
-    /// The outcome is already known. Commit it, or leave the row `submitting`
-    /// until a bounded retry.
-    ///
-    /// `false` when the outcome committed, the row is gone, or the retry time
-    /// committed: [`ScheduledMessageStore::next_due`] then carries the wait.
-    /// `true` when the outcome did not commit and the retry time did not
-    /// either. [`next_attempt`] still names the wait, kept in this process,
-    /// and the submit is not entered again before it. A lost compare-and-set
-    /// writes no status and no audit, and is not a debt.
     async fn persist_observed_outcome(
         &self,
         store: &Arc<dyn ScheduledMessageStore>,
@@ -2438,10 +2058,6 @@ impl ConversationService {
             .await
         {
             Ok(()) => {
-                // The schedule is terminal even when the conversation itself
-                // did not change. Subscribers re-read auto-resuming. The
-                // attempt this process kept for a retry that did not commit
-                // is finished.
                 self.forget_submit_retry(&row.execution_id);
                 if let Ok(id) = ConversationId::new(&row.conversation) {
                     self.inner.live_changes.publish(&id);
@@ -2463,8 +2079,6 @@ impl ConversationService {
         }
     }
 
-    /// Write the next attempt on a submitting row this process owns.
-    /// True when that timestamp and its audit committed.
     async fn hold_submit_retry(
         &self,
         store: &Arc<dyn ScheduledMessageStore>,
@@ -2505,9 +2119,6 @@ impl ConversationService {
         }
     }
 
-    /// Whether the conversation's committed history holds a turn under
-    /// `execution_id`. A command whose answer was lost or spent is settled
-    /// from this record, never from the command's own answer.
     pub async fn execution_saved(
         &self,
         id: &ConversationId,
@@ -2519,9 +2130,6 @@ impl ConversationService {
     }
 }
 
-/// Retire only commands whose journal has not admitted their original effect.
-/// The coordinator owns the receipt/lease ordering; Attempted and Settled are
-/// recovered before this target can classify an unattempted command.
 struct CancelUnattemptedSubmission(MutationPlan);
 
 impl MutationTarget for CancelUnattemptedSubmission {
@@ -2532,8 +2140,6 @@ impl MutationTarget for CancelUnattemptedSubmission {
         _: &MutationBinding,
         _: Option<MutationStage>,
     ) -> CreationFuture<'_, (), Self::Error> {
-        // This internal recovery only records no effect and never admits a
-        // conversation action. Original admission evidence remains authoritative.
         Box::pin(async { Ok(()) })
     }
 
@@ -2587,31 +2193,17 @@ fn submission_receipt_outcome(
     }
 }
 
-/// What one claimed row asked the delivery loop to do.
 enum DeliveredStep {
-    /// A retry is still ahead. The row is not due, and the work is not
-    /// entered again until [`next_attempt`]'s time.
     Held,
-    /// The row was submitted, cancelled, or left for `next_due`.
     Quiet,
 }
 
-/// The next retry after `previous` failures.
-///
-/// Submit, an outcome write, reconciliation, and a delivery whose plan did
-/// not commit all use this. The first failure waits [`SCHEDULE_RETRY_MS`].
-/// Each later failure doubles that wait, up to [`CATCH_UP_RETRY_MAX_MS`].
 fn next_attempt(now_ms: u64, previous: u32) -> (u32, u64) {
     let failures = previous.saturating_add(1);
     let retry_at = now_ms.saturating_add(attempt_backoff(failures));
     (failures, retry_at)
 }
 
-/// How long to wait before the next failed attempt.
-///
-/// The first failure waits [`SCHEDULE_RETRY_MS`]. Each later failure doubles
-/// that wait, up to [`CATCH_UP_RETRY_MAX_MS`]. Catch-up, a reconcile debt,
-/// and a retryable submit all use this curve.
 fn attempt_backoff(failures: u32) -> u64 {
     let mut wait = SCHEDULE_RETRY_MS;
     for _ in 0..failures.saturating_sub(1) {
@@ -2632,10 +2224,6 @@ fn sooner_hold(soonest: Option<u64>, retry_at: u64, now: u64) -> Option<u64> {
     Some(soonest.map_or(wait, |current| current.min(wait)))
 }
 
-/// The sooner of a delivery wait, a pending catch-up retry, and a reconcile debt.
-///
-/// A catch-up or a failed settlement that is still owed must not park on an
-/// empty schedule. A due row must not wait out the whole backoff.
 fn next_pass_wait(
     delivery: Option<u64>,
     catch_up: Option<u64>,
@@ -2644,14 +2232,6 @@ fn next_pass_wait(
     [delivery, catch_up, reconcile].into_iter().flatten().min()
 }
 
-/// Renew `execution_id` until this process no longer holds a live lease.
-///
-/// `deadline` is the `fence_until_ms` this process last wrote. `Ok(true)`
-/// waits [`FENCE_RENEW_EVERY_MS`] and renews again, and the deadline becomes
-/// the instant that renew wrote. `Err` waits [`FENCE_RENEW_RETRY_MS`] and
-/// renews again only while `deadline` is still ahead. Once the clock reaches
-/// `deadline`, or `renew_fence` returns false, `lost` is set and renewal
-/// stops. An expired lease is not retried and is not extended.
 async fn renew_while_held(
     store: Arc<dyn ScheduledMessageStore>,
     execution_id: String,
@@ -2704,7 +2284,6 @@ async fn renew_while_held(
     }
 }
 
-/// Aborts the lease renewal when the submit returns, including on an early return.
 struct StopRenew(tokio::task::JoinHandle<()>);
 
 impl Drop for StopRenew {
@@ -2730,9 +2309,6 @@ struct UsageLimitFacts {
     history: HistoryGeneration,
 }
 
-/// Read one catalogue page into `out`. `Ok(true)` is the last page. An
-/// unfinished page with no new cursor is an error, so the walk cannot stop
-/// early and report that every conversation was seen.
 fn fold_catalogue_page<T, C: Clone + PartialEq>(
     cursor: &mut Option<C>,
     complete: bool,
@@ -2766,9 +2342,6 @@ pub fn continuation_prompt(user_text: &str, max_bytes: usize) -> String {
     if max_bytes == 0 {
         return String::new();
     }
-    // The notice is the prompt when the input bound is shorter than it. The
-    // scheduled submission has to pass the same bound, so the prompt never
-    // starts longer than `max_bytes`.
     let notice_end = floor_bytes(NOTICE, max_bytes);
     let mut prompt = NOTICE[..notice_end].to_owned();
     let room = max_bytes.saturating_sub(prompt.len());
@@ -2809,8 +2382,6 @@ fn invocation_limit(
     }
 }
 
-/// Rebuild the initiation a delivery submits under. A grant is checked again
-/// inside submit; this only carries the identity the causal turn was admitted with.
 pub fn continuation_initiation(row: &ScheduledMessage) -> Result<Initiation, ConversationError> {
     if row.initiation == "owner" {
         return Ok(Initiation::owner());

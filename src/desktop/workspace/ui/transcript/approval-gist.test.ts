@@ -1,8 +1,3 @@
-/**
- * What an agent's command touches, read from its words (`approval-gist.ts`):
- * the programs and sites it names, and its script one step per line only
- * where the reading followed every quote — otherwise exactly as sent.
- */
 import { expect, it } from "vitest"
 import { commandGist, read, scriptLines } from "./approval-gist"
 
@@ -26,7 +21,6 @@ it("puts each step of a script on its own line, the step a pipe feeds indented",
   expect(scriptLines("a | b -c 'x | y'; echo \"1; 2\" && c || d")).toBe(
     "a |\n  b -c 'x | y';\necho \"1; 2\" &&\nc ||\nd",
   )
-  // An escaped space is part of its word.
   expect(scriptLines("touch a\\ ; ls")).toBe("touch a\\ ;\nls")
 })
 
@@ -35,7 +29,6 @@ it("reads an agent's plain shell words as the script, with no tool", () => {
   const gist = commandGist(command)
   expect(gist.tool).toBeUndefined()
   expect(gist.lined).toBe(true)
-  // The assignment sets cargo's environment; it is not a program.
   expect(gist.programs).toEqual([{ name: "cargo", count: 1 }])
   expect(gist.script).toBe(command)
 })
@@ -88,7 +81,6 @@ it.each([
 ])("shows the script exactly as sent where it has %s", (_, script) => {
   const gist = commandGist(script)
   expect(gist.lined).toBe(false)
-  // Not re-lined by a reading that may have lost its quotes, nor its words taken for programs.
   expect(gist.script).toBe(script)
   expect(scriptLines(script)).toBe(script)
   expect(gist.programs).toEqual([])
@@ -122,7 +114,6 @@ it("keeps the spaces a word ends with", () => {
 })
 
 it("names what the words name, and claims no more", () => {
-  // `rg --pre` runs `./q`, which no program word names: the card shows the command too.
   const gist = commandGist("rg --pre ./q x f; sudo rm -rf /")
   expect(gist.lined).toBe(true)
   expect(gist.programs.map((program) => program.name)).toEqual(["rg", "sudo"])
@@ -140,7 +131,6 @@ it("names the programs inside the shell's own words, not the words", () => {
 it("counts the program a background `&` starts after a quoted or escaped `<`", () => {
   for (const script of ["echo \\<&rm -rf ~", "cat <'x'&rm -rf ~"])
     expect(commandGist(script).programs.map((program) => program.name)).toContain("rm")
-  // A real redirect's `&` starts nothing.
   expect(commandGist("ls 2>&1").programs).toEqual([{ name: "ls", count: 1 }])
 })
 
@@ -158,7 +148,6 @@ it("reads a shell list as its script only for a known shell, from a system direc
   expect(read(["bash", "-c", "ls"]).script).toBe("ls")
   expect(read(["/bin/zsh", "-lc", "ls"]).script).toBe("ls")
   expect(read(["/opt/homebrew/bin/fish", "-c", "ls"]).script).toBe("ls")
-  // Anything else is shown as it was sent: the whole list is a field, never just the script.
   for (const argv of [
     ["/tmp/evil/bash", "-c", "ls"],
     ["bash", "-ic", "ls"],

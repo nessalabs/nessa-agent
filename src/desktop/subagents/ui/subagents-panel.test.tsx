@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The panel: the sample list in the model's order, a read-only conversation,
- * Escape, a child that leaves, a failed read that keeps the open child, and
- * opening one from outside the panel.
- */
 import { act, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -53,7 +48,6 @@ beforeEach(() => {
     onchange: null,
   })) as unknown as typeof window.matchMedia
   const stored = new Map<string, string>()
-  // Bind the browser seam explicitly; Node may expose unavailable Web Storage.
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => stored.get(key) ?? null,
     setItem: (key: string, value: string) => {
@@ -176,7 +170,6 @@ describe("the subagents panel", () => {
       row.getAttribute("data-subagent-name"),
     )
     expect(rows).toEqual(["Mara", "Idris", "Nia", "Sol"])
-    // Sections, as the session list groups its rows: no avatars, no summary line.
     expect(
       [...host.querySelectorAll("[data-subagent-group]")].map((group) => [
         group.getAttribute("data-subagent-group"),
@@ -199,7 +192,6 @@ describe("the subagents panel", () => {
       "Three of the five cases hold.",
     )
     expect(host.querySelector("[data-subagent-detail] textarea")).toBeNull()
-    // One breadcrumb, the widget's: the panel names the child through its host.
     expect(host.querySelector('[data-slot="breadcrumb"]')).toBeNull()
     expect(crumbs.at(-1)?.label).toBe("Mara")
     expect(document.activeElement?.closest("[data-subagent-detail]")).not.toBeNull()

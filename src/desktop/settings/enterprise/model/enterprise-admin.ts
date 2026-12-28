@@ -3,8 +3,13 @@ export type InviteRef = string
 export interface InviteRow {
   readonly invite: InviteRef
   readonly organizationName: string
-  readonly issuedBy: { readonly person: string; readonly name: string }
+  readonly issuedBy: { readonly person: string; readonly name: string } | null
   readonly expiresAtMs: number
+}
+
+export interface InviteRows {
+  readonly invites: readonly InviteRow[]
+  readonly complete: boolean
 }
 
 export interface SentInvite {
@@ -42,8 +47,8 @@ export interface PeoplePage {
 
 export interface AdminRow {
   readonly person: string
-  readonly name: string
-  readonly organization: string
+  readonly name: string | null
+  readonly organizationName: string | null
 }
 
 export type AdminChange =

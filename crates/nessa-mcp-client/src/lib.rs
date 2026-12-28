@@ -56,8 +56,6 @@
 //! real fixture process (`tests/mcp/`). A server's standard
 //! error goes to this process's, unread.
 #![deny(missing_docs)]
-// Outside tests, time is read only through nessa_timer::clock and a process is
-// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 #[cfg(test)]
 extern crate self as nessa_mcp_client;

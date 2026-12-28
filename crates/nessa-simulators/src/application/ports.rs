@@ -1,6 +1,9 @@
-use async_trait::async_trait;
+use std::future::pending;
 
-use crate::domain::{Ask, Element, Mac, Missing, Power, SimulatorId};
+use async_trait::async_trait;
+use tokio::sync::watch;
+
+use crate::domain::{Ask, Element, Mac, Missing, Part, Power, SimulatorId};
 
 use super::requests::Request;
 
@@ -49,19 +52,26 @@ pub trait Apple: Send + Sync + 'static {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum HelperFailure {
     Gone,
+    Refused(String),
     NotDone(String),
     PerhapsDone(String),
 }
 
 #[async_trait]
 pub trait Helpers: Send + Sync + 'static {
-    fn are_here(&self) -> bool;
+    fn missing(&self) -> Option<Missing>;
     async fn open(&self, id: &SimulatorId) -> Result<Box<dyn Helper>, String>;
 }
 
 #[async_trait]
 pub trait Helper: Send {
     async fn ask(&mut self, ask: &Ask) -> Result<Vec<Element>, HelperFailure>;
+    async fn picture(&mut self) -> Result<Box<dyn Picture>, HelperFailure>;
+}
+
+#[async_trait]
+pub trait Picture: Send {
+    async fn next(&mut self) -> Option<Vec<u8>>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -96,7 +106,54 @@ impl PowerChange {
     }
 }
 
+#[derive(Clone, Debug)]
+pub struct Cancel(pub(super) watch::Receiver<Option<Request>>);
+
+impl Cancel {
+    pub async fn asked(&mut self) {
+        if self.0.wait_for(Option::is_some).await.is_err() {
+            pending().await
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum NotInstalled {
+    Cancelled,
+    Failed(String),
+}
+
 #[async_trait]
-pub trait PowerAudit: Send + Sync + 'static {
-    async fn record(&self, change: PowerChange) -> Result<(), String>;
+pub trait Installer: Send + Sync + 'static {
+    async fn install(
+        &self,
+        part: Part,
+        percent: &(dyn Fn(u8) + Send + Sync),
+        cancel: Cancel,
+    ) -> Result<(), NotInstalled>;
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum InstallEnd {
+    Done,
+    Failed(String),
+    Cancelled(Request),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InstallChange {
+    pub part: Part,
+    pub end: Option<InstallEnd>,
+    pub request: Request,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Change {
+    Power(PowerChange),
+    Install(InstallChange),
+}
+
+#[async_trait]
+pub trait Audit: Send + Sync + 'static {
+    async fn record(&self, change: Change) -> Result<(), String>;
 }

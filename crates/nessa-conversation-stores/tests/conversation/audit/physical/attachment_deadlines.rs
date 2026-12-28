@@ -1,4 +1,3 @@
-//! The real shared adapter must not turn attachment evidence into an unbounded close.
 use super::{
     finished, held_writer, held_writer_at, DurableExecutionAudit, ExecutionAudit, ExecutionOutcome,
     TestClock, WATCHDOG,
@@ -391,7 +390,6 @@ async fn publication_audit_deadline_releases_the_resource_guard_before_physical_
         assert_eq!(publication.generation(), 0);
         assert_eq!(publication.actor(), Some(&authorizer));
         assert_eq!(publication.cause(), AttachmentAuditCause::Published);
-        // Attached cleanup already owns the provider; no synthetic Started->Closed record is added.
         assert!(!records.iter().any(|record| matches!(record,
             ExecutionAuditRecord::Attachment(record) if record.cause() == AttachmentAuditCause::Closed)));
     }

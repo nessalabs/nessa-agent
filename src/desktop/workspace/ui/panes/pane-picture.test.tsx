@@ -46,7 +46,6 @@ afterEach(async () => {
   )
 })
 
-/** Where each pane is placed, as the grid places it. */
 const placed = (store: ReturnType<typeof testStore>) => {
   const panes = selectPanes(store.getState())
   return panes ? placementsOf(panes.columns).panes : []
@@ -202,12 +201,6 @@ function PictureChooser() {
   return null
 }
 
-/**
- * The first pane's menu items, open. Not the pane's own "…" menu: that one is
- * modal, and a modal Radix menu loads a second React under Node (see
- * `server.deps.inline` in vitest.config.ts), so the items are shown in a
- * menu that is not.
- */
 async function openPaneMenu(store: ReturnType<typeof testStore>, onChoose: () => void) {
   const pane = selectFocusedPaneKey(store.getState())
   const menu = document.createElement("div")

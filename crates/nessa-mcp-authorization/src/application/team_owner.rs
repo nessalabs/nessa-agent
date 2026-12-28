@@ -300,10 +300,6 @@ impl TeamConnectorOwner {
             .await
     }
 
-    /// The connector answered 403 `insufficient_scope` to the bearer of
-    /// `generation`: while the row still holds that bearer, it needs consent
-    /// again, so no turn is handed it any more. A newer bearer is left as it
-    /// is: its scope was not the one refused.
     pub async fn scope_refused(
         &self,
         organization: &OrganizationId,

@@ -158,20 +158,17 @@ fn skill_entry_enforces_manifest_invariants_and_sep2640_limits() {
     let skill_digest = SkillDigest::from_bytes(SAMPLE_SKILL_MD.as_bytes());
     let skill_size = SAMPLE_SKILL_MD.len() as u64;
 
-    // Name mismatch between URI and frontmatter.
     let other_uri = SkillUri::new("skill://other-name/SKILL.md").unwrap();
     assert!(matches!(
         SkillEntry::new(other_uri, fm.clone(), SkillResources::Dynamic),
         Err(McpSkillError::NameMismatch { .. })
     ));
 
-    // Empty manifest rejected.
     assert_eq!(
         SkillEntry::new(uri.clone(), fm.clone(), SkillResources::Manifest(vec![])),
         Err(McpSkillError::EmptyManifest)
     );
 
-    // Missing SKILL.md in manifest rejected.
     let ref_uri = uri.resolve_relative("references/checklist.md").unwrap();
     assert_eq!(
         SkillEntry::new(
@@ -186,7 +183,6 @@ fn skill_entry_enforces_manifest_invariants_and_sep2640_limits() {
         Err(McpSkillError::MissingSkillMdInManifest)
     );
 
-    // File outside skill root rejected.
     let outside = SkillFileUri::new("skill://other/secret.md").unwrap();
     assert!(matches!(
         SkillEntry::new(
@@ -200,7 +196,6 @@ fn skill_entry_enforces_manifest_invariants_and_sep2640_limits() {
         Err(McpSkillError::ManifestFileOutsideSkillRoot(_))
     ));
 
-    // Exceeding 512 files rejected.
     let mut too_many = vec![SkillResourceEntry::new(
         skill_file_uri.clone(),
         skill_digest.clone(),
@@ -222,7 +217,6 @@ fn skill_entry_enforces_manifest_invariants_and_sep2640_limits() {
         })
     );
 
-    // Exceeding 16 MiB total size rejected.
     assert!(matches!(
         SkillEntry::new(
             uri.clone(),
@@ -236,7 +230,6 @@ fn skill_entry_enforces_manifest_invariants_and_sep2640_limits() {
         Err(McpSkillError::TotalSizeExceeded { .. })
     ));
 
-    // Dynamic skills are accepted with valid URI/frontmatter.
     assert!(SkillEntry::new(uri, fm, SkillResources::Dynamic).is_ok());
 }
 
@@ -257,7 +250,6 @@ fn verify_file_rejects_unlisted_size_digest_and_frontmatter_mismatches() {
         .resolve_relative("references/checklist.md")
         .unwrap();
 
-    // Valid files pass.
     assert!(entry
         .verify_file(&skill_uri, SAMPLE_SKILL_MD.as_bytes())
         .is_ok());
@@ -265,20 +257,17 @@ fn verify_file_rejects_unlisted_size_digest_and_frontmatter_mismatches() {
         .verify_file(&ref_uri, SAMPLE_CHECKLIST.as_bytes())
         .is_ok());
 
-    // Unlisted URI rejected.
     let unlisted = entry.uri().resolve_relative("references/other.md").unwrap();
     assert!(matches!(
         entry.verify_file(&unlisted, b"hello"),
         Err(McpSkillError::UnlistedResource(_))
     ));
 
-    // Size mismatch rejected.
     assert!(matches!(
         entry.verify_file(&ref_uri, b"short"),
         Err(McpSkillError::SizeMismatch { .. })
     ));
 
-    // Same length, tampered bytes -> digest mismatch rejected.
     let mut tampered = SAMPLE_CHECKLIST.as_bytes().to_vec();
     tampered[0] = b'X';
     assert!(matches!(
@@ -286,7 +275,6 @@ fn verify_file_rejects_unlisted_size_digest_and_frontmatter_mismatches() {
         Err(McpSkillError::DigestMismatch { .. })
     ));
 
-    // Dynamic skill still verifies SKILL.md frontmatter field-by-field.
     let dynamic_entry = SkillEntry::new(
         entry.uri().clone(),
         SkillFrontmatter::new(entry.frontmatter().fields().clone()).unwrap(),
@@ -329,18 +317,15 @@ fn skill_catalog_lists_directories_and_changes_digest_inputs_on_edit() {
         "skill://code-review/references/checklist.md"
     );
 
-    // Trailing slash rejected.
     assert!(matches!(
         catalog.read_directory("skill://code-review/"),
         Err(McpSkillError::InvalidDirectoryUri(_))
     ));
-    // Unknown directory rejected.
     assert!(matches!(
         catalog.read_directory("skill://code-review/missing"),
         Err(McpSkillError::DirectoryNotFound(_))
     ));
 
-    // Changing any file changes digest_inputs().
     let updated = SkillCatalog::new(vec![SkillDefinition {
         skill_path: "code-review".to_owned(),
         files: vec![
@@ -360,7 +345,6 @@ fn skill_catalog_lists_directories_and_changes_digest_inputs_on_edit() {
         .read_resource("skill://code-review/missing")
         .is_none());
 
-    // Duplicate skill URI in catalog is rejected.
     let dup = SkillCatalog::new(vec![
         SkillDefinition {
             skill_path: "code-review".to_owned(),
@@ -373,7 +357,6 @@ fn skill_catalog_lists_directories_and_changes_digest_inputs_on_edit() {
     ]);
     assert!(matches!(dup, Err(McpSkillError::DuplicateSkillUri(_))));
 
-    // Missing SKILL.md or invalid UTF-8 SKILL.md in catalog is rejected.
     assert_eq!(
         SkillCatalog::new(vec![SkillDefinition {
             skill_path: "code-review".to_owned(),
@@ -397,8 +380,6 @@ fn skill_catalog_lists_directories_and_changes_digest_inputs_on_edit() {
 
 #[test]
 fn frontmatter_edge_cases_directory_children_and_error_display_are_covered() {
-    // Comments, CRLF, BOM, quoted keys/values, escapes, inline lists, block scalars,
-    // booleans, integers, null, same-indent sequences, and `...` terminator.
     let rich = concat!(
         "\u{feff}---\r\n",
         "# leading comment\r\n",
@@ -447,7 +428,6 @@ fn frontmatter_edge_cases_directory_children_and_error_display_are_covered() {
         Some(&FrontmatterValue::String("hello world".to_owned()))
     );
 
-    // Frontmatter parser error paths.
     for bad in [
         "",
         "---\nname: a\ndescription: b\n",
@@ -462,7 +442,6 @@ fn frontmatter_edge_cases_directory_children_and_error_display_are_covered() {
         assert!(parse_frontmatter(bad).is_err(), "{bad:?}");
     }
 
-    // SkillDigest parse error paths and SkillFileUri error paths.
     assert_eq!(
         SkillDigest::parse("md5:abc"),
         Err(McpSkillError::InvalidDigest)
@@ -480,7 +459,6 @@ fn frontmatter_edge_cases_directory_children_and_error_display_are_covered() {
         Err(McpSkillError::InvalidFileUri)
     );
 
-    // SkillEntry::directory_children (files of different extensions, nested dirs, errors).
     let catalog = SkillCatalog::new(vec![SkillDefinition {
         skill_path: "dir-test".to_owned(),
         files: vec![
@@ -532,7 +510,6 @@ fn frontmatter_edge_cases_directory_children_and_error_display_are_covered() {
         Err(McpSkillError::DirectoryNotFound(_))
     ));
 
-    // Dynamic entry directory_children and outside-root verify_file rejection.
     let dyn_entry = SkillEntry::new(
         entry.uri().clone(),
         entry.frontmatter().clone(),
@@ -552,7 +529,6 @@ fn frontmatter_edge_cases_directory_children_and_error_display_are_covered() {
         Err(McpSkillError::InvalidFrontmatter(_))
     ));
 
-    // Duplicate manifest URI rejection.
     let skill_uri = entry.uri().clone();
     let file_uri = SkillFileUri::from(&skill_uri);
     let dig = SkillDigest::from_bytes(b"x");
@@ -568,7 +544,6 @@ fn frontmatter_edge_cases_directory_children_and_error_display_are_covered() {
         Err(McpSkillError::DuplicateManifestUri(_))
     ));
 
-    // Every McpSkillError Display arm formats non-empty text.
     let all_errors = [
         McpSkillError::InvalidSkillName,
         McpSkillError::InvalidSkillUri,

@@ -1,4 +1,3 @@
-//! Current Auth purpose with real signed publication and real pinned TLS proof.
 use super::*;
 use nessa_auth::application::credential_admin::ListCredentialsRequest;
 use nessa_auth::application::{pairing::OwnerPhonePurposeSource, ports::IssuePath};
@@ -260,7 +259,6 @@ fn delegated_membership_loss_is_an_error_never_missing_purpose() {
     active_signed(&f);
     let channel = tls_channel(42);
     let session = device_session(&f.store, &channel, "owner-phone-device").unwrap();
-    // Retain another active administrator so disabling this membership is valid registry state.
     let mut administrator = ordinary_issue("separate-administrator");
     administrator.principal.id = "other-admin".into();
     administrator.principal.kind = PrincipalKindDto::Human;
@@ -271,10 +269,8 @@ fn delegated_membership_loss_is_an_error_never_missing_purpose() {
     f.store
         .issue_internal(administrator, IssuePath::SurfaceProvision)
         .unwrap();
-    // Trusted registry fixture changes current membership in one actual published revision.
     let mut slot = f.store.slot().unwrap();
     let mut next = slot.as_ref().unwrap().clone();
-    // The registry requires a designated active owner membership; transfer it before disabling the prior owner.
     next.owner_membership_id = Some("other-admin-membership".into());
     let membership = next
         .memberships
@@ -336,8 +332,6 @@ fn purpose_refuses_revision_changed_after_current_session_snapshot() {
 
 #[path = "owner_phone_original_tests.rs"]
 mod original_projection;
-/// What a credential was issued to is read from its proof, needs no session,
-/// and does not change when the credential is revoked.
 #[test]
 fn a_credential_says_what_it_was_issued_to_even_after_revocation() {
     use nessa_auth::application::pairing::{CredentialDevice, CredentialDeviceSource};

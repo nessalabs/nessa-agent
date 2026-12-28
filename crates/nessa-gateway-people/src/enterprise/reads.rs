@@ -1,21 +1,23 @@
 use async_trait::async_trait;
 use nessa_contract_people::methods::{
-    EnterpriseGet, EnterpriseGetError, EnterpriseListInvites, EnterpriseListInvitesError,
-    EnterpriseListPeople, EnterpriseListPeopleError,
+    EnterpriseGet, EnterpriseGetError, EnterpriseListAdmins, EnterpriseListAdminsError,
+    EnterpriseListInvites, EnterpriseListInvitesError, EnterpriseListPeople,
+    EnterpriseListPeopleError,
 };
 use nessa_contract_people::shapes::{
-    EnterpriseGetResult, EnterpriseInviteIssuer, EnterpriseListInvitesResult,
-    EnterpriseListPeopleParams, EnterpriseListPeopleResult, EnterpriseOpenInvite,
-    EnterpriseOrganization, EnterprisePeopleOrg, EnterprisePeoplePerson, EnterpriseRole,
-    EnterpriseViewAge,
+    DirectoryOrganization, EnterpriseAdminRow, EnterpriseGetResult, EnterpriseInviteIssuer,
+    EnterpriseListAdminsResult, EnterpriseListInvitesResult, EnterpriseListPeopleParams,
+    EnterpriseListPeopleResult, EnterpriseOpenInvite, EnterpriseOrganization, EnterprisePeopleOrg,
+    EnterprisePeoplePerson, EnterpriseRole, EnterpriseViewAge,
 };
 use nessa_enterprise::application::{
     AdminPeopleAnswer, AdminPerson, MAX_ADMIN_PEOPLE_PAGE, MAX_ADMIN_PEOPLE_QUERY_BYTES,
 };
-use nessa_enterprise::domain::{OrgState, PersonId, Standing};
+use nessa_enterprise::domain::{
+    directory_admins, DirectoryAdmin, OrgState, PersonId, Standing, MAX_ENTERPRISE_ADMINS,
+};
 use nessa_enterprise::link::application::{
-    status_of, EnterpriseStatus as Status, OpenInvite, StatusRow, MAX_OPEN_INVITES,
-    MAX_STATUS_ORGANIZATIONS,
+    EnterpriseStatus as Status, OpenInvite, StatusRow, MAX_OPEN_INVITES, MAX_STATUS_ORGANIZATIONS,
 };
 use nessa_gateway_frame::{fit, Caller, Handle, Refused};
 use nessa_product_values::{NoParams, SharedRefusal};
@@ -34,8 +36,9 @@ impl Handle<EnterpriseGet> for EnterpriseArea {
         _: NoParams,
     ) -> Result<EnterpriseGetResult, Refused<EnterpriseGetError>> {
         let linked = self.linked()?;
-        let admin = self.is_admin_here(caller).await?;
-        let status = status_of(&linked.link, admin, self.clock.unix_milliseconds());
+        let here = self.is_admin_here(caller).await?;
+        let now = self.clock.unix_milliseconds();
+        let status = linked.status(caller.principal(), here, now).await;
         let status = status.ok_or(Refused::Shared(SharedRefusal::Unavailable))?;
         Ok(told(status, LISTED_ROOM_BYTES))
     }
@@ -106,6 +109,33 @@ impl Handle<EnterpriseListInvites> for EnterpriseArea {
         let open = open.into_iter().map(open_invite).collect();
         let (items, complete) = fit(open, MAX_OPEN_INVITES, LISTED_ROOM_BYTES);
         Ok(EnterpriseListInvitesResult { items, complete })
+    }
+}
+
+#[async_trait]
+impl Handle<EnterpriseListAdmins> for EnterpriseArea {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<EnterpriseListAdminsResult, Refused<EnterpriseListAdminsError>> {
+        let view = view_of(self.linked()?)?;
+        let admins = directory_admins(&view).into_iter().map(admin).collect();
+        let (items, complete) = fit(admins, MAX_ENTERPRISE_ADMINS, LISTED_ROOM_BYTES);
+        Ok(EnterpriseListAdminsResult { items, complete })
+    }
+}
+
+fn admin(found: DirectoryAdmin<'_>) -> EnterpriseAdminRow {
+    EnterpriseAdminRow {
+        person: found.person.as_str().to_owned(),
+        name: found
+            .known
+            .map(|person| person.display_name().as_str().to_owned()),
+        organization: found.organization.map(|entry| DirectoryOrganization {
+            organization: entry.organization.as_str().to_owned(),
+            name: entry.name.as_str().to_owned(),
+        }),
     }
 }
 

@@ -7,7 +7,8 @@ use nessa_auth::domain::{GroupId, GroupStatus, PrincipalId};
 use nessa_contract_people::methods::SharesGetCandidates;
 use nessa_contract_people::methods::SharesGetCandidatesError;
 use nessa_contract_people::shapes::{
-    OwnerPerson, ShareCandidateTeam, SharesGetCandidatesParams, SharesGetCandidatesResult,
+    OwnerPerson, ShareCandidateOrganization, ShareCandidateTeam, SharesGetCandidatesParams,
+    SharesGetCandidatesResult,
 };
 use nessa_gateway_frame::{fit, Caller, Handle, Refused};
 use nessa_product_values::SharedRefusal;
@@ -17,6 +18,7 @@ use super::{acts_for, invalid, SharingArea};
 
 const MOST_PEOPLE: usize = 128;
 const MOST_TEAMS: usize = 256;
+const MOST_ORGANIZATIONS: usize = 256;
 
 #[async_trait]
 impl Handle<SharesGetCandidates> for SharingArea {
@@ -76,7 +78,11 @@ impl Handle<SharesGetCandidates> for SharingArea {
             })
             .collect();
         found.sort_by_cached_key(|team| (team.id != everyone.id.as_str(), team.name.clone()));
-        Ok(fitted(people, found))
+        let elsewhere = match self.offers.as_deref() {
+            Some(offers) => offers.candidates(matches, self.now()).await,
+            None => Vec::new(),
+        };
+        Ok(fitted(people, found, elsewhere))
     }
 }
 
@@ -125,26 +131,56 @@ impl<'a> Teams<'a> {
 fn fitted(
     people: Vec<ReachingPerson>,
     teams: Vec<ShareCandidateTeam>,
+    elsewhere: Vec<ShareCandidateOrganization>,
 ) -> SharesGetCandidatesResult {
-    let (teams, all_teams) = fit(teams, MOST_TEAMS, LISTED_ROOM_BYTES / 2);
-    let used = serde_json::to_vec(&teams).map_or(LISTED_ROOM_BYTES, |bytes| bytes.len());
+    let (elsewhere, all_elsewhere) = fitted_elsewhere(elsewhere, LISTED_ROOM_BYTES / 3);
+    let room = LISTED_ROOM_BYTES.saturating_sub(weight(&elsewhere));
+    let (teams, all_teams) = fit(teams, MOST_TEAMS, room / 2);
+    let room = room.saturating_sub(weight(&teams));
     let people = people.into_iter().map(|person| OwnerPerson {
         principal_id: person.principal.as_str().to_owned(),
         display_name: person.name.map(|name| name.as_str().to_owned()),
         you: person.you,
     });
-    let room = LISTED_ROOM_BYTES.saturating_sub(used);
     let (people, all_people) = fit(people.collect(), MOST_PEOPLE, room);
     SharesGetCandidatesResult {
         people,
         teams,
-        complete: all_people && all_teams,
+        elsewhere: (!elsewhere.is_empty()).then_some(elsewhere),
+        complete: all_people && all_teams && all_elsewhere,
     }
+}
+
+fn weight<T: serde::Serialize>(listed: &T) -> usize {
+    serde_json::to_vec(listed).map_or(LISTED_ROOM_BYTES, |bytes| bytes.len())
+}
+
+fn fitted_elsewhere(
+    organizations: Vec<ShareCandidateOrganization>,
+    room: usize,
+) -> (Vec<ShareCandidateOrganization>, bool) {
+    let each = room / organizations.len().clamp(1, MOST_ORGANIZATIONS);
+    let mut complete = true;
+    let mut listed = Vec::new();
+    for mut organization in organizations {
+        let (teams, all_teams) = fit(organization.teams, MOST_TEAMS, each / 2);
+        let left = each.saturating_sub(weight(&teams));
+        let (people, all_people) = fit(organization.people, MOST_PEOPLE, left);
+        complete &= all_teams && all_people;
+        organization.teams = teams;
+        organization.people = people;
+        listed.push(organization);
+    }
+    let (listed, all_listed) = fit(listed, MOST_ORGANIZATIONS, LISTED_ROOM_BYTES / 2);
+    (listed, complete && all_listed)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nessa_contract_people::shapes::{
+        DirectoryOrganization, ShareCandidateOutsideTeam, ShareCandidatePerson,
+    };
 
     #[test]
     fn the_largest_answer_fits_one_frame() {
@@ -161,8 +197,34 @@ mod tests {
             name: name.clone(),
             people: u64::MAX,
         };
-        let answer = fitted(vec![person; 300], (0..300).map(|_| team()).collect());
+        let elsewhere = || ShareCandidateOrganization {
+            organization: DirectoryOrganization {
+                organization: longest.clone(),
+                name: name.clone(),
+            },
+            people: (0..300)
+                .map(|_| ShareCandidatePerson {
+                    id: "\\".repeat(128),
+                    name: name.clone(),
+                })
+                .collect(),
+            teams: (0..300)
+                .map(|_| ShareCandidateOutsideTeam {
+                    id: longest.clone(),
+                    name: name.clone(),
+                })
+                .collect(),
+        };
+        let answer = fitted(
+            vec![person; 300],
+            (0..300).map(|_| team()).collect(),
+            (0..300).map(|_| elsewhere()).collect(),
+        );
         assert!(!answer.complete && !answer.people.is_empty() && !answer.teams.is_empty());
+        assert!(answer
+            .elsewhere
+            .as_ref()
+            .is_some_and(|listed| !listed.is_empty()));
         let largest = nessa_protocol::protocol::MAX_PAYLOAD_BYTES as usize - 900;
         assert!(serde_json::to_vec(&answer).unwrap().len() <= largest);
     }

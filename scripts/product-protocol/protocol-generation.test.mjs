@@ -1,4 +1,3 @@
-/** Generation refuses a late unsupported input before publishing any artifact. */
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import {
@@ -176,7 +175,6 @@ function fixture(run) {
       cpSync(join(root, name), join(path, name), { recursive: true })
     }
     symlinkSync(join(root, "node_modules"), join(path, "node_modules"))
-    // This fixture substitutes only process acquisition; values come from the resolved owner.
     writeFileSync(
       join(path, "scripts/product-protocol/core-contract.mjs"),
       `export {applyCoreWireBounds} from ${JSON.stringify(join(root, "scripts/product-protocol/core-contract.mjs"))}; export function coreWireContract(){return ${JSON.stringify(contract)}}`,
@@ -518,8 +516,6 @@ test("MCP server rules publish the SDK's bounds to the client", () =>
       assert.match(published, new RegExp(`${name}: ${value},`))
   }))
 
-// Changed where it is owned, in the SDK, or retyped in the schema: either
-// way the two disagree, and nothing is published.
 for (const [rule, file, constant] of [
   [
     "maxServers",
@@ -635,7 +631,6 @@ test("channel rules publish the gateway's bounds to the client", () =>
       assert.match(published, new RegExp(`${name}: ${value},`))
   }))
 
-// Changed in the gateway, or retyped in the schema: nothing is published.
 test("a channel rule changed in the gateway alone refuses to publish", () =>
   fixture((path) => {
     const source = join(
@@ -765,8 +760,6 @@ test("pairing owner changes derive auth constants and published shape before dri
       publication.$defs.ManualCodeDisplay.maxLength,
       values.manualCodeBytes + 1,
     )
-    // The owner routes' schema takes the same widths, and their Rust fields
-    // name the owner's constant rather than a number.
     const product = JSON.parse(
       readFileSync(join(path, "protocol/product/v1.json"), "utf8"),
     ).$defs

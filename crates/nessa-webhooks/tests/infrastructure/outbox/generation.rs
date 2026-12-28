@@ -1,4 +1,3 @@
-//! Prepared physical observations cannot overwrite a newer native checkpoint.
 use super::*;
 
 #[tokio::test]

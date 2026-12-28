@@ -1,10 +1,3 @@
-//! The apps whose messages the person always allows, kept in one private
-//! file: `<root>/trusted-apps.json`, `{"servers": ["<server>", ...]}`.
-//!
-//! A choice is written to a private temporary file, synced, and moved over
-//! the file before it is reported kept; the set in memory changes only
-//! after that. A file that cannot be read is no trust at all: every app
-//! is asked about, never assumed allowed.
 use crate::application::{TrustNotKept, TrustedApps};
 use nessa_local_storage::{open, sync_directory, OpenMode, PrivateTempFile};
 use std::{
@@ -14,9 +7,7 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
-/// The most apps one gateway remembers; past it a new one is not kept.
 const MAX_TRUSTED_APPS: usize = 256;
-/// The most bytes a server name may take, as configured names do.
 const MAX_SERVER_BYTES: usize = 256;
 
 pub struct DurableTrustedApps {
@@ -25,7 +16,6 @@ pub struct DurableTrustedApps {
 }
 
 impl DurableTrustedApps {
-    /// The choices kept under `root`. The file is read once, here.
     pub fn new(root: PathBuf) -> Self {
         let file = root.join("trusted-apps.json");
         let servers = read(&file).unwrap_or_else(|| {
@@ -108,8 +98,6 @@ impl TrustedApps for DurableTrustedApps {
 }
 
 impl DurableTrustedApps {
-    /// Write `next` over the file, synced, before the caller changes the set
-    /// in memory: a choice is never reported kept, or forgotten, before it is.
     fn write(&self, next: &BTreeSet<String>) -> Result<(), TrustNotKept> {
         let bytes = serde_json::to_vec(&serde_json::json!({ "servers": next }))
             .map_err(|_| TrustNotKept)?;
@@ -133,7 +121,6 @@ impl DurableTrustedApps {
 mod tests {
     use super::*;
 
-    /// A private directory, as the conversations' root is.
     fn private_root() -> (tempfile::TempDir, PathBuf) {
         let parent = tempfile::tempdir().unwrap();
         let root = parent.path().join("conversations");

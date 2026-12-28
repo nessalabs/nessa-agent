@@ -16,11 +16,6 @@ import {
 } from "./shares-context"
 import "./shares.css"
 
-/**
- * Shared with you's page: the list, or a shared issue or project open in it.
- * A shared chat opens in the workspace's own chat view, as the person's
- * chats do.
- */
 export function SharedWithYouPage() {
   const sidebar = useSidebarView()
   const dispatch = useWorkspaceDispatch()
@@ -78,11 +73,9 @@ export function SharedWithYouPage() {
   )
 }
 
-/** What a row opens: a shared chat, issue or project. */
 interface OpenTarget {
   readonly kind: "session" | "issue" | "project"
   readonly id: string
-  /** The id of the reach of another person's gateway it is on, when it is not on the window's own. */
   readonly gatewayId?: string
 }
 
@@ -159,7 +152,6 @@ const untitled = {
   project: "Untitled project",
 } as const
 
-/** Who offered a reached gateway, by the organization's people the window knows. */
 function offeredBy(
   from: Parameters<typeof subjectName>[0] | undefined,
   known: Parameters<typeof subjectName>[1],
@@ -171,20 +163,13 @@ function ownerName(share: Share, known: Parameters<typeof subjectName>[1]): stri
   return share.owner ? subjectName(share.owner, known) : "Someone"
 }
 
-/** Where a row's work is, when it is on another person's own gateway the window reaches. */
 interface RowPlace {
   readonly gatewayKey: string
   readonly gatewayId: string
-  /** The gateway's name, as its offer gives it. */
   readonly title: string
   readonly away: boolean
 }
 
-/**
- * One piece of work shared with the person, wherever it is: its owner and
- * access, and for work on another person's own gateway, that gateway's name
- * and whether it is away.
- */
 function SharedRow({
   share,
   ownerName: owner,

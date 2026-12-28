@@ -251,12 +251,14 @@ export type ProductShapeName =
   | "DocsSaveVersionResult"
   | "ElicitationForwardingSupport"
   | "EmptyResult"
+  | "EnterpriseAdminRow"
   | "EnterpriseCreateInviteResult"
   | "EnterpriseGetInviteResult"
   | "EnterpriseGetResult"
   | "EnterpriseInviteIssuer"
   | "EnterpriseJoinResult"
   | "EnterpriseLeaveResult"
+  | "EnterpriseListAdminsResult"
   | "EnterpriseListInvitesResult"
   | "EnterpriseListPeopleResult"
   | "EnterpriseListTeamsResult"
@@ -388,6 +390,7 @@ export type ProductShapeName =
   | "LinkedFolder"
   | "LinkedFolderList"
   | "ListCursor"
+  | "LiveFeed"
   | "MachineEntry"
   | "MachineEntryKind"
   | "MachineFoldersListPlacesResult"
@@ -783,6 +786,9 @@ export type ProductShapeName =
   | "SessionsSetModelResult"
   | "SessionsShared"
   | "ShareAccessLevel"
+  | "ShareCandidateOrganization"
+  | "ShareCandidateOutsideTeam"
+  | "ShareCandidatePerson"
   | "ShareCandidateTeam"
   | "ShareChangeResult"
   | "ShareOfferView"
@@ -801,7 +807,9 @@ export type ProductShapeName =
   | "SimulatorPower"
   | "SimulatorScreen"
   | "Simulators"
+  | "SimulatorsInstall"
   | "SimulatorsMissing"
+  | "SimulatorsPart"
   | "StepAgent"
   | "StepAgents"
   | "StepPick"
@@ -838,7 +846,9 @@ export type ProductShapeName =
   | "VaultRecoveryCode"
   | "VaultState"
   | "VaultStatus"
+  | "VisitorOffer"
   | "VisitorsAttestResult"
+  | "VisitorsListOffersResult"
   | "VoiceCall"
   | "VoiceCallToolResult"
   | "VoiceRenewCallResult"
@@ -1292,6 +1302,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "enterprise.join": ["EnterpriseJoinResult"],
   "enterprise.renewLink": ["EnterpriseRevisionResult"],
   "enterprise.listInvites": ["EnterpriseListInvitesResult"],
+  "enterprise.listAdmins": ["EnterpriseListAdminsResult"],
   "enterprise.prepareChange": ["EnterprisePrepareChangeResult"],
   "enterprise.createInvite": ["EnterpriseCreateInviteResult"],
   "enterprise.revokeInvite": ["EnterpriseRevisionResult"],
@@ -1314,6 +1325,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "guests.dial": ["GuestsDialResult"],
   "guests.hangUp": ["EmptyResult"],
   "visitors.attest": ["VisitorsAttestResult"],
+  "visitors.listOffers": ["VisitorsListOffersResult"],
   "budgets.list": ["BudgetsListResult"],
   "budgets.set": ["BudgetChangeResult"],
   "budgets.delete": ["BudgetChangeResult"],
@@ -1431,12 +1443,15 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "computeJobs.stop": ["EmptyResult"],
   "simulators.list": ["Simulators"],
   "simulators.getScreen": ["SimulatorScreen"],
+  "simulators.watch": ["LiveFeed"],
   "simulators.start": ["EmptyResult"],
   "simulators.stop": ["EmptyResult"],
   "simulators.tap": ["EmptyResult"],
   "simulators.drag": ["EmptyResult"],
   "simulators.type": ["EmptyResult"],
   "simulators.press": ["EmptyResult"],
+  "simulators.install": ["EmptyResult"],
+  "simulators.cancelInstall": ["EmptyResult"],
   "workflows.list": ["WorkflowsListResult"],
   "workflows.followList": ["EmptyResult"],
   "workflows.get": ["WorkflowsGetResult"],
@@ -1962,6 +1977,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["string"],"enum":["unknown","unsupported","supported_with_correlated_round_trip"]}',
   EmptyResult:
     '{"type":["object"],"additionalProperties":false,"properties":{},"required":[]}',
+  EnterpriseAdminRow:
+    '{"type":["object"],"additionalProperties":false,"required":["person","name","organization"],"properties":{"person":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"name":{"type":["string","null"],"minLength":1,"maxLength":64},"organization":{"anyOf":[{"$ref":"DirectoryOrganization"},{"type":["null"]}]}}}',
   EnterpriseCreateInviteResult:
     '{"type":["object"],"additionalProperties":false,"required":["revision","invite","token","fingerprint","expiresAtMs"],"properties":{"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"invite":{"type":["string"],"minLength":26,"maxLength":26},"token":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"fingerprint":{"type":["string"],"minLength":19,"maxLength":19},"expiresAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
   EnterpriseGetInviteResult:
@@ -1974,6 +1991,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"required":["state","enterprise","revision"],"properties":{"state":{"type":["string"],"enum":["joined"]},"enterprise":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991}}}',
   EnterpriseLeaveResult:
     '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["leaving"]}}}',
+  EnterpriseListAdminsResult:
+    '{"type":["object"],"additionalProperties":false,"required":["items","complete"],"properties":{"items":{"type":["array"],"maxItems":64,"items":{"$ref":"EnterpriseAdminRow"}},"complete":{"type":["boolean"]}}}',
   EnterpriseListInvitesResult:
     '{"type":["object"],"additionalProperties":false,"required":["items","complete"],"properties":{"items":{"type":["array"],"maxItems":256,"items":{"$ref":"EnterpriseOpenInvite"}},"complete":{"type":["boolean"]}}}',
   EnterpriseListPeopleResult:
@@ -2230,6 +2249,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":49152,"items":{"$ref":"LinkedFolder"}}},"required":["items"]}',
   ListCursor:
     '{"type":["string"],"minLength":1,"maxLength":512,"pattern":"^[A-Za-z0-9_-]+$"}',
+  LiveFeed:
+    '{"type":["object"],"additionalProperties":false,"properties":{"ticket":{"type":["string"],"minLength":1,"maxLength":64}},"required":["ticket"]}',
   MachineEntry:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":1020},"path":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"kind":{"$ref":"MachineEntryKind"},"repository":{"type":["boolean"]},"changedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["name","path","kind","repository"]}',
   MachineEntryKind: '{"type":["string"],"enum":["folder","file"]}',
@@ -2470,7 +2491,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   PairingTerminal:
     '{"type":["object"],"additionalProperties":false,"properties":{"cause":{"$ref":"PairingTerminalCause"},"initiator":{"$ref":"PairingInitiator"}},"required":["cause","initiator"]}',
   PairingTerminalCause:
-    '{"type":["string"],"enum":["credential_revoked","denied","cancelled","expired","restarted"]}',
+    '{"type":["string"],"enum":["credential_revoked","denied","cancelled","expired","restarted","signed_out"]}',
   PairingTunnelMode: '{"type":["string"],"enum":["quick","named"]}',
   PairingTunnelStatus: '{"type":["string"],"enum":["off","starting","ready","failed"]}',
   PairingWaiting:
@@ -2970,6 +2991,12 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   SessionsShared:
     '{"type":["object"],"additionalProperties":false,"required":["part","of","complete","sessions"],"properties":{"part":{"type":["integer"],"minimum":0,"maximum":4095},"of":{"type":["integer"],"minimum":1,"maximum":4096},"complete":{"type":["boolean"]},"sessions":{"type":["array"],"items":{"$ref":"SessionSummary"},"maxItems":500}}}',
   ShareAccessLevel: '{"type":["string"],"enum":["read","comment","use"]}',
+  ShareCandidateOrganization:
+    '{"type":["object"],"additionalProperties":false,"properties":{"organization":{"$ref":"DirectoryOrganization"},"people":{"type":["array"],"maxItems":128,"items":{"$ref":"ShareCandidatePerson"}},"teams":{"type":["array"],"maxItems":256,"items":{"$ref":"ShareCandidateOutsideTeam"}}},"required":["organization","people","teams"]}',
+  ShareCandidateOutsideTeam:
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["id","name"]}',
+  ShareCandidatePerson:
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"name":{"$ref":"PersonName"}},"required":["id","name"]}',
   ShareCandidateTeam:
     '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"people":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["id","name","people"]}',
   ShareChangeResult:
@@ -2989,7 +3016,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   SharedResourceRef:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"type":["string"],"enum":["project","session","issue"]},"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["kind","id"]}',
   SharesGetCandidatesResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"people":{"type":["array"],"maxItems":128,"items":{"$ref":"OwnerPerson"}},"teams":{"type":["array"],"maxItems":256,"items":{"$ref":"ShareCandidateTeam"}},"complete":{"type":["boolean"]}},"required":["people","teams","complete"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"people":{"type":["array"],"maxItems":128,"items":{"$ref":"OwnerPerson"}},"teams":{"type":["array"],"maxItems":256,"items":{"$ref":"ShareCandidateTeam"}},"elsewhere":{"type":["array"],"maxItems":256,"items":{"$ref":"ShareCandidateOrganization"}},"complete":{"type":["boolean"]}},"required":["people","teams","complete"]}',
   SharesListReceivedResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":32,"items":{"$ref":"ShareView"}},"serverNowMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"next":{"$ref":"ShareReceivedCursor"}},"required":["items","serverNowMs"]}',
   SharesListResult:
@@ -3004,8 +3031,12 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   SimulatorScreen:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"SimulatorElement"},"maxItems":2000},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
   Simulators:
-    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"Simulator"},"maxItems":200},"complete":{"type":["boolean"]},"missing":{"$ref":"SimulatorsMissing"}},"required":["items","complete"]}',
-  SimulatorsMissing: '{"type":["string"],"enum":["mac","xcode","system","helper"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"Simulator"},"maxItems":200},"complete":{"type":["boolean"]},"missing":{"$ref":"SimulatorsMissing"},"install":{"$ref":"SimulatorsInstall"},"freeMegabytes":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["items","complete"]}',
+  SimulatorsInstall:
+    '{"type":["object"],"additionalProperties":false,"properties":{"part":{"$ref":"SimulatorsPart"},"percent":{"type":["integer"],"minimum":0,"maximum":100},"failed":{"type":["string"],"maxLength":2400}},"required":["part"]}',
+  SimulatorsMissing:
+    '{"type":["string"],"enum":["mac","silicon","macos","xcode","xcode_opened","system","phone","node","helper"]}',
+  SimulatorsPart: '{"type":["string"],"enum":["system","phone","helper"]}',
   StepAgent:
     '{"type":["object"],"additionalProperties":false,"required":["step"],"properties":{"step":{"$ref":"WorkStep"},"suggested":{"$ref":"StepPick"},"picked":{"$ref":"StepPick"},"used":{"$ref":"StepPick"}}}',
   StepAgents:
@@ -3075,8 +3106,12 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   VaultState: '{"type":["string"],"enum":["unconfigured","locked","unlocked"]}',
   VaultStatus:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"VaultState"},"shortPassword":{"type":["boolean"]},"retryAfterSeconds":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"recoveryCodeSetAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["state","shortPassword","retryAfterSeconds"]}',
+  VisitorOffer:
+    '{"type":["object"],"additionalProperties":false,"properties":{"organization":{"$ref":"DirectoryOrganization"},"subject":{"$ref":"ShareSubjectRef"},"offerRevision":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["organization","subject","offerRevision"]}',
   VisitorsAttestResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"statement":{"type":["string"],"minLength":1,"maxLength":16384,"x-utf8MaxBytes":16384},"untilMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"origin":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048}},"required":["statement","untilMs","origin"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"statement":{"type":["string"],"minLength":1,"maxLength":16384,"x-utf8MaxBytes":16384},"untilMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"origin":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048},"serverNowMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["statement","untilMs","origin","serverNowMs"]}',
+  VisitorsListOffersResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":256,"items":{"$ref":"VisitorOffer"}},"serverNowMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"complete":{"type":["boolean"]}},"required":["items","serverNowMs","complete"]}',
   VoiceCall:
     '{"type":["object"],"additionalProperties":false,"properties":{"transport":{"$ref":"VoiceTransport"},"callUrl":{"type":["string"],"minLength":1,"maxLength":2048},"clientSecret":{"type":["string"],"minLength":1,"maxLength":4096},"expiresAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"model":{"type":["string"],"minLength":1,"maxLength":128},"grantId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"leaseExpiresAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["transport","callUrl","clientSecret","expiresAtMs","model"]}',
   VoiceCallToolResult:

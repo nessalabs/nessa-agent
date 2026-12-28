@@ -1,4 +1,3 @@
-//! Manual composed OAuth benchmark over the production library; no real network.
 use nessa_mcp_authorization::application::{
     AuthorizationOwner, AuthorizeAnswer, CallbackQuery, OAuthResponse,
 };
@@ -60,7 +59,6 @@ fn benchmark_scripted_authorize_callback_refresh() {
             let owner = Arc::new(AuthorizationOwner::new(records, audit, memory.clone(), Arc::new(ScriptedCallback::pending()), memory.clone(), memory.clone(), memory.clone(), memory.clone(), true));
             lanes.push(tokio::spawn(async move {
                 let mut rows = Vec::new();
-                // Ten discarded complete workflows warm each independent lane.
                 for sample in 0..(samples / 4 + 10) {
                     let server = Uuid::new_v4();
                     memory.set_resource(server, "https://mcp.example/mcp").await;

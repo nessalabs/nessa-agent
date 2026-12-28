@@ -502,8 +502,6 @@ impl PermissionCancellationReason {
 pub struct CustomPermissionCancellationReason {
     code: Box<str>,
     explanation: Box<str>,
-    // The one review, in its session and turn, a hook-refusal code may
-    // withdraw; never saved.
     withdraws: Option<(ExecutionSessionId, ExecutionId, PermissionId)>,
 }
 impl PartialEq for CustomPermissionCancellationReason {

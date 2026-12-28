@@ -1,6 +1,3 @@
-//! Auto-pick: an ask the agent allowed it on (`autoPick: allowed`, its
-//! recommended choice easy to undo) that nobody answered within its owner's
-//! wait is answered for them with that choice.
 use super::super::{
     load_conversation, ConversationCaller, ConversationError, ConversationService, Reach,
     SubmissionMode, SubmittedMessage, Writer,
@@ -10,19 +7,11 @@ use crate::timer::clock;
 use nessa_session_view::view::AUTO_PICK_SURFACE;
 use std::time::Duration;
 
-/// The longest auto-pick sleeps before it looks again, even with nothing
-/// due: a backstop, since every change that could bring a pick nearer wakes
-/// it.
 const MOST_BETWEEN_LOOKS: Duration = Duration::from_secs(15 * 60);
-/// How long it waits after the waiting decisions could not be read.
 const READ_RETRY: Duration = Duration::from_secs(5);
-/// The first wait after a pick could not be sent, doubled each time it
-/// fails again, up to [`LATEST_RETRY_MS`].
 const FIRST_RETRY_MS: u64 = 30_000;
 const LATEST_RETRY_MS: u64 = 60 * 60 * 1000;
 
-/// The action id auto-pick sends ask `ask_id`'s answer under: what makes a
-/// retry the same message.
 pub(crate) fn auto_pick_action(ask_id: &str) -> String {
     format!("auto-pick-{ask_id}")
 }
@@ -32,14 +21,11 @@ impl ConversationService {
         self.inner.reviewing.auto_pick_wakeup.notify_one();
     }
 
-    /// Answer asks nobody answered in time, until the gateway retires.
-    /// Started once by composition.
     pub async fn run_auto_picks(&self) {
         loop {
             if self.inner.retirement.get().is_some() {
                 return;
             }
-            // Registered before the look, so a change during it is not missed.
             let wakeup = self.inner.reviewing.auto_pick_wakeup.notified();
             let wait = self.pick_due().await.min(MOST_BETWEEN_LOOKS);
             tokio::select! {
@@ -50,8 +36,6 @@ impl ConversationService {
         }
     }
 
-    /// One look: send each pick that is due, and say how long until the next
-    /// one is.
     pub(crate) async fn pick_due(&self) -> Duration {
         let waiting = match self.inner.summaries.auto_picks_waiting().await {
             Ok(waiting) => waiting,
@@ -64,7 +48,6 @@ impl ConversationService {
             }
         };
         let now = self.inner.clock.unix_milliseconds();
-        // A failure kept for an ask that stopped waiting otherwise is let go.
         if let Ok(mut failures) = self.inner.reviewing.auto_pick_failures.lock() {
             failures.retain(|ask, _| waiting.iter().any(|each| &each.ask.ask_id == ask));
         }
@@ -151,10 +134,6 @@ impl ConversationService {
             action_id: action.clone(),
             person: None,
         };
-        // The answer is sent as the person it was asked of would send it:
-        // their standing decides what the chat opens as and how the turn is
-        // saved, as for their own send. Nothing standing, nothing is picked;
-        // the settle pass withdraws a question its person lost.
         let Ok(standing) = self
             .command_standing(
                 &waiting.conversation,
@@ -219,7 +198,6 @@ impl ConversationService {
             .map(|(at, _)| *at)
     }
 
-    /// Note a failed pick and return how long until it is tried again.
     fn auto_pick_failed(&self, ask_id: &str, now: u64) -> u64 {
         let Ok(mut failures) = self.inner.reviewing.auto_pick_failures.lock() else {
             return FIRST_RETRY_MS;

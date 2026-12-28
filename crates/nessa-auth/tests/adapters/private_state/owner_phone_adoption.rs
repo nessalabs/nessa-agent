@@ -1,4 +1,3 @@
-//! Actual same-owner original binding, enrollment publication and cold correlation.
 use super::*;
 use crate::{
     application::pairing::{ClientPendingStore, OwnerPhoneOriginalStore, OwnerPhoneReservation},
@@ -30,9 +29,6 @@ fn seed(value: u8) -> PrivateKeyMaterial {
 impl Fixture {
     fn new() -> Self {
         let temporary = tempfile::tempdir().unwrap();
-        // Windows validates an ordinary drive path and creates the protected
-        // DACL. A canonicalized temp path is a reparse point there, which the
-        // private-directory check refuses. Unix resolves the temp alias first.
         #[cfg(windows)]
         let root = temporary.path().join("root");
         #[cfg(not(windows))]
@@ -304,8 +300,6 @@ fn each_other_valid_public_lineage_refuses_cold_selection_and_terminal_removal()
     let fixture = Fixture::new();
     fixture.adopt(true).unwrap();
     let before = fs::read(fixture.enrollment()).unwrap();
-    // The shared pending codec owns these six public fields; mutate valid values
-    // while preserving the exact original seed, pin and credential selectors.
     for offset in [4, 79, 80, 96, 112, 135, 143] {
         let mut changed = before.clone();
         changed[offset] = changed[offset].wrapping_add(1);
@@ -414,8 +408,6 @@ fn contradictory_canonical_originals_refuse_before_either_publication() {
                 PrivateStateError::Conflict
             ))
         );
-        // A valid request's own digest and the actual original's digest both
-        // fail: the expected request itself must name the saved original.
         assert_eq!(
             fixture
                 .store
@@ -522,8 +514,6 @@ fn cold_bound_original_without_enrollment_replays_only_the_exact_lineage() {
         let original_path = fixture.original();
         let enrollment_path = fixture.enrollment();
         let original_bytes = fs::read(&original_path).unwrap();
-        // Represent the recorded crash boundary after lineage acknowledgement
-        // but before any enrollment file is retained (plan ordering row 67).
         fs::remove_file(&enrollment_path).unwrap();
         drop(fixture.store);
         let store = FilePairingState::open(&fixture.root, Path::new("private")).unwrap();

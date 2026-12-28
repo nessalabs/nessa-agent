@@ -1,5 +1,3 @@
-//! The checked-in bundle, loaded once, and each question asked of it.
-
 use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 
@@ -15,7 +13,6 @@ use crate::application::desktop_policy::{
 const SCHEMA: &str = include_str!("schema.json");
 const POLICIES: &str = include_str!("policies.cedar");
 
-/// The strictly validated bundle. Build it once and inject it.
 pub struct CedarAppDesktopPolicy {
     schema: Schema,
     policies: PolicySet,
@@ -23,7 +20,6 @@ pub struct CedarAppDesktopPolicy {
 }
 
 impl CedarAppDesktopPolicy {
-    /// Load and strictly validate the checked-in schema and policies.
     pub fn new() -> Result<Self, String> {
         Self::from_sources(SCHEMA, POLICIES)
     }

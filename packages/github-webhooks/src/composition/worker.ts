@@ -64,7 +64,6 @@ export default {
       return Response.json({ result: "not_configured" }, { status: 503 })
     const path = new URL(request.url).pathname
     if (path.startsWith("/relay/")) {
-      // Edge limits are per Cloudflare location. No IP or credential is persisted.
       if (!environment.EDGE_LIMIT)
         return Response.json({ kind: "not_configured" }, { status: 503 })
       const ip = request.headers.get("cf-connecting-ip") ?? "unknown"

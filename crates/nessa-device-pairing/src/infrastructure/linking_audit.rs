@@ -8,21 +8,17 @@ use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 use std::{io::Write, path::PathBuf, sync::Arc};
 
-/// The records, in their directory, stamped with when each was observed.
 pub struct DurableLinkingAudit {
     directory: PathBuf,
     clock: Arc<dyn Clock>,
 }
 
 impl DurableLinkingAudit {
-    /// The audit in `directory`, created private by its first record: a
-    /// gateway that never changes linking leaves no directory behind.
     pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Self {
         Self { directory, clock }
     }
 }
 
-/// A tunnel setting as kept: its token by fingerprint only.
 fn snapshot(tunnel: &TunnelSnapshot) -> Value {
     json!({
         "enabled": tunnel.enabled,
@@ -122,7 +118,6 @@ fn stored(record: &LinkingAuditRecord) -> Value {
             }),
         ),
     };
-    // Each subject's target, kept beside the change: the tunnel's mode.
     let (kind, target) = match &record.subject {
         LinkingSubject::Linking => ("native_linking", vec![]),
         LinkingSubject::Tunnel { mode } => (
@@ -183,7 +178,6 @@ impl LinkingAudit for DurableLinkingAudit {
             .write_all(b"\n")
             .and_then(|_| file.as_file().sync_all())
             .map_err(|_| LinkingAuditUnavailable)?;
-        // One change, one record of each phase: a name taken is a fault.
         file.publish(&self.directory.join(format!("{id}.json")))
             .map_err(|_| LinkingAuditUnavailable)?;
         sync_directory(&self.directory).map_err(|_| LinkingAuditUnavailable)?;

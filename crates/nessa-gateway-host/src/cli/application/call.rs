@@ -1,13 +1,7 @@
-//! One product call, shared by `nessa call` and `nessa mcp`.
-//!
-//! The catalog accepts the method and its params. The gateway port sends them.
-//! Cedar, on that gateway, is the permission check.
 use super::surface::{prepare, PrepareError};
 use super::{CliError, Gateway, GatewayCallError};
 use serde_json::{json, Value};
 
-/// A call that did not return a payload. `code` is what stdout reports.
-/// `detail` is a diagnostic and is not the payload.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallFailure {
     pub code: String,
@@ -29,7 +23,6 @@ impl std::fmt::Display for CallFailure {
     }
 }
 
-/// Prepare `method` and send it. The payload is the handler's JSON.
 pub fn invoke(
     gateway: &mut dyn Gateway,
     method: &str,
@@ -63,7 +56,6 @@ fn prepare_failure(error: PrepareError) -> CallFailure {
     }
 }
 
-/// The JSON a person or an agent reads for a refusal: the code, not the payload.
 pub fn refusal_body(failure: &CallFailure) -> Value {
     json!({"ok": false, "code": failure.code})
 }

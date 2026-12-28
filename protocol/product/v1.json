@@ -31,7 +31,9 @@
     "askAgainMs": 60000,
     "writeMs": 10000
   },
+  "x-simulatorLimits": { "keysAtOnce": 200 },
   "x-connectionCalls": { "controls": 4 },
+  "x-liveFeed": { "feedsOfOne": 8, "closeCode": 4000, "took": "took" },
   "x-channelRules": {
     "maxChannels": 1000,
     "maxNameChars": 80,
@@ -168,7 +170,7 @@
         },
         "role": {
           "anyOf": [{ "$ref": "#/$defs/EnterpriseRole" }, { "type": "null" }],
-          "description": "The caller's role in an enterprise of one, whose admins are its organization's admins. Null in a served enterprise: the view does not name enterprise admins yet (E3)."
+          "description": "The caller's role at the enterprise. In an enterprise of one its organization's admins are its admins; in a served enterprise the held view names them. Null when that view does not list the caller as a member of this organization."
         },
         "organizations": {
           "type": "array",
@@ -492,6 +494,52 @@
         "complete": {
           "type": "boolean",
           "description": "False when the held view lists more open invites than fit in one response."
+        }
+      }
+    },
+    "EnterpriseListAdminsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "complete"],
+      "description": "Result of enterprise.listAdmins: the enterprise's admins from the held view, sorted by name; one whose name this gateway is not sent comes last.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 64,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ENTERPRISE_ADMINS",
+          "items": { "$ref": "#/$defs/EnterpriseAdminRow" },
+          "description": "The enterprise admins."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when there are more admins than fit in one response."
+        }
+      }
+    },
+    "EnterpriseAdminRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["person", "name", "organization"],
+      "description": "One enterprise admin.",
+      "properties": {
+        "person": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ID_BYTES",
+          "description": "The admin's enterprise person id."
+        },
+        "name": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 64,
+          "x-whole": "crates/nessa-auth/src/domain/person_name.rs#MAX_PERSON_NAME_CHARS",
+          "description": "The admin's name, or null when the held view does not hold them, such as an admin from an organization hidden from the directory."
+        },
+        "organization": {
+          "anyOf": [{ "$ref": "#/$defs/DirectoryOrganization" }, { "type": "null" }],
+          "description": "An organization the admin is a member of that the caller may see, the caller's own first, or null when there is none."
         }
       }
     },
@@ -1065,7 +1113,7 @@
     "ShareSubjectRef": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Who a share reaches: one person of the organization, or one team (and everyone in it and in the teams under it).",
+      "description": "Who a share reaches: one person, or one team (and everyone in it and in the teams under it).",
       "properties": {
         "kind": {
           "type": "string",
@@ -1077,14 +1125,14 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The person's principal id or the group's id."
+          "description": "The person's principal id (their enterprise person id with an organizationId of another organization of the enterprise) or the group's id."
         },
         "organizationId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "For a person or team of the organization this gateway is linked to (organization.link): that organization's id. Absent for this gateway's own people and teams."
+          "description": "For a person or team of the organization this gateway is linked to (organization.link), or of another organization of the enterprise: that organization's id. Absent for this gateway's own people and teams."
         }
       },
       "required": ["kind", "id"]
@@ -1356,7 +1404,7 @@
     "SharesGetCandidatesResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The people of the caller's organization, the caller first, and its teams, the root first. Nobody outside the organization is listed. Whether a share is given is still shares.set's to decide.",
+      "description": "The people of the caller's organization, the caller first, and its teams, the root first; then the people and teams of each other organization of the enterprise that may be shared with. Whether a share is given is still shares.set's to decide.",
       "properties": {
         "people": {
           "type": "array",
@@ -1370,13 +1418,78 @@
           "items": { "$ref": "#/$defs/ShareCandidateTeam" },
           "description": "At most 256."
         },
+        "elsewhere": {
+          "type": "array",
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/ShareCandidateOrganization" },
+          "description": "The other organizations with somebody to share with, sorted by name. A person in several of them is listed once, and nobody already in people. Absent when there are none."
+        },
         "complete": {
-          "x-continues": "people teams",
+          "x-continues": "people teams elsewhere",
           "type": "boolean",
-          "description": "False when the organization has more people or teams than one answer lists."
+          "description": "False when there are more people or teams than one answer lists."
         }
       },
       "required": ["people", "teams", "complete"]
+    },
+    "ShareCandidateOrganization": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Another organization of the enterprise, and who in it may be shared with. A share names its id as the subject's organizationId.",
+      "properties": {
+        "organization": { "$ref": "#/$defs/DirectoryOrganization" },
+        "people": {
+          "type": "array",
+          "maxItems": 128,
+          "items": { "$ref": "#/$defs/ShareCandidatePerson" },
+          "description": "At most 128, sorted by name."
+        },
+        "teams": {
+          "type": "array",
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/ShareCandidateOutsideTeam" },
+          "description": "At most 256, sorted by name."
+        }
+      },
+      "required": ["organization", "people", "teams"]
+    },
+    "ShareCandidatePerson": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A person of another organization of the enterprise.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "Their enterprise person id, as a share subject."
+        },
+        "name": { "$ref": "#/$defs/PersonName", "description": "What they are called." }
+      },
+      "required": ["id", "name"]
+    },
+    "ShareCandidateOutsideTeam": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A team of another organization of the enterprise.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The team id, as a share subject."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The team name."
+        }
+      },
+      "required": ["id", "name"]
     },
     "ShareCandidateTeam": {
       "type": "object",
@@ -9755,7 +9868,7 @@
     "SessionsSetCompanionParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Put one of the calling plugin's views beside a session, or change what is said of the one there. From a plugin's own connection only; a person's is refused not_allowed. The view must name the place focus in the plugin's manifest, or the answer is not_supported. A session has at most 8, and one more is refused plugin_limit_reached. applied is false when it already said the same. Kept in memory: a gateway that starts again has none.",
+      "description": "Put a view beside a session, or change what is said of the one there. A plugin puts one of its own there, which must name the place focus in its manifest. A person puts one of Nessa's own there: simulator, with the simulator's id as at. Any other view is answered not_supported. A session has at most 8, and one more is refused plugin_limit_reached. applied is false when it already said the same. Kept in memory: a gateway that starts again has none.",
       "properties": {
         "sessionId": {
           "type": "string",
@@ -9806,7 +9919,7 @@
     "SessionsRemoveCompanionParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Take a view away from beside a session. applied is false when it was not there. A plugin takes away only its own.",
+      "description": "Take a view away from beside a session. applied is false when it was not there, or showed something else than at. A plugin takes away only its own.",
       "properties": {
         "sessionId": {
           "type": "string",
@@ -9837,6 +9950,13 @@
           "x-utf8MaxBytes": 32,
           "pattern": "^[a-z0-9][a-z0-9_-]*$",
           "description": "Which view."
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "Take it away only while this is what it shows. Leave it out to take it away whatever it shows."
         }
       },
       "required": ["sessionId", "requestId", "view"]
@@ -17079,7 +17199,14 @@
     },
     "PairingTerminalCause": {
       "type": "string",
-      "enum": ["credential_revoked", "denied", "cancelled", "expired", "restarted"],
+      "enum": [
+        "credential_revoked",
+        "denied",
+        "cancelled",
+        "expired",
+        "restarted",
+        "signed_out"
+      ],
       "description": "The first cause that ended the enrollment, kept across later cleanup."
     },
     "PairingInitiatorKind": {
@@ -28281,9 +28408,59 @@
           "maxLength": 2048,
           "x-utf8MaxBytes": 2048,
           "description": "The origin of the organization being visited."
+        },
+        "serverNowMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The gateway's clock when it vouched, Unix milliseconds."
         }
       },
-      "required": ["statement", "untilMs", "origin"]
+      "required": ["statement", "untilMs", "origin", "serverNowMs"]
+    },
+    "VisitorsListOffersResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of visitors.listOffers: the organizations of this enterprise that share something with the caller, each once, sorted by name.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/VisitorOffer" },
+          "description": "At most 256."
+        },
+        "serverNowMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The gateway's clock when it read them, Unix milliseconds."
+        },
+        "complete": {
+          "type": "boolean",
+          "x-continues": "items",
+          "description": "False when more organizations share with the caller than one answer lists."
+        }
+      },
+      "required": ["items", "serverNowMs", "complete"]
+    },
+    "VisitorOffer": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One organization that shares something with the caller, and what to name when visiting it.",
+      "properties": {
+        "organization": { "$ref": "#/$defs/DirectoryOrganization" },
+        "subject": {
+          "$ref": "#/$defs/ShareSubjectRef",
+          "description": "Who the organization shares with: the caller, or a team the caller reaches. organizationId is the caller's own organization."
+        },
+        "offerRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The offer's revision, which the visit names."
+        }
+      },
+      "required": ["organization", "subject", "offerRevision"]
     },
     "GuestsDialParams": {
       "type": "object",
@@ -30571,7 +30748,7 @@
         "target_not_joined",
         "view_too_old"
       ],
-      "description": "Why this gateway vouches for nobody in visitors.attest; nothing was sealed, and the refusal is recorded when the journal can be written. not_active_member: the caller is no active member of this organization in the enterprise. not_a_person: only a person's own window may ask. sharing_in_off: this organization takes nothing shared from others. target_has_no_origin: the organization has no address to visit. target_not_joined: toward is not another organization of this enterprise. view_too_old: this gateway holds no enterprise view, or one past its maximum age; ask again."
+      "description": "Why this gateway vouches for nobody in visitors.attest, or lists no offers in visitors.listOffers; nothing was sealed, and a refused vouch is recorded when the journal can be written. not_active_member: the caller is no active member of this organization in the enterprise. not_a_person: only a person's own window may ask. sharing_in_off: this organization takes nothing shared from others. target_has_no_origin: the organization has no address to visit. target_not_joined: toward is not another organization of this enterprise. view_too_old: this gateway holds no enterprise view, or one past its maximum age; ask again."
     },
     "DeviceGrantErrorCode": {
       "type": "string",
@@ -34271,8 +34448,77 @@
     },
     "SimulatorsMissing": {
       "type": "string",
-      "enum": ["mac", "xcode", "system", "helper"],
-      "description": "What this computer lacks for simulators. mac: simulators run only on a Mac. xcode: Xcode is not installed or not chosen. system: Xcode has no iOS to run. helper: serve-sim, which reads the screen and does input, is not installed."
+      "enum": [
+        "mac",
+        "silicon",
+        "macos",
+        "xcode",
+        "xcode_opened",
+        "system",
+        "phone",
+        "node",
+        "helper"
+      ],
+      "description": "What this computer lacks for simulators. mac: simulators run only on a Mac. silicon: Xcode is not there, and the one Apple offers needs a Mac with Apple silicon. macos: Xcode is not there, and the one Apple offers needs a newer macOS. xcode: Xcode is not installed. xcode_opened: Xcode must be opened once, where the person agrees to Apple's terms. system: there is no iOS to run. phone: there is no simulator. node: Node.js, which runs serve-sim, is not installed; the person installs it. helper: serve-sim, which reads the screen and does input, is not installed."
+    },
+    "SimulatorsPart": {
+      "type": "string",
+      "enum": ["system", "phone", "helper"],
+      "description": "What Nessa can install itself. system: iOS, which Apple's Xcode downloads; it is several gigabytes. phone: one simulator, of the newest iPhone. helper: serve-sim."
+    },
+    "SimulatorsInstall": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An install that runs, or the last one when it failed or when how it ended could not be recorded.",
+      "properties": {
+        "part": { "$ref": "#/$defs/SimulatorsPart", "description": "What is installed." },
+        "percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "How far it is. Absent until that is known."
+        },
+        "failed": {
+          "type": "string",
+          "maxLength": 2400,
+          "description": "Why it failed. Absent while it runs. At most 600 characters."
+        }
+      },
+      "required": ["part"]
+    },
+    "SimulatorsInstallParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Begin installing what is missing (simulators.install).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "part": {
+          "$ref": "#/$defs/SimulatorsPart",
+          "description": "What to install: the first thing missing. When it is not missing nothing is done."
+        }
+      },
+      "required": ["requestId", "part"]
+    },
+    "SimulatorsCancelInstallParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "End the install that runs (simulators.cancelInstall). It answers once the install has ended and that is recorded. One that was done before it could be ended stays installed, which the list shows.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        }
+      },
+      "required": ["requestId"]
     },
     "SimulatorsNotReadyDetails": {
       "type": "object",
@@ -34352,6 +34598,16 @@
         "missing": {
           "$ref": "#/$defs/SimulatorsMissing",
           "description": "The first thing this computer lacks. Absent when simulators can be used."
+        },
+        "install": {
+          "$ref": "#/$defs/SimulatorsInstall",
+          "description": "What Nessa is installing, or why it could not. Absent otherwise."
+        },
+        "freeMegabytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Free space on this computer. There while iOS is missing."
         }
       },
       "required": ["items", "complete"]
@@ -34359,7 +34615,7 @@
     "SimulatorParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One simulator (simulators.getScreen).",
+      "description": "One simulator (simulators.getScreen, simulators.watch).",
       "properties": {
         "simulatorId": {
           "type": "string",
@@ -34482,6 +34738,25 @@
       },
       "required": ["items", "complete"]
     },
+    "LiveFeed": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A live feed that is ready to be opened (simulators.watch).",
+      "properties": {
+        "ticket": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Opens the feed once, within 15 seconds, as the first message on /live. It is a secret."
+        }
+      },
+      "required": ["ticket"]
+    },
+    "LiveFeedEnd": {
+      "type": "string",
+      "enum": ["ended", "not_allowed", "not_found", "too_slow", "closing"],
+      "description": "Why the gateway ended a live feed, as the reason of its closing message on /live. ended: what it shows ended. not_allowed: its opener may no longer make the call that gave the ticket. not_found: the ticket is unknown, used or late. too_slow: the reader took no packet for 30 seconds. closing: the gateway closes."
+    },
     "SimulatorTapParams": {
       "type": "object",
       "additionalProperties": false,
@@ -34550,7 +34825,7 @@
     "SimulatorTypeParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Paste text into the field in use on a simulator (simulators.type). It replaces what the simulator's clipboard held.",
+      "description": "Put text into the field in use on a simulator (simulators.type). It is pasted, which replaces what the simulator's clipboard held, unless byKeys is true.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -34572,14 +34847,18 @@
           "maxLength": 16384,
           "x-utf8MaxBytes": 16384,
           "description": "The text. It is kept in no log and no record."
+        },
+        "byKeys": {
+          "type": "boolean",
+          "description": "Press the keys instead, as a person at a keyboard does, for at most 200 letters. What a US keyboard has no key for is pasted. A pasted text can get a space before it from iOS."
         }
       },
       "required": ["requestId", "simulatorId", "text"]
     },
     "SimulatorButton": {
       "type": "string",
-      "enum": ["home", "side"],
-      "description": "A button of the phone. side locks and wakes it."
+      "enum": ["home", "side", "delete", "return"],
+      "description": "A button of the phone, or a key of its keyboard. side locks and wakes it. delete takes away what is before the cursor."
     },
     "SimulatorPressParams": {
       "type": "object",

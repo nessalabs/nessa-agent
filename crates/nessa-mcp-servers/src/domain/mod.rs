@@ -1,7 +1,3 @@
-//! Pure rules: a user's server as stored and the edits made to the stored
-//! list, what stands in for a configured server, which stand-ins are let
-//! through, the token that ties one to its conversation, which calls an MCP
-//! App may make, and the ticket that redeems a resource it read.
 mod app_call;
 mod configured_server;
 mod resource_ticket;

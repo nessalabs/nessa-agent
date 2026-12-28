@@ -1,16 +1,7 @@
-//! Which gateway paths the cut may copy. Anything else is fingerprinted.
-
 use std::path::Path;
 
 use crate::domain::Sensitivity;
 
-/// `path`'s sensitivity from the files the cut is allowed to copy.
-///
-/// Public files are the named store files (`leases.jsonl`, `grants.json`,
-/// `grants-audit.jsonl`, `paired-with`) and a JSON record whose name is a
-/// lowercase UUID, 64 hex digits, a hold (`64 hex` + `-` + `16 hex`), or
-/// `retired-` plus 64 hex digits. Every other path is secret, including a
-/// new key or token file whose name is not one of those.
 pub fn path_sensitivity(path: &Path) -> Sensitivity {
     if public_store_file(path) {
         Sensitivity::Public
@@ -41,7 +32,6 @@ fn public_json_record(name: &str) -> bool {
             .is_some_and(|id| lowercase_hex(id, 64))
 }
 
-/// `<digest>-<media tag>`, the hold record's name.
 fn hold_record(stem: &str) -> bool {
     let Some((digest, tag)) = stem.split_once('-') else {
         return false;

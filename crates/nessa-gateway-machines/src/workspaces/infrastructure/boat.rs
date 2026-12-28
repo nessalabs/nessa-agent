@@ -91,8 +91,6 @@ impl BoxCloud for BoatProvider {
         id: &str,
         port: u16,
     ) -> Result<Option<PublicOrigin>, MachineError> {
-        // Boat's `https://<subdomain>-<port>.on.boat.dev`: the same address
-        // every time it is asked for this VM and port.
         let address = self
             .account(boat(connection)?)
             .map_err(|_| MachineError::InvalidInput)?
@@ -128,9 +126,6 @@ fn failure(error: MachineError) -> Failure {
     }
 }
 
-/// What the SDK's machines tell Nessa's logs. Stops Nessa asked for are
-/// recorded by its own recovery audit; one the SDK made itself, putting
-/// back a VM it woke and could not use, is logged here.
 struct MachineLog;
 impl IMachineEvents for MachineLog {
     fn record(&self, event: MachineEvent) {
@@ -163,13 +158,8 @@ impl IMachineEvents for MachineLog {
     }
 }
 
-/// Boat serves a published port only under this domain.
 const BOAT_HOSTED_DOMAIN: &str = ".on.boat.dev";
 
-/// The origin Boat named, taken only when it is a host under Boat's own
-/// hosting domain on the default port. Desktop sends the box's credential
-/// wherever this points, so an answer naming any other host (or a port, or
-/// an address inside this network) is not used.
 fn boat_origin(authority: &str) -> Result<PublicOrigin, Failure> {
     let host = authority.to_ascii_lowercase();
     let label = host

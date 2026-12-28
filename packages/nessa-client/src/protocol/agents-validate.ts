@@ -33,7 +33,6 @@ function text(value: Record<string, unknown>, key: string, max: number): string 
   return field
 }
 
-/** Validate the same model-specific choices on a catalog row or conversation view. */
 export function approvalModeChoices(value: unknown): ApprovalModeChoice[] {
   if (!Array.isArray(value) || !value.length || value.length > 3)
     throw new Error("Invalid agent approval modes")
@@ -55,7 +54,6 @@ function hooksChoice(value: unknown): "off" | "on" {
   return value
 }
 
-/** Validate one authenticated gateway catalog before it reaches a picker. */
 export function agentsList(value: unknown): AgentsListResult {
   const result = object(value)
   const hooks = object(result.nativeHooks)
@@ -102,8 +100,6 @@ export function agentsList(value: unknown): AgentsListResult {
 const startedSources = new Set<string>(Object.values(AgentStartedSource))
 const launchSources = new Set<string>(Object.values(AgentLaunchSource))
 
-/** The stored launch source of every agent: one entry each, at most one per
- * agent this build knows. */
 function launchSourceChoices(value: unknown): void {
   if (!Array.isArray(value) || value.length > bounds.maxConfiguredAgents)
     throw new Error("Invalid launch sources")
@@ -119,8 +115,6 @@ function launchSourceChoices(value: unknown): void {
 
 const accountKinds = new Set<string>(Object.values(AgentAccountKind))
 
-/** Validate the agents this gateway's build knows before any surface reads
- * their facts. */
 export function agentsDescribe(value: unknown): AgentsListDetailsResult {
   const result = object(value)
   if (!Array.isArray(result.items) || !result.items.length)

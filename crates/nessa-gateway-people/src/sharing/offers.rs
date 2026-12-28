@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -6,9 +6,14 @@ use std::time::Duration;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::org_statement::{org_of_qualified, org_qualified, split_org_qualified};
 use nessa_auth::domain::{GroupId, OrganizationId, OwnerRef, PrincipalId};
+use nessa_contract_people::shapes::{
+    DirectoryOrganization, ShareCandidateOrganization, ShareCandidateOutsideTeam,
+    ShareCandidatePerson,
+};
 use nessa_enterprise::application::{ApplyAnswer, VisitorDecision, VisitorPolicyEvaluator};
 use nessa_enterprise::domain::{
-    fresh, sibling_facts, EnterpriseView, PersonId, ShareSubject, Sharing, VisitorShareGrantFacts,
+    fresh, sibling_facts, EnterpriseView, PersonId, ShareSubject, Sharing, Standing,
+    VisitorShareGrantFacts,
 };
 use nessa_enterprise::link::application::LinkedOrganization;
 use nessa_enterprise::link::visitor::{sharing_out_now, OfferLedger};
@@ -83,6 +88,84 @@ impl EnterpriseOffers {
             VisitorDecision::Allow => Some(offered),
             VisitorDecision::Deny(_) => None,
         }
+    }
+
+    pub(super) async fn candidates(
+        &self,
+        matches: impl Fn(&str) -> bool,
+        now_ms: u64,
+    ) -> Vec<ShareCandidateOrganization> {
+        let sharing_out = sharing_out_now(&self.linked).await;
+        let Some(view) = self.linked.link.cache().held() else {
+            return Vec::new();
+        };
+        let entries = view.orgs().iter().filter(|entry| {
+            let theirs = &entry.organization;
+            let facts = VisitorShareGrantFacts {
+                view_fresh: fresh(&view, now_ms),
+                sharing_out,
+                sibling_joined: theirs != view.organization() && view.is_joined(theirs),
+                sibling_sharing_in: entry.effective_policy.sharing_in == Sharing::On,
+                subject_present: true,
+            };
+            let granted = self.policy.evaluate_share_grant(&facts);
+            view.names(theirs) && granted == VisitorDecision::Allow
+        });
+        let mut entries: Vec<_> = entries.collect();
+        entries.sort_by_cached_key(|entry| {
+            let name = entry.name.as_str().to_lowercase();
+            (name, entry.organization.clone())
+        });
+        let mut listed: BTreeSet<&PersonId> = view
+            .people()
+            .iter()
+            .map(|person| person.id())
+            .filter(|person| view.is_member(person, view.organization()))
+            .collect();
+        let mut found = Vec::new();
+        for entry in entries {
+            let theirs = &entry.organization;
+            let mut people: Vec<_> = Vec::new();
+            for person in view.people() {
+                let named = person.display_name().as_str();
+                let known = matches(named)
+                    || matches(entry.name.as_str())
+                    || person.email().is_some_and(|email| matches(email.as_str()));
+                if known
+                    && person.standing() == Standing::Active
+                    && view.is_member(person.id(), theirs)
+                    && listed.insert(person.id())
+                {
+                    people.push(ShareCandidatePerson {
+                        id: person.id().as_str().to_owned(),
+                        name: named.to_owned(),
+                    });
+                }
+            }
+            people.sort_by_cached_key(|person| (person.name.to_lowercase(), person.id.clone()));
+            let teams = view.teams().iter().filter(|team| {
+                let known = matches(team.name.as_str()) || matches(entry.name.as_str());
+                team.organization == *theirs && known
+            });
+            let mut teams: Vec<_> = teams
+                .map(|team| ShareCandidateOutsideTeam {
+                    id: team.group.as_str().to_owned(),
+                    name: team.name.as_str().to_owned(),
+                })
+                .collect();
+            teams.sort_by_cached_key(|team| (team.name.to_lowercase(), team.id.clone()));
+            if !people.is_empty() || !teams.is_empty() {
+                found.push(ShareCandidateOrganization {
+                    organization: DirectoryOrganization {
+                        organization: theirs.as_str().to_owned(),
+                        name: entry.name.as_str().to_owned(),
+                    },
+                    people,
+                    teams,
+                });
+            }
+        }
+        found
     }
 
     pub(super) async fn granted(

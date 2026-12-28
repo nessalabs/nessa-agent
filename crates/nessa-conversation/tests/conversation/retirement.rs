@@ -1,4 +1,3 @@
-//! Deterministic admission/retirement ordering without timing sleeps.
 use super::*;
 use crate::application::StopCause;
 use crate::conversation_test_support::fixture;
@@ -321,7 +320,6 @@ async fn stalled_opening_owner_cannot_prevent_another_owner_cleanup_or_later_ret
     );
 }
 
-/// The conversation store is where it was opened.
 struct PresentData;
 impl crate::desktop_runtime::application::ConversationData for PresentData {
     fn missing(&self) -> bool {
@@ -329,10 +327,6 @@ impl crate::desktop_runtime::application::ConversationData for PresentData {
     }
 }
 
-/// ADR 221: a gateway says its data is missing only when nothing it started
-/// still holds resources, by the SDK's own cleanup fact, and its data is gone.
-/// Which error a failed stop returned decides nothing: a provider may call an
-/// unconfirmed cleanup an `AuditFailure`, and a released one may still fail.
 #[tokio::test]
 async fn data_missing_needs_released_resources_as_well_as_missing_data() {
     use crate::desktop_runtime::domain::RetirementRefusal;
@@ -388,14 +382,12 @@ async fn data_missing_needs_released_resources_as_well_as_missing_data() {
             false,
             RetirementRefusal::NotConfirmed,
         ),
-        // The same variant as the released case, with resources still held.
         (
             held(AgentError::AuditFailure),
             true,
             false,
             RetirementRefusal::NotConfirmed,
         ),
-        // Every conversation released, but a warm-up may still hold its agent.
         (
             released(AgentError::AuditFailure),
             true,
@@ -441,9 +433,6 @@ async fn data_missing_needs_released_resources_as_well_as_missing_data() {
     }
 }
 
-/// ADR 221: an agent whose provider is still starting may have a process
-/// running before the SDK's cleanup fact is armed, so a retirement that stops
-/// it mid-launch is never `data_missing`, even with the data gone.
 #[tokio::test(start_paused = true)]
 async fn an_agent_still_starting_is_never_data_missing() {
     use crate::desktop_runtime::domain::RetirementRefusal;
@@ -502,8 +491,6 @@ async fn an_agent_still_starting_is_never_data_missing() {
     let _ = release.send(());
 }
 
-/// ADR 221: an opening that has not settled may already hold what it launched,
-/// so it counts as holding resources.
 #[tokio::test]
 async fn an_unsettled_opening_counts_as_holding_resources() {
     let (service, _, _, _) = fixture(ConversationLimits::default());
@@ -526,9 +513,6 @@ async fn an_unsettled_opening_counts_as_holding_resources() {
     assert!(service.owns_unreleased_resources().await);
 }
 
-/// ADR 221: a retirement whose admission could not drain may still be running
-/// admitted work, so it is never `data_missing`, even with nothing opened and
-/// the data gone.
 #[tokio::test(start_paused = true)]
 async fn an_admission_that_could_not_drain_is_never_data_missing() {
     use crate::desktop_runtime::domain::RetirementRefusal;
@@ -570,7 +554,6 @@ async fn an_admission_that_could_not_drain_is_never_data_missing() {
     assert_eq!(result.refusal, Some(RetirementRefusal::NotConfirmed));
 }
 
-/// Nothing runs outside the conversations.
 struct NoBackgroundWork;
 impl crate::desktop_runtime::application::BackgroundWork for NoBackgroundWork {
     fn may_hold_resources(&self) -> bool {
@@ -578,10 +561,6 @@ impl crate::desktop_runtime::application::BackgroundWork for NoBackgroundWork {
     }
 }
 
-/// Every stop saves its end through the one record store, so stopping
-/// thousands at once leaves each waiting behind all the others and every one
-/// runs out of its budget. Retirement stops a bounded number at once, and
-/// still stops every owner.
 #[tokio::test]
 async fn retirement_stops_a_bounded_number_of_owners_at_once() {
     let owners = super::RETIRING_AT_ONCE * 2 + 3;
@@ -622,9 +601,6 @@ async fn retirement_stops_a_bounded_number_of_owners_at_once() {
 
 #[tokio::test]
 async fn agents_that_will_not_stop_do_not_hold_back_the_other_stops() {
-    // Every place is taken by an agent that will not answer its close; the
-    // owners after them still start stopping long before those run out of
-    // their budgets.
     let owners = super::RETIRING_AT_ONCE + 3;
     let (service, provider, _, _) = fixture(ConversationLimits {
         max_conversations: owners,

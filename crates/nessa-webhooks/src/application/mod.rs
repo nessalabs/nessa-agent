@@ -1,5 +1,3 @@
-//! Ports and exact message bytes for an outbound webhook attempt. A MAC is
-//! authenticity evidence, not conversation authority.
 mod message;
 mod outbox;
 mod ports;

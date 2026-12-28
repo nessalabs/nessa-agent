@@ -1,4 +1,3 @@
-/** Validate product fixtures and generated Rust/TypeScript contract consistency. */
 import {
   applyCoreWireBounds,
   coreWireContract,
@@ -22,8 +21,6 @@ ajv.addKeyword({
   schemaType: "number",
   validate: (limit, value) => Buffer.byteLength(value, "utf8") <= limit,
 })
-// What one message's images may weigh together. `maxItems` bounds how many
-// there are and `ImageAttachment.size` how heavy one is; neither says this.
 ajv.addKeyword({
   keyword: "x-maxTotalBytes",
   type: "array",
@@ -322,8 +319,6 @@ for (const invalid of [
   if (validateAuth(invalid))
     throw new Error("Product auth schema accepts invalid fixture")
 }
-// The list's bounds: what a row may say, how many rows there are, and that
-// what a summary has not got is null rather than an empty string.
 const validateList = ajv.getSchema(`${schema.$id}#/$defs/SessionsListResult`)
 const listed = read("fixtures.json").SessionsListResult
 const row = listed.items[0]
@@ -341,7 +336,6 @@ for (const invalid of [
   { complete: true, items: [{ ...row, archived: undefined }] },
   { complete: true, items: [{ ...row, unread: 1 }] },
   { complete: true, items: Array.from({ length: 501 }, () => row) },
-  // Whether the bound left any out is always said.
   { items: [row] },
   { complete: "yes", items: [row] },
 ]) {
@@ -360,8 +354,6 @@ if (
   })
 )
   throw new Error("Product conversation list rejects an exact UTF-8 bound")
-// The view's title follows the list's bounds: null before anything was said,
-// never an empty string, never over the byte bound.
 const validateView = ajv.getSchema(`${schema.$id}#/$defs/SessionView`)
 const view = read("fixtures.json").SessionView
 for (const invalid of [
@@ -378,7 +370,6 @@ if (validateView(JSON.parse(JSON.stringify({ ...view, model: undefined }))))
   throw new Error("Product conversation view accepts a missing model")
 if (validateView({ ...view, model: "" }))
   throw new Error("Product conversation view accepts an empty model")
-// The artifacts a view lists: required, at most 64, each closed and bounded.
 const artifact = view.artifacts[0]
 const artifactName = "😀".repeat(63) + "abc"
 for (const valid of [
@@ -404,8 +395,6 @@ for (const invalid of [
   if (validateView(JSON.parse(JSON.stringify(invalid))))
     throw new Error("Product conversation view accepts an invalid artifact")
 }
-// The notes a view lists: required, at most 64, each closed and bounded,
-// its turn and its retirement named only by the fields that carry them.
 const note = view.notes[0]
 for (const valid of [
   { ...view, notes: [] },
@@ -472,8 +461,6 @@ for (const invalid of [
   if (validateView(JSON.parse(JSON.stringify(invalid))))
     throw new Error("Product conversation view accepts an invalid note")
 }
-// Records this read could not apply: required, at most 32, each a decimal
-// position and, when present, the turn the line follows.
 const gap = { id: "12", afterTurnId: "run-0" }
 for (const valid of [
   { ...view, unreadable: [] },
@@ -503,7 +490,6 @@ for (const invalid of [
   if (validateView(JSON.parse(JSON.stringify(invalid))))
     throw new Error("Product conversation view accepts an invalid unreadable record")
 }
-// Past 32 gaps the list stays at 32 and the view says it was cut.
 for (const valid of [
   { ...view, unreadableTruncated: false },
   { ...view, unreadableTruncated: true },
@@ -519,8 +505,6 @@ for (const invalid of [
   if (validateView(JSON.parse(JSON.stringify(invalid))))
     throw new Error("Product conversation view accepts an invalid unreadableTruncated")
 }
-// A deadline's dueAtMs and the view's serverNowMs are compared in a client's
-// numbers, so both stop at the largest integer a client reads exactly.
 const validateDeadline = ajv.getSchema(`${schema.$id}#/$defs/SessionPermissionDeadline`)
 const deadline = {
   waitMs: 30000,
@@ -535,12 +519,10 @@ if (validateDeadline({ ...deadline, dueAtMs: Number.MAX_SAFE_INTEGER + 1 }))
   throw new Error(
     "Product permission deadline accepts a dueAtMs a client cannot read exactly",
   )
-// Only a refusal can stop the turn.
 if (!validateDeadline({ ...deadline, stopsTurn: true }))
   throw new Error("Product permission deadline rejects a refusal that stops the turn")
 if (validateDeadline({ ...deadline, effect: "allow", stopsTurn: true }))
   throw new Error("Product permission deadline accepts an allow that stops the turn")
-// The reason is a sentence the client shows: not blank, no control characters.
 for (const reason of [" ", "\u3000\t", "denied\nlater", "denied\u0085", "denied\u007f"]) {
   if (validateDeadline({ ...deadline, reason }))
     throw new Error(
@@ -549,7 +531,6 @@ for (const reason of [" ", "\u3000\t", "denied\nlater", "denied\u0085", "denied\
 }
 if (!validateDeadline({ ...deadline, reason: " Denied — nobody answered. " }))
   throw new Error("Product permission deadline rejects a padded sentence")
-// A tool's MCP identity and structured result: optional, bounded, and closed.
 const validateTool = ajv.getSchema(`${schema.$id}#/$defs/SessionTool`)
 const tool = {
   turnId: "run",
@@ -672,7 +653,6 @@ for (const invalid of [
 }
 if (!validateRename({ ...rename, title: "😀".repeat(48) }))
   throw new Error("Product rename rejects a title at its bound")
-// Conversation command correlation and bounds are part of the product contract.
 const validateSend = ajv.getSchema(`${schema.$id}#/$defs/SessionSendParams`)
 const send = read("fixtures.json").SessionSendParams
 for (const invalid of [
@@ -695,14 +675,11 @@ const images = (count, size) => Array.from({ length: count }, () => ({ ...image,
 for (const invalid of [
   { ...send, attachments: images(11, 1) },
   { ...send, attachments: images(1, 5_242_881) },
-  // Each image is within its own bound; together they are over the message's.
   { ...send, attachments: images(3, 4 * 1024 * 1024) },
 ]) {
   if (validateSend(invalid))
     throw new Error("Product conversation schema accepts oversized attachments")
 }
-// A linked file names a path and carries no bytes, so what the schema can
-// refuse is the shape of the path. The gateway's domain refuses the rest.
 const files = (paths) => paths.map((path) => ({ path }))
 for (const invalid of [
   { ...send, files: files(["report.pdf"]) },
@@ -710,11 +687,9 @@ for (const invalid of [
   { ...send, files: files([""]) },
   { ...send, files: files(["/tmp/a\nb.pdf"]) },
   { ...send, files: files(["/tmp/a\u0000b.pdf"]) },
-  // C1 controls and DEL, which the gateway refuses with `char::is_control`.
   { ...send, files: files(["/tmp/a\u0085b.pdf"]) },
   { ...send, files: files(["/tmp/a\u009fb.pdf"]) },
   { ...send, files: files(["/tmp/a\u007fb.pdf"]) },
-  // Components that do not survive being written as a URI.
   { ...send, files: files(["/tmp/"]) },
   { ...send, files: files(["/"]) },
   { ...send, files: files(["//tmp/a.pdf"]) },
@@ -724,10 +699,6 @@ for (const invalid of [
   { ...send, files: files(["/tmp/../etc/passwd"]) },
   { ...send, files: files(["/tmp/./a.pdf"]) },
   { ...send, files: files([`/${"a".repeat(4096)}`]) },
-  // Over the bound in bytes while under it in code points, which is the only
-  // case that tells the two apart: `maxLength` counts code points and takes
-  // this, so `x-utf8MaxBytes` is the rule doing the work, and it has to be the
-  // same rule the gateway applies.
   { ...send, files: files([`/${"\u0451".repeat(2048)}`]) },
   { ...send, files: files(Array.from({ length: 11 }, (_, i) => `/tmp/${i}.pdf`)) },
   { ...send, files: [{ path: "/tmp/a.pdf", name: "a.pdf" }] },
@@ -743,19 +714,13 @@ for (const valid of [
   { ...send, text: "😀".repeat(2048) },
   { ...send, attachments: images(10, 1024 * 1024) },
   { ...send, files: [] },
-  // Spaces, parentheses, quotes, and non-Latin names are ordinary file names.
   { ...send, files: files([`/tmp/it's a "report" (final) 100%.pdf`, "/tmp/отчёт.pdf"]) },
-  // So are brackets and backslashes. The gateway hands the path to the agent
-  // inside a markdown link and encodes both halves of that link down to an
-  // allowlist, so nothing downstream depends on a path not holding one.
   {
     ...send,
     files: files(["/tmp/[draft] notes.pdf", "/tmp/a]b.pdf", "/tmp/back\\slash"]),
   },
   { ...send, files: files([`/${"a".repeat(4095)}`]) },
-  // Exactly 4096 bytes and only 2049 code points: the bound is bytes.
   { ...send, files: files([`/${"\u0451".repeat(2047)}a`]) },
-  // A leading dot is a hidden file and a name of three dots is a name.
   { ...send, files: files(["/Users/ada/.zshrc", "/Users/ada/...", "/tmp/a:b.pdf"]) },
   { ...send, files: files(Array.from({ length: 10 }, (_, i) => `/tmp/${i}.pdf`)) },
 ]) {
@@ -764,9 +729,6 @@ for (const valid of [
       `Product conversation schema rejects exact UTF-8 bound: ${JSON.stringify(validateSend.errors)}`,
     )
 }
-// The agent a creation names is bounded like every other bounded string here:
-// in UTF-8 bytes, not code units. Without that, a name of nine emoji is 18 code
-// units and passes `maxLength`, while the gateway's own bound counts 36 bytes.
 const validateCreate = ajv.getSchema(`${schema.$id}#/$defs/SessionsCreateParams`)
 const create = read("fixtures.json").SessionsCreateParams
 for (const invalid of [

@@ -1,12 +1,3 @@
-//! Local credential authentication and administration.
-//!
-//! ```text
-//! server composition -> registry -> private registry file
-//! authentication -----> registry -> verification snapshots
-//! ```
-//! Arrows show calls into the registry, which owns the filesystem lock and keeps
-//! each read or mutation inside one transaction boundary.
-
 #[cfg(feature = "contract-tests")]
 pub mod contract_store;
 mod registry;

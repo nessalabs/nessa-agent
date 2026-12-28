@@ -5,7 +5,6 @@ use std::fmt;
 use workspace_sdk::domain::machines::{MachineError, MachineKey, MachineRef, Proven};
 use zeroize::Zeroizing;
 
-/// Maximum character length of a cloud box display name.
 pub const MAX_CLOUD_BOX_NAME_CHARS: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -151,7 +150,6 @@ impl From<Refusal> for CloudBoxError {
     }
 }
 
-/// Validated UUID identifying a persistent cloud gateway VM.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CloudBoxId(String);
 
@@ -173,7 +171,6 @@ impl fmt::Display for CloudBoxId {
     }
 }
 
-/// Validated display label for a persistent cloud gateway VM.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CloudBoxName(String);
 
@@ -200,8 +197,6 @@ impl fmt::Display for CloudBoxName {
     }
 }
 
-/// Validated WebSocket endpoint URL for a cloud box gateway (`wss://` for
-/// remote hosts, or numeric loopback `ws://127.0.0.1` / `ws://[::1]` for tests).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CloudBoxUrl(String);
 
@@ -397,9 +392,6 @@ impl CloudBoxRecord {
     }
 }
 
-/// Where the gateway inside a cloud box can be reached, as the VM's own
-/// `nessa-server` reports it on create or wake. The gateway's identity is not
-/// part of it: a client learns that from the gateway's own handshake.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CloudBoxEndpoint {
     pub url: CloudBoxUrl,

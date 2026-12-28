@@ -33,8 +33,6 @@ const MAX_COMMAND_BYTES: usize =
     3 * ActionContext::MAX_IDENTITY_BYTES + SessionId::MAX_BYTES + ExecutionId::MAX_BYTES + 64;
 const PAGE: PageLimits = PageLimits {
     max_records: 64,
-    // The shared runtime requires each page to accommodate its event envelope,
-    // even when this command schema's own records are much smaller.
     max_bytes: MAX_STORED_RECORD_BYTES,
 };
 
@@ -118,7 +116,6 @@ impl CreationStorage for RecordStorage {
         create: bool,
     ) -> CreationFuture<'_, Option<Arc<dyn CreationStorageLease>>> {
         Box::pin(async move {
-            // Validate identity before hashing it or retaining caller capacity.
             let actor = ActionContext::new(&principal, "control", &request)
                 .map_err(|_| corrupt("invalid command identity"))?;
             let principal = actor.principal_id().to_owned();
@@ -324,8 +321,6 @@ impl CreationStorageLease for Control {
                 let mut receipts = inner.receipts.lock().await;
                 check_creation(&receipts, &receipt)?;
                 let event = encode(&receipt)?;
-                // Outstanding append keeps this same principal reservation even
-                // when its caller stops waiting. Event identity stays unchanged.
                 inner.append(event).await?;
                 receipts.insert(
                     receipt.binding().actor().request_id().into(),
@@ -536,8 +531,6 @@ fn encode(receipt: &CreationReceipt) -> Result<NewEvent, StorageError> {
     Ok(event)
 }
 fn decode(event: &NewEvent) -> Result<CreationReceipt, StorageError> {
-    // Schema id and version are owned by replay's canonical re-encode. This
-    // decoder only reads the creation payload.
     if event.payload.len() > MAX_RECORD_BYTES {
         return Err(corrupt("invalid creation event envelope"));
     }

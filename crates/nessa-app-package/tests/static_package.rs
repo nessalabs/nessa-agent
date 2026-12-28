@@ -326,7 +326,6 @@ fn reads_a_declared_server_entry_run_by_node_or_bun() {
         record.manifest().server().unwrap().runtime(),
         ServerRuntime::Bun
     );
-    // A package without one is a static app.
     let plain = encoded(&manifest_of_held());
     assert!(verify_package(plain, held())
         .unwrap()
@@ -356,8 +355,6 @@ fn refuses_a_server_that_is_not_a_declared_script_for_its_runtime() {
             "{entry} {runtime}"
         );
     }
-    // A server signs in as the app, so a package asking for nothing in
-    // Nessa cannot have one.
     let (manifest, assets) = with_server("server/main.mjs", "node");
     let mut input: Value = serde_json::from_slice(&manifest).unwrap();
     input["requestedCapabilities"] = json!([]);
@@ -365,7 +362,6 @@ fn refuses_a_server_that_is_not_a_declared_script_for_its_runtime() {
         verify_package(encoded(&input), assets).unwrap_err(),
         PackageError::InvalidServer
     );
-    // The declaration takes exactly its two fields.
     let (manifest, assets) = with_server("server/main.mjs", "node");
     let mut input: Value = serde_json::from_slice(&manifest).unwrap();
     input["server"]["args"] = json!(["--inspect"]);
@@ -398,7 +394,6 @@ fn a_dynamic_starter_holds_its_server_and_asks_for_what_it_uses() {
             .collect::<Vec<_>>(),
         [PluginRight::SessionsChange,]
     );
-    // Naming a server asks to run it on each computer it is installed on.
     assert!(starter
         .manifest()
         .desktop()
@@ -409,7 +404,6 @@ fn a_dynamic_starter_holds_its_server_and_asks_for_what_it_uses() {
         .desktop()
         .clone();
     assert!(plain_asks.is_empty());
-    // It fits the inline profile Settings and the CLI exchange.
     nessa_app_package::scaffold_inline_package(
         "notes".into(),
         "1.0.0".into(),
@@ -434,7 +428,6 @@ fn a_manifest_may_ask_for_notifications_and_a_tray_item_and_nothing_else() {
         parsed.desktop().iter().copied().collect::<Vec<_>>(),
         [DesktopRequest::Notifications, DesktopRequest::Tray]
     );
-    // Running its own program is asked by naming a server, never declared.
     for invalid in [
         json!(["tray", "tray"]),
         json!(["camera"]),

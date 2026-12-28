@@ -141,8 +141,6 @@ impl ConversationModeAudit for DurableConversationModeAudit {
             },
             "correlationId": request.request_id,
             "requestedAtMs": request.requested_at_ms,
-            // This is when the adapter observed the phase for durable delivery,
-            // not the unknown time of an external provider effect.
             "observedAtMs": self.clock.unix_milliseconds(),
         });
         let fact = mode_fact(&request, phase);
@@ -216,9 +214,6 @@ pub(super) async fn write_telling(
     .map_err(|_| ConversationError::Audit)?
 }
 
-/// Commit `value` as the immutable record `id` in `directory`: written once,
-/// and acknowledged again when the stored record agrees with it apart from
-/// its times. A record that contradicts the stored one is refused.
 pub(super) async fn write_once(
     directory: PathBuf,
     id: String,
@@ -229,12 +224,6 @@ pub(super) async fn write_once(
         .map_err(|_| ConversationError::Audit)?
 }
 
-/// Commit `value` as the immutable record `id` in `directory`.
-///
-/// Written once, and acknowledged again when the stored record agrees with it
-/// apart from its times. A record that contradicts the stored one is refused.
-/// The caller is blocked for the write; a revoke holds its rule lock across
-/// this so the row and its evidence stay one step.
 pub fn commit_once(directory: &Path, id: &str, value: &Value) -> Result<(), ConversationError> {
     commit_new(directory, id, value).map(|_| ())
 }

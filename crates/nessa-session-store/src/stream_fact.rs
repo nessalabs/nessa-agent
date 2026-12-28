@@ -332,8 +332,6 @@ pub(crate) async fn commit_expected<R: EventRuntime>(
         }
         cursor = receipt.record.cursor.clone();
     }
-    // Each receipt above named this exact event at the next offset, so the
-    // suffix is the expected one without reading it back.
     Ok(cursor)
 }
 
@@ -690,11 +688,6 @@ mod tests {
             .create_stream(&StreamId::new("conversation").unwrap())
             .await
             .unwrap();
-        // A history as long as a busy conversation's, with each kind of
-        // physical fact in it, placed so pages end inside facts: one framed
-        // over records that cross a page's record count, one larger than a
-        // page's bytes, an attempt aborted partway, and inline facts around
-        // them.
         let mut cursor = Cursor::new(stream.clone(), 0);
         let mut ordinal = 0;
         let mut commit = async |cursor: &Cursor, body: Vec<u8>| {
@@ -737,9 +730,6 @@ mod tests {
             .unwrap();
         let tail = commit(&cursor, br#"{"done":true}"#.to_vec()).await;
 
-        // Fact by fact. That read now uses the scanner too, one fact per
-        // scanner; the earlier tests of `read_next_fact` hold it to the
-        // physical format on their own.
         let (reader, key) = (&runtime, &stream);
         let expected = every_fact(&stream, |at| async move {
             read_next_fact(reader, key, &at).await.unwrap()
@@ -759,9 +749,6 @@ mod tests {
         })
         .await;
         assert_eq!(found, expected);
-        // Pages of the store's size, and one more for each page its bytes
-        // cut short; fact by fact this was a bound and a page for each of
-        // the 1,004 facts.
         let pages = tail.offset.div_ceil(page.max_records as u64) as usize;
         let calls = counted.calls.load(Ordering::SeqCst);
         assert!(calls <= pages + 4, "{calls} store calls for {pages} pages");

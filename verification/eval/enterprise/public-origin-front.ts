@@ -3,6 +3,7 @@ import {
   createServer as createHttp,
   request as httpRequest,
   type IncomingHttpHeaders,
+  type IncomingMessage,
 } from "node:http"
 import { request as httpsRequest } from "node:https"
 import { connect as connectTcp, type AddressInfo, type Socket } from "node:net"
@@ -21,6 +22,7 @@ export type PublicOriginAnswer = {
 
 export type PublicOriginFront = {
   readonly origin: string
+  readonly plain: string
   readonly port: number
   readonly proxy: string
   environment(): Readonly<Record<string, string>>
@@ -62,13 +64,17 @@ function pipeSockets(client: Socket, upstream: Socket): void {
   upstream.pipe(client)
 }
 
-export async function startPublicOriginFront(): Promise<PublicOriginFront> {
+const openFronts = new Map<string, number>()
+
+export async function startPublicOriginFront(
+  hostname = PUBLIC_HOST,
+): Promise<PublicOriginFront> {
   const directory = mkdtempSync(join(tmpdir(), "nessa-eval-public-origin-"))
   let authority: ReturnType<typeof createTlsAuthority>
   try {
     authority = createTlsAuthority(directory, {
-      name: PUBLIC_HOST,
-      alt: `DNS:${PUBLIC_HOST}`,
+      name: hostname,
+      alt: `DNS:${hostname}`,
     })
   } catch (error) {
     rmSync(directory, { recursive: true, force: true })
@@ -91,8 +97,44 @@ export async function startPublicOriginFront(): Promise<PublicOriginFront> {
 
   const tunnels = new Set<Socket>()
   const proxy = createHttp((_req, answer) => answer.writeHead(405).end())
-  let port: number
+  let port = 0
   let proxyPort: number
+  let plainPort: number
+
+  const ahead = (asked: IncomingMessage) => ({
+    host: "127.0.0.1",
+    port: targetPort,
+    path: asked.url,
+    method: asked.method,
+    headers: { ...asked.headers, host: `${hostname}:${port}` },
+  })
+  const plain = createHttp((asked, answer) => {
+    const upstream = httpRequest(ahead(asked), (got) => {
+      answer.writeHead(got.statusCode ?? 502, got.headers)
+      got.pipe(answer)
+    })
+    upstream.on("error", () => answer.destroy())
+    asked.pipe(upstream)
+  })
+  plain.on("upgrade", (asked, client, head) => {
+    const socket = client as Socket
+    tunnels.add(socket)
+    socket.on("close", () => tunnels.delete(socket))
+    const upstream = httpRequest(ahead(asked))
+    upstream.on("error", () => socket.destroy())
+    upstream.on("response", () => socket.destroy())
+    upstream.on("upgrade", (got, gateway) => {
+      const lines = got.rawHeaders.flatMap((name, at) =>
+        at % 2 === 0 ? [`${name}: ${got.rawHeaders[at + 1]}`] : [],
+      )
+      socket.write(`HTTP/1.1 101 Switching Protocols\r\n${lines.join("\r\n")}\r\n\r\n`)
+      if (head.length > 0) gateway.write(head)
+      tunnels.add(gateway)
+      gateway.on("close", () => tunnels.delete(gateway))
+      pipeSockets(socket, gateway)
+    })
+    upstream.end()
+  })
 
   try {
     port = await listenOnLoopback(front)
@@ -100,11 +142,12 @@ export async function startPublicOriginFront(): Promise<PublicOriginFront> {
       const socket = client as Socket
       tunnels.add(socket)
       socket.on("close", () => tunnels.delete(socket))
-      if (asked.url !== `${PUBLIC_HOST}:${port}`) {
+      const front = openFronts.get(asked.url ?? "")
+      if (front === undefined) {
         socket.end("HTTP/1.1 403 Forbidden\r\n\r\n")
         return
       }
-      const upstream = connectTcp(port, "127.0.0.1", () => {
+      const upstream = connectTcp(front, "127.0.0.1", () => {
         socket.write("HTTP/1.1 200 Connection Established\r\n\r\n")
         if (head.length > 0) upstream.write(head)
         pipeSockets(socket, upstream)
@@ -114,16 +157,20 @@ export async function startPublicOriginFront(): Promise<PublicOriginFront> {
       upstream.on("error", () => socket.destroy())
     })
     proxyPort = await listenOnLoopback(proxy)
+    plainPort = await listenOnLoopback(plain)
   } catch (error) {
     for (const socket of [...tunnels, ...sockets]) socket.destroy()
     proxy.closeAllConnections()
     proxy.close()
+    plain.close()
     front.close()
     rmSync(directory, { recursive: true, force: true })
     throw error
   }
 
-  const origin = `https://${PUBLIC_HOST}:${port}`
+  const site = `${hostname}:${port}`
+  const origin = `https://${site}`
+  openFronts.set(site, port)
 
   const send: PublicOriginFront["send"] = (path, options = {}) =>
     new Promise<PublicOriginAnswer>((resolve, reject) => {
@@ -136,7 +183,7 @@ export async function startPublicOriginFront(): Promise<PublicOriginFront> {
         path,
         method,
         headers: {
-          host: options.host ?? `${PUBLIC_HOST}:${port}`,
+          host: options.host ?? site,
           ...options.headers,
         },
         agent: false as const,
@@ -144,7 +191,7 @@ export async function startPublicOriginFront(): Promise<PublicOriginFront> {
       const asked = useTls
         ? httpsRequest({
             ...requestOptions,
-            servername: PUBLIC_HOST,
+            servername: hostname,
             ca: authority.ca,
           })
         : httpRequest(requestOptions)
@@ -176,6 +223,7 @@ export async function startPublicOriginFront(): Promise<PublicOriginFront> {
 
   return {
     origin,
+    plain: `http://127.0.0.1:${plainPort}`,
     port,
     proxy: `http://127.0.0.1:${proxyPort}`,
     environment: () => ({ NESSA_PUBLIC_ORIGIN: origin, NESSA_HOST: "0.0.0.0" }),
@@ -185,7 +233,10 @@ export async function startPublicOriginFront(): Promise<PublicOriginFront> {
     send,
     async close() {
       for (const socket of [...tunnels, ...sockets]) socket.destroy()
+      openFronts.delete(site)
       proxy.closeAllConnections()
+      plain.closeAllConnections()
+      await new Promise<void>((resolve) => plain.close(() => resolve()))
       await new Promise<void>((resolve) => proxy.close(() => resolve()))
       await new Promise<void>((resolve) => front.close(() => resolve()))
       rmSync(directory, { recursive: true, force: true })

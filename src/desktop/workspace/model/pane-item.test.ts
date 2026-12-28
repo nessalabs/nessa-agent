@@ -12,14 +12,12 @@ import {
 } from "./pane-item"
 
 const strings = generatedStrings(1500, 0x327)
-/** Sessions and widgets over the same strings, so a session id can look like a widget's key. */
 const items: PaneItem[] = strings.flatMap((text, at) => [
   sessionItem(text),
   widgetItem({ plugin: text, id: strings[(at * 7 + 3) % strings.length] }),
   widgetItem({ plugin: strings[(at * 11 + 5) % strings.length], id: text }),
   appItem({ appId: text, view: strings[(at * 13 + 1) % strings.length] }),
 ])
-/** One string per item value, for telling equal items from different ones. */
 const valueOf = (item: PaneItem) => JSON.stringify(item)
 
 describe("a pane item's key", () => {
@@ -48,7 +46,6 @@ describe("a pane item's key", () => {
   })
 
   it("keeps apart what the prototype's key let collide", () => {
-    // A session whose id reads as a widget's key, and a widget id with a colon.
     const session = sessionItem("w:experiments:run")
     const widget = widgetItem({ plugin: "experiments", id: "run" })
     expect(paneItemKey(session)).not.toBe(paneItemKey(widget))
@@ -78,7 +75,6 @@ describe("a pane item's key", () => {
 
   it("is canonical: what reads as an item is exactly the key that item has", () => {
     const keys = items.map(paneItemKey)
-    // Keys, keys bent out of shape, and strings that were never keys.
     const candidates = [
       ...keys,
       ...keys.map((key) => `${key}:`),

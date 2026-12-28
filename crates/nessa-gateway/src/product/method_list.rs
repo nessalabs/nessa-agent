@@ -368,6 +368,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "enterprise.join",
     "enterprise.renewLink",
     "enterprise.listInvites",
+    "enterprise.listAdmins",
     "enterprise.prepareChange",
     "enterprise.createInvite",
     "enterprise.revokeInvite",
@@ -390,6 +391,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "guests.dial",
     "guests.hangUp",
     "visitors.attest",
+    "visitors.listOffers",
     "budgets.list",
     "budgets.set",
     "budgets.delete",
@@ -507,12 +509,15 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "computeJobs.stop",
     "simulators.list",
     "simulators.getScreen",
+    "simulators.watch",
     "simulators.start",
     "simulators.stop",
     "simulators.tap",
     "simulators.drag",
     "simulators.type",
     "simulators.press",
+    "simulators.install",
+    "simulators.cancelInstall",
     "workflows.list",
     "workflows.followList",
     "workflows.get",
@@ -903,6 +908,7 @@ pub enum ProductMethod {
     EnterpriseJoin,
     EnterpriseRenewLink,
     EnterpriseListInvites,
+    EnterpriseListAdmins,
     EnterprisePrepareChange,
     EnterpriseCreateInvite,
     EnterpriseRevokeInvite,
@@ -925,6 +931,7 @@ pub enum ProductMethod {
     GuestsDial,
     GuestsHangUp,
     VisitorsAttest,
+    VisitorsListOffers,
     BudgetsList,
     BudgetsSet,
     BudgetsDelete,
@@ -1042,12 +1049,15 @@ pub enum ProductMethod {
     ComputeJobsStop,
     SimulatorsList,
     SimulatorsGetScreen,
+    SimulatorsWatch,
     SimulatorsStart,
     SimulatorsStop,
     SimulatorsTap,
     SimulatorsDrag,
     SimulatorsType,
     SimulatorsPress,
+    SimulatorsInstall,
+    SimulatorsCancelInstall,
     WorkflowsList,
     WorkflowsFollowList,
     WorkflowsGet,
@@ -1435,6 +1445,7 @@ impl ProductMethod {
         ProductMethod::EnterpriseJoin,
         ProductMethod::EnterpriseRenewLink,
         ProductMethod::EnterpriseListInvites,
+        ProductMethod::EnterpriseListAdmins,
         ProductMethod::EnterprisePrepareChange,
         ProductMethod::EnterpriseCreateInvite,
         ProductMethod::EnterpriseRevokeInvite,
@@ -1457,6 +1468,7 @@ impl ProductMethod {
         ProductMethod::GuestsDial,
         ProductMethod::GuestsHangUp,
         ProductMethod::VisitorsAttest,
+        ProductMethod::VisitorsListOffers,
         ProductMethod::BudgetsList,
         ProductMethod::BudgetsSet,
         ProductMethod::BudgetsDelete,
@@ -1574,12 +1586,15 @@ impl ProductMethod {
         ProductMethod::ComputeJobsStop,
         ProductMethod::SimulatorsList,
         ProductMethod::SimulatorsGetScreen,
+        ProductMethod::SimulatorsWatch,
         ProductMethod::SimulatorsStart,
         ProductMethod::SimulatorsStop,
         ProductMethod::SimulatorsTap,
         ProductMethod::SimulatorsDrag,
         ProductMethod::SimulatorsType,
         ProductMethod::SimulatorsPress,
+        ProductMethod::SimulatorsInstall,
+        ProductMethod::SimulatorsCancelInstall,
         ProductMethod::WorkflowsList,
         ProductMethod::WorkflowsFollowList,
         ProductMethod::WorkflowsGet,
@@ -1969,6 +1984,7 @@ impl ProductMethod {
             "enterprise.join" => Some(ProductMethod::EnterpriseJoin),
             "enterprise.renewLink" => Some(ProductMethod::EnterpriseRenewLink),
             "enterprise.listInvites" => Some(ProductMethod::EnterpriseListInvites),
+            "enterprise.listAdmins" => Some(ProductMethod::EnterpriseListAdmins),
             "enterprise.prepareChange" => Some(ProductMethod::EnterprisePrepareChange),
             "enterprise.createInvite" => Some(ProductMethod::EnterpriseCreateInvite),
             "enterprise.revokeInvite" => Some(ProductMethod::EnterpriseRevokeInvite),
@@ -1991,6 +2007,7 @@ impl ProductMethod {
             "guests.dial" => Some(ProductMethod::GuestsDial),
             "guests.hangUp" => Some(ProductMethod::GuestsHangUp),
             "visitors.attest" => Some(ProductMethod::VisitorsAttest),
+            "visitors.listOffers" => Some(ProductMethod::VisitorsListOffers),
             "budgets.list" => Some(ProductMethod::BudgetsList),
             "budgets.set" => Some(ProductMethod::BudgetsSet),
             "budgets.delete" => Some(ProductMethod::BudgetsDelete),
@@ -2108,12 +2125,15 @@ impl ProductMethod {
             "computeJobs.stop" => Some(ProductMethod::ComputeJobsStop),
             "simulators.list" => Some(ProductMethod::SimulatorsList),
             "simulators.getScreen" => Some(ProductMethod::SimulatorsGetScreen),
+            "simulators.watch" => Some(ProductMethod::SimulatorsWatch),
             "simulators.start" => Some(ProductMethod::SimulatorsStart),
             "simulators.stop" => Some(ProductMethod::SimulatorsStop),
             "simulators.tap" => Some(ProductMethod::SimulatorsTap),
             "simulators.drag" => Some(ProductMethod::SimulatorsDrag),
             "simulators.type" => Some(ProductMethod::SimulatorsType),
             "simulators.press" => Some(ProductMethod::SimulatorsPress),
+            "simulators.install" => Some(ProductMethod::SimulatorsInstall),
+            "simulators.cancelInstall" => Some(ProductMethod::SimulatorsCancelInstall),
             "workflows.list" => Some(ProductMethod::WorkflowsList),
             "workflows.followList" => Some(ProductMethod::WorkflowsFollowList),
             "workflows.get" => Some(ProductMethod::WorkflowsGet),
@@ -2503,6 +2523,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseJoin => "enterprise.join",
             ProductMethod::EnterpriseRenewLink => "enterprise.renewLink",
             ProductMethod::EnterpriseListInvites => "enterprise.listInvites",
+            ProductMethod::EnterpriseListAdmins => "enterprise.listAdmins",
             ProductMethod::EnterprisePrepareChange => "enterprise.prepareChange",
             ProductMethod::EnterpriseCreateInvite => "enterprise.createInvite",
             ProductMethod::EnterpriseRevokeInvite => "enterprise.revokeInvite",
@@ -2525,6 +2546,7 @@ impl ProductMethod {
             ProductMethod::GuestsDial => "guests.dial",
             ProductMethod::GuestsHangUp => "guests.hangUp",
             ProductMethod::VisitorsAttest => "visitors.attest",
+            ProductMethod::VisitorsListOffers => "visitors.listOffers",
             ProductMethod::BudgetsList => "budgets.list",
             ProductMethod::BudgetsSet => "budgets.set",
             ProductMethod::BudgetsDelete => "budgets.delete",
@@ -2642,12 +2664,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => "computeJobs.stop",
             ProductMethod::SimulatorsList => "simulators.list",
             ProductMethod::SimulatorsGetScreen => "simulators.getScreen",
+            ProductMethod::SimulatorsWatch => "simulators.watch",
             ProductMethod::SimulatorsStart => "simulators.start",
             ProductMethod::SimulatorsStop => "simulators.stop",
             ProductMethod::SimulatorsTap => "simulators.tap",
             ProductMethod::SimulatorsDrag => "simulators.drag",
             ProductMethod::SimulatorsType => "simulators.type",
             ProductMethod::SimulatorsPress => "simulators.press",
+            ProductMethod::SimulatorsInstall => "simulators.install",
+            ProductMethod::SimulatorsCancelInstall => "simulators.cancelInstall",
             ProductMethod::WorkflowsList => "workflows.list",
             ProductMethod::WorkflowsFollowList => "workflows.followList",
             ProductMethod::WorkflowsGet => "workflows.get",
@@ -3036,6 +3061,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseJoin => Some("organization.manage"),
             ProductMethod::EnterpriseRenewLink => Some("organization.manage"),
             ProductMethod::EnterpriseListInvites => Some("organization.read"),
+            ProductMethod::EnterpriseListAdmins => Some("organization.read"),
             ProductMethod::EnterprisePrepareChange => Some("organization.read"),
             ProductMethod::EnterpriseCreateInvite => Some("organization.change"),
             ProductMethod::EnterpriseRevokeInvite => Some("organization.change"),
@@ -3058,6 +3084,7 @@ impl ProductMethod {
             ProductMethod::GuestsDial => Some("sharing.manage"),
             ProductMethod::GuestsHangUp => Some("sharing.manage"),
             ProductMethod::VisitorsAttest => Some("organization.visit"),
+            ProductMethod::VisitorsListOffers => Some("organization.visit"),
             ProductMethod::BudgetsList => Some("usage.manage"),
             ProductMethod::BudgetsSet => Some("usage.manage"),
             ProductMethod::BudgetsDelete => Some("usage.manage"),
@@ -3175,12 +3202,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => Some("compute.manage"),
             ProductMethod::SimulatorsList => Some("simulators.manage"),
             ProductMethod::SimulatorsGetScreen => Some("simulators.manage"),
+            ProductMethod::SimulatorsWatch => Some("simulators.manage"),
             ProductMethod::SimulatorsStart => Some("simulators.manage"),
             ProductMethod::SimulatorsStop => Some("simulators.manage"),
             ProductMethod::SimulatorsTap => Some("simulators.manage"),
             ProductMethod::SimulatorsDrag => Some("simulators.manage"),
             ProductMethod::SimulatorsType => Some("simulators.manage"),
             ProductMethod::SimulatorsPress => Some("simulators.manage"),
+            ProductMethod::SimulatorsInstall => Some("simulators.manage"),
+            ProductMethod::SimulatorsCancelInstall => Some("simulators.manage"),
             ProductMethod::WorkflowsList => Some("workflows.read"),
             ProductMethod::WorkflowsFollowList => Some("workflows.read"),
             ProductMethod::WorkflowsGet => Some("workflows.read"),
@@ -4027,6 +4057,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseJoin => None,
             ProductMethod::EnterpriseRenewLink => None,
             ProductMethod::EnterpriseListInvites => None,
+            ProductMethod::EnterpriseListAdmins => None,
             ProductMethod::EnterprisePrepareChange => None,
             ProductMethod::EnterpriseCreateInvite => None,
             ProductMethod::EnterpriseRevokeInvite => None,
@@ -4049,6 +4080,7 @@ impl ProductMethod {
             ProductMethod::GuestsDial => None,
             ProductMethod::GuestsHangUp => None,
             ProductMethod::VisitorsAttest => None,
+            ProductMethod::VisitorsListOffers => None,
             ProductMethod::BudgetsList => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Usage,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -4256,6 +4288,11 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Read,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
+            ProductMethod::SimulatorsWatch => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Simulators,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::SimulatorsStart => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Simulators,
                 access: nessa_types::app_rights::AppRightAccess::Change,
@@ -4286,6 +4323,18 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
+            ProductMethod::SimulatorsInstall => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Simulators,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::SimulatorsCancelInstall => {
+                Some(nessa_types::app_rights::AppMethodRight {
+                    group: nessa_types::app_rights::AppRightGroup::Simulators,
+                    access: nessa_types::app_rights::AppRightAccess::Change,
+                    reach: nessa_types::app_rights::AppRightReach::Everywhere,
+                })
+            }
             ProductMethod::WorkflowsList => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Workflows,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -4738,6 +4787,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseJoin => false,
             ProductMethod::EnterpriseRenewLink => false,
             ProductMethod::EnterpriseListInvites => false,
+            ProductMethod::EnterpriseListAdmins => false,
             ProductMethod::EnterprisePrepareChange => false,
             ProductMethod::EnterpriseCreateInvite => false,
             ProductMethod::EnterpriseRevokeInvite => false,
@@ -4760,6 +4810,7 @@ impl ProductMethod {
             ProductMethod::GuestsDial => false,
             ProductMethod::GuestsHangUp => false,
             ProductMethod::VisitorsAttest => false,
+            ProductMethod::VisitorsListOffers => false,
             ProductMethod::BudgetsList => false,
             ProductMethod::BudgetsSet => false,
             ProductMethod::BudgetsDelete => false,
@@ -4877,12 +4928,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => false,
             ProductMethod::SimulatorsList => false,
             ProductMethod::SimulatorsGetScreen => false,
+            ProductMethod::SimulatorsWatch => false,
             ProductMethod::SimulatorsStart => false,
             ProductMethod::SimulatorsStop => false,
             ProductMethod::SimulatorsTap => false,
             ProductMethod::SimulatorsDrag => false,
             ProductMethod::SimulatorsType => false,
             ProductMethod::SimulatorsPress => false,
+            ProductMethod::SimulatorsInstall => false,
+            ProductMethod::SimulatorsCancelInstall => false,
             ProductMethod::WorkflowsList => false,
             ProductMethod::WorkflowsFollowList => false,
             ProductMethod::WorkflowsGet => false,
@@ -5271,6 +5325,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseJoin => false,
             ProductMethod::EnterpriseRenewLink => false,
             ProductMethod::EnterpriseListInvites => false,
+            ProductMethod::EnterpriseListAdmins => false,
             ProductMethod::EnterprisePrepareChange => false,
             ProductMethod::EnterpriseCreateInvite => false,
             ProductMethod::EnterpriseRevokeInvite => false,
@@ -5293,6 +5348,7 @@ impl ProductMethod {
             ProductMethod::GuestsDial => false,
             ProductMethod::GuestsHangUp => false,
             ProductMethod::VisitorsAttest => false,
+            ProductMethod::VisitorsListOffers => false,
             ProductMethod::BudgetsList => false,
             ProductMethod::BudgetsSet => false,
             ProductMethod::BudgetsDelete => false,
@@ -5410,12 +5466,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => false,
             ProductMethod::SimulatorsList => false,
             ProductMethod::SimulatorsGetScreen => false,
+            ProductMethod::SimulatorsWatch => false,
             ProductMethod::SimulatorsStart => false,
             ProductMethod::SimulatorsStop => false,
             ProductMethod::SimulatorsTap => false,
             ProductMethod::SimulatorsDrag => false,
             ProductMethod::SimulatorsType => false,
             ProductMethod::SimulatorsPress => false,
+            ProductMethod::SimulatorsInstall => false,
+            ProductMethod::SimulatorsCancelInstall => false,
             ProductMethod::WorkflowsList => false,
             ProductMethod::WorkflowsFollowList => false,
             ProductMethod::WorkflowsGet => false,
@@ -5804,6 +5863,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseJoin => true,
             ProductMethod::EnterpriseRenewLink => true,
             ProductMethod::EnterpriseListInvites => false,
+            ProductMethod::EnterpriseListAdmins => false,
             ProductMethod::EnterprisePrepareChange => false,
             ProductMethod::EnterpriseCreateInvite => true,
             ProductMethod::EnterpriseRevokeInvite => true,
@@ -5826,6 +5886,7 @@ impl ProductMethod {
             ProductMethod::GuestsDial => true,
             ProductMethod::GuestsHangUp => true,
             ProductMethod::VisitorsAttest => true,
+            ProductMethod::VisitorsListOffers => false,
             ProductMethod::BudgetsList => false,
             ProductMethod::BudgetsSet => true,
             ProductMethod::BudgetsDelete => true,
@@ -5943,12 +6004,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => true,
             ProductMethod::SimulatorsList => false,
             ProductMethod::SimulatorsGetScreen => false,
+            ProductMethod::SimulatorsWatch => false,
             ProductMethod::SimulatorsStart => true,
             ProductMethod::SimulatorsStop => true,
             ProductMethod::SimulatorsTap => true,
             ProductMethod::SimulatorsDrag => true,
             ProductMethod::SimulatorsType => true,
             ProductMethod::SimulatorsPress => true,
+            ProductMethod::SimulatorsInstall => true,
+            ProductMethod::SimulatorsCancelInstall => true,
             ProductMethod::WorkflowsList => false,
             ProductMethod::WorkflowsFollowList => false,
             ProductMethod::WorkflowsGet => false,
@@ -6337,6 +6401,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseJoin => false,
             ProductMethod::EnterpriseRenewLink => false,
             ProductMethod::EnterpriseListInvites => false,
+            ProductMethod::EnterpriseListAdmins => false,
             ProductMethod::EnterprisePrepareChange => false,
             ProductMethod::EnterpriseCreateInvite => false,
             ProductMethod::EnterpriseRevokeInvite => false,
@@ -6359,6 +6424,7 @@ impl ProductMethod {
             ProductMethod::GuestsDial => false,
             ProductMethod::GuestsHangUp => false,
             ProductMethod::VisitorsAttest => false,
+            ProductMethod::VisitorsListOffers => false,
             ProductMethod::BudgetsList => false,
             ProductMethod::BudgetsSet => true,
             ProductMethod::BudgetsDelete => true,
@@ -6476,12 +6542,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => false,
             ProductMethod::SimulatorsList => false,
             ProductMethod::SimulatorsGetScreen => false,
+            ProductMethod::SimulatorsWatch => false,
             ProductMethod::SimulatorsStart => true,
             ProductMethod::SimulatorsStop => true,
             ProductMethod::SimulatorsTap => true,
             ProductMethod::SimulatorsDrag => true,
             ProductMethod::SimulatorsType => true,
             ProductMethod::SimulatorsPress => true,
+            ProductMethod::SimulatorsInstall => true,
+            ProductMethod::SimulatorsCancelInstall => true,
             ProductMethod::WorkflowsList => false,
             ProductMethod::WorkflowsFollowList => false,
             ProductMethod::WorkflowsGet => false,
@@ -6870,6 +6939,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseJoin => ProductLane::Requests,
             ProductMethod::EnterpriseRenewLink => ProductLane::Requests,
             ProductMethod::EnterpriseListInvites => ProductLane::Requests,
+            ProductMethod::EnterpriseListAdmins => ProductLane::Requests,
             ProductMethod::EnterprisePrepareChange => ProductLane::Requests,
             ProductMethod::EnterpriseCreateInvite => ProductLane::Requests,
             ProductMethod::EnterpriseRevokeInvite => ProductLane::Requests,
@@ -6892,6 +6962,7 @@ impl ProductMethod {
             ProductMethod::GuestsDial => ProductLane::Requests,
             ProductMethod::GuestsHangUp => ProductLane::Requests,
             ProductMethod::VisitorsAttest => ProductLane::Requests,
+            ProductMethod::VisitorsListOffers => ProductLane::Requests,
             ProductMethod::BudgetsList => ProductLane::Requests,
             ProductMethod::BudgetsSet => ProductLane::Requests,
             ProductMethod::BudgetsDelete => ProductLane::Requests,
@@ -7009,12 +7080,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => ProductLane::Controls,
             ProductMethod::SimulatorsList => ProductLane::Requests,
             ProductMethod::SimulatorsGetScreen => ProductLane::Requests,
+            ProductMethod::SimulatorsWatch => ProductLane::Requests,
             ProductMethod::SimulatorsStart => ProductLane::Requests,
             ProductMethod::SimulatorsStop => ProductLane::Controls,
             ProductMethod::SimulatorsTap => ProductLane::Requests,
             ProductMethod::SimulatorsDrag => ProductLane::Requests,
             ProductMethod::SimulatorsType => ProductLane::Requests,
             ProductMethod::SimulatorsPress => ProductLane::Requests,
+            ProductMethod::SimulatorsInstall => ProductLane::Requests,
+            ProductMethod::SimulatorsCancelInstall => ProductLane::Requests,
             ProductMethod::WorkflowsList => ProductLane::Requests,
             ProductMethod::WorkflowsFollowList => ProductLane::Requests,
             ProductMethod::WorkflowsGet => ProductLane::Requests,
@@ -7388,6 +7462,9 @@ impl ProductMethod {
             ProductMethod::SimulatorsGetScreen => {
                 within::<nessa_contract_machines::methods::SimulatorsGetScreen>()
             }
+            ProductMethod::SimulatorsWatch => {
+                within::<nessa_contract_machines::methods::SimulatorsWatch>()
+            }
             ProductMethod::SimulatorsStart => {
                 within::<nessa_contract_machines::methods::SimulatorsStart>()
             }
@@ -7405,6 +7482,12 @@ impl ProductMethod {
             }
             ProductMethod::SimulatorsPress => {
                 within::<nessa_contract_machines::methods::SimulatorsPress>()
+            }
+            ProductMethod::SimulatorsInstall => {
+                within::<nessa_contract_machines::methods::SimulatorsInstall>()
+            }
+            ProductMethod::SimulatorsCancelInstall => {
+                within::<nessa_contract_machines::methods::SimulatorsCancelInstall>()
             }
             ProductMethod::WorkflowsRunScript => {
                 within::<nessa_contract_work::methods::WorkflowsRunScript>()
@@ -8516,6 +8599,9 @@ impl ProductMethod {
             ProductMethod::EnterpriseListInvites => {
                 decodes::<nessa_contract_people::methods::EnterpriseListInvites>(params)
             }
+            ProductMethod::EnterpriseListAdmins => {
+                decodes::<nessa_contract_people::methods::EnterpriseListAdmins>(params)
+            }
             ProductMethod::EnterprisePrepareChange => {
                 decodes::<nessa_contract_people::methods::EnterprisePrepareChange>(params)
             }
@@ -8581,6 +8667,9 @@ impl ProductMethod {
             }
             ProductMethod::VisitorsAttest => {
                 decodes::<nessa_contract_people::methods::VisitorsAttest>(params)
+            }
+            ProductMethod::VisitorsListOffers => {
+                decodes::<nessa_contract_people::methods::VisitorsListOffers>(params)
             }
             ProductMethod::BudgetsList => {
                 decodes::<nessa_contract_machines::methods::BudgetsList>(params)
@@ -8919,6 +9008,9 @@ impl ProductMethod {
             ProductMethod::SimulatorsGetScreen => {
                 decodes::<nessa_contract_machines::methods::SimulatorsGetScreen>(params)
             }
+            ProductMethod::SimulatorsWatch => {
+                decodes::<nessa_contract_machines::methods::SimulatorsWatch>(params)
+            }
             ProductMethod::SimulatorsStart => {
                 decodes::<nessa_contract_machines::methods::SimulatorsStart>(params)
             }
@@ -8936,6 +9028,12 @@ impl ProductMethod {
             }
             ProductMethod::SimulatorsPress => {
                 decodes::<nessa_contract_machines::methods::SimulatorsPress>(params)
+            }
+            ProductMethod::SimulatorsInstall => {
+                decodes::<nessa_contract_machines::methods::SimulatorsInstall>(params)
+            }
+            ProductMethod::SimulatorsCancelInstall => {
+                decodes::<nessa_contract_machines::methods::SimulatorsCancelInstall>(params)
             }
             ProductMethod::WorkflowsList => {
                 decodes::<nessa_contract_work::methods::WorkflowsList>(params)

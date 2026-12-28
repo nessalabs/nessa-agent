@@ -1,21 +1,3 @@
-//! A server the gateway serves itself, on a stand-in's relay connection, in
-//! place of a process it would relay to (issue #700): MCP's JSON-RPC, one
-//! message a line, as a stdio server speaks it.
-//!
-//! ```text
-//!   initialize ──▶ answered_protocol_version(asked) and its tools capability
-//!   tools/list ──▶ BuiltInServer::tools
-//!   tools/call ──▶ BuiltInServer::call(session, call, tool, arguments, stop) ──▶ its result
-//!     written ──▶ its delivered hook (a cancelled call's is dropped uncalled)
-//!   notifications/cancelled ──▶ that call's stop
-//!   the stand-in gone, or its grant revoked ──▶ every call's stop ──▶ the end
-//! ```
-//!
-//! Arrows are messages and calls, in order. A call runs on a task of its
-//! own, so the connection keeps reading while it runs, and at most
-//! [`MAX_BUILT_IN_CALLS`] run at once. A line past [`MAX_BUILT_IN_LINE_BYTES`]
-//! ends the connection. Stopping a call asks it to stop; it records its own
-//! end, whether or not anyone is left to read its answer.
 use nessa_agent_ports::agent_execution::mcp_servers::{CallGate, GrantedSession, McpOwner};
 use nessa_mcp_protocol::{
     answered_protocol_version, handle_skill_method, insert_server_skills_capabilities,
@@ -138,7 +120,6 @@ impl GrantedSession for Calls {
     }
 }
 
-/// The answer to one message, if it has one; a call answers later.
 fn handle(
     served: &Served,
     calls: &Calls,
@@ -164,7 +145,6 @@ fn handle(
     let method = message.get("method").and_then(Value::as_str);
     let params = message.get("params").cloned().unwrap_or(Value::Null);
     let Some(id) = message.get("id").cloned() else {
-        // A notification: only a cancellation is acted on.
         if method == Some("notifications/cancelled") {
             if let Some(request) = params.get("requestId") {
                 calls.stop(&request.to_string());
@@ -173,7 +153,6 @@ fn handle(
         return None;
     };
     let result = match method {
-        // A response to something this server never asks: ignored.
         None => return None,
         Some("initialize") => {
             let version =
@@ -270,8 +249,6 @@ async fn write(output: &mut (impl AsyncWrite + Unpin), message: &Value) -> io::R
     output.flush().await
 }
 
-/// The next line of `input`, newline included, gathered in `line`; `None` at
-/// its end. Safe to cancel: what was read stays in `line` for the next call.
 async fn next_line(
     input: &mut (impl AsyncBufRead + Unpin),
     line: &mut Vec<u8>,

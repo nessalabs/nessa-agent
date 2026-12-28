@@ -1,4 +1,3 @@
-//! Cloud accounts and Cloud Boxes: ports and the ordering of their effects.
 mod boat_sign_in;
 mod cloud_boxes;
 mod workspaces;

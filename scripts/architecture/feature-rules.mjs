@@ -1,9 +1,59 @@
-const rule = /^\s*(?:[-*+]\s+)?\*\*([A-Z][A-Z0-9]*-\d+)\*\*(?:\s*\[\w+\])*:\s*.+$/
+const rule = /^\s*(?:[-*+]\s+)?\*\*([A-Z][A-Z0-9]*-\d+)\*\*((?:\s*\[\w+\])*):\s*.+$/
 const declaration = /^\s*(Required scenarios|Model rules)\s*:\s*(.*?)\s*$/i
 const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/
 const names = {
   "required scenarios": /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/,
   "model rules": /^[a-z0-9]+(?:-[a-z0-9]+)*#[A-Za-z][A-Za-z0-9_]*$/,
+}
+
+export function parseFeatureRules(text) {
+  const rules = []
+  const modelPages = new Set()
+  let fenced
+  let current = null
+
+  for (const line of text.split("\n")) {
+    const [, marker, rest] = line.match(fence) ?? []
+    if (fenced !== undefined) {
+      if (marker?.startsWith(fenced) && rest.trim() === "") fenced = undefined
+      continue
+    }
+    if (marker !== undefined) {
+      fenced = marker
+      current = null
+      continue
+    }
+    const ruleMatch = line.match(rule)
+    if (ruleMatch) {
+      const id = ruleMatch[1]
+      const tags = ruleMatch[2] ?? ""
+      const prefix = id.split("-")[0]
+      let kind = "test"
+      if (tags.includes("[model]")) kind = "model"
+      else if (tags.includes("[provable]")) kind = "provable"
+      else if (tags.includes("[property]")) kind = "property"
+      current = { id, prefix, kind, modelPages: [] }
+      rules.push(current)
+      continue
+    }
+    const declMatch = line.match(declaration)
+    if (declMatch && declMatch[1].toLowerCase() === "model rules") {
+      for (const raw of declMatch[2].split(",")) {
+        const page = raw.trim().split("#")[0].trim()
+        if (!page) continue
+        modelPages.add(page)
+        if (current) current.modelPages.push(page)
+      }
+      continue
+    }
+    if (line.trim() !== "") current = null
+  }
+
+  return {
+    rules,
+    prefixes: [...new Set(rules.map((entry) => entry.prefix))].sort(),
+    modelPages: [...modelPages].sort(),
+  }
 }
 
 export function featureRuleFailures(files) {

@@ -1,9 +1,3 @@
-//! The commands the desktop window calls. The JSON is the window's contract
-//! with `src/host/window.ts`.
-//!
-//! Every call may wait on the system, so it runs on the blocking pool and the
-//! window thread only waits for the join.
-
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -64,7 +58,6 @@ async fn on_pool<T: Send + 'static>(
         .map_err(|error| format!("review notice task stopped: {error}"))
 }
 
-/// Whether the system lets this app show notices.
 #[tauri::command]
 pub(crate) async fn review_notice_access(
     deps: State<'_, HostDependencies>,
@@ -75,7 +68,6 @@ pub(crate) async fn review_notice_access(
     .await
 }
 
-/// Ask the person to allow notices. Called from Settings' own button.
 #[tauri::command]
 pub(crate) async fn review_notice_ask(
     deps: State<'_, HostDependencies>,
@@ -86,9 +78,6 @@ pub(crate) async fn review_notice_ask(
     .await
 }
 
-/// Make the notices that are up the ones for the reviews that are waiting.
-/// The window sends every set the gateway pushes, the empty one included.
-/// A malformed review is left out, so it cannot keep the rest from settling.
 #[tauri::command]
 pub(crate) async fn review_notice_sync(
     reviews: Vec<ReviewWire>,
@@ -148,8 +137,6 @@ mod tests {
         assert!(empty.notice().is_err());
     }
 
-    /// `NOTICE_ACCESS` in `src/host/window.ts` is the list the window accepts.
-    /// A tag added or renamed on only one side fails here.
     fn published_access_tags() -> Vec<String> {
         let source = include_str!("../../../../src/host/window.ts");
         let marker = "export const NOTICE_ACCESS = [";

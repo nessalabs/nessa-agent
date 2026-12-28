@@ -1,8 +1,3 @@
-/**
- * The calls an app's widgets name, from a gateway conversation's view: rows
- * C1–C9 of the state table on #384. That the widget ids are the transcript's
- * own is held beside the transcript's reader (`tool-widget.test.ts`).
- */
 import type { SessionTool } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import { createWidgetRegistry } from "../../../application/registry"
@@ -125,8 +120,6 @@ describe("a view's tool as an app call", () => {
         tool({ input: "", mcp: { ...mcp, argumentsJson: "{}" } }),
       )?.call.phase,
     ).toEqual({ kind: "running", arguments: {} })
-    // Present and not an object: the connection is authoritative, so the
-    // permission input is not used, and a running call is not told {}.
     expect(
       gatewayAppCall(
         conversationId,
@@ -142,7 +135,6 @@ describe("a view's tool as an app call", () => {
         }),
       )?.call.phase,
     ).toEqual({ kind: "done", arguments: {}, result: { content: [] } })
-    // A failed call still has the arguments the connection saw.
     expect(
       gatewayAppCall(conversationId, tool({ status: "failed", details: "No", mcp }))?.call
         .phase,
@@ -262,7 +254,6 @@ describe("the calls of each server", () => {
     port.subscribe(id, told)
     calls.observe({ sessionId: conversationId, tools: [tool()] })
     const first = port.read(id)
-    // The gateway keeps its latest tools: sixteen more push the app's out.
     const later = Array.from({ length: 16 }, (_, n) => {
       const { mcp: _mcp, ...plain } = tool({ toolId: `later-${n}` })
       return plain
@@ -287,7 +278,6 @@ describe("the calls of each server", () => {
     calls.forget(conversationId)
     expect(port.read(id)).toEqual({ kind: "missing" })
     expect(told).toHaveBeenCalledTimes(2)
-    // A view of it arriving after it went does not bring it back.
     expect(calls.observe({ sessionId: conversationId, tools: [tool()] })).toEqual([])
     expect(port.read(id)).toEqual({ kind: "missing" })
     expect(told).toHaveBeenCalledTimes(2)

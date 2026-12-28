@@ -1,8 +1,3 @@
-/**
- * Terminals as the window's commands: ⌘J and the + menu open a shell in the
- * channel in front, a pane's close ends one. The gateway owns each terminal
- * and its list; these ask it, then show what it answered.
- */
 import type { PaneKey } from "../../../split-panes/model/pane-layout"
 import type { TerminalFit } from "../../application/ports"
 import {
@@ -19,7 +14,6 @@ import {
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
-/** The fit a terminal starts at, before any view has measured itself. */
 const startFit: TerminalFit = { cols: 100, rows: 30 }
 
 export function terminalTargetChannel(
@@ -29,12 +23,6 @@ export function terminalTargetChannel(
   return channelId || focusedChannel(state) || state.view.channelId || undefined
 }
 
-/**
- * Opens a new shell in `channelId` — the channel in front when none is
- * named — and shows it in the focused pane, as a session opens. Resolves
- * the terminal's id, or `undefined` beside no terminals. Rejects with a
- * `TerminalOpenError` the caller shows.
- */
 export function newTerminal(
   options: {
     channelId?: string
@@ -64,10 +52,6 @@ export function newTerminal(
   }
 }
 
-/**
- * Opens a terminal beside the focused pane, as `openBeside` opens a session:
- * where the room the page measures allows, else in the pane's place.
- */
 export function openTerminalBeside(options: {
   terminalId: string
   target?: PaneKey
@@ -78,11 +62,6 @@ export function openTerminalBeside(options: {
   }
 }
 
-/**
- * Runs a reply's command in a new terminal in its conversation's folder, as
- * a Run block's button does. Resolves the terminal, or `undefined` beside no
- * terminals. Rejects with a `TerminalOpenError` the block shows.
- */
 export function runInConversation(options: {
   conversationId: string
   command: string
@@ -101,17 +80,12 @@ export function runInConversation(options: {
   }
 }
 
-/** Sends Control-C to a terminal: a Run block's stop. */
 export function interruptTerminal(terminalId: string): WorkspaceCommand<void> {
   return (_dispatch, _getState, { terminals }) => {
     terminals?.input(terminalId, new Uint8Array([3]))
   }
 }
 
-/**
- * The list with a terminal the window just opened, before the gateway's
- * next listing says so, so what opened it can show it at once.
- */
 function listedNow(entry: TerminalEntry): WorkspaceCommand<void> {
   return (dispatch, getState) => {
     const listed = getState().workspace.terminals
@@ -124,10 +98,6 @@ function listedNow(entry: TerminalEntry): WorkspaceCommand<void> {
   }
 }
 
-/**
- * Names a terminal as the person typed it. The list changes when the gateway
- * announces it, so every window shows the same name.
- */
 export function renameTerminal(
   terminalId: string,
   title: string,
@@ -143,7 +113,6 @@ export function renameTerminal(
   }
 }
 
-/** Ends a terminal and closes the pane that shows it, if one does. */
 export function closeTerminal(terminalId: string): WorkspaceCommand<Promise<void>> {
   return async (dispatch, getState, { terminals, newId }) => {
     const panes = getState().workspace.panes
@@ -153,7 +122,6 @@ export function closeTerminal(terminalId: string): WorkspaceCommand<Promise<void
     try {
       await terminals.close(terminalId)
     } catch (error) {
-      // Already gone is closed; anything else stays listed and can be closed again.
       if (!(error instanceof TerminalOpenError))
         console.warn("A terminal did not close", error)
     }

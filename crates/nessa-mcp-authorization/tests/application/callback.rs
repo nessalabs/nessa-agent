@@ -1,4 +1,3 @@
-//! Candidate admission through the application owner and loopback boundary.
 use super::*;
 use crate::application::{CallbackBind, ConsentCallback};
 use crate::infrastructure::LoopbackCallback;
@@ -114,8 +113,6 @@ async fn a3c_real_listener_wrong_state_then_valid_closes_before_exchange() {
         http.entered.load(Ordering::SeqCst) == 1
     })
     .await;
-    // The real listener supervisor owns the socket and scoped readers. Its
-    // successful completion proves release without a refused-connect timer.
     callback.wait_closed().await;
     assert_eq!(http.entered.load(Ordering::SeqCst), 1);
     http.release.store(true, Ordering::SeqCst);
@@ -258,8 +255,6 @@ async fn a3e_changed_resource_candidate_has_no_exchange_and_terminal_revoke_stop
         .set_resource(server(), "https://replacement.example/mcp")
         .await;
     sender.send(query(&state)).await.unwrap();
-    // Revoke overtakes a queued candidate; either queued admission observes
-    // the terminal phase or a subsequent candidate does. Neither may exchange.
     let _ = owner.revoke(server()).await;
     let _ = sender.try_send(query(&state));
     tokio::time::timeout(Duration::from_secs(2), sender.closed())

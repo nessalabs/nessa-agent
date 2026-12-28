@@ -2,10 +2,8 @@ use tauri::{AppHandle, LogicalSize, Manager, WebviewWindow};
 
 use crate::platform;
 
-/// The window's label, shared with `tauri.conf.json` and `capabilities/desktop.json`.
 pub const DESKTOP_WINDOW: &str = "desktop";
 
-/// Shows the desktop window and brings it forward, giving the app its Dock icon.
 pub fn open(app: &AppHandle) {
     let Some(window) = app.get_webview_window(DESKTOP_WINDOW) else {
         crate::host_log::warn("there is no desktop window to open");
@@ -41,8 +39,6 @@ fn may_open_app(label: &str) -> Result<(), String> {
     }
 }
 
-/// Every zoom the page may ask for: `steps` in `src/host/window-zoom.json`,
-/// the one list the page steps through too (`src/desktop/model/window-zoom.ts`).
 fn zoom_steps() -> Vec<f64> {
     let zoom: serde_json::Value =
         serde_json::from_str(include_str!("../../src/host/window-zoom.json"))
@@ -55,7 +51,6 @@ fn zoom_steps() -> Vec<f64> {
         .collect()
 }
 
-/// Only the desktop window zooms: the panel and an app's window keep their size.
 fn may_zoom(label: &str) -> Result<(), String> {
     if label == DESKTOP_WINDOW {
         Ok(())
@@ -64,7 +59,6 @@ fn may_zoom(label: &str) -> Result<(), String> {
     }
 }
 
-/// `zoom` as the page may ask for it: exactly one of the steps.
 fn allowed_zoom(zoom: f64) -> Result<f64, String> {
     zoom_steps()
         .into_iter()
@@ -72,40 +66,20 @@ fn allowed_zoom(zoom: f64) -> Result<f64, String> {
         .ok_or_else(|| format!("{zoom} is not one of the window's zoom steps"))
 }
 
-/// The smallest the window may be made at `zoom`, from its smallest at 100%:
-/// the page lays itself out in its own pixels, which a zoom makes larger, so
-/// the same layout needs that much more of the screen.
 fn min_size_at(zoom: f64, at_rest: (f64, f64)) -> (f64, f64) {
     (at_rest.0 * zoom, at_rest.1 * zoom)
 }
 
-/// The size a window of `size` grows to so that it is no smaller than `min`,
-/// or none when it already is: setting a smallest size stops a later drag, and
-/// does not move a window that is already under it.
 fn grown_to(size: (f64, f64), min: (f64, f64)) -> Option<(f64, f64)> {
     let grown = (size.0.max(min.0), size.1.max(min.1));
     (grown != size).then_some(grown)
 }
 
-/// Zooms the desktop window's page, as a browser zooms one: every length the
-/// page draws grows or shrinks by `zoom`. What the host owns and lines up
-/// with the page follows: the window's own controls move to the taller or
-/// shorter titlebar row, and the window's smallest size scales (a window
-/// already under it grows to it), so a zoomed page is never squeezed below
-/// the layout it was built for.
-///
-/// Only the desktop window zooms, and only to a step of
-/// `src/host/window-zoom.json`; anything else is refused before the page is
-/// touched. The page remembers the zoom and asks for it again at each launch.
 #[tauri::command]
 pub fn desktop_zoom(window: WebviewWindow, zoom: f64) -> Result<(), String> {
     may_zoom(window.label())?;
     let zoom = allowed_zoom(zoom)?;
     window.set_zoom(zoom).map_err(|error| error.to_string())?;
-    // The page is zoomed from here on, and is told so whatever becomes of
-    // what follows it: a control or a size the host could not move is the
-    // host's to report, and refusing here would leave the page unaware of a
-    // zoom it already has.
     if let Err(error) = platform::current().zoom_window_controls(&window, zoom) {
         crate::host_log::warn(format!(
             "could not move the desktop window's controls for its zoom: {error}"
@@ -128,7 +102,6 @@ pub fn desktop_zoom(window: WebviewWindow, zoom: f64) -> Result<(), String> {
     Ok(())
 }
 
-/// Makes `min` the window's smallest size, and grows a window under it to it.
 fn keep_room(window: &WebviewWindow, min: (f64, f64)) -> tauri::Result<()> {
     window.set_min_size(Some(LogicalSize::new(min.0, min.1)))?;
     let size = window

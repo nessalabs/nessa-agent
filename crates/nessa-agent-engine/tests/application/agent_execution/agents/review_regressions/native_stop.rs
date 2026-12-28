@@ -30,8 +30,6 @@ async fn native_delivery_failure_without_prior_stop_keeps_dispatch_failure() {
                 .await
         }
     });
-    // The provider rejects this delivery while the target remains usable.
-    // Absence of a preceding stop must retain a delivery failure.
     assert_eq!(
         timeout(Duration::from_secs(2), steering)
             .await

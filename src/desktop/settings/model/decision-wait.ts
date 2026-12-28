@@ -2,7 +2,6 @@ import type { EasyChoices } from "../../workspace/model/decision-insights"
 
 export type WaitUnit = "minutes" | "hours"
 
-/** A wait in the largest unit it is a whole number of: 7200 → 2 hours. */
 export function split(seconds: number): { amount: number; unit: WaitUnit } {
   return seconds % 3600 === 0
     ? { amount: seconds / 3600, unit: "hours" }

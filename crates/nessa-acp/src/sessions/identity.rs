@@ -16,7 +16,6 @@ use nessa_agent_domain::agent_execution::{
 use nessa_agent_domain::common::value_objects::TokenLimits;
 use sha2::{Digest, Sha256};
 
-// Length prefixes and explicit collection lengths keep ordered fields unambiguous.
 fn field(hash: &mut Sha256, bytes: &[u8]) {
     hash.update((bytes.len() as u64).to_be_bytes());
     hash.update(bytes);

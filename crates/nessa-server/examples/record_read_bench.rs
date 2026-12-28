@@ -63,7 +63,6 @@ fn arguments() -> Result<Arguments, Box<dyn Error>> {
         match flag.as_str() {
             "--sizes" => {
                 parsed.sizes = value.split(',').map(str::parse).collect::<Result<_, _>>()?;
-                // Each turn is one user and one assistant message.
                 if parsed.sizes.iter().any(|size| *size == 0 || size % 2 != 0) {
                     return Err("--sizes takes positive even message counts".into());
                 }
@@ -123,7 +122,6 @@ async fn measure(size: usize, arguments: &Arguments) -> Result<Value, Box<dyn Er
     let saves = seed(&root, &id, size, arguments).await?;
     let disk = directory_bytes(&root)?;
 
-    // A gateway restart: nothing of the writer's storage survives in memory.
     let storage = Arc::new(RecordStorage::new(&root)?);
     let source =
         NessaRecordReadSource::new(storage.clone(), sid("gateway-origin"), Handle::current());
@@ -194,8 +192,6 @@ async fn measure(size: usize, arguments: &Arguments) -> Result<Value, Box<dyn Er
     }))
 }
 
-/// Write `size` messages, one save per `turns_per_save` turns, as the gateway
-/// would: an open save, then each turn's input, observations and settlement.
 async fn seed(
     root: &Path,
     id: &SessionId,
@@ -243,8 +239,6 @@ struct Ready {
     value: RecordReadValue,
 }
 
-/// Repeat one adapter read until it is not `source_preparing`, as a client
-/// retries, but without any interval between reads.
 async fn read_until_ready(
     source: &NessaRecordReadSource,
     admitted: &ReceiverReadScope,
@@ -328,7 +322,6 @@ fn turn_record(
     }))
 }
 
-/// The decisions that saved `record`, in the order the SDK writes them.
 fn turn_unit(record: &InvocationRecord) -> Result<SessionSaveUnit, Box<dyn Error>> {
     let mut input = queued_turn::waiting(record.clone());
     input.events.clear();

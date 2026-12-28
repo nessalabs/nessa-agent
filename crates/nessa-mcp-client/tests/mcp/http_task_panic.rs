@@ -388,8 +388,6 @@ fn watch_marker(marker: &'static str) -> Watching {
 
 impl Watching {
     async fn assert_secret_stays_out(&self) {
-        // The marker is logged on its own thread, after the end. Yield until
-        // that thread runs. The bound is the hang guard, not a timer sync.
         bounded(async {
             loop {
                 if self.text.lock().expect("log").contains(self.marker) {

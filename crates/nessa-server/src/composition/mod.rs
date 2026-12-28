@@ -1,28 +1,3 @@
-//! Constructs trusted gateway dependencies once per server and the CLI client
-//! adapter for online commands. Offline bootstrap is isolated in auth_command.
-//! The standalone retained-sync example is composed in `nessa-client-core`.
-//! Gateway tests consume its public entry point as a dev-dependency.
-//!
-//! ```text
-//! Environment -> private runtime config -> auth + ConversationService
-//!                                   -> receiver authority + owner repository
-//!                                   -> fixed providers + OpenCode static profile
-//!                                   -> current-agent resolver -> managed adapter + native store
-//!                                   -> shared CLI/gateway native installer
-//!                                   -> storage / audit
-//!                                   -> attachments (one store, shared)
-//!                                   -> fixed AgentWarmUp + current OpenCode lane
-//!                                                      -> readiness port
-//!                                   -> native pairing (only when configured):
-//!                                      private key -> GatewayPairing -> listener
-//! ProductRouteState -> authenticated HTTP/WebSocket router
-//! ```
-//! Arrows show construction and injection. Conversations share the service across
-//! sockets; shutdown closes its Agents before the process exits. Provider,
-//! attachment, installed-launch, and warm-up composition exists only on Unix,
-//! where the conversation process stack can run. Configuration parsing and
-//! desktop defaults remain portable; non-Unix composition refuses conversations.
-
 mod account_key;
 mod account_name;
 mod areas;
@@ -143,15 +118,12 @@ mod team_connectors;
 mod team_models;
 #[cfg(unix)]
 mod team_relay;
-// Which sinks telemetry sends to, from config.json; flushed at exit.
 pub(crate) mod telemetry;
 
 mod agent;
 mod browser_sessions;
 mod catalog;
 
-// Where its consumers are: the provider's agent budgets and the conversation
-// service's deletion budgets are both built only with Unix process supervision.
 #[cfg(unix)]
 mod agent_budgets;
 mod artifacts;

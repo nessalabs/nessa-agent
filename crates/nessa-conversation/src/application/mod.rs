@@ -1,136 +1,3 @@
-//! Authenticated commands resolve one shared Agent owner per conversation.
-//! Service -> metadata_target -> metadata repository.
-//! Shared Agent -> SDK session storage/provider.
-//! Service::create_command -> SDK CreationCoordinator -> request control lease;
-//! service/creation keeps current target deletion and the existing admission guard.
-//! Service -> ConversationSummaries: what a list shows about each conversation,
-//! written when a message is accepted and when a turn completes.
-//! Service -> ConversationListing: one caller's conversations with their
-//! summaries, read without opening any of them and without reading anybody
-//! else's; the store that keeps both answers it in one question.
-//! `ConversationCatalogue` reads the same metadata for a linked receiver in
-//! finite creation-key pages. It owns no second copy of metadata or progress.
-//! A bounded replacement projection reads independently committed SDK records;
-//! EventProgress correlates semantic reader replies with their start/prior
-//! checkpoint before consumers project events or retain cursor evidence.
-//! broadcast observations only prompt refresh and may supply local activity.
-//! Service -> ConversationAttachments: a message may refer only to images this
-//! conversation uploaded, and closing the conversation lets them go.
-//! Passive read admission -> current auth, durable receiver binding, then
-//! metadata_target -> ownership repository. Product review notices receive its
-//! ConversationMetadataReader, which exposes checked loads without the repository.
-//! It refuses another target before
-//! ownership, grant/source or selection is consumed. It never opens an Agent.
-//! SelectReviewNotice owns checked metadata -> current recipient -> Cedar ->
-//! ReviewNoticeAuditor -> ReviewNoticeAudit. Only durable acknowledgement returns
-//! an opaque AuditedReviewSelection. Product owns whole-candidate revalidation
-//! and UI admission; it does not reconstruct policy evidence. Composition closes
-//! the auditor's admission and observes its drain in ShutdownReport; that drain
-//! spans pre-policy selection and independently transferred acknowledgement.
-//! `record_read` admits each physical head or page against fresh authority
-//! before resolving SDK identity or opening a source.
-//! Service -> ConversationFileLinkAudit: a message may also point at files on
-//! this machine by path. Nothing is uploaded and nothing is held for those, so
-//! what is recorded is who pointed the agent at them.
-//! Model and approval choices come from the configured binding through
-//! `ConversationAgents`. A mode change is serialized with turn admission:
-//! repository intent -> attached Agent verification (or deferred cold choice)
-//! -> ConversationModeAudit -> atomic repository result. Uncertain application
-//! retires the old session and restores the last committed choice before a turn.
-//! Before a model request becomes applied, `service/scheduled_messages` records
-//! its causal usage-limit invalidation through `ScheduledMessageStore`. The
-//! request receipt prevents a retry from invalidating a later blocked turn.
-//! A retirement, or a close while a mode change is pending, whose stop runs past
-//! its budget carries on until that slot is released
-//! (`a_mode_retirement_past_its_budget_lets_the_agent_go`,
-//! `a_pending_mode_close_past_its_budget_lets_the_agent_go`). The pending close
-//! lets its uploads go before the slot
-//! (`a_pending_mode_close_past_its_budget_lets_the_uploads_go_before_the_slot`).
-//! Opening waits out
-//! the stopped agent's history lease for at most `history_lease`
-//! (`a_read_right_after_a_persons_close_is_not_busy`).
-//! Archive and delete: archiving is a flag in the summary, written as a
-//! person's decision and so failing visibly. Deleting runs in one order —
-//! authorize, fence (a tombstone in the repository, under the creation lock),
-//! stop the live agent, read the provider session from the history, ask the
-//! agent to delete its own record of it (ProviderSessionErasers, the one
-//! authority over which agent is asked; each agent's binding says what its
-//! answer means), record (ConversationDeletionAudit), erase (uploads, the SDK
-//! history under the delete's own lease, the summary), and mark the tombstone
-//! erased — and audit stores are not touched
-//! (`deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit_record`):
-//!
-//! ```text
-//!   delete ─▶ repository.record_deletion ─▶ FenceCapture::capture
-//!                                              │ the fence stays if this is refused
-//!                                              ▼
-//!                                          stop_slot ─▶ SessionStorage::open_existing
-//!                                                           │ (read provider session)
-//!                          ProviderSessionErasers ◀─────────┘
-//!                                   │ settled
-//!                                   ▼
-//!                       ConversationDeletionAudit
-//!                                   │ acknowledged
-//!                                   ▼
-//!   attachments.release ─ lease.erase ─ summaries.erase ─ schedule scrub ─ tombstone erased
-//! ```
-//!
-//! Arrows are the order of calls. Uploads are released even when the record
-//! is not acknowledged; the history and summary are erased only once it is.
-//! The tombstone keeps what was read from the history and what became of the
-//! agent's record, so a deletion that stops short — or is interrupted by the
-//! gateway exiting — is carried on by a repeated delete, or by
-//! `finish_deletions`, which composition runs in the background each time the
-//! gateway starts. What it keeps is done once: the history is read once and
-//! the agent asked until one answer settles it
-//! (`a_tombstone_keeps_the_first_decision_and_reads_its_history_once`,
-//! `the_agent_is_not_asked_while_the_history_is_leased_elsewhere`). The rest —
-//! the deletion record, releasing uploads, erasing history and summary, and
-//! blanking a scheduled continuation's prompt — is
-//! repeated on each try until the tombstone is marked erased, and each is
-//! idempotent: the record is acknowledged again, not written twice
-//! (`a_repeated_deletion_is_acknowledged_and_a_contradicting_one_fails_closed`),
-//! and erasing what is gone succeeds (`erasing_a_session_that_was_never_saved_succeeds`).
-//! Once marked erased nothing is attempted again
-//! (`an_unfinished_deletion_is_finished_and_recorded_when_the_gateway_starts`).
-//! A deletion left unfinished for a reason the running gateway can see change
-//! — every agent slot taken, the history's lease still held — is carried on
-//! by that gateway, through the same finish, without waiting for a restart
-//! (`a_delete_turned_away_for_want_of_an_agent_slot_is_finished_once_one_frees`).
-//! Deletes of one conversation, and summary writes of one conversation, are
-//! serialized per conversation (`ConversationRecords`), and a delete that waits
-//! behind another attempt answers from its tombstone without one of its own.
-//!
-//! An MCP App's calls (#348), and its messages and model context (#390), are
-//! the service's too (`service/app_calls.rs`, `docs/design/mcp-app-calls.md`):
-//! each conversation's apps — their reviews, the contexts they give the
-//! model with the one lock their updates take, and the lock nothing is
-//! opened, held or issued past once a mount is released or the conversation
-//! ended — are `app_reviews.rs`, and the ports the calls go through
-//! `mcp_apps.rs`, among them `DroppedContexts`, where the apps report each
-//! context they drop as they drop it. An app's message is a submission like the person's
-//! (`service.rs`, `submit_as`), which decides under the submission lock
-//! whether it may go and which held contexts it carries.
-//!
-//! Every run of a conversation's agent is under an execution lease (ADR 252),
-//! recorded in its SDK stream; not the history lease above, which only
-//! serializes who writes the stream. `environment.rs` is the one port below
-//! the Agent, at the provider seam, and the infrastructure's in-process
-//! adapter its only implementation. Opening a slot asks for the lease,
-//! prepares the Agent behind the lease's fence, and records the lease before
-//! the first turn; a refusal closes the Agent and fails the opening. Ending
-//! the run records why first, closes the fence's events, and records how
-//! cleanup went or that it was interrupted:
-//!
-//! ```text
-//!   start_slot ─▶ open_lease ─▶ Environment::open ─▶ LeaseFence ─▶ Agent::prepare
-//!                                                                     │
-//!   issue: account for an earlier lease ─▶ record Issued or Refused ◀─┘
-//!   close/stop ─▶ LiveLease::close ─▶ Ending ─▶ Agent::close ─▶ Ended | Interrupted
-//! ```
-//!
-//! No surface, product method or view names the port; only composition picks
-//! the adapter.
 pub mod agent_profiles;
 mod app_reviews;
 #[cfg(any(test, feature = "test-support"))]
@@ -146,7 +13,6 @@ mod audit_records;
 mod callers_run;
 mod change_watch;
 mod stop_fault;
-/// The room an app's review takes of a view, which the schema states too.
 #[cfg(any(test, feature = "test-support"))]
 pub use app_reviews::MAX_APP_REVIEW_BYTES;
 pub use audit_records::audit_records;
@@ -279,6 +145,24 @@ pub use access_policy::{
     SandboxEgressPolicyEvaluator, SettleFact, ShareTarget, ThreadAccess, VoiceSettleFact,
     EXPLAIN_WINDOW_MS,
 };
+pub use agent_pages::{
+    AgentPages, AgentPublish, AgentPublished, NotPublished, PageAccessAsk, ReadyToPublish,
+    PUBLISH_PAGE_TOOL,
+};
+pub use agent_switches::{
+    ConversationAgentSwitch, ConversationAgentSwitchState, SelectionRecord, SwitchAuditPhase,
+    SwitchOrigin,
+};
+pub use app_call_policy::{
+    admit_app_question, message_skips_review, AppCallPolicyEvaluator, AppQuestion,
+    UnreviewedMessage,
+};
+pub use app_reviews::ReviewAnswerer;
+pub use browser_policy::{
+    open_browser_bridge, recheck_browser_send, BridgeRefusal, BrowserDecision, BrowserFacts,
+    BrowserPolicyEvaluator, BrowserPolicyUnavailable, BrowserReview, BrowserSend, BrowserUse,
+    OpenBrowserBridge,
+};
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
     CatalogueHead, CatalogueKey, CataloguePage, CataloguePageRequest, CatalogueValue,
@@ -288,18 +172,11 @@ pub use catalogue_read::{
     CatalogueReadError, CatalogueReadFuture, CatalogueReadOperation, CatalogueReadResponse,
     CatalogueReadSource, CatalogueReadValue, ReadCatalogue,
 };
+pub use drive_tools::MAX_ADMITTED_POLICIES;
 pub use drive_tools::{helper_refusal, helper_tool_call};
-pub use environment::{Environment, EnvironmentFuture, HeldSource, HeldSourceFailure};
-pub use owner_phone_policy::{
-    AdmitOwnerPhoneReader, OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator,
-    OwnerPhonePolicyFacts, OwnerPhoneReader, OwnerPhoneReceiverAuthority,
-};
-pub use workspace_windows::{
-    CommandRefusal, FocusedConversation, WindowFocus, WindowFocusHold, WindowSlot,
-    WorkspaceWindows, MAX_WINDOW_COMMANDS,
-};
-// Input resolution holds a lease on every host, independently of composition.
+pub use drive_tools::{DriveAuthority, DriveToolAudit, DriveToolAuditRecord, DriveTools};
 pub use environment::LeaseHold;
+pub use environment::{Environment, EnvironmentFuture, HeldSource, HeldSourceFailure};
 pub use environment::{
     EnvironmentDeclaration, EnvironmentLease, GrantedTerms, LeaseRelease, LeaseScope,
 };
@@ -316,54 +193,28 @@ pub use mcp_apps::{
     ResourceTickets, TicketEnd, TicketRefusal, TrustNotKept, TrustedApps, MAX_HELD_RESOURCE_BYTES,
     MAX_HELD_TICKETS, RESOURCE_TICKET_LIFETIME_MS,
 };
-pub use nessa_agent_engine::handles::{ReviewError, SendError};
-pub use passive_read::access_refusal;
-pub use passive_read::{AdmitPassiveRead, PassiveRead, PassiveReadGrants, ReceiverAuthority};
-pub use refusal_causes::{refusal_causes, trace_refusal_causes};
-pub use setup_steps::{Sending as SetupSending, SetupEnd, SetupOpening, SetupStep, SetupSteps};
-pub use stop_fault::{StopCause, StopFault};
-// Composed only by the Unix gateway (`composition/local_auth.rs`).
-pub use app_call_policy::{
-    admit_app_question, message_skips_review, AppCallPolicyEvaluator, AppQuestion,
-    UnreviewedMessage,
-};
-pub use browser_policy::{
-    open_browser_bridge, recheck_browser_send, BridgeRefusal, BrowserDecision, BrowserFacts,
-    BrowserPolicyEvaluator, BrowserPolicyUnavailable, BrowserReview, BrowserSend, BrowserUse,
-    OpenBrowserBridge,
-};
-pub use other_machines::{AskForPlace, OtherMachines, PlaceRefused, PlacedThread};
-pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
-#[cfg(unix)]
-pub use service::tools::browser_act::{site_host, BrowserRequest};
-pub use service::tools::browser_act::{
-    BrowserAgentFeed, BrowserAgentSignal, EffectLink, EffectLinkFault,
-};
-// For the paired environment adapter, which lives with the Unix-only SSH one.
-pub use agent_pages::{
-    AgentPages, AgentPublish, AgentPublished, NotPublished, PageAccessAsk, ReadyToPublish,
-    PUBLISH_PAGE_TOOL,
-};
-pub use agent_switches::{
-    ConversationAgentSwitch, ConversationAgentSwitchState, SelectionRecord, SwitchAuditPhase,
-    SwitchOrigin,
-};
-pub use app_reviews::ReviewAnswerer;
-pub use drive_tools::MAX_ADMITTED_POLICIES;
-pub use drive_tools::{DriveAuthority, DriveToolAudit, DriveToolAuditRecord, DriveTools};
 pub use model_changes::{
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
     ConversationModelSelection, ModelRecovery,
 };
+pub use nessa_agent_engine::handles::{ReviewError, SendError};
 pub use nessa_conversation_core::decision_helper::EasyChoices;
 pub use nessa_conversation_core::decision_voice_lease;
 pub use nessa_conversation_core::selection::Cause as SwitchFailureCause;
+pub use other_machines::{AskForPlace, OtherMachines, PlaceRefused, PlacedThread};
+pub use owner_phone_policy::{
+    AdmitOwnerPhoneReader, OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator,
+    OwnerPhonePolicyFacts, OwnerPhoneReader, OwnerPhoneReceiverAuthority,
+};
+pub use passive_read::access_refusal;
+pub use passive_read::{AdmitPassiveRead, PassiveRead, PassiveReadGrants, ReceiverAuthority};
 pub use permission_rules::{
     rule_principal, ListedPermissionRule, PermissionRuleCatalog, PermissionRulePolicyEvaluator,
     PermissionRuleUnavailable, PublishedReview, RememberedRules, ReviewBoard, RuleCatalogError,
     RuleChange, RulePrincipal, RuleSettlement, RuleSubject, StoredPermissionRule,
     MAX_WAITING_REVIEWS,
 };
+pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
 pub use ports::{
     can_show_anyway, AnswerAttempt, AttachmentRelease, AttachmentReleaseCause, ChangeCursor,
     Changed, ChangedConversations, ConversationAttachments, ConversationCreation,
@@ -400,11 +251,17 @@ pub use record_read::{
     RecordReadFuture, RecordReadLease, RecordReadOperation, RecordReadResponse, RecordReadSource,
     RecordReadValue, DISCOVERY_STEPS_PER_READ, READ_WORK_BUDGET,
 };
+pub use refusal_causes::{refusal_causes, trace_refusal_causes};
 pub use resource_shares::{
     AgentBilling, AgentBillings, HeldOrgLink, IssueShareAdmission, OrgLinkShares, OrgLinkStore,
     OrgQualifiedShareSubject, ReceivedCursor, ResourceShare, ResourceShareChange,
     ResourceShareReceipt, ResourceShareTransition, ResourceShares, ShareAnswer, ShareAsk,
     SharedTarget, MAX_RECEIVED_PAGE, MAX_RESOURCE_SHARES,
+};
+#[cfg(unix)]
+pub use service::tools::browser_act::{site_host, BrowserRequest};
+pub use service::tools::browser_act::{
+    BrowserAgentFeed, BrowserAgentSignal, EffectLink, EffectLinkFault,
 };
 pub use service::ObservationPage;
 pub use service::TurnOutcomeWrite;
@@ -484,12 +341,18 @@ pub use service::{SubmissionSettled, SubmittedCommand, CREATE_STEP};
 #[cfg(test)]
 pub(crate) use service::{MAX_DECISION_CURSOR_CHARS, MAX_DECISION_PROJECT_ID_CHARS};
 pub use session_key::conversation_session;
+pub use setup_steps::{Sending as SetupSending, SetupEnd, SetupOpening, SetupStep, SetupSteps};
 pub use share_grants::{
     binding_of, note_candidates, paired_facts, paired_owner_may, GrantHeld, GrantLogEntry,
     GrantLogPlace, GrantLogRead, GrantUse, GrantedShare, HeldGrant, Reader, ResourceKind,
     RevisionHold, ShareConversation, ShareGrant, ShareGrantChange, ShareGrantList,
     ShareGrantReceipt, ShareGrantTransition, ShareGrants, GRANT_LOG_RETAINED,
     MAX_DRIVE_GRANTS_PER_CONVERSATION, MAX_POLICY_REVISION, MAX_SHARE_GRANTS_PER_CONVERSATION,
+};
+pub use stop_fault::{StopCause, StopFault};
+pub use workspace_windows::{
+    CommandRefusal, FocusedConversation, WindowFocus, WindowFocusHold, WindowSlot,
+    WorkspaceWindows, MAX_WINDOW_COMMANDS,
 };
 mod sign_in_reports;
 pub use sign_in_reports::{AgentSignInReports, TurnSignIn};

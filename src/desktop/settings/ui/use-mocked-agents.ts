@@ -4,13 +4,6 @@ import { LaunchSourcesContext } from "./settings-wiring"
 
 const none: ReadonlySet<string> = new Set()
 
-/**
- * The agents this run of the gateway starts from their mocks, so the window
- * can say so wherever it names the agent. The gateway reads the choice once
- * at start; a restart is a new connection, so this reads again when that
- * connection comes back, and when the window regains focus or becomes
- * visible. Unread, nothing is a mock.
- */
 export function useMockedAgents(): ReadonlySet<string> {
   const gateway = useContext(LaunchSourcesContext)
   const [mocked, setMocked] = useState<ReadonlySet<string>>(none)

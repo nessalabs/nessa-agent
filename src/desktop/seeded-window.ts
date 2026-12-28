@@ -1,11 +1,12 @@
 import {
   inMemorySource,
+  inMemoryTerminals,
   learnFixtureAgents,
   seededWorkspace,
   seededWorkspaceSpec,
   SeededWorkspaceRefusal,
 } from "./workspace/sample"
-import type { WorkspaceSource } from "./workspace"
+import type { TerminalSource, WorkspaceSource } from "./workspace"
 import type { SessionSummary, WorkspaceIndex } from "./workspace/model/workspace-index"
 import type { Transcript } from "./workspace/model/transcript"
 import type { IssuesSource } from "./issues/application/ports"
@@ -14,8 +15,8 @@ import { sampleIssues } from "./issues/adapters/in-memory/sample-issues"
 export interface SeededWindow {
   readonly workspace: WorkspaceSource
   readonly now: () => number
-  /** The seeded desktop project's issues; `issues=N` adds N more for the board's scale checks. */
   readonly issues: IssuesSource
+  readonly terminals?: TerminalSource
 }
 
 function schedule(now: () => number) {
@@ -28,7 +29,6 @@ function schedule(now: () => number) {
   }
 }
 
-/** The workspace and clock for a seeded page. A refusal is written on the document and rethrown. */
 export function seededWindow(search: string): SeededWindow {
   learnFixtureAgents()
   try {
@@ -42,6 +42,7 @@ export function seededWindow(search: string): SeededWindow {
     const planned = new URLSearchParams(search).has("plan")
     const screening = new URLSearchParams(search).has("screening")
     const nudged = new URLSearchParams(search).has("nudge")
+    const commanded = new URLSearchParams(search).has("commands")
     return {
       workspace: inMemorySource(schedule(now), {
         index: coordinated
@@ -53,9 +54,12 @@ export function seededWindow(search: string): SeededWindow {
           ? withNudge(built.transcripts)
           : planned
             ? withPlan(built.transcripts)
-            : new Map(built.transcripts),
+            : commanded
+              ? withCommands(built.transcripts)
+              : new Map(built.transcripts),
       }),
       now,
+      terminals: commanded ? inMemoryTerminals({ now }) : undefined,
       issues: sampleIssues(now, {
         projectIds: ["load-desktop"],
         count: issueCount(new URLSearchParams(search).get("issues")),
@@ -66,6 +70,34 @@ export function seededWindow(search: string): SeededWindow {
       document.documentElement.dataset.seededRefusal = error.reason
     throw error
   }
+}
+
+const COMMANDS = [
+  "Check what is installed:",
+  "```bash\npnpm --version\n```",
+  "Then run the tests that changed:",
+  "```bash\npnpm vitest run src/export.test.ts\n```",
+].join("\n\n")
+
+function withCommands(
+  transcripts: ReadonlyMap<string, Transcript>,
+): Map<string, Transcript> {
+  const next = new Map(transcripts)
+  const [id, transcript] =
+    [...transcripts].find(([, each]) => each.messages.length > 1) ?? []
+  if (id === undefined || transcript === undefined) return next
+  const reply = transcript.messages.map((message) => message.role).lastIndexOf("agent")
+  next.set(id, {
+    ...transcript,
+    messages: transcript.messages
+      .slice(0, reply + 1)
+      .map((message, index) =>
+        index === reply && message.role === "agent"
+          ? { ...message, parts: [{ kind: "text", text: COMMANDS }] }
+          : message,
+      ),
+  })
+  return next
 }
 
 const PLANNED = "seeded-plan"
@@ -179,7 +211,6 @@ function withCoordinators(index: WorkspaceIndex): WorkspaceIndex {
   }
 }
 
-/** How many seeded issues a page asks for: a whole number up to 20,000, else none. */
 function issueCount(value: string | null): number {
   if (value === null || !/^\d{1,5}$/.test(value)) return 0
   return Math.min(Number(value), 20_000)

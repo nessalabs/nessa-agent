@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The caret follows the focused pane: into its composer whenever another
- * pane takes focus or what held the caret went away, and never out of a
- * list the person is walking, or a dialog.
- */
 import { act, useLayoutEffect, useRef, useSyncExternalStore } from "react"
 import { arrivalWaitingAttribute } from "./arrival"
 import { createRoot, type Root } from "react-dom/client"
@@ -47,7 +42,6 @@ import {
   type FocusClock,
 } from "./focus"
 
-/** A clock the test moves. The search reads this, not `performance.now`. */
 function manualClock(): FocusClock & { time: number } {
   return {
     time: 0,
@@ -57,14 +51,10 @@ function manualClock(): FocusClock & { time: number } {
   }
 }
 
-/** Panes as the page draws them, each with a composer, and a list beside them. */
 function Page() {
   const root = useRef<HTMLDivElement>(null)
   const store = useWorkspaceStore()
   useFocusFollowsPane(store, root)
-  // The product paints a new column with the boxes. This page draws the
-  // articles in the turn, and writes the mark in that commit, so these
-  // tests follow the caret rather than the paint wait.
   const shown = useSyncExternalStore(store.subscribe, () =>
     selectShownSessionIds(store.getState()),
   )
@@ -111,7 +101,6 @@ function Page() {
       <div className="split-panes-grid" data-split-grid>
         {(panes ? panesOf(panes) : []).map((pane, index) => (
           <article key={pane.key} data-pane-key={pane.key}>
-            {/* An approval, which goes once it is answered. */}
             {asking.includes(shown[index]) ? (
               <button type="button">Approve</button>
             ) : null}
@@ -143,7 +132,6 @@ afterEach(async () => {
   animation.restore()
 })
 
-/** The frames the caret's landing asked for, run because the test says so. */
 const frames = () => flushAnimationFrames(animation, act)
 const caretIn = () => document.activeElement?.getAttribute("aria-label")
 
@@ -238,11 +226,9 @@ it("follows a pane taking focus even from a list, and leaves a list walked in on
   await frames()
   const row = host.querySelector<HTMLElement>("[data-list-row]")
   row?.focus()
-  // The list opens another session in the focused pane: the caret stays in the list.
   await act(async () => void store.dispatch(openSession({ sessionId: "c" })))
   await frames()
   expect(document.activeElement).toBe(row)
-  // Another pane takes focus (⌘1): the caret goes with it.
   await act(async () => void store.dispatch(focusPane({ pane: 1 })))
   await frames()
   expect(caretIn()).toBe("Message 1")
@@ -279,7 +265,6 @@ it("picks the caret up when what held it in the pane goes away, as an answered a
   )
   host.querySelector<HTMLButtonElement>("[data-pane-key] button")?.focus()
   expect(document.activeElement?.textContent).toBe("Approve")
-  // Answered: the conversation no longer asks, and the button goes. The pane is as it was.
   await asked(null, 6)
   await frames()
   expect(caretIn()).toBe("Message 1")
@@ -304,12 +289,10 @@ it("puts the caret in the focused pane's composer when the panes come back from 
   const focused = store.getState().workspace.panes?.focused
   await act(async () => void store.dispatch(showContent({ content: "agents" })))
   await frames()
-  // In the overview, the keyboard is its own: nothing here takes it.
   const row = host.querySelector<HTMLElement>("[data-list-row]")
   row?.focus()
   row?.remove()
   expect(document.activeElement).toBe(document.body)
-  // ⌘ and the focused pane's number: it goes to the pane it is already on.
   await act(async () => void store.dispatch(focusPane({ pane: focused ?? 1 })))
   await frames()
   expect(store.getState().workspace.content).toBe("panes")
@@ -425,8 +408,6 @@ it("keeps looking through a flight longer than thirty frames", async () => {
   const clock = manualClock()
   const stop = focusInFront(host, clock)
   try {
-    // Ninety frames at 4ms is 360ms: past the 340ms flight and a 50-frame cap
-    // at 240Hz, inside the one-second budget.
     for (let i = 0; i < 90; i++) {
       clock.time += 4
       await act(async () => animation.runFrame())
@@ -542,7 +523,6 @@ it("waits for a window widget's body rather than focusing the pane beneath it", 
   }
 })
 
-/** Queue the public store event whose settlement the mounted hook owns. */
 async function queueSettlement(store: ReturnType<typeof testStore>, cause: string) {
   if (cause === "widget") {
     await act(async () =>
@@ -573,7 +553,6 @@ it.each(["pane", "widget", "overview-before", "overview-between"])(
   },
 )
 
-/** Record the browser-edge callbacks so a test may deliver one after cancellation. */
 function recordedRequests() {
   const request = window.requestAnimationFrame
   const callbacks: FrameRequestCallback[] = []

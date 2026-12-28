@@ -3,6 +3,7 @@ import {
   maxLibraryPage,
   maxLibraryQueryCharacters,
   ProductMethod,
+  simulatorLimits,
 } from "../generated/product.js"
 import { longestWait, ordinaryWaitMs } from "../domain/method-waits.js"
 import { productShape, mismatch } from "../protocol/product-shape.js"
@@ -29,6 +30,8 @@ export const artifactBounds = {
   libraryPage: maxLibraryPage,
   libraryQueryCharacters: maxLibraryQueryCharacters,
 } as const
+
+export const simulatorBounds = simulatorLimits
 
 export const mcpAppDeadlines = Object.freeze({
   callToolMs: longestWait(ProductMethod.McpAppsCallTool, {}) ?? ordinaryWaitMs,

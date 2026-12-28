@@ -26,7 +26,6 @@ async fn contradictory_restored_origin_cannot_revive_superseded_work() {
     assert!(agent.owed_turns().await.is_empty());
     let snapshot = storage.snapshot();
     bounded(agent.close(actor())).await.unwrap();
-    // The unmodified ordinary input remains valid and supersedes the failure.
     let ordinary = MemoryStorage::default();
     ordinary.0.lock().unwrap().snapshot = Some(snapshot.clone());
     let (restored, _, _) = workflow_from_storage(ordinary).await;
@@ -189,8 +188,6 @@ async fn caller_created_successor(source_first: bool) {
     };
     assert_eq!(agent.active_execution_id(), Some(original_id.clone()));
     if !source_first {
-        // A real owed stop still cannot make an earlier caller input its
-        // successor. This isolates forward order from stop validation.
         *backend.execution_report.lock().unwrap() = Some(ExecutionReport::cancelled_locally(
             CleanupReport::confirmed(CloseOutcome { forced: false }),
         ));
@@ -356,8 +353,6 @@ async fn a_saved_resume_origin_survives_a_later_source_checkpoint() {
     bounded(backend.dispatched.notified()).await;
     let mut snapshot = storage.snapshot();
     bounded(agent.close(actor())).await.unwrap();
-    // A later final decision changes eligibility, not the already saved
-    // admission fact. This does not depend on the best-effort resume audit.
     let source = &mut snapshot.invocations[0];
     let mut checkpoint = source.scheduling.last().unwrap().clone();
     checkpoint.before = Some(InvocationStage::Cancelled);

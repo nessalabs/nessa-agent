@@ -14,7 +14,6 @@ struct ExhaustedEvents {
 impl ExecutionEventStream for ExhaustedEvents {
     fn next(&mut self) -> ProviderObservationFuture<'_> {
         Box::pin(async move {
-            // This fixture produces invocation observations only after execute starts.
             if self.started.load(Ordering::SeqCst) == 0 {
                 return std::future::pending().await;
             }

@@ -9,7 +9,6 @@ import type { ConversationView } from "../../application/view"
 import type { ReadFailure } from "../../model"
 import { scenarioEffects } from "./effects"
 
-/** What following `id` is told first: its view, or the word and cause for none. */
 function firstWord(effects: ConversationEffects, id: string) {
   return new Promise<
     { view: ConversationView } | { failed: ReadFailure; cause: unknown }
@@ -53,7 +52,6 @@ it("publishes complete history after echo admission and preserves it on replay",
     attachments: [],
     files: [],
   })
-  // Each change is told to the follower, a task later.
   await effects.submit(input)
   await Promise.resolve()
   const first = views.at(-1)
@@ -94,26 +92,15 @@ it("publishes complete history after echo admission and preserves it on replay",
     }),
   )
   await Promise.resolve()
-  // Nothing is told after the follow is stopped.
   expect(views).toHaveLength(told)
 })
 
-/**
- * The substitute is held to the same port the gateway adapter implements.
- *
- * A substitute that answers a failed read with something the port does not
- * promise is a substitute the panel could not have been written against: the
- * store's own fallback would absorb the difference and every test would stay
- * green while the two adapters disagreed.
- */
 it("refuses a follow the offline scenario cannot serve in the port's own words", async () => {
   const said = await firstWord(
     scenarioEffects("offline"),
     "00000000-0000-4000-8000-000000000001",
   )
   expect(said).toMatchObject({ failed: "unavailable" })
-  // The scenario's own sentence is still the cause, so a developer reading the
-  // console learns which backend refused and why.
   const cause = (said as { cause: unknown }).cause
   expect(cause).toBeInstanceOf(ConversationReadFailedError)
   expect((cause as Error).cause).toMatchObject({ message: "Scenario: backend offline" })
@@ -124,8 +111,6 @@ it("refuses a follow of a conversation the echo scenario never opened the same w
   expect(await firstWord(effects, "never-created")).toMatchObject({
     failed: "unavailable",
   })
-  // And a conversation it did open is still followed, so the guard is about
-  // the failure and not about refusing everything.
   await effects.create("00000000-0000-4000-8000-000000000001")
   expect(await firstWord(effects, "00000000-0000-4000-8000-000000000001")).toMatchObject({
     view: { sessionId: "00000000-0000-4000-8000-000000000001" },
@@ -175,11 +160,9 @@ it("echoes the images it was sent back as published files it holds, until it clo
   const read = await effects.readHeldFile(conversationId, file, signal)
   expect(await read.text()).toBe("png")
   expect(read.type).toBe("image/png")
-  // Held as another type, it is another file, which nothing holds.
   await expect(
     effects.readHeldFile(conversationId, { ...file, mediaType: "image/jpeg" }, signal),
   ).rejects.toMatchObject({ reason: "not-held" })
-  // Closing lets go of the bytes, as the gateway does; the record stays.
   await effects.close(conversationId)
   await expect(effects.readHeldFile(conversationId, file, signal)).rejects.toBeInstanceOf(
     HeldFileReadError,

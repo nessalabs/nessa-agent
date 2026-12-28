@@ -63,8 +63,6 @@ pub fn wire_request(request: &PageRequest) -> RecordPageRequest {
     }
 }
 
-/// Validate a source page through sync-engine before flattening its shared
-/// scope into the product envelope, then encode under the response ceiling.
 pub fn encode_page(
     request_id: &str,
     request: &PageRequest,
@@ -101,7 +99,6 @@ pub fn encode_page(
     })
 }
 
-/// Convert a response while preserving every echoed request field for core validation.
 pub fn decode_head(wire: SessionsGetRecordsHeadResult) -> Result<(Scope, u64), ReadWireError> {
     Ok((decode_scope(&wire.scope)?, decimal_u64(&wire.head)?))
 }

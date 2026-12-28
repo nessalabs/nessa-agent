@@ -71,8 +71,6 @@ async fn recorded_end_refuses_admission_while_watch_publication_is_held() {
     })
     .await
     .unwrap();
-    // subscribe clones/version-loads, without borrowing the held watch value.
-    // The retained snapshot must reject before polling that value or ready enqueue.
     let notifying_connection = connection.clone();
     let runtime = Handle::current();
     let mut notifying = tokio::task::spawn_blocking(move || {

@@ -25,7 +25,6 @@ export interface AgentSetupSource {
 
 const Setup = React.createContext<AgentSetupSource | undefined>(undefined)
 
-/** Native composition supplies setup; previews and remote browser views omit it. */
 export function AgentSetupProvider({
   source,
   children,
@@ -58,13 +57,11 @@ function keptKeyOnly(choice: AgentChoice): boolean {
   )
 }
 
-/** A setup action never resends the message whose refusal opened this view. */
 export function SelectedAgentSetup({
   agent,
   recovery = false,
 }: {
   agent: string
-  /** First-use hints follow published missing-runtime/authentication answers. */
   recovery?: boolean
 }) {
   const source = React.useContext(Setup)
@@ -82,12 +79,6 @@ export function SelectedAgentSetup({
   )
 }
 
-/**
- * The setup card for a message refused because `refused` is not set up, for
- * the agent the chat runs `next`: the refused agent's recovery while it is
- * still the one chosen, and otherwise only the setup the newly chosen agent
- * still needs, which is none once it is ready.
- */
 export function RefusedAgentSetup({
   refused,
   next,
@@ -116,7 +107,6 @@ function SelectedSetup({
   const [readiness, setReadiness] = React.useState<AgentReadiness>("unknown")
   const [checking, setChecking] = React.useState(true)
   const [answered, setAnswered] = React.useState(false)
-  // Undefined until the host answers, so neither sign-in nor key entry flashes.
   const [loginAvailable, setLoginAvailable] = React.useState<boolean>()
   const [signingIn, setSigningIn] = React.useState(false)
   const [loginFailed, setLoginFailed] = React.useState(false)
@@ -138,7 +128,6 @@ function SelectedSetup({
     )
     setChecking(false)
     setAnswered(true)
-    // Login-launch availability is independent of a runtime readiness answer.
     void source
       .loginAvailable(agent)
       .catch(() => false)

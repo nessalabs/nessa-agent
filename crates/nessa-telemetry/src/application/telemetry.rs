@@ -144,9 +144,6 @@ impl Telemetry {
         let Some(dispatcher) = &self.dispatcher else {
             return true;
         };
-        // One deadline for both finding room in the queue and the worker
-        // getting to the flush: a sink that never returns cannot hold the
-        // caller past `wait` (`a_flush_behind_a_stuck_sink_keeps_its_deadline`).
         let deadline = clock::os::now() + wait;
         let (done, flushed) = mpsc::channel();
         let mut flush = Work::Flush(done);
@@ -173,8 +170,6 @@ impl Telemetry {
     pub fn shutdown(&self, wait: Duration) -> bool {
         let flushed = self.flush(wait);
         if let Some(dispatcher) = &self.dispatcher {
-            // The worker ends when the last queue sender is dropped; taking
-            // the handle here only stops a second shutdown from waiting.
             let _ = dispatcher.worker.lock().map(|mut worker| worker.take());
         }
         flushed
@@ -317,8 +312,6 @@ mod tests {
         let gate = Arc::new(Mutex::new(()));
         let held = gate.lock().unwrap();
         let telemetry = Telemetry::new(vec![Box::new(Blocking(gate.clone()))], 1).unwrap();
-        // The worker takes one and waits on the gate; one more fills the
-        // queue; the rest find it full.
         for _ in 0..10 {
             telemetry.emit(point("p"));
         }
@@ -332,7 +325,6 @@ mod tests {
         let gate = Arc::new(Mutex::new(()));
         let held = gate.lock().unwrap();
         let telemetry = Telemetry::new(vec![Box::new(Blocking(gate.clone()))], 1).unwrap();
-        // The worker is stuck on one event and the queue is full behind it.
         telemetry.emit(point("p"));
         telemetry.emit(point("p"));
         telemetry.emit(point("p"));

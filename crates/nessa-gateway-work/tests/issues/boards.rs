@@ -227,28 +227,34 @@ async fn spec_workarea_040_a_plugin_makes_lists_and_reads_tasks_as_itself() {
 }
 
 #[tokio::test]
-async fn spec_workarea_040_no_project_and_no_name_reach_no_task() {
+async fn spec_workarea_040_without_a_project_a_plugin_reaches_no_task() {
+    let fixture = Fixture::new();
+    let issue = fixture.open("Task", None).await;
+    for method in METHODS {
+        let params = match method {
+            "issues.create" => new_task(),
+            "issues.list" => json!({}),
+            _ => json!({"issueId": issue.id.as_str()}),
+        };
+        assert_eq!(
+            call(&fixture.area, &plugin(None), method, params).await,
+            no("not_allowed"),
+            "{method}"
+        );
+    }
+    assert_eq!(fixture.door.asked(), []);
+}
+
+#[tokio::test]
+async fn spec_workarea_040_a_visitor_goes_through_the_door() {
     let fixture = Fixture::new();
     let issue = fixture.open("Task", None).await;
     let visitor = AdmittedAs::Visitor {
         person: principal("ann"),
     };
-    for (caller, told) in [
-        (plugin(None), "not_allowed"),
-        (admitted(person("ann", "org"), visitor), "not_allowed"),
-    ] {
-        for method in METHODS {
-            let params = match method {
-                "issues.create" => new_task(),
-                "issues.list" => json!({}),
-                _ => json!({"issueId": issue.id.as_str()}),
-            };
-            assert_eq!(
-                call(&fixture.area, &caller, method, params).await,
-                no(told),
-                "{method}"
-            );
-        }
-    }
-    assert_eq!(fixture.door.asked(), []);
+    let visitor = admitted(person("ann", "org"), visitor);
+    let named = json!({"issueId": issue.id.as_str()});
+    let read = call(&fixture.area, &visitor, "issues.get", named).await;
+    assert_eq!(read.unwrap()["issue"]["title"], "Task");
+    assert_eq!(fixture.door.asked().first(), Some(&Asked::Open));
 }

@@ -2605,6 +2605,13 @@
       "destructive": false
     },
     {
+      "name": "enterprise.listAdmins",
+      "params": null,
+      "grant": "organization.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "enterprise.prepareChange",
       "params": "EnterprisePrepareChangeParams",
       "grant": "organization.read",
@@ -2756,6 +2763,13 @@
       "params": "VisitorsAttestParams",
       "grant": "organization.visit",
       "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "visitors.listOffers",
+      "params": null,
+      "grant": "organization.visit",
+      "readOnly": true,
       "destructive": false
     },
     {
@@ -3249,6 +3263,13 @@
       "destructive": false
     },
     {
+      "name": "simulators.watch",
+      "params": "SimulatorParams",
+      "grant": "simulators.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "simulators.start",
       "params": "SimulatorPowerParams",
       "grant": "simulators.manage",
@@ -3286,6 +3307,20 @@
     {
       "name": "simulators.press",
       "params": "SimulatorPressParams",
+      "grant": "simulators.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "simulators.install",
+      "params": "SimulatorsInstallParams",
+      "grant": "simulators.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "simulators.cancelInstall",
+      "params": "SimulatorsCancelInstallParams",
       "grant": "simulators.manage",
       "readOnly": false,
       "destructive": true

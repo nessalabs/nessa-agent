@@ -86,8 +86,6 @@ use std::sync::{Condvar, MutexGuard, PoisonError};
 #[cfg(any(test, feature = "test-support"))]
 use std::time::Duration;
 
-/// A grant write that has entered its blocking task and will not commit
-/// until [`GrantWritePause::release`]. The permit is held across the wait.
 #[cfg(any(test, feature = "test-support"))]
 pub struct GrantWritePause {
     entered: Mutex<bool>,
@@ -148,20 +146,12 @@ impl GrantWritePause {
     }
 }
 
-/// The tables and their version, defined once.
 const DEFINITION: &str = include_str!("schema.sql");
 
 pub(crate) fn schema() -> Result<Schema, OpenError> {
     Schema::new(DEFINITION)?.starting_again_before(27)
 }
 
-/// One owner's conversations that a list shows, newest summary first, at most
-/// `?5` of them. The index on the owner's three columns finds the owner's rows,
-/// each summary and tombstone is looked up by key, and the sort keeps only the
-/// limit, so what it reads is the owner's own conversations and nobody else's
-/// (`the_list_query_reads_only_its_owners_rows_however_many_others_there_are`).
-/// A row with a tombstone is left out here because the tombstone is what
-/// `Conversation::deletion` is read from.
 pub fn list_query() -> String {
     format!(
         "
@@ -181,52 +171,21 @@ pub fn list_query() -> String {
     )
 }
 
-/// Every deletion not yet erased, by the partial index that holds only those.
 pub const UNFINISHED: &str =
     "SELECT conversation_id FROM deletions WHERE erased = 0 ORDER BY conversation_id";
 
-/// Ownership records, tombstones and summaries in one private database,
-/// `metadata.sqlite3` (docs/adr/done/196-conversation-metadata-database.md).
-///
-/// A record is written once, and creating the same identity again returns it
-/// (`a_tombstone_outlives_reopening_and_its_identity_is_never_created_again`).
-/// A tombstone and a summary each name their record by a foreign key, so
-/// neither can stand without it (`nothing_stands_without_its_record`). A row
-/// that cannot be read back is refused where it is read, never repaired
-/// (`a_row_that_cannot_be_read_is_refused_and_never_read_as_absent`).
-///
-/// One connection, held one call at a time, off the async runtime.
-///
-/// A share grant change asks the conversation access policy inside the
-/// transaction that writes it ([`Self::with_access_policy`]); a store given
-/// none refuses every change, as one whose policy cannot decide does.
 pub struct LocalConversationStore {
     connection: Arc<Mutex<Connection>>,
     changes: CatalogueChanges,
     access: Option<Arc<dyn ConversationAccessPolicyEvaluator>>,
     grant_path: std::path::PathBuf,
     person_links: std::sync::RwLock<Option<Arc<person_links::LocalPersonLinks>>>,
-    /// One mutex per `(conversation, receiver)`, taken by that grant's
-    /// revision hold and by a change of that same grant. A turn on one
-    /// grant does not block a change or a turn on another. The entry is
-    /// removed when the last permit drops.
-    ///
-    /// Taken before the connection lock, never after. `change` and
-    /// `hold_revision` both take this first and the connection inside
-    /// `run`; a caller that already holds the connection must not call them.
-    /// A queued turn keeps its permit until `enqueue` returns. A native
-    /// steer drops it after the save and before the provider injection
-    /// wait, then compares the revision again.
     grant_gates: Arc<share_grants::GrantGates>,
     grant_log: tokio::sync::watch::Sender<u64>,
-    /// When set, the next grant write blocks inside its blocking task,
-    /// still holding the permit, until [`GrantWritePause::release`].
     #[cfg(any(test, feature = "test-support"))]
     grant_write_pause: Mutex<Option<Arc<GrantWritePause>>>,
     #[cfg(any(test, feature = "test-support"))]
     list_snapshot_pause: Mutex<Option<ListSnapshotPause>>,
-    /// Held across the admission row read and the revision read, so a test
-    /// can commit a tombstone on another connection between them.
     #[cfg(any(test, feature = "test-support"))]
     admission_snapshot_pause: Mutex<Option<AdmissionSnapshotPause>>,
 }
@@ -235,23 +194,14 @@ type ListSnapshotPause = (Arc<std::sync::Barrier>, Arc<std::sync::Barrier>);
 #[cfg(any(test, feature = "test-support"))]
 type AdmissionSnapshotPause = (Arc<std::sync::Barrier>, Arc<std::sync::Barrier>);
 impl LocalConversationStore {
-    /// Open the database at `path`, in a composition-selected directory that
-    /// must be private and owned by this OS user, creating it when absent.
-    /// The opener's own error is returned, because composition decides from
-    /// it whether starting again could help
-    /// (docs/adr/todo/202-versioned-local-datasets.md).
     pub fn open(path: &Path) -> Result<Self, ConversationStoreOpenError> {
         Self::open_with_grants(path, &grant_database::path(path))
     }
 
-    /// Open composition-selected metadata and grant files. Production injects
-    /// an independent access-grants namespace. `open` uses a sibling grant
-    /// file for standalone stores; both use this one schema implementation.
     pub fn open_with_grants(
         path: &Path,
         grants: &Path,
     ) -> Result<Self, ConversationStoreOpenError> {
-        // Refuse a foreign grant version before opening conversation metadata.
         let grant_path = grants.to_owned();
         let _grants = grant_database::open(&grant_path).map_err(|cause| {
             ConversationStoreOpenError::Grants {
@@ -294,8 +244,6 @@ impl LocalConversationStore {
             admission_snapshot_pause: Mutex::new(None),
         })
     }
-    /// The access policy a share grant change is admitted by, in its
-    /// transaction. Composition gives the one it injects everywhere else.
     pub fn with_access_policy(
         mut self,
         policy: Arc<dyn ConversationAccessPolicyEvaluator>,
@@ -303,8 +251,6 @@ impl LocalConversationStore {
         self.access = Some(policy);
         self
     }
-    /// Hold the next grant write inside its blocking task until `pause` is
-    /// released. The permit stays taken across that wait.
     #[cfg(any(test, feature = "test-support"))]
     pub fn pause_grant_writes(&self, pause: Arc<GrantWritePause>) {
         *self
@@ -313,9 +259,6 @@ impl LocalConversationStore {
             .unwrap_or_else(PoisonError::into_inner) = Some(pause);
     }
 
-    /// Ownership, summaries, tombstones, live grants, and grants whose latest
-    /// journal row is a revoke. A row whose identity this cut cannot name is
-    /// skipped. The database itself failing to read is the error.
     pub fn export_facts(&self) -> ConversationFuture<'_, ExportFacts> {
         self.run(|connection| export::read(connection))
     }
@@ -339,8 +282,6 @@ impl LocalConversationStore {
             .unwrap_or_else(PoisonError::into_inner) = Some((entered, resume));
     }
 
-    /// Hold the next admission read after the row and tombstone, before the
-    /// revision, until `resume`. The read stays inside its transaction.
     #[cfg(any(test, feature = "test-support"))]
     pub fn pause_admission_snapshot(
         &self,
@@ -389,9 +330,6 @@ impl LocalConversationStore {
                         tracing::warn!("person attribution reconciliation remains owed");
                     }
                 }
-                // A call that panicked left no transaction open — rusqlite
-                // rolls one back as it unwinds — so the connection is still
-                // fit for the next caller.
                 let mut connection = connection
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -403,7 +341,6 @@ impl LocalConversationStore {
     }
 }
 
-/// A group that owns a conversation not yet erased is not deleted.
 impl nessa_auth::application::group_admin::GroupResources for LocalConversationStore {
     fn keeps(
         &self,
@@ -437,19 +374,10 @@ impl nessa_auth::application::group_admin::GroupResources for LocalConversationS
     }
 }
 
-/// Whether `error` is one row's value that cannot be taken as the type its
-/// column holds — text that is not UTF-8, say, which `STRICT` does not refuse —
-/// rather than the database failing to answer. The first is that row's damage,
-/// and costs a list or a startup finish that row alone
-/// (`a_row_whose_text_is_not_utf8_costs_its_list_that_row_alone`).
 fn damaged(error: &Error) -> bool {
-    // Bounded acquisition substitutes a BLOB for refused text. That typed
-    // value error, like invalid UTF-8, belongs to the row, not the query
-    // (`oversized_text_costs_its_list_one_row_and_remains_refused_by_exact_reads`).
     matches!(error, Error::Utf8Error(..) | Error::InvalidColumnType(..))
 }
 
-/// A row's cells, `None` when they are [`damaged`].
 fn cells<T>(stored: rusqlite::Result<T>) -> Result<Option<T>, ConversationError> {
     match stored {
         Ok(stored) => Ok(Some(stored)),
@@ -458,15 +386,11 @@ fn cells<T>(stored: rusqlite::Result<T>) -> Result<Option<T>, ConversationError>
     }
 }
 
-/// SQLite could not be asked. Logged here, once, because every caller only
-/// learns `Metadata`.
 fn failed(error: Error) -> ConversationError {
     tracing::error!(%error, "conversation metadata could not be read or written");
     ConversationError::Metadata
 }
 
-/// A stored row that does not make a valid value. Refused, never repaired: the
-/// row stays as it is for whoever looks.
 fn unreadable(table: &'static str, id: &str) -> ConversationError {
     tracing::warn!(
         table,
@@ -476,8 +400,6 @@ fn unreadable(table: &'static str, id: &str) -> ConversationError {
     ConversationError::Metadata
 }
 
-/// A tombstone that cannot stand beside its conversation is refused, never
-/// repaired.
 fn contradicted(contradiction: DeletionContradiction) -> ConversationError {
     tracing::error!(
         ?contradiction,
@@ -493,8 +415,6 @@ fn stored_time(value: u64) -> Result<i64, ConversationError> {
     i64::try_from(value).map_err(|_| ConversationError::Metadata)
 }
 
-/// The receiver a catalogue read is narrowed to, or `None` for the owner,
-/// who reads every row.
 fn granted_to(reader: &Reader) -> Option<String> {
     match reader {
         Reader::Owner | Reader::OwnerPhone(_) => None,
@@ -502,8 +422,6 @@ fn granted_to(reader: &Reader) -> Option<String> {
     }
 }
 
-/// SQL collects candidates; the current first-party reader asks Cedar before
-/// exposing scope or loaded target facts. Refusal ends the complete source read.
 fn admit_catalogue_target(reader: &Reader, owner: &Owner) -> Result<(), ConversationError> {
     if let Reader::OwnerPhone(phone) = reader {
         phone
@@ -630,8 +548,6 @@ fn granted_head(
         .map_err(failed)
 }
 
-/// Read inside the caller's metadata transaction, so a list's rows and head
-/// observe the same committed grants and summaries.
 fn catalogue_head(
     connection: &Connection,
     owner: &Owner,
@@ -658,9 +574,13 @@ fn catalogue_head(
     })
 }
 
-/// The head and the latest retained change are one fact: a conversation's
-/// revision or a departure to another owner. No row for a new owner means
-/// zero; a missing counter beside existing changes is damage.
+const OWNER_HEAD_LATEST_SQL: &str = "SELECT MAX(revision) FROM (
+     SELECT MAX(change_revision) AS revision FROM conversations
+     WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3
+     UNION ALL
+     SELECT MAX(departure_revision) AS revision FROM owner_transfers
+     WHERE organization_id = ?1 AND from_kind = ?2 AND from_id = ?3)";
+
 fn owner_head(connection: &Connection, owner: &Owner) -> Result<i64, ConversationError> {
     let head: Option<i64> = connection
         .cached_row(
@@ -671,17 +591,7 @@ fn owner_head(connection: &Connection, owner: &Owner) -> Result<i64, Conversatio
         .optional()
         .map_err(failed)?;
     let latest: Option<i64> = connection
-        .cached_row(
-            &format!(
-                "SELECT MAX(revision) FROM (
-                     SELECT change_revision AS revision FROM conversations WHERE {OWNED_BY}
-                     UNION ALL
-                     SELECT departure_revision FROM owner_transfers
-                     WHERE organization_id = ?1 AND from_kind = ?2 AND from_id = ?3)"
-            ),
-            owned_by(owner),
-            |row| row.get(0),
-        )
+        .cached_row(OWNER_HEAD_LATEST_SQL, owned_by(owner), |row| row.get(0))
         .map_err(failed)?;
     match (head, latest) {
         (None, None) => Ok(0),
@@ -690,8 +600,6 @@ fn owner_head(connection: &Connection, owner: &Owner) -> Result<i64, Conversatio
     }
 }
 
-/// Allocate inside the transaction that changes the owner's visible value.
-/// A missing owner row for an existing conversation is damage, not a new epoch.
 fn next_revision(
     connection: &Connection,
     owner: &Owner,
@@ -730,10 +638,8 @@ fn next_revision(
         .map_err(failed)
 }
 
-/// The rows `owned_by` names: one owner's, as `?1`, `?2` and `?3`.
 const OWNED_BY: &str = "organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3";
 
-/// `owner` as the three columns that hold it, in `OWNED_BY`'s order.
 fn owned_by(owner: &Owner) -> [&str; 3] {
     [
         owner.organization().as_str(),
@@ -742,7 +648,6 @@ fn owned_by(owner: &Owner) -> [&str; 3] {
     ]
 }
 
-/// The owner three stored columns name, when they name one.
 fn stored_owner(organization: String, kind: &str, id: &str) -> Option<Owner> {
     Some(Owner::new(
         OrganizationId::new(organization).ok()?,
@@ -750,7 +655,6 @@ fn stored_owner(organization: String, kind: &str, id: &str) -> Option<Owner> {
     ))
 }
 
-/// A conversation row as its columns hold it, in [`Self::COLUMNS`] order.
 pub(super) struct StoredConversation {
     id: String,
     organization: String,
@@ -775,8 +679,6 @@ impl StoredConversation {
                                    creation_action, creation_requested_at_ms, agent, model, \
                                    approval_mode, app_namespace, creator_id, \
                                    creation_owner_kind, creation_owner_id, made_for, role";
-    /// How many columns [`Self::COLUMNS`] names: where a query's own
-    /// columns after them start.
     pub(super) const WIDTH: usize = 16;
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
@@ -843,8 +745,6 @@ struct StoredSummary {
     ask: Option<String>,
 }
 impl StoredSummary {
-    /// Held to the same bounds as one written here: a time a list cannot
-    /// carry makes the summary unreadable.
     fn read(self) -> Option<ConversationSummary> {
         let title = self
             .title
@@ -856,8 +756,6 @@ impl StoredSummary {
             .map(|preview| ConversationPreview::new(&preview))
             .transpose()
             .ok()?;
-        // An ask that cannot be read is left off rather than making the
-        // conversation's whole summary unreadable: the list still shows it.
         let ask = self
             .ask
             .and_then(|ask| match serde_json::from_str::<OwnerAsk>(&ask) {
@@ -880,8 +778,6 @@ const PROVIDER_SESSION_ABSENT: &str = "absent";
 const PROVIDER_SESSION_RECORDED: &str = "recorded";
 const PROVIDER_SESSION_UNKNOWN: &str = "unknown";
 
-/// How an erasure is spelled in `deletions.provider_erasure`. Both directions
-/// are total matches, so a new erasure cannot be stored without a name.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum StoredProviderErasure {
@@ -1040,7 +936,6 @@ fn read_deletion(
         .map_err(contradicted)
 }
 
-/// The conversation, with its tombstone when it has one.
 fn read(
     connection: &Connection,
     id: &ConversationId,
@@ -1071,10 +966,6 @@ fn read(
     }
 }
 
-/// Row, tombstone, catalogue incarnation and `change_revision` from one
-/// transaction. Separate autocommit statements would let another connection
-/// commit a tombstone between the row and the revision, and the token would
-/// then name a revision the row Cedar sees does not have.
 fn read_admission(
     connection: &mut Connection,
     id: &ConversationId,
@@ -1134,8 +1025,6 @@ fn catalogue_incarnation(connection: &Connection, expected: &str) -> Result<(), 
     Ok(())
 }
 
-/// A catalogue row's conversation, revisions, deletion and the role held by
-/// the reader the page is narrowed to, as stored.
 type StoredDescriptor = (StoredConversation, i64, i64, bool, Option<String>);
 
 fn catalogue_descriptor(row: &Row<'_>) -> rusqlite::Result<StoredDescriptor> {
@@ -1157,9 +1046,6 @@ fn checked_descriptor(
     let conversation = stored
         .read()
         .ok_or_else(|| unreadable("conversations", &id))?;
-    // Record integrity, not access: the row was selected by these columns,
-    // so a stored record naming another owner is damage, refused as
-    // unreadable. Who may see the entry is the access policy's.
     if !conversation.allows(owner) {
         return Err(unreadable("conversations", &id));
     }
@@ -1887,8 +1773,6 @@ impl ConversationRepository for LocalConversationStore {
                 .map_err(failed)?;
             let conversation = read(&transaction, &id)?.ok_or(ConversationError::NotFound)?;
             let first_deletion = conversation.deletion().is_none();
-            // Checked before it is written: a tombstone that could not be
-            // read back beside its record is never stored.
             let deleted = conversation.deleted(deletion).map_err(contradicted)?;
             let tombstone = deleted.deletion().ok_or(ConversationError::Metadata)?;
             write_deletion(&transaction, &id, tombstone)?;
@@ -1990,7 +1874,6 @@ impl UnfinishedTurns for LocalConversationStore {
                 let name = cells(row.get::<_, String>(0))?.unwrap_or_default();
                 let failures =
                     cells(row.get::<_, i64>(1))?.and_then(|failures| u32::try_from(failures).ok());
-                // Outer `None`: the cell could not be read as a retry time.
                 let retry_at_ms = match cells(row.get::<_, Option<i64>>(2))? {
                     Some(None) => Some(None),
                     Some(Some(at)) => u64::try_from(at).ok().map(Some),
@@ -3762,9 +3645,6 @@ impl ConversationListing for LocalConversationStore {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take();
-        // `=` on text is byte for byte, which is `Conversation::allows`'s
-        // comparison; the two are held to one answer by
-        // `the_list_asks_whose_a_conversation_is_as_the_domain_answers_it`.
         self.run(move |connection| {
             let limit = i64::try_from(limit).map_err(|_| ConversationError::InvalidInput)?;
             let transaction = connection.transaction().map_err(failed)?;
@@ -3824,8 +3704,6 @@ impl ConversationListing for LocalConversationStore {
                             summary,
                         });
                     }
-                    // Theirs, and it may belong in this list: left out, and
-                    // counted, so the list does not claim to be whole.
                     (conversation, _) => {
                         listed.unreadable += 1;
                         let table = if conversation.is_none() {
@@ -3854,9 +3732,6 @@ impl ConversationListing for LocalConversationStore {
         let reader = reader.clone();
         Box::pin(async move {
             let head = ConversationCatalogue::head(self, &owner, &reader).await?;
-            // A head of zero has no descriptor to start a pass from. The
-            // catalogue pass refuses a boundary that is not past the
-            // completed revision, and both would be zero here.
             if head.revision == 0 {
                 return if cursor.is_some() {
                     Err(ConversationError::CatalogueInvalidRequest)
@@ -3874,8 +3749,6 @@ impl ConversationListing for LocalConversationStore {
                 .unwrap_or(head.revision);
             let incarnation =
                 Id::new(&head.incarnation).map_err(|_| ConversationError::Metadata)?;
-            // Not a device binding. The page reads the incarnation and the
-            // owner; these names exist so the pass can be built at all.
             let scope = Scope::new(
                 Id::new("observe-receiver").map_err(|_| ConversationError::Metadata)?,
                 Id::new("observe-origin").map_err(|_| ConversationError::Metadata)?,
@@ -3895,10 +3768,6 @@ impl ConversationListing for LocalConversationStore {
                 }),
                 None => None,
             };
-            // A row that cannot be read, or a page that cannot be asked, is
-            // not the whole catalogue. No cursor: the pass does not skip the
-            // damage and later claim it finished
-            // (`an_unreadable_summary_leaves_the_page_unfinished_and_keeps_the_others`).
             let page = match ConversationCatalogue::page(
                 self,
                 CataloguePageRequest {
@@ -3953,9 +3822,6 @@ impl ConversationListing for LocalConversationStore {
                 let Some(value) = value else {
                     continue;
                 };
-                // An index for the owner's list, not its admission: the
-                // service admits each listed conversation by the access
-                // policy, and drops any it refuses.
                 if value.descriptor.deleted
                     || value.conversation.deletion().is_some()
                     || !value.conversation.allows(&owner)
@@ -4030,10 +3896,6 @@ impl ConversationCatalogue for LocalConversationStore {
             let cursor_id = pass.cursor.as_ref().map(|key| ConversationId::new(key.id.as_str()).map(|id| id.to_string()).map_err(|_| ConversationError::CatalogueInvalidRequest)).transpose()?.unwrap_or_default();
             let transaction = connection.transaction().map_err(failed)?;
             catalogue_incarnation(&transaction, incarnation)?;
-            // A pass may not reach past the head this reader is shown: the
-            // owner's for the owner, the granted head for a paired reader.
-            // Checking a paired reader's boundary against the owner's head
-            // would let it find that head by probing boundaries.
             let head = owner_head(&transaction, &owner)?;
             let head = match granted_to(&reader) {
                 None => head,
@@ -4042,9 +3904,6 @@ impl ConversationCatalogue for LocalConversationStore {
             if boundary > head {
                 return Err(ConversationError::CatalogueInvalidRequest);
             }
-            // The grant narrows a paired reader's rows here, as an index;
-            // the role it holds is returned with each row for the access
-            // policy, which admits each entry the reader is shown.
             let mut statement = transaction.prepare(&format!(
                 "SELECT {}, creation_revision, change_revision,
                         EXISTS (SELECT 1 FROM deletions AS d WHERE d.conversation_id = conversations.id),
@@ -4134,8 +3993,6 @@ impl ConversationCatalogue for LocalConversationStore {
             let held = share_grants::stored_capabilities(held, &id.to_string())?;
             let conversation = read(&transaction, &id)?
                 .ok_or_else(|| unreadable("conversations", &id.to_string()))?;
-            // Record integrity, not access: the row was selected by these
-            // columns, so a stored record that disagrees with them is damage.
             if !conversation.allows(&owner) || conversation.deletion().is_some() != deleted {
                 return Err(unreadable("conversations", &id.to_string()));
             }
@@ -4599,3 +4456,122 @@ mod tests {
         assert_eq!(row.reason.as_deref(), Some("Past boundary"));
     }
 }
+
+#[cfg(test)]
+mod owner_head_tests {
+    use super::*;
+
+    fn test_connection() -> Connection {
+        let connection = Connection::open_in_memory().unwrap();
+        connection.execute_batch(DEFINITION).unwrap();
+        connection
+    }
+
+    fn person_owner(org: &str, id: &str) -> Owner {
+        Owner::person(
+            OrganizationId::new(org).unwrap(),
+            PrincipalId::new(id).unwrap(),
+        )
+    }
+
+    fn insert_owner_head(connection: &Connection, owner: &Owner, head: i64) {
+        let [org, kind, owner_id] = owned_by(owner);
+        connection
+            .execute(
+                "INSERT INTO catalogue_owners (organization_id, owner_kind, owner_id, head)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (organization_id, owner_kind, owner_id) DO UPDATE SET head = excluded.head",
+                params![org, kind, owner_id, head],
+            )
+            .unwrap();
+    }
+
+    fn insert_conversation(connection: &Connection, owner: &Owner, id: &str, revision: i64) {
+        let [org, kind, owner_id] = owned_by(owner);
+        connection
+            .execute(
+                "INSERT INTO conversations (
+                     id, organization_id, owner_kind, owner_id,
+                     creator_surface, creator_id, creation_action, creation_requested_at_ms,
+                     agent, model, approval_mode, creation_revision, change_revision,
+                     creation_owner_kind, creation_owner_id
+                 ) VALUES (?1, ?2, ?3, ?4, 'desktop', 'alice', 'create', 1, 'claude', 'sonnet', 'ask', ?5, ?5, ?3, ?4)",
+                params![id, org, kind, owner_id, revision],
+            )
+            .unwrap();
+    }
+
+    fn insert_departure(connection: &Connection, owner: &Owner, id: &str, revision: i64) {
+        let [org, kind, owner_id] = owned_by(owner);
+        connection
+            .execute(
+                "INSERT INTO owner_transfers (
+                     conversation_id, organization_id, from_kind, from_id,
+                     to_kind, to_id, initiator_id, surface, action, at_ms, departure_revision
+                 ) VALUES (?1, ?2, ?3, ?4, 'person', 'bob', 'alice', 'desktop', 'transfer', 1, ?5)",
+                params![id, org, kind, owner_id, revision],
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn owner_head_matches_across_empty_conversations_departures_and_owners() {
+        let connection = test_connection();
+        let alice = person_owner("org", "alice");
+        let bob = person_owner("org", "bob");
+
+        assert_eq!(owner_head(&connection, &alice).unwrap(), 0);
+
+        insert_owner_head(&connection, &alice, 3);
+        insert_conversation(&connection, &alice, "c-1", 1);
+        insert_conversation(&connection, &alice, "c-3", 3);
+        assert_eq!(owner_head(&connection, &alice).unwrap(), 3);
+        assert_eq!(owner_head(&connection, &bob).unwrap(), 0);
+
+        insert_owner_head(&connection, &bob, 9);
+        insert_departure(&connection, &bob, "c-dep-9", 9);
+        assert_eq!(owner_head(&connection, &bob).unwrap(), 9);
+        assert_eq!(owner_head(&connection, &alice).unwrap(), 3);
+
+        insert_departure(&connection, &alice, "c-dep-2", 2);
+        assert_eq!(owner_head(&connection, &alice).unwrap(), 3);
+
+        insert_departure(&connection, &alice, "c-dep-3", 3);
+        assert_eq!(owner_head(&connection, &alice).unwrap(), 3);
+
+        insert_owner_head(&connection, &alice, 5);
+        insert_departure(&connection, &alice, "c-dep-5", 5);
+        assert_eq!(owner_head(&connection, &alice).unwrap(), 5);
+    }
+
+    #[test]
+    fn owner_head_uses_indexed_maxima_within_vm_step_budget() {
+        let connection = test_connection();
+        let alice = person_owner("org", "alice");
+        let total_conversations = 500_i64;
+        let total_departures = 50_i64;
+        let highest = total_conversations + total_departures;
+
+        insert_owner_head(&connection, &alice, highest);
+        for revision in 1..=total_conversations {
+            insert_conversation(&connection, &alice, &format!("c-{revision}"), revision);
+        }
+        for offset in 1..=total_departures {
+            let revision = total_conversations + offset;
+            insert_departure(&connection, &alice, &format!("d-{revision}"), revision);
+        }
+
+        assert_eq!(owner_head(&connection, &alice).unwrap(), highest);
+
+        let mut statement = connection.prepare(OWNER_HEAD_LATEST_SQL).unwrap();
+        let latest: Option<i64> = statement.query_row(owned_by(&alice), |row| row.get(0)).unwrap();
+        assert_eq!(latest, Some(highest));
+
+        let vm_steps = statement.get_status(rusqlite::StatementStatus::VmStep);
+        assert!(
+            vm_steps < 100,
+            "expected indexed maxima to stay under 100 VM steps, got {vm_steps}"
+        );
+    }
+}
+

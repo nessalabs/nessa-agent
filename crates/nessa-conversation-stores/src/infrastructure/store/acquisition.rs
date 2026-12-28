@@ -1,4 +1,3 @@
-//! Bounded SQLite text selection before UTF-8 conversion and owned acquisition.
 use crate::domain::{Conversation, ConversationRole};
 use nessa_auth::domain::MAX_IDENTIFIER_BYTES;
 use nessa_session_view::domain::{
@@ -8,7 +7,6 @@ use nessa_sync::replication::domain::MAX_ID_BYTES;
 use nessa_types::agents::AgentId;
 use nessa_types::app_identity::MAX_EXTENSION_APP_ID_BYTES;
 
-/// SQL names are fixed by this adapter, never supplied by a caller.
 pub(super) fn text(column: &str, utf8_max: usize, nullable: bool) -> String {
     let null = if nullable {
         format!("WHEN {column} IS NULL THEN NULL ")
@@ -49,7 +47,6 @@ pub(super) fn conversation(prefix: &str) -> String {
     ].join(", ")
 }
 
-/// The most a stored ask may hold, as `summaries.ask` is checked to.
 const ASK_MAX_BYTES: usize = 8192;
 
 pub(super) fn summary(prefix: &str) -> String {

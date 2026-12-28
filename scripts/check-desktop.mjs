@@ -25,11 +25,6 @@ const format = spawnSync("cargo", ["fmt", "-p", "nessa-app", "--", "--check"], {
 if (format.error) throw format.error
 if (format.status !== 0) process.exit(format.status ?? 1)
 
-// Runs on every platform, including the Linux image that stops short of the
-// native build below. It reads source rather than compiling, which is the
-// point: the compiler would answer this exactly, on a machine that builds for
-// Windows, and there is no such machine here — so this is the one check in the
-// file that says anything about the platforms this host is not.
 const host = "src-tauri/src"
 const sources = new Map()
 const collect = (directory) => {

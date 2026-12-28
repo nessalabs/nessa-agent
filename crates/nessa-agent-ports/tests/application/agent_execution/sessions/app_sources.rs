@@ -140,14 +140,12 @@ fn a5_an_app_naming_another_server_or_tool_than_its_call_was_to_is_refused() {
 
 #[test]
 fn a6_an_app_of_the_messages_own_turn_is_refused_though_that_turn_made_the_call() {
-    // Admission: the turn is not yet among those saved.
     let own = app("turn-2", "call-1", mcp("charts", "show"));
     for message in [from(own.clone()), carrying([own.clone()])] {
         assert_eq!(
             validate_against(&message, |_| None),
             Err(UnknownApp::NoMcpToolCall)
         );
-        // Restoration: the turn did make that call, after its message.
         let restored = snapshot(vec![
             drawing_turn(),
             turn(
@@ -177,7 +175,6 @@ fn a7_a_recorded_writer_does_not_carry_a_context_no_call_drew() {
             UnknownApp::DifferentMcpTool,
         ),
     ] {
-        // Last of the contexts, behind a recorded writer and a recorded one.
         let message = from(drawn())
             .with_app_model_context(carrying([drawn(), stray]).app_model_context().to_vec())
             .unwrap();
@@ -187,14 +184,12 @@ fn a7_a_recorded_writer_does_not_carry_a_context_no_call_drew() {
 
 #[test]
 fn a8_a_restored_message_naming_a_later_turns_call_is_corrupt() {
-    // The drawing turn is saved after the message that names it.
     let restored = snapshot(vec![
         turn("turn-0", from(drawn()), Vec::new()),
         drawing_turn(),
     ]);
     let refused = Err(StorageError::Corrupt(UnknownApp::NoMcpToolCall.to_string()));
     assert_eq!(validation::validate(&restored), refused);
-    // And the same order replayed from a record log (A9).
     assert_eq!(
         fold_changes(None, &record_log(&restored)).map(drop),
         refused
@@ -267,7 +262,6 @@ fn a1b_a_message_steered_into_a_running_turn_names_a_call_that_turn_observed_bef
     let shown = || tool_call("call-1").with_mcp_tool(mcp("charts", "show"));
     for message in [from(drawn()), carrying([drawn()])] {
         judged_steered(message.clone(), vec![shown()], Vec::new(), Ok(()));
-        // Observed again after the message: the first observation counts.
         judged_steered(message.clone(), vec![shown()], vec![shown()], Ok(()));
         judged_steered(
             message,
@@ -289,14 +283,12 @@ fn a1b_a_message_steered_into_a_running_turn_names_a_call_that_turn_observed_bef
 fn a8_a_message_steered_into_a_running_turn_naming_a_call_observed_at_or_after_it_is_corrupt() {
     let shown = || tool_call("call-1").with_mcp_tool(mcp("charts", "show"));
     for message in [from(drawn()), carrying([drawn()])] {
-        // Observed exactly at the offset: the first event after the message.
         judged_steered(
             message.clone(),
             Vec::new(),
             vec![shown()],
             Err(UnknownApp::NoMcpToolCall),
         );
-        // Seen before the message only without its MCP identity.
         judged_steered(
             message.clone(),
             vec![tool_call("call-1"), tool_call("plain")],
@@ -308,8 +300,6 @@ fn a8_a_message_steered_into_a_running_turn_naming_a_call_observed_at_or_after_i
 
 #[test]
 fn a1c_a_message_steered_into_a_running_turn_names_an_earlier_turns_call_past_its_offset() {
-    // `turn-1` completed with `call-1` at its index 2; `turn-2` is running
-    // with no events when the message is steered into it (offset 0).
     let earlier = turn(
         DRAWN,
         text(),
@@ -369,7 +359,6 @@ fn a9_a_replayed_tool_call_rolled_back_with_its_unit_draws_no_app() {
         continuation.apply_unit(&[message("turn-2")]),
         Err(StorageError::Corrupt(UnknownApp::NoMcpToolCall.to_string()))
     );
-    // Applied for good, the same observations draw it.
     continuation.apply_unit(observed).unwrap();
     assert_eq!(continuation.apply_unit(&[message("turn-2")]), Ok(()));
 }

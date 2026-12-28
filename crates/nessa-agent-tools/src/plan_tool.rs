@@ -1,6 +1,3 @@
-//! ```text
-//! update_plan ──admit──▶ checked ──agent_record_plan──▶ SessionSnapshot::plan ──▶ view.plan
-//! ```
 use nessa_agent_ports::agent_execution::sessions::PlanSteps;
 use nessa_conversation::application::{AgentToolRequest, ConversationService};
 use nessa_conversation_core::ConversationId;
@@ -48,8 +45,6 @@ pub(super) fn checked(arguments: Value) -> Result<Vec<ConversationPlanStep>, Str
     plan::checked(arguments).map_err(|refusal| refusal.code().into())
 }
 
-/// The plan's checked steps, and the same steps as the record saves them,
-/// within the record's own bound.
 fn recorded(arguments: Value) -> Result<(Vec<ConversationPlanStep>, PlanSteps), String> {
     let steps = checked(arguments)?;
     let encoded = serde_json::to_string(&steps).map_err(|_| "invalid_request".to_owned())?;
@@ -57,7 +52,6 @@ fn recorded(arguments: Value) -> Result<(Vec<ConversationPlanStep>, PlanSteps), 
     Ok((steps, saved))
 }
 
-/// Checks the plan, admits the turn, and records the plan for it.
 pub(super) async fn run(
     service: ConversationService,
     source: ConversationId,

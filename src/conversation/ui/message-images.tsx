@@ -14,38 +14,14 @@ import {
 } from "../model"
 import { heldFileFailureText, useHeldFile, useRetryHeldFile } from "./held-files"
 
-// The composer's attachment tile, as a shape: square, rounded, on the accent wash.
 const tile = "flex h-16 items-center justify-center overflow-hidden rounded-xl bg-accent"
 
-/**
- * The images a sent turn carried, as tiles under its text.
- *
- * A turn sent from this window still has its object URL, so its tile is the
- * picture as it was attached — the original, not the copy the gateway stored.
- * A turn read back from the gateway — after a reload, or sent from another
- * surface — is known only by reference: its tile is the stored copy, read back
- * from `conversationId` by that reference and painted only once its size and
- * digest are verified (`useHeldFile`). Until then, and for good if there is
- * nothing to read it with, the tile is a labelled placeholder saying what it
- * was and how big; one that could not be read says why instead.
- *
- * A file the turn pointed the agent at gets a tile too, labelled with its name.
- * Nobody ever held its bytes — the message carried where it is, not what is in
- * it — so there is nothing to paint and nothing to fetch, and its full path is
- * the tile's title rather than its label, which would not fit and is not what
- * the person picked it by.
- *
- * Renders nothing for a turn with no attachments, so a text turn's markup is
- * unchanged. An attachment-only turn renders only this, which is why every tile
- * has a name a screen reader and a pointer can both reach, not only a picture.
- */
 export function MessageImages({
   content,
   conversationId,
   onOpen,
 }: {
   content: Readonly<MessageContent>
-  /** The gateway's identity for the conversation, to read referenced images from. */
   conversationId?: string
   onOpen?: (image: OpenedImage) => void
 }) {
@@ -55,7 +31,6 @@ export function MessageImages({
     title: string
     src: string | undefined
     file?: true
-    /** Held by the conversation: painted from it once read back. */
     held?: ImageReference
   }
   const tiles = content.flatMap((part, index): Tile[] => {
@@ -65,8 +40,6 @@ export function MessageImages({
           key: part.placementId,
           label: part.resource.name,
           title: part.resource.name,
-          // An original the webview cannot paint (HEIC, RAW) gets the labelled
-          // tile too, by its file name, rather than a broken picture.
           src: previewableImage(part.resource.mimeType)
             ? part.resource.previewUrl
             : undefined,
@@ -85,7 +58,6 @@ export function MessageImages({
     if (part.type === "image-reference")
       return [
         {
-          // The same image may be sent twice in one message; position disambiguates.
           key: `${part.digest}:${index}`,
           label: imageReferenceLabel(part.mediaType, part.size),
           title: imageReferenceLabel(part.mediaType, part.size),
@@ -103,7 +75,6 @@ export function MessageImages({
           file: true,
         },
       ]
-    // Read back from the gateway: the path is all there ever was.
     if (part.type === "file-reference")
       return [
         {
@@ -142,11 +113,6 @@ export function MessageImages({
   )
 }
 
-/**
- * An image the conversation holds: its verified copy, or the placeholder until
- * there is one. One that could not be read says why, in the words its card
- * would use; one that could not be read now can be asked for again.
- */
 function HeldImageTile({
   conversationId,
   image,
@@ -207,9 +173,7 @@ function Placeholder({
 }: {
   label: string
   file?: true
-  /** Says why it could not be read, in `label`. */
   failed?: true
-  /** An action in the tile, in place of its icon. */
   children?: React.ReactNode
 }) {
   return (

@@ -24,8 +24,6 @@ pub enum TransferredWork {
     Channel(ChannelId),
 }
 
-/// What a transfer did: the owner the work left, and how many
-/// conversations moved with it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OwnerTransferred {
     pub from: Owner,
@@ -33,13 +31,7 @@ pub struct OwnerTransferred {
     pub conversations: usize,
 }
 
-/// Work another store keeps under a channel's project for its owner, which
-/// does not move with the channel (issues and their source).
 pub trait ChannelWork: Send + Sync {
-    /// Whether `owner` keeps any work under `channel`'s project now.
-    ///
-    /// # Errors
-    /// `Unavailable` when the store cannot answer.
     fn holds(&self, owner: &Owner, channel: &ChannelId) -> Result<bool, ConversationError>;
 }
 
@@ -71,16 +63,10 @@ impl ConversationService {
         self.inner.moving.group_closure.get()
     }
 
-    /// Bind the stores that keep work under a channel's project. A channel
-    /// whose project holds any is not transferred; unbound, no channel is.
-    /// A second bind is ignored.
     pub fn bind_channel_work(&self, work: ChannelWorkStores) {
         let _ = self.inner.moving.channel_work.set(work);
     }
 
-    /// The one boundary owner moves are ordered by. Hold it steady while
-    /// work under a channel's project is written in another store, after
-    /// any call that may make a conversation, never around one.
     pub fn owner_moves(&self) -> &OwnerMoves {
         &self.inner.owner_moves
     }
@@ -99,8 +85,6 @@ impl ConversationService {
         })
     }
 
-    /// Bind the one read of group membership. Unbound, a person reaches only
-    /// their own work. A second bind is ignored.
     pub fn bind_group_closure(&self, groups: Arc<dyn GroupClosureReader>) {
         let _ = self.inner.moving.group_closure.set(groups);
     }
@@ -253,11 +237,6 @@ impl ConversationService {
         Ok(caller.owner())
     }
 
-    /// The catalogues a list of `caller`'s reads: `first`, then each group's
-    /// in their closure now.
-    ///
-    /// # Errors
-    /// `Unavailable` when the registry could not be read.
     pub async fn reached_catalogues(
         &self,
         caller: &ConversationCaller,
@@ -285,8 +264,6 @@ impl ConversationService {
         Ok(catalogues)
     }
 
-    /// # Errors
-    /// `Unavailable` when the registry could not be read.
     pub(in crate::application::service) fn reached_owners(
         &self,
         caller: &ConversationCaller,
@@ -315,9 +292,6 @@ impl ConversationService {
         Ok(owners)
     }
 
-    /// Give `work` to `to`. The caller must be in the owner it leaves and in
-    /// `to`, in one organization. Repeating a transfer
-    /// that was cut short finishes it.
     pub async fn transfer_owner(
         &self,
         caller: &ConversationCaller,
@@ -467,10 +441,6 @@ impl ConversationService {
                         return Err(ChannelError::RequestConflict);
                     }
                 }
-                // After the channel row, under `OwnerMoving`: a conversation
-                // being made in it holds `OwnersSteady` until it is written,
-                // so it is either written before this move and seen here, or
-                // made after it under the new owner.
                 let mut moved = 0;
                 let there = store.conversations_in(id).await;
                 for conversation in there.map_err(cut_short)? {
@@ -499,7 +469,6 @@ impl ConversationService {
         }
     }
 
-    /// Move `record` to `to`.
     async fn move_conversation(
         &self,
         caller: &ConversationCaller,
@@ -531,12 +500,6 @@ impl ConversationService {
         Ok(moved)
     }
 
-    /// Whether `id` is no longer a live conversation of `owner`'s: never
-    /// saved, deleted, or moved to another owner. Asked by sweeps that act
-    /// for an owner, which for a group is nobody's person.
-    ///
-    /// # Errors
-    /// When the record cannot be read.
     pub async fn left_owner(
         &self,
         id: &ConversationId,
@@ -551,13 +514,6 @@ impl ConversationService {
             .is_none_or(|record| record.deletion().is_some() || record.owner() != owner))
     }
 
-    /// `id`'s maker, acting through `surface` under `action`: whom work
-    /// relayed into a conversation is sent as when no request is in hand.
-    /// That is the owner of a person's conversation and the person who made
-    /// a group's. `None` when it is not saved.
-    ///
-    /// # Errors
-    /// When the record cannot be read.
     pub async fn maker_of(
         &self,
         id: &ConversationId,

@@ -1,6 +1,5 @@
 import { conversation, type Conversation } from "./types"
 
-/** Open conversation tabs and which one is selected. */
 export type ConversationTabs = {
   conversations: Conversation[]
   activeId: string

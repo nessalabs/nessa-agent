@@ -1,7 +1,5 @@
 //! Launching a configured stdio server, and stopping it with everything it
 //! started.
-// A process adapter: it starts and holds subprocesses for a port its caller
-// owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 use super::{McpError, McpServerLaunch};
 use std::{process::Stdio, time::Duration};
@@ -58,7 +56,6 @@ impl ServerProcess {
         #[cfg(unix)]
         if let Some(group) = self.group.take() {
             // SAFETY: killpg has no memory preconditions; a group that is
-            // already gone answers ESRCH, which is the outcome wanted.
             unsafe {
                 libc::killpg(group, libc::SIGKILL);
             }
@@ -68,7 +65,6 @@ impl ServerProcess {
 impl Drop for ServerProcess {
     fn drop(&mut self) {
         self.kill_group();
-        // `kill_on_drop` kills and reaps the leader itself.
     }
 }
 

@@ -1,8 +1,3 @@
-//! Protected product sessions on the native listener: slice 3 rows PR1–PR13 in
-//! `docs/design/auth/device-pairing.md` ("Protected reads over the native
-//! channel"). Real registry, Cedar, receiver authority, conversation store,
-//! TLS and private storage; the device side is a raw probe that frames product
-//! messages itself, so each refusal is observed on the wire.
 use super::support::{pending, private_root, Fixture, WAIT};
 use nessa_auth::domain::pairing::{peer_principal, ConsentClass, DeviceKey};
 use nessa_auth::{
@@ -63,12 +58,10 @@ use std::{
 use tokio::{net::TcpListener as TokioTcpListener, sync::oneshot};
 use uuid::Uuid;
 
-/// The checked-in conversation access policy, as composition builds it.
 fn access_policy() -> Arc<CedarConversationAccessPolicy> {
     Arc::new(CedarConversationAccessPolicy::new().unwrap())
 }
 
-/// The registry's device verifier, as composition supplies it.
 struct Devices(Arc<nessa_auth_adapters::local::DeviceStore>);
 impl DeviceCredentials for Devices {
     fn verify<'a>(
@@ -93,13 +86,9 @@ impl DeviceCredentials for Devices {
     }
 }
 
-/// The product state a native session is served with: the fixture's registry
-/// and receivers, and a real conversation store for catalogue reads.
 fn sessions(fixture: &Fixture) -> Arc<dyn ProtectedSessions> {
     sessions_with(fixture, Arc::new(Devices(fixture.devices.clone())))
 }
-/// The registry's device verifier whose key lookup cannot read the registry:
-/// the failure a registry that is unavailable reports.
 struct Unreadable(Arc<nessa_auth_adapters::local::DeviceStore>);
 impl DeviceCredentials for Unreadable {
     fn verify<'a>(
@@ -129,7 +118,6 @@ fn sessions_with(
 ) -> Arc<dyn ProtectedSessions> {
     sessions_on(fixture, devices, conversation_store(fixture), false)
 }
-/// The fixture's conversation store, which a native session reads.
 fn conversation_store(fixture: &Fixture) -> Arc<LocalConversationStore> {
     let root = private_root(fixture.directory.path(), "conversation-metadata");
     Arc::new(
@@ -138,8 +126,6 @@ fn conversation_store(fixture: &Fixture) -> Arc<LocalConversationStore> {
             .with_access_policy(access_policy()),
     )
 }
-/// A record source whose every read answers `history_pruned`: a read that
-/// reaches it was admitted, and one refused by admission never does.
 struct PrunedRecords;
 impl RecordReadSource for PrunedRecords {
     fn read<'a>(
@@ -151,7 +137,6 @@ impl RecordReadSource for PrunedRecords {
         Box::pin(async { Err(RecordReadError::HistoryPruned) })
     }
 }
-/// Native sessions served from `metadata`, a store the test also writes.
 fn sessions_on(
     fixture: &Fixture,
     devices: Arc<dyn DeviceCredentials>,
@@ -179,6 +164,7 @@ fn sessions_on(
             ),
         },
     )
+    .with_build_version(nessa_gateway_host::env::VERSION)
     .with_passive_read(
         fixture.receivers.clone(),
         metadata.clone(),
@@ -202,21 +188,16 @@ fn sessions_on(
     )
 }
 
-/// One device paired to Active through the listener: its private state, which
-/// holds the saved credential, and its receiver and epoch.
 struct Paired {
     store: Arc<FilePairingState>,
     credential: String,
     receiver: String,
     epoch: u64,
-    /// The key the gateway pinned when it approved the claim.
     key: DeviceKey,
 }
 async fn pair(fixture: &Fixture, address: SocketAddr, name: &str) -> Paired {
     pair_as(fixture, address, name, ConsentClass::DeviceRead).await
 }
-/// One party of `class` paired to Active through the same listener and
-/// enrollment: a device, or a peer gateway.
 async fn pair_as(
     fixture: &Fixture,
     address: SocketAddr,
@@ -229,7 +210,6 @@ async fn pair_as(
         .await
         .unwrap();
     let (_, store) = pending(fixture.directory.path(), name);
-    // A phone enrolls as the owner's device; the owner chose full access.
     let client = NativeEnrollmentClient::enrolling(
         if class == ConsentClass::OwnerPhoneReadWrite {
             ConsentClass::DeviceRead
@@ -290,7 +270,6 @@ async fn pair_as(
     }
 }
 
-/// A device-side protected connection that frames product messages itself.
 struct Probe {
     transport: NativeTransport<TcpStream>,
     frames: FrameReader,
@@ -298,8 +277,6 @@ struct Probe {
     nonce: String,
 }
 impl Probe {
-    /// TLS with `key`'s identity and the gateway pinned, then `openProduct`
-    /// and the challenge. Blocking: run on a blocking thread.
     fn open(address: SocketAddr, store: &FilePairingState) -> Self {
         let (key, pin) = device_key(store);
         Self::open_with(address, NativeIdentity::restore(key).unwrap(), pin)
@@ -324,7 +301,6 @@ impl Probe {
         probe.nonce = challenge["payload"]["nonce"].as_str().unwrap().to_owned();
         probe
     }
-    /// The next product message, or `None` once the gateway closed.
     fn value(&mut self) -> Option<Value> {
         loop {
             let buffer = self.frames.unfilled().ok()?;
@@ -368,7 +344,6 @@ impl Probe {
         )
     }
 }
-/// The saved device key and gateway pin, read again from the private state.
 fn device_key(store: &FilePairingState) -> (PrivateKeyMaterial, [u8; 44]) {
     let (key, pin, _) = store
         .load_credential()
@@ -388,10 +363,6 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) 
         .unwrap()
 }
 
-/// Rows PR1, PR3: `openProduct` makes the connection a product session; the
-/// device's credential id, on the key it was issued for, authenticates; a read
-/// is admitted with the issued receiver and epoch; the session holds only the
-/// read grant.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn protected_session_reads_with_the_issued_credential() {
     let fixture = Fixture::new().await;
@@ -495,7 +466,6 @@ async fn a_phone_paired_by_code_reads_every_owned_conversation() {
         })
     };
     let (records, health) = reads(&phone).await;
-    // Admitted: the read reaches the record source, which answers pruned.
     assert_eq!(code(&records), "history_pruned", "{records}");
     assert_eq!(health["ok"], true, "{health}");
     let (records, health) = reads(&device).await;
@@ -506,8 +476,6 @@ async fn a_phone_paired_by_code_reads_every_owned_conversation() {
     fixture.gateway.shutdown().await;
 }
 
-/// Row PR4: another device's credential id on this key, the owner's bearer
-/// secret, and an unknown id are all refused before ready.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn protected_session_refuses_another_devices_credential() {
     let fixture = Fixture::new().await;
@@ -548,9 +516,6 @@ async fn protected_session_refuses_another_devices_credential() {
     fixture.gateway.shutdown().await;
 }
 
-/// Rows PR5, PR6, A9: revoking the credential refuses the open session's next
-/// read, and a new connection with its key is refused at `openProduct`; the
-/// device's pinned status reads Terminal.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn protected_session_refuses_after_revocation() {
     let fixture = Fixture::new().await;
@@ -575,16 +540,12 @@ async fn protected_session_refuses_after_revocation() {
             })
             .unwrap();
         let after = probe.catalogue_head(&receiver, epoch);
-        // A new connection with the revoked key gets no product session at
-        // all: `openProduct` is refused before a permit (row PR15).
         let (key, pin) = device_key(&saved);
         let again = open_product(address, NativeIdentity::restore(key).unwrap(), pin);
         (before, after, again)
     })
     .await;
     assert_eq!(before["ok"], true, "{before}");
-    // Either the read's own admission refuses, or the session's periodic
-    // current-state check closed it first; no page is served either way.
     if let Some(after) = after {
         assert_eq!(after["ok"], false, "{after}");
         assert_eq!(code(&after), "not_signed_in");
@@ -598,12 +559,6 @@ async fn protected_session_refuses_after_revocation() {
     fixture.gateway.shutdown().await;
 }
 
-/// Rows H1, H3 (`docs/design/auth/peer-gateways.md`): a peer gateway pairs with
-/// the same enrollment, on the same listener, and its credential names a
-/// principal of kind `gateway` for the key it pinned, not the owner. Until it
-/// is granted a conversation, it reads nothing of the owner's: its catalogue
-/// head is zero, so it has nothing to page, and the socket's owner methods
-/// are forbidden to it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_peer_gateway_pairs_as_its_own_principal_and_reads_nothing_ungranted() {
     let fixture = Fixture::new().await;
@@ -633,7 +588,6 @@ async fn a_peer_gateway_pairs_as_its_own_principal_and_reads_nothing_ungranted()
     fixture.gateway.shutdown().await;
 }
 
-/// Answers every read with `self.1`'s snapshot, whatever was asked.
 struct MisreadAccess<A>(Arc<A>, CredentialId);
 impl<A: AccessReader> AccessReader for MisreadAccess<A> {
     fn read<'a>(&'a self, _: &'a CredentialId) -> PortFuture<'a, AccessSnapshot> {
@@ -641,8 +595,6 @@ impl<A: AccessReader> AccessReader for MisreadAccess<A> {
     }
 }
 
-/// Answers about the credential asked for, but names the actor of another
-/// (`.1`) on it, leaving the asked credential's own membership in place.
 struct ContradictoryAccess<A>(Arc<A>, CredentialId);
 impl<A: AccessReader> AccessReader for ContradictoryAccess<A> {
     fn read<'a>(&'a self, credential: &'a CredentialId) -> PortFuture<'a, AccessSnapshot> {
@@ -665,8 +617,6 @@ impl<A: AccessReader> AccessReader for ContradictoryAccess<A> {
     }
 }
 
-/// An access reader whose answer about the asked credential is coherent but
-/// puts every grant it holds on another resource of the same organization.
 struct ElsewhereAccess<A>(Arc<A>);
 impl<A: AccessReader> AccessReader for ElsewhereAccess<A> {
     fn read<'a>(&'a self, credential: &'a CredentialId) -> PortFuture<'a, AccessSnapshot> {
@@ -701,7 +651,6 @@ impl<A: AccessReader> AccessReader for ElsewhereAccess<A> {
     }
 }
 
-/// This gateway, as the share route names it.
 fn gateway() -> Resource {
     Resource::new(
         OrganizationId::new("org").unwrap(),
@@ -709,10 +658,6 @@ fn gateway() -> Resource {
     )
 }
 
-/// Row I1 (`docs/design/auth/peer-gateways.md`, "Environment peers"): a
-/// gateway paired as an environment enrolls over the native listener as the
-/// peer principal holding `environment.serve` alone. A share to it is refused
-/// `ShareTargetNotPaired` and grants nothing, since it can never read.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_environment_is_paired_but_never_shared_with() {
     let fixture = Fixture::new().await;
@@ -870,8 +815,6 @@ async fn k3_a_worker_reads_nothing_on_the_gateway_it_serves() {
             .unwrap()
             .applied
     );
-    // The same calls, made by `paired`: its session's answer, and each
-    // call's.
     let calls = |paired: &Paired| {
         let credential = paired.credential.clone();
         let (receiver, epoch) = (paired.receiver.clone(), paired.epoch.to_string());
@@ -892,9 +835,6 @@ async fn k3_a_worker_reads_nothing_on_the_gateway_it_serves() {
             (ready, calls)
         })
     };
-    // The device, shared with, is let past each check of who may read, as
-    // row H8 finds: its catalogue head is answered, and its records head
-    // finds no history yet.
     let (_, by_device) = calls(&device).await;
     let device_codes: Vec<_> = by_device
         .iter()
@@ -908,8 +848,6 @@ async fn k3_a_worker_reads_nothing_on_the_gateway_it_serves() {
         ]
     );
     assert_eq!(by_device[0].1["ok"], true, "{}", by_device[0].1);
-    // The worker is who it was paired as, holding serving alone, and is
-    // refused each.
     let (ready, by_worker) = calls(&worker).await;
     assert_eq!(ready["ok"], true, "{ready}");
     assert_eq!(
@@ -927,15 +865,6 @@ async fn k3_a_worker_reads_nothing_on_the_gateway_it_serves() {
     fixture.gateway.shutdown().await;
 }
 
-/// Row H8 (`docs/design/auth/peer-gateways.md`): a paired peer reads, on the
-/// native channel, exactly what the owner granted it, as a device does. The
-/// owner shares one of two conversations with the peer's credential, which
-/// applies; an access answer about another credential, or one that
-/// contradicts itself, is still refused. The peer's record head on the
-/// granted conversation reaches the source, while the ungranted one is
-/// refused `wrong_owner`; its catalogue head is the granted rows' revision
-/// and its manifest lists the granted conversation alone. An unshare takes
-/// the conversation away again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_peer_reads_only_what_it_was_granted() {
     let fixture = Fixture::new().await;
@@ -980,10 +909,6 @@ async fn a_peer_reads_only_what_it_was_granted() {
         person: None,
     };
     let peer_credential = CredentialId::new(peer.credential.clone()).unwrap();
-    // An access reader that answers about another credential (here, always
-    // the device's), one that names the device's actor on the peer's
-    // credential against the peer's own membership, or one whose read is on
-    // another gateway, grants nothing.
     let misread = MisreadAccess(
         fixture.registry.clone(),
         CredentialId::new(device.credential.clone()).unwrap(),
@@ -1124,8 +1049,6 @@ async fn a_peer_reads_only_what_it_was_granted() {
         let answer = answer(&calls, label);
         assert_eq!(code(&answer), expected, "peer {label}: {answer}");
     }
-    // The owner's work on a conversation the peer was not granted moves the
-    // owner's head (here, a share to the device) and not the peer's.
     assert!(
         shares
             .share(
@@ -1146,7 +1069,6 @@ async fn a_peer_reads_only_what_it_was_granted() {
     assert_eq!(code(&answer(&calls, "recordsHead granted")), "wrong_owner");
     let (head, _, _) = reads(&peer).await;
     assert_eq!(head["payload"]["head"].as_str().unwrap(), peer_head);
-    // Now the owner's head is past the peer's. Probe it as a peer would.
     let probes = {
         let credential = peer.credential.clone();
         let (receiver, epoch) = (peer.receiver.clone(), peer.epoch.to_string());
@@ -1206,18 +1128,13 @@ async fn a_peer_reads_only_what_it_was_granted() {
         .await
     };
     let (over, (resolved, missing), page) = probes;
-    // A boundary past the peer's own head is refused, so probing boundaries
-    // finds that head and never the owner's.
     assert_eq!(code(&over), "invalid_request", "{over}");
-    // An ungranted conversation resolves exactly as one that does not exist.
     assert_eq!(resolved["ok"], false, "{resolved}");
     assert_eq!(
         resolved["error"], missing["error"],
         "{resolved} / {missing}"
     );
-    // Its record pages are refused before any source is read.
     assert_eq!(code(&page), "wrong_owner", "{page}");
-    // An unshare takes it away, and moves the peer's head forward.
     assert!(shares
         .unshare(
             caller("unshare-peer"),
@@ -1238,8 +1155,6 @@ async fn a_peer_reads_only_what_it_was_granted() {
     fixture.gateway.shutdown().await;
 }
 
-/// Row H5: revoking a peer's credential refuses its next connection at
-/// `openProduct`, the same as a device's.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_revoked_peer_gateway_is_refused_its_next_connection() {
     let fixture = Fixture::new().await;
@@ -1249,7 +1164,6 @@ async fn a_revoked_peer_gateway_is_refused_its_next_connection() {
     let credential = peer.credential.clone();
     let saved = peer.store.clone();
     let after = blocking(move || {
-        // A paired peer is admitted: `openProduct` answers a challenge.
         drop(Probe::open(address, &saved));
         registry
             .revoke_sync(RevokeCredentialRequest {
@@ -1272,8 +1186,6 @@ async fn a_revoked_peer_gateway_is_refused_its_next_connection() {
     fixture.gateway.shutdown().await;
 }
 
-/// Row PR7: a read naming another receiver or a stale epoch is refused by
-/// admission with its own code.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn protected_session_refuses_scope_substitution() {
     let fixture = Fixture::new().await;
@@ -1304,8 +1216,6 @@ async fn protected_session_refuses_scope_substitution() {
     fixture.gateway.shutdown().await;
 }
 
-/// Row PR8: an authentication frame carrying another connection's nonce is
-/// refused, though the key and credential are right.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn protected_session_refuses_replayed_authentication() {
     let fixture = Fixture::new().await;
@@ -1330,9 +1240,6 @@ async fn protected_session_refuses_replayed_authentication() {
     fixture.gateway.shutdown().await;
 }
 
-/// Row PR9: an announced frame above the request bound, and a frame cut short
-/// by the device's close, end the session without a reply; the gateway goes on
-/// serving and every permit returns.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn protected_session_ends_on_truncated_and_oversized_frames() {
     let fixture = Fixture::new().await;
@@ -1375,16 +1282,12 @@ async fn protected_session_ends_on_truncated_and_oversized_frames() {
     fixture.gateway.shutdown().await;
 }
 
-/// Rows PR2, PR13: only a first envelope selects the product session, and
-/// only where sessions are composed; otherwise the answer is `Refused`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn open_product_is_only_a_first_envelope_and_needs_sessions() {
     let fixture = Fixture::new().await;
     let (served, stop, listener, _) = fixture.listener_serving(Some(sessions(&fixture))).await;
     let (unserved, stop_unserved, unserved_listener, _) = fixture.listener_serving(None).await;
     let pin = fixture.gateway.identity().public_spki();
-    // An open invitation, so the Hello is answered and the next envelope is
-    // the one under test.
     fixture
         .gateway
         .create(
@@ -1424,8 +1327,6 @@ async fn open_product_is_only_a_first_envelope_and_needs_sessions() {
     })
     .await;
     let (after_hello, without_sessions) = replies;
-    // After Hello, OpenProduct is out of order: the enrollment rows' Phase
-    // refusal, answered `Refused`.
     assert!(matches!(
         after_hello.as_slice(),
         [NativePairingReply::Hello(_), NativePairingReply::Refused]
@@ -1441,11 +1342,6 @@ async fn open_product_is_only_a_first_envelope_and_needs_sessions() {
     fixture.gateway.shutdown().await;
 }
 
-/// Rows PR10, PR11 and review F6b/F6c: product sessions have a pool of their
-/// own, so eight held sessions refuse a ninth `openProduct` with `Refused` yet
-/// leave enrollment and pinned status served; a stop wakes every held
-/// session at once, an unauthenticated one included, well inside the
-/// handshake deadline.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn protected_sessions_have_their_own_pool_and_are_woken_by_shutdown() {
     let fixture = Fixture::new().await;
@@ -1463,7 +1359,6 @@ async fn protected_sessions_have_their_own_pool_and_are_woken_by_shutdown() {
                 probe
             })
             .collect::<Vec<_>>();
-        // The eighth holds its permit before authenticating.
         held.push(Probe::open(address, &saved));
         let (key, pin) = device_key(&saved);
         let identity = NativeIdentity::restore(key).unwrap();
@@ -1483,7 +1378,6 @@ async fn protected_sessions_have_their_own_pool_and_are_woken_by_shutdown() {
         matches!(ninth, NativePairingReply::Refused),
         "a full product pool refuses the ninth session: {ninth:?}"
     );
-    // Pinned status, which a purge depends on, is still served.
     let client =
         NativeEnrollmentClient::new(device.store.clone(), RuntimeDependencies::default().clock);
     let status = tokio::time::timeout(
@@ -1607,7 +1501,6 @@ async fn an_idle_record_carrier_uses_product_wake_while_status_and_product_keep_
             decode_reply(&channel.receive_envelope().unwrap()).unwrap(),
             NativePairingReply::RecordCarrierV1Accepted
         ));
-        // No source request is sent; the selected worker waits for Bind.
         (channel.into_transport(), target)
     })
     .await;
@@ -1668,9 +1561,6 @@ async fn an_idle_record_carrier_uses_product_wake_while_status_and_product_keep_
     fixture.gateway.shutdown().await;
 }
 
-/// `openProduct` on a TLS connection with `identity`'s key: the gateway's
-/// first reply, or `None` once it closed. A product session's first reply is
-/// its challenge, which is not an enrollment envelope.
 fn open_product(
     address: SocketAddr,
     identity: NativeIdentity,
@@ -1678,7 +1568,6 @@ fn open_product(
 ) -> Option<NativePairingReply> {
     open_product_held(address, identity, pin).0
 }
-/// As [`open_product`], keeping the device's end of the connection open.
 fn open_product_held(
     address: SocketAddr,
     identity: NativeIdentity,
@@ -1698,10 +1587,6 @@ fn open_product_held(
     (reply, channel)
 }
 
-/// Row PR15 (review round 2): only a key holding an active device credential
-/// may take a product permit. Keys that are not paired, and a revoked one, are
-/// answered `Refused` and hold nothing: after more refusals than the pool has
-/// permits, the paired device still opens all eight sessions.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn unregistered_and_revoked_keys_take_no_product_permit() {
     let fixture = Fixture::new().await;
@@ -1723,9 +1608,6 @@ async fn unregistered_and_revoked_keys_take_no_product_permit() {
     let saved = paired.store.clone();
     let revoked_store = revoked.store.clone();
     let (strangers, revoked_reply, held) = blocking(move || {
-        // Every refused peer keeps its end open while the paired device takes
-        // the pool: a refusal that took a product permit first would leave
-        // these connections holding it, and the paired device short.
         let mut open = Vec::new();
         let mut strangers = Vec::new();
         for _ in 0..8 {
@@ -1778,10 +1660,6 @@ async fn unregistered_and_revoked_keys_take_no_product_permit() {
     fixture.gateway.shutdown().await;
 }
 
-/// Row PR15 (review round 3): when the key lookup cannot read the registry,
-/// a paired device's `openProduct` is refused too, and no product permit is
-/// taken: with eight such refused connections held open, the stop sweeps no
-/// product session.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_unreadable_registry_refuses_product_admission() {
     let fixture = Fixture::new().await;

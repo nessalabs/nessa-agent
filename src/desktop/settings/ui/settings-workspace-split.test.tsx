@@ -16,6 +16,7 @@ import {
 } from "../../workspace"
 import { testStore } from "../../workspace/testing"
 import type { AgentRuntimesGateway } from "../adapters/agent-runtimes-gateway"
+import type { EnterpriseAdmin } from "../enterprise/adapters/enterprise-admin"
 import type { EnterpriseGateway } from "../enterprise/adapters/enterprise-gateway"
 import type { Membership } from "../model/belonging"
 import type { TeamsGateway } from "../adapters/teams-gateway"
@@ -256,6 +257,7 @@ describe("Settings This device vs Workspace split", () => {
     membership: Membership,
     status: () => Promise<{ ofOne: boolean }>,
     openedOn?: "teams" | "organization" | "enterprise",
+    enterpriseAdmin?: EnterpriseAdmin,
   ) => {
     const controller = createActiveWorkspaceController({
       registry: makeRegistry([localGateway, acmeGateway]),
@@ -280,6 +282,7 @@ describe("Settings This device vs Workspace split", () => {
                 }}
                 usage={makeUsageGateway()}
                 enterprise={enterprise}
+                enterpriseAdmin={enterpriseAdmin}
               >
                 <SettingsHost
                   hostKind="browser"
@@ -367,6 +370,72 @@ describe("Settings This device vs Workspace split", () => {
     await openPage("Enterprise")
     expect(pageNames()).toEqual(["People", "Teams", "Organization", "Usage & limits"])
     expect(document.querySelector("#settings-heading")?.textContent).toBe("People")
+  })
+
+  const joins = () =>
+    [...document.querySelectorAll<HTMLButtonElement>(".settings-masthead button")].filter(
+      (each) => each.textContent?.trim() === "Join an enterprise…",
+    )
+
+  it("[ENTORG-029|test|join-from-the-organization-page] an admin joins from the Organization page, and Enterprise is listed once joined", async () => {
+    let ofOne = true
+    const status = async () => ({
+      name: "Acme",
+      organizations: [],
+      role: "admin",
+      complete: true,
+      view: { revision: 1, ageMs: 0, fresh: true },
+      ofOne,
+    })
+    const invite = {
+      enterpriseName: "Acme Group",
+      organizationName: "Acme",
+      expiresAtMs: 1,
+      authorityOrigin: "https://group.example",
+      fingerprint: "AAAA",
+    }
+    const join = vi.fn(async () => {
+      ofOne = false
+    })
+    const admin = { inspectInvite: async () => invite, join }
+    await showSettings(
+      "org:acme",
+      "gateway",
+      status,
+      "organization",
+      admin as unknown as EnterpriseAdmin,
+    )
+    expect(joins()).toHaveLength(1)
+    await act(async () => joins()[0]?.click())
+    const input = document.querySelector<HTMLInputElement>(".enterprise-dialog input")
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    await act(async () => {
+      set?.call(input, "token")
+      input?.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    const press = async (label: string) => {
+      const found = [...document.querySelectorAll(".enterprise-dialog button")].find(
+        (each) => each.textContent?.trim() === label,
+      )
+      await act(async () => (found as HTMLButtonElement).click())
+      await flush()
+    }
+    await press("Next")
+    await press("Join")
+    expect(join).toHaveBeenCalledWith("token")
+    expect(joins()).toHaveLength(0)
+    expect(pageNames()).toContain("Enterprise")
+  })
+
+  it("[ENTORG-029|test|join-is-for-admins] a member is not offered to join an enterprise", async () => {
+    await showSettings(
+      "org:acme",
+      "gateway",
+      async () => ({ ofOne: true, role: "member" }),
+      "organization",
+      {} as EnterpriseAdmin,
+    )
+    expect(joins()).toHaveLength(0)
   })
 
   it("[WORKSP-005|test|member-is-not-alone] keeps the organization's pages for a member the gateway does not tell who keeps the people", async () => {

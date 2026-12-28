@@ -2,6 +2,12 @@ export * from "../index.js"
 export { failedRun } from "../application/failed-run.js"
 export { mcpServersRefusal } from "../application/mcp-servers-error.js"
 export { guestReaches } from "./guest-reach.js"
+export { visitorReaches } from "./visitor-reach.js"
+export {
+  visitorOffers,
+  type VisitorHome,
+  type VisitorOffers,
+} from "../presentation/visitor-reach.js"
 export { connectWindow, type WindowClient } from "./connected-client.js"
 export {
   type AppFollowTold,
@@ -24,8 +30,10 @@ export {
   pageTokensStyleId,
   type PageFollowTold,
   type PageHostContext,
+  type PageLiveSaid,
+  type PageLiveTold,
 } from "../protocol/page-messages.js"
-export { maxConnectionFollows } from "../generated/product.js"
+export { liveFeedWire, maxConnectionFollows } from "../generated/product.js"
 export { pluginFollows } from "../generated/product-groups.js"
 export { longestTimerMs } from "../domain/longest-timer.js"
 export type {

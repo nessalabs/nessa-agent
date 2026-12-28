@@ -1,4 +1,3 @@
-//! An unchanged preset is correlated work without a new selection publication.
 use super::*;
 use crate::application::ConversationModeApplication;
 use crate::application::ConversationModeAuditPhase;
@@ -161,8 +160,6 @@ async fn an_unchanged_preset_does_not_notify_a_changing_selection() {
     tokio::time::timeout(Duration::from_secs(5), began.notified())
         .await
         .unwrap();
-    // This fixture pauses terminal readback after its durable write. There is
-    // no native operation, and no intent notification should precede settlement.
     assert!(!notices.has_changed().unwrap());
     release.send(()).unwrap();
     changing.await.unwrap().unwrap();

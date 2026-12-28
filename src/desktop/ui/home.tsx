@@ -32,30 +32,18 @@ export function Home({
   profile,
   greets = true,
 }: {
-  /** Sends the first message; without it the composer says chat is not connected. */
   onSend?: (text: string) => void
   unsendable?: ComposerNote
-  /** The model the first message is sent with, held by the caller, as the text is. */
   model: { provider: string; modelId: string } | undefined
   models: readonly ComposerModel[]
-  /** Told when the person picks another model. */
   onModelChange?: (model: { provider: string; modelId: string }) => void
-  /** What is typed in the composer and not sent, held by the caller. */
   text: string
   onTextChange: (text: string) => void
-  /** A class for the box around the composer. */
   composerClassName?: string
-  /** The new session's access, held by the caller; without it the shield is disabled. */
   access?: ComposerAccess
-  /** The images on the first message, held by the caller. */
   images?: ComposerImages
   quotes?: ComposerQuotes
-  /**
-   * A voice call, so a new chat can be started by talking: what the person
-   * asks first starts it, as the first typed message would.
-   */
   voice?: ComposerVoice
-  /** What the call shows above the composer while it talks to this chat. */
   voiceDock?: ReactNode
   profile?: ComposerProfile
   greets?: boolean

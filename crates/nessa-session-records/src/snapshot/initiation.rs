@@ -42,8 +42,6 @@ impl From<&DomainInitiation> for Initiation {
 }
 impl Initiation {
     pub(super) fn decode(self) -> Result<DomainInitiation, StorageError> {
-        // Only a grant's turn is checked; an owner's turn saved as checked
-        // is no turn the domain builds.
         Ok(match (self.initiator.decode()?, self.tools) {
             (DomainInitiator::Owner, ToolChecking::NotChecked) => DomainInitiation::owner(),
             (DomainInitiator::Owner, ToolChecking::Checked) => {

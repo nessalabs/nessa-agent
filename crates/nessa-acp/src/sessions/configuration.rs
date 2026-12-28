@@ -47,7 +47,6 @@ pub(crate) fn verify_config(
             return Err(protocol("duplicate model or mode config option"));
         }
     }
-    // Establish an unambiguous selection before interpreting either value.
     let model_option = model_option.ok_or_else(|| protocol("missing model config option"))?;
     let Some(mode) = mode else {
         return offers(model_option, model);

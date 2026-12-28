@@ -1,5 +1,3 @@
-//! Translate an admitted receiver into the exact SDK record source scope.
-
 use crate::application::PrincipalRecordScope;
 use nessa_session_records::{OpenRecordStream, RecordStreamIdentity};
 use nessa_session_view::read_scope::{
@@ -7,9 +5,6 @@ use nessa_session_view::read_scope::{
 };
 use nessa_sync::replication::domain::{Id, Scope};
 
-/// The SDK source owns origin, stream, incarnation and schema. The gateway
-/// contributes only its verified receiver and durable epoch, then compares the
-/// complete requested scope before invoking `head` or `page`.
 pub fn exact_record_scope(
     admitted: &ReceiverReadScope,
     source: &dyn OpenRecordStream,
@@ -53,7 +48,6 @@ fn compare_record_scope(
     Ok(exact)
 }
 
-/// Principal selection uses the SDK tuple without creating receiver authority.
 pub(super) fn principal_scope_from_identity(
     admitted: &PrincipalRecordScope,
     identity: &RecordStreamIdentity,
@@ -64,7 +58,6 @@ pub(super) fn principal_scope_from_identity(
     Ok(scope)
 }
 
-/// Both admitted entries must still match the actual opened SDK source.
 pub(super) fn exact_principal_record_scope(
     admitted: &PrincipalRecordScope,
     source: &dyn OpenRecordStream,

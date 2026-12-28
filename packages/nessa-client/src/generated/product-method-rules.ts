@@ -3657,6 +3657,12 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     requestId: false,
     errors: [],
   },
+  "enterprise.listAdmins": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: [],
+  },
   "enterprise.prepareChange": {
     changes: false,
     repeat: "safe",
@@ -3822,6 +3828,12 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "target_not_joined",
       "view_too_old",
     ],
+  },
+  "visitors.listOffers": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["not_a_person", "sharing_in_off", "view_too_old"],
   },
   "budgets.list": { changes: false, repeat: "safe", requestId: false, errors: [] },
   "budgets.set": {
@@ -5361,6 +5373,19 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     ],
     answeredWithin: { ms: 400000 },
   },
+  "simulators.watch": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: [
+      "simulator_failed",
+      "simulator_not_found",
+      "simulator_off",
+      "simulator_stopped",
+      "simulators_not_ready",
+    ],
+    answeredWithin: { ms: 400000 },
+  },
   "simulators.start": {
     changes: true,
     repeat: "remembered",
@@ -5432,6 +5457,20 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "simulators_not_ready",
     ],
     answeredWithin: { ms: 400000 },
+  },
+  "simulators.install": {
+    changes: true,
+    repeat: "remembered",
+    requestId: true,
+    errors: ["simulator_failed", "simulators_not_ready"],
+    answeredWithin: { ms: 100000 },
+  },
+  "simulators.cancelInstall": {
+    changes: true,
+    repeat: "remembered",
+    requestId: true,
+    errors: ["simulator_failed"],
+    answeredWithin: { ms: 130000 },
   },
   "workflows.list": { changes: false, repeat: "safe", requestId: false, errors: [] },
   "workflows.followList": {

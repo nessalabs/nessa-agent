@@ -189,6 +189,7 @@ impl World {
     async fn refresh(&self, statement: String) -> Result<Value, Said> {
         let area = GuestSessionArea {
             sessions: Some(self.sessions.clone()),
+            visitors: None,
         };
         ask::<GuestsRefresh>(&area, &self.guest, json!({ "statement": statement })).await
     }
@@ -284,7 +285,10 @@ async fn only_a_guest_refreshes_a_visit() {
     let mut world = World::new().await;
     let guest = std::mem::replace(&mut world.guest, owner(person("ada", "here")));
     assert_eq!(world.refresh(NEXT.sealed()).await, nothing("not_a_guest"));
-    let area = GuestSessionArea { sessions: None };
+    let area = GuestSessionArea {
+        sessions: None,
+        visitors: None,
+    };
     let params = json!({ "statement": NEXT.sealed() });
     let refused = ask::<GuestsRefresh>(&area, &guest, params).await;
     assert_eq!(refused, nothing("unavailable"));

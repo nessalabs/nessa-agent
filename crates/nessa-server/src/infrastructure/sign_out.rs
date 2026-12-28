@@ -1,34 +1,13 @@
-//! Runs an account's sign-out: the agent's own program, in a process group
-//! of its own, pointed at the account's folder with every login variable
-//! removed (docs/design/agent-accounts.md, "Remove").
-//!
-//! ```text
-//! spawn (own group, no stdin/stdout/stderr) ──▶ lease names its group
-//!   ──▶ exited 0 within the wait? done : failed (ended if still running)
-//! ```
-//!
-//! A process adapter: it starts and holds subprocesses for a port its caller
-//! owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 
 use nessa_gateway_machines::agents::application::{AccountSignOut, SignOutCommand, SignOutFailed};
 use nessa_types::agents::launch::OpeningLease;
-#[cfg(unix)]
 use std::process::{Command, Stdio};
-#[cfg(unix)]
 use std::time::Duration;
 
-/// How often a running sign-out is looked at.
-#[cfg(unix)]
 const LOOK_EVERY: Duration = Duration::from_millis(100);
-/// How many looks a sign-out gets before it is ended: one minute.
-#[cfg(unix)]
 const LOOKS: u32 = 600;
 
-/// The sign-out runner on this machine. Only where an account lease names
-/// a process group the gateway can watch (unix): elsewhere a sign-out
-/// helper could outlive its leader unseen and still use the folder the
-/// removal then deletes, so it is not run and the removal records it failed.
 pub(crate) struct ProcessAccountSignOut;
 
 impl AccountSignOut for ProcessAccountSignOut {
@@ -37,25 +16,6 @@ impl AccountSignOut for ProcessAccountSignOut {
         command: &SignOutCommand,
         lease: &mut dyn OpeningLease,
     ) -> Result<(), SignOutFailed> {
-        #[cfg(not(unix))]
-        {
-            let _ = (command, lease);
-            tracing::warn!(
-                "an account's sign-out is not run on this platform: the gateway cannot \
-                 keep the folder until every process the sign-out starts has ended"
-            );
-            Err(SignOutFailed)
-        }
-        #[cfg(unix)]
-        {
-            run(command, lease)
-        }
-    }
-}
-
-#[cfg(unix)]
-fn run(command: &SignOutCommand, lease: &mut dyn OpeningLease) -> Result<(), SignOutFailed> {
-    {
         let mut process = Command::new(&command.program);
         process
             .args(&command.args)
@@ -87,7 +47,7 @@ fn run(command: &SignOutCommand, lease: &mut dyn OpeningLease) -> Result<(), Sig
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use nessa_types::agents::launch::OpeningRefusal;
@@ -110,10 +70,20 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
+    const SHELL: [&str; 2] = ["/bin/sh", "-c"];
+    #[cfg(unix)]
+    const SIGNS_OUT: &str = "[ -z \"$ACCOUNT_TOKEN\" ] && echo out > \"$ACCOUNT_HOME/signed-out\"";
+    #[cfg(windows)]
+    const SHELL: [&str; 2] = ["cmd", "/C"];
+    #[cfg(windows)]
+    const SIGNS_OUT: &str = "if not defined ACCOUNT_TOKEN echo out>%ACCOUNT_HOME%\\signed-out";
+
     fn shell(script: &str, home: &std::path::Path) -> SignOutCommand {
+        let [program, runs] = SHELL;
         SignOutCommand {
-            program: PathBuf::from("/bin/sh"),
-            args: vec!["-c".to_owned(), script.to_owned()],
+            program: PathBuf::from(program),
+            args: vec![runs.to_owned(), script.to_owned()],
             home: ("ACCOUNT_HOME".to_owned(), home.to_path_buf()),
             removed: vec!["ACCOUNT_TOKEN".to_owned()],
         }
@@ -123,8 +93,7 @@ mod tests {
     fn a_sign_out_runs_on_the_accounts_folder_and_names_its_group() {
         let folder = tempfile::tempdir().unwrap();
         let mut lease = Lease(None, Some(folder.path().join("signed-out")));
-        let script = "[ -z \"$ACCOUNT_TOKEN\" ] && echo out > \"$ACCOUNT_HOME/signed-out\"";
-        let ran = ProcessAccountSignOut.sign_out(&shell(script, folder.path()), &mut lease);
+        let ran = ProcessAccountSignOut.sign_out(&shell(SIGNS_OUT, folder.path()), &mut lease);
         assert_eq!(ran, Ok(()));
         assert!(lease.0.is_some(), "the lease names the sign-out's group");
         assert!(folder.path().join("signed-out").exists());

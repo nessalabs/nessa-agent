@@ -26,33 +26,18 @@ use tokio::io::{
 };
 
 pub use nessa_protocol::mcp_stand_in::{Answer, Hello, Refusal, MAX_HELLO_BYTES};
-/// How long a stand-in has to say hello once connected.
 pub const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
-/// How long a stand-in waits for its answer: the server may be starting.
 pub const ANSWER_TIMEOUT: Duration = INITIALIZE_TIMEOUT.saturating_add(HELLO_TIMEOUT);
-/// What a stand-in whose token no live grant holds is told.
 const NO_CONVERSATION: &str =
     "this MCP stand-in belongs to no open conversation; start a new session";
-/// What a stand-in of a server since removed is told.
 const UNKNOWN: &str = "no MCP server is configured under that name";
-/// What a team chat's stand-in for anything but its profile's connectors is told.
 const NOT_TEAM: &str = "this chat belongs to a team: it reaches its profile's connectors only";
-/// What a person's session is told once its chat belongs to a team.
 const NOW_TEAM: &str = "this chat belongs to a team now; start a new session";
-/// What a team connector's session is told once the chat's profile no longer has it.
 const DETACHED: &str = "connector_use_denied";
-/// What a team chat's stand-in is told before the team's connectors are wired.
 const REACH_UNKNOWN: &str = "this chat's reach could not be read; try again";
 const TEAM_UNREADY: &str = "team connectors are not ready yet; start a new session";
-/// What a stand-in of a server since edited is told.
 const CHANGED: &str = "the MCP server is configured differently now; start a new session";
 
-/// The digest a stand-in for `launch` carries, keyed with this process's
-/// `key`: its command, arguments and whole environment
-/// ([`configuration_digest`]). The one place a launch's fields are chosen
-/// for it, read by the stand-ins handed to each open and by the relay that
-/// admits them. The working directory is the gateway's, one for every server
-/// in a run, and not in it.
 pub fn launch_digest(key: &ConfigurationKey, launch: &McpServerLaunch) -> String {
     configuration_digest(
         key,
@@ -62,10 +47,6 @@ pub fn launch_digest(key: &ConfigurationKey, launch: &McpServerLaunch) -> String
     )
 }
 
-/// The digest a stand-in for the built-in `server` carries, keyed with this
-/// process's `key`: its name and everything it says changes what it does
-/// ([`BuiltInServer::configuration`]), so a stand-in handed out under
-/// another is refused `configuration-changed`.
 pub fn built_in_digest(key: &ConfigurationKey, server: &dyn BuiltInServer) -> String {
     let mut inputs = server.configuration();
     if let Some(skills) = server.skills() {
@@ -74,20 +55,12 @@ pub fn built_in_digest(key: &ConfigurationKey, server: &dyn BuiltInServer) -> St
     configuration_digest(key, Path::new(server.name()), &inputs, &BTreeMap::new())
 }
 
-/// The digest a team chat's stand-in for `stand_in` carries, keyed with
-/// this process's `key`: the connector and its URL.
 pub fn team_digest(key: &ConfigurationKey, stand_in: &TeamStandIn) -> String {
     team_configuration_digest(key, stand_in.connector.as_str(), stand_in.url.as_str())
 }
 
-/// Where the team relay is put once composition has it; the stand-ins and
-/// the relay read the same one.
 pub type TeamSlot = Arc<OnceLock<Arc<dyn TeamRelay>>>;
 
-/// What a chat's session may reach, asked again before each of its requests:
-/// a person's session only while the chat is still a person's, a team
-/// connector's only while the chat's profile still has it, and a request that
-/// reaches what the server holds only when `connector.use` allows it now.
 struct ChatGate {
     team: Arc<dyn TeamRelay>,
     session: SessionId,
@@ -134,7 +107,6 @@ fn wire_refusal(refusal: StandInRefusal) -> Refusal {
     }
 }
 
-/// One JSON line of at most [`MAX_HELLO_BYTES`], newline included, or `None`.
 pub async fn read_line<T: for<'de> Deserialize<'de>>(
     input: &mut (impl AsyncBufRead + Unpin),
 ) -> Option<T> {
@@ -150,7 +122,6 @@ pub async fn read_line<T: for<'de> Deserialize<'de>>(
     serde_json::from_slice(&line).ok()
 }
 
-/// `value` as one line.
 pub async fn write_line(
     output: &mut (impl AsyncWrite + Unpin),
     value: &impl Serialize,
@@ -161,31 +132,17 @@ pub async fn write_line(
     output.flush().await
 }
 
-/// Why, and with what message, a stand-in whose session could not open is
-/// refused. An opening refused [`McpError::Closed`] had its grant revoked
-/// while it opened — the only reason `open` gives it — so it is as stale as a
-/// token refused at the door; one refused
-/// [`McpError::ConfigurationChanged`] or [`McpError::NotConfigured`] met a
-/// set replaced since its admission, and is refused as the admission would
-/// refuse it now; anything else, its server could not be made ready.
 pub fn opening_refused(error: McpError) -> (StandInRefusal, String) {
     match error {
         McpError::Closed => (StandInRefusal::UnknownSession, NO_CONVERSATION.into()),
-        // Replaced between the admission and the opening: refused as it
-        // would have been had the replacement landed first.
         McpError::ConfigurationChanged => (StandInRefusal::ConfigurationChanged, CHANGED.into()),
         McpError::NotConfigured => (StandInRefusal::UnknownServer, UNKNOWN.into()),
         error => (StandInRefusal::Unavailable, said(&error.to_string())),
     }
 }
 
-/// What a hello was admitted against: the stdio launch or the remote server
-/// as configured at admission. Opening uses that value, so a replacement
-/// since is [`McpError::ConfigurationChanged`].
 pub enum AdmittedServer {
-    /// A local process.
     Stdio(McpServerLaunch),
-    /// A remote endpoint.
     Remote(RemoteMcpServer),
 }
 
@@ -200,19 +157,13 @@ impl StandInOrigin {
     }
 }
 
-/// The gateway's side of the relay socket.
 pub struct Relay {
     servers: Arc<dyn McpConfigured>,
     opener: Arc<dyn McpOpener>,
-    /// The tokens issued to open conversations' harnesses.
     grants: ConversationGrants,
-    /// This process's key for each configuration's digest.
     key: ConfigurationKey,
-    /// The servers the gateway serves itself, each admitted by its own digest.
     built_in: Vec<Arc<dyn BuiltInServer>>,
     lent_tools: Option<Arc<dyn BuiltInServer>>,
-    /// Whose chats are a team's, and their connectors; `None` serves every
-    /// chat as a person's.
     team: Option<TeamSlot>,
     runs: Runs,
 }
@@ -239,8 +190,6 @@ impl Relay {
         self
     }
 
-    /// This relay, asking `team` which chats are a team's before admitting
-    /// their stand-ins: until it is filled, every stand-in is refused.
     pub fn with_team(mut self, team: TeamSlot) -> Self {
         self.team = Some(team);
         self
@@ -261,8 +210,6 @@ impl Relay {
         }
     }
 
-    /// This relay, serving `server` itself under its name, in place of any
-    /// configured server of the same name.
     pub fn with_built_in(mut self, server: Arc<dyn BuiltInServer>) -> Self {
         self.built_in.push(server);
         self
@@ -273,11 +220,6 @@ impl Relay {
         self
     }
 
-    /// The server `hello` names as it is configured now, when the hello's
-    /// digest is that configuration's ([`launch_digest`]): against the set
-    /// as it is now, a stand-in of a server since edited — its environment
-    /// alone included — is refused `configuration-changed`, of one since
-    /// removed `unknown-server`.
     pub fn admitted(&self, hello: &Hello) -> Result<AdmittedServer, StandInRefusal> {
         let configured = self.servers.configured();
         let remotes = self.servers.configured_remotes();
@@ -321,9 +263,6 @@ impl Relay {
         .map_err(opening_refused)
     }
 
-    /// Serve one stand-in's connection until it, or its server, ends. Its end —
-    /// a clean close, a broken socket, a relay killed outright — closes its
-    /// session and stops its server's process group.
     pub async fn serve(&self, connection: impl AsyncRead + AsyncWrite + Unpin + Send) {
         self.serve_from(connection, None).await;
     }
@@ -341,8 +280,6 @@ impl Relay {
             tracing::warn!("an MCP stand-in sent no readable hello in time; closed");
             return;
         };
-        // Every refusal is said here as well as to the stand-in: the harness
-        // only reports its server's connection as closed.
         let server = hello.server.clone();
         let refused = |reason: StandInRefusal, message: String| {
             tracing::warn!(%server, ?reason, %message, "refused an MCP stand-in");
@@ -373,7 +310,6 @@ impl Relay {
             serve(served, input, output).await;
             return;
         }
-        // Whose it is, before anything about the server is said.
         let Some(owner) = self
             .grants
             .owner(&hello.session)
@@ -490,13 +426,9 @@ impl Relay {
             session.close().await;
             return;
         }
-        // The reader keeps whatever it buffered past the hello.
         session.serve(Box::new(input), Box::new(output)).await;
     }
 
-    /// A team chat's stand-in: one of its profile's connectors as they are
-    /// now, opened under the team's credential, each request checked against
-    /// the turn running then ([`CallGate`]).
     async fn serve_team(
         &self,
         hello: &Hello,
@@ -525,9 +457,6 @@ impl Relay {
     }
 }
 
-/// `message` as a refusal says it: control characters as spaces, at most
-/// 512 characters, so the answer stays one line within [`MAX_HELLO_BYTES`]
-/// however JSON escapes it.
 pub fn said(message: &str) -> String {
     message
         .chars()

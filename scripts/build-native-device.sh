@@ -1,6 +1,4 @@
 #!/bin/sh
-# Build the arm64 Apple package from a frozen checkout. Requires Rust Apple
-# targets, Xcode tools and Swift 6; does not install tools or pair a device.
 set -eu
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo"

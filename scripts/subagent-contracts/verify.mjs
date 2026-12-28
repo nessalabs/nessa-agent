@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/** Credential-free verification of the retained provider contract. */
 import { readFileSync } from "node:fs"
 import { inspectCapture } from "./evidence.mjs"
 const fixture = JSON.parse(

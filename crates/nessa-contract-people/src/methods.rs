@@ -64,6 +64,7 @@ pub mod names {
     pub const ENTERPRISE_JOIN: &str = "enterprise.join";
     pub const ENTERPRISE_RENEW_LINK: &str = "enterprise.renewLink";
     pub const ENTERPRISE_LIST_INVITES: &str = "enterprise.listInvites";
+    pub const ENTERPRISE_LIST_ADMINS: &str = "enterprise.listAdmins";
     pub const ENTERPRISE_PREPARE_CHANGE: &str = "enterprise.prepareChange";
     pub const ENTERPRISE_CREATE_INVITE: &str = "enterprise.createInvite";
     pub const ENTERPRISE_REVOKE_INVITE: &str = "enterprise.revokeInvite";
@@ -86,6 +87,7 @@ pub mod names {
     pub const GUESTS_DIAL: &str = "guests.dial";
     pub const GUESTS_HANG_UP: &str = "guests.hangUp";
     pub const VISITORS_ATTEST: &str = "visitors.attest";
+    pub const VISITORS_LIST_OFFERS: &str = "visitors.listOffers";
     pub const AGENT_PROFILES_LIST: &str = "agentProfiles.list";
     pub const AGENT_PROFILES_SAVE: &str = "agentProfiles.save";
     pub const AGENT_PROFILES_DELETE: &str = "agentProfiles.delete";
@@ -155,6 +157,7 @@ pub mod names {
         ENTERPRISE_JOIN,
         ENTERPRISE_RENEW_LINK,
         ENTERPRISE_LIST_INVITES,
+        ENTERPRISE_LIST_ADMINS,
         ENTERPRISE_PREPARE_CHANGE,
         ENTERPRISE_CREATE_INVITE,
         ENTERPRISE_REVOKE_INVITE,
@@ -177,6 +180,7 @@ pub mod names {
         GUESTS_DIAL,
         GUESTS_HANG_UP,
         VISITORS_ATTEST,
+        VISITORS_LIST_OFFERS,
         AGENT_PROFILES_LIST,
         AGENT_PROFILES_SAVE,
         AGENT_PROFILES_DELETE,
@@ -1044,6 +1048,14 @@ impl ErrorCode for EnterpriseListInvitesError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterpriseListAdminsError {}
+impl ErrorCode for EnterpriseListAdminsError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EnterprisePrepareChangeError {}
 impl ErrorCode for EnterprisePrepareChangeError {
     fn code(&self) -> &'static str {
@@ -1433,6 +1445,22 @@ impl ErrorCode for VisitorsAttestError {
             Self::SharingInOff => "sharing_in_off",
             Self::TargetHasNoOrigin => "target_has_no_origin",
             Self::TargetNotJoined => "target_not_joined",
+            Self::ViewTooOld => "view_too_old",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VisitorsListOffersError {
+    NotAPerson,
+    SharingInOff,
+    ViewTooOld,
+}
+impl ErrorCode for VisitorsListOffersError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotAPerson => "not_a_person",
+            Self::SharingInOff => "sharing_in_off",
             Self::ViewTooOld => "view_too_old",
         }
     }
@@ -2225,6 +2253,17 @@ impl Method for EnterpriseListInvites {
     type Answer = shapes::EnterpriseListInvitesResult;
     type Error = EnterpriseListInvitesError;
 }
+pub struct EnterpriseListAdmins;
+impl Method for EnterpriseListAdmins {
+    const NAME: &'static str = names::ENTERPRISE_LIST_ADMINS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("organization.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::EnterpriseListAdminsResult;
+    type Error = EnterpriseListAdminsError;
+}
 pub struct EnterprisePrepareChange;
 impl Method for EnterprisePrepareChange {
     const NAME: &'static str = names::ENTERPRISE_PREPARE_CHANGE;
@@ -2466,6 +2505,17 @@ impl Method for VisitorsAttest {
     type Params = shapes::VisitorsAttestParams;
     type Answer = shapes::VisitorsAttestResult;
     type Error = VisitorsAttestError;
+}
+pub struct VisitorsListOffers;
+impl Method for VisitorsListOffers {
+    const NAME: &'static str = names::VISITORS_LIST_OFFERS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("organization.visit");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::VisitorsListOffersResult;
+    type Error = VisitorsListOffersError;
 }
 pub struct AgentProfilesList;
 impl Method for AgentProfilesList {

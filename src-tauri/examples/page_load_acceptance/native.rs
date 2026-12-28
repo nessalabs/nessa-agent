@@ -1,5 +1,3 @@
-//! A real Wry runtime, with only the diagnostic's dependencies assembled.
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use std::thread;
@@ -20,8 +18,6 @@ pub fn run() -> Result<(), String> {
     }
     let directory = tempfile::tempdir()
         .map_err(|error| format!("create temporary fixture directory: {error}"))?;
-    // A tempfile parent follows the runner's umask. The logger creates its
-    // own private child and publishes the path that the probe must read.
     host_log::install(None);
     let log = host_log::open(&directory.path().join("logs"))
         .map_err(|error| format!("open temporary startup log: {error}"))?;
@@ -38,7 +34,6 @@ pub fn run() -> Result<(), String> {
                 .on_navigation(move |webview, url| {
                     let decision = navigation::decide(url, navigation::serving());
                     if decision == Navigation::HandToBrowser {
-                        // Record the real decision without opening an OS browser.
                         let _ = policy_events.send(Observation::BrowserDecision(
                             webview.label().to_owned(),
                             url.to_string(),
@@ -69,7 +64,6 @@ pub fn run() -> Result<(), String> {
             }
         })
         .setup(move |app| {
-            // Report setup failure rather than unwinding through Cocoa.
             if let Err(error) = windows(app) {
                 let _ = setup_events.send(Observation::SetupFailed(error));
                 app.handle().exit(1);

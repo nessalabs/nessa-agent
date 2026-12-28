@@ -1,4 +1,3 @@
-//! The foreign adapter preserves absence/failure and delegates actual disk reads.
 use super::*;
 use crate::test_support::PrivateFixture;
 const CONVERSATION: &str = "00000000-0000-4000-8000-000000000001";

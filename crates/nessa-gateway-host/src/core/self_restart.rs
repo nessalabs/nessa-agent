@@ -1,5 +1,3 @@
-// Not yet behind a process port: on the burn-down list in
-// scripts/workspace-lints.test.mjs, which only shrinks.
 #![allow(clippy::disallowed_types)]
 use std::{
     future::Future,
@@ -7,56 +5,37 @@ use std::{
 };
 use tokio::sync::watch;
 
-/// Where the run is, as far as starting again goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
     Serving,
-    /// A change was saved; the restart is asked for once its answer had
-    /// time to reach the caller.
     Scheduled,
-    /// The run is stopping to start again.
     Restarting,
-    /// Something outside asked the run to stop: it ends and stays ended.
     Stopping,
 }
 
-/// How a held restart ended, told to whoever scheduled it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RestartEnd {
-    /// The drain finished; the process is replacing itself now.
     Exec,
-    /// The exec failed: the run ends as a serve failure.
     ExecFailed,
-    /// The run ended without starting again: a stop won, or the drain failed.
     Cancelled,
 }
 
-/// Told how the held restart ended.
 pub type RestartReport = Box<dyn Fn(RestartEnd) + Send + Sync>;
 
-/// What [`SelfRestart::schedule_for`] did with a command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scheduled {
-    /// This command now holds the restart; its report is kept.
     Held,
-    /// The same command already holds the restart: a retry, nothing new is
-    /// held and its report is dropped.
     AlreadyHeld,
-    /// Another restart is held, or the run is stopping: nothing is held for
-    /// this command and its report is dropped.
     Refused,
 }
 
-/// The held restart: which command holds it, and who is told how it ended.
 struct Holder {
     command: Option<String>,
     report: RestartReport,
 }
 
-/// The run's one answer to "stop, and start again?".
 pub struct SelfRestart {
     phase: watch::Sender<Phase>,
-    /// The held restart, from [`Self::schedule_for`].
     holder: Mutex<Option<Holder>>,
 }
 
@@ -70,22 +49,14 @@ impl Default for SelfRestart {
 }
 
 impl SelfRestart {
-    /// Hold a restart for a change about to be answered, and tell `report`
-    /// how it ends. `false` once one is held, or the run is stopping: the
-    /// change waits for that to end, and `report` is dropped.
     pub fn schedule(&self, report: RestartReport) -> bool {
         self.hold(None, report) == Scheduled::Held
     }
 
-    /// [`Self::schedule`] for the command named `command`: a retry of the
-    /// command that holds the restart is told so, rather than refused, so
-    /// it is never taken for a command that did not restart.
     pub fn schedule_for(&self, command: &str, report: RestartReport) -> Scheduled {
         self.hold(Some(command.to_owned()), report)
     }
 
-    /// Whether `command` holds the restart now, held or under way: a retry
-    /// of it asks this before it does anything else.
     pub fn holds(&self, command: &str) -> bool {
         let holder = self
             .holder
@@ -124,7 +95,6 @@ impl SelfRestart {
         }
     }
 
-    /// Tell the held restart's report how it ended; nothing when none is held.
     pub fn finish(&self, end: RestartEnd) {
         if let Some(holder) = self
             .holder
@@ -136,12 +106,10 @@ impl SelfRestart {
         }
     }
 
-    /// Whether a change may be made now: nothing scheduled, not stopping.
     pub fn serving(&self) -> bool {
         *self.phase.borrow() == Phase::Serving
     }
 
-    /// Stop the run to start again, if the restart is still held.
     pub fn request(&self) {
         self.phase.send_if_modified(|phase| {
             let held = *phase == Phase::Scheduled;
@@ -152,15 +120,10 @@ impl SelfRestart {
         });
     }
 
-    /// The run was asked to stop from outside: whatever was held or asked,
-    /// it does not start again.
     pub fn stop(&self) {
         self.phase.send_replace(Phase::Stopping);
     }
 
-    /// The run is stopping for a reason of its own (the native listener
-    /// ended): a restart held but not yet asked for does not happen. One
-    /// already under way keeps going.
     pub fn stop_unless_restarting(&self) {
         self.phase.send_if_modified(|phase| {
             let ends = *phase != Phase::Restarting;
@@ -171,12 +134,10 @@ impl SelfRestart {
         });
     }
 
-    /// Whether the run ends by starting again.
     pub fn restarts(&self) -> bool {
         *self.phase.borrow() == Phase::Restarting
     }
 
-    /// Resolves once a restart is asked for; never, otherwise.
     pub fn requested(&self) -> impl std::future::Future<Output = ()> + Send + 'static {
         let mut phase = self.phase.subscribe();
         async move {
@@ -191,10 +152,6 @@ impl SelfRestart {
     }
 }
 
-/// The run's stop: `signal` (SIGTERM, Ctrl-C) stops it for good, before a
-/// restart or during that restart's drain; a restart asked for stops it to
-/// start again. One `signal` future is kept throughout, so a signal between
-/// the two is not lost.
 pub fn stop_or_restart(
     signal: impl Future<Output = ()> + Send + 'static,
     restart: Arc<SelfRestart>,
@@ -214,8 +171,6 @@ pub fn stop_or_restart(
     }
 }
 
-/// Replace this process with the same executable, arguments and environment.
-/// Returns only when that failed.
 #[cfg(unix)]
 pub fn exec_again() -> std::io::Error {
     use std::os::unix::process::CommandExt;

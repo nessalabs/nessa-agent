@@ -14,6 +14,8 @@ use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId};
 use nessa_contract_people::methods::GuestsRefresh;
 use nessa_contract_people::methods::GuestsRefreshError;
 use nessa_contract_people::shapes::{GuestsRefreshParams, GuestsRefreshResult};
+use nessa_enterprise::link::application::LinkedOrganization;
+use nessa_enterprise::link::visitor::{sharing_out_now, VisitorAdmitError, VisitorRoster};
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::SharedRefusal;
 
@@ -29,8 +31,14 @@ pub struct GuestSessions {
     pub clock: Arc<dyn Clock>,
 }
 
+pub struct VisitorSessions {
+    pub roster: Arc<VisitorRoster>,
+    pub linked: Arc<LinkedOrganization>,
+}
+
 pub struct GuestSessionArea {
     pub sessions: Option<Arc<GuestSessions>>,
+    pub visitors: Option<VisitorSessions>,
 }
 
 impl GuestSessionArea {
@@ -46,16 +54,44 @@ impl Handle<GuestsRefresh> for GuestSessionArea {
         caller: &Caller,
         params: GuestsRefreshParams,
     ) -> Result<GuestsRefreshResult, Refused<GuestsRefreshError>> {
-        if caller.session().kind() != SessionKind::Guest {
-            return Err(Refused::Because(GuestsRefreshError::NotAGuest));
-        }
         let unavailable = Refused::Shared(SharedRefusal::Unavailable);
-        let sessions = self.sessions.clone().ok_or(unavailable)?;
-        let statement = open(&params.statement).map_err(because)?;
-        let until_ms = sessions.refresh(caller.credential(), statement).await;
+        let opened = || open(&params.statement).map_err(because);
+        let until_ms = match caller.session().kind() {
+            SessionKind::Guest => {
+                let sessions = self.sessions.clone().ok_or(unavailable)?;
+                sessions.refresh(caller.credential(), opened()?).await
+            }
+            SessionKind::Visitor => {
+                let visitors = self.visitors.as_ref().ok_or(unavailable)?;
+                visitors.refresh(caller.credential(), &opened()?).await
+            }
+            _ => Err(Refused::Because(GuestsRefreshError::NotAGuest)),
+        };
         Ok(GuestsRefreshResult {
             until_ms: until_ms?,
         })
+    }
+}
+
+impl VisitorSessions {
+    async fn refresh(
+        &self,
+        credential: &CredentialId,
+        statement: &VerifiedStatement,
+    ) -> Result<u64, Refused<GuestsRefreshError>> {
+        let slot = self.roster.slot_of(credential).await;
+        let slot = slot.ok_or(Refused::Because(GuestsRefreshError::GuestEnded))?;
+        let sharing_out = sharing_out_now(&self.linked).await;
+        let next = self
+            .roster
+            .refresh(&slot, statement, &slot.window_key, sharing_out)
+            .await;
+        next.map(|next| next.claim.until_ms)
+            .map_err(|refused| match refused {
+                VisitorAdmitError::Statement(refusal) => because(refusal),
+                VisitorAdmitError::Refused(ref rule) if !refused.is_momentary() => refused_by(rule),
+                _ => Refused::Shared(SharedRefusal::Unavailable),
+            })
     }
 }
 
@@ -94,6 +130,14 @@ impl GuestSessions {
         });
         refreshed.await
     }
+}
+
+fn refused_by(rule: &str) -> Refused<GuestsRefreshError> {
+    Refused::Because(match rule {
+        "older_statement" | "not_newer_in_window" => GuestsRefreshError::StatementOlder,
+        "not_toward_here" => GuestsRefreshError::StatementOtherGateway,
+        _ => GuestsRefreshError::GuestEnded,
+    })
 }
 
 fn because(refusal: StatementRefusal) -> Refused<GuestsRefreshError> {

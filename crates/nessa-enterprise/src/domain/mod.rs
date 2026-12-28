@@ -23,9 +23,9 @@ pub use change::{
     JoiningPeople, JoiningPerson, ListedPerson, OrgHolder, Permission, Refusal,
 };
 pub use directory::{
-    directory_page, directory_teams, DirectoryCursor, DirectoryPage, DirectoryQuery,
-    DirectoryRefused, DirectoryRow, DirectoryTeam, DIRECTORY_PAGE, MAX_CURSOR_BYTES,
-    MAX_QUERY_CHARS, MAX_ROW_ORGANIZATIONS,
+    directory_admins, directory_page, directory_teams, DirectoryAdmin, DirectoryCursor,
+    DirectoryPage, DirectoryQuery, DirectoryRefused, DirectoryRow, DirectoryTeam, DIRECTORY_PAGE,
+    MAX_CURSOR_BYTES, MAX_QUERY_CHARS, MAX_ROW_ORGANIZATIONS,
 };
 pub use invite_token::{
     AuthorityTlsRoots, Fingerprint, InviteRef, InviteToken, FINGERPRINT_BYTES, FINGERPRINT_CHARS,
@@ -56,9 +56,9 @@ pub use view::{
     SIGNATURE_BYTES,
 };
 pub use visitor::{
-    is_visitor_past_age, keys_of, share_path, sibling_facts, subject_reaches, visitor_facts,
-    visitor_session_deadline_ms, vouch_facts, GateFastPath, HeldStatement, HeldStatements,
-    OfferState, SiblingFacts, StatementStamp, VisitorAdmitFacts, VisitorCallFacts, VisitorClaim,
-    VisitorEndSlot, VisitorFacts, VisitorGateState, VisitorShareGrantFacts, VisitorVouchFacts,
-    VouchFacts,
+    is_visitor_past_age, keys_of, offers_to, share_path, sibling_facts, subject_reaches,
+    visitor_facts, visitor_session_deadline_ms, vouch_facts, GateFastPath, HeldStatement,
+    HeldStatements, OfferState, SiblingFacts, StatementStamp, VisitorAdmitFacts, VisitorCallFacts,
+    VisitorClaim, VisitorEndSlot, VisitorFacts, VisitorGateState, VisitorShareGrantFacts,
+    VisitorVouchFacts, VouchFacts,
 };

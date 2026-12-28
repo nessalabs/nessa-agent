@@ -1,4 +1,3 @@
-//! The conversation open here now, and the turn it is running.
 use super::super::{ConversationError, ConversationService, LiveConversation};
 use nessa_agent_domain::agent_execution::executions::{
     ExecutionId, Initiation, Initiator, InvocationStage,
@@ -13,7 +12,6 @@ use nessa_conversation_core::ConversationId;
 use std::{collections::HashSet, sync::Arc};
 
 impl ConversationService {
-    /// Conversation `id`, open here now; `None` when it is not.
     pub(in crate::application::service) async fn live(
         &self,
         id: &ConversationId,
@@ -72,9 +70,6 @@ impl ConversationService {
     }
 }
 
-/// The conversation's Live agent lease, the running turn, the person it is
-/// for with `call` as their request, and who started it; `None` with no
-/// turn running or no Live lease to run under.
 pub(in crate::application::service) fn running_turn(
     snapshot: &SessionSnapshot,
     call: &str,
@@ -97,7 +92,6 @@ pub(in crate::application::service) fn running_turn(
     ))
 }
 
-/// The conversation's running turn, if one is.
 pub(in crate::application::service) fn running_invocation(
     snapshot: &SessionSnapshot,
 ) -> Option<&InvocationRecord> {

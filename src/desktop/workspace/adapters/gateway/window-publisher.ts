@@ -9,17 +9,11 @@ import {
 import type { WindowPublisher } from "../../application/ports"
 import type { ShownItem, ShownPanel, ShownWindow } from "../../model/shown-window"
 
-/** What publishing asks of the window's gateway client. */
 export interface WindowPublishClient {
   readonly window: Pick<ClientGroups["window"], "publish">
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
 }
 
-/**
- * Refusals that say the window itself is wrong, or that this gateway takes
- * none: sending it again would be refused again. Any other refusal is
- * for now, and the window is sent again.
- */
 const refusedForGood = new Set([
   "invalid_request",
   "not_allowed",
@@ -33,11 +27,9 @@ export function windowPublisher(options: {
   connected: () => Promise<WindowPublishClient>
   after: (ms: number, run: () => void) => () => void
   retryMs: number
-  /** This window's own id; a new one by default. */
   windowId?: string
 }): WindowPublisher {
   const windowId = options.windowId ?? crypto.randomUUID()
-  // `undefined` until the window has said anything.
   let latest: ShownWindow | null | undefined
   let revision = 0
   let sending = false
@@ -45,7 +37,6 @@ export function windowPublisher(options: {
   let watched: WindowPublishClient | undefined
   let unwatch: (() => void) | undefined
   let cancelRetry: (() => void) | undefined
-  // The revision the gateway took for `latest`, while nothing newer is owed.
   let held: number | undefined
   let waiting: Array<(revision: number) => void> = []
   const settle = () => {
@@ -63,7 +54,6 @@ export function windowPublisher(options: {
       void flush()
     })
   }
-  /** Says it again on this client's connection coming back, or on the next one. */
   const watch = (client: WindowPublishClient) => {
     if (watched === client) return
     unwatch?.()
@@ -99,8 +89,6 @@ export function windowPublisher(options: {
           const code = refusalCode(error)
           if (code === undefined || !refusedForGood.has(code)) throw error
           console.warn("The gateway refused what the window shows", error)
-          // What it held before is not what the window shows now: withdrawn,
-          // sent and sent again like any window, unless the window changes.
           if (window && latest === window) {
             latest = null
             owed = true
@@ -112,7 +100,6 @@ export function windowPublisher(options: {
     } finally {
       sending = false
     }
-    // A change that came while a refused or failed publication was out.
     if (owed) void flush()
     else settle()
   }
@@ -132,7 +119,6 @@ export function windowPublisher(options: {
   }
 }
 
-/** The window in the protocol's words. */
 function wire(window: ShownWindow): WorkspaceWindow {
   return {
     arrangement: window.arrangement,

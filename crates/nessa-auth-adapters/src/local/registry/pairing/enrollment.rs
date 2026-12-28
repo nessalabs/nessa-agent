@@ -173,6 +173,7 @@ impl PairingStore for DeviceStore {
             let cause = match cause {
                 RuntimeEnd::Expired => TerminalCause::Expired,
                 RuntimeEnd::Restarted => TerminalCause::Restarted,
+                RuntimeEnd::SignedOut => return record.end_with_sign_in(now),
             };
             record
                 .transition(PairingEvent::end(cause), PairingInitiator::System, now)
@@ -786,10 +787,6 @@ impl DeviceStore {
     }
 }
 
-/// Make the gateway principal a peer's credential names, and its membership,
-/// unless pairing made them already: pairing the same peer key again names the
-/// same principal. A peer is a member, never an admin, and pairing is the only
-/// path that creates one (`validate_issue` refuses the others).
 fn enroll_peer_principal(
     next: &mut Registry,
     principal: &PrincipalId,
@@ -843,9 +840,6 @@ pub(super) fn validate_pairing_admission(
         return Err(PairingStoreError::Domain(PairingError::Expired));
     }
     let intent = admission.intent();
-    // Owner-phone authorization, reads, staging, and publication keep the
-    // original bootstrap issuer. Cancel and deny do not: a later credential of
-    // the same principal may end the enrollment.
     if require_original_issuer && intent.class() == ConsentClass::OwnerPhoneReadWrite {
         for stored in &registry.pairings {
             let Some(request) = stored

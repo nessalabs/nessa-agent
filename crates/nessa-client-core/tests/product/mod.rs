@@ -1,4 +1,3 @@
-//! Independent real TLS evidence for the native product transport ordering table.
 mod calls;
 mod fixtures;
 mod hosted;
@@ -333,7 +332,6 @@ fn event_count_and_byte_overflow_are_explicit_terminal_failures() {
             endpoint,
             ProductLimits::new(1, 1, bytes, 5, 2_000, 2_000, 500).unwrap(),
         );
-        // Do not consume the first event before the worker attempts the second.
         let deadline = Instant::now() + Duration::from_secs(2);
         while session.failure().is_none() && Instant::now() < deadline {
             thread::yield_now();
@@ -1768,8 +1766,8 @@ fn close_and_pending_tickets_agree_when_the_completion_wake_panics() {
     wake.armed.store(true, Ordering::SeqCst);
     let other = session.clone();
     let closing = thread::spawn(move || other.close());
-    receive(&stop_seen); // close's stop notification succeeded.
-    drop(release); // The next notification belongs to physical settlement.
+    receive(&stop_seen);
+    drop(release);
     assert_eq!(closing.join().unwrap(), Err(ProductFailure::WorkerPanicked));
     assert_eq!(
         active.wait().value(),

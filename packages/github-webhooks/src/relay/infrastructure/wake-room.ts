@@ -12,8 +12,6 @@ export interface WakeRooms {
   getByName(name: string): { fetch(request: Request): Promise<Response> }
 }
 
-/** Only the outer Worker can reach this class. It receives no GitHub credential
- * or event payload. Stored socket attachments contain expiry and verified user identity only. */
 export class WakeRoom {
   constructor(
     private readonly state: RoomState,
@@ -44,8 +42,6 @@ export class WakeRoom {
     const alarm = await this.state.storage.getAlarm()
     if (alarm === null || alarm > expiresAt) await this.state.storage.setAlarm(expiresAt)
     if (expiresAt <= this.now()) return new Response(null, { status: 401 })
-    // Recheck capacity after the storage await: concurrent upgrades may have
-    // been accepted while the expiry alarm was being persisted.
     if (this.state.getWebSockets().length >= 128)
       return new Response(null, { status: 503 })
     if (

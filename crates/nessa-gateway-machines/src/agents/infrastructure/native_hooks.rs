@@ -1,38 +1,3 @@
-//! The native-hooks choice file and its audit records.
-//!
-//! ```text
-//! set -> requested record -> pending marker -> native-hooks.json -> outcome record
-//!     -> atomic flag -> marker removed
-//! open -> pending marker settled or put back -> native-hooks.json -> flags
-//!      (unreadable or invalid documents load as off)
-//! process start -> switch.allowed() once -> that start's profile and environment
-//! ```
-//!
-//! Arrows are the order of one change, of one startup read, and of one
-//! process start. The flag moves last, so a process start never runs under
-//! a choice the audit has not recorded. A failed requested record writes
-//! nothing. A failed outcome record reverts the file, unless the outcome
-//! record can be read back: then the change stands and the flag follows,
-//! because the record says it took effect. A file that was renamed into
-//! place and then failed its directory sync is the new choice: its outcome
-//! is recorded and the flag follows, and the command still reports the
-//! storage failure. A retry of the same
-//! principal, harness, and request id keeps the record already written,
-//! including its observation time, when the choice matches, and fails when
-//! that id was used for a different choice. The adapter assigns the record id
-//! and the observation time. There is no provider process in this transition:
-//! each process start reads the flag once, including the next start of a
-//! conversation already open. A process already running is not changed.
-//!
-//! A crash after the file is published and before the outcome record leaves
-//! the pending marker behind. The marker holds the whole outcome record it
-//! waits for. The next start, or the next command, settles it first: an
-//! outcome record that agrees with it, once the audit directory syncs, has the
-//! file written again to the choice it records. Anything else puts the file
-//! back to the choice before the command, and back on only when that
-//! command's requested record says hooks were on. So the file never runs
-//! ahead of the audit across a restart. A retry of that command finishes it.
-
 use crate::agents::application::{
     NativeHooksAgent, NativeHooksAudit, NativeHooksChange, NativeHooksError, NativeHooksEvidence,
     NativeHooksPhase, NativeHooksSelection,
@@ -54,19 +19,15 @@ use std::{
     },
 };
 
-/// The choice file, the flags launches read, and the audit port.
 pub struct NativeHooksPreferences {
     directory: PathBuf,
     flags: Flags,
     gate: Arc<Mutex<()>>,
     audit: Arc<dyn NativeHooksAudit>,
     sync: DirectorySync,
-    /// Moves after every command, so a reader of the agent catalog reads
-    /// the choice again.
     changes: Arc<tokio::sync::watch::Sender<u64>>,
 }
 
-/// How the choice file's directory is made durable after a rename.
 type DirectorySync = fn(&Path) -> std::io::Result<()>;
 
 impl NativeHooksPreferences {
@@ -78,10 +39,6 @@ impl NativeHooksPreferences {
         Self::open_syncing(directory, audit, sync_directory)
     }
 
-    /// [`open`](Self::open) with an audit port a test supplies.
-    ///
-    /// Retries and crash recovery read the records under `audit/native-hooks`
-    /// themselves, so the store owns its audit: only a test swaps the writer.
     #[cfg(test)]
     fn open_with(
         directory: PathBuf,
@@ -99,8 +56,6 @@ impl NativeHooksPreferences {
         let stored = match settle_pending(&directory, sync) {
             Ok(Some(settled)) => settled,
             Ok(None) => read_choice(&directory),
-            // This start uses the choice the audit last recorded, and the
-            // marker stays for the next start or command.
             Err((selection, error)) => {
                 tracing::warn!(?error, "native hooks pending change could not be settled");
                 selection
@@ -116,27 +71,19 @@ impl NativeHooksPreferences {
         }))
     }
 
-    /// Wakes after each command, whatever its result: a failed command can
-    /// still have moved a flag. A wake with the choice unchanged is allowed.
     pub fn changes(&self) -> tokio::sync::watch::Receiver<u64> {
         self.changes.subscribe()
     }
 
-    /// How many readers of [`Self::changes`] are open, so a test can see a
-    /// subscription's wake source go with its socket.
     #[cfg(any(test, feature = "test-support"))]
     pub fn readers(&self) -> usize {
         self.changes.receiver_count()
     }
 
-    /// The choice in effect now.
     pub fn selection(&self) -> NativeHooksSelection {
         self.flags.selection()
     }
 
-    /// The flag a process start of `agent` reads; off for good for an agent
-    /// whose hooks always stay off. Each start reads
-    /// [`NativeHooksSwitch::allowed`] once.
     pub fn switch(&self, agent: nessa_types::agents::AgentId) -> NativeHooksSwitch {
         match NativeHooksAgent::of(agent) {
             Some(agent) => NativeHooksSwitch::from_shared(self.flags.shared(agent)),
@@ -144,15 +91,6 @@ impl NativeHooksPreferences {
         }
     }
 
-    /// Record the request, write the file, then record the outcome.
-    ///
-    /// A retry of the same request id keeps the records already written when
-    /// they are for this choice. Failure of either record, or of the file,
-    /// returns an error. The flag moves only after the outcome record: a file
-    /// renamed into place counts as written even when its directory sync
-    /// failed. An outcome-record failure puts the file back, unless the
-    /// outcome record can be read back; a file that cannot be put back is left
-    /// to the pending marker, and the flag keeps the recorded choice.
     pub async fn set(
         &self,
         change: NativeHooksChange,
@@ -166,14 +104,10 @@ impl NativeHooksPreferences {
         nessa_telemetry::blocking(move || {
             let _guard = gate.lock().unwrap_or_else(|error| error.into_inner());
             let result = set_blocking(directory, flags, audit, sync, change);
-            // Inside the task, so a caller that stops waiting still wakes
-            // the readers of a flag this command moved.
             changes.send_modify(|count| *count += 1);
             result
         })
         .await
-        // A panicked or cancelled task did not finish. That is not an audit
-        // failure, and it is not the file write's own error.
         .map_err(|_| NativeHooksError::Interrupted)?
     }
 }
@@ -185,10 +119,6 @@ fn set_blocking(
     sync: DirectorySync,
     change: NativeHooksChange,
 ) -> Result<NativeHooksSelection, NativeHooksError> {
-    // A change an earlier command left pending is settled first, so a new
-    // marker never replaces one that still has work to do.
-    // The flags follow the settled choice even when the marker stays: a put
-    // back file may be in place without its directory sync.
     let settled = settle_pending(&directory, sync);
     if let Ok(Some(selection)) | Err((selection, _)) = &settled {
         flags.store_all(*selection);
@@ -196,21 +126,12 @@ fn set_blocking(
     if let Err((_, error)) = settled {
         return Err(error);
     }
-    // A retry of a command that already recorded its outcome keeps that
-    // record. The before value in it is the one from the first attempt.
-    // It succeeds only once the outcome record's directory and the choice's
-    // directory are synced: the first attempt may have found either sync
-    // failing after the record or the file was already readable.
     if already_recorded(&directory, &change)? {
         sync(&directory).map_err(|_| NativeHooksError::Storage)?;
         sync(&audit_directory(&directory)).map_err(|_| NativeHooksError::Audit)?;
         return Ok(flags.selection());
     }
     let current = flags.get(change.agent);
-    // A retry finishes only the change its first attempt started. Once the
-    // switch has moved since then, the before value in its requested record
-    // no longer describes this change, so the retry fails and a new request
-    // makes the change instead.
     let before = match recorded_before(&directory, &change)? {
         Some(before) if before != current => return Err(NativeHooksError::Audit),
         Some(before) => before,
@@ -222,12 +143,7 @@ fn set_blocking(
         return Ok(flags.selection());
     }
     let updated = flags.selection().with(change.agent, change.enabled);
-    // Name the change before the file moves, so a gateway that stops before
-    // the outcome is recorded puts the file back at its next start.
     let pending = PendingChoice {
-        // The marker holds the whole outcome record it waits for. The
-        // observation time is assigned when the record is written, and is
-        // not compared.
         outcome: StoredRecord::new(
             &change.evidence(NativeHooksPhase::Outcome, before, Some(change.enabled)),
             0,
@@ -235,17 +151,10 @@ fn set_blocking(
         before: current,
     };
     if publish(&directory, PENDING, &pending, sync).is_err() {
-        // A marker that did land only names a change that is not in the file,
-        // and the next start's revert of it changes nothing.
         return Err(NativeHooksError::Storage);
     }
-    // Process starts keep reading the earlier choice until the outcome record
-    // is durable: the flag moves last, so no start runs under a choice the
-    // audit has not recorded.
     let written = match write_choice(&directory, &updated, sync) {
         Ok(()) => Ok(()),
-        // Readers already see this file, so it is the choice to record. Its
-        // durability is not confirmed, and the command says so.
         Err(Publication::Unconfirmed) => Err(NativeHooksError::Storage),
         Err(Publication::Unpublished) => {
             clear_pending(&directory, sync);
@@ -255,12 +164,6 @@ fn set_blocking(
     if let Err(error) =
         audit.record(&change.evidence(NativeHooksPhase::Outcome, before, Some(change.enabled)))
     {
-        // An outcome record that reads back says the change took effect. A
-        // rollback now would contradict it, and a retry would stop at it.
-        // The marker stays: the record's directory may not be synced, and
-        // the next command or start syncs it before clearing the marker.
-        // The flag follows the record only once its directory syncs; until
-        // then a crash could lose it, so that harness is off.
         match already_recorded(&directory, &change) {
             Ok(true) => {
                 let durable = sync(&audit_directory(&directory)).is_ok();
@@ -268,46 +171,30 @@ fn set_blocking(
                 return Err(error);
             }
             Ok(false) => {}
-            // A record that cannot be read back may still be this outcome,
-            // so neither the file nor its revert is known to match the audit.
-            // The marker stays, and until it settles that harness is off.
             Err(_) => {
                 flags.store(change.agent, false);
                 return Err(error);
             }
         }
         let reverted = updated.with(change.agent, current);
-        // The flag stays at the choice the audit recorded. When the file could
-        // not be put back, or its directory did not sync, the marker stays and
-        // the next command or start puts it back.
         if write_choice(&directory, &reverted, sync) == Ok(()) {
             clear_pending(&directory, sync);
         }
         return Err(error);
     }
     flags.store(change.agent, change.enabled);
-    // A file whose directory did not sync could still lose its rename in a
-    // crash, so the marker stays until a later settlement writes the
-    // recorded choice again and syncs it. A marker that cannot be removed
-    // fails the command too: the change is recorded, and a retry settles it.
     if written.is_ok() && !clear_pending(&directory, sync) {
         return Err(NativeHooksError::Storage);
     }
     written.map(|()| flags.selection())
 }
 
-/// How far a failed publication got.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Publication {
-    /// The destination still holds what it held before.
     Unpublished,
-    /// The destination holds the new document, but its directory was not
-    /// synced. A reader sees the new document.
     Unconfirmed,
 }
 
-/// One flag for each harness a person may let run its own hooks, shared
-/// with the process starts that read it.
 #[derive(Clone)]
 struct Flags(Arc<[(NativeHooksAgent, Arc<AtomicBool>)]>);
 
@@ -352,14 +239,8 @@ impl Flags {
     }
 }
 
-/// The written choice is about 30 bytes. Reading stops past this, so a
-/// damaged or replaced file cannot make the gateway hold it all in memory.
 const MAX_CHOICE_BYTES: u64 = 4096;
 
-/// A choice file that cannot be opened, read, or is larger than
-/// `MAX_CHOICE_BYTES` is off. A missing file is the
-/// first start and stays quiet. Every other failure is logged: off is the
-/// safe direction, and it must not stop the gateway.
 fn read_choice(directory: &Path) -> NativeHooksSelection {
     let path = &directory.join(CHOICE);
     let file = match open(path, OpenMode::Read) {
@@ -384,10 +265,6 @@ fn read_choice(directory: &Path) -> NativeHooksSelection {
     selection_from_stored(&bytes)
 }
 
-/// Read a stored document. Anything that is not a boolean under a harness's
-/// name is off. Unknown keys are ignored. A document that is not an object,
-/// is not JSON, or names a harness twice is off: a repeated key has
-/// no single answer, and a parser that keeps the last one could turn hooks on.
 fn selection_from_stored(bytes: &[u8]) -> NativeHooksSelection {
     let mut reader = serde_json::Deserializer::from_slice(bytes);
     match reader
@@ -399,8 +276,6 @@ fn selection_from_stored(bytes: &[u8]) -> NativeHooksSelection {
     }
 }
 
-/// Reads the stored object one member at a time, so a repeated harness key
-/// is seen rather than overwritten.
 struct StoredChoice;
 
 impl<'de> Visitor<'de> for StoredChoice {
@@ -445,8 +320,6 @@ fn write_choice(
     )
 }
 
-/// Replace `name` under `directory` with `value`, through a private temporary
-/// file renamed into place.
 fn publish(
     directory: &Path,
     name: &str,
@@ -465,39 +338,19 @@ fn publish(
     sync(directory).map_err(|_| Publication::Unconfirmed)
 }
 
-/// The choice file.
 const CHOICE: &str = "native-hooks.json";
 
-/// The change a command is about to publish, written before the choice file
-/// moves and removed once the outcome is recorded and its directory synced,
-/// or the file is put back.
 const PENDING: &str = "native-hooks.pending.json";
 
-/// Where a marker path that cannot be removed as a file is moved.
 const SET_ASIDE: &str = "native-hooks.pending.unreadable";
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct PendingChoice {
-    /// The outcome record that settles this change, field for field apart
-    /// from its observation time.
     outcome: StoredRecord,
-    /// The choice to put back when the outcome was never recorded.
     before: bool,
 }
 
-/// Settle a change an earlier command left pending. `Ok(None)` means there
-/// was none. `Ok(Some)` is the choice in the file once the marker is gone.
-/// `Err` holds the choice to use while the marker stays, and why it stays.
-///
-/// An outcome record that agrees with the marker settles the change, once its
-/// directory is synced and the file is written to the choice it records. Any
-/// other record, or none, puts the file back to the choice before the change,
-/// so the file never runs ahead of the audit. Hooks go back on only when the
-/// command's requested record says they were on. A
-/// marker that cannot be read is treated like a broken choice file:
-/// everything is off, and the file is written off so that the marker can go
-/// and later commands are not refused.
 #[allow(clippy::type_complexity)]
 fn settle_pending(
     directory: &Path,
@@ -517,13 +370,8 @@ fn settle_pending(
     };
     let outcome = audit_record(directory, &pending.outcome.record_id);
     let agreed = match read_bounded(&outcome) {
-        // A record that cannot be read may still be the outcome, so neither
-        // keeping nor putting back the file is known to match the audit. The
-        // marker stays, and until it settles that harness is off.
         Err(()) => return Err((stored.with(agent, false), NativeHooksError::Audit)),
         Ok(None) => false,
-        // Records are renamed into place whole, so one that does not parse,
-        // or is larger than any record, is not this change's outcome.
         Ok(Some(bytes)) => serde_json::from_slice::<StoredRecord>(&bytes).is_ok_and(|stored| {
             StoredRecord {
                 observed_at_ms: pending.outcome.observed_at_ms,
@@ -532,16 +380,9 @@ fn settle_pending(
         }),
     };
     if agreed {
-        // The command that wrote the record may have stopped before its
-        // directory synced.
-        // Until it has, a crash could still lose the record, so that harness
-        // stays off.
         if sync(&audit_directory(directory)).is_err() {
             return Err((stored.with(agent, false), NativeHooksError::Audit));
         }
-        // The file's own rename may not have survived either. The record
-        // decides: the file is written to say what it says, and synced.
-        // A marker that reads always names its outcome's choice.
         let recorded = pending
             .outcome
             .transition
@@ -549,15 +390,10 @@ fn settle_pending(
             .unwrap_or(pending.outcome.transition.requested);
         return put_back(directory, stored.with(agent, recorded), sync);
     }
-    // Putting hooks back on needs the audit to say they were on: the same
-    // command's requested record must agree with the marker. Off needs no
-    // proof.
     let before = pending.before && requested_agrees(directory, agent, &pending);
     put_back(directory, stored.with(agent, before), sync)
 }
 
-/// True when the requested record of the marker's command is stored and says
-/// the choice before it was `pending.before`.
 fn requested_agrees(directory: &Path, agent: NativeHooksAgent, pending: &PendingChoice) -> bool {
     let outcome = &pending.outcome;
     let expected = StoredRecord {
@@ -590,9 +426,6 @@ fn requested_agrees(directory: &Path, agent: NativeHooksAgent, pending: &Pending
     agrees(&audit_record(directory, &expected.record_id), &expected).unwrap_or(false)
 }
 
-/// Write `selection` and then remove the marker. The marker stays, and the
-/// settlement fails, when the file could not be written or the marker could
-/// not be removed.
 #[allow(clippy::type_complexity)]
 fn put_back(
     directory: &Path,
@@ -619,9 +452,6 @@ fn read_pending(path: &Path) -> Result<Option<PendingChoice>, ()> {
         return Err(());
     }
     let pending: PendingChoice = serde_json::from_slice(&bytes).map_err(|_| ())?;
-    // The record name becomes a path, so it must be the one this store makes
-    // for the outcome the marker describes: an outcome phase that records
-    // the choice the command asked for.
     let outcome = &pending.outcome;
     let agent = NativeHooksAgent::named(&outcome.target.agent).ok_or(())?;
     let named = record_name(
@@ -639,10 +469,6 @@ fn read_pending(path: &Path) -> Result<Option<PendingChoice>, ()> {
     Ok(Some(pending))
 }
 
-/// Remove the marker, and say whether none is left. A path that is not a
-/// file, such as a directory, is moved aside so the next change can publish
-/// its own marker. A marker left behind names a change that is settled or
-/// already put back, and the next settlement finds it so.
 fn clear_pending(directory: &Path, sync: DirectorySync) -> bool {
     let path = directory.join(PENDING);
     let gone = match std::fs::remove_file(&path) {
@@ -656,22 +482,17 @@ fn clear_pending(directory: &Path, sync: DirectorySync) -> bool {
     gone
 }
 
-/// The file name of one phase. The same caller, harness, and request id
-/// always name the same file, so a retry meets the record it already wrote.
 fn record_name(
     agent: NativeHooksAgent,
     principal: &str,
     request: &str,
     phase: NativeHooksPhase,
 ) -> String {
-    // A JSON array escapes every part, so ids that contain the separator
-    // cannot spell another caller's tuple.
     let correlation = json!([agent.name(), principal, request, phase.name()]).to_string();
     let digest = Sha256::digest(correlation.as_bytes());
     format!("native-hooks-{digest:x}")
 }
 
-/// Where the durable audit adapter keeps this store's records.
 fn audit_directory(directory: &Path) -> PathBuf {
     directory.join("audit").join("native-hooks")
 }
@@ -680,9 +501,6 @@ fn audit_record(directory: &Path, name: &str) -> PathBuf {
     audit_directory(directory).join(format!("{name}.json"))
 }
 
-/// A record holds a caller id and a request id, each bounded by the protocol,
-/// plus a few fixed fields. Reading stops past this, so a damaged or replaced
-/// record fails the command instead of being held in memory whole.
 const MAX_RECORD_BYTES: u64 = 64 * 1024;
 
 fn read_record(path: &Path) -> Result<Option<StoredRecord>, NativeHooksError> {
@@ -694,8 +512,6 @@ fn read_record(path: &Path) -> Result<Option<StoredRecord>, NativeHooksError> {
         .map_err(|_| NativeHooksError::Audit)
 }
 
-/// A record's bytes, or `Err` when the file could not be opened or read. A
-/// file larger than any record comes back empty, which parses as nothing.
 fn read_bounded(path: &Path) -> Result<Option<Vec<u8>>, ()> {
     let file = match open(path, OpenMode::Read) {
         Ok(file) => file,
@@ -724,8 +540,6 @@ fn record_path(directory: &Path, change: &NativeHooksChange, phase: NativeHooksP
     )
 }
 
-/// True when this request id already has an outcome for the same choice.
-/// A stored outcome for a different choice is an audit failure: the id was reused.
 fn already_recorded(
     directory: &Path,
     change: &NativeHooksChange,
@@ -734,8 +548,6 @@ fn already_recorded(
     let Some(stored) = read_record(&path)? else {
         return Ok(false);
     };
-    // The record must be the one this command writes, field for field. Only
-    // the before value and the observation time come from the first attempt.
     let expected = StoredRecord::new(
         &change.evidence(
             NativeHooksPhase::Outcome,
@@ -751,8 +563,6 @@ fn already_recorded(
     }
 }
 
-/// The before value already recorded for this request, when the requested
-/// phase was written and the outcome was not.
 fn recorded_before(
     directory: &Path,
     change: &NativeHooksChange,
@@ -772,9 +582,6 @@ fn recorded_before(
     }
 }
 
-/// One audit record as it is stored. Writing and reading share this shape,
-/// so a record missing a field, carrying an extra one, or naming a field
-/// twice does not read back as evidence.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct StoredRecord {
@@ -900,8 +707,6 @@ fn agrees(destination: &Path, expected: &StoredRecord) -> Result<bool, NativeHoo
     let Some(stored) = read_record(destination)? else {
         return Ok(false);
     };
-    // The observation time is assigned when the record is first written. A
-    // retry builds a new time and still matches that record.
     Ok(StoredRecord {
         observed_at_ms: expected.observed_at_ms,
         ..stored
@@ -1096,7 +901,6 @@ mod tests {
             selection_from_stored(br#"{"codex":true,"codex":true}"#),
             NativeHooksSelection::off()
         );
-        // A repeated key that is not a harness changes nothing.
         assert_eq!(
             selection_from_stored(br#"{"other":1,"other":2,"codex":true}"#),
             NativeHooksSelection::off()
@@ -1257,8 +1061,6 @@ mod tests {
             .await
             .unwrap();
         let path = directory.join("native-hooks.json");
-        // Keep the private mode the store gave the file. A public mode is a
-        // different case: it loads as off, and it does not stop startup.
         std::fs::OpenOptions::new()
             .write(true)
             .truncate(true)
@@ -1338,9 +1140,6 @@ mod tests {
         assert!(value["transition"]["after"].is_null());
     }
 
-    /// Syncs the pending-change marker, then fails every directory sync after
-    /// it. Only `a_choice_renamed_into_place_is_in_effect_when_its_directory_sync_fails`
-    /// uses it, so the count is that test's own.
     fn unsynced(path: &Path) -> std::io::Result<()> {
         static SYNCS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         if SYNCS.fetch_add(1, Ordering::SeqCst) == 0 {
@@ -1369,15 +1168,12 @@ mod tests {
         assert_eq!(error, NativeHooksError::Storage);
         let stored = std::fs::read_to_string(directory.join("native-hooks.json")).unwrap();
         assert!(selection_from_stored(stored.as_bytes()).get(claude()));
-        // The rename could still be lost, so the change stays pending.
         assert!(directory.join(PENDING).exists());
-        // The running switch agrees with the file the next start will load.
         assert!(preferences.selection().get(claude()));
         assert!(preferences.switch(claude().agent()).allowed());
         let reloaded =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         assert_eq!(reloaded.selection(), preferences.selection());
-        // A retry is not acknowledged until the directory sync succeeds.
         let retry = change(claude(), true, "request-unsynced");
         assert_eq!(
             preferences.set(retry.clone()).await.unwrap_err(),
@@ -1386,8 +1182,6 @@ mod tests {
         assert!(reloaded.set(retry).await.unwrap().get(claude()));
     }
 
-    /// Publishes every record, then reports the outcome record as failed: the
-    /// record is readable, but its directory sync was not confirmed.
     struct OutcomeUnconfirmed {
         inner: DurableNativeHooksAudit,
     }
@@ -1401,8 +1195,6 @@ mod tests {
         }
     }
 
-    /// Publishes the outcome record, then reports a failure and leaves the
-    /// record unreadable: a directory takes its place.
     struct OutcomeUnreadable {
         inner: DurableNativeHooksAudit,
         directory: PathBuf,
@@ -1466,9 +1258,6 @@ mod tests {
         assert!(preferences.selection().get(codex()));
         let stored = std::fs::read_to_string(directory.join("native-hooks.json")).unwrap();
         assert!(selection_from_stored(stored.as_bytes()).get(codex()));
-        // The record's directory is not confirmed, so the marker stays. A
-        // start that cannot sync that directory keeps the marker, and keeps
-        // that harness off until the record is durable.
         assert!(directory.join(PENDING).exists());
         let restarted = NativeHooksPreferences::open_syncing(
             directory.clone(),
@@ -1478,8 +1267,6 @@ mod tests {
         .unwrap();
         assert!(!restarted.selection().get(codex()));
         assert!(directory.join(PENDING).exists());
-        // The retry syncs it, meets the outcome record, and reports the
-        // choice it records.
         let selection = preferences
             .set(change(codex(), true, "request-unconfirmed"))
             .await
@@ -1497,7 +1284,6 @@ mod tests {
         let retry = change(claude(), true, "request-oversized");
         preferences.set(retry.clone()).await.unwrap();
         let outcome = record_path(&directory, &retry, NativeHooksPhase::Outcome);
-        // Still the same valid record, padded past what any record needs.
         let text = std::fs::read_to_string(&outcome).unwrap();
         let padded = format!("{}{}", " ".repeat(MAX_RECORD_BYTES as usize), text);
         std::fs::write(&outcome, padded).unwrap();
@@ -1516,8 +1302,6 @@ mod tests {
         let retry = change(claude(), true, "request-bare");
         preferences.set(retry.clone()).await.unwrap();
         let outcome = record_path(&directory, &retry, NativeHooksPhase::Outcome);
-        // The four fields a retry once looked at, and nothing that says who
-        // asked, when, or from what.
         std::fs::write(
             &outcome,
             r#"{"target":{"agent":"claude"},"transition":{"requested":true,"after":true},"correlationId":"request-bare"}"#,
@@ -1537,8 +1321,6 @@ mod tests {
         );
     }
 
-    /// Stops the command where a gateway crash would: after the file is
-    /// published and before its outcome is recorded.
     struct StopsBeforeTheOutcome {
         inner: DurableNativeHooksAudit,
     }
@@ -1576,7 +1358,6 @@ mod tests {
             selection_from_stored(stored.as_bytes()).get(codex()),
             "published"
         );
-        // The next start loads the choice the audit last recorded, not the file.
         let restarted =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         assert_eq!(restarted.selection(), NativeHooksSelection::off());
@@ -1586,7 +1367,6 @@ mod tests {
             "put back"
         );
         assert!(!directory.join(PENDING).exists());
-        // The same command can then finish.
         assert!(restarted.set(retry).await.unwrap().get(codex()));
         assert!(!directory.join(PENDING).exists());
     }
@@ -1647,8 +1427,6 @@ mod tests {
         .unwrap();
         let turned_on = change(claude(), true, "request-contradicted");
         crashed.set(turned_on.clone()).await.unwrap_err();
-        // A complete record under the outcome's name that records a different
-        // change: the same id and phase, but Claude turned off.
         let contradicting = StoredRecord::new(
             &turned_on.evidence(NativeHooksPhase::Outcome, false, Some(false)),
             1,
@@ -1692,7 +1470,6 @@ mod tests {
             sync_directory,
         )
         .unwrap();
-        // The outcome is there, but this start cannot read it.
         std::fs::remove_file(&path).unwrap();
         std::fs::create_dir(&path).unwrap();
         let restarted =
@@ -1713,8 +1490,6 @@ mod tests {
         );
     }
 
-    /// Syncs the marker and the new file, then fails every later sync of the
-    /// choice's directory: the revert renames into place but does not sync.
     fn revert_unsynced(path: &Path) -> std::io::Result<()> {
         static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         if !path.ends_with("audit/native-hooks") && CALLS.fetch_add(1, Ordering::SeqCst) >= 2 {
@@ -1744,13 +1519,9 @@ mod tests {
             NativeHooksError::Audit
         );
         assert!(!preferences.selection().get(codex()));
-        // A crash could still undo the rename, so the marker that puts the
-        // file back stays.
         assert!(directory.join(PENDING).exists());
     }
 
-    /// Records every phase, and once the outcome is recorded makes the
-    /// choice's directory read-only, so the marker cannot be removed.
     #[cfg(unix)]
     struct LockOnRecordedOutcome {
         directory: PathBuf,
@@ -1786,8 +1557,6 @@ mod tests {
             .await;
         std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700)).unwrap();
         assert_eq!(result.unwrap_err(), NativeHooksError::Storage);
-        // The outcome is recorded, so the flag follows it while the marker
-        // waits for the next settlement.
         assert!(preferences.selection().get(claude()));
         assert!(directory.join(PENDING).exists());
     }
@@ -1804,8 +1573,6 @@ mod tests {
             .unwrap();
         let off = change(claude(), false, "request-off");
         preferences.set(off.clone()).await.unwrap();
-        // A crash undid the rename of the off file and the marker's removal.
-        // The outcome record, which synced, says off.
         write_choice(
             &directory,
             &NativeHooksSelection::off()
@@ -1856,12 +1623,9 @@ mod tests {
             .set(change(claude(), false, "request-off"))
             .await
             .unwrap_err();
-        // The requested record says hooks were on, so they go back on.
         let restarted =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         assert!(restarted.selection().get(claude()));
-        // A marker that claims hooks were on, with no requested record behind
-        // it, puts them back off.
         let forged = change(codex(), false, "request-forged");
         publish(
             &directory,
@@ -1891,8 +1655,6 @@ mod tests {
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         let done = change(claude(), true, "request-settled");
         preferences.set(done.clone()).await.unwrap();
-        // A gateway that stopped after the outcome and before clearing the
-        // marker leaves this behind.
         let pending = PendingChoice {
             outcome: StoredRecord::new(
                 &done.evidence(NativeHooksPhase::Outcome, false, Some(true)),
@@ -1934,8 +1696,6 @@ mod tests {
         let restarted =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         assert_eq!(restarted.selection(), NativeHooksSelection::off());
-        // The file is written off and the marker goes, so a later start stays
-        // off and the next command is not refused.
         assert!(!directory.join(PENDING).exists());
         let again = NativeHooksPreferences::open(directory, Arc::new(FixedClock)).unwrap();
         assert_eq!(again.selection(), NativeHooksSelection::off());
@@ -1963,7 +1723,6 @@ mod tests {
         assert_eq!(restarted.selection(), NativeHooksSelection::off());
         assert!(!directory.join(PENDING).exists());
         assert!(directory.join(SET_ASIDE).is_dir());
-        // The next change can publish its own marker.
         assert!(restarted
             .set(change(codex(), true, "request-after-dir"))
             .await
@@ -1981,8 +1740,6 @@ mod tests {
             .set(change(claude(), true, "request-real"))
             .await
             .unwrap();
-        // The requested record of that change exists and reads back, but it
-        // is not an outcome, so it cannot settle anything.
         let requested = StoredRecord::new(
             &change(claude(), true, "request-real").evidence(
                 NativeHooksPhase::Requested,
@@ -2035,12 +1792,10 @@ mod tests {
                 .unwrap_err(),
             NativeHooksError::Audit
         );
-        // A crash could still lose the record, so no start runs with hooks.
         assert!(!preferences.selection().get(codex()));
         assert!(directory.join(PENDING).exists());
     }
 
-    /// Writes the requested record, then fails before writing the outcome.
     struct OutcomeNeverWritten {
         inner: DurableNativeHooksAudit,
     }
@@ -2062,7 +1817,6 @@ mod tests {
             .set(change(claude(), true, "request-on"))
             .await
             .unwrap();
-        // Already on: this request only records, and its outcome is lost.
         let failing = NativeHooksPreferences::open_with(
             directory.clone(),
             Arc::new(OutcomeNeverWritten {
@@ -2081,15 +1835,12 @@ mod tests {
                 .unwrap_err(),
             NativeHooksError::Audit
         );
-        // Another client turns hooks off.
         let later = NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         assert!(!later
             .set(change(claude(), false, "request-off"))
             .await
             .unwrap()
             .get(claude()));
-        // The retry's requested record says hooks were on before it; they
-        // are off now, so it cannot finish that change.
         assert_eq!(
             later
                 .set(change(claude(), true, "request-noop"))
@@ -2139,7 +1890,6 @@ mod tests {
         assert!(synced.set(retry).await.unwrap().get(codex()));
     }
 
-    /// Notes what a process start would read while the outcome is recorded.
     struct SeesTheSwitch {
         switch: Mutex<Option<NativeHooksSwitch>>,
         seen: Mutex<Option<bool>>,
@@ -2265,7 +2015,6 @@ mod tests {
         let directory = chosen_off(&root);
         NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         let path = directory.join("native-hooks.json");
-        // Valid JSON that would turn both on if it were read whole.
         let padded = format!(
             r#"{{"claude":true,{}"codex":true}}"#,
             " ".repeat(MAX_CHOICE_BYTES as usize)
@@ -2309,7 +2058,6 @@ mod tests {
     impl NativeHooksAudit for LockOnOutcome {
         fn record(&self, evidence: &NativeHooksEvidence) -> Result<(), NativeHooksError> {
             use std::os::unix::fs::PermissionsExt;
-            // Only the first outcome fails.
             if evidence.phase == NativeHooksPhase::Outcome
                 && !self.locked.swap(true, Ordering::SeqCst)
             {
@@ -2348,14 +2096,11 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(error, NativeHooksError::Audit);
-        // No outcome was recorded, so process starts keep the earlier choice.
         assert!(!preferences.selection().get(codex()));
         std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700)).unwrap();
         let stored = std::fs::read_to_string(directory.join("native-hooks.json")).unwrap();
         assert!(selection_from_stored(stored.as_bytes()).get(codex()));
         assert!(directory.join(PENDING).exists());
-        // The next command, for the other harness, first puts Codex back:
-        // its own marker must not replace one that still has work to do.
         let selection = preferences
             .set(change(claude(), true, "request-8"))
             .await

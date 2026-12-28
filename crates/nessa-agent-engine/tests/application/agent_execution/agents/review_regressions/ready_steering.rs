@@ -32,8 +32,6 @@ async fn ready_native_acknowledgement_survives_close_and_restoration() {
         .unwrap();
     let closing = agent.close(actor());
     tokio::pin!(closing);
-    // Publish close without yielding this current-thread runtime to the steering
-    // task, then publish its acknowledgement before it can be polled again.
     assert!(poll_fn(|cx| Poll::Ready(closing.as_mut().poll(cx)))
         .await
         .is_pending());

@@ -1,5 +1,3 @@
-//! The tool policy port, answered by the bundle.
-
 use cedar_policy::{Authorizer, Context, Entity, PolicySet, RestrictedExpression};
 use std::sync::Arc;
 
@@ -14,7 +12,6 @@ use super::request::{decide, entity, grant, helper, owner, Ask};
 pub(super) const TOOL: &str = "Nessa::Tool";
 pub(super) const TOOL_CALL: &str = "tool.call";
 
-/// The tool policy port's Cedar adapter. Build it once, in composition.
 pub struct CedarToolPolicyEvaluator {
     bundle: Bundle,
     authorizer: Authorizer,
@@ -22,7 +19,6 @@ pub struct CedarToolPolicyEvaluator {
 }
 
 impl CedarToolPolicyEvaluator {
-    /// Load and strictly validate the checked-in bundle.
     pub fn new() -> Result<Self, ToolPolicyUnavailable> {
         Ok(Self::with_bundle(Bundle::load()?))
     }
@@ -90,7 +86,6 @@ impl ToolPolicyEvaluator for CedarToolPolicyEvaluator {
     }
 }
 
-/// Who named a tool, as `tools.cedar` compares it.
 fn source(source: ToolSource) -> String {
     source.name().to_owned()
 }

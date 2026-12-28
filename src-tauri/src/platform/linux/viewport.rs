@@ -1,19 +1,3 @@
-//! The page's viewport, held still while the window resizes around it.
-//!
-//! WebKitGTK hangs its last committed frame off the widget's top-left the
-//! same way WKWebView does, so the same pin applies: the webview is sized to
-//! the work area, placed in a `GtkFixed` at the window's bottom right, and
-//! left there. The window grows and shrinks over it. A `GtkBox` child would
-//! be stretched with the window and the page's viewport would move — which is
-//! the jitter this module exists to prevent.
-//!
-//! The Fixed *replaces* tao's default vbox as the window's child. Nesting it
-//! inside the box would put three widgets between the webview and the
-//! GtkWindow, and Tauri's undecorated resize handler does
-//! `webview.parent().parent().downcast::<gtk::Window>().unwrap()` on every
-//! click. A GtkBox there panics; GTK callbacks cannot unwind, so the process
-//! aborts.
-
 use crate::host::{self, PanelSize};
 use crate::platform::current_monitor;
 
@@ -44,10 +28,6 @@ pub fn fit(window: &tauri::WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
-/// Drop the previous frame so a bubble that slid up does not leave a ghost.
-/// WebKitGTK keeps vacated tiles on the window; a clear colour and a queue
-/// are not enough. Hiding the widget and moving it 1px drops the backing
-/// store so the next show paints only what the page still owns.
 pub fn flush(window: &tauri::WebviewWindow) -> Result<(), String> {
     use gtk::gdk;
     use gtk::glib::Cast;
@@ -151,9 +131,6 @@ fn stage_pixels(
 fn gtk_panel_size(gtk_window: &gtk::ApplicationWindow) -> Option<PanelSize> {
     use gtk::prelude::*;
 
-    // GTK3 allocations are already in application pixels, which match CSS
-    // pixels in the webview. Dividing by scale_factor again would shrink the
-    // panel to half size on a 2× display.
     let alloc = gtk_window.allocation();
     PanelSize::from_logical(alloc.width() as f64, alloc.height() as f64)
 }
@@ -185,9 +162,6 @@ fn ensure_fixed(webview: &gtk::Widget) -> Result<gtk::Fixed, String> {
         return Ok(fixed);
     }
 
-    // Two widgets above the webview, the upper one a GtkWindow: that is the
-    // shape Tauri's click-to-resize handler unwraps. Replacing the vbox —
-    // not packing Fixed inside it — is what keeps the shape.
     let Some(window_widget) = parent.parent() else {
         return Err(String::from("the webview's parent has no window above it"));
     };
@@ -210,11 +184,6 @@ fn ensure_fixed(webview: &gtk::Widget) -> Result<gtk::Fixed, String> {
     Ok(fixed)
 }
 
-/// WebKitGTK resets the webview's background to opaque when the page
-/// promotes a new compositing layer — focusing the composer, streaming a
-/// bubble. The CSS frost then has a white backing and nothing to sample.
-/// Putting the clear colour back on every draw is what keeps the window
-/// transparent after the first paint.
 fn watch_background(webview: &gtk::Widget) {
     use gtk::gdk;
     use gtk::glib::{Cast, Propagation};
@@ -239,10 +208,6 @@ fn watch_background(webview: &gtk::Widget) {
     });
 }
 
-/// Reparenting into a new GtkFixed drops the rgba visual and the webview's
-/// transparent background that wry set on the original vbox. Without them
-/// the panel paints opaque white and the Linux CSS frost has nothing to
-/// sample. Re-apply both on the window, the Fixed, and the webview.
 fn keep_transparent(window: &gtk::Container, fixed: &gtk::Fixed, webview: &gtk::Widget) {
     use gtk::gdk;
     use gtk::glib::Cast;

@@ -269,9 +269,6 @@ async fn reorder_waiting_for_evidence_leaves_live_order_and_history_agreeing() {
         async move { agent.reorder_queued(ids(&["s", "c", "b"]), actor()).await }
     });
     bounded(audited).await.unwrap();
-    // An unrelated observation owns evidence across a stalled storage write
-    // while the reorder is still inside its audit, so the reorder reaches its
-    // own retention only after that owner blocks it.
     let (started, saving) = oneshot::channel();
     let (commit, gate) = oneshot::channel();
     storage.0.lock().unwrap().pause_save = Some((started, gate));
@@ -297,8 +294,6 @@ async fn reorder_waiting_for_evidence_leaves_live_order_and_history_agreeing() {
         reordering.await.unwrap(),
         Err(AgentError::Storage(_))
     ));
-    // The request was audited, but the bounded retention neither changed the
-    // live order nor retained a mutation dispatch would later have to replay.
     assert_eq!(audited_reorders(&backend).len(), 1);
     assert_eq!(agent.queued_ids().await, ids(&["s", "b", "c"]));
     assert!(reorders(&storage.snapshot()).is_empty());
@@ -346,9 +341,6 @@ async fn close_interrupts_reorder_retention_and_leaves_the_order_unchanged() {
         .unwrap();
     bounded(saving).await.unwrap();
     resume_audit.send(()).unwrap();
-    // Close reaches a reorder waiting for evidence ownership. Nothing has
-    // changed yet, so this is teardown rather than an interrupted write, and
-    // the reorder releases the scheduler without changing the live order.
     let closing = tokio::spawn({
         let agent = agent.clone();
         async move { agent.close(actor()).await }

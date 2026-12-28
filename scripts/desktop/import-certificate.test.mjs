@@ -18,11 +18,6 @@ test("the Developer ID Application certificate is found by hash and by name", ()
   assert.deepEqual(developerIdIdentity(found(APPLICATION)), { hash: HASH, name: NAME })
 })
 
-/**
- * An installer certificate cannot sign an executable. Taking the first line
- * would pick it whenever it sorts first, and the failure would arrive inside
- * the bundler rather than here.
- */
 test("an installer certificate is not mistaken for a signing one", () => {
   assert.equal(developerIdIdentity(found(INSTALLER, APPLICATION)).hash, HASH)
   assert.throws(
@@ -38,7 +33,6 @@ test("an empty keychain says what is wrong with it", () => {
   )
 })
 
-/** Guessing between two certificates is how a release gets signed by the wrong one. */
 test("two signing certificates ask to be told which", () => {
   const second = APPLICATION.replace("1)", "2)").replace("A1B2", "B2A1")
   assert.throws(
@@ -47,42 +41,16 @@ test("two signing certificates ask to be told which", () => {
   )
 })
 
-/**
- * The integration tests below drive the real script, and to do that they put a
- * `security` of their own on `PATH`: an extensionless `#!/bin/sh` file, found
- * through a colon-separated `PATH`. Neither is a thing Windows has, and the
- * desktop check runs every one of these files on all three platforms — this
- * fixture failed five tests in the Windows job before it was gated.
- *
- * Skipped rather than made portable. What they cover is a macOS-only script
- * that shells out to a macOS-only tool, so a Windows runner proves nothing
- * about it either way; the parser tests above are pure and keep running
- * everywhere.
- */
 const shellFixture =
   process.platform === "win32"
     ? { skip: "the security stub is a /bin/sh script on a colon-separated PATH" }
     : {}
 
-/**
- * The script itself, run against a `security` that is a shell script.
- *
- * The parser above can be right while the script around it is wrong, and both
- * bugs this covers were exactly that: a hash exported into the bundler's
- * variable, and a keychain left on the runner because the name of it was
- * exported after the private key went in. Neither is visible from a unit test
- * of `developerIdIdentity`.
- *
- * @param {object} options
- * @param {string} [options.failAt] the `security` subcommand that should fail
- * @param {Record<string, string>} [options.environment] extra variables
- */
 function runImport({ failAt, environment = {} } = {}) {
   const directory = mkdtempSync(join(tmpdir(), "nessa-import-test-"))
   const log = join(directory, "security.log")
   const githubEnv = join(directory, "github-env")
   writeFileSync(githubEnv, "")
-  // Records every call, answers the two that are read, and fails on demand.
   writeFileSync(
     join(directory, "security"),
     `#!/bin/sh
@@ -123,14 +91,6 @@ exit 0
   return { ...result, calls, exported }
 }
 
-/**
- * The bundler is handed a name, never a hash.
- *
- * `APPLE_SIGNING_IDENTITY` is compared by the bundler against the name on the
- * certificate it imports for itself. A hash matches no name, so a release with
- * the certificate set and no explicit identity would fail before it signed
- * anything — the automatic path would never have produced a release at all.
- */
 test(
   "the exported identity is the certificate's name, and the hash goes elsewhere",
   shellFixture,
@@ -146,7 +106,6 @@ test(
   },
 )
 
-/** A name a person put in the repository's secrets is their decision. */
 test("an explicitly configured identity is left alone", shellFixture, () => {
   const { status, exported, calls } = runImport({
     environment: { APPLE_SIGNING_IDENTITY: NAME },
@@ -160,7 +119,6 @@ test("an explicitly configured identity is left alone", shellFixture, () => {
   )
 })
 
-/** The keychain is named for cleanup before there is a private key in it. */
 test(
   "the keychain is registered for cleanup before the key is imported",
   shellFixture,
@@ -175,13 +133,6 @@ test(
   },
 )
 
-/**
- * A failure after the private key is in the keychain deletes the keychain.
- *
- * Both of these used to leave it behind: the name was exported at the end, so
- * the workflow's `always()` cleanup had nothing to delete, and the script's own
- * `finally` removed only the PKCS#12 file.
- */
 for (const failAt of ["set-key-partition-list", "find-identity"])
   test(
     `a failure at ${failAt} deletes the keychain and keeps its own error`,
@@ -204,7 +155,6 @@ for (const failAt of ["set-key-partition-list", "find-identity"])
     },
   )
 
-/** No certificate is not a failure, and touches no keychain. */
 test("nothing configured imports nothing", shellFixture, () => {
   const { status, stdout, calls } = runImport({
     environment: { APPLE_CERTIFICATE: "" },

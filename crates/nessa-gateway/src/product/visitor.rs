@@ -1,5 +1,6 @@
-use super::refusals::{from_handler, nothing_done};
-use super::socket::{failure, success};
+use super::refusals::nothing_done;
+use super::session_journal::SocketJournal;
+use super::socket::{failure, serve_session, success, BearerProof, SessionProof};
 use super::state::ProductRouteState;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
@@ -7,22 +8,23 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use futures_util::StreamExt;
 use nessa_auth::adapters::org_statement::{open, StatementSigner};
-use nessa_auth::application::session::{AuthenticatedSession, SessionEnd};
+use nessa_auth::application::ports::{AccessError, CredentialVerifier};
+use nessa_auth::application::session::{AuthenticatedSession, GuestCallPolicy, SessionEnd};
 use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{GroupId, OrganizationId};
+use nessa_auth::domain::{CredentialId, GroupId, OrganizationId};
 use nessa_enterprise::application::VisitorPolicyEvaluator;
 use nessa_enterprise::domain::{PersonId, ShareSubject};
 use nessa_enterprise::link::visitor::{
-    sharing_out_now as linked_sharing_out, verify_dial_proof, OfferLedger, VisitorAdmitError,
-    VisitorGate, VisitorRoster, VisitorSession,
+    sharing_out_now as linked_sharing_out, verify_dial_proof, OfferLedger, VisitorGate,
+    VisitorRoster, VisitorSession,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::json;
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
-
-mod way_in;
+use tokio::sync::{watch, Mutex};
 
 const PROVE_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -30,8 +32,73 @@ pub struct VisitorRuntime {
     pub roster: Arc<VisitorRoster>,
     pub offers: Arc<OfferLedger>,
     pub policy: Arc<dyn VisitorPolicyEvaluator>,
+    pub calls: Arc<dyn GuestCallPolicy>,
     pub origin: String,
     pub statement_signer: Arc<dyn StatementSigner>,
+    pub seats: VisitorSeats,
+}
+
+#[derive(Default)]
+pub struct VisitorSeats(RwLock<HashMap<CredentialId, Arc<VisitorSeat>>>);
+
+pub(super) struct VisitorSeat {
+    admitted: VisitorSession,
+    gate: Mutex<VisitorGate>,
+}
+
+impl VisitorRuntime {
+    pub(super) fn seat(&self, credential: &CredentialId) -> Option<Arc<VisitorSeat>> {
+        let seats = self.seats.0.read().unwrap_or_else(PoisonError::into_inner);
+        seats.get(credential).cloned()
+    }
+
+    fn sit(&self, admitted: VisitorSession, gate: VisitorGate) {
+        let credential = admitted.identity.context().credential_id().clone();
+        let gate = Mutex::new(gate);
+        let mut seats = self.seats.0.write().unwrap_or_else(PoisonError::into_inner);
+        seats.insert(credential, Arc::new(VisitorSeat { admitted, gate }));
+    }
+
+    pub(super) async fn forbidden(&self, seat: &VisitorSeat, method: &str) {
+        let visitor = &seat.admitted;
+        self.roster.journal_forbidden_call(visitor, method).await;
+    }
+
+    pub(super) async fn leave(&self, credential: &CredentialId, cause: SessionEnd) {
+        let left = {
+            let mut seats = self.seats.0.write().unwrap_or_else(PoisonError::into_inner);
+            seats.remove(credential)
+        };
+        if let Some(seat) = left {
+            let slot = &seat.admitted.slot;
+            let _ = self.roster.release(slot, cause, None, None).await;
+        }
+    }
+}
+
+impl VisitorSeat {
+    pub(super) fn end_watch(&self) -> watch::Receiver<Option<SessionEnd>> {
+        self.admitted.end_watch()
+    }
+
+    pub(super) fn ended(&self) -> Option<SessionEnd> {
+        *self.admitted.end_watch().borrow()
+    }
+
+    pub(super) async fn current(
+        &self,
+        state: &ProductRouteState,
+        method: Option<&str>,
+    ) -> Result<VisitorSession, ()> {
+        let visitors = state.accounts.visitor.as_ref().ok_or(())?;
+        let sharing_out = sharing_out_now(state).await;
+        let mut gate = self.gate.lock().await;
+        let slot = &self.admitted.slot;
+        let asked = visitors
+            .roster
+            .check_call(slot, &mut gate, method, sharing_out);
+        asked.await.map_err(|_| ())
+    }
 }
 
 #[derive(Deserialize)]
@@ -65,27 +132,24 @@ impl SubjectWire {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct AuthParams {
-    credential: String,
+pub(super) struct VisitorDial {
+    pub(super) window_key: DeviceKey,
+    pub(super) subject: ShareSubject,
+    pub(super) offer_revision: u64,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct RefreshParams {
-    statement: String,
-}
+impl<S> SessionProof<S> for VisitorDial {
+    fn verifier<'a>(
+        &'a self,
+        socket: &'a S,
+        state: &'a ProductRouteState,
+    ) -> Box<dyn CredentialVerifier + 'a> {
+        BearerProof.verifier(socket, state)
+    }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct VisitorStatusResult {
-    kind: &'static str,
-    enterprise: String,
-    signer: String,
-    person: String,
-    dialed_revision: u64,
-    until_ms: u64,
+    fn dialed(&self) -> Option<&VisitorDial> {
+        Some(self)
+    }
 }
 
 pub async fn visitor_session_upgrade(
@@ -101,45 +165,19 @@ pub async fn visitor_session_upgrade(
         .into_response()
 }
 
-pub fn dispatch_visitor_method(method: &str) -> bool {
-    matches!(
-        method,
-        "visitor.refresh"
-            | "visitor.hangUp"
-            | "visitor.status"
-            | "sessions.get"
-            | "sessions.listAll"
-            | "sessions.getEarlier"
-            | "sessions.getActiveTurn"
-            | "sessions.getReceipt"
-            | "sessions.getNote"
-            | "sessions.listDecisions"
-            | "sessions.addNote"
-            | "sessions.send"
-            | "sessions.steer"
-            | "turns.stop"
-            | "reviews.answer"
-            | "artifacts.read"
-            | "artifacts.get"
-            | "artifacts.listVersions"
-            | "artifacts.listComments"
-            | "artifacts.listReplies"
-            | "artifacts.addComment"
-            | "artifacts.addReply"
-            | "artifacts.resolveComment"
-            | "shares.listReceived"
-            | "shares.listSessions"
-    )
-}
-
 async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
-    let Some(visitor_rt) = state.accounts.visitor.clone() else {
+    let Some(visitors) = state.accounts.visitor.clone() else {
         return;
     };
-    let mut nonce = [0u8; 32];
-    if getrandom::fill(&mut nonce).is_err() {
-        return;
+    let proving = nessa_timer::clock::timeout(PROVE_TIMEOUT, prove(&mut socket, &visitors));
+    if let Ok(Some(dial)) = proving.await {
+        serve_session(socket, state, &dial).await;
     }
+}
+
+async fn prove(socket: &mut WebSocket, visitors: &VisitorRuntime) -> Option<VisitorDial> {
+    let mut nonce = [0u8; 32];
+    getrandom::fill(&mut nonce).ok()?;
     let challenge = json!({
         "type": "event",
         "event": "visitor.challenge",
@@ -148,317 +186,72 @@ async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
             "nonce": hex_encode(&nonce),
         }
     });
-    if socket
-        .send(Message::Text(challenge.to_string().into()))
-        .await
-        .is_err()
-    {
-        return;
-    }
-
-    let proved = match nessa_timer::clock::timeout(
-        PROVE_TIMEOUT,
-        read_prove_and_auth(&mut socket, &nonce, &visitor_rt, &state),
-    )
-    .await
-    {
-        Ok(Some(admitted)) => admitted,
-        _ => return,
+    let challenge = Message::Text(challenge.to_string().into());
+    socket.send(challenge).await.ok()?;
+    let Message::Text(asked) = socket.next().await?.ok()? else {
+        return None;
     };
-
-    let (mut session, mut gate) = proved;
-    let slot = session.slot;
-    let mut end_rx = session.end_watch();
-    let closed = state.closed();
-    tokio::pin!(closed);
-    let mut exit_cause = SessionEnd::Closed;
-
-    loop {
-        tokio::select! {
-            biased;
-            _ = &mut closed => {
-                exit_cause = SessionEnd::Restart;
-                break;
-            }
-            changed = end_rx.changed() => {
-                if changed.is_err() || end_rx.borrow().is_some() {
-                    break;
-                }
-            }
-            next = socket.next() => {
-                let Some(Ok(message)) = next else {
-                    break;
-                };
-                let Message::Text(text) = message else {
-                    if matches!(message, Message::Close(_)) {
-                        break;
-                    }
-                    continue;
-                };
-                let Ok(frame) = serde_json::from_str::<RequestFrame>(&text) else {
-                    break;
-                };
-                if !dispatch_visitor_method(&frame.method) {
-                    visitor_rt
-                        .roster
-                        .journal_forbidden_call(&session, &frame.method)
-                        .await;
-                    let resp = nothing_done(&frame.id, "not_allowed");
-                    if send_response(&mut socket, &resp).await.is_err() {
-                        break;
-                    }
-                    continue;
-                }
-                let b_sharing_out = sharing_out_now(&state).await;
-                if let Err(code) = visitor_rt
-                    .roster
-                    .check_call(&slot, &mut gate, &frame.method, b_sharing_out)
-                    .await
-                {
-                    let resp = nothing_done(&frame.id, &code);
-                    let _ = send_response(&mut socket, &resp).await;
-                    break;
-                }
-                match frame.method.as_str() {
-                    "visitor.status" => {
-                        let resp = success(
-                            &frame.id,
-                            &VisitorStatusResult {
-                                kind: "visitor",
-                                enterprise: session.claim.enterprise.as_str().to_owned(),
-                                signer: session.claim.signer.as_str().to_owned(),
-                                person: session.claim.person.as_str().to_owned(),
-                                dialed_revision: session.dialed_revision,
-                                until_ms: session.claim.until_ms,
-                            },
-                        );
-                        if send_response(&mut socket, &resp).await.is_err() {
-                            break;
-                        }
-                    }
-                    "visitor.hangUp" => {
-                        let initiator = Some(session.identity.context().principal_id().clone());
-                        let resp = match visitor_rt
-                            .roster
-                            .release(&slot, SessionEnd::HungUp, initiator, None)
-                            .await
-                        {
-                            Some(released) if released.journaled => {
-                                success(&frame.id, &json!({ "ok": true }))
-                            }
-                            Some(_) => failure(&frame.id, "audit_unavailable"),
-                            None => failure(&frame.id, "session_closed"),
-                        };
-                        let _ = send_response(&mut socket, &resp).await;
-                        break;
-                    }
-                    "visitor.refresh" => {
-                        let Ok(params) = serde_json::from_value::<RefreshParams>(frame.params) else {
-                            let resp = failure(&frame.id, "invalid_request");
-                            if send_response(&mut socket, &resp).await.is_err() {
-                                break;
-                            }
-                            continue;
-                        };
-                        let Ok(verified) = open(&params.statement) else {
-                            let resp = failure(&frame.id, "statement_malformed");
-                            let _ = send_response(&mut socket, &resp).await;
-                            continue;
-                        };
-                        match visitor_rt
-                            .roster
-                            .refresh(&slot, &verified, &slot.window_key, b_sharing_out)
-                            .await
-                        {
-                            Ok(updated) => {
-                                session = updated;
-                                let resp = success(
-                                    &frame.id,
-                                    &json!({ "untilMs": session.claim.until_ms }),
-                                );
-                                if send_response(&mut socket, &resp).await.is_err() {
-                                    break;
-                                }
-                            }
-                            Err(VisitorAdmitError::Refused(code)) => {
-                                let resp = failure(&frame.id, &code);
-                                let _ = send_response(&mut socket, &resp).await;
-                                if session.is_ended() {
-                                    break;
-                                }
-                            }
-                            Err(VisitorAdmitError::Unavailable) => {
-                                let resp = failure(&frame.id, "unavailable");
-                                let _ = send_response(&mut socket, &resp).await;
-                            }
-                        }
-                    }
-                    _ => {
-                        let resp = shared_answer(&state, &session.identity, frame).await;
-                        if send_response(&mut socket, &resp).await.is_err() {
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    let _ = visitor_rt
-        .roster
-        .release(&slot, exit_cause, None, None)
-        .await;
+    let frame = serde_json::from_str::<RequestFrame>(&asked).ok()?;
+    let (answer, dial) = match proved(frame.method.as_str(), frame.params, &nonce, visitors) {
+        Ok(dial) => (success(&frame.id, &json!({ "ok": true })), Some(dial)),
+        Err("not_allowed") => (nothing_done(&frame.id, "not_allowed"), None),
+        Err(code) => (failure(&frame.id, code), None),
+    };
+    send_response(socket, &answer).await.ok()?;
+    dial
 }
 
-pub(super) async fn shared_answer(
-    state: &ProductRouteState,
-    identity: &AuthenticatedSession,
-    frame: RequestFrame,
-) -> OutgoingMessage {
-    let method = frame.method.clone();
-    if state.areas.routes().answers(&method) {
-        return way_in::answer(state, identity, frame).await;
-    }
-    let answer = match way_in::standing(state, identity, &frame).await {
-        Err(code) => nothing_done(&frame.id, code),
-        Ok(_) => nothing_done(&frame.id, "not_supported"),
-    };
-    from_handler(&method, answer)
-}
-
-async fn read_prove_and_auth(
-    socket: &mut WebSocket,
+fn proved(
+    method: &str,
+    params: serde_json::Value,
     nonce: &[u8; 32],
-    visitor_rt: &VisitorRuntime,
+    visitors: &VisitorRuntime,
+) -> Result<VisitorDial, &'static str> {
+    if method != "visitor.prove" {
+        return Err("not_allowed");
+    }
+    let asked: ProveParams = serde_json::from_value(params).map_err(|_| "invalid_request")?;
+    let key = DeviceKey::from_hex(&asked.window_key).ok_or("invalid_request")?;
+    let subject = asked.subject.into_domain().ok_or("invalid_request")?;
+    let signature = decode_hex_64(&asked.signature).ok_or("invalid_request")?;
+    let revision = asked.offer_revision;
+    let origin = &visitors.origin;
+    if !verify_dial_proof(&key, origin, nonce, &subject, revision, &signature) {
+        return Err("invalid_proof");
+    }
+    Ok(VisitorDial {
+        window_key: key,
+        subject,
+        offer_revision: revision,
+    })
+}
+
+pub(super) async fn enter(
     state: &ProductRouteState,
-) -> Option<(VisitorSession, VisitorGate)> {
-    let first = socket.next().await?.ok()?;
-    let Message::Text(text) = first else {
-        return None;
-    };
-    let prove_frame = serde_json::from_str::<RequestFrame>(&text).ok()?;
-    if prove_frame.method != "visitor.prove" {
-        let _ = send_response(socket, &nothing_done(&prove_frame.id, "not_allowed")).await;
-        return None;
-    }
-    let Ok(prove) = serde_json::from_value::<ProveParams>(prove_frame.params) else {
-        let _ = send_response(socket, &failure(&prove_frame.id, "invalid_request")).await;
-        return None;
-    };
-    let (Some(window_key), Some(subject), Some(sig_bytes)) = (
-        DeviceKey::from_hex(&prove.window_key),
-        prove.subject.into_domain(),
-        decode_hex_64(&prove.signature),
-    ) else {
-        let _ = send_response(socket, &failure(&prove_frame.id, "invalid_request")).await;
-        return None;
-    };
-    if !verify_dial_proof(
-        &window_key,
-        &visitor_rt.origin,
-        nonce,
-        &subject,
-        prove.offer_revision,
-        &sig_bytes,
-    ) {
-        let _ = send_response(socket, &failure(&prove_frame.id, "invalid_proof")).await;
-        return None;
-    }
-    send_response(socket, &success(&prove_frame.id, &json!({ "ok": true })))
+    dial: &VisitorDial,
+    credential: &str,
+) -> Result<(AuthenticatedSession, SocketJournal), AccessError> {
+    let visitors = state.accounts.visitor.clone();
+    let visitors = visitors.ok_or(AccessError::InvalidCredential)?;
+    let statement = open(credential).map_err(|_| AccessError::InvalidCredential)?;
+    let sharing_out = sharing_out_now(state).await;
+    let admitted = visitors.roster.admit(
+        &statement,
+        &dial.window_key,
+        dial.subject.clone(),
+        dial.offer_revision,
+        sharing_out,
+    );
+    let admitted = admitted
         .await
-        .ok()?;
-
-    let second = socket.next().await?.ok()?;
-    let Message::Text(auth_text) = second else {
-        return None;
-    };
-    let auth_frame = serde_json::from_str::<RequestFrame>(&auth_text).ok()?;
-    if auth_frame.method != "connection.authenticate" {
-        let _ = send_response(socket, &nothing_done(&auth_frame.id, "not_allowed")).await;
-        return None;
-    }
-    let Ok(auth) = serde_json::from_value::<AuthParams>(auth_frame.params) else {
-        let _ = send_response(socket, &failure(&auth_frame.id, "invalid_request")).await;
-        return None;
-    };
-    let Ok(verified) = open(&auth.credential) else {
-        let _ = send_response(socket, &failure(&auth_frame.id, "statement_malformed")).await;
-        return None;
-    };
-    let b_sharing_out = sharing_out_now(state).await;
-    match visitor_rt
-        .roster
-        .admit(
-            &verified,
-            &window_key,
-            subject,
-            prove.offer_revision,
-            b_sharing_out,
-        )
-        .await
-    {
-        Ok(admitted) => {
-            let slot = admitted.session.slot;
-            let mut release_guard = AdmitReleaseGuard {
-                roster: visitor_rt.roster.clone(),
-                slot: Some(slot),
-            };
-            if send_response(
-                socket,
-                &success(
-                    &auth_frame.id,
-                    &json!({
-                        "kind": "visitor",
-                        "untilMs": admitted.session.claim.until_ms,
-                    }),
-                ),
-            )
-            .await
-            .is_err()
-            {
-                release_guard.disarm();
-                let _ = visitor_rt
-                    .roster
-                    .release(&slot, SessionEnd::Closed, None, None)
-                    .await;
-                return None;
-            }
-            release_guard.disarm();
-            Some((admitted.session, admitted.gate))
-        }
-        Err(VisitorAdmitError::Refused(code)) => {
-            let _ = send_response(socket, &failure(&auth_frame.id, &code)).await;
-            None
-        }
-        Err(VisitorAdmitError::Unavailable) => {
-            let _ = send_response(socket, &failure(&auth_frame.id, "unavailable")).await;
-            None
-        }
-    }
-}
-
-struct AdmitReleaseGuard {
-    roster: Arc<VisitorRoster>,
-    slot: Option<nessa_enterprise::link::visitor::VisitorSlot>,
-}
-
-impl AdmitReleaseGuard {
-    fn disarm(&mut self) {
-        self.slot = None;
-    }
-}
-
-impl Drop for AdmitReleaseGuard {
-    fn drop(&mut self) {
-        if let Some(slot) = self.slot.take() {
-            let roster = self.roster.clone();
-            if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                handle.spawn(async move {
-                    let _ = roster.release(&slot, SessionEnd::Closed, None, None).await;
-                });
-            }
-        }
-    }
+        .map_err(|refused| match refused.is_momentary() {
+            true => AccessError::Unavailable,
+            false => AccessError::InvalidCredential,
+        })?;
+    let identity = admitted.session.identity.clone();
+    visitors.sit(admitted.session, admitted.gate);
+    let journal = SocketJournal::visitor(state, visitors, identity.clone());
+    Ok((identity, journal))
 }
 
 async fn sharing_out_now(state: &ProductRouteState) -> bool {
@@ -770,8 +563,12 @@ mod tests {
             roster,
             offers,
             policy: visitor_policy,
+            calls: Arc::new(
+                nessa_auth_adapters::cedar::guest_call::CedarGuestCallPolicy::new().unwrap(),
+            ),
             origin: "https://a.example".to_owned(),
             statement_signer,
+            seats: VisitorSeats::default(),
         }));
         (dir, state, session)
     }
@@ -853,42 +650,5 @@ mod tests {
         );
 
         server.abort();
-    }
-
-    #[test]
-    fn spec_visit008_visitor_reaches_only_visitor_methods() {
-        assert!(dispatch_visitor_method("visitor.status"));
-        assert!(dispatch_visitor_method("visitor.refresh"));
-        assert!(dispatch_visitor_method("visitor.hangUp"));
-
-        for disallowed in [
-            "visitors.attest",
-            "sessions.list",
-            "sessions.create",
-            "projects.list",
-            "enterprise.get",
-            "enterprise.listPeople",
-            "enterprise.searchPeople",
-            "terminals.open",
-            "vault.read",
-            "guests.refresh",
-            "organization.unlink",
-            "issues.list",
-        ] {
-            assert!(
-                !dispatch_visitor_method(disallowed),
-                "visitor must not reach {disallowed}"
-            );
-        }
-    }
-
-    #[test]
-    fn spec_visit006_visitor_reaches_the_shared_chat_methods() {
-        assert!(dispatch_visitor_method("sessions.get"));
-        assert!(dispatch_visitor_method("sessions.send"));
-        assert!(dispatch_visitor_method("shares.listReceived"));
-        assert!(dispatch_visitor_method("shares.listSessions"));
-        assert!(!dispatch_visitor_method("sessions.list"));
-        assert!(!dispatch_visitor_method("terminals.open"));
     }
 }

@@ -1,45 +1,16 @@
-/*
- * Prototype Settings surface. It takes the whole window, on the same ambient
- * light, with its own glass sidebar where the app's sidebar sits, so moving
- * between the two feels like the sidebar changing its contents. It carries
- * the window's `data-surface` and `data-host`, so the titlebar geometry in
- * `styles.css` places its sidebar toggle exactly where the app's is.
- *
- * The page is set like a well-made magazine page: one centred column, the
- * category's name large at its head, its tabs a quiet underlined strip, and
- * the settings below in cards with hairlines between rows. Spacing keeps to
- * a 4px scale (4 8 12 16 24 32 48); type to four sizes (title, body 13.5,
- * small 12, label 11 set in capitals).
- */
-/*
- * Settings' tones, and (below) its groups, rows and fields, also hold on a
- * `.settings-surface`: another page that shows a setting where it is
- * used — Boat on Devices, linking on Add a phone — draws it the same way.
- */
 .settings,
 .settings-surface {
-  /* The desktop's own tones, under Settings' names for what they do here. */
   --settings-hairline: var(--desktop-rim);
   --settings-fill: var(--desktop-pane-fill);
   --settings-hover: var(--desktop-hover);
-  /*
-   * The theme's edge colour, leaned toward the text colour so it holds on a
-   * light window too, where Graphite's near-white edge would vanish.
-   */
   --settings-accent: color-mix(
     in oklab,
     var(--desktop-light-edge),
     var(--foreground) 35%
   );
-  /* --settings-sidebar-w is set by the view, from `model/settings-sidebar.ts`. */
   --settings-column: var(--desktop-page-width);
-  /* The least room either side of the column. */
   --settings-margin: 32px;
-  /* Measured against the page (`.settings-content`, a size container), so the
-     bar's title and the scrolling column agree even where the column is
-     narrowed and the scroller reserves its scrollbar gutters. */
   --settings-column-w: min(var(--settings-column), 100cqw - 2 * var(--settings-margin));
-  /* How a page arrives: quick, and only confirming what is already there. */
   --settings-arrive: 220ms;
 }
 
@@ -57,17 +28,11 @@
   outline: none;
 }
 
-/*
- * Keyboard focus is the window's focus ring: crisp, in the theme's light,
- * just outside what it marks. Defaults, so they carry no weight: a
- * control's own focus style outranks them.
- */
 .settings {
   --settings-focus-outline: 2px solid var(--desktop-focus-ring);
   --settings-focus-offset: 2px;
 }
 
-/* A kit dialog's panel and body draw their own rings: the panel only after a keyboard open. */
 :where(.settings)
   :focus-visible:not(
     :where(
@@ -81,17 +46,13 @@
   outline-offset: var(--settings-focus-offset);
 }
 
-/* Rows of a list take the ring inside their own edge, so neighbours never clip it. */
 .settings .settings-nav-item:focus-visible,
 .settings .settings-titlebar-button:focus-visible {
   outline-offset: -2px;
 }
 
-/* ——— Titlebar ——— */
-
 .settings-titlebar {
   position: absolute;
-  /* Above the sidebar even when it is revealed from the edge. */
   z-index: 30;
   top: 0;
   right: 0;
@@ -108,7 +69,6 @@
   pointer-events: auto;
 }
 
-/* The app's corner control, to the pixel: same size, radius, icon, and tone. */
 .settings-titlebar-button {
   display: inline-flex;
   width: var(--desktop-control-size);
@@ -139,13 +99,6 @@
   height: 16px;
 }
 
-/* ——— Sidebar ——— */
-
-/*
- * The sidebar's room changes at once; what moves is by transform only — the
- * glass slides (below), and the page slides into its new place by script
- * (`slideFrom`, on the app's ⌘B timing, so both sidebars move alike).
- */
 .settings-sidebar {
   position: relative;
   width: var(--settings-sidebar-w);
@@ -156,11 +109,6 @@
   width: 0;
 }
 
-/*
- * The same flat material as the app's sidebar (`.workspace-sidebar`): full
- * height to the window's edges, up behind the traffic lights, its edge a
- * hairline that fades in below the titlebar. Not a card.
- */
 .settings-glass {
   position: absolute;
   top: 0;
@@ -169,7 +117,6 @@
   display: flex;
   width: var(--settings-sidebar-w);
   flex-direction: column;
-  /* The app sidebar's own insets, so its rows and "nessa" sit where the app's do. */
   padding: var(--desktop-titlebar-height) 0 var(--desktop-gutter) var(--desktop-gutter);
   background:
     linear-gradient(
@@ -195,12 +142,6 @@
   transform: translateX(calc(-1 * var(--settings-sidebar-w)));
 }
 
-/*
- * Folded for room or by the person, the sidebar can be revealed from the
- * window's edge (`useEdgePeek`, the same reveal as the app's): the glass
- * slides in over the page, more opaque and lifted, and stays while the
- * pointer or focus is in it.
- */
 .settings[data-sidebar="closed"][data-peek] .settings-glass {
   z-index: 20;
   opacity: 1;
@@ -405,7 +346,6 @@
   background: var(--settings-hover);
 }
 
-/* The selected row carries the only fill; its icon lifts to full tone with it. */
 .settings-nav-item[aria-current] {
   background: var(--desktop-selected);
   color: var(--foreground);
@@ -452,8 +392,6 @@
   color: var(--desktop-faint);
 }
 
-/* ——— Content ——— */
-
 .settings-content {
   position: relative;
   container-type: inline-size;
@@ -464,12 +402,6 @@
   flex-direction: column;
 }
 
-/*
- * The page's titlebar row: its drag strip, and the page's name small once
- * the masthead's has scrolled under it. It starts with the column — or after
- * the window's controls, with the sidebar away — so nothing in it is ever
- * under them (ADR 238).
- */
 .settings-bar {
   position: relative;
   display: flex;
@@ -520,12 +452,6 @@
   transform: none;
 }
 
-/*
- * The page scrolls below the bar, never under the window's controls; it
- * fades into the bar's edge rather than being cut there. Its scrollbar
- * gutter is reserved on both sides, so a long page does not shift the
- * column off the bar's centre.
- */
 .settings-scroll {
   min-height: 0;
   flex: 1;
@@ -544,8 +470,6 @@
 .settings-page {
   padding-bottom: 64px;
 }
-
-/* ——— Masthead ——— */
 
 .settings-masthead {
   padding-top: var(--desktop-page-top);
@@ -592,23 +516,16 @@
   display: none;
 }
 
-/*
- * The page's tabs, under the title: words in the muted ink, and a soft pill
- * under the chosen one that glides between them once placed.
- */
 .settings-tabs {
   position: relative;
   display: flex;
   max-width: calc(100% + 10px);
   gap: 2px;
   margin: 20px 0 0 -10px;
-  /* Tabs that outgrow a narrow page scroll on their own, never the page.
-     Their focus ring is drawn inside, so the strip clips none of it. */
   overflow-x: auto;
   scrollbar-width: none;
 }
 
-/* The pill under the selected tab, placed by measurement; it glides once placed. */
 .settings-tabs::before {
   content: "";
   position: absolute;
@@ -652,10 +569,6 @@
   outline-offset: -2px;
 }
 
-/*
- * A page arrives at once and settles the last few pixels, so the motion
- * only confirms the change; nothing waits on it.
- */
 .settings-panel {
   padding-top: 24px;
   animation: settings-arrive var(--settings-arrive) var(--desktop-out);
@@ -667,8 +580,6 @@
     transform: translateY(6px);
   }
 }
-
-/* ——— Groups and rows: the UI kit's, set for this page ——— */
 
 :is(.settings, .settings-surface) .settings-group {
   gap: 10px;
@@ -699,7 +610,6 @@
   position: absolute;
   width: 1px;
   height: 1px;
-  /* The kit's heading pads itself; a padded 1px box is wider than 1px. */
   padding: 0;
   margin: -1px;
   overflow: hidden;
@@ -748,14 +658,12 @@ html
   line-height: 1.45;
 }
 
-/* A note a tab writes under its groups itself, such as what the gateway answered. */
 .settings-footnote {
   margin: 0;
   color: var(--desktop-faint);
   font-size: var(--desktop-text-footnote);
 }
 
-/* That a group is not available yet: said once, a shade firmer than the note beside it. */
 .settings-unavailable {
   color: var(--desktop-muted);
   font-weight: 500;
@@ -877,12 +785,10 @@ html
   line-height: 1.4;
 }
 
-/* An empty list's one line ("None yet"): muted, as a detail is. */
 :is(.settings, .settings-surface) .settings-row-quiet [data-slot="settings-row-label"] {
   color: var(--desktop-muted);
 }
 
-/* Where a search landed: a soft wash in the theme's light that fades away. */
 .settings-row[data-found],
 .settings-group[data-found] [data-slot="settings-group-card"] {
   animation: settings-found 1600ms var(--desktop-out);
@@ -937,11 +843,6 @@ html
   pointer-events: none;
 }
 
-/*
- * Not available yet, or not in this layout: the name stays readable, and
- * the control rests, dimmed, taking no pointer — the kit's disabled row,
- * which dims its own control. A choice drawn in the group dims here.
- */
 .settings-value {
   color: var(--desktop-muted);
   font-variant-numeric: tabular-nums;
@@ -951,9 +852,6 @@ html
   opacity: 1;
 }
 
-/* ——— Controls ——— */
-
-/* The kit's switch, in this page's ink: a satisfying, springy thumb. */
 :is(.settings, .settings-surface) .settings-switch {
   cursor: default;
 }
@@ -979,7 +877,6 @@ html
   transform: translateX(11px);
 }
 
-/* The same ring, with the weight to outrank the kit's own. */
 :is(.settings, .settings-surface) .settings-switch:focus-visible,
 :is(.settings, .settings-surface) .settings-segmented button:focus-visible {
   outline: var(--settings-focus-outline);
@@ -1014,7 +911,6 @@ html
   background: color-mix(in oklab, var(--foreground) 11%, transparent);
 }
 
-/* Pressed, it gives a little under the finger: the press was heard. */
 .settings-button:active:not(:disabled) {
   transform: scale(0.97);
 }
@@ -1023,7 +919,6 @@ html
   color: var(--desktop-faint);
 }
 
-/* An anchor is inline: it takes the button's box, so a link and a button side by side share a line. */
 .settings-button-link {
   display: inline-flex;
   align-items: center;
@@ -1031,7 +926,6 @@ html
   text-decoration: none;
 }
 
-/* A list of keys reads as a list: its rows sit closer than a setting's. */
 :is(.settings, .settings-surface) .settings-row:has(.settings-kbd) {
   padding-block: 8px;
 }
@@ -1048,7 +942,6 @@ html
   white-space: nowrap;
 }
 
-/* A mark on a small glass tile, like an app icon: agents and providers. */
 .settings-tile {
   display: inline-grid;
   width: 28px;
@@ -1090,14 +983,11 @@ html
   color: var(--desktop-muted);
 }
 
-/* A page with nothing on it yet says so plainly, where its settings would start. */
 .settings-nothing {
   margin: 0;
   color: var(--desktop-muted);
   font-size: var(--desktop-text-read);
 }
-
-/* ——— Integrations: the gateway's MCP servers ——— */
 
 .settings-notice {
   margin: 0;
@@ -1106,10 +996,6 @@ html
   font-size: var(--desktop-text-footnote);
 }
 
-/*
- * A server's row wraps rather than squeezes: in a narrow page its actions go
- * under its name instead of pushing past the card, whatever the width.
- */
 :is(.settings, .settings-surface) .settings-server > :first-child {
   flex-wrap: wrap;
 }
@@ -1148,13 +1034,10 @@ html
   gap: 8px;
 }
 
-/* Where the managed row has no menu: its switch stays in line with the rest. */
 .settings-server-actions-space {
-  /* The small IconButton's square (icon-button.css, data-size="sm"). */
   width: 26px;
 }
 
-/* The list's foot: Add Server, a row of its own under the servers. */
 .settings-servers-add {
   position: relative;
   display: flex;
@@ -1192,7 +1075,6 @@ html
   color: var(--desktop-faint);
 }
 
-/* A name stored more than once: its servers, read-only, one under another. */
 .settings-server-shared {
   display: flex;
   flex-direction: column;
@@ -1216,14 +1098,10 @@ html
   color: var(--background);
 }
 
-/* As specific as the plain button's hover and later, so a hovered primary
-   keeps its fill instead of taking the plain button's faint one under its
-   dark label. */
 .settings-button-primary:hover:not(:disabled) {
   background: var(--settings-accent);
 }
 
-/* Rows holding the place of a list on its way. */
 .settings-skeleton {
   display: flex;
   min-height: 52px;
@@ -1235,10 +1113,6 @@ html
   width: 40%;
 }
 
-/*
- * A server's dialog (Edit, Add, Show Tools): the kit's dialog, holding the
- * same cards and rows the page is built from.
- */
 .settings-form {
   display: flex;
   min-width: 0;
@@ -1272,13 +1146,11 @@ html
   font-size: 13px;
 }
 
-/* The command on its own line, in mono, above where to change it. */
 .settings-mcp-dialog .settings-server-command {
   display: block;
   font-family: var(--font-mono);
   font-size: var(--desktop-text-footnote);
   color: var(--foreground);
-  /* Arguments are shown whole, so a long one wraps rather than widening the dialog. */
   overflow-wrap: anywhere;
 }
 
@@ -1323,7 +1195,6 @@ html
   font-family: var(--font-mono);
 }
 
-/* One line that grows as its value wraps. */
 .settings-input-wrapped {
   field-sizing: content;
   resize: none;
@@ -1334,7 +1205,6 @@ html
   color: var(--desktop-faint);
 }
 
-/* A server's variables: one card, a row each, a hairline between. */
 .settings-variables {
   display: flex;
   flex-direction: column;
@@ -1363,7 +1233,6 @@ html
   background: var(--settings-hairline);
 }
 
-/* A stored variable's name is not edited: it reads as a name, not a field. */
 .settings-variable .settings-input[readonly] {
   padding-inline: 0;
   background: none;
@@ -1403,10 +1272,6 @@ html
   width: 100%;
 }
 
-/*
- * A variable's value pasted with line breaks: held, never drawn, so it reads
- * as how many lines it is, with its trim and Clear, where the field was.
- */
 .settings-secret-held {
   display: flex;
   flex: 1 1 8rem;
@@ -1433,10 +1298,6 @@ html
   font-size: 12px;
 }
 
-/*
- * Drawn with its field, empty until a refusal arrives, so the arrival is
- * read out; empty, it is out of the field's flow and takes no gap.
- */
 .settings-field-problem:empty {
   position: absolute;
 }
@@ -1523,7 +1384,6 @@ html
   background: var(--settings-fill);
 }
 
-/* About's colophon: the name, set as the wordmark is. */
 .settings-about {
   margin: 0 0 24px;
   font-size: var(--desktop-text-title);
@@ -1538,7 +1398,6 @@ html
   color: var(--desktop-muted);
 }
 
-/* Less motion, as Settings › Appearance › Motion or the system asks (`data-motion`). */
 :root[data-motion="reduced"] .settings-masthead,
 :root[data-motion="reduced"] .settings-panel,
 :root[data-motion="reduced"] .settings-row[data-found],
@@ -1557,7 +1416,6 @@ html
   transition: none;
 }
 
-/* Linked devices: the UI kit's groups. */
 .linked-devices {
   display: flex;
   flex-direction: column;
@@ -1568,11 +1426,6 @@ html
   margin-top: 0;
 }
 
-/*
- * The pairing modal: the orb on the left and the code beside it, wrapping
- * under it when the window is too narrow for both. A waiting device's
- * approval takes the full width below them.
- */
 .linked-pairing {
   display: flex;
   flex-wrap: wrap;
@@ -1582,7 +1435,6 @@ html
   padding-block: 8px;
 }
 
-/* The web tunnel: its public address, and a named tunnel's two fields. */
 .tunnel-address {
   font-family: var(--font-mono);
   font-size: 12px;
@@ -1633,7 +1485,6 @@ html
   width: auto;
 }
 
-/* Boat connection setup uses the same field and action controls as other accounts. */
 .settings-boat {
   display: grid;
   gap: 10px;
@@ -1655,16 +1506,13 @@ html
 .settings-boat-fields .settings-button {
   flex: none;
 }
-/* While the browser is out: the line saying so, then its two buttons. */
 .settings-boat-waiting {
   display: grid;
   gap: 6px;
 }
-/* A token is one short paste: the field need not span the page. */
 .settings-boat-fields .settings-input {
   flex: 0 1 260px;
 }
-/* Auto-pick's wait: an amount, then its unit's menu, ending the row. */
 .settings-decisions-wait {
   display: inline-flex;
   align-items: center;
@@ -1683,7 +1531,6 @@ html
 .settings-decisions-wait .settings-decisions-amount[aria-invalid="true"] {
   border-color: var(--destructive);
 }
-/* Terminal › Resume: a program rule's fields, under its row's name. */
 .settings-terminal-rule-form {
   display: flex;
   flex-wrap: wrap;
@@ -1717,7 +1564,6 @@ html
   gap: 10px;
 }
 .settings-boat-note {
-  /* A dialog is portaled outside the desktop surface that defines its tones. */
   color: var(--desktop-faint, var(--muted-foreground));
   line-height: 1.5;
 }
@@ -1739,8 +1585,6 @@ html
   }
 }
 
-/* A remembered rule under its project's row: indented one step, so the
-   project reads as its heading. */
 :is(.settings, .settings-surface) .settings-row.settings-rule-in-project {
   padding-inline-start: 32px;
 }
@@ -1749,7 +1593,6 @@ html
   inline-size: min(260px, 50vw);
 }
 
-/* A channel's run location, above its VM auto-stop in its settings. */
 .settings-channel-placement {
   display: flex;
   flex-direction: column;
@@ -1778,12 +1621,10 @@ html
   max-inline-size: 280px;
 }
 
-/* How agents talk: "View" beside a role set to your own words, quiet as a link. */
 .settings-reply-style-view {
   color: var(--desktop-muted);
 }
 
-/* The writer for your own words: one roomy field that types like the composer. */
 .settings-style-writer-field {
   inline-size: 100%;
   min-block-size: 10rem;
@@ -1800,7 +1641,6 @@ html
   color: color-mix(in oklab, var(--foreground) 35%, transparent);
 }
 
-/* An escape hatch under a list: one quiet link, folded until asked for. */
 .settings-advanced {
   display: flex;
   justify-content: flex-start;

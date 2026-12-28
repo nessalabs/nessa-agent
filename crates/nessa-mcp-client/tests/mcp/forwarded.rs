@@ -103,13 +103,10 @@ async fn s1_a_structured_result_is_kept_under_the_harness_call_id_before_the_har
             .unwrap(),
     )
     .unwrap();
-    // The harness's answer is the server's, verbatim — and the stand-in, still
-    // in the write that gave it, kept the result before it.
     assert_eq!(
         answer["result"]["structuredContent"],
         json!({ "rows": [1, 2] })
     );
-    // Kept as the answering server's: a call to another server takes nothing.
     assert_eq!(owner.forwarded().take(&tool_call("toolu_1"), "other"), None);
     assert_eq!(
         owner.forwarded().take(&tool_call("toolu_1"), "fixture"),
@@ -131,13 +128,11 @@ async fn s2_a_structured_result_past_the_bound_is_kept_as_said_never_cut() {
         ))
         .await;
     let answer = harness.next().await.unwrap();
-    // The harness still has all of it.
     assert_eq!(answer["result"]["structuredContent"]["pad"], json!(past));
     assert_eq!(
         owner.forwarded().take(&tool_call("toolu_big"), "fixture"),
         Some(ToolContent::text(STRUCTURED_RESULT_OMITTED))
     );
-    // At the bound exactly, it is kept: `{"p":"…"}` is 8 bytes around the text.
     let mut harness = Harness::attach(granted_again(&owner).await);
     let fits = "a".repeat(MAX_STRUCTURED_RESULT_BYTES - 8);
     harness
@@ -167,8 +162,6 @@ async fn granted_again(owner: &McpOwner) -> McpSession {
 async fn s3_a_result_without_structured_content_keeps_nothing() {
     let (session, owner, _) = granted(Behaviour::default()).await;
     let mut harness = Harness::attach(session);
-    // `echo` with no arguments answers `structuredContent: null`; `remember`
-    // answers text alone.
     harness
         .send(call(json!(1), "echo", Value::Null, json!("toolu_null")))
         .await;
@@ -197,8 +190,6 @@ async fn s4_a_result_too_large_to_answer_the_harness_with_keeps_nothing() {
     let (session, owner, launcher) = granted(silent("tools/call")).await;
     let server = launcher.server(0);
     let mut harness = Harness::attach(session);
-    // A long id of the harness's own: the server's answer fits a frame under
-    // the connection's short id, and the harness's would not.
     let id = json!("i".repeat(200));
     harness
         .send(call(id.clone(), "echo", json!({}), json!("toolu_huge")))
@@ -223,7 +214,6 @@ async fn s4_a_result_too_large_to_answer_the_harness_with_keeps_nothing() {
 async fn s5_a_call_naming_no_usable_call_id_keeps_nothing() {
     let (session, owner, _) = granted(Behaviour::default()).await;
     let mut harness = Harness::attach(session);
-    // No `_meta` at all, as Codex's harness sends.
     harness
         .send(json!({ "jsonrpc": "2.0", "id": 0, "method": "tools/call",
                       "params": { "name": "echo", "arguments": { "rows": 1 } } }))
@@ -243,7 +233,6 @@ async fn s5_a_call_naming_no_usable_call_id_keeps_nothing() {
         harness.next().await.unwrap();
     }
     assert_eq!(owner.forwarded().results_len(), 0);
-    // At the ACP binding's bound, the id is usable.
     harness
         .send(call(
             json!(9),
@@ -282,7 +271,6 @@ async fn s6_a_call_cancelled_before_its_answer_keeps_nothing() {
     server.arrived("notifications/cancelled", 1).await;
     server.send(json!({ "jsonrpc": "2.0", "id": upstream,
                         "result": { "content": [], "structuredContent": { "late": true } } }));
-    // A ping after it is answered, so the late answer has been read and dropped.
     harness
         .send(json!({ "jsonrpc": "2.0", "id": "a", "method": "ping" }))
         .await;
@@ -292,8 +280,6 @@ async fn s6_a_call_cancelled_before_its_answer_keeps_nothing() {
 
 #[tokio::test]
 async fn s1_an_is_error_result_is_kept_like_any_result() {
-    // The stand-in cannot know what the harness will report of it; a failed
-    // report takes nothing (W7), and the result waits to be dropped.
     let (session, owner, launcher) = granted(silent("tools/call")).await;
     let server = launcher.server(0);
     let mut harness = Harness::attach(session);
@@ -343,10 +329,6 @@ impl AsyncWrite for GatedFlush {
 
 #[tokio::test]
 async fn s6_a_call_finished_but_cancelled_before_its_answer_was_given_keeps_nothing() {
-    // Its answer is in and its cancellation is read before the stand-in has
-    // answered it: whichever the stand-in takes first decides, and the result
-    // is kept exactly when the stand-in answers the call. Which comes first is the
-    // stand-in's `select!`'s to pick, so each order is reached over the runs.
     let (session, owner, launcher) = granted(silent("tools/call")).await;
     let server = launcher.server(0);
     let held = Arc::new(AtomicBool::new(false));
@@ -375,13 +357,11 @@ async fn s6_a_call_finished_but_cancelled_before_its_answer_was_given_keeps_noth
             .await;
         server.arrived("tools/call", run + 1).await;
         let upstream = server.with_method("tools/call")[run]["id"].clone();
-        // Hold the stand-in inside its answer to a ping.
         held.store(true, Ordering::SeqCst);
         harness
             .send(json!({ "jsonrpc": "2.0", "id": format!("p{run}"), "method": "ping" }))
             .await;
         assert_eq!(harness.next().await.unwrap()["id"], format!("p{run}"));
-        // Meanwhile the call finishes, and the harness cancels it.
         server.send(json!({ "jsonrpc": "2.0", "id": upstream,
                             "result": { "content": [], "structuredContent": { "run": run } } }));
         harness
@@ -397,7 +377,6 @@ async fn s6_a_call_finished_but_cancelled_before_its_answer_was_given_keeps_noth
         if let Some(waker) = waiting.lock().unwrap().take() {
             waker.wake();
         }
-        // Whatever it was given comes before the answer to the next ping.
         let mut answered = false;
         harness
             .send(json!({ "jsonrpc": "2.0", "id": format!("z{run}"), "method": "ping" }))
@@ -418,7 +397,6 @@ async fn s6_a_call_finished_but_cancelled_before_its_answer_was_given_keeps_noth
             withheld += 1;
         }
     }
-    // Both orders were reached, so the cancelled one was tested.
     assert!(
         given > 0 && withheld > 0,
         "{given} given, {withheld} withheld"
@@ -482,9 +460,7 @@ async fn s11_a_grant_keeps_only_its_own_stand_ins_results() {
         ))
         .await;
     harness.next().await.unwrap();
-    // Another grant of the same conversation sees none of it.
     assert_eq!(other.forwarded().results_len(), 0);
-    // The grant's clones share one store: the host's handle is the stand-in's.
     assert_eq!(owner.clone().forwarded().results_len(), 1);
     assert_eq!(
         owner.forwarded().take(&tool_call("toolu_mine"), "fixture"),
@@ -513,12 +489,8 @@ async fn a1_arguments_are_kept_under_the_call_id_when_the_call_is_accepted() {
         ))
         .await;
     server.arrived("tools/call", 1).await;
-    // The server has not answered. The arguments are already kept, and the
-    // results deque is untouched.
     assert_eq!(owner.forwarded().results_len(), 0);
     assert_eq!(owner.forwarded().arguments_len(), 1);
-    // Cancelling before the answer drops a result (S6) and leaves the
-    // arguments: they were the request.
     let upstream = server.with_method("tools/call")[0]["id"].clone();
     harness
         .send(json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": { "requestId": 1 } }))
@@ -559,7 +531,6 @@ async fn a2_absent_or_null_arguments_are_kept_as_an_empty_object() {
 
 #[tokio::test]
 async fn an_error_answer_keeps_the_call_arguments() {
-    // S4 keeps no result. The arguments were the request, so they stay.
     let (session, owner, _) = granted(Behaviour::default()).await;
     let mut harness = Harness::attach(session);
     harness

@@ -1,5 +1,3 @@
-//! Source-only integration: actual Auth/Cedar, grants, registration and SDK reads.
-//! No sender or HTTP effect is mounted; this is not recipient delivery E2E.
 use super::*;
 use crate::webhooks::application::{ReadWebhookRecords, WebhookReadFailure};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
@@ -933,8 +931,6 @@ async fn canonical_principal_page_uses_the_existing_durable_registration_scope_c
         );
     }
 
-    // This proves source/outbox compatibility and committed queueing only.
-    // There is no HTTP adapter or supervised sender in this test.
     drop(page);
     source.shutdown().await.unwrap();
     storage.shutdown().await.unwrap();
@@ -980,8 +976,6 @@ async fn cancelling_before_the_grant_is_acquired_releases_auth_and_shared_capaci
     ));
     assert_eq!(capacity.available_permits(), 0);
     drop(pending);
-    // The other caller still owns the grant. Revoke must no longer wait on
-    // this cancelled source call's credential hold or try to acquire that grant.
     tokio::time::timeout(Duration::from_secs(3), revoke)
         .await
         .unwrap()

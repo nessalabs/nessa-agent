@@ -1,13 +1,9 @@
 #!/usr/bin/env bash
-# Setup and maintenance use this same capability reconciliation. Receipts describe
-# observed reuse; they do not claim control over the platform's cache scheduler.
-# Cold/warm/failure and inherited-tool regressions: scripts/cloud/startup.test.mjs.
 set -euo pipefail
 umask 077
 [ "$#" -eq 2 ] || { echo 'Usage: cloud-startup.sh setup|maintenance <checkout>' >&2; exit 2; }
 mode=$1
 node_major=24
-# CI installs the latest just (taiki-e/install-action); cloud pins one release.
 just_version=1.59.0
 case "$mode" in setup|maintenance) ;; *) echo 'Expected setup or maintenance' >&2; exit 2 ;; esac
 [ "$(uname -s)" = Linux ] || { echo 'Cloud startup requires Linux.' >&2; exit 2; }
@@ -20,8 +16,6 @@ state=$(mktemp)
 node_download=''
 trap 'rm -f "$state"; if [ -n "$node_download" ]; then rm -rf "$node_download"; fi' EXIT
 
-# Capture evidence before creating or changing owned tool state. Identity is
-# minted inside the container, not embedded as a constant in environment settings.
 python3 - "$cloud_root" "$state" <<'PY'
 import datetime, json, pathlib, sys, uuid
 root, state = map(pathlib.Path, sys.argv[1:])
@@ -39,8 +33,6 @@ state.write_text(json.dumps({
 PY
 
 mkdir -p "$cloud_root/node"
-# Setup installs the provisioning recipe into the cached environment. A resumed
-# task's branch can predate this source. Installed files remain generated artifacts.
 python3 - "$cloud_root" "$repository" "$script_file" "$mode" <<'PY'
 import hashlib, json, pathlib, subprocess, sys
 root, repository, script = map(pathlib.Path, sys.argv[1:4])
@@ -64,10 +56,6 @@ else:
         if hashlib.sha256((root / name).read_bytes()).hexdigest() != record['hashes'][name]:
             raise SystemExit('Cached provisioning artifact does not match its setup receipt.')
 PY
-# Version output alone does not load npm's install-only dependencies. Probe the
-# capability pnpm repair needs, offline and without scripts or dependency writes.
-# Probe fixture creation exits this shell on error; only capability failures return
-# to a repair caller. Allocation/write regressions cover all three probe owners.
 node_ready() {
   [ -x "$cloud_root/node/bin/node" ] &&
     [[ "$("$cloud_root/node/bin/node" --version)" == "v${node_major}."* ]] || return 1
@@ -103,8 +91,6 @@ PY
   node_ready
 fi
 
-# Persist the selected tools to agent, login and clean child shells. The owned
-# pnpm path below prevents inherited nvm state from masquerading as preparation.
 python3 - "$cloud_root" <<'PY'
 import pathlib, shlex, sys
 root = pathlib.Path(sys.argv[1])
@@ -127,8 +113,6 @@ manager=$(node -p 'const p=JSON.parse(require("node:fs").readFileSync("package.j
 case "$manager" in pnpm@*) ;; *) echo 'Expected a pnpm packageManager.' >&2; exit 2 ;; esac
 wanted=${manager#pnpm@}
 wanted=${wanted%%+*}
-# A working version path can coexist with a missing pnpm import worker. Import
-# a tiny local tarball into a private store and consume its known module value.
 pnpm_ready() {
   [ -x "$cloud_root/node/bin/pnpm" ] &&
     [ "$("$cloud_root/node/bin/pnpm" --version)" = "$wanted" ] || return 1
@@ -165,8 +149,6 @@ fi
 [[ "$(node --version)" = "v${node_major}."* ]]
 
 bash "$cloud_root/native-build-deps.sh" webkit2gtk-driver xvfb gh
-# Component metadata is not executable readiness. Exercise the compiler, Cargo,
-# formatter and Clippy on private source, without dependencies or shared targets.
 rust_ready() {
   local probe
   probe=$(mktemp -d) || exit 2
@@ -186,13 +168,10 @@ rust_ready() {
 rust_status=reused
 if ! rust_ready; then
   rust_status=installed
-  # Reinstall from an absent toolchain: install alone trusts component metadata.
   rustup toolchain uninstall stable
   rustup toolchain install stable --profile minimal --component rustfmt --component clippy
   rust_ready
 fi
-# The public launch recipes, and the script tests that execute them, run `just`.
-# Version output is its whole capability: it is one static binary.
 just_ready() {
   [ "$("$cloud_root/just/bin/just" --version 2>/dev/null)" = "just $just_version" ]
 }
@@ -202,8 +181,6 @@ if ! just_ready; then
   cargo install just --locked --force --version "$just_version" --root "$cloud_root/just"
   just_ready
 fi
-# Invoke the installed canonical owner against the task checkout. Its branch
-# may predate the readiness check; manifests and pin still belong to that task.
 ui_workspace() {
   node --input-type=module - "$cloud_root/ui-workspace.mjs" "$repository" "$1" <<'JS'
 import { pathToFileURL } from 'node:url'
@@ -251,13 +228,6 @@ for (const name of process.argv.slice(2)) {
 }
 JS
 }
-# A sandbox whose network refuses Playwright's download host can still ship
-# its own Playwright browsers (PLAYWRIGHT_BROWSERS_PATH). The fallback links
-# that Chromium under the revision this checkout's Playwright expects, in an
-# owned directory, and records the sandbox's original path so a rerun starts
-# from it rather than from the links. WebKit has no such stand-in. The links
-# reach shells through browsers.sh, which only a fallback writes and only a
-# real Chromium-and-WebKit readiness removes, so a failed rerun keeps them.
 browser_links=$cloud_root/browsers
 if [ "${PLAYWRIGHT_BROWSERS_PATH:-}" = "$browser_links" ] && [ -f "$cloud_root/browsers-source" ]; then
   PLAYWRIGHT_BROWSERS_PATH=$(cat "$cloud_root/browsers-source")
@@ -315,8 +285,6 @@ if ! browsers_ready chromium webkit; then
   install_status=0
   timeout --kill-after=30s 45m pnpm exec playwright install --with-deps chromium webkit 2>&1 | tee "$install_log" || install_status=${PIPESTATUS[0]}
   if [ "$install_status" -ne 0 ]; then
-    # Only a download the network refused falls back: not a stall (124, or
-    # 137 after the forced stop), an apt failure or an unwritable directory.
     if [ "$install_status" -eq 124 ] || [ "$install_status" -eq 137 ] ||
       ! grep -q 'Download failed: server returned code 403' "$install_log" ||
       [ -z "$browser_source" ] || [ ! -d "$browser_source" ]; then
@@ -339,8 +307,6 @@ pnpm --version
 rustup run stable rustc --version
 just --version
 
-# Commit success only after capability checks. An unsuccessful run leaves the
-# earlier receipt unchanged, so an old success cannot impersonate this attempt.
 python3 - "$cloud_root" "$state" "$mode" "$node_status" "$pnpm_status" "$rust_status" "$just_status" "$ui_status" "$dependencies_status" "$cargo_status" "$browser_status" "$script_file" <<'PY'
 import datetime, hashlib, json, pathlib, subprocess, sys
 root = pathlib.Path(sys.argv[1])

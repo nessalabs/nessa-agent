@@ -1,0 +1,121 @@
+import { TOASTS, SSH_HOSTS, advancedDevices } from "../shared.mjs"
+
+export const screens = [
+  {
+    name: "devices-introduced",
+    page: "/devices-preview.html",
+    ready: "[data-devices-introduced]",
+    size: { width: 1280, height: 860 },
+    sources: [
+      "devices-preview.html",
+      "src/desktop/devices/fixture/preview.tsx",
+      "src/desktop/devices/ui/introduced-phone-tile.tsx",
+      "src/desktop/devices/ui/device-tile.tsx",
+      "src/desktop/devices/ui/devices-view.tsx",
+    ],
+  },
+  {
+    name: "devices-allow-phone",
+    page: "/devices-preview.html",
+    ready: "[data-devices-introduced]",
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await page.locator("[data-devices-introduced]").click()
+      await page.locator("[data-allow-phone]").waitFor()
+    },
+    sources: [
+      "src/desktop/devices/ui/allow-phone-dialog.tsx",
+      "src/desktop/devices/ui/allow-phone-dialog.css",
+      "src/desktop/ui/dialog-alert.",
+    ],
+  },
+  {
+    name: "devices-allow-phone-failed",
+    page: "/devices-preview.html?answer=failed",
+    ready: "[data-devices-introduced]",
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await page.locator("[data-devices-introduced]").click()
+      await page.locator('[data-allow-phone-action="allow"]').click()
+      await page.locator("[data-allow-phone-said]").waitFor()
+    },
+    sources: [
+      "src/desktop/devices/ui/allow-phone-dialog.tsx",
+      "src/desktop/devices/ui/allow-phone-dialog.css",
+      "src/desktop/ui/dialog-alert.",
+    ],
+  },
+  {
+    name: "toast-one",
+    page: "/devices-preview.html?ssh=add&toast=one",
+    ready: "[data-toast]",
+    size: { width: 1280, height: 860 },
+    scope: "[data-toasts]",
+    sources: TOASTS,
+  },
+  {
+    name: "toast-stack",
+    page: "/devices-preview.html?ssh=add&toast=stack",
+    ready: "[data-toast]",
+    size: { width: 1280, height: 860 },
+    scope: "[data-toasts]",
+    sources: TOASTS,
+  },
+  {
+    name: "toast-stack-expanded",
+    page: "/devices-preview.html?ssh=add&toast=stack",
+    ready: "[data-toast]",
+    open: async (page) => {
+      await page.locator("[data-toasts]").hover()
+      await page.locator("[data-toasts][data-expanded]").waitFor()
+    },
+    size: { width: 1280, height: 860 },
+    scope: "[data-toasts]",
+    sources: TOASTS,
+  },
+  {
+    name: "toast-action",
+    page: "/devices-preview.html?ssh=add&toast=action",
+    ready: "[data-toast]",
+    size: { width: 1280, height: 860 },
+    scope: "[data-toasts]",
+    sources: TOASTS,
+  },
+  {
+    name: "devices-ssh-add",
+    page: "/devices-preview.html?ssh=add",
+    ready: '[data-devices-action="add"]',
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await advancedDevices(page)
+      await page.locator('[data-devices-action="add"]').first().click()
+      await page.locator('[data-devices-add="ssh"]').click()
+      await page.locator("[data-ssh-host]").first().waitFor()
+    },
+    sources: SSH_HOSTS,
+  },
+  {
+    name: "devices-ssh-host",
+    page: "/devices-preview.html?ssh",
+    ready: '[data-devices-action="add"]',
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await advancedDevices(page)
+      await page.locator("[data-devices-ssh-host]").first().click()
+      await page.locator("[data-ssh-host-page]").first().waitFor()
+    },
+    sources: SSH_HOSTS,
+  },
+  {
+    name: "devices-phone-notice",
+    page: "/devices-preview.html?notice",
+    ready: "[data-phone-request]",
+    size: { width: 1280, height: 860 },
+    sources: [
+      "src/desktop/devices/ui/phone-request-notices.tsx",
+      "src/desktop/devices/ui/phone-request-notices.css",
+      "src/desktop/ui/notice-card.css",
+      "src/desktop/ui/icons/",
+    ],
+  },
+]

@@ -191,8 +191,6 @@ where
                 .wake_by_ref()
         })) {
             tracing::warn!(waiter = %self.waiter, "a caller's waker panicked; its wait keeps its result");
-            // The payload is caller data too; its drop may panic. Forget a
-            // second payload rather than drop it.
             let _ = catch_unwind(AssertUnwindSafe(|| drop(payload))).map_err(std::mem::forget);
         }
     }
@@ -202,8 +200,6 @@ impl<W: fmt::Display> Drop for ContainedWake<W> {
     fn drop(&mut self) {
         if let Some(caller) = self.caller.take() {
             if let Err(payload) = catch_unwind(AssertUnwindSafe(|| drop(caller))) {
-                // The destructor's payload is also caller-owned. Do not hand
-                // its destruction to the SDK publisher or runtime.
                 std::mem::forget(payload);
                 tracing::warn!(waiter = %self.waiter, "caller waker destruction panicked; fault contained");
             }

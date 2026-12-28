@@ -37,7 +37,6 @@ const signedIn: BoatStatus = {
   login: "octo",
   signInAvailable: true,
 }
-/** The row's own button, by name. */
 const button = (name: string) =>
   [...document.querySelectorAll("button")].find((each) => each.textContent === name)
 const row = () => host.querySelector('[data-setting="boat"]')?.textContent ?? ""
@@ -82,16 +81,13 @@ it("signs in with one click, opens Boat, follows the browser, then disconnects",
       </BoatProvider>,
     ),
   )
-  // No token field anywhere: Sign in with Boat is the one way in.
   expect(host.querySelector("input")).toBeNull()
   expect(row()).toContain("Cloud workspaces using your connected agent subscriptions.")
   await act(async () => button("Sign in with Boat")?.click())
   expect(calls).toEqual(["read", "signIn", `open ${URL_}`])
   expect(row()).toContain("Finish in your browser")
-  // Open Boat again reopens the same page.
   await act(async () => button("Open Boat")?.click())
   expect(calls.at(-1)).toBe(`open ${URL_}`)
-  // While the browser is out the row reads again on a timer, and hears it end.
   calls.length = 0
   const read = gateway.read
   gateway.read = async () => {
@@ -188,7 +184,6 @@ it("reads again when a vault dialog elsewhere on the page closes", async () => {
   const before = reads()
   await act(async () => button("Elsewhere")?.click())
   expect(document.querySelector("[data-vault-dialog]")).not.toBeNull()
-  // Later: the dialog closes without an unlock, and the row reads again.
   await act(async () => button("Later")?.click())
   expect(reads()).toBeGreaterThan(before)
 })

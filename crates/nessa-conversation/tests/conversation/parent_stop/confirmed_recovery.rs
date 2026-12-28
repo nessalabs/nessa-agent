@@ -1,4 +1,3 @@
-//! A cancellation receipt can commit before the provider turn settles.
 use super::*;
 use crate::application::service::faulty_storage::{Fault, FaultyStorage};
 use crate::application::{FailureBackoff, UnfinishedTurns};
@@ -12,8 +11,6 @@ use nessa_agent_ports::agent_execution::sessions::{
     SessionSaveReceipt, SessionSaveUnit, SessionStorageLease, StorageFuture,
 };
 
-/// Refuse only the exact parent's final decline, independently of whether
-/// the real SQLite owner committed before its acknowledgement was lost.
 struct DeclineFault {
     remaining: Mutex<usize>,
     commit: bool,
@@ -102,8 +99,6 @@ fn confirmed_stop_crash_child() {
             }
             bind(&service, &storage, &root, cascade).await;
             opened(&service, &provider, &target).await;
-            // Native cancel acknowledges, but this separate execution gate keeps
-            // settlement unfinished. Killing now leaves real Running SDK history.
             let parent_turn = hold_turn(&service, &provider, &target, "parent").await;
             let root_only = stage == "owed-root-close";
             let child_id = if root_only {
@@ -253,7 +248,6 @@ async fn a_confirmed_stop_survives_process_loss_before_turn_settlement() {
         let provider = Arc::new(ProviderFactory::default());
         provider.turn_cancel.store(true, Ordering::SeqCst);
         let (service, storage, metadata) = fixture(&root, provider.clone());
-        // Settings changes do not reinterpret a confirmed selection.
         bind(&service, &storage, &root, !cascade).await;
         service.bind_unfinished_turns(metadata.clone(), FailureBackoff::default());
         service.mark_unfinished(&target).await.unwrap();
@@ -296,7 +290,6 @@ async fn a_confirmed_stop_survives_process_loss_before_turn_settlement() {
         let child_owed = child_live.agent.recovery().list().await.len();
         assert_eq!(child_owed, usize::from(!cascade));
         service.mark_unfinished(&child_id).await.unwrap();
-        // A non-cascading Stop never paid for the child's continuation.
         if cascade {
             let receipts = storage.mutations("person".into()).await.unwrap();
             let child_receipt = receipts
@@ -384,8 +377,6 @@ async fn a_prefixed_standalone_stop_keeps_its_own_actor() {
     let held_parent = hold_turn(&service, &provider, &parent, "parent").await;
     let target = child(&service, &parent, "parent", "create-child").await;
     let held = hold_turn(&service, &provider, &target, "child").await;
-    // A person may use the same spelling as a derived child request. Its
-    // shape alone does not make this canonical Stop an aggregate child.
     let origin = caller(&format!("parent-stop-{}-0000", "a".repeat(64)));
     let receipt = service
         .stop_command(
@@ -487,8 +478,6 @@ async fn a_declined_turn_keeps_its_mark_until_retained_history_is_acknowledged()
                 fault: fault.clone(),
             });
             bind(&service, &storage, &root, false).await;
-            // Open without a bound recovery owner, so the opening task's
-            // automatic resume cannot race this explicitly driven retry.
             let live = service
                 .resolve(&target, &caller("recovery-save"))
                 .await
@@ -605,7 +594,6 @@ async fn direct_root_close_declines_preexisting_owed_history_and_its_unfinished_
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let target = id();
-    // This stage records Running history only: no Stop was sent or confirmed.
     crash_after_stop(&root, &target, false, "owed-root-close").await;
     let provider = Arc::new(ProviderFactory::default());
     let (service, storage, metadata) = fixture(&root, provider.clone());
@@ -852,8 +840,6 @@ fn publish_decline_ready(root: &Path) {
     std::fs::rename(pending, root.join("decline-ready")).unwrap();
 }
 
-/// Pause only the final terminal save. The preceding preparation is real
-/// committed SQLite evidence; a killed process cannot orphan its audit actor.
 struct PreparedDeclineStorage {
     storage: Arc<RecordStorage>,
     root: PathBuf,
@@ -897,8 +883,6 @@ impl SessionStorageLease for PreparedDeclineLease {
     }
 }
 
-/// Lose the reply after asking the real underlying End. This fault supplies
-/// no cleanup acknowledgement; a later process's NotHeld still proves no release.
 struct LostEndAckEnvironment(Arc<dyn Environment>);
 struct LostEndAckHold(Arc<dyn crate::application::LeaseHold>);
 impl Environment for LostEndAckEnvironment {

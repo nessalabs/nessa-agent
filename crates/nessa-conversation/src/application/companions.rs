@@ -10,6 +10,8 @@ use std::{
 
 pub const MAX_COMPANIONS: usize = 8;
 
+const NESSAS_VIEWS: [&str; 1] = ["simulator"];
+
 pub trait CompanionViews: Send + Sync {
     fn declared<'a>(
         &'a self,
@@ -53,6 +55,12 @@ pub struct KeptCompanion {
     pub set_by: PrincipalId,
     pub set_for: PrincipalId,
     pub organization: OrganizationId,
+}
+
+impl CompanionKey {
+    pub fn is_nessas_own(&self) -> bool {
+        self.owner == CompanionOwner::Nessa && NESSAS_VIEWS.contains(&self.view.as_str())
+    }
 }
 
 impl KeptCompanion {
@@ -163,13 +171,16 @@ impl Companions {
         })
     }
 
-    pub fn remove(&self, chat: &ConversationId, key: &CompanionKey) -> bool {
+    pub fn remove(&self, chat: &ConversationId, key: &CompanionKey, at: Option<&str>) -> bool {
         self.with(|chats| {
             let Some(kept) = chats.get_mut(chat) else {
                 return false;
             };
             let before = kept.len();
-            kept.retain(|one| &one.companion.key != key);
+            kept.retain(|one| {
+                let shows = one.companion.words.at.as_deref();
+                &one.companion.key != key || (at.is_some() && shows != at)
+            });
             let removed = kept.len() < before;
             if kept.is_empty() {
                 chats.remove(chat);

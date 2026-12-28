@@ -1,6 +1,3 @@
-//! The lease fence and the records that account for a lease, without a
-//! service: admission (rows L1, L2), which events a lease accepts (row L9),
-//! and how a lease left by an earlier run is ended (rows L11, L12, L16).
 use super::*;
 use crate::application::LeaseScope;
 use crate::conversation_test_support::{Provider, ProviderFactory};
@@ -16,7 +13,6 @@ use nessa_agent_ports::agent_execution::providers::{
 use nessa_agent_ports::agent_execution::sessions::{EnvironmentPath, PublishedFile, StorageError};
 use std::collections::VecDeque;
 
-/// A wall clock stopped at one moment.
 struct At(u64);
 impl Clock for At {
     fn unix_milliseconds(&self) -> u64 {
@@ -140,10 +136,8 @@ async fn l9_events_settle_while_ending_and_are_dropped_with_evidence_once_closed
     let mut stream = events(fence, &["t1", "t2", "t3", "t4"]);
     assert!(stream.next().await.unwrap().is_some());
     fence.ending();
-    // The work being stopped still reports how it settled.
     assert!(stream.next().await.unwrap().is_some());
     fence.close();
-    // Ending again does not reopen a closed fence.
     fence.ending();
     assert!(stream.next().await.unwrap().is_none());
     assert_eq!(
@@ -178,8 +172,6 @@ async fn l9_a_cursor_counts_every_event_under_the_lease_across_its_sessions() {
     assert!(first.next().await.unwrap().is_some());
     assert!(first.next().await.unwrap().is_some());
     fence.close();
-    // A second session under the same lease does not start counting again,
-    // so no two drops of one lease share a place.
     let mut second = events(fence, &["t1"]);
     assert!(second.next().await.unwrap().is_none());
     assert_eq!(
@@ -205,8 +197,6 @@ async fn l9_drops_past_the_kept_bound_are_counted_and_not_kept_over_the_whole_le
     fence.close();
     let turns =
         |count: u64| -> Vec<String> { (0..count).map(|index| format!("t{index}")).collect() };
-    // Dropped in two batches, as on a close past its deadline: once when the
-    // lease is interrupted and again when its late cleanup is recorded.
     let early = turns(MAX_KEPT_DROPS - 1);
     let early: Vec<&str> = early.iter().map(String::as_str).collect();
     assert!(events(fence, &early).next().await.unwrap().is_none());
@@ -219,11 +209,8 @@ async fn l9_drops_past_the_kept_bound_are_counted_and_not_kept_over_the_whole_le
     assert_eq!(fence.state().uncounted, 0);
     assert_eq!(second.len(), 1);
 
-    // The lease that takes the most other records still has room for every
-    // drop kept: none of them is refused when it is recorded.
     let id = || opening.lease.clone();
     let mut records = vec![issued(id().as_str(), 1)];
-    // Every command it may have running, its end owed past the lease's.
     records.extend(
         (0..Lease::MAX_LIVE_COMMANDS).map(|n| LeaseRecord::CommandIssued {
             lease: LeaseId::new(format!("command-{n}")).unwrap(),
@@ -236,7 +223,6 @@ async fn l9_drops_past_the_kept_bound_are_counted_and_not_kept_over_the_whole_le
             actor: ActionContext::new("person", "desktop", format!("run-{n}")).unwrap(),
         }),
     );
-    // Every fetch it may have under way, never ended.
     records.extend((0..CurrentLease::MAX_ASKED_FETCHES).map(|n| {
         let request = format!("fetch-{n}");
         LeaseRecord::FetchAsked {
@@ -336,11 +322,8 @@ fn l11_l12_l16_a_lease_an_earlier_run_left_is_accounted_for_from_where_it_stood(
         cleanup: LeaseCleanup::NotHeld,
     };
     let cases = [
-        // Live: ended as lost, with what the environment says it holds.
         (vec![issued("old", 1)], 2),
-        // Ending: the end stands; only the evidence is added.
         (vec![issued("old", 1), ending.clone()], 1),
-        // Interrupted: the evidence accounts for it.
         (
             vec![issued("old", 1), ending.clone(), interrupted.clone()],
             1,
@@ -371,7 +354,6 @@ fn l11_l12_l16_a_lease_an_earlier_run_left_is_accounted_for_from_where_it_stood(
             actor: None,
         }
     );
-    // Final leases need nothing more.
     for records in [
         vec![issued("old", 1), ending.clone(), ended],
         vec![
@@ -390,12 +372,9 @@ fn l11_l12_l16_a_lease_an_earlier_run_left_is_accounted_for_from_where_it_stood(
         assert_eq!(next_revision(Some(&current), &[]).get(), 2);
     }
     assert_eq!(next_revision(None, &[]), LeaseRevision::FIRST);
-    // A lease still live with nothing accounting for it gives the revision
-    // the fold then refuses, never a fresh one.
     assert_eq!(next_revision(Some(&live), &[]), LeaseRevision::FIRST);
 }
 
-/// A wall clock a test moves.
 struct Stepping(std::sync::atomic::AtomicU64);
 impl Clock for Stepping {
     fn unix_milliseconds(&self) -> u64 {
@@ -403,8 +382,6 @@ impl Clock for Stepping {
     }
 }
 
-/// An environment that grants every lease `lease_ms`, its answer arriving
-/// once `clock` has moved on by `delay_ms`.
 struct Granting {
     clock: Arc<Stepping>,
     delay_ms: u64,
@@ -463,11 +440,6 @@ impl Environment for Granting {
     }
 }
 
-/// Row I7: a duration the environment grants a lease of an agent is
-/// accepted, narrower than none, and recorded as the lease's deadline from
-/// the gateway's clock read before the lease was asked for, never when the
-/// grant arrived: the earliest the environment's own deadline can be, so
-/// its expiry never comes before what is recorded.
 #[tokio::test]
 async fn a_granted_duration_is_recorded_as_the_deadline() {
     let clock = Arc::new(Stepping(std::sync::atomic::AtomicU64::new(1_000_000)));
@@ -484,7 +456,6 @@ async fn a_granted_duration_is_recorded_as_the_deadline() {
     )
     .await;
     assert_eq!(opening.refusal, None);
-    // The grant arrived 5s after the ask; the deadline runs from the ask.
     assert_eq!(clock.unix_milliseconds(), 1_005_000);
     assert_eq!(opening.terms.deadline, LeaseDeadline::At(1_060_000));
 }
@@ -539,7 +510,6 @@ async fn a_model_target_and_its_normalized_factory_keep_the_original_lease_fence
     assert!(lease.model_provider(binding()).is_err());
 }
 
-/// The wrapper fixture borrows its host exactly as hosted provider bindings do.
 struct Hosted {
     inner: Arc<dyn AgentProvider>,
     host: Arc<dyn HarnessHost>,
@@ -633,10 +603,6 @@ async fn hosted_lease_fence_and_normalization_delegate_the_captured_host_owner()
     );
 }
 
-/// An opening asked after the lease began ending, but before its Agent was
-/// told to close (a recovery for queued work), waits for that close, rather
-/// than failing on its own: work waiting on it then ends as closed by the
-/// close, not as failed by a refusal the Agent could not place.
 #[tokio::test]
 async fn an_opening_while_the_lease_ends_waits_for_the_agents_close() {
     use crate::conversation_test_support::AcceptingAudit;

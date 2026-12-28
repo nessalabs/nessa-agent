@@ -1,4 +1,3 @@
-//! A conversation's summary rules, tested without storage, a runtime, or an agent.
 use super::{ConversationPreview, ConversationSummary, ConversationTitle};
 use crate::view::{
     AskEffort, AskPick, AskUndo, AutoPick, DecisionActor, OwnerAsk, OwnerAskChoice,
@@ -33,7 +32,6 @@ fn a_reply_previews_as_one_line_of_plain_text() {
             "bold it it gone co`de",
         ),
         ("[**bold link**](https://x.test)", "bold link"),
-        // Not marks: inside a word, around whitespace, or never closed.
         (
             "2*3*4 a * b * c snake_case *open",
             "2*3*4 a * b * c snake_case *open",
@@ -44,7 +42,6 @@ fn a_reply_previews_as_one_line_of_plain_text() {
     ] {
         assert_eq!(preview(text).as_deref(), Some(expected), "{text:?}");
     }
-    // Nothing a row could show.
     for text in ["", " \n\t", "- ", "## ", "> "] {
         assert_eq!(preview(text), None, "{text:?}");
     }
@@ -63,14 +60,11 @@ fn a_preview_leaves_out_tables_and_code() {
         preview("Run this:\n\n```sh\npnpm dev\n| not a table |\n```\nThen reload.").as_deref(),
         Some("Run this: Then reload.")
     );
-    // A delimiter row with no leading pipe is still a table's.
     assert_eq!(preview("a | b\n---|---\nok").as_deref(), Some("a | b ok"));
-    // A reply that opens with a block still previews the prose after it.
     assert_eq!(
         preview("```\nls\n```\nDone, two files.").as_deref(),
         Some("Done, two files.")
     );
-    // A reply of a table alone has nothing a row could show.
     assert_eq!(preview("| a | b |\n|---|---|\n| 1 | 2 |"), None);
 }
 
@@ -80,7 +74,6 @@ fn a_preview_is_cut_on_a_character_boundary_at_its_byte_bound() {
     let preview = ConversationPreview::from_text(&text).unwrap();
     assert_eq!(preview.as_str(), "€".repeat(170));
     assert!(preview.as_str().len() <= ConversationPreview::MAX_BYTES);
-    // A cut that lands on a space does not leave it trailing.
     let words = format!("{} tail", "a".repeat(511));
     assert_eq!(
         ConversationPreview::from_text(&words).unwrap().as_str(),
@@ -96,7 +89,6 @@ fn a_title_is_the_first_line_of_the_first_message() {
         ("", Some("report.pdf"), "report.pdf"),
         ("   ", Some("report.pdf"), "report.pdf"),
         ("", None, "Image"),
-        // Read as plain text, like a preview: it is shown in the same list.
         ("# Heading", None, "Heading"),
         (
             "Plan a **3-day** trip\nin `Lisbon`",
@@ -104,8 +96,6 @@ fn a_title_is_the_first_line_of_the_first_message() {
             "Plan a 3-day trip",
         ),
         ("", Some("snake_case_notes.md"), "snake_case_notes.md"),
-        // A line is the first only if something of it is kept: control
-        // characters are not, alone or once a marker is dropped.
         ("\u{7}\nHello there", None, "Hello there"),
         ("- \u{7}\nHello there", None, "Hello there"),
         ("- \u{7}", Some("report.pdf"), "report.pdf"),
@@ -119,7 +109,6 @@ fn a_title_is_the_first_line_of_the_first_message() {
     }
     let long = ConversationTitle::for_message(&"é".repeat(60), None);
     assert_eq!(long.as_str().chars().count(), ConversationTitle::MAX_CHARS);
-    // A cut that lands on a space does not leave it trailing.
     let words = format!("{} tail", "a".repeat(47));
     assert_eq!(
         ConversationTitle::for_message(&words, None).as_str(),
@@ -134,30 +123,21 @@ fn a_title_and_a_preview_read_the_same_bounded_opening() {
             .as_str()
             .to_owned()
     };
-    // Lines with nothing visible once their marks are dropped are passed
-    // over however many there are, by both.
     for text in [
         format!("{}Late line", "\n".repeat(9000)),
         format!("{}Late line", "> \n".repeat(3000)),
         format!("{}Late line", "\n \u{7}".repeat(9000)),
         format!("{}Late line", "- \u{7}\n".repeat(3000)),
         format!("{}Late line", "[](x)\n".repeat(100)),
-        // More of them than one bound's worth: read as plain text, not
-        // taken for visible because they hold characters.
         format!("{}Late line", "[](x)\n".repeat(2000)),
     ] {
         assert_eq!(title(&text), "Late line");
         assert_eq!(preview(&text).as_deref(), Some("Late line"));
     }
-    // The markers before a line's first words are passed over too.
     assert_eq!(title(&format!("{}Late", "- ".repeat(5000))), "Late");
-    // A first line is read only to the bound: its words past it are not.
     let long = format!("a{}Late", " ".repeat(9000));
     assert_eq!(title(&long), "a");
     assert_eq!(preview(&long).as_deref(), Some("a"));
-    // Lines that say nothing only once read as plain text are read for at
-    // most the bound in all, then the opening starts where they do.
-    // Eight bytes a line, so the opening's bound ends on a line.
     let links = format!("{}Late", "[](xyz)\n".repeat(5000));
     assert_eq!(
         ConversationTitle::for_message(&links, Some("notes.md")).as_str(),
@@ -196,19 +176,15 @@ fn a_summary_keeps_its_first_title_and_follows_what_was_said_last() {
     assert_eq!(reply.preview().unwrap().as_str(), "Done.");
     assert_eq!(reply.updated_at_ms(), 30);
 
-    // A reply with nothing to show changes nothing.
     assert_eq!(
         ConversationSummary::after_reply(Some(&reply), " ", 40),
         None
     );
-    // A reply never titles a conversation that has no title yet.
     let untitled = ConversationSummary::after_reply(None, "hello", 5).unwrap();
     assert_eq!(untitled.title(), None);
-    // Its first message does.
     let titled = ConversationSummary::after_message(Some(&untitled), "Name me", None, 6);
     assert_eq!(titled.title().unwrap().as_str(), "Name me");
 
-    // A clock stepped backwards does not make a conversation older.
     let stepped = ConversationSummary::after_message(Some(&reply), "again", None, 1);
     assert_eq!(stepped.updated_at_ms(), 31);
 }
@@ -219,15 +195,12 @@ fn a_new_message_unarchives_and_a_reply_does_not() {
     assert!(!said.archived());
     let archived = said.after_archiving(true);
     assert!(archived.archived());
-    // Archiving says nothing and changes nothing else, the time included.
     assert_eq!(archived.title(), said.title());
     assert_eq!(archived.preview(), said.preview());
     assert_eq!(archived.updated_at_ms(), 10);
 
-    // A turn that finishes after the archive is not somebody talking in it.
     let replied = ConversationSummary::after_reply(Some(&archived), "Done.", 20).unwrap();
     assert!(replied.archived());
-    // A message is.
     let talked = ConversationSummary::after_message(Some(&replied), "again", None, 30);
     assert!(!talked.archived());
     assert_eq!(talked.title(), said.title());
@@ -242,7 +215,6 @@ fn a_renamed_title_sticks_through_later_messages() {
     let archived = said.after_archiving(true);
     let renamed = archived.after_renaming(ConversationTitle::new("Lisbon in May").unwrap());
     assert_eq!(renamed.title().unwrap().as_str(), "Lisbon in May");
-    // Renaming says nothing and changes nothing else, the time included.
     assert_eq!(renamed.preview(), said.preview());
     assert_eq!(renamed.updated_at_ms(), 10);
     assert!(renamed.archived());
@@ -309,7 +281,6 @@ fn an_ask_lifts_its_conversation_to_the_top_of_the_list() {
     assert_eq!(asking.title(), said.title());
     assert_eq!(asking.preview(), said.preview());
     assert_eq!(asking.ask().map(|ask| ask.ask_id.as_str()), Some("a"));
-    // What else happens to the summary keeps the ask; a fork does not.
     let replied = ConversationSummary::after_reply(Some(&asking), "Done.", 50).unwrap();
     assert!(replied.ask().is_some());
     assert!(replied.after_archiving(true).ask().is_some());
@@ -344,7 +315,6 @@ fn recovering_an_answer_preserves_a_newer_summary_and_the_original_answer_time()
 #[test]
 fn an_ask_goes_only_with_the_message_that_answers_it() {
     let asking = ConversationSummary::after_asking(None, asked("a", 10));
-    // A message that answers nothing, or answers an earlier ask, keeps it.
     let kept = ConversationSummary::after_message(Some(&asking), "hm", None, 20).answering(
         None,
         "hm",
@@ -379,8 +349,6 @@ fn an_ask_goes_only_with_the_message_that_answers_it() {
             settled_by: DecisionActor::Pill,
         }
     );
-    // Settling is the change's alone: what is made of the summary next does
-    // not settle it again.
     assert!(ConversationSummary::after_reply(Some(&answered), "Ok.", 40)
         .unwrap()
         .settled()
@@ -418,7 +386,6 @@ fn spec_dset_006_a_newer_ask_settles_the_one_it_replaces() {
             at_ms: 20,
         }
     );
-    // The same ask again settles nothing.
     assert!(
         ConversationSummary::after_asking(Some(&second), asked("b", 30))
             .settled()
@@ -443,7 +410,6 @@ fn an_answer_names_the_choice_it_is_and_keeps_a_bounded_text() {
     assert_eq!(choice(answer("No. Not this week.")), Some(1));
     assert_eq!(choice(answer("Nope")), None);
     assert_eq!(choice(answer("Not now")), None);
-    // One label opening another: the longer one said is that one.
     let mut nested = asked("b", 10);
     nested.choices[0].label = "Keep".into();
     nested.choices[1].label = "Keep. Then delete".into();
@@ -507,8 +473,6 @@ fn an_answer_of_control_characters_still_fits_where_decisions_are_kept() {
     );
 }
 
-/// The largest ask an agent can leave, every part at its bound and written
-/// in characters JSON escapes, still fits the 8 KiB column it is kept in.
 #[test]
 fn the_largest_ask_fits_where_asks_are_kept() {
     let quoted = |bytes: usize| "\"".repeat(bytes);
@@ -565,7 +529,6 @@ fn write_ups_each_in_bound_can_still_be_too_large_together() {
     );
 }
 
-/// An ask kept before asks could say more reads back as it was.
 #[test]
 fn an_ask_kept_before_details_reads_back() {
     let ask: OwnerAsk = serde_json::from_str(
@@ -651,7 +614,6 @@ fn an_access_ask_holds_only_the_words_nessa_writes_for_it() {
     };
     for access in [RaisedAccess::Auto, RaisedAccess::Full] {
         assert_eq!(ask(access).check(), Ok(()));
-        // A row whose question or choices were changed is not Nessa's card.
         let mut reworded = ask(access);
         reworded.question = "Can I have a treat?".into();
         assert_eq!(reworded.check(), Err(OwnerAskRefusal::Access));
@@ -665,8 +627,6 @@ fn an_access_ask_holds_only_the_words_nessa_writes_for_it() {
     assert!(RaisedAccess::Auto.held_at(ConversationApprovalMode::Auto));
     assert!(!RaisedAccess::Full.held_at(ConversationApprovalMode::Auto));
     assert_eq!(RaisedAccess::of(ConversationApprovalMode::Ask), None);
-    // The wire form names the access in lower case, and an ask without one
-    // reads as before.
     let wire = serde_json::to_value(ask(RaisedAccess::Full)).unwrap();
     assert_eq!(wire["access"], "full");
     let plain = serde_json::to_value(asked("c".repeat(32).as_str(), 1)).unwrap();

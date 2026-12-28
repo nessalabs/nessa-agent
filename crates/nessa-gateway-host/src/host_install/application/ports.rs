@@ -1,4 +1,4 @@
-use nessa_gateway::server::listen_record::ListenRecord;
+use nessa_gateway_endpoint::domain::ListenRecord;
 use nessa_host_core::install::{Data, HostState, VersionName};
 use serde_json::Value;
 use std::path::Path;

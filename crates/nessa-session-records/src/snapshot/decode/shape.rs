@@ -352,10 +352,6 @@ impl Shape {
             (Update, "DeadlineAnswered") => DeadlineNotice,
             (Update, "ReviewDeclined") => Decline,
             (Update, "QuestionAsked" | "QuestionClosed") => Ask,
-            // Plural shapes are the arrays; `element` gives the singular for
-            // each item, which is where the field bounds below apply. Mapping a
-            // field straight to the singular skipped that step, so every saved
-            // question decoded as generic and none of these bounds were read.
             (Ask, "questions") => AskedQuestions,
             (Asked, "options") => AskedOptions,
             (Ask, "id") => Text(256),
@@ -535,33 +531,20 @@ impl Shape {
             Self::Notes => NoteRecord::MAX_PER_CONVERSATION,
             Self::Handoffs => HandoffRecord::MAX_PER_CONVERSATION,
             Self::CarriedTurns => CarriedHistory::MAX_TURNS,
-            // A turn takes no more notes than a message carries.
             Self::NoteIds => UserMessage::MAX_NOTES,
             Self::QueueEntries | Self::QueueIds => QueueOrderChange::MAX_PENDING,
-            // The message's own constructor refuses more; refuse them here
-            // before the excess references are built.
             Self::Images => UserMessage::MAX_IMAGES,
-            // The same, for the paths a message points at.
             Self::Files | Self::Uploads => UserMessage::MAX_FILES,
-            // And the apps' contexts it carries.
             Self::AppModelContexts => UserMessage::MAX_APP_MODEL_CONTEXTS,
             Self::PersonWordsList => UserMessage::MAX_PERSON_WORDS,
             Self::ProjectRules => UserMessage::MAX_PROJECT_RULES,
-            // Collection slots alone cannot exceed the live 32 MiB tool/review
-            // budget, even when every element carries an empty payload.
             Self::Content => LARGE_STRING / size_of::<ToolContent>(),
             Self::Locations => LARGE_STRING / size_of::<FileLocation>(),
             Self::Options => LARGE_STRING / size_of::<PermissionOption>(),
-            // Valid scheduling histories have at most three transitions.
             Self::Scheduling => 3,
-            // Two categories retain at most 128 facts and one sticky marker each.
             Self::FinalizedComponents => 258,
-            // The constructors refuse more; refuse them here, before the
-            // excess questions and options are built.
             Self::AskedQuestions => MAX_QUESTIONS,
             Self::AskedOptions => MAX_QUESTION_OPTIONS,
-            // Each collection element occupies retained storage. The per-change
-            // structural budget below also applies to nested/empty elements.
             _ => 4 * 1024 * 1024,
         }
     }

@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { elapsed, sessionTime } from "./time-labels"
 
-// Local times, so the day boundaries are the reader's own whatever the zone.
 const at = (day: number, hour: number, minute = 0) =>
   new Date(2026, 8, day, hour, minute).getTime()
-// Sunday 27 September 2026, 21:00.
 const now = at(27, 21)
 
 describe("a session's time", () => {

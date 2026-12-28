@@ -23,7 +23,6 @@ impl ReadOnlyCache {
             .map_err(rows::database_error)?;
         remove_entry(&tx, catalogue, id)?;
         let committed = tx.commit();
-        // Whatever the outcome, no loaded fold may outlive rows it came from.
         self.invalidate_loaded();
         committed.map_err(|_| CacheError::Uncertain)
     }
@@ -376,9 +375,6 @@ fn deletion(
     observed: u64,
 ) -> Result<(), CacheError> {
     let key = &value.manifest.key;
-    // The catalogue supplies only the stable transcript key. The stored row
-    // supplies its actual incarnation/schema/epoch; no catalogue scope is used
-    // as a stand-in for a transcript scope.
     let transcript = rows::progress_target(connection, scope.receiver(), scope.origin(), &key.id)?;
     let before_revision = before.map(|value| value.manifest.revision.to_be_bytes());
     let downloaded = transcript

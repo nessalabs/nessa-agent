@@ -1,15 +1,3 @@
-//! Shutdown wake-ups for workers that may be blocked on their socket.
-//!
-//! A wake sets a per-socket stop flag. It makes no socket call from another
-//! thread: on Windows, `shutdown` from another thread does not interrupt a
-//! blocking receive, so the same flag is the mechanism on every OS. The
-//! worker's `DeadlineStream` caps each read wait at [`WAKE_TICK`] and checks the
-//! flag between waits, so a woken worker's read fails within one tick. A send
-//! in progress is not interrupted: it ends at its phase deadline.
-//!
-//! Registering an endpoint grants no admission: the caller must already hold a
-//! connection permit. A wake outcome does not say the worker has finished;
-//! drain is reported separately by each owner's `shutdown`.
 use std::{
     net::SocketAddr,
     sync::{Arc, Mutex, PoisonError, Weak},
@@ -17,46 +5,33 @@ use std::{
     time::Duration,
 };
 
-/// Bound shared by native connection admission and its wake report.
 pub const NATIVE_CONNECTION_CAPACITY: usize = 8;
-/// Longest a blocked socket wait lasts before it checks for a wake again.
 pub const WAKE_TICK: Duration = Duration::from_millis(100);
 
-/// Why a blocked socket was woken.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NativeWakeCause {
-    /// The owner stopped admitting connections and is waiting for workers to drain.
     AdmissionRetirement,
 }
 
-/// One connection whose permit was still held when its owner woke it. Not
-/// evidence that its worker has finished.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct NativeWakeOutcome {
     target: SocketAddr,
     cause: NativeWakeCause,
 }
 impl NativeWakeOutcome {
-    /// Peer address of the woken socket.
     pub fn target(&self) -> SocketAddr {
         self.target
     }
-    /// Lifecycle cause of the wake.
     pub fn cause(&self) -> NativeWakeCause {
         self.cause
     }
 }
 
-/// The one wake sweep an owner performs when it stops admitting connections.
-/// `native_shutdown_keeps_original_physical_capacity` checks that a repeated
-/// shutdown returns the same report.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct NativeWakeReport {
     entries: [Option<NativeWakeOutcome>; NATIVE_CONNECTION_CAPACITY],
 }
 impl NativeWakeReport {
-    /// One outcome per connection whose permit was still held at the sweep.
-    /// An endpoint lives exactly as long as its connection permit.
     pub fn iter(&self) -> impl Iterator<Item = &NativeWakeOutcome> {
         self.entries.iter().flatten()
     }
@@ -64,17 +39,13 @@ impl NativeWakeReport {
 
 struct EndpointState {
     wake: Option<NativeWakeOutcome>,
-    /// The async task reading this connection, woken with the endpoint, so
-    /// an idle protected session sees a shutdown at once.
     reader: Option<Waker>,
 }
-/// One socket's stop flag, registered for as long as its connection permit is held.
 pub struct WakeEndpoint {
     target: SocketAddr,
     state: Mutex<EndpointState>,
 }
 impl WakeEndpoint {
-    /// `target` is the peer address of the connection's socket.
     pub fn new(target: SocketAddr) -> Arc<Self> {
         Arc::new(Self {
             target,
@@ -84,7 +55,6 @@ impl WakeEndpoint {
             }),
         })
     }
-    /// Whether the owner has woken this socket; its IO must stop.
     pub fn woken(&self) -> bool {
         self.state
             .lock()
@@ -92,9 +62,6 @@ impl WakeEndpoint {
             .wake
             .is_some()
     }
-    /// Have `reader` woken when this endpoint is woken; `true` if it already
-    /// was. Registering and checking happen under one lock, so a wake cannot
-    /// fall between them.
     pub fn wake_reader(&self, reader: &Waker) -> bool {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if state.wake.is_some() {
@@ -126,7 +93,6 @@ impl WakeEndpoint {
         outcome
     }
 }
-/// The endpoints an owner may wake: one per connection permit it holds.
 pub struct WakeEndpoints {
     active: Vec<Weak<WakeEndpoint>>,
     report: Option<NativeWakeReport>,
@@ -151,7 +117,6 @@ impl WakeEndpoints {
         );
         self.active.push(Arc::downgrade(endpoint));
     }
-    /// Stop sweeping `endpoint`: its connection moved to another owner.
     pub fn remove(&mut self, endpoint: &Arc<WakeEndpoint>) {
         self.active
             .retain(|known| !std::ptr::eq(known.as_ptr(), Arc::as_ptr(endpoint)));
@@ -159,9 +124,6 @@ impl WakeEndpoints {
     pub fn report(&self) -> Option<NativeWakeReport> {
         self.report
     }
-    /// Callers close their semaphore while holding the lock that guards this
-    /// value, and admit only while holding it, so no socket is registered after
-    /// the sweep. A second call returns the first report.
     pub fn close(&mut self) -> NativeWakeReport {
         *self.report.get_or_insert_with(|| {
             let mut report = NativeWakeReport {

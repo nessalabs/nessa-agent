@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The checkbox shows a choice that has not landed. The line under the title
- * follows the confirmed preference, so that interval does not say the
- * schedule failed.
- */
 import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"

@@ -134,8 +134,6 @@ async fn a_configured_server_runs_with_only_what_it_was_given() {
         cwd.canonicalize().unwrap(),
         directory.canonicalize().unwrap()
     );
-    // Its environment is exactly what it was given (Python may add its own
-    // locale variable on some platforms; nothing of this process's is there).
     let env: Vec<String> =
         serde_json::from_value(place["result"]["structuredContent"]["env"].clone()).unwrap();
     assert!(env.contains(&"NESSA_FIXTURE".to_owned()));
@@ -159,7 +157,6 @@ async fn two_sessions_are_two_processes_and_neither_waits_on_or_outlives_the_oth
     let first_pid = pid(call(&mut first, 1, "where").await);
     let second_pid = pid(call(&mut second, 1, "where").await);
     assert_ne!(first_pid, second_pid);
-    // A long call in one does not hold up the other.
     first
         .send(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "sleep" } }))
         .await;
@@ -170,7 +167,6 @@ async fn two_sessions_are_two_processes_and_neither_waits_on_or_outlives_the_oth
         "answered while the other sleeps"
     );
     assert!(started.elapsed() < Duration::from_secs(10));
-    // One server exiting ends its stand-in, and leaves the other serving.
     second
         .send(json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "exit" } }))
         .await;
@@ -195,13 +191,11 @@ async fn the_agents_handle_resolves_in_its_own_session_and_dies_with_it() {
         session.read_ui_resource(&uri).await.unwrap().html(),
         format!("<p>{handle}</p>")
     );
-    // Another conversation's session never gave it out.
     let other = servers.open("fixture", super::owner()).await.unwrap();
     assert!(matches!(
         other.read_ui_resource(&uri).await,
         Err(McpError::Remote { code: -32002, .. })
     ));
-    // The server exits: its stand-in ends, and so does the session.
     agent
         .send(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "exit" } }))
         .await;
@@ -244,8 +238,6 @@ async fn a_stand_in_that_ends_stops_its_server_and_everything_it_started() {
         .unwrap();
     assert!(alive(pid) && alive(child));
     let started = std::time::Instant::now();
-    // The harness goes away; the server ignores its closed stdin, so it is
-    // killed after the grace, and its own child with it.
     drop(harness);
     gone(pid).await;
     gone(child).await;
@@ -260,8 +252,6 @@ async fn a_closed_session_has_no_server_process_left_once_close_returns() {
     let (servers, _) = process(&["--ignore-eof"]);
     let session = listed(&servers).await;
     let pid = i64::from(session.process_id().unwrap());
-    // It ignores its closed stdin: killed after the grace, and reaped before
-    // close returns, so nothing of it is left — not even an exit status.
     session.close().await;
     assert!(!exists(pid), "process {pid} is left after close returned");
 }
@@ -271,8 +261,6 @@ async fn every_close_returns_only_once_the_server_is_stopped() {
     let (servers, _) = process(&["--ignore-eof"]);
     let session = listed(&servers).await;
     let pid = i64::from(session.process_id().unwrap());
-    // One close takes the server and waits out its grace; another, racing
-    // it, finds it taken and must wait too.
     let first = tokio::spawn({
         let session = session.clone();
         async move { session.close().await }
@@ -286,7 +274,6 @@ async fn every_close_returns_only_once_the_server_is_stopped() {
         "it did not wait"
     );
     first.await.unwrap();
-    // As does stopping every session while one is closing.
     let (servers, _) = process(&["--ignore-eof"]);
     let session = listed(&servers).await;
     let pid = i64::from(session.process_id().unwrap());
@@ -307,8 +294,6 @@ async fn a_grant_revoked_while_its_session_closes_leaves_every_close_waiting_for
     let session = servers.open("fixture", owner.clone()).await.unwrap();
     session.list_tools().await.unwrap();
     let pid = i64::from(session.process_id().unwrap());
-    // One close holds the server through its grace; revoking the grant then
-    // must not say it is stopped before it is.
     let first = tokio::spawn({
         let session = session.clone();
         async move { session.close().await }
@@ -327,8 +312,6 @@ async fn a_session_dropped_while_a_close_holds_its_server_leaves_stop_waiting_fo
     let session = servers.open("fixture", owner.clone()).await.unwrap();
     session.list_tools().await.unwrap();
     let pid = i64::from(session.process_id().unwrap());
-    // Revoking starts a close that holds the server through its grace; the
-    // last handle then goes, which must not say it is stopped before it is.
     owner.revoke();
     taken(&session).await;
     drop(session);
@@ -343,11 +326,8 @@ async fn a_grant_revoked_off_any_runtime_kills_its_sessions_at_once() {
     let session = servers.open("fixture", owner.clone()).await.unwrap();
     session.list_tools().await.unwrap();
     let pid = i64::from(session.process_id().unwrap());
-    // Revoked from a thread with no runtime: nothing can wait out a grace
-    // there, so the process group is killed at once.
     std::thread::spawn(move || owner.revoke()).join().unwrap();
     assert_eq!(session.list_tools().await, Err(crate::McpError::Closed));
-    // Closing returns once it is stopped, which it already is.
     let started = std::time::Instant::now();
     session.close().await;
     assert!(
@@ -362,7 +342,6 @@ async fn a_session_dropped_without_closing_kills_its_process_group() {
     let (servers, _) = process(&["--ignore-eof", "--child"]);
     let session = servers.open("fixture", super::owner()).await.unwrap();
     let pid = i64::from(session.process_id().unwrap());
-    // Its child, found as the one process whose parent it is.
     let children = std::process::Command::new("pgrep")
         .args(["-P", &pid.to_string()])
         .output()
@@ -372,7 +351,6 @@ async fn a_session_dropped_without_closing_kills_its_process_group() {
         .trim()
         .parse()
         .unwrap();
-    // Nothing closes it: its last handles simply go.
     drop(session);
     drop(servers);
     gone(pid).await;

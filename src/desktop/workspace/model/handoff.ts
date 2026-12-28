@@ -2,11 +2,6 @@ import { agentChoice } from "../../../onboarding/model/onboarding"
 import type { ComposerModel } from "../../model/composer-options"
 import type { Handoff, HandoffAgent } from "./transcript"
 
-/**
- * What a handoff's line says: the label on the rule, and the detail after
- * it. A switch names the agent and model it went to, as the picker names
- * them; a fork says the turns above it were copied, and how many it left out.
- */
 export function handoffLine(
   handoff: Handoff,
   models: readonly ComposerModel[],
@@ -35,7 +30,6 @@ export function handoffLine(
   }
 }
 
-/** The model's name in the catalogue, or its id when the catalogue has no such model. */
 export function modelLabel(side: HandoffAgent, models: readonly ComposerModel[]): string {
   const provider = side.agent && agentChoice(side.agent)?.description.catalogProvider
   return (

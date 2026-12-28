@@ -29,11 +29,8 @@ use workspace_sdk::{
     providers::CloudMachines,
 };
 
-/// The helper's own directory under a VM's home (`NESSA_BOX_DIR`'s default).
 const BOX_DIR: &str = ".nessa-box";
-/// Written in a VM's home once its stop took effect; a connect removes it.
 const STOPPED: &str = "stopped";
-/// Written in a VM's home while a slow stop has not taken effect.
 const STOPPING: &str = "stopping";
 const SLOW_STOP: Duration = Duration::from_secs(4);
 const REMOVING: &str = "removing";
@@ -89,10 +86,6 @@ impl LocalBoxHost {
         }
     }
 
-    /// End every process the helper started in `dir`, as an archived VM
-    /// keeps its disk and runs nothing, and wait until each has ended: a
-    /// stopped VM runs nothing, and a process still exiting would keep
-    /// writing into a directory being removed.
     async fn end_processes(dir: &Path) {
         let mut groups = Vec::new();
         let Ok(entries) = std::fs::read_dir(dir.join(BOX_DIR)) else {
@@ -110,7 +103,6 @@ impl LocalBoxHost {
             else {
                 continue;
             };
-            // Each was started in a session of its own: its group goes too.
             let ended = std::process::Command::new("kill")
                 .args(["-TERM", "--", &format!("-{pid}")])
                 .stderr(std::process::Stdio::null())
@@ -140,11 +132,9 @@ impl LocalBoxHost {
     }
 }
 
-/// How long a stop waits for the box's processes to end, in steps.
 const END_WAIT_STEP: Duration = Duration::from_millis(100);
 const END_WAIT_STEPS: usize = 150;
 
-/// Whether any process of the group led by `pid` still runs.
 fn group_runs(pid: i32) -> bool {
     std::process::Command::new("kill")
         .args(["-0", "--", &format!("-{pid}")])
@@ -153,8 +143,6 @@ fn group_runs(pid: i32) -> bool {
         .is_ok_and(|status| status.success())
 }
 
-/// Copy `from` into `to`, keeping each entry's mode; a missing `from` is an
-/// image that leaves nothing in the home.
 fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     let entries = match std::fs::read_dir(from) {
         Ok(entries) => entries,
@@ -176,14 +164,12 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Two free loopback ports, for one VM's gateway and its tunnel's metrics.
 fn free_ports() -> io::Result<(u16, u16)> {
     let first = TcpListener::bind("127.0.0.1:0")?;
     let second = TcpListener::bind("127.0.0.1:0")?;
     Ok((first.local_addr()?.port(), second.local_addr()?.port()))
 }
 
-/// `KEY=VALUE` lines; anything else is skipped.
 fn read_env(path: &Path) -> BTreeMap<String, String> {
     std::fs::read_to_string(path)
         .unwrap_or_default()
@@ -617,11 +603,6 @@ impl BoxCloud for LocalBoxCloud {
         connection.new_box(None)
     }
 
-    /// Each VM's gateway listens on a port of its own on this machine,
-    /// fixed when the VM is made, in place of the image's gateway port:
-    /// that port is the address this cloud serves the image's gateway port
-    /// at. Any other port is refused, as it would be on a real VM where
-    /// nothing listens there.
     async fn publish(
         &self,
         _connection: &CloudConnection,

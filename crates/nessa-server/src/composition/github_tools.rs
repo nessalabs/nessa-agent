@@ -1,4 +1,3 @@
-//! Fixed GitHub reads from an admitted live agent turn. The token stays here.
 use crate::conversation::application::{AgentToolRequest, ConversationService};
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
 use nessa_github::application::GithubReadFailure;
@@ -202,8 +201,6 @@ description: Read GitHub repositories, issues, and pull requests using the signe
                     Ok(path) => path,
                     Err(_) => return failed("invalid_request"),
                 };
-                // The relay fixes the source session and call. The caller
-                // cannot supply an actor or an authority claim in arguments.
                 if service
                     .admit_agent_tool(
                         source,

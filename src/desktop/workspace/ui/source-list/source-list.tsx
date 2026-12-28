@@ -33,23 +33,11 @@ import { useRowFocusKept } from "../row-focus"
 import { SidebarFrame } from "./sidebar-frame"
 import { SidebarTopRows } from "../chrome/sidebar-view"
 
-/**
- * The sidebar's source list: sections of channels on a glass pane, with the
- * window's identity at its foot. `channels` is the sidebar beside a session
- * list — the Agents overview's entry, then channels to choose from. `tree`
- * stands alone — search, the Agents overview's entry, then channels that
- * disclose their sessions inline. Window actions live in the shared top bar.
- */
 export const SourceList = memo(function SourceList({
   variant,
   open,
 }: {
   variant: "channels" | "tree"
-  /**
-   * Whether the sidebar is painted. A pane column paints this with the new
-   * boxes (`usePaintedWithPanes`), so the list does not read the store's
-   * drawn bit and fold in the click.
-   */
   open: boolean
 }) {
   const sections = useWorkspaceSelector(selectSections)
@@ -57,7 +45,6 @@ export const SourceList = memo(function SourceList({
   useRowFocusKept(treeRef, "[data-row]")
   const dispatch = useWorkspaceDispatch()
   const besideKey = useBesideKey()
-  // Arrow keys walk the tree's visible rows; right and left unfold and fold.
   const onTreeKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     const tree = treeRef.current
     if (!tree || contextMenuFromKey(event)) return
@@ -121,7 +108,6 @@ export const SourceList = memo(function SourceList({
   )
 })
 
-/** The Agents overview's entry, above the channels of a sidebar beside a session list. */
 function ChannelsTop() {
   return (
     <div className="workspace-smart">
@@ -133,7 +119,6 @@ function ChannelsTop() {
   )
 }
 
-/** Search, which opens the quick switcher, and the Agents overview's entry. */
 function TreeTop() {
   const frame = useWorkspaceFrame()
   const shortcut = frame.shortcut("switcher")
@@ -214,7 +199,6 @@ const SourceSection = memo(function SourceSection({
             onClick={() => dispatch(openChannelCreation(gatewayId))}
           />
         ) : variant === "channels" ? (
-          // This window cannot make channels; the control shows where it would be.
           <IconButton
             className="workspace-section-add"
             icon="add"

@@ -79,7 +79,6 @@ fn answer(value: Value) -> Value {
     json!({"content":[{"type":"text","text":text}],"structuredContent":value,"isError":false})
 }
 
-/// Runs one change tool to its final answer.
 pub(super) async fn run(
     service: ConversationService,
     source: ConversationId,
@@ -148,14 +147,9 @@ enum Request {
     Set(SetGuide),
 }
 
-/// The most files one `read_changes` answer holds.
 const MAX_TOOL_ROWS: usize = 100;
-/// The most bytes of JSON one `read_changes` answer takes.
 const MAX_TOOL_PAGE_BYTES: usize = 16 * 1024;
 
-/// One page of `changes` from row `offset`, without blobs: at most
-/// [`MAX_TOOL_ROWS`] rows and [`MAX_TOOL_PAGE_BYTES`], and at least one row
-/// unless the listing is empty. `None` when `offset` is past the last row.
 fn listing(changes: &ConversationChanges, offset: u64) -> Option<Value> {
     let read = match changes {
         ConversationChanges::Elsewhere => None,

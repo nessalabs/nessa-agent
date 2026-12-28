@@ -35,8 +35,6 @@ async fn wait_closing(coordinator: &OwnershipCoordinator, root: &AgentLifetimeId
 async fn registered_owner_is_authoritative_after_external_attachment_callback() {
     let world = World::new(1);
     let root = world.root().await;
-    // Get the original bare gate before binding; binding must revoke that
-    // gate's attachment-only authority under the same admission scope.
     let gate = world.coordinator.participation(&root).unwrap();
     let owner = held_owner();
     world
@@ -108,8 +106,6 @@ async fn restored_missing_owner_cannot_gain_attachment_only_authority() {
     world.coordinator.resume().await.unwrap();
     let current = world.coordinator.participation(&root).unwrap();
     let closing = external_close(&world.coordinator, &root, "restored-close");
-    // A delayed callback from a replaced capability has no authority in the
-    // restored graph. The current callback also cannot invent missing resources.
     old.note_attachment(true, true).await;
     assert_eq!(
         world.coordinator.lifetime_state(&root),
@@ -245,8 +241,6 @@ async fn attachment_ack_cannot_mask_resource_evidence_failure_or_prevent_its_ret
         Some(LifetimeState::Closing)
     );
     assert_eq!(owner.calls.load(Ordering::SeqCst), 1);
-    // A later callback from the already closed attachment cannot acknowledge
-    // the resource owner's independently failed evidence.
     let closing = external_close(&world.coordinator, &root, "second-evidence-close");
     gate.note_attachment(true, true).await;
     assert!(tokio::time::timeout(Duration::from_secs(3), closing)

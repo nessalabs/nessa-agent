@@ -71,8 +71,6 @@ async fn active_input_keeps_automatic_cause_when_later_close_overtakes_dispatch(
                         let closer = closer.clone();
                         async move { agent.close(closer).await }
                     });
-                    // Close settles waiting receipts while the active hook still holds;
-                    // failed audit may already have assigned their automatic cause.
                     assert_eq!(
                         timeout(Duration::from_secs(2), waiting_input.wait())
                             .await

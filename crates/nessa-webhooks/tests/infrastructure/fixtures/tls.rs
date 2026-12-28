@@ -1,4 +1,3 @@
-//! Test-only certificates and keys, generated in memory for one recipient.
 use rcgen::{
     BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
     KeyUsagePurpose,

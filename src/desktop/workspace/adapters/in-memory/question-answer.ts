@@ -1,9 +1,3 @@
-/**
- * Check a question answer the way the gateway's `AcceptedAnswer` does
- * including the `QuestionChoice` bounds that construction applies first.
- * An answer the ask did not offer is `not-supported`. Decline is not an answer
- * and is not checked here.
- */
 import { WorkspaceSourceError } from "../../application/ports"
 import type { QuestionChoice, TranscriptQuestion } from "../../model/transcript"
 
@@ -14,7 +8,6 @@ const utf8 = new TextEncoder()
 
 const bytes = (value: string) => utf8.encode(value).length
 
-/** The choices the ask accepts, with blank own words omitted. */
 export function acceptedQuestionChoices(
   asked: TranscriptQuestion,
   choices: readonly QuestionChoice[],

@@ -7,20 +7,15 @@ import "../../ui/settings.css"
 import { EnterpriseProvider } from "../ui/enterprise-context"
 import { ClockProvider } from "../../../../clock"
 import { EnterpriseAdminProvider } from "../ui/enterprise-admin-context"
-import { previewAdmin } from "./preview-admin"
+import { confirmingAdmin, previewAdmin } from "./preview-admin"
+import { JoinEnterprise } from "../ui/admin-sections"
 import { EnterpriseTab } from "../ui/enterprise-tab"
 import { EnterprisePage } from "../ui/enterprise-page"
 import { enterprisePage } from "../model/enterprise-page"
 import { enterpriseFailure } from "../adapters/enterprise-gateway"
 import type { EnterpriseGateway } from "../adapters/enterprise-gateway"
+import { alone, aloneGateway, own } from "./preview-alone"
 import { previewStates, type PreviewState } from "./states"
-
-const own = {
-  organizationId: "org-nessa",
-  name: "Nessa Labs",
-  state: "joined",
-  yours: true,
-} as const
 
 const organizations: EnterpriseGetResult["organizations"] = [
   own,
@@ -67,24 +62,16 @@ const served = (
   view: view(ageMs, fresh),
 })
 
-const ofOne: EnterpriseGetResult = {
-  enterpriseId: "ent-nessa",
-  name: "Nessa Labs",
-  ofOne: true,
-  role: "admin",
-  organizations: [own],
-  complete: true,
-  view: view(4_000, true),
-}
-
 const never = () => new Promise<never>(() => {})
 
 const answers: Readonly<Record<PreviewState, () => Promise<EnterpriseGetResult>>> = {
-  ofOne: async () => ofOne,
+  ofOne: async () => alone,
   served: async () => served(2 * 60_000 + 4_000, true),
   admin: async () => served(60_000, true, true, "admin"),
+  confirming: async () => served(60_000, true, true, "admin"),
+  join: async () => alone,
   stale: async () => served(5 * 60_000, true),
-  ofOneStale: async () => ofOne,
+  ofOneStale: async () => alone,
   old: async () => served(14 * 60_000, false),
   partial: async () => served(30_000, true, false),
   reading: never,
@@ -102,16 +89,7 @@ const answers: Readonly<Record<PreviewState, () => Promise<EnterpriseGetResult>>
 const params = new URLSearchParams(window.location.search)
 const asked = params.get("state")
 const state = previewStates.find((each) => each === asked) ?? "served"
-const gateway: EnterpriseGateway = {
-  status: answers[state],
-  rule: async () => ({
-    revision: 1,
-    chosen: false,
-    rule: { listed: true, sharingOut: true, sharingIn: true },
-  }),
-  setRule: async (revision) => revision + 1,
-  leave: async () => {},
-}
+const gateway: EnterpriseGateway = { ...aloneGateway, status: answers[state] }
 
 function Preview() {
   return (
@@ -131,7 +109,7 @@ function Preview() {
               page={enterprisePage(
                 {
                   kind: "read",
-                  value: state === "stale" ? served(5 * 60_000, true) : ofOne,
+                  value: state === "stale" ? served(5 * 60_000, true) : alone,
                   stale: { error: new Error("socket closed"), retry: () => {} },
                 },
                 enterpriseFailure,
@@ -142,8 +120,16 @@ function Preview() {
           </div>
         ) : (
           <EnterpriseProvider gateway={gateway}>
-            <EnterpriseAdminProvider admin={previewAdmin}>
-              <EnterpriseTab />
+            <EnterpriseAdminProvider
+              admin={state === "confirming" ? confirmingAdmin : previewAdmin}
+            >
+              {state === "join" ? (
+                <div className="settings-enterprise" data-settings-enterprise="">
+                  <JoinEnterprise onJoined={() => {}} />
+                </div>
+              ) : (
+                <EnterpriseTab />
+              )}
             </EnterpriseAdminProvider>
           </EnterpriseProvider>
         )}

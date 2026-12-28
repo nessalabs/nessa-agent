@@ -27,8 +27,6 @@ impl<R> TokenReader<R> {
 }
 impl<R: Read> Read for TokenReader<R> {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
-        // Serde requests individual bytes. Restrict reads anyway so changing the
-        // selected field limit never applies retroactively to prefetched tokens.
         if out.is_empty() {
             return Ok(0);
         }
@@ -42,9 +40,6 @@ impl<R: Read> Read for TokenReader<R> {
                 self.string = false;
             } else {
                 self.bytes += 1;
-                // Any valid JSON encoding uses at most six source bytes per
-                // decoded UTF-8 byte, including surrogate pairs. The visitor
-                // separately enforces the exact decoded limit.
                 if self.bytes > self.limit.get().saturating_mul(6) {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,

@@ -294,8 +294,6 @@ impl ExecutionController {
         let admitted = AdmittedQuestion::new(self.id().clone(), execution.clone(), id, question);
         admitted.event().validate_payload_size()?;
         self.admitted_question_ids.insert(admitted.id().clone());
-        // Listed as one the agent waits on, under a key of its own, until
-        // the adapter closes it or the execution ends.
         if let Some(listing) = self.session.question_listing() {
             listing.list(
                 nessa_agent_domain::agent_execution::permissions::PendingQuestion::new(
@@ -659,8 +657,6 @@ impl ExecutionController {
             self.restore_historical_retention(undo);
             return Err(domain_error(error));
         }
-        // This is the same minimum-retention witness as the full snapshot
-        // validator: possible immediate release, never persisted answer evidence.
         self.session
             .answer_permission(execution, &id, options.choices()[0].id())
             .map_err(domain_error)?;
@@ -896,9 +892,6 @@ impl ExecutionController {
         self.settle_published_deadline(&answer.id, by_deadline);
         PermissionResolution::new(self.id().clone(), request, input, answer.attribution)
     }
-    // Only the snapshot retention validator uses this on a disposable controller.
-    // Answers are absent from observations: release the hypothetical pending
-    // payload without manufacturing attribution or durable resolution evidence.
     /// Resolves explicit cancellation `input`, retaining its actor and exact reason.
     /// Returns InvalidInput for a non-Custom caller cause, or Closed/StalePermission
     /// when the live review cannot be matched. Rejection leaves pending state intact.
@@ -1002,7 +995,6 @@ impl ExecutionController {
             .cancel_permission(execution, id, reason)
             .map_err(domain_error)?;
         Ok(request.map(|request| {
-            // A cancellation that is this review's own deadline settles it.
             self.settle_published_deadline(id, by_deadline);
             self.cancellation(request, origin)
         }))
@@ -1123,7 +1115,6 @@ impl ExecutionController {
         self.retained_subagent_tool_bytes = 0;
         self.admitted_question_ids.clear();
         self.subagent_tools.clear();
-        // A notice is about the execution that is ending; none can follow it.
         self.deadline_settled.clear();
         Ok(records)
     }
@@ -1254,9 +1245,6 @@ fn check_mcp_identity(
     }
     Ok(())
 }
-// A pending request owns execution/permission/tool IDs. Both the aggregate's
-// pending map and this controller's input map retain a separate permission key.
-// The seen-ID history is retained after resolution and bounded separately.
 fn review_identity_bytes(
     execution: &ExecutionId,
     permission: &PermissionId,
@@ -1605,10 +1593,6 @@ mod tests {
             "a person's answer has no deadline notice"
         );
 
-        // A caller's answer cannot claim the deadline decided, even the
-        // published one; a settlement that is not the published deadline, or
-        // whose outcome is not the selected option's, is refused too. Neither
-        // consumes anything: the review stays pending and has no notice.
         let mut claimed = pending(Some(allow.clone()));
         assert!(matches!(
             claimed.answer_permission(PermissionAnswer {
@@ -1672,8 +1656,6 @@ mod tests {
             stale(&mut timed_out),
             "an execution timeout is not the review's deadline"
         );
-        // A caller cannot cancel as the deadline, even with its reason and
-        // the published deadline; the review stays pending.
         let mut claimed = pending(Some(deny.clone()));
         assert!(matches!(
             claimed.cancel_permission(
@@ -1883,8 +1865,6 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["second"]
         );
-        // The same identities asked again after a restart, by a new owner:
-        // a new review, under a new key, showing what it asks now.
         let mut restarted = controller();
         let after = restarted
             .permission_authority_source()
@@ -1931,8 +1911,6 @@ mod tests {
             }),
             Err(AgentError::StalePermission)
         ));
-        // Both refused before anything changed: the review still waits, and
-        // its own key answers it.
         assert_eq!(
             controller.session.pending_review_key(&execution, &id),
             Some(shown.clone())
@@ -1977,7 +1955,6 @@ mod tests {
         assert_eq!(listed[0].id.as_str(), "ask");
         assert_eq!(listed[0].question.message(), "Choose staging");
         assert_eq!(listed[0].key().len(), 32);
-        // What an adapter compares an answer's key with.
         assert_eq!(
             first_owner.question_key(admitted.id()),
             Some(listed[0].key())
@@ -1985,7 +1962,6 @@ mod tests {
         first_owner.close_question(admitted.id());
         assert_eq!(first_owner.question_key(admitted.id()), None);
         assert!(authority.questions().unwrap().is_empty());
-        // The same identities asked again after a restart: a new key.
         let mut restarted = controller();
         let after = restarted
             .permission_authority_source()
@@ -2479,7 +2455,6 @@ mod tests {
             .cancel_permission(&execution, &review, reason(), hook.clone())
             .unwrap()
             .expect("the hook withdraws its own review");
-        // Saved evidence is held to the same rule when it is loaded again.
         let restore = |origin| {
             let saved = PermissionRequest::new(
                 review.clone(),

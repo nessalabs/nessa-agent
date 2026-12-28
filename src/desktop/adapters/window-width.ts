@@ -1,7 +1,3 @@
-/**
- * The window's width, followed as it resizes: what the side columns — the
- * workspace's, Settings' sidebar — are drawn and folded by.
- */
 import { useSyncExternalStore } from "react"
 
 function subscribe(listener: () => void) {

@@ -276,7 +276,6 @@ fn value_callers_cannot_trust_malformed_change_envelopes_or_success_payloads() {
                 _ => format!("{{\"type\":\"res\",\"id\":{id},\"ok\":true,\"payload\":{{\"state\":\"unlocked\",\"state\":\"locked\"}}}}"),
             };
             socket.send(Message::Text(response.into())).unwrap();
-            // Even a later valid reply must not keep the old connection alive.
             let _ = socket.send(Message::Text(
                 json!({"type":"res","id":id,"ok":true,"payload":{"state":"locked"}})
                     .to_string()

@@ -1,9 +1,3 @@
-/**
- * The in-memory source's sample index: sections, channels, sessions
- * and their conversations, dated relative to `now` so they always read as
- * recent. Only `in-memory-source.ts` reads this; nothing else in the window
- * knows it exists.
- */
 import type {
   Channel,
   WorkspaceIndex,
@@ -75,7 +69,6 @@ export const sampleProfiles: ChatProfile[] = [
   },
 ]
 
-/** The sample workspace as it stands at `now`: its index, and every conversation. */
 export function sampleWorkspace(
   now: number,
   more: MoreSample = nothingMore,
@@ -90,7 +83,6 @@ export function sampleWorkspace(
     channelId: sample.channelId,
     title: sample.title,
     model: sample.model,
-    // A chat whose agent asked the person waits on them.
     status:
       sampleAsks[sample.id] || sampleQuestions[sample.id]
         ? "needs-you"

@@ -1,5 +1,3 @@
-//! The real private-directory reader against authentic synthetic publications.
-
 use std::fs;
 
 use crate as backup;
@@ -475,8 +473,6 @@ mod unix {
             }
             private_file(&self.fixture.body(), BODY);
 
-            // Replay the consumed byte so the fingerprint sees the authentic body.
-            // Only the real reader's EOF binding check can detect this replacement.
             Ok(Box::new(Cursor::new(first).chain(reader)))
         }
 
@@ -512,7 +508,6 @@ mod unix {
             Replacement::Store => original.join("public-row"),
         };
         assert_eq!(fs::read(original_body).unwrap(), BODY);
-        // A new reader can verify the replacement; the failed reader did not repair it.
         assert!(verify(&fixture).is_ok());
     }
 

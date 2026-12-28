@@ -19,28 +19,17 @@ use serde_json::{Map, Value};
 use std::{future::Future, net::SocketAddr, pin::Pin, sync::Arc, time::Duration};
 use tokio::sync::watch;
 
-/// How long the answer has to reach the caller before the restart closes its
-/// socket. The caller reads the state again once it reconnects, so a reply
-/// lost to a slow socket costs a read, not the change.
 const ANSWER_GRACE: Duration = Duration::from_millis(250);
 
-/// `config.json`'s `native` section, its audit, and this run's restart.
 pub(super) struct ConfigLinking {
     config: Arc<ConfigJson>,
     audit: Arc<dyn LinkingAudit>,
-    /// Whether this run serves native pairing: what a change is compared
-    /// with to decide whether to start again.
     running: bool,
     restart: Arc<SelfRestart>,
-    /// The tunnel's files, where its token is kept; `None` answers
-    /// tunnel changes unavailable.
     tunnel_files: Option<TunnelFiles>,
-    /// The tunnel this run serves, if any: what a tunnel change is compared
-    /// with.
     running_tunnel: watch::Receiver<Option<TunnelSetting>>,
 }
 
-/// One change.
 #[derive(Clone)]
 enum Change {
     Linking(bool),
@@ -79,8 +68,6 @@ impl ConfigLinking {
         }
     }
 
-    /// Change the tunnel too: its token kept in `files`, compared with
-    /// `running`, the tunnel this run serves.
     pub(super) fn with_tunnel(
         mut self,
         files: TunnelFiles,
@@ -91,12 +78,10 @@ impl ConfigLinking {
         self
     }
 
-    /// The tunnel this run serves now: none once its ingress failed.
     fn running_tunnel(&self) -> Option<TunnelSetting> {
         self.running_tunnel.borrow().clone()
     }
 
-    /// Whether this run serves what `change` is to.
     fn serves(&self, change: &Change) -> bool {
         match change {
             Change::Linking(_) => self.running,
@@ -104,7 +89,6 @@ impl ConfigLinking {
         }
     }
 
-    /// Keep one record, off the async workers: each is a synced file.
     async fn record(
         &self,
         operation_id: &str,
@@ -127,8 +111,6 @@ impl ConfigLinking {
             .map_err(|_| LinkingError::AuditUnavailable)
     }
 
-    /// Save `change` under the lock, held until the outcome is recorded and
-    /// any restart scheduled, so no other change lands in between.
     async fn change(
         &self,
         operation_id: &str,
@@ -162,8 +144,6 @@ impl ConfigLinking {
             ref relay_named,
             ..
         } = saved;
-        // Recorded before it is answered or applied: a change whose outcome
-        // was not kept is saved, and waits for the next start.
         self.record(
             operation_id,
             caller,
@@ -191,9 +171,6 @@ impl ConfigLinking {
         Ok(saved)
     }
 
-    /// How the restart this change asked for ended, recorded with the
-    /// change's id. The run is ending, so a record that cannot be kept is
-    /// logged and the ending goes on.
     fn restart_report(
         &self,
         operation_id: &str,
@@ -228,7 +205,6 @@ impl ConfigLinking {
         })
     }
 
-    /// Write `native` as `enabled`, holding the lock.
     async fn save(&self, enabled: bool) -> Result<Saved, LinkingError> {
         if !self.restart.serving() {
             return Err(LinkingError::Busy);
@@ -247,11 +223,6 @@ impl ConfigLinking {
         })
         .await
         .map_err(|_| LinkingError::Unavailable)??;
-        // A running listener holds its own address: only a gateway not
-        // serving native pairing has one to try, whether or not the file
-        // changes (it may say on already, from a change whose outcome was not
-        // kept or from a hand edit). The lock stays held across the bind, so
-        // no other change lands while it is tried.
         if let (Some(address), false) = (listen, self.running) {
             bindable(address).await?;
         }
@@ -288,8 +259,6 @@ impl ConfigLinking {
         })
     }
 
-    /// Write `native.tunnel` as `request` asks, holding the lock: the token
-    /// first, then the section.
     async fn save_tunnel(&self, request: &TunnelRequest) -> Result<Saved, LinkingError> {
         if !self.restart.serving() {
             return Err(LinkingError::Busy);
@@ -302,8 +271,6 @@ impl ConfigLinking {
             let document = config.document().map_err(refusal)?;
             let previous = saved_token(&reading);
             let edited = edit_tunnel(document, &asked, previous.clone())?;
-            // Checked before the token is replaced, so a section that
-            // cannot be saved never leaves a new token beside an old one.
             if let Some(document) = &edited.document {
                 config.check(document).map_err(refusal)?;
             }
@@ -311,8 +278,6 @@ impl ConfigLinking {
         })
         .await
         .map_err(|_| LinkingError::Unavailable)??;
-        // The ingress this run binds is held; any other is tried, under the
-        // lock, so a saved tunnel never leaves a gateway that cannot start.
         let running = self.running_tunnel();
         if let Some(setting) = &edited.setting {
             let held = running
@@ -347,8 +312,6 @@ impl ConfigLinking {
                 let published = match published {
                     Ok(published) => published,
                     Err(error) => {
-                        // The file could not be written: the token goes
-                        // back to what the saved section was made with.
                         if replaced_token {
                             restore_token(files, previous).await;
                         }
@@ -374,8 +337,6 @@ impl ConfigLinking {
         })
     }
 
-    /// The tunnel as saved, read without the lock: a change in flight is
-    /// seen before or after, never half.
     async fn read_tunnel(&self) -> Result<SavedTunnel, LinkingError> {
         let files = self.tunnel_files.clone().ok_or(LinkingError::Unavailable)?;
         let config = self.config.clone();
@@ -405,8 +366,6 @@ impl ConfigLinking {
     }
 }
 
-/// The saved token. One that cannot be read (a file others may read, or
-/// not a token) counts as none, so Settings can save a new one over it.
 fn saved_token(files: &TunnelFiles) -> Option<TunnelToken> {
     files.read_token().unwrap_or_else(|error| {
         tracing::warn!(%error, "the saved tunnel token cannot be read; it is taken as none");
@@ -477,8 +436,6 @@ impl NativeLinking for ConfigLinking {
     }
 }
 
-/// What a store refusal means for a change: busy stays busy; anything else
-/// is a file that could not be read, checked or written.
 fn refusal(error: StoreError) -> LinkingError {
     match error {
         StoreError::Busy => LinkingError::Busy,
@@ -486,46 +443,30 @@ fn refusal(error: StoreError) -> LinkingError {
     }
 }
 
-/// What an edit makes of `config.json`.
 struct Edited {
-    /// The document to publish, when it changes.
     document: Option<Map<String, Value>>,
-    /// The address it listens on, when on.
     listen: Option<SocketAddr>,
-    /// The listen address it replaced, if any.
     moved: Option<ListenMoved>,
     relay_named: Option<RelayAddress>,
 }
 
-/// What a save did: how it applies, whether the file was written, the
-/// listen address it replaced, and a tunnel change's saved mode.
 struct Saved {
     applies: LinkingApply,
     written: bool,
     moved: Option<ListenMoved>,
     mode: Option<TunnelMode>,
-    /// A tunnel change's setting before and after, for its audit record.
     tunnel: Option<TunnelReplaced>,
     relay_named: Option<RelayAddress>,
 }
 
-/// What a tunnel edit makes of `config.json`.
 struct EditedTunnel {
-    /// The document to publish, when it changes.
     document: Option<Map<String, Value>>,
-    /// The tunnel it turns on, `None` when off.
     setting: Option<TunnelSetting>,
-    /// The mode it saves.
     mode: TunnelMode,
-    /// A token to write, when one was given and differs from the saved one.
     token: Option<TunnelToken>,
-    /// The setting it replaces and the one it saves, for the audit.
     replaced: TunnelReplaced,
 }
 
-/// Put back the token a change replaced before its section could be
-/// written. When that fails too, the new token stays beside the old
-/// section: said loudly, since the tunnel may not start with them.
 async fn restore_token(files: TunnelFiles, previous: Option<TunnelToken>) {
     let restored = nessa_telemetry::blocking(move || match previous {
         Some(token) => files.write_token(&token),
@@ -539,8 +480,6 @@ async fn restore_token(files: TunnelFiles, previous: Option<TunnelToken>) {
     }
 }
 
-/// The saved `native.tunnel`, if any. The file passed the runtime
-/// configuration's check, so a section it has parses.
 fn saved_section(document: &Map<String, Value>) -> Result<Option<TunnelSection>, LinkingError> {
     document
         .get("native")
@@ -550,7 +489,6 @@ fn saved_section(document: &Map<String, Value>) -> Result<Option<TunnelSection>,
         .transpose()
 }
 
-/// `document` with `native.tunnel` as `request` asks, given the saved token.
 fn edit_tunnel(
     mut document: Map<String, Value>,
     request: &TunnelRequest,
@@ -591,8 +529,6 @@ fn edit_tunnel(
             token: token.as_ref().map(TunnelToken::fingerprint),
         },
     };
-    // A named tunnel always has its address, on or off: the saved section
-    // must read back as a whole setting.
     if mode == TunnelMode::Named && hostname.is_none() {
         return Err(LinkingError::TunnelIncomplete);
     }
@@ -635,7 +571,6 @@ fn edit_tunnel(
         section.insert("hostname".into(), Value::String(hostname.as_str().into()));
     }
     let section = Value::Object(section);
-    // Off with no section is off already: nothing to keep.
     let publish = existing.as_ref() != Some(&section) && (request.enabled || existing.is_some());
     if publish {
         if let Some(native) = document.get_mut("native").and_then(Value::as_object_mut) {
@@ -654,8 +589,6 @@ fn edit_tunnel(
     })
 }
 
-/// `document` with `native` set to `enabled`: `None` to publish when it
-/// already says so.
 fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
     let native = document
         .get_mut("native")
@@ -663,8 +596,6 @@ fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
     let saved_on = native
         .as_ref()
         .is_some_and(|native| native.get("enabled") != Some(&Value::Bool(false)));
-    // Settings' old loopback default, on its way back on: listen on the
-    // network instead. An address the person wrote is theirs and is kept.
     let mut native = native;
     let mut moved = None;
     let mut relay_named = None;
@@ -716,8 +647,6 @@ fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
             }
         }
     }
-    // The file passed the runtime configuration's check, so an address it
-    // names parses; the publish checks the whole result again.
     let listen = enabled
         .then(|| {
             document
@@ -728,7 +657,6 @@ fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
                 .ok()
         })
         .flatten();
-    // Off with no section is off already: nothing to keep.
     let publish = changed && (enabled || document.get("native").is_some_and(|n| !n.is_null()));
     Edited {
         document: publish.then_some(document),
@@ -738,8 +666,6 @@ fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
     }
 }
 
-/// Whether this machine can listen at `address` now. Released at once: the
-/// gateway that starts next binds it.
 async fn bindable(address: SocketAddr) -> Result<(), LinkingError> {
     match tokio::net::TcpListener::bind(address).await {
         Ok(_) => Ok(()),
@@ -761,12 +687,10 @@ mod tests {
     use nessa_sdk::clock::RuntimeClock;
     use std::sync::Mutex;
 
-    /// `config.json` in memory; `held` keeps its lock taken.
     #[derive(Default)]
     struct Files {
         bytes: Mutex<Option<Vec<u8>>>,
         held: bool,
-        /// A publish fails, as a full disk would.
         failing: std::sync::atomic::AtomicBool,
     }
     impl ConfigFiles for Files {
@@ -785,11 +709,9 @@ mod tests {
         }
     }
 
-    /// The records kept; a phase named in `refuse` is not kept.
     #[derive(Default)]
     struct Audit {
         records: Mutex<Vec<LinkingAuditPhase>>,
-        /// Each kept record's subject, beside its phase.
         subjects: Mutex<Vec<LinkingSubject>>,
         runs: Mutex<Vec<nessa_telemetry::RunId>>,
         refuse: Option<fn(&LinkingAuditPhase) -> bool>,
@@ -866,7 +788,6 @@ mod tests {
         }
     }
 
-    /// A port nothing listens on, for the bind check to find free.
     fn free_port() -> u16 {
         std::net::TcpListener::bind("127.0.0.1:0")
             .unwrap()
@@ -882,8 +803,6 @@ mod tests {
     #[tokio::test]
     async fn on_names_the_default_address_and_relay_and_keeps_the_rest() {
         let files = files(Some(r#"{"session":{"handshakeTimeoutMs":1000}}"#));
-        // A run that listens already holds its address, so nothing is bound
-        // here: the edit is what is checked, whoever has the default port.
         let linking = linking(files.clone(), true);
         assert_eq!(
             linking.set(true).await,
@@ -990,11 +909,6 @@ mod tests {
 
     #[tokio::test]
     async fn on_replaces_the_old_loopback_default_and_keeps_any_other_address() {
-        // Settings named 127.0.0.1:47650 before it listened on the network.
-        // A run serving there that is asked on again moves to the network
-        // address, which applies only by starting again, and the audit says
-        // what moved. A run that listens holds its address, so nothing is
-        // bound here.
         let files = files(Some(r#"{"native":{"listenAddress":"127.0.0.1:47650"}}"#));
         let linking = linking(files.clone(), true);
         assert_eq!(
@@ -1021,7 +935,6 @@ mod tests {
                 relay_named: Some(RelayAddress::default_hosted()),
             })
         );
-        // Another loopback port is the person's own choice.
         let files = self::files(Some(&off_at("127.0.0.1:47651")));
         let linking = self::linking(files.clone(), true);
         assert_eq!(
@@ -1115,8 +1028,6 @@ mod tests {
             linking.set(true).await.unwrap().applies,
             LinkingApply::Restarting
         );
-        // Off now would be unchanged against this run, and the restart
-        // already held would bring linking back off: it waits instead.
         assert_eq!(linking.set(false).await, Err(LinkingError::Busy));
         assert_eq!(
             native(&files),
@@ -1244,8 +1155,6 @@ mod tests {
 
     #[tokio::test]
     async fn a_file_already_on_is_still_bound_before_a_restart() {
-        // Saved on by a change whose outcome was not kept, or by hand, while
-        // this run does not listen: the restart would fail on a taken port.
         let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let written = format!(
             r#"{{"native":{{"listenAddress":"{}","relay":"{DEFAULT_NATIVE_RELAY}"}}}}"#,
@@ -1276,8 +1185,6 @@ mod tests {
         );
     }
 
-    /// A linking that changes the tunnel too, its token kept beneath
-    /// `namespace`, compared with `running`.
     fn tunnel_linking(
         files: Arc<Files>,
         namespace: &std::path::Path,
@@ -1308,7 +1215,6 @@ mod tests {
         nessa_protocol::tunnel::TunnelAddress::try_from(text.to_owned()).unwrap()
     }
 
-    /// Linking on, with the tunnel's ingress on a free port.
     fn linking_on_with_ingress() -> (String, SocketAddr) {
         let ingress: SocketAddr = format!("127.0.0.1:{}", free_port()).parse().unwrap();
         (
@@ -1356,7 +1262,6 @@ mod tests {
                     written: true,
                     moved: None,
                     tunnel: Some(Box::new(TunnelReplaced {
-                        // The fixture's section, off.
                         before: Some(TunnelSnapshot {
                             enabled: false,
                             mode: TunnelMode::Quick,
@@ -1385,7 +1290,6 @@ mod tests {
             ingress,
             provider: TunnelProvider::Cloudflare(CloudflareTunnel::Quick),
         };
-        // This run binds the ingress already, so it is not tried.
         let _held = std::net::TcpListener::bind(ingress).unwrap();
         let linking = tunnel_linking(files.clone(), namespace.path(), Some(running));
         let change = linking
@@ -1410,9 +1314,7 @@ mod tests {
             linking, restart, ..
         } = linking(files.clone(), true);
         let linking = linking.with_tunnel(TunnelFiles::new(namespace.path()), serves);
-        // The run could not bind the ingress: it serves nothing.
         running.send_replace(None);
-        // The port is free again, so the same setting restarts the gateway.
         let change = linking
             .set_tunnel(caller(), request(true, Some(TunnelMode::Quick)))
             .await
@@ -1504,8 +1406,6 @@ mod tests {
             )
             .await
             .unwrap();
-        // A fresh run, after the restart: only the token changes, so
-        // config.json is left as it was.
         let linking = tunnel_linking(files.clone(), namespace.path(), None);
         linking
             .linking
@@ -1608,7 +1508,6 @@ mod tests {
             )
             .await
             .unwrap();
-        // A fresh run, after the restart.
         let linking = tunnel_linking(files.clone(), namespace.path(), None);
         linking
             .linking
@@ -1637,7 +1536,6 @@ mod tests {
         let kept = TunnelFiles::new(namespace.path());
         kept.write_token(&TunnelToken::new("old".into()).unwrap())
             .unwrap();
-        // Restored with loose permissions: not taken as the gateway's.
         std::fs::set_permissions(kept.token_path(), std::fs::Permissions::from_mode(0o644))
             .unwrap();
         let linking = tunnel_linking(files.clone(), namespace.path(), None);

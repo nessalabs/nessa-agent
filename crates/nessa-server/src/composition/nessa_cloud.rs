@@ -6,7 +6,7 @@ use nessa_auth::{
     domain::{AudienceId, Resource},
 };
 use nessa_cloud_client::{CloudClient, HttpTransport, ServiceAddress};
-use nessa_device_pairing::infrastructure::{HostMachineName, IntroductionWiring};
+use nessa_device_pairing::infrastructure::HostMachineName;
 use nessa_gateway_cloud::nessa_cloud::{
     application::{
         CloudConnectionWatcher, CloudSignIns, ConnectionParts, HeldConnections,
@@ -22,9 +22,8 @@ use nessa_gateway_cloud::nessa_cloud::{
         infrastructure::CloudDevices,
     },
     infrastructure::{
-        CloudIntroductionAudit, CloudIntroductionVerifier, DurableNessaCloudAudit,
-        LoopbackCloudCallbacks, NessaCloudConfig, NessaCloudVaultAccess, VaultDeviceIdentities,
-        VaultSignIns,
+        phone_introductions, DurableNessaCloudAudit, LoopbackCloudCallbacks, NessaCloudConfig,
+        NessaCloudVaultAccess, VaultDeviceIdentities, VaultSignIns,
     },
     publish::SignedInAccounts,
     usage::{infrastructure::CloudAccountRecord, CloudUsageReader, UsageService},
@@ -178,13 +177,14 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
     ));
 
     if let Some(native) = native {
-        native.bind_introductions(IntroductionWiring {
-            verifier: Arc::new(CloudIntroductionVerifier::new(
-                held.signed_in.clone(),
-                devices.clone(),
-            )),
-            audit: Arc::new(CloudIntroductionAudit::new(audit.clone())),
-        });
+        let gateway = native.introductions();
+        gateway.bind_introductions(phone_introductions(
+            gateway.clone(),
+            &connections,
+            held.signed_in.clone(),
+            devices.clone(),
+            audit.clone(),
+        ));
     }
 
     let records: Arc<dyn UsageService> = Arc::new(CloudAccountRecord(calls.clone()));

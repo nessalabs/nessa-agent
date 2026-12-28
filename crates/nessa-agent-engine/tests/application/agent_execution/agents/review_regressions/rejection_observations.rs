@@ -200,8 +200,6 @@ async fn same_poll_observation_and_rejection_are_drained_before_next_dispatch() 
             let (cleanup_release, cleanup_gate) = oneshot::channel();
             *backend.close_gate.lock().unwrap() = Some(cleanup_gate);
             let mut updates = agent.subscribe();
-            // Probe queues this event and returns Rejected in one execute poll.
-            // The biased select sees the ready reply before polling the event stream.
             let invocation = tokio::spawn({
                 let agent = agent.clone();
                 async move {
@@ -295,7 +293,6 @@ async fn clean_rejection_does_not_wait_for_an_open_observation_stream() {
     backend.suppress_terminal.store(true, Ordering::SeqCst);
     let rejection = AgentError::InvalidInput("no observations".into());
     *backend.execution_error.lock().unwrap() = Some(rejection.clone());
-    // The sender remains alive, so next() is Pending rather than end-of-stream.
     assert_eq!(
         timeout(
             Duration::from_secs(2),

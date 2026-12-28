@@ -1,4 +1,3 @@
-/** Resolve selected turn working from the latest replacement projection. */
 export function selectedWork<T extends { key: string; work?: unknown[] }>(
   segments: readonly T[],
   key: string | null,

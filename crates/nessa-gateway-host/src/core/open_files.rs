@@ -1,36 +1,15 @@
-//! The open-file limit, raised once while the process is still one thread.
-//!
-//! Every live conversation holds its agent's pipes and every client holds a
-//! socket, so ten thousand of either is tens of thousands of descriptors. A
-//! shell or launchd usually starts a process with a soft limit far below the
-//! hard one it would be allowed (1024 on most Linux systems, 256 on macOS), and
-//! a gateway left there refuses its thousandth agent with `EMFILE` however
-//! much memory it has. Raising the soft limit to the hard one is what any
-//! process may do for itself; nothing here can raise the hard limit.
-//!
-//! Agents the gateway starts inherit the raised limit.
-
-/// A process's open-file limit: the soft one it runs under and the hard one
-/// it may raise that to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limit {
     pub soft: u64,
     pub hard: u64,
 }
 
-/// The operating system's open-file limit for this process.
 pub trait OpenFileLimits {
-    /// The current limit, or `None` when it cannot be read.
     fn read(&self) -> Option<Limit>;
-    /// The highest soft limit the system accepts under `hard`.
     fn ceiling(&self, hard: u64) -> u64;
-    /// Set the soft limit, keeping the hard one; whether it was accepted.
     fn set_soft(&self, soft: u64, hard: u64) -> bool;
 }
 
-/// Raise the soft open-file limit as far as this process may, and return the
-/// limit it now has, or `None` when it cannot be read. A soft limit already at
-/// or above the ceiling is kept, never lowered.
 pub fn raise(limits: &impl OpenFileLimits) -> Option<u64> {
     let limit = limits.read()?;
     let wanted = limits.ceiling(limit.hard);
@@ -44,7 +23,6 @@ pub fn raise(limits: &impl OpenFileLimits) -> Option<u64> {
     }
 }
 
-/// This process's own limit, through `getrlimit` and `setrlimit`.
 pub struct ProcessLimits;
 
 impl OpenFileLimits for ProcessLimits {
@@ -63,8 +41,6 @@ impl OpenFileLimits for ProcessLimits {
         })
     }
 
-    /// macOS refuses a soft limit above `kern.maxfilesperproc` even when the
-    /// hard limit is unlimited, so it is held to that.
     #[cfg(target_os = "macos")]
     fn ceiling(&self, hard: u64) -> u64 {
         let mut per_process: libc::c_int = 0;
@@ -105,7 +81,6 @@ mod tests {
     use super::{raise, Limit, OpenFileLimits, ProcessLimits};
     use std::cell::{Cell, RefCell};
 
-    /// A limit that answers as told, and records what it was asked to set.
     struct Substitute {
         limit: Option<Limit>,
         ceiling: u64,

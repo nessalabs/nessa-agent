@@ -1,4 +1,3 @@
-//! Catalogue progress, metadata and deletion effects use the same physical database.
 use super::fixtures::{cache, cache_path, id, plan, scope, source_records};
 use super::ReadOnlyCache;
 use crate::read_only_sync::application::{CacheError, CataloguePresence};
@@ -775,8 +774,6 @@ fn catalogue_descriptor_admission_precedes_payload_acquisition() {
             CatalogueStore::apply_page(&mut writer, page(pass, vec![value(1, deleted)])).unwrap();
             let before = CatalogueStore::progress(&mut writer, &catalogue_scope()).unwrap();
             let payload = value(1, deleted).payload;
-            // Deliberately corrupt retained numeric evidence without changing its
-            // physical BLOB widths or otherwise valid product payload.
             writer
                 .connection
                 .execute_batch("PRAGMA ignore_check_constraints=ON")
@@ -988,7 +985,6 @@ fn incoming_catalogue_live_value_requires_retained_fence_check() {
     );
     assert_eq!(count(&cache, "catalogue_entries"), 0);
     assert_eq!(count(&cache, "catalogue_deletions"), 1);
-    // A later tombstone may have a different revision from its original receipt.
     CatalogueStore::apply_page(&mut cache, page(pass, vec![value(2, true)])).unwrap();
     assert_eq!(
         cache
@@ -1045,7 +1041,6 @@ fn selection_is_atomic_with_page_progress_and_survives_interruption() {
         page(pass, vec![value(1, false)]),
     )
     .unwrap();
-    // A process exit or failed next network request cannot expose this entry.
     drop(first);
     let mut next = cache(&path);
     assert_eq!(count(&next, "catalogue_entries"), 0);

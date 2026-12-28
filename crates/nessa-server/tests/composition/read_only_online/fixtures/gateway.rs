@@ -1,4 +1,3 @@
-//! Independent client/gateway processes use canonical credential, receiver and cache owners.
 use super::{private_write, uuid, Setup};
 use crate::app::dependencies::RuntimeDependencies;
 use crate::composition::local_auth::SystemClock;
@@ -57,12 +56,9 @@ use std::time::{Duration, Instant};
 use tokio::io::{stdin, AsyncBufReadExt, BufReader};
 use tokio::runtime::Handle;
 
-// Deterministic timing at the actual source port; replies still come from SDK storage.
 struct GatedRead {
     source: Arc<NessaRecordReadSource>,
     storage: Arc<RecordStorage>,
-    /// The paired receiver and the seeded conversation, known once the first
-    /// start has paired the device.
     target: Arc<OnceLock<(String, SessionId)>>,
     authority: Arc<LocalReceiverAuthority>,
     initiator: PrincipalId,
@@ -73,8 +69,6 @@ struct GatedRead {
     live_capture_barrier: Option<PathBuf>,
     pair_source_entries: Option<(PathBuf, AtomicUsize)>,
 }
-/// Live mode's held head read: the head reads counted so far, the one
-/// `hold` named (zero for none), and the `release` that lets it answer.
 #[derive(Default)]
 pub(super) struct HeadHold {
     count: AtomicUsize,
@@ -83,7 +77,6 @@ pub(super) struct HeadHold {
     observed: AtomicUsize,
     began: OnceLock<Instant>,
 }
-/// Receipt of this fixture's wait lifetime; Drop alone names no timeout cause.
 struct HeadWait<'a> {
     owner: &'a HeadHold,
     read: usize,
@@ -94,14 +87,12 @@ impl Drop for HeadWait<'_> {
     }
 }
 impl HeadHold {
-    /// Local observation order and elapsed time, without request payloads.
     pub(super) fn trace(&self, event: &str, read: Option<usize>) {
         let sequence = self.observed.fetch_add(1, Ordering::SeqCst) + 1;
         let elapsed = self.began.get_or_init(Instant::now).elapsed();
         eprintln!("record fixture semantic seq={sequence} elapsed_us={} event={event} head={read:?} held={}", elapsed.as_micros(), self.held.load(Ordering::SeqCst));
     }
 
-    /// Hold the next head read while the semantic producer settles.
     pub(super) fn hold_next(&self) {
         self.held
             .store(self.count.load(Ordering::SeqCst) + 1, Ordering::SeqCst);
@@ -111,8 +102,6 @@ impl HeadHold {
         self.trace("release_notified", None);
         self.release.notify_one();
     }
-    /// Hold the second head read from now: a `follow`'s discovery reads the
-    /// first, its recheck pass the second.
     fn hold_recheck(&self) {
         let next = self.count.load(Ordering::SeqCst) + 2;
         self.held.store(next, Ordering::SeqCst);
@@ -135,13 +124,8 @@ impl RecordReadSource for GatedRead {
             if !page && self.mode == "semantic" {
                 self.heads.trace("head_entered", head);
             }
-            // Source latency exercises the real socket phase owner (B1), not a
-            // fabricated timeout reply. Successful reads still use SDK storage.
             match (self.mode.as_str(), head) {
                 ("delayed-head", Some(1)) => tokio::time::sleep(Duration::from_secs(6)).await,
-                // The recheck pass `hold` named answers only after `release`,
-                // so a commit acknowledged in between lands while it reads
-                // the head (read-only sync example, row W6).
                 ("live" | "semantic", Some(count))
                     if count == self.heads.held.load(Ordering::SeqCst) =>
                 {
@@ -162,8 +146,6 @@ impl RecordReadSource for GatedRead {
                     super::private_write(&self.budget_head, b"");
                     std::future::pending::<()>().await;
                 }
-                // A cold first head read, as a loaded gateway answers it
-                // (row W17); the next head read succeeds.
                 ("preparing-head", Some(1)) => {
                     eprintln!(
                         "record fixture injected {:?}",
@@ -285,9 +267,6 @@ async fn gateway_child() {
     );
     let auth = Arc::new(SignInStore::new(Arc::clone(&file)));
     let devices = Arc::new(DeviceStore::new(Arc::clone(&file)));
-    // "regrant": the receiver policy revision changes, which moves every
-    // active receiver to a new access epoch; the device's next status reports
-    // it, and the saved cache scope no longer matches.
     let policy = match std::env::var("NESSA_ONLINE_GATE").as_deref() {
         Ok("regrant") => "regrant-policy".to_owned(),
         _ => CedarPolicyEvaluator::profile_digest(),
@@ -345,8 +324,6 @@ async fn gateway_child() {
         let setup = serde_json::from_slice::<Setup>(&std::fs::read(&setup_path).unwrap()).unwrap();
         (setup.gateway, setup.organization, setup.owner, None)
     };
-    // The real native composition: key restored or first published, then the
-    // listener, on the address the first start chose and every restart keeps.
     let mode = std::env::var("NESSA_ONLINE_GATE").unwrap_or_default();
     let issued_owner = mode == "record-head-owner-pilot";
     let (address, listener) = match std::fs::read_to_string(root.join("native-address")) {
@@ -357,10 +334,6 @@ async fn gateway_child() {
         }
         Err(_) => ("127.0.0.1:0".parse().unwrap(), None),
     };
-    // `NESSA_ONLINE_RELAY`: the gateway registered at a real relay, so a
-    // reader whose direct dial fails reads through it, whatever the mode.
-    // `here` serves that relay in this process; anything else is the
-    // address of one the test serves, which outlives this gateway.
     let relay = match std::env::var("NESSA_ONLINE_RELAY").as_deref() {
         Ok("here") => Some(serve_relay(root).await),
         Ok(address) => Some(note_relay(root, address.to_owned())),
@@ -416,7 +389,6 @@ async fn gateway_child() {
         Id::new(&gateway).unwrap(),
         Handle::current(),
     ));
-    // Gated reads need the receiver, known after the first start pairs.
     let receiver_slot = Arc::new(OnceLock::new());
     let heads = Arc::new(HeadHold::default());
     let semantic =
@@ -451,17 +423,13 @@ async fn gateway_child() {
             ),
         },
     )
+    .with_build_version(nessa_gateway_host::env::VERSION)
     .with_passive_read(
         receivers.clone(),
         metadata.clone(),
         metadata.clone(),
         crate::conversation_test_support::access_policy(),
     )
-    .with_follow_openers(nessa_gateway_frame::FollowOpeners::new().and(Arc::new(
-        nessa_gateway_people::GrantsFollow::new(Some((receivers.clone(), metadata.clone()))),
-    )))
-    // The same producers `composition::local_auth` composes, over the same
-    // storage and metadata owners the reads use.
     .with_change_watches(
         Arc::new(NessaRecordWatches::new(storage.clone())),
         metadata.clone(),
@@ -492,7 +460,6 @@ async fn gateway_child() {
     if let Some(service) = follows {
         state = state
             .with_conversations(service)
-            // The model the setup conversation was created with.
             .with_shown_agents(Arc::new(
                 nessa_gateway::product::shown_agents::stand_in::ListedAgents::of(
                     super::semantic::catalog_for("model"),
@@ -508,8 +475,6 @@ async fn gateway_child() {
                 ),
             ));
     }
-    // `NESSA_TUNNEL_PROGRAM`: the web tunnel is on, quick, with that program
-    // standing in for cloudflared, as the stress check runs it.
     #[cfg(unix)]
     let prepared = match std::env::var_os("NESSA_TUNNEL_PROGRAM") {
         Some(_) => prepared.with_tunnel(crate::composition::tunnel::prepare(
@@ -535,9 +500,14 @@ async fn gateway_child() {
         None => prepared,
     };
     let (sessions, follows) = crate::composition::sessions_area::sessions(&state, None, None);
-    let state = state
-        .with_areas(sessions)
-        .with_follow_openers(nessa_gateway_frame::FollowOpeners::new().and(Arc::new(follows)));
+    let state = state.with_areas(sessions).with_follow_openers(
+        nessa_gateway_frame::FollowOpeners::new()
+            .and(Arc::new(follows))
+            .and(Arc::new(nessa_gateway_people::GrantsFollow::new(Some((
+                receivers.clone(),
+                metadata.clone(),
+            ))))),
+    );
     let bound = bind(prepared, RuntimeDependencies::default().clock, state)
         .await
         .unwrap();
@@ -548,7 +518,6 @@ async fn gateway_child() {
     let (failure, _failed) = tokio::sync::watch::channel(None);
     let _running = start(bound, failure);
     let setup = match owner_evidence {
-        // First start: pair this test's device through the real listener.
         Some(evidence) => {
             let session = AuthenticateSession {
                 policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
@@ -569,8 +538,6 @@ async fn gateway_child() {
                 };
                 pair_device(&commands, &session, root, native, "device", class).await
             };
-            // Live mode follows two devices on this one gateway (L8); only
-            // it pays for the second pairing.
             let (second_receiver, second_credential) = if mode == "live" {
                 let (receiver, _, credential, _) = pair_device(
                     &commands,
@@ -624,8 +591,6 @@ async fn gateway_child() {
         ))
         .unwrap();
     if matches!(mode.as_str(), "revoke" | "record-head-probe-revoked") {
-        // The owner revokes the device's credential: its enrollment ends
-        // Terminal(CredentialRevoked) and its next pinned status says so.
         auth.revoke_sync(RevokeCredentialRequest {
             request_id: uuid(),
             issuer_principal_id: setup.owner.clone(),
@@ -739,7 +704,6 @@ async fn gateway_child() {
         .await;
         return;
     }
-    // Serve until the test kills this process.
     std::future::pending::<()>().await;
 }
 
@@ -816,7 +780,6 @@ async fn append_fixture_context(storage: &RecordStorage, conversation: &SessionI
         .unwrap();
 }
 
-/// The two paired devices a live gateway accepts control lines for.
 struct LiveDevices {
     auth: Arc<SignInStore>,
     receiver: String,
@@ -824,14 +787,6 @@ struct LiveDevices {
     second_credential: String,
 }
 
-/// Live mode's control lines, each answered with `DONE <line>` once its effect
-/// is durable: `commit` appends one provider-context save to the conversation
-/// through this process's own storage owner, so its committed-change watch
-/// wakes the subscriptions; `revoke` removes the first device's receiver binding, as an
-/// owner would, and `revoke b` the second device's. `revoke-credential b`
-/// revokes that device's issued credential, the same registry write mode
-/// `revoke` uses for the first device. `hold` makes the next `follow`'s
-/// recheck pass wait at its head read until `release`.
 async fn live_control(
     storage: Arc<RecordStorage>,
     conversation: SessionId,
@@ -878,8 +833,6 @@ async fn live_control(
     }
 }
 
-/// Serve a relay on a fresh local port for the rest of this process, and
-/// note its address.
 async fn serve_relay(root: &Path) -> RelayAddress {
     use crate::relay::{
         application::{Relay, RelayLimits},
@@ -905,8 +858,6 @@ async fn serve_relay(root: &Path) -> RelayAddress {
     noted
 }
 
-/// Note `address` in `relay-address` for the reading test, in place of
-/// whatever relay the last process noted.
 fn note_relay(root: &Path, address: String) -> RelayAddress {
     let noted = root.join("relay-address");
     match std::fs::remove_file(&noted) {
@@ -984,9 +935,6 @@ async fn pair_issued_owner(
     )
 }
 
-/// Pair one device through the real listener, its private state under
-/// `directory`: create a code, enroll the device's key with it, approve the
-/// claimed key and read Active. Returns its receiver, epoch and credential.
 async fn pair_device(
     commands: &PairingOwnerCommands,
     session: &AuthenticatedSession,
@@ -1026,8 +974,6 @@ async fn pair_device(
     )
 }
 
-/// The owner shares a fixture conversation with every device the fixture
-/// paired: a paired device reads only what it was granted (issue 704).
 pub(super) async fn share_with_devices(
     metadata: &LocalConversationStore,
     id: &ConversationId,
@@ -1080,7 +1026,6 @@ async fn change_device_grants(
     }
 }
 
-/// Stored metadata for the native reader; this fixture claims no file delivery.
 fn stored_phone_file(owner: &str) -> SessionChange {
     use nessa_sdk::{
         executions::{ExecutionId, Initiation},

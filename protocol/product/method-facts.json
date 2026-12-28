@@ -3415,6 +3415,11 @@
       "repeat": "safe",
       "errors": []
     },
+    "enterprise.listAdmins": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
     "enterprise.prepareChange": {
       "changes": false,
       "repeat": "safe",
@@ -3569,6 +3574,11 @@
         "target_not_joined",
         "view_too_old"
       ]
+    },
+    "visitors.listOffers": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["not_a_person", "sharing_in_off", "view_too_old"]
     },
     "budgets.list": {
       "changes": false,
@@ -4728,6 +4738,18 @@
       "repeat": "safe",
       "answeredWithin": 400
     },
+    "simulators.watch": {
+      "errors": [
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 400
+    },
     "simulators.start": {
       "errors": [
         "simulator_failed",
@@ -4811,6 +4833,24 @@
         "crates/nessa-simulators-apple/tests/simulators.rs::spec_sim_014_an_input_asked_again_is_done_once"
       ],
       "answeredWithin": 400
+    },
+    "simulators.install": {
+      "errors": ["simulator_failed", "simulators_not_ready"],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators/src/application/installs.rs::spec_simsetup_003_the_same_request_begins_one_install"
+      ],
+      "answeredWithin": 100
+    },
+    "simulators.cancelInstall": {
+      "errors": ["simulator_failed"],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators/src/application/installs.rs::spec_simsetup_005_a_cancel_asked_again_leaves_the_next_install"
+      ],
+      "answeredWithin": 130
     },
     "computeAccounts.list": {
       "errors": ["compute_storage_unavailable", "vault_locked"],

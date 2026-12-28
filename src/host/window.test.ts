@@ -370,8 +370,6 @@ describe("closing the setup window", () => {
     expect(close).toHaveBeenCalledTimes(1)
   })
 
-  // The setup surface offers this from a screen whose only other control is a
-  // retry. A rejection out of that handler would take both away with it.
   it("returns a refused close rather than throwing it", async () => {
     const { closeSetupWindow } = await import("./window")
     const cause = new Error("the window server said no")
@@ -392,7 +390,6 @@ describe("closing the setup window", () => {
 })
 
 describe("handing setup over to the panel", () => {
-  /** What the host reports when every step of the handoff did what it should. */
   const landed = { setupClosed: true, closeError: null, recordError: null }
 
   it("hands the host the one fact it does not have, and carries on", async () => {
@@ -401,14 +398,11 @@ describe("handing setup over to the panel", () => {
     await expect(finishSetupWindow(true, "codex")).resolves.toEqual({
       outcome: "handed-over",
     })
-    // One call, not three. Showing the panel, writing setup off and closing this
-    // window are ordered on the host, in the process that outlives this window.
     expect(invoke).toHaveBeenCalledTimes(1)
     expect(invoke).toHaveBeenCalledWith("finish_setup", {
       completed: true,
       agent: "codex",
     })
-    // Nothing closes the window from here any more.
     expect(close).not.toHaveBeenCalled()
   })
 
@@ -416,8 +410,6 @@ describe("handing setup over to the panel", () => {
     const { finishSetupWindow } = await import("./window")
     invoke.mockResolvedValue(landed)
     await expect(finishSetupWindow(false)).resolves.toEqual({ outcome: "handed-over" })
-    // Leaving stays free to change its mind: the host records nothing for it,
-    // and there is no choice to carry.
     expect(invoke).toHaveBeenCalledWith("finish_setup", {
       completed: false,
       agent: null,
@@ -437,10 +429,6 @@ describe("handing setup over to the panel", () => {
   })
 
   it("keeps a host it could not ask apart from a host with nothing to say", async () => {
-    // Both leave this conversation on the gateway's own default, which is a
-    // worse answer and not a broken panel. They are still different answers: a
-    // host that failed once may answer the next time it is asked, and reporting
-    // that as "nobody chose" is what let a caller remember it as one.
     const { loadChosenAgent } = await import("./window")
     invoke.mockRejectedValue(new Error("no settings file"))
     await expect(loadChosenAgent()).resolves.toEqual({ outcome: "unavailable" })
@@ -457,8 +445,6 @@ describe("handing setup over to the panel", () => {
     expect(close).not.toHaveBeenCalled()
   })
 
-  // The defect this distinction exists for: the panel was up, and the surface
-  // said "Nessa could not open the panel" over the top of it.
   it("reports a window that would not close as exactly that, panel and all", async () => {
     const { finishSetupWindow } = await import("./window")
     invoke.mockResolvedValue({
@@ -473,15 +459,9 @@ describe("handing setup over to the panel", () => {
     })
   })
 
-  // Not survivable the way this used to say. The write carries the completion
-  // flag and the chosen agent in one update, so losing it loses the choice, and
-  // every conversation of the launch then runs on the gateway's default while
-  // the screen says the handoff worked.
   it("reports a refused write rather than a handoff that worked", async () => {
     const { finishSetupWindow } = await import("./window")
     invoke.mockResolvedValue({
-      // The host leaves the window open for exactly this, so the surface has
-      // somewhere to say it and something to offer.
       setupClosed: false,
       closeError: null,
       recordError: "could not record that setup finished: disk full",
@@ -496,8 +476,6 @@ describe("handing setup over to the panel", () => {
     const { retrySetupRecord } = await import("./window")
     invoke.mockResolvedValue({ setupClosed: true, closeError: null, recordError: null })
     await expect(retrySetupRecord("codex")).resolves.toEqual({ outcome: "handed-over" })
-    // The panel is already up. Asking for the whole handoff again would summon
-    // it a second time, re-anchoring a window somebody may have moved to.
     expect(invoke).toHaveBeenCalledWith("retry_setup_record", { agent: "codex" })
   })
 
@@ -512,8 +490,6 @@ describe("handing setup over to the panel", () => {
       outcome: "setup-not-recorded",
       cause: "could not record that setup finished: disk full",
     })
-    // A host that cannot be asked at all leaves the same screen, for the same
-    // reason: nothing was written, and pressing it again is still the remedy.
     invoke.mockRejectedValue(new Error("the host went away"))
     await expect(retrySetupRecord()).resolves.toMatchObject({
       outcome: "setup-not-recorded",
@@ -530,11 +506,6 @@ describe("handing setup over to the panel", () => {
 })
 
 describe("saving a file", () => {
-  /**
-   * A host that keeps what it is sent the way `saving::sessions` does: parts
-   * appended under their token, the file there only once finished, nothing
-   * left once given up. `refusePart` refuses that part, numbered from 1.
-   */
   function fakeHost({
     begin = { state: "open", token: "t1" } as unknown,
     refusePart = 0,
@@ -593,7 +564,6 @@ describe("saving a file", () => {
 
     expect(host.names).toEqual(["résumé 1/2.pdf"])
     expect(host.parts).toEqual([SAVE_PART_BYTES, SAVE_PART_BYTES, 5])
-    // Compared as buffers: element by element, two megabytes take seconds.
     const whole = host.saved.get("t1")
     expect(whole && Buffer.from(whole).equals(Buffer.from(bytes))).toBe(true)
     expect(host.open.size).toBe(0)
@@ -613,7 +583,6 @@ describe("saving a file", () => {
     await expect(
       saveFile(new Blob([new Uint8Array(SAVE_PART_BYTES * 3)]), "x.bin"),
     ).rejects.toBe(host.refusal)
-    // Nothing more was sent, nothing was finished, and the save was given up.
     expect(host.parts).toHaveLength(2)
     expect(host.saved.size).toBe(0)
     expect(host.open.size).toBe(0)
@@ -625,7 +594,6 @@ describe("saving a file", () => {
     const { saveFile } = await import("./window")
     await expect(saveFile(new Blob(["x"]), "a\uD800b\uDC00.txt")).resolves.toBe("saved")
     expect(host.names).toEqual(["a\uFFFDb\uFFFD.txt"])
-    // Nothing the host's JSON reader would refuse.
     expect(() => JSON.parse(JSON.stringify(host.names[0]))).not.toThrow()
   })
 })

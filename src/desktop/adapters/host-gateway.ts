@@ -15,7 +15,6 @@ import {
 export function hostGateway(
   environment: Pick<Environment, "stage" | "gatewayBaseUrlOverride">,
   dependencies: {
-    /** The client's own connect; tests pass theirs. */
     readonly connect?: typeof connectWindow
     readonly credentialSource?: CredentialSource
     readonly endpointSource?: GatewayEndpointSource

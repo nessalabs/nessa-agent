@@ -1,4 +1,3 @@
-//! The background command MCP boundary; session identity comes from the relay.
 use crate::conversation::{
     application::{
         background_tasks::{
@@ -57,8 +56,6 @@ struct Task {
 }
 
 pub(super) struct Arguments;
-// Claude reports the argument object; Codex reports its MCP envelope. Decode
-// both current provider representations here, before comparing domain values.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum ObservedInput {

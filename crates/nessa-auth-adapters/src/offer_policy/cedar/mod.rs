@@ -1,4 +1,3 @@
-//! Cedar answers for share offers.
 use cedar_policy::{
     Authorizer, Context, Decision as CedarDecision, Entities, EntityUid, PolicySet, Request,
     Schema, ValidationMode, Validator,
@@ -12,14 +11,12 @@ use serde_json::json;
 const SCHEMA: &str = include_str!("schema.cedarschema");
 const POLICIES: &str = include_str!("policy.cedar");
 
-/// Cedar adapter for the share offer policy port.
 pub struct CedarOfferPolicyEvaluator {
     schema: Schema,
     policies: PolicySet,
 }
 
 impl CedarOfferPolicyEvaluator {
-    /// The adapter, when its schema and policies are valid.
     pub fn new() -> Result<Self, AccessError> {
         Self::from_sources(SCHEMA, POLICIES)
     }

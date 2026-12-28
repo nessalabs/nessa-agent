@@ -6,10 +6,6 @@ function escapeText(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 }
 
-/**
- * The startup screen, from `startup-face.html`: the same line, code, and
- * icon actions the load fallback paints before the module runs.
- */
 export function StartupScreen({
   code,
   details,

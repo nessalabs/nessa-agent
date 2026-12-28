@@ -9,15 +9,11 @@ use nessa_auth::{
     },
     domain::{pairing::DeviceKey, AudienceId, CredentialId},
 };
-/// Credential verifier borrowing possession evidence from one live native TLS transport.
-/// Raw credential IDs are accepted only with the transport's private proof and exact key binding.
 pub struct DeviceCredentialVerifier<'a> {
     store: &'a DeviceStore,
     proof: &'a DeviceConnectionProof,
 }
 impl DeviceStore {
-    /// Scope the current authentication contract to this live native device connection.
-    /// The browser bearer verifier remains the other current proof mechanism.
     pub fn device_verifier<'a>(
         &'a self,
         proof: &'a DeviceConnectionProof,
@@ -26,8 +22,6 @@ impl DeviceStore {
     }
 }
 impl DeviceStore {
-    /// Every active device credential id for `audience`. The tunnel secret
-    /// store admits a secret only while its credential is in this list.
     pub fn active_device_credential_ids(
         &self,
         audience: &AudienceId,
@@ -48,19 +42,9 @@ impl DeviceStore {
     }
 }
 impl DeviceCredentialVerifier<'_> {
-    /// Whether the key this connection proved holds some active (unrevoked)
-    /// device credential for `audience`: the binding rule `verify` applies to
-    /// one named credential, asked of every credential. It authenticates
-    /// nothing; a caller that admits on it still runs the full
-    /// authentication with the credential the peer then names.
     pub fn holds_credential(&self, audience: &AudienceId) -> Result<bool, AccessError> {
         Ok(!self.bound_credentials(audience)?.is_empty())
     }
-    /// Every active (unrevoked) device credential for `audience` the key
-    /// this connection proved holds, by id: the binding rule `verify`
-    /// applies to one named credential, asked of every credential. As with
-    /// [`Self::holds_credential`], it authenticates nothing; what each may
-    /// do is the session's and the policy's answer.
     pub fn bound_credentials(
         &self,
         audience: &AudienceId,
@@ -106,10 +90,6 @@ impl CredentialVerifier for DeviceCredentialVerifier<'_> {
     }
 }
 
-/// The one device binding rule: `credential` is for `audience`, unrevoked, a
-/// device-pairing credential, and its enrollment claimed exactly the key
-/// `proof` carries. `InvalidCredential` when it is not; `Unavailable` when its
-/// enrollment cannot be read.
 fn bound_to_proof(
     registry: &Registry,
     credential: &StoredCredential,
@@ -121,8 +101,6 @@ fn bound_to_proof(
     }
     Ok(())
 }
-/// The key `credential` is bound to, while it is an active device
-/// credential for `audience` whose pairing a key claimed.
 fn bound_key(
     registry: &Registry,
     credential: &StoredCredential,
@@ -149,7 +127,6 @@ fn bound_key(
     if !pairing.still_given(record.intent(), &credential.metadata) {
         return Err(AccessError::InvalidCredential);
     }
-    // Registry validation also makes an unrevoked device credential Active.
     record
         .claim_binding()
         .map(|(_, key)| key)

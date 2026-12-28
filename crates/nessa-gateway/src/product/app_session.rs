@@ -49,8 +49,6 @@ pub(super) struct Asked {
     pub(super) asks: Vec<AppCallAsk>,
 }
 
-/// The app session `evidence` proves, when this gateway issues app
-/// credentials at all (`None` when it does not).
 pub(super) async fn authenticate(
     state: &ProductRouteState,
     evidence: &CredentialEvidence,
@@ -119,7 +117,6 @@ async fn still_admitted(apps: &InstalledApps, app: &ExtensionAppId) -> Result<()
     })
 }
 
-/// The app's binding as it stands now, or why its session must end.
 async fn current(
     state: &ProductRouteState,
     session: &ScopedAppSession,
@@ -292,7 +289,6 @@ async fn own_project(
     }
 }
 
-/// One admitted request's answer, as the app's own principal.
 async fn answer(
     state: &ProductRouteState,
     session: &ScopedAppSession,
@@ -589,8 +585,6 @@ async fn dispatch(
     }
 }
 
-/// A new conversation that names no approval mode is given `auto`, never
-/// the gateway's default: an app cannot answer a review.
 fn asked(
     frame: &mut RequestFrame,
     right: AppMethodRight,

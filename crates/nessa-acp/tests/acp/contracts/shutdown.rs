@@ -141,7 +141,6 @@ async fn prompt_deadline_and_dropped_handles_cleanup() {
         .open(ProviderOpenRequest::without_startup_control(None))
         .await
         .unwrap();
-    // Once the agent has the prompt, the execution's bound passes.
     let (answer, ()) = promptly(async {
         tokio::join!(
             opened.session.execute(prompt("test"), Arc::new(|| Ok(()))),
@@ -183,7 +182,6 @@ async fn force_closes_a_term_resistant_parent_and_reaps_its_child() {
         next(&mut opened).await,
         ExecutionUpdate::Message(MessageChunk::text("running"))
     );
-    // The agent never answers the cancellation, so its grace passes.
     let closing = opened
         .session
         .shutdown(SessionCloseRequest::Explicit(close_action()));
@@ -271,7 +269,6 @@ async fn unlimited_prompt_survives_a_day_and_still_accepts_close() {
         next(&mut opened).await,
         ExecutionUpdate::Message(MessageChunk::text("running"))
     );
-    // A day passes on the binding's clock once the prompt is running.
     clock.advance(Duration::from_secs(24 * 60 * 60));
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert!(!root.path().join("cancel-observed").exists());
@@ -488,8 +485,6 @@ async fn consumer_loss_after_explicit_close_retains_both_causes_and_finishes_onc
         });
         let (root, mut config, model) = test_acp_configuration("consumer-loss-during-close", 16);
         config.execution_timeout = None;
-        // A generous grace makes the protocol marker, rather than the timer,
-        // determine when the consumer-loss boundary is exercised.
         config.shutdown_grace = Duration::from_secs(30);
         let binding = AcpBinding::<Claude>::new(
             config,
@@ -515,8 +510,6 @@ async fn consumer_loss_after_explicit_close_retains_both_causes_and_finishes_onc
                 .await
                 .into_result()
         });
-        // The fixture deliberately leaves cancellation unanswered. This marker
-        // proves explicit closure and its audit preceded the lost event consumer.
         wait_for_file(&root, "cancel-observed").await;
         assert!(!closing.is_finished());
         drop(opened.events);

@@ -1,4 +1,3 @@
-//! Public codec tests. Domain transitions prove representation, not enrollment effects.
 #[path = "wire/introduction.rs"]
 mod introduction;
 #[path = "wire/owner_phone.rs"]
@@ -73,14 +72,10 @@ fn transition(
     actor: PairingInitiator,
     at: u64,
 ) -> PairingRecord {
-    // These public pure events are not a substitute for application proof/admission.
     record.transition(event, actor, at).unwrap().after().clone()
 }
 
-/// The receiver epoch a test's Active status reports as current; deliberately
-/// not the epoch the record's pair receipt holds.
 const CURRENT_EPOCH: u64 = 3;
-/// The projection the status query returns for `record`.
 fn projected(record: PairingRecord) -> DevicePairingStatus {
     if record.phase() == PairingPhase::Active {
         DevicePairingStatus::Active {
@@ -263,7 +258,6 @@ fn current_enrollment_messages_preserve_their_representation() {
         let decoded = decode_request(&bytes).unwrap();
         assert_eq!(encode_request(&decoded).unwrap(), bytes);
     }
-    // Row PR1: the selector's spelling is the literal tag, with no fields.
     assert_eq!(
         encode_request(&NativePairingRequest::OpenProduct).unwrap(),
         br#"{"kind":"openProduct"}"#
@@ -325,7 +319,6 @@ fn current_enrollment_messages_preserve_their_representation() {
         };
         assert_eq!(projected, expected);
     }
-    // Escaping and maximum valid domain metadata remain representable.
     let escaped = "\\\"".repeat(MAX_IDENTIFIER_BYTES / 2);
     for record in claimed_records(&escaped, &escaped, &escaped) {
         let bytes = encode_status(public(), &projected(record.clone())).unwrap();
@@ -339,8 +332,6 @@ fn current_enrollment_messages_preserve_their_representation() {
 
 #[test]
 fn envelope_limits_apply_before_decode_and_during_encode() {
-    // The current external enrollment contract accepts 4096 encoded bytes.
-    // Keep this fixture independent of the implementation's bound publication.
     let encoded_contract_bytes = 4096;
     let mut exact = encode_refused().unwrap();
     exact.resize(encoded_contract_bytes, b' ');
@@ -360,12 +351,10 @@ fn envelope_limits_apply_before_decode_and_during_encode() {
         decode_request(&exact_request).unwrap_err(),
         NativeWireError::TooLarge
     );
-    // This malformed document must fail the size boundary before syntax decoding.
     assert_eq!(
         decode_request(&vec![b'!'; MAX_ENROLLMENT_ENVELOPE_BYTES + 1]).unwrap_err(),
         NativeWireError::TooLarge
     );
-    // Numeric-array stress input exercises the public encoder, not KE2 validity.
     let metadata_bytes = encode_challenge(public(), &[]).unwrap().len();
     let payload_bytes = encoded_contract_bytes - metadata_bytes;
     let mut exact_payload = vec![0; payload_bytes.div_ceil(2)];
@@ -377,13 +366,11 @@ fn envelope_limits_apply_before_decode_and_during_encode() {
     assert!(
         matches!(decode_reply(&encoded).unwrap(), NativePairingReply::Challenge { public: value, response } if value == public() && response == exact_payload)
     );
-    // Replacing a second zero with ten adds exactly one encoded decimal byte.
     exact_payload[1] = 10;
     assert_eq!(
         encode_challenge(public(), &exact_payload),
         Err(NativeWireError::TooLarge)
     );
-    // The payload is arbitrary representation input, not a method-valid KE2.
     let oversized = vec![255; MAX_ENROLLMENT_MESSAGE_BYTES];
     assert_eq!(
         encode_challenge(public(), &oversized),
@@ -548,14 +535,10 @@ fn enrollment_syntax_is_strict_and_domain_values_are_validated() {
             NativeWireError::Invalid
         );
     }
-    // The current epoch is the one the status carries, not the record's
-    // original pair receipt.
     assert_eq!(value["status"]["accessEpoch"], json!(CURRENT_EPOCH));
     assert_ne!(active_record().receiver_binding().unwrap().1, CURRENT_EPOCH);
 }
 
-/// An Active status carries the current epoch, and only an Active status does:
-/// the projection and the record's phase must agree before anything is encoded.
 #[test]
 fn only_an_active_record_carries_a_current_epoch() {
     for record in claimed_records("gateway", "org", "gateway") {
@@ -657,7 +640,7 @@ fn unclaimed_projection_preserves_outcome_and_cause_without_private_scope() {
                 Some(cause) => json!(match cause {
                     TerminalCause::CredentialRevoked => "credentialRevoked",
                     TerminalCause::Denied => "denied",
-                    TerminalCause::Cancelled => "cancelled",
+                    TerminalCause::Cancelled | TerminalCause::SignedOut => "cancelled",
                     TerminalCause::Expired => "expired",
                     TerminalCause::Restarted => "restarted",
                 }),
@@ -832,7 +815,6 @@ fn native_channels(
 
 #[test]
 fn selected_crypto_messages_fit_the_native_envelope() {
-    // Actual public producer roles provide inputs; no enrollment route or receiver runs.
     let operation = PublicIntent::new(
         InvitationId::new([255; InvitationId::LENGTH]),
         AttemptId::new([255; AttemptId::LENGTH]),
@@ -933,10 +915,6 @@ fn selected_crypto_messages_fit_the_native_envelope() {
     }
 }
 
-/// Row H2 (`docs/design/auth/peer-gateways.md`): who an invitation enrolls is
-/// public and carried as it is. A peer gateway's Hello names its class, and
-/// decodes to the same intent, never to a device's; the two classes are
-/// distinct spellings of one field.
 #[test]
 fn the_enrollment_class_is_carried_and_never_changes_in_transit() {
     let peer = PublicIntent::new(

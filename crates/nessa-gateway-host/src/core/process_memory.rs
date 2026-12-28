@@ -1,9 +1,3 @@
-//! Linux process-local dump and inspection defenses before any command runs.
-//!
-//! `bootstrap -> before -> ProcessMemory <- NativeProcessMemory` names calls and
-//! the injected OS boundary. Unit substitutes verify refusal before dispatch;
-//! native checks run only in a disposable child process. This is not filesystem
-//! isolation, locked memory, or protection from root/compromised process code.
 use std::fmt;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,9 +38,6 @@ pub trait ProcessMemory {
     fn disable_dumpability(&self) -> Result<(), Failure>;
 }
 
-/// Dispatch only after the effective native state confirms both protections.
-/// The `refusals_do_not_dispatch` and `contradictory_receipts_do_not_dispatch`
-/// tests enforce this ordering independently of the native adapter.
 pub fn before<T>(process: &impl ProcessMemory, dispatch: impl FnOnce() -> T) -> Result<T, Failure> {
     let state = process.state()?;
     if state.core_soft != 0 || state.core_hard != 0 {
@@ -73,7 +64,6 @@ impl ProcessMemory for NativeProcessMemory {
             return Err(Failure::ReadCoreLimit);
         }
         // SAFETY: PR_GET_DUMPABLE takes no additional arguments and reads only
-        // this process's dumpability. No other process is inspected.
         let dumpable =
             unsafe { libc::prctl(libc::PR_GET_DUMPABLE, 0_usize, 0_usize, 0_usize, 0_usize) };
         if dumpable < 0 {
@@ -91,7 +81,6 @@ impl ProcessMemory for NativeProcessMemory {
             rlim_max: 0,
         };
         // SAFETY: `limit` is valid and affects only this process and its future
-        // children, not a system-wide or another process's limit.
         if unsafe { libc::setrlimit(libc::RLIMIT_CORE, &limit) } != 0 {
             return Err(Failure::SetCoreLimit);
         }
@@ -99,7 +88,6 @@ impl ProcessMemory for NativeProcessMemory {
     }
     fn disable_dumpability(&self) -> Result<(), Failure> {
         // SAFETY: PR_SET_DUMPABLE accepts integer zero and changes only the
-        // calling process's state. All unused variadic arguments are zero.
         if unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0_usize, 0_usize, 0_usize, 0_usize) } != 0 {
             return Err(Failure::SetDumpability);
         }

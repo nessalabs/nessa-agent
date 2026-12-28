@@ -4,7 +4,6 @@ import { Button } from "@nessa-ui/react/button"
 
 const Clipboard = createContext<((text: string) => Promise<void>) | null>(null)
 
-/** The host supplies clipboard access; an unavailable or failed write is not success. */
 export function ClipboardProvider({
   write,
   children,
@@ -15,7 +14,6 @@ export function ClipboardProvider({
   return <Clipboard.Provider value={write}>{children}</Clipboard.Provider>
 }
 
-/** The host's clipboard writer, or null where it supplies none. */
 export function useClipboardWrite(): ((text: string) => Promise<void>) | null {
   return useContext(Clipboard)
 }
@@ -32,7 +30,6 @@ export function SendFailure({
   heading?: string
   details: string
   code?: string
-  /** A few plain words of why; the details stay behind Copy. */
   summary?: string
   onRetry?: () => void
   onDiscard?: () => void

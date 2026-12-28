@@ -23,7 +23,6 @@ pub async fn vault_command(
     settle_biometric(&deps.biometrics, &operation, remember, passphrase, &reply);
     Ok(reply)
 }
-/// Fingerprint unlock for the same trusted windows and the same vault child.
 #[tauri::command]
 pub async fn vault_biometrics(
     window: WebviewWindow,

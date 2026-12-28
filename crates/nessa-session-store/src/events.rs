@@ -45,7 +45,6 @@ struct State {
     resume: Option<CommittedEventCursor>,
     cursor: CommittedEventCursor,
     pending: VecDeque<(CommittedEvent, usize)>,
-    // In-flight reads retain this registration after the public handle drops.
     _registration: EventReadOwner,
 }
 struct RecordEventReader {
@@ -133,7 +132,6 @@ impl CommittedEventReader for RecordEventReader {
             let receipt = self
                 .owner
                 .read(move || {
-                    // A cancelled caller abandons its answer, not physical ownership.
                     let result = (|| {
                         let mut state = state.lock().map_err(|_| {
                             EventReadError::Storage(StorageError::Io(
@@ -165,10 +163,6 @@ impl State {
         runtime: &RecordRuntime,
         stream: &StreamKey,
     ) -> Result<u64, EventReadError> {
-        // Bounds are read by the exact key: a stream deleted, retired or
-        // created again under a new incarnation is refused there, and
-        // `map_stream` says so as `IdentityChanged`. A name lookup first
-        // would be a second store command per step answering the same thing.
         let bounds = runtime.bounds(stream).await.map_err(map_stream)?;
         if bounds.floor.offset != 0 {
             return Err(EventReadError::HistoryPruned);
@@ -182,18 +176,12 @@ impl State {
         scope: &Scope,
         limits: EventReadLimits,
     ) -> Result<EventRead, EventReadError> {
-        // Only a reader with nothing left to emit asks where the tail is now.
-        // Any other step reads by the exact stream key, which is refused for a
-        // stream that changed identity, and checks again before publishing.
         if self.ceiling.is_none()
             && self.pending.is_empty()
             && self.emitter.downloaded() >= self.certified
         {
             self.ceiling = Some(self.check(runtime, stream).await?);
         }
-        // The last page the certificate pass read. A live reader's emitter
-        // stands where that page starts, so it takes the certified part of
-        // the same frames instead of reading them a second time.
         let mut certified_page = Vec::new();
         if let Some(ceiling) = self.ceiling {
             let budget = self
@@ -233,10 +221,6 @@ impl State {
                 self.resume = None;
             }
         }
-        // Frames before the resume position finish only units this read
-        // skips, so they leave nothing pending and are read a page at a time:
-        // opening a long conversation, or resuming one far back, takes a few
-        // steps rather than one per frame.
         let skip_through = self
             .resume
             .as_ref()
@@ -262,13 +246,6 @@ impl State {
             }
         }
         if self.pending.is_empty() && self.emitter.downloaded() < self.certified {
-            // A page at a time, so a live turn's frames cost one read per page
-            // rather than one per frame. What it finishes waits in `pending`,
-            // which is then bounded by the page: at most `PAGE_FRAMES` frames
-            // of at most a page's bytes, published over the next steps.
-            // A resume still unsettled is read one frame at a time, as it
-            // settles on the exact frame its cursor names: a page could carry
-            // the emitter past it, and the units after it with it.
             let from = self.emitter.downloaded();
             let page = if self.resume.is_some() {
                 1
@@ -291,8 +268,6 @@ impl State {
             self.emitter.apply(&records).map_err(map_fold)?;
             self.take_events()?;
         }
-        // Finish fallible source I/O before removing pending delivery. A failed
-        // metadata recheck leaves both payload and delivery cursor retryable.
         let checked = self.check(runtime, stream).await.map(|_| ());
         self.publish(limits, checked)
     }
@@ -515,7 +490,6 @@ mod tests {
             {
                 EventRead::Preparing => {}
                 EventRead::Page(page) => {
-                    // Keep only identities/data counts without cloning public owned events.
                     for event in page.events() {
                         let copy = match event.data() {
                             CommittedEventData::Change(change) => {
@@ -627,7 +601,6 @@ mod tests {
         let weak = {
             let state = reader.state.clone();
             let weak = Arc::downgrade(&state);
-            // The worker must retain State while blocked before its physical read.
             let guard = state.lock().unwrap();
             let mut read = reader.read(EventReadLimits::new(1, 1024).unwrap());
             assert!(matches!(
@@ -642,12 +615,9 @@ mod tests {
                 4,
                 "the admitted worker still holds the dropped handle's registration"
             );
-            // Only the admitted worker owns the registration after this barrier opens.
             drop(guard);
             weak
         };
-        // Arc's strong count reaches zero before State's fields finish dropping.
-        // The registration count, not a weak-reference observation, owns release.
         tokio::time::timeout(std::time::Duration::from_secs(5), async {
             while storage.owner.event_readers() != 3 {
                 tokio::task::yield_now().await;
@@ -656,7 +626,6 @@ mod tests {
         .await
         .expect("the worker releases the registration when it finishes");
         assert!(weak.upgrade().is_none());
-        // Readers are not counted against a store-wide limit.
         let mut more = Vec::new();
         for _ in 0..64 {
             more.push(
@@ -695,8 +664,6 @@ mod tests {
             .open_event_reader(session, EventStart::Beginning)
             .await
             .unwrap();
-        // The byte refusal retains real decoded/validated source output, rather
-        // than fabricating a pending event unrelated to its publication head.
         loop {
             match reader.read(EventReadLimits::new(1, 1).unwrap()).await {
                 Ok(EventRead::Preparing) => {}

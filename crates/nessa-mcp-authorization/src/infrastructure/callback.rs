@@ -1,7 +1,3 @@
-//! Bounded loopback HTTP framing and candidate delivery. The domain owns
-//! consent acceptance. Dropping the candidate receiver cancels the listener
-//! and its scoped connections; an empty stream otherwise waits at most the
-//! supplied whole-attempt deadline, including after a separate revoke.
 use nessa_timer::clock;
 use std::time::Duration;
 
@@ -31,8 +27,6 @@ impl ConsentCallback for LoopbackCallback {
 }
 
 impl LoopbackCallback {
-    // The same task owns the listener and all connection futures. Tests retain
-    // its completion receipt instead of observing OS-specific connect refusal.
     #[cfg(test)]
     pub(crate) async fn listen_with_completion(
         &self,
@@ -76,9 +70,6 @@ async fn serve(listener: TcpListener, sender: Sender<CallbackQuery>, budget: Dur
 async fn deliver(stream: TcpStream, sender: Sender<CallbackQuery>, budget: Duration) {
     let query = connection(stream, budget).await;
     if let Some(query) = query {
-        // A blocked send still owns one of the bounded connection slots, but
-        // the socket is already closed. Whole-attempt timeout/receiver closure
-        // cancels this future through the scoped supervisor.
         let _ = sender.send(query).await;
     }
 }
@@ -93,8 +84,6 @@ async fn connection<S: AsyncRead + AsyncWrite + Unpin>(
         .ok()?
         .ok()?;
     let query = callback_query(&header);
-    // Writing a fixed page is best effort and uses the same absolute budget.
-    // A write failure must not replace an already framed callback candidate.
     let _ = timeout_at(deadline, stream.write_all(PAGE.as_bytes())).await;
     query
 }
@@ -133,9 +122,6 @@ async fn read_header<R: AsyncRead + Unpin>(reader: &mut R) -> Result<String, Hea
     }
 }
 
-/// Parse a complete origin-form GET with exactly one state and one code or
-/// error. Unknown query fields are ignored; recognized duplicates are refused.
-/// Percent decoding preserves literal `+` because the target is not a form.
 fn callback_query(header: &str) -> Option<CallbackQuery> {
     let body = header.strip_suffix("\r\n\r\n")?;
     let mut lines = body.split("\r\n");
@@ -483,9 +469,6 @@ mod tests {
             .await
             .unwrap()
             .is_none());
-        // Candidate closure can wake this waiter before the owning task finishes
-        // dropping its listener. Its completion receipt proves physical release;
-        // another parallel fixture can reuse the released port afterwards.
         timeout(Duration::from_millis(300), completion)
             .await
             .unwrap()
@@ -505,8 +488,6 @@ mod tests {
             assert_eq!(page, PAGE.as_bytes());
         }
         drop(receiver);
-        // Joining the task is the release. A connect can succeed afterwards
-        // when another test binds the same port, so refusal is not the proof.
         timeout(Duration::from_millis(300), task)
             .await
             .unwrap()
@@ -539,13 +520,6 @@ mod tests {
         }
     }
 
-    /// A failed response write keeps a candidate that was already framed.
-    ///
-    /// The duplex half uses the product's framing budget on a paused clock.
-    /// Paused time advances only while the runtime is idle, so a loaded
-    /// runner's scheduling delay does not spend the budget during the 1-byte
-    /// hand-off. The budget's own behavior is
-    /// `a3f_trickle_does_not_reset_connection_budget`.
     #[tokio::test(flavor = "current_thread", start_paused = true)]
     async fn a3g_response_failure_keeps_framed_candidate() {
         let stream = BrokenWriter(Chunks(VecDeque::from([REQUEST.to_vec()])));

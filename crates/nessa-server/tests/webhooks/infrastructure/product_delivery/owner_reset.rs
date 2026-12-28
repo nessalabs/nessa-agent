@@ -1,4 +1,3 @@
-//! Actual owner product commands, canonical SDK replacement and signed loopback.
 use super::*;
 struct Gate {
     transport: Arc<Transport>,
@@ -206,8 +205,6 @@ async fn public_reset_commits_observed_j_after_k_replaces_it_then_fresh_read_ref
     tokio::time::timeout(WAIT, source.entered.notified())
         .await
         .unwrap();
-    // This real SDK write must complete while the completed J read is held.
-    // There is deliberately no canonical writer fence across native reset.
     let replaced = tokio::time::timeout(WAIT, replace(storage.as_ref(), &f.a)).await;
     source.release.notify_one();
     let (mut client, result) = tokio::time::timeout(WAIT, call).await.unwrap().unwrap();
@@ -286,8 +283,6 @@ async fn public_reset_refuses_target_expiry_after_head_and_joins_before_queued_r
         });
         let pending = revoke.as_mut().now_or_never().is_none();
         source.release.notify_one();
-        // Poll both: a waiting writer must not prevent the already-held reset
-        // from completing by causing it to acquire another fair Auth read hold.
         let (called, revoked) = tokio::join!(
             tokio::time::timeout(WAIT, call),
             tokio::time::timeout(WAIT, revoke)

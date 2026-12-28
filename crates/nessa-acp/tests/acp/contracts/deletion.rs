@@ -103,8 +103,6 @@ async fn claude_is_asked_once_and_a_successful_delete_is_reported_deleted() {
         provider.delete_session(session()).await.unwrap(),
         ProviderSessionDeletion::Deleted
     );
-    // Nothing loads or resumes the session: initialize, then the delete, and
-    // the agent's own request in between was refused, not answered.
     assert_eq!(methods(&root), ["initialize", "session/delete"]);
     let recorded: Vec<Value> =
         serde_json::from_str(&std::fs::read_to_string(root.path().join("methods")).unwrap())
@@ -113,7 +111,6 @@ async fn claude_is_asked_once_and_a_successful_delete_is_reported_deleted() {
         recorded[1]["params"],
         json!({"sessionId": "provider-session-7"})
     );
-    // The connection's process is stopped before the answer is returned.
     assert_gone(&root, "pid");
 }
 
@@ -166,8 +163,6 @@ async fn an_agent_that_refuses_the_delete_is_a_typed_provider_failure() {
 #[tokio::test]
 async fn an_agent_that_refuses_initialize_is_its_provider_error_and_nothing_is_deleted() {
     let _process_slot = process_test_slot().await;
-    // The other `AgentError::Provider` a delete can end in: the agent's own
-    // error answer to `initialize`, before anything names the session.
     let (root, provider, _) = deleting("init-refused");
     assert!(matches!(
         provider.delete_session(session()).await,
@@ -181,8 +176,6 @@ async fn an_agent_that_refuses_initialize_is_its_provider_error_and_nothing_is_d
 async fn an_agent_that_never_answers_runs_out_of_the_startup_budget_and_is_stopped() {
     let _process_slot = process_test_slot().await;
     let (root, provider, clock) = deleting("stall");
-    // Once the agent has the delete, its startup budget passes, and only
-    // then: the launch budget, which `initialize` was given, is longer.
     let answer = deleting_while(&provider, async {
         asked(&root, "session/delete").await;
         clock.advance_to(at(STARTUP));
@@ -307,10 +300,6 @@ const LIST_MODES: [&str; 14] = [
 
 #[tokio::test]
 async fn an_accepted_delete_never_reads_the_list() {
-    // However the agent's list would answer — naming the session, leaving it
-    // out as Claude does a conversation of images alone, too large to read,
-    // refused, or never ending — the delete is sent first, and its
-    // acceptance is the answer.
     for mode in LIST_MODES {
         let _process_slot = process_test_slot().await;
         let (root, provider, _) = deleting(mode);
@@ -327,8 +316,6 @@ async fn an_accepted_delete_never_reads_the_list() {
 #[tokio::test]
 async fn a_refused_delete_of_a_session_the_agent_does_not_list_settles_as_not_listed() {
     let _process_slot = process_test_slot().await;
-    // What an interrupted retry meets: the agent deleted it and no longer
-    // lists it, and refuses to delete it again.
     let (root, provider, _) = deleting("list-unlisted+refuse");
     assert_eq!(
         provider.delete_session(session()).await.unwrap(),
@@ -338,10 +325,8 @@ async fn a_refused_delete_of_a_session_the_agent_does_not_list_settles_as_not_li
         methods(&root),
         ["initialize", "session/delete", "session/list"]
     );
-    // Asked about the workspace the binding runs in, and nowhere else.
     assert_eq!(listings(&root), [json!({"cwd": root.path()})]);
     assert_gone(&root, "pid");
-    // The same refusal of a session it does list is the refusal, asked again.
     let (root, provider, _) = deleting("list-listed+refuse");
     assert!(matches!(
         provider.delete_session(session()).await,
@@ -357,7 +342,6 @@ async fn a_refused_delete_of_a_session_the_agent_does_not_list_settles_as_not_li
 async fn a_listing_larger_than_the_protocol_frame_is_still_read() {
     let _process_slot = process_test_slot().await;
     let (root, mut config, model) = test_acp_configuration("list-large", 16);
-    // About 2.8 MB in one frame, against a protocol bound of 1 MiB.
     handler(&mut config, "list-large+refuse", "claude");
     config.max_incoming_frame_bytes = 1024 * 1024;
     let provider = AcpBinding::<Claude>::new(
@@ -380,7 +364,6 @@ async fn a_listing_larger_than_the_protocol_frame_is_still_read() {
 #[tokio::test]
 async fn the_listing_is_followed_page_by_page() {
     let _process_slot = process_test_slot().await;
-    // Named only on the third page: the refusal stands.
     let (root, provider, _) = deleting("list-paged+refuse");
     assert!(matches!(
         provider.delete_session(session()).await,
@@ -395,9 +378,6 @@ async fn the_listing_is_followed_page_by_page() {
 #[tokio::test]
 async fn the_whole_listing_shares_one_budget() {
     let _process_slot = process_test_slot().await;
-    // The second page is held until the clock has moved half the budget, and
-    // the third never answers: the list's one budget, begun before the first
-    // page, passes at `STARTUP`, where a budget per page would not.
     let (root, provider, clock) = deleting("list-held+refuse");
     let answer = deleting_while(&provider, async {
         asked_times(&root, "session/list", 2).await;
@@ -418,8 +398,6 @@ async fn the_whole_listing_shares_one_budget() {
 #[tokio::test]
 async fn only_the_list_is_read_past_the_protocol_s_bound_on_values() {
     let _process_slot = process_test_slot().await;
-    // An acceptance with 100,000 values: past the protocol's 65,536, under the
-    // list's own bound, which does not apply to it.
     let (root, provider, _) = deleting("bloated");
     assert!(matches!(
         provider.delete_session(session()).await,
@@ -431,20 +409,13 @@ async fn only_the_list_is_read_past_the_protocol_s_bound_on_values() {
 
 #[tokio::test]
 async fn a_refused_delete_the_list_cannot_explain_stays_the_refusal() {
-    // A list refused (with a code of its own, -32001), too large in bytes or
-    // in values, whose cursor repeats, longer than its page bound, or past its
-    // budget: nothing
-    // is known of the session, so the delete's own refusal (-32603) is the
-    // answer, never the list's failure and never a settlement.
     for mode in [
         "list-error+refuse",
         "list-unreadable+refuse",
         "list-too-many-values+refuse",
         "list-stuck-cursor+refuse",
         "list-past-the-bound+refuse",
-        // It may name the session under another key: not read as not naming it.
         "list-malformed+refuse",
-        // A page without `sessions`, and a cursor neither a string nor null.
         "list-no-sessions+refuse",
         "list-bad-cursor+refuse",
     ] {
@@ -464,7 +435,6 @@ async fn a_refused_delete_the_list_cannot_explain_stays_the_refusal() {
         );
         assert_gone(&root, "pid");
     }
-    // A list that does not answer before its own budget runs out.
     {
         let _process_slot = process_test_slot().await;
         let (root, provider, clock) = deleting("list-stall+refuse");
@@ -479,8 +449,6 @@ async fn a_refused_delete_the_list_cannot_explain_stays_the_refusal() {
         ));
         assert_gone(&root, "pid");
     }
-    // A cursor already followed is caught on the page that repeats it, not
-    // read to the page bound: at once, or after others between.
     for (mode, pages) in [
         ("list-stuck-cursor+refuse", 2),
         ("list-cycling-cursor+refuse", 3),
@@ -496,8 +464,6 @@ async fn a_refused_delete_the_list_cannot_explain_stays_the_refusal() {
         );
         assert_eq!(listings(&root).len(), pages, "{mode}");
     }
-    // A list longer than its bound is read to the bound and no further: one
-    // page more would end it without naming the session, and settle.
     let _process_slot = process_test_slot().await;
     let (root, provider, _) = deleting("list-past-the-bound+refuse");
     assert!(matches!(
@@ -510,7 +476,6 @@ async fn a_refused_delete_the_list_cannot_explain_stays_the_refusal() {
 #[tokio::test]
 async fn a_deletion_abandoned_mid_exchange_still_stops_its_agent_and_releases_its_home() {
     let _process_slot = process_test_slot().await;
-    // Opencode's binding launches in a private home of its own.
     let (root, mut config, model) = opencode_configuration("stall", 16);
     handler(&mut config, "stall", "opencode");
     let provider = AcpBinding::<Opencode>::new(
@@ -524,7 +489,6 @@ async fn a_deletion_abandoned_mid_exchange_still_stops_its_agent_and_releases_it
     asked(&root, "session/delete").await;
     let home = PathBuf::from(std::fs::read_to_string(root.path().join("home")).unwrap());
     assert!(home.exists());
-    // Whoever was waiting goes away mid-exchange.
     deleting.abort();
     let _ = deleting.await;
     wait_until_gone(&root, "pid").await;
@@ -555,8 +519,6 @@ async fn a_binding_settles_once_an_abandoned_deletion_has_released_its_home() {
     let home = PathBuf::from(std::fs::read_to_string(root.path().join("home")).unwrap());
     deleting.abort();
     let _ = deleting.await;
-    // What a host awaits before its runtime ends: once it resolves, nothing
-    // of the abandoned deletion is left for a runtime's end to cut short.
     provider.settled().await;
     assert!(!home.exists(), "{} was left behind", home.display());
     assert_gone(&root, "pid");

@@ -73,11 +73,9 @@ fn read_only_tools_allows_only_named_readers() {
         (ToolSource::Agent(AgentId::CLAUDE), "Bash"),
         (ToolSource::Agent(AgentId::CLAUDE), "mcp__docs__search"),
         (ToolSource::Agent(AgentId::CODEX), "execute"),
-        // Codex names its web search by this kind too.
         (ToolSource::Agent(AgentId::CODEX), "search"),
         (ToolSource::Gateway, "run"),
         (ToolSource::Gateway, "artifacts_publish"),
-        // A name means something only next to its source.
         (ToolSource::Agent(AgentId::CLAUDE), "read"),
         (ToolSource::Agent(AgentId::CODEX), "Read"),
         (ToolSource::Agent(AgentId::OPENCODE), "read"),
@@ -110,7 +108,6 @@ fn no_shell_allows_named_readers_and_editors_and_no_command() {
         (ToolSource::Agent(AgentId::CLAUDE), "Bash"),
         (ToolSource::Agent(AgentId::CODEX), "execute"),
         (ToolSource::Gateway, "run"),
-        // A tool nothing lists may run a command, so it is refused.
         (ToolSource::Agent(AgentId::CLAUDE), "mcp__nessa__run"),
         (ToolSource::Agent(AgentId::CODEX), "other"),
     ] {
@@ -120,9 +117,6 @@ fn no_shell_allows_named_readers_and_editors_and_no_command() {
 
 #[test]
 fn a_deferred_tool_is_loaded_then_judged_on_its_own() {
-    // Claude's harness asks for ToolSearch before a deferred tool such as
-    // WebFetch. The loader is allowed wherever reads are, so the tool after it
-    // is decided by its own name.
     let no_shell = ToolPolicy::preset(ToolPreset::NoShell);
     assert_eq!(
         under(&no_shell, ToolSource::Agent(AgentId::CLAUDE), "ToolSearch"),
@@ -181,7 +175,6 @@ fn a_deny_pattern_wins_over_an_allow_pattern() {
         ),
         refused(&["tool.rules.deny.0"])
     );
-    // Allow patterns name what is allowed: anything else is refused.
     assert_eq!(
         under(&policy, ToolSource::Agent(AgentId::CLAUDE), "Write"),
         refused(&[])
@@ -258,8 +251,6 @@ fn a_pattern_matches_characters_not_bytes() {
 
 #[test]
 fn a_policy_that_errors_makes_the_decision_unavailable() {
-    // Cedar skips a forbid whose condition errors; were that ignored, this
-    // bundle would allow the call.
     let bundle = Bundle::from_sources(
         include_str!("../../src/infrastructure/tool_policy/cedar/schema.json"),
         &[
@@ -280,7 +271,6 @@ fn a_policy_that_errors_makes_the_decision_unavailable() {
 
 #[test]
 fn a_pattern_is_text_never_policy_syntax() {
-    // Each of these would widen the policy if it were formatted into Cedar.
     for pattern in [
         r#"x" || true || ""#,
         r#"x"}; permit(principal,action,resource);"#,
@@ -323,16 +313,12 @@ fn a_grant_named_like_syntax_is_still_one_grant() {
 fn a_bundle_that_does_not_validate_is_unavailable() {
     let schema = include_str!("../../src/infrastructure/tool_policy/cedar/schema.json");
     for files in [
-        // No @id.
         &["permit(principal, action, resource);"][..],
-        // An id reserved for a grant's rules.
         &[r#"@id("tool.rules.allow.0") permit(principal, action, resource);"#][..],
-        // A repeated id.
         &[
             r#"@id("a") permit(principal, action, resource);"#,
             r#"@id("a") permit(principal, action, resource);"#,
         ][..],
-        // An attribute the schema does not have.
         &[
             r#"@id("a") permit(principal is Nessa::Grant, action, resource) when { principal.role == "drive" };"#,
         ][..],
@@ -379,8 +365,6 @@ fn one_evaluator_decides_each_grant_by_the_rules_it_holds_now() {
 #[path = "../../../../verification/agents/golden.rs"]
 mod golden;
 
-/// AGENT-003 (e): permission rules keep comparing the source names stored
-/// policies already use.
 #[test]
 fn spec_agent_003_golden_unchanged_permission_rule_sources() {
     let sources: Vec<serde_json::Value> = [

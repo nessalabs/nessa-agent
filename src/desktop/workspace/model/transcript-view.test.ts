@@ -23,10 +23,8 @@ describe("transcript views", () => {
       working: true,
       parts: [{ kind: "step", step: "read", label: "Read", id: "t", status: "running" }],
     }
-    // Detailed leaves it to the live run's trace.
     expect(liveActivity("detailed", [live], activity)).toBeNull()
     expect(liveActivity("detailed", [], activity)).toBe(activity)
-    // Compact draws no trace, so the row shows, naming no call.
     expect(liveActivity("compact", [live], activity)).toEqual({
       label: compactActivityLabel,
       since: 5,

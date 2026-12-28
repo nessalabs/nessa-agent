@@ -1,6 +1,4 @@
 use super::*;
-// `providers` exists on Unix only, and so does everything that needs a clock
-// to call it.
 #[cfg(unix)]
 use crate::agents::application::{AgentCredential, AgentCredentialFailure, AgentCredentialSource};
 #[cfg(unix)]
@@ -25,15 +23,12 @@ fn no_credentials() -> Arc<dyn AgentCredentialSource> {
     Arc::new(NoCredentials)
 }
 
-/// The shared part of the configuration, with one agent under it.
 fn one_agent() -> &'static str {
     r#"{"workspace":"/workspace","runtimes":{"claude":{"command":"/node","args":["/acp.js"],"model":"configured-model","toolsEnabled":true}}}"#
 }
 
 #[test]
 fn the_mcp_grants_are_never_configured() {
-    // Composition gives the agents their grants; a configuration naming them
-    // is refused, and one that does not starts with none.
     #[cfg(unix)]
     {
         let config: AgentsConfig = serde_json::from_str(one_agent()).unwrap();
@@ -55,9 +50,6 @@ fn agent_configuration_is_explicit_and_rejects_unknown_provider_switches() {
     let config: AgentsConfig = serde_json::from_str(one_agent()).unwrap();
     let claude = config.runtime(AgentId::CLAUDE).unwrap();
     assert!(claude.tools_enabled);
-    // Whether an agent runs its own tools is stated, never defaulted: `false` is
-    // the one value Codex cannot start on, so a default would have failed the
-    // whole gateway for anyone who left the field out.
     let mut value: serde_json::Value = serde_json::from_str(one_agent()).unwrap();
     value["runtimes"]["claude"]
         .as_object_mut()
@@ -78,9 +70,6 @@ fn agent_configuration_is_explicit_and_rejects_unknown_provider_switches() {
 #[cfg(unix)]
 #[test]
 fn an_agent_is_started_by_a_command_and_its_arguments() {
-    // Not a runtime and an entry script: an agent that speaks the protocol
-    // itself is its own command with its own subcommand, and that could not be
-    // said at all in the narrower shape.
     let value = r#"{"workspace":"/workspace","runtimes":{"codex":{"command":"/usr/local/bin/codex","args":["acp"],"model":"configured-model","toolsEnabled":true}}}"#;
     let config: AgentsConfig = serde_json::from_str(value).unwrap();
     let codex = config.runtime(AgentId::CODEX).unwrap();
@@ -89,19 +78,10 @@ fn an_agent_is_started_by_a_command_and_its_arguments() {
         std::path::Path::new("/usr/local/bin/codex")
     );
     assert_eq!(codex.args, ["acp"]);
-    // A subcommand is the agent's own vocabulary, not a file this machine is
-    // asked about, so nothing here has to exist for the configuration to be
-    // readable.
     assert!(codex.paths().is_empty());
     assert_eq!(config.selected().unwrap(), AgentId::CODEX);
 }
 
-/// An absolute path as *this* platform spells one.
-///
-/// What counts as a path this machine has to find is the platform's own
-/// question, and `/harness/index.js` is not absolute on Windows — it names no
-/// drive. Written as a Unix path, this test asserted that a relative argument
-/// was found, which is the opposite of what it is for.
 #[cfg(unix)]
 fn absolute(name: &str) -> String {
     if cfg!(windows) {
@@ -141,9 +121,6 @@ fn the_only_configured_agent_needs_no_choosing() {
 #[cfg(unix)]
 #[test]
 fn a_second_agent_makes_the_choice_between_them_a_thing_to_state() {
-    // Answering this by picking the first one would put a person's next
-    // conversation on an agent they never named, which is the whole reason the
-    // choice exists.
     let mut value: serde_json::Value = serde_json::from_str(one_agent()).unwrap();
     value["runtimes"]["codex"] = serde_json::json!({"command":"/node","args":["/codex.js"],"model":"configured-model","toolsEnabled":true});
     let config: AgentsConfig = serde_json::from_value(value.clone()).unwrap();
@@ -167,8 +144,6 @@ fn a_selection_is_never_honoured_past_what_is_configured() {
 #[cfg(unix)]
 #[test]
 fn an_agent_name_with_no_adapter_is_reported_rather_than_skipped() {
-    // Skipping it would leave that agent missing from setup, which reads as an
-    // agent that is not installed on a machine where it is.
     let mut value: serde_json::Value = serde_json::from_str(one_agent()).unwrap();
     value["runtimes"]["gemini"] = serde_json::json!({"command":"/node","args":["/gemini.js"],"model":"configured-model","toolsEnabled":true});
     let config: AgentsConfig = serde_json::from_value(value).unwrap();
@@ -188,9 +163,6 @@ fn a_configuration_naming_no_agent_starts_nothing() {
 
 #[test]
 fn whether_an_agent_runs_its_own_tools_is_asked_of_that_agent_alone() {
-    // Shared, one operator turning tools off for Claude would take the server
-    // down over Codex, which has no text-only mode and refuses to be built
-    // without them — an agent they were not configuring at all.
     let value = r#"{"workspace":"/workspace","selected":"claude","runtimes":{
         "claude":{"command":"/node","args":["/acp.js"],"model":"m","toolsEnabled":false},
         "codex":{"command":"/codex","args":["acp"],"model":"m","toolsEnabled":true}}}"#;
@@ -202,18 +174,6 @@ fn whether_an_agent_runs_its_own_tools_is_asked_of_that_agent_alone() {
 #[cfg(unix)]
 #[test]
 fn no_agent_is_told_how_to_sign_itself_in() {
-    // Codex's adapter will sign itself in from an environment key if the launch
-    // names `DEFAULT_AUTH_REQUEST`, which is the obvious way to make an
-    // environment-only key work. It does it by *logging in*: the key is written
-    // in plaintext into the user's own `auth.json` under `CODEX_HOME`, where it
-    // outlives the variable and is then preferred over it. Rotating the
-    // variable afterwards leaves the agent sending the old key while this
-    // server reports it ready.
-    //
-    // A gateway starting an agent must not move the operator's credential onto
-    // the user's disk, so nothing here names a sign-in method. Checked against
-    // the pinned adapter rather than reasoned about, including that the
-    // `ephemeral` credential store does not avoid the write.
     for agent in nessa_types::agents::vendors::ids() {
         let named: Vec<_> = launch_environment(agent, &uncaptured())
             .into_keys()
@@ -229,8 +189,6 @@ fn no_agent_is_told_how_to_sign_itself_in() {
 #[cfg(unix)]
 #[test]
 fn each_agent_inherits_the_directory_variables_it_resolves_its_own_configuration_from() {
-    // Every name asked for is answered, so what the assertions see is the key
-    // selection rather than whatever this machine happens to have set.
     let present = |key: &str| Some(OsString::from(format!("/fixture/{key}")));
     let inherited = |agent| -> Vec<String> {
         inherited_environment(agent, None, present)
@@ -240,11 +198,6 @@ fn each_agent_inherits_the_directory_variables_it_resolves_its_own_configuration
     };
 
     let opencode = inherited(AgentId::OPENCODE);
-    // Shared composition gathers the XDG variables OpenCode would otherwise
-    // resolve config, data, cache and state from. The OpenCode SDK adapter treats
-    // these values as untrusted launch input and replaces all four with private
-    // roots before process spawn; this test covers only the shared collection
-    // boundary.
     for key in [
         "XDG_CONFIG_HOME",
         "XDG_DATA_HOME",
@@ -253,7 +206,6 @@ fn each_agent_inherits_the_directory_variables_it_resolves_its_own_configuration
     ] {
         assert!(opencode.contains(&key.to_owned()), "{opencode:?}");
     }
-    // And is handed no pointer into another vendor's configuration.
     for key in ["CLAUDE_CONFIG_DIR", "CODEX_HOME"] {
         assert!(!opencode.contains(&key.to_owned()), "{opencode:?}");
     }
@@ -265,17 +217,10 @@ fn each_agent_inherits_the_directory_variables_it_resolves_its_own_configuration
     );
     let codex = inherited(AgentId::CODEX);
     assert!(codex.contains(&"CODEX_HOME".to_owned()), "{codex:?}");
-    // The XDG variables are general-purpose, so shared composition collects them
-    // only for OpenCode. An agent with a directory variable of its own has no
-    // reason to receive them at this boundary.
     for other in [claude, codex] {
         assert!(!other.contains(&"XDG_CONFIG_HOME".to_owned()), "{other:?}");
     }
 
-    // Every agent needs the same handful to start at all. `PATH` is not among
-    // them because it is not inherited: `agent_search_path` decides it and
-    // `the_agent_is_launched_with_the_path_that_rule_chose` is what holds that
-    // end. Passing `None` above is what makes this the inherited set alone.
     for agent in [AgentId::CLAUDE, AgentId::CODEX, AgentId::OPENCODE] {
         let shared = inherited(agent);
         for key in ["HOME", "USER", "LOGNAME", "TMPDIR"] {
@@ -317,14 +262,6 @@ fn two_agents(root: &Path, selected: &str, missing: AgentId) -> (AgentsConfig, s
     (config, root.join("conversations"))
 }
 
-/// One agent that cannot be built does not take the others down with it.
-///
-/// What `build::provider` refuses on is local to one agent — a command that is
-/// not there, a model its vendor does not serve — and none of it says anything
-/// about the rest. Before this, a person with Claude installed and Opencode
-/// merely configured got a gateway that would not start, with a message about
-/// Opencode and no way to reach the page that would have installed it.
-// `providers` is Unix-only; on other platforms it refuses outright.
 #[cfg(unix)]
 #[test]
 fn an_agent_that_cannot_be_built_does_not_take_the_others_with_it() {
@@ -347,22 +284,12 @@ fn an_agent_that_cannot_be_built_does_not_take_the_others_with_it() {
         uncaptured(),
     )
     .unwrap();
-    // Absent rather than present-and-broken: the conversation service answers a
-    // missing agent with `AgentNotConfigured`, which reaches the one client that
-    // asked for it and leaves every other conversation alone.
     assert!(built.providers.contains_key(&AgentId::CLAUDE));
     assert!(!built.providers.contains_key(&AgentId::OPENCODE));
-    // Each agent built registers how it deletes its own record of a session,
-    // at the one place composition registers them; one not built does not.
     assert!(built.erasers.handles(AgentId::CLAUDE));
     assert!(!built.erasers.handles(AgentId::OPENCODE));
 }
 
-/// Fixed composition builds every configured bundled provider.
-///
-/// OpenCode is deliberately absent here: its static profile and fresh launch
-/// evidence are joined by `CurrentAgentResolver` inside a supervised cold slot.
-// `providers` is Unix-only; on other platforms it refuses outright.
 #[cfg(unix)]
 #[test]
 fn every_configured_bundled_agent_that_can_be_built_is() {
@@ -389,15 +316,10 @@ fn every_configured_bundled_agent_that_can_be_built_is() {
     assert_eq!(built.providers.len(), 1);
     assert!(built.providers.contains_key(&AgentId::CLAUDE));
     assert!(!built.providers.contains_key(&AgentId::OPENCODE));
-    // The fixed agents register their erasers here; OpenCode's is registered
-    // where its current generation is resolved, not by this fixed build.
     assert!(built.erasers.handles(AgentId::CLAUDE));
     assert!(!built.erasers.handles(AgentId::OPENCODE));
 }
 
-/// Deleting Claude's own record of a session launches Claude with the
-/// credential read at that launch, as an opening does: a store that cannot be
-/// read refuses the ask before any process starts.
 #[cfg(unix)]
 #[tokio::test]
 async fn claude_is_asked_to_delete_a_session_with_the_credential_read_then() {
@@ -440,7 +362,6 @@ async fn claude_is_asked_to_delete_a_session_with_the_credential_read_then() {
     ));
 }
 
-/// The packaged OpenCode policy validates against the catalog Nessa ships.
 #[cfg(unix)]
 #[test]
 fn packaged_opencode_policy_validates_against_the_catalog_nessa_ships() {
@@ -643,11 +564,6 @@ fn spec_catalog_009_fingerprint_inputs() {
     }
 }
 
-/// Fixed provider composition does not project OpenCode availability.
-///
-/// Readiness distinguishes missing runtime evidence from invalid static policy
-/// in `CurrentAgentResolver`, where the two facts are observed coherently.
-// `providers` is Unix-only; on other platforms it refuses outright.
 #[cfg(unix)]
 #[test]
 fn fixed_provider_composition_defers_opencode_without_marking_it_unavailable() {
@@ -677,13 +593,6 @@ fn fixed_provider_composition_defers_opencode_without_marking_it_unavailable() {
     );
 }
 
-/// The agent the installation is set to use is the exception.
-///
-/// A server that cannot start a conversation on the agent it is set to is not a
-/// degraded server, so that one is still fatal — and saying so at startup is
-/// the only place it can be said, since the alternative is a gateway that
-/// refuses the first conversation anybody opens.
-// `providers` is Unix-only; on other platforms it refuses outright.
 #[cfg(unix)]
 #[test]
 fn the_selected_agent_failing_to_build_is_still_fatal() {
@@ -792,11 +701,6 @@ fn the_agent_is_launched_with_the_path_that_rule_chose() {
     );
 }
 
-/// An image source none of these tests reads.
-///
-/// `providers` hands one to every agent it builds; what is asserted above is
-/// which agents got built, and nothing here ever prompts, so a source that
-/// panics if read is the honest stand-in.
 #[cfg(unix)]
 struct NoImages;
 #[cfg(unix)]

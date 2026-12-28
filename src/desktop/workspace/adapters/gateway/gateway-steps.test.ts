@@ -1,4 +1,3 @@
-/** A gateway tool call as a step of its message: kind, status, times on this device's clock, input, and an edit's diff. */
 import { describe, expect, it } from "vitest"
 import type { SessionTool } from "@nessa/client/internal"
 import { askedReason, lineDelta, toolStep } from "./gateway-steps"
@@ -14,7 +13,6 @@ const tool = (change: Partial<SessionTool> = {}): SessionTool => ({
   ...change,
 })
 
-// The gateway's clock reads 10 s ahead of this device's.
 const clock = { turnEnded: false, serverNowMs: 1_000_000, receivedAtMs: 990_000 }
 
 describe("why an agent asks for a command", () => {
@@ -104,7 +102,6 @@ describe("a tool call as a step", () => {
     expect(at("running", true)).toBe("stopped")
     expect(at("pending", true)).toBe("stopped")
     expect(at("failed", true)).toBe("failed")
-    // A status this window does not know reads as finished.
     expect(at("cancelled", false)).toBe("completed")
   })
 
@@ -116,7 +113,6 @@ describe("a tool call as a step", () => {
         details: "Applied with a warning\nFile: ci/sign.sh\n…",
         changes: [
           { path: "ci/sign.sh", before: "a\nb", after: "a\nc\nd", cut: false },
-          // Created: nothing before it.
           { path: "ci/new.sh", after: "x", cut: false },
         ],
       }),
@@ -128,7 +124,6 @@ describe("a tool call as a step", () => {
       added: 3,
       removed: 1,
     })
-    // What else it reported beside the change stays its output.
     expect(step.output).toBe("Applied with a warning\nFile: ci/sign.sh\n…")
   })
 
@@ -140,7 +135,6 @@ describe("a tool call as a step", () => {
       }),
       clock,
     )
-    // The trace says the diff shows only the file's start.
     expect(step.diff).toEqual({ filename: "a", from: "x", to: "y", cut: true })
     expect(step.added).toBeUndefined()
     expect(step.removed).toBeUndefined()
@@ -177,7 +171,6 @@ describe("an edit's line counts", () => {
       added: 2,
       removed: 0,
     })
-    // The closing newline is not a line; a blank line before it is.
     expect(lineDelta({ filename: "a", from: "", to: "x\n" })).toEqual({
       added: 1,
       removed: 0,

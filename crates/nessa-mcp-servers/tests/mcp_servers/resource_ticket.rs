@@ -1,5 +1,3 @@
-//! A resource ticket's spelling, against the protocol schema that publishes
-//! it, and its digest.
 use super::*;
 use serde_json::Value;
 
@@ -12,7 +10,6 @@ fn schema_ticket() -> Value {
     schema["$defs"]["McpAppsGetResourceResult"]["properties"]["ticket"].clone()
 }
 
-/// The characters a `^[…]{n}$` pattern's one class admits, and `n`.
 fn single_class(pattern: &str) -> (Vec<char>, usize) {
     let inner = pattern
         .strip_prefix("^[")
@@ -24,7 +21,6 @@ fn single_class(pattern: &str) -> (Vec<char>, usize) {
     let mut admitted = Vec::new();
     let mut index = 0;
     while index < chars.len() {
-        // A `-` between two characters is a range; anywhere else, itself.
         if index + 2 < chars.len() && chars[index + 1] == '-' {
             admitted.extend(chars[index]..=chars[index + 2]);
             index += 3;
@@ -51,7 +47,6 @@ fn a_ticket_is_43_characters_of_the_schemas_alphabet() {
         assert_eq!(ticket.len(), length, "{ticket}");
         assert!(ticket.chars().all(|c| alphabet.contains(&c)), "{ticket}");
     }
-    // All 256 bits are in it: distinct bytes, distinct tickets.
     let mut other = [0u8; 32];
     other[31] = 1;
     assert_ne!(resource_ticket([0; 32]), resource_ticket(other));

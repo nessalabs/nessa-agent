@@ -134,7 +134,6 @@ function workingConversation(id: string): Conversation {
   }
 }
 
-/** The same turn once it has finished: the line is now a way in. */
 const settled = (value: Conversation): Conversation => ({
   ...value,
   phase: "idle",
@@ -293,7 +292,6 @@ function queuedConversation(): Conversation {
 
 let container: HTMLDivElement
 let root: Root
-// The injected wall clock every render reads; a test moves it by hand.
 let time = 1_000
 
 async function render(conversation: Conversation) {
@@ -457,7 +455,6 @@ it("renders one working status, with permission controls still reachable", async
 
   const activities = container.querySelectorAll('[data-slot="agent-activity"]')
   expect(activities).toHaveLength(1)
-  // While the turn runs the line is a status, not a control: nothing to open.
   expect(activities.item(0).textContent).toBe("Running")
   expect(activities.item(0).querySelector("button")).toBeNull()
   expect(container.querySelector('[aria-label="Approve Approve shell"]')).not.toBeNull()
@@ -487,9 +484,6 @@ it("opens a finished turn's working in order, and clears a stale or foreign sele
   expect(document.body.textContent).toContain("needle")
   expect(document.body.textContent).toContain("No matches")
 
-  // Both conversations deliberately reuse the turn, tool, and activity ids.
-  // A selected segment belongs to the conversation that opened it, so an
-  // immediate tab switch must not retarget the open sheet to the collision.
   await render(settled(workingConversation("second")))
   expect(document.body.querySelector('[aria-label="Agent working"]')).toBeNull()
 
@@ -665,8 +659,6 @@ it("renders one terminal notice across multiple text rows and repeated renders",
     expect(notices).toHaveLength(1)
     expect(notices.item(0).textContent).toBe("failed")
   }
-  // The answer stays in the conversation; what the turn said on the way is
-  // working, one line behind the cue rather than a second bubble.
   expect(container.textContent).toContain("Second.")
   expect(container.textContent).not.toContain("First.")
   expect(container.querySelectorAll('[data-slot="agent-activity"]')).toHaveLength(1)

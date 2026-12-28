@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The gateway source against a fake client, one or more tests per row of the
- * tables on #248 and #702 (row ids in the test names): connection (C), the
- * index and conversations (R, D), writes (W), refusals (F), the connect
- * rules of #419 (S), MCP Apps (#384) and an app's review (#436, P). The D
- * rows are the desktop rows of `docs/design/record-subscriptions.md`.
- */
 import { createHash } from "node:crypto"
 import described from "../../../../../protocol/defaults/agents-described.json"
 import { learnAgents } from "../../../../onboarding/model/onboarding"
@@ -65,7 +58,6 @@ const { a: conversationA, b: conversationB, s: conversationS } = gatewayConversa
 const timing = { callMs: 5_000, workspaceCallMs: 20_000, retryMs: 1_000 }
 const model = { provider: "anthropic", modelId: "claude-opus-5" }
 
-/** A clock and timers the test moves by hand. */
 function manualClock() {
   let now = 1_000_000
   let timers: { at: number; run: () => void; cancelled: boolean }[] = []
@@ -102,7 +94,6 @@ const flush = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve()
 }
 
-/** Images read back from data URLs, named by their SHA-256 as the window's Web Crypto would. */
 const testImageBytes = {
   bytes: async (url: string) => (await fetch(url)).blob(),
   digest: async (bytes: Blob) =>
@@ -170,7 +161,6 @@ const permission = (
   toolId: "t1",
   title: "Run pnpm test",
   options: [
-    // Listed deny first, and labelled nothing like their effect: the effect decides.
     { id: "opt-b", label: "Nope", effect: "deny", remembers: false },
     { id: "opt-a", label: "Sure", effect: "allow", remembers: false },
   ],
@@ -706,7 +696,6 @@ describe("the index and the list subscription", () => {
     const { gateway, source, updates, follow } = started()
     follow()
     await source.index()
-    // Another window makes a channel and starts a conversation in it.
     await gateway.createChannel({
       requestId: "elsewhere",
       name: "design-review",
@@ -724,7 +713,6 @@ describe("the index and the list subscription", () => {
     expect(
       index.sessions.find((session) => session.id === conversationA)?.channelId,
     ).toBe(channelId)
-    // Said again, it is known now: no second resync.
     updates.length = 0
     gateway.rows.set(conversationA, {
       ...row(conversationA),
@@ -891,7 +879,6 @@ describe("the index and the list subscription", () => {
     const { gateway, source, follow, advance, updates } = started()
     follow()
     await source.index()
-    // The list opened again at once after it lagged is refused; so is the index.
     for (let i = 0; i < 2; i++)
       gateway.once("followList", () => Promise.reject(rpcCode("not_allowed")))
     gateway.endList({ again: true })
@@ -972,12 +959,10 @@ describe("conversations", () => {
     gateway.publish(conversationA)
     await flush()
     expect(transcriptsOf(updates, conversationA)).toHaveLength(1)
-    // A fresh fold numbers the same content anew: nothing to say.
     gateway.views.set(conversationA, view(conversationA, { revision: "y" }))
     gateway.publish(conversationA)
     await flush()
     expect(transcriptsOf(updates, conversationA)).toHaveLength(1)
-    // A live fact changes without the fold's revision: said.
     gateway.views.set(
       conversationA,
       view(conversationA, { revision: "y", title: "Renamed" }),
@@ -1005,7 +990,6 @@ describe("conversations", () => {
   })
 
   it("a review's deadline is put on the window's clock as its frame arrives, whatever the gateway's clock reads", async () => {
-    // The window's clock is the manual one, far behind the gateway's.
     const { gateway, source } = started()
     gateway.views.set(
       conversationA,
@@ -1025,7 +1009,6 @@ describe("conversations", () => {
       }),
     )
     await source.transcript(conversationA)
-    // Read whole from its live owner, then put on the window's clock.
     await flush()
     const transcript = await source.transcript(conversationA)
     expect(transcript.approvals[0]?.deadline?.dueAtMs).toBe(1_000_000 + 30_000)
@@ -1137,7 +1120,6 @@ describe("conversations", () => {
     await source.index()
     follow()
     await flush()
-    // The chat is opened: what it shows is the read the list row began.
     await source.transcript("a")
     await flush()
     expect(gateway.count("questionReview")).toBe(1)
@@ -1214,8 +1196,6 @@ describe("conversations", () => {
 
   it("says there is nothing to stop when a message still says running after its turn stopped", async () => {
     const { gateway, source } = started()
-    // The projection keeps a stopped turn running until its result is
-    // committed; the peek knows no turn is active.
     gateway.views.set("a", view("a", { messages: [running()] }))
     expect(atWork(await source.transcript("a"))).toBe(true)
     await expect(source.stop("a", "person")).rejects.toMatchObject({
@@ -1315,8 +1295,6 @@ describe("conversations", () => {
     await source.transcript("a")
     await flush()
 
-    // Asked again under the same identities: a question of its own, listed
-    // under its own key.
     const again = "c".repeat(32)
     gateway.views.set(
       "a",
@@ -1627,18 +1605,15 @@ describe("conversations", () => {
     follow()
     await source.index()
     for (const id of ids.slice(0, 8)) await source.transcript(id)
-    // c0, the oldest, is kept: c1 is let go in its place.
     source.keepFollowing("c0")
     await source.transcript("c8")
     await flush()
     expect(gateway.live("c0")).toBe(1)
     expect(gateway.live("c1")).toBe(0)
-    // Kept no more, it is the oldest again and goes next.
     source.keepFollowing(null)
     await source.transcript("c9")
     await flush()
     expect(gateway.live("c0")).toBe(0)
-    // Kept again after it was let go: followed again at once.
     source.keepFollowing("c0")
     await flush()
     expect(followsOf(gateway, "c0")).toHaveLength(2)
@@ -1799,7 +1774,6 @@ describe("conversations", () => {
     await flush()
     expect(gateway.count("followList")).toBe(1)
     expect(followsOf(gateway, conversationA)).toHaveLength(1)
-    // Mounted, unmounted and mounted again, as StrictMode does.
     stop()
     follow()
     await flush()
@@ -1886,7 +1860,6 @@ describe("every call settles on its own timer (C4)", () => {
     const first = source.index().catch((error: unknown) => error)
     await advance(timing.callMs)
     expect(await first).toBeInstanceOf(WorkspaceSourceError)
-    // Given up, not waited on: the next call makes a new attempt, which connects.
     await expect(source.index()).resolves.toMatchObject({ sessions: [] })
     expect(attempts).toBe(2)
   })
@@ -2087,7 +2060,6 @@ describe("a connection that could not be made says why (#419)", () => {
     const store = testStore(source)
     await store.dispatch(loadWorkspace())
     await flush()
-    // Gone for good; the next call connects again, and is refused.
     gateway.setState({
       status: "closed",
       error: new NessaConnectionClosedError(4001, ""),
@@ -2156,7 +2128,6 @@ describe("a connection that could not be made says why (#419)", () => {
     warn.mockRestore()
   })
 
-  /** A source whose first connect succeeds, and every later one is refused as signed out. */
   function signedOutAfterFirst() {
     const gateway = fakeGateway()
     let attempts = 0
@@ -2207,7 +2178,6 @@ describe("a connection that could not be made says why (#419)", () => {
     warn.mockRestore()
   })
 
-  /** Connect attempts, counted, refused while `refuse` says so. */
   function counted(gateway = fakeGateway()) {
     const state = { attempts: 0, refuse: true }
     const started_ = started(gateway, () => {
@@ -2240,7 +2210,6 @@ describe("a connection that could not be made says why (#419)", () => {
     await advance(timing.retryMs / 2)
     await expect(source.index()).rejects.toMatchObject({ reason: "signed-out" })
     expect(state.attempts).toBe(2)
-    // The clock's turn comes inside the person's wait: it connects nothing.
     await advance(timing.retryMs / 2)
     expect(state.attempts).toBe(2)
     await advance(timing.retryMs)
@@ -2260,7 +2229,6 @@ describe("a connection that could not be made says why (#419)", () => {
       status: "closed",
       error: new NessaConnectionClosedError(1006, ""),
     })
-    // No wait is left over: the clock's next turn connects.
     await advance(timing.retryMs)
     expect(state.attempts).toBe(3)
     warn.mockRestore()
@@ -2290,7 +2258,6 @@ describe("a connection that could not be made says why (#419)", () => {
     const first = source.index().catch((error: unknown) => error)
     await advance(timing.callMs)
     expect(await first).toMatchObject({ reason: "unavailable" })
-    // The index joined the subscriptions' one attempt; then the wait.
     expect(state.attempts).toBe(1)
     await advance(timing.retryMs - 1)
     expect(state.attempts).toBe(1)
@@ -2321,11 +2288,6 @@ describe("a connection that could not be made says why (#419)", () => {
     warn.mockRestore()
   })
 
-  /**
-   * A client whose handshake finished and whose connection is already closed.
-   * `onConnectionStateChange` does not replay that close: the fake, like the
-   * real client, only reports a later transition.
-   */
   function closedClient(error: Error) {
     const gateway = fakeGateway()
     gateway.setState({ status: "closed", error })
@@ -2364,12 +2326,10 @@ describe("a connection that could not be made says why (#419)", () => {
     expect(dead.closed()).toBe(true)
     expect(dead.count("followList")).toBe(0)
     expect(attempts).toBe(1)
-    // The failed attempt starts the same wait as any refused connect.
     await advance(timing.retryMs - 1)
     expect(attempts).toBe(1)
     await expect(source.connected()).rejects.toMatchObject({ reason: "unavailable" })
     expect(attempts).toBe(1)
-    // A person's call does not wait out that budget.
     await expect(source.index()).resolves.toMatchObject({ sessions: [] })
     expect(attempts).toBe(2)
     expect(live.count("followList")).toBe(1)
@@ -2390,7 +2350,6 @@ describe("a connection that could not be made says why (#419)", () => {
         handler: (state: FakeGateway["client"]["connectionState"]) => void,
       ) {
         const off = inner.onConnectionStateChange(handler)
-        // The close is reported before `current` can see it.
         gateway.setState({ status: "closed", error: revoked })
         return off
       },
@@ -2475,8 +2434,6 @@ describe("a connection that could not be made says why (#419)", () => {
       attempt: 1,
       error: new NessaConnectionClosedError(1006, ""),
     })
-    // It may have been answered elsewhere meanwhile: only the new socket's
-    // own set, which the client hands over, says what still waits.
     gateway.setState({ status: "connected" })
     await settle()
     expect(waiting).toEqual([[noticed(pending)], []])
@@ -2666,12 +2623,10 @@ describe("a connection that could not be made says why (#419)", () => {
       view(conversationA, { messages: [running()], permissions: [asked] }),
     )
     const { source, state } = counted(gateway)
-    // Read whole first: only a review the window was shown is answered.
     state.refuse = false
     await source.transcript(conversationA)
     await flush()
     expect(state.attempts).toBe(1)
-    // Then the connection goes, and connecting again is refused: it waits.
     state.refuse = true
     gateway.setState({
       status: "closed",
@@ -2679,7 +2634,6 @@ describe("a connection that could not be made says why (#419)", () => {
     })
     await source.index().catch(() => undefined)
     expect(state.attempts).toBe(2)
-    // The gateway is back: the person's answer connects at once and is sent.
     state.refuse = false
     gateway.setState({ status: "connected" })
     await flush()
@@ -2952,7 +2906,6 @@ describe("the connection", () => {
     follow()
     await source.index()
     gateway.setState({ status: "closed", error: new Error("gone") })
-    // The close drops the client and does not resync. The next client does.
     expect(told(updates)).toEqual([])
     await source.index()
     expect(attempts).toBe(2)
@@ -3138,7 +3091,6 @@ describe("writes", () => {
   it("W1: a first message's images go into its conversation before the message, which names what it holds", async () => {
     const { gateway, source } = started()
     const bytes = new Uint8Array([1, 2, 3])
-    // Any URL the window can read the bytes back from; the window's own is an object URL.
     const url = `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`
     await source.send({
       sessionId: conversationS,
@@ -3353,7 +3305,6 @@ describe("writes", () => {
       start: { channelId, title: "Hello" },
     })
     await advance(timing.retryMs)
-    // Asked before its record was written: not there yet, and not gone.
     expect(followsOf(gateway, conversationS)).toHaveLength(1)
     expect(
       updates.some(
@@ -3361,7 +3312,6 @@ describe("writes", () => {
           update.kind === "session-removed" && update.sessionId === conversationS,
       ),
     ).toBe(false)
-    // Written: the next try follows it while the machine is still being made.
     gateway.views.set(conversationS, view(conversationS))
     await advance(timing.retryMs)
     expect(followsOf(gateway, conversationS)).toHaveLength(2)
@@ -3404,7 +3354,6 @@ describe("writes", () => {
           update.kind === "session-removed" && update.sessionId === conversationS,
       ),
     ).toBe(false)
-    // Let go: not asked for again on every retry.
     const asked = followsOf(gateway, conversationS).length
     await advance(timing.retryMs * 3)
     expect(followsOf(gateway, conversationS)).toHaveLength(asked)
@@ -3423,13 +3372,10 @@ describe("writes", () => {
     gateway.once("send", () => Promise.reject(new NessaConnectionClosedError(1006, "")))
     await expect(source.send(message)).rejects.toMatchObject({ reason: "unavailable" })
     await source.send(message)
-    // A later message sends no create: the gateway resolves the conversation itself.
     expect(gateway.count("create")).toBe(0)
     const sends = gateway.calls.filter((call) => call.method === "send")
     const ids = sends.map((call) => call.args[4] as { turnId: string; requestId: string })
     expect(ids.map((sent) => sent.turnId)).toEqual(["m", "m"])
-    // A command whose answer was lost reads as unresolved for good, and one
-    // refused keeps its refusal: under the same request it could never send.
     expect(ids[0]!.requestId).not.toBe(ids[1]!.requestId)
   })
 
@@ -3466,7 +3412,6 @@ describe("writes", () => {
     )
     gateway.publish(conversationA)
     await flush()
-    // Its first count listed the review loading, its second showed it read.
     expect(updates).toContainEqual({
       kind: "transcript",
       transcript: expect.objectContaining({ approvals: [], revision: 3 }),
@@ -3490,7 +3435,6 @@ describe("writes", () => {
     follow()
     const shown = await source.transcript(conversationA)
     expect(shown.approvals[0]).toMatchObject({ command: "Write", loading: "reading" })
-    // Nothing is answered before the person could see all of what it allows.
     await expect(
       source.approve(
         conversationA,
@@ -3762,7 +3706,6 @@ describe("writes", () => {
     gateway.views.set("a", view("a", { messages: [running()], questions: [first] }))
     await source.transcript("a")
     await flush()
-    // After a restart the agent asks again under the same ids: another question.
     const again = { ...first, questionSetId: "d".repeat(32), message: "Where now?" }
     let release = () => {}
     const reading = new Promise<void>((resolve) => (release = resolve))
@@ -3771,11 +3714,9 @@ describe("writes", () => {
     gateway.publish("a")
     await flush()
     const choices = [{ key: "where", values: ["here"] }]
-    // The card the person saw names the first: stale, and nothing is answered.
     await expect(
       source.answerQuestion("a", "turn", "q1", choices, "person", questionKey(first)),
     ).rejects.toMatchObject({ reason: "not-waiting" })
-    // The second, not read yet, offers no answer either.
     await expect(
       source.answerQuestion("a", "turn", "q1", choices, "person", again.questionSetId),
     ).rejects.toMatchObject({ reason: "not-waiting" })
@@ -3840,7 +3781,6 @@ describe("writes", () => {
     gateway.once("archive", (normal) => archived.promise.then(normal))
     const archiving = source.archive(conversationA, "person")
     await flush()
-    // Read before the archive took effect: it still names conversationA.
     gateway.rows.set(conversationB, row(conversationB, { preview: "moved" }))
     gateway.publishList()
     await flush()
@@ -3880,7 +3820,6 @@ describe("writes", () => {
         }),
       },
     ])
-    // The list frame that follows says the same, and nothing more.
     gateway.publishList()
     await flush()
     expect(updates).toHaveLength(1)
@@ -3936,7 +3875,6 @@ describe("writes", () => {
       ["agent", "Lisbon"],
       ["handoff", ""],
     ])
-    // The list frame that follows says it again, and the source is not taken out.
     gateway.publishList()
     await flush()
     expect((await source.index()).sessions.map((session) => session.id)).toContain(
@@ -3954,7 +3892,6 @@ describe("writes", () => {
     gateway.once("rename", (normal) => renamed.promise.then(normal))
     const renaming = source.rename(conversationA, "Rain plan", "person")
     await flush()
-    // Read before the rename is stored: it still carries the old title.
     gateway.publishList()
     await flush()
     renamed.resolve()
@@ -3975,7 +3912,6 @@ describe("writes", () => {
     follow()
     await source.index()
     updates.length = 0
-    // Stored at once, answered later: the frames in between may come after it.
     const answered = deferred<void>()
     gateway.once("rename", (normal) => {
       const result = normal()
@@ -3983,8 +3919,6 @@ describe("writes", () => {
     })
     const renaming = source.rename(conversationA, "Rain plan", "person")
     await flush()
-    // Another client renames it after this rename was stored; that frame is
-    // the only one its rename sends.
     const stored = gateway.rows.get(conversationA)
     if (stored) gateway.rows.set(conversationA, { ...stored, title: "Snow plan" })
     gateway.publishList()
@@ -4234,7 +4168,6 @@ describe("writes", () => {
   it("W8: a first message and a resend on another model, before any frame, record nothing the gateway did not say", async () => {
     const { gateway, source } = started()
     const start = { channelId: "gateway-conversations", title: "Hi" }
-    // The first message's subscription is still on its way when the resend goes.
     const held = deferred<void>()
     gateway.once("followView", (normal) => held.promise.then(normal))
     await source.send({
@@ -4246,7 +4179,6 @@ describe("writes", () => {
       start,
     })
     const other = { provider: "openai", modelId: "gpt-5" }
-    // Not said yet: it cannot be told, so it goes — and it runs on what the gateway created.
     await source.send({
       sessionId: conversationS,
       messageId: "m2",
@@ -4255,7 +4187,6 @@ describe("writes", () => {
       initiator: "person",
       start,
     })
-    // Each first message opens (`create` reopens, keeping the model it was created with).
     expect(gateway.count("create")).toBe(2)
     expect(gateway.count("send")).toBe(2)
     held.resolve()
@@ -4287,7 +4218,6 @@ describe("writes", () => {
       conversationS,
       view(conversationS, { model: runs.modelId, runtime: runtime(runs.modelId, agent) }),
     )
-    // While the first message's create is on its way, a frame says what the conversation runs.
     gateway.once("create", async (normal) => {
       await source.transcript(conversationS)
       return normal()
@@ -4345,14 +4275,12 @@ describe("writes", () => {
       conversationA,
       view(conversationA, { revision: "1", messages: [running()], permissions: [asked] }),
     )
-    // Shown, then let go past the limit, so the approval follows it again.
     await source.transcript(conversationA)
     await flush()
     for (let i = 0; i < 8; i++) {
       gateway.views.set(`o${i}`, view(`o${i}`))
       await source.transcript(`o${i}`)
     }
-    // The conversation's subscription answers only after the approval's call has settled.
     const held = deferred<void>()
     gateway.once("followView", (normal) => held.promise.then(normal))
     const approving = source
@@ -4363,7 +4291,6 @@ describe("writes", () => {
     held.resolve()
     await flush()
     expect(gateway.count("answer")).toBe(0)
-    // The person answers again, and that is the answer taken.
     await source.deny(conversationA, approvalId(reviewEntry(asked)), "person", "opt-b")
     expect(
       gateway.calls
@@ -4436,7 +4363,6 @@ describe("writes", () => {
       .catch((error: unknown) => error)
     await advance(timing.callMs - 1)
     expect(await Promise.race([sending, Promise.resolve("pending")])).toBe("pending")
-    // Connected just in time for the connection, too late for this message's call.
     const ready = gateway.client
     await advance(1)
     arriving.resolve(ready)
@@ -4476,7 +4402,6 @@ describe("writes", () => {
         initiator: "person",
       })
       .catch((error: unknown) => error)
-    // Past the ordinary budget, the workspace is still being woken: still on its way.
     await advance(timing.callMs)
     expect(await Promise.race([sending, Promise.resolve("pending")])).toBe("pending")
     expect(gateway.calls.find((call) => call.method === "send")?.args.at(-1)).toEqual({
@@ -4571,7 +4496,6 @@ describe("writes", () => {
     await flush()
     await advance(timing.workspaceCallMs - 1)
     expect(await Promise.race([sending, Promise.resolve("pending")])).toBe("pending")
-    // A send the gateway never answers still settles, on its own budget.
     await advance(1)
     expect(await sending).toMatchObject({ reason: "unavailable" })
   })
@@ -4748,8 +4672,6 @@ describe("refusals are typed (F)", () => {
     })
   })
 
-  // A bare NessaRpcError comes only from a subscription or an observe page,
-  // which the client wraps in nothing: certain, since a read takes no effect.
   it("F3: a subscription refused for good is not supported", () => {
     expect(refusalOf(rpc("agent_not_configured"))).toMatchObject({
       reason: "agent-not-configured",
@@ -4845,7 +4767,6 @@ describe("refusals are typed (F)", () => {
     expect(refusalOf(refused("agent_not_configured"))).toMatchObject({
       reason: "agent-not-configured",
     })
-    // Where the target stands holds whatever the command did.
     expect(refusalOf(refused("stale_permission"))).toMatchObject({
       reason: "not-waiting",
     })
@@ -4988,7 +4909,6 @@ describe("through the window's store, unchanged", () => {
     )
     expect(outcome).toBe("sent")
     await flush()
-    // The gateway's conversation holds it under the id it was sent with: the outbox lets it go.
     expect(store.getState().workspace.outbox[conversationA]).toBeUndefined()
     expect(
       store.getState().workspace.transcripts[conversationA]?.messages.map(messageText),
@@ -4997,7 +4917,6 @@ describe("through the window's store, unchanged", () => {
 })
 
 describe("MCP Apps (#384)", () => {
-  /** A source whose apps are a recorder, told each view and each deletion. */
   function withApps(gateway: FakeGateway = fakeGateway()) {
     const { clock, advance } = manualClock()
     const told: (["observe", string, string] | ["forget", string])[] = []
@@ -5156,14 +5075,11 @@ describe("MCP Apps (#384)", () => {
   it("not found, an archive, or a complete list that leaves it out forgets nothing: a closed or archived conversation comes back", async () => {
     const { gateway, source, told, follow } = withApps()
     follow()
-    // Not found may be this caller's alone.
     await source.transcript("missing").catch(() => undefined)
-    // Archived here.
     gateway.rows.set(conversationB, row(conversationB))
     gateway.publishList()
     await source.index()
     await source.archive(conversationB, "person")
-    // Missing from a complete list: archived or deleted elsewhere, which a list cannot tell.
     gateway.rows.set("c", row("c"))
     gateway.publishList()
     await flush()
@@ -5222,7 +5138,6 @@ describe("an app's review is shown after its turn ended (#436)", () => {
     ],
   })
 
-  /** Conversations whose turns have ended, listed and followed by the window, none opened. */
   async function idle(ids: readonly string[] = [conversationA], setup = started()) {
     for (const id of ids) {
       setup.gateway.rows.set(id, row(id))
@@ -5245,7 +5160,6 @@ describe("an app's review is shown after its turn ended (#436)", () => {
     )
     gateway.publish(conversationA)
     await flush()
-    // The review is a live fact of the view: the fold's revision stays.
     gateway.views.set(
       conversationA,
       view(conversationA, { revision: "2", messages: [ended], permissions: [appReview] }),
@@ -5276,7 +5190,6 @@ describe("an app's review is shown after its turn ended (#436)", () => {
       session: expect.objectContaining({ id: conversationA, status: "needs-you" }),
     })
     answer.resolve("answered")
-    // The call settles as the app's own call did; the conversation stays followed.
     expect(await call).toBe("answered")
     await flush()
     expect(gateway.live(conversationA)).toBe(1)
@@ -5360,7 +5273,6 @@ describe("an app's review is shown after its turn ended (#436)", () => {
   })
 })
 
-// d2dbcd60f2 (#400) retained caller-owned message/model references across create.
 it("PS16: captures immutable workspace intent before creation can await", async () => {
   const { gateway, source } = started()
   const created = deferred<void>()
@@ -5614,7 +5526,6 @@ describe("earlier turns", () => {
     expect(ids(updates)).toEqual(["one", "two", "three", "four"])
     expect(latest(updates)?.history).toBeUndefined()
     expect(latest(updates)?.unread).toBeUndefined()
-    // Nothing more to read: nothing is asked.
     const asked = readCount(gateway)
     expect(await source.loadEarlier?.(conversationA, [0, 1])).toBe(false)
     expect(readCount(gateway)).toBe(asked)
@@ -5711,7 +5622,6 @@ describe("earlier turns", () => {
       expect(await source.loadEarlier?.(conversationA, [2])).toBe(false)
       await flush()
       expect(ids(updates)).toEqual(["four"])
-      // Turns it will not read are said to be left out, and not asked for again.
       const history = latest(updates)?.history
       expect(history).toMatchObject({ omitted: true })
       expect(history?.earlier).toBeUndefined()
@@ -5802,7 +5712,6 @@ describe("earlier turns", () => {
     await source.loadEarlier?.(conversationA, [0])
     await flush()
     const asked = readCount(gateway)
-    // The reply grew; the view now starts partway through it.
     gateway.views.set(
       conversationA,
       view(conversationA, {

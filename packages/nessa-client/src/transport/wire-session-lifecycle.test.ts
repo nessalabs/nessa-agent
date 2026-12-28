@@ -335,8 +335,6 @@ it("a late waiting-review subscriber is handed the set the socket already receiv
     seq: 1,
     stateVersion: 0,
   })
-  // The gateway sends the set once the socket is authenticated, before the
-  // window has subscribed.
   session.dispatchFrame(waiting("first"))
   session.dispatchFrame(waiting("second"))
   const late = vi.fn()
@@ -345,8 +343,6 @@ it("a late waiting-review subscriber is handed the set the socket already receiv
   await Promise.resolve()
   expect(late.mock.calls).toEqual([[{ reviews: [{ permissionId: "second" }] }]])
 
-  // A subscriber removed before the hand-over gets nothing; another event
-  // is not kept.
   const removed = vi.fn()
   session.onEvent("reviews.waitingChanged", removed)()
   session.dispatchFrame({ ...waiting("x"), event: "follows.changed" })

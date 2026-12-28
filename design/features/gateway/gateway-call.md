@@ -79,15 +79,17 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
 - The record-read lane stays with the socket. Its replies hold a socket slot, are
   timed from the moment the frame arrived and have a size of their own, which the
   way in doesn't have yet. `Routes` refuses such a method.
-- A person, an installed app and a visitor each have a `Gate` of their own over
-  the same routes: `product/areas.rs`, `product/app_session/way_in.rs` and
-  `product/visitor/way_in.rs`. An app's gate asks the app's rights and nothing
-  about the person's role; a visitor's asks the share. A call that no share had to admit, such as reading,
+- A person and an installed app each have a `Gate` of their own over the same
+  routes: `product/areas.rs` and `product/app_session/way_in.rs`. An app's gate
+  asks the app's rights and nothing about the person's role. A guest and a
+  visitor use the person's gate, which asks for them whether someone from
+  outside may call the method at all (`GuestCallPolicy`), and the door of each
+  handler asks the share. A visitor's call that no share had to admit, such as reading,
   reaches its handler as `AdmittedAs::Visitor`, never as `Owner`: the handler's own
   check decides it. Until every method has
-  moved, the older handlers of an app or a visitor are asked after the same
-  checks, from the same functions. An app and a visitor send one request at a
-  time, so only a method that has moved takes a place in a lane for them.
+  moved, the older handlers of an app are asked after the same checks, from the
+  same functions. An app sends one request at a time, so only a method that has
+  moved takes a place in a lane for it.
 - The gateway's side is `crates/nessa-gateway/src/product/areas.rs`: it asks
   today's session and Cedar checks and writes today's messages. Each end is one
   log line: the run, the method, the caller, how it ended, whether it happened
@@ -115,9 +117,9 @@ file in `crates/nessa-gateway/src/product` at a time.
    Neither can one that acts on its connection: its window, its terminals, its
    open documents, or closing itself (`Places` in `socket.rs`), nor one the
    socket treats specially around the call, such as `issues.list`. Then look for
-   other callers of the old function: `app_session.rs` for installed apps and
-   `visitor.rs` for visitors. Both take the way in for a method that an area
-   answers, so delete their arms with the old function. A handler that treats an
+   other callers of the old function: `app_session.rs` for installed apps. It
+   takes the way in for a method that an area answers, so delete its arm with
+   the old function. A handler that treats an
    app apart reads `AdmittedAs::App`: the app, the person it acts for and its own
    project. `AdmittedAs::Visitor` is a visitor nobody's share admitted yet: refuse what
    the old function refused them, such as `artifacts.*` calls that name no chat.
@@ -222,10 +224,10 @@ no area sets up fails the test that composes a real server.
   isn't known whether the thread was started. That thread is deleted, unless it does lead the issue.
   `.readGithub` has two minutes, because it may ask GitHub many times, and a hand-off to a
   new thread as long as starting a chat.
-- An installed app or a visitor gets the same treatment for a method that has moved: a
+- An installed app gets the same treatment for a method that has moved: a
   deadline, an answer when the handler breaks, and `busy` when the
-  gateway is full. A visitor's answer that is too large to send is refused as
-  `too_large`. They used to have none of these.
+  gateway is full. It used to have none of these. A visitor has them for every
+  method, because its connection is served like a person's.
 - `organization.listKeys`, `organization.attestGateway`, `organization.attestGuest` and `shareOffers.create*`: a paired
   device is refused as `not_allowed` instead of `not_a_member`, and when the check
   can't be read the answer is `busy` instead of

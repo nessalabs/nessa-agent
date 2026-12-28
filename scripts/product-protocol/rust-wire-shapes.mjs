@@ -1,5 +1,4 @@
 import { admitWireSchemas, wireFunctionName } from "./wire-shape-schema.mjs"
-/** Encode already-admitted Unicode into Rust, including control characters. */
 function rustString(value) {
   return (
     '"' +
@@ -13,7 +12,6 @@ function rustString(value) {
     '"'
   )
 }
-/** Emit only the admitted grammar; raw schema decisions belong to admission. */
 export function rustWireShapes(definitions, roots, references = {}) {
   const admitted = admitWireSchemas(definitions, roots, references)
   function unsigned(node, value) {

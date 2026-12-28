@@ -1,29 +1,3 @@
-//! End-to-end check and timing of protected native sync, against a real
-//! `nessa server` and real `read_only_sync` client processes. Not run in CI.
-//!
-//! Build the client with `cargo build -p nessa-client-core --example read_only_sync`.
-//!
-//! ```text
-//! protected_sync_bench --nessa PATH --client PATH [--sizes 20,200,2000]
-//! ```
-//!
-//! For each conversation size N (messages; half user, half assistant, with
-//! realistic lengths) it builds a throwaway gateway, seeds one conversation,
-//! pairs device A and device B through the owner's product socket and the
-//! client's `pair` command, syncs both, checks both caches hold exactly the
-//! gateway's messages, writes a new turn on the gateway, re-syncs both, revokes
-//! B (whose next command must purge only after its authenticated Terminal
-//! status) and checks A keeps converging. The first size also runs the
-//! adversarial probes: another key, a replayed authentication, a truncated
-//! frame and substituted scopes, each refused without touching A's cache.
-//!
-//! Every client command runs through a byte-counting TCP relay in front of the
-//! native listener, so each pass reports bytes on the wire in each direction,
-//! TLS included. Wall times are whole client processes: process start, the
-//! pinned status connection, the protected connection and the cache.
-//!
-//! The report is one JSON document on stdout; diagnostics go to stderr. The
-//! exit status is nonzero when any check fails.
 use nessa_auth::adapters::pairing::{
     FilePairingState, GatewayTrust, NativeIdentity, NativeTransport, OsEntropy,
 };
@@ -136,7 +110,6 @@ impl Arguments {
     }
 }
 
-/// Named pass/fail results, in the order they were checked.
 #[derive(Default)]
 struct Checks(Vec<(String, bool, Value)>);
 impl Checks {
@@ -185,7 +158,6 @@ fn machine() -> Value {
     })
 }
 
-/// One size: a fresh gateway, two devices, one conversation of `size` messages.
 fn run(arguments: &Arguments, size: usize, probes: bool, checks: &mut Checks) -> Value {
     let directory = tempfile::tempdir().unwrap();
     let gateway = Gateway::new(directory.path(), &arguments.nessa);
@@ -244,7 +216,6 @@ fn run(arguments: &Arguments, size: usize, probes: bool, checks: &mut Checks) ->
         &conversation,
     );
 
-    // A new turn on the gateway; both devices re-sync incrementally.
     server.stop();
     let seeded = append_turn(&gateway, &conversation, seeded);
     server = gateway.start();
@@ -270,7 +241,6 @@ fn run(arguments: &Arguments, size: usize, probes: bool, checks: &mut Checks) ->
         Value::Null
     };
 
-    // Revoke B: its next command reads Terminal and purges, A keeps reading.
     let credential_b = b.credential.lock().unwrap().clone().unwrap_or_default();
     gateway.owner().ok(
         "credentials.revoke",
@@ -342,8 +312,6 @@ fn run(arguments: &Arguments, size: usize, probes: bool, checks: &mut Checks) ->
     })
 }
 
-/// Both caches hold exactly the gateway's messages, in order, and agree with
-/// each other on every projected field but the per-read revision.
 fn converged(
     checks: &mut Checks,
     name: &str,
@@ -355,8 +323,6 @@ fn converged(
     let mut views = Vec::new();
     for (device, receiver) in devices {
         let shown = device.run(&["show", &device.cache_arg(), receiver, origin, conversation]);
-        // The retained view is display-bounded: it shows the most recent
-        // turns, and says when it left older ones out.
         let messages = messages(&shown.value["view"]);
         let truncated = shown.value["view"]["truncated"] == true;
         let expected = &seeded[seeded.len() - messages.len().min(seeded.len())..];
@@ -385,7 +351,6 @@ fn converged(
     }
 }
 
-/// (user text, assistant text) of each projected turn.
 fn messages(view: &Value) -> Vec<(String, String)> {
     view["messages"]
         .as_array()
@@ -412,8 +377,6 @@ fn messages(view: &Value) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
-/// The adversarial rows against A's real enrollment: each refused, and A's
-/// cache untouched.
 fn probe(
     checks: &mut Checks,
     gateway: &Gateway,
@@ -426,8 +389,6 @@ fn probe(
     let (pin, credential, epoch) = a.saved();
     let address = gateway.native;
     let identity = || a.identity();
-    // Another key, holding no device credential, is refused at `openProduct`
-    // before it can hold a product permit or present A's credential id.
     let stranger = Probe::open(
         address,
         NativeIdentity::generate(&mut OsEntropy).unwrap(),
@@ -439,7 +400,6 @@ fn probe(
         wrong_key["kind"] == "refused",
         wrong_key.clone(),
     );
-    // A recorded authentication replayed on another connection.
     let first = Probe::open(address, identity(), pin);
     let mut second = Probe::open(address, identity(), pin);
     let replayed = second.authenticate(&credential, &first.nonce);
@@ -448,7 +408,6 @@ fn probe(
         code(&replayed) == "not_signed_in",
         replayed.clone().unwrap_or_default(),
     );
-    // A frame cut short, then a scope naming B's receiver or a stale epoch.
     let mut truncated = Probe::open(address, identity(), pin);
     let nonce = truncated.nonce.clone();
     let ready = truncated.authenticate(&credential, &nonce);
@@ -495,7 +454,6 @@ fn code(response: &Option<Value>) -> String {
         .to_owned()
 }
 
-/// A throwaway gateway namespace and its two ports.
 struct Gateway {
     root: PathBuf,
     nessa: PathBuf,
@@ -521,8 +479,6 @@ impl Gateway {
         let native = free_address();
         let workspace = root.join("workspace");
         nessa_local_storage::create_directory(&workspace).unwrap();
-        // An agent must be configured for the conversation stack, and with it
-        // the record and catalogue sources, to be composed. Nothing starts it.
         let config = json!({
             "native": {"listenAddress": native.to_string()},
             "agents": {"workspace": workspace,
@@ -584,7 +540,6 @@ impl Gateway {
 }
 struct Server(Option<Child>);
 impl Server {
-    /// SIGTERM, and whether the process exited successfully.
     fn stop(mut self) -> bool {
         let mut child = self.0.take().unwrap();
         let _ = Command::new("kill")
@@ -634,8 +589,6 @@ fn uuid() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
-/// The owner's product socket: the real WebSocket handshake with the owner
-/// credential `auth init` wrote.
 struct Owner {
     socket: WebSocket<MaybeTlsStream<TcpStream>>,
     ready: Value,
@@ -690,7 +643,6 @@ fn read_frame(socket: &mut WebSocket<MaybeTlsStream<TcpStream>>) -> Value {
     }
 }
 
-/// One device: its private state, cache and profile, run as client processes.
 struct Device {
     name: &'static str,
     root: PathBuf,
@@ -730,8 +682,6 @@ impl Device {
     fn profile_arg(&self) -> String {
         self.profile.to_string_lossy().into_owned()
     }
-    /// Pair through the owner's product socket and the client's own `pair`
-    /// and `status` commands; returns the issued receiver.
     fn pair(&self, gateway: &Gateway) -> Option<String> {
         let mut owner = gateway.owner();
         let created = owner.ok("pairings.create", json!({}));
@@ -792,7 +742,6 @@ impl Device {
             connections: 0,
         }
     }
-    /// A client command through the relay, with its bytes on the wire.
     fn timed(&self, relay: &Relay, arguments: &[&str]) -> Ran {
         let before = relay.counters();
         let mut ran = self.run(arguments);
@@ -802,10 +751,6 @@ impl Device {
         ran.connections = after.2 - before.2;
         ran
     }
-    /// A record sync, repeated while the gateway answers `source_preparing`:
-    /// after a restart it first restores the conversation's committed view,
-    /// which is temporary unavailability, not an empty source. The pass that
-    /// ran is returned, with how many attempts and how long it took to reach.
     fn synced(&self, relay: &Relay, conversation: &str) -> (Ran, u32, f64) {
         let started = Instant::now();
         let mut attempts = 0;
@@ -822,7 +767,6 @@ impl Device {
             thread::sleep(Duration::from_millis(100));
         }
     }
-    /// Cached rows of any kind for `receiver`.
     fn cached_rows(&self, receiver: &str) -> i64 {
         let database = nessa_data::local::rusqlite::Connection::open(&self.cache).unwrap();
         [
@@ -844,8 +788,6 @@ impl Device {
         })
         .sum()
     }
-    /// The gateway pin, credential id and current epoch, read the way the
-    /// client reads them; the private state is released afterwards.
     fn saved(&self) -> ([u8; 44], String, u64) {
         let state = FilePairingState::open(&self.root, Path::new("state")).unwrap();
         let saved = state.load_credential().unwrap().unwrap();
@@ -859,7 +801,6 @@ impl Device {
             .unwrap_or(1);
         (pin, credential, epoch)
     }
-    /// The device's own key, restored from its private state.
     fn identity(&self) -> NativeIdentity {
         let state = FilePairingState::open(&self.root, Path::new("state")).unwrap();
         let (key, _, _) = state
@@ -887,7 +828,6 @@ impl Ran {
     }
 }
 
-/// A byte-counting TCP relay in front of the native listener.
 struct Relay {
     address: SocketAddr,
     up: Arc<AtomicU64>,
@@ -926,7 +866,6 @@ impl Relay {
         }
     }
     fn counters(&self) -> (u64, u64, u64) {
-        // Let the relay threads finish forwarding what the closed client sent.
         thread::sleep(Duration::from_millis(20));
         (
             self.up.load(Ordering::SeqCst),
@@ -953,13 +892,11 @@ fn copy(mut from: TcpStream, mut to: TcpStream, count: Arc<AtomicU64>) {
     });
 }
 
-/// A raw protected connection, framing product messages itself.
 struct Probe {
     transport: NativeTransport<TcpStream>,
     frames: FrameReader,
     next: u64,
     nonce: String,
-    /// The gateway's first reply: the challenge, or a refused envelope.
     first: Value,
 }
 impl Probe {
@@ -1025,8 +962,6 @@ impl Probe {
     }
 }
 
-/// Seed one conversation of `size` messages into the stopped gateway's own
-/// stores: its ownership record and complete turns in the SDK record store.
 fn seed(
     gateway: &Gateway,
     organization: &str,
@@ -1066,7 +1001,6 @@ fn seed(
         let id = SessionId::new(conversation).unwrap();
         let lease = storage.open(id.clone()).await.unwrap();
         let provider = ProviderIdentity::new("claude", "claude-sonnet-5", "workspace").unwrap();
-        // Provider observations are owned by a recorded provider session.
         let context = ProviderContext::recorded_after(
             ExecutionSessionId::new("bench-provider-session").unwrap(),
             0,
@@ -1118,7 +1052,6 @@ fn seed(
     })
 }
 
-/// One more complete turn at the end of the conversation.
 fn append_turn(
     gateway: &Gateway,
     conversation: &str,
@@ -1148,8 +1081,6 @@ fn append_turn(
     })
 }
 
-/// A complete turn: a user message of 80–400 bytes and an assistant reply of
-/// 400–2400 bytes, deterministic in the turn number.
 fn turn_record(turn: usize) -> (InvocationRecord, String, String) {
     let id = ExecutionId::new(format!("turn-{turn:06}")).unwrap();
     let user = filler(turn, 80 + (turn * 37) % 320, "Question");
@@ -1188,7 +1119,6 @@ fn turn_record(turn: usize) -> (InvocationRecord, String, String) {
     });
     (record, user, assistant)
 }
-/// The decisions that saved `record`, in the order the SDK writes them.
 fn turn_unit(record: &InvocationRecord) -> SessionSaveUnit {
     let mut input = queued_turn::waiting(record.clone());
     input.events.clear();

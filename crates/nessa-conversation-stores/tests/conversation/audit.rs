@@ -831,16 +831,11 @@ fn audit_maps_a_declined_review_as_a_claim_about_a_tool_nobody_was_offered() {
     assert_eq!(value["reason"], "tool_not_reviewable");
     assert_eq!(value["delivery"]["stage"], "selected");
     assert_eq!(value["origin"]["kind"], "runtime");
-    // The provider's claim about its own frame, named as one. A reader acting
-    // on this should know nobody checked it.
     assert_eq!(value["declaredTool"], "Monitor");
     assert!(value.get("tool").is_none());
-    // No request and no actor: a decline happens before either exists.
     assert!(value.get("request").is_none());
     assert!(value.get("actor").is_none());
 
-    // Each reason is its own fact, and an unnamed tool says so rather than
-    // being filled in.
     for (reason, code) in [
         (ReviewDeclineReason::UnreadableRequest, "unreadable_request"),
         (ReviewDeclineReason::UnusableOptions, "unusable_options"),
@@ -908,7 +903,6 @@ fn audit_maps_a_stopping_refusal_as_the_cause_of_the_stop() {
     ));
     assert_eq!(closed["outcome"], "close_session");
     assert_eq!(closed["before"], "running");
-    // Requested close. The confirmed session transition is session_closed.
     assert_eq!(closed["after"], "closing");
     assert!(closed.get("stop").is_none());
 
@@ -953,15 +947,11 @@ fn audit_maps_a_refused_ask_as_the_bindings_decision_about_no_question() {
         assert_eq!(value["reason"], code);
         assert_eq!(value["delivery"]["stage"], "written");
         assert_eq!(value["origin"]["kind"], "runtime");
-        // Refused before there was an ask to keep, and chosen by nobody; its
-        // own identity is what pairs its decision with its write.
         assert_eq!(value["refusalId"], "7");
         assert!(value["refused"].is_null());
         assert!(value.get("questionId").is_none());
         assert!(value.get("actor").is_none());
     }
-    // A refusal for room is only ever recorded with the evidence it was
-    // decided on, and takes its reason from that evidence.
     for reason in [
         QuestionRefusalReason::TooManyOpen,
         QuestionRefusalReason::TooLarge,
@@ -1127,8 +1117,6 @@ fn deploy_question() -> AgentQuestion {
 
 #[test]
 fn audit_maps_an_answer_with_its_answerer_and_the_ask_it_answered() {
-    // The ask travels with the answer, so the record alone shows the choice
-    // was one the question offered, and who chose it is the verified caller.
     let chosen = |asked: AgentQuestion, value: &str| {
         QuestionAnswerRecord::chosen(
             admit_question(asked),
@@ -1142,8 +1130,6 @@ fn audit_maps_an_answer_with_its_answerer_and_the_ask_it_answered() {
             PermissionAnswerDelivery::Written,
         )
     };
-    // A choice the recorded ask never offered cannot be recorded beside it,
-    // whatever other question it might have been checked against.
     assert_eq!(
         chosen(deploy_question(), "production").unwrap_err(),
         ExecutionError::UnofferedAnswer
@@ -1317,7 +1303,6 @@ fn audit_maps_why_a_hooks_launch_happened() {
     assert_eq!(restart["initiator"], serde_json::json!({"kind": "runtime"}));
     assert_eq!(restart["restoredContext"], true);
     assert_eq!(restart["nativeHooks"], "off");
-    // An open with no session has no attachment to point at.
     let direct = record_value(&ExecutionAuditRecord::NativeHooksLaunch(
         NativeHooksLaunchRecord::new(
             None,
@@ -1585,8 +1570,6 @@ async fn durable_queue_admission_keeps_the_admitted_model_after_selection_change
         .enqueue_steering(input("boundary"), Submitter::owner(actor()))
         .await
         .unwrap();
-    // A different initiator cannot join this active turn. Public steer takes
-    // the PromptRequired path and retains the input for its own invocation.
     let steered = match agent
         .steer(
             input("steered"),

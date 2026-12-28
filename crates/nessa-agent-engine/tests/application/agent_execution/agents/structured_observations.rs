@@ -15,7 +15,6 @@ struct PayloadEvents(Option<ExecutionEvent>, Arc<AtomicUsize>);
 impl ExecutionEventStream for PayloadEvents {
     fn next(&mut self) -> ProviderObservationFuture<'_> {
         Box::pin(async {
-            // This fixture produces invocation observations only after execute starts.
             if self.1.load(Ordering::SeqCst) == 0 {
                 return std::future::pending().await;
             }

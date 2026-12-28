@@ -1,4 +1,3 @@
-//! How one committed SDK record reads in a conversation view.
 use crate::view_of::{IntoView, ViewOf};
 use nessa_agent_domain::agent_execution::{
     executions::{AgentSource, Initiator},
@@ -33,7 +32,6 @@ impl ViewOf<CommittedViewState> for ConversationTranscriptState {
     }
 }
 
-/// The app that wrote `message`, or `None` when the person did.
 pub fn message_app(message: &UserMessage) -> Option<ConversationMessageApp> {
     match message.sender() {
         MessageSender::Person
@@ -49,7 +47,6 @@ pub fn message_app(message: &UserMessage) -> Option<ConversationMessageApp> {
     }
 }
 
-/// Read an agent message's origin from the SDK's saved sender.
 pub fn message_agent(message: &UserMessage) -> Option<ConversationAgentSource> {
     match message.sender() {
         MessageSender::Agent(source) => Some(source.into_view()),
@@ -270,7 +267,6 @@ pub(crate) fn side_of(snapshot: &SessionSnapshot) -> Option<&str> {
     snapshot.handoffs.first().and_then(side_source)
 }
 
-/// `handoff` as a view shows it.
 pub fn handoff(handoff: &HandoffRecord) -> ConversationHandoff {
     let agent = |identity: &ProviderIdentity| ConversationHandoffAgent {
         agent: nessa_types::agents::vendors::of_session_provider(identity.name())

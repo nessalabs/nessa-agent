@@ -1,4 +1,3 @@
-//! Own the private database lock and bounded physical outbox operations.
 #[cfg(test)]
 use super::{audit, publication, registry};
 use super::{
@@ -51,7 +50,6 @@ pub(super) struct Owner {
     #[cfg(any(test, feature = "test-support"))]
     pin_pause: Mutex<Option<Arc<AdmissionPause>>>,
 }
-// Only disposable native adapter fixtures can pause this actual physical work.
 #[cfg(any(test, feature = "test-support"))]
 struct AdmissionPause {
     after_commit: bool,
@@ -101,8 +99,6 @@ pub struct SqlOutbox {
     pub(super) owner: Arc<Owner>,
 }
 
-/// Retained by the physical sender before admission. Dropping an observer or a
-/// clone cannot release the native exclusion; only consumed settlement does.
 #[derive(Clone)]
 pub struct DeliveryAttempt {
     owner: Arc<Owner>,
@@ -127,7 +123,6 @@ enum AttemptWork {
 }
 
 impl SqlOutbox {
-    /// Read-only native metadata. It never publishes or reclaims owed evidence.
     pub(super) async fn read<T: Send + 'static>(
         &self,
         work: impl FnOnce(&Connection) -> Result<T, OutboxError> + Send + 'static,
@@ -207,8 +202,6 @@ impl SqlOutbox {
         .await
     }
 
-    /// Correlate supplied original facts before owed publication. This check
-    /// grants no credential or conversation permission.
     pub(super) async fn run_checked<T, C, K, W>(&self, check: K, work: W) -> Result<T, OutboxError>
     where
         T: Send + 'static,
@@ -305,8 +298,6 @@ impl SqlOutbox {
         }
     }
 
-    /// No generic publication/cleanup precedes or follows matching attempt work.
-    /// The connection mutex orders pin installation against every ordinary job.
     async fn run_attempt<T: Send + 'static>(
         &self,
         attempt: &DeliveryAttempt,
@@ -362,8 +353,6 @@ impl SqlOutbox {
                     *owner.attempt.lock().map_err(unavailable)? = Some(attempt.id);
                 }
                 None if matches!(operation, AttemptWork::Unposted) => {
-                    // Capacity can refuse admission before pin installation.
-                    // Protect a new unposted observation before writing it too.
                     if let Some(saved) = stored::by_id(&connection, attempt.before.id())? {
                         if saved.registration != attempt.registration {
                             return Err(OutboxError::Invalid);
@@ -381,8 +370,6 @@ impl SqlOutbox {
         .map_err(unavailable)?
     }
 
-    /// Called synchronously after the runtime consumes the actual settlement
-    /// acknowledgement, with all physical work joined. No Drop path clears it.
     pub fn acknowledge_attempt(&self, attempt: &DeliveryAttempt) -> Result<(), OutboxError> {
         if !Arc::ptr_eq(&self.owner, &attempt.owner) {
             return Err(OutboxError::Invalid);
@@ -394,7 +381,7 @@ impl SqlOutbox {
                 self.owner.settled.notify_waiters();
                 Ok(())
             }
-            None => Ok(()), // Admission lost before installation; no POST began.
+            None => Ok(()),
             Some(_) => Err(OutboxError::Conflict),
         }
     }
@@ -467,7 +454,6 @@ impl Outbox for SqlOutbox {
 #[path = "../../../tests/infrastructure/outbox.rs"]
 mod tests;
 
-/// Persist one checked replacement; publication and reclamation stay with the caller.
 fn write_transition(
     connection: &mut Connection,
     before: &Delivery,
@@ -539,9 +525,6 @@ fn write_transition_commit(
 }
 
 impl SqlOutbox {
-    /// The sole serial sender invokes this only after joining physical work
-    /// and settling its retained actual outcome. No remaining Sending row has
-    /// a live POST owner; reconciliation records its uncertainty without POST.
     pub async fn recover_live(&self, at_ms: u64) -> Result<(), OutboxError> {
         self.recover_sending(at_ms, DeliveryCause::Reconcile).await
     }
@@ -651,8 +634,6 @@ impl SqlOutbox {
         AdmissionControl(pause)
     }
 
-    /// Admission SQL remains owned by the calling sender even after its permit
-    /// deadline. Late success is a conditional commit, never permission to POST.
     pub async fn admit_before(
         &self,
         attempt: &DeliveryAttempt,
@@ -688,9 +669,6 @@ impl SqlOutbox {
         .await
     }
 
-    /// A retained attempt that never invoked POST observes actual local state.
-    /// This does not acknowledge its earlier failed Sending receipt. Published
-    /// retirement can remove the guarded row; that is no current work, not ACK.
     pub async fn settle_unposted(
         &self,
         attempt: &DeliveryAttempt,
@@ -728,7 +706,6 @@ impl SqlOutbox {
                     (sending.recovered(), DeliveryCause::Reconcile)
                 }
             } else if matches!(saved.delivery.phase(), Phase::Terminal(_)) {
-                // A real conditional stop/settlement won. Do not replace its fact.
                 return publish(connection, audit);
             } else {
                 return Err(OutboxError::Conflict);
@@ -749,8 +726,6 @@ impl SqlOutbox {
         .await
     }
 
-    /// Settle the supervisor's actual observation. An identical retained audit
-    /// can prove a prior commit, but absent state/evidence never proves an ACK.
     pub async fn settle_response(
         &self,
         attempt: &DeliveryAttempt,
@@ -776,8 +751,6 @@ impl SqlOutbox {
                 at_ms,
                 TransitionCommit::Attempt(None),
             )?;
-            // Do not reclaim this observation before its actual ACK returns.
-            // Later normal work still performs the existing bounded cleanup.
             publish(connection, audit)
         })
         .await
@@ -800,7 +773,6 @@ fn response_committed(
     if current.delivery != *after {
         return Err(OutboxError::Conflict);
     }
-    // Reuse the whole retained-history owner before any publication or trimming.
     restoration::validate(connection)?;
     let saved = connection.query_row(
         "SELECT id,registration,delivery,record,published,source_reset FROM audit INDEXED BY delivery_audit WHERE delivery=?1 AND json_extract(record,'$.cause')='response' ORDER BY rowid DESC LIMIT 1",

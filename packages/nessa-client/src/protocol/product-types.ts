@@ -1,4 +1,3 @@
-/** Product-session wire contract generated from protocol/product/v1.json. */
 export type {
   ConnectionReady,
   ConnectionAuthenticateParams,

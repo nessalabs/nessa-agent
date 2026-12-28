@@ -24,9 +24,7 @@ use tempfile::TempDir;
 use tokio::sync::{oneshot, Notify};
 use tokio::task::JoinHandle;
 
-/// How long a test waits for a frame it expects.
 const EXPECTED: Duration = Duration::from_secs(10);
-/// How long a test watches for a frame it expects not to come.
 const QUIET: Duration = Duration::from_millis(750);
 
 #[path = "subscriptions/peeks.rs"]
@@ -51,13 +49,10 @@ mod guests;
 pub(in crate::product) mod following;
 use following::refusal;
 
-/// A socket whose writes the test can hold: while the gate is shut, a flush
-/// does not finish, so the connection's one writer is stuck on that frame.
 #[derive(Default)]
 struct Gate {
     shut: AtomicBool,
     waker: Mutex<Option<Waker>>,
-    /// Said once a flush has parked because the gate is shut.
     held: tokio::sync::Notify,
 }
 
@@ -129,7 +124,6 @@ impl Sink<Message> for GatedSocket {
     }
 }
 
-/// The client's end of one connection.
 struct Client {
     input: tokio::sync::mpsc::UnboundedSender<Result<Message, Error>>,
     output: tokio::sync::mpsc::UnboundedReceiver<Message>,
@@ -160,7 +154,6 @@ impl Client {
         self.within(EXPECTED).await.expect("a frame in time")
     }
 
-    /// The reply to request `id`; events before it are returned beside it.
     async fn reply(&mut self, id: &str) -> (Value, Vec<Value>) {
         let mut before = Vec::new();
         loop {
@@ -207,7 +200,6 @@ impl Client {
     }
 }
 
-/// A connection to `state`'s gateway, authenticated as `session`.
 fn connect(state: ProductRouteState, session: &AuthenticatedSession) -> Client {
     let (input, incoming) = tokio::sync::mpsc::unbounded_channel();
     let (outgoing, output) = tokio::sync::mpsc::unbounded_channel();
@@ -286,7 +278,6 @@ struct SubscriptionFixture {
     _directory: TempDir,
 }
 
-/// Takes every Drive tool decision.
 struct AcceptingDriveToolAudit;
 
 impl crate::conversation::application::DriveToolAudit for AcceptingDriveToolAudit {
@@ -332,7 +323,6 @@ fn conversation_service_with_summaries(
         ConversationDependencies {
             input_files: None,
             access_policy,
-            // Agents that can change approval mode (row S20).
             agents: mode_agents(
                 provider.clone(),
                 Arc::new(RecordingModeExecutionAudit::default()),
@@ -360,7 +350,6 @@ fn conversation_service_with_summaries(
     )
     .unwrap();
     service.bind_commands(commands);
-    // The store is the grant table, as `composition::local_auth` binds it.
     service.bind_note_authors(metadata.clone());
     service.bind_drive_tools(crate::conversation::application::DriveTools {
         grants: metadata.clone(),
@@ -398,8 +387,6 @@ fn grants(authority: &Authority, actions: &[&str]) {
     .unwrap();
 }
 
-/// The agents and SSH hosts a test gateway composes at startup: one agent,
-/// one host.
 fn composed_catalog() -> AgentsListResult {
     serde_json::from_value(json!({
         "items": [{
@@ -429,6 +416,23 @@ fn composed_catalog() -> AgentsListResult {
             "runtimes": []
     }))
     .unwrap()
+}
+
+fn with_follows(
+    state: ProductRouteState,
+    grants: Option<(Arc<Devices>, Arc<LocalConversationStore>)>,
+) -> ProductRouteState {
+    let openers = nessa_gateway_frame::FollowOpeners::new()
+        .and(crate::product::library_door::tests::work_follows(
+            &state, None,
+        ))
+        .and(Arc::new(nessa_gateway_machines::AgentsFollow::new(
+            as_listed(&state),
+        )))
+        .and(Arc::new(nessa_gateway_people::GrantsFollow::new(
+            grants.map(|(devices, grants)| (devices as _, grants as _)),
+        )));
+    state.with_follow_openers(openers)
 }
 
 impl SubscriptionFixture {
@@ -503,8 +507,6 @@ impl SubscriptionFixture {
             &authority,
             &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
         );
-        // A writer that may be held past a delivery timeout without the
-        // socket giving up on the write first (rows S8, S10, S12).
         let settings = SessionSettings::new(
             Duration::from_secs(10),
             Duration::from_millis(FOLLOW_WRITE_MS * 3),
@@ -521,18 +523,7 @@ impl SubscriptionFixture {
             .with_shown_agents(Arc::new(
                 crate::product::shown_agents::stand_in::ListedAgents::of(composed_catalog()),
             ));
-        let work_opener = crate::product::library_door::tests::work_follows(&state, None);
-        let state = state.with_follow_openers(
-            nessa_gateway_frame::FollowOpeners::new()
-                .and(work_opener)
-                .and(Arc::new(nessa_gateway_machines::AgentsFollow::new(
-                    nessa_gateway_machines::agent_programs::ShownAgents {
-                        listing: Some(Arc::new(composed_catalog())),
-                        ..Default::default()
-                    },
-                )))
-                .and(Arc::new(nessa_gateway_people::GrantsFollow::new(None))),
-        );
+        let state = with_follows(state, None);
         let session = authenticate(&state).await;
         let mut fixture = Self {
             state,
@@ -572,7 +563,6 @@ impl SubscriptionFixture {
         id
     }
 
-    /// Send a turn on the fixture's conversation; the fake agent answers it.
     async fn turn(&self, execution: &str) {
         let sent = self
             .call(
@@ -590,9 +580,6 @@ impl SubscriptionFixture {
         assert_eq!(sent["ok"], true, "{sent}");
     }
 
-    /// A turn the owner sends, while the fixture's session is a paired device
-    /// or its receiver lookups are scripted: sent as a gateway that pairs
-    /// nothing would send it, so it asks no receiver binding.
     async fn owner_turn(&self, execution: &str) {
         let mut owner = self.state.clone();
         owner.reads.passive_read = None;
@@ -612,8 +599,6 @@ impl SubscriptionFixture {
         assert_eq!(sent["ok"], true, "{sent}");
     }
 
-    /// A one-shot read of the fixture's conversation, until it has settled
-    /// with `messages` messages.
     async fn settled_read(&self, messages: usize) -> Value {
         timeout(EXPECTED, async {
             loop {
@@ -635,10 +620,7 @@ impl SubscriptionFixture {
         .unwrap()
     }
 
-    /// A one-shot read until the last message is `execution`, completed:
-    /// for a history longer than one bounded view.
     async fn turn_settled(&self, execution: &str) {
-        // Generous: a long history makes each read slower.
         timeout(EXPECTED * 6, async {
             loop {
                 let view = self
@@ -663,10 +645,6 @@ impl SubscriptionFixture {
         connect(self.state.clone(), &self.session)
     }
 
-    /// Hold `client`'s writer: a health reply's flush does not finish until
-    /// the gate opens, so nothing else is taken (rows S8, S10, S12).
-    /// Returns once that flush is parked, so later commits wait on the writer
-    /// instead of each leaving their own frame.
     async fn stall(&self, client: &mut Client) {
         client.gate.shut();
         let held = client.gate.held.notified();
@@ -676,8 +654,6 @@ impl SubscriptionFixture {
             .expect("the writer is held on the stalled flush");
     }
 
-    /// A conversation whose history the test writes straight to the store,
-    /// `saves` complete saves long, with no agent ever opened on it.
     async fn seeded(&self, saves: usize) -> ConversationId {
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         let session = SessionId::new(id.to_string()).unwrap();
@@ -731,8 +707,6 @@ impl SubscriptionFixture {
         id
     }
 
-    /// One complete durable save to `id`'s records: the opening save first,
-    /// then a provider context change, so each is a real commit.
     async fn commit(&self, id: &ConversationId) {
         let id = SessionId::new(id.to_string()).unwrap();
         let writer = self.storage.open(id.clone()).await.unwrap();
@@ -761,7 +735,6 @@ impl SubscriptionFixture {
             .unwrap();
     }
 
-    /// Who the saved turn `execution` says started it, as its record holds.
     async fn initiation_of(
         &self,
         execution: &str,
@@ -779,10 +752,6 @@ impl SubscriptionFixture {
             .clone()
     }
 
-    /// The fixture's conversation replayed in full by a second record store
-    /// opened on the same files, folded by a fresh projection: nothing of the
-    /// gateway's own fold or the first store's cached reads is shared. The
-    /// first store is shut down for it, so this is a test's last step.
     async fn replayed(&self) -> Value {
         self.storage.shutdown().await.unwrap();
         let cold = RecordStorage::new(self._directory.path().join("records")).unwrap();
@@ -817,10 +786,7 @@ impl SubscriptionFixture {
     }
 }
 
-// Read grants on the socket (issue 704): rows G8, G11–G14 of
-// docs/design/read-grants.md.
 
-/// Receiver bindings by credential: what pairing would have written.
 struct Devices(std::collections::HashMap<&'static str, ReceiverBinding>);
 impl Devices {
     fn new(entries: &[(&'static str, &str, &str, bool)]) -> Arc<Self> {
@@ -856,45 +822,29 @@ impl ReceiverAuthority for Devices {
 }
 
 impl SubscriptionFixture {
-    /// Compose `devices` as the receiver authority and the fixture's store
-    /// as the grant table, as `composition::local_auth` does.
     fn with_devices(self, devices: Arc<Devices>) -> Self {
         self.with_devices_asking(devices, crate::conversation_test_support::access_policy())
     }
 
-    /// [`Self::with_devices`], with the socket asking `policy` about every
-    /// paired party; the conversation service and store keep the checked-in
-    /// policy.
     fn with_devices_asking(
         mut self,
         devices: Arc<Devices>,
         policy: Arc<dyn ConversationAccessPolicyEvaluator>,
     ) -> Self {
         let metadata = self.metadata.clone();
-        let shown = as_listed(&self.state);
-        let next = self
-            .state
-            .clone()
-            .with_passive_read(devices.clone(), metadata.clone(), metadata.clone(), policy);
-        let work_opener = crate::product::library_door::tests::work_follows(&next, None);
-        self.state = next.with_follow_openers(
-            nessa_gateway_frame::FollowOpeners::new()
-                .and(work_opener)
-                .and(Arc::new(nessa_gateway_machines::AgentsFollow::new(shown)))
-                .and(Arc::new(nessa_gateway_people::GrantsFollow::new(Some((
-                    devices, metadata,
-                ))))),
+        let next = self.state.clone().with_passive_read(
+            devices.clone(),
+            metadata.clone(),
+            metadata.clone(),
+            policy,
         );
+        self.state = with_follows(next, Some((devices, metadata)));
         if self.state.methods_not_set_up().contains(&"grants.set") {
             self.state = self.state.clone().with_areas(chat_grants(&self.state));
         }
         self
     }
 
-    /// This fixture's session signed in again as `gateway:peer`, holding
-    /// `actions`: a principal other than the owner of the conversations its
-    /// binding reads, as a peer gateway signs in. Grants are written before,
-    /// by the owner.
     async fn signed_in_as_peer(self, actions: &[&str]) -> Self {
         self.signed_in_as("gateway:peer", actions).await
     }
@@ -978,18 +928,14 @@ impl SubscriptionFixture {
     }
 }
 
-/// This session's credential is a paired device bound to receiver `receiver`.
 fn this_device(active: bool) -> Arc<Devices> {
     Devices::new(&[("credential", "receiver", "principal", active)])
 }
 
-/// Row G11: the owner's own surface reads, lists and subscribes as before,
-/// on a gateway that pairs nothing and on one that has paired devices.
 #[tokio::test]
 async fn an_owner_surface_reads_everything_it_owns() {
     for paired in [false, true] {
         let mut fixture = SubscriptionFixture::new().await;
-        // A list shows a conversation once it has a summary.
         fixture.turn("first").await;
         if paired {
             fixture = fixture.with_devices(Devices::new(&[("phone", "phone", "principal", true)]));
@@ -1005,18 +951,15 @@ async fn an_owner_surface_reads_everything_it_owns() {
     }
 }
 
-/// Row G12: a paired device on the socket sees only what it was granted.
 #[tokio::test]
 async fn a_paired_device_on_the_socket_sees_only_what_it_was_granted() {
     let fixture = SubscriptionFixture::new().await;
-    // A list shows a conversation once it has a summary.
     fixture.turn("first").await;
     let fixture = fixture.with_devices(this_device(true));
     let read = fixture
         .call("sessions.get", json!({"sessionId": fixture.id.to_string()}))
         .await;
     assert_eq!(read["error"]["code"], "session_not_found", "{read}");
-    // A device starts with an empty grant-scoped list.
     assert!(fixture.listed().await.is_empty());
     let shared = fixture
         .call(
@@ -1153,17 +1096,12 @@ async fn a_paired_reader_reads_back_a_held_file_only_where_it_was_granted() {
         fixture,
         Devices::new(&[("credential", "receiver", "grantor", true)]),
     );
-    // The fixture's session is the conversation owner's principal, so a
-    // binding owned by another principal is the peer's shape only for the
-    // grant; the ownership check is what refuses a peer's own principal.
     held.ownership
         .give(&peer.id.to_string(), "organization", "grantor");
     let reply = peer.call("artifacts.read", read).await;
     assert_eq!(reply["error"]["code"], "session_not_found", "{reply}");
 }
 
-/// A peer gateway signs in as itself and holds a read grant on the owner's
-/// conversation. `grant.artifact_read` returns the file the owner holds.
 #[tokio::test]
 async fn a_peer_gateway_reads_a_file_its_grant_allows() {
     use nessa_attachments::application::AttachmentLimits;
@@ -1247,7 +1185,6 @@ async fn a_peer_revoked_while_its_answer_waits_receives_no_view() {
     client.close().await;
 }
 
-/// Row G13: a revoke ends a device's subscription before its next batch.
 #[tokio::test]
 async fn a_revoke_ends_a_devices_follow_before_its_next_read() {
     let fixture = SubscriptionFixture::new()
@@ -1273,9 +1210,6 @@ async fn a_revoke_ends_a_devices_follow_before_its_next_read() {
     client.close().await;
 }
 
-/// Receiver bindings that cannot be read for the next `failures` lookups,
-/// then show no device: an owner's surface on a gateway whose receiver
-/// store missed a beat.
 struct FlakyReceivers(std::sync::Mutex<u32>);
 impl ReceiverAuthority for FlakyReceivers {
     fn resolve<'a>(
@@ -1323,7 +1257,6 @@ async fn a_failed_receiver_lookup_ends_an_owners_follow_to_come_back() {
     client.close().await;
 }
 
-/// Row G14: an unpaired device reads nothing, whatever it was granted.
 #[tokio::test]
 async fn an_unpaired_device_reads_nothing_whatever_it_was_granted() {
     let fixture = SubscriptionFixture::new()
@@ -1348,10 +1281,6 @@ async fn an_unpaired_device_reads_nothing_whatever_it_was_granted() {
     }
 }
 
-/// Comment and drive are written when Cedar permits `grant.comment` and
-/// `grant.drive`. That is the capability, for a gateway and for any other
-/// principal the binding reads. The journal names the principal. A match on
-/// the `gateway:` prefix is not what lets it through.
 #[tokio::test]
 async fn a_peer_is_granted_comment_and_drive_and_the_journal_names_the_principal() {
     use crate::conversation::application::ShareGrants;
@@ -1525,12 +1454,6 @@ fn link_person(fixture: &SubscriptionFixture) {
         .unwrap();
 }
 
-/// A peer with comment leaves a note and cannot send. With drive it sends
-/// text and is refused an image or a linked file. It cannot delete or
-/// re-share. A command on a conversation with no grant is not found. Revoke
-/// refuses the next command. The turn already admitted keeps its epoch. The
-/// audit names the gateway principal and the epoch, and the person when a
-/// same-person link is committed. The link does not add the capability.
 #[tokio::test]
 async fn a_peer_comments_and_drives_under_its_grant() {
     use crate::conversation::application::ShareGrantTransition;
@@ -1664,9 +1587,6 @@ async fn a_peer_comments_and_drives_under_its_grant() {
         )
         .await;
     assert_eq!(share["ok"], false, "{share}");
-    // The grant row is what a re-share would replace. The conversation's
-    // catalogue revision also moves when the turn is saved, which can land
-    // after this read.
     assert_eq!(
         fixture.metadata.grants(&fixture.id).await.unwrap().grants,
         before.grants
@@ -1689,8 +1609,6 @@ async fn a_peer_comments_and_drives_under_its_grant() {
     assert_eq!(fixture.initiation_of("driven").await, driven);
 }
 
-/// The admission audit is part of the command. When it cannot be written,
-/// the note is refused and nothing is saved.
 #[tokio::test]
 async fn a_peer_command_is_refused_when_its_admission_audit_cannot_be_recorded() {
     use crate::conversation::application::ShareGrantTransition;
@@ -1774,8 +1692,6 @@ async fn a_comment_or_drive_grant_reads_on_the_socket_as_read_does() {
     }
 }
 
-/// The commands a Drive grant admits (row J11), in the order a test sends
-/// them.
 const DRIVE_COMMANDS: [&str; 9] = [
     "sessions.send",
     "sessions.steer",
@@ -1788,11 +1704,8 @@ const DRIVE_COMMANDS: [&str; 9] = [
     "sessions.getReceipt",
 ];
 
-/// The methods a Comment grant admits, and so a Drive grant too (row J17).
 const COMMENT_COMMANDS: [&str; 2] = ["sessions.addNote", "sessions.getNote"];
 
-/// A Drive grant with the widest policy: every tool, asked as the
-/// conversation's approval mode asks.
 fn drive_access() -> crate::conversation::domain::ShareAccess {
     use crate::conversation::domain::{Capabilities, ShareAccess, ToolPolicy, ToolPreset};
     ShareAccess::new(
@@ -1802,9 +1715,6 @@ fn drive_access() -> crate::conversation::domain::ShareAccess {
     .unwrap()
 }
 
-/// Params any Drive command's handler reads, naming conversation `id`: each
-/// handler takes the fields it knows, so the test's question is admission
-/// alone.
 fn drive_params(method: &str, id: &ConversationId, execution: &str) -> Value {
     let mut params = json!({
         "sessionId": id.to_string(),
@@ -1849,7 +1759,6 @@ fn drive_params(method: &str, id: &ConversationId, execution: &str) -> Value {
             params["questionId"] = json!("question");
             params["questionSetId"] = json!("0123456789abcdef0123456789abcdef");
         }
-        // The receipt of the message `SubscriptionFixture::turn` sent.
         "sessions.getReceipt" => {
             params.as_object_mut().unwrap().remove("requestId");
             params["ofRequestId"] = json!(format!("send-{execution}"));
@@ -1863,8 +1772,6 @@ fn drive_params(method: &str, id: &ConversationId, execution: &str) -> Value {
     params
 }
 
-/// Whether `answer` got past admission: the handler answered it, success or
-/// its own refusal, and admission refused nothing.
 fn admitted(answer: &Value) -> bool {
     let code = &answer["error"]["code"];
     ![
@@ -1968,8 +1875,6 @@ async fn a_paired_session_writes_only_what_a_drive_grant_admits() {
     ] {
         assert!(others.contains(&method), "{method} is refused to a driver");
     }
-    // Refused before any conversation is read: the granted id, an
-    // ungranted one and a missing one answer alike.
     let missing = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     for method in others {
         for id in [&fixture.id, &ungranted, &missing] {
@@ -2148,6 +2053,7 @@ async fn a_drive_grant_lowered_revoked_or_unpaired_drives_no_more() {
 #[tokio::test]
 async fn a_granted_device_is_told_its_conversation_was_deleted() {
     let fixture = SubscriptionFixture::new().await;
+    fixture.service.disable_artifacts();
     fixture.turn("first").await;
     let fixture = fixture.with_devices(this_device(true));
     fixture
@@ -2235,13 +2141,6 @@ async fn a_driver_sends_text_and_names_nothing_of_the_owners() {
     assert_eq!(answer["error"]["code"], "not_allowed", "{answer}");
 }
 
-/// Row J15: a turn is saved with who started it. The owner's turn says the
-/// owner, from its own surface and while devices are paired. A driver's,
-/// sent or steered, says the Drive grant that admitted it, with the policy
-/// revision read for that command, and that its tools were checked (row
-/// J27); the owner's say they were not. The stamp is per turn: a policy
-/// changed later stamps the next turn, and a retry of the same request
-/// keeps the revision it was admitted with.
 #[tokio::test]
 async fn a_turn_is_saved_with_who_started_it() {
     use crate::conversation::application::{ShareGrantTransition, ShareGrants};
@@ -2288,7 +2187,6 @@ async fn a_turn_is_saved_with_who_started_it() {
         .await;
     let changed = revision().await;
     assert!(changed > granted);
-    // The same request again, answered from its receipt.
     fixture.turn("driven").await;
     fixture.turn("again").await;
     grants(
@@ -2309,7 +2207,6 @@ async fn a_turn_is_saved_with_who_started_it() {
         assert_eq!(saved, expected, "{execution}");
         assert_eq!(saved.tools(), tools, "{execution}");
     }
-    // The owner's own surface, unbound, on a gateway that pairs a device.
     let owner = SubscriptionFixture::new()
         .await
         .with_devices(Devices::new(&[("phone", "phone", "principal", true)]));
@@ -2326,8 +2223,6 @@ fn note_params(id: &ConversationId, request: &str, text: &str) -> Value {
     })
 }
 
-/// Valid params for `method`, one of [`COMMENT_COMMANDS`]: a note, or the
-/// status of request `request`.
 fn comment_params(method: &str, id: &ConversationId, request: &str) -> Value {
     match method {
         "sessions.addNote" => note_params(id, request, "x"),
@@ -2335,8 +2230,6 @@ fn comment_params(method: &str, id: &ConversationId, request: &str) -> Value {
     }
 }
 
-/// `method` called from the owner's own surface, on a gateway that may pair
-/// devices: the fixture's session with no receiver binding.
 async fn owner_call(fixture: &SubscriptionFixture, method: &str, params: Value) -> Value {
     let mut owner = fixture.state.clone();
     owner.reads.passive_read = None;
@@ -2349,14 +2242,12 @@ async fn owner_call(fixture: &SubscriptionFixture, method: &str, params: Value) 
 }
 
 impl SubscriptionFixture {
-    /// The notes the fixture's conversation keeps, as its records hold them.
     async fn notes(&self) -> Vec<nessa_agent_ports::agent_execution::sessions::NoteRecord> {
         let session = crate::conversation::application::conversation_session(&self.id);
         let committed = self.storage.read_committed(session).await.unwrap().unwrap();
         committed.snapshot().unwrap().notes.clone()
     }
 
-    /// Where `note` stands in the fixture's conversation's records.
     async fn note_state(
         &self,
         note: &nessa_agent_ports::agent_execution::sessions::NoteRecord,
@@ -2366,7 +2257,6 @@ impl SubscriptionFixture {
         committed.snapshot().unwrap().note_state(note)
     }
 
-    /// The notes the turn `execution` took, as its record names them.
     async fn notes_taken_by(&self, execution: &str) -> Vec<String> {
         let session = crate::conversation::application::conversation_session(&self.id);
         let committed = self.storage.read_committed(session).await.unwrap().unwrap();
@@ -2383,7 +2273,6 @@ impl SubscriptionFixture {
             .collect()
     }
 
-    /// How many turns the fixture's conversation's records hold.
     async fn turns(&self) -> usize {
         let session = crate::conversation::application::conversation_session(&self.id);
         let committed = self.storage.read_committed(session).await.unwrap().unwrap();
@@ -2391,10 +2280,6 @@ impl SubscriptionFixture {
     }
 }
 
-/// Rows J16 and J21: the owner leaves a note. Its receipt names the note,
-/// when it was accepted and that it is recorded; the conversation's records
-/// keep it with the owner as author and the owner's surface and request as
-/// actor; and it starts no turn.
 #[tokio::test]
 async fn the_owner_leaves_a_note_saved_with_who_left_it_and_no_turn() {
     use nessa_agent_domain::agent_execution::executions::Initiator;
@@ -2615,7 +2500,6 @@ async fn a_retried_note_answers_its_first_receipt_and_another_conflicts() {
         )
         .await;
     assert_eq!(changed["error"]["code"], "request_reused", "{changed}");
-    // The same request from a device: another surface and authority.
     let fixture = fixture.with_devices(this_device(true));
     fixture
         .grant_to(ShareGrantTransition::Grant(
@@ -2638,9 +2522,6 @@ async fn a_retried_note_answers_its_first_receipt_and_another_conflicts() {
         )
         .await;
     assert_eq!(device["error"]["code"], "request_reused", "{device}");
-    // The device's own note, retried after the owner raised its grant to
-    // Drive, answers its first receipt and keeps the revision it was left
-    // under.
     let left = fixture
         .call(
             "sessions.addNote",
@@ -2712,7 +2593,6 @@ async fn an_author_past_its_note_rate_is_refused_and_another_is_not() {
             ShareAccess::new(Capabilities::comment(), None).unwrap(),
         ))
         .await;
-    // Both the device and the owner's own session may write.
     grants(
         &fixture.authority,
         &nessa_types::permissions::person_and(&[]),
@@ -2764,6 +2644,7 @@ async fn message_status_finds_the_callers_own_note_by_its_request() {
 async fn a_note_outside_its_bounds_or_on_a_deleted_conversation_is_refused() {
     use nessa_agent_ports::agent_execution::sessions::NoteText;
     let fixture = SubscriptionFixture::new().await;
+    fixture.service.disable_artifacts();
     fixture.turn("first").await;
     let longest = "x".repeat(NoteText::MAX_BYTES);
     let over = "x".repeat(NoteText::MAX_BYTES + 1);
@@ -2808,8 +2689,6 @@ async fn a_note_outside_its_bounds_or_on_a_deleted_conversation_is_refused() {
     assert_eq!(status["error"]["code"], "session_deleted", "{status}");
 }
 
-// Application audit is called after the SDK acknowledgement and observed
-// application are retained, before terminal metadata is written.
 #[derive(Default)]
 struct HeldModeAudit {
     entered: Notify,
@@ -2845,7 +2724,6 @@ impl ConversationModeAudit for HeldModeAudit {
     }
 }
 
-/// A retained retirement owner refuses both the wire read and its live follow.
 #[tokio::test]
 async fn retained_stopping_publication_refuses_wire_and_follow_until_cleanup() {
     use conversation_support::{MemoryRepository, ModeReadbackFault};
@@ -2872,7 +2750,10 @@ async fn retained_stopping_publication_refuses_wire_and_follow_until_cleanup() {
             repository.clone(),
             application_audit.clone(),
         );
-        fixture.state = fixture.state.with_conversations(fixture.service.clone());
+        fixture.state = with_follows(
+            fixture.state.with_conversations(fixture.service.clone()),
+            None,
+        );
         fixture
             .service
             .read(
@@ -2902,8 +2783,6 @@ async fn retained_stopping_publication_refuses_wire_and_follow_until_cleanup() {
             tokio::time::timeout(EXPECTED, application_audit.entered.notified())
                 .await
                 .unwrap();
-            // Subscribe after the ACK is retained, before retirement can
-            // start. No pre-ACK progress remains queued on this subscription.
             let follow = client.follow_view("before-retirement", &fixture.id).await;
             let pending = client.next().await;
             assert_eq!(view(&pending)["lease"]["state"], "live");
@@ -2989,12 +2868,6 @@ fn status_params(id: &ConversationId, request: &str) -> Value {
     json!({"sessionId": id.to_string(), "ofRequestId": request})
 }
 
-/// Rows J22 and J24: the owner leaves a note for the next turn. It is
-/// pending, and shown so, placed after the last turn; the next turn the
-/// owner sends takes it, its model is given it labelled with its author
-/// ahead of the owner's words, and the turn's saved message holds those
-/// words alone. It is assigned to that turn from then on, and the turn after
-/// takes nothing.
 #[tokio::test]
 async fn the_next_turn_takes_a_pending_note_and_it_stays_assigned_to_that_turn() {
     use nessa_agent_domain::agent_execution::prompts::{NoteAuthor, NoteContext};
@@ -3063,7 +2936,6 @@ async fn the_next_turn_takes_a_pending_note_and_it_stays_assigned_to_that_turn()
     let view = fixture.settled_read(2).await;
     assert_eq!(view["notes"][0]["deliveryState"], "assigned", "{view}");
     assert_eq!(view["notes"][0]["turnId"], "second", "{view}");
-    // The same request again answers the same note, where it stands now.
     let again = fixture
         .call(
             "sessions.addNote",
@@ -3076,7 +2948,6 @@ async fn the_next_turn_takes_a_pending_note_and_it_stays_assigned_to_that_turn()
     fixture.turn("third").await;
     fixture.settled_read(3).await;
     assert!(fixture.notes_taken_by("third").await.is_empty());
-    // A record_only note is never taken.
     let recorded = fixture
         .call("sessions.addNote", note_params(&fixture.id, "kept", "fyi"))
         .await;
@@ -3089,10 +2960,6 @@ async fn the_next_turn_takes_a_pending_note_and_it_stays_assigned_to_that_turn()
     assert!(fixture.notes_taken_by("fourth").await.is_empty());
 }
 
-/// Row J23: a grant's note is checked as the next turn is admitted. Held at
-/// Comment or above, even under a changed policy, it is taken; revoked, or
-/// lowered below Comment, it is retired `permission_lost` and no turn takes
-/// it. A steer takes no note.
 #[tokio::test]
 async fn a_grants_note_is_taken_while_it_holds_comment_and_retired_once_it_does_not() {
     use crate::conversation::application::ShareGrantTransition;
@@ -3136,8 +3003,6 @@ async fn a_grants_note_is_taken_while_it_holds_comment_and_retired_once_it_does_
                 .clone()
         }
     };
-    // The owner sends a turn from its own surface, which writes; the device
-    // then reads and comments again.
     let owner_turn = |execution: &'static str, settled: usize| {
         let fixture = &fixture;
         async move {
@@ -3159,8 +3024,6 @@ async fn a_grants_note_is_taken_while_it_holds_comment_and_retired_once_it_does_
         }
     };
 
-    // Raised to Drive: a new policy revision, the role still Comment or
-    // above. The note is taken.
     let kept = leave("kept").await;
     fixture
         .grant_to(ShareGrantTransition::Grant(drive_access()))
@@ -3169,7 +3032,6 @@ async fn a_grants_note_is_taken_while_it_holds_comment_and_retired_once_it_does_
     assert_eq!(fixture.notes_taken_by("second").await, vec![kept]);
     assert_eq!(status("kept").await["deliveryState"], "assigned");
 
-    // Lowered to Read: the note is retired as the next turn is admitted.
     let lowered = leave("lowered").await;
     fixture
         .grant_to(ShareGrantTransition::Grant(
@@ -3190,7 +3052,6 @@ async fn a_grants_note_is_taken_while_it_holds_comment_and_retired_once_it_does_
                 == nessa_agent_ports::agent_execution::sessions::NoteRetirementReason::PermissionLost
     ));
 
-    // Revoked: the same.
     fixture
         .grant_to(ShareGrantTransition::Grant(comment.clone()))
         .await;
@@ -3226,8 +3087,6 @@ async fn a_grants_note_is_taken_while_it_holds_comment_and_retired_once_it_does_
     assert_eq!(shown["author"]["kind"], "grant", "{shown}");
 }
 
-/// Row J23: a steer starts no turn of its own, so it takes no note, and the
-/// note waits for the next turn the owner sends.
 #[tokio::test]
 async fn a_steer_takes_no_note() {
     let fixture = SubscriptionFixture::new().await;
@@ -3262,7 +3121,6 @@ async fn a_steer_takes_no_note() {
     assert_eq!(status["payload"]["deliveryState"], "pending", "{status}");
 }
 
-/// A Drive grant to the fixture's device with `preset`.
 fn drive_preset(
     preset: crate::conversation::domain::ToolPreset,
 ) -> crate::conversation::domain::ShareAccess {
@@ -3284,9 +3142,6 @@ async fn a_drive_turn_is_refused_where_its_tools_cannot_be_checked() {
         &fixture.authority,
         &nessa_types::permissions::person_and(&[]),
     );
-    // A turn's view settles a moment before its agent is idle, and a mode
-    // changes only while nothing runs: ask again, under a new request, while
-    // the answer is `turn_running`, until it is applied.
     let set_mode = |mode: &'static str, label: &'static str| {
         let fixture = &fixture;
         async move {
@@ -3329,8 +3184,6 @@ async fn a_drive_turn_is_refused_where_its_tools_cannot_be_checked() {
     set_mode("ask", "ask").await;
     fixture.turn("driven").await;
     fixture.settled_read(3).await;
-    // A retry of the admitted turn is answered from what was saved, not
-    // admitted again, whatever the mode is now.
     set_mode("auto", "auto-again").await;
     let turns = fixture.turns().await;
     fixture.turn("driven").await;
@@ -3357,12 +3210,6 @@ async fn a_drive_turn_is_admitted_with_the_agents_hooks_on() {
     fixture.owner_turn("owner-hooked").await;
 }
 
-/// Row J27: every call a driver's turn asks permission for is checked
-/// against the grant's policy at the turn's revision before anyone is asked.
-/// Under `read_only_tools` the agent's `write_file` is refused as the hook,
-/// the reason naming the grant, its revision, the tool and that no policy
-/// allows it, and the turn goes on. The owner's turn, and a driver's under
-/// `all`, leave the same call to the person.
 #[tokio::test]
 async fn a_drivers_tool_call_is_checked_against_the_grants_policy() {
     use crate::conversation::application::{ShareGrantTransition, ShareGrants};
@@ -3391,13 +3238,11 @@ async fn a_drivers_tool_call_is_checked_against_the_grants_policy() {
         .provider
         .request_permission
         .store(1, Ordering::SeqCst);
-    // The agent waits after asking, until the test lets it go.
     let gated = || {
         let (go, gate) = tokio::sync::oneshot::channel();
         *fixture.provider.permission_gate.lock().unwrap() = Some(gate);
         go
     };
-    // Refused by the grant's policy, as the hook.
     let go = gated();
     fixture.turn("refused").await;
     let answer = timeout(EXPECTED, async {
@@ -3421,7 +3266,6 @@ async fn a_drivers_tool_call_is_checked_against_the_grants_policy() {
     );
     go.send(()).unwrap();
     fixture.settled_read(2).await;
-    // The owner's turn, and a driver's under `all`, are left to the person.
     let fixture = &fixture;
     let pending = |execution: &'static str| async move {
         timeout(EXPECTED, async {
@@ -3572,9 +3416,6 @@ async fn a_review_notice_is_titled_as_the_list_titles_its_conversation() {
     );
 }
 
-/// A full waiting set keeps within one frame: titles are dropped when they
-/// would take it past the limit, since a frame over it closes the socket and
-/// the client that reconnects is sent the same set again.
 #[test]
 fn a_full_waiting_set_drops_titles_rather_than_outgrow_a_frame() {
     let notice = |n: usize, tool: usize, title: &str| PermissionReviewNotice {
@@ -3584,7 +3425,6 @@ fn a_full_waiting_set_drops_titles_rather_than_outgrow_a_frame() {
         tool: "t".repeat(tool),
         title: Some(title.to_owned()),
     };
-    // 48 characters of four bytes each: the longest title a summary keeps.
     let longest = "😀".repeat(48);
     let within = |set: &PermissionReviewWaiting| {
         let bytes = serde_json::to_vec(set).unwrap().len();
@@ -3593,13 +3433,11 @@ fn a_full_waiting_set_drops_titles_rather_than_outgrow_a_frame() {
             "{bytes} bytes"
         );
     };
-    // MCP tool names of a usual length: 128 reviews fit with their titles.
     let usual = super::super::forwarding::fitted_review_set(
         (0..128).map(|n| notice(n, 64, &longest)).collect(),
     );
     within(&usual);
     assert!(usual.reviews.iter().all(|review| review.title.is_some()));
-    // Long tool names: the titles go, and the set still fits.
     let long = super::super::forwarding::fitted_review_set(
         (0..128).map(|n| notice(n, 200, &longest)).collect(),
     );
@@ -3607,7 +3445,6 @@ fn a_full_waiting_set_drops_titles_rather_than_outgrow_a_frame() {
     assert!(long.reviews.iter().all(|review| review.title.is_none()));
 }
 
-/// Holds the settled-mutation save so a test can read the reply first.
 struct SettledSaveGate {
     inner: Arc<RecordStorage>,
     started: Arc<std::sync::Mutex<Option<oneshot::Sender<()>>>>,
@@ -3743,10 +3580,6 @@ impl nessa_auth::application::ports::Clock for StepClock {
     }
 }
 
-/// A subscription can read the first reply while the send's mutation save is
-/// still finishing. The sample is the wait from when the send began. Without
-/// the clock being registered at admission, that read finds no clock and
-/// records nothing.
 #[tokio::test]
 async fn first_text_seen_before_send_returns_uses_the_admission_clock() {
     use std::sync::atomic::Ordering;
@@ -3767,8 +3600,6 @@ async fn first_text_seen_before_send_returns_uses_the_admission_clock() {
     )
     .await;
     let samples = Arc::new(TimingSamples(std::sync::Mutex::new(Vec::new())));
-    // Stay inside the credential's lifetime. The sample is how far this
-    // clock moves between the send and the reply, not a fixed epoch.
     let began = fixture.state.clock.unix_milliseconds();
     let clock = Arc::new(StepClock(std::sync::atomic::AtomicU64::new(began)));
     fixture.state = fixture.state.with_local_timings(samples.clone());
@@ -3918,16 +3749,12 @@ async fn first_text_seen_before_send_returns_uses_the_admission_clock() {
     );
 }
 
-/// What [`PausingGate`] answers about every mark it is asked.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum GateSays {
     Allow,
     Withdraw,
 }
 
-/// A host note gate that answers one verdict and, once told to, holds its
-/// answer after deciding it: a turn's admission is then between the gate's
-/// check and the take, the window the issue relay's withdraw races.
 struct PausingGate {
     says: Mutex<GateSays>,
     pause: AtomicBool,
@@ -3956,13 +3783,6 @@ impl crate::conversation::application::HostNoteGate for PausingGate {
     }
 }
 
-/// nessa-agent#1540 (`issue-agent-delivery.md`): a note the host marks waits
-/// on the host's gate, not its author's grant. A withdraw that lands between
-/// the gate's yes and the turn's take wins, and the turn takes nothing; a
-/// note the gate refuses is retired `withdrawn` at the admission; one it
-/// allows is taken, and a withdraw after that finds it taken. A note a
-/// client leaves under a request that looks like the host's is an ordinary
-/// note, and the gate never judges it.
 #[tokio::test]
 async fn a_host_marked_note_is_taken_at_most_once_by_the_turn_its_gate_allows() {
     use nessa_agent_engine::agent_execution::sessions::NoteWithdrawal;
@@ -4146,8 +3966,6 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
     let canonical = std::fs::canonicalize(folder.path()).unwrap();
     let share = |credential: &str, path: &str| json!({"requestId": format!("share-{credential}"), "credentialId": credential, "path": path, "capabilities": ["read", "write"]});
     let shown = folder.path().join(".").to_str().unwrap().to_owned();
-    // Another person's pairing, or one that ended, is the folder policy's
-    // to refuse; a credential with no pairing names no one.
     for (credential, code) in [
         ("stranger", "not_allowed"),
         ("gone", "not_allowed"),

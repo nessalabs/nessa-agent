@@ -24,7 +24,6 @@ import {
 
 const id = (n: number) => `t_${n.toString(16).padStart(32, "0")}`
 
-/** Terminals kept in memory, telling each follower the whole list on each change. */
 function memoryTerminals() {
   const list: TerminalEntry[] = []
   const followers = new Set<(terminals: readonly TerminalEntry[]) => void>()

@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * What the end of setup does to its window, run the way React runs it.
- *
- * The decisions are tested as plain functions in `setup-handoff.test.ts`. This
- * is the other half: the effects that perform them, under Strict Mode because
- * `main.tsx` turns it on for this window, against a host that answers when the
- * test says so. The one property worth the DOM is that `finishSetupWindow` —
- * which shows the panel, writes setup off for good and closes this window — is
- * called exactly once per attempt however many times React runs the effect.
- */
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -29,7 +19,6 @@ vi.mock("../../host", () => host)
 import { HandoffFailed } from "./setup-gate"
 import { useSetupHandoff } from "./use-setup-handoff"
 
-/** A promise the test settles by hand, so the host answers when told to. */
 function deferred<T>() {
   let resolve!: (value: T) => void
   let reject!: (cause: unknown) => void
@@ -40,7 +29,6 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-/** The branch of `SetupGate` this hook drives, and nothing else of it. */
 function Surface({
   setupActive,
   completed,
@@ -65,7 +53,6 @@ function Surface({
 let container: HTMLDivElement
 let root: Root
 
-/** Let React commit and every pending promise run. */
 async function flush() {
   await React.act(async () => {
     await Promise.resolve()
@@ -121,7 +108,6 @@ describe("revealing the window", () => {
     host.finishSetupWindow.mockReturnValue(deferred<SetupHandoff>().promise)
     await render({ setupActive: true, completed: false })
     expect(host.revealSetupWindow).toHaveBeenCalled()
-    // Setup is still on screen, so nothing is handed over yet.
     expect(host.finishSetupWindow).not.toHaveBeenCalled()
   })
 })
@@ -132,13 +118,11 @@ describe("handing over once setup is over", () => {
     host.finishSetupWindow.mockReturnValue(answer.promise)
 
     await render({ setupActive: false, completed: true })
-    // Strict Mode has already run the effect twice by now.
     expect(host.finishSetupWindow).toHaveBeenCalledTimes(1)
 
     await render({ setupActive: false, completed: true })
     await render({ setupActive: false, completed: true })
     expect(host.finishSetupWindow).toHaveBeenCalledTimes(1)
-    // Nothing is on screen while the answer is outstanding.
     expect(container.querySelector('[role="alertdialog"]')).toBeNull()
   })
 
@@ -149,10 +133,6 @@ describe("handing over once setup is over", () => {
   })
 
   it("carries the agent setup finished on, and nothing when it did not finish", async () => {
-    // The second of the two things the host cannot know. A gateway configured
-    // for more than one agent has no default worth guessing at, so a choice
-    // that does not travel here is a choice the user made and the server never
-    // hears about.
     host.finishSetupWindow.mockReturnValue(deferred<SetupHandoff>().promise)
     await render({ setupActive: false, completed: true, agent: "codex" })
     expect(host.finishSetupWindow).toHaveBeenCalledWith(true, "codex")
@@ -177,7 +157,6 @@ describe("handing over once setup is over", () => {
 
     expect(host.finishSetupWindow).toHaveBeenCalledTimes(1)
     expect(container.innerHTML).toBe("")
-    // `afterEach` unmounts again; a second unmount of an empty root is a no-op.
   })
 })
 
@@ -215,7 +194,6 @@ describe("the screen a failed handoff leaves", () => {
     await press("Try again")
     expect(host.finishSetupWindow).toHaveBeenCalledTimes(2)
     expect(host.finishSetupWindow).toHaveBeenLastCalledWith(true, undefined)
-    // The screen is gone while the new attempt is outstanding.
     expect(container.querySelector('[role="alertdialog"]')).toBeNull()
 
     await render({ setupActive: false, completed: true })
@@ -238,13 +216,11 @@ describe("the screen a failed handoff leaves", () => {
       "Quit Nessa from the menu bar",
     )
     expect(document.activeElement).toBe(button("Close this window"))
-    // A failed close is not a reason to hand over again.
     expect(host.finishSetupWindow).toHaveBeenCalledTimes(1)
   })
 })
 
 describe("the screen a refused write leaves", () => {
-  /** A handoff whose panel came up and whose write this machine refused. */
   async function refuseTheWrite(agent?: string) {
     host.finishSetupWindow.mockResolvedValueOnce({
       outcome: "setup-not-recorded",
@@ -255,10 +231,6 @@ describe("the screen a refused write leaves", () => {
   }
 
   it("asks for the write alone, carrying the agent setup finished on", async () => {
-    // The join worth a DOM: the button is wired to the host call that records
-    // without summoning. Pointing it back at `finishSetupWindow` would summon
-    // a panel already on screen, and every assertion about the screen itself
-    // would still pass.
     await refuseTheWrite("codex")
     host.retrySetupRecord.mockResolvedValueOnce({ outcome: "handed-over" })
 
@@ -268,7 +240,6 @@ describe("the screen a refused write leaves", () => {
     expect(host.retrySetupRecord).toHaveBeenCalledTimes(1)
     expect(host.retrySetupRecord).toHaveBeenCalledWith("codex")
     expect(host.finishSetupWindow).toHaveBeenCalledTimes(1)
-    // It worked, so the window is on its way out and there is nothing left.
     expect(container.innerHTML).toBe("")
   })
 
@@ -283,8 +254,6 @@ describe("the screen a refused write leaves", () => {
     await flush()
 
     expect(container.textContent).toContain("Setup wasn’t saved")
-    // And it can be pressed again: the gate was released by the call it was
-    // claimed for, so a second attempt is not held out.
     host.retrySetupRecord.mockResolvedValueOnce({ outcome: "handed-over" })
     await press("Save again")
     await flush()

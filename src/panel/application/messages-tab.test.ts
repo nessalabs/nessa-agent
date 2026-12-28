@@ -51,8 +51,6 @@ it("hides the composer while the update or the Messages list is on screen", () =
 
 it("shows a dropped-into draft only when it is the active one under the Messages list", () => {
   expect(dropShowsDraft("viewing", "a", "a")).toBe(true)
-  // Answered late, into a draft that is no longer the active one.
   expect(dropShowsDraft("viewing", "b", "a")).toBe(false)
-  // Already on screen: nothing to show.
   expect(dropShowsDraft("open", "a", "a")).toBe(false)
 })

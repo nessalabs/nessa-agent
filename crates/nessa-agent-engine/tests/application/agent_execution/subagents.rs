@@ -1454,8 +1454,6 @@ async fn never_bound_root_terminal_store_rejection_recovers_after_resume() {
     assert!(factory.children.lock().expect("children").is_empty());
     drop(coordinator);
 
-    // Recovery must consume absence observed and saved by the original close;
-    // a fresh coordinator's empty resource map cannot establish that proof.
     let resumed = build();
     tokio::time::timeout(Duration::from_secs(2), resumed.resume())
         .await

@@ -1,7 +1,3 @@
-/**
- * The request a draft becomes (row D9 of `docs/design/read-grants.md` ›
- * "Dialog state and order").
- */
 import { describe, expect, it } from "vitest"
 import {
   draftRestarted,
@@ -37,7 +33,6 @@ describe("patterns typed", () => {
       "Read",
       "Grep",
     ])
-    // Its text changed: it is read as typed.
     expect(patternsFrom("Bash(git log,diff)", kept)).toEqual(["Bash(git log", "diff)"])
   })
 })
@@ -77,7 +72,6 @@ describe("a draft's request", () => {
       ),
     ).toEqual({
       ok: true,
-      // 0: built on a list where the device held no grant.
       request: { credentialId: "phone", role: "comment", expectedPolicyRevision: 0 },
     })
   })
@@ -115,7 +109,6 @@ describe("a draft's request", () => {
 
   it("D9: is held when the device's grant changed since the draft began", () => {
     const draft = draftFromGrant(grant())
-    // Built on the grant: it names the revision it was built on.
     expect(requestFrom(draft, [grant()], limits)).toEqual({
       ok: true,
       request: {
@@ -130,7 +123,6 @@ describe("a draft's request", () => {
         ok: false,
         reason: "changed",
       })
-    // A device that held nothing, and now holds a grant made elsewhere.
     expect(requestFrom(emptyDraft("phone"), [grant()], limits)).toEqual({
       ok: false,
       reason: "changed",
@@ -169,7 +161,6 @@ describe("a draft from a grant", () => {
         request: { expectedPolicyRevision: 2 },
       },
     )
-    // A list read later that holds another window's change shows it as changed.
     expect(
       requestFrom(
         draftSettled(draft, "phone", 2),

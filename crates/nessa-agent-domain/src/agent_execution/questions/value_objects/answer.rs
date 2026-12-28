@@ -31,8 +31,6 @@ impl QuestionChoice {
                 max_bytes: MAX_KEY_BYTES,
             });
         }
-        // A question offers at most this many answers, so choosing more than
-        // that — or the same one twice — is not a selection it could have made.
         if values.len() > MAX_OPTIONS {
             return Err(ExecutionError::TooManyValues {
                 field: "answers to one question",
@@ -119,10 +117,6 @@ impl AcceptedAnswer {
                 return Err(ExecutionError::UnofferedAnswer);
             }
         }
-        // A required question must be chosen for. What the asker required is
-        // the choice field itself: prose goes to a separate field, so words
-        // alone would leave the required one empty, and the agent would be sent
-        // content its own schema refuses in place of the answer it waited for.
         for asked in question.questions().iter().filter(|asked| asked.required()) {
             let answered = choices
                 .iter()

@@ -1,6 +1,3 @@
-//! A governed principal (an installed app): what it may keep and run is
-//! decided where its create or send takes effect, a fence ends its work, and
-//! stop and delete reach only what it owns.
 use super::*;
 use crate::application::{PrincipalAdmission, PrincipalUsage, SubmittedMessage};
 use crate::conversation_test_support::{
@@ -16,9 +13,6 @@ use uuid::Uuid;
 
 const APP: &str = "app:notes";
 
-/// Admits an app at most `kept` conversations and `busy` at work, and
-/// remembers what each call found. As the gateway's does, it can decide
-/// only for a caller signed in with a credential.
 struct Limits {
     kept: u64,
     busy: u64,
@@ -68,9 +62,6 @@ fn fixture(kept: u64, busy: u64) -> Fixture {
             deletion_audit: Arc::new(RecordingDeletionAudit::default()),
             attachments: Some(Arc::new(MemoryAttachments::default())),
             summaries: summaries.clone(),
-            // The gate never asks the catalogue, which lists a conversation
-            // only once its summary is written, or never: every count here
-            // is read from the records.
             listing: Arc::new(Unlisted),
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
@@ -84,6 +75,7 @@ fn fixture(kept: u64, busy: u64) -> Fixture {
         None,
     )
     .unwrap();
+    service.disable_artifacts();
     let limits = Arc::new(Limits {
         kept,
         busy,
@@ -153,7 +145,6 @@ async fn send(
         .map(|_| ())
 }
 
-/// Send a turn that keeps running until the returned sender is dropped.
 async fn send_held(fixture: &Fixture, id: &ConversationId, turn: &str) -> oneshot::Sender<()> {
     let (release, gate) = oneshot::channel();
     *fixture.provider.execution_gate.lock().unwrap() = Some(gate);
@@ -181,34 +172,26 @@ async fn an_app_keeps_and_runs_only_what_it_is_admitted() {
     let (a, b, c) = (new_id(), new_id(), new_id());
     create(&fixture, &a, app("create-a")).await.unwrap();
     create(&fixture, &b, app("create-b")).await.unwrap();
-    // A third is over what it may keep.
     assert!(matches!(
         create(&fixture, &c, app("create-c")).await,
         Err(ConversationError::PrincipalLimitReached)
     ));
-    // A replay of a create that took effect is answered, not counted again.
     let asked = fixture.limits.asked.lock().unwrap().len();
     create(&fixture, &a, app("create-a")).await.unwrap();
     assert_eq!(fixture.limits.asked.lock().unwrap().len(), asked);
-    // The owner is not governed: it keeps what it likes.
     create(&fixture, &new_id(), as_principal("person", "mine"))
         .await
         .unwrap();
 
-    // One at work, counted from the moment it was admitted.
     let release = send_held(&fixture, &a, "turn-a1").await;
     assert_eq!(
         activity(&fixture).await,
         PrincipalActivity { kept: 2, busy: 1 }
     );
-    // A second at work is refused: one more is over the limit.
     assert!(matches!(
         send(&fixture, &b, app("turn-b1"), "turn-b1").await,
         Err(ConversationError::PrincipalLimitReached)
     ));
-    // A message to the one already at work spends nothing: the fence alone
-    // decides it, so it passes without asking policy, even when the service
-    // sends it itself, with no credential (an auto-pick's answer).
     let asked = fixture.limits.asked.lock().unwrap().len();
     send(&fixture, &a, app("turn-a2"), "turn-a2").await.unwrap();
     let service_sent = ConversationCaller {
@@ -217,7 +200,6 @@ async fn an_app_keeps_and_runs_only_what_it_is_admitted() {
     };
     send(&fixture, &a, service_sent, "turn-a3").await.unwrap();
     assert_eq!(fixture.limits.asked.lock().unwrap().len(), asked);
-    // Work it would start is still asked, and refused without a credential.
     let service_starts = ConversationCaller {
         surface_id: "gateway".into(),
         ..app("turn-b0")
@@ -227,9 +209,6 @@ async fn an_app_keeps_and_runs_only_what_it_is_admitted() {
         Err(ConversationError::Unavailable)
     ));
 
-    // Stop closes each at work, and answers once it has settled. The test
-    // agent ends its turn only when let go, so it is let go while the stop
-    // waits.
     let service = fixture.service.clone();
     let stopping = tokio::spawn(async move { service.stop_principal(&app("stop")).await });
     tokio::time::sleep(Duration::from_millis(50)).await;
@@ -265,7 +244,6 @@ async fn a_fenced_app_starts_nothing_and_delete_leaves_it_nothing() {
         send(&fixture, &a, app("turn-a1"), "turn-a1").await,
         Err(ConversationError::PrincipalFenced)
     ));
-    // Another app, and the owner, are not fenced.
     send(
         &fixture,
         &other,
@@ -275,7 +253,6 @@ async fn a_fenced_app_starts_nothing_and_delete_leaves_it_nothing() {
     .await
     .unwrap();
 
-    // Delete takes every one it keeps, and nothing of anyone else's.
     assert_eq!(
         fixture
             .service
@@ -299,15 +276,12 @@ async fn a_fenced_app_starts_nothing_and_delete_leaves_it_nothing() {
         .await
         .unwrap();
 
-    // Issued a credential anew, it may work again.
     fixture.service.unfence_principal(&app("unfence")).await;
     create(&fixture, &new_id(), app("create-c")).await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn creates_at_once_never_pass_on_the_same_count() {
-    // The catalogue lists a conversation only once its summary is written,
-    // after its create answered: the gate counts it from its record.
     let fixture = Arc::new(fixture(1, 10));
     let creates = (0..4).map(|n| {
         let fixture = fixture.clone();

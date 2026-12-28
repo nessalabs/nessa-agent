@@ -194,10 +194,6 @@ pub(crate) fn provider_failure_with(
             "provider refused without a message"
         ),
     }
-    // ACP protocol 1 assigns -32000 to Authentication required (the pinned
-    // ACP schema), unlike a generic JSON-RPC provider code. A pinned harness
-    // that reports a sign-in failure by a structured field instead is read by
-    // its own wire; custom providers keep their generic errors.
     if super::authentication::requires_sign_in(wire, error.code, error.data.as_ref()) {
         return AgentError::AuthenticationRequired { diagnostic };
     }
@@ -292,7 +288,6 @@ struct ExpiredStop {
     session_id: ExecutionSessionId,
 }
 struct ActiveExecution {
-    // Consumed by the first accepted, nonempty answer chunk; diagnostic only.
     first_response_started: Option<ClockInstant>,
     id: i64,
     execution_id: ExecutionId,
@@ -797,7 +792,6 @@ pub(crate) async fn run<P: AcpProfile>(
     };
     let result = result
         .map_err(|failure| worker.ensure_failure_covered(OperationEffectPhase::Worker, failure));
-    // Worker, controller and reply ownership stay outside every caught phase.
     let mut execution_reply = None;
     let mut unanswered = Vec::new();
     let completed: Result<WorkerResult, AgentError> = catch_worker_panic(async {
@@ -871,8 +865,6 @@ pub(crate) async fn run<P: AcpProfile>(
         let _ = reply.send(ProviderExecutionReply::Finished(settlement.clone()));
     }
 }
-// Startup budgets are shared by every step, so only the step that was waiting
-// identifies what expired. Other failures keep their own typed meaning.
 fn startup_deadline(
     error: AgentError,
     phase: AgentStartupPhase,
@@ -891,7 +883,6 @@ struct WorkerResult {
     failure: Option<AgentError>,
 }
 
-// Poll a borrowed worker phase so unwinding cannot take its process or receipts.
 async fn catch_worker_panic<T, E>(operation: impl Future<Output = Result<T, E>>) -> Result<T, E>
 where
     E: From<AgentError>,
@@ -921,13 +912,7 @@ impl<P: AcpProfile> Worker<P> {
         execution_reply: &mut Option<ExecutionReply>,
         recovery: &ProcessCleanup,
     ) -> WorkerResult {
-        // A16: the grant stays with the provider session when this worker
-        // leaves. Drop arguments no update took before the next generation
-        // of that open can attach them. A turn that ends with the worker
-        // still running already dropped them in `message`.
         self.discard_unclaimed_arguments();
-        // No command may enter a generation that has left its drive loop. The final
-        // execution acknowledgement can wake a different runtime thread immediately.
         self.commands.close();
         let local_cancellation = self.closing && result.is_ok() && self.provider_result.is_none();
         self.begin_shutdown_grace();
@@ -979,9 +964,6 @@ impl<P: AcpProfile> Worker<P> {
                 let error = error.into_error();
                 failure = Some(retain_admitted_failure(failure, error));
             }
-            // The drive loop may have already closed this same generation and then
-            // accepted its final provider result. Keep that original audit evidence;
-            // do not reinterpret its execution cause after settlement released the ID.
             let closure = if execution.is_closed() {
                 Ok(Vec::new())
             } else {
@@ -1078,9 +1060,6 @@ impl<P: AcpProfile> Worker<P> {
             unreachable!("finalized worker settlement always reports cleanup")
         };
         let cleanup = cleanup.clone();
-        // The execution reply already carries an expected authentication refusal.
-        // Finalized facts and cleanup establish whether another failure exists;
-        // ending this stream cleanly avoids inventing a second observation fault.
         let authentication_refusal_only = execution_reply.is_some()
             && settlement.provider_result().is_some_and(|result| {
                 result
@@ -1146,8 +1125,6 @@ impl<P: AcpProfile> Worker<P> {
         let deadline = self.begin_shutdown_grace();
         let clock = self.config.clock.clone();
         let sent = within(&*clock, deadline, self.cancel_wire_requests()).await;
-        // Outside the grace, not under it: a deadline ends what the provider is
-        // told, never what is recorded about the asks it was told about.
         let closed = self
             .close_ended_questions(QuestionCancellation::SessionEnded)
             .await;
@@ -1162,16 +1139,12 @@ impl<P: AcpProfile> Worker<P> {
             self.config.max_frame_bytes,
         )?;
         let cancelled = match self.send_encoded(frame, Some(deadline)).await {
-            // Expiry means cooperative grace ended, not that explicit close failed.
             Err(AgentError::Deadline) if self.config.clock.now() >= deadline => Ok(()),
             result => result,
         };
         cancelled.and(closed)
     }
     fn current_deadline(&self) -> Option<ClockInstant> {
-        // An absolute shutdown grace is the deadline. A sooner steering,
-        // prompt, or held-prompt timer must not cut it short, and must not
-        // start another one.
         if let Some(deadline) = self.shutdown_deadline {
             return Some(deadline);
         }
@@ -1373,13 +1346,6 @@ impl<P: AcpProfile> Worker<P> {
         restore: Option<ExecutionSessionId>,
         execution: &mut Option<ExecutionController>,
     ) -> Result<(), WorkerFailure> {
-        // Two budgets, because the two halves of startup are not ours in the
-        // same way. Everything up to the child's first answer is the operating
-        // system's: exec, its first-execution scan of a freshly written
-        // executable, and the runtime's own boot. That is `launch_timeout`,
-        // and it is generous. Protocol work afterwards is the provider
-        // answering questions it is already running to answer, and keeps the
-        // tighter `startup_timeout`.
         if let Some((harness, allowed)) = self.profile.native_hooks_launch() {
             self.record_audit(
                 ExecutionAuditRecord::NativeHooksLaunch(NativeHooksLaunchRecord::new(
@@ -1395,9 +1361,6 @@ impl<P: AcpProfile> Worker<P> {
             .await?;
         }
         let spawn_deadline = self.config.clock.now() + self.config.launch_timeout;
-        // Whether saved context is being restored is decided before any step
-        // runs, so every step's deadline reports it. Reading it off the step
-        // would call a restoration that expired during `initialize` new.
         let context = if restore.is_some() {
             AgentStartupContext::Restored
         } else {
@@ -1429,9 +1392,6 @@ impl<P: AcpProfile> Worker<P> {
                 return Err(error.into());
             }
         };
-        // The child has answered, so it is running and scanned. Start the
-        // protocol budget here rather than carrying the remainder of a budget
-        // that was sized for the operating system's work.
         let deadline = self.config.clock.now() + self.config.startup_timeout;
         let fit = check_initialize(&self.profile, &init, self.admitted_version.as_ref())?;
         if let Some(VersionFit::AboveTested {
@@ -1503,8 +1463,6 @@ impl<P: AcpProfile> Worker<P> {
             ExecutionSessionId::new(fields::identifier(&result, "sessionId")?)
                 .map_err(|error| json_rpc::protocol(&error.to_string()))?
         };
-        // Retain the known context before later configuration can fail. Teardown
-        // must audit its closure even when startup never publishes ready.
         let execution = execution.insert(
             ExecutionController::with_authority_source(id, self.permission_authority.clone())
                 .launched_with(
@@ -1520,34 +1478,17 @@ impl<P: AcpProfile> Worker<P> {
         {
             return Err(json_rpc::protocol("startup advisory belongs to another session").into());
         }
-        // Resume identifies its target in the request. ACP does not require
-        // repeating that identity in the response; reject a conflicting extension
-        // without losing the local closure evidence for the requested context.
         if restore.is_some()
             && result.get("sessionId").is_some()
             && fields::identifier(&result, "sessionId")? != execution.id().as_str()
         {
             return Err(json_rpc::protocol("provider resumed a different session").into());
         }
-        // Applied in the profile's own order, because a provider can reject a
-        // later selection that an earlier one has not made available yet. Only
-        // the last response is checked as fully configured; the ones before it
-        // are checked against what the profile has settled so far.
         let configuration = self.profile.session_configuration(execution.id().as_str());
         self.profile.session_opened(&result);
-        // Which makes this result the final state exactly when there is nothing
-        // to apply after it. A profile is allowed to pin everything in its
-        // session parameters and return no requests at all; for such a profile
-        // the loop below never runs, so checking this leniently would mean
-        // publishing ready having never held anything to the settled state —
-        // with every test green, because every profile that exists today
-        // returns at least one request (the mode, after a model and an effort
-        // level where it selects them).
         self.profile
             .verify_session(&result, &self.capabilities, configuration.is_empty())?;
         let last = configuration.len().saturating_sub(1);
-        // The response held to the final state: what the agent offers is read
-        // from it once every selection has been applied.
         let mut settled = result;
         for (step, params) in configuration.into_iter().enumerate() {
             self.profile.selection_sent();
@@ -1564,21 +1505,13 @@ impl<P: AcpProfile> Worker<P> {
                 .verify_session(&result, &self.capabilities, step == last)?;
             settled = result;
         }
-        // An agent may only list its effort option once its model is selected
-        // (Codex does), so the levels are read from the settled response.
         let effort_levels =
             thought_level::offered(&settled, &self.capabilities, self.profile.effort_option())?;
         self.configured = true;
-        // Native hook suppression is published with the other negotiated facts.
-        // Unsupported does not fail this open or the same publish on
-        // restoration. Codex holds that with
-        // `codex_startup_and_restoration_continue_when_native_hook_suppression_is_unsupported`.
         let profile_capabilities = self.profile.operation_capabilities(&init);
         let published = ProviderOperationCapabilities {
             negotiated: true,
             native_steering: self.steering_supported,
-            // Only an agent that said so receives an image, and only when
-            // this process has somewhere to read the bytes from.
             image_input: self.config.images.is_some() && self.agent_accepts_images,
             session_resume: init
                 .pointer("/agentCapabilities/sessionCapabilities/resume")
@@ -1639,12 +1572,6 @@ impl<P: AcpProfile> Worker<P> {
             let input = if self.close_requested.borrow().is_some() && !self.closing {
                 Input::Close
             } else {
-                // A due permission deadline is ahead of unrelated commands. An
-                // answer or cancellation of that review already in the queue is
-                // taken before it settles. A provider frame stays behind it, so
-                // a turn end that is also ready is read after the deadline.
-                // `an_answer_already_waiting_at_the_deadline_beats_the_deadline`
-                // and `an_unrelated_command_already_queued_does_not_hold_a_due_deadline`.
                 tokio::select! { biased;
                     _ = self.close_requested.changed(), if !self.closing => Input::Close,
                     _ = self.events.closed() => Input::ConsumerGone,
@@ -1661,10 +1588,6 @@ impl<P: AcpProfile> Worker<P> {
             };
             match input {
                 Input::Close | Input::Command(None) => {
-                    // `cancel_wire_requests`, called from the cancellation
-                    // below, clears armed deadlines before this branch returns
-                    // to the wait. The shutdown grace can outlast a review, and
-                    // the deadline must not answer during it.
                     self.closing = true;
                     self.begin_shutdown_grace();
                     let request = self
@@ -1706,9 +1629,6 @@ impl<P: AcpProfile> Worker<P> {
                     if self.closing {
                         return Ok(());
                     }
-                    // A held prompt's bound can pass while the stopped turn is
-                    // still inside its grace. That prompt is refused here and
-                    // is not dispatched; the wake is not itself a worker failure.
                     self.refuse_expired_held_prompts();
                     if self.stop_reply_due() {
                         self.expire_stopped_prompts();
@@ -1746,24 +1666,6 @@ impl<P: AcpProfile> Worker<P> {
                     }
                 }
                 Input::PermissionDeadline => {
-                    // Answers and cancellations of a due review were admitted
-                    // before this wait returned. They decide it. The snapshot
-                    // is what the queue held as the deadline won, taken before
-                    // anything here is awaited: each command taken frees a
-                    // slot, and a command admitted into it came after the
-                    // deadline, so it is not taken here
-                    // (`a_command_admitted_after_the_deadline_is_not_in_its_snapshot`).
-                    // Anything else in that snapshot waits until those reviews
-                    // are settled
-                    // (`an_unrelated_command_already_queued_does_not_hold_a_due_deadline`).
-                    // Taken commands wait in `carried`, not a local, so an
-                    // early return still leaves them for teardown
-                    // (`an_admitted_command_outlives_a_deadline_batch_that_stops`).
-                    // `now` is fixed with the snapshot. A review that falls
-                    // due while this batch awaits may have an answer admitted
-                    // after the snapshot, so it waits for its own wake and
-                    // its own snapshot
-                    // (`a_review_due_during_another_settlement_keeps_its_queued_answer`).
                     let now = self.config.clock.now();
                     let admitted = self.commands.len();
                     let (due, later): (Vec<_>, Vec<_>) =
@@ -1806,15 +1708,8 @@ impl<P: AcpProfile> Worker<P> {
         &mut self,
         execution: &mut ExecutionController,
     ) -> Result<(), WorkerFailure> {
-        // Seal admission before awaiting any effects. Enqueue uses try_send (no
-        // caller-held permits), so later requests cannot grow this queue. Receiving
-        // until closed also joins a concurrent try_send already inside admission.
-        // Its admitted decisions precede aggregate closure even though the close
-        // notification arrived over an independently ordered watch channel.
         self.commands.close();
         let mut failure: Option<WorkerFailure> = None;
-        // A deadline batch that stopped early holds commands admitted before
-        // those still queued, so they are answered first.
         loop {
             let command = match self.carried.pop_front() {
                 Some(command) => command,
@@ -1828,10 +1723,6 @@ impl<P: AcpProfile> Worker<P> {
                 | Command::CancelPermission(..)
                 | Command::AnswerQuestion(..)) => {
                     if let Err(error) = self.command(execution, command).await {
-                        // Still attempt later admitted decisions and their audit
-                        // evidence; each audit/write already has a deadline.
-                        // Each admitted decision may fail independently. Keep all
-                        // failures in admission order even when its caller vanished.
                         failure = Some(match failure {
                             Some(previous) => previous.combine(error),
                             None => error,
@@ -1873,8 +1764,6 @@ impl<P: AcpProfile> Worker<P> {
         }
         failure.map_or(Ok(()), Err)
     }
-    // Keep the selected command owned while applying ready provider evidence.
-    // Batches yield without treating decoder fairness as an absence of ready messages.
     async fn drain_ready_before_dispatch(
         &mut self,
         execution: &mut ExecutionController,
@@ -1897,7 +1786,6 @@ impl<P: AcpProfile> Worker<P> {
                     .current_deadline()
                     .is_some_and(|deadline| self.config.clock.now() >= deadline)
                 {
-                    // The drive loop owns this already-established lifecycle deadline.
                     return Ok(DispatchReadiness::Interrupted(AgentError::Deadline));
                 }
                 if dispatch_deadline.is_some_and(|deadline| self.config.clock.now() >= deadline) {
@@ -1909,8 +1797,6 @@ impl<P: AcpProfile> Worker<P> {
                     return Err(AgentError::Deadline.into());
                 }
                 if !self.events.has_room(self.config.max_frame_bytes) {
-                    // Ready output waits for the consumer to take events, as in
-                    // the drive loop; closing and both deadlines still win.
                     let deadline = self
                         .current_deadline()
                         .into_iter()
@@ -1928,8 +1814,6 @@ impl<P: AcpProfile> Worker<P> {
                     }
                 }
                 let next = poll_fn(|cx| {
-                    // One bounded reader poll must distinguish input readiness from
-                    // Tokio's task budget; explicit decoder yields remain observable.
                     let next = tokio::task::unconstrained(self.reader.next());
                     tokio::pin!(next);
                     Poll::Ready(match next.poll(cx) {
@@ -1948,16 +1832,9 @@ impl<P: AcpProfile> Worker<P> {
                         self.message(execution, message?, deadline).await?;
                     }
                     None if self.reader.decoding_yielded() => {
-                        // This Pending came from the decoder's explicit fairness
-                        // yield while it still owns buffered bytes, rather than
-                        // from an empty provider pipe. Finish that buffered work.
                         tokio::task::yield_now().await;
                     }
                     None if self.reader.frame_in_progress() => {
-                        // Once the transport has observed bytes for the next
-                        // frame, an empty poll is not a dispatch boundary. Await
-                        // that frame or a lifecycle boundary; no scheduler-turn
-                        // count is used to guess when the writer is finished.
                         let deadline = self
                             .current_deadline()
                             .into_iter()
@@ -1988,9 +1865,6 @@ impl<P: AcpProfile> Worker<P> {
                         self.message(execution, message?, deadline).await?;
                     }
                     None => {
-                        // ChildStdout readiness notification can lag a completed
-                        // provider write. Probe the nonblocking OS pipe before
-                        // treating an async Pending as the dispatch boundary.
                         if self.reader.read_ready_os_bytes()? {
                             continue;
                         }
@@ -2133,9 +2007,6 @@ impl<P: AcpProfile> Worker<P> {
                 return Ok(());
             }
         };
-        // Notifications can report model-induced mode/effort adjustments before
-        // the response. Admit them against the target model; the final response
-        // must establish one complete confirmed configuration.
         self.capabilities = capabilities.clone();
         self.configured = false;
         let model_deadline = self.config.clock.now() + super::steering::MODEL_CHANGE_TIMEOUT;
@@ -2154,10 +2025,6 @@ impl<P: AcpProfile> Worker<P> {
                 Ok((mode, effort, timing, levels))
             });
         let result = match confirmed {
-            // The agent kept a preset this binding has not verified for the
-            // new model: step it down to Ask, which every model takes, rather
-            // than leave the change unconfirmable. Only between turns, as any
-            // preset change is; during one the change stays unconfirmed.
             Ok((mode, effort, timing, levels))
                 if !self.profile.verified_approval_mode(&capabilities, mode)
                     && self.active.is_none()
@@ -2359,8 +2226,6 @@ impl<P: AcpProfile> Worker<P> {
         let DispatchedPrompt {
             input, mut images, ..
         } = prompt;
-        // Held until these bytes have left as a frame, so the session's
-        // in-flight image budget covers exactly what is still retained.
         let _budget = images.take_charge();
         if let Err(error) = self.profile.validate_execution(&input, &self.capabilities) {
             let _ = reply.send(ProviderExecutionReply::Rejected(error));
@@ -2482,7 +2347,6 @@ impl<P: AcpProfile> Worker<P> {
             mut images,
             deadline,
         } = prompt;
-        // Held until these bytes have left as a frame, as for an execution.
         let _budget = images.take_charge();
         let blocks = match self.prompt_blocks(&input.user_message, images) {
             Ok(blocks) => blocks,
@@ -2518,9 +2382,6 @@ impl<P: AcpProfile> Worker<P> {
                 return Ok(());
             }
         };
-        // The acknowledgement deadline covers the write too. A frame carrying
-        // images gets the same extra time its write does; a text frame keeps
-        // exactly what is left of the fixed steering deadline.
         let acknowledged_by = deadline.expect("steering has an operation deadline")
             + json_rpc::large_frame_allowance(frame.len());
         self.sequence = id;
@@ -2655,9 +2516,6 @@ impl<P: AcpProfile> Worker<P> {
             .permission_context
             .get(&answer.id)
             .ok_or(AgentError::StalePermission)?;
-        // The once option and the execution are checked before anything is
-        // stored. A choice that was filtered out, never offered, or that names
-        // another execution leaves no rule behind.
         let once = accepted_remember(context, &answer.execution_id, effect)?.clone();
         if !context.specific {
             return Err(AgentError::InvalidInput(
@@ -2728,8 +2586,6 @@ impl<P: AcpProfile> Worker<P> {
     ) -> Result<(), WorkerFailure> {
         let permission_id = answer.id.clone();
         let answered_execution = answer.execution_id.clone();
-        // A review shown under another key is not this one: nothing is
-        // remembered or answered for it.
         if let Err(error) =
             execution.shown_under(&answer.execution_id, &answer.id, answer.key.as_deref())
         {
@@ -2751,8 +2607,6 @@ impl<P: AcpProfile> Worker<P> {
                 return Ok(());
             }
         };
-        // The rule and its audit already committed inside `remember`. A later
-        // failure to record this answer does not remove that grant.
         let resolution = match execution.answer_permission(answer) {
             Ok(resolution) => resolution,
             Err(error) => {
@@ -2800,13 +2654,6 @@ impl<P: AcpProfile> Worker<P> {
         self.permission_context.remove(&permission_id);
         let response = permission_wire::selected(&wire_id, wire_option.as_str());
         let result = self.send(response).await;
-        // Codex ends the turn when the person picks `cancel`. The cancelled
-        // result that follows is that turn ending. `decline` does not stop
-        // the turn, so the same cancelled result after it is unrequested and
-        // the session is torn down. Without the stop check, every answer
-        // would be treated as that turn ending. Only a refusal stops a turn:
-        // an allow that carries the stopping id is still an allow
-        // (`an_allow_named_cancel_then_an_unasked_cancel_ends_the_session`).
         let refused = matches!(
             resolution.request().state(),
             PermissionStateView::Answered { decision, .. }
@@ -2887,9 +2734,6 @@ impl<P: AcpProfile> Worker<P> {
                     }
                     result?;
                 } else if method == "elicitation/create" {
-                    // A question the agent is waiting on. Like a review it is
-                    // answered, never ignored: a request this client leaves
-                    // open is a turn that never ends.
                     let result = self
                         .question(execution, id.clone(), params, response_deadline)
                         .await;
@@ -2951,10 +2795,6 @@ impl<P: AcpProfile> Worker<P> {
                     .iter()
                     .find_map(|(id, open)| (open.wire_id == wire_id).then(|| id.clone()))
                 {
-                    // A provider taking its question back ends the ask exactly
-                    // as a teardown does, for a different recorded reason.
-                    // Left open, a surface would keep offering it, and a later
-                    // answer would be written into a request nobody is waiting on.
                     let open = self.questions.remove(&id).expect("question found above");
                     let deadline = response_deadline
                         .into_iter()
@@ -3067,7 +2907,6 @@ impl<P: AcpProfile> Worker<P> {
                     self.record_reported_usage(prompt_id, &message);
                 }
                 let error = self.settle_usage_limit(error, &message).await;
-                // Keep the reply until teardown has recorded pending cancellations.
                 self.provider_result = Some(Err(error.clone()));
                 let id = self.settlement_facts.record_provider_result();
                 return Err(WorkerFailure::new(error, [id]));
@@ -3084,11 +2923,6 @@ impl<P: AcpProfile> Worker<P> {
                 let turn_cancel_requested =
                     self.turn_cancel_requested.take().as_ref() == Some(&active_turn);
                 if result == ExecutionOutcome::Cancelled && !turn_cancel_requested {
-                    // The provider ended the prompt without a cancel we sent.
-                    // The cancelled result is session teardown. `cancel_wire_requests`,
-                    // called from that teardown, clears armed deadlines before the
-                    // shutdown grace, so none answers a request the provider
-                    // stopped waiting on.
                     self.deferred_outcome = Some(result);
                 } else {
                     let target = &self
@@ -3207,9 +3041,6 @@ impl<P: AcpProfile> Worker<P> {
     ) -> Result<(), AgentError> {
         self.check_session(execution, &params)?;
         if self.closing {
-            // Closure froze and audited the live context. Drain every in-flight
-            // session notification without changing output or configuration;
-            // terminal responses and permission cancellation use separate paths.
             tracing::debug!(session_id = %execution.id().as_str(), "session update arrived during cleanup");
             return Ok(());
         }
@@ -3234,9 +3065,6 @@ impl<P: AcpProfile> Worker<P> {
                 return Ok(());
             }
             "agent_message_chunk" | "agent_thought_chunk" | "tool_call" | "tool_call_update" => {
-                // A stopped turn's updates have no prompt id. While a stop is
-                // unresolved, or its grace has expired and the late reply has
-                // not arrived, they are dropped so they cannot fail the worker.
                 if self.speaks_for_another_turn() {
                     return Ok(());
                 }
@@ -3266,7 +3094,6 @@ impl<P: AcpProfile> Worker<P> {
                 let target = active.execution_id.clone();
                 return self.emit(execution.plan_event(&target, plan)?);
             }
-            // Bounded advisory updates cannot change the immutable capability snapshot.
             _ => return Ok(()),
         }
         let target = self
@@ -3379,10 +3206,6 @@ impl<P: AcpProfile> Worker<P> {
         {
             return Err(json_rpc::protocol("permission request limit or duplicate ID").into());
         }
-        // A review this binding cannot put to a host is one tool's answer, not
-        // the execution's ending. Each of these used to leave the turn dead and
-        // the caller with nothing on screen; the agent is now told no, and goes
-        // on to say so in its own words.
         let call = match params.get("toolCall") {
             Some(call) => call,
             None => {
@@ -3397,13 +3220,7 @@ impl<P: AcpProfile> Worker<P> {
                     .await
             }
         };
-        // `Unsupported` is the profile saying it will not review this tool;
-        // anything else is it saying it could not read the request. Flattening
-        // the two would file a refusal under the wrong reason, and the reason
-        // is most of what the record is for.
         let input = match self.profile.permission_input(&params) {
-            // A name longer than a review may carry could not be shown, so
-            // it is refused here rather than left waiting unseen.
             Ok(input) if input.name.len() > MAX_REVIEW_TOOL_NAME_BYTES => {
                 return self
                     .decline_review(
@@ -3450,8 +3267,6 @@ impl<P: AcpProfile> Worker<P> {
             .execution_id
             .clone();
         let source = self.profile.native_hooks_launch().map(|(name, _)| name);
-        // A project rule is one tool. A kind such as Codex `execute` is every
-        // command of that kind, so it is not offered and does not settle one.
         let specific = self.profile.permission_names_a_tool(&params);
         let remember = source.is_some()
             && specific
@@ -3514,12 +3329,7 @@ impl<P: AcpProfile> Worker<P> {
             &options,
             &self.profile.deadline_deny_preference(),
         );
-        // One reading of the clock arms the deadline and dates the card, so
-        // the two cannot differ by whatever happens between two readings.
         let armed_at = self.config.clock.now();
-        // A wall clock past what a client can read gives no moment a card
-        // could show, so the review waits for a person as it would with no
-        // deadline, rather than be decided at a time nobody was told.
         let promised = settlement
             .deadline()
             .clone()
@@ -3532,10 +3342,6 @@ impl<P: AcpProfile> Worker<P> {
         let armed = promised.is_some();
         let tool_name = input.name.clone();
         let workspace = self.config.workspace.to_str().unwrap_or("");
-        // A review hook is the shared-folder and Drive grant check. While it
-        // is set, the rule is not read here. The invocation consults it only
-        // after that check allows the tool. An unpaired member is not an
-        // owner turn; without that hook, no rule answers the review.
         let hold = self.hold_remembered_allows.load(Ordering::Acquire);
         let owner_turn = self
             .config
@@ -3560,14 +3366,6 @@ impl<P: AcpProfile> Worker<P> {
             PermissionEffect::Allow => once_allow.clone(),
             PermissionEffect::Deny => once_deny.clone(),
         });
-        // A live rule answers with the harness once option. The rule's own
-        // id, revision, and grantor are the audit basis. A deny is sent
-        // before the review is announced: it does not start the tool. An
-        // allow is sent the same way unless this invocation is holding
-        // allows until its permission-review hooks decide
-        // (`a_review_hook_refusal_stops_a_remembered_allow_before_the_tool_starts`).
-        // Those hooks are the per-turn tool policy. Sending the allow first
-        // would start the tool before they can refuse it.
         if let Some((rule, once)) = ruled.zip(once) {
             let event = execution.request_permission(
                 &asked,
@@ -3599,8 +3397,6 @@ impl<P: AcpProfile> Worker<P> {
                 id: permission_id.clone(),
                 option_id: once,
             };
-            // This path runs only when no review hook is holding the rule.
-            // A held rule is consulted later, after that hook permits the tool.
             let (reply, _waiting) = oneshot::channel();
             let answered = self.answer_permission(execution, answer, reply).await;
             self.emit(event).map_err(WorkerFailure::from)?;
@@ -3632,8 +3428,6 @@ impl<P: AcpProfile> Worker<P> {
                 .insert(permission_id.clone(), ArmedPermission { at, settlement });
         }
         self.emit(event).map_err(WorkerFailure::from)?;
-        // A held review is not a question for a person yet. The notice waits
-        // until the hooks allow the tool and no remembered rule answers it.
         if hold {
             return Ok(());
         }
@@ -3738,8 +3532,6 @@ impl<P: AcpProfile> Worker<P> {
             .as_ref()
             .map(|active| active.execution_id.clone())
         else {
-            // Without an active execution there is nothing to correlate the
-            // refusal with, and the caller's own guard has already answered.
             return self
                 .send_before(
                     permission_wire::permission_cancel(&wire_id),
@@ -3760,9 +3552,6 @@ impl<P: AcpProfile> Worker<P> {
             "tool review declined; the agent is told no and the execution continues"
         );
         let correlation = self.next_correlation();
-        // The decision is evidence before the wire sees it. An unrecordable
-        // decision still has to reach the agent, so the refusal is sent either
-        // way and the audit failure is reported after it.
         let decided = self
             .record_audit(
                 ExecutionAuditRecord::ReviewDeclined(selected.clone()),
@@ -3779,9 +3568,6 @@ impl<P: AcpProfile> Worker<P> {
             None => permission_wire::permission_cancel(&wire_id),
         };
 
-        // Answered, and deliberately not registered: a refusal has no pending
-        // review to register. The dispatcher is told so it does not answer the
-        // same request a second time when this returns an audit failure.
         self.declined = Some(wire_id);
         publication.begin_write();
         let delivery = self.send_before(response, response_deadline).await;
@@ -3809,18 +3595,12 @@ impl<P: AcpProfile> Worker<P> {
             ReviewDeclineStage::WriteUnconfirmed
         };
         let final_notice = publication.settle(notice_delivery);
-        // The caller-visible fact follows the observed write immediately. A
-        // slow or cancelled final audit must not relabel a confirmed write as
-        // unconfirmed through the publication guard's drop fallback.
         let written = self
             .record_audit(
                 ExecutionAuditRecord::ReviewDeclined(selected.with_delivery(observed)),
                 AuditEffectPhase::PermissionDelivery(correlation),
             )
             .await;
-        // Three ways this can fail and three different things a reader needs to
-        // know, so a transport cause is never replaced by a generic audit one.
-        // An answered review keeps them apart the same way.
         let audit_failure = merge_failure(decided, written).err();
         let mut failure = match (delivery_failure, audit_failure) {
             (Some(delivery), Some(audit)) => {
@@ -3835,8 +3615,6 @@ impl<P: AcpProfile> Worker<P> {
             (Some(failure), None) | (None, Some(failure)) => Some(failure),
             (None, None) => None,
         };
-        // A successful final publication necessarily retried and published the
-        // selection first, so an earlier full queue has recovered.
         let notice = event_publication_result(&mut self.cancellation_cause, final_notice);
         if let Err(error) = notice {
             let notice = self.record_failure(OperationEffectPhase::EventDelivery, error);
@@ -4166,8 +3944,6 @@ impl<P: AcpProfile> Worker<P> {
             }
             return Ok(());
         }
-        // An update for the turn that was just released must not start the next
-        // one, and must not answer that next one with Busy.
         if self.active.is_some() || self.steering.is_some() {
             return Ok(());
         }
@@ -4210,7 +3986,6 @@ impl<P: AcpProfile> Worker<P> {
         } else {
             ProviderSessionState::Usable
         };
-        // A stopped prompt's own result still says what it spent.
         let at_ms = self.config.clock.unix_ms_at(self.config.clock.now());
         let usage = message.result.as_ref().and_then(|value| {
             super::usage::prompt_usage(
@@ -4465,7 +4240,6 @@ impl<P: AcpProfile> Worker<P> {
             ?reason,
             "agent question refused; the agent is told and the execution continues"
         );
-        // Its decision and its write are two records; this is what pairs them.
         let id = self.mint_question_id()?;
         let selected = match refused {
             Some(refused) => QuestionRefusalRecord::for_room(
@@ -4563,26 +4337,15 @@ impl<P: AcpProfile> Worker<P> {
         response_deadline: Option<ClockInstant>,
     ) -> Result<(), WorkerFailure> {
         self.check_session(execution, &params)?;
-        // With no execution there is nothing to correlate a refusal with, so
-        // the agent is told and nothing is recorded — as a refused review is.
-        // A question that arrives while a stopped prompt is still unanswered
-        // belongs to that stopped turn.
         if self.active.is_none() || self.speaks_for_another_turn() {
             return self
                 .send_before(question_wire::cancelled(&wire_id), response_deadline)
                 .await
                 .map_err(Into::into);
         }
-        // A second request under an identity that is still open is outside
-        // JSON-RPC. Answering it would answer the first, which is still being
-        // offered, so it is refused as a review's duplicate is: as a protocol
-        // fault, whose teardown ends the first ask with its evidence.
         if self.questions.values().any(|open| open.wire_id == wire_id) {
             return Err(json_rpc::protocol("question reuses an open request's ID").into());
         }
-        // Each refusal below is a decision with an effect — the agent abandons
-        // the tool call that asked — so each is recorded, not only sent.
-        // Nothing is read once the session is ending: nobody could answer.
         if self.closing {
             return self
                 .refuse_question(
@@ -4596,9 +4359,6 @@ impl<P: AcpProfile> Worker<P> {
         }
         let question = match question_wire::question(&params) {
             Ok(question) => question,
-            // A question this binding cannot put to anybody is answered rather
-            // than left hanging, and the execution goes on — the same rule a
-            // refused review follows.
             Err(error) => {
                 let reason = match error {
                     AgentError::Unsupported(_) => QuestionRefusalReason::Unsupported,
@@ -4609,8 +4369,6 @@ impl<P: AcpProfile> Worker<P> {
                     .await;
             }
         };
-        // Room is decided from what is open, and a refusal for room keeps both
-        // sides of that comparison: the ask, and what was already there.
         let candidate = RefusedAsk::new(
             question,
             self.questions.values().map(|open| open.admitted.question()),
@@ -4684,8 +4442,6 @@ impl<P: AcpProfile> Worker<P> {
             )));
             return Ok(());
         }
-        // Shown under another key, it was another question that reused this
-        // one's ids: stale, and nothing is answered.
         if answer
             .key
             .as_deref()
@@ -4697,9 +4453,6 @@ impl<P: AcpProfile> Worker<P> {
             )));
             return Ok(());
         }
-        // The answer is validated where it is recorded, against the ask it is
-        // recorded beside, so an answer this refuses never becomes evidence and
-        // one it accepts can only be an answer to that ask.
         let selected = match QuestionAnswerRecord::chosen(
             admitted.clone(),
             answer.choices,
@@ -4719,9 +4472,6 @@ impl<P: AcpProfile> Worker<P> {
         let record = |delivery| {
             ExecutionAuditRecord::QuestionAnswered(selected.clone().with_delivery(delivery))
         };
-        // The decision is evidence before the wire sees it, and an unrecordable
-        // decision is not sent: an answered review returns here rather than
-        // acting unaudited, and an answered question is the same decision.
         let correlation = self.next_correlation();
         if let Err(error) = self
             .record_audit(
@@ -4734,28 +4484,17 @@ impl<P: AcpProfile> Worker<P> {
                 error.error().clone(),
                 ProviderSessionState::CleanupRequired,
             )));
-            // Still open: nothing was sent, so the teardown this failure starts
-            // is what tells the agent, closes the ask and records why. Taken
-            // out before the audit, it was ended by nobody.
             return Err(error);
         }
-        // Released only once the decision is on record, as a review's wire
-        // identity is: from here on this path owns its ending.
         self.questions.remove(&answer.id);
         let written = match &response {
             QuestionResponse::Answered(accepted) => {
                 question_wire::accepted(&wire_id, admitted.question(), accepted)
             }
             QuestionResponse::Declined => question_wire::declined(&wire_id),
-            // A host answers or declines; cancelling is not something it can
-            // submit. Written as what it means on the wire all the same, so the
-            // match is total rather than trusting that it cannot happen.
             QuestionResponse::Cancelled(_) => question_wire::cancelled(&wire_id),
         };
         let delivery = self.send(written).await;
-        // Closure is how a surface that did not answer learns the ask is over,
-        // so a queue that cannot take it is a failure to report, not to ignore:
-        // dropping it leaves an actionable ask whose later answers are refused.
         let closed = self.emit(admitted.closed_event());
         let observed = match &delivery {
             Ok(()) => PermissionAnswerDelivery::Written,
@@ -4791,7 +4530,6 @@ impl<P: AcpProfile> Worker<P> {
         phase: AuditEffectPhase,
     ) -> Result<(), WorkerFailure> {
         let result = catch_worker_panic(async {
-            // The trait call itself may panic before returning its future.
             let clock = &*self.config.clock;
             within(
                 clock,
@@ -4830,8 +4568,6 @@ impl<P: AcpProfile> Worker<P> {
         let execution_id = resolution.request().execution_id().clone();
         let permission_id = resolution.request().id().clone();
         let session_id = resolution.session_id().clone();
-        // The review has been selected, including when the audit of that
-        // selection fails afterwards. A notice left up would still be asking.
         if delivery == PermissionAnswerDelivery::Selected {
             self.clear_review(&execution_id, &permission_id);
         }
@@ -4888,10 +4624,6 @@ impl<P: AcpProfile> Worker<P> {
             self.permission_context.remove(record.request().id());
             self.clear_review(record.request().execution_id(), record.request().id());
         }
-        // Attempt every record before publishing UI updates. A full/dropped UI queue
-        // must not prevent audit capture of later cancellations in this batch.
-        // Each sink call gets its own bound; one timeout cannot consume the
-        // delivery opportunity of a different durable record.
         for record in &records {
             if let Err(error) = self
                 .record_audit(
@@ -4939,11 +4671,6 @@ impl<P: AcpProfile> Worker<P> {
     /// review cancellation returns early, and must not decide whether an ask
     /// is told. The first failure to tell the provider anything is returned.
     async fn cancel_wire_requests(&mut self) -> Result<(), AgentError> {
-        // The turn these reviews belonged to is over. A deadline that fired
-        // afterwards would answer a request the provider is no longer waiting on.
-        // Clear the waiting notice before the context that names it is dropped,
-        // so a cancelled review does not leave the prompt up
-        // (`cancelling_the_wires_clears_the_waiting_notice`).
         let waiting: Vec<(ExecutionId, PermissionId)> = self
             .permission_context
             .iter()
@@ -5031,8 +4758,6 @@ impl<P: AcpProfile> Worker<P> {
                 AuditEffectPhase::Cancellation,
             )
             .await
-            // The failure is already retained as a settlement fact; what is
-            // returned here only tells the teardown that something failed.
             .map_err(WorkerFailure::into_error);
         observed.and(recorded)
     }
@@ -5077,7 +4802,6 @@ impl AskedQuestions {
     fn key_of(&self, id: &QuestionId) -> Option<String> {
         self.listings.get(id)?.key_of(id)
     }
-    // Only the unix-only worker tests read these.
     #[cfg(all(test, unix))]
     fn len(&self) -> usize {
         self.open.len()
@@ -5207,10 +4931,6 @@ impl<P: AcpProfile> Worker<P> {
         context.awaiting_consult = false;
         let execution_id = context.execution.clone();
         let tool = context.tool.clone();
-        // The wait starts when the review can be shown. Time spent behind the
-        // hook is not part of the person's window, and a hook that outlasts
-        // the original instant does not settle the review as it is released
-        // (`a_held_review_keeps_its_full_window_after_the_hook`).
         let now = self.config.clock.now();
         if let Some(armed) = self.armed_permissions.get_mut(id) {
             armed.at = now + armed.settlement.deadline().wait();
@@ -5299,8 +5019,6 @@ impl<P: AcpProfile> Worker<P> {
                 Ok(resolution) => resolution,
                 Err(error) => {
                     tracing::warn!(%error, permission_id = %id.as_str(), "permission deadline found the review already resolved");
-                    // A review resolved without its deadline being disarmed is
-                    // a bug elsewhere; nothing was decided, so nothing is published.
                     return Ok(());
                 }
             };
@@ -5314,8 +5032,6 @@ impl<P: AcpProfile> Worker<P> {
                 )
                 .await
             {
-                // Retained on the settlement facts. An audit failure must not
-                // stop the turn: the provider is still answered below.
                 let _ = failure;
             }
             let wire_id = self
@@ -5335,8 +5051,6 @@ impl<P: AcpProfile> Worker<P> {
                 Err(error) => PermissionAnswerDelivery::Failed(error.clone()),
             };
             if let Err(failure) = self.record_answer(resolution, delivery, correlation).await {
-                // Same as the selection audit: kept, and not a reason to skip
-                // the notice or to fail the turn when the write itself succeeded.
                 let _ = failure;
             }
             sent
@@ -5345,7 +5059,6 @@ impl<P: AcpProfile> Worker<P> {
                 .cancel_deadline(&execution_id, &id, deadline)
                 .map_err(|error| self.record_failure(OperationEffectPhase::Worker, error))?
             {
-                // The review is settled, including when its audit fails later.
                 self.permission_context.remove(&id);
                 self.clear_review(&execution_id, &id);
                 if let Err(failure) = self
@@ -5355,13 +5068,8 @@ impl<P: AcpProfile> Worker<P> {
                     )
                     .await
                 {
-                    // The cancellation is already the local fact. Losing the
-                    // audit record does not change that the review was cancelled.
                     let _ = failure;
                 }
-                // The history must carry the cancellation before the provider
-                // acts on it: a later notice without it would say the deadline
-                // answered a review nothing settled.
                 self.emit(ExecutionEvent::new(
                     record.request().execution_id().clone(),
                     ExecutionUpdate::PermissionCancelled(record),
@@ -5381,15 +5089,10 @@ impl<P: AcpProfile> Worker<P> {
                 self.record_failure(OperationEffectPhase::PermissionDelivery(correlation), error)
             );
         }
-        // The notice says the deadline decided, so it follows the write: an
-        // answer the provider never received decided nothing.
         if let Ok(event) = execution.deadline_answered(&execution_id, &id) {
             self.emit(event)
                 .map_err(|error| self.record_failure(OperationEffectPhase::EventDelivery, error))?;
         }
-        // Codex ends the turn when the refusal it was given stops the turn.
-        // The cancelled result that follows is that turn ending. Without this,
-        // it is an unrequested cancel and the session is torn down.
         if stops_turn {
             self.turn_cancel_requested = Some(execution_id);
         }
@@ -5521,8 +5224,6 @@ mod snapshot_tests {
         sender.try_send("before").unwrap();
         sender.try_send("also before").unwrap();
         let admitted = queue.len();
-        // Admitted after the count: a sender that was waiting for the slot
-        // the first taken command frees arrives the same way.
         sender.try_send("after").unwrap();
         assert_eq!(
             admitted_before_deadline(&mut queue, admitted),

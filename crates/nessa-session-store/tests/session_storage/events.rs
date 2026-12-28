@@ -205,7 +205,6 @@ async fn invalid_cursor_is_typed_and_retained_readers_are_not_capped() {
         }
     }
     drop(invalid);
-    // Retained readers are not bounded by the four physical read workers.
     let mut readers = Vec::new();
     for _ in 0..64 {
         readers.push(

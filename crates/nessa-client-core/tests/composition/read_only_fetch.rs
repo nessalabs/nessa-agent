@@ -1,6 +1,3 @@
-//! The composed `fetch` over a real protected connection to a scripted
-//! native peer and real files: the one JSON line, the typed exit, the
-//! recheck only after an authority refusal, and no output unless verified.
 use super::{fetch, kept};
 use crate::read_only_sync::application::held_file::{FetchFiles, Pause, BUSY_RETRY_DELAYS_MS};
 use crate::read_only_sync::domain::HeldFile;
@@ -65,14 +62,11 @@ fn serve(socket: &mut PeerSocket, bytes: &[u8]) {
         ),
     );
 }
-/// The one line `output` holds, parsed.
 fn line(output: &[u8]) -> Value {
     assert_eq!(output.iter().filter(|byte| **byte == b'\n').count(), 1);
     assert_eq!(output.last(), Some(&b'\n'));
     serde_json::from_slice(output).unwrap()
 }
-/// Run the composed fetch against `script`, with a recheck that counts how
-/// often it was asked.
 fn run(
     out: &Path,
     file: &HeldFile,
@@ -175,7 +169,6 @@ fn a_range_busy_past_the_bound_keeps_the_part_and_asks_nothing_more() {
     assert_eq!(value["busyRetries"], "3");
     assert_eq!(value["reached"], "32768");
     assert!(!out.exists());
-    // The first range waits in the part for the next run.
     assert_eq!(entries(root.path()), 1);
 }
 
@@ -188,8 +181,6 @@ fn an_output_already_there_answers_before_anything_is_dialled() {
     assert!(kept(&file, &out, &mut output).is_none());
     assert!(output.is_empty());
 
-    // A part an earlier run left, held by no one, goes once the output is
-    // there and is the file.
     DiskFiles::new(&out, &file)
         .unwrap()
         .append(b"partial")
@@ -203,7 +194,6 @@ fn an_output_already_there_answers_before_anything_is_dialled() {
     assert_eq!(value["connectionCheck"], "notPerformed");
     assert_eq!(value["ranges"], "0");
     assert_eq!(value["recheck"], Value::Null);
-    // Only the output is left.
     assert_eq!(entries(root.path()), 1);
 
     fs::write(&out, b"someone's own file").unwrap();
@@ -217,7 +207,6 @@ fn an_output_already_there_answers_before_anything_is_dialled() {
     assert_eq!(fs::read(&out).unwrap(), b"someone's own file");
 }
 
-/// Every line has the same keys, answered before or after dialling.
 #[test]
 fn a_line_answered_before_dialling_has_the_keys_of_one_after() {
     let root = tempfile::tempdir().unwrap();

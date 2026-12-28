@@ -170,8 +170,6 @@ impl ProviderSessionBackend for Backend {
                 Ok(input) => input,
                 Err(error) => return ProviderExecutionReply::Rejected(error),
             };
-            // This fixture owns its native turn before announcing started;
-            // the inner backend below supplies its terminal result.
             if let Err(error) = handoff() {
                 return ProviderExecutionReply::Rejected(error);
             }
@@ -714,8 +712,6 @@ async fn a_provider_that_does_not_hold_the_saved_context_records_its_own_fingerp
         elsewhere.identity()
     );
 
-    // Before the stale fingerprint runs: it overwrites the saved identity,
-    // so the restore of the recorded fingerprint has to be seen first.
     let holding = Arc::new(Provider {
         elsewhere: None,
         ..(*elsewhere).clone()
@@ -1643,7 +1639,6 @@ async fn permission_dispatch_cannot_replay_another_operations_before_effect_proo
     stale_before_effect_replay(false).await;
 }
 
-// #922 R1: a native ACK must not escape its owning permit during factory settlement.
 #[tokio::test]
 async fn post_ack_factory_panic_fences_admission_without_committing_model() {
     let (agent, prior, _) = prepared(None).await;
@@ -1994,7 +1989,6 @@ async fn dropped_model_caller_keeps_owned_settlement_and_original_actor() {
     caller.abort();
     assert!(caller.await.unwrap_err().is_cancelled());
     release.send(()).unwrap();
-    // A later serialized control joins the owning model settlement.
     agent
         .set_approval_mode(ApprovalMode::Auto, close_action())
         .await
@@ -2009,7 +2003,6 @@ async fn dropped_model_caller_keeps_owned_settlement_and_original_actor() {
     assert_eq!(prior.backend.closes.load(Ordering::SeqCst), 1);
 }
 
-// #922 R2: same fingerprint does not authorize normalization to replace a host.
 #[tokio::test]
 async fn normalization_cannot_replace_the_captured_host_owner() {
     for adjusted in [false, true] {

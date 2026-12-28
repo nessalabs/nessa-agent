@@ -101,9 +101,6 @@ impl LinuxSignalAuthority {
         }
         session.prove(&token, portable.clone(), observation_version)?;
         session.claim(token, plan, &portable, observation_version)?;
-        // The consume-once claim and syscall are adjacent. The guard already
-        // owns the open pidfd; no D-Bus, filesystem, health, or clock read is
-        // permitted between these two statements.
         Ok(match process.signal(signal) {
             Ok(()) => LifecycleCommandResult::Accepted,
             Err(LinuxProcessSignalError::Exited) => LifecycleCommandResult::Rejected(

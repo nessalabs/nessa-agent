@@ -127,7 +127,6 @@ async function render(value: Conversation, emptyState = false) {
   })
 }
 
-/** The transcript in order, one entry per bubble or note. */
 function order() {
   return [
     ...container.querySelectorAll(
@@ -181,9 +180,7 @@ it("shows each note right after the turn or waiting input it followed, and one l
       [
         note("first"),
         note("after-one", { afterTurnId: "one" }),
-        // Its turn is older than every turn the bounded view kept.
         note("dropped", { afterTurnId: "gone" }),
-        // Left between two inputs waiting: it follows the first, not both.
         note("between-waiting", { afterTurnId: "three" }),
         note("after-waiting", { afterTurnId: "four" }),
         note("after-two", { afterTurnId: "two" }),
@@ -240,7 +237,6 @@ it("labels each note with who left it, from where, and where it stands", async (
   expect(label("recorded")).toBe("Note")
   expect(row("recorded")?.textContent).not.toContain("desktop")
   expect(label("pending")).toBe("Note left by someone it is shared with, from phone")
-  // The surface is a name, isolated from the words around it.
   expect(row("pending")?.querySelector("bdi")?.textContent).toBe("phone")
   expect(state("recorded")).toBeNull()
   expect(state("pending")).toBe("Waiting for the next turn")

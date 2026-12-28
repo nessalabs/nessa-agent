@@ -4,7 +4,6 @@ import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 
 const OPEN_TIMEOUT_MS = 10_000
 
-/** Wait until the WebSocket is open, or reject on error, close, or timeout. */
 export function waitForSocketOpen(
   socket: WebSocket,
   clock: Clock,

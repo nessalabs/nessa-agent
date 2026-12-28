@@ -12,6 +12,12 @@ export type {
   FileUpload,
   HeldFileParams,
 } from "./application/client-files.js"
+export type {
+  OpenedFeed,
+  LiveFeedEnd,
+  LiveFeedReader,
+  LiveFeeds,
+} from "./ports/live-feeds.js"
 export type { ClientGroups, PluginGroups } from "./presentation/client-groups.js"
 export {
   createConversationReadTools,
@@ -654,6 +660,10 @@ export {
 export { bounds as productBounds } from "./generated/product.js"
 export type {
   ShareAccessLevel,
+  ShareCandidateOrganization,
+  VisitorOffer,
+  VisitorsListOffersResult,
+  DirectoryOrganization,
   SharesGetCandidatesResult,
   ShareCandidateTeam,
   SharesListResult,
@@ -708,6 +718,8 @@ export type {
   DeviceMachine,
   MachinesGetOverviewResult,
   MachineEntry,
+  SimulatorFailedDetails,
+  Simulators,
 } from "./generated/product.js"
 export { MachineEntryKind } from "./generated/product.js"
 export type { RemoteGateway, RemoteGatewaysListResult } from "./generated/product.js"

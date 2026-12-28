@@ -14,7 +14,6 @@ use crate::application::{
 use crate::domain::Destination;
 use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
 
-/// A bounded set of active attempts, with no unbounded waiter queue.
 pub const MAX_IN_FLIGHT: usize = 4;
 const MAX_ADDRESSES: usize = 16;
 
@@ -39,9 +38,6 @@ impl Default for SystemResolver {
 #[async_trait]
 impl AddressResolver for SystemResolver {
     async fn resolve(&self, host: &str) -> Result<Vec<IpAddr>, PrepareFailure> {
-        // libc DNS may outlive cancellation. Its permit moves into the worker
-        // and stays there until that physical operation returns. A timeout
-        // cannot admit an unbounded succession of stuck resolver workers.
         let host = host.to_owned();
         lookup_worker(self.capacity.clone(), move || {
             let addresses = (host.as_str(), 443)
@@ -80,8 +76,6 @@ pub struct HttpsWebhook {
 }
 
 impl HttpsWebhook {
-    /// Composition supplies the DNS seam. Client creation per attempt prevents
-    /// cached connections from bypassing this attempt's validated DNS answer.
     pub fn new(resolver: Arc<dyn AddressResolver>) -> Self {
         install_tls_backend();
         Self {
@@ -161,8 +155,6 @@ struct PreparedPost {
 #[async_trait]
 impl WebhookPost for PreparedPost {
     async fn post(self: Box<Self>, key: &MacKey, message: &Message) -> Result<u16, PostFailure> {
-        // timeout_at may poll its inner future once even when already expired.
-        // Refuse before constructing/polling the request in that case.
         if clock::now() >= self.deadline {
             return Err(PostFailure::TimedOut);
         }
@@ -196,9 +188,6 @@ async fn call(
             } else if error.is_builder() || error.is_connect() {
                 PostFailure::NotSent
             } else {
-                // send() may have read a partial status line or headers. Its
-                // error predicates do not prove zero response bytes. Preserve
-                // uncertainty rather than admitting a duplicate remote effect.
                 PostFailure::IncompleteResponse
             }
         })?;
@@ -223,15 +212,10 @@ async fn call(
         if size > RESPONSE_BYTES {
             return Err(PostFailure::ResponseTooLarge);
         }
-        // Response content is deliberately discarded, without logging it.
     }
     Ok(status)
 }
 
-/// Accept only globally routed unicast space. IPv4 uses positive allocation
-/// ranges with special-use holes; IPv6 is restricted to 2000::/3 with its
-/// special-purpose /23 excluded. Mapped IPv4 is evaluated as IPv4. The exact
-/// table is tested in destination_policy; there is no private-address opt-in.
 fn public_address(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => public_v4(ip),
@@ -267,8 +251,6 @@ fn public_v6(ip: Ipv6Addr) -> bool {
 #[path = "../../tests/infrastructure/https.rs"]
 mod https_tests;
 
-/// Disposable recipient seam: only the socket and in-memory test CA differ.
-/// The actual bounded production POST, headers, signature and response parser run.
 #[cfg(any(test, feature = "test-support"))]
 pub fn isolated_post(
     address: SocketAddr,

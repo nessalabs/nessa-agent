@@ -1,22 +1,10 @@
-//! Which programs come back after a restart: the person's switch and rules
-//! (Settings › Terminal). Off until the person turns it on, and then only a
-//! program a rule allows comes back.
-//!
-//! A rule names a program, and may narrow it to a folder and to arguments
-//! the command must hold. **Never** rules win over **Allow** rules, and a
-//! program no rule allows does not come back, so turning resume on resumes
-//! nothing until the person names what may.
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-/// The most rules a person may keep.
 pub const MAX_RULES: usize = 64;
-/// The most arguments one rule may require.
 pub const MAX_RULE_ARGS: usize = 16;
-/// The longest program, folder or argument text a rule may hold, in bytes.
 pub const MAX_RULE_TEXT: usize = 1024;
 
-/// Whether matching programs come back or never do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RuleAction {
@@ -24,34 +12,25 @@ pub enum RuleAction {
     Never,
 }
 
-/// One rule.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResumeRule {
-    /// `*` for every program; a name (`claude`, `nvim`) for a program by
-    /// the last part of its path; an absolute path for exactly that file.
     pub program: String,
-    /// Only where the program works in this folder or one inside it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
-    /// Only when every one of these is an argument of the command, exactly.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub args: Vec<String>,
     pub action: RuleAction,
 }
 
-/// The person's switch and rules.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResumeSettings {
-    /// Off: terminals are given no token, so no program can report, and no
-    /// saved program comes back.
     pub enabled: bool,
     #[serde(default)]
     pub rules: Vec<ResumeRule>,
 }
 
-/// Why settings were refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RuleError {
     TooMany,
@@ -66,8 +45,6 @@ pub enum RulePart {
 }
 
 impl ResumeSettings {
-    /// The settings as kept: each rule trimmed, and refused when any rule
-    /// names nothing, or a folder that is not absolute, or is over a limit.
     pub fn checked(mut self) -> Result<Self, RuleError> {
         if self.rules.len() > MAX_RULES {
             return Err(RuleError::TooMany);
@@ -96,7 +73,6 @@ impl ResumeSettings {
         Ok(self)
     }
 
-    /// Whether `argv`, working in `folder`, comes back.
     pub fn allows(&self, argv: &[String], folder: Option<&str>) -> bool {
         if !self.enabled {
             return false;

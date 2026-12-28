@@ -81,7 +81,6 @@ async fn nested_startup_response_writes_observe_remaining_rpc_deadline() {
                 let recovery = ProcessCleanup::new(config.clone(), executable_use);
                 let socket = root.path().join("control.sock");
                 let listener = UnixListener::bind(&socket).unwrap();
-                // One short atomic stdout write puts both frames in the same read.
                 let frames = format!(
                     "{}\n{}\n",
                     json!({"jsonrpc":"2.0","method":"ready"}),
@@ -99,8 +98,6 @@ async fn nested_startup_response_writes_observe_remaining_rpc_deadline() {
                     Some("ready")
                 );
                 let (control, control_thread) = pipe_control(listener);
-                // Measure actual pipe capacity, then have the child drain exactly
-                // those bytes. It never reads stdin again. No clock or sleep guesses.
                 let mut filler = File::from(
                     scope
                         .stdin
@@ -210,8 +207,6 @@ async fn nested_startup_response_writes_observe_remaining_rpc_deadline() {
                 let mut execution = (method == "session/set_config_option").then(|| {
                     ExecutionController::new(ExecutionSessionId::new("restored-context").unwrap())
                 });
-                // Only this test moves the clock, so the startup deadline cannot
-                // pass while the real pipe is being queried.
                 let budget = Duration::from_millis(20);
                 let deadline = clock.now() + budget;
                 let observed = {
@@ -226,8 +221,6 @@ async fn nested_startup_response_writes_observe_remaining_rpc_deadline() {
                             break;
                         }
                     }
-                    // Initial request consumed the entire pipe. The already-read
-                    // nested request now requires a blocked response write.
                     poll_fn(|cx| {
                         assert!(rpc.as_mut().poll(cx).is_pending());
                         Poll::Ready(())
@@ -240,7 +233,6 @@ async fn nested_startup_response_writes_observe_remaining_rpc_deadline() {
                     .clone()
                     .map(|_| ())
                     .map_err(|error| worker.record_failure(OperationEffectPhase::Worker, error));
-                // Stopping is not what this test is about: its grace passes.
                 let grace = worker.config.shutdown_grace;
                 let completed = promptly(clock.passing(
                     |wait| wait.limit() == grace,

@@ -14,17 +14,20 @@ use tokio::{
 };
 
 use nessa_simulators::{
-    application::{Helper, HelperFailure, Helpers},
-    domain::{Ask, Button, Element, SimulatorId, Spot},
+    application::{Helper, HelperFailure, Helpers, Picture},
+    domain::{Ask, Button, Element, Missing, SimulatorId, Spot},
 };
 
-use crate::ProgramEnv;
+use crate::{
+    picture::{self, Asks},
+    ProgramEnv, SERVE_SIM_VERSION,
+};
 
 const HELPER: &str = include_str!("helper.mjs");
+const ANSWERS_ON_THREE: &str = r#"exec "$0" "$@" 3>&1 1>&2"#;
 const OPEN_TIME: Duration = Duration::from_secs(30);
 const ANSWER_TIME: Duration = Duration::from_secs(40);
 const END_TIME: Duration = Duration::from_secs(2);
-pub const SERVE_SIM_VERSION: &str = "0.1.50";
 
 pub struct NodeHelpers {
     pub node: PathBuf,
@@ -38,12 +41,14 @@ struct NodeHelper {
     input: Option<ChildStdin>,
     output: Lines<BufReader<ChildStdout>>,
     asked: u64,
+    picture: Option<Asks>,
 }
 
 #[derive(Deserialize)]
 struct Opened {
     ready: bool,
     words: Option<String>,
+    picture: Option<Asks>,
 }
 
 #[derive(Deserialize)]
@@ -77,6 +82,7 @@ struct ToldElement {
 #[serde(rename_all = "camelCase")]
 enum Why {
     Gone,
+    Refused,
     NotDone,
     PerhapsDone,
 }
@@ -108,13 +114,19 @@ impl NodeHelpers {
 
 #[async_trait]
 impl Helpers for NodeHelpers {
-    fn are_here(&self) -> bool {
-        self.serve_sim.join("dist").join("middleware.js").is_file() && self.finds_node()
+    fn missing(&self) -> Option<Missing> {
+        if !self.finds_node() {
+            return Some(Missing::Node);
+        }
+        let program = self.serve_sim.join("dist").join("middleware.js");
+        (!program.is_file()).then_some(Missing::Helper)
     }
 
     async fn open(&self, id: &SimulatorId) -> Result<Box<dyn Helper>, String> {
         let program = self.write_program().map_err(|error| error.to_string())?;
-        let mut child = Command::new(&self.node)
+        let mut child = Command::new("/bin/sh")
+            .args(["-c", ANSWERS_ON_THREE])
+            .arg(&self.node)
             .arg(program)
             .arg(&self.serve_sim)
             .arg(id.as_str())
@@ -134,6 +146,7 @@ impl Helpers for NodeHelpers {
             input: Some(input),
             output: BufReader::new(output).lines(),
             asked: 0,
+            picture: None,
         };
         let opened: Opened = clock::timeout(OPEN_TIME, helper.line())
             .await
@@ -141,6 +154,7 @@ impl Helpers for NodeHelpers {
         if !opened.ready {
             return Err(opened.words.unwrap_or_default());
         }
+        helper.picture = opened.picture;
         Ok(Box::new(helper))
     }
 }
@@ -196,12 +210,16 @@ fn asked(ask: &Ask) -> Value {
             "to": spot(*to),
             "milliseconds": time.as_millis() as u64,
         }),
-        Ask::Type(text) => json!({ "ask": "type", "text": text }),
+        Ask::Type { text, by_keys } => {
+            json!({ "ask": "type", "text": text, "byKeys": by_keys })
+        }
         Ask::Press(button) => json!({
             "ask": "press",
             "button": match button {
                 Button::Home => "home",
                 Button::Side => "side",
+                Button::Delete => "delete",
+                Button::Return => "return",
             },
         }),
     }
@@ -223,9 +241,17 @@ impl Helper for NodeHelper {
         match (answered.ok, answered.why) {
             (Some(told), _) => Ok(told.elements.into_iter().map(Element::from).collect()),
             (None, Some(Why::Gone)) => Err(HelperFailure::Gone),
+            (None, Some(Why::Refused)) => Err(HelperFailure::Refused(words)),
             (None, Some(Why::NotDone)) => Err(HelperFailure::NotDone(words)),
             (None, Some(Why::PerhapsDone) | None) => Err(lost(words)),
         }
+    }
+
+    async fn picture(&mut self) -> Result<Box<dyn Picture>, HelperFailure> {
+        let asks = self.picture.as_ref().ok_or_else(|| {
+            HelperFailure::NotDone("the helper tells no way to its picture".to_owned())
+        })?;
+        picture::open(asks).await
     }
 }
 

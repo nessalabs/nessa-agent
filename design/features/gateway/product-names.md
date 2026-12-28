@@ -157,6 +157,7 @@ rule, so nobody chooses it.
 | `remove` | Take it off a list. The thing itself may go on. |
 | `revoke` | Take back access. |
 | `follow`, `unfollow` | Be told of every change from now on. Stop. |
+| `watch` | Open a live feed of it. |
 | `stop`, `cancel`, `close` | End work that runs. Give up something asked. End something open and keep what it made. |
 
 `names.json` explains the others. A name with a word that isn't there is refused.

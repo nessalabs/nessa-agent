@@ -67,9 +67,6 @@ pub(crate) fn parse_within(frame: &[u8], items: usize) -> Result<Envelope, Agent
     if matches!(&message.id, Some(RpcId::Text(id)) if id.is_empty() || id.len() > 256) {
         return Err(protocol("invalid RPC identifier"));
     }
-    // A response that names an id and carries neither result nor error is
-    // delivered. The prompt that id belongs to rejects it. Dropping the frame
-    // here would fail the worker before that prompt could refuse what it holds.
     let named_without_terminal = message.method.is_none()
         && message.id.is_some()
         && message.result.is_none()
@@ -97,15 +94,12 @@ pub(crate) fn success(id: &RpcId, result: Value) -> Value {
     json!({"jsonrpc":"2.0","id":id.value(),"result":result})
 }
 
-// A successful JSON-RPC result may be null; distinguish it from an absent field.
 fn present_result<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<Value>, D::Error> {
     Value::deserialize(deserializer).map(Some)
 }
 
-// A frame's byte limit bounds strings, but tiny collections can allocate far more
-// than their wire size. Count every value and object key before allocating it.
 pub(crate) const MAX_JSON_ITEMS: usize = 65_536;
 struct JsonBudget {
     remaining: usize,
@@ -120,8 +114,6 @@ impl JsonBudget {
     }
 }
 
-// Decode objects before serde_json::Value can collapse repeated names. The same
-// budget and duplicate checks cover unknown fields and objects inside arrays.
 struct UniqueValue<'a>(&'a mut JsonBudget);
 impl<'de> DeserializeSeed<'de> for UniqueValue<'_> {
     type Value = Value;

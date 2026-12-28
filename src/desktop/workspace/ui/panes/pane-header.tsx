@@ -40,14 +40,8 @@ export const PaneHeader = memo(function PaneHeader({
   multi: boolean
   openBrowser?: () => void
   titleShown: boolean
-  /**
-   * Chat context's column in this pane: whether it can show (a new session's
-   * home has none), whether it shows, its id, and its toggle.
-   */
   context: { available: boolean; shown: boolean; id: string; onToggle: () => void }
 }) {
-  // Why a picture chosen from this pane's menu was not taken, said briefly in
-  // its header: the menu that asked is gone by the time the file dialog answers.
   const [refusal, setRefusal] = useState<string | null>(null)
   const choosePicture = useChooseHeaderPicture({
     onChosen: useCallback(() => setRefusal(null), []),
@@ -85,7 +79,6 @@ export const PaneHeader = memo(function PaneHeader({
               >
                 {title}
               </span>
-              {/* Work shows under the turn and in the sidebar, never up here. */}
               {session && session.status !== "running" ? (
                 <StatusGlyph status={session.status} />
               ) : null}

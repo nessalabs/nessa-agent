@@ -1,4 +1,3 @@
-//! Native exclusion spans admission through consumed acknowledgement.
 use super::*;
 use tokio::time::{timeout, Duration, Instant};
 const WAIT: Duration = Duration::from_secs(10);
@@ -54,8 +53,6 @@ async fn pin_keeps_response_proof_through_outage_publication_and_delayed_ack_con
         .settle_response(&attempt, &sending, &response, 10_001)
         .await
         .unwrap();
-    // Successful publication is not yet consumed acknowledgement. Neither a
-    // sibling nor another identical settlement may erase its receipt.
     assert_eq!(stopped(&f).await, Err(OutboxError::Unavailable));
     f.store
         .settle_response(&attempt, &sending, &response, 10_001)
@@ -104,7 +101,6 @@ async fn stop_before_pin_prevents_admission_and_cold_open_cannot_bypass_live_pin
             .await,
         Err(OutboxError::Conflict)
     );
-    // An uninstalled attempt may reconcile absence only through actual retirement.
     f.store
         .settle_unposted(&attempt, &sending, false, 10_003)
         .await
@@ -167,7 +163,6 @@ async fn cleanup_queued_before_pin_rechecks_exclusion_under_connection_mutex() {
         .settle_unposted(&attempt, &sending, false, 10_001)
         .await
         .unwrap();
-    // Unposted reconciliation also retains proof until its ACK is consumed.
     assert_eq!(stopped(&f).await, Err(OutboxError::Unavailable));
     f.store
         .settle_unposted(&attempt, &sending, false, 10_001)
@@ -192,7 +187,7 @@ async fn lost_admission_observer_keeps_pin_until_late_physical_work_and_unposted
                 .admit_before(&attempt, &sending, 10_000, Instant::now() + WAIT),
         );
     tokio::select! { _ = pause.entered() => {}, result = &mut admission => panic!("admission ended before committed barrier: {result:?}") }
-    drop(admission); // Drop the result channel, not the admitted physical work.
+    drop(admission);
     let stop = timeout(WAIT, stopped(&f)).await;
     let cold = SqlOutbox::open(&f.path, f.audit.clone(), f.clock.clone()).is_err();
     pause.release();

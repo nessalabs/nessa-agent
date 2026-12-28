@@ -3,7 +3,6 @@ import { decodeId, encodeId } from "./id-encoding"
 import { generatedStrings } from "./testing"
 
 const ids = generatedStrings(4000, 0x326)
-/** What an encoding may contain: the unreserved characters and `%XXXX` escapes. */
 const alphabet = /^(?:[A-Za-z0-9\-._~]|%[0-9A-F]{4})*$/
 
 describe("encoding an id", () => {
@@ -45,9 +44,9 @@ describe("encoding an id", () => {
 
 describe("decoding an id", () => {
   it("reads back only what encodeId writes: every string has one encoding", () => {
-    expect(decodeId("%0041")).toBeNull() // "A" is written as itself
-    expect(decodeId("%00e9")).toBeNull() // lowercase digits
-    expect(decodeId("%E9")).toBeNull() // two digits, not four
+    expect(decodeId("%0041")).toBeNull()
+    expect(decodeId("%00e9")).toBeNull()
+    expect(decodeId("%E9")).toBeNull()
     expect(decodeId("%")).toBeNull()
     expect(decodeId("a:b")).toBeNull()
     expect(decodeId("a b")).toBeNull()
@@ -55,7 +54,6 @@ describe("decoding an id", () => {
   })
 
   it("is canonical over any text: what decodes, encodes back to itself", () => {
-    // Strings drawn near the alphabet, escapes and look-alikes among them.
     const candidates = [...ids, ...ids.map(encodeId), ...ids.map((id) => `%${id}`)]
     let decoded = 0
     for (const candidate of candidates) {
@@ -64,7 +62,6 @@ describe("decoding an id", () => {
       decoded++
       expect(encodeId(id), JSON.stringify(candidate)).toBe(candidate)
     }
-    // The table reaches both answers, not only refusals.
     expect(decoded).toBeGreaterThan(ids.length)
     expect(decoded).toBeLessThan(candidates.length)
   })

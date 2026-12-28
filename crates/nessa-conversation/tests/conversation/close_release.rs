@@ -1,5 +1,3 @@
-//! When a close that did not reach the agent may still let go of the
-//! conversation's uploads: only when nothing saved can still ask for them.
 use super::*;
 use nessa_agent_domain::agent_execution::prompts::ImageReference;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
@@ -43,7 +41,6 @@ pub(super) fn snapshot(invocations: Vec<InvocationRecord>) -> SessionSnapshot {
     }
 }
 
-/// One saved turn: with or without images, at a stage, settled or not.
 fn invocation(
     images: bool,
     stage: InvocationStage,
@@ -104,17 +101,13 @@ fn invocation(
 fn only_a_turn_that_names_images_and_has_not_settled_holds_its_uploads_back() {
     let settled = || Some(Ok(ExecutionOutcome::Completed));
     for (images, stage, result, awaits) in [
-        // A queued or running turn with images is dispatched when the agent
-        // next opens, and reads its bytes then.
         (true, InvocationStage::Queued, None, true),
         (true, InvocationStage::Running, None, true),
-        // Every way of being over: nothing will ask for those bytes again.
         (true, InvocationStage::Settled, None, false),
         (true, InvocationStage::Cancelled, None, false),
         (true, InvocationStage::Injected, None, false),
         (true, InvocationStage::Queued, settled(), false),
         (true, InvocationStage::Running, settled(), false),
-        // A turn that names no images never holds any back.
         (false, InvocationStage::Queued, None, false),
         (false, InvocationStage::Running, None, false),
     ] {
@@ -124,18 +117,15 @@ fn only_a_turn_that_names_images_and_has_not_settled_holds_its_uploads_back() {
             "{images} {stage:?}"
         );
     }
-    // An empty session, and a session of settled turns, hold nothing back.
     assert!(!awaits_uploaded_input(Some(&snapshot(Vec::new()))));
     assert!(!awaits_uploaded_input(Some(&snapshot(vec![
         invocation(true, InvocationStage::Settled, None),
         invocation(false, InvocationStage::Queued, None),
     ]))));
-    // One unsettled image turn among settled ones is enough.
     assert!(awaits_uploaded_input(Some(&snapshot(vec![
         invocation(true, InvocationStage::Settled, None),
         invocation(true, InvocationStage::Queued, None),
     ]))));
-    // No snapshot is not knowing there is nothing.
     assert!(awaits_uploaded_input(None));
 }
 

@@ -11,7 +11,6 @@ async fn launch(login: Arc<dyn ProviderLogin>, sign_in: CheckedSignIn) -> Result
         .map_err(|_| LoginFailure::LaunchFailed)?
 }
 
-/// Open the provider CLI's login without claiming authentication succeeded.
 #[tauri::command]
 pub async fn sign_in_to_provider(
     window: WebviewWindow,
@@ -24,7 +23,6 @@ pub async fn sign_in_to_provider(
     launch(deps.provider_login.clone(), sign_in).await
 }
 
-/// Publish the injected launcher's capability before offering a login action.
 #[tauri::command]
 pub fn provider_login_available(
     window: WebviewWindow,

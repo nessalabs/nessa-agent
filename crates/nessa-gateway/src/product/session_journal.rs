@@ -1,4 +1,5 @@
 use super::state::{GuestRoutes, ProductRouteState};
+use super::visitor::VisitorRuntime;
 use crate::guest_bridge::application::BridgeEnd;
 use nessa_auth::adapters::guest_roster::GuestSlot;
 use nessa_auth::application::owner_moves::OwnersSteady;
@@ -19,9 +20,15 @@ pub(super) struct SocketJournal {
     session: String,
     identity: AuthenticatedSession,
     guest: Option<(Arc<GuestRoutes>, GuestSlot)>,
+    visitor: Option<Visiting>,
     bridge: OnceLock<DeviceKey>,
     lease: OnceLock<watch::Receiver<Option<BridgeEnd>>>,
     asked_by: Option<AgentsUse>,
+}
+
+struct Visiting {
+    visitors: Arc<VisitorRuntime>,
+    closing: watch::Receiver<bool>,
 }
 
 pub(super) struct AgentsUse {
@@ -45,6 +52,26 @@ impl SocketJournal {
             session: identity.context().credential_id().as_str().to_owned(),
             identity,
             guest: Some((guests, slot)),
+            visitor: None,
+            bridge: OnceLock::new(),
+            lease: OnceLock::new(),
+            asked_by: None,
+        }
+    }
+
+    pub(super) fn visitor(
+        state: &ProductRouteState,
+        visitors: Arc<VisitorRuntime>,
+        identity: AuthenticatedSession,
+    ) -> Self {
+        let closing = state.closing.subscribe();
+        Self {
+            journal: None,
+            kind: SessionKind::Visitor,
+            session: identity.context().credential_id().as_str().to_owned(),
+            identity,
+            guest: None,
+            visitor: Some(Visiting { visitors, closing }),
             bridge: OnceLock::new(),
             lease: OnceLock::new(),
             asked_by: None,
@@ -62,6 +89,7 @@ impl SocketJournal {
             session: uuid::Uuid::new_v4().to_string(),
             identity: app.app_identity().clone(),
             guest: None,
+            visitor: None,
             bridge: OnceLock::new(),
             lease: OnceLock::new(),
             asked_by: Some(asked_by),
@@ -90,6 +118,7 @@ impl SocketJournal {
             session: uuid::Uuid::new_v4().to_string(),
             identity,
             guest: None,
+            visitor: None,
             bridge: OnceLock::new(),
             lease: OnceLock::new(),
             asked_by: None,
@@ -113,6 +142,14 @@ impl SocketJournal {
     }
 
     pub(super) fn denied(&self, current: &AuthenticatedSession, method: &str) {
+        if let Some(visiting) = &self.visitor {
+            let visitors = visiting.visitors.clone();
+            if let Some(seat) = visitors.seat(self.identity.context().credential_id()) {
+                let method = method.to_owned();
+                tokio::spawn(async move { visitors.forbidden(&seat, &method).await });
+            }
+            return;
+        }
         let Some(journal) = self.journal.clone() else {
             return;
         };
@@ -196,6 +233,17 @@ impl Drop for SocketJournal {
     fn drop(&mut self) {
         let journal = self.journal.take();
         let guest = self.guest.take();
+        if let Some(Visiting { visitors, closing }) = self.visitor.take() {
+            let credential = self.identity.context().credential_id().clone();
+            let end = match *closing.borrow() {
+                true => SessionEnd::Restart,
+                false => SessionEnd::Closed,
+            };
+            if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+                runtime.spawn(async move { visitors.leave(&credential, end).await });
+            }
+            return;
+        }
         if journal.is_none() && guest.is_none() {
             return;
         }

@@ -93,6 +93,7 @@ function fakeWorkspaceSource(
     setPinned: vi.fn(async () => {}),
     archive: vi.fn(async () => {}),
     rename: vi.fn(async () => {}),
+    setCompanion: vi.fn(async () => {}),
     removeCompanion: vi.fn(async () => {}),
     fork: vi.fn(async (id: string) => `${id}-fork`),
     delete: vi.fn(async () => {}),
@@ -317,7 +318,6 @@ describe("multiGatewaySource (ADR 1417 G1, G2, G6, G9, G10, G11)", () => {
     const forked = await composite.fork(qualifyEntityId("cloud-1", "sess-1"), "person")
     expect(forked).toBe(qualifyEntityId("cloud-1", "sess-1-fork"))
 
-    // Removing cloud-1 emits resync and stops forwarding its updates (G11).
     setEntries([
       {
         gatewayId: LOCAL_GATEWAY_ID,
@@ -355,7 +355,6 @@ describe("multiGatewaySource (ADR 1417 G1, G2, G6, G9, G10, G11)", () => {
     const updates: WorkspaceUpdate[] = []
     const unsub = composite.subscribe((u) => updates.push(u))
 
-    // Replace cloud-1's source (re-pair).
     setEntries([
       {
         gatewayId: LOCAL_GATEWAY_ID,
@@ -402,14 +401,12 @@ describe("multiGatewaySource (ADR 1417 G1, G2, G6, G9, G10, G11)", () => {
     ])
     const composite = multiGatewaySource(backing)
 
-    // First load populates cache for cloud-1.
     const initial = await composite.index()
     expect(initial.sessions.map((s) => s.id)).toEqual([
       "sess-1",
       qualifyEntityId("cloud-1", "sess-1"),
     ])
 
-    // Transient reconnecting state preserves cloud-1's channels and sessions.
     setEntries([
       {
         gatewayId: LOCAL_GATEWAY_ID,
@@ -430,7 +427,6 @@ describe("multiGatewaySource (ADR 1417 G1, G2, G6, G9, G10, G11)", () => {
       qualifyEntityId("cloud-1", "sess-1"),
     ])
 
-    // Explicit removal evicts cloud-1 from the index.
     setEntries([
       {
         gatewayId: LOCAL_GATEWAY_ID,

@@ -151,7 +151,7 @@ pub(super) fn terminal_cause(cause: TerminalCause) -> &'static str {
     match cause {
         TerminalCause::CredentialRevoked => "credentialRevoked",
         TerminalCause::Denied => "denied",
-        TerminalCause::Cancelled => "cancelled",
+        TerminalCause::Cancelled | TerminalCause::SignedOut => "cancelled",
         TerminalCause::Expired => "expired",
         TerminalCause::Restarted => "restarted",
     }
@@ -175,8 +175,6 @@ pub(super) fn client_failure(error: NativeClientError) -> Value {
         NativeClientError::OriginalNotRetryable => "originalNotRetryable",
         NativeClientError::NoPending => "noEnrollment",
         NativeClientError::Storage(_) => "storage",
-        // The example's output keeps one code for both: its readers tell a
-        // failed handshake from a failed proof by nothing else.
         NativeClientError::Crypto(_) | NativeClientError::Handshake(_) => "crypto",
         NativeClientError::Wire(_) => "wire",
         NativeClientError::Phase => "phase",

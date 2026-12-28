@@ -1,18 +1,3 @@
-/**
- * A shell fence in a reply, with a Run button under it. Run starts the
- * command in a new terminal in the conversation's folder, on the agent's
- * machine, and its output shows here as one real grid: a terminal icon
- * opens that terminal in a pane beside the chat, a stop icon sends Control-C. When it ends
- * the bar says `exit N · duration` and offers Run again. Only the person
- * runs a block: agents never press Run and never read a terminal
- * (`docs/design/terminals.md`).
- *
- * The fence, its bar and its output are one card. The output folds away
- * from the bar: a run that ended well before this block was drawn starts
- * folded, one that runs, fails, or ends while watched stays open. An
- * ended run's box stops at its last printed row. While a pane shows the
- * run, the output is read there and this one stays folded.
- */
 import type * as React from "react"
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
@@ -43,7 +28,6 @@ import { IconButton } from "../../../ui/icon-button"
 import { TerminalView } from "../terminals/terminal-view"
 import "./run-block.css"
 
-/** The grid a Run opens at, before its view measures the box it has. */
 const runFit = { cols: 100, rows: 10 }
 
 const failureWords: Record<TerminalOpenFailure | "too-long" | "empty", string> = {
@@ -59,7 +43,6 @@ export const RunBlock = memo(function RunBlock({
 }: {
   fence: ReplyFence
   conversationId: string
-  /** The request id its runs share (`runRequestBase`). */
   base: string
 }) {
   const dispatch = useWorkspaceDispatch()
@@ -91,11 +74,9 @@ export const RunBlock = memo(function RunBlock({
   }, [dispatch, conversationId, base, fence.code, fence.language])
   const running = run?.state === "running"
   const ended = run ? runEndWords(run) : undefined
-  // Folded by the person; until they choose, by how the run stands when drawn.
   const [folded, setFolded] = useState<boolean | null>(null)
   const seenRunning = useRef(false)
   if (running) seenRunning.current = true
-  // Shown in a pane, the run is read there: a second, scaled copy here helps no one.
   const inPane = useWorkspaceSelector((state) =>
     run ? selectTerminalShown(state, run.id) !== null : false,
   )
@@ -104,30 +85,18 @@ export const RunBlock = memo(function RunBlock({
     (folded ?? (run?.state === "exited" && run.exitStatus === 0 && !seenRunning.current))
   useEffect(() => setFolded(null), [run?.id])
   const output = useRef<HTMLDivElement>(null)
-  const [pointerInside, setPointerInside] = useState(false)
   const [box, setBox] = useState<RunBox>("printed")
-  const nextBox = nextRunBox(box, { running, shut, pointerInside })
+  const block = useRef<HTMLDivElement>(null)
+  const pointerInChat = usePointerInChat(block, running || box === "whole")
+  const nextBox = nextRunBox(box, { running, shut, pointerInChat })
   if (nextBox !== box) setBox(nextBox)
   const printed = usePrintedHeight(output, run?.id, nextBox === "whole", shut)
-  const block = useRef<HTMLDivElement>(null)
-  const heldForPointer = nextBox === "whole" && !running
-  useEffect(() => {
-    if (!heldForPointer) return
-    const follow = (event: PointerEvent) =>
-      setPointerInside(
-        event.target instanceof Node && block.current?.contains(event.target) === true,
-      )
-    document.addEventListener("pointermove", follow, { capture: true, passive: true })
-    return () => document.removeEventListener("pointermove", follow, { capture: true })
-  }, [heldForPointer])
   return (
     <div
       ref={block}
       className="workspace-run-block"
       data-run-block
       data-run-state={run ? run.state : "idle"}
-      onPointerEnter={() => setPointerInside(true)}
-      onPointerLeave={() => setPointerInside(false)}
     >
       <CodeBlock code={fence.code} language={fence.language} />
       <div className="workspace-run-bar">
@@ -208,12 +177,6 @@ export const RunBlock = memo(function RunBlock({
   )
 })
 
-/**
- * How far down an ended run printed, in pixels from the top of its grid to
- * the bottom of its last row with anything on it, so its box stops there;
- * none while it runs, when the box keeps its full height. The terminal
- * keeps its full grid inside: only the box is shorter, so nothing refits.
- */
 function usePrintedHeight(
   box: React.RefObject<HTMLDivElement | null>,
   runId: string | undefined,
@@ -237,11 +200,35 @@ function usePrintedHeight(
       }
       const bottom =
         last.getBoundingClientRect().bottom - grid.getBoundingClientRect().top
-      // A scaled grid draws smaller than its box: the box is measured as drawn.
       setHeight(Math.ceil(bottom))
     }
     measure()
     return () => cancelAnimationFrame(frame)
   }, [box, runId, whole, shut])
   return height
+}
+
+const chatSurfaces = ".workspace-transcript, .agents-peek"
+
+function usePointerInChat(
+  block: React.RefObject<HTMLElement | null>,
+  watching: boolean,
+): boolean {
+  const [inside, setInside] = useState(false)
+  useLayoutEffect(() => {
+    const chat = block.current?.closest(chatSurfaces)
+    if (!watching || !chat) return
+    const isIn = (at: EventTarget | null) => at instanceof Node && chat.contains(at)
+    const moved = (event: PointerEvent) => setInside(isIn(event.target))
+    const left = (event: PointerEvent) => setInside(isIn(event.relatedTarget))
+    const options = { capture: true, passive: true }
+    setInside(chat.matches(":hover"))
+    document.addEventListener("pointermove", moved, options)
+    document.addEventListener("pointerout", left, options)
+    return () => {
+      document.removeEventListener("pointermove", moved, options)
+      document.removeEventListener("pointerout", left, options)
+    }
+  }, [block, watching])
+  return inside
 }

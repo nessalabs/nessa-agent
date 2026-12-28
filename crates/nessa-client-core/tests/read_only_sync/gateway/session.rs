@@ -1,5 +1,3 @@
-//! The client session against a real native TLS peer: the gateway key pinned,
-//! the device key presented, `openProduct`, then product frames.
 use super::super::grant_follow::GrantDelivery;
 use super::super::session::{select_native, DeviceEvidence, LocalConnector, RpcKind, Session};
 use super::super::sources::{CatalogueReader, GatewayConnection};
@@ -72,7 +70,6 @@ impl Cancellation for Never {
         false
     }
 }
-// One test owner joins even when the caller assertion unwinds.
 pub(crate) struct Peer(Option<JoinHandle<()>>);
 impl Peer {
     fn spawn(execute: impl FnOnce() + Send + 'static) -> Self {
@@ -176,7 +173,6 @@ fn ready() -> ConnectionReady {
         methods: vec![],
     }
 }
-/// The gateway side of one protected connection, after `openProduct`.
 pub(crate) struct PeerSocket {
     transport: NativeTransport<TcpStream>,
     frames: FrameReader,
@@ -199,12 +195,9 @@ impl PeerSocket {
             }
         }
     }
-    /// The client closed its side: no further frame arrives.
     fn ended(&mut self) -> bool {
         self.read_text().is_none()
     }
-    /// The client shut this socket. A read that only timed out does not count:
-    /// the peer is still holding the connection.
     fn client_shut(&mut self) -> bool {
         let buffer = self.frames.unfilled().expect("frame buffer");
         match self.transport.read(buffer) {
@@ -222,8 +215,6 @@ pub(crate) fn send(socket: &mut PeerSocket, message: OutgoingMessage) {
 pub(crate) fn request(socket: &mut PeerSocket) -> RequestFrame {
     RequestFrame::decode(&socket.read_text().expect("text request")).unwrap()
 }
-/// Where and how a test client dials its peer: the address, the gateway key
-/// it pins, and its own device key.
 pub(crate) struct Endpoint {
     address: SocketAddr,
     pin: [u8; 44],
@@ -270,13 +261,9 @@ fn challenge(socket: &mut PeerSocket) {
         ),
     );
 }
-/// A native peer that answers `openProduct` with the scripted exchange only.
 fn native_peer(script: impl FnOnce(&mut PeerSocket) + Send + 'static) -> (Endpoint, Peer) {
     native_peer_answering(None, script)
 }
-/// A native peer that answers `openProduct` with `reply`, an enrollment
-/// envelope written as the gateway's `write_reply` writes it, before the
-/// scripted product exchange.
 fn native_peer_answering(
     reply: Option<Vec<u8>>,
     script: impl FnOnce(&mut PeerSocket) + Send + 'static,
@@ -356,7 +343,6 @@ fn authenticate_peer(socket: &mut PeerSocket) {
     );
 }
 
-/// A native peer that authenticates the client, then runs `script`.
 pub(crate) fn peer(script: impl FnOnce(&mut PeerSocket) + Send + 'static) -> (Endpoint, Peer) {
     native_peer(move |socket| {
         authenticate_peer(socket);
@@ -448,9 +434,6 @@ fn wrong_correlation_closes_connection_and_keeps_one_first_cause() {
     drop(session);
     peer.join().unwrap();
 }
-/// Row W17: `source_preparing` fails its operation with one first cause, but
-/// the connection stays usable, so the retried pass's next operation reaches
-/// the gateway on the same session.
 #[test]
 fn preparing_fails_the_operation_and_keeps_the_session_for_the_next() {
     let preparing = GatewayError::Record(RecordReadErrorCode::SourcePreparing);
@@ -658,9 +641,6 @@ fn driver_panic_and_returned_value_have_owned_outcomes_and_physical_peer_close()
     peer.join().unwrap();
 }
 
-/// Row PR9 (client): an unrequested event flood and an announced frame above
-/// the response bound end the attempt with their typed cause; the oversized
-/// body is never read.
 #[test]
 fn bounded_event_and_frame_refusals_preserve_actual_typed_cause() {
     for expected in [GatewayError::EventCapacity, GatewayError::ResponseTooLarge] {
@@ -765,8 +745,6 @@ fn terminated_session_is_the_close_reason_and_a_malformed_one_is_protocol() {
     malformed_peer.join().unwrap();
 }
 
-/// Row PR9 (client): a frame cut short by the gateway's close is an untyped
-/// close of this attempt, not a response.
 #[test]
 fn truncated_frame_is_an_untyped_close() {
     let (endpoint, peer) = peer(|socket| {
@@ -836,8 +814,6 @@ fn catalogue_identity_owner_rejects_other_organization_principal_and_schema() {
     .is_err());
 }
 
-/// A gateway presenting any key but the pinned one is refused by TLS before
-/// `openProduct` or any credential is sent.
 #[test]
 fn another_gateway_key_is_refused_before_any_product_frame() {
     let pinned = NativeIdentity::generate(&mut OsEntropy)
@@ -949,11 +925,6 @@ fn the_shared_native_open_sends_only_the_selected_record_envelope() {
     peer.join().unwrap();
 }
 
-/// Rows PR5, PR15 (client): the enrollment `Refused` reply answering
-/// `openProduct` is the typed `ProductRefused`, which asks pinned status
-/// again (row PC5). Any other first frame that is not a product message, and
-/// a `Refused` envelope arriving after product messages began, stay
-/// `Protocol`: only the opening frame is read through the enrollment decoder.
 #[test]
 fn open_product_refusal_is_typed_and_other_frames_stay_protocol() {
     let refused = encode_refused().unwrap();
@@ -1039,8 +1010,6 @@ fn authentication_temporary_permanent_and_unknown_refusals_consume_the_shared_cl
     }
 }
 
-/// Authentication replies reach both public retained entry paths with the
-/// same failure/status policy, after the real pinned native TLS handshake.
 #[test]
 fn retained_refresh_and_follow_preserve_authentication_outcomes() {
     for (code, expected, status) in [
@@ -1051,7 +1020,6 @@ fn retained_refresh_and_follow_preserve_authentication_outcomes() {
         ("unknown", ReadFailure::Refused, true),
     ] {
         for follow in [false, true] {
-            // Prepare private state before starting a peer that waits on I/O.
             let root = tempfile::tempdir().unwrap();
             let private = root.path().join("cache");
             nessa_local_storage::create_directory(&private).unwrap();
@@ -1339,9 +1307,6 @@ fn catalogue_resolve_preserves_oversized_entry_and_transport_cause() {
     }
 }
 
-/// A device must be answered its own owner's catalogue; a peer gateway, any
-/// owner's catalogue for its receiver and epoch, as the answering gateway
-/// bound that receiver to an owner the reader cannot name.
 #[test]
 fn a_catalogue_scope_is_checked_as_its_reader_can() {
     let scope = |owner: &str, receiver: &str, epoch: &str, stream: Option<&str>| {
@@ -1441,7 +1406,6 @@ fn a_catalogue_scope_is_checked_as_its_reader_can() {
     }
 }
 
-/// Exercises selector wiring through the public library read, not its private source alone.
 #[test]
 fn public_retained_read_enforces_owner_scope_and_preserves_granted_peer_mode() {
     for (role, owner, accepted) in [
@@ -1747,9 +1711,6 @@ fn canonical_tls_observer_keeps_original_socket_failure_for_retained_caller() {
     }
 }
 
-/// A poll that sees only the start of a frame arms the partial-frame deadline.
-/// The RPC that finishes that frame drops the deadline, so a later operation
-/// is not timed out by it.
 #[test]
 fn a_frame_an_rpc_finishes_drops_the_poll_deadline() {
     struct Held(AtomicU64);

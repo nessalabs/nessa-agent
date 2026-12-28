@@ -8,17 +8,19 @@ use crate::domain::{
     fresh, sibling_facts, Acceptance, AuthorityAddress, AuthorityTlsRoots, Change, ClientId,
     Digest, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne, EnterpriseView, HeldMark,
     IdentitySource, InviteRef, Issuer, JoiningPeople, JoiningPerson, MembershipSource, OrgKeys,
-    OrgName, OrgState, PersonId, PinnedKeys, Refusal, Revision, ViewApplied, MAX_ID_BYTES,
-    MAX_NAME_CHARS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_SUBJECT_BYTES,
+    OrgName, OrgState, PersonId, PinnedKeys, Refusal, Revision, ViewApplied, ViewPerson,
+    MAX_ID_BYTES, MAX_NAME_CHARS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_SUBJECT_BYTES,
 };
 use nessa_auth::application::credential_admin::AuthRevisionSource;
 use nessa_auth::application::org_publication::{
     LeaveOutcome, LeaveRequest, OrganizationRegistry, RuleChangeError,
 };
 use nessa_auth::application::ports::{Clock, RegistryFence};
+use nessa_auth::domain::org_statement::split_org_qualified;
 use nessa_auth::domain::{
     pairing::DeviceKey, DomainError, GroupId, GroupName, OrganizationId, PrincipalId,
 };
+use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
@@ -671,6 +673,15 @@ impl ViewCachePersonNames {
     }
 }
 
+fn person_named<'a>(view: &'a EnterpriseView, principal: &PrincipalId) -> Option<&'a ViewPerson> {
+    let Some((organization, id)) = split_org_qualified(principal.as_str()) else {
+        return view.person(&PersonId::new(principal.as_str()).ok()?);
+    };
+    let organization = OrganizationId::new(organization).ok()?;
+    let person = view.person(&PersonId::new(id).ok()?)?;
+    view.is_member(person.id(), &organization).then_some(person)
+}
+
 impl nessa_auth::application::people_admin::PersonAdmin for ViewCachePersonNames {
     fn rename<'a>(
         &'a self,
@@ -768,18 +779,15 @@ impl nessa_auth::application::people_admin::PersonAdmin for ViewCachePersonNames
                     .as_ref()
                     .map(|issuer| issuer.as_str());
                 for principal in principals {
-                    let person = PersonId::new(principal.as_str())
-                        .ok()
-                        .and_then(|id| view.person(&id))
-                        .or_else(|| {
-                            let issuer = local_issuer?;
-                            view.people().iter().find(|each| {
-                                each.bindings().any(|binding| {
-                                    binding.issuer.as_str() == issuer
-                                        && binding.subject.as_str() == principal.as_str()
-                                })
+                    let person = person_named(&view, principal).or_else(|| {
+                        let issuer = local_issuer?;
+                        view.people().iter().find(|each| {
+                            each.bindings().any(|binding| {
+                                binding.issuer.as_str() == issuer
+                                    && binding.subject.as_str() == principal.as_str()
                             })
-                        });
+                        })
+                    });
                     let name = person
                         .map(|person| person.display_name())
                         .filter(|name| **name != nessa_auth::domain::PersonName::unnamed());
@@ -1034,6 +1042,10 @@ impl EnterpriseLink {
         }
     }
 
+    pub async fn catch_up(&self) {
+        let _ = nessa_timer::clock::timeout(SETTLE_READ, self.refresh()).await;
+    }
+
     pub async fn refresh_unconditional(&self) -> Refreshed {
         match self.feed().view(&self.organization, None).await {
             FeedAnswer::View(delivered) => match self.cache.offer(&delivered) {
@@ -1068,7 +1080,7 @@ impl EnterpriseLink {
         match held {
             Ok(left) => left,
             Err(_) => {
-                let _ = nessa_timer::clock::timeout(SETTLE_READ, self.refresh()).await;
+                self.catch_up().await;
                 self.settled(Left::Unreachable)
             }
         }
@@ -1152,6 +1164,9 @@ impl EnterpriseLink {
             .published
             .as_ref()
             .is_some_and(|(sent_to, sent)| *sent_to == enterprise && *sent == content)
+            && view
+                .org(&self.organization)
+                .is_some_and(|entry| entry.origin == self.own.origin)
         {
             return Passed::Unchanged;
         }
@@ -1256,12 +1271,7 @@ pub struct EnterpriseStatus {
     pub fresh: bool,
 }
 
-pub fn status_of(
-    link: &EnterpriseLink,
-    organization_admin: bool,
-    now_ms: u64,
-) -> Option<EnterpriseStatus> {
-    let view = link.cache.held()?;
+pub fn status_of(view: &EnterpriseView, admin: Option<bool>, now_ms: u64) -> EnterpriseStatus {
     let own = view.organization().clone();
     let mut organizations: Vec<StatusRow> = view
         .orgs()
@@ -1274,18 +1284,18 @@ pub fn status_of(
         })
         .collect();
     organizations.sort_by_key(|row| !row.yours);
-    Some(EnterpriseStatus {
+    EnterpriseStatus {
         enterprise: view.enterprise().clone(),
         name: view.name().as_str().to_owned(),
         of_one: view.of_one(),
-        admin: view.of_one().then_some(organization_admin),
+        admin,
         organizations,
         revision: view.revision().get(),
         issued_at_ms: view.issued_at_ms(),
         age_ms: now_ms.saturating_sub(view.issued_at_ms()),
         max_age_ms: view.max_age_ms(),
-        fresh: fresh(&view, now_ms),
-    })
+        fresh: fresh(view, now_ms),
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -1593,6 +1603,22 @@ impl LinkedOrganization {
         }
     }
 
+    pub async fn status(
+        &self,
+        principal: &PrincipalId,
+        organization_admin: bool,
+        now_ms: u64,
+    ) -> Option<EnterpriseStatus> {
+        let person = self.local_person(principal).await;
+        let view = self.link.cache().held()?;
+        let admin = if view.of_one() {
+            Some(organization_admin)
+        } else {
+            person.map(|person| view.is_admin(&person))
+        };
+        Some(status_of(&view, admin, now_ms))
+    }
+
     pub async fn may_list_invites(&self, principal: &PrincipalId) -> bool {
         let Some(person) = self.local_person(principal).await else {
             return false;
@@ -1822,7 +1848,7 @@ pub async fn keep_fresh(
         if inputs.0.is_none() || passed.as_ref() != Some(&inputs) {
             match link.publish(registry.registry.as_ref()).await {
                 Passed::Published | Passed::Unchanged | Passed::Bound => {
-                    passed = Some((inputs.0, held_revision(&link)));
+                    passed = Some(inputs);
                 }
                 Passed::TooLarge => {
                     tracing::warn!("the organization is too large for one publication");
@@ -1862,6 +1888,7 @@ pub struct OfOneSettings<'a> {
     pub key: DeviceKey,
     pub sign_in: Option<SignInSource>,
     pub gateway: &'a str,
+    pub origin: Option<HttpOrigin>,
 }
 
 fn token_of(prefix: &str, text: &str, max: usize) -> String {
@@ -1925,6 +1952,6 @@ pub fn of_one_start(settings: &OfOneSettings<'_>) -> Result<EnterpriseOfOne, Dom
         organization: settings.organization.clone(),
         organization_name: OrgName::new(name)?,
         keys: OrgKeys::new(vec![settings.key])?,
-        origin: None,
+        origin: settings.origin.clone(),
     })
 }

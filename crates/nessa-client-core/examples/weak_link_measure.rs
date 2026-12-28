@@ -1,11 +1,3 @@
-//! Print the weak-link scheduling report as one JSON document on stdout.
-//!
-//! ```text
-//! cargo run -p nessa-client-core --example weak_link_measure
-//! ```
-//!
-//! Diagnostics, if any, go to stderr. The report is the measurement in
-//! `docs/design/weak-link-scheduling.md`.
 #[path = "../tests/support/weak_link_records.rs"]
 mod weak_link_records;
 

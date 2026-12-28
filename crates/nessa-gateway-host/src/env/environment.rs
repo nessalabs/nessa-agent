@@ -7,24 +7,16 @@ use super::stage_port::stage_port;
 use nessa_browser_sessions::served_origin::{LoopbackOrigin, PublicOrigin, ServedOrigin};
 use std::{path::PathBuf, time::Duration};
 
-/// The longest unix socket path this platform binds: `sun_path` less its
-/// closing NUL (108 bytes on Linux, 104 on macOS and the BSDs).
 const MAX_SOCKET_PATH: usize = if cfg!(target_os = "linux") { 107 } else { 103 };
 const MAX_SOCKET_DIRECTORY: usize = MAX_SOCKET_PATH - "/0123456789abcdef/gateway.sock".len();
-
-/// Fully parsed runtime configuration for this process.
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Environment {
     pub stage: Stage,
     pub bind_host: String,
     pub port: u16,
-    /// Uptime selection affects health reporting, never authentication deadlines.
     pub uptime_backend: super::UptimeBackend,
-    /// Private product auth directory, resolved from typed startup configuration.
-    /// None is valid for isolated config tests; serving requires a data root.
     pub auth_directory: Option<PathBuf>,
-    /// Validated service instance used by every service-owned store.
     instance: Option<String>,
     endpoint_storage: Option<(PathBuf, PathBuf)>,
     namespace: Option<PathBuf>,
@@ -38,8 +30,6 @@ pub struct Environment {
     thread_machine: bool,
 }
 
-/// Where a `local-process` runner dials the leader, read once from
-/// `NESSA_SANDBOX_RUNNER_URL`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SandboxRunnerAddress {
     pub url: String,
@@ -234,12 +224,10 @@ fn deployment_database(
 }
 
 impl Environment {
-    /// Load from the real process environment. Production entry point only.
     pub fn from_system() -> Result<Self, EnvironmentError> {
         Self::load(&super::source::SystemEnv)
     }
 
-    /// Load from any `EnvSource`. Use `MockEnv` in tests.
     pub fn load(source: &impl EnvSource) -> Result<Self, EnvironmentError> {
         let stage = load_stage(source)?;
         let bind_host =
@@ -257,8 +245,6 @@ impl Environment {
             .transpose()?;
         validate_bind_host(stage, &bind_host, public_origin.is_some())?;
 
-        // An explicit NESSA_PORT always wins; otherwise the stage decides, so a
-        // dev server and an installed product gateway do not want one port.
         let port = match read_optional(source, key::PORT)? {
             Some(value) => parse_port(key::PORT, &value)?,
             None => stage_port(stage),
@@ -329,7 +315,6 @@ impl Environment {
         })
     }
 
-    /// Resolve offline administration paths for the selected stage and instance.
     pub fn auth_directory_from_system() -> Result<PathBuf, EnvironmentError> {
         let source = super::source::SystemEnv;
         let stage = load_stage(&source)?;
@@ -339,13 +324,6 @@ impl Environment {
         ))
     }
 
-    /// This stage's log directory, resolved from the process environment alone.
-    ///
-    /// Read before the rest of the configuration is parsed, because what lives
-    /// in there — the log this process is writing into, and what the last run
-    /// wrote down about giving up — has to be dealt with even when the reason
-    /// this run is ending is that its configuration would not parse. `None` is
-    /// a process with no data root at all, which has no such directory.
     pub fn log_directory_from_system() -> Result<Option<PathBuf>, EnvironmentError> {
         let source = super::source::SystemEnv;
         let stage = load_stage(&source)?;
@@ -357,11 +335,6 @@ impl Environment {
         )
     }
 
-    /// The launchd service generation this process was registered under.
-    ///
-    /// `None` for anything the desktop host did not start: a developer's
-    /// `nessa server`, a CLI subcommand, a test. Only the plist sets it, which
-    /// is what makes it the identity of a managed launch rather than a guess.
     pub fn service_generation_from_system() -> Option<String> {
         read_optional(&super::source::SystemEnv, key::SERVICE_GENERATION)
             .ok()
@@ -372,12 +345,6 @@ impl Environment {
         format_socket_addr(&self.bind_host, self.port)
     }
 
-    /// The log directory in this already-resolved stage and instance namespace.
-    ///
-    /// Authentication composition requires `auth_directory` before serving, so
-    /// its parent is the one namespace authority. Endpoint publication uses the
-    /// sibling log directory without re-reading or re-interpreting environment
-    /// variables.
     pub fn gateway_endpoint_storage(&self) -> Option<(PathBuf, PathBuf)> {
         self.endpoint_storage.clone()
     }
@@ -425,7 +392,6 @@ impl Environment {
         self.kms_endpoint.as_deref()
     }
 
-    /// The already-resolved instance shared by service-owned adapters.
     pub fn instance(&self) -> Option<&str> {
         self.instance.as_deref()
     }
@@ -810,14 +776,12 @@ fn load_auth_directory(
     )
 }
 
-/// The person's home folder, from the OS variable this target keeps it in.
 pub fn home_folder_from_system() -> Option<PathBuf> {
     std::env::var_os(home_variable())
         .filter(|home| !home.is_empty())
         .map(PathBuf::from)
 }
 
-/// The OS variable holding the user's home directory on this target.
 fn home_variable() -> &'static str {
     if cfg!(windows) {
         "USERPROFILE"
@@ -841,11 +805,6 @@ fn load_stage(source: &impl EnvSource) -> Result<Stage, EnvironmentError> {
     }
 }
 
-/// The stage used when no caller names one explicitly.
-///
-/// Desktop release builds register the product gateway in `prod`, so offline
-/// commands from the same release build must resolve the same data root. Debug
-/// builds keep the development default used by the repository workflow.
 fn default_stage() -> Stage {
     if cfg!(debug_assertions) {
         Stage::Dev

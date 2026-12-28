@@ -49,11 +49,6 @@ fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
     }
 }
 
-/// The one turn a list row describes: the turn running now, or else the
-/// newest one admitted. A turn is an invocation that runs as its own
-/// execution, a steering message dispatched on its own included; one
-/// injected into another execution is part of that one, and a steering
-/// message not yet placed is not a turn yet.
 fn row_turn(snapshot: &SessionSnapshot) -> Option<&InvocationRecord> {
     let own = |record: &&InvocationRecord| {
         record
@@ -79,36 +74,6 @@ fn row_turn(snapshot: &SessionSnapshot) -> Option<&InvocationRecord> {
 }
 
 impl ConversationService {
-    /// Every conversation this caller owns and has not deleted, most recently
-    /// updated first, at most [`MAX_LISTED_CONVERSATIONS`] of them: those not
-    /// archived, or, when `archived`, only those that are.
-    ///
-    /// Read from [`ConversationListing`], which reads only this caller's
-    /// conversations and at most one more than the bound, and from what is
-    /// live on this gateway for those it returns. Nothing is resolved: no
-    /// provider is opened and no session storage is opened to draw a list
-    /// (`listing_shows_only_the_callers_conversations_and_opens_nothing`).
-    /// What a list costs is the caller's own conversations, never the
-    /// gateway's (`a_list_reads_only_the_callers_conversations_however_many_others_there_are`).
-    ///
-    /// A conversation with no summary is left out: nothing was ever said in
-    /// it — one opened only to hold an upload, say — and a list of what was
-    /// said has nothing to show for it
-    /// (`a_conversation_nothing_was_said_in_is_not_listed`). Only something
-    /// said makes a summary — archiving makes none
-    /// (`archiving_a_conversation_nothing_was_said_in_changes_nothing`) — so
-    /// "has a summary" and "something was said" are the one rule. That includes
-    /// conversations from before summaries were kept, which are not given a
-    /// summary after the fact. A conversation naming an agent this build
-    /// cannot open is listed like any other: it is its owner's to see and to
-    /// delete. The bound is applied after ownership and the archive filter
-    /// (`the_archive_filter_applies_before_the_bound`), and the list says
-    /// whether it is whole ([`ConversationList::complete`]): a list exactly at
-    /// the bound with nothing behind it is complete
-    /// (`a_list_says_whether_the_bound_left_any_out`), and one that met a
-    /// record or summary of this caller's it could not read is not — only
-    /// this caller's, since nobody else's is read
-    /// (`an_unreadable_row_makes_its_owners_list_incomplete_and_nobody_elses`).
     pub async fn list(
         &self,
         caller: ConversationCaller,
@@ -120,9 +85,6 @@ impl ConversationService {
             .map(|(list, _)| list)
     }
 
-    /// Read the bounded list for this reader without opening an agent. A paired
-    /// result carries the catalogue head acquired with its rows; cancellation
-    /// releases the service admission and does not retain live agent handles.
     pub async fn list_for(
         &self,
         caller: ConversationCaller,
@@ -133,14 +95,11 @@ impl ConversationService {
     ) -> Result<(ConversationList, Option<CatalogueHead>), ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
-        // An owner's own surface also lists what each group they are in
-        // owns; a paired reader lists only its binding owner's.
         let own = Owner::person(caller.organization_id.clone(), owner.clone());
         let owners = match reader {
             Reader::Owner => self.reached_owners(&caller, own)?,
             _ => vec![own],
         };
-        // One past the bound, so the list can say whether it left any out.
         let mut listed = crate::application::ports::ListedConversations::default();
         for owner in &owners {
             let part = self
@@ -164,8 +123,6 @@ impl ConversationService {
                 .into_iter()
                 .filter(|row| !known.contains(row.conversation.id())),
         );
-        // One catalogue is already in the listing's order; several are
-        // merged into it: latest first, then by id.
         if merged {
             listed.conversations.sort_by(|left, right| {
                 right
@@ -188,10 +145,6 @@ impl ConversationService {
         } else {
             None
         };
-        // Found by the listing, decided by the access policy: a row it
-        // returns that is not this caller's, or is deleted, is not shown
-        // whatever listing is wired here
-        // (`a_list_shows_only_what_the_domain_lets_the_caller_see`).
         let owned: Vec<ListedConversation> = self
             .admitted_for(listed.conversations, &caller, reader, owner, paired_policy)?
             .into_iter()
@@ -214,15 +167,6 @@ impl ConversationService {
         ))
     }
 
-    /// One page of every summary this caller owns under `archived`, in
-    /// creation order, from [`ConversationListing::observe`].
-    ///
-    /// The newest-first list stays bounded by [`MAX_LISTED_CONVERSATIONS`].
-    /// This walks the catalogue page instead, and still opens no provider
-    /// (`observing_every_stored_summary_opens_nothing`). A page that is not
-    /// [`ConversationObservation::complete`] is not the whole catalogue. The
-    /// running flag is the same question [`Self::list`] asks, and only for
-    /// the rows this page returns.
     pub async fn observe(
         &self,
         caller: ConversationCaller,
@@ -244,8 +188,6 @@ impl ConversationService {
         .await
     }
 
-    /// Continue the current observation cursor in this reader's grant scope.
-    /// Uses the existing incarnation/boundary/creation cursor and opens no agent.
     pub async fn observe_for(
         &self,
         caller: ConversationCaller,
@@ -351,14 +293,6 @@ impl ConversationService {
         })
     }
 
-    /// Which of `owned` are open here with a turn under way.
-    ///
-    /// Only a conversation that finished opening has anything to say about
-    /// running; one still opening, or whose opening failed, is not waited on.
-    /// Asked only after the rows are in hand, and let go of before the answer
-    /// is: a list waiting on storage holds nothing live, so it never keeps a
-    /// stopped agent, or its history's lease
-    /// (`a_list_waiting_on_its_listing_does_not_keep_a_deleted_history_leased`).
     pub(in crate::application::service) async fn running_ids(
         &self,
         owned: &[ListedConversation],

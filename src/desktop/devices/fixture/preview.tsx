@@ -59,14 +59,13 @@ const gateway: DevicesGateway = {
     ok: true,
     value: [{ credentialId: "c1", issuedAt: 1_700_000_000, access: "full" }],
   }),
-  introduced: async () => ({ ok: true, value: [phone] }),
   allow: () =>
     answer === "failed"
       ? Promise.resolve({ ok: false, failure: { kind: "ineligible" } })
       : pending(),
   decline: pending,
   onWaiting: (listener) => {
-    if (params.has("notice")) listener([phone])
+    listener([phone])
     return () => {}
   },
 }
@@ -198,7 +197,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                 <DevicesView />
               </section>
             </div>
-            <PhoneRequestNotices surface="window" />
+            <PhoneRequestNotices covered={!params.has("notice")} surface="window" />
             <Toaster />
           </DevicesProvider>
         </SshHostsProvider>

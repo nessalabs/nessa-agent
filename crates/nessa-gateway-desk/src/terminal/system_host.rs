@@ -1,11 +1,9 @@
 use super::TerminalHost;
 use std::path::{Path, PathBuf};
 
-/// The real filesystem and account database.
 pub struct SystemTerminalHost;
 
 impl TerminalHost for SystemTerminalHost {
-    /// The runtime opens the folder by its real path, one step at a time.
     fn folder(&self, folder: &Path) -> Option<PathBuf> {
         std::fs::canonicalize(folder)
             .ok()
@@ -17,8 +15,6 @@ impl TerminalHost for SystemTerminalHost {
     }
 }
 
-/// `HOME`, `USER`, `LOGNAME`, and `SHELL` from the account database.
-/// `PATH` is absent: a login profile owns it.
 #[cfg(all(unix, any(test, feature = "terminal-engine")))]
 pub(crate) fn account_environment() -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
     #[cfg(unix)]

@@ -15,7 +15,6 @@ impl Clock for TestClock {
     }
 }
 
-/// A private directory, as the store's opener requires.
 struct Private {
     _dir: tempfile::TempDir,
     path: std::path::PathBuf,
@@ -122,7 +121,6 @@ fn a_revoked_subject_stays_constrained_and_is_refused_with_a_record() {
     let refused = access.decide_and_audit(&peer, &read, "notes.md", &call(), None);
     assert!(!refused.allowed && refused.recorded);
     drop(refused);
-    // Revoking again changes nothing.
     assert_eq!(access.revoke(&peer, &change("c")), Ok(None));
     let recorded = decisions(root.path());
     assert_eq!(recorded.len(), 2);
@@ -176,8 +174,6 @@ fn a_retried_request_answers_its_first_change_and_a_reused_id_conflicts() {
         grants.revoke(&receiver("a"), &change("same")),
         Err(DirectoryStoreError::Conflict)
     );
-    // A revoke that found nothing is kept: its retry after a later share
-    // answers the same and leaves that share live.
     assert_eq!(grants.revoke(&receiver("b"), &change("nothing")), Ok(None));
     assert_eq!(grants.constraint(&receiver("b")), Ok(None));
     grants
@@ -271,7 +267,6 @@ fn a_file_at_another_version_is_refused_and_left_as_it_was() {
     assert_eq!(std::fs::read(&path).unwrap(), before);
 }
 
-/// The real store, whose decision log can be taken down.
 struct Flaky {
     inner: SqliteDirectoryGrants,
     down: AtomicBool,

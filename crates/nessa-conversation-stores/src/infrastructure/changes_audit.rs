@@ -1,4 +1,3 @@
-//! Immutable, acknowledged records of each person's changes decision.
 use super::mode_audit::write_telling;
 use crate::application::{ChangesAudit, ChangesAuditRecord, ConversationError, ConversationFuture};
 use nessa_auth::application::ports::Clock;

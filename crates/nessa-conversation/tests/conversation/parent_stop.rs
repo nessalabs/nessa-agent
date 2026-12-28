@@ -1,5 +1,3 @@
-//! Actual gateway composition: persistent SDK graph + ordinary command receipts.
-
 use super::*;
 use crate::application::{
     AgentToolSource, ConversationCreationAudit, ConversationCreationAuditRecord,
@@ -183,9 +181,6 @@ async fn child_creation_audit_failure_cannot_strand_unacquired_cleanup() {
     retire(service, storage, metadata).await;
 }
 
-/// With `subagents.maxLiveThreads` at 1, an agent with one thread made and
-/// not yet given work, or at work, is refused another until that thread's
-/// turn ends; a person's own creations are never counted.
 #[tokio::test]
 async fn an_agent_at_its_live_thread_limit_is_refused_another_until_one_finishes() {
     let directory = tempfile::tempdir().unwrap();
@@ -240,7 +235,6 @@ async fn an_agent_at_its_live_thread_limit_is_refused_another_until_one_finishes
         "a thread at work counts: {second:?}"
     );
     working.send(()).unwrap();
-    // Once its turn ends the place is free.
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     loop {
         match service
@@ -278,7 +272,6 @@ async fn owned_preparation_cannot_adopt_an_existing_unowned_conversation() {
             crate::conversation_test_support::access_policy(),
             crate::conversation_test_support::claude_erasers(),
         );
-        // Ordinary metadata and a live slot can predate ownership composition.
         let unrelated = id();
         if ordinary_ready {
             service
@@ -602,8 +595,6 @@ async fn parent_stop_cancels_owned_active_and_queued_turns_and_keeps_threads_reu
             let (release, queued) = oneshot::channel();
             queued_release = Some(release);
             *provider.execution_gate.lock().unwrap() = Some(queued);
-            // Settle the active invocation while its cancellation ACK waits.
-            // The captured queued identity then becomes the active identity.
             if first_queued == "child-queued" {
                 c.take().unwrap().send(()).unwrap();
             } else {
@@ -887,8 +878,6 @@ async fn queued_child_report_is_retained_across_stop_restart_and_only_person_wor
         )
         .await
         .unwrap();
-    // Report polling may hold the exclusive principal stream. Retry only
-    // typed contention, retaining the original command and exact selection.
     tokio::time::timeout(TURN_HOLD_HANG, async {
         loop {
             match service
@@ -1312,8 +1301,6 @@ async fn foreign_callers_and_report_id_collisions_do_not_cancel_unrelated_user_w
     person_input_releases_report_pause("later-person").await;
 }
 
-/// The owner's stop and a later peer send can share a request id. The send
-/// is not that stop, so it releases the report pause.
 #[tokio::test]
 async fn a_peer_send_reusing_a_stop_request_id_releases_report_pause() {
     let directory = tempfile::tempdir().unwrap();
@@ -1534,7 +1521,6 @@ async fn a_real_sdk_resume_releases_report_pause_only_after_an_explicit_person_s
             .await
             .unwrap();
         drop(p);
-        // Direct submission admits SDK work without a person command receipt.
         let release = hold_turn(&service, &provider, &parent, source.as_str()).await;
         suspend_child_turn(&service, &provider, &parent, release).await;
         retire(service, storage, metadata).await;
@@ -1543,7 +1529,6 @@ async fn a_real_sdk_resume_releases_report_pause_only_after_an_explicit_person_s
     provider.turn_cancel.store(true, Ordering::SeqCst);
     let (service, storage, metadata) = fixture(&root, provider.clone());
     bind(&service, &storage, &root, true).await;
-    // Prevent automatic gateway resume from winning the deliberate SDK call.
     let admission = service.thread_admission(&parent).await;
     let live = service.resolve(&parent, &caller("reopen")).await.unwrap();
     let owed = live
@@ -1668,8 +1653,6 @@ async fn deleting_an_owned_child_releases_ownership_and_does_not_block_parent_st
     assert!(cancelled.contains(&"sibling".to_owned()));
     drop((p, s));
     retire(service, storage, metadata).await;
-    // Restore the exact valid ownership snapshot from before close, leaving
-    // deletion's saved erased tombstone: the crash/lost-close-write boundary.
     OwnershipStore::write(&owned_store, &before_erasure_close)
         .await
         .unwrap();
@@ -2281,8 +2264,6 @@ async fn failed_queued_report_withdrawal_keeps_root_active_and_retries_before_ro
         once: once.clone(),
         opens: opens.clone(),
     });
-    // Exercise the same real admission contention that can precede the injected
-    // write failure on a loaded runner. That refusal is not the fault boundary.
     let principal_lease = tokio::time::timeout(TURN_HOLD_HANG, async {
         loop {
             match storage
@@ -2391,8 +2372,6 @@ async fn failed_queued_report_withdrawal_keeps_root_active_and_retries_before_ro
         .await
         .iter()
         .any(|id| id == queued.as_str()));
-    // Background report polling uses the original storage, not this wrapper.
-    // With root withheld, this next command open proves the independent attempt.
     assert_eq!(opens.lock().unwrap().len(), 1);
     if provider.cancel_turns.lock().unwrap().is_empty() {
         assert_eq!(
@@ -2540,8 +2519,6 @@ async fn failed_child_preparation_cannot_claim_a_foreign_live_slot_during_storag
         tokio::time::timeout(TURN_HOLD_HANG, audit.entered.notified())
             .await
             .unwrap();
-        // Hold the principal stream only after source admission, so the fault
-        // occurs in the factory's command owner, not before child reservation.
         let principal_lease = if busy {
             storage
                 .open_creation("person".into(), "foreign-collision".into(), true)
@@ -2767,9 +2744,6 @@ async fn startup_retains_attempted_child_creation_without_binding_or_replaying_i
     retire(service, storage, metadata).await;
     drop(coordinator);
     drop(captured);
-    // Reconstruct a crash while the factory had acquired its real target, but
-    // before SDK preparation publication. Both retained facts came from their
-    // production owners; no lifetime, actor or physical release is fabricated.
     owned.write(&crash_image).await.unwrap();
     drop(owned);
 
@@ -3428,8 +3402,6 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
         .await
         .unwrap()
         .unwrap();
-    // The original root was classified Effect. Its existing SDK runner can
-    // now dequeue the correlated report despite gateway admission fencing.
     let (finish_report, report_gate) = oneshot::channel();
     if phase != ReportPhase::Owed {
         *provider.execution_gate.lock().unwrap() = Some(report_gate);
@@ -3500,8 +3472,6 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
         .await
         .unwrap()
         .unwrap();
-    // This observation occurs after the unfinished-ID snapshot. Keep
-    // provider preparation paused until capture has actually happened.
     if phase == ReportPhase::Handoff {
         assert!(live.agent.state().running().is_none());
         continue_prepare.take().unwrap().send(()).unwrap();
@@ -3632,8 +3602,6 @@ async fn assert_report_poll_retains(
     reports: &PausedPendingReports,
     retained: &LocalThreadReports,
 ) {
-    // Force a real delivery poll after decline, rather than checking the
-    // row before its retry timer fires (the Windows CI failure ordering).
     let (polled, poll) = oneshot::channel();
     let (continue_poll, poll_gate) = oneshot::channel();
     *observed.gate.lock().unwrap() = Some((polled, poll_gate));
@@ -3644,7 +3612,6 @@ async fn assert_report_poll_retains(
         }
     }).await.unwrap();
     continue_poll.send(()).unwrap();
-    // Delivery owns admission through its decision; join the next owner.
     let admission = service.thread_admission(parent).await;
     assert_eq!(
         retained.pending().await.unwrap().len(),
@@ -3771,9 +3738,6 @@ async fn restored_report_successor(active: bool, person_command: Option<ReportPe
             execution: "restored-report".into(),
         };
         if command_collision {
-            // Persist the old gateway's Person-shaped report, without a
-            // canonical person-command receipt. New Agent reports cannot be
-            // re-authored as Person merely by replaying their identity/text.
             reports
                 .save(&PendingReport {
                     child: child_id.clone(),
@@ -3867,8 +3831,6 @@ async fn restored_report_successor(active: bool, person_command: Option<ReportPe
         gate: Default::default(),
     });
     service.bind_thread_reports(reports.clone());
-    // The ordinary SDK owns both admissions. Hold gateway admission to make
-    // the valid person-before-auto-resume order deterministic after reopening.
     let admission = service.thread_admission(&parent).await;
     let live = service.resolve(&parent, &caller("reopen")).await.unwrap();
     let (release_parent, gate) = oneshot::channel();
@@ -3983,8 +3945,6 @@ async fn restored_report_successor(active: bool, person_command: Option<ReportPe
             .iter()
             .any(|id| id == successor.id()));
     }
-    // The provider's cancellation acknowledgement and terminal result are
-    // separate: hold the real result until after gateway Stop has selected.
     *provider.execution_updates.lock().unwrap() =
         vec![ExecutionUpdate::Finished(ExecutionOutcome::Cancelled)];
     *provider.execution_reply.lock().unwrap() =
@@ -4319,9 +4279,6 @@ async fn storage_attempted(storage: &Arc<RecordStorage>, request: &str) -> bool 
 #[path = "parent_stop/confirmed_recovery.rs"]
 mod confirmed_recovery;
 
-/// Poll the real supervised Stop and ordinary submit against a queued export.
-/// A current-thread idle checkpoint establishes that the spawned Stop has run
-/// before the writer is queued; it is not an elapsed-time scheduling guess.
 #[test]
 fn owned_stop_export_and_submission_share_one_admission_order() {
     let armed = Arc::new(AtomicBool::new(false));
@@ -4391,8 +4348,6 @@ fn owned_stop_export_and_submission_share_one_admission_order() {
             tokio::time::timeout(bound, parked.notified())
                 .await
                 .expect("the actual supervised submission queues for thread admission first");
-            // SQLite metadata may yield before Stop spawns its supervisor. Observe
-            // its real access-policy boundary before waiting for runtime idleness.
             let asked = policy.asked();
             let mut stop = tokio::spawn({
                 let service = service.clone();
@@ -4416,9 +4371,6 @@ fn owned_stop_export_and_submission_share_one_admission_order() {
                 .await
                 .expect("the actual supervised Stop reaches its pending lock acquisition");
             if caller_lost {
-                // Abort only the outer observer, while the admitted supervisor
-                // still waits for thread admission. No replacement command is
-                // issued until the original owner reaches provider cancellation.
                 stop.abort();
             }
             let mut export = Box::pin(service.hold_for_export());
@@ -4430,12 +4382,7 @@ fn owned_stop_export_and_submission_share_one_admission_order() {
             })
             .await
             .is_err();
-            // Only the test-owned writer is cancelled. Both production owners
-            // finish their real cleanup before the negative control fails.
             drop(export);
-            // The cycle proof ends at writer acquisition, before receipt I/O.
-            // Reuse the fixture's qualified Windows hang ceiling for all real
-            // command completion, without resetting it between nested waits.
             let completion_deadline = tokio::time::Instant::now() + TURN_HOLD_HANG;
             let mut stop_result = None;
             let mut submit_result = None;
@@ -4470,9 +4417,6 @@ fn owned_stop_export_and_submission_share_one_admission_order() {
                 })
                 .await
                 .expect("the original supervisor cancels without a replacement command");
-                // Provider cancellation begins before the command lease is
-                // released. Join the actual admitted owner, rather than race
-                // its final save with a retry that correctly reports Busy.
                 let completed = tokio::time::timeout_at(completion_deadline, service.hold_for_export())
                     .await
                     .unwrap()

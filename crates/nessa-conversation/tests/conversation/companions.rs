@@ -54,8 +54,8 @@ fn the_same_view_id_of_two_owners_is_two_companions() {
         .unwrap();
     let plugins = companion(Some("phones"), "phone", "Plugin's");
     companions.set(&chat(1), plugins.clone()).unwrap();
-    assert!(companions.remove(&chat(1), &plugins.companion.key));
-    assert!(!companions.remove(&chat(1), &plugins.companion.key));
+    assert!(companions.remove(&chat(1), &plugins.companion.key, None));
+    assert!(!companions.remove(&chat(1), &plugins.companion.key, None));
     assert_eq!(titles(&companions, &chat(1)), ["Nessa's"]);
 }
 

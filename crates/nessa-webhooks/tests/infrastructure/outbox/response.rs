@@ -1,4 +1,3 @@
-//! Positive retained response evidence, before owed publication and reclamation.
 use super::*;
 
 #[tokio::test]
@@ -65,7 +64,6 @@ async fn response_reconciliation_requires_original_transition_and_time_before_ef
             .count(),
         1
     );
-    // The original CAS port keeps its existing conflict semantics.
     assert_eq!(
         f.store
             .transition(&sending, &observed, DeliveryCause::Response, 10_001)

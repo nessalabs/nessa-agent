@@ -1,15 +1,9 @@
-//! An agent account as the registry keeps it. Its id, presence and the one
-//! admission rule are `nessa_types::agents::accounts`; this is the row.
-
 use nessa_auth::domain::PrincipalId;
 use nessa_types::agents::accounts::{AccountPresence, AgentAccountId};
 use nessa_types::agents::{AccountKind, AgentId};
 
-/// The longest label, in characters.
 pub const LABEL_MAX_CHARS: usize = 40;
 
-/// What a person calls an account: trimmed, 1 to 40 characters, no control
-/// characters. Unique per agent and owner.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AccountLabel(String);
 
@@ -28,14 +22,12 @@ impl AccountLabel {
     }
 }
 
-/// A stored row is active or being removed; a deleted row is gone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AccountState {
     Active,
     Removing,
 }
 
-/// Why an account row cannot be made as asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountError {
     InvalidLabel,
@@ -43,9 +35,6 @@ pub enum AccountError {
     DefaultIsBuiltIn,
 }
 
-/// One agent account. `owner` is none only for `default`. Who may run a
-/// chat on it is not decided here: the owner is a fact Cedar reads
-/// (`AgentAccountPolicyEvaluator`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentAccount {
     id: AgentAccountId,
@@ -55,13 +44,10 @@ pub struct AgentAccount {
     kind: AccountKind,
     state: AccountState,
     revision: u64,
-    /// Whether an `apiKey` account's key is in the vault, as its last
-    /// answered key change left it.
     key_set: bool,
 }
 
 impl AgentAccount {
-    /// The account `agent` has without being added.
     pub fn default_of(agent: AgentId, label: AccountLabel) -> Self {
         Self {
             id: AgentAccountId::default_account(),
@@ -75,7 +61,6 @@ impl AgentAccount {
         }
     }
 
-    /// A new account a person adds, when `agent` offers `kind`.
     pub fn added(
         id: AgentAccountId,
         agent: AgentId,
@@ -103,7 +88,6 @@ impl AgentAccount {
         })
     }
 
-    /// A row as the store keeps it, checked as an add would check it.
     pub fn restored(
         id: AgentAccountId,
         agent: AgentId,
@@ -133,8 +117,6 @@ impl AgentAccount {
         })
     }
 
-    /// The same row with the key flag the store keeps; only an `apiKey`
-    /// account can have a key.
     pub fn with_key_set(self, key_set: bool) -> Result<Self, AccountError> {
         if key_set && self.kind != AccountKind::ApiKey {
             return Err(AccountError::KindNotOffered);
@@ -142,7 +124,6 @@ impl AgentAccount {
         Ok(Self { key_set, ..self })
     }
 
-    /// The same account with its key set, one revision on.
     pub fn keyed(&self) -> Self {
         Self {
             key_set: true,
@@ -151,8 +132,6 @@ impl AgentAccount {
         }
     }
 
-    /// The same account marked for removal, one revision on. `default` is
-    /// never removed.
     pub fn marked_removing(&self) -> Result<Self, AccountError> {
         if self.kind == AccountKind::Default {
             return Err(AccountError::DefaultIsBuiltIn);
@@ -164,7 +143,6 @@ impl AgentAccount {
         })
     }
 
-    /// The same account under `label`, one revision on.
     pub fn renamed(&self, label: AccountLabel) -> Self {
         Self {
             label,

@@ -259,6 +259,21 @@ pub struct EnterpriseListInvitesResult {
     pub items: Vec<EnterpriseOpenInvite>,
     pub complete: bool,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseListAdminsResult {
+    pub items: Vec<EnterpriseAdminRow>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseAdminRow {
+    pub person: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub name: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub organization: Option<DirectoryOrganization>,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum EnterpriseMembershipSource {
     #[serde(rename = "token_claim")]
@@ -564,7 +579,28 @@ pub struct SharesGetCandidatesParams {
 pub struct SharesGetCandidatesResult {
     pub people: Vec<OwnerPerson>,
     pub teams: Vec<ShareCandidateTeam>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elsewhere: Option<Vec<ShareCandidateOrganization>>,
     pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareCandidateOrganization {
+    pub organization: DirectoryOrganization,
+    pub people: Vec<ShareCandidatePerson>,
+    pub teams: Vec<ShareCandidateOutsideTeam>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareCandidatePerson {
+    pub id: String,
+    pub name: PersonName,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareCandidateOutsideTeam {
+    pub id: String,
+    pub name: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1598,6 +1634,21 @@ pub struct VisitorsAttestResult {
     pub statement: String,
     pub until_ms: u64,
     pub origin: String,
+    pub server_now_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VisitorsListOffersResult {
+    pub items: Vec<VisitorOffer>,
+    pub server_now_ms: u64,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VisitorOffer {
+    pub organization: DirectoryOrganization,
+    pub subject: ShareSubjectRef,
+    pub offer_revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

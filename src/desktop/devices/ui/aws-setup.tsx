@@ -1,11 +1,3 @@
-/**
- * "Add device › Cloud › AWS": set up a team gateway in the admin's own AWS
- * account (`docs/state/services/gateway/aws-team-gateway-setup.md`). The
- * gateway on this computer holds the one open setup and does every call to
- * AWS; this page shows the setup as the gateway last said it, sends the
- * admin's presses with the setup they were made on, and reads again while
- * the gateway is still working. Closing the page leaves the setup going.
- */
 import { Button } from "@nessa-ui/react/button"
 import { Input } from "@nessa-ui/react/input"
 import { LoadingText } from "@nessa-ui/react/loading-text"
@@ -119,7 +111,6 @@ export function AwsSetup({
 }: {
   gateway: AwsSetupGateway
   onBack: () => void
-  /** Join the team gateway at `address`, as any person on the team does. */
   onConnect: (address: string) => void
 }) {
   const [setup, setSetup] = useState<Read<AwsSetupView | undefined>>(unread)
@@ -1084,7 +1075,6 @@ function AnotherProfile({
   onPress,
 }: {
   disabled: boolean
-  /** The third action of a row, after two that already carry weight. */
   plain?: boolean
   onPress: () => void
 }) {

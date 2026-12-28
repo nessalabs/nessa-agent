@@ -1,4 +1,3 @@
-//! Actual SDK physical reads, worker ownership and shutdown.
 use super::*;
 use crate::application::RecordReadValue;
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
@@ -66,7 +65,6 @@ async fn observed_worker_panic_fences_reads_and_survives_shutdown() {
         .await;
     assert!(matches!(result, Err(RecordReadError::WorkerPanicked)));
     assert_eq!(permit.available_permits(), 1);
-    // Exercise the source admission boundary after the actual worker panic.
     assert!(matches!(
         source
             .read(
@@ -338,8 +336,6 @@ async fn shutdown_waits_for_identity_work_after_both_waiters_cancel() {
     storage.shutdown().await.unwrap();
 }
 
-/// `saves` small committed saves after Opened: each save is one unit frame and
-/// one completion frame, so the stream's tail is `2 + 2 * saves`.
 async fn small_saves(directory: &std::path::Path, session: &SessionId, saves: usize) -> u64 {
     let storage = RecordStorage::new(directory).unwrap();
     storage.initialize().await.unwrap();
@@ -403,8 +399,6 @@ fn admitted_reader(conversation_id: ConversationId) -> ReceiverReadScope {
     }
 }
 
-/// S1: a restarted gateway answers a cold history that needs several SDK steps
-/// on the first admitted read.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cold_history_within_read_steps_answers_on_the_first_read() {
     let directory = tempfile::tempdir().unwrap();
@@ -413,14 +407,12 @@ async fn cold_history_within_read_steps_answers_on_the_first_read() {
     let session = SessionId::new(conversation_id.to_string()).unwrap();
     let tail = small_saves(&root, &session, 100).await;
     assert!(tail > 16 * 4, "the history needs several SDK steps");
-    // A fresh storage on the same files: no discovery progress survives.
     let storage = Arc::new(RecordStorage::new(&root).unwrap());
     let mut source = NessaRecordReadSource::new(
         storage.clone(),
         Id::new("origin").unwrap(),
         Handle::current(),
     );
-    // Only the step count may stop this read; the real clock must not.
     source.work_budget = Duration::from_secs(3600);
     let response = source
         .read(
@@ -438,8 +430,6 @@ async fn cold_history_within_read_steps_answers_on_the_first_read() {
     storage.shutdown().await.unwrap();
 }
 
-/// S2: a read that runs out of steps answers `source_preparing`; the next read
-/// resumes the SDK's retained offset rather than validating from zero again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn history_beyond_read_steps_prepares_then_resumes_without_replay() {
     let directory = tempfile::tempdir().unwrap();
@@ -453,11 +443,8 @@ async fn history_beyond_read_steps_prepares_then_resumes_without_replay() {
         Id::new("origin").unwrap(),
         Handle::current(),
     );
-    // Only the step count may stop this read; the real clock must not.
     source.work_budget = Duration::from_secs(3600);
     source.discovery_steps = 2;
-    // Every frame here is far below the step's byte limit, so each SDK step
-    // validates exactly sixteen frames until the captured tail.
     let steps = tail.div_ceil(16);
     let mut preparing = 0;
     let head = loop {
@@ -484,9 +471,6 @@ async fn history_beyond_read_steps_prepares_then_resumes_without_replay() {
     storage.shutdown().await.unwrap();
 }
 
-/// S3: a refusal partway through a read's steps ends that read. A cold page
-/// for a save unit's offset is refused in one read instead of first answering
-/// `source_preparing`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cold_page_of_a_non_completion_target_refuses_in_one_read() {
     let directory = tempfile::tempdir().unwrap();
@@ -503,7 +487,6 @@ async fn cold_page_of_a_non_completion_target_refuses_in_one_read() {
         .unwrap()
         .scope(Id::new("receiver").unwrap(), Id::new("epoch-3").unwrap());
     let mut source = NessaRecordReadSource::new(storage.clone(), origin, Handle::current());
-    // Only the step count may stop this read; the real clock must not.
     source.work_budget = Duration::from_secs(3600);
     let unit = tail - 1;
     let result = source
@@ -529,8 +512,6 @@ async fn cold_page_of_a_non_completion_target_refuses_in_one_read() {
     storage.shutdown().await.unwrap();
 }
 
-/// Hold the worker at its first step boundary until the read's stop condition
-/// holds, announcing when it gets there; later boundaries pass straight through.
 fn hold_first_boundary(boundaries: Arc<AtomicUsize>, reached: Arc<Notify>) -> BetweenSteps {
     Arc::new(move |stopped: &dyn Fn() -> bool| {
         if boundaries.fetch_add(1, Ordering::SeqCst) == 0 {
@@ -547,10 +528,6 @@ fn hold_first_boundary(boundaries: Arc<AtomicUsize>, reached: Arc<Notify>) -> Be
     })
 }
 
-/// How many discovery calls a cold head read of `saves` small saves takes,
-/// measured on a fresh source of its own. The SDK owns the step size; this
-/// counts the step boundaries an unbounded read crosses instead of computing
-/// them from it.
 async fn cold_head_discovery_calls(saves: usize) -> (u64, usize) {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("sessions");
@@ -586,13 +563,9 @@ async fn cold_head_discovery_calls(saves: usize) -> (u64, usize) {
     assert_eq!(head.head, tail);
     source.shutdown().await.unwrap();
     storage.shutdown().await.unwrap();
-    // Every call after the first is preceded by one boundary.
     (tail, boundaries.load(Ordering::SeqCst) + 1)
 }
 
-/// S5: a cold read whose budget passes stops at its next step boundary,
-/// answers `source_preparing` and gives its permit back for the next read;
-/// its progress is kept.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn read_past_its_work_budget_answers_preparing_and_releases_its_permit() {
     let directory = tempfile::tempdir().unwrap();
@@ -626,10 +599,6 @@ async fn read_past_its_work_budget_answers_preparing_and_releases_its_permit() {
         1,
         "stopped after one step"
     );
-    // The waiting read gets the permit, and finds the first read's progress:
-    // one step short of the whole history, it reaches the head only by
-    // resuming where the first read stopped. Only the step count may stop
-    // it; the real clock must not.
     let next = capacity.clone().try_acquire_owned().unwrap();
     source.work_budget = Duration::from_secs(3600);
     let (cold_tail, cold_calls) = cold_head_discovery_calls(100).await;
@@ -653,9 +622,6 @@ async fn read_past_its_work_budget_answers_preparing_and_releases_its_permit() {
     storage.shutdown().await.unwrap();
 }
 
-/// S6: dropping the waiter (as the product deadline does when it answers
-/// `read_timeout`) stops the worker at its next step boundary; the permit
-/// comes back after that step instead of after the remaining steps.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cancelled_read_stops_at_the_next_step_and_releases_its_permit() {
     let directory = tempfile::tempdir().unwrap();
@@ -669,7 +635,6 @@ async fn cancelled_read_stops_at_the_next_step_and_releases_its_permit() {
         Id::new("origin").unwrap(),
         Handle::current(),
     );
-    // Only the dropped waiter may stop this read.
     source.work_budget = Duration::from_secs(3600);
     let boundaries = Arc::new(AtomicUsize::new(0));
     let reached = Arc::new(Notify::new());
@@ -708,8 +673,6 @@ async fn cancelled_read_stops_at_the_next_step_and_releases_its_permit() {
     storage.shutdown().await.unwrap();
 }
 
-/// S7: shutdown during a multi-step read stops it at its next step boundary,
-/// so shutdown waits for one step and the source join, not the remaining steps.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn shutdown_stops_a_multi_step_read_at_the_next_step() {
     let directory = tempfile::tempdir().unwrap();
@@ -755,9 +718,6 @@ async fn shutdown_stops_a_multi_step_read_at_the_next_step() {
     storage.shutdown().await.unwrap();
 }
 
-/// An owner already holds the discovery entry. The read must wait for that
-/// owner and then answer the head. Spending the step budget on the occupied
-/// answers ends the read `source_preparing` while the owner is still held.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_occupied_discovery_cache_does_not_spend_the_read_steps() {
     let directory = tempfile::tempdir().unwrap();
@@ -804,8 +764,6 @@ async fn an_occupied_discovery_cache_does_not_spend_the_read_steps() {
     storage.shutdown().await.unwrap();
 }
 
-/// Stream A's read returns when A's entry is back. Stream B staying checked
-/// out must not keep A waiting through its budget.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_read_proceeds_when_its_stream_returns_while_another_stays_checked_out() {
     let directory = tempfile::tempdir().unwrap();
@@ -868,8 +826,6 @@ async fn a_read_proceeds_when_its_stream_returns_while_another_stays_checked_out
     storage.shutdown().await.unwrap();
 }
 
-/// The discovery budget starts when discovery does. Waiting for the read's
-/// thread, past the budget, still leaves the whole budget for the calls.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn time_waiting_for_a_read_worker_is_not_the_discovery_budget() {
     let directory = tempfile::tempdir().unwrap();

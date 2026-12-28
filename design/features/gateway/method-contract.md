@@ -134,6 +134,6 @@ of the wire, and the compiler should tell them when they disagree.
 | CONTRACT-024 | `crates/nessa-gateway-people/tests/credentials/shapes.rs`, `crates/nessa-product-codecs/tests/codecs/owner_pairing.rs` |
 | CONTRACT-022 | `scripts/product-protocol/time-limits.test.mjs`, `crates/nessa-product-values/tests/values.rs`, `crates/nessa-gateway-frame/tests/way_in.rs`, `crates/nessa-gateway-host/tests/cli/surface.rs`, `packages/nessa-client/src/domain/method-waits.test.ts` |
 | CONTRACT-019 | `crates/nessa-protocol/src/protocol/frames.rs` |
-| CONTRACT-020 | `crates/nessa-gateway/src/product/refusals.rs`, `socket.rs`, `not_available.rs`, `tests/product/socket/installed_apps.rs`, `tests/product/socket/session_journal.rs`, `tests/product/socket/writer.rs`, `tests/product/socket/subscriptions.rs`, `subscriptions/close.rs`, `subscriptions/binding.rs`, `src/product/guest_bridge_route_tests.rs` |
+| CONTRACT-020 | `crates/nessa-gateway/src/product/refusals.rs`, `socket.rs`, `not_available.rs`, `tests/product/socket/installed_apps.rs`, `tests/product/socket/session_journal.rs`, `tests/product/socket/writer.rs`, `tests/product/socket/subscriptions.rs`, `subscriptions/close.rs`, `subscriptions/binding.rs`, `subscriptions/visitors.rs`, `src/product/guest_bridge_route_tests.rs` |
 | CONTRACT-003, 004, 005, 017 | `crates/nessa-product-values/tests/values.rs` |
 | CONTRACT-004, 009 | `scripts/product-protocol/method-types.test.mjs`, `protocol-generation.test.mjs` |

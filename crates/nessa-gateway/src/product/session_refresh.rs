@@ -1,5 +1,5 @@
 use super::refusals::nothing_done;
-use super::socket::{bounded_success, failure, is_guest, session_ready, Standing};
+use super::socket::{bounded_success, failure, is_outside, session_ready, Standing};
 use super::state::ProductRouteState;
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession, RefreshSession};
@@ -16,7 +16,7 @@ pub(super) async fn answer(
     let Ok(params) = serde_json::from_value::<ConnectionRefreshParams>(frame.params.clone()) else {
         return nothing_done(&frame.id, "invalid_request");
     };
-    if state.browser.session_id.is_some() || is_guest(session) {
+    if state.browser.session_id.is_some() || is_outside(session) {
         return nothing_done(&frame.id, "invalid_request");
     }
     let Ok(evidence) = CredentialEvidence::new(params.identity_token.into_bytes()) else {

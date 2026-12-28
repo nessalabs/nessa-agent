@@ -10,38 +10,19 @@ import { FoundSetting, ItemRow, RowAction, RowLink, Toggle } from "./settings-co
 import { GlyphMark, ServiceMark } from "./service-mark"
 import { GithubContext } from "./settings-wiring"
 
-/**
- * Settings › Connections › Accounts › GitHub: the gateway's one GitHub
- * sign-in, through the Nessa GitHub App's device flow. Connect shows the code
- * to enter on GitHub; the gateway waits for it, so the row only reads again
- * every `pollMs` while a code is shown, and when the window regains focus or
- * becomes visible. Signed in, the row names the account and links to
- * choosing which repositories the app may reach. With no gateway it rests.
- *
- * ```text
- *   signed out ──Connect──▶ connecting ──entered on GitHub──▶ connected
- *        ▲                     │  (read every pollMs)              │
- *        └──Cancel, expiry, ───┘                                   │
- *        └────────────────────────────Disconnect───────────────────┘
- * ```
- */
 type Phase =
   | { readonly kind: "reading" }
   | { readonly kind: "unread"; readonly sentence: string }
   | {
       readonly kind: "ready"
       readonly view: GithubView
-      /** An action is in flight: every button rests until it answers. */
       readonly busy?: boolean
-      /** Why the last action failed, until the next one. */
       readonly failed?: string
-      /** Why the last read failed, until one answers. */
       readonly unread?: string
     }
 
 type Request = { readonly kind: "read" } | { readonly kind: "act" }
 
-/** What disconnecting does not do, said where the button is. */
 const revocation =
   "Disconnecting forgets the sign-in on this gateway. To revoke it on GitHub, use Settings › Applications there."
 
@@ -70,12 +51,7 @@ export function GithubRow() {
   const found = useContext(FoundSetting) === "github"
   const entry = setting("github")
   const [phase, setPhase] = useState<Phase>({ kind: "reading" })
-  // An action owns admission until it answers; a read that started before it
-  // is dropped, so an older answer never replaces a newer one.
   const latest = useRef<Request>({ kind: "read" })
-  // One read at a time: a poll or focus while one is out waits for its
-  // answer rather than overtaking it, so a gateway slower than the poll
-  // still has its answers shown.
   const reading = useRef(false)
   const read = useRef<() => void>(() => undefined)
   useEffect(() => {
@@ -101,8 +77,6 @@ export function GithubRow() {
       read.current = () => undefined
     }
   }, [gateway])
-  // While a code is shown, the gateway is waiting on GitHub: read again on
-  // the gateway's pace, and stop the moment the row leaves that state.
   const waiting = phase.kind === "ready" && phase.view.kind === "connecting"
   useVisibilityPoll({
     enabled: Boolean(gateway),
@@ -111,8 +85,6 @@ export function GithubRow() {
     refreshOnFocus: true,
     refreshOnVisible: true,
   })
-  // A code's deadline is fixed when it is first seen, so later reads do not
-  // nudge the countdown.
   const deadline = useRef<{ code: string; at: number } | null>(null)
   if (phase.kind === "ready" && phase.view.kind === "connecting") {
     const { userCode, expiresInSeconds } = phase.view
@@ -133,7 +105,6 @@ export function GithubRow() {
         setPhase({ kind: "ready", view: outcome.view })
         return
       }
-      // A lost answer may still have been applied: what the gateway now says is in effect.
       const again = await gateway.read()
       if (request !== latest.current) return
       latest.current = { kind: "read" }
@@ -293,12 +264,6 @@ export function GithubRow() {
   }
 }
 
-/**
- * The row after a read. A read that fails once the row has an answer keeps
- * that answer, and the code with it, and says why under it until a read
- * answers: the next read (the poll, or focus) tries again. One that answers
- * keeps an action's failure while the state it failed in holds.
- */
 function settled(previous: Phase, outcome: GithubOutcome): Phase {
   if (previous.kind !== "ready")
     return outcome.ok
@@ -312,7 +277,6 @@ function settled(previous: Phase, outcome: GithubOutcome): Phase {
   }
 }
 
-/** GitHub's codes are eight symbols with a hyphen between the halves; PairingCode groups them itself. */
 function symbols(code: string): string {
   return code.length === 9 && code[4] === "-"
     ? `${code.slice(0, 4)}${code.slice(5)}`

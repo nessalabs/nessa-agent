@@ -1,4 +1,3 @@
-//! Observe actual producer candidates only after the real writer confirms their save.
 use nessa_sdk::providers::ProviderIdentity;
 use nessa_sdk::session_storage::RecordStorage;
 use nessa_sdk::sessions::{
@@ -35,7 +34,6 @@ impl RecordingStorage {
     pub(super) fn confirmed(&self) -> Option<ConfirmedSnapshot> {
         self.confirmed.lock().unwrap().clone()
     }
-    /// Wakes a waiter after a confirmed snapshot is stored or cleared.
     pub(super) fn changed(&self) -> tokio::sync::futures::Notified<'_> {
         self.changed.notified()
     }
@@ -86,7 +84,6 @@ impl SessionStorageLease for RecordingLease {
     ) -> StorageFuture<'_, SessionSaveReceipt> {
         Box::pin(async move {
             let receipt = self.inner.save_changes(binding, units).await?;
-            // The writer's own published state is what the save confirmed.
             let confirmed = self
                 .inner
                 .load()
@@ -161,7 +158,6 @@ async fn confirmed_producer_snapshot_changes_only_after_successful_save() {
         lease
             .save_changes(
                 receipt.next().clone(),
-                // `before` names a context the session never had.
                 vec![SessionSaveUnit::new(vec![SessionChange::ProviderContext {
                     before: requested,
                     after: different

@@ -272,7 +272,6 @@ describe("Touch ID in the unlock dialog", () => {
       busy: false,
       biometric: { available: true, saved: true },
     })
-    // The window regains focus when the system prompt closes.
     controller.refreshPending()
     await settle()
     expect(biometrics.unlock).toHaveBeenCalledTimes(1)

@@ -1,6 +1,5 @@
 import { pathToFileURL } from "node:url"
 
-/** Prepare the runtime resource on hosts with a verified native assembler. */
 export async function prepareDesktopRuntime({
   platform = process.platform,
   loadMacosRuntime = async () =>

@@ -86,8 +86,6 @@ impl PersonLinkChange {
             return Err(PairingError::Conflict);
         }
         record.verify_terminal_revocation(revocation)?;
-        // The fixed expiry and retained revocation time preserve which boundary
-        // ended this credential first, including a retry after the other event.
         let expired_first = credential.expires_at().is_some_and(|expiry| {
             credential
                 .revoked_at()

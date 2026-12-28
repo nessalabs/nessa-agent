@@ -24,7 +24,6 @@ use std::{
 };
 
 const CACHE_ENTRIES: usize = 16;
-// The prior source-local 64-entry policy has this single shared owner.
 const PROVEN_COMPLETIONS: usize = 64;
 const STEP: PageLimits = PageLimits {
     max_records: 16,
@@ -72,8 +71,6 @@ impl FixedQuery {
         }
     }
 }
-// The exclusive Owner is the sole mutator. Idle entries retain these original
-// allocations; checkout/drop moves them without duplicating validation owners.
 struct Progress {
     forward: Scan,
     historical: Option<Box<Historical>>,
@@ -200,11 +197,8 @@ impl Drop for Owner {
             .position(|e| e.key == self.key)
             .expect("active cache entry retains its owner");
         let mut entry = entries.remove(index).unwrap();
-        // Transfer the original allocation instead of cloning both retained scans.
         entry.state = self.state.take();
         entries.push_back(entry);
-        // Notify while the entry lock is held so a waiter that rechecks
-        // cannot miss the returned state.
         self.cache.released.notify_all();
     }
 }
@@ -285,8 +279,6 @@ impl TerminalCache {
             return Ok(RecordReadStatus::Occupied);
         };
         let state = owner.state.as_mut().expect("acquired discovery progress");
-        // Only this exclusive owner observes physical bounds against retained
-        // progress. A captured ceiling or page target cannot report a shrink.
         let bounds = runtime.bounds(key).await.map_err(source_error)?;
         if bounds.floor.offset != 0 {
             return Err(SourceError::Pruned);
@@ -323,9 +315,6 @@ impl TerminalCache {
                 if state.forward.failed && target > state.forward.groups.published() {
                     return Err(SourceError::Unavailable);
                 }
-                // The forward scan validated (published, validator] and found
-                // no completion there, so a target in that range is answered by
-                // the last publication without replaying history from zero.
                 if target > state.forward.groups.published() {
                     return Ok(RecordReadStatus::Ready(state.forward.groups.published()));
                 }
@@ -354,8 +343,6 @@ impl TerminalCache {
                         self,
                     )
                     .await;
-                // A competing query may advance the original proof, but neither
-                // its last publication nor its failure is an answer to this query.
                 if historical.query != query {
                     return match result {
                         Err(error @ (SourceError::IdentityChanged | SourceError::Pruned)) => {

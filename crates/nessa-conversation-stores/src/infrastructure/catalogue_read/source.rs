@@ -1,8 +1,3 @@
-//! Bounded owner catalogue source execution using the shared passive worker owner.
-//!
-//! Trusted scope is checked before metadata I/O. Each outer worker owns one
-//! admitted lease and joins the #259 source before returning it to the writer.
-
 use super::operation;
 use crate::application::{
     AdmittedCatalogueRead, CatalogueEntryAccess, CatalogueReadError, CatalogueReadFuture,
@@ -16,7 +11,6 @@ use std::sync::Arc;
 
 pub struct NessaCatalogueReadSource {
     catalogue: Arc<dyn ConversationCatalogue>,
-    /// Admits each entry a read returns (`catalogue.entry`).
     access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
     origin: Id,
     workers: Arc<ReadWorkers>,

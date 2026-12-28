@@ -2,42 +2,27 @@ use super::super::ConversationService;
 use std::{sync::Arc, time::Duration};
 use tokio::sync::oneshot;
 
-/// What a drain found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Drain {
-    /// Nothing ran: admission stays closed until [`ConversationService::reopen`].
     Drained,
-    /// Something ran, or an admitted command did not finish within the
-    /// wait: nothing changed.
     Busy(GatewayActivity),
-    /// The gateway is retiring.
     Retired,
 }
 
-/// What runs on this gateway now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GatewayActivity {
-    /// Conversations opening, or open with a turn running, queued, or waiting
-    /// on a review.
     pub running_conversations: usize,
-    /// Background commands an agent started that have not ended.
     pub background_commands: usize,
-    /// MCP App tool calls under way, whatever their agent is doing.
     pub app_calls: usize,
 }
 
 impl GatewayActivity {
-    /// Whether anything at all is under way.
     pub fn busy(&self) -> bool {
         self.running_conversations > 0 || self.background_commands > 0 || self.app_calls > 0
     }
 }
 
 impl ConversationService {
-    /// What runs on this gateway now, for every principal.
-    ///
-    /// The slots are copied out and the lock let go before any agent is
-    /// asked, so a slow agent never holds up an opening.
     pub async fn activity(&self) -> GatewayActivity {
         let slots: Vec<_> = self
             .inner
@@ -50,9 +35,7 @@ impl ConversationService {
         let mut running_conversations = 0;
         for slot in slots {
             let busy = match slot.value.get() {
-                // Still opening: something is about to run there.
                 None => true,
-                // An opening that failed holds nothing that runs.
                 Some(Err(_)) => false,
                 Some(Ok(live)) => {
                     !live.app_reviews.entries().is_empty()
@@ -104,14 +87,12 @@ impl ConversationService {
         Drain::Drained
     }
 
-    /// Admit again after a drain. Reopened already, it changes nothing.
     pub fn reopen(&self) {
         if let Some(release) = self.draining_slot().take() {
             let _ = release.send(());
         }
     }
 
-    /// Whether admission is held closed by a drain now.
     pub fn drained(&self) -> bool {
         self.draining_slot().is_some()
     }

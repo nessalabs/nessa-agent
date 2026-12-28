@@ -78,11 +78,11 @@ fn open_enterprise_store(
     let opened = leader.sql(&ENTERPRISE).ok_or_else(|| {
         RunError::Agent("nessa enterprise: enterprise SQL store unavailable".into())
     })?;
-    Ok(Arc::new(SqlEnterpriseStore::new(
-        opened.store,
-        max_age_ms,
-        clock,
-    )))
+    Ok(Arc::new(
+        SqlEnterpriseStore::new(opened.store, max_age_ms, clock).with_unavailable_probe(Arc::new(
+            || nessa_eval_control::flag(nessa_eval_control::Flag::EnterpriseStoreUnavailable),
+        )),
+    ))
 }
 
 async fn open_signer(
@@ -465,6 +465,7 @@ async fn register_of_one_in_store(
             key: device_key,
             sign_in: None,
             gateway: org_id.as_str(),
+            origin: None,
         },
     )
     .map_err(|error| failed("of-one record")(&error))?;

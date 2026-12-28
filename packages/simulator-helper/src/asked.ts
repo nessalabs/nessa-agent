@@ -3,6 +3,8 @@ export interface Spot {
   readonly y: number
 }
 
+export type PhoneButton = "home" | "side" | "delete" | "return"
+
 export type Asked = { readonly id: number } & (
   | { readonly ask: "describe" }
   | { readonly ask: "tapElement"; readonly element: string }
@@ -13,8 +15,8 @@ export type Asked = { readonly id: number } & (
       readonly to: Spot
       readonly milliseconds: number
     }
-  | { readonly ask: "type"; readonly text: string }
-  | { readonly ask: "press"; readonly button: "home" | "side" }
+  | { readonly ask: "type"; readonly text: string; readonly byKeys?: boolean }
+  | { readonly ask: "press"; readonly button: PhoneButton }
 )
 
 export interface Element {
@@ -29,7 +31,7 @@ export interface Element {
   readonly height: number
 }
 
-export type Why = "gone" | "notDone" | "perhapsDone"
+export type Why = "gone" | "refused" | "notDone" | "perhapsDone"
 
 export class NotDone extends Error {
   constructor(

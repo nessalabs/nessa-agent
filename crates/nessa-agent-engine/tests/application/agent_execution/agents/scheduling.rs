@@ -70,7 +70,6 @@ struct LateAdmissionWrite {
     attempts: AtomicUsize,
 }
 
-// A clock independent of Tokio time proves scheduling uses the supplied timer.
 struct AuditClock(watch::Sender<Duration>);
 impl AuditClock {
     fn new() -> Self {
@@ -344,8 +343,6 @@ impl ExecutionAudit for LateAdmissionWrite {
                     .send(())
                     .unwrap();
                 let release = self.release.lock().unwrap().take().unwrap();
-                // Match the durable adapter's independently owned physical I/O:
-                // losing its async observer does not abort the started write.
                 let completed = self.completed.lock().unwrap().take().unwrap();
                 tokio::spawn(async move {
                     release.await.unwrap();
@@ -460,7 +457,6 @@ async fn pending_admission_audit_fails_and_close_completes_after_physical_cleanu
 
     cleanup_started.await.unwrap();
     assert!(!close.is_finished());
-    // Runtime time alone cannot expire this separately injected clock.
     tokio::time::advance(AUDIT_OBSERVATION_TIMEOUT).await;
     assert!(!admission.is_finished());
     clock.advance(AUDIT_OBSERVATION_TIMEOUT);
@@ -754,7 +750,6 @@ async fn audit_acknowledgement_wins_when_deadline_is_also_ready() {
         }
     });
     waiting.await.unwrap();
-    // Neither wake yields the test task, so both branches are ready next poll.
     release.send(()).unwrap();
     clock.advance(AUDIT_OBSERVATION_TIMEOUT);
     assert_eq!(observer.await.unwrap(), Ok(()));
@@ -1017,19 +1012,10 @@ async fn explicit_close_precedes_unclaimed_automatic_failure_settlement() {
     agent.inner.lifecycle.complete_stop(&attempt).await;
 }
 
-// The runner tests below drive `run_queue` on the test's own task rather than
-// spawning it. One poll runs it to its first wait, and the test asserts that
-// poll was `Pending`, so "the runner is waiting" is checked, not assumed from
-// the order in which the runtime polls tasks (which Tokio does not promise).
-// Setting `running` first, as `start_runner` would, keeps admission from
-// spawning a second runner. Hand-over of the invocation slot relies on Tokio's
-// `Mutex` granting waiters in the order they called `lock`, which it documents.
 async fn poll_once<F: Future + Unpin>(future: &mut F) -> Poll<F::Output> {
     std::future::poll_fn(|context| Poll::Ready(Pin::new(&mut *future).poll(context))).await
 }
 
-// Row three. While a direct invocation holds the slot, so that no runner can
-// finish, an admission while no runner is running starts one.
 #[tokio::test]
 async fn an_admission_while_no_runner_is_running_starts_one() {
     let audit = Arc::new(PausingSettlementAudit {
@@ -1100,15 +1086,6 @@ async fn a_runner_whose_queue_empties_while_it_waits_releases_the_slot_and_stops
     assert!(agent.inner.invocation.try_lock().is_ok());
 }
 
-// Explicit close stops every permit, then drains the queue before it settles
-// each owner (`close_scheduled`, `cancel_pending`). A panic that escapes that
-// settlement leaves stopped owners in `pending` with no queue entry, and a
-// later attachment starts a runner. Strand one by hand the same way. The first
-// runner passed the pre-check while the entry was queued, so it waits for the
-// slot and then exits past the owner (row six). A runner started with only the
-// unstopped owner still passes the pre-check and takes the slot, then passes
-// over it and exits (row four). Once it is stopped, a new runner must take the
-// slot and settle it (row five), not exit because the queue is empty.
 #[tokio::test]
 async fn a_runner_settles_a_stopped_owner_that_is_no_longer_queued() {
     let audit = Arc::new(PausingSettlementAudit {
@@ -1149,9 +1126,6 @@ async fn a_runner_settles_a_stopped_owner_that_is_no_longer_queued() {
         .pending
         .contains_key(&stranded_id));
 
-    // Row four: a runner that starts with only that unstopped owner passes the
-    // pre-check and waits for the slot, then takes it, passes over the owner
-    // and exits, leaving it pending.
     let direct = agent.inner.invocation.clone().lock_owned().await;
     agent.inner.scheduler.lock().await.running = true;
     let mut runner = Box::pin(agent.run_queue());
@@ -1171,7 +1145,6 @@ async fn a_runner_settles_a_stopped_owner_that_is_no_longer_queued() {
         .pending
         .contains_key(&stranded_id));
 
-    // Row five: once stopped, a new runner takes the slot and settles it.
     let attempt = agent.start_shutdown(SessionCloseRequest::Explicit(actor()));
     let direct = agent.inner.invocation.clone().lock_owned().await;
     {

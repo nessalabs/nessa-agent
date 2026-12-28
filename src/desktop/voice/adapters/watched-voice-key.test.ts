@@ -2,7 +2,6 @@ import { expect, it } from "vitest"
 import type { VoiceKeyGateway, VoiceKeyOutcome } from "./voice-gateway"
 import { watchedVoiceKey } from "./watched-voice-key"
 
-/** A gateway whose answers are given by hand, in any order. */
 function gateway() {
   const pending: { resolve: (outcome: VoiceKeyOutcome) => void }[] = []
   const ask = () => new Promise<VoiceKeyOutcome>((resolve) => pending.push({ resolve }))
@@ -54,7 +53,6 @@ it("an answer to an older question does not undo a newer one", async () => {
   const save = key.save("sk-test")
   pending[1].resolve(saved(true))
   await save
-  // The read was sent before the save, and answered after it.
   pending[0].resolve(saved(false))
   await read
   expect(key.known()).toBe(true)

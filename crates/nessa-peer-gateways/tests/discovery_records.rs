@@ -1,4 +1,3 @@
-//! Persisted enrollment eligibility and retry selection, used by the LAN scheduler.
 use super::*;
 
 fn record() -> PeerRecord {
@@ -175,7 +174,6 @@ fn delayed_discovery_and_noncurrent_evidence_cannot_change_replacement_enrollmen
     records
         .write_discovery(&replacement, installed.clone(), None)
         .unwrap();
-    // Simulate a committed write whose acknowledgement was lost: stale retry cannot overwrite it.
     assert!(matches!(
         records.write_discovery(
             &replacement,
@@ -195,8 +193,6 @@ fn delayed_discovery_and_noncurrent_evidence_cannot_change_replacement_enrollmen
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        // Read admission still succeeds, but atomic evidence publication cannot
-        // create its replacement file. Restore permissions before assertions.
         let directory = path.join("peers");
         std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o500)).unwrap();
         let result = records.record_discovery_not_current(&replacement);
@@ -325,7 +321,7 @@ async fn unstored_discovery_authority_withdraws_live_registration_and_joins_atte
             other => panic!("expected admitted authority with rejected sink: {other:?}"),
         }
         failed.send(()).unwrap();
-        released.await.unwrap(); // The owned attempt has not physically returned yet.
+        released.await.unwrap();
     };
     let task = tokio::spawn(async move {
         let mut started = Some(started);

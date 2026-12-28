@@ -21,8 +21,6 @@ use std::sync::Arc;
 struct CreationPlace<'a>(&'a AtomicUsize);
 
 impl<'a> CreationPlace<'a> {
-    /// Take a place, or refuse when the live conversations and the other
-    /// creations' places fill `max`. Called under the `conversations` lock.
     fn take(creating: &'a AtomicUsize, live: usize, max: usize) -> Result<Self, ConversationError> {
         if live + creating.load(Ordering::SeqCst) >= max {
             return Err(ConversationError::Capacity);
@@ -39,13 +37,6 @@ impl Drop for CreationPlace<'_> {
 }
 
 impl ConversationService {
-    /// Persist ownership before opening a provider. Repeating the same UUID never changes its owner.
-    ///
-    /// `agent` is the agent the conversation runs on for the rest of its life;
-    /// `None` takes this server's configured default. It is only consulted for
-    /// a conversation that does not exist yet: repeating a UUID reopens the
-    /// conversation on record, on the agent it was created with, whatever this
-    /// caller asked for.
     pub async fn create(
         &self,
         id: ConversationId,
@@ -63,8 +54,6 @@ impl ConversationService {
         .await
     }
 
-    // The caller retains this service's original admission guard through the
-    // complete command, including receipt persistence after provider opening.
     pub(in crate::application::service) async fn create_admitted(
         &self,
         id: ConversationId,
@@ -73,24 +62,13 @@ impl ConversationService {
         new_only: bool,
     ) -> Result<Arc<LiveConversation>, ConversationError> {
         let service = self.clone();
-        // Asked of every creation, not only the ones that build a
-        // conversation, and before the record is loaded so neither branch
-        // can record a caller nobody validated. A reopen writes this
-        // caller's surface and action into its own audit record, so the
-        // same context has to be fit to record on both branches.
         let actor = caller.actor()?;
         if service.inner.retirement.get().is_some() {
             return Err(ConversationError::Unavailable);
         }
         let requested_at_ms = service.inner.clock.unix_milliseconds();
-        // Serialize create/reopen decisions without holding the live-owner map
-        // across repository or audit I/O. Existing ownership is checked before
-        // this request can reserve capacity or open a provider.
         let creation_guard = service.inner.records.creation().lock(&id).await;
         if let Some(record) = load_conversation(service.inner.metadata.as_ref(), &id).await? {
-            // A deleted conversation is not created again under its
-            // identity, whoever asks; only its owner is told why
-            // (`a_deleted_conversation_refuses_every_command_on_it`).
             service.access().admit(&record, &caller).map_err(|cause| {
                 if new_only {
                     ConversationError::ChildCreationRefused(Box::new(cause.into()))
@@ -104,18 +82,8 @@ impl ConversationService {
                 )));
             }
             drop(creation_guard);
-            // Acknowledge the original creation from its stored creator
-            // evidence before attributing this reopen to its caller, and
-            // before any provider opening. An unavailable audit sink
-            // therefore refuses the reopen instead of leaving an opened
-            // conversation with no record of who reopened it.
             service.reconcile_creation_audit(&record).await?;
             if caller.action_id != record.creation().action() {
-                // Asked again, and the reopen written, under the creation
-                // lock a delete writes its tombstone under: a delete that
-                // finished since the check above leaves no reopen
-                // recorded after its deletion
-                // (`a_reopen_racing_a_delete_is_not_recorded_after_the_deletion`).
                 let _creation = service.inner.records.creation().lock(&id).await;
                 let current = load_conversation(service.inner.metadata.as_ref(), &id)
                     .await?
@@ -142,13 +110,6 @@ impl ConversationService {
             }
             return service.resolve(&id, &caller).await;
         }
-        // Only now does the agent this caller asked for matter. Checking it
-        // before the record above would have refused to reopen somebody's
-        // existing Claude conversation because the panel's remembered choice
-        // names an agent this server is no longer configured for — a
-        // conversation that does not need that agent at all. The same is
-        // true of a name no adapter exists for, which is why that one is
-        // carried this far instead of being refused where it was parsed.
         let channel = match (&requested.channel, &requested.begun_by) {
             (Some(_), Some(_)) => return Err(ConversationError::InvalidInput),
             (None, Some(app)) => service.project_of_app(&caller, app).await?,
@@ -166,8 +127,6 @@ impl ConversationService {
                 return Err(ConversationError::EnvironmentNotConfigured);
             }
         }
-        // What the caller left out starts as its channel says. The channel's
-        // model is its agent's, so it is the default only on that agent.
         let says = channel.as_ref().filter(|_| requested.begun_by.is_none());
         let defaults = says.map(|channel| channel.defaults());
         let agent_request = match requested.agent {
@@ -182,8 +141,6 @@ impl ConversationService {
                 .filter(|defaults| defaults.agent == agent)
                 .map(|defaults| defaults.model.as_str().to_owned())
         });
-        // Only the model it would start on is asked here: the prompt it is
-        // told is built when it opens.
         let place = AgentBrief {
             place: channel.as_ref().map(AgentPlace::of),
             job: None,
@@ -252,8 +209,6 @@ impl ConversationService {
                 approval_mode,
             ))
         };
-        // Past the cap, an idle agent is let go to make room; only when
-        // every live agent is at work is the creation refused.
         let place = loop {
             let owners = service.inner.conversations.lock().await;
             if service.inner.retirement.get().is_some() {
@@ -277,10 +232,6 @@ impl ConversationService {
                 Err(error) => return Err(error),
             }
         };
-        // A governed principal's new conversation is admitted under its
-        // gate, held until its record is written: the next create it makes,
-        // and a fence, find this one by its record (`principals`). A repeat of a create
-        // that already took effect was answered above, from its record.
         let _principal = service.admit_principal(&caller, None).await?;
         let elsewhere = requested.environment.as_deref();
         if new_only
@@ -289,9 +240,6 @@ impl ConversationService {
         {
             return Err(ConversationError::Unavailable);
         }
-        // A conversation in a channel is the channel owner's, a group's
-        // included, read and written with no owner move in between: a
-        // transfer waits, then finds it in the channel and moves it too.
         let steady = service.inner.owner_moves.steady().await;
         let owner = match channel.as_ref() {
             Some(channel) => service.channel_owner_now(channel, &steady).await?,
@@ -300,14 +248,11 @@ impl ConversationService {
         let proposed = proposed_under(owner)?
             .in_project_made_for(channel.as_ref().and_then(|c| c.made_for_app().cloned()));
         service.refuse_hosted_person_work(&proposed, &caller)?;
-        // Decided on the owner just read, before anything is written: a
-        // channel moved to someone the caller does not reach takes no row.
         service
             .access()
             .admit(&proposed, &caller)
             .map_err(ConversationError::from)?;
         service.place_in_channel(&id, channel.as_ref()).await?;
-        // How its agent talks is fixed now, before it exists.
         service
             .pin_reply_style(&id, &caller, channel.as_ref(), requested.effort.clone())
             .await?;
@@ -332,10 +277,6 @@ impl ConversationService {
                 ConversationError::RequestConflict,
             )));
         }
-        // Created acknowledges this exact admitted proposal. Existing alone
-        // retains another creator's historical evidence. The regressions are
-        // `creation_created_acknowledgement_preserves_the_admitted_origin` and
-        // `creation_mislabeled_historical_created_refuses_before_audit_and_recovers`.
         if outcome.disposition == crate::application::ConversationCreationDisposition::Created
             && record != &proposed
         {
@@ -370,9 +311,6 @@ impl ConversationService {
             if service.inner.retirement.get().is_some() {
                 return Err(ConversationError::Unavailable);
             }
-            // This creation's own place, taken above, is the one its slot
-            // fills; without one (its owner was live then and has gone since)
-            // it is checked as any other.
             if place.is_none()
                 && !owners.contains_key(&id)
                 && owners.len() + service.inner.creating.creating.load(Ordering::SeqCst)
@@ -393,9 +331,6 @@ impl ConversationService {
                 std::collections::hash_map::Entry::Occupied(entry) => entry.get().clone(),
                 std::collections::hash_map::Entry::Vacant(entry) => {
                     let slot = Arc::new(Slot::new(self.inner.clock.unix_milliseconds()));
-                    // Audit and admission checks already passed. From this
-                    // transfer through publication/start there is no fallible
-                    // I/O and no unowned slot can supply this preparation.
                     let owned_preparation = if new_only {
                         service
                             .claim_owned_preparation(&id, &actor, slot.clone())
@@ -423,11 +358,6 @@ impl ConversationService {
         service.wait_for_slot(&id, slot).await
     }
 
-    /// Acknowledge the original creation from stored creator evidence.
-    ///
-    /// Caller-requested creation records are idempotent by conversation
-    /// identity, so every entry point can reconcile the same evidence before it
-    /// opens a provider without inventing a second creation.
     pub(in crate::application::service) async fn reconcile_creation_audit(
         &self,
         record: &Conversation,
@@ -462,10 +392,6 @@ impl ConversationService {
             .map(|(_, live)| live)?)
     }
 
-    /// The conversation live now, for an answer to what its agent holds (a
-    /// review). One with no agent live holds nothing to answer, so it is not
-    /// opened, which past `limits.liveConversations` could be refused
-    /// `conversation_capacity` or park another: the answer is stale.
     pub(in crate::application::service) async fn resolve_holding_reviews(
         &self,
         id: &ConversationId,
@@ -493,11 +419,6 @@ impl ConversationService {
         }
     }
 
-    /// [`Self::resolve`]; with `open` false, only a conversation live now:
-    /// one with none is refused `mcp_cancelled`, and not opened. The gateway
-    /// retiring is [`Halt::Retired`]; an opening that failed is its own
-    /// error, whatever it was. With the agent, the slot it was found in: what
-    /// a submission asks whether the agent still takes work ([`Slot::stopping`]).
     pub(in crate::application::service) async fn resolve_opening(
         &self,
         id: &ConversationId,
@@ -600,13 +521,6 @@ impl ConversationService {
         Ok((slot, live))
     }
 
-    /// Park the agent used longest ago that could be parked now
-    /// (`service/parking.rs`), so one more conversation can open past the
-    /// bound on live agents rather than being refused. Nothing of it is
-    /// lost: its records and owed work stay, and the next read or message
-    /// opens it again on its provider session. An agent at work, followed,
-    /// waiting on an app's review, or unable to resume is never parked.
-    /// Answers whether one was.
     pub(in crate::application::service) async fn make_room(&self, keep: &ConversationId) -> bool {
         let mut owners: Vec<(u64, ConversationId, Arc<Slot>)> = self
             .inner
@@ -625,9 +539,6 @@ impl ConversationService {
             .collect();
         owners.sort_by_key(|(touched, _, _)| *touched);
         for (touched, id, slot) in owners {
-            // A submission or read holds this while it uses the agent; one
-            // held now is a use. Never waited for: two openings at the bound
-            // would each wait for the other's.
             let Some(submissions) = self.inner.records.mode_changes().try_lock(&id) else {
                 continue;
             };

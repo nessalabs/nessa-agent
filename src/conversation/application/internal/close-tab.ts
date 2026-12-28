@@ -1,6 +1,5 @@
 import { conversation, type Conversation } from "../../model"
 
-/** Close a tab; always leave at least one conversation open. */
 export function closeTab(
   items: Conversation[],
   id: string,

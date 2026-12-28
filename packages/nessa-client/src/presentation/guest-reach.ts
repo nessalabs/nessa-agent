@@ -1,5 +1,6 @@
 import {
   GuestReaches,
+  guestReachOutcome,
   type GuestReachPorts,
   type GuestReachView,
 } from "../application/guest-reach.js"
@@ -10,7 +11,6 @@ import type { CredentialSource } from "../ports/credential-source.js"
 import { RetryableConnectError } from "../ports/retryable-connect-error.js"
 import type { ClientGroups } from "./client-groups.js"
 
-/** How long a bridged session waits for the window's credential before the reach tries again. */
 export const GUEST_CREDENTIAL_MS = 15_000
 
 export type Connect<Client> = (options: ProductConnectOptions) => Promise<Client>
@@ -18,16 +18,13 @@ export type Connect<Client> = (options: ProductConnectOptions) => Promise<Client
 export type GuestReachOptions<
   Client extends { close(): void; onClose(handler: (error: Error) => void): () => void },
 > = {
-  /** A session on the organization's gateway, as the teammate. */
   org: { readonly organization: Pick<ClientGroups["organization"], "attestGuest"> }
-  /** A session on the teammate's own gateway, which holds the guest key and bridges. */
   laptop: {
     readonly sharing: Pick<
       ClientGroups["sharing"],
       "getGuestKey" | "dialGuest" | "hangUpGuest"
     >
   }
-  /** How the window connects to its own gateway: the bridged sessions open there with the same bearer credential (a browser cookie session has no guest route). */
   connect: Omit<ProductConnectOptions, "auth"> & {
     url: string
     auth?: { credential: string }
@@ -90,29 +87,30 @@ function guestReachPorts<
         session.onClose(resolve)
       }),
     close: (session) => session.close(),
-    wait: (ms, signal) =>
-      new Promise<void>((resolve, reject) => {
-        if (signal.aborted) {
-          reject(signal.reason)
-          return
-        }
-        const abort = () => {
-          clearTimeout(timer)
-          reject(signal.reason)
-        }
-        const timer = setTimeout(() => {
-          signal.removeEventListener("abort", abort)
-          resolve()
-        }, ms)
-        signal.addEventListener("abort", abort, { once: true })
-      }),
+    outcome: guestReachOutcome,
+    startsAgain: false,
+    wait: waitUnlessAborted,
   }
 }
 
-/**
- * A session opened under `signal`: refused at once when already aborted,
- * refused when aborted while opening, and closed if it opens after that.
- */
+export function waitUnlessAborted(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason)
+      return
+    }
+    const abort = () => {
+      clearTimeout(timer)
+      reject(signal.reason)
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", abort)
+      resolve()
+    }, ms)
+    signal.addEventListener("abort", abort, { once: true })
+  })
+}
+
 export function untilAborted<S>(
   open: () => Promise<S>,
   close: (session: S) => unknown,
@@ -139,7 +137,6 @@ export function untilAborted<S>(
   })
 }
 
-/** A credential source that gives up after `ms`, so the reach tries again. */
 export function boundedCredential(
   source: CredentialSource,
   ms: number,

@@ -91,8 +91,6 @@ impl ProviderSessionBackend for SettlementBackend {
                         closed.changed().await.map_err(|_| AgentError::Closed)?;
                     }
                     if self.delayed_settlement {
-                        // Confirmed cleanup may release a future that still needs another
-                        // poll. One opportunistic poll is insufficient for this contract.
                         tokio::task::yield_now().await;
                     }
                     self.outcome.clone()
@@ -226,8 +224,6 @@ async fn assert_settlement_after_invalid_observation(
         &ExecutionUpdate::Finished(ExecutionOutcome::Completed)
     );
     assert_eq!(*backend.closes.lock().unwrap(), vec![close_request]);
-    // End the fixture with confirmed cleanup even when the tested attempt was
-    // deliberately uncertain, so no runtime-drop cleanup task is left pending.
     *backend.cleanup_report.lock().unwrap() =
         CleanupReport::confirmed(CloseOutcome { forced: false });
     backend.release_on_close.store(true, Ordering::SeqCst);

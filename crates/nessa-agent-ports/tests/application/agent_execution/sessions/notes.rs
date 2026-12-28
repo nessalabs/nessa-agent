@@ -98,7 +98,6 @@ fn a_new_note_takes_a_fresh_id_and_the_time_it_was_accepted() {
     assert_eq!(saved.note("person", "comment"), Some(&second));
     assert_eq!(saved.note("someone", "note"), None);
     assert_eq!(saved.note("person", "other"), None);
-    // A clock past what a receipt can state holds at the latest it can.
     let late = accept(&mut saved, request("late", "late"), u64::MAX);
     assert_eq!(late.accepted_at_ms, NoteRecord::MAX_ACCEPTED_AT_MS);
 }
@@ -124,8 +123,6 @@ fn the_same_request_is_answered_by_its_record_and_another_conflicts() {
             Err(NoteRefusal::Conflict)
         );
     }
-    // The same grant's retry after its policy changed is the same note, and
-    // keeps the revision it was accepted under.
     let mut from_grant = request("grant-note", "hello");
     from_grant.author = grant(1);
     let granted = accept(&mut saved, from_grant.clone(), 1_000);
@@ -136,7 +133,6 @@ fn the_same_request_is_answered_by_its_record_and_another_conflicts() {
     );
     from_grant.author = Initiator::Grant(GrantInitiator::new("other", 1).unwrap());
     assert_eq!(admit(&saved, from_grant, 9_000), Err(NoteRefusal::Conflict));
-    // Another principal's request of the same name is its own.
     let mut someone = request("note", "hello");
     someone.actor = ActionContext::new("someone", "desktop", "note").unwrap();
     assert!(matches!(
@@ -174,8 +170,6 @@ fn an_author_leaves_at_most_its_rate_in_any_window() {
         admit(&saved, from_grant, 0),
         Ok(NoteAdmission::New(_))
     ));
-    // The same grant at a later revision is the same author: a change of
-    // policy gives no fresh rate.
     for index in 1..NoteRecord::MAX_PER_AUTHOR_IN_WINDOW {
         let mut next = request(&format!("grant-{index}"), "x");
         next.author = grant(1);
@@ -188,7 +182,6 @@ fn an_author_leaves_at_most_its_rate_in_any_window() {
         admit(&saved, request("one-more", "x"), NoteRecord::RATE_WINDOW_MS),
         Ok(NoteAdmission::New(_))
     ));
-    // Notes accepted at a later time than now still count.
     let mut later = snapshot(Vec::new());
     for index in 0..NoteRecord::MAX_PER_AUTHOR_IN_WINDOW {
         accept(&mut later, request(&format!("note-{index}"), "x"), 500_000);
@@ -257,8 +250,6 @@ fn the_fold_appends_a_note_and_a_failed_unit_takes_it_back() {
     assert!(continuation.snapshot_bytes > before);
     let accounted = continuation.snapshot_bytes;
 
-    // The second is admitted and then taken back when the one after it,
-    // under the same request, is refused.
     let refused = continuation.apply_unit(&[
         SessionChange::Note(record("b", "two", 0)),
         SessionChange::Note(record("c", "two", 0)),
@@ -398,8 +389,6 @@ fn a_turn_retires_what_ended_and_takes_at_most_eight_authorized_notes_in_order()
             ..pending("revoked", "revoked", now)
         },
         pending("unchecked", "unchecked", now),
-        // The owner never loses the right to leave a note: listed as
-        // revoked, it waits.
         pending("owners", "owners", now),
     ];
     saved
@@ -407,8 +396,6 @@ fn a_turn_retires_what_ended_and_takes_at_most_eight_authorized_notes_in_order()
         .extend((0..10).map(|index| pending(&format!("n{index}"), &format!("r{index}"), now)));
     let all: Vec<String> = (0..10).rev().map(|index| format!("n{index}")).collect();
     let mut authorized: Vec<&str> = all.iter().map(String::as_str).collect();
-    // Authorized does not rescue an overdue note, a revoked one, or one
-    // already taken or only recorded.
     authorized.extend(["old", "gone", "recorded"]);
     let candidates = candidates(&authorized, &["revoked", "old", "missing", "owners"]);
 
@@ -441,7 +428,6 @@ fn a_turn_retires_what_ended_and_takes_at_most_eight_authorized_notes_in_order()
     let busy = select(&saved, &candidates, false, now);
     assert_eq!(busy.retired, selection.retired);
     assert_eq!(busy.taken, Vec::new());
-    // The lifetime ends exactly at its length, not a millisecond later.
     assert!(
         select(&saved, &NoteCandidates::default(), false, lifetime + 99)
             .retired
@@ -461,7 +447,6 @@ fn a_turn_retires_what_ended_and_takes_at_most_eight_authorized_notes_in_order()
 #[test]
 fn a_conversation_holds_at_most_sixty_four_notes_waiting_for_a_turn() {
     let lifetime = NoteRecord::PENDING_LIFETIME_MS;
-    // Past the author's rate window, inside every note's lifetime.
     let now = lifetime + NoteRecord::RATE_WINDOW_MS;
     let mut saved = snapshot(Vec::new());
     saved.notes = (0..NoteRecord::MAX_PENDING)
@@ -526,15 +511,12 @@ fn the_fold_retires_and_assigns_only_pending_notes_and_undoes_a_failed_unit() {
         record.local_outcome = None;
         SessionChange::InputAccepted(Box::new(queued_turn::waiting(record)))
     };
-    // A retirement the note cannot have: expired inside its lifetime, or
-    // permission lost on the owner's note.
     let impossible = |reason, at_ms| {
         SessionChange::NoteRetired(NoteRetiredRecord {
             id: NoteId::new("a").unwrap(),
             retirement: NoteRetirement { reason, at_ms },
         })
     };
-    // A unit retiring one note and taking it too fails as a whole.
     for refused in [
         vec![impossible(NoteRetirementReason::Expired, 5)],
         vec![impossible(
@@ -581,7 +563,6 @@ fn the_fold_retires_and_assigns_only_pending_notes_and_undoes_a_failed_unit() {
         NoteState::Assigned(ExecutionId::new("t").unwrap())
     );
     assert_eq!(continuation.snapshot_bytes, retained::snapshot(folded));
-    // Neither can happen to a note again.
     for refused in [
         vec![retire("a")],
         vec![retire("b")],
@@ -637,7 +618,6 @@ fn a_saved_note_taken_twice_retired_and_taken_or_following_no_turn_is_corrupt() 
                 ..pending("a", "one", 0)
             }],
         ),
-        // Retired for a reason it cannot have.
         (
             Vec::new(),
             vec![NoteRecord {
@@ -658,7 +638,6 @@ fn a_saved_note_taken_twice_retired_and_taken_or_following_no_turn_is_corrupt() 
                 ..pending("a", "one", 0)
             }],
         ),
-        // Taken by a turn before, or by the very turn, it follows.
         (
             vec![turn_taking("t", &["a"]), turn_taking("u", &[])],
             vec![NoteRecord {
@@ -674,8 +653,6 @@ fn a_saved_note_taken_twice_retired_and_taken_or_following_no_turn_is_corrupt() 
             }],
         ),
     ];
-    // Taken by a later turn than the one it follows, even one queued behind
-    // a turn that took none: not corrupt.
     let mut later = snapshot(vec![
         turn_taking("n", &[]),
         turn_taking("queued", &[]),
@@ -694,8 +671,6 @@ fn a_saved_note_taken_twice_retired_and_taken_or_following_no_turn_is_corrupt() 
             "{saved:?}"
         );
     }
-    // A note saved by the stream is never already retired, and follows a
-    // turn the conversation holds.
     let empty = snapshot(Vec::new());
     for refused in [
         NoteRecord {
@@ -736,7 +711,6 @@ fn a_saved_note_is_given_to_the_model_with_its_author_and_surface() {
     let context = left_by_a_host.context().unwrap();
     assert_eq!(context.subject(), Some(("issue", "iss_1/ent_2/3")));
     assert_eq!(context.text(), "a note");
-    // Every saved note fits what the model is given: the same bounds.
     assert_eq!(NoteContext::MAX_TEXT_BYTES, NoteText::MAX_BYTES);
     assert_eq!(
         NoteContext::MAX_SURFACE_BYTES,

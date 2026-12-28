@@ -193,7 +193,6 @@ printf 'just %s\\n' "$*" >> "$NESSA_TEST_EVENTS"
     )
     assert.ok(gatewayStarted >= 0 && gatewayStarted < gatewayReady)
     assert.ok(gatewayReady >= 0 && gatewayReady < uiStarted)
-    // The port the mover chose is the one probed, not the stage's own.
     assert.match(calls[gatewayReady], /127\.0\.0\.1:7999\/health/)
     assert.ok(calls.some((call) => /free-gateway-port\.mjs --move dev$/.test(call)))
     assert.ok(calls.includes("pnpm port 7999"), "the server was not told the chosen port")
@@ -266,8 +265,6 @@ test(
     assert.equal(run("alpha").status, 0)
     assert.equal(run("dev", "fast").status, 0)
     const calls = readFileSync(events, "utf8").trim().split("\n")
-    // Linux names no bundles: its build makes exactly the release's .deb and
-    // refuses a choice.
     const bundles = process.platform === "linux" ? /^$/ : /^ --bundles \S+$/
     for (const [call, stage] of [
       [calls[0], "prod"],

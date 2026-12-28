@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The folded sidebar's reach while a reveal from the edge comes and goes
- * (`use-edge-peek.ts`, `adapters/dom/parked.ts`).
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -76,7 +72,6 @@ it("reveals again after Escape dismissed a reveal that held focus", async () => 
   const aside = host.querySelector<HTMLElement>("#workspace-sidebar")
   const row = aside?.querySelector<HTMLElement>("button")
   if (!aside || !row) throw new Error("no sidebar row")
-  // Focus that holds the reveal, as Tab gives it.
   act(() => {
     row.focus()
     peek.holders.onFocus({ target: row })
@@ -88,7 +83,6 @@ it("reveals again after Escape dismissed a reveal that held focus", async () => 
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
   })
   expect(peek.shown).toBe(false)
-  // The fold took focus out of it, and the peek heard it leave.
   expect(aside.contains(document.activeElement)).toBe(false)
   act(() => peek.enter(free))
   await wait(200)

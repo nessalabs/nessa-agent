@@ -1,14 +1,3 @@
-//! Run a dynamic app's server as its app host does, without a window: for
-//! checks that drive the server from a script (the conversation stress
-//! step `dynamicApps`).
-//!
-//! ```text
-//! app_server --package <inline.json> --folder <launcher folder> --client <app-client.mjs>
-//!   <inline.json>   {"manifest": base64, "assets": [{"path", "bytes": base64}]}
-//!   <folder>        holds credential.json, as Nessa's host keeps it
-//! prints {"origin": "http://127.0.0.1:<port>", "token": "…"} once it answers,
-//! then runs until its stdin closes
-//! ```
 use std::io::Read;
 use std::path::PathBuf;
 
@@ -67,7 +56,6 @@ fn main() -> Result<(), String> {
         "{}",
         serde_json::json!({ "origin": server.origin(), "token": server.token() })
     );
-    // Until whoever started this lets go.
     let _ = std::io::stdin().read_to_end(&mut Vec::new());
     drop(server);
     Ok(())

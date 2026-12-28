@@ -1,30 +1,3 @@
-//! Durable evidence of every step of an MCP App's call (#348), committed before
-//! the step's effect is reported.
-//!
-//! ```text
-//!   service ──record──▶ this adapter ──▶ <root>/audit/mcp-apps/<name>.json
-//!      │                                          │
-//!      └── refuses the step on failure            └── one file per step, private,
-//!                                                     named from a digest of the
-//!                                                     step's identity
-//! ```
-//!
-//! Arrows are calls and writes. A step's identity is its conversation, its app
-//! (the tool call whose UI it is, and which mount of it acted), the call id
-//! the gateway minted for this one call, and the kind of phase. Two phases of
-//! one call are two records; the same phase recorded again —
-//! a retry — reconciles with the record already there, and anything else under
-//! that identity is contradictory evidence and fails closed.
-//!
-//! What is stored is who, what was asked, and what happened: never the call's
-//! arguments, its result, or a resource's bytes. A resource ticket appears only
-//! as the digest the port already carries, and a result only as its size.
-//!
-//! Durability: the record is written to a private temporary file, synced,
-//! published create-only under its name, and the directory is synced before
-//! the step is reported as recorded. `observedAtMs` is when this adapter saw
-//! the step, from the injected clock — not the unknown time of the server's
-//! effect — and the first writer's observation is the one kept.
 use super::evidence_record::told_id;
 use crate::application::{
     ContextDrop, ConversationError, ConversationFuture, McpAppAsk, McpAppAudit, McpAppAuditPhase,
@@ -43,13 +16,8 @@ use std::{
     sync::Arc,
 };
 
-/// Most bytes one record may be. The port's strings are not bounded by type,
-/// so a record larger than this is refused when written rather than stored as
-/// something no later retry could read back and agree with.
 const MAX_RECORD_BYTES: usize = 65_536;
 
-/// The one field two writers of the same step may honestly differ on: when
-/// each happened to see it. Everything else is the step itself.
 const MAY_DIFFER_BETWEEN_WRITERS: &str = "observedAtMs";
 
 pub struct DurableMcpAppAudit {
@@ -69,9 +37,6 @@ impl McpAppAudit for DurableMcpAppAudit {
         let fact = fact(&record);
         let phase = phase(&record.phase);
         let kind = phase["kind"].clone();
-        // Every part of the identity is caller text except the conversation,
-        // so the name is a digest of all of it, encoded as a JSON array so no
-        // two different identities can spell the same input.
         let identity = json!([
             record.conversation_id.to_string(),
             record.app.execution_id,
@@ -170,7 +135,6 @@ fn fact(record: &McpAppAuditRecord) -> Fact {
         .id("call", &told_id(&record.call_id))
 }
 
-/// Write `value` as the record `id`, or agree with the one already there.
 fn write(directory: &Path, id: &str, value: &Value) -> Result<bool, ConversationError> {
     let bytes = serde_json::to_vec(value).map_err(|_| ConversationError::Audit)?;
     if bytes.len() + 1 > MAX_RECORD_BYTES {
@@ -178,9 +142,6 @@ fn write(directory: &Path, id: &str, value: &Value) -> Result<bool, Conversation
         return Err(ConversationError::Audit);
     }
     let destination = directory.join(format!("{id}.json"));
-    // Reading first gives the better failure for a contradiction. It is not
-    // the exclusion: two writers can both read nothing, and the create-only
-    // publish below settles which one wrote.
     if let Stored::Agrees = stored_evidence(&destination, value, id)? {
         sync_directory(directory).map_err(audit("sync a directory"))?;
         return Ok(false);
@@ -196,8 +157,6 @@ fn write(directory: &Path, id: &str, value: &Value) -> Result<bool, Conversation
             tracing::error!(record = %id, %error, "could not publish an MCP App record");
             return Err(ConversationError::Audit);
         }
-        // A writer that lost the race is held to what won it. A name taken
-        // and then gone is not agreement.
         return match stored_evidence(&destination, value, id)? {
             Stored::Agrees => {
                 sync_directory(directory).map_err(audit("sync a directory"))?;
@@ -220,19 +179,11 @@ fn audit(doing: &'static str) -> impl Fn(io::Error) -> ConversationError {
     }
 }
 
-/// What is already stored for this step.
 enum Stored {
     Absent,
     Agrees,
 }
 
-/// Read what is stored at `destination` and hold it to `value`.
-///
-/// # Errors
-///
-/// [`ConversationError::Audit`] when the stored record cannot be read, is
-/// larger than any this writes, is not JSON, or disagrees with `value` about
-/// anything but [`MAY_DIFFER_BETWEEN_WRITERS`].
 fn stored_evidence(
     destination: &Path,
     value: &Value,
@@ -312,9 +263,6 @@ fn initiator(initiator: &McpAppInitiator) -> Value {
     }
 }
 
-/// The phase, with `kind` naming it. `kind` is also part of the record's
-/// identity, so each arm's name must be distinct;
-/// `every_phase_of_one_request_is_its_own_record` holds them to it.
 fn phase(phase: &McpAppAuditPhase) -> Value {
     match phase {
         McpAppAuditPhase::Refused(code) => json!({"kind": "refused", "code": code.as_str()}),

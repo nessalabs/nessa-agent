@@ -55,7 +55,6 @@ test("a package that leaves out a required library is named, alternatives count"
     ),
     [],
   )
-  // Versions and architecture qualifiers do not change which package is named.
   assert.deepEqual(
     missingDependencies(
       "libwebkit2gtk-4.1-0 (>= 2.36), libayatana-appindicator3-1:amd64",
@@ -63,7 +62,6 @@ test("a package that leaves out a required library is named, alternatives count"
     ),
     [],
   )
-  // A longer name that starts with the required one is a different package.
   assert.deepEqual(
     missingDependencies("libwebkit2gtk-4.1-0-dbg", ["libwebkit2gtk-4.1-0"]),
     ["libwebkit2gtk-4.1-0"],
@@ -73,8 +71,6 @@ test("a package that leaves out a required library is named, alternatives count"
 test("the package checked is the one this build wrote, whatever its version", () => {
   const started = 1_790_000_000_500
   const pattern = "Nessa_*_amd64.deb"
-  // An older app built by merging another version, beside the shipped one an
-  // earlier build left: the newer write is this build's.
   assert.equal(
     builtPackage(
       [
@@ -86,7 +82,6 @@ test("the package checked is the one this build wrote, whatever its version", ()
     ),
     "Nessa_0.0.1_amd64.deb",
   )
-  // Written in the second the build began: file times may be whole seconds.
   assert.equal(
     builtPackage(
       [{ name: "Nessa_0.1.0_amd64.deb", modified: 1_790_000_000_000 }],
@@ -116,7 +111,6 @@ test("the package checked is the one this build wrote, whatever its version", ()
       ),
     /found Nessa_0.1.0_amd64.deb, Nessa_0.0.1_amd64.deb/,
   )
-  // A start that is not a time says so, rather than finding no package.
   assert.throws(
     () =>
       builtPackage([{ name: "Nessa_0.1.0_amd64.deb", modified: started }], NaN, pattern),
@@ -133,7 +127,6 @@ test("the package is found in the bundle's own directory for the pattern", () =>
     utimesSync(old, new Date(1_000_000_000_000), new Date(1_000_000_000_000))
     writeFileSync(join(bundle, "deb/Nessa_0.0.1_amd64.deb"), "new")
     writeFileSync(join(bundle, "deb/Nessa_0.0.1_amd64.deb.sig"), "sig")
-    // Not a candidate, so never examined: a dangling link cannot fail the check.
     symlinkSync("absent", join(bundle, "deb/unrelated"))
     assert.equal(
       packageBuiltIn(bundle, "deb/Nessa_*_amd64.deb", 1_500_000_000_000),
@@ -149,14 +142,12 @@ test("the verifier checks only what a build told it it made", () => {
     buildSelection({ NESSA_BUILD_BUNDLES: "deb", NESSA_BUILD_STARTED: "1790000000000" }),
     { started: 1_790_000_000_000 },
   )
-  // Run on its own, it refuses rather than guessing either.
   for (const environment of [
     {},
     { NESSA_BUILD_BUNDLES: "deb" },
     { NESSA_BUILD_STARTED: "1790000000000" },
   ])
     assert.throws(() => buildSelection(environment), /Run through `pnpm app:build`/)
-  // It verifies the .deb alone, and refuses to be told otherwise.
   for (const bundles of ["deb,rpm", "appimage", "all"])
     assert.throws(
       () => buildSelection({ NESSA_BUILD_BUNDLES: bundles, NESSA_BUILD_STARTED: "1" }),

@@ -1,11 +1,3 @@
-//! Where the browser comes back to after a sign-in on another site: a
-//! listener on this machine's loopback, on a port the system picks, for one
-//! sign-in.
-//!
-//! Both Boat and AWS admit loopback redirect URIs on any port, matching the
-//! rest exactly, so each sign-in names its port and the [`SignInSite`] names
-//! the rest. The listener answers only a `GET` of the site's path; anything
-//! else is a 404. It closes when the sign-in drops it.
 use crate::workspaces::application::{
     CallbackPage, CallbackQuery, PendingCallback, SignInCallbacks,
 };
@@ -17,7 +9,6 @@ use tokio::{
     sync::{mpsc, oneshot},
 };
 
-/// The site a sign-in goes to, as its redirect and its pages name it.
 #[derive(Clone, Copy, Debug)]
 pub struct SignInSite {
     host: &'static str,
@@ -40,12 +31,8 @@ pub const AWS: SignInSite = SignInSite {
     failed: "Nessa could not sign in to AWS",
 };
 
-/// A request head larger than this is not a browser coming back.
 const HEAD_LIMIT: usize = 16 * 1024;
-/// How long one connection may take to send its head.
 const HEAD_DEADLINE: Duration = Duration::from_secs(10);
-/// How long the browser waits for its page while the code is exchanged
-/// and the connection saved.
 const PAGE_DEADLINE: Duration = Duration::from_secs(90);
 
 pub struct LoopbackCallbacks(pub SignInSite);
@@ -55,8 +42,6 @@ impl SignInCallbacks for LoopbackCallbacks {
     async fn open(&self) -> std::io::Result<Box<dyn PendingCallback>> {
         let v4 = TcpListener::bind(("127.0.0.1", 0)).await?;
         let port = v4.local_addr()?.port();
-        // `localhost` may resolve to ::1 first; listen there too when the
-        // machine has it, on the same port.
         let v6 = match self.0.host {
             "localhost" => TcpListener::bind(("::1", port)).await.ok(),
             _ => None,
@@ -136,7 +121,6 @@ async fn answer(
     write(&mut stream, "200 OK", &html(site, page)).await
 }
 
-/// The request target of a `GET`, once its whole head has arrived.
 async fn read_target(stream: &mut TcpStream) -> std::io::Result<Option<String>> {
     let mut head = Vec::new();
     let mut buffer = [0u8; 2048];
@@ -150,7 +134,6 @@ async fn read_target(stream: &mut TcpStream) -> std::io::Result<Option<String>> 
     Ok(target(&head))
 }
 
-/// `GET <target> HTTP/1.x` from a request head.
 pub fn target(head: &[u8]) -> Option<String> {
     let line = head.split(|byte| *byte == b'\r').next()?;
     let line = std::str::from_utf8(line).ok()?;
@@ -162,7 +145,6 @@ pub fn target(head: &[u8]) -> Option<String> {
     version.starts_with("HTTP/1.").then(|| target.to_owned())
 }
 
-/// What a visit to the callback path carries; `None` for any other path.
 pub fn callback_query(site: SignInSite, target: &str) -> Option<CallbackQuery> {
     let url = url::Url::parse(&format!("http://localhost{target}")).ok()?;
     if url.path() != site.path {
@@ -177,7 +159,6 @@ pub fn callback_query(site: SignInSite, target: &str) -> Option<CallbackQuery> {
             "error" => &mut query.error,
             _ => continue,
         };
-        // A parameter named twice is not the site's redirect.
         if slot.replace(value.into_owned()).is_some() {
             return Some(CallbackQuery {
                 error: Some("invalid_request".into()),

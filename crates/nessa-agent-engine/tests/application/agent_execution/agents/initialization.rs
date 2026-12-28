@@ -601,8 +601,6 @@ async fn contradictory_published_record_load_refuses_before_initial_save_or_prov
     }
 }
 
-// Refuses every physical append once the stream holds `rows` records, the way
-// a full disk or a SQLite fault refuses the completion after its Unit.
 fn refuse_record_appends_from(root: &std::path::Path, rows: i64) {
     rusqlite::Connection::open(root.join("records.sqlite3"))
         .unwrap()
@@ -770,7 +768,6 @@ async fn prepare_reads_a_save_left_open_as_its_sealed_units() {
     storage.initialize().await.unwrap();
     let provider = TestProvider::new();
 
-    // Another provider's opening: the same kind of plan, different decisions.
     let foreign = SessionId::new("foreign-opening").unwrap();
     let other = ProviderIdentity::new("other", "fixture", "workspace").unwrap();
     let lease = storage.open(foreign.clone()).await.unwrap();
@@ -805,7 +802,6 @@ async fn prepare_reads_a_save_left_open_as_its_sealed_units() {
         "the opening completes the other provider's unit, and prepare refuses it"
     );
 
-    // A later save on a published conversation: initialization plans nothing.
     let later = SessionId::new("unfinished-later-save").unwrap();
     drop(
         prepare_record_session(&storage, &later, provider.clone())
@@ -1406,15 +1402,6 @@ async fn child_process_recovers_original_receipt_without_dispatching_again() {
         .unwrap();
     eprintln!("original admission acknowledged at {:?}", started.elapsed());
     drop(lost_reply);
-    // Observe the original supervised invocation without submitting again. The
-    // after hook follows local settlement persistence; close still joins the
-    // queue's final scheduling evidence before the child restores its receipt.
-    // The hook is the completion signal and carries the typed result, so a
-    // failed or cancelled original reports as soon as it settles. The bound
-    // only turns a hang into a failure. It covers about a dozen durable SQLite
-    // commits (FULL sync, DELETE journal) that share disk flushes with every
-    // other storage test in this binary; a 2s bound expired on Windows CI and
-    // under local fsync load while the original was still completing (#406).
     let completion = tokio::time::timeout(ORIGINAL_COMPLETION_HANG_BOUND, async {
         let (id, result, elapsed) = observation.await.unwrap();
         eprintln!("original after hook at {elapsed:?}: {result:?}");
@@ -1434,8 +1421,6 @@ async fn child_process_recovers_original_receipt_without_dispatching_again() {
     })
     .await;
     if let Err(timeout) = completion {
-        // A stalled save can own the evidence lock, so diagnostics need their
-        // own bound too. This does not extend the original completion watchdog.
         let snapshot = tokio::time::timeout(
             DIAGNOSTIC_SNAPSHOT_BOUND,
             agent.session_manager().snapshot(),

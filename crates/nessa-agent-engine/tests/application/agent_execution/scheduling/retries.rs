@@ -111,7 +111,6 @@ async fn scheduling_retry_rejects_changed_content_attribution_or_delivery_mode()
         agent.enqueue(different, Submitter::owner(actor())).await,
         Err(AgentError::SubmissionConflict)
     ));
-    // The same words with an image attached are a different message.
     let mut different = request("same");
     different.user_message = UserMessage::new(
         different.user_message.text().cloned(),
@@ -167,8 +166,6 @@ async fn scheduling_retry_under_a_different_initiation_is_a_conflict() {
     };
     let first = agent.enqueue(request("same"), grant(1)).await.unwrap();
     let running = started(&mut calls, "same").await;
-    // The same actor, input and delivery under the owner, or under another
-    // revision of the grant's policy, is a different submission.
     for retry in [Submitter::owner(actor()), grant(2)] {
         assert!(matches!(
             agent.enqueue(request("same"), retry.clone()).await,

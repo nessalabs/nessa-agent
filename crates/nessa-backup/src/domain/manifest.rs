@@ -1,6 +1,3 @@
-//! The authenticated manifest of one cut. It names watermarks, record
-//! fingerprints, and skips. It does not hold secret bytes.
-
 use super::encoding::encode_identity as encode;
 
 use super::inventory::{StoreKind, WRITER_INVENTORY};
@@ -10,7 +7,6 @@ use super::record::{
 
 pub const EXPORT_HEADER: &str = "nessa-export-cut/1";
 
-/// One cut, after every required store has been read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Manifest {
     captured_at_ms: u64,
@@ -18,7 +14,6 @@ pub struct Manifest {
 }
 
 impl Manifest {
-    /// `stores` must be the writer inventory, each kind once, in inventory order.
     pub fn new(captured_at_ms: u64, stores: Vec<SourceCut>) -> Result<Self, ManifestError> {
         if stores.len() != WRITER_INVENTORY.len() {
             return Err(ManifestError::Inventory);
@@ -46,8 +41,6 @@ impl Manifest {
         &self.stores[inventory_index(kind)]
     }
 
-    /// Canonical text the mac is taken over. Record bodies are not in it;
-    /// their fingerprints are.
     pub fn canonical(&self) -> String {
         let mut text = String::new();
         text.push_str(EXPORT_HEADER);
@@ -73,7 +66,6 @@ impl Manifest {
     }
 }
 
-/// A manifest plus the mac of its canonical text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AuthenticatedManifest {
     manifest: Manifest,
@@ -93,8 +85,6 @@ impl AuthenticatedManifest {
         &self.mac
     }
 
-    /// The canonical text with the mac line appended. The mac covers the
-    /// text without that line.
     pub fn encoded(&self) -> String {
         let mut text = self.manifest.canonical();
         text.push_str(&format!("mac {}\n", self.mac.hex()));
@@ -102,15 +92,12 @@ impl AuthenticatedManifest {
     }
 }
 
-/// Why a manifest was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ManifestError {
-    /// A required store was missing, repeated, or out of order.
     Inventory,
 }
 
 fn inventory_index(kind: StoreKind) -> usize {
-    // `Manifest::new` admits only `WRITER_INVENTORY`, which lists every kind.
     WRITER_INVENTORY
         .iter()
         .position(|stored| *stored == kind)

@@ -1,8 +1,3 @@
-/**
- * The words a person is shown for each reason the source gave for not doing
- * what it was asked. State holds the reason (`model/failure.ts`); this module
- * is the one place it becomes a sentence, and each table covers every reason.
- */
 import { UNNAMED_PERSON } from "../../../conversation"
 import {
   startupRefusalSentence,
@@ -40,19 +35,8 @@ export function failureCopy(
   return copy[reason]
 }
 
-/**
- * What a failed read was of. `index` is the local server's conversations
- * (`EmptyWorkspace`). `conversation` is this one — the transcript, the peek,
- * and a request row's unreadable (#433).
- */
 export type ReadSubject = "index" | "conversation"
 
-/**
- * The words for a read the window could not finish: the same as any call's,
- * except where no answer came, which names what could not be read rather
- * than that a call is unconfirmed
- * (`a read says what it could not read only where no answer came`).
- */
 const readCopy: Record<ReadSubject, Record<WorkspaceFailureReason, string>> = {
   index: {
     ...copy,
@@ -73,12 +57,6 @@ export function readFailureCopy(
   return readCopy[read][reason]
 }
 
-/**
- * Two or three words for why a message did not go, said right under it
- * (`UnsentRow`). The whole reason is behind its copy button, never here:
- * `setupFailed` when its cloud machine did not start, else the gateway's
- * code where it names one a person can act on, else the reason.
- */
 export const offersModelKeys = (
   code: string | undefined,
   gatewayId: string,
@@ -91,7 +69,6 @@ export function commentOnlyShareSentence(ownerName?: string): string {
   return `You can comment on this chat but not send to it. Ask ${owner} for use access.`
 }
 
-/** Whether a message that did not go may be sent again from its row. */
 export function resendable(delivery: Extract<Delivery, { state: "failed" }>): boolean {
   const code = delivery.diagnostic?.code
   return (
@@ -118,7 +95,6 @@ export function unsentLabel(
 ): string {
   if (code === "share_comment_only") return commentOnlyShareSentence(ownerName)
   if (code === "agent_exited" && message) return message
-  // A cause the person can fix themselves is named first.
   switch (code) {
     case "stale_permission":
       return "This question is no longer waiting"

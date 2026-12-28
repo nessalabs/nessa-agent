@@ -208,6 +208,41 @@ describe("sharing over the gateway client", () => {
     expect(lostAccess(await refusal(gateway.chats("p")))).toBe(true)
   })
 
+  it("lists people and teams of other organizations of the enterprise under theirs, and only those its own gateway may share with", async () => {
+    const elsewhere = (organization: string, name: string) => [
+      {
+        organization: { organization, name },
+        people: [{ id: "noor", name: "Noor" }],
+        teams: [{ id: "legal", name: "Legal" }],
+      },
+    ]
+    const nobody = { people: [], teams: [], complete: true }
+    const { gateway } = sharing(
+      {
+        "shares.getCandidates": () => ({
+          ...nobody,
+          elsewhere: elsewhere("globex", "Globex"),
+        }),
+      },
+      {
+        linked: async () => ({
+          organizationId: "acme",
+          name: "Acme",
+          candidates: async () => ({
+            ...nobody,
+            elsewhere: elsewhere("initech", "Initech"),
+          }),
+        }),
+      },
+    )
+    const organization = { organizationId: "globex", name: "Globex" }
+    expect(await gateway.candidates()).toEqual({
+      people: [{ id: "noor", name: "Noor", you: false, organization }],
+      teams: [{ id: "legal", name: "Legal", organization }],
+      complete: true,
+    })
+  })
+
   it("lists the linked organization's people and teams after the gateway's own, each with where it is", async () => {
     const own: SharesGetCandidatesResult = {
       people: [{ principalId: "owner", displayName: "Owner", you: true }],

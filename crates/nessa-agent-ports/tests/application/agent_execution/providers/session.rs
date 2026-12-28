@@ -105,7 +105,6 @@ fn b6_a_message_carrying_app_contexts_needs_text_input_even_without_text() {
     )
     .unwrap()
     .unwrap();
-    // The contexts reach the agent as a leading text block.
     assert_eq!(
         validate_configured_input(
             &capabilities,
@@ -113,7 +112,6 @@ fn b6_a_message_carrying_app_contexts_needs_text_input_even_without_text() {
         ),
         text
     );
-    // The same images with no contexts are image input only.
     assert_eq!(
         validate_configured_input(&capabilities, &input(image())),
         Ok(())

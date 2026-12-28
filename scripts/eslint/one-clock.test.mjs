@@ -1,7 +1,3 @@
-/**
- * These run under `pnpm lint:rules`, beside the other rule tests, for the same
- * reason: a rule tester needs ESLint itself.
- */
 import test from "node:test"
 import { RuleTester } from "eslint"
 import tseslint from "typescript-eslint"
@@ -25,17 +21,14 @@ test("a direct read of the platform clock is refused", () => {
       { code: `const at = Date.now()`, errors: [{ messageId: "direct" }] },
       { code: `const at = new Date()`, errors: [{ messageId: "direct" }] },
       { code: `const at = performance.now()`, errors: [{ messageId: "direct" }] },
-      // Reached through a window or a frame is the same clock.
       { code: `const at = view.performance.now()`, errors: [{ messageId: "direct" }] },
       { code: `const at = window.Date.now()`, errors: [{ messageId: "direct" }] },
       { code: `const at = new globalThis.Date()`, errors: [{ messageId: "direct" }] },
-      // Handed on uncalled, it is still the real clock.
       { code: `const [at] = useState(Date.now)`, errors: [{ messageId: "direct" }] },
       {
         code: `const clock = { now: performance.now }`,
         errors: [{ messageId: "direct" }],
       },
-      // Called without \`new\`, Date reads the time and returns it as a string.
       { code: `const at = Date()`, errors: [{ messageId: "direct" }] },
     ],
   })

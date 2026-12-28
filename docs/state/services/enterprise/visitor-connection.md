@@ -2,7 +2,7 @@
 id: enterprise-visitor-connection
 title: "Connect a visitor's window to a sibling organization"
 kind: statechart
-status: proposed
+status: implemented
 parent: enterprise
 summary: "A visitor's window holds its own key and dials resource org B
   directly. It carries a statement from its home org A that binds the person to
@@ -12,6 +12,10 @@ summary: "A visitor's window holds its own key and dials resource org B
   statement closes its connection, and a closed connection opens again only
   through a new dial."
 sources:
+  - crates/nessa-gateway/src/product/visitor.rs
+  - crates/nessa-enterprise/src/link/visitor/roster.rs
+  - packages/nessa-client/src/presentation/visitor-reach.ts
+  - packages/nessa-client/src/transport/dialed-wire.ts
   - docs/state/tla/services/enterprise/VisitorConnection.tla
   - docs/design/enterprise-layer/contracts.md
   - design/features/enterprise/visitor-sessions.md
@@ -95,6 +99,34 @@ stateDiagram-v2
     Open --> Closed: B closes it
     Closed --> Dialing: a new dial with a fresh statement
 ```
+
+## The connection
+
+```mermaid
+sequenceDiagram
+    participant W as p's window
+    participant A as home organization A
+    participant B as organization B
+    W->>A: visitors.listOffers
+    A-->>W: B, whom it offered (p or p's team), the offer's revision
+    W->>A: visitors.attest (toward B, the window's key)
+    A-->>W: statement, B's address
+    W->>B: open /visitor/session at B's address
+    B-->>W: visitor.challenge (nonce)
+    W->>B: visitor.prove (key, whom, revision, signature)
+    B-->>W: ok
+    Note over W,B: from here on the ordinary product connection
+    B-->>W: connection.challenged
+    W->>B: connection.authenticate (the statement as credential)
+    B-->>W: connection ready
+    W->>B: guests.refresh (a fresh statement, before the old one expires)
+```
+
+B publishes its address to the enterprise, and A hands it out with the
+statement. The window signs that address with the nonce, so a proof made for
+one organization is worth nothing at another. After the proof nothing is
+special to a visitor: the same handshake, the same serving loop and the same
+follows, with fewer methods and each call decided by the share.
 
 ## What B checks
 

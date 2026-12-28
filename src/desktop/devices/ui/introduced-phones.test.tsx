@@ -52,17 +52,15 @@ const linkedPhone: LinkedDevice = {
 function gatewayWith(overrides: Partial<DevicesGateway> = {}) {
   const asked: string[] = []
   let waiting: (phones: readonly IntroducedPhone[]) => void = () => {}
-  let introduced: readonly IntroducedPhone[] = []
   let linked: readonly LinkedDevice[] = []
   const gateway: DevicesGateway = {
     pollMs: 60_000,
-    list: async () => ({ ok: true, value: {} }),
+    list: async () => (asked.push("list"), { ok: true, value: {} }),
     cloud: async () => ({ ok: true, value: "connected" }),
     linked: async () => ({ ok: true, value: linked }),
-    introduced: async () => (asked.push("introduced"), { ok: true, value: introduced }),
     allow: async (each) => {
       asked.push(`allow ${each.invitationId} ${each.deviceKey}`)
-      introduced = []
+      waiting([])
       linked = [linkedPhone]
       return {
         ok: true,
@@ -77,7 +75,7 @@ function gatewayWith(overrides: Partial<DevicesGateway> = {}) {
     },
     decline: async (each) => {
       asked.push(`decline ${each.invitationId}`)
-      introduced = []
+      waiting([])
       return {
         ok: true,
         value: { invitationId: each.invitationId, phase: "terminal", expiresAtMs: 0 },
@@ -94,10 +92,7 @@ function gatewayWith(overrides: Partial<DevicesGateway> = {}) {
   return {
     gateway,
     asked,
-    push: (phones: readonly IntroducedPhone[]) => {
-      introduced = phones
-      waiting(phones)
-    },
+    push: (phones: readonly IntroducedPhone[]) => waiting(phones),
   }
 }
 

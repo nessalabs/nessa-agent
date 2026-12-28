@@ -2853,8 +2853,6 @@ fn native_restart_progress_transitions_ready_through_starting() {
     );
 }
 
-/// ADR 221: a starting projection names each step the adapter reports, and a
-/// ready gateway that is only being verified is never shown as starting.
 #[test]
 fn starting_projection_names_each_reported_step_and_ready_stays_ready() {
     struct SteppingHost(Mutex<u8>);
@@ -2870,14 +2868,12 @@ fn starting_projection_names_each_reported_step_and_ready_stays_ready() {
             let mut calls = self.0.lock().unwrap();
             *calls += 1;
             let gateway = if *calls == 1 {
-                // A first start: replace what was there, then launch.
                 progress.step_started(StartupStep::Replacing);
                 progress.readiness_invalidated();
                 progress.step_started(StartupStep::Launching);
                 progress.step_started(StartupStep::Launching);
                 reconciled("first")
             } else {
-                // Verifying a ready gateway: steps alone change nothing.
                 progress.step_started(StartupStep::Replacing);
                 progress.step_started(StartupStep::Launching);
                 reconciled("first")
@@ -3782,8 +3778,6 @@ impl GatewayReconciliationJournalSession for DeferredPublicationJournal {
                 before: intent.before().cloned(),
             },
         )?;
-        // The stop claim requires the effect plan at sequence 1, which is
-        // what the file journal produces after the intent. Consume that slot.
         #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         {
             let _ = self.record_receipt(LifecycleRecordKind::Intent);
@@ -4312,7 +4306,6 @@ fn a_rejected_stage_plan_does_not_start_the_copy_or_publish_ready() {
     );
     assert!(tauri::async_runtime::block_on(gateway.wait_ready(BundledSurface::Main)).is_err());
     assert!(!started.load(Ordering::SeqCst));
-    // settle wakes this waiter before the owner publishes Failed.
     let observed = events.wait_for(1);
     assert!(
         observed
@@ -4569,8 +4562,6 @@ fn quit_during_deferred_publication_stops_the_ready_gateway_without_waiting_for_
         GatewayStartupPhase::Ready
     ));
     assert!(capture.completion.lock().expect("completion").is_none());
-    // Production quit allows five seconds. The copy is still blocked, so a
-    // stop that waits for publication settlement misses this deadline.
     gateway
         .stop_agents(Instant::now() + Duration::from_secs(1))
         .expect("quit dispatched against the ready gateway while the copy was running");

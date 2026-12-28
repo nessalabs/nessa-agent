@@ -99,7 +99,6 @@ function typing(event: KeyboardEvent) {
   )
 }
 
-/** The list beside the page, shown or hidden for as long as the window runs. */
 let listShown = true
 let overviewProject: string | null = null
 

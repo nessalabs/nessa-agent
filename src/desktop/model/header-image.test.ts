@@ -42,7 +42,6 @@ describe("checkHeaderImage", () => {
 })
 
 const frame = { width: 1000, height: 250 }
-// Covering a 1000 × 250 header takes this picture at half size: 1000 × 500.
 const wide = { width: 2000, height: 1000 }
 
 describe("placeHeaderImage", () => {
