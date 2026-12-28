@@ -18,8 +18,9 @@ use nessa_projection::{
     MAX_REVIEW_ENTRY_TOOL_NAME_BYTES, MAX_VIEW_BYTES,
 };
 use nessa_session_view::view::{
-    CompanionLends, ConversationCompanion, ConversationMessage, ConversationPermissionOrigin,
-    ConversationReviewEntry, ConversationReviewKind, ConversationTranscriptState,
+    CompanionLends, CompanionUse, CompanionUseNumber, ConversationCompanion, ConversationMessage,
+    ConversationPermissionOrigin, ConversationReviewEntry, ConversationReviewKind,
+    ConversationTranscriptState,
 };
 use serde_json::json;
 use std::sync::atomic::Ordering;
@@ -1552,6 +1553,7 @@ async fn overfull(fixture: &Fixture) -> ConversationView {
 
 #[tokio::test]
 async fn spec_companion_004_the_most_a_chat_has_fit_its_view_however_full_it_is() {
+    const MOST_EXACT: u64 = (1 << 53) - 1;
     let fixture = Fixture::new().await;
     let (_task, _) = fixture.held(fixture.call("delete_rows", None)).await;
     let companions: Vec<_> = (0..MAX_COMPANIONS)
@@ -1562,6 +1564,17 @@ async fn spec_companion_004_the_most_a_chat_has_fit_its_view_however_full_it_is(
             title: "🦀".repeat(80),
             status: Some("🦀".repeat(120)),
             lends: CompanionLends::Everything,
+            last_use: Some(CompanionUse {
+                number: MOST_EXACT,
+                tool: "t".repeat(32),
+                sent: vec![
+                    CompanionUseNumber {
+                        name: "\"".repeat(64),
+                        value: -(MOST_EXACT as i64),
+                    };
+                    16
+                ],
+            }),
         })
         .collect();
     let largest = |count, kind| {

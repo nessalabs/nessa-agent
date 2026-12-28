@@ -1,8 +1,9 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import type { Feature, State } from "@nessalabs/lightbox"
 import { ClockProvider } from "../../../clock"
 import { drawOnCanvas } from "../adapters/browser/phone-picture"
 import type { PictureEnd, SimulatorsSource } from "../application/ports"
+import type { AgentUse } from "../model/agent-touch"
 import type { Phone, PhonesListed } from "../model/phones"
 import { samplePhones, sampleSimulators } from "../testing"
 import { SimulatorView } from "./simulator-view"
@@ -14,13 +15,28 @@ export default {
   widths: [1280, 700, 420],
 } satisfies Feature
 
-function Shown({ source, beside }: { source: SimulatorsSource; beside?: string }) {
+function Shown({
+  source,
+  beside,
+  uses,
+}: {
+  source: SimulatorsSource
+  beside?: string
+  uses?: AgentUse
+}) {
   const [at, setAt] = useState(beside)
+  const [agentUse, setAgentUse] = useState<AgentUse>()
+  useEffect(() => {
+    if (!uses) return
+    const later = setTimeout(() => setAgentUse(uses), 300)
+    return () => clearTimeout(later)
+  }, [uses])
   return (
     <SimulatorView
       here={{ source, draw: drawOnCanvas }}
       isChatKnown
       beside={at}
+      agentUse={agentUse}
       onBeside={async ({ phoneId }) => {
         setAt(phoneId)
         return true
@@ -45,12 +61,13 @@ function showing(
   mac: Partial<PhonesListed> = {},
   changed: Partial<SimulatorsSource> = {},
   beside?: string,
+  uses?: AgentUse,
 ): State {
   const source = { ...sampleSimulators({ after: () => {}, mac }), ...changed }
   return {
     render: () => (
       <ClockProvider now={() => 0} elapsed={() => 0}>
-        <Shown source={source} beside={beside} />
+        <Shown source={source} beside={beside} uses={uses} />
       </ClockProvider>
     ),
   }
@@ -68,6 +85,14 @@ const withPower = (power: Phone["power"], ...also: readonly Phone[]) => ({
 export const Off = showing()
 export const Starting = showing(withPower("starting"))
 export const On = showing(withPower("on"), {}, "17")
+export const AgentTapped = showing(withPower("on"), {}, "17", {
+  number: 1,
+  tool: "tap",
+  sent: [
+    { name: "x", value: 6_000 },
+    { name: "y", value: 4_000 },
+  ],
+})
 export const TurningOff = showing(withPower("stopping"), {}, "17")
 export const Tablet = showing(
   { phones: samplePhones.map((phone) => ({ ...phone, power: "on" })) },

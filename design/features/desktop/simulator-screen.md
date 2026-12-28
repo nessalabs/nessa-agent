@@ -31,7 +31,11 @@ The calls are in [simulators](../gateway/simulators.md) and
 - **What Nessa can't install has a link and is noticed when it is there.**
 - **The picture is drawn by the window, not by a player.** Each packet is waited
   for before the next is asked, so a slow window is never behind.
-- **Only calls a plugin can have too.** Nessa's screen has no way in of its own.
+- **The agent's arrow follows what it did and never holds it up.** The tap is sent at
+  once, so the arrow can arrive a moment after the phone has answered.
+- **Only calls a plugin can have too.** Nessa's screen has no way in of its own. A
+  plugin made for the test does the same with them
+  ([LENT-012](../agents/lent-tools.md)).
 
 Rejected: opening the phone by itself when an agent starts one, which would cover
 what the person is doing.
@@ -76,7 +80,9 @@ what the person is doing.
   Required scenarios: buttons, turned-off, late-answer, another-picked
 - **SIMVIEW-010** [test]: An icon at the top says what the chat's agent may do with the phone: use it, only look, or nothing. A press on it opens the three to choose from. It is there only while a phone stands beside the chat, and starts at use. A choice and a change of phone made before the other is saved are both kept.
   Required scenarios: named, chosen, not-saved, only-beside, phone-changed-meanwhile, chosen-while-placed, changed-elsewhere, removed-while-saving
-- **SIMVIEW-011** [eval]: The chat's agent takes a picture of the phone and taps it from its shell, and only looks once the person says so.
+- **SIMVIEW-012** [test]: When the chat's agent taps or drags, a gray glass arrow goes to that place on the phone, and the place shows a touch. It comes in where it is first used, follows a drag, and leaves after 6 seconds without another. What was done before the view opened is not shown. It is the same for everyone and has no choices.
+  Required scenarios: tap, drag, leaves, not-the-past, other-tools, no-motion
+- **SIMVIEW-011** [eval]: The chat's agent takes a picture of the phone and taps it from its shell, its arrow shows where, and it only looks once the person says so.
   Required scenarios: agent-uses-the-phone
 - **SIMVIEW-009** [eval]: A person opens the simulator from a chat, starts the phone, sees its picture, taps it, and finds it behind the chat's button.
   Required scenarios: person-uses-the-phone
@@ -89,6 +95,7 @@ what the person is doing.
 | Which phone stands beside a chat | the chat's companions, in the gateway |
 | What the chat's agent may do with it | the same companion, by its `lends` |
 | Which phone this screen shows, and what was asked of it here | `src/desktop/simulators/model/phone-session.ts` |
+| Where the agent's arrow is | `src/desktop/simulators/model/agent-touch.ts`, from the companion's last use |
 | What a press means | `src/desktop/simulators/model/touch.ts` |
 | When a broken picture is opened again | `src/desktop/simulators/model/picture-retry.ts` |
 
@@ -103,6 +110,7 @@ what the person is doing.
 - SIMVIEW-007: `model/touch.test.ts`, `model/phone-inputs.test.ts` and `ui/simulator-view.test.tsx`.
 - SIMVIEW-008: `ui/simulator-view.test.tsx` and `chat-views.test.tsx`.
 - SIMVIEW-009: `verification/eval/desktop/stories/simulator-beside-a-chat.ts`, with a stand-in for Apple's programs.
+- SIMVIEW-012: `model/agent-touch.test.ts`, `ui/simulator-view.test.tsx` and `workspace/ui/chat-views/chat-simulator.test.tsx`.
 - SIMVIEW-010: `workspace/ui/chat-views/chat-simulator.test.tsx`.
 - SIMVIEW-011: `verification/eval/desktop/stories/agent-uses-the-simulator.ts`, with the same stand-in.
 - Every situation is drawn by `ui/simulator-view.states.tsx`.

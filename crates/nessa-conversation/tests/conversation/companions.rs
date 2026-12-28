@@ -42,6 +42,7 @@ fn companion(app: Option<&str>, view: &str, title: &str) -> KeptCompanion {
         signed_in: someones(),
         set_for: PrincipalId::new("person").unwrap(),
         organization: OrganizationId::new("org").unwrap(),
+        last_use: None,
     }
 }
 

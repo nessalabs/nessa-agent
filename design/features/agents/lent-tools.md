@@ -39,6 +39,10 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
   tool can claim it. Rejected: a switch for each tool.
 - An answer may carry a picture. The command saves it as a file and prints the path,
   since an agent reads pictures from files and a picture as text fills its context.
+- The view hears what the agent did through its own companion, so a plugin can show
+  it as Nessa's phone does. It hears the last use only, and numbers but no text: the
+  chat's readers all get it, and an agent may type a password. Rejected: a stream of
+  uses, which nothing needs yet.
 - The agent is told in one line of its next turn. Rejected: an MCP server in each
   chat, which every turn would pay for, used or not.
 - The command and an MCP server would be the same two operations, list and use,
@@ -70,7 +74,7 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
 | It goes while a use runs | The call that was sent finishes, and is answered |
 | The agent's session ends while a use waits its turn | The call is not made |
 | The plugin loses the right a tool needs, or no plugin may make that call | The tool is listed, and its use is refused `not_allowed` |
-| Two companions lend a tool of one name | Each is used by its full name, `plugin/tool` |
+| Two companions lend a tool of one name | Each is used only by its full name, `plugin/tool` |
 | The chat is handed to another person | The companion is not theirs, so nothing is lent |
 | The agent's session ends | Its pass opens nothing |
 | Tools change during a turn | The command shows it at once. The line comes with the next turn a person starts |
@@ -79,14 +83,14 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
 
 - **LENT-001**: A view with the place `focus` may declare 1 to 16 `tools`. Each has a `name` (`[a-z][a-z0-9-]*`, at most 32 bytes, unique in the plugin), a `description` (1 to 400 characters, no control or invisible character), and a `call`: a `method`, the `params` it always sends, and optionally `at`, the param that takes the companion's `at`. Its `input` names what the agent adds, at most 16 params, each with a `type` (`string`, `number`, `integer` or `boolean`), a `description` whether it is `optional`, and optionally `as`, the param it is sent as, or a part of one, such as `spot.x`. One param named in two of `params`, `at` and `input`, a name given twice in one of them, and tools on another view, are refused as an invalid manifest. The review names every tool and what it does.
   Required scenarios: declared, wrong-place, param-named-twice, name-given-twice, seventeen-tools, sent-as-a-part, shown-in-the-review
-- **LENT-002**: The tools lent to a chat are those of the companions its view lists, in that order, by full name. None is lent to another chat.
-  Required scenarios: listed-with-the-companion, gone-with-it, other-chat-has-none
-- **LENT-003**: Using one makes its call as the plugin, for the person the companion was set for: the rights the plugin holds now, its own chats or everywhere, and one use at a time in a chat with at most 64 waiting, as for calls from one page. The answer or the refusal's code goes to the agent. What the agent adds is checked against `input` first, and more than it names is refused `invalid_input` with nothing sent. A companion without an `at` does not lend a tool that needs one. A call that carries the id of its request gets a new one for each use, unless the tool names it.
+- **LENT-002**: The tools lent to a chat are those of the companions its view lists, in that order, by full name. None is lent to another chat. A tool's own name, without its view's owner, is enough while no other tool lent to the chat has it. A name that is none of them is refused with the names there are.
+  Required scenarios: listed-with-the-companion, gone-with-it, other-chat-has-none, by-its-own-name
+- **LENT-003**: Using one makes its call as the plugin, for the person the companion was set for: the rights the plugin holds now, its own chats or everywhere, and one use at a time in a chat with at most 64 waiting, as for calls from one page. The answer, or the refusal's code and reason, goes to the agent. What the agent adds is checked against `input` first, and more than it names is refused `invalid_input` with nothing sent. A companion without an `at` does not lend a tool that needs one. A call that carries the id of its request gets a new one for each use, unless the tool names it.
   Required scenarios: used, right-turned-off, one-at-a-time, not-lent, input-refused, fixed-params-win, no-at, own-request
 - **LENT-004**: Each use is recorded before its call is made: the chat, the plugin, the tool, the method, and that the chat's agent asked. It is one record: allowed, or denied when the plugin may not make the call. A terminal it opened is named by a second one, as for any call of the plugin's. When it can't be recorded, nothing is called. A companion removed or moved, a chat given to someone the plugin doesn't work for, or an agent's session ended, before the call is let through is denied too, however long its lookups took. A chat changes owner only before that moment or after the use is recorded.
   Required scenarios: recorded, denied, record-fails, gone-by-admission
-- **LENT-005**: An agent's shell has a pass for its chat that opens listing and using lent tools and no other server of Nessa's. It ends with the agent's session. It is never written to a log or a record.
-  Required scenarios: opens-only-this, ends-with-the-session, not-in-the-fingerprint
+- **LENT-005**: An agent's shell has a pass for its chat that opens listing and using lent tools and no other server of Nessa's. An agent whose commands run in Nessa's own shell server has the same pass there, and no other server is given it. It ends with the agent's session. It is never written to a log or a record.
+  Required scenarios: opens-only-this, in-nessas-own-shell, ends-with-the-session, not-in-the-fingerprint
 - **LENT-006**: `nessa tool` lists what is lent, a line each. `nessa tool NAME` shows what it takes, or uses it when it takes nothing. `nessa tool NAME JSON` uses it. The answer is JSON on stdout. A refusal is one line on stderr and a failing exit. Outside an agent's shell it says that it only works there. A picture in the answer is saved in a new file only this person can read, and its path stands where the picture was.
   Required scenarios: list, help, use, refused, outside, picture-saved
 - **LENT-007**: When the line about what is lent to a chat differs from the one its agent was last told, the next turn a person starts carries one line that names the command and the tools (32 at most, then how many more), or says that none are lent any more. A chat nothing was ever lent to is told nothing, and neither is an agent that runs no tools.
@@ -95,9 +99,13 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
   Required scenarios: nessas-tools, signed-out, signed-out-of-the-browser, right-gone, chat-given-away, recorded-for-the-agent
 - **LENT-010** [test]: `sessions.setCompanion` may say what the view `lends`: `everything`, which it is when nothing is said, `reading`, only tools whose call needs a right that reads, or `nothing`. A tool that isn't lent is not listed, is refused `not_lent`, and is left out of what the agent is told.
   Required scenarios: everything, reading, nothing, changed-while-waiting
+- **LENT-011** [test]: A companion says which of its tools the chat's agent used last: a number that is new for each use, the tool's name, and the whole numbers the agent sent. What it sent as text is never there. Only a use that was let through and recorded counts. Everyone who follows the chat hears of it. It is kept when the title, the status or what is lent changes, and gone when the companion shows something else.
+  Required scenarios: told-to-followers, no-text, refused-not-told, kept-and-gone
 - **LENT-008**: A plugin puts its view beside a chat, and that chat's agent uses its tool from the shell with the page closed.
   Required scenarios: agent-uses-a-lent-tool
   Tier: pr
+- **LENT-012** [eval]: A plugin has what Nessa's own simulator has: its view beside a chat shows the live picture, that chat's agent taps the phone with a tool the view lends, and the view shows where.
+  Required scenarios: plugins-own-simulator
 
 ## Who owns what
 
@@ -108,6 +116,7 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
 | How much of them is lent | the companion, by its `lends` |
 | Whether a tool is lent to the agent | Cedar `lent_tool.*` in `crates/nessa-app-package`, from the companion's `lends` and the right the tool's call needs |
 | Whether the call may be made | Cedar, as for the plugin's own call, or the person's for Nessa's own view |
+| Which tool was used last | the companion, in memory |
 | What the agent was last told | the notes saved with its session |
 | The pass | `ConversationGrants`, with what each pass opens |
 

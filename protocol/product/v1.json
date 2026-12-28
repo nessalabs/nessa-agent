@@ -6192,9 +6192,61 @@
         "lends": {
           "$ref": "#/$defs/CompanionLends",
           "description": "How much of what the view lends the session's agent may use."
+        },
+        "lastUse": {
+          "$ref": "#/$defs/SessionCompanionUse",
+          "description": "Which of the view's tools the session's agent used last. Absent until it uses one, and again once the view shows something else."
         }
       },
       "required": ["view", "title", "lends"]
+    },
+    "SessionCompanionUse": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One use of a tool that a view lends, made by the session's agent.",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "New for each use, and higher than the ones before."
+        },
+        "tool": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The tool, by the name its view gives it."
+        },
+        "sent": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/SessionCompanionUseNumber" },
+          "description": "The whole numbers the agent sent. What it sent as text is left out."
+        }
+      },
+      "required": ["number", "tool", "sent"]
+    },
+    "SessionCompanionUseNumber": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One whole number an agent sent with a tool.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "What the tool calls it."
+        },
+        "value": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "The number."
+        }
+      },
+      "required": ["name", "value"]
     },
     "SessionSetup": {
       "type": "object",

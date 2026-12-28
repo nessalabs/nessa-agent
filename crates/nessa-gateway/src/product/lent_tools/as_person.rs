@@ -100,6 +100,7 @@ impl Gate for ForAnAgent<'_> {
             .map_err(|_| NotAdmitted {
                 code: "audit_unavailable",
             })?;
+        self.journal.goes_ahead();
         Ok(allowed)
     }
 }

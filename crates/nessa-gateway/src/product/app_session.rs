@@ -325,7 +325,9 @@ async fn keep_call(
     journal
         .allowed_to_app(session, method, target)
         .await
-        .map_err(|_| "audit_unavailable")
+        .map_err(|_| "audit_unavailable")?;
+    journal.goes_ahead();
+    Ok(())
 }
 
 async fn keep_opened(

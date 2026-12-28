@@ -1675,6 +1675,23 @@ pub struct ConversationCompanion {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
     pub lends: CompanionLends,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_use: Option<CompanionUse>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompanionUse {
+    pub number: u64,
+    pub tool: String,
+    pub sent: Vec<CompanionUseNumber>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompanionUseNumber {
+    pub name: String,
+    pub value: i64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
