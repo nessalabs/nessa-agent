@@ -717,7 +717,7 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
             <DesktopIcon name="chevronDown" className="issues-chip-caret" />
           </label>
           <span className="issues-spacer" />
-          <Button type="button" variant="plain" size="30" onClick={onClose}>
+          <Button type="button" variant="tinted" size="30" onClick={onClose}>
             Cancel
           </Button>
           <Button

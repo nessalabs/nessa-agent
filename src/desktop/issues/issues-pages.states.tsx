@@ -38,7 +38,7 @@ const pages: Record<string, Play> = {
   "Library type filter": then(/^Library/, /^Type:/),
   "Artifact opened": then(/^Library/, /^Open Pane layout/),
   Projects: then("Projects"),
-  Decisions: then(/^Needs you/),
+  Decisions: then(/^Decisions/),
   "Student workspace": then(/^Student workspace/),
   "Quick switcher": async ({ key, press, find }) => {
     await press(project)

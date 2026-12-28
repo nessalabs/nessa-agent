@@ -85,7 +85,7 @@ describe("[THREAD-020|test|copies-a-message-link] the copy icon beside a message
       throw new Error("refused")
     })
     await act(async () => button?.click())
-    expect(button?.getAttribute("aria-label")).toBe("Couldn’t Copy")
+    expect(button?.getAttribute("aria-label")).toBe("Couldn’t copy")
     expect(document.body.textContent).toContain("Couldn’t copy the link")
   })
 

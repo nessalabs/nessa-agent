@@ -164,7 +164,6 @@
 }
 
 .decisions-detail {
-  --decisions-fill: var(--card);
   display: flex;
   max-width: 696px;
   min-width: 0;
@@ -236,7 +235,7 @@
 
 .decisions-detail-choices {
   margin: 0;
-  padding: 0 0 0 18px;
+  padding: 0;
   list-style: none;
 }
 
@@ -245,6 +244,7 @@
 }
 
 .decisions-answer .decision-pill-dock {
+  --decisions-fill: var(--card);
   margin-inline: -28px;
 }
 

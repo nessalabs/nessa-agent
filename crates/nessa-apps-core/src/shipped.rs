@@ -9,7 +9,7 @@ pub struct ShippedVersion<Id> {
 pub const SHIPPED: &[ShippedVersion<&str>] = &[
     ShippedVersion {
     app: "student-workspace",
-    digest: "7c7a6f843abbe4cc7e194dda2f76c39ae62c1c1afe9f15399ae03770f5a5c2d3",
+    digest: "2483027517306f859571a761053d719ea3d243922a727478d3bf80f3b116a982",
     name: "Student workspace",
     description:
         "Courses, deadlines and study cards in one place, with an agent to help on any course.",

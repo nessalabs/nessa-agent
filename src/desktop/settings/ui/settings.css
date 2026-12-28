@@ -1631,11 +1631,3 @@ html
 .settings-cookie-helper-state[data-problem] {
   color: var(--destructive);
 }
-
-.settings-page-actions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-}

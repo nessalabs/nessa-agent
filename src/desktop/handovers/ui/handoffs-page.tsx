@@ -193,7 +193,9 @@ function Row({
           </p>
         ) : null}
       </div>
-      <div className="handoffs-actions">{children}</div>
+      <div className="handoffs-actions" data-paired-actions="">
+        {children}
+      </div>
     </li>
   )
 }
@@ -304,6 +306,7 @@ function Answer({
       onClick={isDirect && !isWaiting ? () => onAccept(here) : undefined}
     >
       Accept
+      {isDirect ? null : <DesktopIcon name="chevronDown" size={12} aria-hidden="true" />}
     </Button>
   )
   return (

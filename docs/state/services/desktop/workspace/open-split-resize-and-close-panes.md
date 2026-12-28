@@ -83,7 +83,7 @@ stateDiagram-v2
     Arranged --> Arranged: Close pane / reflow and choose remaining focus
     Arranged --> Arranged: Close last session / new draft when available
     Arranged --> Empty: Source removes last session [no listed channel for a draft]
-    Empty --> Arranged: Open a session or New Session / create one pane
+    Empty --> Arranged: Open a session or New session / create one pane
     note right of Arranged
         Operation chart of one layout, not execution state.
         Four panes and three columns bound arrangement.

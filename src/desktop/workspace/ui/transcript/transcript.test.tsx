@@ -1222,7 +1222,7 @@ describe("a transcript", () => {
     clipboardWrite.mockRejectedValueOnce(new Error("denied"))
     await act(async () => copy?.click())
     expect(said()?.textContent).toBe("Couldn’t copy")
-    expect(copy?.getAttribute("aria-label")).toBe("Couldn’t Copy")
+    expect(copy?.getAttribute("aria-label")).toBe("Couldn’t copy")
     await act(async () => unfold?.click())
     expect(unfold?.getAttribute("aria-expanded")).toBe("true")
     expect(command()).toBe(`$ ${steps.join(";\n")}`)

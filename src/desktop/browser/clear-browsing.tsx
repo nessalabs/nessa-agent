@@ -66,7 +66,8 @@ export function ClearBrowsingDialog({ onClose }: { onClose: () => void }) {
           {
             value: "site-data",
             label: "Cookies, cache and sign-ins",
-            description: "Signs you out everywhere. Also clears history and permissions.",
+            description:
+              "Signs you out everywhere. Also clears history, downloads and permissions.",
           },
         ]}
       />

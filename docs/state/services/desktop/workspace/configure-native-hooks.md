@@ -48,7 +48,7 @@ stateDiagram-v2
 
 ## What the choice changes
 
-The adapter reads both the stored boolean and whether each harness is configured. A missing catalog entry does not replace the saved choice; the row says the agent is not set up. The gateway remains responsible for whether a change is permitted.
+The adapter reads both the stored boolean and whether each harness is configured. A missing catalog entry does not replace the saved choice; the agent gets no row. The gateway remains responsible for whether a change is permitted.
 
 This is a next-start configuration acknowledgement. It is not proof that a live provider restarted or ran hooks. Native hooks and Nessa permission-review policy remain separate owners.
 

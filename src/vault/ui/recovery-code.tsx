@@ -165,7 +165,7 @@ function ShownCode({
         <p role="alert">Nessa couldn’t copy it. Select the code instead.</p>
       ) : null}
       <div className="vault-actions">
-        <Button variant="ghost" onClick={onCancel}>
+        <Button variant="tinted" onClick={onCancel}>
           Cancel
         </Button>
         <Button onClick={onSaved}>I’ve saved it</Button>

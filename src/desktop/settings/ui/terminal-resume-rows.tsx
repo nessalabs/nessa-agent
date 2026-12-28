@@ -103,6 +103,7 @@ export function TerminalResumeRows() {
   }
   const save = (settings: TerminalsSetResumeSettingsParams, kept?: () => void) => {
     if (phase.kind !== "ready") return
+    setProblem("")
     change((each) => each.set(settings), { ...phase.state, settings }, kept)
   }
   const forget = (terminalId: string) => {
@@ -126,7 +127,6 @@ export function TerminalResumeRows() {
 
   const add = () => {
     if (!settings) return
-    setProblem("")
     save({ ...settings, rules: [...settings.rules, draftRule(draft)] }, () =>
       setAdding(false),
     )
@@ -135,6 +135,11 @@ export function TerminalResumeRows() {
     setDraft(emptyDraft)
     setProblem("")
     setAdding(true)
+  }
+  const close = () => {
+    if (busy) return
+    setProblem("")
+    setAdding(false)
   }
   const decide = (at: number, action: TerminalResumeRule["action"]) => {
     if (!settings) return
@@ -176,14 +181,14 @@ export function TerminalResumeRows() {
         {rules.length === 0 && <ItemRow label="No programs yet" unavailable={!ready} />}
         {rules.map((rule: TerminalResumeRule, at) => (
           <ItemRow
-            key={`${at}:${rule.action}:${rule.program}:${rule.folder ?? ""}:${(rule.args ?? []).join(" ")}`}
+            key={`${at}:${rule.program}:${rule.folder ?? ""}:${(rule.args ?? []).join(" ")}`}
             label={<code className="settings-terminal-program">{rule.program}</code>}
             detail={describeRule(rule)}
             unavailable={!ready}
             data-terminal-resume-rule={rule.program}
             data-terminal-resume-action={rule.action}
             control={
-              <span className="settings-row-actions">
+              <span className="settings-row-actions" data-paired-actions="">
                 <Choice
                   label={`Rule for ${rule.program}`}
                   value={rule.action}
@@ -210,8 +215,18 @@ export function TerminalResumeRows() {
             </RowAction>
           }
         />
+        {problem && !adding ? (
+          <p role="alert" className="settings-boat-note">
+            {problem}
+          </p>
+        ) : null}
       </Group>
-      <Group title={kept.label} note={kept.detail}>
+      <Group
+        title={kept.label}
+        note={
+          state?.more ? `${kept.detail} Older kept programs are hidden.` : kept.detail
+        }
+      >
         {(state?.saved.length ?? 0) === 0 && (
           <ItemRow
             label="Nothing kept"
@@ -240,12 +255,12 @@ export function TerminalResumeRows() {
         size="md"
         title="Add a program"
         initialFocus={program}
-        onOpenChange={setAdding}
+        onOpenChange={close}
         className="settings-mcp-dialog"
         data-terminal-resume-dialog=""
         footer={
           <>
-            <Button type="button" variant="tinted" onClick={() => setAdding(false)}>
+            <Button type="button" variant="tinted" disabled={busy} onClick={close}>
               Cancel
             </Button>
             <Button
@@ -268,7 +283,7 @@ export function TerminalResumeRows() {
             if (!busy && draft.program.trim() !== "") add()
           }}
         >
-          {problem ? <DialogAlert>{problem}</DialogAlert> : null}
+          {problem ? <DialogAlert id={`${formId}-problem`}>{problem}</DialogAlert> : null}
           <div className="settings-form-section">
             {fields.map(({ part, label, placeholder }) => (
               <div key={part} className="settings-field">
@@ -281,6 +296,10 @@ export function TerminalResumeRows() {
                   placeholder={placeholder}
                   autoComplete="off"
                   spellCheck={false}
+                  aria-invalid={problem && part === "program" ? true : undefined}
+                  aria-describedby={
+                    problem && part === "program" ? `${formId}-problem` : undefined
+                  }
                   data-terminal-resume-field={part}
                   value={draft[part]}
                   onChange={(event) => {

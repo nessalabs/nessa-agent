@@ -295,7 +295,7 @@ function CopyCommand({ command }: { command: string }) {
           said === "copied"
             ? "Copied"
             : said === "refused"
-              ? "Couldn’t Copy"
+              ? "Couldn’t copy"
               : "Copy command"
         }
         className="workspace-approval-copy"

@@ -58,7 +58,7 @@
   background: none;
   color: inherit;
   font: inherit;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.01em;
   white-space: nowrap;
@@ -547,12 +547,6 @@
 
   .library-card-open:active,
   .library-folder:active,
-  .library-filter-chosen {
-    overflow: hidden;
-    max-width: 240px;
-    text-overflow: ellipsis;
-  }
-
   .library-filter:active {
     transform: none;
   }
@@ -591,7 +585,6 @@
 .library-own-folders .glass-folder {
   width: 36px;
   height: 30px;
-  margin-inline-end: 6px;
 }
 
 .library-folders-failed,

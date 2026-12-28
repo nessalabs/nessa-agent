@@ -1289,9 +1289,7 @@ a.gh-run:hover {
 }
 
 .gh-inline {
-  color: var(--gh-text);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  color: var(--gh-muted);
 }
 
 .gh-md-desc {

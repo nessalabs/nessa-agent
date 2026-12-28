@@ -99,7 +99,8 @@ function troubleOf(box: CloudBox, cloud: string): string | undefined {
   }
 }
 
-const shouldRest: ReadonlySet<CloudBoxState> = new Set([
+const mayRunUnseen: ReadonlySet<CloudBoxState> = new Set([
+  "setting_up",
   "refused",
   "removing",
   "stopping",
@@ -109,7 +110,7 @@ export function cloudBoxNotes(box: CloudBox, cloud: string): readonly string[] {
   const notes = [troubleOf(box, cloud)]
   if (box.lostItsLabel)
     notes.push(`Delete ${box.machine ?? "its machine"} on ${cloud}’s site`)
-  else if (box.mayRun && (box.onAnotherAccount || shouldRest.has(box.state)))
+  else if (box.mayRun && (box.onAnotherAccount || mayRunUnseen.has(box.state)))
     notes.push(STILL_RUNS)
   if (box.extraMachines.length > 0)
     notes.push(

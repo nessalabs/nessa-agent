@@ -722,8 +722,12 @@ button.teams-item,
 }
 
 .teams-people-search {
-  flex: 0 1 240px;
+  flex: 1;
   min-width: 0;
+}
+
+.teams-people-bar .teams-people-search {
+  flex: 0 1 240px;
   margin-inline-start: auto;
 }
 

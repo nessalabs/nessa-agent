@@ -264,6 +264,7 @@ button.decisions-view-row:not([aria-current="true"]) .decisions-view-row-q {
 
 .decisions-view-of {
   margin: 0 8px;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
@@ -608,6 +609,11 @@ button.decisions-view-row:not([aria-current="true"]) .decisions-view-row-q {
   line-height: 20px;
 }
 
+.decision-doc-prose > [data-slot="reply-markdown"] {
+  font-size: inherit;
+  line-height: inherit;
+}
+
 .decision-doc-prose [data-slot="mermaid-diagram"],
 .decision-doc-prose pre,
 .decision-doc-prose table {
@@ -801,7 +807,7 @@ button.decisions-view-row:not([aria-current="true"]) .decisions-view-row-q {
 .decisions-surface .decision-pill .decision-pill-go {
   display: flex;
   flex: 0 1 auto;
-  min-width: 0;
+  min-width: 96px;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -832,7 +838,8 @@ button.decisions-view-row:not([aria-current="true"]) .decisions-view-row-q {
 
 .decisions-surface .decision-pill .decision-pill-go:disabled {
   background: var(--decisions-select);
-  color: var(--decisions-faint);
+  color: var(--decisions-muted);
+  opacity: 1;
 }
 
 .decision-pill-go-words {

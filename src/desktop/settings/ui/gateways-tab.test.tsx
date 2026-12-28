@@ -488,7 +488,7 @@ describe("GatewaysTab", () => {
   it("lists machines that nobody Nessa knows has, with a link to their cloud", async () => {
     await show({ otherMachines: [{ cloud: "boat", id: "vm-old" }], unread: ["agent37"] })
     expect(host.querySelector('[data-other-machine="vm-old"]')).not.toBeNull()
-    expect(host.textContent).toContain("These may cost money")
+    expect(host.textContent).toContain("They may cost money")
     expect(host.querySelector('a[href="https://boat.dev"]')).not.toBeNull()
     expect(host.textContent).toContain("couldn’t list your machines on Agent37")
   })

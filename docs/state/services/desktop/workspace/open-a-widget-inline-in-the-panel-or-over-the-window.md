@@ -65,7 +65,7 @@ stateDiagram-v2
     PanelPlace --> Drawable: Close its tab / next tab to the front, else "Nothing open"
     Drawable --> WindowPlace: Open over window [native view offered] / retain panes beneath
     WindowPlace --> Drawable: Return to panes
-    WindowPlace --> PanelPlace: Back to Panel
+    WindowPlace --> PanelPlace: Back to panel
     note right of Drawable
         App views use implemented sandbox bridge lifecycle.
         Sample mode uses a fixture app.

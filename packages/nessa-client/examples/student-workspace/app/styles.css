@@ -1024,6 +1024,7 @@ body {
   color: var(--sw-bg);
   font-size: 13.5px;
   box-shadow: 0 8px 24px color-mix(in oklab, black 18%, transparent);
+  transform: translateX(-50%);
   transition:
     opacity 240ms var(--sw-ease),
     transform 240ms var(--sw-ease);
@@ -1060,7 +1061,6 @@ body {
   box-shadow:
     0 0 0 1px var(--sw-line),
     0 10px 30px color-mix(in oklab, black 14%, transparent);
-  transform: translateX(-50%);
   transition:
     opacity 240ms var(--sw-ease),
     transform 240ms var(--sw-ease);

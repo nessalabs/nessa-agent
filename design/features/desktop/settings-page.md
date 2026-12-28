@@ -17,7 +17,7 @@ Sources, each quoted where a rule below rests on it:
 - [Configure native hooks](../../../docs/state/services/desktop/workspace/configure-native-hooks.md):
   Native hooks tab separation and trust warning.
 - [Enable review notices](../../../docs/state/services/desktop/workspace/enable-review-notices.md):
-  Privacy & Permissions Access tab review-notices control.
+  Privacy and permissions Access tab review-notices control.
 - Tracking issue `#1974` (`#2045`, replacing `verification/desktop/scripts/settings-page.mjs`).
 
 ## Observations and assumptions
@@ -27,7 +27,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **SETPAGE-001**: Settings masthead clearance, above-the-fold fit, condensing scroll title, arrival motion budget, search routing, Privacy & Permissions tabs, nessa Studio footer toggle, and keyboard focus rings all hold.
+- **SETPAGE-001**: Settings masthead clearance, above-the-fold fit, condensing scroll title, arrival motion budget, search routing, Privacy and permissions tabs, nessa Studio footer toggle, and keyboard focus rings all hold.
   Required scenarios: settings-masthead-condense-arrival-search-hooks-studio-and-focus-ring
 
 ## Plan

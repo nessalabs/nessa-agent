@@ -29,7 +29,7 @@ export function MessageLink({
           said === "copied"
             ? "Copied"
             : said === "refused"
-              ? "Couldn’t Copy"
+              ? "Couldn’t copy"
               : "Copy link to message"
         }
         size="sm"

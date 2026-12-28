@@ -208,8 +208,8 @@ export function OtherMachinesGroup({
         <span className="settings-machines-note">
           {machines.length > 0 ? (
             <>
-              These may cost money. Delete the ones you don’t need on{" "}
-              <CloudSites clouds={clouds} />.{" "}
+              Nessa can’t tell whose these are. They may cost money. Delete the ones you
+              don’t need on <CloudSites clouds={clouds} />.{" "}
             </>
           ) : null}
           {notRead ? (

@@ -194,6 +194,7 @@ it("lists a full page of kept programs", async () => {
   expect(container.querySelectorAll("[data-terminal-resume-kept]")).toHaveLength(
     saved.length,
   )
+  expect(container.textContent).toContain("Older kept programs are hidden.")
 })
 
 it("lists kept programs, whether each comes back, and forgets one", async () => {
