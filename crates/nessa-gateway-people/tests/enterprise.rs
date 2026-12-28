@@ -5,11 +5,12 @@ use nessa_auth::application::org_publication::RuleChangeError;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::domain::{MembershipRole, PersonName};
 use nessa_contract_people::methods::{
-    EnterpriseCreateInvite, EnterpriseGet, EnterpriseGetInvite, EnterpriseJoin, EnterpriseLeave,
-    EnterpriseListAdmins, EnterpriseListInvites, EnterpriseListPeople, EnterprisePrepareChange,
-    EnterpriseRemoveOrganization, EnterpriseRemovePerson, EnterpriseRenamePerson,
-    EnterpriseRenewLink, EnterpriseRestorePerson, EnterpriseRevokeInvite, EnterpriseSetAdmins,
-    EnterpriseSetIdentity, EnterpriseSetPolicy, EnterpriseSuspendPerson,
+    EnterpriseCreateInvite, EnterpriseGet, EnterpriseGetInvite, EnterpriseGetWaitingInvite,
+    EnterpriseJoin, EnterpriseLeave, EnterpriseListAdmins, EnterpriseListInvites,
+    EnterpriseListPeople, EnterprisePrepareChange, EnterpriseRemoveOrganization,
+    EnterpriseRemovePerson, EnterpriseRenamePerson, EnterpriseRenewLink, EnterpriseRestorePerson,
+    EnterpriseRevokeInvite, EnterpriseSetAdmins, EnterpriseSetIdentity, EnterpriseSetPolicy,
+    EnterpriseSuspendPerson,
 };
 use nessa_enterprise::application::{
     AdminChange, AdminPeopleAnswer, AdminPeoplePage, AdminPerson, AdminRelayAnswer, ApplyAnswer,
@@ -21,11 +22,12 @@ use nessa_enterprise::domain::{
 use nessa_gateway_frame::testing::SignedIn;
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::Handle;
-use nessa_gateway_people::EnterpriseArea;
+use nessa_gateway_people::{EnterpriseArea, WaitingInvite};
 use nessa_product_values::Method;
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use serde_json::{json, Value};
-use world::{caller, person, token, view, World, GOOD_TOKEN, NOW_MS};
+use std::sync::{Arc, Mutex};
+use world::{caller, person, token, view, World, EXPIRED_TOKEN, GOOD_TOKEN, NOW_MS};
 
 fn of_one() -> World {
     World::holding(Some(view(true, 2)))
@@ -180,6 +182,61 @@ async fn an_invite_is_shown_before_it_is_accepted() {
     assert_eq!(shown["organizationName"], "Beta");
     let bad = says::<EnterpriseGetInvite>(of_one(), json!({ "token": "bad" }));
     assert_eq!(bad.await, nothing("invite_token_invalid"));
+}
+
+struct Kept(&'static str, Mutex<Vec<String>>);
+
+#[async_trait::async_trait]
+impl WaitingInvite for Kept {
+    async fn token(&self) -> Option<String> {
+        Some(self.0.to_owned())
+    }
+
+    async fn used(&self, token: &str) {
+        self.1.lock().unwrap().push(token.to_owned());
+    }
+}
+
+#[tokio::test]
+async fn spec_entorg_035_a_waiting_invite_is_offered_only_while_it_can_still_be_used() {
+    async fn waits(world: World, kept: Option<&'static str>) -> Result<Value, Said> {
+        let mut area = world.area();
+        area.waiting =
+            kept.map(|token| Arc::new(Kept(token, Mutex::default())) as Arc<dyn WaitingInvite>);
+        ask::<EnterpriseGetWaitingInvite>(&area, &caller(), json!({})).await
+    }
+    let none = Ok(json!({ "token": null }));
+    let given = waits(of_one(), Some(GOOD_TOKEN)).await;
+    assert_eq!(given, Ok(json!({ "token": GOOD_TOKEN })));
+    assert_eq!(waits(of_one(), None).await, none);
+    assert_eq!(waits(of_one(), Some("bad")).await, none);
+    let mut joined = World::served();
+    joined.access = SignedIn::now(person(5).as_str(), "o1", MembershipRole::Admin);
+    assert_eq!(waits(joined, Some(GOOD_TOKEN)).await, none);
+    assert_eq!(waits(of_one(), Some(EXPIRED_TOKEN)).await, none);
+}
+
+#[tokio::test]
+async fn spec_entorg_035_a_waiting_invite_is_put_away_once_it_is_used() {
+    async fn told_used(joins: JoinAnswer) -> Vec<String> {
+        let kept = Arc::new(Kept(GOOD_TOKEN, Mutex::default()));
+        let mut area = World { joins, ..of_one() }.area();
+        area.waiting = Some(kept.clone());
+        let params = json!({ "token": GOOD_TOKEN });
+        let _ = ask::<EnterpriseJoin>(&area, &caller(), params).await;
+        let used = kept.1.lock().unwrap().clone();
+        used
+    }
+    let joined = JoinAnswer::Joined {
+        enterprise: EnterpriseId::new("ent-e").unwrap(),
+        revision: Revision::new(9).unwrap(),
+    };
+    assert_eq!(told_used(joined).await, [GOOD_TOKEN]);
+    let spent = JoinAnswer::Refused(Refusal::InviteSpent);
+    assert_eq!(told_used(spent).await, [GOOD_TOKEN]);
+    let stale = JoinAnswer::Refused(Refusal::AcceptanceStale);
+    assert!(told_used(stale).await.is_empty());
+    assert!(told_used(JoinAnswer::Unreachable).await.is_empty());
 }
 
 #[tokio::test]

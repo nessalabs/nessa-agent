@@ -19,6 +19,7 @@ const invite = (name: string): InspectedInvite => ({
 
 const events: JoinEvent[] = [
   { kind: "open" },
+  { kind: "open", waiting: { token: "NESSA-INVITE-1.own", invite: invite("own") } },
   { kind: "type", token: "NESSA-INVITE-1.x" },
   { kind: "inspect" },
   { kind: "join" },

@@ -54,6 +54,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "enterprise.get",
     "enterprise.leave",
     "enterprise.getInvite",
+    "enterprise.getWaitingInvite",
     "enterprise.join",
     "enterprise.renewLink",
     "enterprise.listInvites",
@@ -594,6 +595,7 @@ pub enum ProductMethod {
     EnterpriseGet,
     EnterpriseLeave,
     EnterpriseGetInvite,
+    EnterpriseGetWaitingInvite,
     EnterpriseJoin,
     EnterpriseRenewLink,
     EnterpriseListInvites,
@@ -1132,6 +1134,7 @@ impl ProductMethod {
         ProductMethod::EnterpriseGet,
         ProductMethod::EnterpriseLeave,
         ProductMethod::EnterpriseGetInvite,
+        ProductMethod::EnterpriseGetWaitingInvite,
         ProductMethod::EnterpriseJoin,
         ProductMethod::EnterpriseRenewLink,
         ProductMethod::EnterpriseListInvites,
@@ -1672,6 +1675,7 @@ impl ProductMethod {
             "enterprise.get" => Some(ProductMethod::EnterpriseGet),
             "enterprise.leave" => Some(ProductMethod::EnterpriseLeave),
             "enterprise.getInvite" => Some(ProductMethod::EnterpriseGetInvite),
+            "enterprise.getWaitingInvite" => Some(ProductMethod::EnterpriseGetWaitingInvite),
             "enterprise.join" => Some(ProductMethod::EnterpriseJoin),
             "enterprise.renewLink" => Some(ProductMethod::EnterpriseRenewLink),
             "enterprise.listInvites" => Some(ProductMethod::EnterpriseListInvites),
@@ -2212,6 +2216,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseGet => "enterprise.get",
             ProductMethod::EnterpriseLeave => "enterprise.leave",
             ProductMethod::EnterpriseGetInvite => "enterprise.getInvite",
+            ProductMethod::EnterpriseGetWaitingInvite => "enterprise.getWaitingInvite",
             ProductMethod::EnterpriseJoin => "enterprise.join",
             ProductMethod::EnterpriseRenewLink => "enterprise.renewLink",
             ProductMethod::EnterpriseListInvites => "enterprise.listInvites",
@@ -2751,6 +2756,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseGet => Some("organization.read"),
             ProductMethod::EnterpriseLeave => Some("organization.manage"),
             ProductMethod::EnterpriseGetInvite => Some("organization.manage"),
+            ProductMethod::EnterpriseGetWaitingInvite => Some("organization.manage"),
             ProductMethod::EnterpriseJoin => Some("organization.manage"),
             ProductMethod::EnterpriseRenewLink => Some("organization.manage"),
             ProductMethod::EnterpriseListInvites => Some("organization.read"),
@@ -3310,6 +3316,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseGet => None,
             ProductMethod::EnterpriseLeave => None,
             ProductMethod::EnterpriseGetInvite => None,
+            ProductMethod::EnterpriseGetWaitingInvite => None,
             ProductMethod::EnterpriseJoin => None,
             ProductMethod::EnterpriseRenewLink => None,
             ProductMethod::EnterpriseListInvites => None,
@@ -4483,6 +4490,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseGet => false,
             ProductMethod::EnterpriseLeave => false,
             ProductMethod::EnterpriseGetInvite => false,
+            ProductMethod::EnterpriseGetWaitingInvite => false,
             ProductMethod::EnterpriseJoin => false,
             ProductMethod::EnterpriseRenewLink => false,
             ProductMethod::EnterpriseListInvites => false,
@@ -5022,6 +5030,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseGet => false,
             ProductMethod::EnterpriseLeave => false,
             ProductMethod::EnterpriseGetInvite => false,
+            ProductMethod::EnterpriseGetWaitingInvite => false,
             ProductMethod::EnterpriseJoin => false,
             ProductMethod::EnterpriseRenewLink => false,
             ProductMethod::EnterpriseListInvites => false,
@@ -5561,6 +5570,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseGet => false,
             ProductMethod::EnterpriseLeave => true,
             ProductMethod::EnterpriseGetInvite => false,
+            ProductMethod::EnterpriseGetWaitingInvite => false,
             ProductMethod::EnterpriseJoin => true,
             ProductMethod::EnterpriseRenewLink => true,
             ProductMethod::EnterpriseListInvites => false,
@@ -6100,6 +6110,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseGet => false,
             ProductMethod::EnterpriseLeave => false,
             ProductMethod::EnterpriseGetInvite => false,
+            ProductMethod::EnterpriseGetWaitingInvite => false,
             ProductMethod::EnterpriseJoin => false,
             ProductMethod::EnterpriseRenewLink => false,
             ProductMethod::EnterpriseListInvites => false,
@@ -6639,6 +6650,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseGet => ProductLane::Requests,
             ProductMethod::EnterpriseLeave => ProductLane::Requests,
             ProductMethod::EnterpriseGetInvite => ProductLane::Requests,
+            ProductMethod::EnterpriseGetWaitingInvite => ProductLane::Requests,
             ProductMethod::EnterpriseJoin => ProductLane::Requests,
             ProductMethod::EnterpriseRenewLink => ProductLane::Requests,
             ProductMethod::EnterpriseListInvites => ProductLane::Requests,
@@ -7676,6 +7688,9 @@ impl ProductMethod {
             }
             ProductMethod::EnterpriseGetInvite => {
                 decodes::<nessa_contract_people::methods::EnterpriseGetInvite>(params)
+            }
+            ProductMethod::EnterpriseGetWaitingInvite => {
+                decodes::<nessa_contract_people::methods::EnterpriseGetWaitingInvite>(params)
             }
             ProductMethod::EnterpriseJoin => {
                 decodes::<nessa_contract_people::methods::EnterpriseJoin>(params)

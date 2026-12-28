@@ -3,7 +3,7 @@ id: desktop-workspace-enterprise-admin-screens
 title: Join an enterprise and run its people in Settings
 kind: statechart
 status: implemented
-sourceRevision: "9603be0070d0fdd079ec78b1308c8a05880b3f3b"
+sourceRevision: "e8f1edc0aa4d5568c815ed78c3b174d0fd8d1b5a"
 parent: desktop-workspace
 summary: Settings joins an enterprise from an invite token (review its
   fingerprint, then join), and lets an enterprise admin invite an organization,
@@ -32,8 +32,8 @@ diagramLinks: {}
 # Join an enterprise and run its people in Settings
 
 Section 7 of `docs/design/enterprise-layer/contracts.md` names the product
-methods: `enterprise.getInvite` and `enterprise.join` for an organization
-admin, `enterprise.createInvite`, `enterprise.listInvites`, `enterprise.revokeInvite`,
+methods: `enterprise.getInvite`, `enterprise.getWaitingInvite` and
+`enterprise.join` for an organization admin, `enterprise.createInvite`, `enterprise.listInvites`, `enterprise.revokeInvite`,
 `enterprise.setAdmins` and `enterprise.listPeople` for an enterprise admin,
 and `enterprise.listAdmins` for every member. The window talks to them through
 the `EnterpriseAdmin` port, whose types the desktop owns;
@@ -49,6 +49,7 @@ Enterprise page, which appears once the joined enterprise's view arrives.
 | Fact | Owner | The window |
 | --- | --- | --- |
 | The invite's enterprise, organization, origin and fingerprint | the gateway (`enterprise.getInvite`, no network) | shows them; never derives the fingerprint |
+| Whether an invite waits for this organization | the gateway (`enterprise.getWaitingInvite`) | Join shows while this is read; when one waits the header also has Start, which opens on the review. It is read again when the dialog closes |
 | Whether a join happened | the gateway (`enterprise.join`) | closes the dialog and reads the status again |
 | The invite token and its fingerprint after `enterprise.createInvite` | the gateway | shows both once, with Copy |
 | Who the admins are, the invites, the people | the gateway's held view and authority | shows the answer; rereads after a change |
@@ -63,6 +64,7 @@ Enterprise page, which appears once the joined enterprise's view arrives.
 stateDiagram-v2
     [*] --> Closed
     Closed --> Token: open
+    Closed --> Review: open with the invite that waits
     Token --> Inspecting: next (token not empty)
     Inspecting --> Review: inspected, same version
     Inspecting --> Token: failed, same version / refusal shown
@@ -77,7 +79,8 @@ stateDiagram-v2
 ```
 
 An answer arriving after Close or Back, or carrying another version, changes
-nothing. The join starts only from a Review of the token that was inspected.
+nothing. The join starts only from a Review of the token that was inspected. An
+invite that waits was read with what it says, so it opens on its Review.
 
 ## An admin change
 

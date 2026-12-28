@@ -59,6 +59,7 @@ function fake(over: Partial<EnterpriseAdmin> = {}): EnterpriseAdmin {
       authorityOrigin: "https://acme.example",
       fingerprint: "AAAA-BBBB-CCCC-DDDD",
     })),
+    waitingInvite: vi.fn(async () => null),
     join: vi.fn(async () => {}),
     run: vi.fn(async () => ({})),
     ...over,
@@ -292,6 +293,58 @@ it("[ENTORG-029|test|join-review-then-join] joining shows the fingerprint to com
   await click(button("Join"))
   expect(admin.join).toHaveBeenCalledWith("NESSA-INVITE-1.abc")
   expect(joined).toHaveBeenCalledTimes(1)
+})
+
+it("[ENTORG-035|test|start-what-waits] an enterprise set up beside the gateway is started without typing its invite", async () => {
+  const token = "NESSA-INVITE-1.own"
+  const invite = await fake().inspectInvite(token)
+  const admin = fake({ waitingInvite: async () => ({ token, invite }) })
+  const joined = vi.fn()
+  await show(admin, <JoinEnterprise onJoined={joined} />)
+  await click(button("Start enterprise…", host))
+  expect(document.body.textContent).toContain(`Start ${invite.enterpriseName}?`)
+  expect(document.body.textContent).toContain(invite.fingerprint)
+  expect(document.querySelector("[role=dialog]")?.textContent).not.toContain("Back")
+  await click(button("Cancel"))
+  await click(button("Join an enterprise…", host))
+  expect(document.querySelector("[role=dialog] input")).toHaveProperty("value", "")
+  await click(button("Cancel"))
+  await click(button("Start enterprise…", host))
+  await click(button("Start"))
+  expect(admin.join).toHaveBeenCalledWith(token)
+  expect(joined).toHaveBeenCalledTimes(1)
+})
+
+it("[ENTORG-035|test|join-never-waits-on-start] joining is offered before the waiting invite is known and without it", async () => {
+  let fail: (error: unknown) => void = () => {}
+  const pending = new Promise<null>((_, reject) => (fail = reject))
+  await show(
+    fake({ waitingInvite: () => pending }),
+    <JoinEnterprise onJoined={() => {}} />,
+  )
+  expect(button("Join an enterprise…", host)).toBeDefined()
+  await act(async () => fail(new AdminRefusal("unavailable")))
+  expect(button("Join an enterprise…", host)).toBeDefined()
+  expect(button("Start enterprise…", host)).toBeUndefined()
+})
+
+it("[ENTORG-035|test|a-spent-invite-is-no-longer-offered] what waits is read again when the dialog closes", async () => {
+  const token = "NESSA-INVITE-1.own"
+  const invite = await fake().inspectInvite(token)
+  let kept: { token: string; invite: typeof invite } | null = { token, invite }
+  const admin = fake({
+    waitingInvite: async () => kept,
+    join: vi.fn(async () => {
+      kept = null
+      throw new AdminRefusal("invite_spent")
+    }),
+  })
+  await show(admin, <JoinEnterprise onJoined={() => {}} />)
+  await click(button("Start enterprise…", host))
+  await click(button("Start"))
+  await click(button("Cancel"))
+  expect(button("Start enterprise…", host)).toBeUndefined()
+  expect(button("Join an enterprise…", host)).toBeDefined()
 })
 
 it("[ENTORG-029|test|join-refusal-on-token-step] an invalid invite is said on the step that asked", async () => {

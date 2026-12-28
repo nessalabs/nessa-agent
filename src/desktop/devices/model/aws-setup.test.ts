@@ -196,6 +196,7 @@ it("sends a form only once its needed fields are filled, trimmed", () => {
     signsIn: "aws",
     issuer: " https://id.example.com ",
     clientId: " nessa ",
+    enterpriseName: " ",
   } as const
   expect(formToSend({ ...filled, gatewayAddress: " " }, sizes)).toBeUndefined()
   expect(formToSend({ ...filled, adminEmail: "" }, sizes)).toBeUndefined()
@@ -212,6 +213,13 @@ it("sends a form only once its needed fields are filled, trimmed", () => {
     sizes,
     signIn: { issuer: "https://id.example.com", clientId: "nessa" },
   })
+  const enterpriseName = " Acme Group "
+  expect(formToSend({ ...company, enterpriseName }, sizes)?.signIn).toEqual({
+    issuer: "https://id.example.com",
+    clientId: "nessa",
+    enterpriseName: "Acme Group",
+  })
+  expect(formToSend({ ...filled, enterpriseName }, sizes)).not.toHaveProperty("signIn")
   expect(formToSend({ ...company, issuer: " " }, sizes)).toBeUndefined()
   expect(formToSend({ ...company, clientId: "" }, sizes)).toBeUndefined()
 })

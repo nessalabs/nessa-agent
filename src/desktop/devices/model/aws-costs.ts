@@ -161,7 +161,7 @@ function charges(
     case "AWS::KMS::Key":
       return [{ what: "Encryption key", units: 1, unit: "key", price: prices.key }]
     case "AWS::SecretsManager::Secret":
-      return [{ what: "Stored password", units: 1, unit: "secret", price: prices.secret }]
+      return [{ what: "Stored secret", units: 1, unit: "secret", price: prices.secret }]
     case "AWS::Route53::HostedZone":
       return [{ what: "Private DNS zone", units: 1, unit: "zone", price: prices.zone }]
     default:

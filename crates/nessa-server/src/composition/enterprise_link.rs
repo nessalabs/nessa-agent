@@ -26,11 +26,60 @@ use nessa_enterprise::link::infrastructure::{
 };
 use nessa_enterprise::link::publication::OwnFacts;
 use nessa_gateway_host::env::{Environment, HostedIdentity, HostedMembership};
+use nessa_gateway_people::WaitingInvite;
 use nessa_secrets::application::SecretStore;
 use nessa_secrets::infrastructure::SqlSealedRows;
 use nessa_types::http_origin::HttpOrigin;
 use std::fmt;
+use std::fs::OpenOptions;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+struct InviteFile(PathBuf);
+
+#[async_trait::async_trait]
+impl WaitingInvite for InviteFile {
+    async fn token(&self) -> Option<String> {
+        let path = self.0.clone();
+        let read = nessa_telemetry::blocking(move || std::fs::read_to_string(path)).await;
+        match read {
+            Ok(Ok(token)) => Some(token.trim().to_owned()),
+            Ok(Err(error)) if error.kind() == std::io::ErrorKind::NotFound => None,
+            failed => {
+                tracing::warn!(?failed, "the waiting enterprise invite could not be read");
+                None
+            }
+        }
+    }
+
+    async fn used(&self, token: &str) {
+        let (path, token) = (self.0.clone(), token.to_owned());
+        let emptied = nessa_telemetry::blocking(move || empty_when_it_holds(&path, &token)).await;
+        if !matches!(emptied, Ok(Ok(()))) {
+            tracing::warn!(?emptied, "the used enterprise invite could not be emptied");
+        }
+    }
+}
+
+fn empty_when_it_holds(path: &Path, token: &str) -> std::io::Result<()> {
+    let opened = OpenOptions::new().read(true).write(true).open(path);
+    let mut file = match opened {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        opened => opened?,
+    };
+    let mut held = String::new();
+    file.read_to_string(&mut held)?;
+    if held.trim() == token {
+        file.set_len(0)?;
+    }
+    Ok(())
+}
+
+pub(super) fn waiting_invite() -> Option<Arc<dyn WaitingInvite>> {
+    let path = std::env::var_os("NESSA_ENTERPRISE_INVITE_FILE").filter(|path| !path.is_empty())?;
+    Some(Arc::new(InviteFile(PathBuf::from(path))))
+}
 
 pub(super) struct OfOneLink {
     pub enterprise_id: EnterpriseId,
@@ -1189,5 +1238,19 @@ mod tests {
         .unwrap();
         let _ = l2.release().await;
         assert_eq!(err, OfOneStartError::MissingMember { person: missing });
+    }
+
+    #[tokio::test]
+    async fn spec_entorg_035_only_the_invite_that_was_used_is_put_away() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("invite");
+        let kept = InviteFile(path.clone());
+        kept.used("first").await;
+        assert!(!path.exists());
+        std::fs::write(&path, "second\n").unwrap();
+        kept.used("first").await;
+        assert_eq!(kept.token().await.as_deref(), Some("second"));
+        kept.used("second").await;
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "");
     }
 }

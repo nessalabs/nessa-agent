@@ -63,6 +63,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "enterprise.getWaitingInvite": {
+    "readOnly": true,
+    "destructive": false
+  },
   "enterprise.join": {
     "readOnly": false,
     "destructive": false

@@ -186,7 +186,10 @@ export function AwsOffer({
         onSubmit={(event) => {
           event.preventDefault()
           const blank = [...event.currentTarget.elements].find(
-            (each) => each instanceof HTMLInputElement && each.value.trim() === "",
+            (each) =>
+              each instanceof HTMLInputElement &&
+              each.dataset.optional === undefined &&
+              each.value.trim() === "",
           )
           if (blank instanceof HTMLInputElement) blank.focus()
           else onCreate()
@@ -425,6 +428,18 @@ function CompanyFields({
           <code>xms_edov</code> to the app’s ID token.
         </p>
       )}
+      <AwsField label="Enterprise name" note="Optional. Lets other organizations join.">
+        <Input
+          value={fields.enterpriseName}
+          autoComplete="off"
+          disabled={held}
+          onChange={(event) =>
+            onFields({ ...fields, enterpriseName: event.target.value })
+          }
+          data-optional=""
+          data-aws-field="enterprise-name"
+        />
+      </AwsField>
     </>
   )
 }

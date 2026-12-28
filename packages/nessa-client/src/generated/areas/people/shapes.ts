@@ -21,6 +21,7 @@ export type AreaShapeName =
   | "EnterpriseCreateInviteResult"
   | "EnterpriseGetInviteResult"
   | "EnterpriseGetResult"
+  | "EnterpriseGetWaitingInviteResult"
   | "EnterpriseInviteIssuer"
   | "EnterpriseJoinResult"
   | "EnterpriseLeaveResult"
@@ -151,6 +152,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"required":["enterprise","enterpriseName","organizationName","expiresAtMs","authorityOrigin","fingerprint"],"properties":{"enterprise":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"enterpriseName":{"type":["string"],"minLength":1,"maxLength":64},"organizationName":{"type":["string"],"minLength":1,"maxLength":64},"expiresAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"authorityOrigin":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048},"fingerprint":{"type":["string"],"minLength":19,"maxLength":19}}}',
   EnterpriseGetResult:
     '{"type":["object"],"additionalProperties":false,"required":["enterpriseId","name","ofOne","role","organizations","complete","view"],"properties":{"enterpriseId":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"name":{"type":["string"],"minLength":1,"maxLength":64},"ofOne":{"type":["boolean"]},"role":{"anyOf":[{"$ref":"EnterpriseRole"},{"type":["null"]}]},"organizations":{"type":["array"],"maxItems":1000,"items":{"$ref":"EnterpriseOrganization"}},"complete":{"type":["boolean"]},"view":{"$ref":"EnterpriseViewAge"}}}',
+  EnterpriseGetWaitingInviteResult:
+    '{"type":["object"],"additionalProperties":false,"required":["token"],"properties":{"token":{"type":["string","null"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096}}}',
   EnterpriseInviteIssuer:
     '{"type":["object"],"additionalProperties":false,"required":["person","name"],"properties":{"person":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"name":{"type":["string"],"minLength":1,"maxLength":128}}}',
   EnterpriseJoinResult:
@@ -383,6 +386,7 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "enterprise.get": ["EnterpriseGetResult"],
   "enterprise.leave": ["EnterpriseLeaveResult"],
   "enterprise.getInvite": ["EnterpriseGetInviteResult"],
+  "enterprise.getWaitingInvite": ["EnterpriseGetWaitingInviteResult"],
   "enterprise.join": ["EnterpriseJoinResult"],
   "enterprise.renewLink": ["EnterpriseRevisionResult"],
   "enterprise.listInvites": ["EnterpriseListInvitesResult"],

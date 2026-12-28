@@ -35,6 +35,7 @@ export const areaProductGroups = {
     getEnterprise: "enterprise.get",
     leaveEnterprise: "enterprise.leave",
     getEnterpriseInvite: "enterprise.getInvite",
+    getEnterpriseWaitingInvite: "enterprise.getWaitingInvite",
     joinEnterprise: "enterprise.join",
     renewEnterpriseLink: "enterprise.renewLink",
     listEnterpriseInvites: "enterprise.listInvites",

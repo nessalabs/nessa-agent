@@ -2,17 +2,25 @@ import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 import { nessaApp } from "../lib/app.ts"
-import { SANDBOX_KEY_TAG, STACK_NAME, TEMPLATE_BODY_LIMIT_BYTES } from "../lib/names.ts"
+import {
+  ENTERPRISE_PORT,
+  SANDBOX_KEY_TAG,
+  STACK_NAME,
+  TEMPLATE_BODY_LIMIT_BYTES,
+} from "../lib/names.ts"
 import { synthesize, TEMPLATE_PATH } from "../lib/template.ts"
 
 const { template, body } = synthesize()
@@ -93,7 +101,7 @@ test("[AWSDEP-003|test|exact-statements] the gateway role holds exactly these st
     { Version: "2012-10-17", Statement: statements() },
     JSON.parse(readFileSync(new URL("./gateway-policy.json", import.meta.url), "utf8")),
   )
-  assert.equal(gatewayRole().Properties.Policies.length, 2)
+  assert.equal(gatewayRole().Properties.Policies.length, 3)
   assert.equal(gatewayRole().Properties.ManagedPolicyArns, undefined)
 })
 
@@ -330,6 +338,216 @@ test("[AWSDEP-023|test|the-gateway-is-told-one-sign-in] the gateway is told the 
   assert.notEqual(identitySettings("other").status, 0)
   assert.ok(setupScript.includes("\nidentity_settings >> /etc/nessa/gateway.env\n"))
   assert.equal(setupScript.match(/NESSA_IDENTITY_PROVIDER=/g)?.length, 1)
+})
+
+function setupFunction(name: string): string {
+  const found = setupScript.match(
+    new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}(?=\\n\\n)`, "m"),
+  )
+  assert.ok(found, `${name} is in the setup script`)
+  return found[0]
+}
+
+const installed = (path: string) => {
+  const [, text] = setupScript.split(new RegExp(`^cat > ${path} <<'\\w+'\\n`, "m"))
+  assert.ok(text, `${path} is written by the setup script`)
+  return text.slice(0, text.search(/^(SCRIPT|UNIT)$/m))
+}
+
+test("[AWSDEP-025|test|the-enterprise-has-its-own-place] the enterprise server shares the database and nothing else with the gateway", () => {
+  const run = spawnSync(
+    "bash",
+    [
+      "-c",
+      `set -euo pipefail\n${setupFunction("enterprise_settings")}\nenterprise_settings`,
+    ],
+    {
+      env: {
+        PATH: process.env.PATH,
+        NESSA_DEPLOYMENT_ID: "abc",
+        NESSA_ENTERPRISE_PORT: "8443",
+        NESSA_GATEWAY_ADDRESS: "team.example.com",
+      },
+      encoding: "utf8",
+    },
+  )
+  assert.deepEqual(run.stdout.trim().split("\n"), [
+    "NESSA_PORT=7421",
+    "NESSA_DEPLOYMENT_ID=abc-enterprise",
+    "NESSA_DATA_DIR=/var/lib/nessa/enterprise/data",
+    "NESSA_WORKLOAD_IDENTITY_DIR=/var/lib/nessa/enterprise/identity",
+    "NESSA_ENTERPRISE_LISTEN=0.0.0.0:8443",
+    "NESSA_ENTERPRISE_PUBLIC_ORIGIN=https://team.example.com:8443",
+  ])
+  const unit = installed("/etc/systemd/system/nessa-enterprise.service")
+  const steps = [
+    "EnvironmentFile=/etc/nessa/gateway.env",
+    "EnvironmentFile=/etc/nessa/enterprise.env",
+    "ExecStartPre=/opt/nessa/database-env",
+    "ExecStartPre=/opt/nessa/enterprise-identity",
+    "ExecStartPre=/opt/nessa/current/nessa deployment check",
+    "ExecStartPre=/opt/nessa/enterprise-found",
+    "ExecStart=/opt/nessa/current/nessa enterprise serve",
+  ].map((step) => unit.indexOf(step))
+  assert.ok(!steps.includes(-1), JSON.stringify(steps))
+  assert.deepEqual(
+    steps,
+    [...steps].sort((a, b) => a - b),
+  )
+  assert.ok(unit.includes("RuntimeDirectory=nessa-enterprise\n"))
+  assert.ok(unit.includes("KillSignal=SIGINT\n"))
+})
+
+test("[AWSDEP-025|test|a-certificate-of-its-own] the enterprise's certificate names the gateway's address, is made once and outlives the instance, and the root's key is not kept", () => {
+  const room = mkdtempSync(join(tmpdir(), "nessa-enterprise-"))
+  const at = (name: string) => join(room, name)
+  writeFileSync(
+    at("stack.env"),
+    "NESSA_AWS_REGION='r'\nNESSA_ENTERPRISE_IDENTITY_SECRET_ARN='s'\nNESSA_GATEWAY_ADDRESS='team.example.com'\nNESSA_DEPLOYMENT_ID='abc'\n",
+  )
+  writeFileSync(
+    at("aws"),
+    `#!/bin/bash
+[ ! -e "${room}/refuses" ] || { echo "ThrottlingException" >&2; exit 254; }
+case "$2" in
+  get-secret-value)
+    [ -e "${room}/secret" ] || { echo "ResourceNotFoundException" >&2; exit 254; }
+    cat "${room}/secret"; echo ;;
+  put-secret-value) cp "\${4#file://}" "${room}/secret" ;;
+esac
+`,
+    { mode: 0o755 },
+  )
+  mkdirSync(at("tmp"))
+  const bash = (script: string) =>
+    spawnSync("bash", ["-c", script], {
+      env: { PATH: `${room}:${process.env.PATH}`, TMPDIR: at("tmp") },
+      encoding: "utf8",
+    })
+  const start = (instance: string) => {
+    mkdirSync(at(instance), { recursive: true })
+    const made = bash(
+      installed("/opt/nessa/enterprise-identity")
+        .replaceAll("/var/lib/nessa/enterprise/identity", at(instance))
+        .replaceAll("/etc/nessa/", `${room}/`),
+    )
+    assert.deepEqual(readdirSync(at("tmp")), [])
+    return made
+  }
+  try {
+    const made = start("first")
+    assert.equal(made.status, 0, made.stderr)
+    assert.deepEqual(readdirSync(at("first")).sort(), ["ca.pem", "cert.pem", "key.pem"])
+    assert.equal(statSync(at("first/key.pem")).mode & 0o777, 0o600)
+    const certificate = readFileSync(at("first/cert.pem"), "utf8")
+    assert.equal(certificate.match(/BEGIN CERTIFICATE/g)?.length, 2)
+    for (const name of ["team.example.com", "abc-enterprise.replicas.nessa.internal"]) {
+      const checked = bash(
+        `openssl verify -CAfile ${at("first/ca.pem")} -verify_hostname ${name} ${at("first/cert.pem")}`,
+      )
+      assert.equal(checked.status, 0, `${name}: ${checked.stderr}`)
+    }
+    assert.equal(start("replaced").status, 0)
+    for (const file of ["ca.pem", "cert.pem", "key.pem"])
+      assert.equal(
+        readFileSync(at(`replaced/${file}`), "utf8"),
+        readFileSync(at(`first/${file}`), "utf8"),
+      )
+    writeFileSync(at("refuses"), "")
+    assert.notEqual(start("while-aws-refuses").status, 0)
+    assert.deepEqual(readdirSync(at("while-aws-refuses")), [])
+  } finally {
+    rmSync(room, { recursive: true })
+  }
+  const [, given, otherwise] = gatewayRole().Properties.Policies[2]["Fn::If"]
+  assert.deepEqual(otherwise, { Ref: "AWS::NoValue" })
+  const [[secret, resource]] = ofType("AWS::SecretsManager::Secret").filter(
+    ([, each]) => each.Condition === "RunsEnterprise",
+  )
+  assert.deepEqual(Object.keys(resource.Properties).sort(), ["Description"])
+  assert.deepEqual(given.PolicyDocument.Statement, [
+    {
+      Sid: "KeepTheEnterpriseIdentity",
+      Effect: "Allow",
+      Action: ["secretsmanager:GetSecretValue", "secretsmanager:PutSecretValue"],
+      Resource: { Ref: secret },
+    },
+  ])
+})
+
+test("[AWSDEP-025|test|one-first-invite] the enterprise is made once and its invite is kept for the gateway, whatever its name", () => {
+  const room = mkdtempSync(join(tmpdir(), "nessa-found-"))
+  const address = `${"team".repeat(15)}.example.com`
+  const name = 'Acme & "Co" $HOME `id`'
+  writeFileSync(join(room, "enterprise-name"), name)
+  writeFileSync(
+    join(room, "nessa"),
+    `#!/bin/bash
+printf '%s\\n' "$@" >> "${room}/asked"
+[ ! -e "${room}/broken" ] || { echo '{'; exit 1; }
+echo '{"enterprise":"e","revision":1,"invite":{"token":"nessa-invite-1"}}'
+`,
+    { mode: 0o755 },
+  )
+  const script = installed("/opt/nessa/enterprise-found")
+    .replaceAll("/var/lib/nessa/enterprise/", `${room}/`)
+    .replaceAll("/etc/nessa/", `${room}/`)
+    .replaceAll("/opt/nessa/current/", `${room}/`)
+  const run = () =>
+    spawnSync("bash", ["-c", script], {
+      env: {
+        PATH: process.env.PATH,
+        NESSA_DEPLOYMENT_ID: "abc-enterprise",
+        NESSA_PUBLIC_ORIGIN: `https://${address}`,
+        NESSA_IDENTITY_ISSUER: "https://login.example.com",
+        NESSA_IDENTITY_CLIENT_ID: "nessa-app",
+      },
+      encoding: "utf8",
+    })
+  try {
+    writeFileSync(join(room, "broken"), "")
+    assert.notEqual(run().status, 0)
+    assert.deepEqual(readdirSync(room).sort(), [
+      "asked",
+      "broken",
+      "enterprise-name",
+      "nessa",
+    ])
+    rmSync(join(room, "broken"))
+    rmSync(join(room, "asked"))
+    for (const each of [run(), run()]) assert.equal(each.status, 0, each.stderr)
+    assert.equal(readFileSync(join(room, "invite"), "utf8"), "nessa-invite-1")
+    assert.deepEqual(readFileSync(join(room, "asked"), "utf8").trim().split("\n"), [
+      "enterprise",
+      "found",
+      "--if-absent",
+      "--id",
+      "abc-enterprise",
+      "--name",
+      name,
+      "--issuer",
+      "https://login.example.com",
+      "--client",
+      "nessa-app",
+      "--membership",
+      "roster",
+      "--first-organization-name",
+      address.slice(0, 64),
+      "--invite-ttl-secs",
+      "31536000",
+    ])
+    const asks = () => readFileSync(join(room, "asked"), "utf8").split("found").length - 1
+    const old = Date.now() / 1000 - 366 * 86_400
+    utimesSync(join(room, "invite"), old, old)
+    assert.equal(run().status, 0)
+    assert.equal(asks(), 2, "an expired invite is made again")
+    writeFileSync(join(room, "invite"), "")
+    utimesSync(join(room, "invite"), old, old)
+    assert.equal(run().status, 0)
+    assert.equal(asks(), 2, "a used one is not")
+  } finally {
+    rmSync(room, { recursive: true })
+  }
 })
 
 test("[AWSDEP-023|test|a-companys-sign-in-makes-no-pool] with the company's sign-in nothing of Cognito is made, allowed or answered", () => {
@@ -736,7 +954,10 @@ test("[AWSDEP-001|test|body-only] the template needs no Lambda, custom resource 
     assert.notEqual(type, "AWS::Lambda::Function")
     assert.notEqual(type, "AWS::CloudFormation::CustomResource")
   }
-  assert.deepEqual(Object.keys(template.Rules), ["SignInIsWhole"])
+  assert.deepEqual(Object.keys(template.Rules), [
+    "SignInIsWhole",
+    "EnterpriseHasCompanySignIn",
+  ])
   assert.ok(!Object.keys(template.Parameters).includes("BootstrapVersion"))
 })
 
@@ -763,7 +984,7 @@ test("[AWSDEP-001|test|every-resource] the stack holds exactly these resources",
     "AWS::EC2::Route": 4,
     "AWS::EC2::RouteTable": 4,
     "AWS::EC2::SecurityGroup": 4,
-    "AWS::EC2::SecurityGroupIngress": 2,
+    "AWS::EC2::SecurityGroupIngress": 3,
     "AWS::EC2::Subnet": 4,
     "AWS::EC2::SubnetRouteTableAssociation": 4,
     "AWS::EC2::VPC": 1,
@@ -783,12 +1004,12 @@ test("[AWSDEP-001|test|every-resource] the stack holds exactly these resources",
     "AWS::Route53::RecordSet": 2,
     "AWS::S3::Bucket": 2,
     "AWS::S3::BucketPolicy": 2,
-    "AWS::SecretsManager::Secret": 1,
+    "AWS::SecretsManager::Secret": 2,
     "AWS::SecretsManager::SecretTargetAttachment": 1,
   })
 })
 
-test("[AWSDEP-002|test|closed-network] only the gateway's 80 and 443 are open to the world, and the database hears only the gateway", () => {
+test("[AWSDEP-002|test|closed-network] only the gateway's 80 and 443 are open to the world, its 8443 with an enterprise, and the database hears only the gateway", () => {
   const open: string[] = []
   for (const [id, group] of ofType("AWS::EC2::SecurityGroup")) {
     for (const rule of group.Properties.SecurityGroupIngress ?? []) {
@@ -805,7 +1026,21 @@ test("[AWSDEP-002|test|closed-network] only the gateway's 80 and 443 are open to
     id.startsWith("DataDatabaseSecurityGroup"),
   )!
   assert.equal(database[1].Properties.SecurityGroupIngress, undefined)
-  const into = ofType("AWS::EC2::SecurityGroupIngress").map(([, rule]) => [
+  const [toWorld, within] = [true, false].map((world) =>
+    ofType("AWS::EC2::SecurityGroupIngress").filter(
+      ([, rule]) => (rule.Properties.CidrIp !== undefined) === world,
+    ),
+  )
+  assert.deepEqual(
+    toWorld.map(([, { Condition, Properties }]) => [
+      Condition,
+      Properties.GroupId["Fn::GetAtt"][0].replace(/[0-9A-F]{8}$/, ""),
+      Properties.FromPort,
+      Properties.ToPort,
+    ]),
+    [["RunsEnterprise", "GatewaySecurityGroup", ENTERPRISE_PORT, ENTERPRISE_PORT]],
+  )
+  const into = within.map(([, rule]) => [
     rule.Properties.GroupId["Fn::GetAtt"][0].replace(/[0-9A-F]{8}$/, ""),
     rule.Properties.SourceSecurityGroupId["Fn::GetAtt"][0].replace(/[0-9A-F]{8}$/, ""),
     rule.Properties.FromPort,

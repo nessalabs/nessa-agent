@@ -1,4 +1,4 @@
-use crate::cli::entrypoint::{parse, Command, LocalProvisioning, ServerOptions};
+use crate::cli::entrypoint::{parse, Command, EnterpriseCommand, LocalProvisioning, ServerOptions};
 use std::path::PathBuf;
 fn args(words: &[&str]) -> Vec<String> {
     words.iter().map(|s| (*s).into()).collect()
@@ -728,4 +728,31 @@ fn spec_lent_006_tool_lists_names_and_uses() {
     ] {
         assert!(parse(&args(&refused)).is_err(), "{refused:?}");
     }
+}
+
+#[test]
+fn spec_awsdep_025_founding_may_be_asked_again() {
+    const FOUND: [&str; 14] = [
+        "enterprise",
+        "found",
+        "--id",
+        "e",
+        "--name",
+        "Acme",
+        "--issuer",
+        "https://login.example.com",
+        "--client",
+        "nessa",
+        "--membership",
+        "roster",
+        "--first-organization-name",
+        "Acme",
+    ];
+    let if_absent = |more: &[&str]| match parse(&args(&[&FOUND, more].concat())) {
+        Ok(Command::Enterprise(EnterpriseCommand::Found(options))) => Ok(options.if_absent),
+        other => Err(format!("{other:?}")),
+    };
+    assert_eq!(if_absent(&[]), Ok(false));
+    assert_eq!(if_absent(&["--if-absent"]), Ok(true));
+    assert!(if_absent(&["--if-absent", "--if-absent"]).is_err());
 }

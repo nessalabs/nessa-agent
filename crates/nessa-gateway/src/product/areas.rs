@@ -218,6 +218,7 @@ answered_by_areas! {
     EnterpriseGet
     EnterpriseLeave
     EnterpriseGetInvite
+    EnterpriseGetWaitingInvite
     EnterpriseJoin
     EnterpriseRenewLink
     EnterpriseListInvites
