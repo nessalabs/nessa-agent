@@ -369,7 +369,7 @@ describe("visiting another organization", () => {
     }),
   )
 
-  it("lists each organization once, and none from a home that takes nothing in", async () => {
+  it("lists what every home offers, and nothing from a home that takes nothing in", async () => {
     const at = world()
     at.offered.items = [offer("b"), offer("c")]
     const refusing = (code: string) => ({
@@ -387,12 +387,15 @@ describe("visiting another organization", () => {
     const homes = [refusing("sharing_in_off"), at.home, at.home] as never[]
     const listed = async (homes: never[], away: string[] = []) => {
       const read = await visitorOffers({ homes, away })
-      const names = read.items.map(({ offer: each }) => each.organization.organization)
+      const names = read.items.map(
+        ({ home, offer: each }) => `${home.id} ${each.organization.organization}`,
+      )
       return [names, read.unread]
     }
-    expect(await listed(homes)).toEqual([["b", "c"], []])
+    const once = ["home#1 b", "home#1 c"]
+    expect(await listed(homes)).toEqual([[...once, ...once], []])
     const unread = [refusing("view_too_old"), at.home] as never[]
-    expect(await listed(unread)).toEqual([["b", "c"], ["view_too_old"]])
-    expect(await listed(homes, ["x"])).toEqual([["b", "c"], ["x"]])
+    expect(await listed(unread)).toEqual([once, ["view_too_old"]])
+    expect(await listed([at.home] as never[], ["x"])).toEqual([once, ["x"]])
   })
 })

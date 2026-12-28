@@ -17,6 +17,7 @@ export interface BridgedConnect {
 export interface ReachingWindow<W extends GuestSource> {
   onGateways(listener: () => void): () => void
   organizationIds(): readonly string[]
+  onClient(listener: (client: object) => void): () => void
   source(gatewayId: string, connect: () => Promise<WindowClient>): W
   readonly newId: () => string
 }
@@ -75,14 +76,25 @@ export function sessionPorts<W extends GuestSource>(
     source: (gatewayId, connect) => window.source(gatewayId, connect),
     lend,
     onOrganizations(listener) {
-      const named = () => [...window.organizationIds()].sort().join("\n")
-      let was = named()
-      return window.onGateways(() => {
+      let client = 0
+      let was: string | undefined
+      const named = () => [client, ...[...window.organizationIds()].sort()].join("\n")
+      const moved = () => {
         const now = named()
-        if (now === was) return
+        if (was === undefined || now === was) return
         was = now
         listener()
+      }
+      const offGateways = window.onGateways(moved)
+      const offClient = window.onClient((next) => {
+        client = clientId(next)
+        moved()
       })
+      was = named()
+      return () => {
+        offGateways()
+        offClient()
+      }
     },
     open: (session) => session.connectionState.status !== "closed",
   }

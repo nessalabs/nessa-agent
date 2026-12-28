@@ -1,7 +1,7 @@
 import type { SessionSummary as ConversationRow } from "@nessa/client/internal"
 import type { GuestChat } from "../../workspace"
 import {
-  offeredStill,
+  offersToReach,
   reachedAnswered,
   reachedAway,
   reachedOffers,
@@ -329,7 +329,7 @@ export function reachedGateways<S, W extends GuestSource>(
     if (running && running.id !== organization.id) await restart()
     const { items, unread } = await organization.offers()
     if (ending || mine !== offersAsked) return
-    const offers = offeredStill(held, items, unread)
+    const offers = offersToReach(held, items, unread)
     if (!running)
       running = {
         id: organization.id,

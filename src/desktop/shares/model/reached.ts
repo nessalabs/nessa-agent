@@ -69,20 +69,23 @@ export function offeredGateways(
   }))
 }
 
-export function offeredStill(
+export function offersToReach(
   held: Reached,
   read: readonly OfferedGateway[],
   unread: readonly string[],
 ): readonly OfferedGateway[] {
-  const named = new Set(read.map((offer) => offer.gatewayKey))
-  const kept = [...held.values()].filter(
-    ({ gatewayKey, through, shown }) =>
-      !named.has(gatewayKey) &&
-      shown !== "ended" &&
-      through !== undefined &&
-      unread.includes(through),
-  )
-  return [...read, ...kept]
+  const chosen = new Map<string, OfferedGateway>()
+  for (const offer of read) {
+    const { gatewayKey, through } = offer
+    if (!chosen.has(gatewayKey) || held.get(gatewayKey)?.through === through)
+      chosen.set(gatewayKey, offer)
+  }
+  for (const each of held.values()) {
+    const { gatewayKey, through, shown } = each
+    if (shown === "ended" || through === undefined || !unread.includes(through)) continue
+    if (chosen.get(gatewayKey)?.through !== through) chosen.set(gatewayKey, each)
+  }
+  return [...chosen.values()]
 }
 
 export function reachedOffers(
@@ -93,10 +96,7 @@ export function reachedOffers(
   const next = new Map<string, ReachedGateway>()
   for (const { gatewayKey, title, from, through } of offered) {
     const before = held.get(gatewayKey)
-    const was =
-      before && before.through !== through
-        ? { ...restarted(before, generation()), through }
-        : before
+    const was = before?.through === through ? before : undefined
     const names = {
       title,
       ...(from === undefined ? {} : { from }),
@@ -137,12 +137,11 @@ function newGateway(
 export function reachedRestarted(held: Reached, generation: () => number): Reached {
   if (held.size === 0) return held
   return new Map(
-    [...held].map(([gatewayKey, was]) => [gatewayKey, restarted(was, generation())]),
+    [...held].map(([gatewayKey, { unread: _unread, ...was }]) => [
+      gatewayKey,
+      { ...was, generation: generation(), shown: "opening" as const },
+    ]),
   )
-}
-
-function restarted(was: ReachedGateway, generation: number): ReachedGateway {
-  return { ...withoutUnread(was), generation, shown: "opening" }
 }
 
 function withoutUnread(gateway: ReachedGateway): ReachedGateway {

@@ -1057,6 +1057,7 @@ function windowReached(
   const window = {
     onGateways: ports.onOrganizations,
     organizationIds: ports.signIns,
+    onClient: source.followClient,
     source: (_: string, connect: () => Promise<WindowClient>) =>
       gatewaySource<WindowClient>({
         connect,

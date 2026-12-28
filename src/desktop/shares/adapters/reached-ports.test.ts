@@ -44,6 +44,7 @@ function clients(
     sessionUrl: "ws://127.0.0.1:1/session",
     ...answeringClient({ "organization.getLink": () => ({ gatewayKey: mine }) }).calls,
   } as unknown as WindowClient
+  let connected: (client: object) => void = () => {}
   const ports = reachedPorts({
     organization: async () => ({
       gatewayId: "acme-gw",
@@ -60,10 +61,15 @@ function clients(
       return () => {}
     },
     organizationIds: () => world.organizations,
+    onClient: (listener) => {
+      connected = listener
+      listener(laptop)
+      return () => {}
+    },
     source: () => ({ guests() {}, onGuestRefused: () => () => {}, dispose() {} }),
     newId: () => "id",
   })
-  return { ports, world, notify: () => notify(), asked }
+  return { ports, world, notify: () => notify(), connected: () => connected({}), asked }
 }
 
 describe("the reaches over the window's clients", () => {
@@ -99,7 +105,7 @@ describe("the reaches over the window's clients", () => {
     }
   })
 
-  it("asks for offers again only when the organizations the window is connected to change", () => {
+  it("asks for offers again only when a gateway the window is signed in to, or its own client, changes", () => {
     const run = clients()
     let heard = 0
     run.ports.onOrganizations(() => {
@@ -111,6 +117,9 @@ describe("the reaches over the window's clients", () => {
     run.notify()
     run.notify()
     expect(heard).toBe(1)
+    run.connected()
+    run.notify()
+    expect(heard).toBe(2)
   })
 
   it("reads what a reached gateway shares over a session the reach alone can end", async () => {

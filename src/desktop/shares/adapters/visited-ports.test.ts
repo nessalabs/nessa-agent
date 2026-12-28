@@ -39,6 +39,7 @@ function visited(
     },
     onGateways: () => () => {},
     organizationIds: () => [],
+    onClient: () => () => {},
     source: () => ({ guests() {}, onGuestRefused: () => () => {}, dispose() {} }),
     newId: () => "id",
   })
@@ -46,7 +47,7 @@ function visited(
 }
 
 describe("the organizations the window visits", () => {
-  it("[VISIT-017|test|every-home-is-asked] are what every gateway it is signed in to offers, each once by name", async () => {
+  it("[VISIT-017|test|every-home-is-asked] are what every gateway it is signed in to offers, each by name and who named it", async () => {
     const homes = [
       home("mac", []),
       home("acme", ["globex", "initech"]),
@@ -66,6 +67,11 @@ describe("the organizations the window visits", () => {
           gatewayKey: "initech",
           title: "INITECH",
           through: expect.stringMatching(/^acme#/),
+        },
+        {
+          gatewayKey: "globex",
+          title: "GLOBEX",
+          through: expect.stringMatching(/^b#/),
         },
       ],
       unread: [],

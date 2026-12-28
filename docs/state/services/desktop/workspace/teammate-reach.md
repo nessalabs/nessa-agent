@@ -147,7 +147,7 @@ differs is who tells the window about it and how it gets there:
 
 | | A colleague's own gateway | Another organization |
 | --- | --- | --- |
-| Named by | `shareOffers.list` of the organization the Mac is linked to | `visitors.listOffers` of every gateway the window is signed in to, the first that names an organization wins |
+| Named by | `shareOffers.list` of the organization the Mac is linked to | `visitors.listOffers` of every gateway the window is signed in to, the first that names an organization, or the one an open visit was made through |
 | Key and title | the gateway's key, the offer's title | the organization's id and name |
 | Vouched for by | `organization.attestGuest` | `visitors.attest`, for a key the window makes and keeps to itself |
 | Connection | through the person's own Mac | the window dials the organization's address itself ([visitor connection](../../enterprise/visitor-connection.md)) |
@@ -169,7 +169,7 @@ that one. While that gateway is away, or its offers were not read whole, the
 visit stays; the other gateways and their visits go on. Once the window is
 signed out there, or has a new client there (perhaps signed in as someone
 else), the visit ends, and the read that follows at once starts it over with
-the sign-in the window has now. A statement that could not be renewed
+the sign-in the window has now, holding none of the earlier visit's chats. A statement that could not be renewed
 is asked for again after one second, then with growing pauses, inside the time
 the old one still has.
 

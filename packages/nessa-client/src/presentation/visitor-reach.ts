@@ -89,14 +89,8 @@ export async function visitorOffers<Home extends VisitorHome>({
   const read = await Promise.all(
     homes.map(async (home) => ({ home, ...(await offersAt(home)) })),
   )
-  const found = new Map<string, { home: Home; offer: VisitorOffer }>()
-  for (const { home, items } of read)
-    for (const offer of items) {
-      const { organization } = offer.organization
-      if (!found.has(organization)) found.set(organization, { home, offer })
-    }
   return {
-    items: [...found.values()],
+    items: read.flatMap(({ home, items }) => items.map((offer) => ({ home, offer }))),
     unread: [
       ...away,
       ...read.filter((each) => !each.complete).map((each) => each.home.id),
