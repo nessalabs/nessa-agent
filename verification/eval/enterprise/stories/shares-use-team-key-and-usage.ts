@@ -14,6 +14,7 @@ import { assertSmokeAnswer, parseSmokeAnswer, smokeTurn } from "../egress-smoke.
 import { setOrgOpenAiKey, withModelProvider } from "../fake-model-probe.ts"
 import { defaultModelOf, refusalCode, replyTurn, settleTurn } from "../group-turns.ts"
 import { openSharedChat } from "../share-window.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const DAY_MS = 86_400_000
 const LEDGER_SETTLE_TIMEOUT_MS = 15_000
@@ -23,21 +24,21 @@ const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
 
 async function allUsageRows(
   admin: PersonClient,
-  params: Parameters<PersonClient["usage"]["summary"]>[0],
+  params: Parameters<PersonClient["account"]["getUsageSummary"]>[0],
 ) {
-  const rows: Awaited<ReturnType<PersonClient["usage"]["summary"]>>["rows"] = []
+  const rows: Awaited<ReturnType<PersonClient["account"]["getUsageSummary"]>>["rows"] = []
   let cursor: string | undefined
-  let first: Awaited<ReturnType<PersonClient["usage"]["summary"]>> | undefined
+  let first: Awaited<ReturnType<PersonClient["account"]["getUsageSummary"]>> | undefined
   do {
-    const page = await admin.usage.summary({
+    const page = await admin.account.getUsageSummary({
       ...params,
-      ...(cursor ? { cursor } : {}),
+      ...(cursor ? { after: cursor } : {}),
     })
     first ??= page
     rows.push(...page.rows)
     cursor = page.next ?? undefined
   } while (cursor)
-  assert.ok(first, "usage.summary returned a page")
+  assert.ok(first, "usage.getSummary returned a page")
   return { ...first, rows }
 }
 
@@ -68,73 +69,89 @@ export default story(
       const base = `share-use-${seed}`
       const teamAccount = `${base}-alpha-key`
 
-      const listed = await admin.groups.list()
-      const root = listed.groups.find((each) => each.parentId === null)
+      const listed = await admin.organization.listGroups()
+      const root = listed.items.find((each) => each.parentId === null)
       assert.ok(root, "organization root group exists")
-      await setOrgOpenAiKey(admin, root.id, `${base}-org-key`)
+      await setOrgOpenAiKey(admin, root.groupId, `${base}-org-key`)
 
-      const teamA = await admin.groups.create(
-        (await admin.groups.list()).revision,
-        root.id,
-        `${base} alpha`,
-      )
-      const teamB = await admin.groups.create(
-        (await admin.groups.list()).revision,
-        root.id,
-        `${base} beta`,
-      )
-      const ownerSession = await admin.auth.session()
+      const teamA = await admin.organization.createGroup({
+        ifRevision: (await admin.organization.listGroups()).revision,
+        parentId: root.groupId,
+        name: `${base} alpha`,
+      })
+      const teamB = await admin.organization.createGroup({
+        ifRevision: (await admin.organization.listGroups()).revision,
+        parentId: root.groupId,
+        name: `${base} beta`,
+      })
+      const ownerSession = await admin.connection.get()
       assert.ok(ownerSession.membershipId, "owner has a membership id")
       assert.ok(people.recipient.membershipId, "recipient has a membership id")
-      await admin.groups.addMember(
-        (await admin.groups.list()).revision,
-        teamA.groupId,
-        ownerSession.membershipId,
-      )
-      await admin.groups.addMember(
-        (await admin.groups.list()).revision,
-        teamB.groupId,
-        people.recipient.membershipId,
-      )
+      await admin.organization.addGroupMember({
+        ifRevision: (await admin.organization.listGroups()).revision,
+        groupId: teamA.groupId,
+        membershipId: ownerSession.membershipId,
+      })
+      await admin.organization.addGroupMember({
+        ifRevision: (await admin.organization.listGroups()).revision,
+        groupId: teamB.groupId,
+        membershipId: people.recipient.membershipId,
+      })
 
       const model = await defaultModelOf(admin, agents.codex)
-      const profiles = await admin.team.profiles(teamA.groupId)
-      const savedProfile = await admin.team.saveProfile(profiles.revision, {
+      const profiles = await admin.organization.listAgentProfiles({
+        ownerId: teamA.groupId,
+      })
+      const savedProfile = await admin.organization.saveAgentProfile({
+        ifRevision: profiles.revision,
         ownerId: teamA.groupId,
         name: `${base} profile`,
         agent: "codex",
         model,
       })
-      const modelAccount = await admin.modelAccounts.get(teamA.groupId)
-      await admin.modelAccounts.setKey(
-        `${base}-team-key`,
-        modelAccount.revision,
-        teamA.groupId,
-        "openai",
-        provider.key(teamAccount),
+      const modelAccount = await admin.account.listModelKeys({
+        groupId: teamA.groupId,
+      })
+      await admin.account.setModelKey(
+        {
+          ifRevision: modelAccount.revision,
+          groupId: teamA.groupId,
+          provider: "openai",
+          apiKey: provider.key(teamAccount),
+        },
+        { requestId: `${base}-team-key` },
       )
 
-      const channel = await admin.channels.create({
-        requestId: `${base}-channel`,
-        name: `${base} project`,
-        agent: agents.codex.kind,
-        model,
-        coordinator: false,
-      })
-      await admin.channels.transfer({
-        requestId: `${base}-transfer`,
-        channelId: channel.channelId,
-        to: { kind: "group", id: teamA.groupId },
-        profileId: savedProfile.profileId,
-      })
+      const channel = (
+        await admin.projects.create(
+          {
+            name: `${base} project`,
+            agent: agents.codex.kind,
+            model,
+            coordinator: false,
+          },
+          { requestId: `${base}-channel` },
+        )
+      ).project
+      await admin.organization.setOwner(
+        {
+          projectId: channel.projectId,
+          to: { kind: "group", id: teamA.groupId },
+          profileId: savedProfile.profileId,
+        },
+        { requestId: `${base}-transfer` },
+      )
 
       const teamChat = randomUUID()
-      await admin.conversation.create({
-        conversationId: teamChat,
+      await newChat(admin, {
+        sessionId: teamChat,
         agent: agents.codex.kind,
-        channelId: channel.channelId,
+        projectId: channel.projectId,
       })
-      await admin.team.setProfile(teamChat, savedProfile.profileId)
+      await admin.sessions.setProfile({
+        sessionId: teamChat,
+        profileId: savedProfile.profileId,
+      })
       await replyTurn({
         client: admin,
         agent: agents.codex,
@@ -144,42 +161,38 @@ export default story(
         abort,
       })
 
-      const resource = { kind: "conversation" as const, id: teamChat }
+      const resource = { kind: "session" as const, id: teamChat }
       const recipientSubject = {
         kind: "person" as const,
         id: people.recipient.principalId,
       }
 
       assert.equal(
-        await refusalCode(recipient.conversation.read(teamChat)),
-        "conversation_not_found",
+        await refusalCode(recipient.sessions.get({ sessionId: teamChat })),
+        "session_not_found",
         "non-member cannot read team chat before sharing",
       )
 
-      const commentShare = await admin.shares.grant({
-        requestId: `${base}-grant-comment`,
-        resource,
-        subject: recipientSubject,
-        access: "comment",
-      })
+      const commentShare = await admin.sharing.setShare(
+        { resource, subject: recipientSubject, access: "comment" },
+        { requestId: `${base}-grant-comment` },
+      )
       assert.equal(commentShare.applied, true)
       assert.equal(
-        await refusalCode(
-          recipient.conversation.submit(
-            recipient.conversation.prepare(teamChat, `${base} comment denied`),
-          ),
-        ),
+        await refusalCode(sendText(recipient, teamChat, `${base} comment denied`)),
         "share_comment_only",
         "comment share refuses driving a team chat with share_comment_only",
       )
 
-      const useShare = await admin.shares.grant({
-        requestId: `${base}-grant-use`,
-        resource,
-        subject: recipientSubject,
-        access: "use",
-        expectedRevision: commentShare.revision,
-      })
+      const useShare = await admin.sharing.setShare(
+        {
+          resource,
+          subject: recipientSubject,
+          access: "use",
+          ifRevision: commentShare.revision,
+        },
+        { requestId: `${base}-grant-use` },
+      )
       assert.equal(useShare.applied, true)
 
       const sharedPrompt = `${base} recipient turn`
@@ -190,7 +203,7 @@ export default story(
         await closeSettings(recipientPage, abort)
         const using = await openSharedChat(recipientPage, teamChat, "use", abort)
         await agents.codex.queueTurn(SMOKE_TURN)
-        await using.locator("textarea").fill(sharedPrompt)
+        await using.locator("[data-composer-field]").fill(sharedPrompt)
         await using.getByRole("button", { name: "Send", exact: true }).click({
           timeout: 15_000,
         })
@@ -208,13 +221,13 @@ export default story(
         await recipientWindow.close()
       }
 
-      const afterTurn = await admin.conversation.read(teamChat)
+      const afterTurn = await admin.sessions.get({ sessionId: teamChat })
       const sharedTurn = afterTurn.messages.find((each) => each.userText === sharedPrompt)
       assert.ok(sharedTurn, "recipient turn recorded in team chat")
       const answer = assertSmokeAnswer(
         parseSmokeAnswer(SAID_SMOKE, sharedTurn.parts),
         provider.seen(),
-        { account: teamAccount, execution: sharedTurn.executionId },
+        { account: teamAccount, execution: sharedTurn.turnId },
       )
       assert.equal(
         sharedTurn.turnFacts?.initiatorId,
@@ -235,11 +248,14 @@ export default story(
       const fromMs = Date.parse(`${range.from}T00:00:00Z`)
       const ledgerRow = await waitFor(
         async () => {
-          const ledger = await admin.budgets.usage({ sinceMs: fromMs, limit: 200 })
+          const ledger = await admin.account.listUsageModelRequests({
+            sinceMs: fromMs,
+            limit: 200,
+          })
           return (
-            ledger.rows.find(
+            ledger.items.find(
               (row) =>
-                row.conversationId === teamChat &&
+                row.sessionId === teamChat &&
                 row.providerRequestId === answer.providerRequestId &&
                 row.outcome === "settled",
             ) ?? null
@@ -249,7 +265,7 @@ export default story(
         AbortSignal.any([abort, AbortSignal.timeout(LEDGER_SETTLE_TIMEOUT_MS)]),
         `settled usage row for ${answer.providerRequestId}`,
       )
-      assert.ok(ledgerRow, "modelUsage.list recorded recipient's shared turn")
+      assert.ok(ledgerRow, "usage.listModelRequests recorded recipient's shared turn")
       assert.equal(
         ledgerRow.initiatorId,
         people.recipient.principalId,
@@ -269,7 +285,7 @@ export default story(
       const recipientRow = byPerson.rows.find(
         (row) => row.subject.id === people.recipient.principalId,
       )
-      assert.ok(recipientRow, "usage.summary by person lists the recipient")
+      assert.ok(recipientRow, "usage.getSummary by person lists the recipient")
       assert.ok(
         recipientRow.costMicros >= ledgerRow.costMicros,
         "recipient person summary includes the shared turn cost",
@@ -279,7 +295,7 @@ export default story(
       const byTeam = await allUsageRows(admin, { ...range, by: "team" })
       const teamARow = byTeam.rows.find((row) => row.subject.id === teamA.groupId)
       const teamBRow = byTeam.rows.find((row) => row.subject.id === teamB.groupId)
-      assert.ok(teamARow, "usage.summary by team lists the owning team")
+      assert.ok(teamARow, "usage.getSummary by team lists the owning team")
       assert.ok(
         teamARow.costMicros >= ledgerRow.costMicros,
         "owning team summary includes the shared turn cost",
@@ -291,41 +307,33 @@ export default story(
       )
 
       const personalChat = randomUUID()
-      await admin.conversation.create({
-        conversationId: personalChat,
+      await newChat(admin, {
+        sessionId: personalChat,
         agent: agents.codex.kind,
       })
-      await admin.shares.grant({
-        requestId: `${base}-personal-use`,
-        resource: { kind: "conversation", id: personalChat },
-        subject: recipientSubject,
-        access: "use",
-      })
+      await admin.sharing.setShare(
+        {
+          resource: { kind: "session", id: personalChat },
+          subject: recipientSubject,
+          access: "use",
+        },
+        { requestId: `${base}-personal-use` },
+      )
       assert.equal(
-        await refusalCode(
-          recipient.conversation.submit(
-            recipient.conversation.prepare(personalChat, `${base} personal denied`),
-          ),
-        ),
-        "forbidden",
+        await refusalCode(sendText(recipient, personalChat, `${base} personal denied`)),
+        "not_allowed",
         "personal subscription chat still refuses use-share driving",
       )
 
-      await admin.shares.revoke({
-        requestId: `${base}-revoke-use`,
-        resource,
-        subject: recipientSubject,
-        expectedRevision: useShare.revision,
-      })
+      await admin.sharing.revokeShare(
+        { resource, subject: recipientSubject, ifRevision: useShare.revision },
+        { requestId: `${base}-revoke-use` },
+      )
       const callsBeforeRevoke = provider.seen().length
       assert.equal(
-        await refusalCode(
-          recipient.conversation.submit(
-            recipient.conversation.prepare(teamChat, `${base} after revoke`),
-          ),
-        ),
-        "conversation_not_found",
-        "revoking the use share refuses further driving with conversation_not_found",
+        await refusalCode(sendText(recipient, teamChat, `${base} after revoke`)),
+        "session_not_found",
+        "revoking the use share refuses further driving with session_not_found",
       )
       assert.equal(
         provider.seen().length,

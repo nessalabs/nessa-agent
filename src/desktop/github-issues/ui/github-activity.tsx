@@ -6,10 +6,8 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import {
-  ReplyMarkdown,
-  type ReplyMarkdownComponents,
-} from "@nessa-ui/react/reply-markdown"
+import type { ReplyMarkdownComponents } from "@nessa-ui/react/reply-markdown"
+import { AgentMarkdown } from "../../../conversation"
 import {
   ArrowUp,
   CircleDot,
@@ -20,15 +18,12 @@ import {
   ThumbsUp,
   UserCheck,
 } from "lucide-react"
-import type { GithubFeedComment } from "@nessa/client"
-import {
-  formatAge,
-  initialsOf,
-  safeHttpsUrl,
-  type FeedItem,
-} from "../model/github-issues-model"
+import type { GithubFeedComment } from "@nessa/client/internal"
+import { formatAge, initialsOf, type FeedItem } from "../model/github-issues-model"
+import { safeHttpsUrl } from "../model/safe-https-url"
 import { splitGithubMarkdown } from "../model/github-markdown"
-import { useGithubFeedGateway, useGithubOpenUrl } from "./github-issues-context"
+import { useGithubOpenUrl } from "./github-issues-context"
+import { useGithubFeedGateway } from "./use-github-feed-gateway"
 
 function extractPlainText(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node)
@@ -94,18 +89,18 @@ export function GithubMarkdown({
         segment.kind === "details" ? (
           <details key={index} className="gh-md-details" open={segment.open || undefined}>
             <summary className="gh-md-summary">
-              <ReplyMarkdown components={components}>{segment.summary}</ReplyMarkdown>
+              <AgentMarkdown components={components}>{segment.summary}</AgentMarkdown>
             </summary>
             {segment.body ? (
               <div className="gh-md-details-body">
-                <ReplyMarkdown components={components}>{segment.body}</ReplyMarkdown>
+                <AgentMarkdown components={components}>{segment.body}</AgentMarkdown>
               </div>
             ) : null}
           </details>
         ) : (
-          <ReplyMarkdown key={index} components={components}>
+          <AgentMarkdown key={index} components={components}>
             {segment.text}
-          </ReplyMarkdown>
+          </AgentMarkdown>
         ),
       )}
     </div>

@@ -49,7 +49,7 @@ CallPhases == {"Repairing", "Staging", "Activating", "Registering"}
 Phases == {"Probing", "Claiming", "Waiting", "Repairing", "Fetching", "Uploading", "Staging",
            "Activating", "StatusChecking", "Registering", "ReadyChecking", "Done",
            "Refused", "RolledBack"}
-Causes == {None, "ssh_failed", "locked", "busy", "health_mismatch", "wrongGateway",
+Causes == {None, "ssh_failed", "locked", "busy", "health_mismatch", "wrong_gateway",
            "authRefused", "alreadyAdded"}
 Cred(g, n) == [gid |-> g, n |-> n]
 \* "Nothing" for the record-valued variables.
@@ -133,7 +133,7 @@ Finish ==
 ----------------------------------------------------------------------------
 \* `nessa service status` reads and changes nothing. The client pins the
 \* gateway id status shows; on update it must be the registered one, or the
-\* run refuses wrongGateway before it changes the host. A call holding the flock means wait. A service not running the committed current means
+\* run refuses wrong_gateway before it changes the host. A call holding the flock means wait. A service not running the committed current means
 \* repair first. A host already current at the target skips to the health
 \* check: a re-run after a lost answer does not activate again. A name not
 \* yet added claims the pinned id before it goes on.
@@ -143,7 +143,7 @@ Probe ==
   /\ cred' = IF pin = hgid THEN cred ELSE NoCred
   /\ conf' = IF pin = hgid THEN conf ELSE NoConf
   /\ IF reg # NoReg /\ hgid # reg.gid
-     THEN Refuse("wrongGateway") /\ UNCHANGED <<seenCommit, resume>>
+     THEN Refuse("wrong_gateway") /\ UNCHANGED <<seenCommit, resume>>
      ELSE LET after == CASE hbusy # None -> "Waiting"
                          [] hrun # hcur -> "Repairing"
                          [] hcur = Target -> "StatusChecking"
@@ -213,12 +213,12 @@ Activate ==
 
 \* Before any credential: `nessa service status` over ssh gives the
 \* running version and the gateway id (R30). Another id than the pin is
-\* wrongGateway; another version is health_mismatch.
+\* wrong_gateway; another version is health_mismatch.
 StatusCheck ==
   /\ phase = "StatusChecking"
   /\ expected' = hbuild
   /\ conf' = IF conf.build = hbuild THEN conf ELSE NoConf
-  /\ CASE hgid # pin -> Refuse("wrongGateway") /\ UNCHANGED resume
+  /\ CASE hgid # pin -> Refuse("wrong_gateway") /\ UNCHANGED resume
        [] hrun # Target -> Refuse("health_mismatch") /\ UNCHANGED resume
        [] reg = NoReg /\ claimed # pin ->
             phase' = "Claiming" /\ resume' = "Registering" /\ UNCHANGED cause
@@ -228,7 +228,7 @@ StatusCheck ==
 
 \* `nessa service credential --key <client> --gateway <pin>` only when the
 \* client holds no credential for this host. The host checks the gateway
-\* id under its flock and refuses wrongGateway: the status check above
+\* id under its flock and refuses wrong_gateway: the status check above
 \* is older than this call, and a reinstall can fall in between. Minting
 \* for a key revokes the key's earlier credential, so one lost to a drop
 \* does not stay live. An update keeps the credential it already uses.
@@ -237,7 +237,7 @@ Mint ==
   /\ IF hgid = pin
      THEN /\ Effect("mint") /\ cred' = Cred(hgid, mints + 1) /\ phase' = "ReadyChecking"
           /\ UNCHANGED cause
-     ELSE Refuse("wrongGateway") /\ UNCHANGED <<cred, hcur, hrun, hpend, hcreds, mints>>
+     ELSE Refuse("wrong_gateway") /\ UNCHANGED <<cred, hcur, hrun, hpend, hcreds, mints>>
   /\ UNCHANGED <<run, seenCommit, conf, reg, firstGid, regs, pin, claimed, resume>>
   /\ UNCHANGED <<hgid, hbusy, faults>>
 
@@ -258,16 +258,16 @@ Peers == {"gateway"}
 \* ready reply: the gateway's id and version. The order means only who can
 \* bind the target protects the credential; the id check comes after it
 \* has gone. A credential the gateway does not hold is authRefused (a
-\* reinstalled host); another id is wrongGateway; another version is
+\* reinstalled host); another id is wrong_gateway; another version is
 \* health_mismatch (R37).
 Ready ==
   /\ phase = "ReadyChecking"
   /\ \E peer \in Peers:
      LET c == IF cred # NoCred THEN cred ELSE reg.cred
      IN /\ leaked' = (leaked \/ peer # "gateway")
-        /\ CASE peer # "gateway" -> Refuse("wrongGateway") /\ UNCHANGED conf
+        /\ CASE peer # "gateway" -> Refuse("wrong_gateway") /\ UNCHANGED conf
              [] c \notin hcreds -> Refuse("authRefused") /\ UNCHANGED conf
-             [] hgid # pin -> Refuse("wrongGateway") /\ UNCHANGED conf
+             [] hgid # pin -> Refuse("wrong_gateway") /\ UNCHANGED conf
              [] hrun # Target -> Refuse("health_mismatch") /\ UNCHANGED conf
              [] hbuild # expected -> Refuse("health_mismatch") /\ UNCHANGED conf
              [] OTHER -> /\ conf' = [build |-> hbuild, ver |-> hrun, gid |-> hgid, cred |-> c]
@@ -275,7 +275,7 @@ Ready ==
   /\ UNCHANGED <<run, seenCommit, cred, reg, firstGid, regs, pin, claimed, resume, faults>>
   /\ UNCHANGED host
 
-\* Register through the laptop gateway's `remote.add` (R41), which keeps
+\* Register through the laptop gateway's `remoteGateways.add` (R41), which keeps
 \* the record and credential in its vault, under the pinned gateway id,
 \* with the credential the ready reply accepted.
 Register ==
@@ -411,5 +411,5 @@ DoneAfterCommit == phase = "Done" => seenCommit /\ conf # NoConf /\ conf.ver = T
 Converges ==
   <>(\/ phase \in {"Done", "RolledBack"}
      \/ phase = "Refused"
-        /\ cause \in {"busy", "health_mismatch", "wrongGateway", "authRefused", "alreadyAdded"})
+        /\ cause \in {"busy", "health_mismatch", "wrong_gateway", "authRefused", "alreadyAdded"})
 ====

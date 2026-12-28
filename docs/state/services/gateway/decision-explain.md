@@ -5,17 +5,17 @@ kind: statechart
 status: implemented
 parent: gateway
 summary: After a person settles an ask, only that settler may attach or replace
-  a short reason through decision.explain within 10 minutes of confirmation. An
+  a short reason through decisions.explain within 10 minutes of confirmation. An
   unsettled or taken-back ask refuses explanations, and a later accepted
   explanation replaces the earlier one.
 sources:
   - docs/state/tla/services/gateway/DecisionExplain.tla
   - crates/nessa-conversation-core/src/decision_explain.rs
-  - crates/nessa-conversation/src/application/service/decision_log.rs
+  - crates/nessa-conversation/src/application/service/reviewing/decision_log.rs
   - crates/nessa-conversation/src/application/access_policy.rs
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/decisions.cedar
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/ownership.cedar
-  - crates/nessa-conversation/src/infrastructure/store.rs
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/decisions.cedar
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/ownership.cedar
+  - crates/nessa-conversation-stores/src/infrastructure/store.rs
   - design/features/agents/decision-settlement.md
   - design/features/desktop/decision-overview.md
 sourceRevision: "c6d5f314eed3538840b1092b8deecaa479f16eb6"
@@ -42,7 +42,7 @@ modelCheck:
 # Explain a settled decision
 
 When a person picks against the agent's recommendation, the decision pill may
-ask why in one optional line. `decision.explain(askId, reason)` attaches that
+ask why in one optional line. `decisions.explain(askId, reason)` attaches that
 text (or a dictated transcript) to the confirmed row in the project decision
 log.
 
@@ -52,15 +52,15 @@ stateDiagram-v2
     Waiting --> Pending: bind(person)
     Pending --> Waiting: take back (refused or failed send)
     Pending --> Confirmed: confirm(settledBy, settledAt)
-    Confirmed --> Confirmed: decision.explain(person, reason) [person == settledBy, now - settledAt <= 10m] / replace reason
+    Confirmed --> Confirmed: decisions.explain(person, reason) [person == settledBy, now - settledAt <= 10m] / replace reason
 ```
 
 ## Who owns what
 
 - **Whether the ask is confirmed, who settled it, and when**: `owner_decisions`
-  in `crates/nessa-conversation/src/infrastructure/store.rs`, written only by
+  in `crates/nessa-conversation-stores/src/infrastructure/store.rs`, written only by
   the settle path (`settle.rs`).
-- **Who may explain an ask**: Cedar action `decision.explain` in
+- **Who may explain an ask**: Cedar action `decisions.explain` in
   `decisions.cedar` and `ownership.cedar` (`settlerOnly`, within the 10-minute
   window `EXPLAIN_WINDOW_MS = 600_000`).
 - **The 3-prompt-per-session cap on asking "Why?"**: the desktop window
@@ -74,7 +74,7 @@ stateDiagram-v2
 | `OnlySettlerExplains` | Any recorded reason was written only by the person who settled that ask. |
 | `OnlyWithinExplainWindow` | Any recorded reason arrived within the allowed window after confirmation. |
 | `NeverExplainUnsettledOrTakenBack` | An ask that is waiting, pending, or whose bind was taken back holds no reason. |
-| `LatestExplainWins` | A second accepted `decision.explain` replaces the earlier reason. |
+| `LatestExplainWins` | A second accepted `decisions.explain` replaces the earlier reason. |
 
 The negative controls are in
 [decision-explain.mjs](../../../../scripts/state-docs/probes/decision-explain.mjs).

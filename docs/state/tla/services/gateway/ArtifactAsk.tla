@@ -17,7 +17,7 @@
 \* names the thread as its cause, carries the lease of the delivery that
 \* made it, and lands under the session lock only while that lease is live
 \* and the store holds the thread. The thread's own life (replies, resolve,
-\* removal with its artifact or chat) is ArtifactComments.tla's; which
+\* removal with its artifact or chat) is ARTSTORE-018's; which
 \* turn runs next is the chat's turn queue, not this model's.
 EXTENDS Naturals
 

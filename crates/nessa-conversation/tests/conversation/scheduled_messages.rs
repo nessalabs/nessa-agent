@@ -1,11 +1,10 @@
-//! Scheduler application and durable-adapter recovery regressions.
-
-use super::super::{mutation::SubmissionPermit, records::SelectionHeld};
+use super::super::super::{records::SelectionHeld, sending::mutation::SubmissionPermit};
 use super::fold_catalogue_page;
 use crate::application::ConversationError;
 use crate::domain::Creation;
+use nessa_agent_engine::handles::Phase;
 use nessa_conversation_core::selection::Cause;
-use nessa_protocol::agents::AgentId;
+use nessa_types::agents::AgentId;
 use tokio::sync::Notify;
 
 #[test]
@@ -44,18 +43,16 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use nessa_auth::application::ports::{AccessError, Clock};
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_local_database::rusqlite::Connection;
-use nessa_sdk::application::agent_execution::commands::{
+use nessa_agent_domain::agent_execution::executions::Initiation;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::commands::{
     CreationFuture, CreationReceipt, CreationStorage, CreationStorageError, CreationStorageLease,
     MutationFailure, MutationOutcome, MutationReceipt, MutationStage,
 };
-use nessa_sdk::application::agent_execution::sessions::{
-    SessionStorage, StorageError, StorageFuture,
-};
-use nessa_sdk::domain::agent_execution::executions::Initiation;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::sessions::{SessionStorage, StorageError, StorageFuture};
+use nessa_auth::application::ports::{AccessError, Clock};
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_data::local::rusqlite::Connection;
 
 use super::{
     renew_while_held, schedule_caller, HistoryGeneration, PlanToken, PreferenceCommandOutcome,
@@ -79,13 +76,13 @@ use crate::conversation_test_support::{
 };
 use crate::domain::ContinuationCause;
 use crate::infrastructure::LocalScheduledMessages;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::domain::{
+use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
+use nessa_conversation_core::ConversationId;
+use nessa_session_store::RecordStorage;
+use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationSummary,
 };
-use nessa_protocol::conversation::view::ConversationModelChangeEffect;
-use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_session_view::view::ConversationModelChangeEffect;
 use std::path::Path;
 
 fn caller_as(action: &str) -> ConversationCaller {
@@ -109,7 +106,7 @@ fn facts(role: &str) -> UsageLimitPreferenceFacts {
         role: role.into(),
         active: true,
         grants: vec![UsageLimitPreferenceGrant {
-            action: "credential.manage".into(),
+            action: "machines.manage".into(),
             resource_id: "gateway".into(),
             organization_id: "org".into(),
         }],
@@ -137,7 +134,7 @@ fn service_stored(
     storage: Arc<dyn SessionStorage>,
 ) -> ConversationService {
     let provider = Arc::new(ProviderFactory::default());
-    ConversationService::new(
+    let service = ConversationService::new(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -161,11 +158,11 @@ fn service_stored(
         ConversationLimits::default(),
         None,
     )
-    .unwrap()
+    .unwrap();
+    service.disable_artifacts();
+    service
 }
 
-/// Allows an active admin and refuses every other role. The Cedar bundle is
-/// tested beside its policies; this double is what the service is shown.
 struct AdminOnly;
 
 impl UsageLimitPreferencePolicyEvaluator for AdminOnly {
@@ -185,57 +182,36 @@ impl UsageLimitPreferencePolicyEvaluator for AdminOnly {
     }
 }
 
-/// Preference changes and outcome timestamps, without a database.
 struct RecordingStore {
     enabled: AtomicBool,
     revision: AtomicU64,
-    /// False only for an enable this store has not settled or reverted.
     settled: AtomicBool,
-    /// `(enabled, person)` for each change. An unchanged write is absent.
     changes: Mutex<Vec<(bool, bool)>>,
     outcomes: Mutex<Vec<(String, u64)>>,
-    /// `(allowed, policy ids)` for each Cedar decision that committed.
     decisions: Mutex<Vec<(bool, Vec<String>)>>,
     fail_decision: AtomicBool,
     submits: AtomicUsize,
     opens: AtomicUsize,
-    /// Conversation ids passed to `open`, in order.
     opened: Mutex<Vec<String>>,
-    /// While set, `open` fails and a delivery or model reconciliation cannot commit.
     fail_open: AtomicBool,
     pass_open_once: AtomicBool,
-    /// While set, a delivery pass finds nothing due instead of failing the read.
     idle_delivery: AtomicBool,
-    /// `preference` fails this many times, then returns the stored boolean.
     preference_failures: AtomicUsize,
-    /// When set, delivery claims `due_row` and a submit retry is held until `retry_at_ms`.
     submit_attempts: AtomicBool,
     due_row: Mutex<Option<ScheduledMessage>>,
     retry_at_ms: AtomicU64,
     retry_failures: AtomicU32,
-    /// `(execution id, failures, retry_at_ms)` for each committed submit hold.
     defers: Mutex<Vec<(String, u32, u64)>>,
     reconciles: Mutex<HashMap<String, (u32, u64)>>,
-    /// The next reconcile-debt write fails. The service keeps the debt in memory.
     fail_reconcile_note: AtomicBool,
-    /// Receipts that committed, keyed by request id.
     commands: Mutex<HashMap<String, PreferenceCommandReceipt>>,
-    /// The request that installed the current unsettled enable.
     installed_request: Mutex<String>,
-    /// The next settlement loses, as a concurrent disable would.
     lose_settle: AtomicBool,
-    /// The next revert returns an error and writes nothing.
     fail_revert: AtomicBool,
-    /// The next this many outcome writes fail and leave the row due.
     fail_outcome: AtomicUsize,
-    /// The next outcome write reports the row gone and writes nothing.
     outcome_missing: AtomicBool,
-    /// The next submit hold returns false and writes no retry time.
     fail_defer: AtomicBool,
-    /// The next `begin_submit` returns an error and does not claim the row.
     fail_begin: AtomicBool,
-    /// `status` returns this. The outer `None` means the read fails.
-    /// The inner `None` means the row is gone.
     known_status: Mutex<Option<Option<String>>>,
 }
 
@@ -275,7 +251,6 @@ impl RecordingStore {
         }
     }
 
-    /// Settle `revision` when it is still the enabled preference.
     fn settle_revision(&self, revision: u64) -> bool {
         if self.lose_settle.swap(false, Ordering::SeqCst) {
             return false;
@@ -324,8 +299,6 @@ impl ScheduledMessageStore for RecordingStore {
         Box::pin(async { Ok(None) })
     }
 
-    // This double exercises unrelated store behavior; model invalidation has
-    // dedicated tests against LocalScheduledMessages.
     fn invalidate_usage_limit(
         &self,
         _: SelectionRequest<'_>,
@@ -686,6 +659,13 @@ impl ScheduledMessageStore for RecordingStore {
             }
         })
     }
+    fn continuation(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> ConversationFuture<'_, Option<crate::application::Continuation>> {
+        Box::pin(async { Ok(None) })
+    }
     fn continued_from(&self, _: &str, _: &str) -> ConversationFuture<'_, Option<String>> {
         Box::pin(async { Ok(None) })
     }
@@ -716,7 +696,6 @@ impl ScheduledMessageStore for RecordingStore {
             .lock()
             .unwrap()
             .push((execution_id.to_owned(), at_ms));
-        // A committed outcome is terminal. The row is no longer due.
         self.due_row.lock().unwrap().take();
         Box::pin(async { Ok(()) })
     }
@@ -791,7 +770,7 @@ struct TwoOwners {
 impl ConversationListing for TwoOwners {
     fn changes(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &crate::application::Catalogue,
         _: bool,
         _: u64,
         _: Option<crate::application::ChangeCursor>,
@@ -802,7 +781,7 @@ impl ConversationListing for TwoOwners {
     }
     fn listed(
         &self,
-        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: &[nessa_conversation_core::ConversationId],
         _: bool,
         _: &Reader,
     ) -> ConversationFuture<'_, Vec<ListedConversation>> {
@@ -838,6 +817,13 @@ impl ConversationListing for TwoOwners {
                 cursor: None,
             })
         })
+    }
+    fn owners_of_app(
+        &self,
+        _: &OrganizationId,
+        _: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
     fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async {
@@ -882,8 +868,6 @@ impl ScheduledMessageStore for NotifyOnDue {
         Box::pin(async { Ok(None) })
     }
 
-    // This double exercises unrelated store behavior; model invalidation has
-    // dedicated tests against LocalScheduledMessages.
     fn invalidate_usage_limit(
         &self,
         _: SelectionRequest<'_>,
@@ -950,8 +934,6 @@ impl ScheduledMessageStore for NotifyOnDue {
         Box::pin(async { Ok(Vec::new()) })
     }
     fn next_due(&self, _: u64) -> ConversationFuture<'_, Option<u64>> {
-        // One accept, during the first read. A later read must not notify:
-        // the loop would otherwise stay ready and never park.
         let scan = self.scans.fetch_add(1, Ordering::SeqCst);
         if scan == 0 {
             self.wakeup.notify_waiters();
@@ -987,6 +969,13 @@ impl ScheduledMessageStore for NotifyOnDue {
         _: u64,
     ) -> ConversationFuture<'_, bool> {
         Box::pin(async { Ok(false) })
+    }
+    fn continuation(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> ConversationFuture<'_, Option<crate::application::Continuation>> {
+        Box::pin(async { Ok(None) })
     }
     fn continued_from(&self, _: &str, _: &str) -> ConversationFuture<'_, Option<String>> {
         Box::pin(async { Ok(None) })
@@ -1041,8 +1030,6 @@ impl CreationStorage for ShiftStorage {
         _: String,
         create: bool,
     ) -> CreationFuture<'_, Option<Arc<dyn CreationStorageLease>>> {
-        // Read-only receipt recovery does not perform the simulated submit.
-        // Advance time only when the command effect opens its writable stream.
         if create {
             self.clock.0.store(9_000, Ordering::SeqCst);
         }
@@ -1237,7 +1224,7 @@ async fn a_continuation_accepted_during_the_scan_wakes_the_loop() {
     );
     let scans = Arc::new(AtomicUsize::new(0));
     service.bind_scheduled_messages(Arc::new(NotifyOnDue {
-        wakeup: service.inner.schedule_wakeup.clone(),
+        wakeup: service.inner.sending.schedule_wakeup.clone(),
         scans: scans.clone(),
     }));
     let retired = service.inner.retired.clone();
@@ -1302,7 +1289,9 @@ async fn the_outcome_clock_is_read_after_submission() {
             Arc::new(SubmissionPermit {
                 profile: Default::default(),
                 _outer: Some((
-                    service.inner.thread_admission.clone().lock_owned().await,
+                    service
+                        .thread_admission(&ConversationId::new(conversation).unwrap())
+                        .await,
                     service.inner.admission.clone().read_owned().await,
                 )),
                 _selection: service
@@ -1320,17 +1309,14 @@ async fn the_outcome_clock_is_read_after_submission() {
     );
 }
 
-/// A committed-session read that fails. Absence is `Ok(None)`.
 struct UnreadableSessions;
 
 impl SessionStorage for UnreadableSessions {
     fn read_committed(
         &self,
         _: SessionId,
-    ) -> StorageFuture<
-        '_,
-        Option<nessa_sdk::application::agent_execution::sessions::CommittedSession>,
-    > {
+    ) -> StorageFuture<'_, Option<nessa_agent_ports::agent_execution::sessions::CommittedSession>>
+    {
         Box::pin(async {
             Err(StorageError::Io(
                 "the committed session could not be read".into(),
@@ -1341,10 +1327,8 @@ impl SessionStorage for UnreadableSessions {
     fn open(
         &self,
         _: SessionId,
-    ) -> StorageFuture<
-        '_,
-        Box<dyn nessa_sdk::application::agent_execution::sessions::SessionStorageLease>,
-    > {
+    ) -> StorageFuture<'_, Box<dyn nessa_agent_ports::agent_execution::sessions::SessionStorageLease>>
+    {
         Box::pin(async {
             Err(StorageError::Io(
                 "the committed session could not be read".into(),
@@ -1399,7 +1383,9 @@ async fn a_failed_execution_read_does_not_settle_the_submission() {
             Arc::new(SubmissionPermit {
                 profile: Default::default(),
                 _outer: Some((
-                    service.inner.thread_admission.clone().lock_owned().await,
+                    service
+                        .thread_admission(&ConversationId::new(conversation).unwrap())
+                        .await,
                     service.inner.admission.clone().read_owned().await,
                 )),
                 _selection: service
@@ -1522,7 +1508,6 @@ async fn a_failed_outcome_waits_out_its_backoff_and_the_replay_records_it() {
         [("exec-1".into(), 1, 5_000 + SCHEDULE_RETRY_MS)]
     );
 
-    // The row is not due yet. A second pass does not take the lease again.
     assert_eq!(
         service.deliver_due_scheduled().await,
         Some(SCHEDULE_RETRY_MS)
@@ -1561,6 +1546,28 @@ async fn a_failed_outcome_waits_out_its_backoff_and_the_replay_records_it() {
         )]
     );
     assert_eq!(store.defers.lock().unwrap().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_continuation_is_sent_soon_after_a_machine_that_slept_past_it_wakes() {
+    let five_hours = 5 * 60 * 60 * 1_000;
+    let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
+    let store = Arc::new(RecordingStore::new(true));
+    let service = delivering(&clock, &store, "owner");
+    store
+        .retry_at_ms
+        .store(5_000 + five_hours, Ordering::SeqCst);
+    let retired = service.inner.retired.clone();
+    let task = tokio::spawn(async move { service.run_scheduled_messages().await });
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(store.submits.load(Ordering::SeqCst), 0);
+
+    clock.0.fetch_add(five_hours, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    let sent = store.submits.load(Ordering::SeqCst);
+    retired.send_replace(true);
+    task.await.unwrap();
+    assert_eq!(sent, 1, "the due continuation still waits for the timer");
 }
 
 #[tokio::test]
@@ -1625,8 +1632,6 @@ async fn a_failed_outcome_whose_retry_does_not_commit_still_waits() {
     assert!(store.defers.lock().unwrap().is_empty());
 }
 
-/// A `begin_submit` whose transaction does not commit is the same retry.
-/// A missed compare-and-set is not: this error leaves the row `delivering`.
 #[tokio::test]
 async fn a_begin_submit_error_waits_out_its_backoff() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
@@ -1661,9 +1666,6 @@ async fn a_begin_submit_error_waits_out_its_backoff() {
     assert!(store.defers.lock().unwrap().is_empty());
 }
 
-/// A `begin_submit` error keeps its attempt only while the row is still
-/// `delivering`. A cancel, including a preference that is now off, and a
-/// missing row drop it before the backoff ends.
 #[tokio::test]
 async fn a_cancelled_or_missing_row_drops_the_submit_attempt_this_process_kept() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
@@ -1709,8 +1711,6 @@ async fn a_cancelled_or_missing_row_drops_the_submit_attempt_this_process_kept()
     assert!(service.submit_retries().is_empty());
 }
 
-/// A retry the database refused is dropped once the outcome commits.
-/// Later passes do not keep walking that execution.
 #[tokio::test]
 async fn a_committed_outcome_drops_the_submit_attempt_this_process_kept() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
@@ -1735,8 +1735,6 @@ async fn a_committed_outcome_drops_the_submit_attempt_this_process_kept() {
     assert!(service.submit_retries().is_empty());
 }
 
-/// A missing row is terminal the same way. The attempt this process kept
-/// for the uncommitted retry does not stay behind.
 #[tokio::test]
 async fn a_missing_row_drops_the_submit_attempt_this_process_kept() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
@@ -2080,7 +2078,6 @@ async fn a_failed_delivery_plan_waits_out_its_backoff() {
     );
     let store = Arc::new(RecordingStore::new(true));
     store.submit_attempts.store(true, Ordering::SeqCst);
-    // This row has been claimed for delivery but has not crossed begin_submit.
     *store.known_status.lock().unwrap() = Some(Some("delivering".into()));
     store.fail_open.store(true, Ordering::SeqCst);
     *store.due_row.lock().unwrap() = Some(due_row("owner"));
@@ -2163,7 +2160,6 @@ async fn a_delivery_plan_the_database_refuses_does_not_spin() {
     );
     let store = Arc::new(RecordingStore::new(true));
     store.submit_attempts.store(true, Ordering::SeqCst);
-    // This row has been claimed for delivery but has not crossed begin_submit.
     *store.known_status.lock().unwrap() = Some(Some("delivering".into()));
     store.fail_open.store(true, Ordering::SeqCst);
     store.fail_reconcile_note.store(true, Ordering::SeqCst);
@@ -2186,6 +2182,15 @@ async fn a_delivery_plan_the_database_refuses_does_not_spin() {
         Some(SCHEDULE_RETRY_MS * 2)
     );
     assert_eq!(store.opens.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn spec_macc_009_a_scheduled_message_on_a_model_the_key_lacks_is_settled_as_refused() {
+    let refused = MutationFailure::Target(ConversationError::ModelNotOfferedByProvider);
+    assert_eq!(
+        super::settled_outcome(&refused),
+        Some((ScheduleSettlement::Refused, "model_not_offered_by_provider"))
+    );
 }
 
 #[tokio::test]
@@ -2224,7 +2229,7 @@ async fn a_model_request_records_absence_even_without_a_committed_session() {
                 1,
             )
             .unwrap(),
-            Some(nessa_protocol::agents::AgentId::CLAUDE),
+            Some(nessa_types::agents::AgentId::CLAUDE),
             ConversationModelId::new("opus").unwrap(),
             ConversationApprovalMode::Ask,
         )
@@ -2428,7 +2433,6 @@ async fn a_failed_model_reconciliation_is_retried_when_nothing_is_pending() {
     service.shutdown().await.unwrap();
 }
 
-/// A catalogue page that settles the enable, then fails the walk.
 struct SettleThenFail {
     store: Arc<RecordingStore>,
 }
@@ -2436,7 +2440,7 @@ struct SettleThenFail {
 impl ConversationListing for SettleThenFail {
     fn changes(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &crate::application::Catalogue,
         _: bool,
         _: u64,
         _: Option<crate::application::ChangeCursor>,
@@ -2447,7 +2451,7 @@ impl ConversationListing for SettleThenFail {
     }
     fn listed(
         &self,
-        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: &[nessa_conversation_core::ConversationId],
         _: bool,
         _: &Reader,
     ) -> ConversationFuture<'_, Vec<ListedConversation>> {
@@ -2481,6 +2485,13 @@ impl ConversationListing for SettleThenFail {
             })
         })
     }
+    fn owners_of_app(
+        &self,
+        _: &OrganizationId,
+        _: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
     fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async {
             Ok(vec![nessa_auth::domain::Owner::person(
@@ -2509,7 +2520,6 @@ async fn a_settled_enable_is_not_rolled_back_by_a_later_scan_failure() {
     assert_eq!(store.changes.lock().unwrap().as_slice(), &[(true, true)]);
 }
 
-/// Schedule-store reads that fail a counted number of times, and a scripted renew.
 struct ScriptedSchedule {
     enabled: AtomicBool,
     preference_failures: AtomicUsize,
@@ -2573,8 +2583,6 @@ impl ScheduledMessageStore for ScriptedSchedule {
         Box::pin(async { Ok(None) })
     }
 
-    // This double exercises unrelated store behavior; model invalidation has
-    // dedicated tests against LocalScheduledMessages.
     fn invalidate_usage_limit(
         &self,
         _: SelectionRequest<'_>,
@@ -2692,6 +2700,13 @@ impl ScheduledMessageStore for ScriptedSchedule {
         _: u64,
     ) -> ConversationFuture<'_, bool> {
         store_error()
+    }
+    fn continuation(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> ConversationFuture<'_, Option<crate::application::Continuation>> {
+        Box::pin(async { Ok(None) })
     }
     fn continued_from(&self, _: &str, _: &str) -> ConversationFuture<'_, Option<String>> {
         Box::pin(async { Ok(None) })
@@ -2860,8 +2875,6 @@ fn catch_up_backoff_doubles_until_it_is_capped() {
     assert_eq!(super::attempt_backoff(30), super::CATCH_UP_RETRY_MAX_MS);
 }
 
-/// The first page of `person-a` cannot say where to resume. `person-b`
-/// is the owner that page skips.
 struct FailThenPlan {
     conversation: crate::domain::Conversation,
     summary: ConversationSummary,
@@ -2872,7 +2885,7 @@ struct FailThenPlan {
 impl ConversationListing for FailThenPlan {
     fn changes(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &crate::application::Catalogue,
         _: bool,
         _: u64,
         _: Option<crate::application::ChangeCursor>,
@@ -2883,7 +2896,7 @@ impl ConversationListing for FailThenPlan {
     }
     fn listed(
         &self,
-        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: &[nessa_conversation_core::ConversationId],
         _: bool,
         _: &Reader,
     ) -> ConversationFuture<'_, Vec<ListedConversation>> {
@@ -2934,6 +2947,13 @@ impl ConversationListing for FailThenPlan {
                 cursor: None,
             })
         })
+    }
+    fn owners_of_app(
+        &self,
+        _: &OrganizationId,
+        _: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
     fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async {
@@ -3047,8 +3067,6 @@ async fn a_failed_catch_up_scan_schedules_the_skipped_owner_on_a_later_pass() {
         .unwrap();
 }
 
-/// A preference read that fails must not park the loop when delivery has
-/// nothing due. The next pass, after the backoff, traverses the owners.
 #[tokio::test(start_paused = true)]
 async fn a_failed_preference_read_retries_catch_up_when_nothing_is_due() {
     let id = ConversationId::new("33333333-3333-4333-8333-333333333333").unwrap();
@@ -3174,9 +3192,6 @@ fn blocked_conversation(id: &ConversationId) -> crate::domain::Conversation {
     .unwrap()
 }
 
-/// Catch-up has finished. A settlement whose plan cannot be read is tried
-/// again only after the backoff, and not on the tight loop that would
-/// otherwise see nothing due.
 #[tokio::test(start_paused = true)]
 async fn a_failed_settlement_is_retried_after_the_backoff() {
     let id = ConversationId::new("11111111-1111-4111-8111-111111111111").unwrap();
@@ -3385,8 +3400,6 @@ fn submitting_row(conversation: &str) -> ScheduledMessage {
     }
 }
 
-/// A retryable submit failure stays retryable, and the same process does
-/// not acquire the row again before the backoff.
 #[tokio::test]
 async fn a_retryable_submit_does_not_spin() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
@@ -3488,8 +3501,6 @@ async fn a_retryable_submit_whose_retry_does_not_commit_still_waits() {
     assert!(store.outcomes.lock().unwrap().is_empty());
     assert!(store.defers.lock().unwrap().is_empty());
 }
-/// Real schedule and command stores exercise preference changes after the
-/// schedule fence, including a restarted delivery owner.
 async fn disabled_recovery_fixture(
     directory: &Path,
     model: &str,
@@ -3806,8 +3817,6 @@ async fn preference_off_recovers_a_saved_turn_after_its_delivery_audit_failed() 
         )
         .await
         .is_err());
-    // Delete through the real owner: it erases saved history before the
-    // schedule payload. The durable Dispatched receipt must still recover.
     assert!(service
         .delete(id.clone(), caller_as("delete"))
         .await
@@ -4031,8 +4040,6 @@ async fn deletion_recovers_original_command_outcomes_after_failed_audit_and_rest
                         .unwrap();
                 }
                 drop(lease);
-                // Adopt the original owner's expired fence, then lose only the
-                // schedule outcome audit. The command journal stays committed.
                 let first_adoption = 5_000 + FENCE_LEASE_MS;
                 clock.0.store(first_adoption, Ordering::SeqCst);
                 schedule.fail_next_outcome_audit();
@@ -4187,7 +4194,7 @@ async fn a_thread_admission_precedes_the_scheduled_selection_permit() {
     let service = delivering(&clock, &store, "owner");
     let row = store.due_row.lock().unwrap().clone().unwrap();
     let id = ConversationId::new(&row.conversation).unwrap();
-    let threads = service.inner.thread_admission.clone().lock_owned().await;
+    let threads = service.thread_admission(&id).await;
     let delivery = service.deliver_due_scheduled();
     tokio::pin!(delivery);
     assert!(futures_util::poll!(&mut delivery).is_pending());
@@ -4255,7 +4262,7 @@ async fn a_detached_scheduled_command_keeps_its_submission_permit() {
     let permit = Arc::new(SubmissionPermit {
         profile: Default::default(),
         _outer: Some((
-            service.inner.thread_admission.clone().lock_owned().await,
+            service.thread_admission(&id).await,
             service.inner.admission.clone().read_owned().await,
         )),
         _selection: service.inner.records.mode_changes().lock(&id).await,
@@ -4289,7 +4296,12 @@ async fn a_detached_scheduled_command_keeps_its_submission_permit() {
     drop(waiting);
     assert!(service.inner.records.mode_changes().try_lock(&id).is_none());
     assert!(service.inner.admission.try_write().is_err());
-    assert!(service.inner.thread_admission.try_lock().is_err());
+    assert!(service
+        .inner
+        .records
+        .thread_families()
+        .try_lock(&id)
+        .is_none());
     commands.release.notify_one();
     let _released = tokio::time::timeout(
         Duration::from_secs(5),
@@ -4298,7 +4310,12 @@ async fn a_detached_scheduled_command_keeps_its_submission_permit() {
     .await
     .unwrap();
     assert!(service.inner.admission.try_write().is_ok());
-    assert!(service.inner.thread_admission.try_lock().is_ok());
+    assert!(service
+        .inner
+        .records
+        .thread_families()
+        .try_lock(&id)
+        .is_some());
 }
 
 #[tokio::test]
@@ -4323,9 +4340,6 @@ async fn a_retained_schedule_intent_does_not_relabel_a_distinct_person_command()
         .await
         .unwrap()
         .is_some());
-    // The schedule crossed its original begin_submit but its process died
-    // before SDK admission. This is a different real person action, not an
-    // exact retry of the automatic command's original request identity.
     let person = caller_as("distinct-person-request");
     tokio::time::timeout(
         Duration::from_secs(5),
@@ -4347,7 +4361,7 @@ async fn a_retained_schedule_intent_does_not_relabel_a_distinct_person_command()
     .unwrap()
     .unwrap();
     let committed = commands
-        .read_committed(super::super::conversation_session(&id))
+        .read_committed(super::super::super::conversation_session(&id))
         .await
         .unwrap()
         .unwrap();
@@ -4368,8 +4382,6 @@ async fn a_retained_schedule_intent_does_not_relabel_a_distinct_person_command()
 #[tokio::test]
 async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
     let directory = tempfile::tempdir().unwrap();
-    // Real SQLite schedule accept -> claim_due -> begin_submit -> close/reopen;
-    // real RecordStorage command + session store. No fabricated receipt/evidence.
     let (service, schedule, commands, clock, draft_row) =
         disabled_recovery_fixture(directory.path(), "test").await;
     let id = ConversationId::new(&draft_row.conversation).unwrap();
@@ -4386,9 +4398,6 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
         .await
         .unwrap();
 
-    // The reopened store must adopt the expired ORIGINAL fence. Obtain the
-    // actual row as decoded from SQLite, including its retained non-content
-    // command evidence; do not set command_evidence on a struct in the test.
     let adopted_at = 5_000 + FENCE_LEASE_MS;
     clock.0.store(adopted_at, Ordering::SeqCst);
     let rows = schedule.claim_due(adopted_at, 8).await.unwrap();
@@ -4407,9 +4416,6 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
     );
     let original_binding = super::scheduled_submit_binding(&id, &stored).unwrap();
 
-    // Invoke the real scheduler recovery/effect owner, not submit_command with
-    // a caller-supplied boolean claiming to be scheduled. It acquires the real
-    // thread/admission/selection permit and performs begin_submit adoption.
     tokio::time::timeout(Duration::from_secs(5), service.deliver_due_scheduled())
         .await
         .expect("automatic delivery completes within the existing five-second fixture bound");
@@ -4431,7 +4437,7 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
     assert_eq!(dispatched.outcome(), Some(MutationOutcome::Dispatched));
 
     let committed = commands
-        .read_committed(super::super::conversation_session(&id))
+        .read_committed(super::super::super::conversation_session(&id))
         .await
         .unwrap()
         .unwrap();
@@ -4442,7 +4448,7 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
         .expect("the scheduled command was actually saved in the SDK history");
     assert_eq!(
         automatic.request.user_message.sender(),
-        &nessa_sdk::domain::agent_execution::prompts::MessageSender::Person
+        &nessa_agent_domain::agent_execution::prompts::MessageSender::Person
     );
     let classified_after_automatic = service
         .person_turns(&id, &automatic_caller, &history)
@@ -4451,9 +4457,6 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
     schedule.fail_next_command_evidence_read();
     let failed_evidence_read = service.person_turns(&id, &automatic_caller, &history).await;
 
-    // Both positives use genuine public person admission. Identical prompt,
-    // surface, and a scheduling-looking execution spelling must not substitute
-    // for durable origin evidence. A prefix filter would fail this positive.
     let genuine = "explicit-person-after-automatic".to_owned();
     let lookalike = format!("{}-person-lookalike", stored.execution_id);
     for execution in [&genuine, &lookalike] {
@@ -4475,7 +4478,7 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
             .unwrap();
     }
     let committed = commands
-        .read_committed(super::super::conversation_session(&id))
+        .read_committed(super::super::super::conversation_session(&id))
         .await
         .unwrap()
         .unwrap();
@@ -4485,8 +4488,6 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
         .await
         .unwrap();
 
-    // Cleanup precedes the intended failing regression assertion, so the
-    // negative control does not leave the real process/storage fixture running.
     service.shutdown().await.unwrap();
     drop(service);
     commands.shutdown().await.unwrap();
@@ -4509,10 +4510,6 @@ async fn an_admitted_scheduled_continuation_is_not_an_explicit_person_turn() {
         "only real person receipts reauthorize report delivery; spelling and text confer no origin"
     );
 }
-
-// One real resolved SDK owner competes at the actual resume/export/delivery
-// entry points. The existing scheduled fixture refuses its stale target after
-// admission; this does not claim provider dispatch or the historical #1030 cause.
 
 #[derive(Default)]
 struct AdmissionOrderMarks(Mutex<HashMap<ConversationId, crate::application::UnfinishedMark>>);
@@ -4571,10 +4568,6 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
     let store = Arc::new(RecordingStore::new(true));
     let service = delivering(&clock, &store, "owner");
-    // These are different conversations: the thread guard is global. The
-    // existing delivery fixture's stale target must still complete its normal
-    // begin_submit/refusal cleanup once admitted. No nonexistent SDK owner is
-    // substituted for recovery's real resolved one.
     let id = ConversationId::new("22222222-2222-4222-8222-222222222222").unwrap();
     service
         .create(
@@ -4595,14 +4588,10 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
         .await
         .unwrap()
         .unwrap();
-    assert!(!live.agent.awaits_close());
     assert!(matches!(
-        live.agent.attachment_status().phase(),
-        nessa_sdk::application::agent_execution::agents::AttachmentPhase::Attached
-            | nessa_sdk::application::agent_execution::agents::AttachmentPhase::Absent
+        live.agent.state().phase(),
+        Phase::Ready | Phase::NotStarted | Phase::Recovering
     ));
-    // Observe the same full slot precondition without widening the private
-    // resumption helper's production visibility for this test.
     {
         let slots = service.inner.conversations.lock().await;
         assert!(slots.get(&id).is_some_and(|slot| {
@@ -4610,7 +4599,7 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
                 && matches!(slot.value.get(), Some(Ok(open)) if Arc::ptr_eq(open, &live))
         }));
     }
-    assert!(live.agent.is_idle().await);
+    assert!(live.agent.state().unfinished().is_empty());
     let marks = Arc::new(AdmissionOrderMarks::default());
     service.bind_unfinished_turns(marks.clone(), crate::application::FailureBackoff::default());
     service.mark_unfinished(&id).await.unwrap();
@@ -4620,20 +4609,35 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
     let waker = waker_ref(&wake);
     let mut context = Context::from_waker(&waker);
     let mut recovery = Box::pin(service.resume_owed(&id, live.clone()));
-    assert!(std::future::Future::poll(recovery.as_mut(), &mut context).is_pending());
-    let recovery_owned_thread_before_delivery = service.inner.thread_admission.try_lock().is_err();
-    // Writer FIFO is essential to the reported cycle: queue this writer after
-    // recovery's reader and before delivery's reader.
+    while service
+        .inner
+        .records
+        .thread_families()
+        .try_lock(&id)
+        .is_some()
+    {
+        assert!(std::future::Future::poll(recovery.as_mut(), &mut context).is_pending());
+        tokio::task::yield_now().await;
+    }
+    let recovery_owned_thread_before_delivery = service
+        .inner
+        .records
+        .thread_families()
+        .try_lock(&id)
+        .is_none();
     let mut export = Box::pin(service.hold_for_export());
     assert!(futures_util::poll!(&mut export).is_pending());
     let mut delivery = Box::pin(service.deliver_due_scheduled());
     assert!(futures_util::poll!(&mut delivery).is_pending());
-    let thread_owned_after_delivery_poll = service.inner.thread_admission.try_lock().is_err();
+    let thread_owned_after_delivery_poll = service
+        .inner
+        .records
+        .thread_families()
+        .try_lock(&id)
+        .is_none();
     assert_eq!(store.submits.load(Ordering::SeqCst), 0);
     wake.0.store(0, Ordering::SeqCst);
     drop(initial);
-    // The release synchronously wakes a queued reader. This distinguishes an
-    // actual admission waiter from an earlier attachment-owner/SDK wait.
     let reached_admission = wake.0.load(Ordering::SeqCst) > 0;
 
     let mut recovery_result = None;
@@ -4645,7 +4649,7 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
             },
             async {
                 let held = export.as_mut().await.unwrap();
-                drop(held); // The export cut ends; do not hold it over join!
+                drop(held);
             },
             async {
                 delivery.as_mut().await;
@@ -4655,9 +4659,6 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
     })
     .await;
     let stalled = finished.is_err();
-    // Cancellation here belongs only to the test's export waiter. In the
-    // negative control it breaks writer preference so real delivery and
-    // recovery can finish and release their own actual guards before failure.
     drop(export);
     if stalled {
         tokio::time::timeout(bound, async {
@@ -4680,7 +4681,12 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
     }
     drop(recovery);
     drop(delivery);
-    let no_thread_owner = service.inner.thread_admission.try_lock().is_ok();
+    let no_thread_owner = service
+        .inner
+        .records
+        .thread_families()
+        .try_lock(&id)
+        .is_some();
     let no_admission_owner = service.inner.admission.try_write().is_ok();
     let submitted = store.submits.load(Ordering::SeqCst);
     tokio::time::timeout(bound, service.shutdown())

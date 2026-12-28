@@ -29,7 +29,7 @@
     "P2-2": {
       "title": "Leader",
       "repository": "nessalabs/nessa-agent",
-      "owns": ["crates/nessa-sdk/src/infrastructure/session_storage/record.rs"],
+      "owns": ["crates/nessa-session-store/src/record.rs"],
       "creates": ["crates/nessa-deployment/src/application/", "crates/nessa-postgres/"],
       "stubs": ["crates/nessa-server/src/composition/stores/issues.rs"],
       "consumes": ["P2-0", "P2-1"],
@@ -85,7 +85,7 @@
     {
       "id": "S4",
       "item": "Session records",
-      "sites": ["crates/nessa-sdk/src/infrastructure/session_storage/record.rs"],
+      "sites": ["crates/nessa-session-store/src/record.rs"],
       "parts": [
         {
           "outcome": "port",

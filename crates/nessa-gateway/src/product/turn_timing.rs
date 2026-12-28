@@ -1,42 +1,11 @@
-//! How long a send waited for the first reply text, on this machine only.
-//!
-//! `conversation.send` notes the gateway clock when the turn is freshly
-//! queued, before its runner can publish. The time noted is when the send
-//! began, so the wait includes getting the turn under way. The next view of
-//! that turn that contains reply text (`kind` `text`, not empty, not a
-//! thought) records the elapsed milliseconds. A steer is not a send. A view
-//! with no reply text leaves the clock running. A retry of the same send
-//! does not start another clock. Pending clocks are keyed by conversation
-//! and execution, because an execution id is only unique inside one
-//! conversation.
-//!
-//! The read path does not open a file. It asks [`FirstTokenStore`], and the
-//! file work runs on a blocking thread. Composition builds the store: a file
-//! in the log directory, or an unavailable one. Tests substitute a store that
-//! is slow, failing, or unavailable. Nothing is sent off the machine.
-//!
-//! ```text
-//! conversation read ──ask──▶ FirstTokenStore
-//!                                │
-//!                    blocking thread ──record──▶ message-to-first-token-ms
-//! ```
-//!
-//! The arrow is the duration handed to the store. The file is the one
-//! `nessa doctor` reads.
-
 use super::super::core::local_timings::FileTimingJournal;
-use nessa_protocol::conversation::view::{ConversationPart, ConversationView};
+use nessa_session_view::view::{ConversationPart, ConversationView};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-/// Pending sends kept in memory. Older than this are dropped so a turn that
-/// never produces text cannot grow the map.
 const PENDING_LIMIT: usize = 32;
 
-/// Where a first-token duration is kept. The conversation read path owns this
-/// port; composition supplies the file, and tests supply their own.
 pub trait FirstTokenStore: Send + Sync {
-    /// Whether a duration would be kept. An unavailable store is not.
     fn available(&self) -> bool {
         true
     }
@@ -44,15 +13,12 @@ pub trait FirstTokenStore: Send + Sync {
     fn record(&self, elapsed_ms: u64) -> Result<(), FirstTokenFailure>;
 }
 
-/// Why a duration was not kept. `Failed` carries the store's own words for
-/// the log; callers branch on the variant.
 #[derive(Debug)]
 pub enum FirstTokenFailure {
     Unavailable,
     Failed(String),
 }
 
-/// The file beside `gateway.log`. Its journal serializes the whole rewrite.
 pub struct FileFirstTokenStore {
     journal: FileTimingJournal,
 }
@@ -73,8 +39,6 @@ impl FirstTokenStore for FileFirstTokenStore {
     }
 }
 
-/// A store that keeps nothing. Used until composition installs a file, and
-/// by tests that have no timing file.
 pub struct UnavailableFirstTokenStore;
 
 impl FirstTokenStore for UnavailableFirstTokenStore {
@@ -90,8 +54,6 @@ impl FirstTokenStore for UnavailableFirstTokenStore {
 struct PendingTurn {
     conversation_id: String,
     execution_id: String,
-    /// `None` after the duration was recorded, so a later retry of the same
-    /// send does not start another clock against text that is already there.
     started_ms: Option<u64>,
 }
 
@@ -112,9 +74,6 @@ impl TurnTimings {
         }
     }
 
-    /// Arm the clock for a newly admitted send. A second call for the same
-    /// conversation and execution leaves the original clock, including after
-    /// its duration was already recorded. Nothing is written.
     pub fn sent(&self, conversation_id: &str, execution_id: &str, started_ms: u64) {
         if !self.store.available() {
             return;
@@ -128,12 +87,8 @@ impl TurnTimings {
         );
     }
 
-    /// Record every pending turn of this view that now has reply text.
-    ///
-    /// The file write is not done here. A blocking thread asks the store, so
-    /// a slow disk does not hold the conversation read.
     pub fn observe(&self, view: &ConversationView, now_ms: u64) {
-        if !self.store.available() {
+        if !self.store.available() || view.posts_only == Some(true) {
             return;
         }
         let ready: Vec<&str> = view
@@ -183,7 +138,6 @@ fn lock(pending: &Mutex<Vec<PendingTurn>>) -> std::sync::MutexGuard<'_, Vec<Pend
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// A part the person would read as the reply, not a thought or an empty chunk.
 pub fn has_reply_text(parts: &[ConversationPart]) -> bool {
     parts
         .iter()

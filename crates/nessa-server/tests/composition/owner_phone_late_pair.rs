@@ -1,7 +1,5 @@
-//! Actual signed owner approval with a late physical Pair outcome.
-//! Actual signed socket request loses its observer while its real Pair is held.
 use super::*;
-use crate::device_pairing::ConversationReceivers;
+use crate::composition::conversation_receivers::ConversationReceivers;
 use nessa_auth::{
     adapters::pairing::{FilePairingState, OsEntropy},
     application::{
@@ -101,13 +99,13 @@ fn observer(
     token: &str,
     params: Value,
 ) -> tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<TcpStream>> {
-    let (mut socket, _) = tungstenite::connect(format!("ws://{address}/session")).unwrap();
+    let (mut socket, _) = tungstenite::connect(format!("ws://{address}/connection")).unwrap();
     let challenge = response(&mut socket);
-    socket.send(tungstenite::Message::Text(json!({"type":"req","id":"1","method":"session.authenticate","params":{"minVersion":1,"maxVersion":1,"nonce":challenge["payload"]["nonce"],"credential":token,"client":{"id":"nessa-cli"},"surface":{"kind":"cli","instance":"nessa-cli"}}}).to_string().into())).unwrap();
+    socket.send(tungstenite::Message::Text(json!({"type":"req","id":"1","method":"connection.authenticate","params":{"minVersion":1,"maxVersion":1,"nonce":challenge["payload"]["nonce"],"credential":token,"client":{"id":"nessa-cli"},"surface":{"kind":"cli","instance":"nessa-cli"}}}).to_string().into())).unwrap();
     assert_eq!(response(&mut socket)["ok"], true);
     socket
         .send(tungstenite::Message::Text(
-            json!({"type":"req","id":"2","method":"phone.authorize","params":params})
+            json!({"type":"req","id":"2","method":"phones.authorize","params":params})
                 .to_string()
                 .into(),
         ))
@@ -119,10 +117,10 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
 {
     let namespace = Namespace::new();
     let registry = namespace.registry();
+    let sign_in = Arc::new(SignInStore::new(Arc::clone(&registry)));
+    let devices = Arc::new(DeviceStore::new(Arc::clone(&registry)));
     let token = credential(&registry);
     let clock = Arc::new(Time(AtomicU64::new(SystemClock.unix_milliseconds())));
-    // A canonicalized temp path is a reparse point on Windows, which the
-    // private-directory check refuses. Unix resolves the temp alias first.
     #[cfg(windows)]
     let parent = namespace.root();
     #[cfg(not(windows))]
@@ -131,10 +129,15 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     nessa_local_storage::create_directory(&private).unwrap();
     nessa_local_storage::create_directory_beneath(&private, std::path::Path::new("state")).unwrap();
     let keys = Arc::new(FilePairingState::open(&private, std::path::Path::new("state")).unwrap());
-    let identity =
-        restore_gateway_identity(registry.clone(), keys.clone(), clock.clone(), OsEntropy)
-            .await
-            .unwrap();
+    let identity = restore_gateway_identity(
+        devices.clone(),
+        Arc::new(RegistryGatewayId(sign_in.clone())),
+        keys.clone(),
+        clock.clone(),
+        OsEntropy,
+    )
+    .await
+    .unwrap();
     let receivers = namespace.receivers();
     let (entered, parked) = oneshot::channel();
     let (release, released) = mpsc::sync_channel(1);
@@ -149,10 +152,10 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     });
     let gateway = Arc::new(
         GatewayPairing::open(PairingRuntimeDependencies {
-            enrollments: registry.clone(),
-            originals: registry.clone(),
-            introductions: registry.clone(),
-            access: registry.clone(),
+            enrollments: devices.clone(),
+            originals: devices.clone(),
+            introductions: devices.clone(),
+            access: sign_in.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             receivers: held.clone(),
             clock: clock.clone(),
@@ -187,7 +190,7 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
         gateway.clone(),
         Arc::new(|| Box::new(OsEntropy)),
     ));
-    let state = product(registry.clone()).with_pairing(commands);
+    let state = paired(product(registry.clone()), commands);
     let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = socket.local_addr().unwrap();
     let serving = tokio::spawn(async move {
@@ -201,7 +204,7 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     });
     let observed_socket = tokio::task::block_in_place(|| observer(address, &token, params.clone()));
     let paired = tokio::time::timeout(WAIT, parked).await.unwrap().unwrap();
-    let staging = registry
+    let staging = devices
         .pending_pairings()
         .unwrap()
         .iter()
@@ -213,12 +216,11 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     assert!(staging.receiver_binding().is_none());
     assert!(
         matches!(
-            registry.clone().acquire_stage(original_id),
+            devices.clone().acquire_stage(original_id),
             Err(PairingStoreError::StageOccupied)
         ),
         "physical Pair owns the stage before observer loss"
     );
-    // Close the actual observing socket; its lack of a result cannot release a physical stage.
     match observed_socket.get_ref() {
         tungstenite::stream::MaybeTlsStream::Plain(socket) => {
             socket.shutdown(Shutdown::Both).unwrap()
@@ -227,19 +229,19 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     };
     drop(observed_socket);
     assert!(matches!(
-        registry.clone().acquire_stage(original_id),
+        devices.clone().acquire_stage(original_id),
         Err(PairingStoreError::StageOccupied)
     ));
     clock.0.store(staging.expires_at_ms() + 1, Ordering::SeqCst);
     let terminal = tokio::task::block_in_place(|| {
         let mut client = ProductClient::connect(address, &token);
-        client.ok("phone.authorize", params.clone())
+        client.ok("phones.authorize", params.clone())
     });
     assert_eq!(terminal["phase"], "terminal");
     assert_eq!(terminal["terminal"]["cause"], "expired");
     assert_eq!(terminal["cleanupPending"], true);
     assert!(matches!(
-        registry.clone().acquire_stage(original_id),
+        devices.clone().acquire_stage(original_id),
         Err(PairingStoreError::StageOccupied)
     ));
     assert_eq!(held.pairs.load(Ordering::SeqCst), 1);
@@ -270,7 +272,7 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
         .unwrap()
         .unwrap();
     tokio::time::timeout(WAIT, shutdown).await.unwrap().unwrap();
-    let settled = registry.read_pairing(original_id).unwrap();
+    let settled = devices.read_pairing(original_id).unwrap();
     assert_eq!(settled.phase(), PairingPhase::Terminal);
     assert_eq!(
         settled.terminal().unwrap().0,
@@ -286,9 +288,8 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     assert!(!binding.active);
     assert_eq!(binding.receiver_id, paired.receiver().as_str());
     assert_eq!(binding.access_epoch, fenced.epoch());
-    // No canonical delegated publication occurred; the stopped stage is historical evidence.
     assert!(matches!(
-        registry.read(paired.credential()).await,
+        sign_in.read(paired.credential()).await,
         Err(AccessError::InvalidCredential)
     ));
     stop.send(()).unwrap();

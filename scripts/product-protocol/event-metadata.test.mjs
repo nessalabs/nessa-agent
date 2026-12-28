@@ -9,47 +9,50 @@ const schema = JSON.parse(
 )
 const ajv = new Ajv2020({ strict: false })
 ajv.addSchema(schema)
-const validate = ajv.getSchema(`${schema.$id}#/$defs/ConversationEvent`)
+const validate = ajv.getSchema(`${schema.$id}#/$defs/SessionEvent`)
 const rules = eventMetadataRules(schema)
-const base = { id: "one", cursor: "one" }
+const base = { id: "one" }
 
 test("event filter schema distinguishes omitted options from malformed supplied values", () => {
-  const validateOptions = ajv.getSchema(
-    `${schema.$id}#/$defs/ConversationSubscribeEventsParams`,
-  )
-  const conversationId = "00000000-0000-4000-8000-000000000001"
+  const validateOptions = ajv.getSchema(`${schema.$id}#/$defs/SessionsFollowParams`)
+  const asked = {
+    followId: "f1",
+    sessionId: "00000000-0000-4000-8000-000000000001",
+  }
   for (const options of [
     {},
     { kinds: ["turn.ended"] },
-    { kinds: schema.$defs.ConversationEventKind.enum },
-    { replay: false },
+    { kinds: schema.$defs.SessionEventKind.enum },
+    { from: "first" },
+    { after: "place", from: "first" },
   ])
-    assert.equal(validateOptions({ conversationId, ...options }), true)
+    assert.equal(validateOptions({ ...asked, ...options }), true)
   for (const options of [
     { kinds: [] },
     { kinds: ["turn.ended", "turn.ended"] },
-    { kinds: [...schema.$defs.ConversationEventKind.enum, "turn.ended"] },
+    { kinds: [...schema.$defs.SessionEventKind.enum, "turn.ended"] },
     { kinds: null },
     { kinds: "turn.ended" },
     { kinds: ["future.unknown"] },
     { after: null },
-    { replay: null },
-    { after: "cursor", replay: false },
+    { from: null },
+    { from: "last" },
+    { replay: true },
   ])
     assert.equal(
-      validateOptions({ conversationId, ...options }),
+      validateOptions({ ...asked, ...options }),
       false,
       JSON.stringify(options),
     )
 })
 const valid = [
-  { kind: "turn.accepted", executionId: "turn", status: "accepted" },
-  { kind: "turn.started", executionId: "turn", status: "running" },
-  { kind: "turn.ended", executionId: "turn", status: "settled", outcome: "completed" },
-  { kind: "tool.updated", executionId: "turn", toolId: "tool" },
+  { kind: "turn.accepted", turnId: "turn", status: "accepted" },
+  { kind: "turn.started", turnId: "turn", status: "running" },
+  { kind: "turn.ended", turnId: "turn", status: "settled", outcome: "completed" },
+  { kind: "tool.updated", turnId: "turn", toolId: "tool" },
   {
     kind: "tool.updated",
-    executionId: "turn",
+    turnId: "turn",
     toolId: "tool",
     name: "shell",
     status: "running",
@@ -57,7 +60,7 @@ const valid = [
   { kind: "state.changed", status: "opened" },
   {
     kind: "state.changed",
-    executionId: "turn",
+    turnId: "turn",
     status: "settlement_updated",
     outcome: "failed",
   },
@@ -74,20 +77,20 @@ const valid = [
     "waiting_question",
     "question_closed",
     "stop_requested",
-  ].map((status) => ({ kind: "state.changed", executionId: "turn", status })),
+  ].map((status) => ({ kind: "state.changed", turnId: "turn", status })),
 ]
 const invalid = [
   { kind: "turn.ended" },
-  { kind: "turn.ended", executionId: "turn", status: "settled" },
-  { kind: "turn.started", executionId: "turn", status: "settled" },
-  { kind: "turn.accepted", executionId: "turn", status: "accepted", toolId: "tool" },
-  { kind: "tool.updated", executionId: "turn" },
+  { kind: "turn.ended", turnId: "turn", status: "settled" },
+  { kind: "turn.started", turnId: "turn", status: "settled" },
+  { kind: "turn.accepted", turnId: "turn", status: "accepted", toolId: "tool" },
+  { kind: "tool.updated", turnId: "turn" },
   { kind: "tool.updated", toolId: "tool" },
-  { kind: "tool.updated", executionId: "turn", toolId: "tool", outcome: "completed" },
-  { kind: "state.changed", status: "opened", executionId: "turn" },
-  { kind: "state.changed", status: "settlement_updated", executionId: "turn" },
+  { kind: "tool.updated", turnId: "turn", toolId: "tool", outcome: "completed" },
+  { kind: "state.changed", status: "opened", turnId: "turn" },
+  { kind: "state.changed", status: "settlement_updated", turnId: "turn" },
   { kind: "state.changed", status: "waiting_question" },
-  { kind: "state.changed", status: "queued", executionId: "turn", outcome: "failed" },
+  { kind: "state.changed", status: "queued", turnId: "turn", outcome: "failed" },
 ]
 function publishedAccepts(event) {
   return rules.some(
@@ -114,10 +117,10 @@ test("canonical semantic shapes and published declarations agree on sparse and c
 })
 test("changing the canonical required field changes published validation data", () => {
   const changed = structuredClone(schema)
-  changed.$defs.ConversationEvent.allOf[0].then.required.push("name")
+  changed.$defs.SessionEvent.allOf[0].then.required.push("name")
   assert.ok(eventMetadataRules(changed)[0].required.includes("name"))
   const incomplete = structuredClone(schema)
-  incomplete.$defs.ConversationEvent.allOf.pop()
+  incomplete.$defs.SessionEvent.allOf.pop()
   assert.throws(() => eventMetadataRules(incomplete), /Every semantic event kind/)
 })
 
@@ -143,7 +146,7 @@ test("unsupported conditional constraints fail publication rather than disappear
     },
   ]) {
     const changed = structuredClone(schema)
-    mutate(changed.$defs.ConversationEvent.allOf[0])
+    mutate(changed.$defs.SessionEvent.allOf[0])
     assert.throws(() => eventMetadataRules(changed), /Unsupported|Invalid forbidden/)
   }
 })

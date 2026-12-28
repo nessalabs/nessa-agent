@@ -36,4 +36,4 @@ CREATE TABLE phone_intent_event (
     )
 ) STRICT, WITHOUT ROWID;
 
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;

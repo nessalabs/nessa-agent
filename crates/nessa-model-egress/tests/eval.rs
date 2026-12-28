@@ -32,7 +32,7 @@ async fn a_sqlite_ledger_keeps_the_process_clock() {
     let path = data.path().join("egress").join("ledger.sqlite");
     nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
     let ledger = Ledger::over(
-        nessa_sql::SqlStore::sqlite(&path, SCHEMA, nessa_deployment_core::Epoch::FIRST).unwrap(),
+        nessa_data::SqlStore::sqlite(&path, SCHEMA, nessa_deployment_core::Epoch::FIRST).unwrap(),
     );
     let ahead = Duration::from_secs(40 * 24 * 60 * 60);
     let before = ledger.accounts().await.unwrap().now_ms;

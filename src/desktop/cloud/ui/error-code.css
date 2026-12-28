@@ -1,0 +1,18 @@
+.cloud-error-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+[role="status"] + .cloud-error-code {
+  display: flex;
+}
+.cloud-error-code > [data-error-copy] {
+  margin-block: -5px;
+}
+.cloud-error-code > code {
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+  -webkit-user-select: text;
+}

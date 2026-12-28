@@ -1,5 +1,3 @@
-//! A minimal authenticated `/session` client for the owner pairing methods:
-//! the real WebSocket handshake, one request at a time.
 use serde_json::{json, Value};
 #[cfg(unix)]
 use std::io::ErrorKind;
@@ -15,18 +13,17 @@ pub struct ProductClient {
     events: Vec<Value>,
 }
 impl ProductClient {
-    /// Connect and authenticate with `credential`, as the CLI does.
     pub fn connect(address: SocketAddr, credential: &str) -> Self {
-        let (mut socket, _) = tungstenite::connect(format!("ws://{address}/session")).unwrap();
+        let (mut socket, _) = tungstenite::connect(format!("ws://{address}/connection")).unwrap();
         let challenge = read(&mut socket);
-        assert_eq!(challenge["event"], "session.challenge", "{challenge}");
+        assert_eq!(challenge["event"], "connection.challenged", "{challenge}");
         let mut client = Self {
             socket,
             next: 0,
             events: Vec::new(),
         };
         let ready = client.call(
-            "session.authenticate",
+            "connection.authenticate",
             json!({
                 "minVersion": 1,
                 "maxVersion": 1,
@@ -39,12 +36,10 @@ impl ProductClient {
         assert_eq!(ready["ok"], true, "{ready}");
         client
     }
-    /// Send one request and require its response frame.
     pub fn call(&mut self, method: &str, params: Value) -> Value {
         self.call_response_or_close(method, params)
             .expect("request answered before terminal close")
     }
-    /// Send one request and retain a typed terminal close instead of discarding it.
     pub fn call_response_or_close(
         &mut self,
         method: &str,
@@ -81,13 +76,11 @@ impl ProductClient {
             }
         }
     }
-    /// The successful payload of `method`, or a panic naming its refusal.
     pub fn ok(&mut self, method: &str, params: Value) -> Value {
         let frame = self.call(method, params);
         assert_eq!(frame["ok"], true, "{method}: {frame}");
         frame["payload"].clone()
     }
-    /// The refusal code of `method`, or a panic if it succeeded.
     pub fn refused(&mut self, method: &str, params: Value) -> String {
         let frame = self.call(method, params);
         assert_eq!(frame["ok"], false, "{method} succeeded: {frame}");

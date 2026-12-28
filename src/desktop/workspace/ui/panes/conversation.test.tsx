@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A pane's composer shows the model its next message is sent with, whoever
- * changed it: the workspace's `modelForNextTurn` is the one owner, and the
- * picker renders from it. An agent's `chooseModel` and a newer summary from
- * the source each change what the picker shows while the composer stays
- * mounted, and the next message goes with what was shown.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -22,6 +15,9 @@ import {
 import { workspaceActions } from "../../adapters/store/slice"
 import { WorkspaceSourceError, WorkspaceModelError } from "../../application/ports"
 import { emptyTranscript, type Transcript } from "../../model/transcript"
+import described from "../../../../../protocol/defaults/agents-described.json"
+import { learnAgents } from "../../../../onboarding/model/onboarding"
+import { ReplyPill } from "../overview/reply-pill"
 import { ClockProvider } from "../../../../clock"
 import type { ModelRef } from "../../model/workspace-index"
 import {
@@ -47,7 +43,6 @@ let host: HTMLDivElement
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  // Advanced, so the composer shows its model chip (`app-mode`); Simple's + is `composer.test.tsx`'s.
   localStorage.setItem(
     "nessa.desktop.app-mode",
     JSON.stringify({ mode: "advanced", picks: {} }),
@@ -93,16 +88,13 @@ async function conversation(source: FakeSource = fakeSource()) {
   return { store, source }
 }
 
-/** The model the composer's picker shows. */
 const shownModel = () =>
   host.querySelector(".desktop-chip-model")?.getAttribute("aria-label") ?? ""
 const field = () => host.querySelector('textarea[aria-label="Message"]')
-/** What the picker says, as its tooltip, and whether it marks a warning. */
 const pickerAnchor = () =>
   host.querySelector(".desktop-chip-model")?.closest(".desktop-tip-anchor")
 const pickerSays = () => pickerAnchor()?.getAttribute("data-tooltip")
 const pickerWarns = () => pickerAnchor()?.getAttribute("data-attention") === "warning"
-/** The composer holds the draft and its row of controls, and nothing that says anything. */
 const composerSaysNothing = () => {
   const form = host.querySelector(".desktop-composer")
   return (
@@ -116,7 +108,6 @@ const composerSaysNothing = () => {
   )
 }
 
-/** The model the source was asked to send the last message with. */
 async function sentWith(store: Store, source: FakeSource, sessionId: string) {
   await act(async () => {
     await store.dispatch(sendMessage({ sessionId, text: "next", initiator: "person" }))
@@ -124,6 +115,47 @@ async function sentWith(store: Store, source: FakeSource, sessionId: string) {
   const sends = source.calls.filter((call) => call[0] === "send")
   return (sends.at(-1)?.[1] as { model?: ModelRef } | undefined)?.model
 }
+
+describe("Send before the window knows which agent runs the chat", () => {
+  const known = described as Parameters<typeof learnAgents>[0]
+  const forget = () => learnAgents({ ...known, items: [] })
+  afterEach(() => learnAgents(known))
+  const sendButton = () =>
+    host.querySelector<HTMLButtonElement>('button[aria-label="Send"]')
+  const sends = (source: FakeSource) => source.calls.filter((call) => call[0] === "send")
+
+  it.each([
+    ["the pane", <Conversation sessionId="a" onHeadingVisible={() => {}} />],
+    ["the overview", <ReplyPill sessionId="a" agent="Claude" onLeave={() => {}} />],
+  ])(
+    "[TURN-017|test|send-waits-for-the-agent] waits in %s, keeps the words, and sends them after",
+    async (_place, view) => {
+      const { store, source } = await conversation()
+      await mount(store, view)
+      await act(async () => {
+        forget()
+        store.dispatch(setComposerText({ sessionId: "a", text: "Keep me." }))
+      })
+      const outcome = await store.dispatch(
+        sendMessage({
+          sessionId: "a",
+          initiator: "person",
+          selection: { draft: store.getState().workspace.composerText["a"] },
+        }),
+      )
+      expect(outcome).toBe("not-asked")
+      expect(sendButton()?.disabled).toBe(true)
+      expect(store.getState().workspace.composerText["a"]?.text).toBe("Keep me.")
+      expect(sends(source)).toHaveLength(0)
+
+      await act(async () => learnAgents(known))
+      expect(sendButton()?.disabled).toBe(false)
+      await act(async () => sendButton()?.click())
+      expect(sends(source)).toHaveLength(1)
+      expect(store.getState().workspace.composerText["a"]).toBeUndefined()
+    },
+  )
+})
 
 describe("a pane's composer shows the model the next message is sent with", () => {
   it("shows a staged pick at once and sends on it once the source takes it", async () => {
@@ -199,7 +231,7 @@ describe("a pane's composer shows the model the next message is sent with", () =
       const { store, source } = await conversation()
       source.setModel = async () => {
         throw new WorkspaceModelError("unavailable", uncertain, {
-          code: "conversation_configuration_changed",
+          code: "session_setup_changed",
           message: "changed",
         })
       }
@@ -339,7 +371,6 @@ describe("a pane's composer shows the model the next message is sent with", () =
       store.dispatch(setComposerText({ sessionId: "a", text: "next" }))
     })
     expect(composerSaysNothing()).toBe(true)
-    // The picker says the send checks it, since the send may run on that model.
     expect(pickerSays()).toBe(
       "The change to GPT-6 Astra isn’t confirmed. Sending checks it first.",
     )
@@ -420,10 +451,6 @@ describe("a new session's home in a pane", () => {
     const draftId = store.dispatch(newSession())
     if (!draftId) throw new Error("no draft")
     await mount(store, <PaneHome sessionId={draftId} onSend={() => {}} />)
-    // Which shape it takes is the pane's container query (`conversation.css`),
-    // which a DOM without layout cannot run: where a small pane docks this box,
-    // and that the draft and caret survive, `responsive.mjs --only home-shape`
-    // measures in a browser.
     expect(host.querySelectorAll(".desktop-composer")).toHaveLength(1)
     expect(
       host.querySelector(".desktop-home .workspace-dock > .desktop-composer"),
@@ -479,7 +506,6 @@ describe("a pane's composer offers Stop while the agent is at work", () => {
     expect(button()?.getAttribute("aria-label")).toBe("Send")
     await show(source, atWork({ activity: { label: "Running cargo test", since: 1 } }))
     expect(button()?.getAttribute("aria-label")).toBe("Stop")
-    // Stop needs no draft: it is pressable with the field empty.
     expect(button()?.disabled).toBe(false)
     await act(async () => {
       button()?.click()
@@ -496,8 +522,6 @@ describe("a pane's composer offers Stop while the agent is at work", () => {
     await act(async () => {
       store.dispatch(openSession({ sessionId: "a" }))
     })
-    // The gateway's view past its review limit: no approval shown, its
-    // notice instead, and the turn's reply still being written.
     await show(
       source,
       atWork({

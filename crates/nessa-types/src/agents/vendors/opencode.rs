@@ -56,6 +56,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     ),
     terminal_apps: &[],
     composer_default_model: None,
+    usual_model: None,
 };
 
 impl crate::agents::AgentId {

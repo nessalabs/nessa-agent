@@ -43,7 +43,6 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, configured =
   })
   t.after(() => worker.dispose())
   const db = await worker.getD1Database("DB")
-  // Each migration statement is separated by a blank line; trigger bodies stay intact.
   await db.exec(
     schema
       .split(/\n\s*\n/)
@@ -145,7 +144,6 @@ test("a reused delivery ID cannot replace its payload or event", async (t) => {
 
 test("concurrent deliveries cannot exceed the last free row", async (t) => {
   const { worker, db } = await fixture(t)
-  // Exercise the global ceiling independently of the separately tested tenant ceiling.
   await db.exec("DROP TRIGGER relay_installation_admission")
   const headers = signed("{}")
   await worker.dispatchFetch("https://service.test/github/webhook", {
@@ -189,7 +187,6 @@ test("concurrent deliveries cannot exceed the last free row", async (t) => {
 
 test("the byte ceiling refuses new deliveries without evicting accepted data", async (t) => {
   const { worker, db } = await fixture(t)
-  // Exercise the global ceiling independently of the separately tested tenant ceiling.
   await db.exec("DROP TRIGGER relay_installation_admission")
   const headers = signed("{}")
   await worker.dispatchFetch("https://service.test/github/webhook", {
@@ -435,7 +432,6 @@ test("a busy signed installation cannot consume another installation's inbox all
 
 test("installation byte quotas retain accepted data and account for deletion", async (t) => {
   const { worker, db } = await fixture(t)
-  // Seed near the byte ceiling with realistic accounting; no row-count ceiling.
   const body = JSON.stringify({ installation: { id: 90 } })
   await db
     .prepare(

@@ -1,15 +1,16 @@
-//! A cancellation receipt can commit before the provider turn settles.
 use super::*;
+use crate::application::service::faulty_storage::{Fault, FaultyStorage};
 use crate::application::{FailureBackoff, UnfinishedTurns};
-use nessa_sdk::application::agent_execution::sessions::{
-    CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
-    SessionSaveUnit, SessionStorageLease, StorageFuture,
+use nessa_agent_domain::agent_execution::executions::{ExecutionOutcome, SchedulingCause};
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::providers::{
+    ExecutionReport, ProviderExecutionReply, ProviderSessionState,
 };
-use nessa_sdk::domain::agent_execution::executions::SchedulingCause;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::sessions::{
+    CommittedSession, HostTurnOutcome, SessionChange, SessionLoad, SessionSaveGeneration,
+    SessionSaveReceipt, SessionSaveUnit, SessionStorageLease, StorageFuture,
+};
 
-/// Refuse only the exact parent's final decline, independently of whether
-/// the real SQLite owner committed before its acknowledgement was lost.
 struct DeclineFault {
     remaining: Mutex<usize>,
     commit: bool,
@@ -88,12 +89,17 @@ fn confirmed_stop_crash_child() {
         .block_on(async {
             let provider = Arc::new(ProviderFactory::default());
             provider.turn_cancel.store(true, Ordering::SeqCst);
-            let (service, storage, _metadata) = fixture(&root, provider.clone());
+            let (mut service, storage, _metadata) = fixture(&root, provider.clone());
+            let died = Arc::new(AtomicBool::new(false));
+            if stage == "finished" {
+                Arc::get_mut(&mut service.inner).unwrap().storage = Arc::new(FaultyStorage {
+                    fault: Fault::DiesAfterTheReport { died: died.clone() },
+                    inner: storage.clone(),
+                });
+            }
             bind(&service, &storage, &root, cascade).await;
             opened(&service, &provider, &target).await;
-            // Native cancel acknowledges, but this separate execution gate keeps
-            // settlement unfinished. Killing now leaves real Running SDK history.
-            let _parent = hold_turn(&service, &provider, &target, "parent").await;
+            let parent_turn = hold_turn(&service, &provider, &target, "parent").await;
             let root_only = stage == "owed-root-close";
             let child_id = if root_only {
                 target.clone()
@@ -130,7 +136,7 @@ fn confirmed_stop_crash_child() {
                         .is_err());
                     assert_eq!(provider.cancel_calls.load(Ordering::SeqCst), 0);
                 }
-                "attempted" => {
+                "attempted" | "finished" => {
                     let (release, gate) = oneshot::channel();
                     _held_cancel = Some(release);
                     *provider.cancel_gate.lock().unwrap() = Some(gate);
@@ -151,6 +157,26 @@ fn confirmed_stop_crash_child() {
                         }
                     });
                     tokio::time::timeout(TURN_HOLD_HANG, entered).await.unwrap();
+                    if stage == "finished" {
+                        *provider.execution_reply.lock().unwrap() =
+                            Some(ProviderExecutionReply::Finished(ExecutionReport::new(
+                                Some(Ok(ExecutionOutcome::Completed)),
+                                None,
+                                ProviderSessionState::Usable,
+                            )));
+                        parent_turn.send(()).unwrap();
+                        let gone = async {
+                            while !died.load(Ordering::SeqCst) {
+                                tokio::task::yield_now().await;
+                            }
+                        };
+                        tokio::time::timeout(TURN_HOLD_HANG, gone).await.unwrap();
+                        std::fs::write(root.join("confirmed-child"), child_id.to_string()).unwrap();
+                        let marker = root.join("confirmed-stop.pending");
+                        std::fs::write(&marker, b"1").unwrap();
+                        std::fs::rename(marker, root.join("confirmed-stop")).unwrap();
+                        std::future::pending::<()>().await;
+                    }
                 }
                 "settled" => {
                     _held_cancel = None;
@@ -173,7 +199,7 @@ fn confirmed_stop_crash_child() {
                 other => panic!("unknown Stop stage {other}"),
             }
             let live = service.resolve(&target, &caller("inspect")).await.unwrap();
-            let history = live.agent.session_manager().snapshot().await.unwrap();
+            let history = live.agent.session().snapshot().await.unwrap();
             let parent = history
                 .invocations
                 .iter()
@@ -201,7 +227,7 @@ async fn crash_after_stop(
     let log = root.with_extension("crash.log");
     let output = std::fs::File::create(&log).unwrap();
     let mut process = ChildOwner(Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "application::service::mutation::tests::parent_stop::confirmed_recovery::confirmed_stop_crash_child", "--ignored", "--nocapture"])
+        .args(["--exact", "application::service::sending::mutation::tests::parent_stop::confirmed_recovery::confirmed_stop_crash_child", "--ignored", "--nocapture"])
         .env("NESSA_MUTATION_ROOT", root).env("NESSA_MUTATION_TARGET", target.to_string())
         .env("NESSA_STOP_CASCADE", cascade.to_string()).env("NESSA_STOP_STAGE",stage)
         .stdout(Stdio::from(output.try_clone().unwrap())).stderr(Stdio::from(output)).spawn().unwrap());
@@ -222,7 +248,6 @@ async fn a_confirmed_stop_survives_process_loss_before_turn_settlement() {
         let provider = Arc::new(ProviderFactory::default());
         provider.turn_cancel.store(true, Ordering::SeqCst);
         let (service, storage, metadata) = fixture(&root, provider.clone());
-        // Settings changes do not reinterpret a confirmed selection.
         bind(&service, &storage, &root, !cascade).await;
         service.bind_unfinished_turns(metadata.clone(), FailureBackoff::default());
         service.mark_unfinished(&target).await.unwrap();
@@ -230,13 +255,11 @@ async fn a_confirmed_stop_survives_process_loss_before_turn_settlement() {
             .resolve(&target, &caller("inspect-reopened"))
             .await
             .unwrap();
-        assert_eq!(live.agent.owed_turns().await.len(), 1);
-        assert!(service.resume_owed(&target, live.clone()).await);
         assert!(
-            live.agent.owed_turns().await.is_empty(),
+            live.agent.recovery().list().await.is_empty(),
             "a confirmed Stop must not remain owed after a crash"
         );
-        let history = live.agent.session_manager().snapshot().await.unwrap();
+        let history = live.agent.session().snapshot().await.unwrap();
         let parent = history
             .invocations
             .iter()
@@ -244,13 +267,14 @@ async fn a_confirmed_stop_survives_process_loss_before_turn_settlement() {
             .unwrap();
         assert_eq!(
             parent.scheduling.last().unwrap().cause,
-            SchedulingCause::NotResumed
+            SchedulingCause::TurnStopped
         );
         assert_eq!(
             parent.scheduling.last().unwrap().actor.as_ref(),
             Some(&caller("confirmed-stop").actor().unwrap())
         );
         assert!(resumed_turn_id(&history.invocations, &parent.request.execution_id).is_none());
+        assert!(service.resume_owed(&target, live.clone()).await);
         assert!(
             !service.resume_owed(&target, live.clone()).await,
             "reconciled idle work clears its mark"
@@ -263,9 +287,9 @@ async fn a_confirmed_stop_survives_process_loss_before_turn_settlement() {
             .resolve(&child_id, &caller("inspect-child"))
             .await
             .unwrap();
-        assert_eq!(child_live.agent.owed_turns().await.len(), 1);
+        let child_owed = child_live.agent.recovery().list().await.len();
+        assert_eq!(child_owed, usize::from(!cascade));
         service.mark_unfinished(&child_id).await.unwrap();
-        // A non-cascading Stop never paid for the child's continuation.
         if cascade {
             let receipts = storage.mutations("person".into()).await.unwrap();
             let child_receipt = receipts
@@ -285,7 +309,7 @@ async fn a_confirmed_stop_survives_process_loss_before_turn_settlement() {
                 "child Acceptances precede the root"
             );
             assert!(service.resume_owed(&child_id, child_live.clone()).await);
-            assert!(child_live.agent.owed_turns().await.is_empty());
+            assert!(child_live.agent.recovery().list().await.is_empty());
             let committed = storage
                 .read_committed(conversation_session(&child_id))
                 .await
@@ -300,13 +324,11 @@ async fn a_confirmed_stop_survives_process_loss_before_turn_settlement() {
                 .unwrap();
             assert_eq!(
                 child.scheduling.last().unwrap().cause,
-                SchedulingCause::NotResumed
+                SchedulingCause::TurnStopped
             );
-            assert_eq!(
-                child.scheduling.last().unwrap().actor.as_ref(),
-                Some(&caller("confirmed-stop").actor().unwrap()),
-                "a recovered descendant keeps the original root Stop actor"
-            );
+            let stopped_by = child.scheduling.last().unwrap().actor.as_ref().unwrap();
+            assert_eq!(stopped_by, receipts[child_receipt].binding().actor());
+            assert_eq!(stopped_by.principal_id(), "person");
             assert_eq!(
                 service
                     .captured_stop_actor(&child_id, "child", &caller("inspect-child"))
@@ -355,8 +377,6 @@ async fn a_prefixed_standalone_stop_keeps_its_own_actor() {
     let held_parent = hold_turn(&service, &provider, &parent, "parent").await;
     let target = child(&service, &parent, "parent", "create-child").await;
     let held = hold_turn(&service, &provider, &target, "child").await;
-    // A person may use the same spelling as a derived child request. Its
-    // shape alone does not make this canonical Stop an aggregate child.
     let origin = caller(&format!("parent-stop-{}-0000", "a".repeat(64)));
     let receipt = service
         .stop_command(
@@ -424,7 +444,7 @@ async fn an_unconfirmed_stop_remains_uncertain_after_process_loss() {
             .await
             .unwrap();
         assert!(!service.resume_owed(&target, live.clone()).await);
-        assert_eq!(live.agent.owed_turns().await.len(), 1);
+        assert_eq!(live.agent.recovery().list().await.len(), 1);
         assert_eq!(provider.cancel_calls.load(Ordering::SeqCst), 0);
         assert!(provider.executions.lock().unwrap().is_empty());
         assert_eq!(
@@ -440,13 +460,13 @@ async fn an_unconfirmed_stop_remains_uncertain_after_process_loss() {
 }
 
 #[tokio::test]
-async fn confirmed_stop_keeps_its_mark_until_retained_history_is_acknowledged() {
+async fn a_declined_turn_keeps_its_mark_until_retained_history_is_acknowledged() {
     for commit in [false, true] {
         for after_settle in [false, true] {
             let directory = tempfile::tempdir().unwrap();
             let root = directory.path().join("data");
             let target = id();
-            crash_after_stop(&root, &target, false, "settled").await;
+            crash_after_stop(&root, &target, false, "owed-root-close").await;
             let provider = Arc::new(ProviderFactory::default());
             let (mut service, storage, metadata) = fixture(&root, provider.clone());
             let fault = Arc::new(DeclineFault {
@@ -458,22 +478,26 @@ async fn confirmed_stop_keeps_its_mark_until_retained_history_is_acknowledged() 
                 fault: fault.clone(),
             });
             bind(&service, &storage, &root, false).await;
-            // Open without a bound recovery owner, so the opening task's
-            // automatic resume cannot race this explicitly driven retry.
             let live = service
                 .resolve(&target, &caller("recovery-save"))
                 .await
                 .unwrap();
-            assert_eq!(live.agent.owed_turns().await.len(), 1);
+            assert_eq!(live.agent.recovery().list().await.len(), 1);
+            let history = live.agent.session();
+            let outcome = HostTurnOutcome::new(b"refused".to_vec()).unwrap();
+            history
+                .record_turn_outcome(ExecutionId::new("parent").unwrap(), outcome)
+                .await
+                .unwrap();
             service.bind_unfinished_turns(metadata.clone(), FailureBackoff::default());
             service.mark_unfinished(&target).await.unwrap();
-            *fault.remaining.lock().unwrap() = 2;
+            *fault.remaining.lock().unwrap() = if after_settle { 2 } else { 3 };
             assert!(!service.resume_owed(&target, live.clone()).await);
             assert!(
-                live.agent.owed_turns().await.is_empty(),
+                live.agent.recovery().list().await.is_empty(),
                 "the final decision is observed"
             );
-            let saved = live.agent.session_manager().snapshot().await.unwrap();
+            let saved = live.agent.session().snapshot().await.unwrap();
             let parent = saved
                 .invocations
                 .iter()
@@ -526,7 +550,7 @@ async fn confirmed_stop_keeps_its_mark_until_retained_history_is_acknowledged() 
                 .await
                 .unwrap()
                 .is_empty());
-            let saved = live.agent.session_manager().snapshot().await.unwrap();
+            let saved = live.agent.session().snapshot().await.unwrap();
             let parent = saved
                 .invocations
                 .iter()
@@ -536,10 +560,8 @@ async fn confirmed_stop_keeps_its_mark_until_retained_history_is_acknowledged() 
                 parent.scheduling.last().unwrap().cause,
                 SchedulingCause::NotResumed
             );
-            assert_eq!(
-                parent.scheduling.last().unwrap().actor.as_ref(),
-                Some(&caller("confirmed-stop").actor().unwrap())
-            );
+            let decliner = parent.scheduling.last().unwrap().actor.as_ref().unwrap();
+            assert_eq!(decliner.surface_id(), "resume_owed");
             assert!(resumed_turn_id(&saved.invocations, &parent.request.execution_id).is_none());
             assert_eq!(provider.cancel_calls.load(Ordering::SeqCst), 0);
             assert!(provider.executions.lock().unwrap().is_empty());
@@ -552,7 +574,7 @@ async fn confirmed_stop_keeps_its_mark_until_retained_history_is_acknowledged() 
                 .resolve(&target, &caller("verify-reopened"))
                 .await
                 .unwrap();
-            assert!(live.agent.owed_turns().await.is_empty());
+            assert!(live.agent.recovery().list().await.is_empty());
             assert!(provider.executions.lock().unwrap().is_empty());
             assert_eq!(provider.cancel_calls.load(Ordering::SeqCst), 0);
             assert!(UnfinishedTurns::marked(metadata.as_ref())
@@ -567,23 +589,23 @@ async fn confirmed_stop_keeps_its_mark_until_retained_history_is_acknowledged() 
 
 #[tokio::test]
 async fn direct_root_close_declines_preexisting_owed_history_and_its_unfinished_mark() {
-    use nessa_sdk::application::agent_execution::subagents::CloseCommand;
-    use nessa_sdk::domain::agent_execution::subagents::{HostActor, Initiator, LifetimeCause};
+    use nessa_agent_domain::agent_execution::subagents::{HostActor, Initiator, LifetimeCause};
+    use nessa_agent_engine::agent_execution::subagents::CloseCommand;
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let target = id();
-    // This stage records Running history only: no Stop was sent or confirmed.
     crash_after_stop(&root, &target, false, "owed-root-close").await;
     let provider = Arc::new(ProviderFactory::default());
     let (service, storage, metadata) = fixture(&root, provider.clone());
     let coordinator = bind(&service, &storage, &root, true).await;
     service.bind_unfinished_turns(metadata.clone(), FailureBackoff::default());
     service.mark_unfinished(&target).await.unwrap();
+    let submissions = service.inner.records.mode_changes().lock(&target).await;
     let live = service
         .resolve(&target, &caller("read-before-close"))
         .await
         .unwrap();
-    assert_eq!(live.agent.owed_turns().await.len(), 1);
+    assert_eq!(live.agent.recovery().list().await.len(), 1);
     let lifetime = coordinator
         .active_lifetime_for_session(&conversation_session(&target))
         .unwrap();
@@ -603,10 +625,11 @@ async fn direct_root_close_declines_preexisting_owed_history_and_its_unfinished_
     .unwrap()
     .unwrap();
     assert!(
-        live.agent.owed_turns().await.is_empty(),
+        live.agent.recovery().list().await.is_empty(),
         "a closed root cannot leave historical work owed"
     );
-    let history = live.agent.session_manager().snapshot().await.unwrap();
+    drop(submissions);
+    let history = live.agent.session().snapshot().await.unwrap();
     let turn = history
         .invocations
         .iter()
@@ -652,18 +675,53 @@ async fn direct_root_close_declines_preexisting_owed_history_and_its_unfinished_
     retire(service, storage, metadata).await;
 }
 
+#[tokio::test]
+async fn spec_embed_018_a_turn_that_finished_as_a_stop_reached_it_is_settled_by_the_next_start() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let target = id();
+    crash_after_stop(&root, &target, false, "finished").await;
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    bind(&service, &storage, &root, true).await;
+    service.bind_unfinished_turns(metadata.clone(), FailureBackoff::default());
+    service.mark_unfinished(&target).await.unwrap();
+    let live = service
+        .resolve(&target, &caller("read-finished"))
+        .await
+        .unwrap();
+    service.resume_owed(&target, live.clone()).await;
+    assert!(live.agent.recovery().list().await.is_empty());
+    let history = live.agent.session().snapshot().await.unwrap();
+    let parent = history
+        .invocations
+        .iter()
+        .find(|record| record.request.execution_id.as_str() == "parent")
+        .unwrap();
+    assert_eq!(parent.result, Some(Ok(ExecutionOutcome::Completed)));
+    let ending = parent.scheduling.last().unwrap();
+    assert_eq!(ending.cause, SchedulingCause::ExecutionSettled);
+    assert!(provider.executions.lock().unwrap().is_empty());
+    assert!(UnfinishedTurns::marked(metadata.as_ref())
+        .await
+        .unwrap()
+        .is_empty());
+    drop(live);
+    retire(service, storage, metadata).await;
+}
+
 struct DeclineAuditFault {
     durable: Arc<crate::infrastructure::DurableExecutionAudit>,
     commit_lost_ack: bool,
     reject: AtomicBool,
-    attempts: Mutex<Vec<nessa_sdk::application::agent_execution::executions::TurnResumptionRecord>>,
+    attempts: Mutex<Vec<nessa_agent_ports::agent_execution::executions::TurnResumptionRecord>>,
 }
-impl nessa_sdk::application::agent_execution::executions::ExecutionAudit for DeclineAuditFault {
+impl nessa_agent_ports::agent_execution::executions::ExecutionAudit for DeclineAuditFault {
     fn record(
         &self,
-        record: nessa_sdk::application::agent_execution::executions::ExecutionAuditRecord,
-    ) -> nessa_sdk::application::agent_execution::agents::AgentFuture<'_, ()> {
-        use nessa_sdk::application::agent_execution::executions::{
+        record: nessa_agent_ports::agent_execution::executions::ExecutionAuditRecord,
+    ) -> nessa_agent_ports::agent_execution::agents::AgentFuture<'_, ()> {
+        use nessa_agent_ports::agent_execution::executions::{
             ExecutionAuditRecord, TurnResumption,
         };
         Box::pin(async move {
@@ -742,7 +800,7 @@ async fn historical_decline_audit_failure_cannot_acknowledge_root_release() {
         "independent declined-decision audit failure must remain observable; got {result:?}"
     );
     assert!(
-        live.agent.owed_turns().await.is_empty(),
+        live.agent.recovery().list().await.is_empty(),
         "the once-only decision happened despite audit failure"
     );
     assert!(
@@ -782,8 +840,6 @@ fn publish_decline_ready(root: &Path) {
     std::fs::rename(pending, root.join("decline-ready")).unwrap();
 }
 
-/// Pause only the final terminal save. The preceding preparation is real
-/// committed SQLite evidence; a killed process cannot orphan its audit actor.
 struct PreparedDeclineStorage {
     storage: Arc<RecordStorage>,
     root: PathBuf,
@@ -827,8 +883,6 @@ impl SessionStorageLease for PreparedDeclineLease {
     }
 }
 
-/// Lose the reply after asking the real underlying End. This fault supplies
-/// no cleanup acknowledgement; a later process's NotHeld still proves no release.
 struct LostEndAckEnvironment(Arc<dyn Environment>);
 struct LostEndAckHold(Arc<dyn crate::application::LeaseHold>);
 impl Environment for LostEndAckEnvironment {
@@ -854,8 +908,9 @@ impl Environment for LostEndAckEnvironment {
 impl crate::application::LeaseHold for LostEndAckHold {
     fn ends(
         &self,
-    ) -> Option<EnvironmentFuture<'static, nessa_sdk::domain::agent_execution::leases::LeaseEndCause>>
-    {
+    ) -> Option<
+        EnvironmentFuture<'static, nessa_agent_domain::agent_execution::leases::LeaseEndCause>,
+    > {
         self.0.ends()
     }
     fn model_provider(
@@ -866,7 +921,7 @@ impl crate::application::LeaseHold for LostEndAckHold {
     }
     fn end(
         &self,
-        cause: nessa_sdk::domain::agent_execution::leases::LeaseEndCause,
+        cause: nessa_agent_domain::agent_execution::leases::LeaseEndCause,
     ) -> EnvironmentFuture<'_, crate::application::LeaseRelease> {
         Box::pin(async move {
             let _actual_reply = self.0.end(cause).await;
@@ -954,18 +1009,14 @@ fn historical_decline_crash_child() {
                 unreachable!("the terminal save is held until process loss");
             }
             assert!(close.await.is_err());
-            assert!(live.agent.owed_turns().await.is_empty());
-            assert!(!live
-                .agent
-                .session_manager()
-                .snapshot()
-                .await
-                .unwrap()
-                .invocations[0]
-                .decline
-                .as_ref()
-                .unwrap()
-                .acknowledged());
+            assert!(live.agent.recovery().list().await.is_empty());
+            assert!(
+                !live.agent.session().snapshot().await.unwrap().invocations[0]
+                    .decline
+                    .as_ref()
+                    .unwrap()
+                    .acknowledged()
+            );
             publish_decline_ready(&root);
             std::future::pending::<()>().await;
         });
@@ -975,7 +1026,7 @@ fn historical_decline_crash_child() {
 async fn original_decline_preparation_and_audit_receipt_survive_actual_process_loss() {
     let _trace =
         tracing::subscriber::set_default(tracing_subscriber::fmt().with_test_writer().finish());
-    use nessa_sdk::domain::agent_execution::subagents::AgentLifetimeId;
+    use nessa_agent_domain::agent_execution::subagents::AgentLifetimeId;
     for (stage, physical) in [
         ("prepared", "confirmed"),
         ("audit-rejected", "confirmed"),
@@ -990,7 +1041,7 @@ async fn original_decline_preparation_and_audit_receipt_survive_actual_process_l
         let log = root.with_extension(format!("{stage}.log"));
         let output = std::fs::File::create(&log).unwrap();
         let mut process=ChildOwner(Command::new(std::env::current_exe().unwrap())
-            .args(["--exact","application::service::mutation::tests::parent_stop::confirmed_recovery::historical_decline_crash_child","--ignored","--nocapture"])
+            .args(["--exact","application::service::sending::mutation::tests::parent_stop::confirmed_recovery::historical_decline_crash_child","--ignored","--nocapture"])
             .env("NESSA_MUTATION_ROOT",&root).env("NESSA_MUTATION_TARGET",target.to_string()).env("NESSA_DECLINE_STAGE",stage).env("NESSA_DECLINE_PHYSICAL",physical)
             .stdout(Stdio::from(output.try_clone().unwrap())).stderr(Stdio::from(output)).spawn().unwrap());
         wait_marker(&root, "decline-ready", &mut process, &log).await;

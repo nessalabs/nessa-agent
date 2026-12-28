@@ -1,7 +1,7 @@
 import defaults from "../../../protocol/defaults/shortcuts.v1.json"
 import { describe, expect, it } from "vitest"
 
-import type { ShortcutsDocument } from "@nessa/client"
+import type { ShortcutsDocument } from "@nessa/client/internal"
 
 import { parseAccelerator } from "../../host/accelerator"
 import { matchFocusedShortcut } from "./tab-shortcuts"

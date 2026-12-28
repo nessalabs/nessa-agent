@@ -1,19 +1,3 @@
-//! Owner commands, activation, cleanup and device status, answered by the Auth
-//! pairing owners and the canonical receiver authority.
-//!
-//! ```text
-//! owner (create, pending, status, decide) --> Auth AuthorizePairing + PairingStore
-//! activation (approve)  --> owner + PairingStore stage/publish + receivers (pair, current)
-//! cleanup (ended stage) --> PairingStore stage lease + receivers (lookup, fence)
-//! read_status (device status) --> Auth PairingStore + live TLS proof + receivers (holding)
-//! recurrence            <-- activation, cleanup (whether a failure will recur)
-//! linking (on / off)    --> NativeLinking: config.json, then the gateway starts again; LinkingAudit
-//! tunnel (on / off)     --> NativeLinking: the same, for `native.tunnel` and its token file
-//! announcement          --> LinkingAnnouncer: the gateway found on the local network while it listens there
-//! nessa_protocol::pairing::DevicePairingStatus <-- read_status (projection it returns)
-//! ```
-//! Arrows point from a use case to the owner it asks. Auth decides every
-//! enrollment transition; `receivers` is the port to the receiver authority.
 mod activation;
 mod announcement;
 mod cleanup;
@@ -32,6 +16,7 @@ pub use cleanup::{CleanupError, SettleCleanup};
 pub use introduction::{
     IntroducePhone, IntroductionAnswer, IntroductionAudit, IntroductionAuditOutcome,
     IntroductionAuditRecord, IntroductionAuditUnavailable, IntroductionVerifier,
+    WaitingIntroductions,
 };
 pub use linking::{
     LinkingApply, LinkingAudit, LinkingAuditPhase, LinkingAuditRecord, LinkingAuditUnavailable,
@@ -45,4 +30,4 @@ pub use read_status::{DeviceStatusError, ReadDevicePairing, ReadOwnerPhoneRecove
 pub use receivers::{
     PairingReceivers, PublicationGuard, ReceiverDispatch, ReceiverError, ReceiverRequest,
 };
-pub use recurrence::{access_error_recurs, receiver_error_recurs, store_error_recurs};
+pub use recurrence::{receiver_error_recurs, store_error_recurs};

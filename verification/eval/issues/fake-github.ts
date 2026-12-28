@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import type { Person, World } from "../src/api.ts"
+import { askedFromHere, send, type Answer, type Asked } from "../outside/http.ts"
 import { waitFor } from "../src/index.ts"
 import { asOwner } from "./client.ts"
 
@@ -27,6 +28,7 @@ type SeedIssue = {
 
 export type FakeGithub = {
   readonly base: string
+  readonly slug: string
   readonly repository: typeof FAKE_REPO
   approve(): void
   commented(number: number): readonly string[]
@@ -34,7 +36,17 @@ export type FakeGithub = {
   close(): Promise<void>
 }
 
-export async function startFakeGithub(): Promise<FakeGithub> {
+export type FakeGithubOptions = {
+  readonly port?: number
+  readonly address?: string
+  readonly first?: (asked: Asked) => Answer | undefined
+}
+
+export async function startFakeGithub({
+  port: chosen = 0,
+  address,
+  first,
+}: FakeGithubOptions = {}): Promise<FakeGithub> {
   const clientId = "Iv23.evalfake01"
   const slug = "nessa-eval-fake"
   const token = `ghu_${randomBytes(18).toString("hex")}`
@@ -210,6 +222,7 @@ export async function startFakeGithub(): Promise<FakeGithub> {
 
   let base = ""
   const server = createServer((req, res) => {
+    if (!askedFromHere(req.headers)) return void res.writeHead(403).end()
     let body = ""
     req.on("data", (chunk: Buffer) => {
       body += chunk.toString("utf8")
@@ -217,6 +230,13 @@ export async function startFakeGithub(): Promise<FakeGithub> {
     req.on("end", () => {
       const form = new URLSearchParams(body)
       const url = new URL(req.url ?? "/", "http://fake")
+      const early = first?.({
+        method: req.method ?? "GET",
+        url,
+        headers: req.headers,
+        body,
+      })
+      if (early) return send(res, early)
       if (req.method === "POST" && url.pathname === "/login/device/code") {
         const deviceCode = randomBytes(12).toString("hex")
         codes.set(deviceCode, { approved: false, taken: false })
@@ -407,13 +427,14 @@ export async function startFakeGithub(): Promise<FakeGithub> {
     }
     server.once("error", onError)
     server.once("listening", onListening)
-    server.listen(0, "127.0.0.1")
+    server.listen(chosen, "127.0.0.1")
   })
   server.unref()
   const { port } = server.address() as AddressInfo
-  base = `http://127.0.0.1:${port}`
+  base = address ?? `http://127.0.0.1:${port}`
   return {
     base,
+    slug,
     repository: FAKE_REPO,
     commented(number: number) {
       return (comments.get(number) ?? []).map((each) => each.body)
@@ -446,16 +467,16 @@ export async function withFakeGithub<T>(
     const appPath = github.appFile(join(world.server.directory, "github-app.json"))
     await world.server.restart({ env: { NESSA_GITHUB_APP: appPath } })
     await asOwner(people, async (client) => {
-      const vault = await client.vault.status()
+      const vault = await client.account.getVaultStatus()
       if (vault.state === "locked") {
-        await client.vault.unlock("eval-vault-passphrase")
+        await client.account.unlockVault({ passphrase: "eval-vault-passphrase" })
       } else if (vault.state === "unconfigured") {
-        await client.vault.setup("eval-vault-passphrase")
+        await client.account.createVault({ passphrase: "eval-vault-passphrase" })
       }
-      await client.github.connect()
+      await client.issues.connectGithub()
       await waitFor(
         async () => {
-          const status = await client.github.status()
+          const status = await client.issues.getGithubStatus()
           if (status.state === "connecting") github.approve()
           return status
         },

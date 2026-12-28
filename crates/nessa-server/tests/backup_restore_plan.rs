@@ -1,5 +1,3 @@
-//! Real offline CLI: authentic synthetic bytes are inspected, never activated.
-
 use std::ffi::OsString;
 use std::fs;
 use std::io::{ErrorKind, Result, Write};
@@ -259,7 +257,7 @@ async fn no_activation_destination_policy_or_plan_replay_option_exists() {
         let mut arguments = args(&fixture);
         arguments.extend([
             option.into(),
-            fixture._parent.path().join("forbidden").into_os_string(),
+            fixture._parent.path().join("not_allowed").into_os_string(),
         ]);
         assert_eq!(
             report(run(&arguments, fixture._parent.path()), 2),

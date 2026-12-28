@@ -1,8 +1,3 @@
-/*
- * A terminal's pane: the grid fills the body, inset a little from the pane's
- * edges so the first column does not touch them. The header stays the slim
- * pane header every pane has.
- */
 .workspace-terminal-body {
   padding: 4px 8px 8px 12px;
 }

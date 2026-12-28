@@ -69,8 +69,16 @@
 
 .project-new-tab-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
   gap: 8px;
+}
+
+.project-new-tab-tiles[data-in-app] {
+  grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
+}
+
+.project-new-tab-tiles[data-apps] {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
 }
 
 .project-new-tab-tile {
@@ -131,6 +139,14 @@
   white-space: nowrap;
 }
 
+.project-new-tab-tiles[data-apps] .project-new-tab-tile-label {
+  display: -webkit-box;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .project-new-tab-tile-count {
   position: absolute;
   top: -5px;
@@ -161,6 +177,11 @@
   font-size: 15px;
   grid-template-areas: "leading title meta . trailing";
   grid-template-columns: auto minmax(0, max-content) minmax(0, max-content) 1fr auto;
+}
+
+.project-new-tab-row:focus-visible {
+  outline: none;
+  background: var(--desktop-press);
 }
 
 .project-new-tab-row .desktop-list-row-meta {
@@ -208,4 +229,16 @@
   color: var(--desktop-muted);
   font: inherit;
   font-size: 12px;
+}
+
+.library-new-tab {
+  display: grid;
+  width: min(420px, calc(100% - 48px));
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: max(48px, 24vh) auto 0;
+}
+
+.library-new-tab .project-new-tab-tile {
+  padding-block: 22px 18px;
 }

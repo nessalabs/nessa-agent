@@ -68,7 +68,8 @@ fn warps_written_before_start_are_applied_and_acknowledged_before_it_returns() {
             "flags",
             "login-shell",
             "model-choices",
-            "catalog-agents"
+            "catalog-agents",
+            "key-store"
         ]
     );
     assert!(start(folder.path(), "again").is_err());

@@ -42,7 +42,7 @@ export default story(
     await stopButton.waitFor({ state: "visible", timeout: STEP_MS })
 
     const steerText = "claude mid-turn steer message"
-    const box = dock.locator("textarea")
+    const box = dock.locator("[data-composer-field]")
     await box.fill(steerText)
     await box.press("Enter")
     await window.page

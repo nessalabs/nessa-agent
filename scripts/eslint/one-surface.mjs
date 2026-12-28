@@ -1,25 +1,3 @@
-/**
- * Surfaces drawn over or in place of one another go through one place each.
- *
- * What a cover hides is hidden in one place.
- *
- * A cover (Settings, the Agents overview, the New channel flow) stands over a
- * region that stays mounted and painted under it. `coverRegion` in
- * `src/desktop/ui/cover.ts` makes that region inert and marks it
- * `data-under-cover`, which has a FLIP slide it with its cover, so the cover's
- * own motion never shows it. A region made inert by hand is read as a column
- * that folded away: it is left where it lands and shows beside the sliding
- * cover (CODING_STANDARDS.md, "Covers").
- *
- * And a switch from one live view to another animates in one place:
- * `switchSurface` (`src/desktop/ui/surface-switch.ts`), one view transition
- * of two pictures. A `startViewTransition` of its own skips reduced motion
- * and the webview's fallback.
- *
- * `eslint.config.js` turns this on for `src/desktop` and off for those two
- * files and tests. An `inert` prop in JSX — a folded column, a closed card —
- * is not covered here.
- */
 const marks = new Set(["inert", "data-under-cover"])
 
 export const oneSurface = {

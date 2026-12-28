@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, person, story, waitFor } from "../../src/index.ts"
 import { withOpenAiProbe } from "../fake-model-probe.ts"
 import { refusalCode, replyTurn, setupTeamWithMembers } from "../group-turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -33,21 +34,28 @@ export default story(
         seed,
       })
 
-      const channel = await bea.channels.create({
-        requestId: `removal-channel-${seed}`,
-        name: `removal-${seed}`,
-        agent: agents.codex.kind,
-        model: team.model,
-        coordinator: false,
-        owner: team.owner,
-      })
+      const channel = (
+        await bea.projects.create(
+          {
+            name: `removal-${seed}`,
+            agent: agents.codex.kind,
+            model: team.model,
+            coordinator: false,
+            owner: team.owner,
+          },
+          { requestId: `removal-channel-${seed}` },
+        )
+      ).project
       const conversationId = randomUUID()
-      await bea.conversation.create({
-        conversationId,
+      await newChat(bea, {
+        sessionId: conversationId,
         agent: agents.codex.kind,
-        channelId: channel.channelId,
+        projectId: channel.projectId,
       })
-      await bea.team.setProfile(conversationId, team.profileId)
+      await bea.sessions.setProfile({
+        sessionId: conversationId,
+        profileId: team.profileId,
+      })
 
       await replyTurn({
         client: bea,
@@ -59,25 +67,29 @@ export default story(
       })
 
       let latestIds: readonly string[] | undefined
-      let viewEnded = false
-      const following: { close(): Promise<void> }[] = []
+      let viewed = 0
+      let viewEnd: unknown
+      const stop = new AbortController()
+      const { signal } = stop
+      const followList = async () => {
+        const { heldConversationList } = await import("@nessa/client/internal")
+        const held = heldConversationList()
+        for await (const step of carl.sessions.followList({}, { signal })) {
+          held.take(step)
+          latestIds = held.rows().map((each) => each.sessionId)
+        }
+      }
       try {
-        following.push(
-          await carl.subscriptions.list({
-            list: (list) => {
-              latestIds = list.conversations.map((each) => each.conversationId)
-            },
-            ended: () => {},
-          }),
-        )
-        following.push(
-          await carl.subscriptions.view(conversationId, {
-            view: () => {},
-            ended: () => {
-              viewEnded = true
-            },
-          }),
-        )
+        const followView = async () => {
+          for await (const step of carl.sessions.followView(conversationId, {
+            signal,
+          }))
+            viewed += step.changes.length
+        }
+        void followList()
+        void followView().catch((error: unknown) => {
+          viewEnd = error
+        })
 
         await waitFor(
           async () => latestIds?.includes(conversationId) ?? false,
@@ -86,13 +98,21 @@ export default story(
           "carl's list subscription to show the group's conversation",
         )
 
-        assert.ok(people.carl.membershipId, "carl has a membership id")
-        const current = await admin.groups.list()
-        await admin.groups.removeMember(
-          current.revision,
-          team.groupId,
-          people.carl.membershipId,
+        await waitFor(
+          async () => viewed,
+          (views) => views > 0,
+          AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
+          "carl to be told the conversation's view",
         )
+        assert.equal(viewEnd, undefined, "carl follows until the removal")
+
+        assert.ok(people.carl.membershipId, "carl has a membership id")
+        const current = await admin.organization.listGroups()
+        await admin.organization.removeGroupMember({
+          ifRevision: current.revision,
+          groupId: team.groupId,
+          membershipId: people.carl.membershipId,
+        })
 
         await replyTurn({
           client: bea,
@@ -110,16 +130,15 @@ export default story(
           "carl's list subscription to drop the group's conversation",
         )
         await waitFor(
-          async () => viewEnded,
-          (ended) => ended,
+          async () => viewEnd,
+          (end) => end !== undefined,
           AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
-          "carl's view subscription to end",
+          "carl's follow of the view to end",
         )
+        assert.equal(await refusalCode(Promise.reject(viewEnd)), "session_not_found")
 
         const sent = await refusalCode(
-          carl.conversation.submit(
-            carl.conversation.prepare(conversationId, `removal refused ${seed}`),
-          ),
+          sendText(carl, conversationId, `removal refused ${seed}`),
         )
         assert.notEqual(
           sent,
@@ -127,7 +146,7 @@ export default story(
           "a person taken out of the group cannot send a message in its conversation",
         )
       } finally {
-        for (const sub of following) await sub.close().catch(() => {})
+        stop.abort()
       }
     })
   },

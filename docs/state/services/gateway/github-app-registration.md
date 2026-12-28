@@ -10,7 +10,7 @@ summary: "An admin registers the organization's own GitHub App through GitHub's
   converted, and the App (slug and owner) is held until the admin confirms it on
   a page of the same session. The registration is written once."
 sources:
-  - crates/nessa-gateway/src/github/application/app_registration.rs
+  - crates/nessa-github-access/src/app_registration.rs
   - crates/nessa-gateway/src/mcp_servers/entrypoint/github_app.rs
   - crates/nessa-server/src/composition/stores/secrets.rs
   - docs/design/logical-gateway/enterprise-contracts.md

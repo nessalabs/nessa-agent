@@ -1,0 +1,10 @@
+[package]
+name = "nessa-cloud-box-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "The pure decisions about a Cloud Box's machine: what each answer of the cloud means for the box, and whose each machine on an account is"
+
+[lints]
+workspace = true

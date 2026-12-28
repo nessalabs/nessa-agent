@@ -23,7 +23,7 @@ Sources, each quoted where a rule below rests on it:
 - The window is the gateway's web window in Chromium, signed in as the
   owner. A new window opens on a new chat's home.
 - The gateway's refusal of the first message is played at the window's
-  socket: the story answers the window's `conversation.create` with
+  socket: the story answers the window's `sessions.create` with
   `model_account_missing`, the refusal a team chat with no model key gets.
   Everything else on that socket goes to the real gateway.
 - Which record of an id a pane shows is decided once, by the newest record

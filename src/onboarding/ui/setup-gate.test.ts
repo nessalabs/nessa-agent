@@ -7,7 +7,6 @@ import { HandoffFailed } from "./setup-gate"
 import { setupRecovery } from "../application/setup-recovery"
 import type { SetupHandoff } from "../../host"
 
-/** Every element in a rendered tree, so a control can be found and pressed. */
 function elements(node: React.ReactNode): React.ReactElement[] {
   if (Array.isArray(node)) return node.flatMap(elements)
   if (!React.isValidElement(node)) return []
@@ -34,7 +33,6 @@ function press(screen: React.ReactNode, name: string) {
   ;(button?.props as { onClick?: () => void }).onClick?.()
 }
 
-/** The screen a given handoff leaves, decided the way the surface decides it. */
 function screenFor(handoff: SetupHandoff, closeFailed = false) {
   const recovery = setupRecovery(handoff)
   expect(recovery, "this handoff leaves no screen").not.toBeNull()
@@ -65,15 +63,12 @@ describe("the screen left when the panel did not come up", () => {
         onClose: () => {},
       }),
     )
-    // Keyboard-reachable by being buttons, not by anything this screen adds.
     expect(markup).toContain("<button")
     expect(markup).toContain("Try again")
     expect(markup).toContain("Close this window")
     expect(markup).toContain("Couldn’t open the panel")
     expect(markup).toContain('role="alertdialog"')
-    // The alert is where focus is put, so it has to be able to take it.
     expect(markup).toContain('tabindex="-1"')
-    // Nothing claims the close failed until one has.
     expect(markup).not.toContain("would not close")
   })
 
@@ -111,7 +106,6 @@ describe("the screen left when the panel did not come up", () => {
     expect(markup).toContain("Close this window")
     expect(markup).toContain("Quit Nessa from the menu bar to close it.")
     expect(markup).toContain('role="status"')
-    // This window is undecorated: it has no window controls to be sent to.
     expect(markup).not.toContain("window controls")
   })
 })
@@ -141,8 +135,6 @@ describe("the screen left when the panel came up and this window did not go", ()
       onClose,
     })
 
-    // Retrying would summon a panel already standing behind this window, and
-    // re-run a completion already written.
     expect(buttons(screen).map(label)).toEqual(["Close this window"])
     press(screen, "Close this window")
     expect(onClose).toHaveBeenCalledTimes(1)
@@ -161,11 +153,8 @@ describe("the screen left when the panel came up and nothing was written down", 
       }),
     )
     expect(markup).toContain("Setup wasn’t saved")
-    // Both halves of the cost, because closing this window loses the choice
-    // without either of them having been said.
     expect(markup).toContain("ask again next time")
     expect(markup).toContain("ask again")
-    // Not an outage: the panel is up and usable.
     expect(markup).not.toContain("Couldn’t open the panel")
   })
 
@@ -175,8 +164,6 @@ describe("the screen left when the panel came up and nothing was written down", 
     const onClose = vi.fn()
     const screen = HandoffFailed({ ...notRecorded, onRetry, onSaveAgain, onClose })
 
-    // Handing over again would summon a panel already on screen, re-anchoring
-    // and refitting a window somebody may have moved to.
     expect(buttons(screen).map(label)).toEqual(["Close this window", "Save again"])
     press(screen, "Save again")
     expect(onSaveAgain).toHaveBeenCalledTimes(1)

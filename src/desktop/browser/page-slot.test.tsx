@@ -2,6 +2,7 @@
 import { act, useEffect, useRef } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, expect, it } from "vitest"
+import { BrowserRuntimeProvider } from "./browser-runtime"
 import { PageSlot, SlottedPage } from "./page-slot"
 
 let mounts = 0
@@ -24,7 +25,7 @@ function Page({ pane }: { pane: number | null }) {
 
 function Window({ slots, open = true }: { slots: readonly number[]; open?: boolean }) {
   return (
-    <>
+    <BrowserRuntimeProvider>
       {slots.map((pane) => (
         <article key={pane} data-pane-box={pane}>
           <PageSlot pageId="web:1" pane={pane} multi={slots.length > 1} />
@@ -35,7 +36,7 @@ function Window({ slots, open = true }: { slots: readonly number[]; open?: boole
           {(at) => <Page pane={at ? at.pane : null} />}
         </SlottedPage>
       ) : null}
-    </>
+    </BrowserRuntimeProvider>
   )
 }
 

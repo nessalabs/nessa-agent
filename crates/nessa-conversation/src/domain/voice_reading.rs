@@ -1,5 +1,5 @@
 use nessa_changes::domain::is_binary;
-use nessa_protocol::conversation::view::{ConversationTool, ConversationView};
+use nessa_session_view::view::{ConversationTool, ConversationView};
 
 pub const MAX_ANSWER_BYTES: usize = 16 * 1024;
 pub const MAX_DIFF_SIDE_BYTES: u64 = 256 * 1024;
@@ -161,10 +161,13 @@ fn one_line_cut(text: &str, max: usize) -> String {
 }
 
 fn turn_text(
-    message: &nessa_protocol::conversation::view::ConversationMessage,
+    message: &nessa_session_view::view::ConversationMessage,
     tools: &[ConversationTool],
 ) -> String {
-    let mut lines = vec![format!("Person: {}", one_line(&message.user_text, 2_000))];
+    let mut lines = Vec::new();
+    if !message.user_text.is_empty() {
+        lines.push(format!("Person: {}", one_line(&message.user_text, 2_000)));
+    }
     for part in &message.parts {
         match part.kind.as_str() {
             "text" if !part.text.trim().is_empty() => {

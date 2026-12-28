@@ -1,21 +1,9 @@
-//! Local-network announcement of a paired gateway.
-//!
-//! The payload is the announcement bytes from [`crate::application::announcement_bytes`].
-//! The DNS-SD name is not derived from a gateway id, and the TXT record is
-//! only the chunked payload (`p0`, `p1`, …). The pinned key, its fingerprint,
-//! and the owner are not registered.
-use crate::application::{announcement_txt, payload_from_txt};
 use std::net::{IpAddr, SocketAddr};
 
-/// The DNS-SD host this announcement names. It is not derived from a gateway id.
 pub fn synthetic_host(instance: &str) -> String {
     format!("{instance}.local.")
 }
 
-/// The address record for [`synthetic_host`]. Type 1 is A and type 28 is AAAA.
-/// `the_synthetic_host_has_an_address_record_for_the_advertised_ip` is the
-/// regression. On macOS, `DNSServiceRegisterRecord` publishes this record and
-/// withdraw removes it with the service.
 pub fn host_address_record(address: IpAddr) -> (u16, Vec<u8>) {
     match address {
         IpAddr::V4(ip) => (1, ip.octets().to_vec()),
@@ -23,19 +11,11 @@ pub fn host_address_record(address: IpAddr) -> (u16, Vec<u8>) {
     }
 }
 
-/// `Some(0)` is the daemon's confirmation of an address record. A missing
-/// callback answer, or any other code, is not a registered record.
-/// `DNSServiceRegisterRecord` returns `kDNSServiceErr_BadParam` for a null
-/// callback, so that answer cannot be skipped.
-/// `address_record_callback_accepts_only_a_confirmed_record` is the regression.
 #[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
 pub fn address_record_confirmed(error: Option<i32>) -> bool {
     matches!(error, Some(0))
 }
 
-/// How long the announcer waits for the daemon to confirm an address record.
-/// The wait is a blocking poll on a thread no runtime drives, so it reads
-/// [`nessa_timer::clock::os`].
 #[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
 fn address_record_deadline() -> std::time::Instant {
     nessa_timer::clock::os::now() + std::time::Duration::from_secs(2)
@@ -46,16 +26,12 @@ fn address_record_remaining(deadline: std::time::Instant) -> std::time::Duration
     deadline.saturating_duration_since(nessa_timer::clock::os::now())
 }
 
-/// The DNS-SD type a paired peer browses. It is not the linking type.
 pub const PEER_SERVICE: &str = "_nessa-peer._tcp.local.";
 
-/// A live announcement. Dropping it withdraws the registration.
 pub trait LanRegistration: Send + Sync {
     fn withdraw(self: Box<Self>);
 }
 
-/// Registers one concrete dial address. Loopback and an unspecified address
-/// are the caller's to refuse: this registers the address it is given.
 pub trait LanAnnouncer: Send + Sync {
     fn announce(
         &self,
@@ -63,17 +39,6 @@ pub trait LanAnnouncer: Send + Sync {
         payload: &[u8],
         instance: &str,
     ) -> Result<Box<dyn LanRegistration>, String>;
-}
-
-/// The properties a registration may carry. Anything else is not this announcement.
-pub fn registration_properties(payload: &[u8]) -> Vec<(String, String)> {
-    announcement_txt(payload)
-}
-
-pub fn payload_from_registration(
-    properties: &[(impl AsRef<str>, impl AsRef<str>)],
-) -> Option<Vec<u8>> {
-    payload_from_txt(properties)
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -93,8 +58,6 @@ mod multicast {
             instance: &str,
         ) -> Result<Box<dyn LanRegistration>, String> {
             let host = super::synthetic_host(instance);
-            // The record macOS registers explicitly. mdns-sd builds the same
-            // record from the address; a wrong length is a broken helper.
             let (rrtype, rdata) = super::host_address_record(address.ip());
             if !matches!((rrtype, rdata.len()), (1, 4) | (28, 16)) {
                 return Err("address record does not match the advertised address".into());
@@ -168,7 +131,6 @@ mod multicast {
     type DnsServiceRef = *mut c_void;
     type DnsRecordRef = *mut c_void;
 
-    /// `kDNSServiceClass_IN` and `kDNSServiceFlagsUnique` from dns_sd.h.
     const CLASS_IN: u16 = 1;
     const UNIQUE: u32 = 0x20;
     const ADDRESS_TTL_SECONDS: u32 = 120;
@@ -205,7 +167,6 @@ mod multicast {
             return;
         }
         // SAFETY: `context` is the `RecordReply` kept alive until the
-        // connection that owns this callback is deallocated.
         let reply = unsafe { &mut *context.cast::<RecordReply>() };
         reply.error = Some(error);
     }
@@ -274,7 +235,6 @@ mod multicast {
             let txt = txt_bytes(&announcement_txt(payload))?;
             let mut connection: DnsServiceRef = ptr::null_mut();
             // SAFETY: the pointer is valid for the call. The responder copies
-            // what it keeps.
             let status = unsafe { DNSServiceCreateConnection(&mut connection) };
             if status != 0 || connection.is_null() {
                 return Err(format!("Bonjour refused the address connection ({status})"));
@@ -282,10 +242,6 @@ mod multicast {
             let mut record: DnsRecordRef = ptr::null_mut();
             let mut reply = Box::new(RecordReply { error: None });
             // SAFETY: `connection` is a live connection, and the name and
-            // address bytes live until this call returns. `reply` stays
-            // allocated until the connection is deallocated. A non-null host
-            // on DNSServiceRegister does not create this address record, and
-            // a null callback is BadParam.
             let record_status = unsafe {
                 DNSServiceRegisterRecord(
                     connection,
@@ -317,7 +273,6 @@ mod multicast {
             }
             let mut service: DnsServiceRef = ptr::null_mut();
             // SAFETY: the pointers are valid for the call. A null domain and
-            // callback are the documented defaults.
             let status = unsafe {
                 DNSServiceRegister(
                     &mut service,
@@ -372,7 +327,6 @@ mod multicast {
             return Err("Bonjour address connection has no socket".into());
         }
         // SAFETY: `reply` is the callback context and is not borrowed while
-        // DNSServiceProcessResult invokes the callback.
         let reported = |reply: *mut RecordReply| unsafe { (*reply).error };
         let deadline = super::address_record_deadline();
         while reported(reply).is_none() {
@@ -420,18 +374,15 @@ mod multicast {
         connection: DnsServiceRef,
         record: DnsRecordRef,
         service: DnsServiceRef,
-        /// Keeps the callback context alive until the connection is gone.
         reply: Box<RecordReply>,
     }
 
     impl Registration {
         fn stop(&mut self) {
-            // The callback context outlives every ProcessResult on this connection.
             let _kept = self.reply.error;
             let service = std::mem::replace(&mut self.service, ptr::null_mut());
             if !service.is_null() {
                 // SAFETY: the reference came from a successful DNSServiceRegister
-                // and is deallocated once.
                 unsafe { DNSServiceRefDeallocate(service) };
             }
             let record = std::mem::replace(&mut self.record, ptr::null_mut());
@@ -444,13 +395,11 @@ mod multicast {
                 unsafe { DNSServiceRemoveRecord(connection, record, 0) };
             }
             // SAFETY: `connection` came from DNSServiceCreateConnection and is
-            // deallocated once, after its address record is removed.
             unsafe { DNSServiceRefDeallocate(connection) };
         }
     }
 
     // SAFETY: the references are deallocated once, from Drop, and dns_sd allows
-    // that from any thread when no other call is using them.
     unsafe impl Send for Registration {}
     unsafe impl Sync for Registration {}
 
@@ -497,7 +446,6 @@ mod tests {
     fn address_record_callback_accepts_only_a_confirmed_record() {
         assert!(super::address_record_confirmed(Some(0)));
         assert!(!super::address_record_confirmed(None));
-        // kDNSServiceErr_BadParam, the code a null callback gets.
         assert!(!super::address_record_confirmed(Some(-65540)));
         let past = nessa_timer::clock::os::now() - std::time::Duration::from_secs(1);
         assert!(super::address_record_remaining(past).is_zero());

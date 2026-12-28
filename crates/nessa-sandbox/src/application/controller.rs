@@ -169,6 +169,23 @@ pub enum Refusal {
     Reset(ResetRefusal),
 }
 
+impl ControllerError {
+    pub fn left_undone(&self) -> Option<&'static str> {
+        match self {
+            Self::NotLeading | Self::Raced | Self::NotServing => None,
+            Self::Refused(_) => Some("refused"),
+            Self::Store(_) => Some("store"),
+            Self::Provider(_) => Some("provider"),
+            Self::Secret(_) => Some("secret"),
+            Self::Sign(_) => Some("sign"),
+            Self::Egress(_) => Some("egress"),
+            Self::Runner(_) => Some("runner"),
+            Self::Invalid(_) => Some("invalid"),
+            Self::Audit { also, .. } => also.as_ref()?.left_undone(),
+        }
+    }
+}
+
 impl fmt::Display for ControllerError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -964,6 +981,7 @@ impl SandboxController {
         self.forget_bootstrap(key);
         let outcome = match self.parts.provider.destroy(key).await {
             Ok(Destroyed::Confirmed) => EffectOutcome::Confirmed,
+            Ok(Destroyed::NotFound) => EffectOutcome::NotFound,
             Ok(Destroyed::Uncertain) => EffectOutcome::Uncertain,
             Err(error) => {
                 tracing::info!(%error, sandbox = %key, "destroy not confirmed; the sweep asks again");
@@ -1065,7 +1083,7 @@ impl SandboxController {
                     return Ok(());
                 }
                 if state != InstanceState::Stopping {
-                    let _ = self.parts.provider.stop(&key).await;
+                    self.parts.provider.stop(&key).await?;
                 }
             }
             SandboxState::Awake { .. } => {

@@ -1,9 +1,8 @@
-//! One accounting check serves restored files and each state commit.
 use super::unavailable;
 use crate::application::{
     OutboxError, MAX_CURSORS, MAX_REGISTRATIONS, PENDING_LIMIT, RETAINED_LIMIT,
 };
-use nessa_local_database::rusqlite::{params, Connection};
+use nessa_data::local::rusqlite::{params, Connection};
 use uuid::Uuid;
 
 pub(super) fn check(

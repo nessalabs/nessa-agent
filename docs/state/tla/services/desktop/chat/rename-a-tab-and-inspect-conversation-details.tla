@@ -1,6 +1,6 @@
 ---- MODULE LocalTabTitle ----
 \* Two panel tabs, each on its own conversation. The gateway keeps one title
-\* per conversation: its first message titles it, conversation.rename (the
+\* per conversation: its first message titles it, sessions.rename (the
 \* desktop window's chat row) replaces it, and a later message never does.
 \* A panel tab rename stays in this window; an unedited tab follows the
 \* gateway's title.
@@ -43,7 +43,7 @@ AgentSpeaks == \E tab \in Tabs:
   /\ Step(tab, "agent")
   /\ listed' = [listed EXCEPT ![tab] = TRUE]
   /\ UNCHANGED <<title, edited, chosen, gw>>
-\* conversation.rename from another surface; a conversation nothing was said
+\* sessions.rename from another surface; a conversation nothing was said
 \* in is listed nowhere and is left so.
 RemoteRename == \E tab \in Tabs:
   /\ listed[tab]

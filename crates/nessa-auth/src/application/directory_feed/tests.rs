@@ -64,12 +64,9 @@ impl DirectoryFeed for Feed {
     }
 }
 
-/// The registry's guards as the model states them: a cursor check on every
-/// feed write, a fence on every write.
 #[derive(Default)]
 struct Registry {
     state: Mutex<(FeedState, BTreeMap<String, MembershipChange>, u64)>,
-    /// When set, the next apply finds the cursor moved under it.
     race: Mutex<bool>,
 }
 

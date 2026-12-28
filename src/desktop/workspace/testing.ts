@@ -1,11 +1,6 @@
+import { companionKey, withCompanion } from "./model/companion"
 import { agentForCatalogProvider, agentChoice } from "../../onboarding/model/onboarding"
-/**
- * What the workspace's tests share: a small index, a source whose
- * every answer the test decides — success, a typed refusal, or silence until
- * released — a real desktop store around it, and animation frames a test
- * runs itself. Only tests import this.
- */
-import { conversationTitle } from "@nessa/client"
+import { conversationTitle } from "@nessa/client/internal"
 import { makeDesktopStore } from "../store"
 import type {
   OutgoingMessage,
@@ -16,7 +11,12 @@ import type {
 import { defaultFilter, type AgentsFilter } from "./model/overview/filter"
 import type { FailureDiagnostic, WorkspaceFailureReason } from "./model/failure"
 import type { PaneRoom } from "../split-panes/model/pane-sizing"
-import { WorkspaceSourceError, WorkspaceModelError } from "./application/ports"
+import {
+  type ArtifactSource,
+  type TerminalSource,
+  WorkspaceSourceError,
+  WorkspaceModelError,
+} from "./application/ports"
 import { createQuestionFlights } from "./application/question-flights"
 import type {
   WorkspaceIndex,
@@ -24,6 +24,8 @@ import type {
   SessionSummary,
 } from "./model/workspace-index"
 import type { Transcript } from "./model/transcript"
+import type { ArtifactKey } from "./model/artifacts"
+import { parseQualifiedId } from "./model/gateway-id"
 import { atWork, emptyTranscript } from "./model/transcript"
 import { panesOf, type Pane, type PaneLayout } from "../split-panes/model/pane-layout"
 import { paneItemOf } from "./model/pane-item"
@@ -34,11 +36,11 @@ import { workspaceActions } from "./adapters/store/slice"
 import { initialWorkspace, type WorkspaceState } from "./application/workspace-state"
 import { LOCAL_GATEWAY_ID } from "./model/gateway-id"
 
-/**
- * What a pane shows, as a test reads it: a session's id, or a widget as
- * `widget <plugin>/<id>` — read through the one codec, as every reader is.
- */
 export { sampleIssuesDashboard }
+
+export function artifactIn(sessionId: string, artifactId: string): ArtifactKey {
+  return { gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId, sessionId }
+}
 
 export function shownBy(pane: Pane): string {
   const item = paneItemOf(pane.item)
@@ -50,7 +52,6 @@ export function shownBy(pane: Pane): string {
   return `widget ${item.widget.plugin}/${item.widget.id}`
 }
 
-/** What the panes show, in reading order. */
 export function shownIn(panes: PaneLayout | null): string[] {
   return panes ? panesOf(panes).map(shownBy) : []
 }
@@ -81,10 +82,6 @@ export function summary(
   }
 }
 
-/**
- * Two sections; `desktop` holds three sessions (one waiting, one running),
- * `gateway` one, `empty` none.
- */
 export function testIndex(): WorkspaceIndex {
   return {
     sections: [
@@ -108,18 +105,15 @@ export function testIndex(): WorkspaceIndex {
 type Method = Exclude<keyof WorkspaceSource, "subscribe">
 
 export interface FakeSource extends WorkspaceSource {
-  /** Every call, in order, as `[method, ...arguments]`. */
   readonly calls: unknown[][]
-  /** Makes a method refuse with this reason until cleared with `undefined`. */
   refuse(
     method: Method,
     reason: WorkspaceFailureReason | undefined,
     diagnostic?: FailureDiagnostic,
   ): void
-  /** Holds a method's answers until `release` is called. */
+  eraseChat(sessionId: string): void
   hold(method: Method): void
   release(method: Method): Promise<void>
-  /** Tells subscribers of an update, and keeps any summary it carries as current. */
   emit(update: WorkspaceUpdate): void
   transcripts: Map<string, Transcript>
 }
@@ -130,14 +124,19 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
   const diagnostics = new Map<Method, FailureDiagnostic>()
   const held = new Map<Method, (() => void)[] | null>()
   const calls: unknown[][] = []
-  // The summaries as the source last said them, so pin and archive report the next revision.
   const archived = new Set<string>()
+  const deleted = new Set<string>()
   const summaries = new Map(index.sessions.map((session) => [session.id, session]))
   const emit = (update: WorkspaceUpdate) => {
     if (update.kind === "session") {
-      // Listed again by the source itself: it holds the session once more.
       summaries.set(update.session.id, update.session)
       archived.delete(update.session.id)
+    }
+    if (update.kind === "sessions") {
+      for (const session of update.sessions) {
+        summaries.set(session.id, session)
+        archived.delete(session.id)
+      }
     }
     if (
       update.kind === "transcript" &&
@@ -154,12 +153,10 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
   const transcripts = new Map<string, Transcript>(
     index.sessions.map((session) => [
       session.id,
-      // The source counts from 1; revision 0 is the window's own.
       { ...emptyTranscript(session.id), revision: 1 },
     ]),
   )
 
-  // An approval answered: the conversation no longer asks it, one revision on.
   function answered(sessionId: string, approvalId: string) {
     if (archived.has(sessionId) || !summaries.has(sessionId))
       throw new WorkspaceSourceError("unknown-session")
@@ -206,6 +203,22 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
     },
     emit,
     index: () => answer("index", [], () => index),
+    chatFate: (sessionId) =>
+      answer("chatFate", [sessionId], () =>
+        deleted.has(sessionId)
+          ? "deleted"
+          : summaries.has(sessionId) || archived.has(sessionId)
+            ? "kept"
+            : "missing",
+      ),
+    eraseChat: (sessionId) => {
+      deleted.add(sessionId)
+      emit({
+        kind: "session-removed",
+        sessionId,
+        revision: (summaries.get(sessionId)?.revision ?? 0) + 1,
+      })
+    },
     transcript: (sessionId, freshness) =>
       answer("transcript", [sessionId], () => {
         if (archived.has(sessionId)) throw new WorkspaceSourceError("unknown-session")
@@ -232,8 +245,6 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
     startFresh: (sessionId) => answer("startFresh", [sessionId], () => true),
     send: (message: OutgoingMessage) =>
       answer("send", [message], () => {
-        // As the port says: a session it does not hold is begun only by a start,
-        // and never under an archived id.
         if (
           archived.has(message.sessionId) ||
           (!summaries.has(message.sessionId) && !message.start)
@@ -241,7 +252,6 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
           throw new WorkspaceSourceError("unknown-session")
         message.onProfileBindingResult?.(true)
       }),
-    // Like any source: the conversation that no longer asks reaches subscribers first.
     approve: (sessionId, approvalId, scope, initiator, optionId) =>
       answer("approve", [sessionId, approvalId, scope, initiator, optionId], () =>
         answered(sessionId, approvalId),
@@ -279,7 +289,6 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
           emit({ kind: "transcript", transcript: next })
         },
       ),
-    // Like any source: the conversation that no longer runs reaches subscribers first.
     stop: (sessionId, initiator) =>
       answer("stop", [sessionId, initiator], () => {
         if (archived.has(sessionId) || !summaries.has(sessionId))
@@ -302,7 +311,6 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
         transcripts.set(sessionId, next)
         emit({ kind: "transcript", transcript: next })
       }),
-    // Like any source: the conversation saying the new access reaches subscribers first.
     setModel: (sessionId, selection, attempt, initiator) =>
       answer("setModel", [sessionId, selection, attempt, initiator], () => {
         const { requestId } = attempt
@@ -355,7 +363,6 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
         transcripts.set(sessionId, next)
         emit({ kind: "transcript", transcript: next })
       }),
-    // Like any source: the change reaches subscribers before the call resolves.
     setPinned: (sessionId, pinned, initiator) =>
       answer("setPinned", [sessionId, pinned, initiator], () => {
         const session = summaries.get(sessionId)
@@ -364,6 +371,35 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
           kind: "session",
           session: { ...session, pinned, revision: session.revision + 1 },
         })
+      }),
+    setCompanion: (sessionId, companion, initiator) =>
+      answer("setCompanion", [sessionId, companion, initiator], () => {
+        const transcript = transcripts.get(sessionId)
+        if (!transcript) throw new WorkspaceSourceError("unknown-session")
+        const next = {
+          ...transcript,
+          companions: withCompanion(transcript.companions, companion),
+          revision: transcript.revision + 1,
+        }
+        transcripts.set(sessionId, next)
+        emit({ kind: "transcript", transcript: next })
+      }),
+    removeCompanion: (sessionId, companion, initiator) =>
+      answer("removeCompanion", [sessionId, companion, initiator], () => {
+        const transcript = transcripts.get(sessionId)
+        if (!transcript) throw new WorkspaceSourceError("unknown-session")
+        const gone = companionKey(companion)
+        const next = {
+          ...transcript,
+          companions: transcript.companions?.filter(
+            (each) =>
+              companionKey(each) !== gone ||
+              (companion.at !== undefined && each.at !== companion.at),
+          ),
+          revision: transcript.revision + 1,
+        }
+        transcripts.set(sessionId, next)
+        emit({ kind: "transcript", transcript: next })
       }),
     archive: (sessionId, initiator) =>
       answer("archive", [sessionId, initiator], () => {
@@ -400,7 +436,6 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
   }
 }
 
-/** The overview's filter kept in memory, as storage would keep it between launches. */
 export function keptFilter(
   initial: AgentsFilter = defaultFilter,
 ): RememberedFilter & { readonly writes: AgentsFilter[] } {
@@ -412,18 +447,14 @@ export function keptFilter(
   }
 }
 
-/** A grid with room for three columns of two panes, and a sidebar that could fold. */
 export const roomyGrid: PaneRoom = { width: 1100, height: 800, spare: 256 }
 
-/**
- * A desktop store over `source`, with a clock at 1000, ids counting up, and
- * the panes' room as `measure` says — a roomy grid unless a test says
- * otherwise.
- */
 export function testStore(
   source: WorkspaceSource = fakeSource(),
   measure: () => PaneRoom | undefined = () => roomyGrid,
   overviewFilter: RememberedFilter = keptFilter(),
+  artifacts?: ArtifactSource,
+  terminals?: TerminalSource,
 ) {
   let next = 0
   const store = makeDesktopStore({
@@ -433,6 +464,8 @@ export function testStore(
     measure,
     overviewFilter,
     questionFlights: createQuestionFlights(),
+    ...(artifacts ? { artifacts } : {}),
+    ...(terminals ? { terminals } : {}),
   })
   listCatalog(store)
   return store
@@ -452,12 +485,10 @@ export const listedWorkspace: WorkspaceState = {
   catalogs: { [LOCAL_GATEWAY_ID]: fixtureCatalog },
 }
 
-/** Lets every settled promise run its continuations. */
 export async function settle(times = 5): Promise<void> {
   for (let index = 0; index < times; index++) await Promise.resolve()
 }
 
-/** The index loaded, which is where a command test starts. */
 export async function ready(source = fakeSource()) {
   const store = testStore(source)
   await store.dispatch(loadWorkspace())
@@ -465,31 +496,16 @@ export async function ready(source = fakeSource()) {
   return { store, source }
 }
 
-/** What the panes show, as a list of session ids. */
 export const shown = (store: ReturnType<typeof testStore>) =>
   shownIn(store.getState().workspace.panes)
 
-/** A session's outbox, or none. */
 export const outboxOf = (store: ReturnType<typeof testStore>, sessionId: string) =>
   store.getState().workspace.outbox[sessionId] ?? []
 
-/**
- * Animation frames a test runs itself.
- *
- * jsdom fires `requestAnimationFrame` from a `setInterval` of one frame, and
- * a callback that asks for the next frame waits out another interval counted
- * from when the first returned. A wall-clock wait started beside that chain
- * can end between the two when the event loop is busy, so a caret that lands
- * on the second frame is not there yet — and a frame left queued by an
- * earlier test can still land in the next one. Installed, a frame runs only
- * when `runFrame` says so.
- */
 export function controlledAnimationFrames(): {
   pending: () => number
-  /** Runs the callbacks queued now, not the frame they themselves ask for. */
   runFrame: () => void
   restore: () => void
-  /** Where each callback still queued was asked for. Empty once it has run. */
   pendingStacks: () => readonly string[]
 } {
   const queued = new Map<number, FrameRequestCallback>()
@@ -511,7 +527,6 @@ export function controlledAnimationFrames(): {
     pending: () => queued.size,
     pendingStacks: () => [...stacks.values()],
     runFrame() {
-      // A callback can cancel one queued beside it; that one does not run.
       for (const id of [...queued.keys()]) {
         const callback = queued.get(id)
         if (callback === undefined) continue
@@ -531,12 +546,6 @@ export function controlledAnimationFrames(): {
 
 export type AnimationFrames = ReturnType<typeof controlledAnimationFrames>
 
-/**
- * Runs up to `count` frames already asked for, and the frames those ask for,
- * each inside `act`. Eight covers the caret's chain (`settle`, then
- * `focusInFront`) with the same room the old wall-clock wait had, and stops
- * short of a frame that reschedules itself for as long as something is open.
- */
 export async function flushAnimationFrames(
   frames: AnimationFrames,
   act: (callback: () => void) => unknown,

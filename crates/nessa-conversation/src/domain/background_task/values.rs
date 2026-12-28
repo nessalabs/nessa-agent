@@ -1,11 +1,10 @@
-use nessa_protocol::product_contract::generated::{
+use nessa_contract_sessions::limits::{
     BACKGROUND_TASK_ID_PATTERN, MAX_BACKGROUND_TASK_ID_CHARACTERS,
     MIN_BACKGROUND_TASK_ID_CHARACTERS,
 };
 use regex::Regex;
 use std::sync::OnceLock;
 
-/// Identity chosen once for a task in its originating conversation.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct BackgroundTaskId(Box<str>);
 
@@ -42,7 +41,6 @@ impl BackgroundTaskId {
     }
 }
 
-/// One shell command, with an explicit execution deadline.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BackgroundCommand {
     text: Box<str>,
@@ -50,10 +48,8 @@ pub struct BackgroundCommand {
 }
 
 impl BackgroundCommand {
-    // A JSON-escaped command and its task/timeout fields must fit the SDK's
-    // retained native call input, which admission uses for row correlation.
     pub const MAX_BYTES: usize =
-        (nessa_sdk::domain::agent_execution::tools::MAX_TOOL_INPUT_BYTES - 256) / 6;
+        (nessa_agent_domain::agent_execution::tools::MAX_TOOL_INPUT_BYTES - 256) / 6;
     pub const MAX_TIMEOUT_SECONDS: u64 = 3600;
     pub const DEFAULT_TIMEOUT_SECONDS: u64 = 120;
 
@@ -95,8 +91,6 @@ pub enum TaskPlace {
     Sandbox,
 }
 
-/// Actual process evidence, separate from why the application stopped waiting.
-/// A nonzero exit is a command failure; missing cleanup is not confirmed release.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TaskOutcome {
     pub cause: TaskCause,
@@ -115,7 +109,6 @@ pub struct TaskOutcome {
 }
 
 impl TaskOutcome {
-    /// No process was started, so there is no scope left to clean up.
     pub fn not_started() -> Self {
         TaskOutcome {
             cause: TaskCause::SpawnFailed,
@@ -134,7 +127,6 @@ impl TaskOutcome {
         }
     }
 
-    /// Kept output across both streams, before UTF-8 decoding.
     pub const MAX_OUTPUT_BYTES: usize = 16 * 1024;
 
     pub(super) fn is_consistent(&self) -> bool {

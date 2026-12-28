@@ -7,7 +7,6 @@ import {
   useMemo,
   useReducer,
   useRef,
-  useState,
   type Dispatch,
   type ReactNode,
 } from "react"
@@ -15,11 +14,12 @@ import { coverRegion } from "../../../ui/cover"
 import { IconButton } from "../../../ui/icon-button"
 import type { DesktopIconRole } from "../../../ui/icons"
 import { focusInFront, performanceFocusClock } from "../../adapters/dom/focus"
-import { openPlaceEventName, placeToOpen } from "../../adapters/open-place"
+import { desktopEventBus } from "../../../adapters/desktop-event-bus"
+import type { LibraryOpening } from "../../../library/open-library"
 import { useWorkspaceStore } from "../../adapters/store/hooks"
 import { selectChannelCreation, selectInFront } from "../../adapters/store/selectors"
 import { sameContent } from "../../application/workspace-state"
-import { projectChosen } from "../../application/usecases/navigation"
+import { chatInFrontWent, projectChosen } from "../../application/usecases/navigation"
 import {
   initialSidebarView,
   nextSidebarView,
@@ -31,6 +31,7 @@ import {
   type SidebarViewState,
 } from "../../model/sidebar-view"
 import type { AppViewEntry } from "../../model/app-view"
+import { useKeptApps } from "./kept-apps"
 import {
   AppContent,
   PaneViews,
@@ -41,31 +42,21 @@ import { SidebarRow } from "../source-list/sidebar-row"
 import "./sidebar-view.css"
 import { appName } from "../../../installed-apps/model/app-name"
 
-/**
- * Which view the sidebar shows (`model/sidebar-view.ts`), for the window
- * that draws it. Held here and nowhere else: the sidebar, the mark, the
- * titlebar and the place's page all read it. Whatever brings something else
- * in front of the workspace while a place shows — a chat opened by a key, a
- * notice or an agent, a project chosen, the Agents overview, a new channel —
- * turns the sidebar back to Tasks, so nothing opens out of sight under the
- * place. The window's columns changing does not.
- */
 export function useSidebarViewState(
-  /**
-   * Docks the window's maximized right panel. Work brought in front from a
-   * page (`workspaceMoved`) docks it here, the one place every way back to
-   * Tasks for work passes, so what it brings is never left under the panel.
-   */
   dockPanel: () => void,
+  libraryPlace?: (at?: LibraryOpening) => void,
 ): SidebarView {
   const [state, dispatchView] = useReducer(nextSidebarView, initialSidebarView)
   const store = useWorkspaceStore()
   const places = onPageView(state)
-  // The reducer's state as of the last event sent, so a leave is seen the
-  // moment it is sent, not a commit later.
   const sent = useRef(state)
   const dispatch = useCallback(
-    (event: SidebarViewEvent) => {
+    (asked: SidebarViewEvent) => {
+      const elsewhere =
+        libraryPlace !== undefined && asked.type === "showLibrary"
+          ? () => libraryPlace(asked.at)
+          : null
+      const event: SidebarViewEvent = elsewhere ? { type: "workspaceMoved" } : asked
       const next = nextSidebarView(sent.current, event)
       if (
         event.type === "workspaceMoved" &&
@@ -75,30 +66,38 @@ export function useSidebarViewState(
         dockPanel()
       sent.current = next
       dispatchView(event)
+      elsewhere?.()
     },
-    [dockPanel],
+    [dockPanel, libraryPlace],
   )
   useEffect(() => {
     if (!places) return
-    const held = store.getState()
+    let held = store.getState()
     return store.subscribe(() => {
       const now = store.getState()
+      const before = held
+      held = now
       if (
-        selectInFront(now) !== selectInFront(held) ||
-        projectChosen(now.workspace, held.workspace) ||
-        !sameContent(now.workspace.content, held.workspace.content) ||
-        selectChannelCreation(now) !== selectChannelCreation(held)
+        (selectInFront(now) !== selectInFront(before) &&
+          !chatInFrontWent(now.workspace, before.workspace)) ||
+        projectChosen(now.workspace, before.workspace) ||
+        !sameContent(now.workspace.content, before.workspace.content) ||
+        selectChannelCreation(now) !== selectChannelCreation(before)
       )
         dispatch({ type: "workspaceMoved" })
     })
   }, [store, places, dispatch])
   useEffect(() => {
-    const open = (event: Event) => {
-      const place = placeToOpen(event)
-      if (place) dispatch({ type: "pick", place })
+    const stopPlace = desktopEventBus.on("open-place", (place) => {
+      dispatch({ type: "pick", place })
+    })
+    const stopLibrary = desktopEventBus.on("open-library", (at) => {
+      dispatch({ type: "showLibrary", at: { ...at } })
+    })
+    return () => {
+      stopPlace()
+      stopLibrary()
     }
-    window.addEventListener(openPlaceEventName, open)
-    return () => window.removeEventListener(openPlaceEventName, open)
   }, [dispatch])
   return useMemo(() => ({ state, dispatch }), [state, dispatch])
 }
@@ -122,7 +121,6 @@ export function SidebarViewProvider({
   )
 }
 
-/** The sidebar's view, or null outside a workspace window (Settings' own sidebar). */
 export function useSidebarView(): SidebarView | null {
   return useContext(SidebarViewContext)
 }
@@ -132,7 +130,7 @@ export function usePageInFront(): boolean {
   return view !== null && onPageView(view.state)
 }
 
-export type PageId = SidebarPlaceId | "shared" | "library" | "app"
+export type PageId = SidebarPlaceId | "shared" | "library" | "handoffs" | "app"
 
 const PlaceContent = createContext<Readonly<Partial<Record<PageId, ReactNode>>>>({})
 const MountedAppIds = createContext<readonly string[] | undefined>(undefined)
@@ -168,11 +166,6 @@ const attentionLabels: Record<SidebarPlaceId, (count: number) => string> = {
   github: (count) => (count === 1 ? "1 open GitHub item" : `${count} open GitHub items`),
 }
 
-/**
- * What each page over the content shows, and the rows a feature adds to the
- * top of the Tasks sidebar (Shared with you), from the window that composes
- * the features.
- */
 export function PlaceContentProvider({
   views,
   appView = null,
@@ -201,7 +194,6 @@ export function PlaceContentProvider({
   )
 }
 
-/** The rows features add to the top of the Tasks sidebar. */
 export function SidebarTopRows() {
   return <>{useContext(TopRows)}</>
 }
@@ -211,11 +203,6 @@ const placeIcons: Record<SidebarPlaceId, DesktopIconRole> = {
   github: "repositories",
 }
 
-/**
- * nessa's mark, which flips the sidebar: four tiles, the top-right one lit
- * on Tasks and the bottom-left one on Places. It stands in the mark's slot
- * before "nessa Studio", which never changes.
- */
 export function SidebarViewToggle({ view }: { view: SidebarView }) {
   const places = view.state.view === "places"
   const attention = useAttention()
@@ -256,7 +243,6 @@ export function SidebarViewToggle({ view }: { view: SidebarView }) {
   )
 }
 
-/** The sidebar's Places view: one row for each place, as many as there are. */
 export function PlacesList({ view }: { view: SidebarView }) {
   const attention = useContext(Attention)
   return (
@@ -286,53 +272,24 @@ export function PlacesList({ view }: { view: SidebarView }) {
   )
 }
 
-/**
- * Everything a place's page stands over: the panes and list, the Agents
- * overview left open under it, the New channel flow left open, and the right
- * panel, docked or maximized (`sidebar-view.css` does not draw it on a page). All
- * of it stays mounted and out of reach, so nothing hidden takes a key or a
- * click. The panes, list and panel are always mounted, so the covering taken
- * when the page opens holds whatever the window's columns do after; the
- * overview and the New channel flow only come with work brought in front,
- * which turns the window back to Tasks.
- */
 const besideTheSidebar = ".workspace-content, .workspace-overview-layer, .workspace-panel"
 
-/**
- * The place's page, over the content beside the sidebar while Places
- * shows: a cover (`ui/cover.ts`), so the chats under it stay laid out and
- * out of reach until Tasks comes back.
- */
 export function PlaceView() {
   const view = useSidebarView()
   const views = useContext(PlaceContent)
   const appView = useAppContent()
   const mountedAppIds = useContext(MountedAppIds)
-  const [keptApps, setKeptApps] = useState<readonly string[]>([])
-  const activeAppId = view?.state.view === "app" ? view.state.appId : undefined
-
-  useEffect(() => {
-    if (!activeAppId) return
-    setKeptApps((prev) => (prev.includes(activeAppId) ? prev : [...prev, activeAppId]))
-  }, [activeAppId])
-
-  useEffect(() => {
-    if (mountedAppIds === undefined) return
-    const allowed = new Set(mountedAppIds)
-    setKeptApps((prev) => {
-      const next = prev.filter((id) => allowed.has(id))
-      return next.length === prev.length ? prev : next
-    })
-  }, [mountedAppIds])
-
-  const liveApps =
-    activeAppId && !keptApps.includes(activeAppId) ? [...keptApps, activeAppId] : keptApps
+  const activeAppId =
+    view?.state.view === "app" ? (view.state.appId ?? undefined) : undefined
+  const liveApps = useKeptApps(activeAppId, mountedAppIds)
 
   const activePlace =
     view?.state.view === "shared" ? (
       <PlacePage place="shared">{views.shared}</PlacePage>
     ) : view?.state.view === "library" ? (
       <PlacePage place="library">{views.library}</PlacePage>
+    ) : view?.state.view === "handoffs" ? (
+      <PlacePage place="handoffs">{views.handoffs}</PlacePage>
     ) : view?.state.view === "places" ? (
       <PlacePage place={view.state.place}>{views[view.state.place]}</PlacePage>
     ) : null
@@ -385,7 +342,7 @@ function PlacePage({
   }, [active])
   const name =
     label ??
-    (place === "shared" || place === "library"
+    (place === "shared" || place === "library" || place === "handoffs"
       ? pageNames[place]
       : (sidebarPlaces.find((entry) => entry.id === place)?.name ?? place))
   if (!active) {

@@ -11,15 +11,18 @@ sources:
   - "src/conversation/application/queries/roster.ts"
   - "src/conversation/adapters/store/history.ts"
   - "src/conversation/adapters/gateway/effects.ts"
-  - "packages/nessa-client/src/presentation/conversation-api.ts"
+  - "packages/nessa-client/src/application/client-chat.ts"
   - "crates/nessa-conversation/src/application/service.rs"
+  - "crates/nessa-conversation/src/application/service/reading/listing.rs"
+  - "crates/nessa-conversation/src/application/service/reading/summaries.rs"
+  - "crates/nessa-conversation/src/application/service/ending/delete.rs"
   - "crates/nessa-conversation/src/domain/value_objects/conversation_deletion.rs"
   - "src/conversation/adapters/store/history.test.ts"
   - "src/conversation/application/queries/roster.test.ts"
   - "src/panel/ui/use-messages-tab.test.ts"
   - "crates/nessa-conversation/tests/conversation/listing.rs"
   - "crates/nessa-conversation/tests/conversation/deletion.rs"
-  - "crates/nessa-conversation/tests/conversation/deletion_audit.rs"
+  - "crates/nessa-conversation-stores/tests/conversation/deletion_audit.rs"
 diagramLinks: {}
 ---
 

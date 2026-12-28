@@ -1,20 +1,5 @@
-/*
- * The window's menus. Their rows — a 30px row with the item's icon leading,
- * the check for a chosen option and any shortcut trailing, 13px words — are
- * nessa_ui's menu recipe (`lib/menu-recipe.ts` there), the same in every
- * menu that uses its parts. This file only puts that menu on the window's
- * surface: a solid card with a hairline rim, the theme's light for the
- * highlight, and the motion.
- *
- * It selects every Radix menu — root or submenu, dropdown or context — that
- * wears `.desktop-popover`, by its `role`, so menus still built from
- * nessa_ui's parts directly (the composer's access mode) look the same as the
- * ones built from `menu-parts.tsx`. Rules here are unlayered, so they win over
- * the design system's utility classes on the same elements.
- */
 .desktop-popover[role="menu"] {
   border-radius: 15px;
-  /* Solid, not the pickers' frost: rows read against one even ground. */
   background: var(--popover);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -26,12 +11,6 @@
   user-select: none;
 }
 
-/*
- * The highlight is the theme's light, not the kit's accent grey, given as the
- * kit's own accent tokens so a destructive row keeps its colour when
- * highlighted. It is a fill with no ring, whether the pointer or a key put it
- * there (ADR 238), and instant: a menu is read while it moves.
- */
 .desktop-popover[role="menu"] {
   --accent: var(--desktop-material-highlight);
   --accent-foreground: var(--foreground);
@@ -108,7 +87,6 @@
   }
 }
 
-/* Less motion, as Settings › Appearance › Motion or the system asks (`data-motion`). */
 :root[data-motion="reduced"] .desktop-popover[role="menu"][data-state],
 :root[data-motion="reduced"]
   .desktop-popover[role="menu"][data-state="closed"]:has([data-chosen]),

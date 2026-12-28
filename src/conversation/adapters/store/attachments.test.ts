@@ -1,14 +1,5 @@
-import { executionTargets, prepareSubmission } from "@nessa/client"
+import { executionTargets, prepareSubmission } from "@nessa/client/internal"
 import { AttachmentResource } from "../../model"
-/**
- * What `sendDraft` does with a draft that holds files, and how a file gets from
- * attached to stored, against the real store and substituted effects.
- *
- * Every refusal here has the same three properties, and each test checks all
- * three: the thunk rejects with a typed `kind`, the conversation shows a reason,
- * and the draft is exactly what it was with nothing sent. Nothing sleeps; an
- * effect that must stay in flight is a promise the test resolves itself.
- */
 import { expect, it, vi } from "vitest"
 import { attachmentResourceUsage } from "../../application/queries/attachment-resources"
 import { conversationDeleted } from "./history"
@@ -48,12 +39,10 @@ import {
   uploadChanged,
 } from "./slice"
 
-/** The digest this window computed over the original bytes. It identifies the upload only. */
 const LOCAL_DIGEST = `sha256:${"ab".repeat(32)}`
-/** What the gateway stored instead, and so the only thing a message may name. */
 const stored: ImageReference = {
   digest: `sha256:${"ef".repeat(32)}`,
-  mimeType: "image/jpeg",
+  mediaType: "image/jpeg",
   size: 2,
 }
 const bytes = new Blob(["raw"], { type: "image/heic" })
@@ -87,18 +76,11 @@ const image = (
 })
 const described = (file: FileAttachment) => ({
   digest: LOCAL_DIGEST,
-  mimeType: file.resource.mimeType,
+  mediaType: file.resource.mimeType,
   size: file.resource.size,
 })
 
-/**
- * `canChoosePaths` is the surface fact composition injects: whether there is a
- * picker that can say where a file is. It defaults to the app's answer, which
- * is what every test here but one is about.
- */
-/** What a gateway that never changes answers each time the conversation is followed. */
 type Read = (conversationId: string) => Promise<ConversationView>
-/** What the scenario's own views say instead, as it changes. */
 type Shape = (view: ConversationView) => ConversationView
 
 function storeWith(
@@ -110,7 +92,6 @@ function storeWith(
   }: Partial<ConversationEffects> & {
     read?: Read
     shape?: Shape
-    /** The substitute gateway the rest stands in front of. */
     scenario?: ConversationEffects
   } = {},
   canChoosePaths = true,
@@ -127,7 +108,6 @@ function storeWith(
   const effects = {
     ...echo,
     submit: vi.fn(echo.submit),
-    // The gateway's answer, whatever was uploaded: a normalized reference.
     stageAttachment: vi.fn<ConversationEffects["stageAttachment"]>(async () => stored),
     ...(follow ? { follow } : {}),
     ...overrides,
@@ -138,7 +118,6 @@ function storeWith(
   return { store, effects, draft, current }
 }
 
-/** Attach an image and take it all the way to stored, as the panel would. */
 async function attachStored(
   store: ReturnType<typeof storeWith>["store"],
   file: FileAttachment,
@@ -185,16 +164,12 @@ async function expectRefused(
   expect(context.effects.submit).not.toHaveBeenCalled()
 }
 
-// Which drafts cannot go is `declineReason`'s, and tested there over every
-// reason. What the thunk does with one of those answers is this file's: the
-// reason is shown, the draft is untouched, and nothing is sent.
 it("refuses a file that is not an image, and says which", async () => {
   const context = storeWith()
   const notes = image("notes", { name: "notes.pdf", mimeType: "application/pdf" })
   context.store.dispatch(
     attachFiles({ files: [notes].map((file) => file.resource), conversationId: "c0" }),
   )
-  // Whether or not the caller's content mentions the file, the draft holds it.
   for (const content of [
     [{ type: "text" as const, text: "hello" }],
     [{ type: "text" as const, text: "hello" }, notes],
@@ -208,13 +183,6 @@ it("refuses a file that is not an image, and says which", async () => {
   expect(context.effects.stageAttachment).not.toHaveBeenCalled()
 })
 
-// The refusal and the notice over the composer are two surfaces saying one
-// thing, so they have to agree. The notice already turns on whether there is a
-// picker that can say where a file is; this proves the refused send is told
-// from the same fact, and that the fact reaches the thunk from composition
-// rather than being assumed here — the conversation vertical is not allowed to
-// ask the host, and a default of "yes" would send a browser to its own file
-// input, which hands back another file with no path and the same refusal.
 it("does not send a browser to a picker that would refuse the file again", async () => {
   for (const [canChoosePaths, sentence] of [
     [true, /choose it with \+/],
@@ -226,13 +194,11 @@ it("does not send a browser to a picker that would refuse the file again", async
       attachFiles({ files: [notes].map((file) => file.resource), conversationId: "c0" }),
     )
     await expectRefused(context, "unsupported-file", sentence)
-    // Neither surface ever offers what the other one rules out.
     expect(context.current().error).not.toMatch(canChoosePaths ? /Nessa app/ : /\+/)
   }
 })
 
 it("refuses more stored bytes than one message carries, counted over what came back", async () => {
-  // Three tiny files the gateway stored at 4 MB each: the files are nothing.
   const heavy = storeWith({
     stageAttachment: vi.fn(async () => ({ ...stored, size: 4 * 1024 * 1024 })),
   })
@@ -263,11 +229,13 @@ it("refuses a file part the draft does not hold rather than dropping it", async 
 
 function viewSaying(imageInput: boolean): Read {
   return async (conversationId): Promise<ConversationView> => ({
-    conversationId,
+    sessionId: conversationId,
     artifacts: [],
     notes: [],
     unreadable: [],
     unreadableTruncated: false,
+    agent: "claude",
+    model: "claude-sonnet-5",
     approvalMode: "ask",
     approvalModes: [
       { id: "ask", name: "Provider asks", description: "Provider asks where required." },
@@ -322,7 +290,6 @@ it("does not guess before the gateway has said whether the agent takes images", 
   await attachStored(context.store, image("a"))
   expect(context.current().remote).toBeUndefined()
   await expectRefused(context, "image-input-unknown", /Still checking/)
-  // The refusal asked; it did not wait. The answer lands when it lands.
   expect(read).toHaveBeenCalledOnce()
   gate.resolve(await viewSaying(true)(context.current().serverConversationId!))
   await gate.promise
@@ -341,7 +308,6 @@ it("still refuses a draft with nothing in it, silently", async () => {
   expect(context.current().error).toBeUndefined()
 })
 
-/** The scenario's views, saying whether the agent takes images. */
 const saying =
   (imageInput: boolean): Shape =>
   (view) => ({ ...view, capabilities: { ...view.capabilities, imageInput } })
@@ -375,7 +341,6 @@ it("sends a message of images alone, leaving the tab's name to the gateway", asy
   expect(context.effects.submit).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ text: "", attachments: [stored] }),
   )
-  // The gateway names the conversation from its first message; the view brings it.
   expect(context.current().title).toBe("New chat")
 })
 
@@ -407,9 +372,9 @@ it("retries an uncertain send with the identical images and identities", async (
       control: {
         kind: "retry",
         target: executionTargets({
-          conversationId:
+          sessionId:
             context.store.getState().conversation.conversations[0]!.serverConversationId!,
-          messages: [{ executionId: turn.executionId! }],
+          messages: [{ turnId: turn.turnId! }],
           pending: [],
         })[0]!,
       },
@@ -420,7 +385,6 @@ it("retries an uncertain send with the identical images and identities", async (
   expect(send.mock.calls[1]![0].attachments).toEqual([stored])
 })
 
-/** The gateway refusing a send before admitting it, as the effects adapter reports it. */
 const refusing =
   (reason: CommandFailure): ConversationEffects["submit"] =>
   () =>
@@ -430,8 +394,6 @@ it.each([
   ["image-input-unsupported", /does not take images/],
   ["conversation-capacity", /too many conversations/],
   ["conversation-not-found", /no longer has this conversation/],
-  // The word the client used to report as uncertain, so this sentence and the
-  // notice above the composer were both unreachable.
   ["conversation-state-unreadable", /cannot read this conversation's saved state/],
   ["source-gone", /no longer at its source/],
   ["source-changed", /changed at its source/],
@@ -449,7 +411,6 @@ it.each([
       .dispatch(sendDraft({ content: [{ type: "text", text: "look" }], id: "c0" }))
       .unwrap()
       .catch(() => undefined)
-    // Not "delivery unknown": the gateway said no, so the draft is back.
     expect(context.current().turns[0]).toMatchObject({ receipt: "failed" })
     expect(context.current().error).toMatch(text)
     expect(context.draft()).toEqual([{ type: "text", text: "look" }, ...before])
@@ -476,8 +437,6 @@ it.each(["attachment-not-found", "attachment-unavailable"] as const)(
       .catch(() => undefined)
     expect(context.current().turns[0]).toMatchObject({ receipt: "failed" })
     expect(context.current().error).toMatch(/uploading again/)
-    // The same file, no longer claiming to be stored: the panel uploads what is
-    // not started, and sending before it has is refused with its own reason.
     expect(context.draft()).toEqual([{ ...file, upload: { status: "not-started" } }])
     const early = await context.store.dispatch(sendDraft({ content: [], id: "c0" }))
     expect(early.payload).toEqual({ kind: "upload-in-flight" })
@@ -485,10 +444,6 @@ it.each(["attachment-not-found", "attachment-unavailable"] as const)(
 )
 
 it("knows a message the client would not put on the wire was never sent", async () => {
-  // The model puts no per-image byte bound on a stored reference: how heavy one
-  // image may be is the protocol's rule, enforced by the client, which refuses
-  // the arguments before anything is sent. A refusal there is a refusal, not a
-  // lost acknowledgement. Preparation now refuses before the draft becomes a turn.
   const context = await readyToSend({
     stageAttachment: vi.fn(async () => ({ ...stored, size: 6 * 1024 * 1024 })),
   })
@@ -504,11 +459,8 @@ it("knows a message the client would not put on the wire was never sent", async 
 })
 
 it("keeps a draft's stored images when Stop names the running turn", async () => {
-  // Stop cancels that turn. It does not close the attachment, so an upload
-  // finished while the turn ran stays stored.
   const stop = vi.fn(async () => {})
   const close = vi.fn(async () => {})
-  // A gateway whose turns are still waiting their turn, with nothing said yet.
   const context = await readyToSend({
     stop,
     close,
@@ -530,11 +482,11 @@ it("keeps a draft's stored images when Stop names the running turn", async () =>
   expect(file).toMatchObject({ upload: { status: "stored" } })
   await context.store.dispatch(stopGenerating({ conversationId: "c0" }))
   expect(close).not.toHaveBeenCalled()
-  if (!turn || turn.from !== "user" || !turn.executionId) throw new Error("missing turn")
+  if (!turn || turn.from !== "user" || !turn.turnId) throw new Error("missing turn")
   expect(stop).toHaveBeenCalledWith(
     expect.objectContaining({
-      conversationId: context.current().serverConversationId,
-      executionId: turn.executionId,
+      sessionId: context.current().serverConversationId,
+      turnId: turn.turnId,
     }),
   )
   expect(context.draft()).toEqual([file])
@@ -582,12 +534,10 @@ it("closes on the gateway a conversation it only ever uploaded into, when its ta
 })
 
 it("closes the tab and nothing else when the conversation has turns or has not been read", async () => {
-  // Somebody's work: closing a tab never stops it.
   const close = vi.fn(async () => {})
   const spoken = await readyToSend({ close })
   await spoken.store.dispatch(sendDraft({ content: [], id: "c0" }))
   await spoken.store.dispatch(closeTab("c0"))
-  // No view yet: it may be a restored conversation with a history.
   const gate = deferred<ConversationView>()
   const unread = storeWith({ close, read: () => gate.promise })
   await attachStored(unread.store, image("a"))
@@ -644,8 +594,6 @@ it("detaches a stale prepared-empty complete view after shared work starts", asy
     turns: [],
     remote: { transcriptState: "complete", running: false, pending: [] },
   })
-  // Another surface admits work after this window's last read. The gateway's
-  // actual prepared-empty state is complete, not the scenario's complete_empty.
   sharedWorkStarted = true
   await context.store.dispatch(closeTab("c0"))
   expect(close).not.toHaveBeenCalled()
@@ -686,10 +634,8 @@ it("does not save a tab for a conversation known to be empty, and does once it i
   const file = context.draft()[0] as FileAttachment
   const saved = () =>
     conversationTabSnapshot(context.store.getState().conversation).tabs.length
-  // Bound to a gateway conversation by the upload, with an image in the draft.
   expect(saved()).toBe(1)
   context.store.dispatch(removeFile(file.placementId))
-  // Attach-then-remove: read, empty, nothing drafted. Not worth coming back to.
   expect(saved()).toBe(0)
   await attachStored(context.store, image("again"))
   await context.store.dispatch(sendDraft({ content: [], id: "c0" }))
@@ -729,15 +675,11 @@ it("stages the original into a conversation it creates first, and records what c
     expect.any(AbortSignal),
   )
   expect(context.current().serverReady).toBe(true)
-  // The file still describes the original; the reference is the gateway's.
   expect(context.draft()).toEqual([
     image("a", { upload: { status: "stored", image: stored } }),
   ])
 })
 
-// Which reason a staging refusal carries is the gateway adapter's, and tested
-// there. Here: a typed refusal reaches the tile as itself, and anything else —
-// nothing says the gateway ever looked at the bytes — is the gateway being away.
 it.each([
   ["the gateway refusing the bytes", new AttachmentStagingError("rejected"), "rejected"],
   ["an unrelated fault", new Error("rejected"), "unavailable"],
@@ -775,14 +717,11 @@ it("does not bring back a tile removed while its upload was in flight", async ()
   const staging = context.store.dispatch(
     stageAttachment({ id: "c0", placementId: "a1", file: described(file), bytes }),
   )
-  // Create has settled and the upload is genuinely in flight before the removal.
   await started.promise
   context.store.dispatch(removeFile("a1"))
   expect(context.draft()).toEqual([])
   gate.resolve(stored)
   await staging
-  // A late failure is the same: `changeUpload` ignores every result for a file
-  // the draft no longer holds, whichever way the upload ended.
   expect(context.draft()).toEqual([])
 })
 
@@ -801,8 +740,6 @@ it("uploads nothing for a file that is already gone", async () => {
 })
 
 it("says an image cannot go into a conversation deleted elsewhere, and offers no retry", async () => {
-  // The gateway refuses to open a deleted conversation before any upload
-  // begins; that is a deletion, not a gateway that could not be reached.
   const context = storeWith({
     create: async () => {
       throw new SubmissionRefusedError("conversation-deleted")
@@ -858,8 +795,8 @@ it.each(["remove", "close", "delete"] as const)(
           conversationId: "c0",
           content,
           prepared: prepareSubmission({
-            conversationId: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-            executionId: `e${index}`,
+            sessionId: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+            turnId: `e${index}`,
             requestId: `q${index}`,
             mode: "queued",
             text: "",

@@ -1,4 +1,3 @@
-//! Catalogue changes acknowledged by the same physical store that publishes notices.
 use super::{uuid, Setup};
 use crate::conversation::application::{
     ConversationCaller, ConversationRepository, ConversationSummaries, ShareGrantChange,
@@ -6,12 +5,12 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::Creation;
 use crate::conversation::domain::{Conversation, ShareAccess};
-use crate::conversation::infrastructure::LocalConversationStore;
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
+use nessa_conversation_stores::infrastructure::LocalConversationStore;
+use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
 };
+use nessa_types::agents::AgentId;
 use std::io::{self, Write};
 use std::sync::Arc;
 use tokio::io::{stdin, AsyncBufReadExt, BufReader};
@@ -88,9 +87,6 @@ pub(super) async fn serve(setup: &Setup, metadata: Arc<LocalConversationStore>) 
                     },
                     at_ms: revision,
                 };
-                // Receiver subjects are independent. Replacing this fixture's
-                // target explicitly revokes the former receiver; adding another
-                // receiver must not silently evict its grant (#893).
                 for grant in metadata.grants(&main).await.unwrap().grants {
                     if grant.principal_id == principal
                         && (line == "revoke" || grant.receiver_id.as_deref() != Some(receiver))

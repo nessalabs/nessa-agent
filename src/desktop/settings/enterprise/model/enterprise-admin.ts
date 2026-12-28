@@ -3,8 +3,13 @@ export type InviteRef = string
 export interface InviteRow {
   readonly invite: InviteRef
   readonly organizationName: string
-  readonly issuedBy: { readonly person: string; readonly name: string }
+  readonly issuedBy: { readonly person: string; readonly name: string } | null
   readonly expiresAtMs: number
+}
+
+export interface InviteRows {
+  readonly invites: readonly InviteRow[]
+  readonly complete: boolean
 }
 
 export interface SentInvite {
@@ -42,8 +47,8 @@ export interface PeoplePage {
 
 export interface AdminRow {
   readonly person: string
-  readonly name: string
-  readonly organization: string
+  readonly name: string | null
+  readonly organizationName: string | null
 }
 
 export type AdminChange =
@@ -57,28 +62,7 @@ export type AdminChange =
 
 export type AdminAnswer = { readonly invite?: SentInvite }
 
-export type JoinCode =
-  | "invite_token_invalid"
-  | "enterprise_refused"
-  | "enterprise_unavailable"
-  | "invite_expired"
-  | "identity_source_mismatch"
-  | "org_already_in_enterprise"
-
 export const PEOPLE_PAGE = 32
 
 export const addAdmin = (admins: readonly string[], person: string): readonly string[] =>
   admins.includes(person) ? admins : [...admins, person]
-
-export const newerPage = (
-  shown: PeoplePage | undefined,
-  next: PeoplePage,
-): PeoplePage => ({
-  people: [
-    ...(shown?.people ?? []),
-    ...next.people.filter(
-      (person) => !shown?.people.some((each) => each.person === person.person),
-    ),
-  ],
-  after: next.after,
-})

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
 import {
   copyFileSync,
   mkdirSync,
@@ -26,18 +27,25 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 function checkoutFixture(t) {
   const root = mkdtempSync(join(tmpdir(), "nessa-dev-server-"))
   t.after(() => rmSync(root, { recursive: true, force: true }))
-  mkdirSync(join(root, "crates/nessa-gateway"), { recursive: true })
+  mkdirSync(join(root, "crates/nessa-gateway-desk"), { recursive: true })
   mkdirSync(join(root, "scripts/terminal"), { recursive: true })
   copyFileSync(
     join(repoRoot, "scripts/terminal/ghostty.sh"),
     join(root, "scripts/terminal/ghostty.sh"),
   )
   writeFileSync(
-    join(root, "crates/nessa-gateway/Cargo.toml"),
+    join(root, "crates/nessa-gateway-desk/Cargo.toml"),
     `pty-runtime = { git = "https://github.com/nessalabs/pty-runtime", rev = "${REV}", optional = true }\n`,
   )
   return root
 }
+
+test("ghostty.sh reads the pin from this checkout", () => {
+  const pin = execFileSync(join(repoRoot, "scripts/terminal/ghostty.sh"), ["--pin"], {
+    encoding: "utf8",
+  })
+  assert.match(pin, /^[0-9a-f]{40}\n$/)
+})
 
 function writeGhosttyLibrary(source) {
   const lib = join(source, "zig-out/lib")

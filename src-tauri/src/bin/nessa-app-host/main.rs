@@ -1,30 +1,3 @@
-//! `nessa-app-host`: one installed app, run as an app of its own.
-//!
-//! ```text
-//! launcher (macOS: <app>.app in ~/Applications/Nessa Apps; elsewhere a folder
-//!   Nessa keeps, with a menu entry on Linux) ── runs ──▶ nessa-app-host
-//!     read <launcher>/app.json ── verify every byte (nessa-app-package)
-//!     lock <launcher>/running.lock (held = running; a second launch leaves)
-//!     one window: the app's own files under nessa-app://, nothing else
-//!     a dynamic app: its server first (nessa_app_package::start_server),
-//!       on 127.0.0.1, the one other place its page may reach, with this
-//!       launch's token in `window.nessaApp`; it ends with this process
-//!     notifications and a tray item, as <launcher>/grants.json allows
-//!       (desktop.rs): the page asks with POST /.nessa/desktop
-//! ```
-//!
-//! Each launcher holds its own copy of this binary, so each app is its own
-//! process with its own Dock or taskbar entry and icon, and runs with Nessa's
-//! main window, or Nessa itself, closed. Its page holds no gateway credential
-//! and has no command to call: it can load the package's files and nothing
-//! more (`APP_CONTENT_SECURITY_POLICY`), and may navigate nowhere else. A
-//! dynamic app's server holds the app's own credential, which Nessa kept in
-//! the launcher at install; its page reaches that server and nothing more.
-//!
-//! On macOS the launcher's folder is the bundle's `Contents/Resources/
-//! nessa-app`; elsewhere it is named with `--app <folder>`.
-// Outside tests, time is read only through nessa_timer::clock and a process is
-// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -80,43 +53,22 @@ mod host {
     };
 
     const SCHEME: &str = "nessa-app";
-    /// What the window says when this computer has not let the app run its
-    /// own program.
-    const NOT_ALLOWED: &str = "This computer has not allowed this app to run its own program. Turn on “Runs its own program” for it in Settings › Workspace › Apps.";
+    const NOT_ALLOWED: &str = "This computer has not allowed this app to run its own program. Turn on “Run programs on this computer” for it in Settings › Plugins.";
     const UNRECORDED: &str = "This computer could not keep its record of letting this app run its own program, so it did not run it.";
-    /// Where the page asks for notifications and its tray item. A file path
-    /// never starts with a dot, so no file of the app's is here.
     const DESKTOP_PATH: &str = "/.nessa/desktop";
-    /// The app's one tray item.
     const TRAY: &str = "app";
-    /// The tray menu's own first item: bring the window forward.
     const TRAY_OPEN: &str = "open";
-    /// How often the grants file is read: a revoke reaches the app within this.
     const GRANTS_EVERY: Duration = Duration::from_millis(250);
-    /// How long quitting waits for the system to take the notices back.
     const LEAVING: Duration = Duration::from_secs(2);
 
-    /// `@nessa/client` as one module, built with this host
-    /// (`scripts/desktop/app-client-bundle.mjs` from `build.rs`): what a
-    /// dynamic app's server imports as `@nessa/client`.
     const APP_CLIENT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/app-client.mjs"));
     const WINDOW: &str = "app";
 
-    /// Set to a URL by the Linux native smoke: once the page has loaded, the
-    /// host reports what it drew, whether the page could read its own file,
-    /// whether it has WebRTC or could open a window, and whether a request
-    /// to that URL got out, then quits. It reads the page and nothing else.
     const PROBE: &str = "NESSA_APP_HOST_PROBE";
 
-    /// How long a launch waits for the lock before deciding the app is
-    /// already running. Nessa probes the lock to list running apps, and a
-    /// launch must not lose to that probe.
     const LOCK_TRIES: u32 = 40;
     const LOCK_WAIT: Duration = Duration::from_millis(25);
 
-    /// Run before the page's own scripts, in every frame: WebRTC reaches
-    /// peers and STUN servers that no content security policy names, so the
-    /// app gets none of it, and cannot put it back.
     const NO_PEER_CONNECTIONS: &str = r#"(() => {
         for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel",
             "RTCSessionDescription", "RTCIceCandidate", "RTCRtpSender", "RTCRtpReceiver"]) {
@@ -127,8 +79,6 @@ mod host {
         }
     })()"#;
 
-    /// WebView2's own switches: wry's defaults, then no WebRTC over UDP
-    /// that no proxy carries, and no DNS lookups ahead of a link.
     #[cfg(windows)]
     const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
         --force-webrtc-ip-handling-policy=disable_non_proxied_udp \
@@ -138,8 +88,6 @@ mod host {
         let folder = launcher_folder()?;
         let package = Arc::new(read_package(&folder)?);
         let Some(_running) = hold_running(&folder)? else {
-            // Already open: on macOS the system brings that one forward, and
-            // elsewhere the window already on screen is the app.
             return Ok(());
         };
         let title = package.manifest().app_id().as_str().to_owned();
@@ -151,9 +99,6 @@ mod host {
             digest: package.digest().to_owned(),
             asks: package.manifest().desktop().clone(),
         };
-        // A dynamic app's server runs before its page loads, and only when
-        // this computer granted it for these bytes; one that may not, or
-        // does not start, is said in the window in place of the page.
         let verdict = || {
             running.decide(
                 policy.as_ref(),
@@ -205,8 +150,6 @@ mod host {
             .filter(|path| path.ends_with(".png"))
             .and_then(|path| package.asset(path))
             .map(<[u8]>::to_vec);
-        // What the app has up on this computer, and what this computer
-        // grants it: nothing until the grants file says so.
         let handle: Arc<OnceLock<AppHandle>> = Arc::default();
         let clicked: Arc<OnceLock<Arc<AppDesktop>>> = Arc::default();
         let center = notice_center(
@@ -257,7 +200,6 @@ mod host {
                         responder.respond(respond(&served, &shown, &request));
                         return;
                     }
-                    // The system may take a while; the main thread never waits.
                     let desktop = asked.clone();
                     let policy = policy_of(&shown).to_owned();
                     let answered = std::thread::Builder::new()
@@ -307,7 +249,6 @@ mod host {
                 .initialization_script_for_all_frames(NO_PEER_CONNECTIONS)
                 .initialization_script(&script)
                 .on_navigation(move |next| same_origin(next, &allowed))
-                // `window.open` and target=_blank open nothing.
                 .on_new_window(|_, _| NewWindowResponse::Deny);
                 #[cfg(windows)]
                 let window = window.additional_browser_args(BROWSER_ARGS);
@@ -324,9 +265,6 @@ mod host {
             .build(tauri::generate_context!("app-host/tauri.conf.json"))
             .map_err(|error| format!("could not start the app: {error}"))?
             .run(move |app, event| {
-                // The server ends with the app: its stdin closes however
-                // this process ends, and here it is also asked to stop. The
-                // app's notices are taken back, and its tray item goes.
                 if let RunEvent::Exit = event {
                     let _ = app.remove_tray_by_id(TRAY);
                     leave(&desktop);
@@ -336,10 +274,6 @@ mod host {
         Ok(())
     }
 
-    /// The page's `window.nessaApp`, made before any of its own scripts run
-    /// and frozen: a dynamic app's server and this launch's token, and the
-    /// calls that ask this host for notices and the tray item. A call this
-    /// computer does not grant is answered with why.
     pub(super) fn page_script(server: Option<&str>) -> String {
         let server = server.unwrap_or("{}");
         format!(
@@ -369,9 +303,6 @@ mod host {
         request.method() == Method::POST && request.uri().path() == DESKTOP_PATH && is_ours(request)
     }
 
-    /// The page's call, answered by the app's desktop. The call rides in the
-    /// query, so it reaches every engine whether or not it hands a custom
-    /// scheme a request's body.
     fn answer_call(
         desktop: &AppDesktop,
         request: &Request<Vec<u8>>,
@@ -408,9 +339,6 @@ mod host {
         }
     }
 
-    /// Each decision, one JSON line appended to the launcher's
-    /// `decisions.jsonl` and synced before it is acted on. Nessa keeps the
-    /// file when the launcher goes.
     struct DecisionsFile {
         path: PathBuf,
         writing: Mutex<()>,
@@ -461,7 +389,6 @@ mod host {
         }
     }
 
-    /// The launcher's grants file, read whole up to [`MAX_GRANTS_BYTES`].
     struct GrantsFile(PathBuf);
 
     impl GrantsSource for GrantsFile {
@@ -477,10 +404,6 @@ mod host {
         }
     }
 
-    /// Read the grants for as long as the app runs, and apply each change:
-    /// a switch turned off in Settings reaches the app at once. An app
-    /// running its own program (`program`) ends once it may no longer: the
-    /// program at once, the window when its event loop next runs.
     fn watch_grants(
         source: Arc<dyn GrantsSource>,
         desktop: std::sync::Weak<AppDesktop>,
@@ -507,8 +430,6 @@ mod host {
         }
     }
 
-    /// The app's end, asked for before or after its window's event loop
-    /// exists: whichever of this and `setup` comes second ends it.
     struct Ended {
         app: Arc<OnceLock<AppHandle>>,
         ended: Arc<AtomicBool>,
@@ -523,7 +444,6 @@ mod host {
         }
     }
 
-    /// Take the app's notices back as it quits, waiting at most [`LEAVING`].
     fn leave(desktop: &Arc<AppDesktop>) {
         let (done, finished) = mpsc::channel();
         let leaving = desktop.clone();
@@ -538,8 +458,6 @@ mod host {
         }
     }
 
-    /// Stop (SIGTERM) quits the way the app's own Quit does, so its notices
-    /// are taken back before it ends.
     #[cfg(unix)]
     fn quit_on_terminate(app: AppHandle) {
         tauri::async_runtime::spawn(async move {
@@ -552,15 +470,12 @@ mod host {
         });
     }
 
-    /// The system's notifications, under the app's own name.
     #[cfg(target_os = "macos")]
     fn notice_center(
         opened: Arc<dyn NoticeOpened>,
         _title: &str,
         _folder: &Path,
     ) -> Arc<dyn NoticeCenter> {
-        // The launcher is a bundle of its own, so notices show its name and
-        // icon. A bare binary has none, and the framework would abort.
         match nessa_desktop_notices::UserNotificationCenter::for_bundle(opened) {
             Some(center) => Arc::new(center),
             None => Arc::new(nessa_desktop_notices::NoNoticeCenter),
@@ -584,7 +499,6 @@ mod host {
         ))
     }
 
-    /// Windows has no notice center Nessa can post to and take back yet.
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     fn notice_center(
         _opened: Arc<dyn NoticeOpened>,
@@ -594,8 +508,6 @@ mod host {
         Arc::new(nessa_desktop_notices::NoNoticeCenter)
     }
 
-    /// A click on one of the app's notices, handed to its desktop off the
-    /// system's thread.
     struct Clicked(Arc<OnceLock<Arc<AppDesktop>>>);
 
     impl NoticeOpened for Clicked {
@@ -610,7 +522,6 @@ mod host {
         }
     }
 
-    /// The app's window, brought forward with an event for its page.
     struct Window(Arc<OnceLock<AppHandle>>);
 
     impl AppPage for Window {
@@ -635,8 +546,6 @@ mod host {
         }
     }
 
-    /// The app's tray item: its icon, a first item that brings the window
-    /// forward, then the app's own items, numbered by the menu they are in.
     struct AppTray {
         app: Arc<OnceLock<AppHandle>>,
         title: String,
@@ -711,9 +620,6 @@ mod host {
         Ok(menu)
     }
 
-    /// A pick from the tray menu, on the main thread: the window comes
-    /// forward from here, and the app's own items go to its desktop on
-    /// another thread, since the main thread never takes its lock.
     fn picked(app: &AppHandle, clicked: &OnceLock<Arc<AppDesktop>>, id: &str) {
         if id == TRAY_OPEN {
             focus(app);
@@ -740,17 +646,12 @@ mod host {
         }
     }
 
-    /// What the window shows.
     enum Page {
-        /// A static app's files.
         Files,
-        /// A dynamic app's files, which may reach its server and nothing else.
         WithServer { policy: String, script: String },
-        /// Why a dynamic app's server did not start.
         Failed(String),
     }
 
-    /// The app's policy, with its server the one more place it may connect.
     pub(super) fn server_policy(origin: &str) -> Option<String> {
         const CONNECT: &str = "connect-src 'self' nessa-app:;";
         APP_CONTENT_SECURITY_POLICY.contains(CONNECT).then(|| {
@@ -759,13 +660,10 @@ mod host {
         })
     }
 
-    /// The page's server's address and this launch's token, as `nessaApp`
-    /// holds them (`page_script`); they cannot be changed afterwards.
     pub(super) fn server_script(origin: &str, token: &str) -> String {
         serde_json::json!({ "server": origin, "token": token }).to_string()
     }
 
-    /// The window's page when a dynamic app's server did not start.
     fn failure_page(title: &str, words: &str) -> Vec<u8> {
         let escape = |text: &str| {
             text.replace('&', "&amp;")
@@ -785,8 +683,6 @@ mod host {
         .into_bytes()
     }
 
-    /// The launcher's folder: named with `--app`, or, in a macOS bundle, its
-    /// own `Contents/Resources/nessa-app`.
     fn launcher_folder() -> Result<PathBuf, String> {
         let mut args = std::env::args_os().skip(1);
         while let Some(arg) = args.next() {
@@ -817,9 +713,6 @@ mod host {
             .map_err(|refusal| format!("the app does not verify: {refusal:?}"))
     }
 
-    /// Hold the running lock, writing this process's id beside it. None when
-    /// another process holds it: the app is already open. The id is written
-    /// whole and swapped in, so Stop never reads half of it.
     fn hold_running(folder: &Path) -> Result<Option<File>, String> {
         let lock = File::options()
             .create(true)
@@ -847,8 +740,6 @@ mod host {
         Ok(None)
     }
 
-    /// The origin the app's files are served from. WebView2 reaches a custom
-    /// scheme only as `http://<scheme>.localhost`.
     fn origin() -> Url {
         let origin = if cfg!(windows) {
             format!("http://{SCHEME}.localhost/")
@@ -866,8 +757,6 @@ mod host {
             && next.password().is_none()
     }
 
-    /// The package's file at the request's path, under the app's policy, or
-    /// nothing.
     fn respond(
         package: &VerifiedPackage,
         page: &Page,

@@ -1,0 +1,25 @@
+{
+  "NessaLentTool": {
+    "entityTypes": {
+      "ChatAgent": {},
+      "Tool": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "viewLends": { "type": "String" },
+            "access": { "type": "String", "required": false }
+          }
+        }
+      }
+    },
+    "actions": {
+      "use": {
+        "appliesTo": {
+          "principalTypes": ["ChatAgent"],
+          "resourceTypes": ["Tool"],
+          "context": { "type": "Record", "attributes": {} }
+        }
+      }
+    }
+  }
+}

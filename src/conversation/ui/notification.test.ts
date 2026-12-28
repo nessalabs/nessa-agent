@@ -21,6 +21,8 @@ it("shows a late bounded startup failure from the replacement view", () => {
   value.remote = {
     artifacts: [],
     notes: [],
+    agent: "claude",
+    model: "claude-sonnet-5",
     approvalMode: "ask",
     approvalModes: [
       { id: "ask", name: "Provider asks", description: "Provider asks where required." },
@@ -60,6 +62,8 @@ it("shows late mandatory lifecycle evidence failure after attachment succeeds", 
   value.remote = {
     artifacts: [],
     notes: [],
+    agent: "claude",
+    model: "claude-sonnet-5",
     approvalMode: "ask",
     approvalModes: [
       { id: "ask", name: "Provider asks", description: "Provider asks where required." },
@@ -108,7 +112,7 @@ describe("conversation notification", () => {
         from: "user",
         content: [],
         receipt: "unknown",
-        executionId: "execution",
+        turnId: "execution",
         actionId: "original",
       },
     ]
@@ -137,8 +141,6 @@ describe("conversation notification", () => {
       retry: { kind: "draft" },
     })
   })
-  // docs/state/services/desktop/chat/recover-a-refused-or-unconfirmed-send.md,
-  // "Several refused messages": one test per row.
   const refused = (id: string, error: string): UserTurn => ({
     id,
     from: "user",
@@ -154,8 +156,6 @@ describe("conversation notification", () => {
     expect(conversationNotice(value)?.retry).toEqual({ kind: "draft", turnId: "newer" })
   })
   it("still offers an older refused turn after a newer one was retried", () => {
-    // Retrying the newer turn clears the conversation's error; the older turn
-    // is still refused and keeps its own error.
     const value = conversation("tab")
     value.turns = [
       refused("older", "offline"),
@@ -178,7 +178,6 @@ describe("conversation notification", () => {
     })
   })
   it("lets a control that failed in the same words as a refusal hold the notice", () => {
-    // Row 7: whose error it is is recorded, not read from the text.
     const value = conversation("tab")
     value.error = "offline"
     value.turns = [refused("older", "offline")]
@@ -212,8 +211,6 @@ describe("conversation notification", () => {
   })
   it("says the same for a control that found the agent still starting", () => {
     const value = conversation("tab")
-    // A control fails before any turn is sent, so there is no failed turn and
-    // no draft to restore; the notice must still name the cause.
     value.error = "The agent was still starting and ran out of time."
     value.failure = "agent-startup-deadline"
     expect(conversationNotice(value)).toEqual({
@@ -224,8 +221,6 @@ describe("conversation notification", () => {
   })
   it("says a control failed in its own words without claiming the agent was starting", () => {
     const value = conversation("tab")
-    // A close whose cleanup did not finish is not a startup deadline and not a
-    // refusal; it gets the ordinary heading and the sentence the store chose.
     value.error =
       "The conversation stopped, but the gateway could not release the images it had stored for it."
     value.failure = "attachment-cleanup-unavailable"
@@ -237,10 +232,6 @@ describe("conversation notification", () => {
   })
   it("explains a configuration mismatch without offering an ineffective retry", () => {
     const value = conversation("tab")
-    // The panel's own word, decided in the gateway adapter. Nothing here
-    // compares a message against `conversation_configuration_changed`, so a
-    // gateway that started sending a human sentence beside that code would not
-    // quietly take this notice away.
     value.readError = "configuration-changed"
     expect(conversationNotice(value)).toEqual({
       title: "Conversation setup changed",
@@ -250,9 +241,6 @@ describe("conversation notification", () => {
   })
   it("promises no recovery for a gateway that may never serve this conversation again", () => {
     const value = conversation("tab")
-    // `temporarily_unavailable` and `agent_startup_deadline` both land here, and
-    // the gateway sends both for a conversation whose slot it has deliberately
-    // retained. Nothing may say it will catch up.
     value.readError = "unavailable"
     const notice = conversationNotice(value)
     expect(notice?.description).not.toMatch(/catch(es)? up|in a moment|shortly|soon/)
@@ -260,8 +248,6 @@ describe("conversation notification", () => {
   })
   it("says only that the view is stale when the read failed for a reason it cannot name", () => {
     const value = conversation("tab")
-    // What a code this build has never heard of becomes. The sentence claims
-    // nothing about the cause, and names no code.
     value.readError = "unavailable"
     const notice = conversationNotice(value)
     expect(notice).toMatchObject({
@@ -272,9 +258,6 @@ describe("conversation notification", () => {
   })
   it("lets a command somebody asked for outrank a read that failed behind it", () => {
     const value = conversation("tab")
-    // Both states at once: a control failed, and the refresh it triggered failed
-    // too. The command's sentence is the one somebody is waiting for, and an
-    // ordinary stale view adds nothing to it.
     value.error = "The gateway would not take this action, so nothing was done."
     value.failure = "invalid-request"
     value.readError = "unavailable"
@@ -285,14 +268,6 @@ describe("conversation notification", () => {
     })
   })
   it("tells somebody whose saved conversation cannot be read, whatever else failed", () => {
-    // The word had a notice written for it and the notice was unreachable in the
-    // only case that produces it. A gateway that cannot read a conversation's
-    // saved state caches that failure and answers *every* command from it, so a
-    // command error always sits beside this read error — and the guard above
-    // was `readError === "configuration-changed"`, one word rather than the
-    // vocabulary. What arrived instead was "Conversation needs attention" and a
-    // Refresh that could not work: the regression #114 shipped to fix, back for
-    // the new word.
     const alone = conversation("tab")
     alone.readError = "state-unreadable"
     const beside = conversation("tab")
@@ -325,10 +300,6 @@ describe("conversation notification", () => {
     })
   })
   it("offers no action for any read failure the gateway will not answer differently", () => {
-    // Stated over the vocabulary rather than one word at a time: whichever read
-    // failures are permanent, none of them may end in something to press. A
-    // notice that keeps offering a refresh for a conversation that cannot be
-    // read is the whole defect, and it is not specific to either word.
     for (const reason of ["configuration-changed", "state-unreadable"] as const) {
       const value = conversation("tab")
       value.readError = reason
@@ -339,10 +310,6 @@ describe("conversation notification", () => {
     }
   })
   it("lets a conversation the gateway will not serve again outrank every other notice", () => {
-    // The exception, and the reason it is one: every other notice on this tab
-    // ends in an action — refresh, resend, retry this submission — that a
-    // conversation the gateway has stopped serving cannot complete. A lost close
-    // acknowledgement asking for a refresh is the concrete case.
     const lostAcknowledgement = conversation("tab")
     lostAcknowledgement.error = "Close acknowledgement lost"
     lostAcknowledgement.readError = "configuration-changed"
@@ -360,7 +327,7 @@ describe("conversation notification", () => {
         from: "user",
         content: [],
         receipt: "unknown",
-        executionId: "execution",
+        turnId: "execution",
       },
     ]
     unknownDelivery.readError = "configuration-changed"
@@ -370,8 +337,6 @@ describe("conversation notification", () => {
         description: "This chat uses an older setup. Start a new chat.",
         retry: null,
       })
-    // What became of each message is not lost with the notice slot: the turn
-    // keeps its own receipt, which the transcript renders beside it.
     expect(unknownDelivery.turns[0]).toMatchObject({ receipt: "unknown" })
     expect(unsentDraft.turns[0]).toMatchObject({ receipt: "failed" })
   })

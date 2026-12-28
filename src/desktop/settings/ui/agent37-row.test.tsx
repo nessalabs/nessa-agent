@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
-import type { Agent37Status, Cloud } from "@nessa/client"
+import type { Agent37Status, Cloud } from "@nessa/client/internal"
 import type { Agent37Gateway } from "../adapters/agent37-gateway"
 import { Agent37Row } from "./agent37-row"
 import { Agent37Provider } from "./settings-wiring"
@@ -85,7 +85,6 @@ it("connects with a key pasted in its dialog, keeps nothing of it, and disconnec
   )
   expect(calls).toEqual(["save sk_live_fixture", "disconnect"])
   expect(row()?.dataset.agent37State).toBe("disconnected")
-  // Which cloud a thread uses is not chosen on Agent37's own row.
   expect(choice()).toBeNull()
 })
 
@@ -151,4 +150,48 @@ it("tells the page around it each state it comes to read", async () => {
   )
   await act(async () => button("Disconnect")?.click())
   expect(seen).toEqual(["connected", "disconnected"])
+})
+
+it("forgets a typed key and an old refusal once its dialog closes", async () => {
+  const gateway: Agent37Gateway = {
+    read: async () => ({ state: "disconnected" }),
+    save: async () => {
+      throw new Error("refused")
+    },
+    disconnect: async () => ({ state: "disconnected" }),
+    cloud: async () => ({ cloud: "boat" }),
+    chooseCloud: async (cloud) => ({ cloud }),
+  }
+  await act(async () =>
+    root.render(
+      <Agent37Provider gateway={gateway}>
+        <Agent37Row />
+      </Agent37Provider>,
+    ),
+  )
+  const dialog = () => document.querySelector<HTMLElement>("[data-agent37-dialog]")
+  await act(async () => button("Connect…")?.click())
+  const field = dialog()?.querySelector("input") as HTMLInputElement
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      field,
+      "sk_live_typed",
+    )
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await act(async () => {
+    dialog()
+      ?.querySelector("form")
+      ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+  })
+  expect(dialog()?.querySelector('[role="alert"]')).not.toBeNull()
+  await act(async () =>
+    dialog()
+      ?.querySelector("input")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+  )
+  expect(dialog()).toBeNull()
+  await act(async () => button("Connect…")?.click())
+  expect(dialog()?.querySelector("input")?.value).toBe("")
+  expect(dialog()?.querySelector('[role="alert"]')).toBeNull()
 })

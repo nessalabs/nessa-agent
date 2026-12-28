@@ -5,6 +5,7 @@ import { Input } from "@nessa-ui/react/input"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { PersonMark, RadioList } from "../../../../teams"
 import type { Person } from "../model/enterprise-mock"
+import { composing } from "../../../../ui/composing"
 
 function Step({
   title,
@@ -68,7 +69,7 @@ function NameInput({
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onKeyDown={(event) => {
-        if (event.key === "Enter" && !event.nativeEvent.isComposing && onEnter) onEnter()
+        if (event.key === "Enter" && !composing(event) && onEnter) onEnter()
       }}
     />
   )

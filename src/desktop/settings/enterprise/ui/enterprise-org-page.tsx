@@ -32,7 +32,7 @@ const ruleText: Readonly<Record<RuleRefusal, string>> = {
   conflict: "The rule changed just now. Try again.",
   capacity: "This organization can’t keep more changes.",
   unavailable: retry,
-  forbidden: "Only an admin can change this.",
+  not_allowed: "Only an admin can change this.",
   failed: retry,
 }
 
@@ -41,7 +41,7 @@ const leaveText: Readonly<Record<LeaveRefusal, string>> = {
   refused: "The enterprise didn’t accept that. Try again later.",
   tooLarge: "This organization has more people than one update holds.",
   unavailable: unreachable,
-  forbidden: "Only an admin can change this.",
+  not_allowed: "Only an admin can change this.",
   failed: retry,
 }
 

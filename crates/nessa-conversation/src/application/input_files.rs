@@ -1,30 +1,23 @@
-//! Original uploaded input becomes confirmed links under one execution lease.
-//!
-//! admission -> exact holds + submitted evidence -> durable SDK input
-//! dispatch -> asked evidence -> local placement -> outcome evidence
-//! Physical work and its outcome outlive a dropped provider preparation waiter.
 use super::{
     ConversationAttachments, ConversationFileLinkAudit, EnvironmentFuture, HeldRange,
     HeldRangeError, HeldSource, HeldSourceFailure,
 };
 use futures_util::FutureExt;
+use nessa_agent_domain::agent_execution::{
+    executions::ExecutionId,
+    leases::LeaseId,
+    prompts::{LinkedFile, UploadedFileReference},
+};
+use nessa_agent_ports::agent_execution::{
+    agents::AgentError,
+    providers::{InputFileFuture, InputFileResolver, PreparedInputFile, UserFileError},
+    sessions::PublishedFile,
+};
 use nessa_auth::{
     application::ports::Clock,
     domain::{OrganizationId, PrincipalId},
 };
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::{
-    application::agent_execution::{
-        agents::AgentError,
-        providers::{InputFileFuture, InputFileResolver, PreparedInputFile, UserFileError},
-        sessions::PublishedFile,
-    },
-    domain::agent_execution::{
-        executions::ExecutionId,
-        leases::LeaseId,
-        prompts::{LinkedFile, UploadedFileReference},
-    },
-};
+use nessa_conversation_core::ConversationId;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -32,7 +25,6 @@ use std::sync::{
 };
 use tokio::sync::{watch, Semaphore};
 
-/// Consequential stages of original-input naming and automatic delivery.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InputFileStage {
     Submitted,
@@ -42,8 +34,6 @@ pub enum InputFileStage {
     Cancelled,
     Uncertain,
 }
-/// Immutable input/delivery evidence. System delivery joins the sender's saved
-/// submission by execution identity; it does not fabricate a tool call or person.
 #[derive(Clone, Debug)]
 pub struct InputFileAudit {
     pub conversation: ConversationId,
@@ -60,21 +50,16 @@ pub struct InputFileAudit {
     pub observed_at_ms: u64,
 }
 
-/// Placement and time are injected by composition, separately from upload storage.
 pub struct InputFileDelivery {
     pub local: Arc<dyn LocalInputFilePlacement>,
     pub timer: Arc<dyn crate::timer::Timer>,
 }
-/// Local filesystem boundary, injected separately from upload storage.
-/// Constructing a placement future performs no I/O; physical work stays owned
-/// until completion even when its waiter disappears.
 pub trait LocalInputFilePlacement: Send + Sync {
     fn place(
         &self,
         request: LocalInputFile,
     ) -> EnvironmentFuture<'static, Result<String, UserFileError>>;
 }
-// The request port remains shared; only Unix composition consumes its fields.
 #[cfg_attr(not(unix), allow(dead_code))]
 pub struct LocalInputFile {
     pub workspace: String,
@@ -84,8 +69,6 @@ pub struct LocalInputFile {
     pub delivered: Arc<AtomicBool>,
 }
 
-/// Audit writes own any physical persistence after their waiter is dropped.
-/// A deadline prevents a failed audit adapter from retaining delivery capacity.
 pub(super) async fn record_input(
     timer: &dyn crate::timer::Timer,
     audit: &dyn ConversationFileLinkAudit,
@@ -107,7 +90,7 @@ pub struct ConversationInputFiles {
     audit: Arc<dyn ConversationFileLinkAudit>,
     clock: Arc<dyn Clock>,
     organization: OrganizationId,
-    sessions: Arc<dyn nessa_sdk::application::agent_execution::sessions::SessionStorage>,
+    sessions: Arc<dyn nessa_agent_ports::agent_execution::sessions::SessionStorage>,
     conversation: ConversationId,
     lease: LeaseId,
     workspace: String,
@@ -123,7 +106,7 @@ impl ConversationInputFiles {
         audit: Arc<dyn ConversationFileLinkAudit>,
         clock: Arc<dyn Clock>,
         organization: OrganizationId,
-        sessions: Arc<dyn nessa_sdk::application::agent_execution::sessions::SessionStorage>,
+        sessions: Arc<dyn nessa_agent_ports::agent_execution::sessions::SessionStorage>,
         conversation: ConversationId,
         lease: LeaseId,
         workspace: String,
@@ -147,9 +130,6 @@ impl ConversationInputFiles {
             timer,
         }
     }
-    /// The person whose turn `execution` is, from the session's record of
-    /// it: a file is read as the one who sent it, not whoever made the
-    /// conversation.
     async fn initiator(&self, execution: &ExecutionId) -> Result<PrincipalId, AgentError> {
         let unavailable = || AgentError::UserFile(UserFileError::Unavailable);
         let committed = crate::timer::within(
@@ -264,15 +244,10 @@ impl ConversationInputFiles {
             result = &mut placement => result,
             _ = async { tokio::select! { _ = stop.wait_for(|value| *value) => {}, _ = lease_stop.wait_for(|value| *value) => {} } } => {
                 cancelled.store(true, Ordering::SeqCst);
-                // A local blocking writer retains its directory and temp-file
-                // authority until joined. Remote fetch has its own abandoned-transfer
-                // cleanup and acknowledgement semantics.
                 if local { (&mut placement).await } else { Err(if delivered.load(Ordering::SeqCst) { UserFileError::Uncertain } else { UserFileError::Cancelled }) }
             }
 
         };
-        // Drop a remote transfer before recording its end, so its structural
-        // abandonment runs even if the audit sink blocks or fails.
         drop(placement);
         let reported = result.as_ref().ok().cloned();
         let expected = std::path::Path::new(&self.workspace).join(file.destination_name());
@@ -332,7 +307,7 @@ impl InputFileResolver for ConversationInputFiles {
                 .map_err(|_| AgentError::Busy)?;
             let deadline = this.timer.sleep(std::time::Duration::from_secs(120));
             let (mut answer, response) = tokio::sync::oneshot::channel();
-            tokio::spawn(async move {
+            nessa_telemetry::spawn(async move {
                 let _permit = permit;
                 let (cancel, stopping) = watch::channel(answer.is_closed());
                 let work = async {

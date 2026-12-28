@@ -1,12 +1,11 @@
-//! Owner reset binds one observed source to one immutable frozen capture.
 use super::super::{
     codec, cursor, invalid, journal, publication, registry, unavailable, SqlOutbox,
 };
 use super::{Fact, Selection};
 use crate::application::{OutboxError, Registration};
 use nessa_auth::domain::{CredentialId, PrincipalId};
-use nessa_local_database::rusqlite::{params, Connection, OptionalExtension};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
+use nessa_data::local::rusqlite::{params, Connection, OptionalExtension};
 use nessa_sync::replication::domain::Scope;
 use uuid::Uuid;
 
@@ -69,7 +68,6 @@ fn correlate(
     Ok(())
 }
 impl SqlOutbox {
-    /// No publication, cursor mutation or physical source read is performed.
     pub async fn reset_snapshot(
         &self,
         credential: CredentialId,
@@ -91,7 +89,6 @@ impl SqlOutbox {
         })
         .await
     }
-    /// Caller freshly authorizes the current owner on every invocation, including replay.
     pub async fn reset_receipt(
         &self,
         request: Uuid,
@@ -125,8 +122,6 @@ impl SqlOutbox {
         })
         .await
     }
-    /// Native CAS says which observed incarnation was selected, not which source
-    /// remains current at commit. Auth is retained by the owning product job.
     pub async fn reset_source(&self, command: ResetCommand) -> Result<ResetReceipt, OutboxError> {
         let clock = self.owner.clock.clone();
         let check = command_check(&command);
@@ -135,7 +130,6 @@ impl SqlOutbox {
             if command.authority_expires_at_ms.is_some_and(|expiry| now >= expiry) { return Err(OutboxError::Conflict); }
             if let Some(fact) = replay { return receipt(&fact); }
             let transaction = connection.transaction().map_err(unavailable)?;
-            // Repeat after owed publication: no stale pre-publication cursor is authority.
             if let Some(fact) = command_check(&command)(&transaction)? { return receipt(&fact); }
             let original = super::read(&transaction, command.request)?.ok_or(OutboxError::Conflict)?;
             let fact = Fact { id: Uuid::new_v4(), selection: Some(Selection {
@@ -202,14 +196,11 @@ fn command_check(
         {
             return Err(OutboxError::Conflict);
         }
-        // Validating the encoded scope also enforces its existing byte budget.
         codec::scope_text(&observed).map_err(invalid)?;
         Ok(None)
     }
 }
 
-/// A selected choice is not acknowledgement without its exact retained audit.
-/// The owner receipt uses the selection UUID as its immutable audit identity.
 pub(in super::super) fn verify_receipt(
     connection: &Connection,
     fact: &Fact,

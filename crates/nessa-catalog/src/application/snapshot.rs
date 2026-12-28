@@ -1,6 +1,6 @@
 use crate::domain::{CatalogSource, OverrideState, PriceBook, RuntimeRules};
-use nessa_sdk::application::dto::ModelMetadataDto;
-use nessa_sdk::application::model_catalog::{ModelCatalog, ModelChoices};
+use nessa_agent_ports::dto::ModelMetadataDto;
+use nessa_agent_ports::model_catalog::{ModelCatalog, ModelChoices};
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
 use nessa_types::agents::{AgentId, AgentRegistry};
 use std::collections::{BTreeMap, BTreeSet};
@@ -272,6 +272,25 @@ impl CatalogSnapshot {
 
     pub fn offered(&self, provider: &str, model_id: &str) -> bool {
         self.members.offered(provider, model_id)
+    }
+
+    pub fn in_whole_list(
+        &self,
+        provider: &str,
+        model_id: &str,
+        lists: impl Fn(&str) -> bool,
+    ) -> bool {
+        let models = self.members.configured_models().models();
+        let knows_one = models
+            .iter()
+            .any(|each| each.provider == provider && lists(&each.model_id));
+        !nessa_catalog_core::enablement::classify_model_offer(
+            lists(model_id),
+            None::<()>,
+            knows_one,
+            self.added_by_override(provider, model_id),
+        )
+        .is_unoffered()
     }
 
     pub fn account_default(&self, agent: AgentId) -> Option<&str> {

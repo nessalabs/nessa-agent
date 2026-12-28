@@ -297,3 +297,27 @@ fn spec_plugrec_005_gone_with_app() {
     assert!(keys(&mut store, "lab", "", None).is_empty());
     assert_eq!(keys(&mut store, "notes", "", None), ["experiments/a"]);
 }
+
+#[test]
+fn spec_plugrec_002_a_cursor_from_before_a_reinstall_restarts() {
+    let (_fixture, path) = private_database();
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    store.install(&package("lab", "1.0.0")).unwrap();
+    let everything = RecordPrefix::new("").unwrap();
+    let empty = store.records(&app("lab"), &everything, None).unwrap();
+    put(&mut store, "lab", "a", "1").unwrap();
+    let first = store
+        .records(&app("lab"), &everything, Some(empty.cursor))
+        .unwrap();
+    assert!(!first.restarted, "nothing was told before the first record");
+    store.remove(&app("lab")).unwrap();
+    store.install(&package("lab", "1.0.0")).unwrap();
+    for key in ["b", "c"] {
+        put(&mut store, "lab", key, "1").unwrap();
+    }
+    let again = store
+        .records(&app("lab"), &everything, Some(first.cursor))
+        .unwrap();
+    assert!(again.restarted);
+    assert_eq!(again.records.len(), 2);
+}

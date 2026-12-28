@@ -2,6 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { vaultAt } from "../testing/standing"
 import { VaultChangeDialog } from "./change-dialog"
 let root: Root
 let host: HTMLElement
@@ -30,6 +31,7 @@ it("checks confirmation before dispatch and erases transient input on submission
     root.render(
       <VaultChangeDialog
         view={{ kind: "form", busy: false }}
+        source={vaultAt("unlocked")}
         container={null}
         onSubmit={submit}
         onClose={() => {}}
@@ -50,7 +52,7 @@ it("checks confirmation before dispatch and erases transient input on submission
   expect(submit).not.toHaveBeenCalled()
   expect(
     document.querySelector('[data-vault-change] [role="alert"]')?.textContent,
-  ).toContain("don't match")
+  ).toContain("don’t match")
   await fill(inputs[1], "synthetic replacement phrase")
   await act(async () => {
     form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
@@ -64,7 +66,8 @@ it("unconfirmed recovery offers explicit unlock without a resubmission form", as
   await act(async () =>
     root.render(
       <VaultChangeDialog
-        view={{ kind: "finished", failure: "vault_change_not_confirmed" }}
+        view={{ kind: "finished", failure: "vault_change_unconfirmed" }}
+        source={vaultAt("unlocked")}
         container={null}
         onSubmit={submit}
         onClose={() => {}}
@@ -74,8 +77,8 @@ it("unconfirmed recovery offers explicit unlock without a resubmission form", as
   )
   const dialog = document.querySelector("[data-vault-change]")
   if (!dialog) throw new Error("Change result missing")
-  expect(dialog.textContent).toContain("new passphrase first")
-  expect(dialog.textContent).toContain("old passphrase")
+  expect(dialog.textContent).toContain("new password first")
+  expect(dialog.textContent).toContain("old password")
   expect(dialog.querySelector("form")).toBeNull()
   const button = [...dialog.querySelectorAll("button")].find(
     (item) => item.textContent === "Unlock vault",

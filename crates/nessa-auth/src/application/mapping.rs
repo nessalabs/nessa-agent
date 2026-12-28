@@ -1,4 +1,3 @@
-//! Validation mappings, not authorization. Only trusted use cases persist results.
 use super::dto::*;
 use crate::domain::*;
 
@@ -22,6 +21,14 @@ impl TryFrom<OrganizationInputDto> for Organization {
         Ok(Self::new(OrganizationId::new(dto.id)?))
     }
 }
+impl From<MembershipRoleDto> for MembershipRole {
+    fn from(dto: MembershipRoleDto) -> Self {
+        match dto {
+            MembershipRoleDto::Admin => Self::Admin,
+            MembershipRoleDto::Member => Self::Member,
+        }
+    }
+}
 impl TryFrom<MembershipInputDto> for Membership {
     type Error = DomainError;
     fn try_from(dto: MembershipInputDto) -> Result<Self, Self::Error> {
@@ -29,10 +36,7 @@ impl TryFrom<MembershipInputDto> for Membership {
             MembershipId::new(dto.id)?,
             PrincipalId::new(dto.principal_id)?,
             OrganizationId::new(dto.organization_id)?,
-            match dto.role {
-                MembershipRoleDto::Admin => MembershipRole::Admin,
-                MembershipRoleDto::Member => MembershipRole::Member,
-            },
+            dto.role.into(),
             match dto.state {
                 MembershipStateDto::Active => MembershipStatus::Active,
                 MembershipStateDto::Disabled => MembershipStatus::Disabled,
@@ -78,9 +82,6 @@ impl TryFrom<CredentialMetadataDto> for Credential {
 
 impl TryFrom<CredentialTransitionDto> for CredentialTransition {
     type Error = DomainError;
-    /// Validate recorded evidence under the same rule a live change satisfies.
-    /// Storage-assigned `sequence`, `revision`, and `correlation` are not part
-    /// of the domain record and are checked by the adapter that owns them.
     fn try_from(dto: CredentialTransitionDto) -> Result<Self, Self::Error> {
         let lifecycle = |value: CredentialLifecycleDto| CredentialLifecycle {
             issued_at: value.issued_at,
@@ -129,7 +130,6 @@ impl TryFrom<CredentialTransitionDto> for CredentialTransition {
 }
 
 impl CredentialTransitionDto {
-    /// Record domain evidence under the identity its committing adapter assigns.
     pub fn record(
         transition: &CredentialTransition,
         sequence: u64,
@@ -256,7 +256,7 @@ mod tests {
             100,
             None,
             vec![Grant::new(
-                Action::new("server.read").unwrap(),
+                Action::new("machines.read").unwrap(),
                 Resource::new(
                     OrganizationId::new("organization-1").unwrap(),
                     ResourceId::new("gateway").unwrap(),

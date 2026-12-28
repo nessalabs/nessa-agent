@@ -1,4 +1,4 @@
-import { artifactBounds } from "@nessa/client"
+import { artifactBounds } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { inMemoryArtifacts } from "../adapters/in-memory/in-memory-artifacts"
 import type { StoredDraft } from "../model/artifact-draft"
@@ -7,14 +7,18 @@ import type { FilePart } from "../model/transcript"
 import { artifactDraftInterval, createArtifactDrafts } from "./artifact-drafts"
 import type { ArtifactDraftStore, ArtifactSource } from "./ports"
 
-const key: ArtifactKey = { sessionId: "s1", artifactId: "a".repeat(32) }
+const key: ArtifactKey = {
+  gatewayId: "local",
+  sessionId: "s1",
+  artifactId: "a".repeat(32),
+}
 const file: FilePart = {
   kind: "file",
   artifactId: key.artifactId,
   version: 1,
   name: "plan.md",
   digest: "sha256:v1",
-  mimeType: "text/markdown",
+  mediaType: "text/markdown",
   size: 1,
 }
 const v1 = "# Plan\n\none\n\ntwo\n"
@@ -59,7 +63,7 @@ function world(options: { lose?: () => boolean; gate?: Promise<void> } = {}) {
     store: disk.store,
     source,
     heldFiles: async (_sessionId, held) =>
-      new Blob([gateway.bytes(held.digest) ?? ""], { type: held.mimeType }),
+      new Blob([gateway.bytes(held.digest) ?? ""], { type: held.mediaType }),
     newRequestId: () => `r${(id += 1)}`,
     after: (_ms, run) => {
       const fire = () => {

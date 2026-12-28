@@ -1,4 +1,4 @@
-import type { PairingIntroduction, PairingOwnerStatus } from "@nessa/client"
+import type { PairingIntroduction, PairingOwnerStatus } from "@nessa/client/internal"
 import {
   bytesToHex,
   deviceKeyFingerprint,

@@ -8,7 +8,7 @@ summary: A durable root digest binds exact captured Stop targets across retries
   and restart.
 sourceRevision: "77a6b620af4d94b234294f6d273fd74b3dfb44c7"
 sources:
-  - crates/nessa-conversation/src/application/service/parent_stop.rs
+  - crates/nessa-conversation/src/application/service/ending/parent_stop.rs
   - crates/nessa-conversation/tests/conversation/parent_stop.rs
   - crates/nessa-conversation/tests/conversation/parent_stop/confirmed_recovery.rs
 diagramLinks: {}
@@ -32,7 +32,7 @@ modelCheck:
 ---
 # Stop the captured parent turn and descendants
 
-Stop captures the requested parent execution and eligible owned queued or active descendant executions while admission is held. It does not select every later execution on those conversations, close their lifetimes, or make the threads unusable. Report-created inputs on the parent are withdrawn before its active root turn is cancelled; a failed withdrawal prevents root cancellation from advancing the queue past the intended Stop.
+Stop captures the requested parent execution and eligible owned queued or active descendant executions while admission is held. It does not select every later execution on those conversations, close their lifetimes, or make the threads unusable. Inputs on the parent made by a report or a [project notice](project-notices.md) are withdrawn before its active root turn is cancelled; a failed withdrawal prevents root cancellation from advancing the queue past the intended Stop.
 
 Accepted child Stop bindings are saved before the aggregate root binding. The root digest binds their ordered exact identities, actor, request, target and turn. A prefix locates candidates but supplies no authority. Partial children without a root marker cannot authorize effects. Restart verifies the complete selection and reuses those targets, even if cascade settings or current work changed. Each physical target still passes its ordinary current authorization.
 
@@ -56,4 +56,4 @@ This source review inspected the owner, exact selection digest restoration, capt
 
 ## Bounded rule model
 
-Owns child-before-root persistence, exact aggregate selection proof on recovery, exclusion of later/unrelated turns and confirmed-receipt history decline. Identity digests are modeled as exact target sets, abstracting collision-resistant ordered hashes. Attempt sets preserve no-resend uncertainty; authority checks and report-withdrawal order remain external action prerequisites. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. Existing source checkpoints and historical test receipts retain their earlier scope. The scoped model review inspected `crates/nessa-conversation/src/application/service/parent_stop.rs`.
+Owns child-before-root persistence, exact aggregate selection proof on recovery, exclusion of later/unrelated turns and confirmed-receipt history decline. Identity digests are modeled as exact target sets, abstracting collision-resistant ordered hashes. Attempt sets preserve no-resend uncertainty; authority checks and report-withdrawal order remain external action prerequisites. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. Existing source checkpoints and historical test receipts retain their earlier scope. The scoped model review inspected `crates/nessa-conversation/src/application/service/ending/parent_stop.rs`.

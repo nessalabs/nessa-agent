@@ -3,10 +3,11 @@ import { Input } from "@nessa-ui/react/input"
 import { useContext, useEffect, useId, useRef, useState } from "react"
 import type {
   TerminalResumeRule,
-  TerminalResumeSettings,
+  TerminalsSetResumeSettingsParams,
   TerminalResumeState,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
+import { composing } from "../../ui/composing"
 import { setting } from "../model/settings-catalogue"
 import {
   describeRule,
@@ -18,19 +19,6 @@ import {
 } from "../model/terminal-resume"
 import { Choice, Group, ItemRow, RowAction, Toggle } from "./settings-controls"
 import { TerminalResumeContext } from "./settings-wiring"
-
-/**
- * Settings › Terminal › Resume: whether programs in terminals come back
- * after Nessa restarts (OSC 7577), which programs may, and the programs kept
- * now. The gateway keeps all of it and does the resuming; this only reads
- * and changes it. With no gateway the rows rest.
- *
- * ```text
- * switch ── set {enabled, rules} ──▶ gateway (settings.json) ──▶ token in new terminals
- * rules  ── set {enabled, rules} ──▶ gateway ──▶ decides at the next start
- * kept   ◀── read / forget ─────── gateway (one file per terminal)
- * ```
- */
 
 type Phase =
   | { readonly kind: "reading" }
@@ -56,7 +44,6 @@ export function TerminalResumeRows() {
   const [draft, setDraft] = useState<RuleDraft>(emptyDraft)
   const [problem, setProblem] = useState("")
   const problemId = useId()
-  // Only the newest read or change may show what it got.
   const revision = useRef(0)
   useEffect(() => {
     if (!gateway) return
@@ -95,18 +82,16 @@ export function TerminalResumeRows() {
       (cause: unknown) => {
         if (current !== revision.current) return
         if (cause instanceof RuleRefused) {
-          // Refused, so nothing changed: show what was there, and why.
           setPhase({ kind: "ready", state: before, saving: false })
           setProblem(refusalMessage(cause.part))
           return
         }
-        // A lost answer may still have been kept: read what is in effect.
         setFailed(true)
         setRetry((value) => value + 1)
       },
     )
   }
-  const save = (settings: TerminalResumeSettings, kept?: () => void) => {
+  const save = (settings: TerminalsSetResumeSettingsParams, kept?: () => void) => {
     if (phase.kind !== "ready") return
     change((each) => each.set(settings), { ...phase.state, settings }, kept)
   }
@@ -132,8 +117,6 @@ export function TerminalResumeRows() {
   const add = () => {
     if (!settings) return
     setProblem("")
-    // The draft stays until the gateway keeps the rule, so a refusal can be
-    // fixed in place.
     save({ ...settings, rules: [...settings.rules, draftRule(draft)] }, () =>
       setDraft(emptyDraft),
     )
@@ -175,7 +158,6 @@ export function TerminalResumeRows() {
         )}
         {rules.map((rule: TerminalResumeRule, at) => (
           <ItemRow
-            // Rules have no ids; their place and text say which one this is.
             key={`${at}:${rule.action}:${rule.program}:${rule.folder ?? ""}:${(rule.args ?? []).join(" ")}`}
             label={<code className="settings-terminal-program">{rule.program}</code>}
             detail={describeRule(rule)}
@@ -217,7 +199,7 @@ export function TerminalResumeRows() {
                 if (problem) setProblem("")
               }}
               onKeyDown={(event) => {
-                if (event.key !== "Enter") return
+                if (event.key !== "Enter" || composing(event)) return
                 event.preventDefault()
                 add()
               }}

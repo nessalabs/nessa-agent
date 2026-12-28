@@ -1,15 +1,3 @@
-//! Durable attachment evidence: one private file per record, synced with its
-//! directory before the record is acknowledged. Separate files cannot tear
-//! each other. Bulk admission is the service's permit. Dropping the wait at
-//! the deadline does not cancel a write already on the blocking pool, and
-//! that write does not hold the admission permit. The sink starts one
-//! blocking write at a time, so a stuck sync cannot fill the pool.
-//!
-//! The record's identity and the time it was observed are assigned here, from
-//! the injected clock. `requestedAtMs` is when the request that caused the
-//! transition was made (a ticket's issue, a release's arrival); it is never
-//! presented as the time of the transition itself. Tickets live in memory, so
-//! a ticket outstanding when the process stops leaves no record.
 use crate::{
     application::{
         AttachmentAudit, AttachmentAuditRecord, AuditUnavailable, PortFuture, ReleaseCause,
@@ -19,6 +7,7 @@ use crate::{
 };
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 #[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -26,24 +15,16 @@ use std::{io::Write, path::PathBuf, sync::Arc};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 
-/// Private host audit storage for attachment transitions.
 pub struct DurableAttachmentAudit {
     directory: PathBuf,
     clock: Arc<dyn Clock>,
-    /// One blocking write. Held by that write until it finishes, not by the
-    /// service's deadline.
     write: Arc<Semaphore>,
-    /// How many blocking writes have entered. The cap test reads this.
     #[cfg(test)]
     writes_started: Arc<AtomicUsize>,
-    /// When set, a blocking write waits here after it has taken `write`.
-    /// The cap test reads the permit count while this is held.
     #[cfg(test)]
     pause_write: Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>,
 }
 impl DurableAttachmentAudit {
-    /// Use a private `directory`. An existing unsafe path fails here; it is
-    /// never repaired.
     pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Result<Self, AuditUnavailable> {
         create_directory(&directory).map_err(|_| AuditUnavailable)?;
         Ok(Self {
@@ -62,14 +43,11 @@ impl DurableAttachmentAudit {
         self.writes_started.load(Ordering::SeqCst)
     }
 
-    /// How many write places are free. Zero while a blocking write holds the
-    /// only one.
     #[cfg(test)]
     pub(crate) fn write_permits_available(&self) -> usize {
         self.write.available_permits()
     }
 
-    /// The next blocking writes wait inside the pool, still holding the place.
     #[cfg(test)]
     pub(crate) fn pause_writes_for_test(&self) {
         *self
@@ -79,7 +57,6 @@ impl DurableAttachmentAudit {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = true;
     }
 
-    /// Let paused blocking writes finish and release the place.
     #[cfg(test)]
     pub(crate) fn resume_writes_for_test(&self) {
         let mut hold = self
@@ -95,6 +72,7 @@ impl AttachmentAudit for DurableAttachmentAudit {
     fn record(&self, record: AttachmentAuditRecord) -> PortFuture<'_, (), AuditUnavailable> {
         let id = Uuid::new_v4().to_string();
         let mut value = record_value(&record);
+        let fact = fact(&record);
         value["recordId"] = json!(id);
         value["observedAtMs"] = json!(self.clock.unix_milliseconds());
         let directory = self.directory.clone();
@@ -104,15 +82,10 @@ impl AttachmentAudit for DurableAttachmentAudit {
         #[cfg(test)]
         let pause_write = Arc::clone(&self.pause_write);
         Box::pin(async move {
-            // Wait here, on the runtime, not on a blocking thread. The
-            // service's deadline can drop this wait. A write that already
-            // holds the permit keeps it until that write returns.
             let Ok(permit) = write.acquire_owned().await else {
                 return Err(AuditUnavailable);
             };
-            tokio::task::spawn_blocking(move || {
-                // The place stays with this write. Dropping it before the
-                // pool runs lets the next record start another blocking write.
+            nessa_telemetry::blocking(move || {
                 let _permit = permit;
                 #[cfg(test)]
                 {
@@ -130,7 +103,9 @@ impl AttachmentAudit for DurableAttachmentAudit {
                 file.as_file_mut().write_all(b"\n")?;
                 file.as_file().sync_all()?;
                 file.persist(&directory.join(format!("{id}.json")))?;
-                sync_directory(&directory)
+                sync_directory(&directory)?;
+                Run::here().raise(fact);
+                Ok::<_, std::io::Error>(())
             })
             .await
             .map_err(|_| AuditUnavailable)?
@@ -142,6 +117,62 @@ impl AttachmentAudit for DurableAttachmentAudit {
     }
 }
 
+fn fact(record: &AttachmentAuditRecord) -> Fact {
+    let of_ticket = |name, ticket: &UploadTicket| {
+        Fact::new(name).id("conversation", &ticket.conversation_id().to_string())
+    };
+    let of_hold =
+        |name, hold: &Hold| Fact::new(name).id("conversation", &hold.conversation_id().to_string());
+    match record {
+        AttachmentAuditRecord::TicketIssued { ticket } => {
+            of_ticket("attachment.upload_allowed", ticket)
+        }
+        AttachmentAuditRecord::TicketReplaced { ticket } => {
+            of_ticket("attachment.upload_asked_again", ticket)
+        }
+        AttachmentAuditRecord::TicketExpired { ticket } => {
+            of_ticket("attachment.upload_expired", ticket)
+        }
+        AttachmentAuditRecord::TicketWithdrawn { ticket, release } => {
+            of_ticket("attachment.upload_withdrawn", ticket)
+                .word("cause", release_word(release.cause))
+        }
+        AttachmentAuditRecord::UploadRejected { ticket, reason } => {
+            of_ticket("attachment.upload_refused", ticket).word("cause", rejection(*reason))
+        }
+        AttachmentAuditRecord::HoldCreated { hold } => of_hold("attachment.stored", hold),
+        AttachmentAuditRecord::AlreadyHeld { hold, .. } => {
+            of_hold("attachment.already_there", hold)
+        }
+        AttachmentAuditRecord::HoldReverted { hold, cause, .. } => {
+            of_hold("attachment.taken_back", hold).word("cause", revert_word(*cause))
+        }
+        AttachmentAuditRecord::HoldReleased { hold, release, .. } => {
+            of_hold("attachment.let_go", hold).word("cause", release_word(release.cause))
+        }
+        AttachmentAuditRecord::BlobRemoved { .. } => Fact::new("attachment.bytes_removed"),
+    }
+}
+
+const fn release_word(cause: ReleaseCause) -> &'static str {
+    match cause {
+        ReleaseCause::ConversationClosed => "conversation_closed",
+        ReleaseCause::ConversationDeleted => "conversation_deleted",
+        ReleaseCause::RevisionSettled => "revision_settled",
+    }
+}
+
+const fn revert_word(cause: RevertCause) -> &'static str {
+    match cause {
+        RevertCause::AuditUnconfirmed => "audit_unconfirmed",
+        RevertCause::ConfirmationFailed => "confirmation_failed",
+        RevertCause::RemovedBeforeUsable => "removed_before_usable",
+        RevertCause::UploadUnresolved => "upload_unresolved",
+        RevertCause::ConversationDeleted => "conversation_deleted",
+        RevertCause::ConversationNotFound => "conversation_not_found",
+    }
+}
+
 fn hold_state(state: HoldState) -> &'static str {
     match state {
         HoldState::Absent => "absent",
@@ -150,9 +181,6 @@ fn hold_state(state: HoldState) -> &'static str {
     }
 }
 
-/// The upload route's own words, so one refusal has one name everywhere.
-/// `normalization_failed` is finer than the route, which answers it as
-/// `storage_unavailable`.
 fn rejection(reason: UploadRejection) -> &'static str {
     match reason {
         UploadRejection::SizeMismatch => "size_mismatch",
@@ -203,7 +231,6 @@ fn hold_target(hold: &Hold) -> Value {
     })
 }
 
-/// A ticket never reached storage, so its target has no stored file.
 fn ticket_target(ticket: &UploadTicket) -> Value {
     json!({
         "organizationId": ticket.organization_id().as_str(),
@@ -213,7 +240,6 @@ fn ticket_target(ticket: &UploadTicket) -> Value {
     })
 }
 
-/// A transition of a ticket that its own caller caused.
 fn by_ticket_caller(
     kind: &str,
     ticket: &UploadTicket,
@@ -251,7 +277,6 @@ fn released(
     })
 }
 
-/// Everything except the record's identity and observation time.
 fn retirement_value(retired: &RetiredHold) -> Value {
     match retired.evidence() {
         RetirementEvidence::Release(release) => released(
@@ -304,8 +329,6 @@ pub(super) fn record_value(record: &AttachmentAuditRecord) -> Value {
             "ticket_used_without_hold",
             rejection(*reason),
         ),
-        // Nobody expires a ticket. The caller it was issued to is part of what
-        // expired, not the initiator of its expiry.
         AttachmentAuditRecord::TicketExpired { ticket } => json!({
             "kind": "attachment_ticket_expired",
             "target": ticket_target(ticket),
@@ -328,65 +351,19 @@ pub(super) fn record_value(record: &AttachmentAuditRecord) -> Value {
             "ticketCorrelationId": ticket.caller().action_id(),
             "requestedAtMs": release.requested_at_ms,
         }),
-        // Recorded while the hold is pending: it becomes usable only once this
-        // record is committed, and a hold that then does not last is followed
-        // by `attachment_hold_reverted` or `attachment_hold_released`.
-        AttachmentAuditRecord::HoldCreated { hold } => {
-            let mut value = json!({
-                "kind": "attachment_hold_created",
-                "target": hold_target(hold),
-                "transition": {
-                    "before": hold_state(HoldState::Absent),
-                    "after": hold_state(HoldState::Held),
-                },
-                "cause": hold_cause(hold),
-                "initiator": caller(hold.uploaded_by()),
-                "correlationId": hold.uploaded_by().action_id(),
-                "requestedAtMs": hold.ticket_issued_at_ms(),
-                "uploadedAtMs": hold.uploaded_at_ms(),
-            });
-            if let Some(lease) = hold.lease() {
-                value["lease"] = json!(lease);
-            }
-            value
-        }
-        // A file an environment published that the conversation already
-        // keeps: nothing was read, and the hold is the one already there.
-        AttachmentAuditRecord::AlreadyPublished { published, hold } => json!({
-            "kind": "attachment_already_held",
-            "target": {
-                "organizationId": hold.organization_id().as_str(),
-                "conversationId": hold.conversation_id().to_string(),
-                "uploaded": file(published.file()),
-                "stored": file(hold.stored()),
-            },
+        AttachmentAuditRecord::HoldCreated { hold } => json!({
+            "kind": "attachment_hold_created",
+            "target": hold_target(hold),
             "transition": {
-                "before": hold_state(HoldState::Held),
+                "before": hold_state(HoldState::Absent),
                 "after": hold_state(HoldState::Held),
             },
-            "cause": "lease_published",
-            "lease": published.lease(),
-            "initiator": caller(published.caller()),
-            "correlationId": published.caller().action_id(),
-            "requestedAtMs": published.offered_at_ms(),
-            "heldSinceMs": hold.uploaded_at_ms(),
+            "cause": "uploaded",
+            "initiator": caller(hold.uploaded_by()),
+            "correlationId": hold.uploaded_by().action_id(),
+            "requestedAtMs": hold.ticket_issued_at_ms(),
+            "uploadedAtMs": hold.uploaded_at_ms(),
         }),
-        // An environment's offer that became no hold.
-        AttachmentAuditRecord::PublishRejected { published, reason } => json!({
-            "kind": "attachment_publish_rejected",
-            "target": {
-                "organizationId": published.organization_id().as_str(),
-                "conversationId": published.conversation_id().to_string(),
-                "uploaded": file(published.file()),
-            },
-            "transition": {"before": "offered", "after": "not_held"},
-            "cause": rejection(*reason),
-            "lease": published.lease(),
-            "initiator": caller(published.caller()),
-            "correlationId": published.caller().action_id(),
-            "requestedAtMs": published.offered_at_ms(),
-        }),
-        // The ticket was used; the hold is the one already there, unchanged.
         AttachmentAuditRecord::AlreadyHeld { ticket, hold } => json!({
             "kind": "attachment_already_held",
             "target": {
@@ -405,7 +382,6 @@ pub(super) fn record_value(record: &AttachmentAuditRecord) -> Value {
             "requestedAtMs": ticket.lifetime().issued_at_ms(),
             "heldSinceMs": hold.uploaded_at_ms(),
         }),
-        // Nobody asked for this: the upload's own bookkeeping took it back.
         AttachmentAuditRecord::HoldReverted { hold, cause, was } => {
             reverted(hold, (*was).into(), *cause, hold.uploaded_by())
         }
@@ -424,15 +400,6 @@ pub(super) fn record_value(record: &AttachmentAuditRecord) -> Value {
             "initiator": {"kind": "automatic"},
             "retirements": removed.retirements().iter().map(retirement_value).collect::<Vec<_>>(),
         }),
-    }
-}
-
-/// Why a hold exists: an upload under a ticket, or a file an environment
-/// published under a lease.
-fn hold_cause(hold: &Hold) -> &'static str {
-    match hold.lease() {
-        None => "uploaded",
-        Some(_) => "lease_published",
     }
 }
 

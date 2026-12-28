@@ -3,7 +3,7 @@ use crate::application::{
     ChangesFuture, StoreFuture, Tracked, TrackedRow, Untracked, UntrackedPath,
 };
 use crate::domain::{ObjectFormat, ObjectId};
-use crate::infrastructure::SchemaGuideShape;
+use crate::plain_guides::{PlainGuides, REFUSED_TITLE};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -226,11 +226,7 @@ fn fixture() -> (Arc<Disk>, Arc<Guides>, ChangesService) {
     disk.put("gone.txt", Some("x\ny\nz\n"), None);
     disk.put("new.txt", None, Some("n\n"));
     let guides = Arc::new(Guides::default());
-    let service = ChangesService::new(
-        disk.clone(),
-        guides.clone(),
-        Arc::new(SchemaGuideShape::new()),
-    );
+    let service = ChangesService::new(disk.clone(), guides.clone(), Arc::new(PlainGuides));
     (disk, guides, service)
 }
 
@@ -412,9 +408,9 @@ async fn each_guide_check_refuses_with_its_own_code() {
     let mut bad_flow = guide(vec![part(all.clone())]);
     bad_flow["overview"]["flow"]["after"] = sequence(&["A"], &[("A", "C")]);
     assert_eq!(set(bad_flow).await, "guide_bad_sequence");
-    let mut long_title = guide(vec![part(all.clone())]);
-    long_title["overview"]["title"] = json!("t".repeat(81));
-    assert_eq!(set(long_title).await, "invalid_request");
+    let mut refused_shape = guide(vec![part(all.clone())]);
+    refused_shape["overview"]["title"] = json!(REFUSED_TITLE);
+    assert_eq!(set(refused_shape).await, "invalid_request");
     assert_eq!(set(json!({"overview": 1})).await, "invalid_request");
     assert_eq!(
         refused(

@@ -33,17 +33,13 @@ import {
 
 const SharesContext = createContext<SharesGateway | undefined>(undefined)
 
-/** How often the window asks again what is shared with the person. */
 const RECEIVED_EVERY_MS = 30_000
 
 interface Received {
   readonly read: Shown<SharesRead>
   readonly reread: () => void
-  /** Reads further: more pages of what is shared, from then on. */
   readonly showMore: () => void
-  /** How many reads the window has asked for so far. */
   readonly asked: () => number
-  /** Which read, counted as `asked` counts, answered `value`. */
   readonly askedAt: (value: SharesRead) => number
 }
 
@@ -79,18 +75,6 @@ const CandidatesContext = createContext<CandidatesRead>({
   reread: () => {},
 })
 
-/**
- * The window's sharing: the gateway for every share read and change, and
- * what is shared with the person, read when the window opens, when it is
- * focused, after the person changes a share, and every half minute (the
- * gateway sends no notice of a new share). Reads are numbered; an older
- * answer never replaces a newer one (`teams/model/team-reads.ts`). Each
- * newer read asks `share.chats` for every project it shares, numbered the
- * same way (`projectChatsAnswered`), and hands the chats the shares reach to
- * the window's conversations as guest chats (`guestChats`); a refused step
- * in one reads again. Other people's own gateways that offer the person
- * something (`reached`) are read on the same occasions.
- */
 export function SharesProvider({
   gateway: given,
   reached: givenReached,
@@ -231,38 +215,20 @@ export function SharesProvider({
   )
 }
 
-/** Other people's own gateways the window reaches, and what each last said it shares with the person. */
 export function useReachedShares(): Reached {
   return useContext(ReachedContext).reached
 }
 
-/**
- * One gateway's shares as a view of work shared from it reads them: the
- * window's own gateway (`gatewayId` absent or local) or a gateway it
- * reaches. Every view of shared work reads only its own gateway's place, so
- * one gateway's read never ends or opens work listed by another.
- */
 export interface SharedPlace {
   readonly gatewayId: string
-  /** The gateway's name, for a gateway other than the window's own. */
   readonly title?: string
-  /** The person in the window's organization who offered the gateway, for one other than the window's own. */
   readonly from?: ReachedGateway["from"]
-  /** Whether the gateway is away now while the window holds what it shared. */
   readonly away: boolean
-  /**
-   * Whether the window no longer holds the gateway on the route the id
-   * names: signed out, its offer withdrawn, or its reach ended. Work opened
-   * from it has ended.
-   */
   readonly gone: boolean
   readonly read: Shown<SharesRead>
   readonly reread: () => void
-  /** How many reads the window has asked so far, counted as `askedAt` counts. */
   readonly asked: () => number
-  /** Which read answered `value`, counted as `asked` counts. */
   readonly askedAt: (value: SharesRead) => number
-  /** One shared project's chats, as `share.chats` on this gateway answered it. */
   readonly projectChats: (channelId: string) => ProjectChatsEntry<SharedChatSummary>
 }
 
@@ -309,21 +275,14 @@ export function useSharesGateway(): SharesGateway | undefined {
   return useContext(SharesContext)
 }
 
-/** What is shared with the person, as last read, and a way to read it again. */
 export function useReceivedShares(): Received {
   return useContext(ReceivedContext)
 }
 
-/** The organization's people and teams, as last read. */
 export function useShareCandidates(): Shown<Candidates> {
   return useContext(CandidatesContext).read
 }
 
-/**
- * The organization's people and teams, read again when the calling view
- * opens: people and teams change while the window is open, and a picker
- * offers who is there now.
- */
 export function useFreshShareCandidates(): Shown<Candidates> {
   const { read, reread } = useContext(CandidatesContext)
   useEffect(() => {
@@ -332,10 +291,9 @@ export function useFreshShareCandidates(): Shown<Candidates> {
   return read
 }
 
-/** The shares on one piece of work, read again on `reread`. */
 export function useWorkShares(
   gateway: SharesGateway | undefined,
-  kind: "channel" | "conversation" | "issue",
+  kind: "project" | "session" | "issue",
   id: string,
 ): readonly [Shown<SharesRead>, () => void] {
   const load = useCallback(

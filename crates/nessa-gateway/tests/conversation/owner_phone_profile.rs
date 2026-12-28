@@ -1,13 +1,10 @@
-//! The composed enforcing profile changes the actual receiver journal epoch.
 use super::*;
-use crate::conversation::{
-    application::{AdmitPassiveRead, PassiveRead, ReceiverAuthority},
-    infrastructure::{
-        CedarConversationAccessPolicy, LocalConversationStore, LocalReceiverAuthority,
-    },
-};
+use crate::conversation::application::{AdmitPassiveRead, PassiveRead, ReceiverAuthority};
 use nessa_auth::application::authorization::AuthorizeAction;
-use nessa_protocol::conversation::read_scope::ReadRefusal;
+use nessa_conversation_stores::infrastructure::{
+    CedarConversationAccessPolicy, LocalConversationStore, LocalReceiverAuthority,
+};
+use nessa_session_view::read_scope::ReadRefusal;
 
 #[tokio::test]
 async fn canonical_access_sources_change_receiver_profile_and_fence_saved_read_epoch() {
@@ -15,8 +12,6 @@ async fn canonical_access_sources_change_receiver_profile_and_fence_saved_read_e
     let auth = CedarPolicyEvaluator::profile_digest();
     let sources = CedarConversationAccessPolicy::profile_sources();
     let profile = CedarOwnerPhonePolicyEvaluator::receiver_profile_digest(&auth, &sources);
-    // A canonicalized temp path is a reparse point on Windows, which the
-    // private-directory check refuses. Unix resolves the temp alias first.
     #[cfg(windows)]
     let path = f
         ._directory
@@ -66,7 +61,7 @@ async fn canonical_access_sources_change_receiver_profile_and_fence_saved_read_e
     assert_eq!(after.credential_id, before.credential_id);
     assert_eq!(after.access_epoch, before.access_epoch + 1);
     assert!(after.active);
-    let raw = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let raw = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     let evidence = raw.query_row(
         "SELECT before_epoch,after_epoch,cause,initiator_kind,before_credential,after_credential FROM receiver_transitions WHERE receiver_id=?1 ORDER BY sequence DESC LIMIT 1",
         [&after.receiver_id], |row| Ok((row.get::<_,i64>(0)?, row.get::<_,i64>(1)?, row.get::<_,String>(2)?, row.get::<_,String>(3)?, row.get::<_,String>(4)?, row.get::<_,String>(5)?)),
@@ -108,7 +103,7 @@ async fn canonical_access_sources_change_receiver_profile_and_fence_saved_read_e
         share_grants: &metadata,
         grants: &crate::product::passive_read::PUBLISHED_PASSIVE_READ_GRANTS,
         access_policy: crate::conversation_test_support::access_policy(),
-        owner_phone_purposes: f.registry.as_ref(),
+        owner_phone_purposes: f.devices.as_ref(),
         owner_phone_receivers: Some(&holding),
         owner_phone_policy: Arc::new(CedarOwnerPhonePolicyEvaluator::new().unwrap()),
     };

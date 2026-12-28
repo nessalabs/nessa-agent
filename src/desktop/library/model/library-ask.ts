@@ -8,6 +8,7 @@ import type {
   LibraryReach,
   LibrarySort,
 } from "../../workspace/model/artifact-library"
+import type { FolderRef } from "./library-place"
 import type { LibraryRow } from "./library-row"
 
 export type LibraryFrom = "anyone" | "mine" | "shared"
@@ -20,6 +21,7 @@ export type LibraryScope =
 export interface LibraryQuestion {
   readonly sort: LibrarySort
   readonly scope: LibraryScope
+  readonly folder: FolderRef | null
   readonly from: LibraryFrom
   readonly type: LibraryType
   readonly app: string | null
@@ -33,6 +35,7 @@ export const LIBRARY_PAGE = 60
 export const everything: LibraryQuestion = {
   sort: "newest",
   scope: { kind: "all" },
+  folder: null,
   from: "anyone",
   type: "any",
   app: null,
@@ -132,6 +135,8 @@ export function askFor(
   channels: readonly Pick<Channel, "id" | "places">[],
   queryCharacters: number,
 ): LibraryAsk | null {
+  const { folder } = question
+  if (folder !== null && folder.gatewayId !== gatewayId) return null
   let channelId: string | undefined
   if (question.scope.kind === "project") {
     const project = question.scope.project
@@ -146,6 +151,7 @@ export function askFor(
     sort: question.sort,
     limit: LIBRARY_PAGE,
     ...(channelId !== undefined ? { channelId } : {}),
+    ...(folder !== null ? { folderId: folder.folderId } : {}),
     ...(reach ? { reach } : {}),
     ...(question.type !== "any" ? { kind: question.type } : {}),
     ...(question.app !== null ? { app: question.app } : {}),
@@ -154,7 +160,7 @@ export function askFor(
 }
 
 export function projectOf(
-  row: Pick<LibraryRow, "gatewayId" | "channelId">,
+  row: { readonly gatewayId: string; readonly channelId?: string },
   channels: readonly Channel[],
 ): Channel | undefined {
   if (row.channelId === undefined) return undefined

@@ -1,4 +1,3 @@
-//! Complete but contradictory ownership must refuse before files or cleanup.
 use super::*;
 
 async fn retained(f: &Fixture) -> (String, String) {
@@ -54,7 +53,6 @@ async fn duplicate_retired_credentials(live_checks: bool) {
     for conflicting in [true, false] {
         let mut f = Fixture::new().await;
         let (original_id, original_text) = retained(&f).await;
-        // The actual file exists while its SQL acknowledgement is lost.
         assert_eq!(
             std::fs::read_to_string(f.audit.join(format!("{original_id}.json"))).unwrap(),
             original_text
@@ -79,7 +77,6 @@ async fn duplicate_retired_credentials(live_checks: bool) {
             )
             .unwrap();
             c.execute("INSERT INTO retirements(id,audit,credential,principal,organization,owner,issued_at,stop,retired_at) SELECT ?1,?2,?3,principal,organization,owner,issued_at,stop,retired_at FROM retirements WHERE id=?4",params![other,audit_id,credential,f.registration.id.to_string()]).unwrap();
-            // Each row/record is independently valid; only ownership conflicts.
             audit::Record::decode(&text).unwrap();
             assert!(
                 super::super::super::retirement::read(&c, Uuid::parse_str(&other).unwrap())

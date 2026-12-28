@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { configureStore } from "@reduxjs/toolkit"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { NessaRpcError } from "@nessa/client"
+import { NessaRpcError } from "@nessa/client/internal"
 import { ClockProvider } from "../../../clock"
 import { changeFeatures } from "../../app-mode"
 import type { KeyChange, ModelKeys } from "../../teams"
@@ -42,12 +42,13 @@ function teamsWith(
     list: async () => ({
       revision: 1,
       teams: [
-        { id: "org", parentId: null, name: "Nessa Labs", memberCount: 2 },
-        { id: "design", parentId: "org", name: "Design", memberCount: 1 },
+        { groupId: "org", parentId: null, name: "Nessa Labs", memberCount: 2 },
+        { groupId: "design", parentId: "org", name: "Design", memberCount: 1 },
       ],
     }),
     people: async () => [],
-    profiles: async () => ({ revision: 1, profiles: [] }),
+    membership: async () => "gateway" as const,
+    profiles: async () => ({ revision: 1, profiles: [], models: [] }),
     modelKeys,
     changeKey,
   } as unknown as TeamsGateway
@@ -96,9 +97,9 @@ const typeKey = async (value: string) => {
   })
 }
 
-it("[MACC-006|test|no-key-says-where-to-add-one] a member the gateway refuses is told only an admin manages teams", async () => {
+it("[MACC-006|test|no-key-says-where-to-add-one] a member the gateway refuses is told only an admin sees them", async () => {
   const forbidden = async (): Promise<never> => {
-    throw new NessaRpcError("forbidden", "admins only")
+    throw new NessaRpcError("not_allowed", "admins only")
   }
   const member = { ...teamsWith(forbidden), list: forbidden } as unknown as TeamsGateway
   await act(async () =>
@@ -113,7 +114,7 @@ it("[MACC-006|test|no-key-says-where-to-add-one] a member the gateway refuses is
     ),
   )
   await settle()
-  expect(host.textContent).toContain("Only an admin of this organization manages teams.")
+  expect(host.textContent).toContain("Only an admin of this organization can see this.")
   expect(host.querySelector("[data-model-keys]")).toBeNull()
 })
 

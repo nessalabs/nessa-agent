@@ -59,9 +59,15 @@ export function gatewayHost({
   window.__fakeHostReplays = 0
   window.__fakeHostNessaOpens = 0
   window.__fakeHostZooms = []
+  window.__fakeHostWindowActs = []
   window.__fakeHostSetupFinishes = []
   window.__fakeHostTrayAsks = 0
-  window.__fakeHostPicks = { folders: [], resources: [], programs: [] }
+  window.__fakeHostPicks = {
+    folders: [],
+    resources: [],
+    programs: [],
+    appFolders: [],
+  }
   window.__fakeHostPicked = []
   window.__fakeHostHome = "/home/person"
   const listening = []
@@ -140,7 +146,10 @@ export function gatewayHost({
       if (command === "vault_command")
         return typeof window.__NESSA_VAULT_COMMAND === "function"
           ? window.__NESSA_VAULT_COMMAND(args.request)
-          : Promise.resolve({ ok: true, status: { state: "unlocked" } })
+          : Promise.resolve({
+              ok: true,
+              status: { state: "unlocked", shortPassword: false, retryAfterSeconds: 0 },
+            })
       if (command === "vault_biometrics")
         return typeof window.__NESSA_VAULT_BIOMETRICS === "function"
           ? window
@@ -151,6 +160,10 @@ export function gatewayHost({
                   : answer,
               )
           : Promise.resolve({ available: false, saved: false })
+      if (command === "person_key")
+        return typeof window.__NESSA_PERSON_KEY === "function"
+          ? window.__NESSA_PERSON_KEY(args.request)
+          : Promise.resolve(args.request.operation === "keep" ? false : null)
       if (notices) {
         const answered = noticeHost(command, args)
         if (answered) return answered
@@ -158,6 +171,11 @@ export function gatewayHost({
       if (command === "choose_channel_folder") {
         window.__fakeHostPicked.push("folder")
         return Promise.resolve(window.__fakeHostPicks.folders.shift() ?? null)
+      }
+      if (command === "installed_app_from_folder") {
+        window.__fakeHostPicked.push("appFolder")
+        const pick = window.__fakeHostPicks.appFolders.shift() ?? null
+        return typeof pick === "string" ? Promise.reject(pick) : Promise.resolve(pick)
       }
       if (command === "choose_agent_program") {
         window.__fakeHostPicked.push("program")
@@ -228,6 +246,14 @@ export function gatewayHost({
       }
       if (command === "call_pill_drag") {
         pillArgs(command, args, [])
+        return Promise.resolve(null)
+      }
+      if (command === "plugin:window|start_dragging") {
+        window.__fakeHostWindowActs.push("move")
+        return Promise.resolve(null)
+      }
+      if (command === "plugin:window|internal_toggle_maximize") {
+        window.__fakeHostWindowActs.push("zoom")
         return Promise.resolve(null)
       }
       if (command === "desktop_zoom") {
@@ -367,7 +393,11 @@ export function gatewayHost({
         args?.event === "ssh-forward-changed" ||
         args?.event === "nessa://browser-history" ||
         args?.event === "nessa://browser-open-tab" ||
-        args?.event === "nessa://browser-input"
+        args?.event === "nessa://browser-input" ||
+        args?.event === "nessa://browser-popup" ||
+        args?.event === "nessa://browser-repainted" ||
+        args?.event === "nessa://browser-swipe" ||
+        args?.event === "nessa://menu-shortcut"
       if ((started || dragged) && command === "plugin:event|listen") {
         window.__TAURI_EVENT_PLUGIN_INTERNALS__ ??= { unregisterListener() {} }
         listening.push({ event: args.event, id: args.handler })

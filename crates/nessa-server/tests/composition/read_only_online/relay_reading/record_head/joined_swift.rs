@@ -1,4 +1,3 @@
-//! Opt-in verifier child on the same disposable paired profile and record relay.
 use super::{
     expected_joined_rows, native_retained_progress, scoped_raw_rows_after, ConversationId, Device,
     Gateway, NativeSession, ReadStop, Setup, WAIT,
@@ -13,8 +12,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-// The host also waits for Swift dispatch and pipe delivery. Leave those
-// outside the native Page deadline so its result can reach the fixture.
 const PAGE_RECEIPT_WAIT: Duration = Duration::from_secs(15);
 
 struct VerifierChild(Child);
@@ -46,8 +43,6 @@ fn generated_swift_worker_commits_two_joined_record_pages() {
     let cache = root.join(state_directory).join("retained.sqlite3");
     let conversation = ConversationId::new(&setup.conversation).unwrap();
 
-    // Establish a warm baseline before creating the successor save. The Swift
-    // worker alone commits both successor Pages.
     let native =
         NativeSession::open(root, Path::new(state_directory), Some(device.address), None).unwrap();
     let refresh = native.refresh(ReadStop::new()).unwrap();
@@ -73,8 +68,6 @@ fn generated_swift_worker_commits_two_joined_record_pages() {
     let mut input = child.0.stdin.take().unwrap();
     let mut output = BufReader::new(child.0.stdout.take().unwrap());
     let (send, receive) = mpsc::channel();
-    // Read at most two Page lines and a completion line. Drop kills and reaps
-    // the child if it blocks on I/O or an assertion interrupts this test.
     let reader = thread::spawn(move || {
         for _ in 0..3 {
             let mut line = Vec::new();
@@ -107,8 +100,6 @@ fn generated_swift_worker_commits_two_joined_record_pages() {
             .recv_timeout(PAGE_RECEIPT_WAIT)
             .expect("Swift joined Page receipt");
         assert_eq!(reply.as_slice(), format!("JOINED {position}\n").as_bytes());
-        // Compare the whole committed prefix to the independent gateway read.
-        // Swift waits for this acknowledgement before reopening its cache.
         assert_eq!(
             scoped_raw_rows_after(&cache, baseline.scope(), before),
             expected[..step],

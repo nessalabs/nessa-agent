@@ -1,11 +1,3 @@
-//! How a dynamic app's server starts and stops, played with substitutes for
-//! everything outside the process (the clock, the program, the loopback,
-//! the launch token and the files): a credential that cannot be read, a
-//! runtime that is not installed, a folder that cannot be written, no free
-//! port or randomness, a launch the computer refuses, a server that ends,
-//! never answers, or cannot be read, and one that will not end when its
-//! input closes.
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -19,7 +11,6 @@ use nessa_app_package::{
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-/// Time that passes only when the code under test pauses.
 #[derive(Default)]
 struct Passing {
     paused: Mutex<Duration>,
@@ -37,20 +28,14 @@ impl ServerClock for Passing {
     }
 }
 
-/// How the played server behaves.
 #[derive(Clone, Copy)]
 enum Plays {
-    /// Runs until its input closes.
     Honest,
-    /// Runs until killed, whatever happens to its input.
     Stubborn,
-    /// Has ended by the first look.
     Ended,
-    /// Its state cannot be read.
     Unreadable,
 }
 
-/// What happened to the played server.
 #[derive(Default)]
 struct Seen {
     launches: Vec<ServerLaunch>,
@@ -113,9 +98,6 @@ impl ServerProcess for Program {
     }
 }
 
-/// Answers with the launch's proof from the `after`th look on, never when
-/// None; or with someone else's proof when `wrong`. Has no free port when
-/// `full`.
 struct Answers {
     after: Option<u32>,
     wrong: bool,
@@ -145,7 +127,6 @@ impl Loopback for Answers {
     }
 }
 
-/// The launch token, or no randomness when `fails`.
 struct Tokens {
     fails: bool,
 }
@@ -160,7 +141,6 @@ impl LaunchTokens for Tokens {
     }
 }
 
-/// The launcher folder, held in memory.
 #[derive(Default)]
 struct Files {
     credential: Option<Vec<u8>>,
@@ -237,7 +217,7 @@ fn stage_with(files: Files) -> Stage {
     ]);
     let manifest = json!({
         "schemaVersion": 1, "appId": "calendar", "packageVersion": "1.0.0",
-        "entrypoint": "index.html", "requestedCapabilities": ["chats.read"],
+        "entrypoint": "index.html", "requestedCapabilities": ["sessions.read"],
         "assets": assets.iter().map(|(path, bytes)| declaration(path, bytes)).collect::<Vec<_>>(),
         "server": {"entry": "server/main.mjs", "runtime": "node"},
     });
@@ -262,7 +242,6 @@ impl Stage {
             }),
             files: self.files.clone(),
         };
-        // None: the runtime is looked for, as the host does.
         start_server(&self.package, &self.folder, b"client", None, &ports)
     }
 
@@ -299,7 +278,6 @@ fn a_server_that_answers_runs_with_this_launch_and_ends_when_let_go() {
     let server = stage
         .start(stage.programs(Plays::Honest), answers(Some(3)))
         .unwrap();
-    // Two looks went unanswered, one pause after each.
     assert_eq!(stage.paused(), Duration::from_millis(100));
     assert_eq!(server.port(), 41_234);
     assert_eq!(server.token(), "ab".repeat(32));
@@ -318,7 +296,6 @@ fn a_server_that_answers_runs_with_this_launch_and_ends_when_let_go() {
         assert_eq!(launch.log, stage.folder.join("server.log"));
     }
     {
-        // The package's files, then Nessa's own client and the bootstrap.
         let written = stage.files.written.lock().unwrap();
         let root = stage.folder.join("server");
         assert_eq!(written[&root.join("server/main.mjs")], b"export {}");
@@ -330,7 +307,6 @@ fn a_server_that_answers_runs_with_this_launch_and_ends_when_let_go() {
     }
     drop(server);
     let seen = stage.seen.lock().unwrap();
-    // It ended when its input closed: nothing was killed.
     assert!(seen.input_closed);
     assert_eq!(seen.killed, 0);
 }
@@ -437,7 +413,6 @@ fn a_server_whose_state_cannot_be_read_did_not_start_and_is_ended() {
         refusal,
         ServerRefusal::DidNotStart("its state could not be read: no such process".into())
     );
-    // Not known to have ended, so it is killed at once.
     assert_eq!(stage.seen.lock().unwrap().killed, 1);
 }
 
@@ -454,8 +429,6 @@ fn a_server_that_never_answers_is_refused_once_the_start_wait_passes() {
         said.starts_with("no answer on its port after 20 s"),
         "{said}"
     );
-    // The 20 s start wait, at most one look past it; it then ended as soon
-    // as its input closed.
     let paused = stage.paused();
     assert!(
         paused >= Duration::from_secs(20) && paused < Duration::from_millis(20_050),

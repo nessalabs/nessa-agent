@@ -5,20 +5,20 @@ import { beforeAll, beforeEach, expect, it } from "vitest"
 import { preloadReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import { transcriptFrom } from "../../adapters/gateway/gateway-views"
 import { view } from "../../adapters/gateway/fake-gateway"
+import {
+  sampleSecretsGateway,
+  SecretsProvider,
+  withNamesOutOfMaths,
+} from "../../../secrets"
 import { Message } from "./message"
+import { AgentProse } from "./rich-text"
 
-// Agent replies are drawn by Words, which the kit loads on first draw.
 beforeAll(() => preloadReplyMarkdown())
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 })
 
-/**
- * A reply as the gateway streams it: one provider message in fragments that
- * break mid-line and mid-link, so the structure exists only once they are
- * joined, exactly as written.
- */
 const fragments = [
   "## Where to go\n\nThree places worth a day:\n\n",
   "- [Old Montreal](https://example.com/old) — cobbled streets\n",
@@ -34,7 +34,7 @@ async function drawn(parts: readonly string[]) {
       messages: [
         {
           turn: 0,
-          executionId: "e1",
+          turnId: "e1",
           userText: "Plan a day",
           attachments: [],
           files: [],
@@ -96,7 +96,6 @@ it("draws an agent's Markdown reply as blocks, not one run-on paragraph", async 
       ["Old Montreal", "https://example.com/old", null],
       ["official site", "https://example.com/site", null],
     ])
-    // A single newline inside a paragraph is a soft break; blank lines part paragraphs.
     const paragraphs = [...body.querySelectorAll(":scope > div > p")].map(
       (p) => p.textContent,
     )
@@ -106,7 +105,6 @@ it("draws an agent's Markdown reply as blocks, not one run-on paragraph", async 
     ])
     expect(body.textContent).not.toContain("](")
     expect(body.textContent).not.toContain("## ")
-    // Fenced code goes to the design system's code surface, which highlights lazily.
     expect(body.querySelector("[data-slot=code-block]")).not.toBeNull()
   } finally {
     await dispose()
@@ -170,23 +168,18 @@ function streamed() {
 it("reveals a new reply's words over frames, and its last words never go back", async () => {
   const view = streamed()
   await view.draw("Three places ", true, true)
-  // Its first chunk, like any burst, is released over frames, not set down in one.
   expect(view.prose()).not.toBe("Three places ")
-  // Revealed in full before more arrives: the reveal has caught up.
   for (let wait = 0; wait < 60 && view.prose().trim() !== "Three places"; wait++)
     await view.frame()
   expect(view.prose().trim()).toBe("Three places")
-  // The last words land with the turn's end, in one render.
   await view.draw("Three places worth a day.", false, true)
   const seen = [view.prose().length]
-  // Watched past the reveal and its fades, not only until it first reads whole.
   for (let wait = 0; wait < 80; wait++) {
     await view.frame()
     seen.push(view.prose().length)
   }
   expect(seen).toEqual([...seen].sort((a, b) => a - b))
   expect(view.prose()).toBe("Three places worth a day.")
-  // Every fade finished, the reply is plain text again.
   expect(view.host.querySelector(".workspace-prose span")).toBeNull()
   await view.done()
 })
@@ -204,7 +197,7 @@ it("draws one prose block across an invisible tool part in both Detailed and Com
       messages: [
         {
           turn: 0,
-          executionId: "e1",
+          turnId: "e1",
           userText: "Explain",
           attachments: [],
           files: [],
@@ -303,4 +296,57 @@ it("merges same-messageId text in Compact view when steps are hidden, and keeps 
     await act(async () => root.unmount())
     host.remove()
   }
+})
+
+it("[NAMEDSECRET-014|test|names-are-not-maths] draws every kept name in a reply as a pill", async () => {
+  const saved = (name: string) => ({ name, lastFour: "7Key", keptIn: "vault" as const })
+  const gateway = sampleSecretsGateway([saved("ONE_KEY"), saved("TWO_KEY")])
+  const host = document.createElement("div")
+  const root = createRoot(host)
+  const show = async (text: string) => {
+    await act(async () =>
+      root.render(
+        <SecretsProvider value={gateway}>
+          <AgentProse text={text} />
+        </SecretsProvider>,
+      ),
+    )
+    const pills = [...host.querySelectorAll<HTMLElement>("[data-key-pill]")]
+    return [pills.map((pill) => pill.dataset.keyPill), host.textContent?.trim()]
+  }
+  const both = ["ONE_KEY", "TWO_KEY"]
+  expect(await show("Use $ONE_KEY and `$TWO_KEY`.")).toEqual([
+    both,
+    "Use ONE_KEY and TWO_KEY.",
+  ])
+  expect(await show('"$ONE_KEY" or "$TWO_KEY"')).toEqual([both, '"ONE_KEY" or "TWO_KEY"'])
+  expect(await show("`echo $ONE_KEY` then $HOME")).toEqual([
+    [],
+    "echo $ONE_KEY then $HOME",
+  ])
+  act(() => root.unmount())
+})
+
+it("[NAMEDSECRET-014|test|code-stays-as-written] takes names out of maths only outside code", () => {
+  const names = new Set(["KEY"])
+  const out = (text: string) => withNamesOutOfMaths(text, names)
+  expect(out("$KEY, `$KEY` and ``a ` $KEY``")).toBe("\\$KEY, `$KEY` and ``a ` $KEY``")
+  expect(out("$KEY\n```sh\necho $KEY\n```\n${KEY} $5")).toBe(
+    "\\$KEY\n```sh\necho $KEY\n```\n\\${KEY} $5",
+  )
+  for (const same of [
+    "~~~sh\necho $KEY\n~~~",
+    "Run:\n\n    echo $KEY",
+    "- one\n\n\techo $KEY",
+    "````\n```\necho $KEY\n```\n````",
+    "> ```sh\n> echo $KEY\n> ```",
+    "```sh\necho $KEY",
+    "```sh\necho $KEY `",
+    "```",
+    "a stray ` here\n\n`$KEY`",
+    "`over\n$KEY` lines",
+    "\\$KEY",
+    "$OTHER and $5",
+  ])
+    expect(out(same)).toBe(same)
 })

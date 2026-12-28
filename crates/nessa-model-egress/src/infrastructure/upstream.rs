@@ -8,7 +8,8 @@ use tokio::sync::oneshot;
 
 use super::sse::{SseEvent, SseReader};
 use crate::application::{
-    KeyProbe, ProviderKey, UpstreamExchange, UpstreamFailure, UpstreamRequest, UpstreamUsage,
+    KeyModels, KeyProbe, ProviderKey, UpstreamExchange, UpstreamFailure, UpstreamRequest,
+    UpstreamUsage,
 };
 use crate::domain::{Reported, RequestId};
 
@@ -17,6 +18,7 @@ pub(crate) const MAX_WHOLE_BODY: usize = 64 * 1024 * 1024;
 pub(crate) trait UsageWire: Send + Sync + 'static {
     fn auth(&self, key: &ProviderKey) -> (&'static str, String);
     fn probe_path(&self) -> &'static str;
+    fn models_path(&self) -> &'static str;
     fn probe_headers(&self) -> &'static [(&'static str, &'static str)];
     fn probe_verdict(&self, status: u16) -> KeyProbe;
     fn request_id_header(&self) -> &'static str;
@@ -33,6 +35,8 @@ pub(crate) fn count(value: Option<&Value>) -> Reported {
 
 pub(crate) const UPSTREAM_IDLE: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 const PROBE_WITHIN: std::time::Duration = std::time::Duration::from_secs(20);
+const MODELS_WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
+const MAX_MODELS_BODY: usize = 4 * 1024 * 1024;
 
 pub(crate) fn client() -> reqwest::Client {
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -184,20 +188,78 @@ impl Drop for Metered {
     }
 }
 
+fn asking(
+    client: &reqwest::Client,
+    base: &str,
+    path: &str,
+    wire: &dyn UsageWire,
+    key: &ProviderKey,
+) -> reqwest::RequestBuilder {
+    let (header, value) = wire.auth(key);
+    wire.probe_headers().iter().fold(
+        client
+            .get(format!("{}{path}", base.trim_end_matches('/')))
+            .header(header, value),
+        |builder, (name, value)| builder.header(*name, *value),
+    )
+}
+
 pub(crate) async fn probe(
     client: &reqwest::Client,
     base: &str,
     wire: &dyn UsageWire,
     key: &ProviderKey,
 ) -> KeyProbe {
-    let url = format!("{}{}", base.trim_end_matches('/'), wire.probe_path());
-    let (header, value) = wire.auth(key);
-    let mut builder = client.get(url).header(header, value).timeout(PROBE_WITHIN);
-    for (name, value) in wire.probe_headers() {
-        builder = builder.header(*name, *value);
-    }
-    match builder.send().await {
+    let asked = asking(client, base, wire.probe_path(), wire, key).timeout(PROBE_WITHIN);
+    match asked.send().await {
         Ok(response) => wire.probe_verdict(response.status().as_u16()),
         Err(_) => KeyProbe::Unanswered,
+    }
+}
+
+pub(crate) async fn models(
+    client: &reqwest::Client,
+    base: &str,
+    wire: &dyn UsageWire,
+    key: &ProviderKey,
+) -> KeyModels {
+    let asked = asking(client, base, wire.models_path(), wire, key).timeout(MODELS_WITHIN);
+    let Ok(response) = asked.send().await else {
+        return KeyModels::Unknown;
+    };
+    if response.status() != reqwest::StatusCode::OK {
+        return KeyModels::Unknown;
+    }
+    let mut body = Vec::new();
+    let mut chunks = response.bytes_stream();
+    while let Some(chunk) = chunks.next().await {
+        match chunk {
+            Ok(chunk) if body.len() + chunk.len() <= MAX_MODELS_BODY => {
+                body.extend_from_slice(&chunk);
+            }
+            _ => return KeyModels::Unknown,
+        }
+    }
+    serde_json::from_slice::<ModelPage>(&body).map_or(KeyModels::Unknown, ModelPage::whole)
+}
+
+#[derive(serde::Deserialize)]
+struct ModelPage {
+    data: Vec<ModelRow>,
+    #[serde(default)]
+    has_more: bool,
+}
+
+#[derive(serde::Deserialize)]
+struct ModelRow {
+    id: String,
+}
+
+impl ModelPage {
+    fn whole(self) -> KeyModels {
+        if self.has_more || self.data.is_empty() {
+            return KeyModels::Unknown;
+        }
+        KeyModels::Listed(self.data.into_iter().map(|row| row.id).collect())
     }
 }

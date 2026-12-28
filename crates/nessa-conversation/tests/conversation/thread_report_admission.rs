@@ -1,4 +1,3 @@
-//! Real uploaded-command provenance at the existing service owner.
 use super::*;
 use crate::application::input_files::tests::{caller, Fixture};
 use crate::application::{PendingReport, SubmittedUpload, ThreadReport};
@@ -6,9 +5,9 @@ use std::sync::Arc;
 
 #[tokio::test]
 async fn report_authorship_matches_exact_agent_origin_and_preserves_legacy_person_records() {
-    use nessa_sdk::application::agent_execution::sessions::SessionStorage;
-    use nessa_sdk::domain::agent_execution::executions::{AgentSource, Initiation};
-    use nessa_sdk::infrastructure::session_storage::RecordStorage;
+    use nessa_agent_domain::agent_execution::executions::{AgentSource, Initiation};
+    use nessa_agent_ports::agent_execution::sessions::SessionStorage;
+    use nessa_session_store::RecordStorage;
 
     let fixture = Fixture::new().await;
     let directory = tempfile::tempdir().unwrap();
@@ -106,9 +105,9 @@ async fn report_authorship_matches_exact_agent_origin_and_preserves_legacy_perso
 #[cfg(unix)]
 #[tokio::test]
 async fn uploaded_person_turn_retains_its_exact_command_provenance() {
-    use nessa_sdk::application::agent_execution::sessions::SessionStorage;
-    use nessa_sdk::domain::agent_execution::executions::Initiation;
-    use nessa_sdk::infrastructure::session_storage::RecordStorage;
+    use nessa_agent_domain::agent_execution::executions::Initiation;
+    use nessa_agent_ports::agent_execution::sessions::SessionStorage;
+    use nessa_session_store::RecordStorage;
 
     let fixture = Fixture::new().await;
     let directory = tempfile::tempdir().unwrap();

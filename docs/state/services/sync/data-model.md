@@ -8,10 +8,10 @@ parent: sync
 sourceRevision: "f2d721112a96beeb4b335314d56a90083acde9e9"
 sources:
   - Cargo.toml
-  - crates/nessa-protocol/src/conversation/read_scope.rs
+  - crates/nessa-session-view/src/read_scope.rs
   - crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs
   - crates/nessa-client-core/src/read_only_sync/infrastructure/cache/catalogue.rs
-  - crates/nessa-sdk/src/infrastructure/session_storage/transcript.rs
+  - crates/nessa-session-records/src/transcript.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/cursor.rs
   - crates/nessa-attachments/src/infrastructure/store/source.rs
   - src/desktop/workspace/model/revision.ts
@@ -30,7 +30,7 @@ The types below were reviewed in `nessa-sync` at `341c9b844257403bb297f27d7ed9ae
 
 `same_receiver_stream` compares receiver, origin, and stream. Incarnation, schema, and access epoch are outside that comparison so an explicit reset can replace them. Equality of a whole `Scope` is what authorization requires: `Access::Allowed` must echo the requested scope.
 
-On the gateway, record scope is built by `NessaRecordSource::scope` from the source identity plus the receiver and access epoch the host already checked. Catalogue scope is checked by `validate_catalogue_selector` in `crates/nessa-protocol/src/conversation/read_scope.rs` before a source read. A saved follower row whose scope differs from the requested scope is a mismatch, not a silent rewrite.
+On the gateway, record scope is built by `NessaRecordSource::scope` from the source identity plus the receiver and access epoch the host already checked. Catalogue scope is checked by `validate_catalogue_selector` in `crates/nessa-session-view/src/read_scope.rs` before a source read. A saved follower row whose scope differs from the requested scope is a mismatch, not a silent rewrite.
 
 ## Records and checkpoints
 
@@ -72,4 +72,4 @@ The cache's `CatalogueStore::reset` does not implement that library transition. 
 
 ## Further reading
 
-[Transcript fold cursors](../../../../crates/nessa-sdk/src/infrastructure/session_storage/transcript.rs) · [Record cache apply](../../../../crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs) · [Read scope checks](../../../../crates/nessa-protocol/src/conversation/read_scope.rs)
+[Transcript fold cursors](../../../../crates/nessa-session-records/src/transcript.rs) · [Record cache apply](../../../../crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs) · [Read scope checks](../../../../crates/nessa-session-view/src/read_scope.rs)

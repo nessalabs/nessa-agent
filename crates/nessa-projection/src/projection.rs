@@ -1,21 +1,50 @@
+use crate::posts::PostedTurns;
 use crate::records;
 use crate::tool_uis::{McpToolUis, NoMcpToolUis};
 use crate::view_of::{IntoView, ViewOf};
+use nessa_agent_domain::agent_execution::leases::{
+    EnvironmentRef, LeaseCleanup, LeaseEndCause, LeasePhase, LeaseRefusal, LeaseRevision,
+    SandboxProfile,
+};
+use nessa_agent_domain::agent_execution::prompts::MessageSender;
+use nessa_agent_domain::agent_execution::tools::{McpTool, MAX_TOOL_INPUT_BYTES};
+use nessa_agent_domain::agent_execution::{
+    executions::{
+        ExecutionId, ExecutionOutcome, InvocationStage, MessageChunk, MessageKind, Resumption,
+        SubmissionMode,
+    },
+    permissions::{
+        PendingQuestion, PendingReview, PermissionCancellationReasonView, PermissionEffect,
+        PermissionReviewDeadline, PermissionScope, PermissionStateView, RefusalOutcome,
+        ReviewDecline, ReviewDeclineId, ReviewDeclineReason, ReviewDeclineStage,
+    },
+    questions::{AnswerShape, MAX_OPEN_QUESTIONS},
+    tools::{ToolContentView, ToolKind, ToolStatus},
+};
 use nessa_agent_launch::protocol::{
     BudgetPeriodKind, BudgetScopeKind, PayerKind, TurnFactsRecord, TurnOutcomeRecord,
 };
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, LATEST_TIME_MS,
+use nessa_agent_ports::agent_execution::permissions::{
+    is_remember_option, ApprovalRuleReference, CancellationOrigin, DeclinedReview,
+    PermissionCancellation,
 };
-use nessa_protocol::conversation::nudge;
-use nessa_protocol::conversation::plan::{
-    checked, finished, ConversationAgentPlan, ConversationPlanStep,
+use nessa_agent_ports::agent_execution::{
+    agents::{ended_turns, resumed_request, AgentError, UsageLimit, UsageLimitRecovery},
+    executions::{ExecutionEvent, ExecutionUpdate},
+    sessions::{
+        CommittedSession, CommittedStatus, CurrentLease, CurrentLeaseState, InvocationRecord,
+        LeaseRecord, PlanRecord, SessionSnapshot,
+    },
 };
-use nessa_protocol::conversation::view::{
-    ConversationAnswerOption, ConversationApprovalModeChangeView, ConversationArtifact,
-    ConversationArtifactAsk, ConversationAsked, ConversationBound, ConversationBudgetExhausted,
-    ConversationBudgetPeriod, ConversationBudgetScope, ConversationCapabilities,
-    ConversationEarlier, ConversationHandoffKind, ConversationLeaseCause, ConversationLeaseCleanup,
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, LATEST_TIME_MS};
+use nessa_session_view::nudge;
+use nessa_session_view::plan::{checked, finished, ConversationAgentPlan, ConversationPlanStep};
+use nessa_session_view::view::{
+    ConversationAnswerOption, ConversationApprovalModeChangeView, ConversationArtifactAsk,
+    ConversationAsked, ConversationBound, ConversationBudgetExhausted, ConversationBudgetPeriod,
+    ConversationBudgetScope, ConversationCapabilities, ConversationEarlier,
+    ConversationHandoffKind, ConversationLeaseCause, ConversationLeaseCleanup,
     ConversationLeaseEnvironment, ConversationLeaseRefusal, ConversationLeaseSandbox,
     ConversationLeaseState, ConversationLeaseView, ConversationLifecycle,
     ConversationLifecyclePhase, ConversationMcpTool, ConversationMessage,
@@ -31,39 +60,6 @@ use nessa_protocol::conversation::view::{
     MAX_STRUCTURED_CONTENT_BYTES, MAX_TOOL_CHANGES, MAX_TOOL_CHANGE_PATH_BYTES,
     MAX_TOOL_CHANGE_SIDE_BYTES, MAX_TOOL_STEPS,
 };
-use nessa_sdk::application::agent_execution::permissions::{
-    is_remember_option, ApprovalRuleReference, CancellationOrigin, DeclinedReview,
-    PermissionCancellation,
-};
-use nessa_sdk::application::agent_execution::{
-    agents::{owed_turn_ids, resumed_request, AgentError, UsageLimit, UsageLimitRecovery},
-    executions::{ExecutionEvent, ExecutionUpdate, SubmissionMode},
-    sessions::{
-        CommittedSession, CommittedStatus, CurrentLease, CurrentLeaseState, InvocationRecord,
-        LeaseRecord, PlanRecord, SessionSnapshot,
-    },
-};
-use nessa_sdk::domain::agent_execution::leases::{
-    EnvironmentRef, LeaseCleanup, LeaseEndCause, LeasePhase, LeaseRefusal, LeaseRevision,
-    SandboxProfile,
-};
-// The schema's bound on `ConversationTool.input` is the SDK's bound on the
-// input an agent reports. A review's input past it is left off the tool row;
-// the review still offers all of it.
-use nessa_sdk::domain::agent_execution::prompts::MessageSender;
-use nessa_sdk::domain::agent_execution::tools::{McpTool, MAX_TOOL_INPUT_BYTES};
-use nessa_sdk::domain::agent_execution::{
-    executions::{
-        ExecutionId, ExecutionOutcome, InvocationStage, MessageChunk, MessageKind, Resumption,
-    },
-    permissions::{
-        PendingQuestion, PendingReview, PermissionCancellationReasonView, PermissionEffect,
-        PermissionReviewDeadline, PermissionScope, PermissionStateView, RefusalOutcome,
-        ReviewDecline, ReviewDeclineId, ReviewDeclineReason, ReviewDeclineStage,
-    },
-    questions::{AnswerShape, MAX_OPEN_QUESTIONS},
-    tools::{ToolContentView, ToolKind, ToolStatus},
-};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
@@ -73,51 +69,27 @@ use uuid::Uuid;
 
 const MAX_MESSAGES: usize = 24;
 pub const MAX_TEXT: usize = 8192;
-/// The most tool calls one view lists, as the schema allows. A view with
-/// more lets its oldest turns go, to be read as earlier turns.
 pub const MAX_VIEW_TOOLS: usize = 128;
-/// What a tool's output reads as once a view gave it up for room.
 const OUTPUT_CUT: &str = "[Output truncated]";
-/// Most published files the view lists: the newest record of each name, the
-/// newest names, in the order those records were made.
 pub const MAX_VIEW_ARTIFACTS: usize = 64;
-/// Most notes the view lists: the newest, in the order they were left.
 pub const MAX_VIEW_NOTES: usize = 64;
-/// Most handoffs the view lists: as many as a conversation keeps.
 pub const MAX_VIEW_HANDOFFS: usize =
-    nessa_sdk::application::agent_execution::sessions::HandoffRecord::MAX_PER_CONVERSATION;
-pub use nessa_protocol::conversation::view::MAX_VIEW_BYTES;
-pub use nessa_protocol::product::generated::{
-    MAX_LISTED_REVIEWS, MAX_REVIEW_ENTRY_TOOL_NAME_BYTES,
-};
-/// The most one review entry takes of a view, encoded, with the comma that
-/// separates it from the next.
+    nessa_agent_ports::agent_execution::sessions::HandoffRecord::MAX_PER_CONVERSATION;
+pub use nessa_contract_sessions::limits::{MAX_LISTED_REVIEWS, MAX_REVIEW_ENTRY_TOOL_NAME_BYTES};
+pub use nessa_session_view::view::MAX_VIEW_BYTES;
 pub const MAX_REVIEW_ENTRY_BYTES: usize = 160;
-/// What the most reviews a view can list take of it. A bounded view gives up
-/// everything else before any of them, and never gives one up, so this
-/// leaves the rest of the view most of its budget.
 pub const MAX_REVIEW_LIST_BYTES: usize = MAX_LISTED_REVIEWS * MAX_REVIEW_ENTRY_BYTES;
-pub use nessa_protocol::product::generated::MAX_QUESTION_ENTRY_MESSAGE_BYTES;
-/// The most one question entry takes of a view, encoded, with its comma.
-pub const MAX_QUESTION_ENTRY_BYTES: usize = 112;
-/// What the most questions a view can list take of it: the SDK holds no
-/// more than [`MAX_OPEN_QUESTIONS`] open at once.
+pub use nessa_contract_sessions::limits::MAX_QUESTION_ENTRY_MESSAGE_BYTES;
+pub const MAX_QUESTION_ENTRY_BYTES: usize = 120;
 pub const MAX_QUESTION_LIST_BYTES: usize = MAX_OPEN_QUESTIONS * MAX_QUESTION_ENTRY_BYTES;
-/// The room a bounded view keeps for every review and question it lists,
-/// which it never gives up.
 pub const MAX_INTERACTION_LIST_BYTES: usize = MAX_REVIEW_LIST_BYTES + MAX_QUESTION_LIST_BYTES;
 const _: () = assert!(MAX_INTERACTION_LIST_BYTES <= MAX_VIEW_BYTES * 2 / 5);
 const REQUIRED_WORK_FAILURE: &str = "The turn could not complete all required work.";
 const PROVIDER_FAILURE_PREFIX: &str = "The agent provider reported an error: ";
 
-/// The conversation's latest lease as the view shows it: what the records
-/// fold into, never more. An unreadable lease claims nothing, not even the
-/// revision before it, which the fold keeps for itself.
 pub fn lease_view(current: &CurrentLease) -> ConversationLeaseView {
     let mut view = ConversationLeaseView {
         state: ConversationLeaseState::Unreadable,
-        // Only a lease this build can read says which revision it is; the
-        // fold keeps the one before an unreadable lease for itself.
         revision: None,
         environment: None,
         host: None,
@@ -141,9 +113,6 @@ pub fn lease_view(current: &CurrentLease) -> ConversationLeaseView {
                     ConversationLeaseRefusal::EnvironmentVersionMismatch
                 }
                 LeaseRefusal::EnvironmentBusy => ConversationLeaseRefusal::EnvironmentBusy,
-                // Not granted there is, to a person, the environment not
-                // running this agent for this gateway: the product contract
-                // has no spelling of its own for it.
                 LeaseRefusal::AgentUnavailable | LeaseRefusal::EnvironmentNotGranted => {
                     ConversationLeaseRefusal::AgentUnavailable
                 }
@@ -219,18 +188,6 @@ pub fn lease_view(current: &CurrentLease) -> ConversationLeaseView {
     view
 }
 
-/// `restarted` is an execution that was already unfinished when this
-/// projection first accepted history, and that this process has not run.
-/// A result is that result even then.
-/// `a_restored_turn_takes_its_result_without_being_passed_as_active`.
-/// How a turn ended is its ending edge ([`InvocationRecord::ending`]), never
-/// a later decision about its owed work.
-/// `an_injected_or_cancelled_turn_keeps_that_status`,
-/// `a_failed_turn_the_host_stops_resuming_stays_failed`.
-/// A missing result is otherwise still running: the turn was admitted here
-/// and is between being saved and being active, or between leaving active
-/// and its result being committed.
-/// `a_turn_admitted_after_open_stays_running_until_its_result`.
 fn record_status(record: &InvocationRecord, restarted: bool) -> ConversationMessageStatus {
     let ending = record.ending().map(|event| event.stage);
     let closed = record
@@ -249,7 +206,6 @@ fn record_status(record: &InvocationRecord, restarted: bool) -> ConversationMess
     }
 }
 
-/// Unfinished executions in `snapshot` that this replacement is not running.
 fn unfinished_not_live(snapshot: &SessionSnapshot, live_here: &HashSet<String>) -> HashSet<String> {
     snapshot
         .invocations
@@ -263,87 +219,31 @@ fn unfinished_not_live(snapshot: &SessionSnapshot, live_here: &HashSet<String>) 
 
 pub use nessa_projection_core::cursor::CommittedCursor;
 
-/// Stored semantic facts are changed through their projection-owned operations.
-/// External callers can inspect the immutable view but cannot revise it directly.
-///
-/// ```compile_fail
-/// use nessa_protocol::conversation::projection::Projection;
-/// use nessa_protocol::conversation::view::ConversationCapabilities;
-/// let mut projection = Projection::new("conversation".into(), ConversationCapabilities::read_only(), None);
-/// projection.view.selection = None;
-/// ```
 pub struct Projection {
     view: ConversationView,
     turns: HashMap<String, u32>,
     epoch: Uuid,
     revision: u64,
     committed_position: Option<(String, u64, u64, u64)>,
-    /// [`CommittedCursor::read_through`]: how far the last read offered in
-    /// `committed_position`'s history downloaded, accepted or not.
     read_through: u64,
     resolved_permissions: HashSet<(String, String)>,
-    /// Permission ids a request named in this execution, with the deadline
-    /// that request published. A deadline notice is shown only when it repeats
-    /// that deadline: one whose id is absent, whose request published no
-    /// deadline, or whose outcome differs is ignored. A deadline cancellation
-    /// must decide as it in full, not only share its outcome.
     requested_permissions: HashMap<(String, String), Option<PermissionReviewDeadline>>,
-    /// Reviews cancelled for a reason other than their own deadline. Their
-    /// deadline did not settle them, so a later notice is ignored.
     cancelled_otherwise: HashSet<(String, String)>,
     terminal_executions: HashSet<String>,
-    /// The calls heard in each turn, by execution and clipped tool id, so a
-    /// call's later updates find its part without scanning the turn's parts,
-    /// and a call whose row was let go is not mistaken for a new one. A call
-    /// goes in on its first report, even when the turn had no room left for
-    /// its part, and an execution leaves when its parts do: cleared for a
-    /// replayed record, or its message let go.
     tool_parts: HashMap<String, HashSet<String>>,
-    /// The hooks choice each execution's tool events were saved with. One
-    /// execution runs on one process start, so its events agree. `None`
-    /// marks saved events that disagree: no choice can be shown for them.
     execution_hooks: HashMap<String, Option<bool>>,
-    /// End-turn hook sentences waiting for the execution to be cancelled.
-    /// A finish that is not a cancel drops them: the provider completed the
-    /// turn, so the sentence must not say the hook stopped it.
     pending_hook_stops: HashMap<String, Vec<(String, String)>>,
-    /// The execution this replacement was told is active. It is who may be
-    /// offered an interaction. It does not, by itself, decide that every
-    /// other unfinished record was interrupted.
     live_here: HashSet<String>,
-    /// Unfinished executions present when this projection first accepted a
-    /// snapshot, except any this process has since run. A record admitted
-    /// later is absent, so a read while it is saved but not active — or no
-    /// longer active, before its result is committed — stays running.
-    /// `a_turn_admitted_after_open_stays_running_until_its_result`.
     unfinished_at_fold: HashSet<String>,
-    /// Set once a snapshot has been accepted. Until then the next
-    /// replacement is that first acceptance, and its unfinished records are
-    /// restarts. `the_first_snapshot_folded_into_an_empty_projection_is_a_restart`.
     history_accepted: bool,
-    /// Where an MCP call's UI is looked up when the view is read.
     tool_uis: Arc<dyn McpToolUis>,
-    /// The event offsets of each execution that a steering message was
-    /// injected at, by target execution. Streamed text joins the part before
-    /// it only when no steering message falls between the two, so the person's
-    /// message stays where it was sent. Read from the whole history before any
-    /// record is projected: a steering record comes after the turn it steers.
     steering_points: HashMap<String, Vec<usize>>,
-    /// Where each call's row is in the view's tools, by execution and
-    /// clipped tool id, so a call's later updates find it without a scan.
-    /// Rows only leave with their message, and the map is rebuilt then.
     tool_rows: HashMap<(String, String), usize>,
-    /// The plan the conversation's history holds ([`SessionSnapshot::plan`]),
-    /// as `update_plan` recorded it. Read into [`ConversationView::plan`]
-    /// when the view is read; the projection never makes one.
     plan: Option<SavedPlan>,
     turn_plans: HashMap<String, TurnPlan>,
-    /// Each turn's budget refusal, as the leader recorded it on the turn
-    /// ([`SessionSnapshot::turn_outcomes`]), by execution id.
     budget_refusals: HashMap<String, ConversationBudgetExhausted>,
-    /// The turns folded here that the person started ([`starts_turn`]), read
-    /// from their records, which the view's messages do not carry.
     person_turns: HashSet<String>,
+    posted: Option<Arc<PostedTurns>>,
 }
 
 #[derive(Clone, Debug)]
@@ -351,8 +251,6 @@ struct SavedPlan {
     execution_id: String,
     sequence: u64,
     steps: Vec<ConversationPlanStep>,
-    /// A turn the person started came after the plan's own. Kept here, not
-    /// read off the listed turns alone, which may have let that turn go.
     superseded: bool,
 }
 
@@ -406,9 +304,6 @@ fn turn_plans(snapshot: &SessionSnapshot) -> HashMap<String, TurnPlan> {
         .collect()
 }
 
-/// The history's plan, with whether a turn the person started came after
-/// its own: the turns are read from the newest back to the plan's, and
-/// stop at the first such turn.
 fn saved_plan(snapshot: &SessionSnapshot) -> Option<SavedPlan> {
     let record = snapshot.plan.as_ref()?;
     let steps = plan_steps(record)?;
@@ -426,9 +321,6 @@ fn saved_plan(snapshot: &SessionSnapshot) -> Option<SavedPlan> {
     })
 }
 
-/// A turn the person started, themselves or through an app on their behalf:
-/// not Nessa's own continuation, not another agent's message, not a steering
-/// message into a running turn, and not a turn sent again.
 fn starts_turn(record: &InvocationRecord) -> bool {
     matches!(
         record.request.user_message.sender(),
@@ -442,10 +334,6 @@ fn starts_turn(record: &InvocationRecord) -> bool {
 pub fn clipped(value: &str, bytes: usize) -> String {
     nessa_projection_core::slice::clipped(value, bytes).to_owned()
 }
-/// The execution a steering record targets, and at which of its event
-/// offsets. Both are saved at admission, before the record is injected: text
-/// streamed in between must already split there. A steer never injected
-/// leaves a split that joins nothing apart.
 fn steering_point(record: &InvocationRecord) -> Option<(&str, usize)> {
     let target = record
         .scheduling
@@ -453,16 +341,7 @@ fn steering_point(record: &InvocationRecord) -> Option<(&str, usize)> {
         .find_map(|event| event.target.as_ref())?;
     Some((target.as_str(), record.target_event_offset?))
 }
-/// Where an injected record's reply is: the turn it joined and that turn's
-/// event count when the steer was admitted. Only an injected record has one,
-/// and it always has both, so the view's three fields (`injected`,
-/// `steeringTarget`, `steeringOffset`) are decided here together. A steer
-/// that never joined a turn (it fell back to a turn of its own, or still
-/// waits) keeps its own status and names no target, though its offset was
-/// saved at admission. Admission saves the offset with every target, so an
-/// injected record without one is not written; were one read, its reply is
-/// placed from the start of the turn it joined.
-fn injected_place(record: &InvocationRecord, restarted: bool) -> Option<(&str, usize)> {
+pub(crate) fn injected_place(record: &InvocationRecord, restarted: bool) -> Option<(&str, usize)> {
     if record_status(record, restarted) != ConversationMessageStatus::Injected {
         return None;
     }
@@ -482,24 +361,15 @@ fn window_rows(
         })
         .collect()
 }
-/// The rows the window gives up next: the oldest that may go with what
-/// joined it, or when every row stays (the running turn and what joined it
-/// fill the window), the oldest row that joined it alone, so the turn a
-/// person stops stays listed.
 fn giving_up(
     messages: &[ConversationMessage],
     stays: impl Fn(&ConversationMessage) -> bool,
 ) -> Vec<usize> {
     nessa_projection_core::window::giving_up(&window_rows(messages, stays))
 }
-/// Listed messages whose joined turn the window does not list, oldest first:
-/// after a fold, those that joined a turn older than the records folded in.
 fn strays(messages: &[ConversationMessage]) -> Vec<usize> {
     nessa_projection_core::window::stray_rows(&window_rows(messages, |_| false))
 }
-/// Removes `rows` (oldest first) from `view`, calling `gone` with each row as
-/// it leaves. Rows that start the list are read again as earlier turns; any
-/// other leaves a gap.
 fn cut_rows(
     view: &mut ConversationView,
     rows: &[usize],
@@ -517,7 +387,6 @@ fn cut_rows(
         gone(view, message);
     }
 }
-/// Every steering point in `records`, by target execution.
 fn steering_points(records: &[InvocationRecord]) -> HashMap<String, Vec<usize>> {
     let mut points: HashMap<String, Vec<usize>> = HashMap::new();
     for (target, offset) in records.iter().filter_map(steering_point) {
@@ -538,16 +407,11 @@ fn permission_deadline(
     deadline: &PermissionReviewDeadline,
     holding: bool,
 ) -> Option<ConversationPermissionDeadline> {
-    // A restored deadline is a record of what was promised, not a promise this
-    // process will keep. `holding` is a review this process's worker is still
-    // waiting on: storage cannot record that, so the live read says so and
-    // the card counts down. Any other unarmed deadline stays off the card.
-    // `a_saved_deadline_counts_down_while_this_process_holds_the_review`.
     if !deadline.armed() && !holding {
         return None;
     }
     Some(ConversationPermissionDeadline {
-        wait_ms: nessa_sdk::domain::agent_execution::permissions::wait_ms(deadline.wait()),
+        wait_ms: nessa_agent_domain::agent_execution::permissions::wait_ms(deadline.wait()),
         due_at_ms: deadline.due_at_ms()?,
         effect: ConversationPermissionOptionEffect::view_of(deadline.effect()),
         reason: deadline.reason().to_owned(),
@@ -573,14 +437,9 @@ fn stopped_tool(name: Option<&str>) -> &str {
     name.unwrap_or("the requested tool")
 }
 
-/// The sentence for a configured stop. The rule and the tool come from the
-/// event, not from the audit sink.
 fn stopping_rule_notice(decline: &ReviewDecline, rule: &ApprovalRuleReference) -> String {
     let verb = match decline.outcome() {
         RefusalOutcome::EndTurn => "stopped this turn",
-        // The decline requests the close. Cleanup can still be unconfirmed,
-        // and this projection does not see that confirmation. The confirmed
-        // transition is the session_closed audit, not this sentence.
         RefusalOutcome::CloseSession => "is closing the session",
         RefusalOutcome::Continue => "declined a tool review",
     };
@@ -595,8 +454,6 @@ fn stopping_rule_notice(decline: &ReviewDecline, rule: &ApprovalRuleReference) -
 
 fn decline_notice(review: &DeclinedReview) -> String {
     if let Some(rule) = review.rule() {
-        // The stop is published once, before the turn finishes. A later
-        // delivery stage stays in the audit. The sentence keeps the rule.
         return stopping_rule_notice(review.decline(), rule);
     }
     let decline = review.decline();
@@ -627,25 +484,14 @@ fn decline_notice(review: &DeclinedReview) -> String {
     text
 }
 
-/// A declined review. Its decimal is the decline id.
 const REVIEW_NOTICE: &str = "review";
-/// A hook that stopped the turn. Its decimal is the permission's, which is a
-/// different identity from a review decline even when the text matches.
 const HOOK_NOTICE: &str = "hook";
-/// A deadline that settled its review. Its decimal is the permission's.
-/// A declined review may use the same decimal; this kind keeps that sentence.
 const DEADLINE_NOTICE: &str = "deadline";
 
 fn same_notice(part: &ConversationPart, kind: &str, id: &str) -> bool {
     part.kind == "local_notice" && part.notice_kind == kind && part.notice_id == id
 }
 
-/// A hook that ended the turn or closed the session. Continue stays quiet
-/// here: the turn is still running. An end-turn sentence is held until that
-/// execution is cancelled, and dropped if it finishes any other way. A
-/// review id that is not a notice id is skipped, because the client rejects
-/// the whole view for one bad notice id. The notice is a hook notice, so a
-/// declined review that already used the same decimal stays beside it.
 fn hook_stop_notice(
     cancellation: &PermissionCancellation,
 ) -> Option<(String, String, RefusalOutcome)> {
@@ -677,9 +523,6 @@ fn hook_stop_notice(
         outcome,
     ))
 }
-// A provider report owns dispatched settlement. Before dispatch, the retained
-// terminal result owns automatic-attachment failure, including its primary cause
-// through queue audit/storage wrappers (startup_authentication tests).
 fn authentication_refusal(record: &InvocationRecord) -> Option<&AgentError> {
     let mut error = match record.provider_report.as_ref() {
         Some(report) => report.provider_result()?.as_ref().err()?,
@@ -701,9 +544,6 @@ fn authentication_refusal(record: &InvocationRecord) -> Option<&AgentError> {
         }
     }
 }
-/// A typed authentication refusal kept a separate cleanup or storage failure.
-/// The view publishes this fact as `required_work_failed`; `error` still
-/// carries the person-facing sentence and is not how a surface decides.
 fn authentication_independent_failure(record: &InvocationRecord) -> bool {
     let Some(refusal) = authentication_refusal(record) else {
         return false;
@@ -722,10 +562,10 @@ fn authentication_independent_failure(record: &InvocationRecord) -> bool {
     report_error.as_ref().is_some_and(|error| error != refusal) || refusal != final_error
 }
 fn turn_facts(
-    facts: &nessa_sdk::domain::agent_execution::executions::HostTurnFacts,
-) -> Option<nessa_protocol::conversation::view::ConversationTurnFacts> {
+    facts: &nessa_agent_domain::agent_execution::executions::HostTurnFacts,
+) -> Option<nessa_session_view::view::ConversationTurnFacts> {
     let record = TurnFactsRecord::decode(facts.as_bytes())?;
-    use nessa_protocol::conversation::view::{ConversationPayerKind, ConversationTurnFacts};
+    use nessa_session_view::view::{ConversationPayerKind, ConversationTurnFacts};
     Some(ConversationTurnFacts {
         initiator_id: record.initiator,
         owning_group_id: record.owning_team,
@@ -740,8 +580,6 @@ fn turn_facts(
     })
 }
 
-/// The budget refusals the leader recorded on the history's turns. An
-/// outcome this build cannot read is no refusal.
 fn budget_refusals(snapshot: &SessionSnapshot) -> HashMap<String, ConversationBudgetExhausted> {
     snapshot
         .turn_outcomes
@@ -767,11 +605,6 @@ fn budget_refusals(snapshot: &SessionSnapshot) -> HashMap<String, ConversationBu
         .collect()
 }
 
-/// The saved usage limit. [`AgentError::usage_limit`] is the only walk of
-/// nested operation failures. A provider report owns the settlement when one
-/// was saved. Without one, that walk reads every position of an aggregate, so
-/// a limit carried only as `subsequent_error` is still the card. A diagnostic
-/// that merely mentions a limit is not one.
 fn usage_limit_refusal(record: &InvocationRecord) -> Option<&UsageLimit> {
     let error = match record.provider_report.as_ref() {
         Some(report) => report.provider_result()?.as_ref().err()?,
@@ -780,12 +613,6 @@ fn usage_limit_refusal(record: &InvocationRecord) -> Option<&UsageLimit> {
     error.usage_limit()
 }
 
-/// A typed usage limit kept a separate failure beside it.
-///
-/// The live settlement records the provider error as both the observation and
-/// the execution result. That wrap is still the usage limit. A different
-/// error, a successful execution beside the limit, storage after the turn, or
-/// hook failures after it are a second failure.
 fn usage_limit_independent_failure(record: &InvocationRecord) -> bool {
     if usage_limit_refusal(record).is_none() {
         return false;
@@ -804,7 +631,6 @@ fn usage_limit_independent_failure(record: &InvocationRecord) -> bool {
     saved || reported
 }
 
-/// Whether `error` contains a failure other than a usage limit.
 fn distinct_from_usage_limit(error: &AgentError) -> bool {
     match error {
         AgentError::UsageLimitReached(_) => false,
@@ -886,12 +712,6 @@ fn failure_notice(record: &InvocationRecord) -> Option<String> {
     }
     Some(notice)
 }
-/// Bound a retained snapshot through the same display owner as gateway reads.
-///
-/// The cache supplies the snapshot and status from one validated fold for `id`.
-/// This mapping performs no semantic validation, source contact or dispatch.
-/// The injected revision identity is transient presentation evidence; all action
-/// capabilities are disabled. Display truncation does not change SDK completeness.
 pub fn retained_view(
     id: &ConversationId,
     snapshot: Option<&SessionSnapshot>,
@@ -907,8 +727,6 @@ pub fn retained_view(
         None,
     );
     projection.transcript_state(status.view_state().into_view());
-    // The fold records the provider the conversation was opened under. A
-    // catalogue entry is not required to know which agent that was.
     if let Some(selection) = snapshot.and_then(selection_of_snapshot) {
         projection.selection(selection);
     }
@@ -919,10 +737,6 @@ pub fn retained_view(
     bound_view(view)
 }
 
-/// When the retained fold was created and last updated, from the times saved
-/// with its events, notes, and handoffs. A time no summary can hold is left
-/// out. Both are `0` when the fold recorded none: a list read does not
-/// substitute the clock it happens to run on.
 pub fn retained_activity(snapshot: Option<&SessionSnapshot>) -> (u64, u64) {
     let Some(snapshot) = snapshot else {
         return (0, 0);
@@ -955,23 +769,20 @@ pub fn retained_activity(snapshot: Option<&SessionSnapshot>) -> (u64, u64) {
     (earliest.unwrap_or(0), latest.unwrap_or(0))
 }
 
-/// The agent and model the retained fold was opened under, when that provider
-/// is one this product has an agent for. A mode the fold did not record stays
-/// ask, which is the mode a new conversation is opened in.
 fn selection_of_snapshot(snapshot: &SessionSnapshot) -> Option<ConversationSelectionView> {
-    let agent = nessa_protocol::agents::of_session_provider(snapshot.provider.name())?;
+    let agent = nessa_types::agents::vendors::of_session_provider(snapshot.provider.name())?;
     let approval_mode = snapshot
         .current_configuration
         .as_ref()
         .and_then(|configuration| configuration.after().approval_mode())
         .map(|mode| match mode {
-            nessa_sdk::application::agent_execution::providers::ApprovalMode::Ask => {
+            nessa_agent_ports::agent_execution::providers::ApprovalMode::Ask => {
                 ConversationApprovalMode::Ask
             }
-            nessa_sdk::application::agent_execution::providers::ApprovalMode::Auto => {
+            nessa_agent_ports::agent_execution::providers::ApprovalMode::Auto => {
                 ConversationApprovalMode::Auto
             }
-            nessa_sdk::application::agent_execution::providers::ApprovalMode::Full => {
+            nessa_agent_ports::agent_execution::providers::ApprovalMode::Full => {
                 ConversationApprovalMode::Full
             }
         })
@@ -1061,6 +872,7 @@ impl Projection {
             turn_plans: snapshot.map_or_else(HashMap::new, turn_plans),
             budget_refusals: snapshot.map_or_else(HashMap::new, budget_refusals),
             person_turns: HashSet::new(),
+            posted: snapshot.and_then(PostedTurns::of).map(Arc::new),
             view: ConversationView {
                 selection: None,
                 approval_mode_change: None,
@@ -1086,34 +898,18 @@ impl Projection {
                 queue_complete: true,
                 transcript_state: ConversationTranscriptState::NotLoaded,
                 interaction_view_error: None,
-                // Not the projection's: the service fills it from the summary.
                 title: None,
                 sandbox: None,
+                posts_only: None,
                 side_of: snapshot.and_then(records::side_of).map(str::to_owned),
                 lease: snapshot
                     .and_then(|snapshot| snapshot.lease.as_ref())
                     .map(lease_view),
                 setup: Vec::new(),
-                artifacts: snapshot.map_or_else(Vec::new, |snapshot| {
-                    let published =
-                        nessa_sdk::application::agent_execution::sessions::published_files(
-                            &snapshot.artifacts,
-                        );
-                    published[nessa_projection_core::window::tail_window_start(
-                        published.len(),
-                        MAX_VIEW_ARTIFACTS,
-                    )..]
-                        .iter()
-                        .map(|record| ConversationArtifact::view_of(*record))
-                        .collect()
-                }),
-                artifacts_total: snapshot.map_or(0, |snapshot| {
-                    let published =
-                        nessa_sdk::application::agent_execution::sessions::published_files(
-                            &snapshot.artifacts,
-                        );
-                    u32::try_from(published.len()).unwrap_or(u32::MAX)
-                }),
+                companions: Vec::new(),
+                artifacts: Vec::new(),
+                artifacts_total: 0,
+                artifacts_unread: false,
                 notes: snapshot.map_or_else(Vec::new, |snapshot| {
                     let shown = nessa_projection_core::window::tail_window_start(
                         snapshot.notes.len(),
@@ -1122,6 +918,7 @@ impl Projection {
                     snapshot.notes[shown..]
                         .iter()
                         .zip(&snapshot.note_states()[shown..])
+                        .filter(|(note, _)| !note.from_nessa())
                         .map(|(note, state)| records::note(note, state))
                         .collect()
                 }),
@@ -1141,14 +938,8 @@ impl Projection {
             },
         };
         if let Some(snapshot) = snapshot {
-            // The turns before the window are read as earlier turns.
             projection.view.earlier = snapshot.invocations.len() > MAX_MESSAGES;
             projection.view.truncated = snapshot.notes.len() > MAX_VIEW_NOTES;
-            // The turn running here is listed however many turns came after
-            // it: it is the one a person stops, and a queue longer than the
-            // window would otherwise hide it (`ensure_message` never drops it).
-            // The turns between it and the window are then a gap no read of
-            // earlier turns fills.
             let window_start = nessa_projection_core::window::tail_window_start(
                 snapshot.invocations.len(),
                 MAX_MESSAGES,
@@ -1182,24 +973,28 @@ impl Projection {
             projection.leave(&strays);
         }
         if let Some(snapshot) = snapshot {
-            projection.mark_owed_retries(snapshot);
+            projection.mark_ended_turns(snapshot);
         }
         projection.bump();
         projection
     }
 
-    /// Mark each ended turn the gateway will send again: its history still
-    /// owes the work ([`owed_turn_ids`], the same rule the resume reads) and
-    /// its chain has a successor left. A usage limit holds its turn for the
-    /// reset instead, and a turn still running is a Stop target, not a retry.
-    fn mark_owed_retries(&mut self, snapshot: &SessionSnapshot) {
-        let owed: HashSet<String> = owed_turn_ids(&snapshot.invocations)
-            .into_iter()
+    fn mark_ended_turns(&mut self, snapshot: &SessionSnapshot) {
+        let ended = ended_turns(snapshot);
+        let owed: HashSet<&str> = ended
+            .resumable
+            .iter()
             .filter(|id| Resumption::of(id).successor().is_some())
-            .map(|id| id.as_str().to_owned())
+            .map(ExecutionId::as_str)
             .collect();
+        let unsent: HashSet<&str> = ended.unsent.iter().map(ExecutionId::as_str).collect();
         for message in &mut self.view.messages {
-            message.retry_owed = (owed.contains(&message.execution_id)
+            let id = message.execution_id.as_str();
+            message.not_sent = (unsent.contains(id)
+                && message.error.is_none()
+                && message.status == ConversationMessageStatus::Cancelled)
+                .then_some(true);
+            message.retry_owed = (owed.contains(id)
                 && message.usage_limit.is_none()
                 && message.authentication_required.is_none()
                 && matches!(
@@ -1212,15 +1007,6 @@ impl Projection {
         }
     }
 
-    /// Replace transcript fields from the SDK's committed snapshot. Live
-    /// broadcast callbacks may prompt this read, but their provisional text or
-    /// terminal status cannot become a replacement view. The SDK owns the
-    /// lifecycle fold that produced `snapshot`; this method only bounds display.
-    ///
-    /// `active` is who may be offered an interaction. An execution admitted
-    /// after this projection first accepted history stays running while its
-    /// result is uncommitted, including when `active` is absent.
-    /// `a_turn_admitted_after_open_stays_running_until_its_result`.
     pub fn replace_committed(
         &mut self,
         committed: &CommittedSession,
@@ -1271,14 +1057,6 @@ impl Projection {
                 mark_stale,
                 read_through,
             } => {
-                // Behind this view in its own history: an earlier read got
-                // further (a receiver let go starts over), so this one does
-                // not replace it. What it saw still holds. A head past the
-                // one the view was read at means the view is behind the
-                // history now, and how far it downloaded is how far reading
-                // has got, so a reader reads on rather than waiting for a
-                // commit that already happened
-                // (`a_read_behind_the_view_that_saw_a_newer_head_marks_it_stale`).
                 self.read_through = read_through;
                 if mark_stale {
                     self.transcript_state(ConversationTranscriptState::Stale);
@@ -1337,15 +1115,11 @@ impl Projection {
                     SubmissionMode::Steering | SubmissionMode::BoundarySteering => {
                         ConversationPendingMode::Steering
                     }
-                    SubmissionMode::Immediate | SubmissionMode::Queued => {
-                        ConversationPendingMode::Queued
-                    }
+                    SubmissionMode::Queued => ConversationPendingMode::Queued,
                 };
                 if next.view.pending.len() < 64 {
                     next.view.pending.push(ConversationPending {
                         execution_id: id.as_str().into(),
-                        // A queued message's preview. Once it runs, its turn
-                        // shows all of it.
                         text: clipped(text, MAX_TEXT),
                         attachments: record
                             .request
@@ -1398,13 +1172,6 @@ impl Projection {
         true
     }
 
-    /// The restart set for a later replacement. `None` until history has been
-    /// accepted, so the first snapshot's unfinished records are restarts.
-    /// Once accepted, an execution this process runs leaves the set: the gap
-    /// after it stops being active is not a new restart. The other restored
-    /// turns stay in the set.
-    /// `a_turn_this_process_runs_stays_running_after_it_stops_being_active`,
-    /// `running_one_restored_turn_leaves_the_other_unresolved`.
     fn continued_unfinished(&self, active: Option<&ExecutionId>) -> Option<HashSet<String>> {
         if !self.history_accepted {
             return None;
@@ -1434,25 +1201,13 @@ impl Projection {
             self.view.pending.clear();
         }
     }
-    /// Look an MCP call's UI up in `tool_uis` when the view is read. A
-    /// projection without one shows no UI.
     pub fn with_tool_uis(mut self, tool_uis: Arc<dyn McpToolUis>) -> Self {
         self.tool_uis = tool_uis;
         self
     }
-    /// Inspect stored facts without bypassing their replacement/revision owner.
-    ///
-    /// ```compile_fail
-    /// use nessa_protocol::conversation::projection::Projection;
-    /// use nessa_protocol::conversation::view::ConversationCapabilities;
-    /// let mut projection = Projection::new("conversation".into(), ConversationCapabilities::read_only(), None);
-    /// projection.view().selection = None;
-    /// ```
     pub fn view(&self) -> &ConversationView {
         &self.view
     }
-    /// Replace the coherent durable selection and revise only when it changes.
-    /// `selection_and_runtime_replacements_own_revision_without_transcript_output`.
     pub fn selection(&mut self, selection: ConversationSelectionView) {
         let selection = Some(selection);
         if self.view.selection != selection {
@@ -1460,8 +1215,6 @@ impl Projection {
             self.bump();
         }
     }
-    /// Publish an acknowledged committed mode through the selection owner.
-    /// `publishing_mode_without_a_selection_does_not_invent_one`.
     pub fn approval_mode(&mut self, mode: ConversationApprovalMode) {
         if let Some(selection) = self.view.selection.clone() {
             self.selection(ConversationSelectionView {
@@ -1470,7 +1223,6 @@ impl Projection {
             });
         }
     }
-    /// Publish the durably confirmed model and associated settings together.
     pub fn model_selection(
         &mut self,
         model: String,
@@ -1492,7 +1244,6 @@ impl Projection {
             }
         }
     }
-    /// Retain the committed selection while a correlated request is unsettled.
     pub fn read_with_model_change(
         &self,
         change: Option<ConversationModelChangeView>,
@@ -1511,8 +1262,6 @@ impl Projection {
         }
         view
     }
-    /// Replace runtime display facts through the same revision owner.
-    /// `selection_and_runtime_replacements_own_revision_without_transcript_output`.
     pub fn runtime(&mut self, runtime: ConversationRuntime) {
         let runtime = Some(runtime);
         if self.view.runtime != runtime {
@@ -1530,7 +1279,6 @@ impl Projection {
             self.bump();
         }
     }
-    /// Replace the coherent capability snapshot and revise the view only when it changed.
     pub fn capabilities(&mut self, capabilities: ConversationCapabilities) {
         let mut capabilities = capabilities;
         if !matches!(
@@ -1581,11 +1329,13 @@ impl Projection {
             resumed_from: None,
             resume_attempt: None,
             retry_owed: None,
+            not_sent: None,
             retry_at_ms: None,
             attachments: Vec::new(),
             files: Vec::new(),
             uploads: Vec::new(),
             artifact: None,
+            person_words: Vec::new(),
             app: None,
             agent: None,
             plugin: None,
@@ -1610,10 +1360,6 @@ impl Projection {
         self.bump();
     }
 
-    /// Nothing this execution asked or wanted reviewed is waiting. Called
-    /// when its message is not running, and when it is running but is not
-    /// the execution active here. Left in place, a stale entry still counted
-    /// against the open limits and crowded out an ask somebody could answer.
     fn stop_waiting(&mut self, execution: &str) {
         self.live_here.remove(execution);
     }
@@ -1630,7 +1376,6 @@ impl Projection {
             return;
         };
         let execution = event.execution_id().as_str();
-        // A later notice still names a request this execution saw.
         self.requested_permissions.insert(
             (execution.to_owned(), permission.as_str().to_owned()),
             deadline.clone(),
@@ -1640,17 +1385,12 @@ impl Projection {
         {
             return;
         }
-        // The review itself is not listed from history: whether it still
-        // waits, and what it shows, is the live owner's to say
-        // (`agent_review`). Its tool's row shows the input it was asked with.
         if let Some(tool) = self
             .view
             .tools
             .iter_mut()
             .find(|tool| tool.execution_id == execution && tool.tool_id == tool_id.as_str())
         {
-            // Past the bound the review's arguments are left out, never cut,
-            // and the input the call already reported stays.
             if input.arguments_json.len() <= MAX_TOOL_INPUT_BYTES {
                 tool.input = input.arguments_json.clone();
             }
@@ -1661,13 +1401,8 @@ impl Projection {
         let execution = event.execution_id().as_str();
         match event.update() {
             ExecutionUpdate::PermissionRequested { .. } => self.observe_permission(event),
-            // What a question asks, and whether it still waits, is its live
-            // owner's to say (`agent_question`); the fold lists none.
             ExecutionUpdate::QuestionAsked { .. } => {}
             ExecutionUpdate::PermissionCancelled(cancellation) => {
-                // Only the review's own published deadline settles it by
-                // cancelling. An execution timeout shares the reason but has
-                // a runtime origin, so its review was settled otherwise.
                 let by_deadline = matches!(
                     cancellation.origin(),
                     CancellationOrigin::Deadline(deadline)
@@ -1701,9 +1436,6 @@ impl Projection {
         }
     }
 
-    /// Whether `permission` published a deadline that `settled_by` accepts,
-    /// and nothing but that deadline ended it. A stale, duplicate, or
-    /// contradictory notice in restored history is not one.
     fn deadline_settled(
         &self,
         execution: &str,
@@ -1717,9 +1449,6 @@ impl Projection {
         ) && !self.cancelled_otherwise.contains(&key)
     }
 
-    /// Render one observation from a validated committed SDK record.
-    /// Show held end-turn hook sentences once the execution is cancelled, and
-    /// drop them when it finishes any other way.
     fn take_hook_stops(&mut self, id: &str, index: usize, cancelled: bool) {
         let Some(pending) = self.pending_hook_stops.remove(id) else {
             return;
@@ -1749,16 +1478,12 @@ impl Projection {
         }
     }
 
-    /// Adds `part` to the message at `index`, whole: a turn's text is never
-    /// cut here. Only the view's own bound for the wire gives any up.
     fn push_part(&mut self, index: usize, part: ConversationPart) {
         let message = &mut self.view.messages[index];
         message.retained_text += part.text.len();
         message.parts.push(part);
     }
 
-    /// Whether a steering message was injected into `id` after the event at
-    /// `after` and at or before the one at `through`.
     fn steered_between(&self, id: &str, after: usize, through: usize) -> bool {
         self.steering_points
             .get(id)
@@ -1801,14 +1526,6 @@ impl Projection {
     fn observe(&mut self, event: &ExecutionEvent) {
         let id = event.execution_id().as_str();
         let index = self.ensure_message(id);
-        // Decided once, before this event changes anything: a notice is shown
-        // for the deadline that settled its review, and only the first time.
-        // The notice part is that record, so a replayed record shows it again.
-        // The permission id becomes the notice's. A notice id is a decimal a
-        // review decline can use; a saved history may hold any permission id,
-        // so one that is not a notice id shows no notice rather than a view
-        // the client refuses whole. A hook notice and a declined-review
-        // notice use different kinds, so neither counts as this deadline.
         let deadline_notice_shown = match event.update() {
             ExecutionUpdate::DeadlineAnswered {
                 id: permission,
@@ -1831,8 +1548,6 @@ impl Projection {
             .retain(|pending| pending.execution_id != id);
         let offset = self.view.messages[index].event_count;
         self.view.messages[index].event_count += 1;
-        // Whether this turn heard the call before this report: its row may
-        // since have been let go for room, but this is not its first report.
         let heard = match event.update() {
             ExecutionUpdate::Tool(update) => self
                 .tool_parts
@@ -1850,8 +1565,6 @@ impl Projection {
                 self.stream(index, offset, kind, chunk);
                 None
             }
-            // One part per tool call, where it was first seen: a call's later
-            // updates change its `tools` entry, not the turn's parts.
             ExecutionUpdate::Tool(update) => (!heard).then(|| ConversationPart {
                 message_id: None,
                 offset,
@@ -1976,8 +1689,6 @@ impl Projection {
             }
             ExecutionUpdate::Tool(update) => {
                 self.view.messages[index].status = ConversationMessageStatus::Running;
-                // The choice of the process start that produced the call,
-                // saved with its event. Never the choice in effect now.
                 let hooks = event.native_hooks().map(|allowed| {
                     let agreed = match self.execution_hooks.get(id) {
                         None => Some(allowed),
@@ -1986,9 +1697,6 @@ impl Projection {
                     };
                     self.execution_hooks.insert(id.to_owned(), agreed);
                     if agreed.is_none() {
-                        // Saved events of one execution disagree. Showing
-                        // either would be a guess, so none of its calls
-                        // shows one.
                         for tool in self
                             .view
                             .tools
@@ -2000,9 +1708,6 @@ impl Projection {
                     }
                     agreed
                 });
-                // When the session heard this report. A time no JSON reader
-                // can hold, read back from a damaged file, is left unknown
-                // rather than refusing the whole view.
                 let at = event.observed_at_ms().filter(|at| *at <= LATEST_TIME_MS);
                 let row = (id.to_owned(), clipped(update.id().as_str(), 256));
                 let tool = if let Some(&position) = self.tool_rows.get(&row) {
@@ -2021,12 +1726,6 @@ impl Projection {
                         mcp: None,
                         structured_content: None,
                         native_hooks: None,
-                        // The call's span is when the session first heard of
-                        // it, to when it heard the call settle. Only the
-                        // call's first report sets the start: a call first
-                        // reported before arrivals were stamped, or whose row
-                        // was let go for room and is back, keeps an unknown
-                        // start rather than taking a later report's time.
                         started_at_ms: at.filter(|_| !heard),
                         ended_at_ms: None,
                         changes: Vec::new(),
@@ -2036,7 +1735,6 @@ impl Projection {
                     });
                     self.view.tools.last_mut().unwrap()
                 };
-                // A later report of a settled call does not move its end.
                 if let Some(input) = update.input() {
                     tool.input = input.as_str().to_owned();
                 }
@@ -2052,9 +1750,6 @@ impl Projection {
                 if let Some(title) = update.title() {
                     tool.title = clipped(title, 512);
                 }
-                // What a call does is the provider's own word for it. A panel
-                // cannot read it off the title — "grep -l" and "Find `**/*`"
-                // are both searches and neither says so.
                 if let Some(kind) = update.kind() {
                     tool.kind = tool_kind_name(*kind).into();
                 }
@@ -2062,9 +1757,6 @@ impl Projection {
                     let carried = update
                         .mcp_arguments()
                         .map(|arguments| arguments.as_str().to_owned());
-                    // An update that does not repeat the arguments leaves the
-                    // ones already carried, and only for the same server and
-                    // tool: a different identity is a different call.
                     let arguments_json = carried.or_else(|| {
                         tool.mcp.as_ref().and_then(|existing| {
                             (existing.server == mcp.server() && existing.tool == mcp.tool())
@@ -2075,26 +1767,15 @@ impl Projection {
                     tool.mcp = Some(ConversationMcpTool {
                         server: mcp.server().into(),
                         tool: mcp.tool().into(),
-                        // Filled when the view is read, from the tools as
-                        // last listed: see `read_with_mode_change`.
                         resource_uri: None,
                         arguments_json,
                     });
                 } else if let Some(arguments) = update.mcp_arguments() {
-                    // The identity was named on an earlier update. This one
-                    // carries the arguments and does not repeat it, so they
-                    // join the identity already on this call. With no identity
-                    // yet there is no server to show them under.
                     if let Some(existing) = tool.mcp.as_mut() {
                         existing.arguments_json = Some(arguments.as_str().to_owned());
                     }
                 }
                 if let Some(content) = update.content() {
-                    // The structured result is read apart from the text, so a
-                    // long text cannot push it out; the last one reported is
-                    // the result's. Replaced with the content, as details are.
-                    // Past the bound it is left out, never cut: JSON cut short
-                    // is not JSON, and its text is in the details either way.
                     let structured = content.iter().rev().find_map(|item| match item.view() {
                         ToolContentView::Structured(json) => Some(json),
                         _ => None,
@@ -2103,8 +1784,6 @@ impl Projection {
                         .filter(|json| json.len() <= MAX_STRUCTURED_CONTENT_BYTES)
                         .map(str::to_owned);
                     let mut details = String::new();
-                    // Once the details are full, later items still list their
-                    // file changes; only their text is left out.
                     let mut details_full = false;
                     tool.changes.clear();
                     tool.changes_cut = false;
@@ -2122,9 +1801,6 @@ impl Projection {
                                     .as_ref()
                                     .is_some_and(|before| before.len() < old.map_or(0, str::len))
                                     || after.len() < new.len();
-                                // Only while the details have room, and no
-                                // more of the path than they could hold. A
-                                // clipped side says so in the text too.
                                 let text = (!details_full).then(|| {
                                     format!(
                                         "File: {}\nBefore:\n{}\nAfter:\n{}{}",
@@ -2134,8 +1810,6 @@ impl Projection {
                                         if cut { "\n[Output truncated]" } else { "" }
                                     )
                                 });
-                                // A path past its bound is not listed rather
-                                // than cut: a cut path names another file.
                                 if tool.changes.len() == MAX_TOOL_CHANGES
                                     || path.as_str().len() > MAX_TOOL_CHANGE_PATH_BYTES
                                 {
@@ -2224,7 +1898,6 @@ impl Projection {
         }
         self.bump();
     }
-    /// Takes `rows` (oldest first) out of the window.
     fn leave(&mut self, rows: &[usize]) {
         for at in rows.iter().rev() {
             self.note_leaving(*at);
@@ -2248,8 +1921,6 @@ impl Projection {
             .collect();
     }
 
-    /// The listed message at `leaving` is let go: if it started a turn after
-    /// the plan's, the plan keeps that it was superseded.
     fn note_leaving(&mut self, leaving: usize) {
         let messages = &self.view.messages;
         let Some(plan) = self.plan.as_mut() else {
@@ -2265,8 +1936,6 @@ impl Projection {
         }
     }
 
-    /// A steering message or a turn sent again carries on a turn already
-    /// listed, so it is not a later one.
     fn plan_view(&self, messages: &[ConversationMessage]) -> Option<ConversationAgentPlan> {
         let plan = self.plan.as_ref().filter(|plan| !plan.steps.is_empty())?;
         let from = messages
@@ -2330,8 +1999,6 @@ impl Projection {
         }
         let index = self.ensure_message(id);
         let internal = hidden_input(record);
-        // A successor turn's text opens with a notice for the model; the
-        // person sees their own words, marked as sent again.
         self.view.messages[index].retried = resumed_request(record).is_some().then_some(true);
         self.view.messages[index].resumed_from = record
             .resumed_from
@@ -2381,6 +2048,8 @@ impl Projection {
                 quote: ask.quote().map(str::to_owned),
                 comment_id: ask.comment(),
             });
+        self.view.messages[index].person_words =
+            records::person_words(&record.request.user_message);
         self.view.messages[index].turn_facts = record.host_facts.as_ref().and_then(turn_facts);
         self.view.messages[index].app = records::message_app(&record.request.user_message);
         self.view.messages[index].agent = records::message_agent(&record.request.user_message);
@@ -2433,11 +2102,6 @@ impl Projection {
             self.view.messages[index].usage_limit = None;
             self.view.messages[index].required_work_failed = None;
         }
-        // An ask is offered only while its execution is the one running here.
-        // A settled or restarted message drops it, and so does a turn that is
-        // running but not active: the gap around liveness is not an open ask.
-        // `an_ask_whose_closure_never_reached_storage_is_not_offered_after_restart`,
-        // `a_turn_admitted_after_open_stays_running_until_its_result`.
         let running_here = self.view.messages[index].status == ConversationMessageStatus::Running
             && self.live_here.contains(id);
         if !running_here {
@@ -2449,9 +2113,6 @@ impl Projection {
     pub fn read(&self) -> ConversationView {
         self.read_with_mode_change(None)
     }
-    /// Where in the committed history the view was folded through: the
-    /// position this projection last accepted, never a read it refused as
-    /// older (`replace_committed`). `None` before any history was accepted.
     pub fn committed_cursor(&self) -> Option<CommittedCursor> {
         self.committed_position
             .as_ref()
@@ -2471,6 +2132,9 @@ impl Projection {
         let mut view = self.view.clone();
         view.plan = self.plan_view(&view.messages);
         plans_running(&mut view.messages);
+        if let Some(posted) = &self.posted {
+            posted.cut_view(&mut view);
+        }
         if let Some(change) = change {
             let digest = Sha256::digest(
                 format!(
@@ -2482,11 +2146,6 @@ impl Projection {
             view.revision = format!("{}:mode:{:x}", view.revision, digest);
             view.approval_mode_change = Some(change);
         }
-        // Each MCP call's UI, from its server's tools as last listed: a tool's
-        // declaration is the server's, not the call's, and no harness passes it
-        // through ACP (ADR 344). Filled here, before the byte budget below, and
-        // folded into the revision, so a window holding this revision holds
-        // these URIs: a list read after the call still reaches the window.
         let mut drawn = Sha256::new();
         let mut any = false;
         let conversation = ConversationId::new(&view.conversation_id).ok();
@@ -2512,10 +2171,6 @@ impl Projection {
     }
 }
 
-/// One entry of a view's review list: `key`, who asked, and the start of
-/// `tool_name`, clipped at a character so its encoding (without the quotes)
-/// takes at most [`MAX_REVIEW_ENTRY_TOOL_NAME_BYTES`]. The entry, encoded
-/// with its comma, takes at most [`MAX_REVIEW_ENTRY_BYTES`].
 pub fn review_entry(
     key: &str,
     origin: ConversationReviewKind,
@@ -2528,10 +2183,6 @@ pub fn review_entry(
     }
 }
 
-/// One entry of a view's question list: `key`, and the start of `message`
-/// clipped as [`review_entry`] clips a tool's name, to at most
-/// [`MAX_QUESTION_ENTRY_MESSAGE_BYTES`]. The entry, encoded with its comma,
-/// takes at most [`MAX_QUESTION_ENTRY_BYTES`].
 pub fn question_entry(key: &str, message: &str) -> ConversationQuestionEntry {
     ConversationQuestionEntry {
         question: key.to_owned(),
@@ -2539,14 +2190,10 @@ pub fn question_entry(key: &str, message: &str) -> ConversationQuestionEntry {
     }
 }
 
-/// The start of `text`, cut at a character, whose JSON encoding (without its
-/// quotes) takes at most `max` bytes.
 fn clipped_encoded(text: &str, max: usize) -> &str {
     nessa_projection_core::slice::clipped_encoded(text, max)
 }
 
-/// What a person is shown of one question the agent's live invocation waits
-/// on, from that owner's own record, under the key the view lists it by.
 pub fn agent_question(pending: &PendingQuestion) -> ConversationQuestion {
     let question = &pending.question;
     ConversationQuestion {
@@ -2578,14 +2225,7 @@ pub fn agent_question(pending: &PendingQuestion) -> ConversationQuestion {
     }
 }
 
-/// What a person is shown of one review the agent's live invocation waits
-/// on, from that owner's own record: none when it offers a choice reaching
-/// past this one request, which no surface can show as what it is.
 pub fn agent_review(review: &PendingReview) -> Option<ConversationPermission> {
-    // An option says what it decides (`effect`), not how far it reaches. Live
-    // offers decide one request (`once_only`, and the ACP parser admits no
-    // persistent kind); one that reached further would read as one that does
-    // not, so it is not offered.
     if review
         .options
         .choices()
@@ -2606,14 +2246,10 @@ pub fn agent_review(review: &PendingReview) -> Option<ConversationPermission> {
         origin: ConversationPermissionOrigin::Harness,
         ask: ConversationPermissionAsk::Tool,
         browser: None,
-        // The live owner holds it, so its deadline is that worker's promise.
+        publish: None,
         deadline: content
             .deadline()
             .and_then(|deadline| permission_deadline(deadline, true)),
-        // A choice the harness keeps past this request follows the
-        // once-only ones, so a surface's first allow (its Allow once, and
-        // the desktop's ↩) never remembers anything, whatever order the
-        // harness listed them in. Otherwise the harness's order.
         options: review
             .options
             .choices()
@@ -2652,33 +2288,18 @@ pub fn permission_option(
     }
 }
 
-/// Bound the complete service result after its metadata and authority additions.
 pub fn bound_view(view: ConversationView) -> ConversationView {
     bound_view_within(view, MAX_VIEW_BYTES, true)
 }
 
-/// As [`bound_view`], within `limit` bytes: the view that leaves room for
-/// what is added beside it after. Its interactions — the agent's reviews
-/// and questions — are given up for that room only when `interactions`
-/// says so; otherwise it stops short of them, over `limit` if need be.
 pub fn bound_view_within(
     mut view: ConversationView,
     limit: usize,
     interactions: bool,
 ) -> ConversationView {
-    // A fork's copied turns come before every turn of the conversation. A
-    // view that leaves out earlier turns leaves them out too: they are read
-    // with the earliest turns (`earlier_turns`). Shown, they would read as if
-    // nothing came between them and the turns listed.
     if view.earlier {
         clear_fork_turns(&mut view);
     }
-    // What gives way first is what a read gives back: older turns, then the
-    // start of the one turn left, both read again as earlier turns. Only then
-    // does display data go that no read returns.
-    // The size is kept as each step changes one entry, measuring only that
-    // entry: a view holding megabytes is not encoded whole at every step.
-    // Once the running size fits, the whole is measured once to be sure.
     let mut size = encoded_len(&view);
     loop {
         let crowded = view.tools.len() > MAX_VIEW_TOOLS;
@@ -2697,8 +2318,6 @@ pub fn bound_view_within(
         {
             let before = encoded_len(&view.handoffs);
             if view.messages.is_empty() {
-                // No turn to read before: the copied turns are counted as
-                // left out, which the handoff itself says.
                 for handoff in &mut view.handoffs {
                     let dropped = u32::try_from(handoff.turns.len()).unwrap_or(u32::MAX);
                     handoff.omitted_turns = handoff.omitted_turns.saturating_add(dropped);
@@ -2733,17 +2352,16 @@ pub fn bound_view_within(
                 && (!message.user_text.is_empty()
                     || !message.attachments.is_empty()
                     || !message.files.is_empty()
-                    || !message.uploads.is_empty())
+                    || !message.uploads.is_empty()
+                    || !message.person_words.is_empty())
         }) {
-            // One turn left: its start gives way first, the person's message
-            // with it, read again as an earlier turn. A message too long for a
-            // page of its own could never be read again, so it is left out.
             let before = encoded_len(message);
             let pageable = input_fits_a_page(&view.conversation_id, message);
             message.user_text.clear();
             message.attachments.clear();
             message.files.clear();
             message.uploads.clear();
+            message.person_words.clear();
             if pageable {
                 message.starts_at = Some(ConversationPartPosition { part: 0, byte: 0 });
                 view.earlier = true;
@@ -2762,8 +2380,6 @@ pub fn bound_view_within(
             continue;
         }
         if over {
-            // The structured result is optional display data, and so are the
-            // structured changes: the same text is in the details.
             if let Some(tool) = view
                 .tools
                 .iter_mut()
@@ -2788,8 +2404,6 @@ pub fn bound_view_within(
                 size = resized(size, before, encoded_len(tool));
                 continue;
             }
-            // A tool's output gives way before the reply's last words do. The
-            // row says its output was cut.
             if let Some(tool) = view
                 .tools
                 .iter_mut()
@@ -2806,17 +2420,9 @@ pub fn bound_view_within(
             .first()
             .is_some_and(|message| !message.parts.is_empty())
         {
-            // The oldest text gives way, as much of it as the view is over:
-            // the newest is what a person is reading.
             size = trim_head(&mut view, size, over.then(|| size - limit));
             continue;
         }
-        // Arguments are what an app is told its call with. They yield once
-        // the history has nothing left to give, and before the tool row
-        // itself does: a row removed here would leave the desktop on the
-        // previous state. Dropping them does not say the view was truncated.
-        // The tool and its status stay, as when a structured result is left
-        // out.
         if over && !transcript_can_yield(&view) {
             if let Some(tool) = view.tools.iter_mut().find(|tool| {
                 tool.mcp
@@ -2831,19 +2437,13 @@ pub fn bound_view_within(
                 continue;
             }
         }
-        // Only the interactions are left, and they are not to be given up:
-        // nothing is removed, so the view is not truncated either.
         if !interactions && !gives_up_anything_but_interactions(&view) {
             break;
         }
         view.truncated = true;
         if !view.notes.is_empty() {
-            // The oldest listed note yields once the transcript has nothing
-            // left to give: the conversation still holds it.
             size = removed(size, &view.notes.remove(0));
         } else if !view.artifacts.is_empty() {
-            // The oldest listed artifact yields once the transcript has
-            // nothing left to give: the conversation still holds it.
             size = removed(size, &view.artifacts.remove(0));
         } else if !view.tools.is_empty() {
             size = removed(size, &view.tools.remove(0));
@@ -2851,14 +2451,9 @@ pub fn bound_view_within(
             size = removed(size, &view.pending.remove(0));
             view.queue_complete = false;
         } else {
-            // The reviews and questions listed are never given up: each entry
-            // is small and of fixed size, and room for the most a view can
-            // list is kept (`MAX_INTERACTION_LIST_BYTES`).
             break;
         }
     }
-    // A queued turn is listed beside its pending entry until it runs: one
-    // the view does not list is said to be left out.
     if view.pending.iter().any(|pending| {
         !view
             .messages
@@ -2870,8 +2465,6 @@ pub fn bound_view_within(
     view
 }
 
-/// Whether the person's message of `message`, with nothing of its reply,
-/// fits a page of earlier turns on its own.
 fn input_fits_a_page(conversation_id: &str, message: &ConversationMessage) -> bool {
     let mut page = Projection::new(
         conversation_id.to_owned(),
@@ -2888,16 +2481,8 @@ fn input_fits_a_page(conversation_id: &str, message: &ConversationMessage) -> bo
     encoded_len(&page) <= MAX_VIEW_BYTES
 }
 
-/// The most turns one page of earlier turns lists, as the schema allows.
 const MAX_PAGE_TURNS: usize = nessa_projection_core::pagination::MAX_EARLIER_PAGE_TURNS;
 
-/// What came before `before` in `snapshot` — after `after`, when given — as
-/// `conversation.readEarlier` answers: the turns nearest `before` that fit one
-/// frame, each projected whole as a view projects it, then cut where the
-/// points fall. `None` when a point names no turn of this history, a place
-/// its turn does not have, or `after` is not before `before`. A turn with no
-/// result that is not `live` — running or queued here — is shown as one a
-/// restart left unresolved, as a view shows it.
 pub fn earlier_turns(
     conversation_id: &str,
     snapshot: &SessionSnapshot,
@@ -2937,6 +2522,7 @@ pub fn earlier_turns(
     let mut points = steering_points(records);
     let refusals = budget_refusals(snapshot);
     let plans = turn_plans(snapshot);
+    let posted = PostedTurns::of(snapshot).map(Arc::new);
     let mut base = Projection::new(
         conversation_id.to_owned(),
         ConversationCapabilities::read_only(),
@@ -2952,7 +2538,6 @@ pub fn earlier_turns(
         let id = record.request.execution_id.as_str();
         let to = if index == last {
             match before.at {
-                // `before` is this turn's start: nothing of it is earlier.
                 None => continue,
                 Some(at) => Some(at),
             }
@@ -2985,6 +2570,7 @@ pub fn earlier_turns(
             projection.turn_plans.insert(id.to_owned(), plan.clone());
         }
         projection.record(record, restarted.contains(id));
+        projection.posted.clone_from(&posted);
         let view = projection.read();
         let mut message = view
             .messages
@@ -2998,9 +2584,6 @@ pub fn earlier_turns(
         messages.push(message);
         tools.push(made);
     }
-    // A fork's copied turns are the earliest of all: they come with the page
-    // that reaches the start, or on a page of their own when they do not fit
-    // beside it.
     let forks = (!more && after.is_none()).then(|| {
         snapshot
             .handoffs
@@ -3019,12 +2602,9 @@ pub fn earlier_turns(
     let mut handoffs = Vec::new();
     if let Some(mut forks) = forks.filter(|forks| !forks.is_empty()) {
         if view.earlier {
-            // Left for the page before this one's first message.
         } else if encoded_len(&view) + encoded_len(&forks) <= MAX_VIEW_BYTES {
             handoffs = forks;
         } else if view.messages.is_empty() {
-            // On their own and still too long: the oldest copied turns go,
-            // counted as the copy's own bound counts them.
             while encoded_len(&forks) > MAX_VIEW_BYTES {
                 let Some(fork) = forks.iter_mut().find(|fork| !fork.turns.is_empty()) else {
                     break;
@@ -3047,12 +2627,6 @@ pub fn earlier_turns(
     })
 }
 
-/// Keeps the part of `message` from `from` up to `to`, each a place among
-/// its parts (`ConversationPoint::at`); absent means the turn's own start or
-/// end. Content before `from` goes, the person's message with it, and the
-/// message then starts there. Tool rows go with their parts. `None` when a
-/// place is not in the turn, splits a tool call or a character, or `from`
-/// comes after `to`.
 fn cut_turn(
     message: &mut ConversationMessage,
     tools: &mut Vec<ConversationTool>,
@@ -3108,6 +2682,7 @@ fn cut_turn(
         message.attachments.clear();
         message.files.clear();
         message.uploads.clear();
+        message.person_words.clear();
         message.starts_at = Some(from);
     }
     message.retained_text = message.parts.iter().map(|part| part.text.len()).sum();
@@ -3121,23 +2696,12 @@ fn cut_turn(
     Some(())
 }
 
-/// Leaves out every fork's copied turns: they are listed with the earliest
-/// turns, which this view no longer shows.
 fn clear_fork_turns(view: &mut ConversationView) {
     for handoff in &mut view.handoffs {
         handoff.turns.clear();
     }
 }
 
-/// Gives up the start of the first listed message's first part: `excess`
-/// bytes of its text, or the whole part when that is all of it, when the part
-/// is not text, or when no byte count is asked for. A tool's row goes with
-/// its part. Where the message starts moves with what went, so the rest is
-/// read as an earlier turn. Returns the view's size after.
-///
-/// Only the part is measured, never the whole message: a long turn has many
-/// parts, and this runs on every read. A comma the running total misses is
-/// caught by the whole-view measure before a view is returned.
 fn trim_head(view: &mut ConversationView, size: usize, excess: Option<usize>) -> usize {
     view.earlier = true;
     let message = &mut view.messages[0];
@@ -3150,9 +2714,6 @@ fn trim_head(view: &mut ConversationView, size: usize, excess: Option<usize>) ->
         .filter(|_| part.kind != "tool")
         .and_then(|excess| encoded_prefix(&part.text, excess));
     if let Some(start) = cut {
-        // The length leaves with the text: a returned view otherwise claims
-        // bytes for text it no longer contains
-        // (`the_text_budget_keeps_a_running_total`).
         message.retained_text -= start;
         part.text.drain(..start);
         at.byte += start;
@@ -3176,31 +2737,22 @@ fn trim_head(view: &mut ConversationView, size: usize, excess: Option<usize>) ->
     size
 }
 
-/// The bytes `value` takes encoded.
 fn encoded_len<T: serde::Serialize + ?Sized>(value: &T) -> usize {
     serde_json::to_vec(value).map_or(usize::MAX, |bytes| bytes.len())
 }
 
-/// The shortest head of `text`, ending on a char boundary, whose JSON string
-/// encoding is at least `bytes` long; `None` when that takes all of it. An
-/// escaped character counts as its escape, so text full of quotes or control
-/// characters is not cut more than the view is over.
 fn encoded_prefix(text: &str, bytes: usize) -> Option<usize> {
     nessa_projection_core::slice::encoded_prefix(text, bytes)
 }
 
-/// A view's size after one of its entries went from `before` bytes to `after`.
 fn resized(size: usize, before: usize, after: usize) -> usize {
     nessa_projection_core::slice::resized(size, before, after)
 }
 
-/// A view's size after `entry` left a list, with the comma beside it.
 fn removed<T: serde::Serialize>(size: usize, entry: &T) -> usize {
     nessa_projection_core::slice::removed_size(size, encoded_len(entry))
 }
 
-/// Whether `view`'s transcript still has a message, part, or linked file a
-/// bound may give up.
 fn transcript_can_yield(view: &ConversationView) -> bool {
     view.messages.len() > 1
         || view.messages.first().is_some_and(|message| {
@@ -3208,11 +2760,10 @@ fn transcript_can_yield(view: &ConversationView) -> bool {
                 || !message.user_text.is_empty()
                 || !message.files.is_empty()
                 || !message.attachments.is_empty()
+                || !message.person_words.is_empty()
         })
 }
 
-/// Whether `view` still has anything a bound may give up before its
-/// interactions: its transcript, notes, artifacts, tool calls or queue.
 fn gives_up_anything_but_interactions(view: &ConversationView) -> bool {
     transcript_can_yield(view)
         || view
@@ -3272,9 +2823,10 @@ pub(crate) fn hidden_input(record: &InvocationRecord) -> bool {
     ) && nudge::settled_execution(record.request.execution_id.as_str()).is_none()
 }
 
-/// The words the person sent with a turn: a successor turn's own text opens
-/// with a notice for the model, which is dropped. The queued preview and the
-/// turn's message both read it here, so they never disagree.
 fn person_text(record: &InvocationRecord) -> &str {
     resumed_request(record).unwrap_or_else(|| record.request.user_message.text_str())
 }
+
+#[cfg(test)]
+#[path = "../tests/posts.rs"]
+mod post_tests;

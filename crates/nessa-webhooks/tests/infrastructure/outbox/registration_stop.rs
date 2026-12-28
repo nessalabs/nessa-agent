@@ -1,4 +1,3 @@
-//! Actual Auth facts through the stop owner; no recipient or product mount.
 use super::*;
 use crate::application::{
     ObserveRegistrationStop, RegistrationStop, RegistrationStops, StopFailure,
@@ -97,8 +96,6 @@ async fn actual_explicit_fact_and_first_observation_survive_retirement_ack_loss(
             .unwrap();
     }
     let before = audits(&f);
-    // A canonical-shaped but substituted original journal identity must be
-    // rejected before the retained retirement acknowledgement is retried.
     for field in ["sequence", "revision", "correlation"] {
         let mut value = serde_json::to_value(original.retained_record().to_dto()).unwrap();
         value[field] = if field == "correlation" {
@@ -137,8 +134,6 @@ async fn actual_explicit_fact_and_first_observation_survive_retirement_ack_loss(
         );
         assert_eq!(value["initiator"], "principal:owner");
     }
-    // A shape-valid stored journal substitution must also fail contextual
-    // restoration/publication, even without a new supplied stop operation.
     let original_stop = {
         let c = f.store.owner.connection.lock().unwrap();
         c.query_row(
@@ -157,7 +152,6 @@ async fn actual_explicit_fact_and_first_observation_survive_retirement_ack_loss(
             params![altered.to_string(), id.to_string()],
         )
         .unwrap();
-        // This is locally valid, and differs only in its original journal ID.
         retirement::read(&c, id).unwrap().unwrap();
     }
     let held_directory = f.audit.with_extension("held");
@@ -199,12 +193,15 @@ async fn actual_explicit_fact_and_first_observation_survive_retirement_ack_loss(
 async fn actual_supersession_records_preserve_offline_actor_and_distinct_auth_times() {
     for recovery in [false, true] {
         let f = Registered::new();
-        // These are actual Auth events tested only as retained codec inputs.
-        // No webhook registration is installed for a non-webhook origin.
         let credential = if recovery {
             let _new = f
                 .auth
-                .recover_owner("replacement-owner".into(), &["credential.manage"], 30, None)
+                .recover_owner(
+                    "replacement-owner".into(),
+                    &["organization.manage"],
+                    30,
+                    None,
+                )
                 .unwrap();
             CredentialId::new("owner-key").unwrap()
         } else {
@@ -214,7 +211,7 @@ async fn actual_supersession_records_preserve_offline_actor_and_distinct_auth_ti
                     "panel",
                     "first".into(),
                     "surface-one".into(),
-                    vec!["server.read".into()],
+                    vec!["machines.read".into(), "agents.read".into()],
                     20,
                     None,
                 )
@@ -225,7 +222,7 @@ async fn actual_supersession_records_preserve_offline_actor_and_distinct_auth_ti
                     "panel",
                     "second".into(),
                     "surface-two".into(),
-                    vec!["server.read".into()],
+                    vec!["machines.read".into(), "agents.read".into()],
                     19,
                     None,
                 )
@@ -284,7 +281,7 @@ async fn different_actual_credential_cannot_publish_a_pending_registration_oblig
     f.store.owner.connection.lock().unwrap().execute_batch("CREATE TRIGGER lose_initial_stop_ack BEFORE UPDATE OF published ON audit BEGIN SELECT RAISE(IGNORE); END;").unwrap();
     assert!(matches!(
         f.command(&f.store).execute(proposal).await,
-        Err(RegistrationFailure::Store(OutboxError::Conflict))
+        Err(RegistrationFailure::NotInstalled(OutboxError::Conflict))
     ));
     f.store
         .owner
@@ -297,7 +294,7 @@ async fn different_actual_credential_cannot_publish_a_pending_registration_oblig
         .auth
         .recover_owner(
             "different-owner-key".into(),
-            &["credential.manage"],
+            &["organization.manage"],
             30,
             None,
         )
@@ -360,7 +357,7 @@ async fn missing_actual_revocation_never_falls_back_to_expiry_or_caller_actor() 
         })
         .unwrap();
     let mut snapshot = f.auth.read(&credential).await.unwrap();
-    snapshot.revocation = None; // Explicit malformed read-provider response.
+    snapshot.revocation = None;
     f.clock.0.store(102_000, Ordering::SeqCst);
     let stops = CountStops(AtomicUsize::new(0));
     assert_eq!(

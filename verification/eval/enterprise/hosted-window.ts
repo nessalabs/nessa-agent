@@ -28,7 +28,7 @@ export type HostedSession = {
       | undefined
     >
     refresh(): Promise<{ readonly token: string; readonly expiresAt: number }>
-    keepFresh(auth: PersonClient["auth"]): () => void
+    keepFresh(connection: Pick<PersonClient["connection"], "refresh">): () => void
     credentialSource(): {
       load(target: {
         readonly clientId: string
@@ -48,7 +48,7 @@ export async function signInHostedSession(
   wallNow: () => number,
   instancePrefix: string,
 ): Promise<HostedSession> {
-  const { HostedSignIn, NessaClient } = await nessaClient()
+  const { HostedSignIn, connectWindow } = await nessaClient()
   const signIn = await HostedSignIn.forGateway(gatewayUrl, { now: wallNow })
   assert.ok(signIn, "hosted gateway describes hosted sign-in")
   const pending = await signIn.begin(CALLBACK)
@@ -62,7 +62,7 @@ export async function signInHostedSession(
   const tokens = await signIn.tokens()
   assert.ok(tokens?.token, `hosted sign-in issued token for ${user}`)
 
-  const client = await NessaClient.connect({
+  const client = await connectWindow({
     stage: "ci",
     url: gatewayUrl.replace(/^http/, "ws"),
     role: "surface",

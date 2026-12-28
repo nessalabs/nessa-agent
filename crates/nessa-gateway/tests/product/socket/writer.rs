@@ -1,9 +1,9 @@
-use crate::conversation::domain::Creation;
 use super::*;
 use crate::conversation::application::{
     CatalogueReadError, CatalogueReadFuture, CatalogueReadOperation, CatalogueReadSource,
     RecordHead, RecordReadValue,
 };
+use crate::conversation::domain::Creation;
 use crate::conversation_test_support::EveryConversationGranted;
 use nessa_sync::replication::domain::{Id, Scope};
 use serde_json::Value;
@@ -22,8 +22,6 @@ use tokio::{
     task::JoinHandle as AsyncJoinHandle,
 };
 
-// Each successful physical flush replenishes one bounded higher-priority lane.
-// No producer can run out and accidentally let the old biased writer pass.
 enum ReadyLane {
     Control(mpsc::Sender<ControlOutput>, Arc<Semaphore>),
     Refusal(mpsc::Sender<OutgoingMessage>),
@@ -150,7 +148,7 @@ async fn continuously_ready_lane_releases_all_record_leases(
             records,
             Duration::from_secs(60),
             Arc::default(),
-            Arc::new(SubscriptionDeliveries::new(Default::default())),
+            Arc::new(Deliveries::new(Default::default())),
         )));
         ready.notified().await;
         assert!(writes.load(Ordering::SeqCst) >= 64);
@@ -171,7 +169,6 @@ async fn continuously_ready_lane_releases_all_record_leases(
     let slots_released = record_slots
         .iter()
         .all(|slots| slots.available_permits() == 1);
-    // Keep a failed probe finite, without mistaking abort cleanup for the result.
     for writer in writers {
         if !writer.is_finished() {
             writer.abort();
@@ -220,7 +217,7 @@ async fn arriving_record_interrupts_stalled_priority(close: bool, refusal: Optio
     let (close_send, close_receive) = tokio::sync::oneshot::channel();
     if close {
         close_send
-            .send(SessionCloseReason::CredentialRevoked)
+            .send(ConnectionCloseReason::CredentialRevoked)
             .unwrap();
     } else {
         drop(close_send);
@@ -246,7 +243,7 @@ async fn arriving_record_interrupts_stalled_priority(close: bool, refusal: Optio
         records,
         Duration::from_secs(60),
         Arc::default(),
-        Arc::new(SubscriptionDeliveries::new(Default::default())),
+        Arc::new(Deliveries::new(Default::default())),
     ));
     peer.writing.recv().await.unwrap();
     record_send
@@ -335,9 +332,8 @@ async fn nonexpired_pending_record_preserves_physical_priority_and_releases_leas
         }))
         .await
         .unwrap();
-    let subscriptions = Arc::new(SubscriptionDeliveries::new(Default::default()));
-    // Close the same delivery interest as the production connection owner.
-    subscriptions.close();
+    let follows = Arc::new(Deliveries::new(Default::default()));
+    follows.close();
     drop((control_send, refusal_send, ordinary_send, record_send));
     let writer = tokio::spawn(write_authenticated(
         sink,
@@ -348,7 +344,7 @@ async fn nonexpired_pending_record_preserves_physical_priority_and_releases_leas
         records,
         Duration::from_secs(5),
         Arc::default(),
-        subscriptions.clone(),
+        follows.clone(),
     ));
     for expected in ["control", "refusal", "ordinary", "record"] {
         let Message::Text(text) = peer.message().await else {
@@ -366,11 +362,7 @@ async fn nonexpired_pending_record_preserves_physical_priority_and_releases_leas
 
 #[tokio::test(start_paused = true)]
 async fn queued_record_refusals_expire_under_continuously_ready_priority() {
-    for code in [
-        "source_preparing",
-        "read_timeout",
-        "temporarily_unavailable",
-    ] {
+    for code in ["source_preparing", "read_timeout", "busy"] {
         for lane in [
             PriorityLane::Control,
             PriorityLane::Refusal,
@@ -383,18 +375,13 @@ async fn queued_record_refusals_expire_under_continuously_ready_priority() {
 
 #[tokio::test(start_paused = true)]
 async fn arriving_record_refusals_interrupt_stalled_priority() {
-    for code in [
-        "source_preparing",
-        "read_timeout",
-        "temporarily_unavailable",
-    ] {
+    for code in ["source_preparing", "read_timeout", "busy"] {
         for close in [false, true] {
             arriving_record_interrupts_stalled_priority(close, Some(code)).await;
         }
     }
 }
 
-// Completion must remain observable while an unrelated authority read is held.
 struct HeldSocketAuthority {
     authority: Arc<Authority>,
     hold: AtomicBool,
@@ -476,7 +463,7 @@ async fn successful_read_during_held_authority(input: HeldAuthorityInput, stalle
         AudienceId::new("gateway").unwrap(),
         100,
         200,
-        ["conversation.read", "server.read"]
+        ["sessions.history", "machines.read"]
             .into_iter()
             .map(|action| {
                 Grant::new(
@@ -507,8 +494,23 @@ async fn successful_read_during_held_authority(input: HeldAuthorityInput, stalle
     let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     repository.records.lock().unwrap().insert(
         id.clone(),
-        Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), "create".into(), 1)
-.unwrap(), AgentId::CLAUDE, ConversationModelId::new("model").unwrap(), ConversationApprovalMode::Ask),
+        Conversation::new(
+            id.clone(),
+            Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("organization").unwrap(),
+                    PrincipalId::new("principal").unwrap(),
+                ),
+                PrincipalId::new("principal").unwrap(),
+                "panel".into(),
+                "create".into(),
+                1,
+            )
+            .unwrap(),
+            AgentId::CLAUDE,
+            ConversationModelId::new("model").unwrap(),
+            ConversationApprovalMode::Ask,
+        ),
     );
     let effects = Arc::new(HealthEffects(AtomicUsize::new(0)));
     let mut state = state
@@ -520,7 +522,7 @@ async fn successful_read_during_held_authority(input: HeldAuthorityInput, stalle
         )
         .with_record_source(source.clone());
     state.access = held.clone();
-    state.uptime_clock = effects.clone();
+    state = state.with_only_area(about_this_gateway(effects.clone()));
     state.settings = SessionSettings::new(
         Duration::from_secs(60),
         Duration::from_secs(60),
@@ -544,10 +546,16 @@ async fn successful_read_during_held_authority(input: HeldAuthorityInput, stalle
             state.clone(),
             session.clone(),
         )));
-        peer.input.send(Ok(Message::Text(json!({
-            "type":"req", "id":"record", "method":"conversation.recordsHead",
-            "params":{"conversationId":id.to_string(),"receiverId":"receiver","accessEpoch":"3"}
-        }).to_string().into()))).unwrap();
+        peer.input
+            .send(Ok(Message::Text(
+                json!({
+                    "type":"req", "id":"record", "method":"sessions.getRecordsHead",
+                    "params":{"sessionId":id.to_string(),"receiverId":"receiver","accessEpoch":"3"}
+                })
+                .to_string()
+                .into(),
+            )))
+            .unwrap();
         timeout(Duration::from_secs(1), source.entered.notified())
             .await
             .unwrap();
@@ -608,7 +616,6 @@ async fn successful_read_during_held_authority(input: HeldAuthorityInput, stalle
         let cancelled_checks = held.waiting.load(Ordering::SeqCst);
         let effects_before = effects.0.load(Ordering::SeqCst);
         let gate_unreleased = held.hold.load(Ordering::SeqCst);
-        // Cleanup follows measurement and cannot make a failed deadline appear valid.
         for task in tasks {
             if !task.is_finished() {
                 task.abort();
@@ -731,7 +738,7 @@ async fn held_input_authority_does_not_suspend_credential_expiry() {
     });
     let effects = Arc::new(HealthEffects(AtomicUsize::new(0)));
     state.access = held.clone();
-    state.uptime_clock = effects.clone();
+    state = state.with_only_area(about_this_gateway(effects.clone()));
     state.settings = SessionSettings::new(
         Duration::from_secs(60),
         Duration::from_secs(60),
@@ -778,7 +785,7 @@ async fn periodic_authority_cannot_authorize_deferred_input() {
         });
         let effects = Arc::new(HealthEffects(AtomicUsize::new(0)));
         state.access = held.clone();
-        state.uptime_clock = effects.clone();
+        state = state.with_only_area(about_this_gateway(effects.clone()));
         state.settings = SessionSettings::new(
             Duration::from_secs(60),
             Duration::from_secs(60),
@@ -809,7 +816,6 @@ async fn periodic_authority_cannot_authorize_deferred_input() {
             2,
             "periodic and input own distinct reads"
         );
-        // Notify releases waiters in registration order: only the earlier periodic read.
         held.release.notify_one();
         timeout(Duration::from_secs(1), async {
             while held.waiting.load(Ordering::SeqCst) != 1 {
@@ -849,8 +855,6 @@ async fn periodic_authority_cannot_authorize_deferred_input() {
     }
 }
 
-// Real non-entered threads retain the port's physical lease after cancellation.
-// This fixture tests socket ownership; SDK storage/join adapters have their own tests.
 struct HeldPhysicalRead {
     calls: AtomicUsize,
     gate: Arc<(Mutex<bool>, Condvar)>,
@@ -874,9 +878,6 @@ impl HeldPhysicalRead {
         });
         self.joins.lock().unwrap().push(join);
         if released {
-            // Paused Tokio can outrun a runnable OS thread. After release, join
-            // this real worker before exposing its completion receiver. Held
-            // reads keep their asynchronous lease and cancellation behavior.
             self.release_and_join();
         }
         receive
@@ -966,7 +967,7 @@ async fn held_physical_session() -> (
         100,
         200,
         vec![Grant::new(
-            Action::new("conversation.read").unwrap(),
+            Action::new("sessions.history").unwrap(),
             Resource::new(
                 OrganizationId::new("organization").unwrap(),
                 ResourceId::new("gateway-resource").unwrap(),
@@ -979,8 +980,23 @@ async fn held_physical_session() -> (
     let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     repository.records.lock().unwrap().insert(
         id.clone(),
-        Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), "create".into(), 1)
-.unwrap(), AgentId::CLAUDE, ConversationModelId::new("model").unwrap(), ConversationApprovalMode::Ask),
+        Conversation::new(
+            id.clone(),
+            Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("organization").unwrap(),
+                    PrincipalId::new("principal").unwrap(),
+                ),
+                PrincipalId::new("principal").unwrap(),
+                "panel".into(),
+                "create".into(),
+                1,
+            )
+            .unwrap(),
+            AgentId::CLAUDE,
+            ConversationModelId::new("model").unwrap(),
+            ConversationApprovalMode::Ask,
+        ),
     );
     let source = Arc::new(HeldPhysicalRead {
         calls: AtomicUsize::new(0),
@@ -1013,14 +1029,14 @@ async fn physical_read_timeout_retains_socket_admission(catalogue: bool) {
     let (socket, mut other) = test_socket(None);
     let second = tokio::spawn(run_authenticated(socket, state, session));
     let method = if catalogue {
-        "conversation.catalogueHead"
+        "sessions.getCatalogHead"
     } else {
-        "conversation.recordsHead"
+        "sessions.getRecordsHead"
     };
     let params = if catalogue {
         json!({"receiverId":"receiver","accessEpoch":"3"})
     } else {
-        json!({"conversationId":id.to_string(),"receiverId":"receiver","accessEpoch":"3"})
+        json!({"sessionId":id.to_string(),"receiverId":"receiver","accessEpoch":"3"})
     };
     let initial = physical_response(&mut peer, "initial", method, &params).await;
     let mut retries = Vec::new();
@@ -1036,20 +1052,20 @@ async fn physical_read_timeout_retains_socket_admission(catalogue: bool) {
     drop(other.input);
     second.await.unwrap();
     let after_disconnect = capacity.available_permits();
-    // Cleanup precedes every assertion so the original-code probe cannot hang.
     source.release_and_join();
     let later = physical_response(&mut peer, "later", method, &params).await;
     source.release_and_join();
     drop(peer.input);
     first.await.unwrap();
     assert_eq!(initial["error"]["code"], "read_timeout");
+    assert_eq!(initial["error"]["applied"], "no");
     assert_eq!(
         capacities,
         vec![3; 4],
         "one socket must retain exactly one physical admission"
     );
     for retry in retries {
-        assert_eq!(retry["error"]["code"], "temporarily_unavailable");
+        assert_eq!(retry["error"]["code"], "busy");
     }
     assert_eq!(
         competing["error"]["code"], "read_timeout",
@@ -1063,7 +1079,7 @@ async fn physical_read_timeout_retains_socket_admission(catalogue: bool) {
         if catalogue {
             "source_unavailable"
         } else {
-            "temporarily_unavailable"
+            "busy"
         }
     );
     assert_eq!(
@@ -1083,14 +1099,10 @@ async fn catalogue_physical_read_timeout_retains_socket_admission() {
     physical_read_timeout_retains_socket_admission(true).await;
 }
 
-// Observe receive-side selection without exposing or replacing production lanes.
-// This counter does not establish the resulting queue. Final typed delivery and
-// deadline effects prove admission routing after selection.
 struct ObservedAdmissionSocket {
     socket: TestSocket,
     busy_inputs: Arc<AtomicUsize>,
     control_inputs: Arc<AtomicUsize>,
-    // Install backpressure only after the initial timeout is physically flushed.
     after_initial_flush: Option<Receiver<()>>,
 }
 impl Stream for ObservedAdmissionSocket {
@@ -1146,7 +1158,6 @@ fn passive_request(peer: &TestPeer, id: &str, method: &str, params: &Value) {
 }
 
 async fn wait_for_count(count: &AtomicUsize, expected: usize) {
-    // Yield keeps paused Tokio time from auto-advancing while admission runs.
     for _ in 0..1000 {
         if count.load(Ordering::SeqCst) == expected {
             return;
@@ -1157,11 +1168,11 @@ async fn wait_for_count(count: &AtomicUsize, expected: usize) {
 }
 
 const PASSIVE_METHODS: [&str; 5] = [
-    "conversation.recordsHead",
-    "conversation.recordsPage",
-    "conversation.catalogueHead",
-    "conversation.catalogueManifest",
-    "conversation.catalogueResolve",
+    "sessions.getRecordsHead",
+    "sessions.listRecords",
+    "sessions.getCatalogHead",
+    "sessions.listCatalog",
+    "sessions.getCatalogEntry",
 ];
 
 async fn slot_busy_passive_refusal(method: &str, stalled: bool, overflow: bool) -> bool {
@@ -1178,26 +1189,21 @@ async fn slot_busy_passive_refusal(method: &str, stalled: bool, overflow: bool) 
         after_initial_flush: if stalled { Some(gate) } else { None },
     };
     let task = tokio::spawn(run_authenticated(socket, state, session));
-    let params = json!({"conversationId":id.to_string(),"receiverId":"receiver","accessEpoch":"3"});
-    let initial =
-        physical_response(&mut peer, "initial", "conversation.recordsHead", &params).await;
-    // Discard the already completed timeout write's physical marker.
+    let params = json!({"sessionId":id.to_string(),"receiverId":"receiver","accessEpoch":"3"});
+    let initial = physical_response(&mut peer, "initial", "sessions.getRecordsHead", &params).await;
     peer.writing.try_recv().unwrap();
     wait_for_count(&source.calls, 1).await;
     let mut control_started = false;
     if stalled {
-        // One control is physically writing and three remain queued: every
-        // existing control slot is occupied before the passive retry arrives.
         for index in 0..4 {
             passive_request(
                 &peer,
                 &format!("control-{index}"),
-                "conversation.close",
+                "sessions.close",
                 &json!({}),
             );
         }
         wait_for_count(&control_inputs, 4).await;
-        // Awaiting a ready notification does not advance the paused clock.
         for _ in 0..1000 {
             if peer.writing.try_recv().is_ok() {
                 control_started = true;
@@ -1209,9 +1215,6 @@ async fn slot_busy_passive_refusal(method: &str, stalled: bool, overflow: bool) 
     passive_request(&peer, "busy", method, &params);
     wait_for_count(&busy_inputs, 1).await;
     if overflow {
-        // Let the writer capture the first refusal as its pending item. With a
-        // stalled control send, the second fills the one-item record channel;
-        // the third triggers bounded teardown, leaving a fourth input unread.
         for _ in 0..100 {
             tokio::task::yield_now().await;
         }
@@ -1244,7 +1247,6 @@ async fn slot_busy_passive_refusal(method: &str, stalled: bool, overflow: bool) 
     }
     let calls = source.calls.load(Ordering::SeqCst);
     let retained = capacity.available_permits();
-    // Release and join even if the original implementation failed the deadline.
     source.release_and_join();
     if stalled && !task.is_finished() {
         task.abort();
@@ -1254,6 +1256,7 @@ async fn slot_busy_passive_refusal(method: &str, stalled: bool, overflow: bool) 
     drop(release);
     assert_eq!(initial["id"], "initial");
     assert_eq!(initial["error"]["code"], "read_timeout");
+    assert_eq!(initial["error"]["applied"], "no");
     assert_eq!(
         received,
         if overflow { 3 } else { 1 },
@@ -1284,10 +1287,8 @@ async fn slot_busy_passive_refusal(method: &str, stalled: bool, overflow: bool) 
         };
         let response: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(response["id"], "busy");
-        assert_eq!(
-            response["error"]["code"], "temporarily_unavailable",
-            "{method}"
-        );
+        assert_eq!(response["error"]["code"], "busy", "{method}");
+        assert_eq!(response["error"]["applied"], "no", "{method}");
     }
     ended_at_deadline
 }
@@ -1313,7 +1314,7 @@ async fn authenticated_slot_busy_passive_refusals_deliver_on_ready_transport() {
 
 #[tokio::test(start_paused = true)]
 async fn authenticated_slot_busy_passive_refusal_overflow_stops_admission() {
-    assert!(slot_busy_passive_refusal("conversation.recordsHead", true, true).await);
+    assert!(slot_busy_passive_refusal("sessions.getRecordsHead", true, true).await);
 }
 
 #[tokio::test(start_paused = true)]
@@ -1323,10 +1324,7 @@ async fn slotless_record_refusal_expires_under_continuously_ready_controls() {
     let (_ordinary_send, ordinary) = mpsc::channel(16);
     let (record_send, records) = mpsc::channel(1);
     record_send
-        .send(QueuedRecordResponse::refusal(failure(
-            "busy",
-            "temporarily_unavailable",
-        )))
+        .send(QueuedRecordResponse::refusal(failure("busy", "busy")))
         .await
         .unwrap();
     let lane = ReadyLane::Control(control_send, Arc::new(Semaphore::new(2)));
@@ -1350,7 +1348,7 @@ async fn slotless_record_refusal_expires_under_continuously_ready_controls() {
         records,
         Duration::from_secs(60),
         Arc::default(),
-        Arc::new(SubscriptionDeliveries::new(Default::default())),
+        Arc::new(Deliveries::new(Default::default())),
     ));
     ready.notified().await;
     assert!(writes.load(Ordering::SeqCst) >= 64);
@@ -1371,35 +1369,25 @@ async fn slotless_record_refusal_expires_under_continuously_ready_controls() {
     assert_eq!(records_written.load(Ordering::SeqCst), 0);
 }
 
-/// A subscription's last frame, offered with its deadline `after` from now
-/// on a socket whose deliveries continue a fresh event numbering.
 fn offered_last_frame(
     after: Duration,
-) -> (
-    Arc<SubscriptionDeliveries>,
-    Instant,
-    tokio::sync::oneshot::Receiver<()>,
-) {
-    let deliveries = Arc::new(SubscriptionDeliveries::new(Default::default()));
-    assert!(deliveries.reserve("subscription"));
+) -> (Arc<Deliveries>, Instant, tokio::sync::oneshot::Receiver<()>) {
+    let deliveries = Arc::new(Deliveries::new(Default::default()));
+    assert!(deliveries.reserve("follow"));
     let deadline = Instant::now() + after;
     let written = deliveries.offer(
-        "subscription",
-        crate::product::subscription::Outgoing::Event {
-            name: product_event::CONVERSATION_SUBSCRIPTION_ENDED,
+        "follow",
+        crate::product::following::Outgoing::Event {
+            name: nessa_contract_desk::events::FOLLOWS_ENDED,
             payload: json!({}),
         },
-        crate::product::subscription::Deadline::Last(deadline),
-        None,
+        crate::product::following::Deadline::Last(deadline),
     );
     (deliveries, deadline, written)
 }
 
-/// A subscription frame's deadline passes while the writer is inside
-/// another frame's physical send: the writer abandons the socket, and the
-/// frame is never written.
 #[tokio::test(start_paused = true)]
-async fn a_pending_subscription_deadline_expires_during_another_physical_frame() {
+async fn a_pending_follow_deadline_expires_during_another_physical_frame() {
     let (captured, _guard) = limit_log();
     let (deliveries, deadline, _written) = offered_last_frame(RECORD_SEND_TIMEOUT);
     tokio::time::advance(Duration::from_secs(20)).await;
@@ -1431,7 +1419,7 @@ async fn a_pending_subscription_deadline_expires_during_another_physical_frame()
         Arc::default(),
         deliveries.clone(),
     ));
-    peer.writing.recv().await.unwrap(); // Ordinary physical flush has a later own budget.
+    peer.writing.recv().await.unwrap();
     assert!(peer.output.try_recv().is_err());
     assert_eq!(deliveries.deadline(), Some(deadline));
     tokio::time::advance(Duration::from_secs(10)).await;
@@ -1439,14 +1427,11 @@ async fn a_pending_subscription_deadline_expires_during_another_physical_frame()
         .await
         .unwrap()
         .unwrap();
-    assert!(peer.output.try_recv().is_err()); // Abandoned frame never physically flushed.
-    assert!(peer.writing.try_recv().is_err()); // No subscription frame or later send.
+    assert!(peer.output.try_recv().is_err());
+    assert!(peer.writing.try_recv().is_err());
     assert_eq!(slots.available_permits(), 1);
     let logged = limit_text(&captured);
-    assert!(
-        logged.contains("socket.subscription_delivery_deadline"),
-        "{logged}"
-    );
+    assert!(logged.contains("socket.follow_write_deadline"), "{logged}");
     assert!(
         !logged.contains("socket.record_delivery_deadline"),
         "{logged}"
@@ -1454,28 +1439,23 @@ async fn a_pending_subscription_deadline_expires_during_another_physical_frame()
     deliveries.close();
 }
 
-/// Neither continuously ready controls nor continuously ready ordinary
-/// responses can starve a subscription frame's deadline: the writer takes a
-/// subscription frame last, so only the deadline ends it.
 #[tokio::test(start_paused = true)]
-async fn pending_subscription_deadline_cannot_be_starved_by_continuously_ready_controls() {
-    pending_subscription_deadline_survives_a_continuously_ready_lane(false).await;
+async fn pending_follow_deadline_cannot_be_starved_by_continuously_ready_controls() {
+    pending_follow_deadline_survives_a_continuously_ready_lane(false).await;
 }
 
 #[tokio::test(start_paused = true)]
-async fn pending_subscription_deadline_cannot_be_starved_by_continuously_ready_ordinary_responses()
-{
-    pending_subscription_deadline_survives_a_continuously_ready_lane(true).await;
+async fn pending_follow_deadline_cannot_be_starved_by_continuously_ready_ordinary_responses() {
+    pending_follow_deadline_survives_a_continuously_ready_lane(true).await;
 }
 
-async fn pending_subscription_deadline_survives_a_continuously_ready_lane(ordinary_lane: bool) {
+async fn pending_follow_deadline_survives_a_continuously_ready_lane(ordinary_lane: bool) {
     let (captured, _guard) = limit_log();
     let (deliveries, _, _written) = offered_last_frame(RECORD_SEND_TIMEOUT);
     let (control_send, controls) = mpsc::channel(4);
     let (_refusal_send, refusals) = mpsc::channel(1);
     let (ordinary_send, ordinary) = mpsc::channel(16);
     let (_record_send, records) = mpsc::channel(1);
-    // The busy lane refills itself; the other lane stays open and idle.
     let (lane, _idle_control, _idle_ordinary) = if ordinary_lane {
         let lane = ReadyLane::Ordinary(ordinary_send, Arc::new(Semaphore::new(2)));
         (lane, Some(control_send), None)
@@ -1506,7 +1486,7 @@ async fn pending_subscription_deadline_survives_a_continuously_ready_lane(ordina
         deliveries.clone(),
     ));
     ready.notified().await;
-    assert!(writes.load(Ordering::SeqCst) >= 64); // Traffic genuinely remains ready.
+    assert!(writes.load(Ordering::SeqCst) >= 64);
     tokio::time::advance(RECORD_SEND_TIMEOUT).await;
     for _ in 0..100 {
         tokio::task::yield_now().await;
@@ -1514,17 +1494,14 @@ async fn pending_subscription_deadline_survives_a_continuously_ready_lane(ordina
     let completed = writer.is_finished();
     if !completed {
         writer.abort();
-    } // Bound a failing removal probe without concealing failure.
+    }
     let _ = writer.await;
     assert!(
         completed,
-        "a continuously ready lane must not starve the subscription frame's deadline"
+        "a continuously ready lane must not starve the follow frame's deadline"
     );
     assert_eq!(records_written.load(Ordering::SeqCst), 0);
     let logged = limit_text(&captured);
-    assert!(
-        logged.contains("socket.subscription_delivery_deadline"),
-        "{logged}"
-    );
+    assert!(logged.contains("socket.follow_write_deadline"), "{logged}");
     deliveries.close();
 }

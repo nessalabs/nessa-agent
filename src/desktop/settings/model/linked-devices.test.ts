@@ -1,9 +1,3 @@
-/**
- * Settings › Linked devices, one test at least per ordering row L1–L25.
- * L1 (no gateway) is the tab's. L8's "cancel does not create" and L20's
- * credential filter are the adapter's; the rows they share with the reducer
- * are here.
- */
 import { describe, expect, it } from "vitest"
 import {
   approvable,
@@ -52,19 +46,16 @@ function connected(
 const on = () => connected()
 
 const wireCodes = [
-  "pairing_not_configured",
+  "not_supported",
   "pairing_not_found",
-  "pairing_busy",
-  "pairing_unavailable",
   "pairing_address_in_use",
   "pairing_slot_occupied",
-  "pairing_capacity",
+  "pairing_limit_reached",
   "pairing_conflict",
   "pairing_ineligible",
-  "forbidden",
+  "not_allowed",
   "unauthorized",
   "invalid_request",
-  "temporarily_unavailable",
   "credential_not_found",
   "credential_conflict",
   "credential_capacity",
@@ -422,8 +413,6 @@ describe("linked devices", () => {
     })
     expect(after.devices).toEqual([])
     expect(after.notice?.kind).toBe("revoked")
-    // The next quiet poll has read the list without it: the line is spent,
-    // instead of staying under the page while the tab is open.
     const polled = reduce(
       after,
       { type: "poll" },
@@ -562,7 +551,6 @@ describe("linked devices", () => {
     expect(polling.pending).toMatchObject({ kind: "read", poll: true })
     expect(canPair(polling)).toBe(true)
     expect(canToggle(polling)).toBe(true)
-    // Pairing during the poll replaces it; the poll's late answer is dropped.
     const paired = reduce(polling, { type: "pair" })
     expect(paired.pending?.kind).toBe("create")
     const late = reduce(paired, {
@@ -571,7 +559,6 @@ describe("linked devices", () => {
       outcome: { ok: true, value: { kind: "on", enrollments: [], devices: [] } },
     })
     expect(late).toBe(paired)
-    // A read the person is waiting on still holds the controls.
     const reading = reduce(paired, {
       type: "answered",
       seq: paired.seq,
@@ -695,7 +682,6 @@ describe("linked devices", () => {
       expect(linkingShown(restarting)).toBe(true)
       expect(canToggle(restarting)).toBe(false)
       expect(canPoll({ ...restarting, linking: "on" })).toBe(false)
-      // The connection drops, then comes back to the restarted gateway.
       const back = reduce(restarting, { type: "unreachable" }, { type: "connected" })
       expect(back.switching).toEqual({ enabled: true, dropped: true, confirmed: true })
       expect(back.pending).toEqual({ kind: "read", seq: 3 })
@@ -880,11 +866,9 @@ describe("linked devices", () => {
       expect(linkingShown(stalled)).toBe(false)
       expect(stalled.pending).toBeNull()
       expect(linkingNoticeText.stalled).toMatch(/saved/)
-      // The gateway comes back after all: its read speaks, not the stall.
       const back = reduce(stalled, { type: "connected" })
       expect(back.linkingNotice).toBeNull()
       expect(back.pending).toEqual({ kind: "read", seq: 3 })
-      // Still connected when the wait ends: it reads at once.
       const connectedStall = reduce(
         off(),
         { type: "setLinking", enabled: true },
@@ -935,7 +919,6 @@ describe("linked devices", () => {
       )
       expect(lost.linkingNotice).toBe("unconfirmed")
       expect(linkingNoticeText.unconfirmed).not.toMatch(/saved/)
-      // Still connected: the wait's read answers, and the notice goes.
       expect(lost.pending).toEqual({ kind: "read", seq: 3 })
       const read = reduce(lost, {
         type: "answered",
@@ -1005,7 +988,6 @@ describe("linked devices", () => {
       const busy = reduce(on(), { type: "pair" })
       expect(canToggle(busy)).toBe(false)
       expect(reduce(busy, { type: "setLinking", enabled: false })).toBe(busy)
-      // Flipping to the value it already has sends nothing.
       const same = on()
       expect(reduce(same, { type: "setLinking", enabled: true })).toBe(same)
     })

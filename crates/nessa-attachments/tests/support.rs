@@ -1,5 +1,3 @@
-//! Test-only ports for the attachment service. Every double can fail the way
-//! its real counterpart can, because those are the paths nothing else reaches.
 use crate::domain::ImageModel;
 use crate::{
     application::{
@@ -14,12 +12,12 @@ use crate::{
     },
     domain::{ArtifactId, Attachment, Hold, MediaType, RetiredFrom},
 };
+use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_auth::{
     application::ports::Clock,
     domain::{OrganizationId, PrincipalId},
 };
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_conversation_core::ConversationId;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
@@ -71,7 +69,6 @@ pub fn begin_request(conversation_id: &str, bytes: &[u8], media_type: &str) -> B
     }
 }
 
-/// A clock a test moves by hand.
 pub struct ManualClock(AtomicU64);
 impl ManualClock {
     pub fn at(now_ms: u64) -> Self {
@@ -87,48 +84,29 @@ impl Clock for ManualClock {
     }
 }
 
-/// One record held at the sink until the test lets it go.
 struct AuditGate {
-    /// Which attempt waits, counting from zero.
     attempt: usize,
     open: oneshot::Receiver<()>,
-    /// Whether the record is refused once let go, or kept.
     then_refuse: bool,
 }
 
-/// Keeps every record it acknowledged. Can refuse, can never answer, and can
-/// hold one chosen record at the door while the test does something else.
 #[derive(Default)]
 pub struct RecordingAudit {
     gate: Mutex<Option<AuditGate>>,
-    /// Signalled when the gated record has arrived and is waiting.
     pub entered: Notify,
     records: Mutex<Vec<AttachmentAuditRecord>>,
     pub refusing: AtomicBool,
     pub stalled: AtomicBool,
-    /// The next `record` panics after it has been counted, so a delivery task
-    /// can be left finished with a panic.
     pub panic_in_record: AtomicBool,
-    /// Panic this many of the next `record` calls, then stop. Unlike
-    /// [`Self::panic_in_record`], the count is used up.
     pub panic_next: AtomicUsize,
     pub attempts: AtomicUsize,
-    /// Conversation of each `record` call, in the order the sink was entered.
     conversations: Mutex<Vec<ConversationId>>,
-    /// How long each `record` future lived, in call order. A deadline drops
-    /// the future, so this is the attempt the service actually gave it.
     durations: Mutex<Vec<Duration>>,
-    /// Signalled when an attempt has been counted, before it stalls or answers.
     pub counted: Notify,
-    /// Signalled when an attempt's span is dropped, including a deadline.
     pub dropped: Notify,
-    /// Signalled once per acknowledged record, so a test can wait for one
-    /// without guessing how long it takes.
     pub recorded: Notify,
 }
 impl RecordingAudit {
-    /// Hold the record `skip` records after the next one until the returned
-    /// sender fires or drops, then refuse it or keep it.
     pub fn hold_after(&self, skip: usize, then_refuse: bool) -> oneshot::Sender<()> {
         let (release, open) = oneshot::channel();
         *self.gate.lock().unwrap() = Some(AuditGate {
@@ -138,34 +116,26 @@ impl RecordingAudit {
         });
         release
     }
-    /// Every record so far, in order, emptying the list.
     pub fn taken_all(&self) -> Vec<AttachmentAuditRecord> {
         std::mem::take(&mut self.records.lock().unwrap())
     }
-    /// The same without `TicketIssued`, which every begin leaves and which
-    /// would otherwise lead every list a test about something else reads.
-    /// Issuance has tests of its own, which read [`Self::taken_all`].
     pub fn taken(&self) -> Vec<AttachmentAuditRecord> {
         let mut records = self.taken_all();
         records.retain(|record| !matches!(record, AttachmentAuditRecord::TicketIssued { .. }));
         records
     }
-    /// How long each attempt lived, in the order the sink was asked.
     pub fn durations(&self) -> Vec<Duration> {
         self.durations
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone()
     }
-    /// Forget timings from earlier phases, so a later assertion reads only
-    /// the attempts it is about.
     pub fn clear_durations(&self) {
         self.durations
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clear();
     }
-    /// Conversations whose records have entered the sink, in that order.
     pub fn conversations(&self) -> Vec<ConversationId> {
         self.conversations
             .lock()
@@ -188,14 +158,9 @@ fn record_conversation(record: &AttachmentAuditRecord) -> ConversationId {
         AttachmentAuditRecord::BlobRemoved { removed } => {
             removed.retirements()[0].hold().conversation_id().clone()
         }
-        AttachmentAuditRecord::AlreadyPublished { published, .. }
-        | AttachmentAuditRecord::PublishRejected { published, .. } => {
-            published.conversation_id().clone()
-        }
     }
 }
 
-/// Times one sink call, including the drop that ends a deadline.
 struct AttemptSpan<'a> {
     audit: &'a RecordingAudit,
     started: nessa_timer::clock::Instant,
@@ -215,8 +180,6 @@ impl AttachmentAudit for RecordingAudit {
     fn record(&self, record: AttachmentAuditRecord) -> PortFuture<'_, (), AuditUnavailable> {
         let conversation_id = record_conversation(&record);
         Box::pin(async move {
-            // The service drops its admission permit when this future ends,
-            // including when a deadline drops a stall.
             self.conversations
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -238,8 +201,6 @@ impl AttachmentAudit for RecordingAudit {
                     return Err(AuditUnavailable);
                 }
             }
-            // After a held gate, so a test can drop the caller while this
-            // attempt is still inside the sink and only then let it panic.
             #[allow(deprecated, reason = "Rust 1.89 MSRV; try_update requires Rust 1.95")]
             let counted_panic = self
                 .panic_next
@@ -263,7 +224,6 @@ impl AttachmentAudit for RecordingAudit {
     }
 }
 
-/// Who owns which conversation, which were deleted, or no answer at all.
 #[derive(Default)]
 pub struct FixedOwnership {
     pub models: Mutex<HashMap<ConversationId, ImageModel>>,
@@ -320,7 +280,6 @@ impl ConversationOwnership for FixedOwnership {
     }
 }
 
-/// Distinct, reproducible secrets: the n-th is 32 bytes of n.
 #[derive(Default)]
 pub struct CountingSecrets {
     issued: AtomicU64,
@@ -336,7 +295,6 @@ impl TicketSecrets for CountingSecrets {
     }
 }
 
-/// Answers every image the same way, and remembers what it was shown.
 pub struct StubNormalizer {
     answer: Mutex<Result<NormalizedImage, NormalizeError>>,
     offers: bool,
@@ -363,8 +321,6 @@ impl StubNormalizer {
             fitted_to: Mutex::default(),
         }
     }
-    /// A model with no recorded image limits: it is offered no images, so
-    /// nothing is prepared for it and it is never asked to prepare anything.
     pub fn offering_nothing() -> Self {
         Self {
             answer: Mutex::new(Err(NormalizeError::NotOffered)),
@@ -388,18 +344,13 @@ impl ImageNormalizer for StubNormalizer {
     }
 }
 
-/// A body fed by the test: send chunks, send an interruption, drop the sender
-/// to finish, or hold it to stall.
 pub struct ChannelBody(mpsc::UnboundedReceiver<Result<Vec<u8>, UploadInterrupted>>);
-/// The end a test writes to. Named, because the chunk type is a mouthful and
-/// appears in every signature that hands one over.
 pub type BodySender = mpsc::UnboundedSender<Result<Vec<u8>, UploadInterrupted>>;
 impl ChannelBody {
     pub fn open() -> (BodySender, Box<dyn UploadBody>) {
         let (sender, receiver) = mpsc::unbounded_channel();
         (sender, Box::new(Self(receiver)))
     }
-    /// A complete body, already delivered, in chunks of `chunk` bytes.
     pub fn of(bytes: &[u8], chunk: usize) -> Box<dyn UploadBody> {
         let (sender, body) = Self::open();
         for part in bytes.chunks(chunk.max(1)) {
@@ -414,29 +365,19 @@ impl UploadBody for ChannelBody {
     }
 }
 
-/// An in-memory store with the real one's contract, and switches for its failures.
 #[derive(Default)]
 pub struct MemoryStore {
     state: Arc<Mutex<MemoryState>>,
     pub unavailable: AtomicBool,
     pub keep_fails: Arc<AtomicBool>,
     pub confirm_fails: AtomicBool,
-    /// Confirmation committed Kept, but its caller received an unavailable reply.
     pub confirm_reply_fails: AtomicBool,
-    /// Stops the work of an upload dead, after its ticket is spent and its
-    /// pending hold is written: the one thing no failure path of the store can
-    /// report, because nothing is left to report it.
     pub confirm_panics: AtomicBool,
     pub discard_fails: AtomicBool,
-    /// An actual substitutable port can return independently valid but unrelated reports.
     pub release_report: Mutex<Option<ReleaseReport>>,
     pub discard_cleanup_incomplete: AtomicBool,
-    /// Transfers staged and not yet kept or dropped.
     pub staged: Arc<AtomicUsize>,
-    /// Bytes written to staged transfers, ever.
     pub written: Arc<AtomicU64>,
-    /// Signalled after each write, so a test waits for a transfer to reach a
-    /// point instead of guessing how many turns that takes.
     wrote: Arc<Notify>,
 }
 struct MemoryRecord {
@@ -450,7 +391,6 @@ struct MemoryState {
     records: Vec<MemoryRecord>,
     generations: u64,
     retired_claims: HashSet<(OrganizationId, ConversationId, String)>,
-    /// Stored digests whose hold cannot be released.
     stuck: Vec<Sha256Digest>,
 }
 impl MemoryStore {
@@ -460,13 +400,11 @@ impl MemoryStore {
     pub fn blob_count(&self) -> usize {
         self.state.lock().unwrap().blobs.len()
     }
-    /// Usable holds only, as everything that asks the store sees them.
     pub fn held(&self) -> Vec<Hold> {
         let state = self.state.lock().unwrap();
         let kept = state.records.iter().filter(|record| record.kept);
         kept.map(|record| record.hold.clone()).collect()
     }
-    /// Holds written and not yet usable.
     pub fn pending(&self) -> usize {
         let state = self.state.lock().unwrap();
         state.records.iter().filter(|record| !record.kept).count()
@@ -474,7 +412,6 @@ impl MemoryStore {
     pub fn stick(&self, stored: Sha256Digest) {
         self.state.lock().unwrap().stuck.push(stored);
     }
-    /// Wait until transfers have written at least this many bytes in all.
     pub async fn wrote(&self, bytes: u64) {
         loop {
             let next = self.wrote.notified();
@@ -493,7 +430,6 @@ impl MemoryStore {
     }
 }
 impl MemoryState {
-    /// A hold is one conversation keeping one stored file: digest and type.
     fn position(&self, hold: &Hold) -> Option<usize> {
         self.records.iter().position(|known| {
             known.hold.keeps(
@@ -512,21 +448,6 @@ impl MemoryState {
     }
 }
 impl AttachmentStore for MemoryStore {
-    fn stands<'a>(
-        &'a self,
-        organization_id: &'a OrganizationId,
-        conversation_id: &'a ConversationId,
-        stored: &'a Attachment,
-    ) -> PortFuture<'a, bool, StoreUnavailable> {
-        Box::pin(async move {
-            self.check()?;
-            let state = self.state.lock().unwrap();
-            Ok(state
-                .records
-                .iter()
-                .any(|record| record.hold.keeps(organization_id, conversation_id, stored)))
-        })
-    }
     fn holds<'a>(
         &'a self,
         organization_id: &'a OrganizationId,
@@ -814,7 +735,6 @@ impl StagedUpload for MemoryStaged {
     }
 }
 
-/// One file a conversation keeps, as [`HeldFiles`] serves it.
 struct HeldFile {
     organization: OrganizationId,
     conversation: ConversationId,
@@ -822,7 +742,6 @@ struct HeldFile {
     bytes: Vec<u8>,
 }
 
-/// Held files as `artifact.read` reads them back.
 #[derive(Default)]
 pub struct HeldFiles {
     files: Mutex<Vec<HeldFile>>,
@@ -897,7 +816,6 @@ impl AttachmentArtifacts for HeldFiles {
     }
 }
 
-/// A service over doubles, with every double reachable.
 pub struct Fixture {
     pub service: AttachmentService,
     pub store: Arc<MemoryStore>,
@@ -918,7 +836,6 @@ impl Fixture {
         let store = Arc::new(MemoryStore::default());
         Self::over(store.clone(), store, limits, normalizer)
     }
-    /// The same doubles over any store, so the real one can be driven too.
     pub fn over(
         store: Arc<dyn AttachmentStore>,
         memory: Arc<MemoryStore>,
@@ -954,16 +871,13 @@ impl Fixture {
             clock,
         }
     }
-    /// Reads back the files [`Self::held`] keeps.
     pub fn reads(&self) -> HeldReads {
         HeldReads::new(self.held.clone(), self.ownership.clone())
     }
-    /// Begin an upload as the owner and return the ticket's text.
     pub async fn ticket(&self, conversation_id: &str, bytes: &[u8], media_type: &str) -> String {
         self.ticket_as("begin-1", conversation_id, bytes, media_type)
             .await
     }
-    /// The same, under a chosen action identifier: a different request.
     pub async fn ticket_as(
         &self,
         request_id: &str,
@@ -983,7 +897,6 @@ impl Fixture {
             BeginOutcome::Stored(_) => panic!("a ticket was expected"),
         }
     }
-    /// Begin and complete an upload as the owner.
     pub async fn upload(
         &self,
         conversation_id: &str,

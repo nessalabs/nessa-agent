@@ -10,14 +10,6 @@ import { runtimeExecutables } from "./runtime-layout.mjs"
 
 const IDENTITY = "Developer ID Application: Nessa Labs (ABCDE12345)"
 
-/**
- * A build with no credentials signs exactly as it always did.
- *
- * This is a developer's own `pnpm app:build`, and it has no identity to sign
- * with. An ad-hoc signature is what makes the binary runnable on the machine
- * that produced it; asking for a timestamp or the hardened runtime here would
- * fail the build for a bundle nobody is distributing.
- */
 test("no identity signs ad hoc", () => {
   assert.deepEqual(signingArguments("/runtime/nessa"), [
     "--force",
@@ -27,13 +19,6 @@ test("no identity signs ad hoc", () => {
   ])
 })
 
-/**
- * The three things the notary service asked for, together.
- *
- * Apple rejected v0.1.0 with one error per missing piece per binary: not a
- * Developer ID signature, no secure timestamp, no hardened runtime. Any two of
- * these without the third is still a rejected release.
- */
 test("an identity signs with a timestamp and the hardened runtime", () => {
   assert.deepEqual(signingArguments("/runtime/nessa", { identity: IDENTITY }), [
     "--force",
@@ -58,7 +43,6 @@ test("entitlements are passed when the binary has any", () => {
   ])
 })
 
-/** Only Node compiles code at runtime, so only Node is owed an exception. */
 test("node is the only executable with entitlements", () => {
   assert.equal(runtimeEntitlements("node"), "Entitlements.node.plist")
   for (const name of Object.values(runtimeExecutables("darwin")).filter(
@@ -67,7 +51,6 @@ test("node is the only executable with entitlements", () => {
     assert.equal(runtimeEntitlements(name), undefined, name)
 })
 
-/** An ad-hoc signature takes no entitlements, whatever the binary is. */
 test("entitlements are ignored without an identity", () => {
   const args = signingArguments("/runtime/node", {
     entitlements: "/src-tauri/Entitlements.node.plist",
@@ -96,10 +79,6 @@ test("a Developer ID signature with a hardened runtime has nothing wrong with it
   assert.deepEqual(signingProblems("node", SIGNED), [])
 })
 
-/**
- * The exact signature Apple rejected v0.1.0 for, and all three reasons it gave.
- * `codesign --verify` passes on this, which is why it is checked separately.
- */
 test("an ad-hoc signature is reported the way the notary log reported it", () => {
   const problems = signingProblems("node", ADHOC)
   assert.equal(problems.length, 3)
@@ -108,18 +87,11 @@ test("an ad-hoc signature is reported the way the notary log reported it", () =>
   assert.match(problems.join("\n"), /secure timestamp/)
 })
 
-/** Signed by the right certificate is not the same as signed the right way. */
 test("a Developer ID signature without the hardened runtime is still wrong", () => {
   const problems = signingProblems("nessa", SIGNED.replace("0x10000(runtime)", "0x0"))
   assert.deepEqual(problems, ["nessa does not have the hardened runtime enabled"])
 })
 
-/**
- * Every way of saying "no certificate", including the one that looks like a
- * certificate. `APPLE_SIGNING_IDENTITY=-` is Tauri's documented way to ask for
- * an ad-hoc signature; taken literally it signs with `--options runtime` and
- * then fails the check that reads a Developer ID authority back.
- */
 test("unset, empty and - all mean an ad-hoc signature", () => {
   for (const value of [undefined, "", "   ", "-", " - "])
     assert.equal(signingIdentity(value), undefined, JSON.stringify(value))
@@ -144,7 +116,6 @@ test("an explicit - signs ad-hoc rather than asking for a hardened runtime", () 
   )
 })
 
-/** A name with spaces around it is the same name. */
 test("an identity is trimmed before it is signed with", () => {
   assert.deepEqual(
     signingArguments("/runtime/nessa", { identity: ` ${IDENTITY} ` }).slice(0, 3),

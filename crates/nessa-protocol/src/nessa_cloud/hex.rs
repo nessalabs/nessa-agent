@@ -9,19 +9,11 @@ pub fn encode_hex(bytes: &[u8]) -> String {
 }
 
 pub fn decode_hex_32(text: &str) -> Option<[u8; 32]> {
-    decode_lower_hex(text)
-}
-
-pub fn decode_hex_64(text: &str) -> Option<[u8; 64]> {
-    decode_lower_hex(text)
-}
-
-fn decode_lower_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
     let digits = text.as_bytes();
-    if digits.len() != N * 2 {
+    let mut bytes = [0u8; 32];
+    if digits.len() != bytes.len() * 2 {
         return None;
     }
-    let mut bytes = [0u8; N];
     for (index, pair) in digits.as_chunks::<2>().0.iter().enumerate() {
         bytes[index] = (nibble(pair[0])? << 4) | nibble(pair[1])?;
     }

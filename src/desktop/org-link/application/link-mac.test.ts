@@ -1,8 +1,15 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaRpcError, OrgErrorCode, ProductMethod } from "@nessa/client"
+import {
+  NessaRpcError,
+  OrganizationErrorCode,
+  ProductMethod,
+} from "@nessa/client/internal"
 import { linkMac, linkedGateway, type OrgLinkPorts } from "./link-mac"
 
-const ORG_METHODS = [ProductMethod.OrgKeys, ProductMethod.OrgAttestGateway]
+const ORG_METHODS = [
+  ProductMethod.OrganizationListKeys,
+  ProductMethod.OrganizationAttestGateway,
+]
 
 function ports(world: {
   linked: boolean
@@ -129,7 +136,7 @@ describe("the organization the Mac is linked to", () => {
     expect(await linkedGateway(env)).toBe("unlinked")
     expect(await linkedGateway(env, "stack-gw")).toBe("unlinked")
     await expect(linkMac(env, "stack-gw")).rejects.toMatchObject({
-      code: OrgErrorCode.OrgUnavailable,
+      code: OrganizationErrorCode.Unavailable,
     })
     await expect(linkMac(env, "stack-gw")).rejects.toBeInstanceOf(NessaRpcError)
     expect(onKeys).not.toHaveBeenCalled()

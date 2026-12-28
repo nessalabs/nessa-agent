@@ -2,7 +2,7 @@ use nessa_auth::{
     application::{
         pairing::{
             AccountIntroductions, Introduced, IntroductionEvidence, IntroductionFailure,
-            IntroductionStore, PairingStore, VerifiedIntroduction,
+            IntroductionStore, PairingStore, PairingStoreError, VerifiedIntroduction,
         },
         ports::{Clock, PortFuture},
     },
@@ -11,15 +11,14 @@ use nessa_auth::{
         Resource,
     },
 };
-use nessa_protocol::pairing::wire::AccountIntroduction;
+use nessa_protocol::pairing::wire::PhoneOnListIntroduction;
 
 pub trait IntroductionVerifier: Send + Sync {
     fn verify<'a>(
         &'a self,
-        wire: &'a AccountIntroduction,
+        introduction: &'a PhoneOnListIntroduction,
         gateway_key: [u8; 32],
         device_key: DeviceKey,
-        now_ms: u64,
     ) -> PortFuture<'a, VerifiedIntroduction, IntroductionRefusal>;
 }
 
@@ -46,6 +45,10 @@ pub trait IntroductionAudit: Send + Sync {
         &'a self,
         record: &'a IntroductionAuditRecord,
     ) -> PortFuture<'a, (), IntroductionAuditUnavailable>;
+}
+
+pub trait WaitingIntroductions: Send + Sync {
+    fn end_with_sign_in(&self) -> PortFuture<'_, (), PairingStoreError>;
 }
 
 pub type IntroductionAnswer = Result<Introduced, IntroductionRefusal>;
@@ -84,15 +87,14 @@ pub struct IntroducePhone<'a> {
 impl IntroducePhone<'_> {
     pub async fn execute(
         &self,
-        wire: &AccountIntroduction,
+        introduction: &PhoneOnListIntroduction,
         gateway_key: [u8; 32],
         device: DeviceKey,
         ids: (InvitationId, ConsentIntentId),
     ) -> IntroductionAnswer {
-        let now_ms = self.clock.unix_milliseconds();
         let refusal = match self
             .verifier
-            .verify(wire, gateway_key, device, now_ms)
+            .verify(introduction, gateway_key, device)
             .await
         {
             Ok(verified) => match (AccountIntroductions {
@@ -101,7 +103,7 @@ impl IntroducePhone<'_> {
                 evidence: &AuditedIntroduction {
                     audit: self.audit,
                     device,
-                    phone_key: wire.phone_key,
+                    phone_key: *verified.phone_key(),
                 },
                 gateway: self.gateway,
                 clock: self.clock,

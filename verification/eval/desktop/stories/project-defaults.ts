@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { pickModel } from "../../turns/pages/chat.ts"
 import { makeChannel } from "../../turns/pages/channels.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 const SIDEBAR_NAV = ".workspace-sidebar nav"
 const PROJECT_NAME = "Defaults Eval"
@@ -23,7 +24,7 @@ export default story(
     try {
       const made = await makeChannel(page, client, { name: PROJECT_NAME }, abort)
       const catalogue = await client.agents.list()
-      const target = catalogue.agents
+      const target = catalogue.items
         .flatMap((entry) => entry.models.map((model) => ({ agent: entry.agent, model })))
         .find(({ agent, model }) => agent !== made.agent || model.modelId !== made.model)
       assert.ok(
@@ -36,7 +37,7 @@ export default story(
         .getByText(PROJECT_NAME, { exact: true })
         .first()
         .hover()
-      const open = page.locator(`[data-channel-settings-open="${made.channelId}"]`)
+      const open = page.locator(`[data-channel-settings-open="${made.projectId}"]`)
       await waitFor(
         () => open.count(),
         (count) => count === 1,
@@ -51,7 +52,7 @@ export default story(
         abort,
         "project settings",
       )
-      const control = sheet.locator(`[data-channel-model="${made.channelId}"]`)
+      const control = sheet.locator(`[data-channel-model="${made.projectId}"]`)
       await waitFor(
         () => control.count(),
         (count) => count === 1,
@@ -62,8 +63,8 @@ export default story(
       await pickModel(page, control, target.model.displayName)
       await waitFor(
         async () => {
-          const { channels } = await client.channels.list()
-          return channels.find((channel) => channel.channelId === made.channelId)
+          const { channels } = await everyProject(client)
+          return channels.find((channel) => channel.projectId === made.projectId)
         },
         (kept) => kept?.agent === target.agent && kept.model === target.model.modelId,
         abort,

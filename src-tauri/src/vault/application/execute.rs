@@ -1,6 +1,5 @@
 use super::{Command, Failure, VaultConnection};
 use std::{sync::Arc, time::Duration};
-/// A deadline ends this request's native connection, not merely its waiting future.
 pub async fn execute(
     vault: Arc<dyn VaultConnection>,
     request: Command,

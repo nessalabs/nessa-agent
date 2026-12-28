@@ -1,5 +1,3 @@
-//! Exercise real socket flags and request framing without a native window.
-
 use std::io::Cursor;
 use std::net::Shutdown;
 use std::sync::mpsc;
@@ -13,8 +11,6 @@ fn an_inherited_nonblocking_stream_waits_for_the_request() {
     let (accepted, ready) = mpsc::channel();
     let worker = thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
-        // Force Darwin's accepted-stream mode on every test platform. Do not
-        // send any request until that mode has been established.
         stream.set_nonblocking(true).unwrap();
         accepted.send(()).unwrap();
         serve(&mut stream, &AtomicBool::new(false))
@@ -110,8 +106,6 @@ fn incomplete_and_oversized_headers_cannot_receive_a_control_page() {
             serve(&mut stream, &AtomicBool::new(false))
         });
         let mut client = TcpStream::connect(address).unwrap();
-        // Darwin returns EINVAL for a receive timeout once the peer has
-        // already reset the socket. Set it before the request is finished.
         client
             .set_read_timeout(Some(Duration::from_secs(2)))
             .unwrap();
@@ -178,7 +172,6 @@ fn fragmented_control_does_not_receive_an_early_response() {
                 "a partial read reset the budget"
             );
         }
-        // Every read delivers just one byte, including the initial G.
         chunks.read(&mut buffer[..1])
     })
     .unwrap());

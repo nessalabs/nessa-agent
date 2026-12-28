@@ -1,23 +1,34 @@
-/**
- * The window's subagent source, provided once from composition. A view reads
- * it here; it does not look one up.
- */
-import { createContext, useContext, type ReactNode } from "react"
+import { createContext, useContext, useState, type ReactNode } from "react"
 import type { SubagentSource } from "../../application/ports"
+import {
+  createSubagentSelection,
+  type SubagentSelection,
+} from "../../application/selection"
 
 const SubagentsContext = createContext<SubagentSource | null>(null)
+const SubagentSelectionContext = createContext<SubagentSelection>(
+  createSubagentSelection(),
+)
 
 export function SubagentsProvider({
   source,
+  selection,
   children,
 }: {
   source: SubagentSource
+  selection?: SubagentSelection
   children: ReactNode
 }) {
-  return <SubagentsContext.Provider value={source}>{children}</SubagentsContext.Provider>
+  const [owned] = useState(() => selection ?? createSubagentSelection())
+  return (
+    <SubagentsContext.Provider value={source}>
+      <SubagentSelectionContext.Provider value={selection ?? owned}>
+        {children}
+      </SubagentSelectionContext.Provider>
+    </SubagentsContext.Provider>
+  )
 }
 
-/** The window's source. Throws when composition did not provide one. */
 export function useSubagentSource(): SubagentSource {
   const source = useContext(SubagentsContext)
   if (!source)
@@ -25,4 +36,8 @@ export function useSubagentSource(): SubagentSource {
       "useSubagentSource needs a SubagentsProvider: the source comes from composition",
     )
   return source
+}
+
+export function useSubagentSelection(): SubagentSelection {
+  return useContext(SubagentSelectionContext)
 }

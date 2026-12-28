@@ -8,6 +8,7 @@ use nessa_enterprise::domain::{
     OrgPolicy, OrgState, Permission, PersonId, PersonRecord, ProviderListing, Refusal, Revision,
     ShareSubject, Standing, LEAVE_MARGIN_MS,
 };
+use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 
 const EXPIRES: u64 = 1_000;
@@ -923,7 +924,10 @@ fn oracle(
                 Expect::Refused(Refusal::NotJoined)
             } else if record
                 .publication(publication.organization())
-                .is_some_and(|kept| kept.revision() >= publication.revision())
+                .is_some_and(|kept| {
+                    (kept.revision(), kept.origin() == publication.origin())
+                        >= (publication.revision(), true)
+                })
             {
                 Expect::Unchanged
             } else if record
@@ -1562,6 +1566,46 @@ fn prop_entid_004() {
         .iter()
         .any(|record| record.recovery(&o1()).is_some()));
     assert!(check_all(&records, true) > 10_000);
+}
+
+#[test]
+fn spec_visit_018_an_organization_that_moves_is_dialed_at_its_new_address() {
+    let at = |origin: &str| HttpOrigin::parse(origin);
+    let publish = |record: &EnterpriseRecord, revision: u64, origin: &str| {
+        let publication = Published {
+            origin: at(origin),
+            ..Published::new(revision)
+        };
+        let publication = publication.build(&o1(), 9);
+        let permission = Permission {
+            allowed: true,
+            checked_at: record.revision(),
+        };
+        let holder = |organization: &OrganizationId| true_holder(record, organization);
+        let actor = Actor::Organization(o1());
+        let change = Change::Publish { publication };
+        let when = (BEFORE, MAX_AGES[0]);
+        match run(
+            record,
+            record.revision(),
+            &actor,
+            &change,
+            permission,
+            when,
+            &holder,
+        ) {
+            Decision::Committed(after) => Some(after.record),
+            Decision::Unchanged => None,
+            other => panic!("{other:?}"),
+        }
+    };
+    let address = |record: &EnterpriseRecord| record.org(&o1()).unwrap().origin().cloned();
+    let first = publish(&two_joined(), 7, "https://a.example").unwrap();
+    assert_eq!(address(&first), at("https://a.example"));
+    let moved = publish(&first, 7, "https://moved.example").unwrap();
+    assert_eq!(address(&moved), at("https://moved.example"));
+    assert!(publish(&moved, 7, "https://moved.example").is_none());
+    assert!(publish(&moved, 6, "https://a.example").is_none());
 }
 
 #[test]

@@ -1,12 +1,10 @@
 import { existsSync, lstatSync, readdirSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 
-/** Normalize platform path separators for layer classification. */
 export function normalizedPath(path) {
   return path.replaceAll("\\", "/")
 }
 
-/** Replace Rust comments and string contents with spaces while preserving lines. */
 export function maskRustNonCode(source) {
   const masked = source.split("")
   const blank = (index) => {
@@ -73,7 +71,6 @@ function findTauriRoots(root) {
   const found = []
   const visit = (directory) => {
     for (const name of readdirSync(directory)) {
-      // Local agent worktrees are other checkouts, not this workspace's source.
       if ([".git", ".claude", "node_modules", "target"].includes(name)) continue
       const path = join(directory, name)
       const entry = lstatSync(path)
@@ -86,7 +83,6 @@ function findTauriRoots(root) {
   return found
 }
 
-/** Return every workspace package root plus every standalone Tauri Rust root. */
 export function workspaceRustSourceRoots(root, metadata) {
   const workspace = new Set(metadata.workspace_members)
   const roots = metadata.packages
@@ -96,7 +92,6 @@ export function workspaceRustSourceRoots(root, metadata) {
   return [...new Set(roots.map((path) => resolve(path)))]
 }
 
-// These std values represent addresses; none can open or operate a socket.
 function pureNetValueReference(item) {
   const match =
     /^std::net::(?:([A-Za-z0-9_]+)(?:::[A-Za-z0-9_]+)*|\{([\s\S]*)\})(?:\s+as\s+[A-Za-z0-9_]+)?$/.exec(
@@ -118,17 +113,32 @@ function pureNetValueReference(item) {
   return names.length > 0 && names.every((name) => values.has(name))
 }
 
-/** Check written domain/application dependencies, without resolving Rust names. */
+const DOMAIN_CRATES = ["nessa-agent-domain"]
+const APPLICATION_CRATES = ["nessa-agent-engine", "nessa-agent-ports"]
+const inCrate = (path, names) =>
+  names.some((name) => path.includes(`crates/${name}/src/`))
+const crateNames = (names) => names.map((name) => name.replaceAll("-", "_"))
+const OUTER_NAMES = [
+  "infrastructure",
+  "composition",
+  "product",
+  "adapters",
+  "presentation",
+  "nessa_acp",
+  "nessa_mcp_client",
+  "nessa_session_records",
+  "nessa_session_store",
+]
+
 export function rustBoundaryViolations(path, source) {
   path = normalizedPath(path)
-  const domain = /(?:\/domain\/|\/domain\.rs$)/.test(path)
-  const application = /(?:\/application\/|\/application\.rs$)/.test(path)
+  const domain = /(?:\/domain\/|\/domain\.rs$)/.test(path) || inCrate(path, DOMAIN_CRATES)
+  const application =
+    /(?:\/application\/|\/application\.rs$)/.test(path) ||
+    inCrate(path, APPLICATION_CRATES)
   if (!domain && !application) return []
   const code = maskRustNonCode(source)
   const imports = [...code.matchAll(/\buse\s+([^;]+);/g)].map((match) => match[1])
-  // Imports retain their grouped tree for the existing policy. Outside them,
-  // explicit paths name dependencies in expressions, types and attributes.
-  // This reads written paths, not names resolved through re-exports or macros.
   const qualified = [
     ...code
       .replace(/\buse\s+[^;]+;/g, " ")
@@ -149,19 +159,16 @@ export function rustBoundaryViolations(path, source) {
   }))
   const failures = new Set()
   for (const { item, isImport } of references) {
-    // An expression's final segment selects an item, not its dependency:
-    // Order::product() is a method call. Imports also admit module names.
     const dependency = isImport ? item : item.slice(0, item.lastIndexOf("::"))
     const names = new Set(dependency.match(/[\p{ID_Start}_][\p{ID_Continue}]*/gu))
-    if (
-      ["infrastructure", "composition", "product", "adapters", "presentation"].some(
-        (name) => names.has(name),
-      )
-    )
+    if (OUTER_NAMES.some((name) => names.has(name)))
       failures.add(
         "domain/application references must point inward, through application-owned ports",
       )
-    if (domain && names.has("application"))
+    if (
+      domain &&
+      ["application", ...crateNames(APPLICATION_CRATES)].some((name) => names.has(name))
+    )
       failures.add("domain must not reference application DTOs or orchestration")
     if (
       domain &&
@@ -172,17 +179,12 @@ export function rustBoundaryViolations(path, source) {
       failures.add(
         "domain must not reference runtime, transport, or serialization libraries",
       )
-    // The sync engine's own `replication::domain` values (`Id`, `Scope`) are
-    // pure; its catalogue, transport and source modules are not.
     if (
       domain &&
       names.has("nessa_sync") &&
-      item !== "nessa_sync::replication::domain" &&
-      !item.startsWith("nessa_sync::replication::domain::")
+      !/^nessa_sync::(replication|publishing|shared_log)::domain(::|$)/.test(item)
     )
-      failures.add(
-        "domain must not reference the sync engine beyond its replication::domain values",
-      )
+      failures.add("domain must not reference the sync engine beyond its domain values")
     if (
       domain &&
       names.has("std") &&

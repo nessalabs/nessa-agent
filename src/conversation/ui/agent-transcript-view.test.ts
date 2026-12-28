@@ -7,7 +7,6 @@ import { agentTurnView } from "./agent-transcript-view"
 type RawMutation = (raw: Record<string, JsonValue>) => JsonValue
 type Part = ReturnType<typeof agentTurnView>["content"][number]
 
-/** A part's working as a list of kinds, which is how these assertions read it. */
 function items(part: Part | undefined) {
   return (part?.work ?? []).map((step) =>
     step.tool
@@ -69,14 +68,14 @@ it("leaves only the extracted answer outside the turn's one working segment", ()
       {
         id: "user",
         from: "user",
-        executionId: "run",
+        turnId: "run",
         receipt: "delivered",
         content: textContent("Check"),
       },
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "",
         status: "running",
         parts: [
@@ -94,7 +93,7 @@ it("leaves only the extracted answer outside the turn's one working segment", ()
       {
         id: "steer",
         from: "user",
-        executionId: "s",
+        turnId: "s",
         receipt: "delivered",
         content: textContent("Wait"),
         steeringTarget: "run",
@@ -103,7 +102,7 @@ it("leaves only the extracted answer outside the turn's one working segment", ()
     ],
     [
       {
-        executionId: "run",
+        turnId: "run",
         toolId: "tool",
         title: "Shell",
         kind: "execute",
@@ -122,8 +121,6 @@ it("leaves only the extracted answer outside the turn's one working segment", ()
           ? part.notice
           : items(part).map((item) => item.kind),
     ),
-    // The builder extracted "Checking." as this running turn's answer so far;
-    // everything else the turn did is the one working segment before it.
   ).toEqual([["tool"], "Checking."])
   const activity = row.content.find((part) => "work" in part)
   expect(activity && "work" in activity ? items(activity)[0] : undefined).toMatchObject({
@@ -141,7 +138,7 @@ it.each(["pending", "running", "completed", "failed"])(
         {
           id: "assistant",
           from: "assistant",
-          executionId: "run",
+          turnId: "run",
           text: "",
           status: "cancelled",
           parts: [{ offset: 0, kind: "tool", text: "", toolId: "tool", noticeId: "" }],
@@ -149,7 +146,7 @@ it.each(["pending", "running", "completed", "failed"])(
       ],
       [
         {
-          executionId: "run",
+          turnId: "run",
           toolId: "tool",
           title: "Shell",
           kind: "execute",
@@ -182,14 +179,14 @@ it.each([
         {
           id: "user",
           from: "user",
-          executionId: "run",
+          turnId: "run",
           receipt: "delivered",
           content: textContent("Inspect"),
         },
         {
           id: "assistant",
           from: "assistant",
-          executionId: "run",
+          turnId: "run",
           text: "Done",
           status,
           parts: [
@@ -200,7 +197,7 @@ it.each([
         {
           id: "steer",
           from: "user",
-          executionId: "steer-run",
+          turnId: "steer-run",
           receipt: "delivered",
           content: textContent("Also inspect this"),
           steeringTarget: "run",
@@ -209,7 +206,7 @@ it.each([
       ],
       [
         {
-          executionId: "run",
+          turnId: "run",
           toolId: "tool",
           title: "Shell",
           kind: "execute",
@@ -236,14 +233,14 @@ it("settles a thought-only activity from its source execution across steering", 
       {
         id: "user",
         from: "user",
-        executionId: "run",
+        turnId: "run",
         receipt: "delivered",
         content: textContent("Think"),
       },
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "Done",
         status: "completed",
         parts: [
@@ -254,7 +251,7 @@ it("settles a thought-only activity from its source execution across steering", 
       {
         id: "steer",
         from: "user",
-        executionId: "steer-run",
+        turnId: "steer-run",
         receipt: "delivered",
         content: textContent("One more thing"),
         steeringTarget: "run",
@@ -387,7 +384,7 @@ it("keeps streamed whitespace inside a thought and omits a whole whitespace-only
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "Done",
         status: "completed",
         parts: [
@@ -437,7 +434,7 @@ it("keeps streamed whitespace inside a thought and omits a whole whitespace-only
     ],
     [
       {
-        executionId: "run",
+        turnId: "run",
         toolId: "tool",
         title: "Shell",
         kind: "execute",
@@ -474,7 +471,7 @@ it("projects alternating thoughts and tools into one ordered turn activity", () 
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "Done",
         status: "completed",
         parts: [
@@ -488,7 +485,7 @@ it("projects alternating thoughts and tools into one ordered turn activity", () 
     ],
     [
       {
-        executionId: "run",
+        turnId: "run",
         toolId: "one",
         title: "One",
         kind: "execute",
@@ -497,7 +494,7 @@ it("projects alternating thoughts and tools into one ordered turn activity", () 
         status: "failed",
       },
       {
-        executionId: "run",
+        turnId: "run",
         toolId: "two",
         title: "Two",
         kind: "execute",
@@ -526,14 +523,13 @@ it("keeps a row for a turn of images alone, so the transcript has a user turn to
       {
         id: "pictures",
         from: "user",
-        executionId: "run",
+        turnId: "run",
         receipt: "delivered",
-        // No text at all: the row must not depend on there being any.
         content: [
           {
             type: "image-reference",
             digest: `sha256:${"ab".repeat(32)}`,
-            mimeType: "image/png",
+            mediaType: "image/png",
             size: 2048,
           },
         ],
@@ -541,7 +537,7 @@ it("keeps a row for a turn of images alone, so the transcript has a user turn to
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "A finder window.",
         status: "completed",
         parts: [
@@ -552,7 +548,6 @@ it("keeps a row for a turn of images alone, so the transcript has a user turn to
     [],
   )
   const rows = transcript.turns.map((turn) => agentTurnView(turn, transcript))
-  // `Transcript` looks the user turn up by this id and renders its content.
   expect(rows.map((row) => row.promptId)).toEqual(["pictures"])
 })
 
@@ -563,15 +558,12 @@ it("gathers a turn's thinking and tools into one segment, dropping empty thought
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "Done.",
         status: "completed",
         parts: [
           { offset: 0, kind: "thought", text: "Looking.", toolId: "", noticeId: "" },
           { offset: 1, kind: "tool", text: "", toolId: "one", noticeId: "" },
-          // Whitespace alone is a disclosure over nothing; it must not add a
-          // row, and must not survive as a gap when the adapter coalesces it
-          // onto the thought that follows.
           { offset: 2, kind: "thought", text: "\n\n", toolId: "", noticeId: "" },
           { offset: 3, kind: "thought", text: "Wrong name.", toolId: "", noticeId: "" },
           { offset: 4, kind: "tool", text: "", toolId: "two", noticeId: "" },
@@ -580,7 +572,7 @@ it("gathers a turn's thinking and tools into one segment, dropping empty thought
       },
     ],
     ["one", "two"].map((toolId) => ({
-      executionId: "run",
+      turnId: "run",
       toolId,
       title: "Shell",
       kind: "execute",
@@ -590,8 +582,6 @@ it("gathers a turn's thinking and tools into one segment, dropping empty thought
     })),
   )
   const row = agentTurnView(transcript.turns[0]!, transcript)
-  // One row of working for the whole turn, whatever it took to get there, and
-  // in the order it happened so a thought still reads beside its call.
   expect(row.content.map((part) => part.text ?? part.work?.length)).toEqual([4, "Done."])
   expect(row.content[0]?.work?.map((step) => step.thought ?? step.tool?.title)).toEqual([
     "Looking.",
@@ -608,7 +598,7 @@ it("keeps a failed tool in the expansion, where somebody can go looking for it",
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "I could not read it.",
         status: "completed",
         parts: [
@@ -625,7 +615,7 @@ it("keeps a failed tool in the expansion, where somebody can go looking for it",
     ],
     [
       {
-        executionId: "run",
+        turnId: "run",
         toolId: "tool",
         title: "Read",
         kind: "execute",
@@ -648,7 +638,7 @@ it("keeps what the agent said on the way apart from what it thought", () => {
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "All set.",
         status: "completed",
         parts: [
@@ -691,7 +681,7 @@ it("keys the answer on the turn, so the bubble is not remounted as the turn goes
         {
           id: "assistant",
           from: "assistant",
-          executionId: "run",
+          turnId: "run",
           text,
           status: "running",
           parts,
@@ -709,14 +699,12 @@ it("keys the answer on the turn, so the bubble is not remounted as the turn goes
     toolId: "",
     noticeId: "",
   }
-  // Which text is the answer changes while a turn runs; its key must not.
   expect(view("Working on it.", [said])).toBe(
     view("Here it is.", [said, { ...said, offset: 1, text: "Here it is." }]),
   )
 })
 
 it("keeps interim Markdown exactly as written, boundary whitespace included", () => {
-  // Four leading spaces make a code block; two trailing make a hard break.
   const said = "    const x = 1\nline one  \n"
   const transcript = agentTranscript(
     "chat",
@@ -724,7 +712,7 @@ it("keeps interim Markdown exactly as written, boundary whitespace included", ()
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "Done.",
         status: "completed",
         parts: [
@@ -760,7 +748,7 @@ it("splits work around distinct local notices without changing their meaning", (
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "Done",
         status: "completed",
         parts: [
@@ -799,7 +787,7 @@ it("splits work around distinct local notices without changing their meaning", (
       },
     ],
     ["one", "two"].map((toolId) => ({
-      executionId: "run",
+      turnId: "run",
       toolId,
       title: toolId === "one" ? "Read" : "Shell",
       kind: "execute",
@@ -853,7 +841,7 @@ it("shows a hook notice beside a review notice that uses the same decimal", () =
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "",
         status: "cancelled",
         parts: [
@@ -904,7 +892,7 @@ it("shows a deadline notice beside a review notice that uses the same decimal", 
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "",
         status: "completed",
         parts: [
@@ -992,7 +980,7 @@ it("projects 200+ turns identically with explicit turnIndex and default lookup",
     },
   ]).flat()
   const tools = Array.from({ length: count }, (_, i) => ({
-    executionId: `exec-${i}`,
+    turnId: `exec-${i}`,
     toolId: `tool-${i}`,
     title: `Shell ${i}`,
     kind: "execute",

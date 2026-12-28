@@ -1,4 +1,3 @@
-//! Real enrollment, registry, Cedar and grant-file boundaries for #893.
 use super::support::{pending, private_root, Fixture, WAIT};
 use nessa_auth::{
     adapters::pairing::{FilePairingState, ManualCode, OsEntropy},
@@ -15,12 +14,11 @@ use nessa_auth::{
     },
 };
 use nessa_client_core::pairing::NativeEnrollmentClient;
-use nessa_local_database::rusqlite::Connection;
-use nessa_protocol::{
-    agents::AgentId,
-    conversation::domain::{ConversationApprovalMode, ConversationId, ConversationModelId},
-    pairing::wire::NativePairingStatus,
+use nessa_conversation_stores::infrastructure::{
+    CedarConversationAccessPolicy, LocalConversationStore,
 };
+use nessa_data::local::rusqlite::Connection;
+use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_server::conversation::domain::Creation;
 use nessa_server::{
     app::dependencies::RuntimeDependencies,
@@ -30,9 +28,11 @@ use nessa_server::{
             PairedRefusal, RequestShape, ShareGrantChange, ShareGrantTransition, ShareGrants,
         },
         domain::{Conversation, ShareAccess},
-        infrastructure::{CedarConversationAccessPolicy, LocalConversationStore},
     },
 };
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::{
     net::TcpStream,
     path::{Path, PathBuf},
@@ -40,7 +40,6 @@ use std::{
 };
 use zeroize::Zeroizing;
 
-/// Synthetic peer keys stay stable across re-enrollment, as a real gateway's do.
 struct KeyedStore {
     inner: Arc<FilePairingState>,
     seed: u8,
@@ -128,7 +127,7 @@ async fn claim_class(
     listener.await.unwrap().unwrap();
     let id = created.record().id();
     let (_, key) = fixture
-        .registry
+        .devices
         .read_pairing(id)
         .unwrap()
         .claim_binding()
@@ -144,9 +143,9 @@ fn grant_store(fixture: &Fixture) -> (Arc<LocalConversationStore>, PathBuf) {
             .with_access_policy(Arc::new(CedarConversationAccessPolicy::new().unwrap())),
     );
     let links = store
-        .bind_person_link_source(fixture.registry.clone(), fixture.time.clone())
+        .bind_person_link_source(fixture.devices.clone(), fixture.time.clone())
         .unwrap();
-    fixture.registry.bind_person_links(links).unwrap();
+    fixture.devices.bind_person_links(links).unwrap();
     (store, path.with_extension("grants.sqlite3"))
 }
 fn raw(path: &Path) -> Connection {
@@ -352,7 +351,7 @@ async fn failed_link_write_leaves_active_and_next_grant_write_commits_attributio
         assert_eq!(approval.record.phase(), PairingPhase::Active);
         assert!(approval.stopped.is_some());
         assert_eq!(
-            fixture.registry.read_pairing(id).unwrap().phase(),
+            fixture.devices.read_pairing(id).unwrap().phase(),
             PairingPhase::Active
         );
         assert_eq!(link_count(&path), 0);
@@ -433,7 +432,7 @@ async fn restart_preserves_claimed_choice_and_repairs_active_link_gap() {
     let (id, key) = claim(&fixture, "restart", true, 45).await;
     fixture.gateway.shutdown().await;
     let fixture = fixture.reopen().await;
-    let restored = fixture.registry.read_pairing(id).unwrap();
+    let restored = fixture.devices.read_pairing(id).unwrap();
     assert_eq!(restored.phase(), PairingPhase::Claimed);
     assert!(restored.intent().same_person());
     let (metadata, path) = grant_store(&fixture);
@@ -457,7 +456,7 @@ async fn restart_preserves_claimed_choice_and_repairs_active_link_gap() {
     );
     let (_metadata, path) = grant_store(&fixture);
     assert_eq!(
-        fixture.registry.read_pairing(id).unwrap().phase(),
+        fixture.devices.read_pairing(id).unwrap().phase(),
         PairingPhase::Active
     );
     assert_eq!(link_count(&path), 1);
@@ -485,10 +484,10 @@ async fn failed_unlink_blocks_same_key_activation_and_a_false_choice_inherits_no
     });
     assert!(matches!(
         revoked,
-        Err(nessa_auth::adapters::local::LocalStoreError::PersonLinksUnavailable)
+        Err(nessa_auth::application::credential_registry::LocalStoreError::PersonLinksUnavailable)
     ));
     assert_eq!(
-        fixture.registry.read_pairing(id).unwrap().phase(),
+        fixture.devices.read_pairing(id).unwrap().phase(),
         PairingPhase::Terminal
     );
     assert_eq!(link_count(&path), 1);
@@ -558,7 +557,7 @@ async fn enrollment_revoke_commits_phase_before_unlink_and_retry_keeps_owner_cau
         .await
         .is_err());
     assert_eq!(
-        fixture.registry.read_pairing(id).unwrap().phase(),
+        fixture.devices.read_pairing(id).unwrap().phase(),
         PairingPhase::Terminal
     );
     assert_eq!(link_count(&path), 1);
@@ -580,8 +579,6 @@ async fn enrollment_revoke_commits_phase_before_unlink_and_retry_keeps_owner_cau
     fixture.gateway.shutdown().await;
 }
 
-/// An injected credential authority with a finite peer lifetime. The local
-/// enrollment issuer uses no expiry, so this exercises the port's expiry case.
 struct FiniteSource(Vec<nessa_auth::application::pairing::PairingLinkEvidence>);
 impl nessa_auth::application::pairing::PairingLinkSource for FiniteSource {
     fn with_current_links(
@@ -609,7 +606,7 @@ async fn expiry_removal_is_durable_and_invalid_combined_evidence_has_no_partial_
         .record;
     let mut facts = None;
     fixture
-        .registry
+        .devices
         .with_current_links(&mut |current| {
             facts = Some(current.to_vec());
             Ok(())
@@ -743,13 +740,13 @@ async fn a_gateway_with_no_agent_or_conversation_store_can_commit_the_link() {
     let root = private_root(fixture.directory.path(), "grant-only");
     let path = root.join("metadata.grants.sqlite3");
     let metadata = root.join("metadata.sqlite3");
-    let links = nessa_server::conversation::infrastructure::LocalPersonLinks::open(
+    let links = nessa_conversation_stores::infrastructure::LocalPersonLinks::open(
         &path,
-        fixture.registry.clone(),
+        fixture.devices.clone(),
         fixture.time.clone(),
     )
     .unwrap();
-    fixture.registry.bind_person_links(links).unwrap();
+    fixture.devices.bind_person_links(links).unwrap();
     assert!(!metadata.exists());
     let (id, key) = claim(&fixture, "grant-only-peer", true, 49).await;
     let approval = fixture
@@ -808,8 +805,6 @@ async fn an_owed_gateway_link_does_not_interrupt_device_or_owner_phone_activatio
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn attribution_requires_the_exact_granted_credential_and_organization() {
     let fixture = Fixture::new().await;
-    // Leave the effect source unbound so this adapter test can retain a stale
-    // physical row and prove admission's independent credential/organization join.
     let root = private_root(fixture.directory.path(), "unbound-grants");
     let path = root.join("metadata.sqlite3");
     let metadata = LocalConversationStore::open(&path)
@@ -849,7 +844,7 @@ async fn attribution_requires_the_exact_granted_credential_and_organization() {
         connection.execute("DELETE FROM person_links", []).unwrap();
         connection.execute(
             "INSERT INTO person_links (organization_id,gateway_principal,person_principal,credential_id,invitation) VALUES (?1,?2,'person',?3,'synthetic-invitation')",
-            nessa_local_database::rusqlite::params![org, before.principal_id.as_str(), credential],
+            nessa_data::local::rusqlite::params![org, before.principal_id.as_str(), credential],
         ).unwrap();
         let held = metadata
             .held_grant(conversation.id(), receiver)
@@ -937,11 +932,57 @@ async fn two_devices_of_one_owner_keep_independent_receiver_grants() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_authz_009_a_linked_gateway_with_an_unknown_word_keeps_its_link() {
+    use nessa_auth::application::pairing::{PairingLinkSource, PairingPersonLinks};
+    use nessa_auth::domain::{Action, Credential, Grant};
+    use nessa_conversation_stores::infrastructure::LocalPersonLinks;
+    let fixture = Fixture::new().await;
+    let (_metadata, _) = grant_store(&fixture);
+    let (id, key) = claim(&fixture, "older-gateway", true, 53).await;
+    fixture
+        .gateway
+        .approve(&fixture.session, id, key, OsEntropy)
+        .await
+        .unwrap();
+    let mut facts = Vec::new();
+    fixture
+        .devices
+        .with_current_links(&mut |current| {
+            facts = current.to_vec();
+            Ok(())
+        })
+        .unwrap();
+    let given = &facts[0].credential;
+    let unknown = Grant::new(
+        Action::new("nobody.used").unwrap(),
+        given.grants()[0].resource().clone(),
+    );
+    facts[0].credential = Credential::new(
+        given.id().clone(),
+        given.principal_id().clone(),
+        given.organization_id().clone(),
+        given.audience_id().clone(),
+        given.issued_at(),
+        given.expires_at(),
+        vec![unknown],
+    )
+    .unwrap();
+    let source = Arc::new(FiniteSource(facts));
+    let root = private_root(fixture.directory.path(), "older-gateway");
+    let path = root.join("grants.sqlite3");
+    let links = LocalPersonLinks::open(&path, source.clone(), fixture.time.clone()).unwrap();
+    links.reconcile(&source.0).unwrap();
+    links.reconcile(&source.0).unwrap();
+    assert_eq!(link_count(&path), 1);
+    fixture.gateway.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn expiry_before_the_first_link_consumes_the_choice_without_replay() {
     use nessa_auth::application::pairing::{
         PairingLinkSource, PairingPersonLinks, PersonLinkError,
     };
-    use nessa_server::conversation::infrastructure::LocalPersonLinks;
+    use nessa_conversation_stores::infrastructure::LocalPersonLinks;
     let fixture = Fixture::new().await;
     let (_metadata, _) = grant_store(&fixture);
     let (id, key) = claim(&fixture, "expired-before-link", true, 52).await;
@@ -952,7 +993,7 @@ async fn expiry_before_the_first_link_consumes_the_choice_without_replay() {
         .unwrap();
     let mut facts = Vec::new();
     fixture
-        .registry
+        .devices
         .with_current_links(&mut |current| {
             facts = current.to_vec();
             Ok(())
@@ -1008,8 +1049,6 @@ async fn expiry_before_the_first_link_consumes_the_choice_without_replay() {
         "a choice consumed before insertion stays consumed after restart and clock rollback"
     );
     assert_eq!(audit_count(&path), 1);
-    // An old source cut can also meet a newer credential's committed link.
-    // Its receipt must describe no removal, and leave that link byte-for-byte.
     fixture.time.set(111_000);
     let later_path = root.join("later.sqlite3");
     let links = LocalPersonLinks::open(&later_path, source.clone(), fixture.time.clone()).unwrap();
@@ -1052,7 +1091,7 @@ async fn custom_terminal_evidence_is_correlated_before_any_link_or_audit_effect(
         PairingLinkSource, PairingPersonLinks, PersonLinkError,
     };
     use nessa_auth::domain::pairing::{PairingEvent, PairingInitiator, TerminalCause};
-    use nessa_server::conversation::infrastructure::LocalPersonLinks;
+    use nessa_conversation_stores::infrastructure::LocalPersonLinks;
     let fixture = Fixture::new().await;
     let (_metadata, _) = grant_store(&fixture);
     for (name, seed) in [("first", 53), ("second", 54)] {
@@ -1065,7 +1104,7 @@ async fn custom_terminal_evidence_is_correlated_before_any_link_or_audit_effect(
     }
     let mut facts = Vec::new();
     fixture
-        .registry
+        .devices
         .with_current_links(&mut |current| {
             facts = current.to_vec();
             Ok(())

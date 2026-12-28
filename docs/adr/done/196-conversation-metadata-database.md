@@ -36,7 +36,7 @@ The binding constraint is how the data is stored, so that is what changes here.
 
 ## Decision
 
-**A reusable opener.** `crates/nessa-local-database` opens one SQLite file for
+**A reusable opener.** `crates/nessa-data` opens one SQLite file for
 one context, and nothing else. It checks that the directory is private (through
 `nessa-local-storage`), creates the file privately when absent, and turns on
 foreign keys, a rollback journal with full sync, and `secure_delete`. It then
@@ -50,7 +50,7 @@ contexts.
 
 **The conversation store.** `LocalConversationStore` keeps
 `conversations/metadata.sqlite3` with three tables, defined once in
-`crates/nessa-conversation/src/infrastructure/schema.sql`. The server
+`crates/nessa-conversation-stores/src/infrastructure/schema.sql`. The server
 includes that file:
 
 | Table | Key | Holds | Written |

@@ -8,7 +8,7 @@ import {
 import { Working } from "../../ui/working"
 import type { DesktopIconRole } from "../../ui/icons"
 import { DesktopIcon } from "../../ui/icons"
-import { useFeature } from "../../app-mode"
+import { Feature } from "../../app-mode"
 import { Group, ItemRow, RowAction } from "./settings-controls"
 import { useSshHosts } from "./settings-wiring"
 import "./ssh-hosts-group.css"
@@ -104,10 +104,17 @@ function HostRow({ row, hosts }: { row: SshHostRow; hosts: SshHostsController })
 }
 
 export function SshHostsGroup() {
-  const shown = useFeature("ssh-hosts")
-  const { hosts, view } = useSshHosts(shown)
+  return (
+    <Feature id="ssh-hosts">
+      <SshHosts />
+    </Feature>
+  )
+}
 
-  if (!hosts || !shown || !view) return null
+function SshHosts() {
+  const { hosts, view } = useSshHosts(true)
+
+  if (!hosts || !view) return null
   return (
     <Group
       title="SSH hosts"

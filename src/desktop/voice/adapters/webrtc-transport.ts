@@ -1,14 +1,4 @@
-/**
- * A call to OpenAI's realtime API over WebRTC (`VoiceTransport.webrtc`):
- * the microphone goes up as a track, the voice comes back as one played
- * through an audio element, and realtime events travel on the `oai-events`
- * data channel. The offer is posted to the gateway-named `callUrl` with the
- * short-lived secret; the saved key never reaches the window.
- *
- * Levels are read from an analyser on each stream: the root mean square of
- * its waveform, scaled and capped to 0–1.
- */
-import type { VoiceCall } from "@nessa/client"
+import type { VoiceCall } from "@nessa/client/internal"
 import type { CaptureArbiter } from "../../capture"
 import {
   TransportRefused,
@@ -17,18 +7,10 @@ import {
   type RealtimeTransport,
 } from "../application/ports"
 
-/** How long `check` watches the call's audio for. */
 const CHECK_MS = 1_000
 
-/** A level the microphone counts as sound at, above a quiet room's hiss. */
 const SOUND_LEVEL = 0.02
 
-/**
- * Audio bytes the call has sent so far, from the peer's own statistics; null
- * when they hold no count for outgoing audio, which says nothing either way.
- * Older WebKit names the stream's kind `mediaType`, and a report with neither
- * name on a call that only carries audio is that audio.
- */
 export function audioBytesIn(reports: Iterable<unknown>): number | null {
   let sent: number | null = null
   for (const report of reports) {
@@ -51,7 +33,6 @@ async function audioBytesSent(peer: RTCPeerConnection): Promise<number | null> {
   return audioBytesIn((await peer.getStats()).values())
 }
 
-/** Whether every microphone track is live and not muted by the system; null with no track. */
 export function tracksLive(
   tracks: readonly { readonly readyState: string; readonly muted: boolean }[],
 ): boolean | null {
@@ -59,16 +40,10 @@ export function tracksLive(
   return tracks.every((track) => track.readyState === "live" && !track.muted)
 }
 
-/** How long the data channel has to open after the answer. */
 const OPEN_TIMEOUT_MS = 15_000
 
-/**
- * How long macOS has to answer for the microphone. WebKit's request has no
- * limit of its own: unanswered, a call would say "Connecting…" forever.
- */
 const MICROPHONE_TIMEOUT_MS = 20_000
 
-/** Where a call that failed to connect got to, each with what to tell the person. */
 type Stage = "setup" | "offer" | "answer" | "open"
 
 interface MicrophoneCapture {
@@ -250,8 +225,6 @@ export function webrtcTransport(capture: CaptureArbiter): RealtimeTransport {
         peer = connection
         const meters = new AudioContext()
         context = meters
-        // A context made away from a click starts suspended, and its meters
-        // then read silence. A call is reason enough to run it.
         void meters.resume().catch(() => {})
         input = meter(meters, microphone)
         connection.addEventListener("track", (event) => {
@@ -276,7 +249,6 @@ export function webrtcTransport(capture: CaptureArbiter): RealtimeTransport {
             console.warn("The voice call sent something unreadable")
           }
         })
-        // After it opened, the far side or the network ending the call is a drop.
         const ended = () => {
           if (opened && release()) closedListener()
         }
@@ -329,7 +301,6 @@ export function webrtcTransport(capture: CaptureArbiter): RealtimeTransport {
         })
         if (released) throw new Error("ended while connecting")
       } catch (error) {
-        // An ended call is not a failure to tell anyone about.
         const ended = signal.aborted
         release()
         if (!ended) console.warn(`Voice: the call failed at ${stage}`, error)
@@ -359,7 +330,6 @@ export function webrtcTransport(capture: CaptureArbiter): RealtimeTransport {
               audioSent: false,
               microphoneSound: false,
             }
-          // A statistics read that fails says nothing either way.
           const before = await audioBytesSent(live).catch(() => null)
           let loudest = 0
           const until = Date.now() + CHECK_MS

@@ -1,8 +1,8 @@
-use crate::core::served_origin::{BearerOrigin, ServedOrigin};
 use axum::extract::{Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use nessa_browser_sessions::served_origin::{BearerOrigin, ServedOrigin};
 
 pub const HEALTH: &str = "/health";
 
@@ -17,12 +17,8 @@ pub async fn pin_host(
     StatusCode::MISDIRECTED_REQUEST.into_response()
 }
 
-/// How long a browser may remember a ticket route's preflight answer, in
-/// seconds.
 const PREFLIGHT_MAX_AGE: &str = "600";
 
-/// Every answer varies by origin, a refusal of an origin included, so no cache
-/// hands one origin's answer to another. A trusted page is told it may read it.
 pub fn with_cors(mut response: Response, allowed: BearerOrigin) -> Response {
     let headers = response.headers_mut();
     headers.insert(header::VARY, HeaderValue::from_static("origin"));
@@ -32,10 +28,6 @@ pub fn with_cors(mut response: Response, allowed: BearerOrigin) -> Response {
     response
 }
 
-/// A ticket route's `OPTIONS`: a browser asks before it sends a request
-/// carrying a header of its own from another origin, which is every request
-/// from the desktop shell and from the development server. `methods` and
-/// `request_headers` are what the route lets such a page send.
 pub fn preflight(
     served: &ServedOrigin,
     headers: &HeaderMap,

@@ -11,8 +11,8 @@ function client(
 ) {
   let listener: (error: Error) => void = () => {}
   const fake = {
-    server: { health: vi.fn(health) },
-    conversation: { list: vi.fn(async () => ({ conversations: [{}, {}] })) },
+    connection: { getGatewayHealth: vi.fn(health) },
+    sessions: { list: vi.fn(async () => ({ items: [{}, {}] })) },
     close: vi.fn(),
     onClose: (next: (error: Error) => void) => {
       listener = next
@@ -96,7 +96,7 @@ describe("the dashboard", () => {
     opened(fake)
     await connecting
     expect(fake.close).toHaveBeenCalled()
-    expect(fake.server.health).not.toHaveBeenCalled()
+    expect(fake.connection.getGatewayHealth).not.toHaveBeenCalled()
     expect(dashboard.link.phase).toBe("standalone")
   })
 

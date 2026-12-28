@@ -25,7 +25,11 @@ export type ChatProfilesRead = (
   { readonly kind: "read"; readonly value: ChatProfiles } | { readonly kind: "failed" }
 ) & { readonly bindingAcknowledged?: true }
 
-const refusals: ReadonlySet<string> = new Set(["profile_required", "profile_not_usable"])
+const refusals: ReadonlySet<string> = new Set([
+  "profile_required",
+  "profile_not_usable",
+  "model_not_offered_by_provider",
+])
 
 export function isProfileRefusal(code: string | undefined): boolean {
   return code !== undefined && refusals.has(code)
@@ -71,8 +75,4 @@ export function readByChannel(
   return prior?.bound === undefined || answer.bound !== undefined
     ? answer
     : { ...answer, bound: prior.bound }
-}
-
-export function boundBySend(read: ChatProfiles, profileId: string): ChatProfiles {
-  return { ...read, bound: profileId }
 }

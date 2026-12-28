@@ -4,9 +4,11 @@ import { IconButton } from "./icon-button"
 
 export function CopyErrorDetails({
   details,
+  label = "Copy error details",
   className,
 }: {
   details: string
+  label?: string
   className?: string
 }) {
   const write = useClipboardWrite()
@@ -17,7 +19,7 @@ export function CopyErrorDetails({
     <IconButton
       className={className}
       icon={copied ? "check" : "copy"}
-      label={copied ? "Copied" : "Copy error details"}
+      label={copied ? "Copied" : label}
       size="sm"
       tone="faint"
       onClick={() =>

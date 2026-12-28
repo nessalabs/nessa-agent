@@ -134,15 +134,6 @@ pub fn leaving_together_into<Id: PartialEq>(
     count
 }
 
-/// Indices (oldest first) that leave together when `index` leaves: `index` and
-/// every listed row that joined its turn.
-pub fn leaving_together<Id: PartialEq>(rows: &[WindowRow<Id>], index: usize) -> Vec<usize> {
-    let mut out = vec![0usize; rows.len()];
-    let count = leaving_together_into(rows, index, &mut out);
-    out.truncate(count);
-    out
-}
-
 /// Oldest row the window may give up: not one that `stays`, nor one that joined
 /// a turn that `stays`.
 pub fn oldest_leaving<Id: PartialEq>(rows: &[WindowRow<Id>]) -> Option<usize> {

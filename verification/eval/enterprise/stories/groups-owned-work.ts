@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, nessaClient, person, story } from "../../src/index.ts"
 import { refused } from "../refusal.ts"
 import { teamChannel, teamWith } from "../team-work.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -20,20 +21,22 @@ export default story(
     const ada = await people.ada.client()
     const { before, groupId } = await teamWith(owner, people.ada.membershipId)
     const made = await teamChannel(ada, agents.codex, groupId, `owned-${seed}`)
-    const owning = await owner.groups.list()
+    const owning = await owner.organization.listGroups()
     assert.equal(
-      await refused(owner.groups.delete(owning.revision, groupId), groupRefusal),
+      await refused(
+        owner.organization.deleteGroup({ ifRevision: owning.revision, groupId }),
+        groupRefusal,
+      ),
       "group_owns_resources",
     )
-    const kept = await owner.groups.list()
+    const kept = await owner.organization.listGroups()
     assert.equal(kept.revision, owning.revision, "a refused delete changes nothing")
-    assert.ok(kept.groups.some((group) => group.id === groupId))
+    assert.ok(kept.items.some((group) => group.groupId === groupId))
     const adaId = people.ada.principalId
-    const taken = await ada.channels.transfer({
-      requestId: `taken-${seed}`,
-      channelId: made.channelId,
-      to: { kind: "person", id: adaId },
-    })
+    const taken = await ada.organization.setOwner(
+      { projectId: made.projectId, to: { kind: "person", id: adaId } },
+      { requestId: `taken-${seed}` },
+    )
     assert.deepEqual(
       [taken.from, taken.to],
       [
@@ -41,14 +44,17 @@ export default story(
         { kind: "person", id: adaId },
       ],
     )
-    const mine = (await ada.channels.list()).channels.find(
-      (channel) => channel.channelId === made.channelId,
+    const mine = (await everyProject(ada)).channels.find(
+      (channel) => channel.projectId === made.projectId,
     )
     assert.deepEqual(mine?.owner, { kind: "person", id: adaId })
-    await owner.groups.delete((await owner.groups.list()).revision, groupId)
+    await owner.organization.deleteGroup({
+      ifRevision: (await owner.organization.listGroups()).revision,
+      groupId,
+    })
     assert.deepEqual(
-      (await owner.groups.list()).groups.map((group) => group.id).sort(),
-      before.groups.map((group) => group.id).sort(),
+      (await owner.organization.listGroups()).items.map((group) => group.groupId).sort(),
+      before.items.map((group) => group.groupId).sort(),
     )
   },
 )

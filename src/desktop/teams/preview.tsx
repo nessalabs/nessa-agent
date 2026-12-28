@@ -1,12 +1,13 @@
-import type { AgentsDescribeResult, AgentsListResult } from "@nessa/client"
+import type { AgentsListDetailsResult, AgentsListResult } from "@nessa/client/internal"
 import described from "../../../protocol/defaults/agents-described.json"
 import listed from "../../../protocol/defaults/agents-listed-fixture.json"
 import { learnAgents } from "../../onboarding/model/onboarding"
+import { agentForProvider } from "../model/composer-options"
 import { catalogModels } from "../model/model-catalog"
 import { modelCatalog } from "../workspace/adapters/listed-catalog"
 import { useCallback, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
-import { NessaRpcError, type GroupView } from "@nessa/client"
+import { NessaRpcError, type GroupView } from "@nessa/client/internal"
 
 import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
@@ -15,6 +16,7 @@ import "../styles.css"
 import {
   ModelKeysSection,
   OwnerChoices,
+  PeoplePage,
   ProfilesSection,
   ProjectAccess,
   TeamPage,
@@ -26,23 +28,29 @@ import {
   type OwnerChoice,
   type TeamOwner,
   type TeamPerson,
+  type TeamModel,
   type TeamProfile,
   type WaitingInvite,
 } from "./index"
 
-learnAgents(described as AgentsDescribeResult)
+learnAgents(described as AgentsListDetailsResult)
 
 const groups: GroupView[] = [
-  { id: "org", parentId: null, name: "Nessa Labs", memberCount: 14 },
-  { id: "design", parentId: "org", name: "Design", memberCount: 7 },
-  { id: "product-design", parentId: "design", name: "Product design", memberCount: 4 },
-  { id: "brand", parentId: "design", name: "Brand", memberCount: 3 },
-  { id: "motion", parentId: "brand", name: "Motion", memberCount: 2 },
-  { id: "eng", parentId: "org", name: "Engineering", memberCount: 9 },
-  { id: "platform", parentId: "eng", name: "Platform", memberCount: 4 },
-  { id: "gateway", parentId: "platform", name: "Gateway", memberCount: 2 },
-  { id: "desktop", parentId: "eng", name: "Desktop", memberCount: 3 },
-  { id: "ops", parentId: "org", name: "Operations", memberCount: 2 },
+  { groupId: "org", parentId: null, name: "Nessa Labs", memberCount: 14 },
+  { groupId: "design", parentId: "org", name: "Design", memberCount: 7 },
+  {
+    groupId: "product-design",
+    parentId: "design",
+    name: "Product design",
+    memberCount: 4,
+  },
+  { groupId: "brand", parentId: "design", name: "Brand", memberCount: 3 },
+  { groupId: "motion", parentId: "brand", name: "Motion", memberCount: 2 },
+  { groupId: "eng", parentId: "org", name: "Engineering", memberCount: 9 },
+  { groupId: "platform", parentId: "eng", name: "Platform", memberCount: 4 },
+  { groupId: "gateway", parentId: "platform", name: "Gateway", memberCount: 2 },
+  { groupId: "desktop", parentId: "eng", name: "Desktop", memberCount: 3 },
+  { groupId: "ops", parentId: "org", name: "Operations", memberCount: 2 },
 ]
 
 const names = ["Saurav", "Arjun", "Mira", "Lena", "Jonas", "Priya", "Tomás"]
@@ -92,7 +100,24 @@ const profiles: TeamProfile[] = [
     access: "auto",
     bound: 1,
   },
+  {
+    id: "pf_drafter",
+    name: "Drafter",
+    agent: "codex",
+    model: "gpt-5.6-sol",
+    access: "ask",
+    bound: 2,
+  },
 ]
+
+const catalogue = catalogModels(modelCatalog(listed as AgentsListResult))
+const keyModels: readonly TeamModel[] = catalogue
+  .filter((model) => model.modelId !== "gpt-5.6-sol")
+  .map(({ provider, modelId, displayName }) => ({
+    agent: agentForProvider(provider) ?? "",
+    modelId,
+    displayName,
+  }))
 
 const tree = teamTree(groups)
 
@@ -113,7 +138,6 @@ function invitedAt(start: string | null, invites: readonly WaitingInvite[]): Inv
   if (start === null) return { managed: false }
   return {
     managed: true,
-    keeper: start === "provider" ? "provider" : "gateway",
     whole: true,
     invites:
       start === "provider"
@@ -183,7 +207,6 @@ function Preview() {
               ])
             }
             onOpen={() => {}}
-            onNewTeam={() => {}}
           />
         ) : null}
         {view === "team" ? (
@@ -192,7 +215,7 @@ function Preview() {
             teamId={teamId}
             people={{ kind: "read", value: { people, complete: true } }}
             owned={teamId === "design" ? owned : []}
-            onOpenTeam={(id) => setTeamId(id ?? "org")}
+            onOpenTeam={(id) => setTeamId(id ?? "design")}
             everyone={{ kind: "read", value: [...people, ...extra] }}
             onChange={(change) =>
               change.kind === "delete" && teamId === "design"
@@ -201,15 +224,17 @@ function Preview() {
                   })
                 : settle()
             }
-            inviteAction={invitesShown.action}
-            invites={invitesShown.section}
             profiles={
               <ProfilesSection
-                models={catalogModels(modelCatalog(listed as AgentsListResult))}
                 profiles={{
                   kind: "read",
-                  value: { revision: 1, profiles: teamId === "design" ? profiles : [] },
+                  value: {
+                    revision: 1,
+                    profiles: teamId === "design" ? profiles : [],
+                    models: keyModels,
+                  },
                 }}
+                catalogue={catalogue}
                 onChange={settle}
               />
             }
@@ -223,6 +248,16 @@ function Preview() {
                 onChange={settle}
               />
             }
+          />
+        ) : null}
+        {view === "people" ? (
+          <PeoplePage
+            people={{ kind: "read", value: people }}
+            invites={invitesShown}
+            onChange={settle}
+            placeAction={(action) => (
+              <div style={{ alignSelf: "flex-end", marginBottom: 12 }}>{action}</div>
+            )}
           />
         ) : null}
         {view === "access" ? (

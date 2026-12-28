@@ -30,7 +30,7 @@ owns the chart and the TLA+ model.
 
 - **PANELAPP-001** [model]: Across every interleaving of launches, quits, crashes, updates, setup replays and gateway stops, at most one panel runs, only Nessa starts the gateway, the panel runs only once Nessa has opened setup, a connected panel is Nessa's version, the panel is above setup only while Nessa is connected and, once caught up, exactly when setup is open, the panel's page shows Nessa's gateway startup across a Nessa restart, an install the panel asked for is never left in flight without Nessa, and setup records completion only after the panel said it is on screen.
   Model rules: host-startup-menu-bar-panel-app#OnePanel, host-startup-menu-bar-panel-app#GatewayByNessa, host-startup-menu-bar-panel-app#PanelAfterOffer, host-startup-menu-bar-panel-app#CheckedPanelIsCurrent, host-startup-menu-bar-panel-app#AboveNeedsLink, host-startup-menu-bar-panel-app#AboveMatchesSetup, host-startup-menu-bar-panel-app#PageShowsNessasGateway, host-startup-menu-bar-panel-app#InstallNeverStranded, host-startup-menu-bar-panel-app#RecordedOverShownPanel
-- **PANELAPP-002**: A message on the link is read only by the app it is for and arrives whole and in order; the panel admits only Nessa's token, leaves when Nessa names another build on disk, and does not link a Nessa of another version; only the panel takes an argument, the one Nessa launches it with.
+- **PANELAPP-002**: A message on the link is read only by the app it is for and arrives whole and in order; the panel admits only Nessa's token, leaves when Nessa names another build on disk or, in a development build, another gateway home, and does not link a Nessa of another version; only the panel takes an argument, the one Nessa launches it with.
   Check: `cargo test -p nessa-app app_link`.
 - **PANELAPP-003**: A bundled Nessa starts only the helper inside its own bundle, a bundled helper reaches only the Nessa that holds it, and a bare build starts its sibling binary.
   Check: `cargo test -p nessa-app app_link`.
@@ -48,6 +48,8 @@ owns the chart and the TLA+ model.
   Check: `cargo test -p nessa-app app_link::replica`.
 - **PANELAPP-010**: An install the panel asks for names the release it offered, and Nessa installs only that release: when it holds another, it refuses, keeps its own offer and downloads nothing.
   Check: `cargo test -p nessa-app updater::tests::an_install_asked_for_another_release_is_refused_and_keeps_the_offer`.
+- **PANELAPP-011**: Nessa launches Nessa Panel only when the panel it launched before is no longer running, so a slow start is waited for and a panel that ended is launched again.
+  Check: `cargo test -p nessa-app -- a_panel_that_is_slow_to_start_is_launched_once a_launched_panel_that_ended_is_launched_again a_launched_app_is_running_until_its_process_ends`. The interleaving is `OnePanel` in PANELAPP-001.
 
 ## Plan
 

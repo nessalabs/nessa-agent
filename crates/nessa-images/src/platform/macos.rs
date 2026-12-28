@@ -34,15 +34,11 @@ const LISTED_TYPES: [&str; 8] = [
     "public.avis",
     "public.jpeg-xl",
     "com.adobe.photoshop-image",
-    // DNG. Also a kind of camera RAW; named so the list reads whole.
     "com.adobe.raw-image",
 ];
 /// The kind every vendor's RAW type is declared under.
 const CAMERA_RAW: &str = "public.camera-raw-image";
 
-// `UTTypeConformsTo` is the C call behind uniform type identifiers. Apple marks
-// it deprecated in favour of an Objective-C class; it remains exported, and it
-// is the one way to ask this without an Objective-C runtime dependency.
 #[link(name = "CoreServices", kind = "framework")]
 extern "C" {
     fn UTTypeConformsTo(identifier: &CFString, kind: &CFString) -> u8;
@@ -52,12 +48,9 @@ pub(super) struct ImageIo;
 
 impl PlatformDecoder for ImageIo {
     fn decode(&self, input: &[u8], max_long_edge_px: u32) -> Result<DecodedImage, Error> {
-        // The result is drawn into memory sized from this, so it is bounded here
-        // and not only by whoever called.
         let long_edge = max_long_edge_px.clamp(1, MAX_PLATFORM_LONG_EDGE_PX);
         let data = CFData::from_bytes(input);
         // SAFETY: `data` is a live CFData, and no options dictionary is passed,
-        // so there are no generics to get wrong.
         let source =
             unsafe { CGImageSource::with_data(&data, None) }.ok_or(Error::UnsupportedEncoding)?;
         // SAFETY: `source` is a live image source; this only reads it.
@@ -69,16 +62,11 @@ impl PlatformDecoder for ImageIo {
         if !is_handed_on(&kind) {
             return Err(Error::UnsupportedEncoding);
         }
-        // Read from the file's header, before any pixel is decoded.
         let (source_width, source_height) = pixel_size(&source).ok_or(Error::Undecodable)?;
         check_pixels(source_width, source_height)?;
 
-        // "Thumbnail" is ImageIO's name for a decode to a bounded size. Made from
-        // the full image always, never from a small preview a file may embed, and
-        // with the recorded rotation applied.
         let yes: &CFType = CFBoolean::new(true).as_ref();
         let no: &CFType = CFBoolean::new(false).as_ref();
-        // At most 8,192, so it fits.
         let size = CFNumber::new_i32(long_edge as i32);
         // SAFETY: these statics are valid CFStrings for the life of the process.
         let keys: [&CFString; 4] = unsafe {
@@ -92,7 +80,6 @@ impl PlatformDecoder for ImageIo {
         let values: [&CFType; 4] = [yes, yes, size.as_ref(), no];
         let options = CFDictionary::from_slices(&keys, &values);
         // SAFETY: every key is a CFString and every value the CFBoolean or
-        // CFNumber that key is documented to take.
         let decoded = unsafe { source.thumbnail_at_index(0, Some(options.as_opaque())) }
             .ok_or(Error::Undecodable)?;
 
@@ -105,7 +92,6 @@ impl PlatformDecoder for ImageIo {
         else {
             return Err(Error::TooLargeToDecode);
         };
-        // ImageIO was asked for at most `long_edge`; hold it to that.
         if pixel_width.max(pixel_height) > long_edge {
             return Err(Error::TooLargeToDecode);
         }
@@ -114,16 +100,11 @@ impl PlatformDecoder for ImageIo {
             .checked_mul(height)
             .ok_or(Error::TooLargeToDecode)?;
 
-        // Draw into memory of a known layout, whatever the source's was: sRGB,
-        // eight bits a channel, red first, alpha last and premultiplied.
         let mut buffer = vec![0_u8; buffer_bytes];
         // SAFETY: the static is a valid CFString naming a colour space.
         let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))
             .ok_or(Error::Undecodable)?;
         // SAFETY: `buffer` is `height` rows of `row_bytes`, which is `width`
-        // pixels of four bytes: exactly the layout described to the context, in
-        // checked arithmetic. It outlives `context`, which is dropped below
-        // before `buffer` is read or moved.
         let context = unsafe {
             CGBitmapContextCreate(
                 buffer.as_mut_ptr().cast(),
@@ -149,8 +130,6 @@ impl PlatformDecoder for ImageIo {
         straighten_alpha(&mut buffer);
         let pixels =
             RgbaImage::from_raw(pixel_width, pixel_height, buffer).ok_or(Error::Undecodable)?;
-        // Everything ImageIO is asked about here is a photograph or a rendering
-        // of one, so the result is treated as one and fitted as JPEG first.
         Ok(DecodedImage { pixels })
     }
 }
@@ -173,8 +152,6 @@ fn pixel_size(source: &CGImageSource) -> Option<(u32, u32)> {
     // SAFETY: `source` is a live image source and no options are passed.
     let properties = unsafe { source.properties_at_index(0, None) }?;
     // SAFETY: an image property dictionary is keyed by CFString, and every
-    // value in it is some CoreFoundation object, which is all `CFType` claims.
-    // Each value's real type is checked before use.
     let properties = unsafe { properties.cast_unchecked::<CFString, CFType>() };
     let number = |key: &CFString| -> Option<u32> {
         let value: CFRetained<CFType> = properties.get(key)?;

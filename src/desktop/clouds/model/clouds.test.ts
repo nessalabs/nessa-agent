@@ -1,17 +1,9 @@
 import { expect, it } from "vitest"
-import { cloudChoices, cloudProvider, clouds, isCloud } from "./clouds"
+import { cloudChoices, cloudProvider, clouds } from "./clouds"
 
 it("lists every cloud once, in the order the pickers offer them", () => {
   expect(clouds.map((cloud) => cloud.id)).toEqual(["boat", "agent37"])
   for (const cloud of clouds) expect(cloudProvider(cloud.id)).toBe(cloud)
-})
-
-it("knows a cloud's word and no other, not even an inherited key", () => {
-  expect(isCloud("boat")).toBe(true)
-  expect(isCloud("agent37")).toBe(true)
-  expect(isCloud("pool")).toBe(false)
-  expect(isCloud("devbox")).toBe(false)
-  expect(isCloud("toString")).toBe(false)
 })
 
 it("offers each cloud, disabling one not connected and saying so when asked", () => {

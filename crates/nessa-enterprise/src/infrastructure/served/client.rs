@@ -70,11 +70,6 @@ impl ServedAuthority {
         self
     }
 
-    pub fn with_timeout(mut self, timeout: Duration) -> Self {
-        self.timeout = timeout;
-        self
-    }
-
     pub fn pins(&self) -> &TlsRootPins {
         &self.pins
     }

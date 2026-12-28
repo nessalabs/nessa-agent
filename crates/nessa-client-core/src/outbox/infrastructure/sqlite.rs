@@ -9,14 +9,17 @@ use crate::outbox::domain::{
     PhoneIntent, PhoneOutcome, PhoneRecord, UnknownCause,
 };
 use nessa_auth::application::ports::Clock;
-use nessa_local_database::{
+use nessa_data::local::{
     rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior},
-    OpenError, Schema,
+    OpenError, Schema, Upgrade,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
+
+/// A stored refusal takes the name its code has now.
+const UPGRADES: [Upgrade; 1] = [Upgrade::new(1, include_str!("renamed-codes.sql"))];
 
 /// How long a waiting retry holds for the writer lease.
 const LEASE_WAIT: Duration = Duration::from_secs(30);
@@ -28,8 +31,10 @@ pub struct SqliteIntents {
 }
 impl SqliteIntents {
     pub(crate) fn open(path: &Path) -> Result<Self, StoreError> {
-        let schema = Schema::new(include_str!("schema.sql")).map_err(open_error)?;
-        let connection = nessa_local_database::open(path, &schema).map_err(open_error)?;
+        let schema = Schema::new(include_str!("schema.sql"))
+            .and_then(|schema| schema.with_upgrades(&UPGRADES))
+            .map_err(open_error)?;
+        let connection = nessa_data::local::open(path, &schema).map_err(open_error)?;
         connection.busy_timeout(LEASE_WAIT).map_err(unavailable)?;
         Ok(Self {
             connection,
@@ -62,8 +67,6 @@ pub fn open<G: PhoneGateway, I: CommandIds>(
 impl IntentStore for SqliteIntents {
     fn load(&mut self, id: &PhoneCommandId) -> Result<Option<PhoneRecord>, StoreError> {
         let Some(record) = read_record(&self.connection, id.as_str())? else {
-            // Events left behind a deleted row are not "never saved"
-            // (`an_orphaned_audit_history_is_corrupt`).
             if events_without_owner(&self.connection, Some(id.as_str()))? {
                 return Err(StoreError::Corrupt);
             }
@@ -112,8 +115,6 @@ impl IntentStore for SqliteIntents {
     }
 
     fn list(&mut self) -> Result<Vec<PhoneRecord>, StoreError> {
-        // The same orphan is corrupt when enumerating, so a surviving row is
-        // not returned in its place (`an_orphaned_audit_history_is_corrupt`).
         if events_without_owner(&self.connection, None)? {
             return Err(StoreError::Corrupt);
         }
@@ -560,7 +561,7 @@ fn predecessor_ids(connection: &Connection, id: &str) -> Result<Vec<String>, Sto
 
 fn record_row(
     row: &Row<'_>,
-) -> Result<Result<PhoneRecord, StoreError>, nessa_local_database::rusqlite::Error> {
+) -> Result<Result<PhoneRecord, StoreError>, nessa_data::local::rusqlite::Error> {
     let canonical: Vec<u8> = row.get(0)?;
     let departed: i64 = row.get(1)?;
     let outcome: String = row.get(2)?;
@@ -628,7 +629,7 @@ fn assemble(stored: StoredIntent<'_>) -> Result<PhoneRecord, StoreError> {
 
 fn event_row(
     row: &Row<'_>,
-) -> Result<Result<(i64, IntentEvent), StoreError>, nessa_local_database::rusqlite::Error> {
+) -> Result<Result<(i64, IntentEvent), StoreError>, nessa_data::local::rusqlite::Error> {
     let ordinal: i64 = row.get(0)?;
     let cause: String = row.get(1)?;
     let outcome: String = row.get(2)?;
@@ -679,8 +680,8 @@ fn outcome_columns(outcome: PhoneOutcome) -> (&'static str, Option<String>, Opti
 fn failure_text(failure: PhoneFailure) -> String {
     match failure {
         PhoneFailure::Conversation(code) => code.as_str().to_owned(),
-        PhoneFailure::Forbidden => "forbidden".to_owned(),
-        PhoneFailure::Unauthorized => "unauthorized".to_owned(),
+        PhoneFailure::Forbidden => "not_allowed".to_owned(),
+        PhoneFailure::Unauthorized => "not_signed_in".to_owned(),
     }
 }
 
@@ -698,8 +699,6 @@ fn parse_outcome(
     failure: Option<&str>,
     unknown: Option<&str>,
 ) -> Result<PhoneOutcome, StoreError> {
-    // The same tagged union as `phone_intent`. An extra column is corrupt,
-    // not dropped (`an_event_column_contradiction_is_corrupt`).
     let columns = match outcome {
         "failed" => failure.is_some() && unknown.is_none(),
         "unknown" => unknown.is_some() && failure.is_none(),
@@ -789,20 +788,18 @@ fn departed_bit(departed: bool) -> i64 {
     }
 }
 
-fn write_error(error: nessa_local_database::rusqlite::Error) -> StoreError {
+fn write_error(error: nessa_data::local::rusqlite::Error) -> StoreError {
     match error.sqlite_error_code() {
-        Some(nessa_local_database::rusqlite::ErrorCode::ConstraintViolation) => {
-            StoreError::Conflict
-        }
+        Some(nessa_data::local::rusqlite::ErrorCode::ConstraintViolation) => StoreError::Conflict,
         _ => unavailable(error),
     }
 }
 
-fn unavailable(error: nessa_local_database::rusqlite::Error) -> StoreError {
+fn unavailable(error: nessa_data::local::rusqlite::Error) -> StoreError {
     match error.sqlite_error_code() {
         Some(
-            nessa_local_database::rusqlite::ErrorCode::DatabaseCorrupt
-            | nessa_local_database::rusqlite::ErrorCode::NotADatabase,
+            nessa_data::local::rusqlite::ErrorCode::DatabaseCorrupt
+            | nessa_data::local::rusqlite::ErrorCode::NotADatabase,
         ) => StoreError::Corrupt,
         _ => StoreError::Unavailable,
     }

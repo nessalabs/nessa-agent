@@ -49,8 +49,6 @@ export const AUTHORITY_PROCESS = "enterprise-authority"
 export const SECOND_ORG_PROCESS = "second-org"
 export const AUTHORITY_RECORDS = "enterprise.authority"
 export const ANSWER_RECORDS = "enterprise.answers"
-export const EVAL_ISSUER = "https://sign-in.eval.example"
-export const EVAL_CLIENT = HOSTED_OIDC_CLIENT
 export const SERVED_ENTERPRISE = "ent-eval"
 export const CALL_TIMEOUT_MS = 5_000
 export const PAUSED_CALL_TIMEOUT_MS = 400
@@ -144,12 +142,18 @@ export type SecondOrg = {
   owner(): Promise<PersonClient>
 }
 
+export type OrgFront = {
+  environment(): Readonly<Record<string, string>>
+  forward(gatewayUrl: string): void
+}
+
 export type EnterpriseOptions = {
   readonly orgs?: number
   readonly joined?: boolean
   readonly linked?: boolean
   readonly secondOrg?: boolean
   readonly maxAgeMs?: number
+  readonly fronts?: () => Promise<readonly OrgFront[]>
   readonly local?: LocalGatewayOptions
   readonly host?: HostEnvironment
 }
@@ -864,10 +868,10 @@ function secondOrgHandle(prepared: PreparedHarness): SecondOrg {
     url,
     ownerTokenFile,
     async owner() {
-      const { NessaClient } = await loadClient()
-      return NessaClient.connect({
+      const { connectWindow } = await loadClient()
+      return connectWindow({
         stage: "ci",
-        url: `${url.replace(/^http/, "ws")}/session`,
+        url: `${url.replace(/^http/, "ws")}/connection`,
         role: "surface",
         surface: { kind: "panel", instance: SECOND_ORG_PROCESS },
         client: { id: SECOND_ORG_PROCESS, version: "0.1.0", platform: "node" },
@@ -882,7 +886,11 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
   const probe = gateway.local(options.local)
   return {
     name: "local",
-    provides: [...probe.provides, "enterprise.authority"],
+    provides: [
+      ...probe.provides,
+      "enterprise.authority",
+      ...(options.linked ? (["enterprise.link"] as const) : []),
+    ],
     capabilities: probe.capabilities,
     async prepare(context: ProcessContext) {
       const host = options.host ?? process.env
@@ -916,7 +924,10 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
           idp.member(FOUNDER_SUBJECT, "admin")
           idp.member("admin_a", "admin")
           idp.member("admin_b", "admin")
+          idp.person("admin_a", { name: "Ada Acme" })
+          idp.person("admin_b", { name: "Gil Globex" })
         }
+        const fronts = (await options.fronts?.()) ?? []
         const firstOptions: LocalGatewayOptions = linked
           ? {
               ...options.local,
@@ -925,6 +936,7 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
               environment: {
                 ...idp.environment(),
                 NESSA_ENTERPRISE_IDENTITY_DIR: join(tlsDir, orgNames[0]!),
+                ...fronts[0]?.environment(),
                 ...options.local?.environment,
               },
             }
@@ -941,6 +953,7 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
                 environment: {
                   ...idp.environment(),
                   NESSA_ENTERPRISE_IDENTITY_DIR: join(tlsDir, orgNames[1]!),
+                  ...fronts[1]?.environment(),
                 },
               }
             : {
@@ -950,6 +963,8 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
               }
           second = await gateway.local(secondOptions).prepare(context)
         }
+        for (const [at, held] of [prepared, second].entries())
+          if (held) fronts[at]?.forward(held.gateway.url)
         const orgList = orgNames.map((name) => {
           const pair = bundle.certs.get(name)
           if (pair === undefined) throw new Error(`missing client cert for ${name}`)
@@ -1415,7 +1430,7 @@ const EMPTY_PLANT: AuthorityRow = {
   orgs: [],
   audit: [{ outcome: "founded", revision: 1 }],
   boot: PLANTED_BOOT,
-  refusals: ["forbidden"],
+  refusals: ["not_allowed"],
 }
 
 export const answersMatchAudit: Invariant = {

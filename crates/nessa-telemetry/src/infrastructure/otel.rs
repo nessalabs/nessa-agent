@@ -103,8 +103,6 @@ impl OtelSink {
     /// [`OtelUnavailable`] when the exporter cannot be built.
     pub fn new(settings: &OtelSettings) -> Result<Self, OtelUnavailable> {
         use opentelemetry_otlp::WithExportConfig;
-        // The exporter's HTTP client is reqwest built without a TLS provider
-        // of its own: the process's is ring, as for every other client.
         let _ = rustls::crypto::ring::default_provider().install_default();
         let builder = opentelemetry_otlp::SpanExporter::builder().with_http();
         let builder = match &settings.endpoint {
@@ -159,8 +157,6 @@ impl OtelSink {
             Some(parent) => Context::new().with_remote_span_context(context(parent)),
             None => Context::new(),
         };
-        // With a parent the SDK takes the parent's trace, which is the one
-        // this span names too; without, it asks for the named one.
         NAMED.with(|named| named.set(Some((trace_id(span), span_id(span)))));
         let started = builder.start_with_context(&self.tracer, &parent);
         NAMED.with(|named| named.set(None));
@@ -173,7 +169,7 @@ impl Sink for OtelSink {
         match shape {
             Shape::SpanStart { .. } | Shape::SpanEnd { .. } | Shape::Span { .. } => true,
             Shape::Point { within } => within.is_some(),
-            Shape::Measure { .. } => false,
+            Shape::Measure { .. } | Shape::Raised { .. } | Shape::Failed { .. } => false,
         }
     }
 
@@ -187,8 +183,6 @@ impl Sink for OtelSink {
                 let Ok(mut open) = self.open.lock() else {
                     return;
                 };
-                // A span already open keeps its first start: a caller that
-                // offers the same work again tells the same span.
                 if open.contains_key(span) {
                     return;
                 }
@@ -235,7 +229,10 @@ impl Sink for OtelSink {
                     }
                 }
             }
-            Shape::Point { within: None } | Shape::Measure { .. } => {}
+            Shape::Point { within: None }
+            | Shape::Measure { .. }
+            | Shape::Raised { .. }
+            | Shape::Failed { .. } => {}
         }
     }
 
@@ -425,7 +422,6 @@ mod tests {
         sink.flush();
         let (path, body) = received.join().unwrap();
         assert!(path.starts_with("POST /v1/traces "), "{path}");
-        // The turn carries the identities its names give, not random ones.
         let holds = |bytes: &[u8]| body.windows(bytes.len()).any(|window| window == bytes);
         assert!(holds(&named.trace_id().to_bytes()));
         assert!(holds(&named.span_id().to_bytes()));
@@ -459,13 +455,11 @@ mod tests {
         sink.most_open = 3;
         let at = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
         let span = |name: &'static str| SpanRef::new("trace", name);
-        // One long-lived span of another name, oldest of all, stays.
         sink.emit(&Event::span_start("decision", span("waiting"), at));
         sink.emit(&Event::span_start("turn", span("a"), at).attr("first", true));
         sink.emit(&Event::span_start("turn", span("a"), at).attr("second", true));
         sink.emit(&Event::span_start("turn", span("b"), at));
         assert_eq!(sink.open.lock().unwrap().len(), 3);
-        // Full: the oldest turn goes, not the older decision.
         sink.emit(&Event::span_start("turn", span("c"), at));
         let open = sink
             .open

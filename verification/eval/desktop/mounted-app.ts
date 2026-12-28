@@ -6,7 +6,8 @@ import type { PersonClient } from "../src/api.ts"
 import { waitFor, type CheckContext } from "../src/index.ts"
 import { closeSettings } from "../src/window-settings.ts"
 import { libraryRows } from "./library.ts"
-import { openAppsSettings, settledApps } from "./pages/apps.ts"
+import { openAppPage, settledApps, switchedOn } from "./pages/apps.ts"
+import { sentPackage } from "../src/client-steps.ts"
 
 type Engine = "chromium" | "webkit"
 
@@ -31,16 +32,24 @@ export async function saveStudySheetInWindow(
   const owner = await people.owner.app()
   const installs = installer ?? owner
   const pkg = await loadStudentWorkspacePackage()
-  const review = await installs.apps.review(pkg)
+  const review = await installs.plugins.review({
+    transfer: await sentPackage(installs, pkg),
+  })
   assert.deepEqual([...review.requestedCapabilities].sort(), [
     "artifacts.change",
-    "chats.change",
     "issues.change",
+    "sessions.change",
   ])
-  await installs.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
-  await installs.apps.setMounted("student-workspace", true, `eval-${randomUUID()}`)
-  const own = (await installs.apps.installed()).find(
-    (app) => app.appId === "student-workspace",
+  await installs.plugins.install(
+    { transfer: await sentPackage(installs, pkg), reviewedDigest: review.digest },
+    { requestId: `eval-${randomUUID()}` },
+  )
+  await installs.plugins.setPinned(
+    { pluginId: "student-workspace", sidebar: true },
+    { requestId: `eval-${randomUUID()}` },
+  )
+  const own = (await installs.plugins.list()).items.find(
+    (app) => app.pluginId === "student-workspace",
   )?.setup?.projectId
   assert.ok(own, "setup made the app's own project")
 
@@ -62,7 +71,7 @@ export async function saveStudySheetInWindow(
   await app.getByRole("status").filter({ hasText: "Saved." }).waitFor()
 
   const listed = await waitFor(
-    () => libraryRows(owner, { channelId: own }),
+    () => libraryRows(owner, { projectId: own }),
     (found) => found.rows.length === 1,
     abort,
     "PLUGIN-003 save-study-sheet-without-asking: one artifact in the app's own project, nothing asked",
@@ -70,7 +79,8 @@ export async function saveStudySheetInWindow(
   const [sheet] = listed.rows
   assert.ok(sheet)
   assert.match(sheet.name, /study sheet\.md$/)
-  return { owner, opened, sheet }
+  assert.ok(sheet.sessionId)
+  return { owner, opened, sheet: { ...sheet, sessionId: sheet.sessionId } }
 }
 
 export async function mountedAppSidebar(
@@ -79,23 +89,30 @@ export async function mountedAppSidebar(
 ): Promise<void> {
   const owner = await people.owner.app()
   const pkg = await loadStudentWorkspacePackage()
-  const review = await owner.apps.review(pkg)
-  await owner.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
+  const review = await owner.plugins.review({
+    transfer: await sentPackage(owner, pkg),
+  })
+  await owner.plugins.install(
+    { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
+    { requestId: `eval-${randomUUID()}` },
+  )
 
   const opened = await people.owner.window(engine, { host: "desktop" })
   const { page } = opened
 
-  await openAppsSettings(page, abort)
-  const pinButton = page.locator('[data-installed-app-mount="student-workspace"]')
-  await pinButton.waitFor()
-  assert.equal((await pinButton.textContent())?.trim(), "Pin")
-  await pinButton.click()
-  await settledApps(page, abort, "Pin student-workspace")
+  await openAppPage(page, abort, "student-workspace")
+  const pinned = page.locator(
+    '[data-installed-app-mount="student-workspace"] [role="switch"]',
+  )
+  await pinned.waitFor()
+  assert.equal(await switchedOn(pinned), false)
+  await pinned.click()
+  await settledApps(page, abort, "Show student-workspace in the sidebar")
   await waitFor(
-    async () => (await pinButton.textContent())?.trim(),
-    (text) => text === "Unpin",
+    () => switchedOn(pinned),
+    (on) => on,
     abort,
-    `${engine}: Pin button to flip to Unpin`,
+    `${engine}: Show in the sidebar to turn on`,
   )
   await closeSettings(page, abort)
 

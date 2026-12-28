@@ -8,7 +8,7 @@ export default story(
   {
     rule: "LIBRARY-005",
     scenario: "lists-own-and-shared",
-    needs: ["world.local", "people.many", "agent.mock", "artifact.library"],
+    needs: ["world.local", "people.many", "agent.mock", "artifacts.list"],
     world: {
       gateway: gateway.local(),
       people: { owner: person({ role: "owner" }), reader: person() },
@@ -60,18 +60,16 @@ export default story(
       "nothing of a chat nobody shared is listed",
     )
 
-    const resource = { kind: "conversation" as const, id: shared }
+    const resource = { kind: "session" as const, id: shared }
     const subject = { kind: "person" as const, id: people.reader.principalId }
-    const granted = await owner.shares.grant({
-      requestId: `${shared}-library`,
-      resource,
-      subject,
-      access: "read",
-    })
+    const granted = await owner.sharing.setShare(
+      { resource, subject, access: "read" },
+      { requestId: `${shared}-library` },
+    )
     assert.equal(granted.applied, true)
     const { rows } = await libraryRows(reader)
     assert.deepEqual(
-      rows.map((row) => [row.conversationId, row.name, row.reach, row.publisher]),
+      rows.map((row) => [row.sessionId, row.name, row.reach, row.publisher]),
       [[shared, "plan.md", "share", "agent"]],
       "the shared chat's artifact is listed as shared, the other chat's is not",
     )
@@ -86,12 +84,10 @@ export default story(
       "the name query is case folded",
     )
 
-    await owner.shares.revoke({
-      requestId: `${shared}-library-stop`,
-      resource,
-      subject,
-      expectedRevision: granted.revision,
-    })
+    await owner.sharing.revokeShare(
+      { resource, subject, ifRevision: granted.revision },
+      { requestId: `${shared}-library-stop` },
+    )
     assert.deepEqual(
       (await libraryRows(reader)).rows,
       [],

@@ -26,6 +26,12 @@ export const probes = [
   },
   {
     document,
+    name: "Nessa launches the panel again while the first one is still starting",
+    expectedRules: ["OnePanel"],
+    mutate: noDrops(steadyGateway(oneLaunch(off("OneLaunchAtATime")))),
+  },
+  {
+    document,
     name: "A panel from the old bundle stays linked to an updated Nessa",
     expectedRules: ["CheckedPanelIsCurrent"],
     mutate: off("StaleLeaves"),

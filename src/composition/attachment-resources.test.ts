@@ -61,15 +61,13 @@ it("keeps a sent image's preview for its turn, and releases it with the conversa
     stageAttachment({
       id: "c0",
       placementId: "a1",
-      file: { digest: `sha256:${"ab".repeat(32)}`, mimeType: "image/png", size: 3 },
+      file: { digest: `sha256:${"ab".repeat(32)}`, mediaType: "image/png", size: 3 },
       bytes: dependencies.attachments.bytes(image!)!,
     }),
   )
   await store.dispatch(followConversation("c0"))
   const sent = await store.dispatch(sendDraft({ content: [], id: "c0" }))
   expect(sent.meta.requestStatus).toBe("fulfilled")
-  // The draft is empty, the gateway has echoed the turn back by reference, and
-  // the transcript still paints the turn from the local URL.
   const conversation = store.getState().conversation.conversations[0]!
   expect(conversation.draft).toEqual([])
   expect(conversation.turns[0]).toMatchObject({
@@ -89,8 +87,6 @@ it("does not let sent messages use up what attaching needs", async () => {
   const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
   const dependencies = createDependencies({ conversation: scenarioEffects("echo") })
   const store = makeStore(dependencies)
-  // Five messages, each one 64 MiB original that the gateway stored small.
-  // Native Blob sizes own accounting; accepted previews release older originals.
   const sentIds: import("../conversation/testing").AttachmentResource[] = []
   for (let message = 0; message < 5; message++) {
     const [image] = dependencies.attachments.add([
@@ -111,7 +107,7 @@ it("does not let sent messages use up what attaching needs", async () => {
       stageAttachment({
         id: "c0",
         placementId: `a${message + 1}`,
-        file: { digest: `sha256:${"ab".repeat(32)}`, mimeType: "image/png", size: 3 },
+        file: { digest: `sha256:${"ab".repeat(32)}`, mediaType: "image/png", size: 3 },
         bytes: new Blob(["png"]),
       }),
     )
@@ -119,11 +115,8 @@ it("does not let sent messages use up what attaching needs", async () => {
     const sent = await store.dispatch(sendDraft({ content: [], id: "c0" }))
     expect(sent.meta.requestStatus).toBe("fulfilled")
   }
-  // Every draft is empty, and the whole budget is there to attach with.
   expect(store.getState().conversation.conversations[0]!.draft).toEqual([])
   expect(dependencies.attachments.canAdd(MAX_SESSION_ATTACHMENT_BYTES)).toBe(true)
-  // Only the newest original is still kept as a preview; the older four were
-  // released and their turns fell back to the reference tile.
   expect(revoke).toHaveBeenCalledTimes(4)
   expect(sentIds.map((id) => dependencies.attachments.bytes(id) !== undefined)).toEqual([
     false,
@@ -166,14 +159,13 @@ it("AL7/AL9: shared resources stay budgeted until the last needed placement is g
     stageAttachment({
       id: "c0",
       placementId: "a1",
-      file: { digest: `sha256:${"ab".repeat(32)}`, mimeType: "image/png", size: 3 },
+      file: { digest: `sha256:${"ab".repeat(32)}`, mediaType: "image/png", size: 3 },
       bytes: dependencies.attachments.bytes(resource!)!,
     }),
   )
   await store.dispatch(followConversation("c0"))
   const sent = await store.dispatch(sendDraft({ content: [], id: "c0" }))
   expect(sent.meta.requestStatus).toBe("fulfilled")
-  // One accepted preview does not exempt a second draft sharing the original.
   expect(dependencies.attachments.canAdd(MAX_SESSION_ATTACHMENT_BYTES - 2)).toBe(false)
   store.dispatch(closeConversation("c1"))
   expect(dependencies.attachments.canAdd(MAX_SESSION_ATTACHMENT_BYTES)).toBe(true)
@@ -192,13 +184,12 @@ it("AL17/AL19/AL20: fabricated size-one metadata cannot hide 128MiB native origi
   const dependencies = createDependencies({
     conversation: {
       ...gateway,
-      // The gateway normalizes originals; its retained reference is smaller.
       stageAttachment: (id, _file, _bytes, signal) =>
         gateway.stageAttachment(
           id,
           {
             digest: `sha256:${"ef".repeat(32)}`,
-            mimeType: "image/png",
+            mediaType: "image/png",
             size: 1,
           },
           new Blob(["x"], { type: "image/png" }),
@@ -243,7 +234,7 @@ it("AL17/AL19/AL20: fabricated size-one metadata cannot hide 128MiB native origi
         placementId: placed.placementId,
         file: {
           digest: `sha256:${"ab".repeat(32)}`,
-          mimeType: resource.mimeType,
+          mediaType: resource.mimeType,
           size: resource.size,
         },
         bytes: dependencies.attachments.bytes(resource)!,
@@ -301,7 +292,7 @@ it("AL19/AL21: resource references survive refused recovery and Redux still reje
       placementId: "a1",
       file: {
         digest: `sha256:${"ab".repeat(32)}`,
-        mimeType: resource!.mimeType,
+        mediaType: resource!.mimeType,
         size: resource!.size,
       },
       bytes: dependencies.attachments.bytes(resource!)!,

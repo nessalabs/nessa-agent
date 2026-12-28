@@ -1,37 +1,16 @@
-/**
- * How one message the gateway sends again reads in the transcript: the turns
- * of a resume chain fold into the person's message once, with one caption
- * above it that says where the retries stand
- * (`docs/state/services/desktop/chat/retry-a-failed-turn.md`).
- *
- * The gateway owns every fact here: which turn carries on which
- * (`resumedFrom`), how many tries came before one (`resumeAttempt`), whether
- * an ended turn will be sent again (`retryOwed`), and when (`retryAtMs`).
- * This only reads the newest attempt of a chain, so a view that lists only
- * part of a chain still reads right.
- */
+export type RetryPhase =
+  "waiting" | "running" | "recovered" | "failed" | "stopped" | "unsent"
 
-/** Where a chain's retries stand, as the caption says it. */
-export type RetryPhase = "waiting" | "running" | "recovered" | "failed" | "stopped"
-
-/** The caption over a message the gateway is sending, or sent, again. */
 export interface RetryCaption {
   readonly phase: RetryPhase
-  /**
-   * `waiting`: the try the gateway will send next. `running`: the try now
-   * running. Otherwise: how many tries were made.
-   */
   readonly tries: number
-  /** `waiting` only: when the next try is due, on this window's clock. */
   readonly atMs?: number
-  /** Each different reason a try failed, once, oldest first. */
   readonly errors: readonly string[]
   readonly resend?: string
 }
 
-/** What the fold reads of one attempt in a chain. */
 export interface RetryAttempt {
-  readonly executionId: string
+  readonly turnId: string
   readonly resumedFrom?: string
   readonly resumeAttempt?: number
   readonly status:
@@ -43,14 +22,10 @@ export interface RetryAttempt {
     | "injected"
     | "unresolved"
   readonly retryOwed?: boolean
+  readonly notSent?: boolean
   readonly error?: string
 }
 
-/**
- * The turns in order, each chain gathered at its first listed attempt: a turn
- * that carries on one listed before it joins that turn's chain. A turn whose
- * predecessor is not listed (the view starts partway) starts its own.
- */
 export function retryChains<T extends RetryAttempt>(turns: readonly T[]): T[][] {
   const chains: T[][] = []
   const chainOf = new Map<string, T[]>()
@@ -60,17 +35,11 @@ export function retryChains<T extends RetryAttempt>(turns: readonly T[]): T[][] 
     const chain = found ?? []
     if (!found) chains.push(chain)
     chain.push(turn)
-    chainOf.set(turn.executionId, chain)
+    chainOf.set(turn.turnId, chain)
   }
   return chains
 }
 
-/**
- * Where one chain stands, or nothing for a first try that did not fail and
- * will not be sent again. A failure, retried or not, is `failed`: the window
- * says it once, under the person's message. `atMs` is the gateway's due
- * time already moved onto this window's clock.
- */
 export function retryCaption(
   chain: readonly RetryAttempt[],
   atMs?: number,
@@ -84,7 +53,6 @@ export function retryCaption(
       ),
     ),
   ]
-  // The newest try's own number, not how many tries the view lists.
   const tries = (latest.resumeAttempt ?? 0) + 1
   if (latest.retryOwed === true)
     return {
@@ -93,6 +61,7 @@ export function retryCaption(
       ...(atMs === undefined ? {} : { atMs }),
       errors,
     }
+  if (latest.notSent === true) return { phase: "unsent", tries, errors }
   if (latest.status === "failed") return { phase: "failed", tries, errors }
   if (tries === 1) return undefined
   switch (latest.status) {
@@ -122,7 +91,7 @@ export function answeringTurns<
   for (;;) {
     if (seen.has(current)) return undefined
     seen.add(current)
-    executions.push(...current.map((attempt) => attempt.executionId))
+    executions.push(...current.map((attempt) => attempt.turnId))
     const newest = current[current.length - 1]
     if (!newest) return undefined
     if (newest.status !== "injected" || !newest.steeringTarget)
@@ -135,19 +104,21 @@ export function answeringTurns<
       }
     const target = newest.steeringTarget
     const next = chains.find((other) =>
-      other.some((attempt) => attempt.executionId === target),
+      other.some((attempt) => attempt.turnId === target),
     )
     if (!next) return undefined
     current = next
   }
 }
 
-/** Whether a chain's newest attempt shows how it ended: only once no retry waits. */
+export function saidUnderMessage(caption: RetryCaption | undefined): boolean {
+  return caption?.phase === "failed" || caption?.phase === "unsent"
+}
+
 export function showsTerminal(chain: readonly RetryAttempt[]): boolean {
   return chain[chain.length - 1]?.retryOwed !== true
 }
 
-/** The words of a caption. `nowMs` is this window's clock. */
 export function retryCaptionText(caption: RetryCaption, nowMs: number): string {
   switch (caption.phase) {
     case "waiting": {
@@ -161,6 +132,8 @@ export function retryCaptionText(caption: RetryCaption, nowMs: number): string {
     case "recovered":
     case "stopped":
       return caption.tries === 2 ? "Retried 1 time" : `Retried ${caption.tries - 1} times`
+    case "unsent":
+      return "Not sent"
     case "failed":
       return caption.tries === 1 ? "Failed" : `Failed after ${caption.tries} tries`
   }

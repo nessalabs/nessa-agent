@@ -2,7 +2,14 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { installPackage } from "../apps.ts"
-import { grantSwitches, hostWindow, switchedOn } from "../pages/apps.ts"
+import {
+  grantSwitches,
+  hostWindow,
+  openAppPage,
+  settledApps,
+  switchedOn,
+  uninstallApp,
+} from "../pages/apps.ts"
 
 export default story(
   {
@@ -20,6 +27,7 @@ export default story(
     }))
     const { window, host } = await hostWindow(people.owner, abort)
     const page = window.page
+    await openAppPage(page, abort, appId)
     await page.locator(`[data-installed-app-open="${appId}"]`).click()
     const switches = grantSwitches(page, appId)
     await switches.nth(1).waitFor()
@@ -64,8 +72,8 @@ export default story(
 
     await page.locator(`[data-installed-app-stop="${appId}"]`).click()
     await page.locator(`[data-installed-app-open="${appId}"]`).waitFor()
-    await page.locator(`[data-installed-app-uninstall="${appId}"]`).click()
-    await page.locator(`[data-installed-app="${appId}"]`).waitFor({ state: "detached" })
+    await settledApps(page, abort, "Stop")
+    await uninstallApp(page, abort, appId)
     await waitFor(
       () => host.asked(),
       (asked) => asked.appRemoved.includes(appId),

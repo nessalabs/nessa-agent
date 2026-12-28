@@ -1,6 +1,3 @@
-//! Cancel an uninstalled issued intent without manufacturing a live registration.
-//! Original Auth proof is checked by application; this owner correlates retained
-//! input, credential and terminal kind before publication and private deletion.
 use super::{
     audit::{Record, RegistrationChange},
     intents,
@@ -13,7 +10,7 @@ use super::{
 use crate::application::{
     OutboxError, RegistrationIntent, RegistrationStop, UninstalledCancellation,
 };
-use nessa_local_database::rusqlite::{Connection, OptionalExtension};
+use nessa_data::local::rusqlite::{Connection, OptionalExtension};
 
 enum Ownership {
     Reserved(Box<RegistrationIntent>),

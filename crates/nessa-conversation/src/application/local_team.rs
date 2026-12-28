@@ -1,5 +1,5 @@
 use super::{SandboxFuture, SandboxRun};
-use nessa_sdk::domain::agent_execution::leases::LeaseRefusal;
+use nessa_agent_domain::agent_execution::leases::LeaseRefusal;
 use std::sync::Arc;
 
 pub trait LocalTeamRuns: Send + Sync {

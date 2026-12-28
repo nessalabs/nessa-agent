@@ -7,8 +7,6 @@ import {
   type ReadSubject,
 } from "./failure-copy"
 
-// Every reason, from a total record: a reason added to the model does not
-// compile until it is listed here, so each table is checked for every reason.
 const every: Record<WorkspaceFailureReason, true> = {
   unavailable: true,
   "unknown-session": true,

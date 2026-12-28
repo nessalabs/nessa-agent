@@ -8,6 +8,9 @@ import {
   MenuItem,
 } from "../../ui/menu"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
+import { useRaiseFailure } from "../../toasts"
+import { refusalWords } from "../adapters/installed-apps-gateway"
+import { unseenRefusal } from "../model/app-changes"
 import { appName } from "../model/app-name"
 import { InstalledAppsContext } from "./installed-apps-context"
 import { useOpenAppBeside } from "./open-app-beside"
@@ -16,6 +19,7 @@ export function MountedAppMenu({ appId }: { appId: string }) {
   const { setMounted, refresh } = useContext(InstalledAppsContext)
   const sidebar = useSidebarView()
   const openBeside = useOpenAppBeside(appId)
+  const raise = useRaiseFailure()
   const [unpinning, setUnpinning] = useState(false)
   const unpin = () => {
     setUnpinning(true)
@@ -24,7 +28,10 @@ export function MountedAppMenu({ appId }: { appId: string }) {
         if (updated && !updated.mountedSidebar)
           sidebar?.dispatch({ type: "appRemoved", appId })
       })
-      .catch(() => refresh())
+      .catch((cause: unknown) => {
+        raise(unseenRefusal({ appId, change: "pin" }, refusalWords(cause)))
+        refresh()
+      })
       .finally(() => setUnpinning(false))
   }
   return (

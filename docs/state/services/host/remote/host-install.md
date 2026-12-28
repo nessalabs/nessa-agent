@@ -11,13 +11,13 @@ summary: nessa service on a remote Linux host stages a version, copies the data
 parent: host-remote
 sourceRevision: "ab964204686557dd3df41676e1fe45e08c6927dd"
 sources:
-  - crates/nessa-gateway/src/host_install/application/service.rs
+  - crates/nessa-gateway-host/src/host_install/application/service.rs
   - crates/nessa-host-core/src/install/plan.rs
-  - crates/nessa-gateway/src/host_install/infrastructure/files.rs
-  - crates/nessa-gateway/src/host_install/infrastructure/systemd.rs
-  - crates/nessa-gateway/src/env/namespace_lock.rs
-  - crates/nessa-gateway/src/server/listen_record.rs
-  - crates/nessa-gateway/tests/host_install/service.rs
+  - crates/nessa-gateway-host/src/host_install/infrastructure/files.rs
+  - crates/nessa-gateway-host/src/host_install/infrastructure/systemd.rs
+  - crates/nessa-gateway-host/src/env/namespace_lock.rs
+  - crates/nessa-gateway-endpoint/src/infrastructure/listen_record.rs
+  - crates/nessa-gateway-host/tests/host_install/service.rs
   - verification/eval/desktop/stories/host-service.ts
 diagramLinks: {}
 diagramDetails:
@@ -139,7 +139,10 @@ gateway on the same machine uses its own namespace; its unit file still makes
 every change refuse `desktop_managed`. Beside the data directory the install
 keeps `data.before`, the one cold copy taken before each update (a new update replaces it),
 `data.failed-<version>`, live data a rollback set aside, and
-`data/host-version`, the version that data was last made live for.
+`data/host-version`, the version that data was last made live for. A copy that is
+renamed back first loses its store incarnation, so the next start names it anew: the
+version that failed may have given out places and tokens for changes the copy doesn't
+hold. Removing the file needs no room, so a full disk doesn't stop a rollback.
 
 The gateway is a `systemd --user` unit (linger is required) whose
 `ExecStart` runs `current/nessa server`. It runs whatever `current` named when
@@ -336,7 +339,8 @@ of which a crash can stop after:
 1. stop the service, take the namespace flock, and rename the live data aside
    to `data.failed-<version>`;
 2. point `current` back;
-3. rename the copy in as the live data, and release the flock;
+3. remove the copy's store incarnation, rename the copy in as the live data, and
+   release the flock;
 4. start the old version, and answer `health_failed_rolled_back`.
 
 If the desktop gateway gets the namespace at step 1, the call answers
@@ -348,7 +352,8 @@ nothing. The order of 2 and 3 matters: renaming the copy in while `current`
 still names the target lets a reboot start the target on the old data,
 migrate it, and lose the only copy. Writes the new version took before its
 health failed stay in the aside directory. `state.json` was never changed, so
-the host is exactly as before.
+the host is as before, except that its stores get a new incarnation at the next
+start.
 
 ## status reads, repair converges
 
@@ -361,7 +366,7 @@ with it.
 
 `revoke --credential browser-<id>` revokes one browser credential a login code
 issued, under the flock, and answers whether the code was ever claimed. The
-gateway's `credential.revoke` first withdraws any waiting code the caller
+gateway's `credentials.revoke` first withdraws any waiting code the caller
 minted for that credential, after a claim already under way has issued it, so
 a code nobody claimed can no longer be claimed and a browser that signed in is
 signed out. `nessa host open` calls it when it closes.
@@ -402,7 +407,7 @@ is stopped: `repair` starts current again, and an `activate` updates from it.
 `--purge` takes the namespace flock and removes everything.
 `--gateway ID` (what `nessa host remove --uninstall` sends for a registered
 host) first checks, under the flock, that the gateway this namespace
-published is that id, and refuses `wrongGateway` without changing anything
+published is that id, and refuses `wrong_gateway` without changing anything
 otherwise, including when it published none.
 
 ## What prune keeps
@@ -445,7 +450,7 @@ tracked, since nothing reads it again.
 
 The model starts from an installed host. A first install from an empty host,
 and uninstall, are checked by exhaustive crash tests instead
-(`crates/nessa-gateway/tests/host_install/service.rs`): a crash after every
+(`crates/nessa-gateway-host/tests/host_install/service.rs`): a crash after every
 durable step of a first install, healthy or not, with and without a reboot,
 then repair and the same activate again; and uninstall followed by repair or
 by an update.

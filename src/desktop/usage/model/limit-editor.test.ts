@@ -33,7 +33,7 @@ const events: readonly LimitEditorEvent[] = [
   ...seqs.map((seq) => ({ type: "settled" as const, seq })),
   ...seqs.flatMap((seq) => [
     { type: "refused" as const, seq, code: undefined },
-    { type: "refused" as const, seq, code: "revision_conflict" },
+    { type: "refused" as const, seq, code: "revision_moved" },
   ]),
 ]
 
@@ -114,7 +114,7 @@ describe("limit editor", () => {
     state = limitEditorReducer(state, {
       type: "refused",
       seq: 1,
-      code: "revision_conflict",
+      code: "revision_moved",
     })
     state = limitEditorReducer(state, { type: "save" })
     expect(state).toMatchObject({ kind: "sending", seq: 2 })

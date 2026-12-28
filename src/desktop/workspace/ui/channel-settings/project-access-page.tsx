@@ -1,10 +1,3 @@
-/**
- * Project settings › Access: who owns a made project, Change… to give it to
- * another owner, and who can use it. Every answer is the gateway's: the
- * owners it lists (`owner.choices`), the people who reach the owner
- * (`owner.people`), and whether a move lands (`owner.transfer`). Moved, the
- * index is read again, so the owner shown is the one the gateway holds.
- */
 import { personName } from "../../../../conversation"
 import { useCallback } from "react"
 import {
@@ -31,6 +24,8 @@ export function ProjectAccessPage({ channelId }: { channelId: string }) {
   const channel = useWorkspaceSelector((state) => selectChannel(state, channelId))
   const gatewayId = channel?.gatewayId ?? LOCAL_GATEWAY_ID
   const owner = channel?.owner
+  const ownerKind = owner?.kind
+  const ownerId = owner?.id
   const ownerKey = owner ? `${owner.kind}:${owner.id}` : ""
   const [choices, rereadChoices] = useTeamRead(
     useCallback(() => dispatch(readOwnerChoices({ gatewayId })), [dispatch, gatewayId]),
@@ -39,12 +34,12 @@ export function ProjectAccessPage({ channelId }: { channelId: string }) {
   const [people] = useTeamRead(
     useCallback(
       () =>
-        owner
-          ? dispatch(readOwnerPeople({ gatewayId, owner }))
+        ownerKind !== undefined && ownerId !== undefined
+          ? dispatch(
+              readOwnerPeople({ gatewayId, owner: { kind: ownerKind, id: ownerId } }),
+            )
           : Promise.resolve({ people: [], complete: true }),
-      // The owner is named by its key: a new object for the same owner reads nothing new.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      [dispatch, gatewayId, ownerKey],
+      [dispatch, gatewayId, ownerKind, ownerId],
     ),
     `${gatewayId} ${ownerKey}`,
   )
@@ -86,7 +81,7 @@ export function ProjectAccessPage({ channelId }: { channelId: string }) {
           : {
               shared: (
                 <SharedWithSection
-                  work={{ kind: "channel", id: shareId }}
+                  work={{ kind: "project", id: shareId }}
                   workName={channel.name}
                 />
               ),

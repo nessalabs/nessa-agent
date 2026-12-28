@@ -3,7 +3,7 @@ import { guardFrameFocus } from "../../widgets/app/adapters/dom/frame-focus"
 import { act, StrictMode, useContext, useEffect } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
-import type { InstalledApp } from "@nessa/client"
+import type { InstalledPlugin } from "@nessa/client/internal"
 import type { AppViewPlace } from "../../workspace/model/app-view"
 import type { FrameBridge } from "../adapters/frame-bridge-driver"
 import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
@@ -16,17 +16,17 @@ import { useFrameBridge } from "./use-frame-bridge"
 const page = { appId: "notes", view: "main" }
 const picked = {
   id: "side-chat",
-  reference: { kind: "chat" as const, conversationId: "c1" },
+  reference: { kind: "session" as const, sessionId: "c1" },
 }
-const notes = (commands: InstalledApp["commands"]): InstalledApp => ({
-  appId: "notes",
+const notes = (commands: InstalledPlugin["commands"]): InstalledPlugin => ({
+  pluginId: "notes",
   packageVersion: "1.0.0",
   digest: "0".repeat(64),
   views: [wholeAppView],
   commands,
 })
 const declares = [
-  { id: "side-chat", title: "Side chat", on: ["chat" as const], view: "main" },
+  { id: "side-chat", title: "Side chat", on: ["session" as const], view: "main" },
 ]
 
 let host: HTMLDivElement
@@ -199,4 +199,37 @@ it("[APPREF-004|test|acting-elsewhere-ends-it] ends what a pick lets a page open
   expect(mayStillOpen(() => guard.pressed())).toBe(false)
   guard.end()
   for (const each of [field, plain, guardedPage]) each.remove()
+})
+
+it("[COMPANION-007|test|page-told-its-chat] tells a page shown large which chat it stands beside", async () => {
+  function Beside({ at }: { at: string }) {
+    const bridge = useFrameBridge(page.appId, page.view, "focus", {
+      at,
+      sessionId: "chat-1",
+    })
+    useEffect(() => {
+      if (bridge) bridges.focus = bridge
+    }, [bridge])
+    return null
+  }
+  const shows = (at: string) =>
+    act(async () =>
+      root.render(
+        <InstalledAppsContext.Provider value={defaults}>
+          <Beside at={at} />
+        </InstalledAppsContext.Provider>,
+      ),
+    )
+  await shows("udid-1")
+  const posted: unknown[] = []
+  bridges.focus?.opened((message) => posted.push(message))
+  bridges.focus?.listening()
+  await shows("udid-2")
+  expect(posted).toEqual(
+    ["udid-1", "udid-2"].map((at) => ({
+      jsonrpc: "2.0",
+      method: "nessa/app-context",
+      params: { view: page.view, place: "focus", at, sessionId: "chat-1" },
+    })),
+  )
 })

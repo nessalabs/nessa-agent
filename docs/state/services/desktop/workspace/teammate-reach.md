@@ -3,7 +3,7 @@ id: desktop-workspace-teammate-reach
 title: Open chats a colleague shared from their own gateway
 kind: statechart
 status: implemented
-sourceRevision: "adefd1ec68e9e65978ffa7951b647ab1b2c24f0d"
+sourceRevision: "5c1293b601c279a66e4224d1472fa38889d1ec9c"
 parent: desktop-workspace
 summary: A teammate's window reaches each personal gateway the organization
   offers them something on, through the teammate's own Mac, and lists what that
@@ -18,15 +18,18 @@ sources:
   - src/desktop/shares/application/reached-gateways.ts
   - src/desktop/shares/adapters/reached-ports.ts
   - src/desktop/shares/adapters/reached-backing.ts
+  - src/desktop/shares/adapters/visited-ports.ts
+  - src/desktop/shares/application/reached-together.ts
   - src/desktop/org-link/application/link-mac.ts
   - src/desktop/dependencies.ts
-  - crates/nessa-auth/src/adapters/cedar/guest_call/policies.cedar
+  - crates/nessa-auth-adapters/src/cedar/guest_call/policies.cedar
   - src/desktop/shares/ui/shared-with-you.tsx
   - src/desktop/shares/ui/shares-context.tsx
   - src/desktop/workspace/adapters/gateway/gateway-source.ts
   - src/desktop/workspace/adapters/gateway/multi-gateway-source.ts
   - src/desktop/workspace/ui/panes/conversation.tsx
   - packages/nessa-client/src/application/guest-reach.ts
+  - packages/nessa-client/src/presentation/visitor-reach.ts
   - crates/nessa-gateway/src/product/socket.rs
 diagramLinks: {}
 model:
@@ -65,9 +68,9 @@ through the teammate's own Mac, and opens the chat
 
 | Fact | Owner | How the window learns it |
 | --- | --- | --- |
-| Which personal gateways have something for the teammate, and what each is called | the organization's gateway (`share.offers`) | read when the window opens, is focused, and every half minute, only when the gateway advertises `share.offers` and `org.attestSession` in `ProductSessionReady.methods` |
-| Whether a gateway is live, away or ended | the reach (`guestReaches` in `@nessa/client`) | told on each change |
-| What a gateway shares with the teammate | that gateway (`share.received` over the live bridged session) | read when the reach turns live, on the same occasions as the offers, and after any refusal in one of its chats |
+| Which personal gateways have something for the teammate, and what each is called | the organization's gateway (`shareOffers.list`) | read when the window opens, is focused, and every half minute, only when the gateway advertises `shareOffers.list` and `organization.attestGuest` in `ConnectionReady.methods` |
+| Whether a gateway is live, away or ended | the reach (`guestReaches` in `@nessa/client/internal`) | told on each change |
+| What a gateway shares with the teammate | that gateway (`shares.listReceived` over the live bridged session) | read when the reach turns live, on the same occasions as the offers, and after any refusal in one of its chats |
 | Which chats of a gateway the window holds, and whether they are away | the window (`reachedGateways`) | derived from the two above |
 
 The organization the window reaches through is the one the teammate's Mac is
@@ -103,7 +106,7 @@ no guest route and lists only what the Mac itself shares.
 stateDiagram-v2
     [*] --> Opening: an offers read names it (new generation)
     Opening --> Live: the bridge opens
-    Live --> Live: share.received answered (newest of this generation)
+    Live --> Live: shares.listReceived answered (newest of this generation)
     Live --> Away: P left the relay
     Live --> Opening: the bridge closed
     Away --> Opening: after a pause
@@ -135,6 +138,41 @@ stateDiagram-v2
 - An offer of the window's own Mac (a person offering it to a team they are
   in) is not reached: the Mac never reaches itself as a guest.
 
+## Other organizations
+
+An organization of the same enterprise that shares something with the person is
+reached the same way, by a second set of reaches under the same rules
+(`visitedPorts`), and both sets are shown as one list (`reachedTogether`). What
+differs is who tells the window about it and how it gets there:
+
+| | A colleague's own gateway | Another organization |
+| --- | --- | --- |
+| Named by | `shareOffers.list` of the organization the Mac is linked to | `visitors.listOffers` of every gateway the window is signed in to, the first that names an organization, or the one an open visit was made through |
+| Key and title | the gateway's key, the offer's title | the organization's id and name |
+| Vouched for by | `organization.attestGuest` | `visitors.attest`, for a key the window makes and keeps to itself |
+| Connection | through the person's own Mac | the window dials the organization's address itself ([visitor connection](../../enterprise/visitor-connection.md)) |
+| Needs a Mac | yes | no: a browser window visits too |
+
+Every read of the offers has the home organization ask the enterprise for its
+newest view first, waiting at most two seconds, so an open window shows a new
+share at its next read (every 30 seconds, and when the window is looked at
+again). Each attempt reads the offers again, so it dials with the revision the offer
+has now. An organization that is no longer named ends its reach. If it is
+named again, the next read of the offers starts a new one. Every other
+failure is tried again after a pause, because the window can't tell a refusal
+that will pass (the organization has just started, or its view is behind)
+from one that won't.
+
+A visit belongs to the sign-in it was made through: the gateway that named the
+organization, over the client the window had there. It is renewed only through
+that one. While that gateway is away, or its offers were not read whole, the
+visit stays; the other gateways and their visits go on. Once the window is
+signed out there, or has a new client there (perhaps signed in as someone
+else), the visit ends, and the read that follows at once starts it over with
+the sign-in the window has now, holding none of the earlier visit's chats. A statement that could not be renewed
+is asked for again after one second, then with growing pauses, inside the time
+the old one still has.
+
 ## Guest-only gateways
 
 Each held gateway has a conversation source of its own for as long as it is
@@ -154,7 +192,7 @@ share gives. Reads, comments and sends go over the bridge; a refusal reads the
 gateway's shares again. Everything else a chat asks of its gateway (held
 files, outputs, changes, issues) finds the gateway's client through one
 lookup: a reached gateway first, then the registry. Pictures are read back
-over the bridge this way; the guest methods allow `artifact.read`, which the
+over the bridge this way; the guest methods allow `artifacts.read`, which the
 colleague's gateway decides by the share like any shared read, and refuses
 for a chat not shared.
 

@@ -9,13 +9,12 @@ import {
 } from "./attachment-validate.js"
 
 const upload = (name: string) => [
-  { digest: `sha256:${"a".repeat(64)}`, mimeType: "text/plain", size: 1, name },
+  { digest: `sha256:${"a".repeat(64)}`, mediaType: "text/plain", size: 1, name },
 ]
 
 const utf8 = new TextEncoder()
 const byteLength = (value: string) => utf8.encode(value).byteLength
 
-/** One more copy of `character` than fits in the published filename byte bound. */
 function pastTheBound(character: string): string {
   const unit = byteLength(character)
   return character.repeat(Math.floor(bounds.maxUploadedFileNameBytes / unit) + 1)

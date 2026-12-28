@@ -6,7 +6,7 @@
       "cases": [
         {
           "rule": "IFEED-001",
-          "scenario": "pages-and-frames-hold-every-issue",
+          "scenario": "a-start-and-its-changes-hold-every-issue",
           "tier": "pr"
         },
         {

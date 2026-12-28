@@ -1,8 +1,3 @@
-//! Peer records on disk, their audit, the connector enrollments dial with,
-//! the owner commands over them, the poller that reads what each peer
-//! granted, and the local-network announcement of a paired gateway.
-//! Design: `docs/design/auth/peer-gateways.md` ("The dialing side",
-//! "Reading a peer", "Local discovery").
 mod audit;
 mod commands;
 mod connector;
@@ -16,10 +11,7 @@ pub use commands::{
     SyncState, AUDIT_DEADLINE, CONNECT, PREEMPT,
 };
 pub use connector::TcpPeerConnector;
-pub use lan::{
-    payload_from_registration, platform_lan_announcer, registration_properties, LanAnnouncer,
-    LanRegistration, PEER_SERVICE,
-};
+pub use lan::{platform_lan_announcer, LanAnnouncer, LanRegistration, PEER_SERVICE};
 pub use live_record::{LiveRecordView, PeerLiveRecordSelection};
 pub use poller::{
     open_granted, read_granted_artifact, PeerPoller, PollInputs, PollPolicy, POLL_BACKOFF_CAP,

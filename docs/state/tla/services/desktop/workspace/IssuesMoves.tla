@@ -74,7 +74,7 @@ Answer(r) ==
 
 \* The connection drops: answers in flight are lost, and their cards go back.
 \* Nothing is sent again by itself; the feed shows whether a move landed.
-\* Reopening the feed is the feed model's (IssuesView.tla).
+\* Following again is the follow's own model (Follow.tla).
 Drop ==
   /\ phase = "Live"
   /\ phase' = "Down" /\ reqs' = {} /\ overlay' = {}

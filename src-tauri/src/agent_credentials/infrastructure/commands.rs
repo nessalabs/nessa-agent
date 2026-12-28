@@ -1,5 +1,3 @@
-//! Trusted bundled-window command for saving an agent API key.
-
 use std::sync::Arc;
 
 use nessa_agent_credentials::CredentialAgent;
@@ -159,7 +157,6 @@ fn spawn_save(
     })
 }
 
-/// Save one validated API key without exposing a storage name or diagnostic.
 #[tauri::command]
 pub async fn save_agent_api_key(
     window: WebviewWindow,

@@ -1,8 +1,3 @@
-//! Atomic filesystem effects for desktop settings.
-//!
-//! `settings.rs` decides when defaults are allowed. This adapter only reads or
-//! durably replaces one path, so failed reads and writes cannot become policy.
-
 use super::repair::{SharedReadRepair, RECORDS};
 use nessa_local_storage::SharedReadKind;
 use std::{io, io::Read, io::Write, path::Path};
@@ -15,16 +10,12 @@ pub(crate) trait Storage: Send + Sync {
     fn exclusive(&self, path: &Path) -> io::Result<Option<std::fs::File>>;
 }
 
-/// The real adapter. Built by [`FileStorage::repairing`] it makes one repair
-/// before giving up on a read (ADR 221); the default repairs nothing.
 #[derive(Default)]
 pub(crate) struct FileStorage {
     repair: Option<SharedReadRepair>,
 }
 
 impl FileStorage {
-    /// Reads that first make a shared-read settings file, or its folder,
-    /// private, recording each change under `config_root`.
     pub(crate) fn repairing(config_root: &Path) -> Self {
         Self {
             repair: Some(SharedReadRepair::recording_in(config_root.join(RECORDS))),
@@ -71,9 +62,6 @@ impl Storage for FileStorage {
         let Some(repair) = &self.repair else {
             return Self::read_private(path);
         };
-        // Reading never depended on the folder, so a folder that cannot be made
-        // private is left as it was, silently: that is its steady state, and
-        // writing still refuses it. Only an unexpected failure is worth a line.
         if let Some(folder) = path.parent() {
             self.repair_folder(folder);
         }
@@ -82,8 +70,6 @@ impl Storage for FileStorage {
                 match repair.repair(path, SharedReadKind::File) {
                     Ok(true) => Self::read_private(path),
                     Ok(false) => Err(refused),
-                    // Not repairable is the refusal itself, already reported
-                    // by whoever reads it; only an unexpected failure is new.
                     Err(error) if nessa_local_storage::is_unsafe_file(&error) => Err(refused),
                     Err(error) => {
                         eprintln!("[nessa] could not make {} private: {error}", path.display());
@@ -125,29 +111,17 @@ impl Storage for FileStorage {
     }
 }
 
-/// The whole settings file, in a map, with either effect made to fail on demand.
-///
-/// It lives beside the real adapter rather than inside one module's test block
-/// because the decisions that read and write settings are spread across the
-/// host — the first-run flag in `panel`, the quit policy in `tray`, the quit
-/// policy again on exit — and each of them is tested against this one substitute
-/// through [`super::SettingsStore`]. A second in-memory settings store would be
-/// a second account of what a settings file does.
 #[cfg(test)]
 #[derive(Default)]
 pub(crate) struct MemoryStorage {
     pub(crate) files: std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, Vec<u8>>>,
-    /// Consumed by the next read, which fails with this kind instead.
     pub(crate) read_error: std::sync::Mutex<Option<io::ErrorKind>>,
-    /// Consumed by the next write, the same way.
     pub(crate) write_error: std::sync::Mutex<Option<io::ErrorKind>>,
     pub(crate) exclusive_turns: std::sync::atomic::AtomicUsize,
 }
 
 #[cfg(test)]
 impl MemoryStorage {
-    /// Puts bytes on the "disk" without going through the settings writer, so a
-    /// test can start from a file this build cannot parse.
     pub(crate) fn put(&self, path: &Path, bytes: &[u8]) {
         self.files
             .lock()
@@ -155,8 +129,6 @@ impl MemoryStorage {
             .insert(path.to_owned(), bytes.to_vec());
     }
 
-    /// The bytes currently on the "disk", for asserting that a refused write
-    /// left the person's file exactly as it was.
     pub(crate) fn get(&self, path: &Path) -> Option<Vec<u8>> {
         self.files.lock().unwrap().get(path).cloned()
     }
@@ -247,9 +219,6 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
-    /// The state found on 2026-09-26 (#221): the config folder `0755` and
-    /// `settings.json` `0644`. The read repairs both, records four steps, and
-    /// returns the person's settings. A file others can write stays refused.
     #[test]
     fn a_shared_read_config_folder_and_file_are_made_private_before_reading() {
         use std::os::unix::fs::PermissionsExt;
@@ -303,8 +272,6 @@ mod tests {
         );
     }
 
-    /// A folder others can write is not repairable, and reading never needed
-    /// it private: the read goes ahead and the folder is left exactly as it was.
     #[test]
     fn a_folder_that_cannot_be_repaired_is_left_alone_and_read_as_before() {
         use std::os::unix::fs::PermissionsExt;

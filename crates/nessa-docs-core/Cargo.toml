@@ -1,0 +1,10 @@
+[package]
+name = "nessa-docs-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Pure live-document decisions: the change log's state, versions owed, finding an agent's edits, writer numbers and limits; no IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

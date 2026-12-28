@@ -19,15 +19,15 @@ Sources:
 
 ## Observations and assumptions
 
-- `metadata.sqlite3` (`crates/nessa-conversation/src/infrastructure/schema.sql`,
+- `metadata.sqlite3` (`crates/nessa-conversation-stores/src/infrastructure/schema.sql`,
   `PRAGMA user_version = 23`) is the single store for `project_rules`,
   `project_rule_history`, `project_rule_proposals`, `project_rule_questions`,
   and `helper_settings`. Alpha stores are reset, not migrated.
 - `crates/nessa-conversation-core/src/project_rules.rs` owns the pure CAS
   transition, basis staleness, and rule-question eligibility rules (checked by
   Kani) and is called directly by `nessa-conversation`.
-- `crates/nessa-conversation/src/infrastructure/access_policy/cedar/decisions.cedar`
-  owns every authorization decision for `rule.change` and the Phase 4b
+- `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/decisions.cedar`
+  owns every authorization decision for `projects.changeRule` and the Phase 4b
   `decision.settle` guards (`askKind == "rule"` and `staleRuleBasis`).
 - A person's private decision reason stays exclusively in
   `owner_decisions.reason` and is never stored in shared rule tables.
@@ -39,26 +39,26 @@ Sources:
 - Hidden per-person helper conversations, ask screening/returning/answering,
   and running `learn-<askId>` or `reason-<askId>` agent turns land in Phases 5
   and 6. Phase 4b provides the `DecisionHelperHook` seam invoked from
-  `decision.explain` (`on_decision_explained`) and rule confirmation
+  `decisions.explain` (`on_decision_explained`) and rule confirmation
   (`on_rule_confirmed`).
 
 ## Requirements
 
 - **PRUL-001**: Each project (channel) owns rule records (`id`, `text`, `state` in `confirmed`/`retired`/`declined`, monotonic `rev`, append-only `history`, structured `source`) and separate proposal records (`id`, `proposed_text`, `proposer`, optional `rule_id`, `base_rev`, `stale`). A person's private decision reason stays in `owner_decisions.reason` and is never stored in shared rule or proposal tables.
   Required scenarios: rule-history-and-revision, reason-never-in-shared-rule
-- **PRUL-002**: Every rule mutation goes through one Cedar action `rule.change`. The helper may only `propose` and `ask_question`; `confirm`, `reject`, `edit`, `retire`, and `decline` require a person who may decide in the project (personal owner or any active group member). Every committed rule change appends to `project_rule_history` and posts a concise line in the project chat (coordinator conversation).
+- **PRUL-002**: Every rule mutation goes through one Cedar action `projects.changeRule`. The helper may only `propose` and `ask_question`; `confirm`, `reject`, `edit`, `retire`, and `decline` require a person who may decide in the project (personal owner or any active group member). Every committed rule change appends to `project_rule_history` and posts a concise line in the project chat (coordinator conversation).
   Required scenarios: cedar-rule-change-matrix, group-member-edits-retires-posts-chat
-- **PRUL-003**: Editing, retiring, declining, and confirming a proposal are compare-and-set on `baseRev`. Stale edits and stale proposals are refused (`rule_stale`), shown out of date, and never applied.
+- **PRUL-003**: Editing, retiring, declining, and confirming a proposal are compare-and-set on `baseRev`. Stale edits and stale proposals are refused (`revision_moved`), shown out of date, and never applied.
   Required scenarios: stale-proposal-refused, stale-edit-refused
-- **PRUL-004**: `project.rules` (and built-in MCP tool `project_rules`) returns confirmed project rules with their revisions. The gateway injects confirmed rules `(id, rev, text)` into every new agent turn's context in that project via `UserMessage.project_rules` without polluting visible user bubbles, and fires `DecisionHelperHook::on_rule_confirmed` on confirmation.
+- **PRUL-004**: `projects.listRules` (and built-in MCP tool `project_rules`) returns confirmed project rules with their revisions. The gateway injects confirmed rules `(id, rev, text)` into every new agent turn's context in that project via `UserMessage.project_rules` without polluting visible user bubbles, and fires `DecisionHelperHook::on_rule_confirmed` on confirmation.
   Required scenarios: project-rules-read, rules-injected-every-turn
-- **PRUL-005**: `OwnerAsk.assumptions[].basis` supports `rule { id, rev }`. `ask_owner` and `ask_on_issue` refuse any ask citing a rule that is not `confirmed` at that exact revision, returning a structured tool error (`stale_rule_basis`) naming current state, revision, and text without persisting the ask.
+- **PRUL-005**: `OwnerAsk.assumptions[].basis` supports `rule { id, rev }`. `ask_owner` and `ask_on_issue` refuse any ask citing a rule that is not `confirmed` at that exact revision, returning a structured tool error (`rule_basis_moved`) naming current state, revision, and text without persisting the ask.
   Required scenarios: ask-citing-current-rule-accepted, ask-citing-stale-or-retired-rule-refused
 - **PRUL-006**: `OwnerAsk.kind` supports `rule`. `decision.settle` refuses every non-person actor (`chat`, `pill`, `voice` only) for `kind == "rule"`, and refuses `auto_pick` and `helper` whenever any cited rule revision is stale (`staleRuleBasis`).
   Required scenarios: rule-question-person-only, auto-pick-refused-on-stale-rule
 - **PRUL-007**: Rule questions (`kind == "rule"`) enforce at most one open per project, open only after a decision settles with a `guess` assumption, at most one per such decision, are never screened and never auto-picked; settling with `"Ask me each time"` sets the rule to `declined` and blocks further questions on it; the `ruleQuestions` helper setting disables them.
   Required scenarios: one-rule-question-after-guess, decline-blocks-future-questions, setting-disables-rule-questions
-- **PRUL-008**: Every committed rule or proposal change pushes a `rule.changed` refresh event to open authenticated pages admitted for that project, and `decision.explain` invokes `DecisionHelperHook::on_decision_explained` as the Phase 5 `reason-<askId>` seam.
+- **PRUL-008**: Every committed rule or proposal change pushes a `projects.ruleChanged` refresh event to open authenticated pages admitted for that project, and `decisions.explain` invokes `DecisionHelperHook::on_decision_explained` as the Phase 5 `reason-<askId>` seam.
   Required scenarios: rule-change-pushes-refresh, explain-reason-seam
 - **PRUL-009**: Desktop UI renders assumption basis copy (`"From the #<project> rule …"`, `"Rule changed since this was asked"` with Rethink on the pill, `"A guess: no rule covers this"` with `"Make it a rule"` / `"Not true"`), `"Make it a rule for #<project>?"` + `"Just this once"` after saving a reason, a dedicated `Rule questions` queue group after blocking asks, and live Overview rules, proposals (flagging stale ones), guesses, and `nextQuestion`, with zero `"tenet"` in UI copy.
   Required scenarios: ui-basis-and-rule-offer, ui-rule-questions-group, ui-overview-rules-live

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story } from "../../src/index.ts"
-import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
+import { artifactsNamed, deleteArtifact, openChat, runTurn } from "../artifacts.ts"
 import { refusal } from "../conversations.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
 
@@ -9,7 +9,7 @@ export default story(
   {
     rule: "ARTIFACT-008",
     scenario: "unpublish-racing-comment",
-    needs: ["world.local", "agent.mock", "artifact.comments"],
+    needs: ["world.local", "agent.mock", "artifacts.listComments"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -27,17 +27,14 @@ export default story(
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
     const comment = (text: string) =>
-      owner.artifacts.comment({
-        conversationId: chat,
-        requestId: randomUUID(),
-        artifactId: plan.artifactId,
-        version: 1,
-        text,
-      })
+      owner.artifacts.addComment(
+        { sessionId: chat, artifactId: plan.artifactId, version: 1, text },
+        { requestId: randomUUID() },
+      )
     await comment("before")
     const [racing, removed] = await Promise.all([
       refusal(comment("racing")),
-      refusal(owner.conversation.unpublish(chat, plan.artifactId)),
+      refusal(deleteArtifact(owner, plan.artifactId)),
     ])
     assert.equal(removed, "allowed")
     assert.ok(
@@ -51,7 +48,10 @@ export default story(
     )
     assert.equal(
       await refusal(
-        owner.artifacts.comments({ conversationId: chat, artifactId: plan.artifactId }),
+        owner.artifacts.listComments({
+          sessionId: chat,
+          artifactId: plan.artifactId,
+        }),
       ),
       "artifact_not_found",
       "the artifact's comments went with it",

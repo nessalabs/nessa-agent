@@ -14,8 +14,8 @@ Sources, each quoted where a rule below rests on it:
   dialog that names them"; "A host running other bytes [...] is allowed
   nothing until the person turns it on. A missing or unreadable file allows
   nothing"; "The person grants them by pressing Install in the dialog that
-  names them, and can turn either off, or on again, on the app's row in
-  Settings › Workspace › Apps."
+  names them, and can turn either off, or on again, on the app's page in
+  Settings › Plugins."
 - [Run an installed app's own program only with this computer's yes](../../../docs/state/services/host/apps/app-local-code.md):
   "A dynamic app's program runs on this computer only while this computer
   granted local code for the exact bytes that run"; "New bytes keep nothing:
@@ -39,7 +39,7 @@ Sources, each quoted where a rule below rests on it:
   `ask` uses, with another app as the resource; `ask` stays the one product
   path.
 - A missing grants file reaches Cedar as nothing granted for an empty digest.
-- APPGRANT-003 and APPGRANT-004 are what the Settings row asks of the
+- APPGRANT-003 and APPGRANT-004 are what the app's Settings page asks of the
   desktop host. The check runs the served desktop window under the faked
   desktop host (`world.window.host`), which keeps grants and credentials the
   way the real host's launcher does and records each change; the real
@@ -51,7 +51,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: granted-and-asked, only-on-itself
 - **APPGRANT-002**: Asking without a grant, a grant the manifest never asked for, a grant for other bytes, or no grants file at all allows nothing; each grant allows only its own action.
   Required scenarios: ask-is-not-grant, grant-is-not-ask, other-bytes, no-grants-file, one-grant-one-action
-- **APPGRANT-003**: An app installed from elsewhere that asks for notifications and a tray item is granted neither; the setup sheet (PLUGIN-004) asks for both once and writes what the person accepted; its Settings row then shows one switch per ask, turning one on and off asks the host for exactly that, and uninstalling leaves no grant.
+- **APPGRANT-003**: An app installed from elsewhere that asks for notifications and a tray item is granted neither; the setup sheet (PLUGIN-004) asks for both once and writes what the person accepted; its Settings page then shows one switch per ask, turning one on and off asks the host for exactly that, and uninstalling leaves no grant.
   Required scenarios: settings-switches-follow-asks
 - **APPGRANT-004**: A dynamic app installed from elsewhere may not run its program and Open hands it no credential; it is asked as a critical card on the setup sheet (PLUGIN-004), and turning it on later from Settings asks its own dialog, Cancel leaves it off, Yes hands one credential, and turning it off drops that credential.
   Required scenarios: local-code-needs-this-computers-yes

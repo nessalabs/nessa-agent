@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { gatewayHost } from "../../src/desktop-host.mjs"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const PANEL_TABS = '.nessa-chrome [data-slot="chat-tabs"]'
 const PANEL_CURRENT = '.nessa-chrome [data-slot="chat-tabs-current"]'
@@ -38,20 +39,18 @@ export default story(
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["menu panel main ready"] }, { do: "end" }],
     })
-    await client.conversation.create({ conversationId: mainId, agent: agent.kind })
-    await client.conversation.submit(
-      client.conversation.prepare(mainId, "seed menu panel main chat"),
-    )
+    await newChat(client, { sessionId: mainId, agent: agent.kind })
+    await sendText(client, mainId, "seed menu panel main chat")
     await waitFor(
       async () => {
-        const view = await client.conversation.read(mainId)
+        const view = await client.sessions.get({ sessionId: mainId })
         return view.messages.some((message) => message.status === "completed")
       },
       (done) => done,
       abort,
       "menu panel main chat to settle",
     )
-    await client.conversation.rename(mainId, mainTitle)
+    await client.sessions.rename({ sessionId: mainId, title: mainTitle })
 
     const credential = readFileSync(served.appTokenFile, "utf8").trim()
     const panelPage = await hostWindow.page.context().newPage()
@@ -133,8 +132,8 @@ export default story(
 
       const sentText = "hello from menu bar panel"
       const replyText = "echo from menu bar panel"
-      const beforeView = await client.conversation.read(mainId)
-      const seenTurns = new Set(beforeView.messages.map((message) => message.executionId))
+      const beforeView = await client.sessions.get({ sessionId: mainId })
+      const seenTurns = new Set(beforeView.messages.map((message) => message.turnId))
       await agent.queueTurn({
         steps: [{ do: "text", chunks: [replyText] }, { do: "end" }],
       })
@@ -142,11 +141,10 @@ export default story(
       await panelPage.keyboard.type(sentText)
       await panelPage.keyboard.press("Enter")
       await waitFor(
-        () => client.conversation.read(mainId),
+        () => client.sessions.get({ sessionId: mainId }),
         (view) =>
           view.messages.some(
-            (message) =>
-              !seenTurns.has(message.executionId) && message.status === "completed",
+            (message) => !seenTurns.has(message.turnId) && message.status === "completed",
           ),
         abort,
         "panel message turn to settle",
@@ -416,20 +414,21 @@ export default story(
       await agent.queueTurn({
         steps: [{ do: "text", chunks: ["archive ready"] }, { do: "end" }],
       })
-      await client.conversation.create({ conversationId: archiveId, agent: agent.kind })
-      await client.conversation.submit(
-        client.conversation.prepare(archiveId, "seed archive chat"),
-      )
+      await newChat(client, { sessionId: archiveId, agent: agent.kind })
+      await sendText(client, archiveId, "seed archive chat")
       await waitFor(
         async () => {
-          const view = await client.conversation.read(archiveId)
+          const view = await client.sessions.get({ sessionId: archiveId })
           return view.messages.some((message) => message.status === "completed")
         },
         (done) => done,
         abort,
         "archive target chat to settle",
       )
-      await client.conversation.rename(archiveId, archiveTitle)
+      await client.sessions.rename({
+        sessionId: archiveId,
+        title: archiveTitle,
+      })
 
       await panelPage.locator(PANEL_MESSAGES).click()
       const row = rowFor(archiveTitle)
@@ -495,8 +494,8 @@ export default story(
       )
       await waitFor(
         async () => {
-          const { conversations } = await client.conversation.list({ archived: true })
-          return conversations.some((each) => each.conversationId === archiveId)
+          const { items: conversations } = await client.sessions.list({ archived: true })
+          return conversations.some((each) => each.sessionId === archiveId)
         },
         (isArchived) => isArchived,
         abort,
@@ -505,8 +504,8 @@ export default story(
       await undoCard.getByRole("button", { name: /^Undo/ }).click()
       await waitFor(
         async () => {
-          const { conversations } = await client.conversation.list({ archived: true })
-          return conversations.some((each) => each.conversationId === archiveId)
+          const { items: conversations } = await client.sessions.list({ archived: true })
+          return conversations.some((each) => each.sessionId === archiveId)
         },
         (isArchived) => !isArchived,
         abort,

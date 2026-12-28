@@ -1,11 +1,10 @@
-//! Metadata projection and source-correlation regressions.
 use super::*;
-use nessa_sdk::application::agent_execution::{agents::AgentError, executions::ExecutionEvent};
-use nessa_sdk::domain::agent_execution::{
+use nessa_agent_domain::agent_execution::{
     executions::ExecutionId,
     tools::{McpTool, ToolCallId, ToolCallUpdate},
 };
-use nessa_sync::replication::domain::Id;
+use nessa_agent_ports::agent_execution::sessions::StreamIncarnation;
+use nessa_agent_ports::agent_execution::{agents::AgentError, executions::ExecutionEvent};
 
 fn conversation() -> ConversationId {
     ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap()
@@ -13,7 +12,7 @@ fn conversation() -> ConversationId {
 fn cursor(id: &ConversationId, index: u64) -> CommittedEventCursor {
     CommittedEventCursor::new(
         conversation_session(id),
-        Id::new("incarnation").unwrap(),
+        StreamIncarnation::new("incarnation").unwrap(),
         1,
         Some(index),
     )
@@ -89,9 +88,9 @@ fn settlement_correction_updates_state_without_a_second_turn_end() {
 
 #[test]
 fn a_decision_not_to_resume_an_ended_turn_is_not_a_cancellation() {
-    use nessa_sdk::application::agent_execution::permissions::ActionContext;
-    use nessa_sdk::application::agent_execution::sessions::InvocationSchedulingEvent;
-    use nessa_sdk::domain::agent_execution::executions::{InvocationKind, SchedulingCause};
+    use nessa_agent_domain::agent_execution::executions::{InvocationKind, SchedulingCause};
+    use nessa_agent_ports::agent_execution::permissions::ActionContext;
+    use nessa_agent_ports::agent_execution::sessions::InvocationSchedulingEvent;
     let id = conversation();
     let execution = ExecutionId::new("turn").unwrap();
     let edge = |before, cause| SessionChange::SchedulingTransition {
@@ -161,21 +160,19 @@ fn foreign_source_reply_and_history_gap_are_explicit_refusals() {
 
 mod progress_tests {
     use super::*;
-    use nessa_sdk::domain::agent_execution::sessions::SessionId;
+    use nessa_agent_domain::agent_execution::sessions::SessionId;
 
     fn cursor(incarnation: &str, position: u64, index: Option<u64>) -> CommittedEventCursor {
         CommittedEventCursor::new(
             SessionId::new("session").unwrap(),
-            Id::new(incarnation).unwrap(),
+            StreamIncarnation::new(incarnation).unwrap(),
             position,
             index,
         )
     }
 
     fn page(incarnation: &str, position: u64) -> EventRead {
-        use nessa_sdk::application::agent_execution::sessions::{
-            CommittedEvent, CommittedEventPage,
-        };
+        use nessa_agent_ports::agent_execution::sessions::{CommittedEvent, CommittedEventPage};
         let next = cursor(incarnation, position, Some(0));
         EventRead::Page(
             CommittedEventPage::new(
@@ -187,7 +184,6 @@ mod progress_tests {
         )
     }
 
-    /// E15: page constructors check one page; the application owns cross-read correlation.
     #[test]
     fn event_progress_refuses_repeated_backwards_and_replaced_pages() {
         let start = EventStart::After(cursor("store", 2, None));
@@ -222,7 +218,6 @@ mod progress_tests {
         progress.accept(&page("store", 4)).unwrap();
     }
 
-    /// E15: Preparing preserves the start; Now establishes continuity with either output kind.
     #[test]
     fn event_progress_correlates_beginning_now_and_idle_starts() {
         let mut beginning = EventProgress::new(&EventStart::Beginning);
@@ -248,7 +243,6 @@ mod progress_tests {
         now.accept(&page("store", 3)).unwrap();
     }
 
-    /// E15: an explicit start remains authoritative after Preparing and rejection.
     #[test]
     fn event_progress_preserves_after_across_preparing_and_foreign_session_replies() {
         let start = cursor("store", 2, None);
@@ -256,7 +250,7 @@ mod progress_tests {
         progress.accept(&EventRead::Preparing).unwrap();
         let foreign = CommittedEventCursor::new(
             SessionId::new("another-session").unwrap(),
-            Id::new("store").unwrap(),
+            StreamIncarnation::new("store").unwrap(),
             3,
             None,
         );
@@ -272,7 +266,6 @@ mod progress_tests {
         progress.accept(&page("store", 3)).unwrap();
     }
 
-    /// E15: an initial Now Idle establishes the same continuity as an initial page.
     #[test]
     fn event_progress_now_idle_establishes_continuity() {
         let mut now = EventProgress::new(&EventStart::Now);

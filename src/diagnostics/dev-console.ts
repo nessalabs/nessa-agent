@@ -4,13 +4,6 @@ type ConsoleWriter = Pick<Console, "warn" | "error">
 type Forward = (entry: WebviewConsoleEntry) => Promise<void> | void
 type Source = () => string
 
-/**
- * Repairs malformed UTF-16 and keeps at most `mostScalars` Unicode values.
- *
- * JavaScript permits lone surrogates, while the host's JSON `String` does not.
- * Iterating a string combines a valid surrogate pair into one scalar and leaves
- * a lone surrogate as one code unit, which is replaced before IPC serialization.
- */
 function boundedScalarText(value: string, mostScalars: number): string {
   const bounded: string[] = []
   for (const scalar of value) {
@@ -35,10 +28,6 @@ function describe(value: unknown): string {
   }
 }
 
-/**
- * Keeps the page console intact while mirroring warnings and errors to the
- * terminal that started a development desktop app.
- */
 export function installDevConsoleForwarding(
   target: ConsoleWriter = console,
   forward: Forward = forwardWebviewConsole,
@@ -52,14 +41,12 @@ export function installDevConsoleForwarding(
       try {
         const entry = {
           level,
-          // Four UTF-8 bytes per JavaScript character is the worst case, so
-          // these limits fit the host's byte bounds before the IPC allocates.
           message: boundedScalarText(values.map(describe).join(" "), 4 * 1024),
           source: boundedScalarText(source(), 2 * 1024),
         }
         void Promise.resolve(forward(entry)).catch(() => undefined)
-      } catch {
-        // Diagnostics must never turn a page warning into an application fault.
+      } catch (ignored) {
+        void ignored
       }
     }
   }

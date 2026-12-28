@@ -1,11 +1,15 @@
-//! A startup resume settles retained model evidence before any successor runs, as an Open would.
 use super::*;
+use crate::application::session_key::conversation_session;
+use crate::application::SubmittedMessage;
 use crate::application::{
     ConversationModelRequest, ConversationModelRequestState, ConversationRepository,
 };
 use crate::conversation_test_support::mode_fixture;
 use crate::infrastructure::LocalConversationStore;
-use nessa_protocol::conversation::domain::ConversationModelId;
+use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
+use nessa_agent_ports::agent_execution::providers::CloseOutcome;
+use nessa_session_view::domain::ConversationModelId;
+use uuid::Uuid;
 
 fn start_model_run(
     metadata: Arc<LocalConversationStore>,
@@ -100,7 +104,7 @@ async fn startup_model_evidence(reconcile_before_start: bool) {
         request_id: actor.action_id.clone(),
         initiator_principal_id: actor.principal_id.clone(),
         initiator_surface_id: actor.surface_id.clone(),
-        prior_identity: live.agent.provider_identity(),
+        prior_identity: live.agent.about().agent().clone(),
         requested_identity: target.identity(),
         prior_model: record.model().clone(),
         prior_approval_mode: record.approval_mode(),
@@ -122,8 +126,6 @@ async fn startup_model_evidence(reconcile_before_start: bool) {
         .unwrap();
     drop(live);
     drop(first);
-    // The process ended after this valid durable intent, before native effect.
-    // The authoritative SDK history still names A and one suspended owed turn.
     assert_eq!(
         metadata.begin_model_change(intent.clone()).await.unwrap(),
         intent
@@ -142,16 +144,10 @@ async fn startup_model_evidence(reconcile_before_start: bool) {
     let (second, resumed_provider) =
         start_model_run(metadata.clone(), storage.clone(), marks.clone());
     if reconcile_before_start {
-        // Normal Open owns reconciliation; resumption must not acquire another
-        // recovery lock or prevent its verified prior-context opening.
         second.read(id.clone(), caller("reconcile")).await.unwrap();
         assert!(metadata.pending_model_change(&id).await.unwrap().is_none());
     }
     assert_eq!(second.resume_unfinished().await.unwrap(), 1);
-    // Either way the evidence is settled before any successor runs: an Open
-    // settles it, or resumption does as a read would (a change its caller
-    // gave up on is asked about by no one else), and the owed turn's retry
-    // then runs on the model the conversation was left on.
     until(|| !marks.holds(&id)).await;
     let live = second
         .live_now(&id, &caller("inspect-result"))
@@ -159,13 +155,13 @@ async fn startup_model_evidence(reconcile_before_start: bool) {
         .unwrap()
         .unwrap();
     tokio::time::timeout(BOUND, async {
-        while !live.agent.is_idle().await {
+        while !live.agent.state().unfinished().is_empty() {
             tokio::task::yield_now().await;
         }
     })
     .await
     .unwrap();
-    let after = live.agent.session_manager().snapshot().await.unwrap();
+    let after = live.agent.session().snapshot().await.unwrap();
     let native = resumed_provider.executions.lock().unwrap().clone();
     let retained = metadata.pending_model_change(&id).await.unwrap();
     drop(live);

@@ -1,35 +1,3 @@
-//! ```text
-//! desktop page ──installed_app_place (package, digest)──▶ verify again
-//!     ──▶ launcher (app_launchers.rs): its own .app / folder, icon, menu entry
-//! desktop page ──installed_app_open──▶ place, then run it: its own process
-//!     (nessa-app-host), its own Dock or taskbar entry, no network
-//! desktop page ──installed_app_stop──▶ that process ended
-//! desktop page ──installed_app_remove──▶ launcher and menu entry gone
-//! desktop page ──installed_app_set_grant──▶ grants.json, read by the app's
-//!     own host within a quarter second: what goes is taken back at once.
-//!     Running its own program is turned on only after its own dialog, and
-//!     the app is stopped first either way
-//! every grants change ──▶ GrantAudit (installed-apps-grants.jsonl) before
-//!     it is reported done; what those grants allow is Cedar's
-//!     (`AppDesktopPolicyEvaluator`)
-//! desktop page ──installed_app_keep_only (the gateway's list)──▶ any other
-//!     launcher stopped and removed: one left by an uninstall that failed
-//!     halfway, or made from another client
-//! desktop page ──installed_app_credential (a dynamic app's, from
-//!     apps.issueCredential)──▶ kept in its launcher, this user's alone, with
-//!     where the gateway publishes its endpoint
-//! watcher ──running set changed──▶ `nessa://installed-apps-changed`
-//! ```
-//!
-//! The gateway is the authority on what is installed; the desktop page reads
-//! a package from it (`apps.read`) and hands it here. The host verifies those
-//! bytes itself before writing a launcher, so a page cannot place bytes other
-//! than a package whose digest it named. An app's page has no gateway
-//! credential and no command to call, and keeps running with Nessa's main
-//! window, or Nessa itself, closed. A dynamic app's own server, which its app
-//! host runs, signs in with the app's credential (`nessa_app_package::
-//! start_server`).
-
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -49,15 +17,9 @@ use crate::composition::HostDependencies;
 use crate::desktop_window::DESKTOP_WINDOW;
 use crate::host;
 
-/// How often the watcher looks at which apps are running. An app can be
-/// opened from Finder, Launchpad or the menu, or quit from its own menu, and
-/// none of those tell Nessa.
 const WATCH_EVERY: Duration = Duration::from_millis(750);
-/// How long before a dynamic app's credential ends Settings issues a new one
-/// on Open, so an app opened from the Dock later still signs in.
 const RENEW_BEFORE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
-/// A package as the desktop page hands it over.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct HandedPackage {
     pub manifest: String,
@@ -70,12 +32,9 @@ pub struct HandedAsset {
     pub bytes: String,
 }
 
-/// Why a package was not placed.
 #[derive(Debug, PartialEq, Eq)]
 pub enum OpenRefusal {
-    /// The bytes do not verify against their manifest.
     Invalid,
-    /// They verify, but not as the app or digest named.
     NotThePackageNamed,
 }
 
@@ -88,7 +47,6 @@ impl OpenRefusal {
     }
 }
 
-/// `package`, verified as `app_id`'s with `digest`, or why not.
 pub fn verify_handed(
     app_id: &str,
     package: HandedPackage,
@@ -112,60 +70,33 @@ pub fn verify_handed(
     Ok(verified)
 }
 
-/// Whether `app_id` is an app identity at all.
 fn is_app(app_id: &str) -> bool {
     nessa_types::app_identity::ExtensionAppId::new(app_id).is_ok()
 }
 
-/// The system's dialogs and the desktop page, as installed apps need them.
-/// Composition gives the native one (`native_installed_apps`); tests stand in.
 pub trait AppSystem: Send + Sync {
-    /// Ask the person `question` under `title`, with `yes` and Cancel,
-    /// answering `answer` once with whether they chose `yes` (a dismissal is
-    /// Cancel).
     fn ask(&self, title: &str, question: String, yes: &str, answer: Box<dyn FnOnce(bool) + Send>);
-    /// Tell the desktop page that apps started or stopped.
     fn changed(&self);
 }
 
-/// Where launchers are kept and what runs them: the computer's own
-/// (`AppLaunchers`) in composition, a stand-in in tests.
 pub trait Launchers: Send + Sync {
-    /// Write `package`'s launcher; nothing when it already holds it.
     fn place(&self, package: &VerifiedPackage) -> Result<(), String>;
-    /// Run `app`, or bring it forward; done once it runs.
     fn launch(&self, app: &str) -> Result<(), String>;
-    /// End `app`'s process; nothing when it is not running.
     fn stop(&self, app: &str) -> Result<(), String>;
-    /// Remove `app`'s launcher; refused while it runs, nothing when absent.
     fn remove(&self, app: &str) -> Result<(), String>;
-    /// The apps with a launcher, in name order.
     fn placed(&self) -> Vec<String>;
-    /// The apps running now, in name order.
     fn running(&self) -> Vec<String>;
-    /// Keep a dynamic app's credential `record` in its placed launcher.
     fn keep_credential(&self, app: &str, record: &[u8]) -> Result<(), String>;
-    /// The credential record `app`'s launcher holds, if any.
     fn credential(&self, app: &str) -> Option<Vec<u8>>;
-    /// The verified package `app`'s launcher holds, if it has one.
     fn record(&self, app: &str) -> Option<VerifiedPackage>;
-    /// Remove the credential `app`'s launcher holds; nothing when none.
     fn forget_credential(&self, app: &str) -> Result<(), String>;
-    /// Keep `grants` in `app`'s placed launcher, for its host to read.
     fn keep_grants(&self, app: &str, grants: &[u8]) -> Result<(), String>;
-    /// The grants file `app`'s launcher holds, if any.
     fn grants(&self, app: &str) -> Option<Vec<u8>>;
-    /// Move the decisions `app`'s host recorded out of its launcher, to wait
-    /// there until the audit keeps them; nothing when it recorded none.
     fn set_aside_decisions(&self, app: &str) -> Result<(), String>;
-    /// The decisions set aside and not yet kept, by app.
     fn aside_decisions(&self) -> Result<Vec<(String, Vec<u8>)>, String>;
-    /// Drop `app`'s set-aside decisions once the audit kept them.
     fn forget_aside_decisions(&self, app: &str) -> Result<(), String>;
 }
 
-/// What an app asks for on this computer, and what is granted, as Settings
-/// shows it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct GrantsView {
     pub requested: Vec<&'static str>,
@@ -176,16 +107,11 @@ fn names(requests: &BTreeSet<DesktopRequest>) -> Vec<&'static str> {
     requests.iter().map(|request| request.as_str()).collect()
 }
 
-/// Why an app's grants changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GrantCause {
     SetupSheet,
-    /// The person turned a switch in Settings.
     Settings,
-    /// Other bytes were placed: what was granted for the old ones is gone.
     NewBytes,
-    /// The app's launcher was removed: uninstalled here, or reconciled to
-    /// the gateway's list.
     Removed,
 }
 
@@ -199,8 +125,6 @@ impl GrantCause {
         }
     }
 
-    /// Who made the change: the person's own yes or switch, or Nessa
-    /// keeping grants pinned to the bytes they were made for.
     pub fn initiator(self) -> &'static str {
         match self {
             Self::SetupSheet | Self::Settings => "person",
@@ -209,11 +133,9 @@ impl GrantCause {
     }
 }
 
-/// One change to an app's grants, as it is kept for audit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GrantChange {
     pub app: String,
-    /// The digest the grants were for before, and are for after.
     pub before_digest: Option<String>,
     pub after_digest: Option<String>,
     pub before: Vec<&'static str>,
@@ -221,15 +143,11 @@ pub struct GrantChange {
     pub cause: GrantCause,
 }
 
-/// Where grant changes are kept. A change is reported done only once kept.
 pub trait GrantAudit: Send + Sync {
     fn record(&self, change: &GrantChange) -> Result<(), String>;
-    /// Keep the decisions `app`'s host recorded, as it goes.
     fn keep_decisions(&self, app: &str, lines: &[u8]) -> Result<(), String>;
 }
 
-/// Where the gateway this Nessa runs publishes its endpoint, for a dynamic
-/// app's server to find it as any Nessa client on this computer does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GatewayPlace {
     pub stage: String,
@@ -237,13 +155,10 @@ pub struct GatewayPlace {
     pub instance: Option<String>,
 }
 
-/// The time of day, for when a kept credential ends.
 pub trait WallClock: Send + Sync {
-    /// Now, in Unix seconds; None when the clock cannot be read.
     fn now(&self) -> Option<u64>;
 }
 
-/// The system's own clock.
 pub struct SystemClock;
 
 impl WallClock for SystemClock {
@@ -255,7 +170,6 @@ impl WallClock for SystemClock {
     }
 }
 
-/// Installed apps on this desktop: their launchers, and the system that asks.
 pub struct InstalledApps {
     launchers: Arc<dyn Launchers>,
     system: Arc<dyn AppSystem>,
@@ -263,8 +177,6 @@ pub struct InstalledApps {
     audit: Arc<dyn GrantAudit>,
     gateway: GatewayPlace,
     clock: Arc<dyn WallClock>,
-    /// One change to the launchers at a time, so a reconcile never removes a
-    /// launcher placed while it ran.
     changing: Mutex<()>,
 }
 
@@ -320,14 +232,12 @@ impl InstalledApps {
         kept
     }
 
-    /// The grants file `app`'s launcher holds, when one reads.
     fn held_grants(&self, app: &str) -> Option<DesktopGrants> {
         self.launchers
             .grants(app)
             .and_then(|bytes| DesktopGrants::decode(&bytes))
     }
 
-    /// Whether Cedar lets `package` take `action` under `grants`.
     fn allows(
         &self,
         package: &VerifiedPackage,
@@ -343,9 +253,6 @@ impl InstalledApps {
         self.policy.decide(&facts, action) == DesktopDecision::Allow
     }
 
-    /// Keep `after` as `app`'s grants and its audit record. A change that
-    /// grants more is undone when its record cannot be kept; one that takes
-    /// away stays taken away, and either says the record failed.
     fn change_grants(
         &self,
         app: &str,
@@ -411,8 +318,6 @@ impl InstalledApps {
         }
     }
 
-    /// What `app_id` asks for on this computer, and what Cedar lets it do
-    /// now.
     pub fn grants(&self, app_id: &str) -> Result<GrantsView, String> {
         if !is_app(app_id) {
             return Err("not an app identity".into());
@@ -434,8 +339,6 @@ impl InstalledApps {
         })
     }
 
-    /// Ask the person whether `app_id`'s placed bytes may run their own
-    /// program on this computer: the digest they said yes for, or None.
     pub async fn consent_to_local_code(&self, app_id: &str) -> Result<Option<String>, String> {
         if !is_app(app_id) {
             return Err("not an app identity".into());
@@ -463,12 +366,6 @@ impl InstalledApps {
             .then(|| package.digest().to_owned()))
     }
 
-    /// Grant `app_id` the `request` it asks for, or take it away. Its host,
-    /// running or not, reads the change from its launcher. Running its own
-    /// program is granted only for the bytes `consented` names, the ones the
-    /// person said yes to, and the app is stopped before that grant is
-    /// given. Taking it away is written first, so a running host ends its
-    /// program on its own, then the app's credential goes and it is stopped.
     pub fn set_grant(
         &self,
         app_id: &str,
@@ -526,8 +423,6 @@ impl InstalledApps {
         self.grants(app_id)
     }
 
-    /// Write `app_id`'s launcher once `package` verifies as the one `digest`
-    /// names, so it is in Applications or the menu.
     pub fn place(&self, app_id: &str, package: HandedPackage, digest: &str) -> Result<(), String> {
         let verified = verify_handed(app_id, package, digest).map_err(|refusal| refusal.words())?;
         let _change = self.change();
@@ -535,8 +430,6 @@ impl InstalledApps {
         self.settle_grants(&verified)
     }
 
-    /// Place `app_id` as `place` does, then run it, or bring it forward.
-    /// Done once it runs; an app that does not start is an error.
     pub fn open(&self, app_id: &str, package: HandedPackage, digest: &str) -> Result<(), String> {
         let verified = verify_handed(app_id, package, digest).map_err(|refusal| refusal.words())?;
         let _change = self.change();
@@ -547,7 +440,6 @@ impl InstalledApps {
         launched
     }
 
-    /// End `app_id`'s process; nothing when it is not running.
     pub fn stop(&self, app_id: &str) -> Result<(), String> {
         if !is_app(app_id) {
             return Err("not an app identity".into());
@@ -558,7 +450,6 @@ impl InstalledApps {
         stopped
     }
 
-    /// Remove `app_id`'s launcher, after it has stopped.
     pub fn remove(&self, app_id: &str) -> Result<(), String> {
         if !is_app(app_id) {
             return Err("not an app identity".into());
@@ -567,10 +458,6 @@ impl InstalledApps {
         self.remove_launcher(app_id, GrantCause::Removed)
     }
 
-    /// Remove `app`'s stopped launcher, and keep a record that its grants
-    /// went with it.
-    /// Its host's decisions are set aside first, so the launcher never takes
-    /// the only copy with it; they wait there until the audit keeps them.
     fn remove_launcher(&self, app: &str, cause: GrantCause) -> Result<(), String> {
         let held = self.held_grants(app);
         self.launchers.set_aside_decisions(app)?;
@@ -593,8 +480,6 @@ impl InstalledApps {
             .map_err(|error| format!("{app} was removed; its decisions wait to be kept: {error}"))
     }
 
-    /// Hand every set-aside decision log to the audit, dropping each once it
-    /// is kept. The first refusal, once every other was tried.
     fn keep_aside_decisions(&self) -> Result<(), String> {
         let mut refused = None;
         for (app, lines) in self.launchers.aside_decisions()? {
@@ -609,10 +494,6 @@ impl InstalledApps {
         refused.map_or(Ok(()), Err)
     }
 
-    /// Stop and remove every launcher whose app is not in `installed`, the
-    /// gateway's list read after the last change: an uninstall that failed
-    /// halfway, or one made from another client, leaves no app behind. The
-    /// apps removed, or the first refusal once every other was tried.
     pub fn keep_only(&self, installed: &[String]) -> Result<Vec<String>, String> {
         if let Some(odd) = installed.iter().find(|app| !is_app(app)) {
             return Err(format!("{odd} is not an app identity"));
@@ -651,9 +532,6 @@ impl InstalledApps {
         self.launchers.running()
     }
 
-    /// Keep `credential`, the one the gateway just issued `app_id` and that
-    /// lasts until `expires_at`, in its launcher with where the gateway is,
-    /// for its server to sign in with.
     pub fn hand_credential(
         &self,
         app_id: &str,
@@ -664,7 +542,6 @@ impl InstalledApps {
             return Err("not an app identity".into());
         }
         let _change = self.change();
-        // A credential is kept only for code this computer lets run.
         let allowed = self.launchers.record(app_id).is_some_and(|package| {
             self.allows(
                 &package,
@@ -684,20 +561,13 @@ impl InstalledApps {
             instance: self.gateway.instance.clone(),
             expires_at,
         };
-        // What the server will refuse to read is refused here, unkept.
         let bytes = record
             .encode()
             .and_then(|bytes| AppCredentialRecord::decode(&bytes).map(|_| bytes))
             .map_err(|refusal| refusal.to_string())?;
-        // Kept even while the app runs: issuing it already ended the one
-        // before, so the next run must find this one. Settings asks before
-        // issuing whether the app runs (`installed_app_running`).
         self.launchers.keep_credential(app_id, &bytes)
     }
 
-    /// Whether `app_id`'s launcher holds a credential that still works for
-    /// [`RENEW_BEFORE`] more: the desktop page issues a new one when not.
-    /// A clock that cannot be read says not, so the page issues one.
     pub fn has_credential(&self, app_id: &str) -> bool {
         let Some(now) = self.clock.now() else {
             return false;
@@ -710,8 +580,6 @@ impl InstalledApps {
                 .is_some_and(|record| record.lasts_past(now, RENEW_BEFORE.as_secs()))
     }
 
-    /// Tell the desktop page whenever the running set changes, for as long
-    /// as Nessa runs.
     pub fn watch(self: &Arc<Self>) {
         let apps = Arc::downgrade(self);
         thread::Builder::new()
@@ -732,7 +600,6 @@ impl InstalledApps {
     }
 }
 
-/// The dialogs and desktop page Tauri talks to.
 struct NativeAppSystem(AppHandle);
 
 impl AppSystem for NativeAppSystem {
@@ -762,13 +629,12 @@ impl AppSystem for NativeAppSystem {
     }
 }
 
-/// The native installed apps, for composition: launchers where this platform
-/// keeps apps, watched while Nessa runs.
 pub fn native_installed_apps(
     app: &AppHandle,
     stage: &str,
     nessa_folder: Option<&std::path::Path>,
     gateway: GatewayPlace,
+    scope: Option<&str>,
 ) -> Option<Arc<InstalledApps>> {
     let paths = app.path();
     let config = crate::local_data::config_root(app, stage)?;
@@ -777,6 +643,7 @@ pub fn native_installed_apps(
         &config,
         &paths.data_dir().ok()?,
         stage,
+        scope,
         nessa_folder?,
     )
     .ok()?;
@@ -799,7 +666,7 @@ pub fn native_installed_apps(
     Some(apps)
 }
 
-fn only_desktop(window: &WebviewWindow) -> Result<(), String> {
+pub(crate) fn only_desktop(window: &WebviewWindow) -> Result<(), String> {
     if window.label() == DESKTOP_WINDOW {
         Ok(())
     } else {
@@ -829,7 +696,6 @@ pub async fn installed_app_accept(
     .await
 }
 
-/// The action Cedar is asked for each request.
 fn action_of(request: DesktopRequest) -> DesktopAction {
     match request {
         DesktopRequest::Notifications => DesktopAction::Notify,
@@ -838,7 +704,6 @@ fn action_of(request: DesktopRequest) -> DesktopAction {
     }
 }
 
-/// How the app runs, as its dialogs say it.
 fn runs_sentence(manifest: &PackageManifest) -> String {
     match manifest.server().map(|server| server.runtime()) {
         None => "It opens as an app of its own, with no network access.".to_owned(),
@@ -854,8 +719,6 @@ fn runs_sentence(manifest: &PackageManifest) -> String {
     }
 }
 
-/// Run `work` off the main thread: placing copies a binary, Open waits for
-/// the app to start and Stop for it to end.
 async fn blocking<T: Send + 'static>(
     deps: &HostDependencies,
     work: impl FnOnce(&InstalledApps) -> Result<T, String> + Send + 'static,
@@ -866,7 +729,6 @@ async fn blocking<T: Send + 'static>(
         .map_err(|error| format!("could not finish: {error}"))?
 }
 
-/// Write `app_id`'s launcher for the verified `package`.
 #[tauri::command]
 pub async fn installed_app_place(
     window: WebviewWindow,
@@ -879,7 +741,6 @@ pub async fn installed_app_place(
     blocking(&deps, move |apps| apps.place(&app_id, package, &digest)).await
 }
 
-/// Open `app_id` as an app of its own, or bring it forward; done once it runs.
 #[tauri::command]
 pub async fn installed_app_open(
     window: WebviewWindow,
@@ -892,7 +753,6 @@ pub async fn installed_app_open(
     blocking(&deps, move |apps| apps.open(&app_id, package, &digest)).await
 }
 
-/// End `app_id`'s process; nothing when it is not running.
 #[tauri::command]
 pub async fn installed_app_stop(
     window: WebviewWindow,
@@ -903,7 +763,6 @@ pub async fn installed_app_stop(
     blocking(&deps, move |apps| apps.stop(&app_id)).await
 }
 
-/// Remove `app_id`'s launcher; it must have stopped.
 #[tauri::command]
 pub async fn installed_app_remove(
     window: WebviewWindow,
@@ -914,7 +773,6 @@ pub async fn installed_app_remove(
     blocking(&deps, move |apps| apps.remove(&app_id)).await
 }
 
-/// Stop and remove every launcher whose app the gateway no longer lists.
 #[tauri::command]
 pub async fn installed_app_keep_only(
     window: WebviewWindow,
@@ -925,7 +783,6 @@ pub async fn installed_app_keep_only(
     blocking(&deps, move |apps| apps.keep_only(&app_ids)).await
 }
 
-/// Keep the credential the gateway issued `app_id` in its launcher.
 #[tauri::command]
 pub async fn installed_app_credential(
     window: WebviewWindow,
@@ -941,7 +798,6 @@ pub async fn installed_app_credential(
     .await
 }
 
-/// Whether `app_id`'s launcher holds a credential that still works.
 #[tauri::command]
 pub async fn installed_app_has_credential(
     window: WebviewWindow,
@@ -952,7 +808,6 @@ pub async fn installed_app_has_credential(
     blocking(&deps, move |apps| Ok(apps.has_credential(&app_id))).await
 }
 
-/// What `app_id` asks for on this computer, and what is granted.
 #[tauri::command]
 pub async fn installed_app_grants(
     window: WebviewWindow,
@@ -963,7 +818,6 @@ pub async fn installed_app_grants(
     blocking(&deps, move |apps| apps.grants(&app_id)).await
 }
 
-/// Grant `app_id` one thing it asks for on this computer, or take it away.
 #[tauri::command]
 pub async fn installed_app_set_grant(
     window: WebviewWindow,
@@ -987,7 +841,6 @@ pub async fn installed_app_set_grant(
     .await
 }
 
-/// The apps running now.
 #[tauri::command]
 pub async fn installed_app_running(
     window: WebviewWindow,
@@ -1027,7 +880,6 @@ mod tests {
         )
     }
 
-    /// An app that asks for notifications and a tray item, as version `version`.
     fn asking(app: &str, version: &str) -> (HandedPackage, String) {
         use base64::Engine as _;
         use sha2::{Digest, Sha256};
@@ -1083,7 +935,6 @@ mod tests {
 
         apps.place("notes", package.clone(), &digest).unwrap();
         assert_eq!(apps.grants("notes").unwrap(), both);
-        // The file the app's host reads says the same.
         let file = std::fs::read(dir.path().join("apps/notes/grants.json")).unwrap();
         assert_eq!(DesktopGrants::decode(&file).unwrap().digest(), digest);
 
@@ -1091,7 +942,6 @@ mod tests {
             .set_grant("notes", "notifications", false, None)
             .unwrap();
         assert_eq!(view.granted, ["tray"]);
-        // Placing the same bytes again, as Open does, keeps the person's choice.
         apps.place("notes", package, &digest).unwrap();
         assert_eq!(apps.grants("notes").unwrap().granted, ["tray"]);
         assert_eq!(
@@ -1114,12 +964,10 @@ mod tests {
                 granted: vec![],
             }
         );
-        // Turned on in Settings, then new bytes placed: those get nothing.
         apps.set_grant("notes", "tray", true, None).unwrap();
         let (newer, newer_digest) = asking("notes", "2.0.0");
         apps.place("notes", newer, &newer_digest).unwrap();
         assert!(apps.grants("notes").unwrap().granted.is_empty());
-        // An app that asks for nothing cannot be granted anything.
         let (plain, plain_digest) = starter("todo");
         apps.place("todo", plain, &plain_digest).unwrap();
         assert!(apps.set_grant("todo", "tray", true, None).is_err());
@@ -1133,12 +981,9 @@ mod tests {
         let (package, digest) = asking("notes", "1.0.0");
         place_installed(&apps, "notes", package.clone(), &digest);
         apps.set_grant("notes", "tray", false, None).unwrap();
-        // The same bytes placed again change nothing, so nothing is kept.
         apps.place("notes", package, &digest).unwrap();
         let (newer, newer_digest) = asking("notes", "2.0.0");
         apps.place("notes", newer, &newer_digest).unwrap();
-        // What its host decided outlives the launcher, carried through the
-        // rebuild above.
         let line = b"{\"app\":\"notes\",\"action\":\"notify\",\"outcome\":\"allow\"}\n";
         std::fs::write(_dir.path().join("apps/notes").join(DECISIONS), line).unwrap();
         let (again, again_digest) = asking("notes", "3.0.0");
@@ -1183,8 +1028,6 @@ mod tests {
         assert_eq!(apps.grants("notes").unwrap().granted, ["tray"]);
         assert!(apps.set_grant("notes", "tray", false, None).is_err());
         assert!(apps.grants("notes").unwrap().granted.is_empty());
-        // Removed while nothing can be kept: it still goes, says so, and its
-        // decisions wait aside until the audit takes them.
         let line = b"{\"app\":\"notes\",\"action\":\"notify\",\"outcome\":\"deny\"}\n";
         std::fs::write(_dir.path().join("apps/notes").join(DECISIONS), line).unwrap();
         assert!(apps.remove("notes").is_err());
@@ -1212,7 +1055,6 @@ mod tests {
     async fn local_code_needs_a_yes() {
         let (dir, system, apps) = host();
         let (package, digest) = starter_with("notes", Some(ServerRuntime::Node));
-        // Installed from another client: asks, granted nothing, no credential.
         apps.place("notes", package, &digest).unwrap();
         let view = apps.grants("notes").unwrap();
         assert_eq!(view.requested, ["localCode"]);
@@ -1220,7 +1062,6 @@ mod tests {
         assert!(apps
             .hand_credential("notes", "secret".into(), None)
             .is_err());
-        // Turning it on needs the person's yes for these bytes.
         assert!(apps.set_grant("notes", "localCode", true, None).is_err());
         *system.answer.lock().unwrap() = Some(false);
         assert_eq!(apps.consent_to_local_code("notes").await, Ok(None));
@@ -1242,11 +1083,9 @@ mod tests {
             .unwrap();
         let kept = dir.path().join("apps/notes/credential.json");
         assert!(kept.exists());
-        // Off: the credential goes with it.
         apps.set_grant("notes", "localCode", false, None).unwrap();
         assert!(!kept.exists());
         assert!(apps.hand_credential("notes", "again".into(), None).is_err());
-        // A static app has no program to allow.
         let (plain, plain_digest) = starter("todo");
         apps.place("todo", plain, &plain_digest).unwrap();
         assert!(apps.consent_to_local_code("todo").await.is_err());
@@ -1293,7 +1132,6 @@ mod tests {
         );
     }
 
-    /// A dialog that answers as told, and a page that counts.
     #[derive(Default)]
     struct System {
         changes: Mutex<usize>,
@@ -1310,7 +1148,6 @@ mod tests {
             answer: Box<dyn FnOnce(bool) + Send>,
         ) {
             self.asked.lock().unwrap().push(question);
-            // None is the person dismissing the dialog without answering.
             match *self.answer.lock().unwrap() {
                 Some(yes) => answer(yes),
                 None => drop(answer),
@@ -1321,7 +1158,6 @@ mod tests {
         }
     }
 
-    /// The time every test reads: 2026-11-28, as Unix seconds.
     const NOW: u64 = 1_795_852_800;
 
     struct Fixed(Option<u64>);
@@ -1344,7 +1180,6 @@ mod tests {
         }
     }
 
-    /// Kept grant changes, or refused while `failing`.
     #[derive(Default)]
     struct Kept {
         changes: Mutex<Vec<GrantChange>>,
@@ -1426,7 +1261,6 @@ mod tests {
         (dir, system, apps)
     }
 
-    /// Real launchers whose `stop` never finishes in time.
     struct StopTimesOut(AppLaunchers);
 
     impl Launchers for StopTimesOut {
@@ -1540,14 +1374,12 @@ mod tests {
     #[test]
     fn a_dynamic_app_keeps_its_credential_private() {
         let (dir, _system, apps) = host();
-        // No launcher, nowhere to keep it.
         assert!(apps
             .hand_credential("notes", "secret".into(), None)
             .is_err());
         let (package, digest) = starter_with("notes", Some(ServerRuntime::Node));
         place_installed(&apps, "notes", package.clone(), &digest);
         assert!(!apps.has_credential("notes"));
-        // One that ends within a month is due a new one.
         let month = RENEW_BEFORE.as_secs();
         apps.hand_credential("notes", "soon".into(), Some(NOW + month))
             .unwrap();
@@ -1572,17 +1404,14 @@ mod tests {
             let mode = std::fs::metadata(&kept).unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o600);
         }
-        // A newer one replaces it; one no server could read is refused.
         apps.hand_credential("notes", "newer".into(), None).unwrap();
         let record = AppCredentialRecord::decode(&std::fs::read(&kept).unwrap()).unwrap();
         assert_eq!(record.credential, "newer");
         assert!(apps.hand_credential("notes", "a\nb".into(), None).is_err());
-        // Placed again with another host, the launcher keeps it.
         std::fs::write(dir.path().join("nessa-app-host"), b"a newer host").unwrap();
         apps.place("notes", package, &digest).unwrap();
         let record = AppCredentialRecord::decode(&std::fs::read(&kept).unwrap()).unwrap();
         assert_eq!(record.credential, "newer");
-        // Placed again as a static app, it keeps none: nothing would use it.
         let (plain, plain_digest) = starter("notes");
         apps.place("notes", plain, &plain_digest).unwrap();
         assert!(!kept.exists());
@@ -1610,7 +1439,6 @@ mod tests {
         assert!(apps.remove("nessa").is_err(), "not an app identity");
     }
 
-    /// Launchers kept in memory, which fail where told to.
     #[derive(Default)]
     struct Fake {
         placed: Mutex<Vec<String>>,
@@ -1719,7 +1547,6 @@ mod tests {
         apps.open("notes", package, &digest).unwrap();
         let before = *system.changes.lock().unwrap();
 
-        // Uninstalled elsewhere, or halfway here: only calendar is installed.
         assert_eq!(
             apps.keep_only(&["calendar".to_owned()]).unwrap(),
             ["notes", "todo"]
@@ -1727,7 +1554,6 @@ mod tests {
         assert_eq!(launchers.placed(), ["calendar"]);
         assert!(launchers.running().is_empty());
         assert!(*system.changes.lock().unwrap() > before);
-        // Nothing more to remove is nothing.
         assert!(apps.keep_only(&["calendar".to_owned()]).unwrap().is_empty());
         assert!(apps.keep_only(&["Not An App".to_owned()]).is_err());
     }

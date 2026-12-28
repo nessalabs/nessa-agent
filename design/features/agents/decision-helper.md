@@ -20,7 +20,7 @@ Sources:
 
 ## Observations and assumptions
 
-- `metadata.sqlite3` (`crates/nessa-conversation/src/infrastructure/schema.sql`,
+- `metadata.sqlite3` (`crates/nessa-conversation-stores/src/infrastructure/schema.sql`,
   `PRAGMA user_version = 26`) stores `conversations.role`, `channel_helpers`,
   `helper_notes`, extended `helper_settings`, and screening/learn columns on
   `owner_decisions`. Alpha stores are reset, not migrated.
@@ -32,9 +32,9 @@ Sources:
   Cedar's decision alone; the core only says whether the ask is still
   screening.
 - Dual-layer Cedar enforces helper isolation:
-  `crates/nessa-conversation/src/infrastructure/access_policy/cedar/` governs
+  `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/` governs
   MCP/RPC actions (`helper.only_allowed_actions`, `decision.settle`), and
-  `crates/nessa-conversation/src/infrastructure/tool_policy/cedar/` via
+  `crates/nessa-conversation-stores/src/infrastructure/tool_policy/cedar/` via
   `DriveToolHook` governs native harness tools (`Nessa::Helper`, read-only
   native tools + exact helper MCP allowlist).
 - Helper `prediction` is stored privately on `owner_decisions.prediction_json`
@@ -45,8 +45,8 @@ Sources:
   preferences, not an audited transition. What a helper does to an ask is kept
   on its row: `surface_cause`, the outcome and its actor, and who asked for it
   back and when (`reopened_by`, `reopened_at_ms`).
-- In the default project the helper sees the person's own chats that are in no
-  other project. Archived ones are left out.
+- For a decision in no project the helper sees the person's own chats that are in no
+  project. Archived ones are left out.
 - An agent whose tool calls Nessa cannot check one by one (`checked_source`)
   cannot run the helper. Its asks are shown at once, and it cannot be chosen.
 
@@ -91,13 +91,13 @@ Sources:
   Required scenarios: helper-hidden-from-chat-lists, group-project-routes-to-asked-of, uninstall-cleans-helper-state
 - **DHLP-007**: `decision_screen` stores `prediction` privately in `owner_decisions.prediction_json` and never returns it in any RPC or log row; Overview folds confirmed person decisions into `totals.guessed` / `totals.predicted` (`"Guessed your choice in X of Y decisions"`).
   Required scenarios: prediction-private-and-agreement-folded
-- **DHLP-008**: `decision.explain` triggers an exactly-once `reason-<askId>` helper turn (which may call `rule.change` `propose`), and confirming a project rule converts matching helper notes into rule pointers (`ruleId`, `ruleRev`); a rule in someone's own default project changes only that person's notes. People can inspect and delete notes (`decision.forgetNote`).
+- **DHLP-008**: `decisions.explain` triggers an exactly-once `reason-<askId>` helper turn (which may call `projects.changeRule` `propose`), and confirming a project rule converts matching helper notes into rule pointers (`ruleId`, `ruleRev`); a rule in someone's own default project changes only that person's notes. People can inspect and delete notes (`decisions.deleteHelperNote`).
   Required scenarios: reason-turn-exactly-once-and-proposes-rule, rule-confirm-converts-matching-note, forget-helper-note
 - **DHLP-009**: Helper settings support `screen`, `sendBack` (off by default), `askWhy`, `ruleQuestions`, and `model` (reusing `CatalogueModelPicker`), with per-project inherit/own overrides and `rev` CAS; every new and updated RPC/event frame-fits strictly within `MAX_PAYLOAD_BYTES` (65,536) with truthful `truncated` flags.
   Required scenarios: helper-settings-model-and-cas, payload-frame-fit-and-truncation, ui-helper-overview-and-bfs
 - **DHLP-010**: Decisions lists what the helper sent back and what it answered, newest first, from every gateway in the workspace. It says when the list was cut or could not be read, and why "Show me anyway" did not work.
   Required scenarios: helper-list-says-what-it-knows
-- **DHLP-011**: The helper may answer an ask only when the person chose `helper` for easy choices, screening is on, the choice it names is marked easy to undo (no undo information is not easy), the ask is not an access or rule question, no project rule it rests on has changed, and it is still being screened. Cedar decides this in `decision.helper_answer_only_easy` and `decision.no_auto_on_stale_rule`. Otherwise the helper is told `not_allowed` or `dropped_late` and nothing is settled. The message to the agent says the helper answered and why, in one line, and the decision shows that reason. A learn turn says the outcome was the helper's own.
+- **DHLP-011**: The helper may answer an ask only when the person chose `helper` for easy choices, screening is on, the choice it names is marked easy to undo (no undo information is not easy) and picks no folder, the ask is not an access or rule question, no project rule it rests on has changed, and it is still being screened. Cedar decides this in `decision.helper_answer_only_easy` and `decision.no_auto_on_stale_rule`. Otherwise the helper is told `not_allowed` or `dropped_late` and nothing is settled. The message to the agent says the helper answered and why, in one line, and the decision shows that reason. A learn turn says the outcome was the helper's own.
   Required scenarios: helper-answers-an-easy-choice, answer-refused-when-not-allowed
 - **DHLP-012**: "Decided for you" lists each answer from the last 7 days with its choice, its reason and Change. Change sends "Change of plan: …", naming the question and the answer it changes, with `followUpOf`, which never settles a waiting ask, is refused with `ask_not_settled` unless that ask was decided in that chat and the policy `decision.follow_up_person_only` finds that the person it was asked of sent it, comes from the person's own client, and is kept once among the newest 16 changes of the decision. A change whose message ends before the agent reads it is no longer kept, whoever ended it, and a retried send neither brings it back nor pushes out a newer one. A change that cannot reach its chat says so. "Change my answer" after an auto-pick is the same follow-up.
   Required scenarios: change-follows-its-decision, change-says-why-not

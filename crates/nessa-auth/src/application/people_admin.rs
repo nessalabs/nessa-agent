@@ -23,8 +23,6 @@ pub enum PersonAdminError {
 pub trait PersonAdmin: Send + Sync {
     fn rename<'a>(&'a self, request: PersonRenameRequest) -> PortFuture<'a, u64, PersonAdminError>;
 
-    /// The names of those of `people` who hold a membership in
-    /// `organization`, in any state; anyone else is left out.
     fn names<'a>(
         &'a self,
         organization: &'a OrganizationId,

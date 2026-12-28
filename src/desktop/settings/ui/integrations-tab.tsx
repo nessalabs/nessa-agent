@@ -60,38 +60,8 @@ import {
 } from "./settings-controls"
 import { McpServersContext } from "./settings-wiring"
 import { serverIcons, useMcpServers, type McpServersDispatch } from "./use-mcp-servers"
+import { composing } from "../../ui/composing"
 
-/**
- * Settings › Connections › MCP servers: the gateway's stored MCP servers
- * (#391). The rules are the reducer's (`model/mcp-servers.ts`); this draws
- * its state and sends the one request it names. With no gateway — the
- * sample preview, whose workspace is the in-memory one — the page keeps its
- * pending row.
- *
- * ```text
- *   card ── one row per server: tile, name, one short line, switch, ⋯ menu
- *            └─ menu: Edit…  Authorize / Revoke (remote)  Show Tools…  Remove…
- *   Edit… / Add Server…  ── a dialog: name, variables, offered; a stored
- *                           server's command is edited in config.json
- *   Show Tools…          ── a dialog: what the server offers
- *   Remove…              ── a dialog: the confirm
- * ```
- *
- * Focus follows what opens and closes (CHECKLIST › MCP servers): each
- * dialog takes focus as it opens; closing one puts it back on the ⋯ button
- * of the row or group it was opened from, or on Add (`focusAfter`). Escape
- * closes a dialog, and never Settings behind it.
- *
- * A name stored more than once is one group, read-only, whose one action
- * removes the first stored under it: the gateway finds a server by name, so
- * no other could be targeted (G3).
- */
-
-/**
- * What composition (`main.tsx`) gives the tab: the window's gateway's stored
- * servers, none without one; and a way to open that gateway's `config.json`,
- * only where it is on this computer (the app's own).
- */
 export function IntegrationsTab() {
   const { gateway } = useContext(McpServersContext)
   if (!gateway)
@@ -109,24 +79,11 @@ export function IntegrationsTab() {
 
 type Dispatch = McpServersDispatch
 
-/**
- * A button focus may go back to: a row's or a group's by its server's name,
- * or one of the tab's own.
- */
 export interface FocusTarget {
   readonly action: "more" | "add" | "removeByName"
   readonly server?: string
 }
 
-/**
- * Where focus goes back to when the form, the confirm or the inspection
- * closes between `previous` and `next`: the first of these drawn, once it is
- * enabled. `null` when nothing closed. Each goes back to a row's or group's
- * ⋯ button, which every one of them was opened from. A saved form goes back
- * to the row under the name saved, a cancelled one to the row it edited. A
- * confirm goes back to the group it was asked from while the name is still
- * shared, else to the one row left under it, else to Add (G6).
- */
 export function focusAfter(
   previous: McpServersState,
   next: McpServersState,
@@ -143,7 +100,6 @@ export function focusAfter(
   if (previous.confirming !== null && next.confirming === null)
     return [
       { action: "more", server: previous.confirming.name },
-      // A list too large to show has no rows: back to the name field (U44).
       { action: "removeByName" },
       add,
     ]
@@ -166,16 +122,6 @@ function buttonFor(container: HTMLElement, target: FocusTarget) {
   )
 }
 
-/**
- * Puts focus back where `focusAfter` says, once the button is there and
- * enabled — a save's is only after the list it reads. Only focus that was
- * lost (on the body, or a surface around the tab) or is still in the tab is
- * moved: focus taken elsewhere meanwhile stays there.
- *
- * `fallback` is the dialogs' `onReturnFocus`: a dialog puts focus back on
- * the ⋯ it was opened from a moment after it goes, and calls this instead
- * when that button went with it — a row removed or renamed, a group left.
- */
 function useFocusReturn(state: McpServersState) {
   const container = useRef<HTMLDivElement>(null)
   const previous = useRef(state)
@@ -184,14 +130,11 @@ function useFocusReturn(state: McpServersState) {
   const place = useRef((targets: readonly FocusTarget[]): "placed" | "waiting" => {
     const tab = container.current
     if (!tab) return "placed"
-    // Lost focus is on the body, or — where a click does not focus a button,
-    // as in WebKit — on the nearest focusable thing around the tab.
     const active = document.activeElement
     if (active && !tab.contains(active) && !active.contains(tab)) return "placed"
     for (const target of targets) {
       const button = buttonFor(tab, target)
       if (!button) continue
-      // Drawn but resting while a request runs: wait for it.
       if (button.disabled) return "waiting"
       button.focus()
       break
@@ -246,7 +189,6 @@ function ManagedServers({ gateway }: { gateway: McpServersGateway }) {
           onReturnFocus={fallback}
         />
       ) : null}
-      {/* A list too large to show asks in its own row: it has no row to ask from. */}
       {state.confirming && state.access === "admin" && state.list.phase === "listed" ? (
         <RemoveDialog
           state={state}
@@ -262,10 +204,6 @@ function ManagedServers({ gateway }: { gateway: McpServersGateway }) {
   )
 }
 
-/**
- * What the gateway's answers say: one live region, there from the tab's
- * first draw so what arrives in it later is read out.
- */
 function Notices({ state }: { state: McpServersState }) {
   return (
     <div className="settings-notices" role="status" data-mcp-notices>
@@ -377,7 +315,6 @@ function ServersBody({
         </div>
       ) : (
         <>
-          {/* Keyed by occurrence id, which a row keeps across reloads (G1). */}
           {groups.map((group) =>
             group.rows.length === 1 ? (
               <ServerRow
@@ -405,11 +342,6 @@ function ServersBody({
   )
 }
 
-/**
- * A list too large to show (U44): the refusal names no server, so none is
- * drawn. A server is removed by the name typed, asked about as a row's
- * Remove is, at the refusal's revision.
- */
 function TooLargeBody({
   state,
   list,
@@ -508,7 +440,6 @@ function TooLargeBody({
   )
 }
 
-/** What a row's tile shows: whose server it is, and where it runs. */
 function ServerTile({ server }: { server: ListedServer }) {
   return (
     <span className="settings-tile" aria-hidden="true">
@@ -517,7 +448,6 @@ function ServerTile({ server }: { server: ListedServer }) {
   )
 }
 
-/** A row's ⋯ menu: every action on the server, each opening its own dialog. */
 function ServerMenu({
   server,
   state,
@@ -531,7 +461,6 @@ function ServerMenu({
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        {/* Resting while nothing in it can be done, as a row's buttons would. */}
         <IconButton
           icon="moreHorizontal"
           label={`More for ${server.name}`}
@@ -592,7 +521,6 @@ function ServerMenu({
   )
 }
 
-/** A server stored once under its name, or the managed one (G2). */
 function ServerRow({
   server,
   state,
@@ -614,7 +542,6 @@ function ServerRow({
       detail={rowDetail(server)}
       control={
         <span className="settings-server-actions">
-          {/* Keyed: the kit's row walks the control's children as a list. */}
           {[
             <Toggle
               key="switch"
@@ -641,11 +568,6 @@ function ServerRow({
   )
 }
 
-/**
- * A name stored more than once (G3): its servers read-only, how many, and
- * one action, which removes the first stored under it — the gateway's only
- * way to address any of them.
- */
 function SharedGroup({
   group,
   state,
@@ -704,18 +626,10 @@ function SharedGroup({
   )
 }
 
-/**
- * Escape closes the dialog it is pressed in, and stops there: Settings,
- * which the dialog is drawn inside, would otherwise close as well.
- */
 function keepEscape(event: KeyboardEvent) {
   if (event.key === "Escape") event.stopPropagation()
 }
 
-/**
- * The confirm, for a row's Remove or a group's (G5): a group's names the
- * command of the first stored under it, the one the gateway removes (M5).
- */
 function RemoveDialog({
   state,
   name,
@@ -776,10 +690,6 @@ function RemoveDialog({
   )
 }
 
-/**
- * A field's problem, there from the form's first draw so a refusal arriving
- * in it is read out, and named by its field's `aria-describedby`.
- */
 function FieldProblem({
   form,
   field,
@@ -824,7 +734,6 @@ function FormDialog({
   } satisfies Record<FormField, string>
   const first = useRef<HTMLInputElement>(null)
   const section = useRef<HTMLFieldSetElement>(null)
-  // Where focus goes once the rows an action changed are drawn (F11, F12).
   const focusNext = useRef<string | null>(null)
   const busy = state.pending !== null
   useEffect(() => {
@@ -833,7 +742,6 @@ function FormDialog({
     focusNext.current = null
     section.current?.querySelector<HTMLElement>(selector)?.focus()
   })
-  /** The key the reducer hands the next row it adds. */
   const nextKey = state.rows + 1
   const argumentField = (key: number) => `[data-mcp-argument-key="${key}"] textarea`
   const variableField = (key: number) => `[data-mcp-variable-key="${key}"] input`
@@ -842,11 +750,8 @@ function FormDialog({
     dispatch({ type: "addArgument", after })
   }
   const onArgumentKeyDown = (event: KeyboardEvent, key: number) => {
-    // Enter is another argument; Shift+Enter a line break in this one (F11).
     if (event.key !== "Enter" || event.shiftKey || event.altKey) return
-    // An IME's Enter commits its text: Safari says so only by keyCode 229 (M1).
-    const composing = event.nativeEvent.isComposing || event.keyCode === 229
-    if (event.metaKey || event.ctrlKey || composing) return
+    if (event.metaKey || event.ctrlKey || composing(event)) return
     event.preventDefault()
     addArgument(key)
   }
@@ -982,7 +887,6 @@ function FormDialog({
           <section className="settings-form-section">
             <div className="settings-field">
               <label htmlFor={ids.command}>Command</label>
-              {/* A path is often wider than the dialog: wrapped, not cut off. */}
               <textarea
                 id={ids.command}
                 className="settings-input settings-input-mono settings-input-wrapped"
@@ -1001,8 +905,6 @@ function FormDialog({
               <span id={ids.args} className="settings-field-label">
                 Arguments
               </span>
-              {/* One field each, so an empty argument, or one with a line break,
-              is one argument as typed. */}
               {form.args.map((row, at) => (
                 <ArgumentField
                   key={row.key}
@@ -1123,11 +1025,6 @@ function FormDialog({
   )
 }
 
-/**
- * A stored server's command, which the dialog does not edit: the program and
- * its arguments by their last names, and — where the gateway is this
- * computer's — a button that opens its `config.json`, where it is changed.
- */
 function CommandRow({
   form,
   problemId,
@@ -1139,8 +1036,6 @@ function CommandRow({
 }) {
   const { openConfig } = useContext(McpServersContext)
   const [failed, setFailed] = useState<string | null>(null)
-  // The program by its name, its arguments as they are: a shortened
-  // argument (a package, a URL, a flag's path) would misstate what runs.
   const args = form.args.map((row) => row.value)
   const full = commandLine(form.command, args)
   const command = commandLine(form.command, args, true)
@@ -1181,17 +1076,11 @@ function CommandRow({
       >
         {form.problem?.field === "command" ? form.problem.text : failed}
       </p>
-      {/* The arguments are not fields here, so a refusal of them is said under
-          the command they belong to. */}
       <FieldProblem form={form} field="args" id={argsProblemId} />
     </SettingsRow>
   )
 }
 
-/**
- * One argument: Enter adds the next (the form's `onKeyDown`), Shift+Enter
- * puts a line break in it, and a line break held is marked under it (F11).
- */
 function ArgumentField({
   at,
   rowKey,
@@ -1253,19 +1142,6 @@ function ArgumentField({
   )
 }
 
-/**
- * A variable's value (S1–S6). A password field: masked, kept out of the
- * accessibility tree and from copy, under Secure Event Input. Uncontrolled,
- * with no value or default given: React writes a controlled field's value
- * into the markup as its value attribute, and this field's is only ever its
- * own (U31). A paste with a line break, which a password field would drop,
- * is held instead and never drawn: the field gives way to how many lines it
- * is, a trailing line break pointed out with a one-click trim, and Clear.
- */
-/**
- * What the value field draws of its row: flags and counts, never the value
- * itself, which goes no further than the model (M6).
- */
 interface Secret {
   readonly key: number
   readonly name: string
@@ -1273,7 +1149,6 @@ interface Secret {
   readonly edited: boolean
   readonly held: boolean
   readonly empty: boolean
-  /** A held value's lines, and whether it ends with a line break (S4, S5). */
   readonly lines: number
   readonly endsWithBreak: boolean
 }
@@ -1298,26 +1173,15 @@ function SecretField({
   focusAfter,
 }: {
   secret: Secret
-  /**
-   * Whether every stored value is asked for again (`valuesWaiting` is
-   * "again"): then a stored one leaves its rest and asks for its value.
-   */
   askedAgain: boolean
-  /** Whether a stored value may be kept: the command, arguments and variable names as stored (V9). */
   keepable: boolean
   describedBy: string | undefined
   dispatch: Dispatch
-  /** Where focus goes once this field is drawn again, within its row. */
   focusAfter: (selector: string) => void
 }) {
   const field = useRef<HTMLInputElement>(null)
   const replaceButton = useRef<HTMLButtonElement>(null)
-  // A stored value rests as "Stored" until Replace is chosen, so a field
-  // touched in passing never asks for, or empties, a value nobody meant to
-  // change. Once every stored one is asked for again, it opens (U33).
   const [replacing, setReplacing] = useState(false)
-  // Replace and Keep swap this field's own controls, which the form may not
-  // draw again: focus follows here, onto what took the pressed one's place.
   const swapped = useRef(false)
   useEffect(() => {
     if (!swapped.current) return
@@ -1325,7 +1189,6 @@ function SecretField({
     ;(replaceButton.current ?? field.current)?.focus()
   })
   const label = `Value of ${row.name || "the variable"}`
-  /** Text with a line break, pasted or dropped, which a password field would drop: held (S4, M3). */
   const hold = (event: ClipboardEvent | DragEvent, text: string) => {
     if (!hasLineBreak(text)) return
     event.preventDefault()
@@ -1386,8 +1249,6 @@ function SecretField({
             className="settings-button"
             data-mcp-action="trim-value"
             onClick={() => {
-              // Focus stays: on this button while a line break is left to
-              // remove, else on Clear, the next in the group (M2).
               focusAfter(
                 '[data-mcp-action="trim-value"], [data-mcp-action="clear-value"]',
               )
@@ -1423,8 +1284,7 @@ function SecretField({
           row.stored
             ? row.edited
               ? row.empty
-                ? // Keep is offered only where the stored value can be kept.
-                  keepable
+                ? keepable
                   ? sentences.storedValueCleared
                   : sentences.storedValueAgain
                 : undefined
@@ -1433,7 +1293,6 @@ function SecretField({
                 : sentences.storedValue
             : "Value"
         }
-        // Not "off", which a browser may ignore and fill a saved password into (M4).
         autoComplete="new-password"
         autoCorrect="off"
         autoCapitalize="off"
@@ -1454,7 +1313,6 @@ function SecretField({
   )
 }
 
-/** A hint's badge, shown only when the server gave the hint as a boolean. */
 function hints(tool: InspectedTool): string[] {
   return [
     ...(tool.readOnly === true ? ["read-only"] : []),
@@ -1474,8 +1332,6 @@ function InspectionDialog({
   const inspection = state.inspection
   if (!inspection) return null
   const running = inspection.phase === "running"
-  // How it stands, in one live region drawn with the dialog: what it starts,
-  // then what it found or why it failed, read out as it arrives.
   const status =
     inspection.phase === "running"
       ? sentences.inspecting(inspection.name, state.limits.inspectDeadlineMs)
@@ -1484,7 +1340,6 @@ function InspectionDialog({
         : inspection.result.cut === "stopping"
           ? sentences.cut.stopping
           : sentences.tools(inspection.result.tools.length)
-  // A stopping cut is the status itself: it read no tools, so it is not a note under them.
   const cutNote =
     inspection.phase === "done" && inspection.result.cut !== "stopping"
       ? inspection.result.cut
@@ -1523,7 +1378,6 @@ function InspectionDialog({
     >
       {inspection.phase === "done" && inspection.result.tools.length > 0 ? (
         <SettingsGroup surface="flat" className="settings-tools">
-          {/* By place too: a server may list one name twice. */}
           {inspection.result.tools.map((tool, at) => (
             <SettingsRow
               key={`${at}:${tool.name}`}
@@ -1532,7 +1386,6 @@ function InspectionDialog({
               control={
                 hints(tool).length > 0 || tool.ui ? (
                   <span className="settings-tool-badges">
-                    {/* One keyed list: the kit's row walks the control's children. */}
                     {[
                       ...hints(tool).map((hint) => (
                         <span key={hint} className="settings-badge" data-badge={hint}>

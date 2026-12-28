@@ -1,4 +1,3 @@
-/** The overview's commands, through the one command list. */
 import { describe, expect, it } from "vitest"
 
 import { panesOf } from "../../../split-panes/model/pane-layout"
@@ -62,7 +61,6 @@ describe("the Agents overview is a place in the sidebar, left by going anywhere 
   for (const [way, action] of Object.entries(ways))
     it(`goes back to the panes on ${way}`, async () => {
       const { store } = await ready()
-      // Two panes, unevenly: every change to them changes something.
       store.dispatch(openBeside({ sessionId: "c", side: "right" }))
       store.dispatch(
         resizePanes({ edge: { axis: "x", column: 0 }, fraction: 0.4, pair: 1 }),
@@ -84,7 +82,6 @@ describe("the Agents overview is a place in the sidebar, left by going anywhere 
     store.dispatch(closePane({ pane: 999 }))
     expect(store.getState().workspace.panes).toBe(panes)
     expect(store.getState().workspace.content).toBe("agents")
-    // Going to the pane already focused is still going there.
     store.dispatch(focusPane({ pane: panes.focused }))
     expect(store.getState().workspace.content).toBe("panes")
   })
@@ -124,7 +121,6 @@ describe("the Agents overview answers and reads what it shows, as a pane does", 
     await settle()
     expect(source.calls).toContainEqual(["transcript", "b"])
     expect(store.getState().workspace.transcripts.b?.approvals[0]?.id).toBe("ap")
-    // A peek is not reading the session — not when it opens, nor when the session changes.
     expect(store.getState().workspace.sessions.b.unread).toBe(true)
     store.dispatch(followWorkspace())
     source.emit({
@@ -149,7 +145,6 @@ describe("the Agents overview answers and reads what it shows, as a pane does", 
         optionId: "once",
       }),
     )
-    // A second answer, from a pane or the overview, waits on the first.
     expect(
       await store.dispatch(
         deny({ sessionId: "b", approvalId: "ap", initiator: "person", optionId: "deny" }),
@@ -164,7 +159,6 @@ describe("the Agents overview answers and reads what it shows, as a pane does", 
 
   it("says an approval was not asked when neither a pane nor the open overview shows it", async () => {
     const { store, source } = await ready(waitingOn())
-    // Open, but listing only sessions under a tag this one does not carry.
     store.dispatch(
       filterOverview({ filter: { scope: "all", range: "any", tags: ["ui"] } }),
     )
@@ -292,12 +286,10 @@ describe("the Agents overview answers and reads what it shows, as a pane does", 
     store.dispatch(selectInOverview({ sessionId: "d" }))
     await settle()
     expect(source.calls).toContainEqual(["transcript", "d"])
-    // A session not listed is not chosen.
     store.dispatch(selectInOverview({ sessionId: "nowhere" }))
     expect(store.getState().workspace.overview.selected).toBe("d")
     store.dispatch(followWorkspace())
     await store.dispatch(archiveSession({ sessionId: "d", initiator: "person" }))
-    // Gone, it is not chosen: the first the overview lists is, and is read.
     const chosen = store.getState().workspace.overview.selected
     expect(chosen).not.toBe("d")
     expect(chosen).not.toBeNull()
@@ -337,7 +329,6 @@ describe("the Agents overview answers and reads what it shows, as a pane does", 
       new Set(
         source.calls.filter((call) => call[0] === "transcript").map((call) => call[1]),
       )
-    // The most recently active, "b" and the oldest waiting left out.
     expect(read().has("w0")).toBe(false)
     expect(read().has(`w${many.length - 1}`)).toBe(true)
     const kept = Object.keys(store.getState().workspace.transcripts)
@@ -406,7 +397,6 @@ describe("the overview shows one group alone (ADR 238, the group's table)", () =
   it("shows a group, choosing the first it lists when the chosen session is outside it", async () => {
     const { store } = await ready()
     store.dispatch(showContent({ content: "agents" }))
-    // Opening chose the first listed: "b", which waits on the person.
     expect(overview(store).selected).toBe("b")
     store.dispatch(showOverviewGroup({ group: "working" }))
     expect(overview(store).group).toBe("working")
@@ -439,7 +429,6 @@ describe("the overview shows one group alone (ADR 238, the group's table)", () =
   it("chooses nothing while the group lists nothing", async () => {
     const { store } = await ready()
     store.dispatch(showContent({ content: "agents" }))
-    // Ongoing lists no idle session: nothing finished is listed.
     store.dispatch(showOverviewGroup({ group: "finished" }))
     expect(overview(store).selected).toBeNull()
   })
@@ -450,7 +439,6 @@ describe("the overview shows one group alone (ADR 238, the group's table)", () =
     store.dispatch(showContent({ content: "agents" }))
     store.dispatch(showOverviewGroup({ group: "needsYou" }))
     expect(overview(store).selected).toBe("b")
-    // Answered elsewhere: the source moves it on to working.
     source.emit({
       kind: "session",
       session: summary("b", "desktop", 500, "running", { unread: true, revision: 2 }),

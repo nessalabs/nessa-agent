@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { openSettings } from "../../../settings"
-import { useFeature } from "../../../app-mode"
+import { openSettings, useOffersTeams } from "../../../settings"
 import type { ComposerProfile } from "../../../ui/composer-profile-picker"
 import { pickProfile, readChatProfiles } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
@@ -31,13 +30,14 @@ export function useComposerProfile(sessionId: string): ComposerProfile | undefin
     return session !== undefined && knownToSource(session)
   })
   const refused = useWorkspaceSelector((state) => {
+    if (!teamChat(state.workspace, sessionId)) return undefined
     const message = selectFailedMessage(state, sessionId)
     return message?.delivery?.state === "failed" &&
       isProfileRefusal(message.delivery.diagnostic?.code)
       ? message.id
       : undefined
   })
-  const manage = useFeature("teams")
+  const manage = useOffersTeams()
   const [asking, setAsking] = useState<Asking | undefined>()
   const [askedFor, setAskedFor] = useState(sessionId)
   if (askedFor !== sessionId) {
@@ -96,6 +96,6 @@ export function useComposerProfile(sessionId: string): ComposerProfile | undefin
     onOpenChange,
     onAsk,
     onPick,
-    ...(manage ? { onManage: () => openSettings("teams") } : {}),
+    ...(manage ? { onManage: () => openSettings("organization") } : {}),
   }
 }

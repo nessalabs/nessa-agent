@@ -1,5 +1,6 @@
 import {
   Quote,
+  Reply,
   RotateCcw,
   CircleAlert,
   Library,
@@ -30,6 +31,7 @@ import {
   ArrowUp,
   ArrowUpToLine,
   BookMarked,
+  Bookmark,
   ChartNoAxesColumnIncreasing,
   CalendarCheck,
   CalendarDays,
@@ -49,6 +51,7 @@ import {
   FileText,
   FlaskConical,
   Folder,
+  Forward,
   FolderPlus,
   GitFork,
   Info,
@@ -59,9 +62,11 @@ import {
   LayoutPanelLeft,
   Laptop,
   Smartphone,
+  Tablet,
   Cloud,
   List,
   ListCollapse,
+  ListChecks,
   MessageSquare,
   MessageSquareText,
   ListTree,
@@ -112,8 +117,11 @@ import {
   FileBadge,
   Code,
   Database,
+  Eye,
   File,
   FileArchive,
+  MousePointer2,
+  MousePointerBan,
   FileType,
   Film,
   ChartColumnBig,
@@ -124,12 +132,6 @@ import {
 import { commentBubble } from "./comment-bubble"
 import type { DesktopIconComponent, DesktopIconFamily } from "./icon-contract"
 
-/**
- * Every role drawn from Lucide, a third-party family, through the same
- * provider as Nessa's own — the proof that a family is only data. Lucide
- * keeps its own 24-unit artwork and stroke; the consumer still sizes and
- * colours it.
- */
 function lucide(Icon: LucideIcon): DesktopIconComponent {
   return function LucideRoleIcon(props) {
     return <Icon {...props} />
@@ -151,6 +153,7 @@ export const lucideIcons: DesktopIconFamily = {
   chatContext: lucide(ListCollapse),
   device: lucide(Laptop),
   phone: lucide(Smartphone),
+  tablet: lucide(Tablet),
   cloudDevice: lucide(Cloud),
   server: lucide(Server),
   update: lucide(ArrowUpFromLine),
@@ -169,6 +172,9 @@ export const lucideIcons: DesktopIconFamily = {
   add: lucide(Plus),
   channel: lucide(Hash),
   privateChannel: lucide(Lock),
+  agentUses: lucide(MousePointer2),
+  agentLooks: lucide(Eye),
+  agentKeptOut: lucide(MousePointerBan),
   needsYou: lucide(ShieldAlert),
   ownWords: lucide(MessageSquare),
   rethink: lucide(RotateCcw),
@@ -220,6 +226,7 @@ export const lucideIcons: DesktopIconFamily = {
   privateBrowsing: lucide(VenetianMask),
   history: lucide(History),
   teams: lucide(Users),
+  steps: lucide(ListChecks),
   advanced: lucide(FlaskConical),
   about: lucide(Info),
 
@@ -238,7 +245,7 @@ export const lucideIcons: DesktopIconFamily = {
   transcriptDetailed: lucide(ListTree),
   transcriptCompact: lucide(AlignLeft),
   picture: lucide(Image),
-  nightScene: lucide(Moon),
+  night: lucide(Moon),
   daylight: lucide(Sun),
   position: lucide(Move),
   rename: lucide(TextCursorInput),
@@ -247,8 +254,11 @@ export const lucideIcons: DesktopIconFamily = {
   refresh: lucide(RotateCw),
   pin: lucide(Pin),
   unpin: lucide(PinOff),
+  bookmark: lucide(Bookmark),
   fork: lucide(GitFork),
   share: lucide(Share),
+  handOff: lucide(Forward),
+  handBack: lucide(Reply),
   ongoing: lucide(CircleDotDashed),
   anyTime: lucide(Clock),
   today: lucide(CalendarCheck),

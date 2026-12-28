@@ -1,23 +1,16 @@
 import { HeldFileReadError, type HeldFileReader } from "../../application/ports"
 import type { HeldFile, HeldFileFailure } from "../../model"
 
-/**
- * Where one held file stands for whoever shows it. A failure that is
- * `unavailable` is being tried again (`HELD_FILE_RETRY_DELAYS_MS`); the
- * others are for good while the file is shown.
- */
 export type HeldFileShown =
   | { readonly state: "loading" }
   | { readonly state: "shown"; readonly url: string; readonly bytes: Blob }
   | { readonly state: "failed"; readonly reason: HeldFileFailure }
 
-/** How object URLs are made and let go of: the page's own in production. */
 export type ObjectUrls = {
   create(bytes: Blob): string
   revoke(url: string): void
 }
 
-/** Waits `ms`, then calls `elapsed`; the returned function cancels the wait. */
 export type HeldFileTimer = (ms: number, elapsed: () => void) => () => void
 
 const pageUrls: ObjectUrls = {
@@ -30,29 +23,14 @@ const pageTimer: HeldFileTimer = (ms, elapsed) => {
   return () => clearTimeout(id)
 }
 
-/**
- * How many held files one window reads at once. The gateway serves four reads
- * at a time across every surface and answers the rest busy; the panel and the
- * desktop window each take two of those four, and queue the rest, so a file
- * usually waits its turn rather than failing for the crowd. Not always: a
- * read abandoned mid-range may hold its slot until the gateway finishes that
- * range, and another device reads too. A read refused busy is asked again —
- * by the client for its range, then here after a wait — so it recovers.
- */
 export const HELD_FILE_READS_AT_ONCE = 2
 
-/**
- * How long a file that could not be read now (`unavailable`) waits before it
- * is asked for again, one wait per failure in a row, the last repeated for as
- * long as it is shown.
- */
 export const HELD_FILE_RETRY_DELAYS_MS: readonly number[] = Object.freeze([
   1_000, 2_000, 5_000, 10_000, 30_000,
 ])
 
 const loading: HeldFileShown = Object.freeze({ state: "loading" })
 
-/** `waiting`, or a rejection as soon as `signal` aborts; `waiting` itself goes on. */
 function unlessAborted<T>(waiting: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted)
     return Promise.reject(new HeldFileReadError("unavailable", signal.reason))
@@ -65,7 +43,6 @@ function unlessAborted<T>(waiting: Promise<T>, signal: AbortSignal): Promise<T> 
   })
 }
 
-/** The reasons that hold for good: asking again, now, would answer the same. */
 const settledFailures: ReadonlySet<HeldFileFailure> = new Set([
   "not-held",
   "deleted",
@@ -75,34 +52,6 @@ const settledFailures: ReadonlySet<HeldFileFailure> = new Set([
 const reasonOf = (error: unknown): HeldFileFailure =>
   error instanceof HeldFileReadError ? error.reason : "unavailable"
 
-/**
- * The held files on screen in one window, each read back once and shown from
- * one object URL for as long as anything shows it.
- *
- * Keyed by the conversation and the file's whole name — digest, media type and
- * size — because that is what a conversation holds: the same bytes in another
- * conversation are read from that one, which may have let go of them.
- *
- * A file is read when the first thing starts showing it (`watch`), and its URL
- * revoked, or its read abandoned, when the last one stops. The release waits a
- * microtask, so something that stops and starts showing it in one commit — as
- * React's strict mode does with every effect — keeps what it had rather than
- * reading it again. A newer view of the conversation changes nothing here:
- * only what is on screen does.
- *
- * Every read, for showing or for saving, waits its turn in one queue,
- * {@link HELD_FILE_READS_AT_ONCE} at a time, so a transcript full of pictures
- * does not crowd the gateway into refusing them; one that is refused anyway
- * is asked for again.
- *
- * A file the conversation does not keep, a deleted conversation and bytes that
- * did not verify are answers that hold: each is kept while the file is shown,
- * so it is asked about once, not on every render, and showing it afresh asks
- * again. A file that could not be read now (`unavailable` — no gateway, a busy
- * one, a dropped connection) is asked for again after
- * {@link HELD_FILE_RETRY_DELAYS_MS}, for as long as it is shown, or at once
- * when somebody asks (`retry`).
- */
 export function heldFileUrls(
   read: HeldFileReader,
   {
@@ -115,26 +64,20 @@ export function heldFileUrls(
     shown: HeldFileShown
     holders: number
     listeners: Set<() => void>
-    /** The read going now, or the last one; aborted when nothing shows it. */
     reading: AbortController
-    /** Its bytes, while a read is going. */
     arriving: Promise<Blob> | undefined
-    /** `unavailable` answers in a row, which pick the next wait. */
     failures: number
-    /** Cancels the wait before asking again. */
     stopWaiting: (() => void) | undefined
   }
   const entries = new Map<string, Entry>()
   const keyOf = (conversationId: string, file: HeldFile) =>
-    JSON.stringify([conversationId, file.digest, file.mimeType, file.size])
+    JSON.stringify([conversationId, file.digest, file.mediaType, file.size])
 
-  // The queue: reads waiting their turn, and how many are going.
   const waiting: (() => void)[] = []
   let going = 0
   const startNext = () => {
     while (going < readsAtOnce && waiting.length > 0) waiting.shift()?.()
   }
-  /** `read`, once its turn comes; given up, and out of the queue, if `signal` aborts first. */
   const queued = (conversationId: string, file: HeldFile, signal: AbortSignal) =>
     new Promise<Blob>((resolve, reject) => {
       const start = () => {
@@ -192,7 +135,6 @@ export function heldFileUrls(
       },
     )
   }
-  /** Ask now for a file shown as not readable now, rather than waiting out the delay. */
   const askAgain = (
     key: string,
     entry: Entry,
@@ -211,14 +153,9 @@ export function heldFileUrls(
     if (entry.shown.state === "shown") urls.revoke(entry.shown.url)
   }
   return {
-    /** What `file` is showing as now; `loading` before anything watched it. */
     current(conversationId: string, file: HeldFile): HeldFileShown {
       return entries.get(keyOf(conversationId, file))?.shown ?? loading
     },
-    /**
-     * Show `file`: read it if nothing shows it yet, and tell `listener` when
-     * where it stands changes. The returned function stops showing it.
-     */
     watch(conversationId: string, file: HeldFile, listener: () => void): () => void {
       const key = keyOf(conversationId, file)
       let entry = entries.get(key)
@@ -248,24 +185,11 @@ export function heldFileUrls(
         void Promise.resolve().then(() => release(key, held))
       }
     },
-    /**
-     * Ask again now for a shown file that could not be read now
-     * (`unavailable`), rather than waiting out the delay. Does nothing for one
-     * that is shown, on its way, or failed for good.
-     */
     retry(conversationId: string, file: HeldFile) {
       const key = keyOf(conversationId, file)
       const entry = entries.get(key)
       if (entry) askAgain(key, entry, conversationId, file)
     },
-    /**
-     * The file's verified bytes, for saving: the ones already shown when it is
-     * on screen, the read already going when there is one, and otherwise read
-     * now — in the same queue — and kept by nobody. A file on screen that
-     * could not be read now is asked for again as its Retry would, so the
-     * picture arrives with the save; one that failed for good refuses at once
-     * for the same reason. Rejects as the reader does.
-     */
     async bytes(conversationId: string, file: HeldFile, signal: AbortSignal) {
       const key = keyOf(conversationId, file)
       const entry = entries.get(key)
@@ -275,8 +199,6 @@ export function heldFileUrls(
           throw new HeldFileReadError(entry.shown.reason)
         askAgain(key, entry, conversationId, file)
       }
-      // The shared read goes on for whatever shows the file; this caller
-      // stops waiting for it the moment its own signal says so.
       if (entry?.arriving) return unlessAborted(entry.arriving, signal)
       return queued(conversationId, file, signal)
     },

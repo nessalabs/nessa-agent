@@ -1,6 +1,6 @@
 use super::named;
 use crate::agents::launch::LaunchFacts;
-use crate::agents::{AccountKind, AgentDescriptor, Credential};
+use crate::agents::{AccountKind, AgentDescriptor, Credential, UsualModel};
 
 /// Antigravity's facts: Google's coding agent, driven through `agy acp`. It
 /// signs in with the person's Google login, which `agy` keeps itself
@@ -43,6 +43,10 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     key_hint: None,
     terminal_apps: &[named("agy")],
     composer_default_model: None,
+    usual_model: Some(UsualModel {
+        model: named("gemini-4-neon"),
+        plans: true,
+    }),
 };
 
 impl crate::agents::AgentId {

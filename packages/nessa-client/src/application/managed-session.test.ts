@@ -5,13 +5,15 @@ import {
   type ConnectedSession,
 } from "./managed-session.js"
 import { NessaClientConfig } from "./client-config.js"
-import { NessaConnectionClosedError } from "./connection-closed-error.js"
-import { NessaRpcError } from "./rpc-error.js"
-import { RetryableConnectError } from "./connect-retry.js"
-import type { SessionTransport } from "./session-port.js"
-import type { ProductSessionReady } from "../protocol/product-types.js"
-import { createConversationApi } from "../presentation/conversation-api.js"
-import { conversationDeleteTimeoutMs } from "./agent-budgets.js"
+import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
+import { RetryableConnectError } from "../ports/retryable-connect-error.js"
+import type { SessionTransport } from "../ports/session-port.js"
+import type { ConnectionReady } from "../protocol/product-types.js"
+import { longestWait } from "../domain/method-waits.js"
+import { systemClock } from "../transport/system-clock.js"
+import { systemIds } from "../transport/system-ids.js"
+import { WebSocketWire } from "../transport/web-socket-wire.js"
 import { WireSession } from "../transport/wire-session.js"
 
 class Transport implements SessionTransport {
@@ -19,6 +21,10 @@ class Transport implements SessionTransport {
   listeners = new Set<(error: NessaConnectionClosedError) => void>()
   events = new Map<string, Set<(value: unknown) => void>>()
   request = vi.fn(async () => "ok")
+  send = vi.fn(() => ({ runId: "run", forget() {} }))
+  get isOpen() {
+    return !this.termination
+  }
   onClose(handler: (error: NessaConnectionClosedError) => void) {
     this.listeners.add(handler)
     return () => {
@@ -48,7 +54,7 @@ class Transport implements SessionTransport {
 }
 const connected = (wire = new Transport()): ConnectedSession & { wire: Transport } => ({
   wire,
-  ready: { sessionId: "fixture" } as unknown as ProductSessionReady,
+  ready: { sessionId: "fixture" } as unknown as ConnectionReady,
   profile: "product",
   url: "ws://127.0.0.1:7421/session",
 })
@@ -140,7 +146,7 @@ describe("persistent session", () => {
   it("stops immediately when fresh authentication is rejected", async () => {
     const first = connected(),
       connect = vi.fn(async () => {
-        throw new NessaRpcError("unauthorized", "denied")
+        throw new NessaRpcError("not_signed_in", "denied")
       })
     const client = new ManagedSession(first, config, connect, timing())
     first.wire.drop()
@@ -328,7 +334,6 @@ describe("persistent session", () => {
     const replacements: ReturnType<typeof connected>[] = []
     const connect = vi.fn(async () => {
       const next = connected()
-      // Closed between the handshake and adoption: never a connected session.
       next.wire.drop(1006)
       replacements.push(next)
       return next
@@ -340,8 +345,6 @@ describe("persistent session", () => {
       if (state.status === "reconnecting") attempts.push(state.attempt)
     })
     client.onClose(closed)
-    // A live subscription, so the handoff onto each dead replacement and back
-    // off it again is actually exercised rather than assumed.
     const event = vi.fn()
     client.onEvent("sample", event)
 
@@ -353,29 +356,21 @@ describe("persistent session", () => {
     expect(clock.wait.mock.calls.map(([ms]) => ms)).toEqual([250, 500, 1000])
     expect(client.state.status).toBe("closed")
     expect(closed).toHaveBeenCalledTimes(1)
-    // Each replacement took the subscription and gave it back. Counting handlers
-    // rather than event names: the name stays registered with an empty set.
     expect(replacements).toHaveLength(3)
     const handlers = replacements.flatMap((next) =>
       [...next.wire.events.values()].map((listeners) => listeners.size),
     )
     expect(handlers).not.toHaveLength(0)
     expect(handlers.every((count) => count === 0)).toBe(true)
-    // Released, so an emission on a refused replacement reaches nobody.
     for (const next of replacements) {
       for (const listeners of next.wire.events.values()) {
         for (const handler of listeners) handler("late")
       }
     }
     expect(event).not.toHaveBeenCalled()
-    // And each refused transport was let go rather than left open. Checking the
-    // close, not the termination: the stub sets that before adoption ever sees it.
     expect(replacements.every((next) => next.wire.closed)).toBe(true)
   })
 
-  // A control rather than a regression: this held before the budget fix too.
-  // It is here so the fix cannot buy a bounded budget by making every closed
-  // replacement retryable.
   it("ends recovery when a replacement arrives closed for a terminal reason", async () => {
     const first = connected(),
       clock = timing()
@@ -395,8 +390,6 @@ describe("persistent session", () => {
     first.wire.drop()
     await flush()
 
-    // One attempt spent, then stopped: a terminal replacement ends recovery
-    // rather than using up the remaining budget.
     expect(connect).toHaveBeenCalledTimes(1)
     expect(attempts).toEqual([1])
     expect(client.state.status).toBe("closed")
@@ -404,9 +397,6 @@ describe("persistent session", () => {
   })
 
   it("keeps one budget when a transport reports its close on registration", async () => {
-    // `SessionTransport` does not say a close handler cannot run during
-    // registration, and one that does would otherwise start recovery from
-    // inside adoption — a second loop with a budget of its own.
     class Replaying extends Transport {
       onClose(handler: (error: NessaConnectionClosedError) => void) {
         const off = super.onClose(handler)
@@ -438,8 +428,6 @@ describe("persistent session", () => {
       if (state.status === "reconnecting") attempts.push(state.attempt)
     })
     client.onClose(closed)
-    // A live subscription, so the handoff onto each replacement and back off it
-    // again is exercised rather than assumed.
     const event = vi.fn()
     client.onEvent("sample", event)
 
@@ -451,8 +439,6 @@ describe("persistent session", () => {
     expect(clock.wait.mock.calls.map(([ms]) => ms)).toEqual([250, 500])
     expect(closed).toHaveBeenCalledTimes(1)
     expect(client.state.status).toBe("closed")
-    // No replacement kept an event subscription. Counting handlers, and
-    // refusing an empty set, because an unsubscribed name stays in the map.
     expect(replacements).toHaveLength(2)
     const handlers = replacements.flatMap((next) =>
       [...next.wire.events.values()].map((listeners) => listeners.size),
@@ -460,8 +446,6 @@ describe("persistent session", () => {
     expect(handlers).not.toHaveLength(0)
     expect(handlers.every((count) => count === 0)).toBe(true)
     expect(event).not.toHaveBeenCalled()
-    // Adoption took each transport and gave it back: a refused replacement is
-    // closed rather than left open, the way `finish` closes the live one.
     expect(replacements.every((next) => next.wire.closed)).toBe(true)
   })
 
@@ -489,8 +473,6 @@ describe("persistent session", () => {
     await flush()
 
     expect(connect).toHaveBeenCalledTimes(2)
-    // The second attempt is the second attempt. A nested recovery would report
-    // [1, 1] here and back off from the start again, which is the whole defect.
     expect(attempts).toEqual([1, 2])
     expect(clock.wait.mock.calls.map(([ms]) => ms)).toEqual([250, 500])
     expect(client.state.status).toBe("connected")
@@ -528,7 +510,6 @@ describe("persistent session", () => {
   })
 })
 
-/** Rows: the client README, "Subscriptions across recovery". */
 describe("shared event registration across recovery", () => {
   const sample = (payload: unknown, name = "sample") => ({
     type: "event" as const,
@@ -538,15 +519,21 @@ describe("shared event registration across recovery", () => {
     stateVersion: 0,
   })
   const openWire = () =>
-    new WireSession({
-      readyState: 1,
-      send() {},
-      addEventListener() {},
-      close() {},
-    } as unknown as WebSocket)
+    new WireSession(
+      new WebSocketWire(
+        {
+          readyState: 1,
+          send() {},
+          addEventListener() {},
+          close() {},
+        } as unknown as WebSocket,
+        systemClock,
+      ),
+      { clock: systemClock, newRunId: systemIds.runId },
+    )
   const live = (wire: SessionTransport): ConnectedSession => ({
     wire,
-    ready: { sessionId: "duplicate-recovery" } as unknown as ProductSessionReady,
+    ready: { sessionId: "duplicate-recovery" } as unknown as ConnectionReady,
     profile: "product",
     url: "ws://127.0.0.1:7421/session",
   })
@@ -804,17 +791,14 @@ describe("shared event registration across recovery", () => {
 
 describe("request deadlines", () => {
   it("carries a command's own deadline to the transport", async () => {
-    // Through the session the client really builds its API on, not a mocked
-    // requester: a delete that waits on an agent must not give up at the
-    // connection's default while the gateway is still answering.
     const session = connected()
     const client = new ManagedSession(session, config, vi.fn(), timing())
-    const api = createConversationApi(client, () => "request-1")
-    await api.delete("0b8f1c2e-1111-4a4a-8b8b-000000000001").catch(() => {})
+    const waits = { atLeastMs: longestWait("sessions.delete", {}) }
+    await client.request("sessions.delete", {}, waits).catch(() => {})
     expect(session.wire.request).toHaveBeenCalledWith(
-      "conversation.delete",
+      "sessions.delete",
       expect.anything(),
-      { atLeastMs: conversationDeleteTimeoutMs },
+      waits,
     )
   })
 })

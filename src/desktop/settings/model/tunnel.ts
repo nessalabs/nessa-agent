@@ -1,13 +1,10 @@
 import { noticeText } from "./linked-device-words"
 import type { FailureKind, LinkingApply, Outcome, Switching } from "./linked-devices"
 
-/** How the tunnel is carried: a free quick address, or the person's own hostname. */
 export type TunnelMode = "quick" | "named"
 
-/** Where the running gateway's tunnel stands. */
 export type TunnelStatus = "off" | "starting" | "ready" | "failed"
 
-/** Why the running tunnel's last attempt failed, in the window's words. */
 export type TunnelFailure =
   | "unsupported"
   | "download"
@@ -22,13 +19,11 @@ export type TunnelFailure =
 export type ServedRelay =
   { readonly kind: "nessa" } | { readonly kind: "other"; readonly address: string }
 
-/** What `pairing.tunnel` answered: the saved setting and the running tunnel. */
 export interface TunnelRead {
   readonly enabled: boolean
   readonly mode: TunnelMode
   readonly hostname?: string
   readonly hasToken: boolean
-  /** The loopback address a named tunnel's hostname must point to, host:port. */
   readonly ingress: string
   readonly status: TunnelStatus
   readonly address?: string
@@ -36,7 +31,6 @@ export interface TunnelRead {
   readonly relay?: ServedRelay
 }
 
-/** A change to send. A field left out keeps what is saved. */
 export interface TunnelChange {
   readonly enabled: boolean
   readonly mode?: TunnelMode
@@ -44,14 +38,12 @@ export interface TunnelChange {
   readonly token?: string
 }
 
-/** A change the gateway saved. */
 export interface TunnelSaved {
   readonly enabled: boolean
   readonly mode: TunnelMode
   readonly applies: LinkingApply
 }
 
-/** What the person has typed or picked and not yet sent. */
 export interface TunnelDraft {
   readonly mode: TunnelMode
   readonly hostname: string
@@ -62,18 +54,15 @@ export type TunnelPending =
   | { readonly kind: "read"; readonly seq: number }
   | { readonly kind: "set"; readonly seq: number; readonly change: TunnelChange }
 
-/** What the tunnel's last change said, shown under it. */
 export type TunnelNoticeKind =
   FailureKind | "restarting" | "stalled" | "unconfirmed" | "tunnelBusy"
 
 export interface TunnelState {
   readonly connection: "connecting" | "connected" | "unreachable"
-  /** The last read that answered; `null` before one has. */
   readonly read: TunnelRead | null
   readonly draft: TunnelDraft
   readonly pending: TunnelPending | null
   readonly seq: number
-  /** Set while the gateway starts again to apply a change. */
   readonly switching: Switching | null
   readonly notice: TunnelNoticeKind | null
   readonly disclosed: boolean
@@ -87,15 +76,12 @@ export type TunnelEvent =
       readonly seq: number
       readonly outcome: Outcome<TunnelRead> | Outcome<TunnelSaved>
     }
-  /** The person flipped the Web tunnel switch. */
   | { readonly type: "toggle"; readonly enabled: boolean }
   | { readonly type: "mode"; readonly mode: TunnelMode }
   | { readonly type: "hostname"; readonly hostname: string }
   | { readonly type: "token"; readonly token: string }
-  /** Apply the draft to a tunnel that is on. */
   | { readonly type: "apply" }
   | { readonly type: "poll" }
-  /** A restart has not been seen through within its wait. */
   | { readonly type: "switchStalled" }
   | { readonly type: "disclose" }
 
@@ -113,8 +99,6 @@ export function initialTunnelState(): TunnelState {
     disclosed: false,
   }
 }
-
-/* ——— What the window says. None of these sentences names a wire code. ——— */
 
 export const tunnelSentences = {
   title: "Web tunnel",
@@ -148,7 +132,6 @@ export const tunnelSentences = {
   tunnelBusy: "The gateway is applying another change. Try again in a moment.",
 } as const
 
-/** Why a running tunnel failed. Total over {@link TunnelFailure}. */
 export const tunnelFailureText: Record<TunnelFailure, string> = {
   unsupported: "There is no cloudflared build for this machine.",
   download: "cloudflared could not be downloaded.",
@@ -161,7 +144,6 @@ export const tunnelFailureText: Record<TunnelFailure, string> = {
   other: "The tunnel could not start.",
 }
 
-/** What the notice says. Total over {@link TunnelNoticeKind}. */
 export const tunnelNoticeText: Record<TunnelNoticeKind, string> = {
   ...noticeText,
   addressInUse:
@@ -174,7 +156,6 @@ export const tunnelNoticeText: Record<TunnelNoticeKind, string> = {
   tunnelBusy: tunnelSentences.tunnelBusy,
 }
 
-/** The switch row's detail: where the saved setting and this run stand. */
 export function tunnelDetail(state: TunnelState): string {
   const read = state.read
   if (!read)
@@ -201,14 +182,10 @@ function offDetail(relay: ServedRelay | undefined): string {
   )
 }
 
-/** The footnote under the group: the last change's notice, else the mode's note. */
 export function tunnelFootnote(state: TunnelState): string | undefined {
   return state.notice && state.read ? tunnelNoticeText[state.notice] : undefined
 }
 
-/* ——— What may be done now ——— */
-
-/** A read answered, the gateway can be reached, nothing in flight, no restart under way. */
 export function canChange(state: TunnelState): boolean {
   return (
     state.connection === "connected" &&
@@ -218,7 +195,6 @@ export function canChange(state: TunnelState): boolean {
   )
 }
 
-/** A named tunnel needs a hostname and a token, typed or saved. */
 function complete(state: TunnelState): boolean {
   if (state.draft.mode === "quick") return true
   const hostname = state.draft.hostname.trim() !== ""
@@ -226,22 +202,16 @@ function complete(state: TunnelState): boolean {
   return hostname && token
 }
 
-/** Whether the switch may be flipped now, either way. */
 export function canToggle(state: TunnelState): boolean {
   if (!canChange(state)) return false
   return state.read?.enabled ? true : complete(state)
 }
 
-/**
- * The hostname typed, as the gateway takes it: Cloudflare's dashboard shows
- * a bare name (`nessa.example.com`), which is served over HTTPS.
- */
 function originOf(hostname: string): string {
   const typed = hostname.trim()
   return typed === "" || typed.includes("://") ? typed : `https://${typed}`
 }
 
-/** Whether the draft differs from what is saved. */
 export function dirty(state: TunnelState): boolean {
   const read = state.read
   if (!read) return false
@@ -252,14 +222,12 @@ export function dirty(state: TunnelState): boolean {
   )
 }
 
-/** Apply is offered for a tunnel that is on, with a complete draft that changed. */
 export function canApply(state: TunnelState): boolean {
   return (
     canChange(state) && state.read?.enabled === true && dirty(state) && complete(state)
   )
 }
 
-/** Where the switch stands: the value a restart is moving to, else the gateway's. */
 export function tunnelShown(state: TunnelState): boolean {
   return state.switching ? state.switching.enabled : state.read?.enabled === true
 }
@@ -273,7 +241,6 @@ export function tunnelGroupOpen(state: TunnelState): boolean {
   )
 }
 
-/** A tunnel that is on is read again now and then: its address appears, or moves. */
 export function canPoll(state: TunnelState): boolean {
   return (
     state.connection === "connected" &&
@@ -282,8 +249,6 @@ export function canPoll(state: TunnelState): boolean {
     state.read?.enabled === true
   )
 }
-
-/* ——— The reducer ——— */
 
 function begin(
   state: TunnelState,
@@ -294,7 +259,6 @@ function begin(
   return { ...state, seq, pending: { ...request, seq } }
 }
 
-/** The draft, sent as a change that turns the tunnel on. */
 function changeOf(draft: TunnelDraft): TunnelChange {
   if (draft.mode === "quick") return { enabled: true, mode: "quick" }
   const hostname = originOf(draft.hostname)
@@ -307,14 +271,11 @@ function changeOf(draft: TunnelDraft): TunnelChange {
   }
 }
 
-/** What a read says the draft is, when the person has nothing unsent. */
 function draftOf(read: TunnelRead): TunnelDraft {
   return { mode: read.mode, hostname: read.hostname ?? "", token: "" }
 }
 
 function answeredRead(before: TunnelState, outcome: Outcome<TunnelRead>): TunnelState {
-  // A read after the restart's drop answers for the new gateway; one before
-  // it still answers for the old one, as the linking switch's does.
   const state: TunnelState = before.switching?.dropped
     ? { ...before, switching: null, notice: null }
     : outcome.ok && before.switching === null && before.notice === "unconfirmed"
@@ -323,8 +284,6 @@ function answeredRead(before: TunnelState, outcome: Outcome<TunnelRead>): Tunnel
   const settled = { ...state, pending: null }
   if (!outcome.ok)
     return state.switching ? settled : { ...settled, notice: outcome.failure.kind }
-  // What the person is typing stays; a draft with nothing unsent follows
-  // the gateway.
   const untouched = !dirty(state)
   return {
     ...settled,
@@ -354,13 +313,10 @@ function answeredSet(
       {
         ...state,
         pending: null,
-        // Busy here is another change or a restart.
         notice: outcome.failure.kind === "busy" ? "tunnelBusy" : outcome.failure.kind,
       },
       { kind: "read" },
     )
-  // Saved: the token typed is the gateway's now, and the draft follows the
-  // next read.
   const sent = { ...state, pending: null, draft: { ...state.draft, token: "" } }
   if (outcome.value.applies === "restarting")
     return {
@@ -381,7 +337,6 @@ function step(state: TunnelState, event: TunnelEvent): TunnelState {
     case "disclose":
       return state.disclosed ? state : { ...state, disclosed: true }
     case "connected": {
-      // A gateway back after a stalled restart has its own answer to give.
       const back =
         state.connection === "unreachable" &&
         (state.notice === "stalled" || state.notice === "unconfirmed")

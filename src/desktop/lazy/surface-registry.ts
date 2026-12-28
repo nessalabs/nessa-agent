@@ -1,6 +1,7 @@
 import type { SurfaceLoad } from "./surface-load"
 
 export interface Preloadable {
+  readonly name: string
   readonly preload: () => Promise<void>
   readonly load: () => SurfaceLoad
 }

@@ -14,9 +14,9 @@ see `codex_acp/sessions/profile.rs`.
 ## Composition and application boundary
 
 Identical to the Claude binding in shape. The host supplies a selected
-`ModelMetadata`, explicit `TokenLimits`, an `infrastructure::acp::sessions::AcpConfig`,
+`ModelMetadata`, explicit `TokenLimits`, an `acp::sessions::AcpConfig`,
 and an `Arc<dyn ExecutionAudit>` to `AcpBinding<Codex>::new`. The factory is
-immutable, and `Agent::prepare(provider, manager, audit)` loads durable evidence; `authorize_attachment` and `start_attachment` open or resume the context.
+immutable, and `Agent::open(AgentParts { … })` loads durable evidence, and `start` opens or resumes the context.
 
 ```text
 host -> Agent(provider, SessionManager)
@@ -45,6 +45,14 @@ same code the Claude binding runs on. What differs is behind `AcpProfile`:
   `toolCall`. The binding prefers `rawInput` and falls back to `_meta.codex`;
   neither present is a request that fails closed rather than one reviewed on
   nothing.
+- **Progress may change `rawInput`; an approval may not.** Codex rewrites a
+  tool's `rawInput` while it runs (a `status` on its own subagent tools, the
+  query of a web search). The first input is kept and the turn goes on. An
+  approval that states another input is refused, and so is one that states none
+  after the input changed, because what would be shown is no longer what runs.
+- **Content Nessa cannot draw is said, not refused.** A picture or any other
+  unknown block in a tool's content becomes the shared "unsupported tool result
+  content" text, as it does for every other agent.
 
 ## Supported native profile
 
@@ -160,8 +168,8 @@ The pinned 1.12.0 harness sends `webSearch` identity at announcement and fills
 `query`/`action` in the completed `tool_call_update`. These two fields describe
 the completed search observation; they do not replace the original input retained
 for permission review. The adapter owns this normalization in
-`infrastructure/acp/vendors/codex/tools/wire.rs`. Tests below live in
-`tests/infrastructure/acp/vendors/codex/tools/wire.rs`.
+`nessa-acp/src/vendors/codex/tools/wire.rs`. Tests below live in
+`nessa-acp/tests/acp/vendors/codex/tools/wire.rs`.
 
 | Prior observation and arriving frame | Result | Regression |
 | --- | --- | --- |
@@ -216,7 +224,7 @@ the authentication boundary.
 
 Deterministic coverage also includes: unit tests over the configuration and wire
 mapping, and contract tests that drive a real subprocess speaking ACP —
-`tests/infrastructure/acp/contracts/fixtures/codex_acp_test_handler.py` —
+`nessa-acp/tests/acp/contracts/fixtures/codex_acp_test_handler.py` —
 through the same shared runtime the Claude binding uses. Those cover the ordered
 configuration steps, a harness or version that is not the pinned one, a model the
 provider does not offer, a refused model or mode, terminal content arriving where

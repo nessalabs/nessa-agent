@@ -1,4 +1,3 @@
-//! Bounded reads and transactional writes of original reset facts and captures.
 use super::{
     super::{
         audit::Record, codec, cursor, integer, invalid, journal, publication,
@@ -10,10 +9,10 @@ use crate::{
     application::{OutboxError, QueueInitiator, SOURCE_RESET_BYTES},
     domain::{Delivery, Phase},
 };
-use nessa_local_database::rusqlite::{
+use nessa_conversation_core::ConversationId;
+use nessa_data::local::rusqlite::{
     params, Connection, Error, ErrorCode, OptionalExtension, Transaction,
 };
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sync::replication::domain::Scope;
 use uuid::Uuid;
 
@@ -162,8 +161,6 @@ pub(in super::super) fn delivery(
         .transpose()
 }
 
-/// One owner of original source-change capture, whether discovered from a
-/// bounded head or from the first record of a replacement source.
 pub(in super::super) fn observe(
     transaction: &Transaction<'_>,
     registration: Uuid,

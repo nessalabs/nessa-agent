@@ -1,9 +1,3 @@
-/**
- * Settings' orchestration: the sidebar's fold, its chords, which category
- * and tab are showing, search, and where focus and the scroll go.
- * `SettingsLayout` renders the result. See
- * `docs/design/workspace-shell-split.md`.
- */
 import {
   useCallback,
   useContext,
@@ -32,11 +26,19 @@ import {
   focusInFront,
   performanceFocusClock,
   useActiveWorkspace,
-  workspaceConnectionLabel,
-  type WorkspaceConnectionLabel,
 } from "../../workspace"
 import { featureOn, useFeatureSettings } from "../../app-mode"
 import { settingsSidebar, settingsSidebarFits } from "../model/settings-sidebar"
+import {
+  allEnvironments,
+  environmentPick,
+  environmentReach,
+  type EnvironmentChoice,
+  type EnvironmentPick,
+} from "../model/environment-reach"
+import { useEnvironments } from "./environment-context"
+import { organizationName, placeOf } from "../model/belonging"
+import { BelongingContext } from "./belonging-context"
 import { LimitsContext } from "./teams-context"
 import { useMockAgentsAvailable } from "./settings-wiring"
 import {
@@ -47,8 +49,10 @@ import {
   scopeOfCategory,
   settingsCategories,
   settingsCategoryKind,
+  scopeLabel,
   settingsScopes,
   searchSettings,
+  setting,
   settingsTab,
   showsTabs,
   tabsOf,
@@ -66,10 +70,8 @@ import {
 import { giveKeyboardBack } from "../../widgets/app/adapters/dom/frame-focus"
 import { isSettingsKey } from "../model/settings-keys"
 
-/** ⌘B shows and hides Settings' sidebar, as it does the window's. */
 const sidebarChord: Chord = { code: "KeyB", command: true }
 
-/** ⌘F goes to Settings' search, as it does in the system's own settings. */
 const searchChord: Chord = { code: "KeyF", command: true }
 
 export interface SettingsSurfaceModel {
@@ -77,10 +79,6 @@ export interface SettingsSurfaceModel {
   browserSurface: boolean
   theme: DesktopThemeId
   onClose: () => void
-  activeWorkspaceId: string
-  workspaceName: string
-  isLocalWorkspace: boolean
-  workspaceStatus: WorkspaceConnectionLabel | undefined
   rootRef: RefObject<HTMLDivElement | null>
   toggleRef: RefObject<HTMLButtonElement | null>
   sidebarRef: RefObject<HTMLDivElement | null>
@@ -96,10 +94,13 @@ export interface SettingsSurfaceModel {
   sidebarAction: string
   sidebarShortcut: string
   scope: SettingsScopeId
-  scopes: readonly (typeof settingsScopes)[number][]
+  scopes: readonly { readonly id: SettingsScopeId; readonly label: string }[]
   chooseScope: (id: SettingsScopeId) => void
   category: SettingsCategoryId
   pageKey: string
+  environment: EnvironmentPick | undefined
+  pickEnvironment: (choice: EnvironmentChoice) => void
+  environmentScope: string | undefined
   categories: readonly SettingsCategory[]
   chooseCategory: (id: SettingsCategoryId) => void
   chosen: number
@@ -124,20 +125,17 @@ export function useSettingsSurface({
   hostKind,
   browserSurface,
   tab: openedOn,
+  environment: openedFor,
   onClose,
 }: {
   hostKind: HostKind
   browserSurface: boolean
   tab?: SettingsTabId
+  environment?: string | undefined
   onClose: () => void
 }): SettingsSurfaceModel {
   const [theme] = useThemePreference()
-  // Shown or hidden by the person; folded by the window when a page would be
-  // squeezed beside it, and back once there is room (`side-column.ts`).
   const windowWidth = useWindowWidth()
-  // Refitted as the window's width changes, in the render that sees it — not
-  // in a later effect, which a resize observer's synchronous render would
-  // flush out of turn.
   const [sidebar, setSidebar] = useState(() => ({
     column: fitted({ open: true, folded: false }, settingsSidebarFits(windowWidth)),
     width: windowWidth,
@@ -165,9 +163,7 @@ export function useSettingsSurface({
     () => setSidebarColumn((column) => chosen(column, true)),
     [setSidebarColumn],
   )
-  // Folded, the sidebar can be revealed from the window's edge, as the app's can.
   const rootRef = useRef<HTMLDivElement>(null)
-  // Settings is a dialog itself: its own reveal is not under one.
   const peek = useEdgePeek(!sidebarOpen, sidebarOpen, rootRef)
   const revealed = peek.shown && !peek.handingOff
   const initialCategory: SettingsCategoryId = openedOn
@@ -176,19 +172,15 @@ export function useSettingsSurface({
   const [chosenCategory, setCategory] = useState<SettingsCategoryId>(initialCategory)
   const activeWorkspace = useActiveWorkspace()
   const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
-  const workspaceName = activeWorkspace?.activeLabel ?? "This Mac"
   const isLocalWorkspace = activeWorkspace?.isLocal ?? true
-  const workspaceStatus = activeWorkspace?.activeGateway
-    ? workspaceConnectionLabel(activeWorkspace.activeGateway.status)
-    : undefined
-  // A category the app's mode hides is listed nowhere (`categoryFeature`);
-  // asked for anyway — opened on, or hidden while shown — Appearance shows.
   const featureSettings = useFeatureSettings()
   const limits = useContext(LimitsContext)
   const readLimitsAgain = limits.reread
+  const { belonging, reread: readBelongingAgain } = useContext(BelongingContext)
   useEffect(() => {
     readLimitsAgain()
-  }, [readLimitsAgain, activeWorkspaceId])
+    readBelongingAgain()
+  }, [readLimitsAgain, readBelongingAgain, activeWorkspaceId])
   const usageShown = limits.access === "open"
   const mockAgentsShown = useMockAgentsAvailable()
   const gateOpen = useCallback<GateOpen>(
@@ -204,31 +196,69 @@ export function useSettingsSurface({
   )
   const shows = useCallback(
     (id: SettingsCategoryId) => {
+      if (placeOf(id, belonging) === undefined) return false
       const feature = categoryFeature(id)
       if (feature !== undefined && !featureOn(featureSettings, feature)) return false
       const gate = categoryGate(id)
       if (gate !== undefined && !gateOpen(gate)) return false
       return true
     },
-    [featureSettings, gateOpen],
+    [belonging, featureSettings, gateOpen],
   )
+  const organization = organizationName(belonging, activeWorkspace)
   const scopes = useMemo(
     () =>
-      settingsScopes.filter((each) => {
-        const feature = scopeFeature(each.id)
-        return feature === undefined || featureOn(featureSettings, feature)
-      }),
-    [featureSettings],
+      settingsScopes
+        .filter((each) => {
+          const feature = scopeFeature(each.id)
+          if (feature !== undefined && !featureOn(featureSettings, feature)) return false
+          return settingsCategories.some(
+            ({ id }) => placeOf(id, belonging) === each.id && shows(id),
+          )
+        })
+        .map(({ id }) => ({ id, label: scopeLabel(id, organization) })),
+    [belonging, featureSettings, organization, shows],
   )
-  const category = shows(chosenCategory) ? chosenCategory : "appearance"
+  const category = shows(chosenCategory)
+    ? chosenCategory
+    : placeOf(chosenCategory, belonging) === undefined
+      ? "people"
+      : "appearance"
+  const environments = useEnvironments()
+  const reachesLocal = isLocalWorkspace || environments.length > 1
+  const [visitingLocal, setVisitingLocal] = useState(false)
+  const [environmentChoice, setEnvironmentChoice] = useState<EnvironmentChoice>(
+    openedFor === undefined ? allEnvironments : { kind: "one", id: openedFor },
+  )
+  const pickEnvironment = (choice: EnvironmentChoice) => {
+    setVisitingLocal(false)
+    setEnvironmentChoice(choice)
+  }
+  const reach = environmentReach(category)
+  const environment = environmentPick(
+    reach,
+    placeOf(category, "alone") === undefined
+      ? environments.filter(
+          ({ id }) => id !== LOCAL_GATEWAY_ID || id === activeWorkspaceId,
+        )
+      : environments,
+    visitingLocal ? { kind: "one", id: LOCAL_GATEWAY_ID } : environmentChoice,
+    activeWorkspaceId,
+  )
+  const pageEnvironment =
+    reach !== "every" && environment?.shown.kind === "one"
+      ? environment.shown.id
+      : activeWorkspaceId
+  const environmentScope =
+    pageEnvironment === activeWorkspaceId ? undefined : pageEnvironment
   const pageKey =
-    settingsCategoryKind(category) === "workspace"
-      ? `${category}:${activeWorkspaceId}`
+    reach !== "every" && settingsCategoryKind(category) === "workspace"
+      ? `${category}:${pageEnvironment}`
       : category
-  const scope = scopeOfCategory(category)
+  const scope = placeOf(category, belonging) ?? scopeOfCategory(category)
   const categories = useMemo(() => {
     const visible = settingsCategories.filter(
-      (each) => each.scope === scope && shows(each.id),
+      (each) => placeOf(each.id, belonging) === scope && shows(each.id),
     )
     if (scope !== "general") return visible
     const deviceMain = visible.filter(
@@ -239,24 +269,24 @@ export function useSettingsSurface({
       (each) => each.kind === "device" && "group" in each && each.group === "App",
     )
     return [...deviceMain, ...workspaceItems, ...deviceApp]
-  }, [scope, shows])
+  }, [belonging, scope, shows])
   const chooseScope = useCallback(
     (nextScope: SettingsScopeId) => {
       const first = settingsCategories.find(
-        (each) => each.scope === nextScope && shows(each.id),
+        (each) => placeOf(each.id, belonging) === nextScope && shows(each.id),
       )
-      if (first) setCategory(first.id)
+      if (!first) return
+      setCategory(first.id)
+      setVisitingLocal(false)
     },
-    [shows],
+    [belonging, shows],
   )
-  // The tab last shown in each category, kept while Settings is open.
   const [chosenTabs, setChosenTabs] = useState<
     Partial<Record<SettingsCategoryId, SettingsTabId>>
   >(() => (openedOn ? { [settingsTab(openedOn).category]: openedOn } : {}))
   const [query, setQuery] = useState("")
   const [ownHeader, setOwnHeader] = useState(false)
   const [pageChosen, setPageChosen] = useState(0)
-  // The setting a search just jumped to, shown briefly on its row.
   const [found, setFound] = useState<SettingId | null>(null)
   const [foundSection, setFoundSection] = useState<{
     tab: SettingsTabId
@@ -273,7 +303,6 @@ export function useSettingsSurface({
   const searchRef = useRef<HTMLInputElement>(null)
   const resultsRef = useRef<HTMLUListElement>(null)
   const contentRef = useRef<HTMLElement>(null)
-  // ⌘F with the sidebar away shows it, then searches once it is there.
   const [searchAsked, setSearchAsked] = useState(false)
 
   const tabs = tabsOf(category, gateOpen)
@@ -284,12 +313,17 @@ export function useSettingsSurface({
       ? chosenTab
       : firstTabOf(category)
   const results = useMemo(
-    () => searchSettings(query, shows, gateOpen, isLocalWorkspace),
-    [query, shows, gateOpen, isLocalWorkspace],
+    () =>
+      searchSettings(
+        query,
+        shows,
+        gateOpen,
+        reachesLocal,
+        (id) => placeOf(id, belonging) ?? scopeOfCategory(id),
+      ),
+    [belonging, query, shows, gateOpen, reachesLocal],
   )
 
-  // Focus comes in on opening and goes back on closing: to what opened
-  // Settings, or — gone meanwhile — to what is in front (`focusInFront`).
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null
     rootRef.current?.focus()
@@ -300,15 +334,9 @@ export function useSettingsSurface({
     }
   }, [])
 
-  // ⌘B toggles this sidebar, and only this one: caught before the app's own
-  // listeners, so the sidebar under Settings stays as it was. Settings is
-  // modal, so the workspace's shortcuts wait too — ⌘W must not close a
-  // pane nobody can see — and only the window's own zoom goes by. Only their listeners are stopped: text editing in
-  // Settings' own fields is the browser's default, and still happens.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!commandKey(event, isMac) && !event.ctrlKey) return
-      // The zoom is the window's, not the workspace's: it works here too.
       if (zoomShortcuts.some(({ chord }) => matchesChord(event, chord, isMac))) return
       if (isSettingsKey(event)) return
       event.stopPropagation()
@@ -336,10 +364,6 @@ export function useSettingsSurface({
     searchRef.current?.focus()
   }, [searchAsked, sidebarOpen])
 
-  // The sidebar's room changes at once, and the page slides into its new
-  // place by transform, as the workspace's columns do; the bar's title holds
-  // still at its own place meanwhile (`holdStill`), clear of the window's
-  // controls, rather than ride the slide from under them.
   const sidebarWas = useRef(sidebarOpen)
   useLayoutEffect(() => {
     const was = sidebarWas.current
@@ -353,17 +377,12 @@ export function useSettingsSurface({
     if (title) holdStill(title)
   }, [sidebarOpen])
 
-  // Focus left in a sidebar that slides away — folded, or its reveal over —
-  // would be lost; it moves to the toggle.
   useEffect(() => {
     const active = document.activeElement
-    // Inert, it may have let go of focus already, to the page.
     const lost = active === document.body || sidebarRef.current?.contains(active)
     if (!sidebarOpen && !revealed && lost) toggleRef.current?.focus()
   }, [sidebarOpen, revealed])
 
-  // A new page starts at its top; a jump to a setting brings that setting
-  // to the middle of the view, where the eye is.
   useLayoutEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 })
   }, [pageKey])
@@ -388,9 +407,6 @@ export function useSettingsSurface({
     })
   }, [foundSection])
 
-  // Once the masthead's title has scrolled under the bar, the bar shows the
-  // page's name small. Read on scroll, at most once a frame, and written
-  // straight to the page's attribute, so a scroll is not a render.
   useEffect(() => {
     const scroller = scrollRef.current
     const content = contentRef.current
@@ -421,6 +437,7 @@ export function useSettingsSurface({
 
   const chooseCategory = (id: SettingsCategoryId) => {
     setCategory(id)
+    setVisitingLocal(false)
     setPageChosen((count) => count + 1)
   }
 
@@ -435,11 +452,14 @@ export function useSettingsSurface({
 
   const go = (match: SettingsMatch) => {
     show(match)
+    if (match.setting && setting(match.setting).localOnly) setVisitingLocal(true)
     setPicked(settingsResultKey(match))
   }
 
-  const openTab = (id: SettingsTabId) =>
+  const openTab = (id: SettingsTabId) => {
+    if (reach === "window") pickEnvironment(allEnvironments)
     show({ category: settingsTab(id).category, tab: id })
+  }
 
   const moveInResults = (event: ReactKeyboardEvent, index: number) => {
     const buttons = resultsRef.current?.querySelectorAll("button")
@@ -460,10 +480,6 @@ export function useSettingsSurface({
     browserSurface,
     theme,
     onClose,
-    activeWorkspaceId,
-    workspaceName,
-    isLocalWorkspace,
-    workspaceStatus,
     rootRef,
     toggleRef,
     sidebarRef,
@@ -483,6 +499,9 @@ export function useSettingsSurface({
     chooseScope,
     category,
     pageKey,
+    environment,
+    pickEnvironment,
+    environmentScope,
     categories,
     chooseCategory,
     chosen: pageChosen,

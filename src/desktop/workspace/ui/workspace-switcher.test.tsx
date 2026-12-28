@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { HostedSignIn } from "@nessa/client"
+import { HostedSignIn } from "@nessa/client/internal"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -13,8 +13,9 @@ import {
 } from "../application/active-workspace"
 import type { GatewayRegistryPort } from "../application/gateway-registry"
 import { LOCAL_GATEWAY_ID, type GatewaySnapshot } from "../model/gateway-id"
+import { desktopEventBus } from "../../adapters/desktop-event-bus"
 import { ActiveWorkspaceProvider } from "./active-workspace-context"
-import { JOIN_ORGANIZATION_EVENT, WorkspaceSwitcher } from "./workspace-switcher"
+import { WorkspaceSwitcher } from "./workspace-switcher"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -233,7 +234,7 @@ it("[ORGCARD-001|test|dialog-is-the-card] opens the Join Organization dialog on 
   )
 
   await act(async () => {
-    window.dispatchEvent(new CustomEvent(JOIN_ORGANIZATION_EVENT))
+    desktopEventBus.emit("join-organization")
   })
 
   const input = await vi.waitFor(() => {

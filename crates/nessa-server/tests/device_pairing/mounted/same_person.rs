@@ -1,7 +1,6 @@
-//! Production composition keeps attribution independent of listener/data presence.
 use super::*;
 use nessa_auth::domain::pairing::ConsentClass;
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 
 fn namespace(gateway: &Gateway) -> PathBuf {
     gateway.root.path().join("data/ci")
@@ -27,8 +26,6 @@ async fn an_agentless_gateway_without_native_linking_opens_independent_grants_wi
     let mut gateway = Gateway::new(false);
     let server = tokio::task::block_in_place(|| gateway.start());
     assert!(grants(&gateway).is_file());
-    // Existing environment-audit composition creates conversations/audit.
-    // Attribution must create neither metadata nor a colocated grant file.
     assert!(!namespace(&gateway)
         .join("conversations/metadata.sqlite3")
         .exists());
@@ -62,11 +59,11 @@ async fn an_agentless_gateway_refuses_foreign_grants_before_creating_conversatio
     let mut gateway = Gateway::new(false);
     let path = grants(&gateway);
     nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
-    let schema = nessa_local_database::Schema::new(
+    let schema = nessa_data::local::Schema::new(
         "CREATE TABLE preserved (value TEXT);\nPRAGMA user_version = 99;",
     )
     .unwrap();
-    let connection = nessa_local_database::open(&path, &schema).unwrap();
+    let connection = nessa_data::local::open(&path, &schema).unwrap();
     connection
         .execute("INSERT INTO preserved VALUES ('keep')", [])
         .unwrap();
@@ -88,13 +85,13 @@ async fn disabling_native_linking_keeps_startup_repair_and_live_credential_unlin
     connection.execute_batch("CREATE TRIGGER fail_link BEFORE INSERT ON person_links BEGIN SELECT RAISE(ABORT,'unavailable'); END;").unwrap();
     let (created, person) = tokio::task::block_in_place(|| {
         let mut owner = gateway.owner();
-        let person = owner.ok("auth.session", json!({}))["principalId"]
+        let person = owner.ok("connection.get", json!({}))["principalId"]
             .as_str()
             .unwrap()
             .to_owned();
         (
             owner.ok(
-                "pairing.create",
+                "pairings.create",
                 json!({"enrollee":"gateway", "samePerson":true}),
             ),
             person,
@@ -124,9 +121,9 @@ async fn disabling_native_linking_keeps_startup_repair_and_live_credential_unlin
     assert!(claimed.public().same_person());
     let (credential, principal) = tokio::task::block_in_place(|| {
         let mut owner = gateway.owner();
-        let status = owner.ok("pairing.status", json!({"invitationId":id}));
+        let status = owner.ok("pairings.get", json!({"invitationId":id}));
         let approved = owner.ok(
-            "pairing.approve",
+            "pairings.approve",
             json!({"invitationId":id,"deviceKey":status["claimedDeviceKey"]}),
         );
         assert_eq!(approved["status"]["phase"], "active", "{approved}");
@@ -135,8 +132,8 @@ async fn disabling_native_linking_keeps_startup_repair_and_live_credential_unlin
             .as_str()
             .unwrap()
             .to_owned();
-        let credentials = owner.ok("credential.list", json!({}));
-        let principal = credentials["credentials"]
+        let credentials = owner.ok("credentials.list", json!({}));
+        let principal = credentials["items"]
             .as_array()
             .unwrap()
             .iter()
@@ -173,12 +170,9 @@ async fn disabling_native_linking_keeps_startup_repair_and_live_credential_unlin
     assert_eq!(count(&gateway, "person_link_changes"), 1);
     tokio::task::block_in_place(|| {
         let mut owner = gateway.owner();
-        assert_eq!(
-            owner.refused("pairing.create", json!({})),
-            "pairing_not_configured"
-        );
+        assert_eq!(owner.refused("pairings.create", json!({})), "not_supported");
         owner.ok(
-            "credential.revoke",
+            "credentials.revoke",
             json!({"requestId":"revoke-while-native-off","credentialId":credential}),
         );
     });
@@ -206,25 +200,25 @@ async fn two_composed_gateways_retain_the_choice_through_peer_activation_and_res
     let (credential, person, principal, id) = tokio::task::block_in_place(|| {
         let mut owner = owner_gateway.owner();
         let mut peer_owner = peer.owner();
-        let person = owner.ok("auth.session", json!({}))["principalId"]
+        let person = owner.ok("connection.get", json!({}))["principalId"]
             .as_str()
             .unwrap()
             .to_owned();
         let created = owner.ok(
-            "pairing.create",
+            "pairings.create",
             json!({"enrollee":"gateway","samePerson":true}),
         );
         assert_eq!(created["status"]["samePerson"], true);
         let id = invitation(&created["status"]);
         peer_owner.ok(
-            "peer.enroll",
+            "peerGateways.add",
             json!({"address":owner_gateway.native.unwrap().to_string(),"code":created["code"]}),
         );
         let status = owner.ok(
-            "pairing.status",
+            "pairings.get",
             json!({"invitationId":invitation(&created["status"])}),
         );
-        let approved = owner.ok("pairing.approve", json!({"invitationId":invitation(&created["status"]),"deviceKey":status["claimedDeviceKey"]}));
+        let approved = owner.ok("pairings.approve", json!({"invitationId":invitation(&created["status"]),"deviceKey":status["claimedDeviceKey"]}));
         assert_eq!(approved["status"]["phase"], "active", "{approved}");
         assert_eq!(approved["status"]["samePerson"], true);
         assert!(approved.get("activationStopped").is_none(), "{approved}");
@@ -232,8 +226,8 @@ async fn two_composed_gateways_retain_the_choice_through_peer_activation_and_res
             .as_str()
             .unwrap()
             .to_owned();
-        let credentials = owner.ok("credential.list", json!({}));
-        let principal = credentials["credentials"]
+        let credentials = owner.ok("credentials.list", json!({}));
+        let principal = credentials["items"]
             .as_array()
             .unwrap()
             .iter()
@@ -244,7 +238,7 @@ async fn two_composed_gateways_retain_the_choice_through_peer_activation_and_res
             .to_owned();
         let deadline = Instant::now() + WAIT;
         loop {
-            let listed = peer_owner.ok("peer.list", json!({}));
+            let listed = peer_owner.ok("peerGateways.list", json!({}));
             if listed["items"][0]["phase"] == "active" {
                 break;
             }
@@ -280,7 +274,7 @@ async fn two_composed_gateways_retain_the_choice_through_peer_activation_and_res
     assert!(tokio::task::block_in_place(|| peer_server.stop()).success());
     let peer_server = tokio::task::block_in_place(|| peer.start());
     tokio::task::block_in_place(|| {
-        let listed = peer.owner().ok("peer.list", json!({}));
+        let listed = peer.owner().ok("peerGateways.list", json!({}));
         assert_eq!(listed["items"][0]["phase"], "active", "{listed}");
     });
     let restored: Value = serde_json::from_slice(&std::fs::read(record_path).unwrap()).unwrap();
@@ -292,7 +286,7 @@ async fn two_composed_gateways_retain_the_choice_through_peer_activation_and_res
     tokio::task::block_in_place(|| {
         let status = owner_gateway
             .owner()
-            .ok("pairing.status", json!({"invitationId":id}));
+            .ok("pairings.get", json!({"invitationId":id}));
         assert_eq!(status["phase"], "active");
         assert_eq!(status["samePerson"], true);
         assert_eq!(status["credentialId"], credential);

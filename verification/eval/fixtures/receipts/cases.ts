@@ -68,17 +68,10 @@ export const sampleCases: readonly ReceiptCase[] = [
     },
   },
   {
-    suite: "LEGACY-stress",
-    classname: "legacy.stress.turns",
-    title: "reply",
-    seconds: 30,
-    result: { status: "passed" },
-  },
-  {
-    suite: "LEGACY-checks",
-    classname: "legacy.checks.turns",
-    title: "verification/desktop/scripts/turn-outcomes.mjs",
-    seconds: 12,
-    result: { status: "failed", message: "exited with 1" },
+    suite: "eval",
+    classname: "eval.required",
+    title: "this run requires world.postgres",
+    seconds: 0,
+    result: { status: "failed", message: "no NESSA_EVAL_POSTGRES_URL" },
   },
 ]

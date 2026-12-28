@@ -1,11 +1,7 @@
-//! Offline local owner provisioning. OS access and the exclusive registry lock
-//! establish authority; these commands are never available through the gateway.
 use super::credential_registry::{self, RegistryOpenContext, RegistrySource};
 use super::local_auth::SystemClock;
 use crate::{core::RunError, env::Environment};
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::{
-    adapters::local::{BootstrapRequest, LocalCredentialStore},
     application::{
         credential_admin::IssueCredentialOutcome,
         dto::{
@@ -16,6 +12,9 @@ use nessa_auth::{
     },
     domain::{Action, Grant, OrganizationId, PrincipalKind, Resource, ResourceId},
 };
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_adapters::local::{BootstrapRequest, SignInStore};
+use nessa_types::permissions::{owner, person_and, GATEWAY_READER};
 use std::{
     fs::File,
     io::Write,
@@ -24,7 +23,6 @@ use std::{
 };
 use uuid::Uuid;
 
-/// Parse the explicit offline command; credential material never appears in argv.
 pub(super) fn execute(args: &[String], source: &RegistrySource) -> Result<(), RunError> {
     execute_with_leader(args, RegistryOpenContext::LocalAuthCommand, source, None)
 }
@@ -49,23 +47,21 @@ pub(super) fn execute_with_leader(
         },
     )?;
     let expires_at = expiry_option(extra)?;
-    let chat_grants =
-        option_value(&args[args.len().min(4)..], "--chat-grants")?.unwrap_or(OWNER_GRANTS);
+    let chat_grants = option_value(&args[args.len().min(4)..], "--chat-grants")?
+        .map_or_else(owner_grants, str::to_owned);
     let policy = grant_policy()?;
-    // Before anything is written: `init` commits the owner and only then
-    // provisions the panel, so a grant the panel may not hold must be refused
-    // here, or it would leave an initialized registry with no panel.
-    validate_grants(policy.as_ref(), chat_grants)?;
+    validate_grants(policy.as_ref(), &chat_grants)?;
     let directory = Environment::auth_directory_from_system()?;
     prepare_auth_directory(&directory)?;
     let settings = super::runtime_config::RuntimeConfig::load(&directory)?;
-    let store = credential_registry::open(
+    let registry_file = credential_registry::open(
         &directory,
         settings.registry,
         policy,
         registry_context,
         source,
     )?;
+    let store = SignInStore::new(Arc::clone(&registry_file));
     let owned_leader = if !recover && existing_leader.is_none() {
         let mut config = Environment::from_system()?;
         config.auth_directory = Some(directory.clone());
@@ -87,13 +83,12 @@ pub(super) fn execute_with_leader(
     let now = SystemClock.unix_seconds();
     let credential_id = Uuid::new_v4().to_string();
     let outcome = if recover {
-        let owner = OWNER_GRANTS.split(',').collect::<Vec<_>>();
-        store.recover_owner(credential_id, &owner, now, expires_at)
+        store.recover_owner(credential_id, &owner(), now, expires_at)
     } else {
         let gateway_id = Uuid::new_v4().to_string();
         let organization_id = Uuid::new_v4().to_string();
         let principal_id = nessa_enterprise::application::EnterpriseIdSource::person_id(
-            &nessa_gateway::enterprise::infrastructure::RandomIds,
+            &nessa_enterprise::link::infrastructure::RandomIds,
         )
         .as_str()
         .to_owned();
@@ -117,8 +112,8 @@ pub(super) fn execute_with_leader(
             credential_id,
             issued_at: now,
             expires_at,
-            grants: OWNER_GRANTS
-                .split(',')
+            grants: owner()
+                .into_iter()
                 .map(|action| CredentialGrantDto {
                     action: action.into(),
                     resource: ResourceDto {
@@ -154,7 +149,7 @@ pub(super) fn execute_with_leader(
         nessa_local_storage::sync_directory(parent).map_err(failure)?;
     }
     if !recover {
-        provision(&store, &directory, "nessa-panel", chat_grants, None, now)?;
+        provision(&store, &directory, "nessa-panel", &chat_grants, None, now)?;
         let org_id = OrganizationId::new(outcome.metadata.organization_id.clone())
             .map_err(|error| RunError::Agent(format!("organization id: {error}")))?;
         let gateway_id = outcome
@@ -177,6 +172,7 @@ pub(super) fn execute_with_leader(
                 };
                 let signer = super::native_pairing::restore_statement_signer(
                     data_root,
+                    Arc::new(nessa_auth_adapters::local::DeviceStore::new(registry_file)),
                     Arc::new(store),
                     Arc::new(SystemClock),
                 )
@@ -221,10 +217,13 @@ pub(super) fn execute_with_leader(
     Ok(())
 }
 
-/// The Cedar bundle the registry asks which grants a credential may carry.
 fn grant_policy() -> Result<Arc<CedarPolicyEvaluator>, RunError> {
     CedarPolicyEvaluator::new()
-        .map(Arc::new)
+        .map(|evaluator| {
+            Arc::new(evaluator.with_unavailable_probe(Arc::new(|| {
+                nessa_eval_control::flag(nessa_eval_control::Flag::PolicyUnavailable)
+            })))
+        })
         .map_err(|_| RunError::Authentication("the embedded policy bundle is invalid".into()))
 }
 
@@ -241,20 +240,10 @@ fn validate_options(args: &[String], allowed: &[&str]) -> Result<(), RunError> {
     }
     Ok(())
 }
-/// What the local owner, and the default owner surface `nessa-panel`, may do:
-/// read the gateway, read and write its conversations, and manage credentials.
-/// Reading conversations is also what lets the owner propose a device's read
-/// consent when pairing (design row S17 in `docs/design/auth/device-pairing.md`).
-const OWNER_GRANTS: &str = "server.read,conversation.read,conversation.write,credential.manage";
+fn owner_grants() -> String {
+    owner().join(",")
+}
 
-/// What `nessa mcp` holds unless an operator names other grants: conversation
-/// work and health, not credential administration.
-const MCP_GRANTS: &str = "server.read,conversation.read,conversation.write";
-
-/// Each grant named once, and each one a surface may hold. Which actions that
-/// is belongs to the policy bundle (`credential.hold`), asked here for the
-/// surface's kind and path, the same question the registry asks when it
-/// issues. The resource is a stand-in: holding depends on the action alone.
 fn validate_grants(policy: &dyn GrantPolicyEvaluator, grants: &str) -> Result<(), RunError> {
     let mut seen = std::collections::HashSet::new();
     let resource = Resource::new(
@@ -329,23 +318,23 @@ fn provision_command(
     let surface =
         option_value(args, "--surface-id")?.ok_or_else(|| failure("--surface-id is required"))?;
     let defaults = match surface {
-        "nessa-panel" => OWNER_GRANTS,
-        "nessa-mcp" => MCP_GRANTS,
-        _ => "server.read",
+        "nessa-panel" => owner_grants(),
+        "nessa-mcp" => person_and(&[]).join(","),
+        _ => GATEWAY_READER.join(","),
     };
-    let grants = option_value(args, "--grants")?.unwrap_or(defaults);
+    let grants = option_value(args, "--grants")?.unwrap_or(&defaults);
     let policy = grant_policy()?;
     validate_grants(policy.as_ref(), grants)?;
     let directory = Environment::auth_directory_from_system()?;
     prepare_auth_directory(&directory)?;
     let settings = super::runtime_config::RuntimeConfig::load(&directory)?;
-    let store = credential_registry::open(
+    let store = SignInStore::new(credential_registry::open(
         &directory,
         settings.registry,
         policy,
         registry_context,
         source,
-    )?;
+    )?);
     provision(
         &store,
         &directory,
@@ -357,7 +346,7 @@ fn provision_command(
 }
 
 fn provision(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     directory: &Path,
     surface: &str,
     grants: &str,
@@ -454,10 +443,10 @@ mod tests {
         prepare_auth_directory(&auth).unwrap();
 
         nessa_local_storage::verify_directory(&auth).unwrap();
-        LocalCredentialStore::open(
+        nessa_auth_adapters::local::RegistryFile::open(
             &auth,
             "credentials.v1.json",
-            std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+            std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
         )
         .unwrap();
     }
@@ -478,19 +467,34 @@ mod tests {
         assert!(parse_args(&["auth", "init", "--token", "secret"]).is_err());
     }
 
-    /// `init` commits the owner before it provisions the panel, so the
-    /// panel's grants are asked of the policy first: a grant it may not hold
-    /// is refused while nothing has been written.
+    #[test]
+    fn spec_authz_008_holds_all_work() {
+        let browser = nessa_browser_sessions::domain::value_objects::browser_actions();
+        for (who, held) in [
+            ("the owner and the window", owner()),
+            ("nessa mcp", person_and(&[])),
+            ("a browser", browser),
+        ] {
+            for permission in nessa_types::permissions::WORK {
+                assert!(held.contains(&permission), "{who}: {permission}");
+            }
+            let manages = nessa_types::permissions::MANAGE
+                .iter()
+                .any(|permission| held.contains(permission));
+            assert_eq!(manages, who == "the owner and the window", "{who}");
+        }
+    }
+
     #[test]
     fn a_surface_grant_the_policy_refuses_is_refused_before_anything_is_written() {
         let policy = grant_policy().unwrap();
-        assert!(validate_grants(policy.as_ref(), OWNER_GRANTS).is_ok());
-        assert!(validate_grants(policy.as_ref(), "server.read").is_ok());
+        assert!(validate_grants(policy.as_ref(), &owner_grants()).is_ok());
+        assert!(validate_grants(policy.as_ref(), "machines.read").is_ok());
         for grants in [
-            "server.read,environment.serve",
+            "machines.read,environment.serve",
             "conversation.reed",
-            "server.read,server.read",
-            "server.read,",
+            "machines.read,machines.read",
+            "machines.read,",
         ] {
             assert!(
                 validate_grants(policy.as_ref(), grants).is_err(),

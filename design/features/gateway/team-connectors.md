@@ -21,7 +21,7 @@ the `ConnectorCredentials` store, the provider and the clock.
   Model rules: gateway-connector-refresh#NoRefreshReuse, gateway-connector-refresh#ReadyRowIsLive, gateway-connector-refresh#ConsentByOwnAdmin, gateway-connector-refresh#LatestAttemptOnly
 - **CONN-002**: A code is exchanged only when the callback comes from the browser that pressed Continue on the attempt's one-time start page, and a token is kept only after that browser confirms the account the provider returned; any other browser, at the callback or at the confirm page, ends the attempt and nothing is kept. The start and confirm pages name the connector, its host and the issuer, Continue and Confirm must come from the gateway's own origin, the account shown is a verified email or the subject (a provider that names neither ends the attempt and its tokens are revoked), and consent and revoke are audited, with who started them, before they write.
   Required scenarios: kept-after-confirm, other-session-refused, injected-account-shown
-- **CONN-003**: The first callback carrying an attempt's nonce ends the attempt for every later callback, and the first arrival at the confirm page settles it, so a callback refused for its browser burns the attempt. A callback for an attempt no browser has started is not exchanged. A retry of `connector.authorize` with the same request id answers the attempt it already opened.
+- **CONN-003**: The first callback carrying an attempt's nonce ends the attempt for every later callback, and the first arrival at the confirm page settles it, so a callback refused for its browser burns the attempt. A callback for an attempt no browser has started is not exchanged. A retry of `connectors.authorize` with the same request id answers the attempt it already opened.
   Required scenarios: lure-ends-attempt, one-delivery
 - **CONN-004**: A state is `<deployment>.<nonce>` and is not signed: a state naming another deployment finds no attempt there, a superseded or expired attempt finds none, and a malformed callback is refused.
   Required scenarios: other-deployment, latest-only, state-parse
@@ -48,7 +48,7 @@ the `ConnectorCredentials` store, the provider and the clock.
 - [x] `domain` `ConnectorRow` (claim, publish, orphaned claim) and `ConsentAttempts` (start, open, deliver, arrive, confirm, cancel, expiry).
 - [x] `store` `ConnectorCredentials` over its own fenced SQL store, `connector_credentials`, with the body sealed by a local key file, until P2-3's `SecretStore` replaces it.
 - [x] `owner` `TeamConnectorOwner`: authorize (discovery, registration, attempt), the consent pages, confirm, bearer with single-flight refresh, revoke.
-- [x] `wire` `connector.authorize` and `connector.revoke` moved out of `pending-wire.json`; `connector.list` reports the credential status and generation; `connector.remove` deletes the credential.
+- [x] `wire` `connectors.authorize` and `connectors.revoke` moved out of `pending-wire.json`; `connectors.list` reports the credential status and generation; `connectors.delete` deletes the credential.
 - [x] `eval` `verification/eval/enterprise/stories/team-connector-consent-and-revoke.ts` drives the consent half end to end in a browser-like cookie jar and Chromium against a fake HTTPS provider.
 - [x] `relay` Relay admission per profile, `connector.use` at each call, refresh through real turns (the bearer is asked per request), `verification/eval/enterprise/stories/team-connectors-isolation.ts` against the fake provider, now also a minimal streamable-HTTP MCP server.
 - [x] `github` Org GitHub App registration (manifest flow), github_app connectors, installation tokens, `gitCredential.mint`, sandbox git hosts, `teamGithubApp` stress step (registration, connector creation, a GitHub outage; `gitCredential.mint` is covered by the Rust tests and by the sandbox thread's `sandboxEgress` git fetch). No chaos action yet: chaos runs on shared replicas, which do not compose the App (nor the consent site).
@@ -145,7 +145,7 @@ row holds (`HeldIsLive`, with a negative control). Fixed with them: an
 unknown confirm outcome leaves the tokens parked, the access token a
 rotation replaces is queued, unreadable queue entries are audited, cancel
 answers only for its own attempt, a full attempt table answers
-`connector_capacity`, request ids are scoped to the caller, and the sweep
+`connector_limit_reached`, request ids are scoped to the caller, and the sweep
 runs on the leader's term tasks.
 
 Review round 6 found nothing critical. Round 5 had added revoking the

@@ -5,7 +5,7 @@ import type { AgentReadinessAnswer } from "../application/ports"
 const ANSWER: AgentReadinessAnswer = { ok: true, agents: { claude: "ready" } }
 
 describe("refreshing setup's readiness through the session first", () => {
-  it("asks agents.runtimeStatus before the unauthenticated read", async () => {
+  it("asks agents.listRuntimes before the unauthenticated read", async () => {
     const order: string[] = []
     const source = {
       read: vi.fn(async () => {
@@ -15,7 +15,7 @@ describe("refreshing setup's readiness through the session first", () => {
     }
     const client = {
       agents: {
-        runtimeStatus: vi.fn(async () => {
+        listRuntimes: vi.fn(async () => {
           order.push("runtimeStatus")
           return {}
         }),
@@ -38,7 +38,7 @@ describe("refreshing setup's readiness through the session first", () => {
   it("still reads the route when the refresh fails", async () => {
     const source = { read: vi.fn(async () => ANSWER) }
     const client = {
-      agents: { runtimeStatus: vi.fn(async () => Promise.reject(new Error("refused"))) },
+      agents: { listRuntimes: () => Promise.reject(new Error("refused")) },
     }
     await expect(refreshedAgentReadiness(source, () => client).read()).resolves.toEqual(
       ANSWER,
@@ -48,7 +48,7 @@ describe("refreshing setup's readiness through the session first", () => {
   it("stops waiting on a refresh that never answers", async () => {
     const source = { read: vi.fn(async () => ANSWER) }
     const client = {
-      agents: { runtimeStatus: () => new Promise<never>(() => undefined) },
+      agents: { listRuntimes: () => new Promise<never>(() => undefined) },
     }
     let elapse: () => void = () => undefined
     const cancel = vi.fn()

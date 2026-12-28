@@ -3,6 +3,7 @@ mod common;
 use async_trait::async_trait;
 use common::*;
 use nessa_auth::domain::OrganizationId;
+use nessa_data::{PostgresTarget, SqlStore};
 use nessa_enterprise::application::{
     AdminChange, Answer, Authority, AuthorityCalls, BindAnswer, Call, Caller, EnterpriseFeed,
     EnterpriseIdSource, EnterprisePolicyEvaluator, EnterpriseSigner, EnterpriseStore, ErrorCode,
@@ -17,7 +18,6 @@ use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
 use nessa_enterprise::infrastructure::signer::AuthoritySigner;
 use nessa_enterprise::infrastructure::sql::{SqlEnterpriseStore, SCHEMA};
-use nessa_sql::{PostgresTarget, SqlStore};
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock};
 

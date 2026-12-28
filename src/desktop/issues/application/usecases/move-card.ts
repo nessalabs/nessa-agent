@@ -1,4 +1,4 @@
-import { issueRefusal, type Issue } from "@nessa/client"
+import { issueRefusal, type Issue } from "@nessa/client/internal"
 import { boardMove, type IssueStatusId } from "../../model/board"
 import { canMove } from "../../model/issue-copy"
 import type { IssuesCopy, IssuesEvents, IssuesGateway, LeadPick } from "../ports"
@@ -37,14 +37,14 @@ export async function moveCard(
     return { made: "refused", reason: "Choose who leads it." }
   const requestId = newId()
   events.moveSent({ project, issueId: move.issueId, requestId, to: move.to })
-  const base = { issue: card.issueId, version: card.version }
+  const base = { issueId: card.issueId, ifRevision: card.revision }
   let answer: Promise<Issue>
   switch (decided.kind) {
     case "setStatus":
       answer = gateway.setStatus({ ...base, action: decided.action })
       break
     case "handOff":
-      answer = gateway.handOff({ ...base, threadId: null })
+      answer = gateway.handOff({ ...base, sessionId: null })
       break
     case "pickThread":
       answer = gateway.handOff({ ...base, ...lead })

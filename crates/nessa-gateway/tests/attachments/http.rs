@@ -1,5 +1,3 @@
-//! The upload route called directly: who may ask, what a ticket buys, and the
-//! exact words of every answer.
 use super::*;
 use axum::body::to_bytes;
 use axum::http::HeaderValue;
@@ -52,7 +50,6 @@ async fn preflight_lets_the_shell_and_the_dev_server_send_a_ticket_and_nobody_el
             handle_preflight(State(ServedOrigin::Loopback), headers(Some(origin), &[])).await;
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
         let answered = response.headers();
-        // The origin itself, never a wildcard.
         assert_eq!(answered[header::ACCESS_CONTROL_ALLOW_ORIGIN], origin);
         assert_eq!(answered[header::ACCESS_CONTROL_ALLOW_METHODS], "PUT");
         assert_eq!(
@@ -69,10 +66,8 @@ async fn preflight_lets_the_shell_and_the_dev_server_send_a_ticket_and_nobody_el
         assert!(!response
             .headers()
             .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
-        // A refusal of an origin varies by origin like every other answer.
         assert_eq!(response.headers()[header::VARY], "origin");
     }
-    // Not a page: nothing to allow, nothing to refuse.
     let response = handle_preflight(State(ServedOrigin::Loopback), headers(None, &[])).await;
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
     assert!(!response
@@ -82,7 +77,6 @@ async fn preflight_lets_the_shell_and_the_dev_server_send_a_ticket_and_nobody_el
 
 #[tokio::test]
 async fn an_upload_answers_with_the_reference_a_message_must_use() {
-    // Not an image: kept as sent.
     let fixture = fixture();
     let ticket = fixture.ticket(CONVERSATION, BYTES, PDF).await;
     let mut request = headers(Some("tauri://localhost"), &[&ticket]);
@@ -105,13 +99,12 @@ async fn an_upload_answers_with_the_reference_a_message_must_use() {
             StatusCode::OK,
             serde_json::json!({
                 "digest": digest_of(BYTES).to_string(),
-                "mimeType": PDF,
+                "mediaType": PDF,
                 "size": 20,
             })
         )
     );
 
-    // An image: the answer is the normalized image, not what was sent.
     let fixture = Fixture::with_normalizer(
         AttachmentLimits::default(),
         StubNormalizer::producing(b"small jpeg", "image/jpeg"),
@@ -133,7 +126,7 @@ async fn an_upload_answers_with_the_reference_a_message_must_use() {
             StatusCode::OK,
             serde_json::json!({
                 "digest": digest_of(b"small jpeg").to_string(),
-                "mimeType": "image/jpeg",
+                "mediaType": "image/jpeg",
                 "size": 10,
             })
         )
@@ -156,7 +149,6 @@ async fn a_page_this_server_does_not_trust_cannot_spend_a_ticket() {
         .headers()
         .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
     assert_eq!(response.headers()[header::VARY], "origin");
-    // Refused before the ticket was looked at, so it still works.
     let response = handle_upload(
         route(&fixture),
         State(ServedOrigin::Loopback),
@@ -177,7 +169,6 @@ async fn a_missing_malformed_repeated_or_spent_ticket_is_one_answer() {
         vec![""],
         vec!["not-hex"],
         vec![unknown.as_str()],
-        // Two tickets is not a choice the route makes, even if one is good.
         vec![ticket.as_str(), unknown.as_str()],
     ] {
         let response = handle_upload(
@@ -212,7 +203,6 @@ async fn a_missing_malformed_repeated_or_spent_ticket_is_one_answer() {
     .await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 
-    // None of that spent the real ticket. Using it does.
     for expected in [StatusCode::OK, StatusCode::UNAUTHORIZED] {
         let response = handle_upload(
             route(&fixture),
@@ -231,7 +221,6 @@ async fn a_body_longer_than_its_ticket_is_cut_off_not_collected() {
     let ticket = fixture.ticket(CONVERSATION, BYTES, PDF).await;
     let pulled = Arc::new(AtomicUsize::new(0));
     let counter = pulled.clone();
-    // A gigabyte on offer, in 64 KiB chunks, with no Content-Length to warn anyone.
     let chunks = stream::iter(0..16_384).map(move |_| {
         counter.fetch_add(1, Ordering::SeqCst);
         Ok::<_, Infallible>(vec![0_u8; 65_536])
@@ -309,7 +298,6 @@ async fn every_refusal_has_its_status_and_code() {
                 serde_json::json!({"code": "audit_unavailable"}),
             )
         },
-        // The refusal stays what it was; that it went unrecorded rides beside it.
         Case {
             arrange: refuse_audit,
             ..case(
@@ -318,7 +306,6 @@ async fn every_refusal_has_its_status_and_code() {
                 serde_json::json!({"code": "size_mismatch", "audit": "unavailable"}),
             )
         },
-        // An image, and a normalizer that could not do its work.
         Case {
             media_type: "image/png",
             ..case(
@@ -356,8 +343,6 @@ async fn every_refusal_has_its_status_and_code() {
         assert!(fixture.store.held().is_empty());
     }
     for (error, status, code) in [
-        // The words `conversation.send` uses for the same fact: this model is
-        // offered no images. Nothing is wrong with the image.
         (
             NormalizeError::NotOffered,
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
@@ -440,7 +425,6 @@ async fn a_body_that_breaks_off_and_a_gateway_with_no_agent_each_say_so() {
 async fn an_upload_whose_conversation_let_go_meanwhile_is_told_it_was_not_kept() {
     let fixture = fixture();
     let ticket = fixture.ticket(CONVERSATION, BYTES, PDF).await;
-    // The creation record waits at the sink while the conversation closes.
     let open = fixture.audit.hold_after(0, false);
     let entered = fixture.audit.entered.notified();
     let state = route(&fixture);

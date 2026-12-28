@@ -1,6 +1,3 @@
-//! Verify static extension packages from held bytes without filesystem access.
-// Outside tests, time is read only through nessa_timer::clock and a process is
-// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
 mod application;
@@ -10,6 +7,7 @@ mod infrastructure;
 pub use application::desktop_policy::{
     AppDesktopPolicyEvaluator, DesktopAction, DesktopDecision, DesktopFacts,
 };
+pub use application::lending_policy::{LentToolDecision, LentToolFacts, LentToolPolicyEvaluator};
 pub use application::version_policy::{
     AppVersionPolicyEvaluator, TeamRules, VersionAction, VersionDecision, VersionFacts,
 };
@@ -19,6 +17,10 @@ pub use domain::desktop::{
     clip, CallRefusal, DesktopCall, DesktopGrants, DesktopRequest, NoticeRequest, RateWindow, Tag,
     TrayItem, TrayMenu, MAX_CALL_BYTES, MAX_LABEL_CHARS, MAX_NOTICES_UP, MAX_TAG_BYTES,
     MAX_TOOLTIP_CHARS, MAX_TRAY_ITEMS, NOTICES_PER_WINDOW, RATE_WINDOW, TRAY_CHANGES_PER_WINDOW,
+};
+pub use domain::lent_tool::{
+    InputRefused, InputType, LentTool, ToolInput, MAX_PACKAGE_TOOLS, MAX_TOOLS,
+    MAX_TOOL_DESCRIPTION_CHARS, MAX_TOOL_INPUTS, MAX_TOOL_NAME_BYTES,
 };
 pub use domain::record::{
     AppRecord, RecordInputError, RecordKey, RecordPage, RecordPrefix, RecordValue, RecordWriter,
@@ -31,20 +33,25 @@ pub use domain::static_package::{
 pub use domain::view::{
     AppView, ViewOpens, ViewPlace, DEFAULT_VIEW_ID, MAX_VIEWS, MAX_VIEW_TITLE_CHARS,
 };
-pub use infrastructure::cedar::{CedarAppDesktopPolicy, CedarAppVersionPolicy};
+pub use infrastructure::cedar::{
+    CedarAppDesktopPolicy, CedarAppVersionPolicy, CedarLentToolPolicy,
+};
 pub use infrastructure::desktop_call::parse_call;
+pub use infrastructure::folder::{read_package_folder, FolderRefusal, APP_MANIFEST};
 pub use infrastructure::grants::{DECISIONS, GRANTS, MAX_GRANTS_BYTES};
 pub use infrastructure::inline::{
     admit_inline_package, encode_inline_package, fits_inline, scaffold_inline_package,
-    scaffold_inline_page_package, validate_inline_package, verify_inline_package, InlineAsset,
-    InlinePackage, InlineRefusal, ValidationReceipt, MAX_ENCODED_BYTES, MAX_INLINE_BYTES,
-    MAX_PACKAGE_ASSETS, MAX_PACKAGE_BYTES, MAX_PACKAGE_VERSION_BYTES, MAX_PAGE_BYTES,
+    scaffold_inline_page_package, verify_inline_package, InlineAsset, InlinePackage, InlineRefusal,
+    MAX_ENCODED_BYTES, MAX_INLINE_BYTES, MAX_PACKAGE_ASSETS, MAX_PACKAGE_BYTES,
+    MAX_PACKAGE_VERSION_BYTES, MAX_PAGE_BYTES,
 };
 pub use infrastructure::launcher::{
     content_type, launcher_record, read_launcher_record, LauncherRefusal,
     APP_CONTENT_SECURITY_POLICY, LAUNCHER_RECORD, MAX_LAUNCHER_RECORD_BYTES, RUNNING_LOCK,
     RUNNING_PID,
 };
+pub use infrastructure::lent_call::lent_call_params;
+pub use infrastructure::manifest::declared_tools;
 pub use infrastructure::manifest::{
     parse_manifest, scaffold_package, scaffold_page_package, verify_package,
 };

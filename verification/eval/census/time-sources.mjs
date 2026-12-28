@@ -3,6 +3,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
 import { dirname, join, relative, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { workspaceMembers } from "../../../scripts/rust-packages.mjs"
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..")
 const CLOCK_CRATE = "crates/nessa-timer"
 const TOKIO_TIME = new Set([
@@ -304,12 +306,6 @@ function scanSql(file, src) {
   return findings
 }
 
-function members() {
-  const manifest = readFileSync(join(ROOT, "Cargo.toml"), "utf8")
-  const block = manifest.match(/^\[workspace\][^[]*?members\s*=\s*\[([^\]]*)\]/ms)
-  return [...block[1].matchAll(/"([^"]+)"/g)].map((m) => m[1])
-}
-
 function crateName(member) {
   const manifest = readFileSync(join(ROOT, member, "Cargo.toml"), "utf8")
   return manifest.match(/^\[package\][^[]*?^name\s*=\s*"([^"]+)"/ms)[1]
@@ -367,7 +363,7 @@ function scanScripts(area) {
   return { area, files: files.length, ...counts }
 }
 
-const crates = members()
+const crates = workspaceMembers(ROOT)
   .map((member) => ({ crate: crateName(member), member, findings: scanCrate(member) }))
   .sort((a, b) => b.findings.length - a.findings.length || a.crate.localeCompare(b.crate))
 const scripts = ["src", "verification"].map(scanScripts)

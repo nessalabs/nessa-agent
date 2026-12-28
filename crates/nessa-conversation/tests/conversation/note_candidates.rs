@@ -1,20 +1,15 @@
-//! Row J23: the host's verdict on the notes waiting for a turn, from each
-//! author's grant as it stands, read and asked of the access policy once
-//! per grant.
-
 use super::*;
 use crate::conversation_test_support::{access_policy_ref, MemoryRepository, ObservedPolicy};
 use crate::domain::ConversationDeletion;
 use crate::domain::Creation;
+use nessa_agent_domain::agent_execution::executions::{AgentSource, ExecutionId, GrantInitiator};
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::sessions::{NoteDelivery, NoteId, NoteText};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::sessions::{NoteDelivery, NoteId, NoteText};
-use nessa_sdk::domain::agent_execution::executions::{AgentSource, ExecutionId, GrantInitiator};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::sync::Mutex;
 
-/// Grants answered from a script, counting each read.
 struct Scripted(Mutex<Vec<String>>);
 impl ShareGrants for Scripted {
     fn held_grant<'a>(
@@ -84,7 +79,6 @@ fn by(receiver: &str, revision: u64) -> Initiator {
     Initiator::Grant(GrantInitiator::new(receiver, revision).unwrap())
 }
 
-/// The owner's conversation the notes wait in, deleted or not.
 fn conversation(deleted: bool) -> Conversation {
     let (organization, owner) = (
         OrganizationId::new("org").unwrap(),
@@ -113,7 +107,6 @@ fn conversation(deleted: bool) -> Conversation {
     .unwrap()
 }
 
-/// A store holding `conversation`.
 fn stored(conversation: Conversation) -> MemoryRepository {
     let repository = MemoryRepository::default();
     repository
@@ -147,8 +140,6 @@ async fn a_note_is_allowed_while_its_author_holds_comment_and_revoked_once_it_do
                 .unwrap(),
             ),
         ),
-        // Left under another revision than the grant holds now: still the
-        // same grant, and a policy change keeps its note.
         note("comment", by("commenter", 1)),
         note("drive", by("driver", 1)),
         note("read", by("reader", 1)),
@@ -168,7 +159,6 @@ async fn a_note_is_allowed_while_its_author_holds_comment_and_revoked_once_it_do
         candidates.authorized,
         ids(&["owner", "agent", "comment", "drive", "comment-again"])
     );
-    // An unreadable grant is neither: its note waits.
     assert_eq!(candidates.revoked, ids(&["read", "gone"]));
     assert_eq!(
         grants.0.lock().unwrap().as_slice(),
@@ -176,8 +166,6 @@ async fn a_note_is_allowed_while_its_author_holds_comment_and_revoked_once_it_do
     );
 }
 
-/// A deleted conversation delivers no grant's note: each is revoked, an
-/// unreadable grant's still waits, and the owner's is allowed.
 #[tokio::test]
 async fn a_deleted_conversation_delivers_no_grants_note() {
     let grants = Scripted(Mutex::new(Vec::new()));
@@ -199,9 +187,6 @@ async fn a_deleted_conversation_delivers_no_grants_note() {
     assert_eq!(candidates.revoked, ids(&["comment", "drive"]));
 }
 
-/// A conversation that cannot be read, or is no longer stored, judges no
-/// grant's note: each waits, none is revoked, and the owner's is allowed.
-/// Neither is a refusal by the policy.
 #[tokio::test]
 async fn a_grants_note_waits_while_its_conversation_cannot_be_read() {
     let notes = vec![
@@ -209,7 +194,6 @@ async fn a_grants_note_waits_while_its_conversation_cannot_be_read() {
         note("comment", by("commenter", 1)),
         note("read", by("reader", 1)),
     ];
-    // A row that answers for another id fails `load_conversation`'s check.
     let unreadable = stored(conversation(false));
     let other = Conversation::new(
         ConversationId::new("00000000-0000-4000-8000-000000000002").unwrap(),
@@ -242,8 +226,6 @@ async fn a_grants_note_waits_while_its_conversation_cannot_be_read() {
     }
 }
 
-/// A policy that cannot decide `note.deliver` leaves a grant's note
-/// waiting, never revoked; the owner's is still allowed.
 #[tokio::test]
 async fn a_grants_note_waits_while_the_policy_cannot_decide() {
     let policy = ObservedPolicy::default();
@@ -267,9 +249,6 @@ async fn a_grants_note_waits_while_the_policy_cannot_decide() {
     assert!(policy.asked() > 0);
 }
 
-/// The facts a paired party is asked with: a grant store that cannot be
-/// read is unavailable, never a grant not held; a missing conversation is
-/// not found.
 #[tokio::test]
 async fn paired_facts_are_unavailable_while_the_grant_store_fails() {
     let grants = Scripted(Mutex::new(Vec::new()));

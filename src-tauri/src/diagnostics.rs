@@ -1,9 +1,3 @@
-//! Developer diagnostics carried from a page to the terminal that started it.
-//!
-//! A webview owns its console, so its warnings and errors otherwise disappear
-//! unless developer tools happen to be open. The page keeps writing to that
-//! console and, in a debug build, mirrors those two levels through this plugin.
-
 use serde::Deserialize;
 use tauri::{plugin::TauriPlugin, Runtime, WebviewWindow};
 
@@ -70,13 +64,12 @@ pub fn record_window_failure(window: WebviewWindow, failure: WindowFailure) -> R
 
 fn failure_line(failure: &WindowFailure) -> String {
     format!(
-        "a part of the desktop window stopped working: {:?} details={:?}",
+        "an error in the desktop window was not handled: {:?} at={:?}",
         bounded(&failure.message, MOST_FAILURE_MESSAGE_BYTES),
         bounded(&failure.details, MOST_MESSAGE_BYTES)
     )
 }
 
-/// Installs the developer-only page diagnostic command.
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     let builder = tauri::plugin::Builder::new("dev-console");
     #[cfg(debug_assertions)]
@@ -108,12 +101,12 @@ mod tests {
     #[test]
     fn a_window_failure_line_names_the_error_and_keeps_its_details_bounded() {
         let line = failure_line(&WindowFailure {
-            message: "Cannot read properties of undefined".into(),
+            message: "TypeError".into(),
             details: "x".repeat(MOST_MESSAGE_BYTES + 10),
         });
-        assert!(line.starts_with(
-            "a part of the desktop window stopped working: \"Cannot read properties of undefined\" details=\""
-        ));
+        assert!(
+            line.starts_with("an error in the desktop window was not handled: \"TypeError\" at=\"")
+        );
         assert!(line.len() < MOST_MESSAGE_BYTES + 200);
     }
 

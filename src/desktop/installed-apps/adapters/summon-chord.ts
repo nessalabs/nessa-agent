@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { loadShortcuts, parseAccelerator } from "../../../host"
-import { summonAccelerator } from "../../../onboarding/model/shortcut-display"
+import { summonAccelerator } from "../../../onboarding/model/summon-accelerator"
 import { isMac } from "../../adapters/platform"
 import type { Chord } from "../../model/keyboard"
 

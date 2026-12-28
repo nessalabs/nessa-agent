@@ -1,0 +1,82 @@
+CREATE TABLE channels (
+    channel TEXT PRIMARY KEY NOT NULL,
+    organization_id TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'group')),
+    owner_id TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    folder TEXT NOT NULL,
+    folder_made INTEGER NOT NULL CHECK (folder_made IN (0, 1)),
+    agent TEXT NOT NULL,
+    model TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    notes TEXT NOT NULL,
+    resources TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    coordinator_placement TEXT NOT NULL DEFAULT 'local' CHECK (length(coordinator_placement) BETWEEN 1 AND 253),
+    thread_placement TEXT NOT NULL DEFAULT 'local' CHECK (length(thread_placement) BETWEEN 1 AND 253),
+    coordinator_on INTEGER NOT NULL DEFAULT 1 CHECK (coordinator_on IN (0, 1)),
+    twin_of TEXT,
+    made_for TEXT,
+    UNIQUE (organization_id, owner_kind, owner_id, request_id)
+) STRICT;
+CREATE TABLE channel_conversations (
+    conversation TEXT PRIMARY KEY NOT NULL,
+    channel TEXT NOT NULL REFERENCES channels (channel)
+) STRICT;
+CREATE TABLE channel_coordinator_replacements (
+    retired TEXT PRIMARY KEY NOT NULL,
+    channel TEXT NOT NULL REFERENCES channels (channel),
+    coordinator TEXT NOT NULL UNIQUE,
+    generation INTEGER NOT NULL CHECK (generation > 0),
+    cause TEXT NOT NULL CHECK (cause IN ('coordinator_conversation_erased', 'coordinator_moved')),
+    UNIQUE (channel, generation)
+) STRICT;
+CREATE TABLE reply_styles (
+    organization_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('coordinator', 'thread')),
+    style TEXT NOT NULL CHECK (style IN ('plain', 'off', 'custom')),
+    text TEXT CHECK ((style = 'custom') = (text IS NOT NULL) AND length(text) > 0 AND length(CAST(text AS BLOB)) <= 4096),
+    PRIMARY KEY (organization_id, owner_id, channel, role)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE conversation_reply_styles (
+    conversation TEXT PRIMARY KEY NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('coordinator', 'thread')),
+    style TEXT NOT NULL CHECK (style IN ('plain', 'off', 'custom')),
+    text TEXT CHECK ((style = 'custom') = (text IS NOT NULL) AND length(text) > 0 AND length(CAST(text AS BLOB)) <= 4096),
+    job TEXT CHECK (job IS NULL OR (length(job) > 0 AND length(CAST(job AS BLOB)) <= 8192))
+) STRICT, WITHOUT ROWID;
+CREATE TABLE change_guides (
+    root TEXT PRIMARY KEY NOT NULL,
+    version TEXT NOT NULL CHECK (length(version) = 64),
+    guide TEXT NOT NULL,
+    conversation TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE INDEX change_guides_by_conversation ON change_guides (conversation);
+CREATE TABLE channel_places (
+    organization_id TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'group')),
+    owner_id TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    version INTEGER NOT NULL CHECK (version >= 0),
+    home_box TEXT,
+    twins TEXT NOT NULL,
+    PRIMARY KEY (organization_id, owner_kind, owner_id, channel)
+) STRICT;
+CREATE INDEX channel_places_by_home ON channel_places (home_box) WHERE home_box IS NOT NULL;
+CREATE TABLE channel_transfers (
+    channel TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    from_kind TEXT NOT NULL CHECK (from_kind IN ('person', 'group')),
+    from_id TEXT NOT NULL,
+    to_kind TEXT NOT NULL CHECK (to_kind IN ('person', 'group')),
+    to_id TEXT NOT NULL,
+    initiator_id TEXT NOT NULL,
+    surface TEXT NOT NULL,
+    action TEXT NOT NULL,
+    at_ms INTEGER NOT NULL CHECK (at_ms >= 0)
+) STRICT;
+CREATE INDEX channel_transfers_by_channel ON channel_transfers (channel);
+PRAGMA user_version = 14;

@@ -1,19 +1,9 @@
-//! The composed `nessa server` process with native pairing configured: an
-//! owner creates and approves through the product socket while a device enrolls
-//! through the native listener. Design rows S1, S3, S6, S12 and O1 in
-//! `docs/design/auth/device-pairing.md` ("Owner routes and mounting").
-//!
-//! Unix only: the process is stopped with SIGTERM, as launchd stops it.
 use super::product_client::ProductClient;
 use super::support::{pending, WAIT};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::{
-    adapters::{
-        cedar::CedarPolicyEvaluator,
-        local::LocalCredentialStore,
-        pairing::{
-            FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport, OsEntropy,
-        },
+    adapters::pairing::{
+        FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport, OsEntropy,
     },
     application::{
         authorization::AuthorizeAction,
@@ -25,11 +15,14 @@ use nessa_auth::{
     },
     domain::{pairing::TerminalCause, Action, AudienceId, OrganizationId, Resource, ResourceId},
 };
-use nessa_client_core::pairing::NativeEnrollmentClient;
-use nessa_protocol::pairing::wire::NativePairingStatus;
-use nessa_server::{
-    app::dependencies::RuntimeDependencies, conversation::infrastructure::LocalReceiverAuthority,
+use nessa_auth_adapters::{
+    cedar::CedarPolicyEvaluator,
+    local::{DeviceStore, RegistryFile, SignInStore},
 };
+use nessa_client_core::pairing::NativeEnrollmentClient;
+use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
+use nessa_protocol::pairing::wire::NativePairingStatus;
+use nessa_server::app::dependencies::RuntimeDependencies;
 use serde_json::{json, Value};
 use std::{
     io::Write,
@@ -41,22 +34,14 @@ use std::{
 };
 use tempfile::TempDir;
 
-/// A throwaway gateway namespace: its data directory, owner credential and ports.
 struct Gateway {
     root: TempDir,
-    /// The owner credential `auth init --local` writes, as provisioned by default.
     token: String,
-    /// Bound product socket. Set by [`Self::start`] from this process's publication.
     product: Option<SocketAddr>,
-    /// Config asks the process to bind `127.0.0.1:0` for native enrollment.
     native_enabled: bool,
-    /// Bound native socket. Set by [`Self::start`] from the process's own report.
     native: Option<SocketAddr>,
 }
 impl Gateway {
-    /// Initialize local access and write `config.json`, naming a native
-    /// listener only when `native` is set. The process binds port 0 itself
-    /// and reports the address it got.
     fn new(native: bool) -> Self {
         let config = if native {
             json!({"native": {"listenAddress": "127.0.0.1:0"}})
@@ -67,7 +52,6 @@ impl Gateway {
     }
     fn configured(config: Value, native: bool) -> Self {
         let root = tempfile::tempdir().unwrap();
-        // The data directory is private, as an installation's is.
         nessa_local_storage::create_directory(&root.path().join("data")).unwrap();
         let token_file = root.path().join("owner.token");
         let init = command(&root.path().join("data"))
@@ -105,14 +89,9 @@ impl Gateway {
     fn key(&self) -> Vec<u8> {
         std::fs::read(self.private_directory().join("gateway-key")).unwrap()
     }
-    /// Start `nessa server` and wait until this process has published the
-    /// address it bound. `NESSA_PORT=0` and a native `listenAddress` of
-    /// `127.0.0.1:0` make the process the one that chooses the ports, so this
-    /// test does not probe a port and drop it before the process binds.
     fn start(&mut self) -> Server {
         let log_path = self.root.path().join("server.log");
         let log = std::fs::File::create(&log_path).unwrap();
-        // A reused pid must not observe the previous child's endpoint record.
         remove_endpoint_record(self.root.path());
         let child = command(&self.root.path().join("data"))
             .arg("server")
@@ -123,9 +102,6 @@ impl Gateway {
             .unwrap();
         let mut server = Server(Some(child));
         let pid = server.0.as_ref().unwrap().id();
-        // `WAIT` is the hang detector for a process that neither publishes
-        // its endpoint nor exits. The sleep inside the poll is how often the
-        // address is re-read.
         let deadline = Instant::now() + WAIT;
         let endpoint = endpoint_record(self.root.path());
         let product = poll_bound_address(
@@ -148,8 +124,6 @@ impl Gateway {
         }
         server
     }
-    /// Spawn `nessa server` and return once it has exited. A process that
-    /// publishes its endpoint is killed: this start was required to stop.
     fn start_until_exit(&mut self) -> ExitStatus {
         let log_path = self.root.path().join("server.log");
         let log = std::fs::File::create(&log_path).unwrap();
@@ -180,7 +154,6 @@ impl Gateway {
                 "the gateway neither started nor stopped\n{}",
                 std::fs::read_to_string(&log_path).unwrap_or_default()
             );
-            // Same publication poll as `start`.
             std::thread::sleep(Duration::from_millis(50));
         }
     }
@@ -192,7 +165,7 @@ impl Gateway {
     }
     fn settled_owner(&self) -> ProductClient {
         let mut owner = self.owner();
-        owner.event_within("pairing.waiting", WAIT);
+        owner.event_within("pairings.waitingChanged", WAIT);
         owner
     }
 }
@@ -201,7 +174,6 @@ fn endpoint_record(root: &Path) -> PathBuf {
     root.join("data/ci/logs/gateway-endpoint.json")
 }
 
-/// Drop a previous child's publication. A reused pid then has no record until this child writes one.
 fn remove_endpoint_record(root: &Path) {
     match std::fs::remove_file(endpoint_record(root)) {
         Ok(()) => {}
@@ -210,8 +182,6 @@ fn remove_endpoint_record(root: &Path) {
     }
 }
 
-/// The product address this process published after it bound. The record's
-/// `processId` has to be this child, which a neighbor's listener is not.
 fn published_product(path: &Path, pid: u32) -> Option<SocketAddr> {
     let value: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
     if value.get("processId").and_then(Value::as_u64)? != u64::from(pid) {
@@ -224,10 +194,6 @@ fn published_product(path: &Path, pid: u32) -> Option<SocketAddr> {
         .and_then(|address| address.parse().ok())
 }
 
-/// Wait until `read` yields an address this child still accepts.
-///
-/// `deadline` is the hang detector. The 50ms sleep is how often `read` is
-/// tried again, for the product publication and the native log field alike.
 fn poll_bound_address(
     server: &mut Server,
     log_path: &Path,
@@ -264,10 +230,6 @@ fn poll_bound_address(
     }
 }
 
-/// The native address the process logged after binding port 0.
-///
-/// The field is the listener's `local_addr`, written by this process into
-/// its own stderr. It is not a port this test probed and released.
 fn reported_native(log: &Path) -> Option<SocketAddr> {
     let text = std::fs::read_to_string(log).ok()?;
     let marker = "native_listen_addr=";
@@ -277,10 +239,8 @@ fn reported_native(log: &Path) -> Option<SocketAddr> {
     rest[..end].parse().ok()
 }
 
-/// The running process. Dropping it without `stop` kills it.
 struct Server(Option<Child>);
 impl Server {
-    /// SIGTERM, then the exit status once shutdown has reported.
     fn stop(mut self) -> ExitStatus {
         let mut child = self.0.take().unwrap();
         let pid = libc::pid_t::try_from(child.id()).unwrap();
@@ -317,10 +277,6 @@ fn invitation(status: &Value) -> Value {
     status["invitationId"].clone()
 }
 
-/// What the gateway's own stores say about a device, read while the gateway is
-/// stopped (it holds the registry's lock while it runs): whether a fresh TLS
-/// connection made with the device's saved key authenticates as its issued
-/// credential, what that session may do, and the credential's receiver.
 struct DeviceAtGateway {
     authenticated: Result<Vec<(String, bool)>, AccessError>,
     receiver_active: bool,
@@ -330,12 +286,16 @@ async fn device_at_gateway(gateway: &Gateway, device: DeviceCredential) -> Devic
     let data = gateway.root.path().join("data/ci");
     #[cfg(unix)]
     let data = data.canonicalize().unwrap();
-    let registry = LocalCredentialStore::open(
-        data.join("auth"),
-        "credentials.v1.json",
-        std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let file = Arc::new(
+        RegistryFile::open(
+            data.join("auth"),
+            "credentials.v1.json",
+            std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    );
+    let registry = SignInStore::new(Arc::clone(&file));
+    let devices = DeviceStore::new(file);
     let audience = AudienceId::new(registry.gateway_id().unwrap()).unwrap();
     let keys = FilePairingState::open(&data, Path::new("native-pairing")).unwrap();
     let identity = NativeIdentity::restore(
@@ -361,9 +321,9 @@ async fn device_at_gateway(gateway: &Gateway, device: DeviceCredential) -> Devic
     });
     let accepted = NativeTransport::accept(server.accept().unwrap().0, &identity).unwrap();
     connect.join().unwrap().unwrap();
-    let verifier = registry.device_verifier(accepted.device_proof());
+    let verifier = devices.device_verifier(accepted.device_proof());
     let session = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &verifier,
         access: &registry,
         clock: &RuntimeClock,
@@ -382,11 +342,10 @@ async fn device_at_gateway(gateway: &Gateway, device: DeviceCredential) -> Devic
     if let Ok(session) = &session {
         assert_eq!(session.context().credential_id(), &credential);
         let mut decisions = Vec::new();
-        for action in [
-            "conversation.read",
-            "conversation.write",
-            "credential.manage",
-        ] {
+        for action in nessa_types::permissions::work_and(&nessa_types::permissions::manage_and(&[
+            "sessions.history",
+            "artifacts.read",
+        ])) {
             let decision = AuthorizeAction {
                 access: &registry,
                 clock: &RuntimeClock,
@@ -412,11 +371,10 @@ async fn device_at_gateway(gateway: &Gateway, device: DeviceCredential) -> Devic
     DeviceAtGateway {
         authenticated,
         receiver_active: binding.active,
-        cleanup_pending: registry.read_pairing(invitation).unwrap().cleanup_pending(),
+        cleanup_pending: devices.read_pairing(invitation).unwrap().cleanup_pending(),
     }
 }
 
-/// The wall clock, for reading the gateway's stores as it does.
 struct RuntimeClock;
 impl Clock for RuntimeClock {
     fn unix_milliseconds(&self) -> u64 {
@@ -427,12 +385,6 @@ impl Clock for RuntimeClock {
     }
 }
 
-/// Rows E1, A9, S7, D5, O1, S3, S12, S17: the composed gateway issues a device
-/// a credential the gateway accepts, scoped to `conversation.read`, delivers it
-/// on the device's pinned status, and refuses it once the owner revokes it.
-/// The revoked credential's receiver is fenced before serving after a killed
-/// process, and by an ordinary stop's reconciliation. A SIGTERM with a native
-/// peer still connected stops it cleanly.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn mounted_gateway_issues_a_device_credential_and_revokes_it() {
     let mut gateway = Gateway::new(true);
@@ -442,8 +394,7 @@ async fn mounted_gateway_issues_a_device_credential_and_revokes_it() {
         !gateway.key().is_empty(),
         "the first start publishes the key"
     );
-    // The default owner credential pairs devices (design row S17).
-    let created = tokio::task::block_in_place(|| gateway.owner().ok("pairing.create", json!({})));
+    let created = tokio::task::block_in_place(|| gateway.owner().ok("pairings.create", json!({})));
     let id = invitation(&created["status"]);
     let client_root = tempfile::tempdir().unwrap();
     let (_, store) = pending(client_root.path(), "device");
@@ -461,10 +412,10 @@ async fn mounted_gateway_issues_a_device_credential_and_revokes_it() {
     };
     let approved = tokio::task::block_in_place(|| {
         let mut owner = gateway.owner();
-        let status = owner.ok("pairing.status", json!({"invitationId": id}));
+        let status = owner.ok("pairings.get", json!({"invitationId": id}));
         assert_eq!(status["phase"], "claimed");
         let approved = owner.ok(
-            "pairing.approve",
+            "pairings.approve",
             json!({"invitationId": id, "deviceKey": status["claimedDeviceKey"]}),
         );
         assert!(approved.get("activationStopped").is_none(), "{approved}");
@@ -506,8 +457,6 @@ async fn mounted_gateway_issues_a_device_credential_and_revokes_it() {
         credential
     );
     client.shutdown().await;
-    // A peer that connects and never speaks is woken by shutdown, not waited on
-    // for its TLS deadline.
     let held = TcpStream::connect(native).unwrap();
     let stopped = tokio::task::block_in_place(|| server.stop());
     assert!(
@@ -519,28 +468,30 @@ async fn mounted_gateway_issues_a_device_credential_and_revokes_it() {
     let issued = device_at_gateway(&gateway, store.load_credential().unwrap().unwrap()).await;
     assert_eq!(
         issued.authenticated,
-        Ok(vec![
-            ("conversation.read".to_owned(), true),
-            ("conversation.write".to_owned(), false),
-            ("credential.manage".to_owned(), false),
-        ]),
+        Ok(
+            nessa_types::permissions::work_and(&nessa_types::permissions::manage_and(&[
+                "sessions.history",
+                "artifacts.read"
+            ]))
+            .into_iter()
+            .map(|action| (
+                action.to_owned(),
+                nessa_types::permissions::PAIRED_READER.contains(&action)
+            ))
+            .collect()
+        ),
         "the gateway accepts the key as the issued credential, for reading only"
     );
     assert!(issued.receiver_active);
     assert!(!issued.cleanup_pending);
 
-    // Row A9: the owner revokes the credential with the existing method.
-    // Nothing reads the enrollment afterwards: an owner read or the device's
-    // status would settle its receiver at once (row A13).
     let server = tokio::task::block_in_place(|| gateway.start());
     tokio::task::block_in_place(|| {
         gateway.settled_owner().ok(
-            "credential.revoke",
+            "credentials.revoke",
             json!({"requestId": "revoke-device", "credentialId": credential}),
         )
     });
-    // Killed, so shutdown's reconciliation never runs: the credential is
-    // refused at once, while its receiver's fence is still owed.
     drop(server);
     let ended = device_at_gateway(&gateway, store.load_credential().unwrap().unwrap()).await;
     assert!(
@@ -553,19 +504,16 @@ async fn mounted_gateway_issues_a_device_credential_and_revokes_it() {
     );
     assert!(ended.receiver_active);
     assert!(ended.cleanup_pending);
-    // Row S7: the next start settles it before serving. Port 0 assigns a new
-    // native address, so the socket from the previous process is not this one.
     let server = tokio::task::block_in_place(|| gateway.start());
     native = gateway.native.expect("start reports the native address");
     let settled = tokio::task::block_in_place(|| {
         gateway
             .settled_owner()
-            .ok("pairing.status", json!({"invitationId": id}))
+            .ok("pairings.get", json!({"invitationId": id}))
     });
     assert_eq!(settled["phase"], "terminal", "{settled}");
     assert_eq!(settled["terminal"]["cause"], "credential_revoked");
     assert_eq!(settled["cleanupPending"], false);
-    // Row A14: the device's status reads the end and removes its credential.
     let client = NativeEnrollmentClient::new(store.clone(), RuntimeDependencies::default().clock);
     let status = tokio::time::timeout(
         WAIT,
@@ -587,10 +535,8 @@ async fn mounted_gateway_issues_a_device_credential_and_revokes_it() {
     assert!(store.load_credential().unwrap().is_none());
     client.shutdown().await;
 
-    // Row D5: a second device, revoked while serving, is settled by an
-    // ordinary stop after the drains.
     let created =
-        tokio::task::block_in_place(|| gateway.settled_owner().ok("pairing.create", json!({})));
+        tokio::task::block_in_place(|| gateway.settled_owner().ok("pairings.create", json!({})));
     let second = invitation(&created["status"]);
     let (_, second_store) = pending(client_root.path(), "second-device");
     let client =
@@ -605,9 +551,9 @@ async fn mounted_gateway_issues_a_device_credential_and_revokes_it() {
     .unwrap();
     let approved = tokio::task::block_in_place(|| {
         let mut owner = gateway.settled_owner();
-        let status = owner.ok("pairing.status", json!({"invitationId": second}));
+        let status = owner.ok("pairings.get", json!({"invitationId": second}));
         let approved = owner.ok(
-            "pairing.approve",
+            "pairings.approve",
             json!({"invitationId": second, "deviceKey": status["claimedDeviceKey"]}),
         );
         assert!(approved.get("activationStopped").is_none(), "{approved}");
@@ -627,15 +573,13 @@ async fn mounted_gateway_issues_a_device_credential_and_revokes_it() {
     let issued = second_store.load_credential().unwrap().unwrap();
     tokio::task::block_in_place(|| {
         gateway.settled_owner().ok(
-            "credential.revoke",
+            "credentials.revoke",
             json!({"requestId": "revoke-second", "credentialId": approved["credentialId"]}),
         )
     });
     client.shutdown().await;
     let stopped = tokio::task::block_in_place(|| server.stop());
     assert!(stopped.success(), "{stopped}");
-    // Nothing read it after the revocation, so only the stop's
-    // reconciliation could have fenced it.
     let ended = device_at_gateway(&gateway, issued).await;
     assert!(ended.authenticated.is_err());
     assert!(
@@ -645,16 +589,13 @@ async fn mounted_gateway_issues_a_device_credential_and_revokes_it() {
     assert!(!ended.cleanup_pending);
 }
 
-/// Row RJ2, through the process: a killed gateway that still owes receiver
-/// cleanup does not create a journal on the next start. The exit is the
-/// journal's own reason.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_missing_journal_stops_a_gateway_that_still_owes_cleanup() {
     let mut gateway = Gateway::new(true);
     let server = tokio::task::block_in_place(|| gateway.start());
     let native = gateway.native.expect("start reports the native address");
     let created =
-        tokio::task::block_in_place(|| gateway.settled_owner().ok("pairing.create", json!({})));
+        tokio::task::block_in_place(|| gateway.settled_owner().ok("pairings.create", json!({})));
     let id = invitation(&created["status"]);
     let client_root = tempfile::tempdir().unwrap();
     let (_, store) = pending(client_root.path(), "device");
@@ -669,9 +610,9 @@ async fn a_missing_journal_stops_a_gateway_that_still_owes_cleanup() {
     .unwrap();
     let credential = tokio::task::block_in_place(|| {
         let mut owner = gateway.settled_owner();
-        let status = owner.ok("pairing.status", json!({"invitationId": id}));
+        let status = owner.ok("pairings.get", json!({"invitationId": id}));
         let approved = owner.ok(
-            "pairing.approve",
+            "pairings.approve",
             json!({"invitationId": id, "deviceKey": status["claimedDeviceKey"]}),
         );
         assert!(approved.get("activationStopped").is_none(), "{approved}");
@@ -681,20 +622,21 @@ async fn a_missing_journal_stops_a_gateway_that_still_owes_cleanup() {
     });
     tokio::task::block_in_place(|| {
         gateway.settled_owner().ok(
-            "credential.revoke",
+            "credentials.revoke",
             json!({"requestId": "revoke-device", "credentialId": credential}),
         )
     });
     client.shutdown().await;
-    // Killed, so shutdown's reconciliation never runs and the fence stays owed.
     drop(server);
     let data = gateway.root.path().join("data/ci");
-    let registry = LocalCredentialStore::open(
-        data.join("auth"),
-        "credentials.v1.json",
-        std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let registry = DeviceStore::new(Arc::new(
+        RegistryFile::open(
+            data.join("auth"),
+            "credentials.v1.json",
+            std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    ));
     assert!(
         registry
             .pending_pairings()
@@ -717,8 +659,6 @@ async fn a_missing_journal_stops_a_gateway_that_still_owes_cleanup() {
     assert!(log.contains("receiver access journal missing"), "{log}");
 }
 
-/// Row S1: without a native section the gateway opens no private state and
-/// binds no native socket, and the pairing methods are not configured.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_composed_gateway_names_only_the_relay_this_run_serves() {
     let rows = [
@@ -746,7 +686,8 @@ async fn a_composed_gateway_names_only_the_relay_this_run_serves() {
     for (config, native, served) in rows {
         let mut gateway = Gateway::configured(config.clone(), native);
         let server = tokio::task::block_in_place(|| gateway.start());
-        let reach = tokio::task::block_in_place(|| gateway.owner().ok("server.reach", json!({})));
+        let reach =
+            tokio::task::block_in_place(|| gateway.owner().ok("gateway.getReach", json!({})));
         assert_eq!(
             reach.get("relay").and_then(Value::as_str),
             served,
@@ -754,7 +695,7 @@ async fn a_composed_gateway_names_only_the_relay_this_run_serves() {
         );
         if native {
             let tunnel =
-                tokio::task::block_in_place(|| gateway.owner().ok("pairing.tunnel", json!({})));
+                tokio::task::block_in_place(|| gateway.owner().ok("pairings.getTunnel", json!({})));
             assert_eq!(
                 tunnel.get("relay").and_then(Value::as_str),
                 served,
@@ -771,33 +712,31 @@ async fn native_disabled_has_no_native_effect() {
     let mut gateway = Gateway::new(false);
     let server = tokio::task::block_in_place(|| gateway.start());
     let refused =
-        tokio::task::block_in_place(|| gateway.owner().refused("pairing.create", json!({})));
-    assert_eq!(refused, "pairing_not_configured");
+        tokio::task::block_in_place(|| gateway.owner().refused("pairings.create", json!({})));
+    assert_eq!(refused, "not_supported");
     assert!(!gateway.private_directory().exists());
     let stopped = tokio::task::block_in_place(|| server.stop());
     assert!(stopped.success(), "{stopped}");
 }
 
-/// Rows S3, S6: a restart ends an Available invitation as Restarted by the
-/// gateway, keeps the same key, and frees the slot for a new code.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_restart_ends_available_and_keeps_the_key() {
     let mut gateway = Gateway::new(true);
     let server = tokio::task::block_in_place(|| gateway.start());
-    let created = tokio::task::block_in_place(|| gateway.owner().ok("pairing.create", json!({})));
+    let created = tokio::task::block_in_place(|| gateway.owner().ok("pairings.create", json!({})));
     let key = gateway.key();
     assert!(tokio::task::block_in_place(|| server.stop()).success());
     let server = tokio::task::block_in_place(|| gateway.start());
     tokio::task::block_in_place(|| {
         let mut owner = gateway.owner();
         let status = owner.ok(
-            "pairing.status",
+            "pairings.get",
             json!({"invitationId": invitation(&created["status"])}),
         );
         assert_eq!(status["phase"], "terminal");
         assert_eq!(status["terminal"]["cause"], "restarted");
         assert_eq!(status["terminal"]["initiator"], json!({"kind": "system"}));
-        owner.ok("pairing.create", json!({}));
+        owner.ok("pairings.create", json!({}));
     });
     assert_eq!(gateway.key(), key, "the key is restored, not regenerated");
     assert!(tokio::task::block_in_place(|| server.stop()).success());
@@ -851,14 +790,15 @@ async fn native_disabled_then_enabled_keeps_one_key_and_avoids_org_keys_not_rota
     assert!(tokio::task::block_in_place(|| server.stop()).success());
 }
 
-/// The actions a credential `token` carries, read from the registry at `data`.
 async fn grants(data: &Path, token: &str) -> Vec<String> {
-    let store = LocalCredentialStore::open(
-        data.join("ci/auth"),
-        "credentials.v1.json",
-        std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let store = SignInStore::new(Arc::new(
+        RegistryFile::open(
+            data.join("ci/auth"),
+            "credentials.v1.json",
+            std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    ));
     let gateway = AudienceId::new(store.gateway_id().unwrap()).unwrap();
     let evidence = CredentialEvidence::new(token.trim().as_bytes().to_vec()).unwrap();
     let verified = store.verify(&evidence, &gateway).await.unwrap();
@@ -875,16 +815,12 @@ async fn grants(data: &Path, token: &str) -> Vec<String> {
     actions
 }
 
-const OWNER_GRANTS: [&str; 4] = [
-    "conversation.read",
-    "conversation.write",
-    "credential.manage",
-    "server.read",
-];
+fn owner_grants() -> Vec<&'static str> {
+    let mut grants = nessa_types::permissions::owner();
+    grants.sort_unstable();
+    grants
+}
 
-/// Row S17 (panel): the default `nessa-panel` surface carries the owner set,
-/// whether `auth init` provisioned it or `provision-surface` without
-/// `--grants` provisioned it again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn default_panel_surface_carries_the_owner_grants() {
     let gateway = Gateway::new(false);
@@ -892,9 +828,9 @@ async fn default_panel_surface_carries_the_owner_grants() {
     let panel = data.join("ci/auth/surfaces/nessa-panel.token");
     assert_eq!(
         grants(&data, &std::fs::read_to_string(&panel).unwrap()).await,
-        OWNER_GRANTS
+        owner_grants()
     );
-    assert_eq!(grants(&data, &gateway.token).await, OWNER_GRANTS);
+    assert_eq!(grants(&data, &gateway.token).await, owner_grants());
     std::fs::remove_file(&panel).unwrap();
     let again = command(&data)
         .args([
@@ -913,28 +849,35 @@ async fn default_panel_surface_carries_the_owner_grants() {
     );
     assert_eq!(
         grants(&data, &std::fs::read_to_string(&panel).unwrap()).await,
-        OWNER_GRANTS
+        owner_grants()
     );
 }
 
-/// Row S18: an owner credential issued under the earlier three-action set
-/// cannot create a code; `auth recover-owner` re-issues it for the same owner
-/// with the current set, revoking the old one, and the new one can.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn recovered_old_owner_can_pair_devices() {
     let mut gateway = Gateway::new(true);
     let data = gateway.root.path().join("data");
     let (old, owner_principal, organization_id, gateway_id) = {
-        let store = LocalCredentialStore::open(
-            data.join("ci/auth"),
-            "credentials.v1.json",
-            std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
-        )
-        .unwrap();
+        let store = SignInStore::new(Arc::new(
+            RegistryFile::open(
+                data.join("ci/auth"),
+                "credentials.v1.json",
+                std::sync::Arc::new(
+                    nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+                ),
+            )
+            .unwrap(),
+        ));
         let issued = store
             .recover_owner(
                 "old-owner".into(),
-                &["server.read", "conversation.write", "credential.manage"],
+                &[
+                    "machines.read",
+                    "agents.read",
+                    "sessions.change",
+                    "organization.manage",
+                    "machines.manage",
+                ],
                 RuntimeClock.unix_seconds(),
                 None,
             )
@@ -951,12 +894,17 @@ async fn recovered_old_owner_can_pair_devices() {
             issued.metadata.audience_id,
         )
     };
+    let registry = data.join("ci/auth/credentials.v1.json");
+    let text = std::fs::read_to_string(&registry).unwrap();
+    let with_old_word = text.replace("\"sessions.change\"", "\"conversation.write\"");
+    assert_ne!(text, with_old_word);
+    std::fs::write(&registry, with_old_word).unwrap();
     gateway.token = old.clone();
     let server = tokio::task::block_in_place(|| gateway.start());
     let refused =
-        tokio::task::block_in_place(|| gateway.owner().refused("pairing.create", json!({})));
+        tokio::task::block_in_place(|| gateway.owner().refused("pairings.create", json!({})));
     assert_eq!(
-        refused, "forbidden",
+        refused, "not_allowed",
         "the earlier owner set cannot propose a consent"
     );
     assert!(tokio::task::block_in_place(|| server.stop()).success());
@@ -975,7 +923,7 @@ async fn recovered_old_owner_can_pair_devices() {
         .unwrap()
         .trim()
         .to_owned();
-    assert_eq!(grants(&data, &next).await, OWNER_GRANTS);
+    assert_eq!(grants(&data, &next).await, owner_grants());
     let mut gateway = Gateway {
         token: next,
         ..gateway
@@ -984,14 +932,14 @@ async fn recovered_old_owner_can_pair_devices() {
     let native = gateway.native.expect("start reports the native address");
     let created = tokio::task::block_in_place(|| {
         let mut owner = gateway.owner();
-        let session = owner.ok("auth.session", json!({}));
+        let session = owner.ok("connection.get", json!({}));
         assert_eq!(
             session["principalId"], owner_principal,
             "the owner identity is preserved"
         );
         assert_eq!(session["organizationId"], organization_id);
         assert_eq!(session["gatewayId"], gateway_id);
-        owner.ok("pairing.create", json!({}))
+        owner.ok("pairings.create", json!({}))
     });
     let id = invitation(&created["status"]);
     let client_root = tempfile::tempdir().unwrap();
@@ -1011,10 +959,10 @@ async fn recovered_old_owner_can_pair_devices() {
     );
     let approved = tokio::task::block_in_place(|| {
         let mut owner = gateway.owner();
-        let status = owner.ok("pairing.status", json!({"invitationId": id}));
+        let status = owner.ok("pairings.get", json!({"invitationId": id}));
         assert_eq!(status["phase"], "claimed");
         let approved = owner.ok(
-            "pairing.approve",
+            "pairings.approve",
             json!({"invitationId": id, "deviceKey": status["claimedDeviceKey"]}),
         );
         assert!(approved.get("activationStopped").is_none(), "{approved}");
@@ -1022,23 +970,21 @@ async fn recovered_old_owner_can_pair_devices() {
     });
     assert_eq!(approved["phase"], "active", "{approved}");
     client.shutdown().await;
-    // The earlier owner credential is revoked.
     let (answer, close) =
         tokio::task::block_in_place(|| refused_authentication(gateway.product(), &old));
     assert_eq!(answer["id"], "1");
     assert_eq!(answer["ok"], false);
     assert_eq!(
-        answer["error"]["code"], "unauthorized",
+        answer["error"]["code"], "not_signed_in",
         "a revoked credential is refused as unauthorized: {answer}"
     );
-    // Then the session closes with the published `authentication_failed` code.
     let schema: Value = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../protocol/product/v1.json"
     )))
     .unwrap();
     let authentication_failed =
-        &schema["$defs"]["SessionCloseReason"]["x-close-policy"]["authentication_failed"];
+        &schema["$defs"]["ConnectionCloseReason"]["x-close-policy"]["authentication_failed"];
     assert_eq!(
         Some(u64::from(close)),
         authentication_failed["webSocketCode"].as_u64()
@@ -1046,10 +992,8 @@ async fn recovered_old_owner_can_pair_devices() {
     assert!(tokio::task::block_in_place(|| server.stop()).success());
 }
 
-/// Authenticate `credential` on a fresh socket; return the gateway's answer
-/// and the close code it ends the session with.
 fn refused_authentication(address: SocketAddr, credential: &str) -> (Value, u16) {
-    let (mut socket, _) = tungstenite::connect(format!("ws://{address}/session")).unwrap();
+    let (mut socket, _) = tungstenite::connect(format!("ws://{address}/connection")).unwrap();
     let challenge: Value = loop {
         if let tungstenite::Message::Text(text) = socket.read().unwrap() {
             break serde_json::from_str(&text).unwrap();
@@ -1057,7 +1001,7 @@ fn refused_authentication(address: SocketAddr, credential: &str) -> (Value, u16)
     };
     socket
         .send(tungstenite::Message::Text(
-            json!({"type": "req", "id": "1", "method": "session.authenticate", "params": {
+            json!({"type": "req", "id": "1", "method": "connection.authenticate", "params": {
                 "minVersion": 1, "maxVersion": 1, "nonce": challenge["payload"]["nonce"],
                 "credential": credential, "client": {"id": "nessa-cli"},
                 "surface": {"kind": "cli", "instance": "nessa-cli"}}})
@@ -1079,8 +1023,6 @@ fn refused_authentication(address: SocketAddr, credential: &str) -> (Value, u16)
     }
 }
 
-/// The public half of a composed gateway's own native key, from its key file
-/// (the key's magic, then its seed), and the seed itself.
 fn native_key(gateway: &Gateway) -> ([u8; 44], [u8; 32]) {
     let bytes = gateway.key();
     let seed: [u8; 32] = bytes[4..].try_into().unwrap();
@@ -1091,11 +1033,6 @@ fn native_key(gateway: &Gateway) -> ([u8; 44], [u8; 32]) {
     (identity.public_spki(), seed)
 }
 
-/// Rows P1, P2 and P5 between two composed processes: gateway B's owner
-/// enrolls B into gateway A's peer invitation with `peer.enroll`. A device
-/// invitation is refused first and leaves nothing. A sees B's own native key
-/// claim; B's record pins A's key and holds no copy of B's private key; B
-/// lists the peer and forgets it locally.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_composed_gateway_enrolls_into_another_with_its_own_key() {
     let mut a = Gateway::new(true);
@@ -1112,29 +1049,29 @@ async fn a_composed_gateway_enrolls_into_another_with_its_own_key() {
     tokio::task::block_in_place(|| {
         let mut owner_a = a.owner();
         let mut owner_b = b.owner();
-        let device = owner_a.ok("pairing.create", json!({}));
+        let device = owner_a.ok("pairings.create", json!({}));
         assert_eq!(
             owner_b.refused(
-                "peer.enroll",
+                "peerGateways.add",
                 json!({"address": native, "code": device["code"]})
             ),
             "peer_wrong_invitation"
         );
         assert_eq!(std::fs::read_dir(&records).unwrap().count(), 0);
         owner_a.ok(
-            "pairing.cancel",
+            "pairings.cancel",
             json!({"invitationId": invitation(&device["status"])}),
         );
 
-        let created = owner_a.ok("pairing.create", json!({"enrollee": "gateway"}));
+        let created = owner_a.ok("pairings.create", json!({"enrollee": "gateway"}));
         let enrolled = owner_b.ok(
-            "peer.enroll",
+            "peerGateways.add",
             json!({"address": native, "code": created["code"]}),
         );
         assert_eq!(enrolled["phase"], "pending", "{enrolled}");
         assert_eq!(enrolled["peerKey"], json!(&a_pin[12..]));
         let status = owner_a.ok(
-            "pairing.status",
+            "pairings.get",
             json!({"invitationId": invitation(&created["status"])}),
         );
         assert_eq!(status["phase"], "claimed");
@@ -1154,11 +1091,14 @@ async fn a_composed_gateway_enrolls_into_another_with_its_own_key() {
             "B's record holds no copy of B's private key"
         );
 
-        let listed = owner_b.ok("peer.list", json!({}));
+        let listed = owner_b.ok("peerGateways.list", json!({}));
         assert_eq!(listed["items"].as_array().unwrap().len(), 1, "{listed}");
         assert_eq!(listed["items"][0]["address"], native);
-        owner_b.ok("peer.forget", json!({"peerKey": &a_pin[12..]}));
-        assert_eq!(owner_b.ok("peer.list", json!({}))["items"], json!([]));
+        owner_b.ok("peerGateways.remove", json!({"peerKey": &a_pin[12..]}));
+        assert_eq!(
+            owner_b.ok("peerGateways.list", json!({}))["items"],
+            json!([])
+        );
         assert_eq!(std::fs::read_dir(&records).unwrap().count(), 0);
     });
     assert!(tokio::task::block_in_place(|| server_b.stop()).success());

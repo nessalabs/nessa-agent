@@ -14,7 +14,7 @@ export default story(
   {
     rule: "ARTIFACT-015",
     scenario: "agent-reads-and-replies",
-    needs: ["world.local", "agent.mock", "artifact.comments", "artifact.agent"],
+    needs: ["world.local", "agent.mock", "artifacts.listComments", "artifact.agent"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -32,14 +32,16 @@ export default story(
     )
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
-    await owner.artifacts.comment({
-      conversationId: chat,
-      requestId: randomUUID(),
-      artifactId: plan.artifactId,
-      version: 1,
-      anchor: { quote: "One.", prefix: "", suffix: "" },
-      text: "Why one?",
-    })
+    await owner.artifacts.addComment(
+      {
+        sessionId: chat,
+        artifactId: plan.artifactId,
+        version: 1,
+        anchor: { quote: "One.", prefix: "", suffix: "" },
+        text: "Why one?",
+      },
+      { requestId: randomUUID() },
+    )
     const answer = await runTurn(
       owner,
       agent,
@@ -61,15 +63,15 @@ export default story(
       abort,
     )
     assert.equal(answer, "read 1 of plan.md by person, replies 1")
-    const { comments } = await owner.artifacts.comments({
-      conversationId: chat,
+    const { items: comments } = await owner.artifacts.listComments({
+      sessionId: chat,
       artifactId: plan.artifactId,
     })
     assert.equal(comments.length, 1, "one thread")
     const [reply] = comments[0]?.replies ?? []
     assert.equal(reply?.text, "Because it is first.")
     assert.equal(reply?.author.kind, "agent", "the agent replied as the agent")
-    assert.ok(reply?.author.executionId, "for the turn it ran in")
+    assert.ok(reply?.author.turnId, "for the turn it ran in")
     assert.deepEqual(
       await artifactsNamed(owner, chat, "plan.md"),
       [plan],

@@ -1,13 +1,9 @@
-//! The deletion inventory decoder shared by live storage and verification.
-
 use super::encoding::decode;
 use crate::application::DeletionReadError;
 use crate::domain::{
     CredentialKind, DeletionEntry, DeletionFence, DeletionLog, Fingerprint, GrantRole,
 };
 
-/// Keeps the live grammar's accepted blank lines and noncanonical spellings.
-/// Verification separately compares the canonical representation.
 pub fn decode_inventory(text: &str) -> Result<DeletionLog, DeletionReadError> {
     match text.lines().next() {
         Some("nessa-deletion-inventory/1") => {}
@@ -21,7 +17,6 @@ pub fn decode_inventory(text: &str) -> Result<DeletionLog, DeletionReadError> {
 
 fn parse_entries(canonical: &str) -> Result<DeletionLog, ()> {
     let mut lines = canonical.lines();
-    // `decode_inventory` owns header/version validation before entering this helper.
     lines.next();
     let mut entries = Vec::new();
     for (index, line) in lines.enumerate() {
@@ -44,10 +39,16 @@ fn parse_entry(line: &str, sequence: u64) -> Result<DeletionFence, ()> {
     match parts.next().ok_or(())? {
         "conversation" => {
             let id = decode(parts.next().ok_or(())?)?;
+            let deleted_at_ms = parts.next().ok_or(())?.parse::<u64>().map_err(|_| ())?;
+            let with_artifacts = match parts.next() {
+                None => false,
+                Some("with-artifacts") => true,
+                Some(_) => return Err(()),
+            };
             if parts.next().is_some() {
                 return Err(());
             }
-            DeletionFence::conversation(id).map_err(|_| ())
+            DeletionFence::conversation(id, deleted_at_ms, with_artifacts).map_err(|_| ())
         }
         "grant" => {
             let conversation_id = decode(parts.next().ok_or(())?)?;

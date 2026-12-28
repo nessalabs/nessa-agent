@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The #107 regression at the surface where it was visible: the real panel,
- * its real queue, and the real design-system composer.
- *
- * The queue and composer once shared the active conversation's key. With the
- * absent notices that preceded them at the time, React retained old queue
- * subtrees across renders and conversation switches. A local imitation of the
- * children would keep passing if the production keys regressed, so this mounts
- * App and drives its actual store projection.
- */
 import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -47,11 +37,13 @@ function view(
 ): ConversationView {
   return {
     questions: [],
-    conversationId,
+    sessionId: conversationId,
     artifacts: [],
     notes: [],
     unreadable: [],
     unreadableTruncated: false,
+    agent: "claude",
+    model: "claude-sonnet-5",
     approvalMode: "ask",
     approvalModes: [
       { id: "ask", name: "Provider asks", description: "Provider asks where required." },
@@ -63,7 +55,7 @@ function view(
     truncated: false,
     messages: [],
     pending: Array.from({ length: queued }, (_, index) => ({
-      executionId: `${conversationId}:queued:${index}`,
+      turnId: `${conversationId}:queued:${index}`,
       text: `Waiting ${index + 1}`,
       attachments: [],
       files: [],
@@ -127,7 +119,7 @@ function panel(choices?: ConversationChoices) {
           followConversationChoices: (show) => {
             show({
               catalog: choices?.catalog ?? {
-                agents: [],
+                items: [],
                 defaultAgent: "claude",
                 nativeHooks: { claude: "off", codex: "off" },
                 catalog: { revision: 1, source: "baseline", overrideState: "none" },
@@ -160,7 +152,7 @@ it("shows the catalog model beside the voice control on a new draft", async () =
       gatewayEpoch: "0123456789abcdef0123456789abcdef",
       launchSources: [],
       runtimes: [],
-      agents: [
+      items: [
         {
           agent: "claude",
           launchSource: "default",
@@ -173,6 +165,7 @@ it("shows the catalog model beside the voice control on a new draft", async () =
               reasoning: true,
               imageInput: true,
               effortLevels: [],
+              startLevels: [],
               fastMode: false,
               approvalModes: [
                 {
@@ -237,7 +230,7 @@ it("binds the displayed catalog fallback when the host choice is stale", async (
       gatewayEpoch: "0123456789abcdef0123456789abcdef",
       launchSources: [],
       runtimes: [],
-      agents: [
+      items: [
         {
           agent: "codex",
           launchSource: "default",
@@ -250,6 +243,7 @@ it("binds the displayed catalog fallback when the host choice is stale", async (
               reasoning: true,
               imageInput: false,
               effortLevels: [],
+              startLevels: [],
               fastMode: false,
               approvalModes: [
                 { id: "ask", name: "Ask", description: "Ask before changes." },
@@ -318,10 +312,6 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-// The eight renders are the regression itself: #107 leaked one retained
-// subtree per render, so fewer renders would test less. Mounting the real
-// panel that many times takes 0.6–3 s, and up to 6.3 s in a loaded full run,
-// past vitest's 5 s default; this test's own timeout covers that.
 it("keeps one queue chip in its conversation across repeated renders and tab switches", async () => {
   queue("c0", 2, "r1")
 

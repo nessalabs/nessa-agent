@@ -1,9 +1,12 @@
 import { expect, it } from "vitest"
 import {
+  answerOutsideApp,
   downloadRows,
+  loadTrail,
   openTabFrom,
   permissionRow,
   searchHistory,
+  swipeStrokeFrom,
   visitRow,
 } from "./browser-everyday"
 
@@ -56,4 +59,35 @@ it("keeps a private open-tab, says which asks for a preview, and drops a payload
 
 it("does not search history outside the desktop app", async () => {
   expect(await searchHistory("web:1", "example")).toBeNull()
+})
+
+it("[PAGESWIPE-007|test] reads a trail whole or not at all", async () => {
+  let answer: unknown = null
+  answerOutsideApp({ answer: () => answer, listen: () => () => undefined })
+  const row = { url: "https://a.test/", title: "" }
+  answer = { kind: "trail", rows: [row] }
+  expect(await loadTrail("k", "back")).toEqual([row])
+  for (const bad of [
+    null,
+    { kind: "trail" },
+    { kind: "trail", rows: [row, { url: "" }] },
+    { kind: "refused", message: "Browser pane closed" },
+  ]) {
+    answer = bad
+    expect(await loadTrail("k", "back")).toBeNull()
+  }
+  answerOutsideApp(null)
+})
+
+it("[PAGESWIPE-001|test] reads a stroke only with a known phase and real distances", () => {
+  const stroke = { key: "k", fingers: "moved", dx: 1, dy: -2 }
+  expect(swipeStrokeFrom(stroke)).toEqual(stroke)
+  for (const bad of [
+    null,
+    { ...stroke, key: "" },
+    { ...stroke, fingers: "gliding" },
+    { ...stroke, dx: "1" },
+    { ...stroke, dy: Number.NaN },
+  ])
+    expect(swipeStrokeFrom(bad)).toBeNull()
 })

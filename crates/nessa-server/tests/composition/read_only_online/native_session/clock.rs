@@ -1,4 +1,3 @@
-//! Logical read budgets and an independent failing wall-time watchdog (#997).
 use nessa_client_core::retained::ReadStop;
 use nessa_device_client::NativeSession;
 use nessa_protocol::clock::Clock;
@@ -18,7 +17,6 @@ impl Clock for ManualClock {
     }
 }
 impl ManualClock {
-    /// Catalogue progress is durable before the source can enter this head.
     pub(super) fn expire_at_head(&self, phase: &Path, stop: &ReadStop) -> bool {
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
@@ -35,7 +33,6 @@ impl ManualClock {
     }
 }
 
-/// A logical clock must never allow a stalled integration test to pass or hang.
 pub(super) fn watched<T>(native: &NativeSession, operation: impl FnOnce() -> T) -> T {
     thread::scope(|scope| {
         let (finished, completion) = mpsc::channel();

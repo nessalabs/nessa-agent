@@ -1,0 +1,69 @@
+use nessa_data::local::rusqlite::{Connection, OpenFlags};
+use nessa_data::local::{OpenError, Schema};
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
+
+pub const METADATA_FILE: &str = "metadata.sqlite3";
+pub const CHANNELS_FILE: &str = "channels.sqlite3";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Found {
+    Absent,
+    Older,
+    Usable,
+    Newer,
+}
+
+pub fn reset_older_stores(root: &Path) -> io::Result<bool> {
+    let aside = aside(root)?;
+    remove_if_present(&aside)?;
+    let found = [
+        found(&root.join(METADATA_FILE), super::store::schema())?,
+        found(&root.join(CHANNELS_FILE), super::channels::schema())?,
+    ];
+    if found.contains(&Found::Newer) || !found.contains(&Found::Older) {
+        return Ok(false);
+    }
+    std::fs::rename(root, &aside)?;
+    std::fs::remove_dir_all(&aside)?;
+    Ok(true)
+}
+
+fn aside(root: &Path) -> io::Result<PathBuf> {
+    let name = root.file_name().ok_or_else(|| {
+        io::Error::new(ErrorKind::InvalidInput, "conversations folder has no name")
+    })?;
+    let mut aside = name.to_owned();
+    aside.push(".reset");
+    Ok(root.with_file_name(aside))
+}
+
+fn remove_if_present(path: &Path) -> io::Result<()> {
+    match std::fs::remove_dir_all(path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        other => other,
+    }
+}
+
+fn found(path: &Path, schema: Result<Schema, OpenError>) -> io::Result<Found> {
+    if !path.is_file() {
+        return Ok(Found::Absent);
+    }
+    let schema = schema.map_err(io::Error::other)?;
+    let expected = i64::from(schema.version());
+    let version = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).and_then(
+        |connection| {
+            connection.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+        },
+    );
+    Ok(match version {
+        Ok(found) if schema.starts_again(found) => Found::Older,
+        Ok(found) if found > expected => Found::Newer,
+        _ => Found::Usable,
+    })
+}
+
+#[cfg(feature = "own-tests")]
+#[cfg(test)]
+#[path = "../../tests/conversation/store_reset.rs"]
+mod tests;

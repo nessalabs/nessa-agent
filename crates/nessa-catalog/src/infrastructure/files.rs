@@ -1,9 +1,10 @@
 use super::MAX_OVERRIDE_BYTES;
 use crate::application::{
     AcceptedOverrideStore, CatalogAudit, CatalogAuditFailed, CatalogAuditRecord,
-    CatalogChangeCause, EnablementStore, OverrideFile, OverrideRead,
+    CatalogChangeCause, CatalogOutcome, EnablementStore, OverrideFile, OverrideRead,
 };
 use nessa_local_storage::{create_private_directory_tree_beneath, sync_directory, PrivateTempFile};
+use nessa_telemetry::{Fact, Run};
 use nessa_types::agents::standard::{ENABLED_CONTEXT_TOKENS, ENABLED_OUTPUT_TOKENS};
 use nessa_types::agents::{AgentId, EnabledLaunch};
 use serde::{Deserialize, Serialize};
@@ -196,8 +197,28 @@ impl CatalogAudit for DurableCatalogAudit {
             .map_err(|_| CatalogAuditFailed)?;
         file.publish_new_beneath(&directory.join(name))
             .map_err(|_| CatalogAuditFailed)?;
-        sync_directory(&self.namespace.join(directory)).map_err(|_| CatalogAuditFailed)
+        sync_directory(&self.namespace.join(directory)).map_err(|_| CatalogAuditFailed)?;
+        if let Some(fact) = fact(record) {
+            Run::here().raise(fact);
+        }
+        Ok(())
     }
+}
+
+fn fact(record: &CatalogAuditRecord) -> Option<Fact> {
+    if record.cause == CatalogChangeCause::AgentEnablement {
+        return None;
+    }
+    let fact = Fact::new(match record.outcome {
+        CatalogOutcome::Applied => "catalog.change_accepted",
+        CatalogOutcome::Cleared => "catalog.override_removal_accepted",
+        CatalogOutcome::Refused => "catalog.change_refused",
+    })
+    .word("cause", record.cause.name());
+    Some(match record.agent {
+        Some(agent) => fact.id("agent", agent.name()),
+        None => fact,
+    })
 }
 
 const ENABLEMENT: &str = "enablement.json";

@@ -1,4 +1,3 @@
-//! Typed automatic expiry observations and their original retained cause.
 use super::super::Fixture;
 use super::*;
 use nessa_auth::application::ports::AccessAdmission;
@@ -70,8 +69,6 @@ async fn lifecycle_expiry_before_a_delivery_retains_original_observer_through_lo
     f.reopen();
     assert!(f.store.due(100_000).await.unwrap().is_empty());
     assert_eq!(f.count("registrations"), 1);
-    // A later observer cannot replace the already committed lifecycle fact,
-    // even after the private registration has retired.
     f.store
         .stop(
             credential,
@@ -252,8 +249,6 @@ async fn owner_expiry_observation_survives_failed_stop_and_later_canonical_revoc
     let credential = CredentialId::new(&proposed.issue.credential_id).unwrap();
     let _issued = f.command(&f.store).execute(proposed).await.unwrap();
     f.clock.0.store(100_000, Ordering::SeqCst);
-    // Fail only the second transaction. The first observation must already be
-    // durable and acknowledged, with its actual owner and original read time.
     f.store
         .owner
         .connection
@@ -429,8 +424,6 @@ async fn owed_observation_and_retired_stop_refuse_cross_record_substitutions_bef
                     matches!(f.store.due(100_000).await, Err(OutboxError::Invalid)),
                     "{stopped}/{field}: {altered}"
                 );
-                // With the sink unavailable, contextual refusal must still win
-                // before attempting publication or acknowledging any audit row.
                 assert!(!f.audit.exists());
                 f.store
                     .owner
@@ -513,8 +506,6 @@ async fn first_expiry_and_actual_auth_revocation_remain_distinct_after_retiremen
         let Initiator::Principal(actor) = fact.transition().initiator() else {
             panic!("actual explicit owner command has its original principal")
         };
-        // This exercises the two existing owners together. The general runtime
-        // coordinator and offline/supersession mapping remain separate work.
         f.store
             .stop(
                 id.clone(),
@@ -551,12 +542,14 @@ async fn first_expiry_and_actual_auth_revocation_remain_distinct_after_retiremen
         }
         let private = f._root.path().join("private");
         drop(f.auth);
-        let auth = LocalCredentialStore::open(
-            &private,
-            "auth.json",
-            Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        )
-        .unwrap();
+        let auth = SignInStore::new(std::sync::Arc::new(
+            nessa_auth_adapters::local::RegistryFile::open(
+                &private,
+                "auth.json",
+                Arc::new(CedarPolicyEvaluator::new().unwrap()),
+            )
+            .unwrap(),
+        ));
         assert_eq!(
             auth.read(&id).await.unwrap().revocation_fact().unwrap(),
             Some(&fact)

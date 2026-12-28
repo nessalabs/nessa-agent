@@ -15,6 +15,12 @@ const PRINTS_THEN_WAITS = [
   "```bash",
   "echo printed; sleep 30",
   "```",
+  "",
+  "And another command:",
+  "",
+  "```bash",
+  "echo other",
+  "```",
 ].join("\n")
 const FRAMES_AFTER_END = 20
 const PLACE_TOLERANCE = 0.5
@@ -35,8 +41,8 @@ export async function replyWithRunBlocks(
     "run blocks check ready",
     abort,
   )
-  const before = await client.conversation.read(chatId)
-  const seen = new Set(before.messages.map((message) => message.executionId))
+  const before = await client.sessions.get({ sessionId: chatId })
+  const seen = new Set(before.messages.map((message) => message.turnId))
   const marker = "runnable shell and console blocks"
   await agent.queueTurn({
     steps: [
@@ -47,10 +53,10 @@ export async function replyWithRunBlocks(
   await page.getByRole("textbox", { name: "Message" }).first().fill(marker)
   await page.getByRole("button", { name: "Send" }).first().click()
   await waitFor(
-    () => client.conversation.read(chatId),
+    () => client.sessions.get({ sessionId: chatId }),
     (view) =>
       view.messages.some(
-        (message) => !seen.has(message.executionId) && message.status === "completed",
+        (message) => !seen.has(message.turnId) && message.status === "completed",
       ),
     abort,
     "run-block reply to settle",
@@ -70,26 +76,30 @@ export async function replyWithRunBlocks(
 
 type Place = { readonly x: number; readonly y: number }
 
-async function centre(button: Locator): Promise<Place> {
+async function centre(button: Locator, name = "Open Beside"): Promise<Place> {
   const box = await button.boundingBox()
-  assert.ok(box, "Open Beside is drawn")
+  assert.ok(box, `${name} is drawn`)
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
-async function settledCentre(button: Locator, abort: AbortSignal): Promise<Place> {
+async function settledCentre(
+  button: Locator,
+  abort: AbortSignal,
+  name?: string,
+): Promise<Place> {
   const transcript = button.page().locator(".workspace-transcript")
   let last: Place | null = null
   return waitFor(
     async () => {
       const atEnd = await isAtEnd(transcript)
-      const place = await centre(button)
+      const place = await centre(button, name)
       const still = last !== null && last.x === place.x && last.y === place.y
       last = place
       return { place, atEnd, still }
     },
     ({ atEnd, still }) => atEnd && still,
     abort,
-    "Open Beside to stand still with the chat at its end",
+    `${name ?? "Open Beside"} to stand still with the chat at its end`,
   ).then(({ place }) => place)
 }
 
@@ -142,15 +152,17 @@ export async function runBlockButtonsStay(
     page,
     client,
     PRINTS_THEN_WAITS,
-    1,
+    2,
   )
   const block = blocks.first()
+  const otherRun = blocks.nth(1).locator("[data-run-button]")
   const beside = block.getByRole("button", { name: "Open Beside" })
   const output = block.locator("[data-run-output]")
   const grid = output.locator('[data-slot="terminal-grid"]')
 
   const startRun = async (): Promise<string> => {
-    await block.locator("[data-run-button]").click()
+    const run = await settledCentre(block.locator("[data-run-button]"), abort, "Run")
+    await page.mouse.click(run.x, run.y)
     await waitFor(
       () => block.getAttribute("data-run-state"),
       (state) => state === "running",
@@ -163,9 +175,9 @@ export async function runBlockButtonsStay(
       abort,
       "the run to print",
     )
-    const terminal = (await client.terminals.list()).find(
+    const terminal = (await client.window.listTerminals()).items.find(
       (each) =>
-        each.kind === "run" && each.conversationId === chatId && each.state === "running",
+        each.kind === "run" && each.sessionId === chatId && each.state === "running",
     )
     assert.ok(terminal, "the gateway lists the running run")
     return terminal.terminalId
@@ -178,17 +190,22 @@ export async function runBlockButtonsStay(
       "the run to end",
     )
   const interrupt = (terminalId: string) =>
-    client.terminals.input(terminalId, new Uint8Array([3]))
+    client.window.writeTerminal({
+      terminalId,
+      data: Buffer.from([3]).toString("base64"),
+    })
 
-  const runUnderPointer = async (
-    on: Locator,
+  const endsWithPointerOn = async (
+    terminalId: string,
+    button: Locator,
+    name: string,
     end: (terminalId: string) => Promise<unknown>,
-  ) => {
-    const terminalId = await startRun()
-    const place = await settledCentre(beside, abort)
-    const pointer = await centre(on)
+    pointerOn = button,
+  ): Promise<Place> => {
+    const place = await settledCentre(button, abort, name)
+    const pointer = await centre(pointerOn, "the button to press")
     await page.mouse.move(pointer.x, pointer.y)
-    const places = await followEveryFrame(beside)
+    const places = await followEveryFrame(button)
     await end(terminalId)
     await runEnds()
     const moved = (await places()).map((after) =>
@@ -196,8 +213,17 @@ export async function runBlockButtonsStay(
     )
     assert.ok(
       Math.max(...moved) <= PLACE_TOLERANCE,
-      `Open Beside stays under the pointer as the run ends, moved ${Math.max(...moved)}px`,
+      `${name} stays under the pointer as the run ends, moved ${Math.max(...moved)}px`,
     )
+    return place
+  }
+
+  const runUnderPointer = async (
+    on: Locator,
+    end: (terminalId: string) => Promise<unknown>,
+  ) => {
+    const terminalId = await startRun()
+    const place = await endsWithPointerOn(terminalId, beside, "Open Beside", end, on)
     return { terminalId, place }
   }
 
@@ -240,6 +266,10 @@ export async function runBlockButtonsStay(
     "the box to fit when the run ends after the pointer left, with no further move",
   )
 
+  const overOther = await startRun()
+  await endsWithPointerOn(overOther, otherRun, "Run on the other block", interrupt)
+  await page.getByRole("textbox", { name: "Message" }).first().hover()
+
   const second = await runUnderPointer(beside, interrupt)
   assert.notEqual(second.terminalId, first.terminalId, "Run again started a new run")
   await clickPointer()
@@ -250,7 +280,7 @@ export async function runBlockButtonsStay(
     "a click where Open Beside was to open the terminal",
   )
 
-  for (const terminalId of [first.terminalId, leftRunning, second.terminalId])
-    await client.terminals.close(terminalId).catch(() => undefined)
+  for (const terminalId of [first.terminalId, leftRunning, overOther, second.terminalId])
+    await client.window.closeTerminal({ terminalId }).catch(() => undefined)
   assert.deepEqual(opened.errors(), [])
 }

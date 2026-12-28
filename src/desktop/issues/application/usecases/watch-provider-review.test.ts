@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest"
-import type { ProviderBoard } from "@nessa/client"
+import type { ProviderBoard } from "@nessa/client/internal"
 import { inMemoryIssues } from "../../adapters/in-memory/in-memory-issues"
 import { watchProviderReview } from "./watch-provider-review"
 
 function fixture() {
   const board: ProviderBoard = {
-    sourceVersion: 4,
+    sourceRevision: 4,
     more: false,
     issues: [
       {

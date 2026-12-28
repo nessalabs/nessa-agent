@@ -81,8 +81,6 @@ impl DeadlineStream {
         let deadline = self
             .partial_deadline
             .map_or(self.deadline, |partial| partial.min(self.deadline));
-        // A cancellation time before the operation's deadline bounds the wait;
-        // reaching it is a cancellation, not the operation timing out.
         if let Some(until) = self
             .cancellation
             .until_ms()
@@ -113,6 +111,9 @@ impl DeadlineStream {
     }
     pub(crate) fn complete_frame(&mut self) {
         self.partial_deadline = None;
+    }
+    pub(crate) fn is_mid_frame(&self) -> bool {
+        self.partial_deadline.is_some()
     }
     pub(crate) fn note_partial(&mut self) -> Result<(), GatewayError> {
         if self.partial_deadline.is_none() {
@@ -149,8 +150,6 @@ impl DeadlineStream {
         Ok(poll_left.map_or(remaining, |left| remaining.min(Duration::from_millis(left))))
     }
     fn physical<T>(&mut self, result: IoResult<T>) -> IoResult<T> {
-        // Rustls may write a control reply during a read. Both directions of a
-        // poll share its finite tick; buffers remain rustls-owned on WouldBlock.
         if self.poll.is_some()
             && result.as_ref().is_err_and(|error| {
                 matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock)
@@ -160,7 +159,6 @@ impl DeadlineStream {
             return Err(ErrorKind::WouldBlock.into());
         }
         result.inspect_err(|error| {
-            // A wait the cancellation time cut short was cancelled, not timed out.
             let cause = match io_cause(error) {
                 GatewayError::TimedOut
                     if self

@@ -11,9 +11,15 @@ import { Suspense, useContext, useEffect, useMemo, type ReactNode } from "react"
 import { loadDevicesView, PhoneRequestNotices, useWaitingPhoneCount } from "../devices"
 import { loadGithubIssuesView } from "../github-issues"
 import { Toaster } from "../toasts"
-import { loadIssuesLayout, useNeedsYouLink, usePagesInProjects } from "../issues"
+import {
+  loadIssuesLayout,
+  useAppPlaces,
+  useNeedsYouLink,
+  usePagesInProjects,
+} from "../issues"
 import { lazySurface, SurfaceBoundary } from "../lazy/lazy-surface"
 import { everySurface, preloadInTurn } from "../lazy/surface-registry"
+import { composerEditorSurface } from "./composer-editor-surface"
 import {
   DecisionAnswersProvider,
   DecisionsHost,
@@ -30,9 +36,12 @@ import { selectFailure } from "../workspace/adapters/store/selectors"
 import type { ShownApp } from "../workspace/ui/app-content"
 import { startupFailureCode } from "../workspace/ui/startup-failure"
 import { ShareHost, SharedWithYouPage, SharedWithYouRow } from "../shares"
+import { HandoffsRow, loadHandoffsPage } from "../handovers"
 import { LibraryRow, loadLibraryPage } from "../library"
+import { LibraryPlace } from "../publish"
 import { KeepsPicks } from "../installed-apps/ui/keeps-picks"
 import { paneViews } from "../installed-apps/model/app-views"
+import { AppTabsContext } from "../installed-apps/ui/app-tabs-context"
 import { useChatCommands } from "../installed-apps/ui/use-chat-commands"
 import { ChatCommandsProvider } from "../workspace/ui/chat-commands"
 import { InstalledAppsContext } from "../installed-apps/ui/installed-apps-context"
@@ -44,6 +53,7 @@ export const devicesView = lazySurface("Devices", loadDevicesView)
 export const githubIssuesView = lazySurface("GitHub Issues", loadGithubIssuesView)
 export const issuesLayout = lazySurface("Issues", loadIssuesLayout)
 export const libraryPage = lazySurface("Library", loadLibraryPage)
+export const handoffsPage = lazySurface("Handoffs", loadHandoffsPage)
 export const mountedAppPage = lazySurface(
   "App",
   () => import("../installed-apps/ui/mounted-app-page"),
@@ -54,15 +64,21 @@ const preloadAfterMs = 1500
 function usePreloadedSurfaces() {
   useEffect(() => {
     const timer = window.setTimeout(
-      () => void preloadInTurn(everySurface()),
+      () => void preloadInTurn([composerEditorSurface, ...everySurface()]),
       preloadAfterMs,
     )
     return () => window.clearTimeout(timer)
   }, [])
 }
 
-/** What each of the sidebar's places shows (`workspace/ui/chrome/sidebar-view.tsx`). */
 const placeViews = {
+  handoffs: (
+    <SurfaceBoundary place="inline">
+      <Suspense fallback={null}>
+        <handoffsPage.Surface />
+      </Suspense>
+    </SurfaceBoundary>
+  ),
   devices: (
     <SurfaceBoundary place="inline">
       <Suspense fallback={null}>
@@ -81,14 +97,17 @@ const placeViews = {
   library: (
     <SurfaceBoundary place="inline">
       <Suspense fallback={null}>
-        <libraryPage.Surface />
+        <LibraryPlace>
+          <libraryPage.Surface />
+        </LibraryPlace>
       </Suspense>
     </SurfaceBoundary>
   ),
 }
 
 const renderMountedApp = (shown: ShownApp) => {
-  const key = `${shown.place}:${shown.appId}:${shown.view ?? ""}`
+  const at = shown.place === "focus" ? "" : (shown.at ?? "")
+  const key = `${shown.place}:${shown.appId}:${shown.view ?? ""}:${at}:${shown.tab ?? ""}:${shown.sessionId ?? ""}`
   const surface = (
     <SurfaceBoundary key={key} place="inline">
       <Suspense fallback={null}>
@@ -105,7 +124,6 @@ const renderMountedApp = (shown: ShownApp) => {
   )
 }
 
-/** What the whole window reads: answers to decisions, and what is shared. */
 function WindowProviders({ children }: { children: ReactNode }) {
   return (
     <DecisionAnswersProvider>
@@ -114,9 +132,9 @@ function WindowProviders({ children }: { children: ReactNode }) {
   )
 }
 
-/** The rows features add to the top of the Tasks sidebar. */
 const sidebarRows = (
   <>
+    <HandoffsRow />
     <SharedWithYouRow />
     <LibraryRow />
     <MountedAppRows />
@@ -129,14 +147,6 @@ function PlacesAttention({ children }: { children: ReactNode }) {
   return <PlaceAttentionProvider attention={attention}>{children}</PlaceAttentionProvider>
 }
 
-/**
- * The window: the workspace in the layout chosen in Settings › Workspace ›
- * Layout — three columns, sessions in the sidebar, or Issues — and Settings and
- * Decisions, which open over whichever it is.
- *
- * `inspectable` is a development build: the webview's own right-click menu,
- * kept off the window otherwise, stays on ⌥-right-click for Inspect Element.
- */
 export function DesktopWindow({
   inspectable,
   ...props
@@ -147,16 +157,11 @@ export function DesktopWindow({
 }) {
   const [layout] = useWorkspaceLayoutPreference()
   usePreloadedSurfaces()
-  // One tooltip for the whole window, in its own glass.
   useWindowTooltips()
-  // Right-clicks open the window's menus or none: the webview's only on text.
   useWebviewMenu({ inspectable })
-  // The theme on the root too, for the menus and pickers that portal outside every surface.
   useThemeOnDocument()
-  // The motion chosen in Settings, or the system's, on the root for everything that moves.
   useMotionInEffect()
   useDriftInEffect()
-  // The zoom chosen with ⌘=, ⌘- and ⌘0, applied by the host, and those keys.
   useWindowZoomInEffect()
   const settings = useSettingsOpening()
   const decisions = useDecisionsOpening()
@@ -166,7 +171,7 @@ export function DesktopWindow({
   const firstLaunch = activeWorkspace !== undefined && !activeWorkspace.chosen
   const { listing, mountedApps } = useContext(InstalledAppsContext)
   const mountedAppIds = useMemo(
-    () => (listing.kind === "ready" ? mountedApps.map((app) => app.appId) : undefined),
+    () => (listing.kind === "ready" ? mountedApps.map((app) => app.pluginId) : undefined),
     [listing.kind, mountedApps],
   )
   const appPaneViews = useMemo(
@@ -177,6 +182,7 @@ export function DesktopWindow({
   const needsYouLink = useNeedsYouLink()
   const issues = layout === "issues"
   usePagesInProjects(issues)
+  const appTabs = useAppPlaces(issues)
   return (
     <WindowProviders>
       <div
@@ -190,34 +196,36 @@ export function DesktopWindow({
           undefined
         }
       >
-        <PlacesAttention>
-          <PlaceContentProvider
-            views={placeViews}
-            appView={renderMountedApp}
-            paneViews={appPaneViews}
-            mountedAppIds={mountedAppIds}
-            rows={sidebarRows}
-          >
-            <ChatCommandsProvider commands={chatCommands}>
-              {layout === "sidebar" ? (
-                <SessionsInSidebar {...props} />
-              ) : layout === "issues" ? (
-                <SurfaceBoundary place="inline">
-                  <Suspense fallback={null}>
-                    <issuesLayout.Surface {...props} />
-                  </Suspense>
-                </SurfaceBoundary>
-              ) : (
-                <ThreeColumns {...props} />
-              )}
-            </ChatCommandsProvider>
-          </PlaceContentProvider>
-        </PlacesAttention>
+        <AppTabsContext.Provider value={appTabs}>
+          <PlacesAttention>
+            <PlaceContentProvider
+              views={placeViews}
+              appView={renderMountedApp}
+              paneViews={appPaneViews}
+              mountedAppIds={mountedAppIds}
+              rows={sidebarRows}
+            >
+              <ChatCommandsProvider commands={chatCommands}>
+                {layout === "sidebar" ? (
+                  <SessionsInSidebar {...props} />
+                ) : layout === "issues" ? (
+                  <SurfaceBoundary place="inline">
+                    <Suspense fallback={null}>
+                      <issuesLayout.Surface {...props} />
+                    </Suspense>
+                  </SurfaceBoundary>
+                ) : (
+                  <ThreeColumns {...props} />
+                )}
+              </ChatCommandsProvider>
+            </PlaceContentProvider>
+          </PlacesAttention>
+        </AppTabsContext.Provider>
       </div>
       <SettingsHost
         {...props}
         open={settings.open && startup === null && !connecting && !firstLaunch}
-        tab={settings.tab}
+        {...settings.at}
         onClose={settings.close}
       />
       <DecisionsHost
@@ -233,12 +241,11 @@ export function DesktopWindow({
         title={issues ? "Needs you" : "Decisions"}
         issueLink={issues ? needsYouLink : undefined}
       />
-      {startup === null && !connecting && !firstLaunch ? (
-        <PhoneRequestNotices
-          host={props.hostKind}
-          surface={props.browserSurface ? "browser" : "window"}
-        />
-      ) : null}
+      <PhoneRequestNotices
+        covered={startup !== null || connecting || firstLaunch}
+        host={props.hostKind}
+        surface={props.browserSurface ? "browser" : "window"}
+      />
       <Toaster />
       {startup === null && firstLaunch ? (
         <div inert={connecting || undefined}>

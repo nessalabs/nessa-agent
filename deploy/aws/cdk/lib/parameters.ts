@@ -1,4 +1,17 @@
-import { CfnCondition, CfnParameter, Fn, type Stack } from "aws-cdk-lib"
+import { readFileSync } from "node:fs"
+import { CfnCondition, CfnParameter, CfnRule, Fn, type Stack } from "aws-cdk-lib"
+
+const companySignIn = JSON.parse(
+  readFileSync(
+    new URL("../../../../protocol/defaults/company-sign-in.json", import.meta.url),
+    "utf8",
+  ),
+) as Record<"issuer" | "clientId", { pattern: string; maxLength: number }>
+
+const spelled = ({ pattern, maxLength }: { pattern: string; maxLength: number }) => ({
+  allowedPattern: `^(${pattern})?$`,
+  maxLength,
+})
 
 export type Parameters = ReturnType<typeof declareParameters>
 
@@ -31,6 +44,17 @@ export function declareParameters(stack: Stack) {
     allowedPattern: "^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$",
     description: "The first admin. They get the invitation email and the cost alarm.",
   })
+  const identityIssuer = text("IdentityIssuer", {
+    default: "",
+    ...spelled(companySignIn.issuer),
+    description:
+      "The company's own OpenID Connect sign-in. Empty makes a sign-in for the team in this account.",
+  })
+  const identityClientId = text("IdentityClientId", {
+    default: "",
+    ...spelled(companySignIn.clientId),
+    description: "The client id Nessa has there. It has no secret.",
+  })
   const nessaVersion = text("NessaVersion", {
     allowedPattern: "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$",
     description: "The Nessa release the gateway runs.",
@@ -57,7 +81,18 @@ export function declareParameters(stack: Stack) {
     default: "",
     allowedPattern: "^[A-Za-z0-9._/:@-]*$",
     description:
-      "The sandbox image reference the AMI build printed (repository@sha256:id). Empty until an AMI is built.",
+      "What sandboxes start from when this stack builds no image (repository@sha256:id): the Boat snapshot, or on ec2 an AMI tagged with it.",
+  })
+  const sandboxArchiveUrl = text("SandboxArchiveUrl", {
+    default: "",
+    allowedPattern: "^(https://[A-Za-z0-9%+./:=_~-]+)?$",
+    description:
+      "Where that release's sandbox image is downloaded from. Empty builds none, and the gateway runs no sandboxes on ec2.",
+  })
+  const sandboxArchiveSha256 = text("SandboxArchiveSha256", {
+    default: "",
+    allowedPattern: "^([0-9a-f]{64})?$",
+    description: "Its sha256, from the release's signed sandbox manifest.",
   })
   const sandboxProvider = text("SandboxProvider", {
     default: "ec2",
@@ -95,6 +130,32 @@ export function declareParameters(stack: Stack) {
   const hasBudget = new CfnCondition(stack, "HasBudget", {
     expression: Fn.conditionNot(Fn.conditionEquals(monthlyBudgetUsd.valueAsString, "0")),
   })
+  const buildsSandboxImage = new CfnCondition(stack, "BuildsSandboxImage", {
+    expression: Fn.conditionAnd(
+      Fn.conditionEquals(sandboxProvider.valueAsString, "ec2"),
+      Fn.conditionNot(Fn.conditionEquals(sandboxArchiveUrl.valueAsString, "")),
+    ),
+  })
+  const makesSignIn = new CfnCondition(stack, "MakesSignIn", {
+    expression: Fn.conditionEquals(identityIssuer.valueAsString, ""),
+  })
+  const givesIssuer = Fn.conditionNot(
+    Fn.conditionEquals(identityIssuer.valueAsString, ""),
+  )
+  const givesClientId = Fn.conditionNot(
+    Fn.conditionEquals(identityClientId.valueAsString, ""),
+  )
+  new CfnRule(stack, "SignInIsWhole", {
+    assertions: [
+      {
+        assert: Fn.conditionOr(
+          Fn.conditionAnd(givesIssuer, givesClientId),
+          Fn.conditionNot(Fn.conditionOr(givesIssuer, givesClientId)),
+        ),
+        assertDescription: "Give both IdentityIssuer and IdentityClientId, or neither.",
+      },
+    ],
+  })
   const isMultiAz = new CfnCondition(stack, "IsMultiAz", {
     expression: Fn.conditionEquals(databaseMultiAz.valueAsString, "true"),
   })
@@ -107,8 +168,19 @@ export function declareParameters(stack: Stack) {
           Parameters: ["GatewayAddress", "HostedZoneId", "AdminEmail"],
         },
         {
+          Label: { default: "Sign-in" },
+          Parameters: ["IdentityIssuer", "IdentityClientId"],
+        },
+        {
           Label: { default: "Release" },
-          Parameters: ["NessaVersion", "BundleUrl", "BundleSha256", "HostImageId"],
+          Parameters: [
+            "NessaVersion",
+            "BundleUrl",
+            "BundleSha256",
+            "SandboxArchiveUrl",
+            "SandboxArchiveSha256",
+            "HostImageId",
+          ],
         },
         {
           Label: { default: "Sandboxes" },
@@ -134,18 +206,24 @@ export function declareParameters(stack: Stack) {
     gatewayAddress: gatewayAddress.valueAsString,
     hostedZoneId: hostedZoneId.valueAsString,
     adminEmail: adminEmail.valueAsString,
+    identityIssuer: identityIssuer.valueAsString,
+    identityClientId: identityClientId.valueAsString,
     nessaVersion: nessaVersion.valueAsString,
     bundleUrl: bundleUrl.valueAsString,
     bundleSha256: bundleSha256.valueAsString,
     hostImageId: hostImageId.valueAsString,
     gatewayInstanceType: gatewayInstanceType.valueAsString,
-    sandboxImage: sandboxImage.valueAsString,
+    givenImage: sandboxImage.valueAsString,
+    sandboxArchiveUrl: sandboxArchiveUrl.valueAsString,
+    sandboxArchiveSha256: sandboxArchiveSha256.valueAsString,
     sandboxProvider: sandboxProvider.valueAsString,
     sandboxInstanceTypes: sandboxInstanceTypes.valueAsList,
     databaseInstanceClass: databaseInstanceClass.valueAsString,
     monthlyBudgetUsd: monthlyBudgetUsd.valueAsNumber,
     hasHostedZone,
     hasBudget,
+    makesSignIn,
     isMultiAz,
+    buildsSandboxImage,
   }
 }

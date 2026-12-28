@@ -1,10 +1,7 @@
-import { NessaRpcError } from "@nessa/client"
-import { describe, expect, it, vi } from "vitest"
-import {
-  agentRuntimesGateway,
-  runtimeProblemOf,
-  type AgentRuntimesClient,
-} from "./agent-runtimes-gateway"
+import { NessaRpcError } from "@nessa/client/internal"
+import { answeringClient, losing, refusing } from "@nessa/client/testing"
+import { describe, expect, it } from "vitest"
+import { agentRuntimesGateway, runtimeProblemOf } from "./agent-runtimes-gateway"
 
 const refused = (code: string, details?: unknown) =>
   runtimeProblemOf("pin", new NessaRpcError(code, code, details))
@@ -20,13 +17,13 @@ describe("RUNUPD-003: a refused runtime command says what the gateway answered",
       reason: "temporary_folder",
     })
     expect(refused("agent_runtime_managed")).toEqual({ kind: "managed" })
-    expect(refused("forbidden")).toEqual({ kind: "forbidden" })
+    expect(refused("not_allowed")).toEqual({ kind: "not_allowed" })
     expect(refused("agent_runtime_storage_failed")).toEqual({ kind: "not-saved" })
     expect(refused("agent_runtime_audit_failed")).toEqual({ kind: "not-saved" })
-    expect(refused("temporarily_unavailable")).toEqual({ kind: "busy" })
+    expect(refused("busy")).toEqual({ kind: "busy" })
     expect(refused("request_reused")).toEqual({ kind: "busy" })
     expect(refused("invalid_request")).toEqual({ kind: "not-a-path" })
-    expect(refused("conversations_not_configured")).toEqual({ kind: "no-agents" })
+    expect(refused("not_supported")).toEqual({ kind: "no-agents" })
   })
 
   it("never says the gateway was unreachable when it answered", () => {
@@ -49,29 +46,48 @@ describe("RUNUPD-003: a refused runtime command says what the gateway answered",
 
 describe("AGENT-042: agents.setEnabled through the Agents tab", () => {
   it("sends the shown launch's digest, or none to turn off", async () => {
-    const setEnabled = vi.fn(async (agent: string, choice: { enabled: boolean }) => ({
-      agent,
-      enabled: choice.enabled,
-      gatewayEpoch: "e",
-      snapshotId: 3,
-    }))
-    const gateway = agentRuntimesGateway({
-      connected: async () =>
-        ({ agents: { setEnabled } }) as unknown as AgentRuntimesClient,
+    const { calls, asked } = answeringClient({
+      "agents.setEnabled": ({ agent, enabled }) => ({
+        agent,
+        enabled,
+        gatewayEpoch: "0".repeat(32),
+        snapshotId: 3,
+      }),
     })
+    const gateway = agentRuntimesGateway({ connected: async () => calls })
     expect(await gateway.setEnabled("quokka", "a".repeat(64), "r1")).toEqual({
       ok: true,
       enabled: true,
-      gatewayEpoch: "e",
+      gatewayEpoch: "0".repeat(32),
       snapshotId: 3,
     })
-    expect(setEnabled).toHaveBeenCalledWith(
-      "quokka",
-      { enabled: true, launchDigest: "a".repeat(64) },
-      "r1",
-    )
     await gateway.setEnabled("quokka", undefined, "r2")
-    expect(setEnabled).toHaveBeenLastCalledWith("quokka", { enabled: false }, "r2")
+    expect(asked.map(({ params }) => params)).toEqual([
+      { agent: "quokka", enabled: true, ifLaunchDigest: "a".repeat(64), requestId: "r1" },
+      { agent: "quokka", enabled: false, requestId: "r2" },
+    ])
+  })
+
+  it("reads a refusal's details through the calls, and a lost answer as unanswered", async () => {
+    const { calls } = answeringClient({
+      "agents.setExecutablePath": () => {
+        throw refusing("agent_executable_invalid", {
+          details: { reason: "temporary_folder" },
+        })
+      },
+      "agents.checkRuntimes": () => {
+        throw losing()
+      },
+    })
+    const gateway = agentRuntimesGateway({ connected: async () => calls })
+    expect(await gateway.setPath("claude", "/tmp/claude", "r1")).toEqual({
+      ok: false,
+      problem: { kind: "invalid", reason: "temporary_folder" },
+    })
+    expect(await gateway.recheck(undefined, "r2")).toEqual({
+      ok: false,
+      problem: { kind: "unanswered" },
+    })
   })
 
   it("names a changed launch", () => {

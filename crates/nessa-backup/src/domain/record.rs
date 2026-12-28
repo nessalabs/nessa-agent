@@ -1,20 +1,13 @@
-//! One store's contribution to a cut: a watermark, public records, and
-//! the records that could not be read.
-
 use sha2::{Digest, Sha256};
 
 use super::inventory::StoreKind;
 
-/// Byte bound shared by record identities and watermarks.
 pub const MAX_NAME_BYTES: usize = 512;
 
-/// The store's own cursor at the moment the hold was taken.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Watermark(String);
 
 impl Watermark {
-    /// `token` as the store spelled it. Empty is refused: a cut that
-    /// omitted the cursor would not be checkable later.
     pub fn new(token: impl Into<String>) -> Result<Self, RecordError> {
         let token = token.into();
         if token.is_empty() || token.len() > MAX_NAME_BYTES || token.bytes().any(|byte| byte < 0x20)
@@ -29,14 +22,6 @@ impl Watermark {
     }
 }
 
-/// Exact cursor of one outbox snapshot.
-///
-/// `rows` are the identities and byte lengths observed together. The token
-/// is the hex SHA-256 of those pairs sorted by identity, one
-/// `identity SP length LF` line each. An empty snapshot still has a token:
-/// the hash of no lines. Two snapshots that differ by an appended byte or
-/// a new row therefore differ here. `an_outbox_watermark_names_the_pinned_rows`
-/// and `a_concurrent_outbox_append_is_outside_the_cut`.
 pub fn outbox_watermark(rows: &[(&str, u64)]) -> Result<Watermark, RecordError> {
     let mut ordered = rows.to_vec();
     ordered.sort_by(|left, right| left.0.cmp(right.0));
@@ -56,17 +41,14 @@ pub fn outbox_watermark(rows: &[(&str, u64)]) -> Result<Watermark, RecordError> 
     Watermark::new(Fingerprint::of(text.as_bytes()).hex())
 }
 
-/// SHA-256 of bytes the bundle must not contain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fingerprint([u8; 32]);
 
 impl Fingerprint {
-    /// `bytes` is already a 32-byte digest. This does not hash them again.
     pub fn from_digest(bytes: [u8; 32]) -> Self {
         Self(bytes)
     }
 
-    /// Hash `bytes` and keep only the hash.
     pub fn of(bytes: &[u8]) -> Self {
         let digest = Sha256::digest(bytes);
         let mut out = [0u8; 32];
@@ -74,8 +56,6 @@ impl Fingerprint {
         Self(out)
     }
 
-    /// Decode a SHA-256 spelling. Uppercase digits remain accepted by the
-    /// live deletion inventory; strict listings compare with `hex()`.
     pub fn from_hex(hex: &str) -> Result<Self, RecordError> {
         if hex.len() != 64 || !hex.is_ascii() {
             return Err(RecordError::Fingerprint);
@@ -103,25 +83,18 @@ impl Fingerprint {
     }
 }
 
-/// Whether a record's bytes may be written into the bundle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sensitivity {
-    /// The bytes are the stored record.
     Public,
-    /// The bytes are secret material. The cut keeps [`Fingerprint`] only.
     Secret,
 }
 
-/// What of a record the bundle stores.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RecordBody {
-    /// Public bytes, kept so a later check can hash them again.
     Public(Vec<u8>),
-    /// A secret, reduced to its fingerprint. The original bytes are gone.
     Redacted(Fingerprint),
 }
 
-/// One record the cut accepted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CapturedRecord {
     store: StoreKind,
@@ -130,8 +103,6 @@ pub struct CapturedRecord {
 }
 
 impl CapturedRecord {
-    /// `identity` names the record inside `store`. Secret `bytes` are hashed
-    /// and dropped here, so a caller cannot put them in the bundle afterwards.
     pub fn new(
         store: StoreKind,
         identity: impl Into<String>,
@@ -166,7 +137,6 @@ impl CapturedRecord {
         &self.body
     }
 
-    /// The bytes a bundle may write, when the record is public.
     pub fn public_bytes(&self) -> Option<&[u8]> {
         match &self.body {
             RecordBody::Public(bytes) => Some(bytes),
@@ -182,18 +152,12 @@ impl CapturedRecord {
     }
 }
 
-/// Why a record is named in the cut but not included.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SkipReason {
-    /// The record could not be read.
     Unreadable,
-    /// The store itself could not be listed.
     Unavailable,
-    /// The record's identity or watermark was not one this cut can name.
     Unnameable,
-    /// The file is larger than the public-file bound, so it was not read.
     Bounded,
-    /// The bytes hold key material. A fingerprint may still name them.
     Secret,
 }
 
@@ -208,7 +172,6 @@ impl SkipReason {
         }
     }
 
-    /// The canonical spelling emitted by the manifest writer.
     pub fn parse(token: &str) -> Option<Self> {
         [
             Self::Unreadable,
@@ -222,7 +185,6 @@ impl SkipReason {
     }
 }
 
-/// A record or a whole store the cut reports instead of failing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SkippedRecord {
     store: StoreKind,
@@ -256,10 +218,6 @@ impl SkippedRecord {
     }
 }
 
-/// A conversation left out of the snapshot, named so a later fetch can find it.
-///
-/// The bytes stay in the source. `digest` is the stream's incarnation, floor,
-/// tail, and records at the cut. This cut does not fetch them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeferredEntry {
     store: StoreKind,
@@ -300,7 +258,6 @@ impl DeferredEntry {
     }
 }
 
-/// What one store contributed from the snapshot taken while admission was held.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SourceCut {
     store: StoreKind,
@@ -362,22 +319,16 @@ impl SourceCut {
         &self.deferred
     }
 
-    /// The store was not on disk. No rows, and no skip.
     pub fn absent(store: StoreKind) -> Result<Self, RecordError> {
         Self::new(store, Watermark::new("absent")?, Vec::new(), Vec::new())
     }
 }
 
-/// Why a record was refused before it could enter a cut.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecordError {
-    /// The digest was not 64 ASCII hexadecimal digits.
     Fingerprint,
-    /// The identity was empty, too long, or contained a control character.
     Identity,
-    /// The watermark was empty or contained a control character.
     Watermark,
-    /// A record named a different store than the cut it was placed in.
     Store,
 }
 

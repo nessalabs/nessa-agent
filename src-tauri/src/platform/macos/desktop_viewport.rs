@@ -1,19 +1,3 @@
-//! Keeps the desktop window's `WKWebView` synced with its content view bounds
-//! across resize, maximize, and full-screen transitions on macOS.
-//!
-//! `WKWebView` renders out of process and anchors its last committed frame to
-//! the view's top-left corner, clipped to the current bounds. During rapid
-//! resizes, maximize/restore animations, or startup while the WebContent
-//! process is still busy, AppKit and `WKWebView` can drift or miss the final
-//! layout commit, leaving the native window background visible along the right
-//! and bottom edges (when growing) or leaving centered content stuck at the
-//! previous viewport's center (when shrinking).
-//!
-//! Observing AppKit's window resize and transition notifications lets the host
-//! reconcile `webview.frame()` against `contentView.bounds()` immediately and,
-//! once a live resize or transition settles, kick WebKit's layout and dispatch
-//! a DOM `resize` event on the next turn of the main queue.
-
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use objc2::runtime::AnyObject;
@@ -27,13 +11,8 @@ use tauri::WebviewWindow;
 
 use super::viewport;
 
-/// Below this tolerance (in points), two frames are treated as identical so
-/// syncing does not trigger redundant AppKit frame-change work.
 const SAME: f64 = 0.01;
 
-/// Syncs the desktop webview's frame now, and watches the window for future
-/// resizes and transitions. Watching starts once, however often the window is
-/// hidden and reopened.
 pub fn watch(window: &WebviewWindow) -> Result<(), String> {
     static WATCHING: AtomicBool = AtomicBool::new(false);
 
@@ -46,10 +25,6 @@ pub fn watch(window: &WebviewWindow) -> Result<(), String> {
     let ns_window: &AnyObject = unsafe { &*handle.cast::<AnyObject>() };
     let center = NSNotificationCenter::defaultCenter();
 
-    // Live resize fires `NSWindowDidResizeNotification` on every mouse step;
-    // only reconcile the frame synchronously during a drag and defer the
-    // follow-up WebKit layout kick until the drag ends (or when the resize is
-    // discrete, such as maximize/zoom/tiling).
     let resize_target = window.clone();
     let resize_block = block2::RcBlock::new(move |_: core::ptr::NonNull<NSNotification>| {
         let _ = sync_frame(&resize_target);
@@ -90,8 +65,6 @@ pub fn watch(window: &WebviewWindow) -> Result<(), String> {
                 &block,
             )
         };
-        // The desktop window lives for the app's lifetime; dropping the token
-        // would unregister the observer immediately.
         core::mem::forget(token);
     }
 
@@ -106,8 +79,6 @@ fn in_live_resize(window: &WebviewWindow) -> bool {
     ns_window.inLiveResize()
 }
 
-/// Schedules a final frame reconciliation and WebKit layout pass on the next
-/// turn of the main queue, after AppKit finishes its transition layout.
 fn schedule_settled_sync(window: WebviewWindow) {
     let block = block2::RcBlock::new(move || {
         let _ = sync_frame(&window);
@@ -153,7 +124,6 @@ fn rect_tuple(rect: NSRect) -> (f64, f64, f64, f64) {
     )
 }
 
-/// Whether `current` differs from `target` by more than [`SAME`] on any axis.
 fn frame_drifted(current: (f64, f64, f64, f64), target: (f64, f64, f64, f64)) -> bool {
     (current.0 - target.0).abs() > SAME
         || (current.1 - target.1).abs() > SAME

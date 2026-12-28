@@ -1,6 +1,3 @@
-//! Bounded anonymous-pipe surface for the native app's retained vault connection.
-//! Input EOF interrupts a pending RPC independently, so a crashed host cannot
-//! leave a late unlock alive. No input field is printed in diagnostics.
 use crate::core::RunError;
 use nessa_client_core::local_product::{LocalProduct, LocalProductError};
 use serde::Deserialize;
@@ -69,7 +66,6 @@ pub(super) fn serve() -> Result<(), RunError> {
     drop(reader);
     let cancellation = client.cancellation().map_err(|_| problem())?;
     let (send, receive) = mpsc::sync_channel(1);
-    // This reader owns only input and cancellation, never the current RPC's lifetime.
     std::thread::spawn(move || {
         let mut reader = io::stdin().lock();
         while let Ok(Some(command)) = line(&mut reader) {
@@ -90,33 +86,41 @@ pub(super) fn serve() -> Result<(), RunError> {
             .and_then(|v| v.as_str().map(str::to_owned))
             .as_deref()
         {
-            Some("status") => "vault.status",
-            Some("setup") => "vault.setup",
+            Some("status") => "vault.getStatus",
+            Some("setup") => "vault.create",
             Some("unlock") => "vault.unlock",
             Some("lock") => "vault.lock",
-            Some("changePassphrase") => "vault.changePassphrase",
+            Some("changePassphrase") => "vault.setPassphrase",
+            Some("makeRecoveryCode") => "vault.createRecoveryCode",
+            Some("confirmRecoveryCode") => "vault.confirmRecoveryCode",
+            Some("unlockWithRecoveryCode") => "vault.unlockWithRecoveryCode",
             _ => return Err(problem()),
         };
-        let params = match object.remove("passphrase") {
-            Some(Value::String(passphrase)) => json!({"passphrase":passphrase}),
-            Some(_) => return Err(problem()),
-            None => json!({}),
-        };
+        let mut params = json!({});
+        for secret in ["passphrase", "code"] {
+            match object.remove(secret) {
+                Some(Value::String(typed)) => params[secret] = Value::String(typed),
+                Some(_) => return Err(problem()),
+                None => {}
+            }
+        }
         if !object.is_empty() {
             return Err(problem());
         }
         let result: Result<Value, _> = client.request(method, params);
         match result {
+            Ok(made) if method == "vault.createRecoveryCode" => {
+                output(&json!({"ok":true,"made":made}))?
+            }
             Ok(status) => output(&json!({"ok":true,"status":status}))?,
             Err(LocalProductError::Vault(code)) => {
                 output(&json!({"ok":false,"code":code.as_str()}))?;
-                if method == "vault.changePassphrase"
-                    && matches!(
-                        code.as_str(),
-                        "vault_change_not_confirmed"
-                            | "vault_change_not_confirmed_audit_unavailable"
-                    )
-                {
+                if matches!(
+                    code.as_str(),
+                    "vault_change_unconfirmed"
+                        | "vault_change_unconfirmed_unrecorded"
+                        | "vault_recovery_code_not_confirmed"
+                ) {
                     return Err(problem());
                 }
             }
@@ -124,16 +128,11 @@ pub(super) fn serve() -> Result<(), RunError> {
                 output(&json!({"ok":false,"code":"vault_forbidden"}))?
             }
             Err(LocalProductError::Unavailable) => {
-                output(&json!({"ok":false,"code":"vault_unavailable"}))?;
+                output(&json!({"ok":false,"code":"unavailable"}))?;
                 return Err(problem());
             }
             Err(_) => {
-                let code = if method == "vault.changePassphrase" {
-                    "vault_change_not_confirmed"
-                } else {
-                    "vault_unavailable"
-                };
-                output(&json!({"ok":false,"code":code}))?;
+                output(&json!({"ok":false,"code":"unavailable"}))?;
                 return Err(problem());
             }
         }

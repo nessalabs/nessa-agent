@@ -1,7 +1,3 @@
-/**
- * Switching where a project runs, over a store: what each step asks of the
- * gateways, in what order, and what the switch shows after each answer.
- */
 import { describe, expect, it, vi } from "vitest"
 import { makeDesktopStore } from "../../../store"
 import {
@@ -9,35 +5,38 @@ import {
   type ChannelSource,
   type CloudPlaces,
 } from "../../application/ports"
+import type { CloudKind } from "../../model/cloud-box"
 import { createQuestionFlights } from "../../application/question-flights"
 import { qualifyEntityId } from "../../model/gateway-id"
 import type { Channel, ChannelPlace } from "../../model/workspace-index"
 import { fakeSource, keptFilter, roomyGrid, settle, testIndex } from "../../testing"
+import { loadWorkspace } from "./commands"
 import {
   cancelPlace,
   confirmPlace,
-  loadWorkspace,
   pickPlace,
   placeOf,
   retryPlace,
-} from "./commands"
+} from "./place-commands"
 
 const BOX = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40"
 const BOX_GW = "gw-box"
 
-function cloud(options: { signedIn?: boolean } = {}) {
+function cloud(
+  options: {
+    chosen?: () => CloudKind
+    connected?: Awaited<ReturnType<CloudPlaces["connect"]>>
+  } = {},
+) {
   const asked: string[] = []
   const places: CloudPlaces = {
-    boat: vi.fn(async () => {
-      asked.push("boat")
-      return options.signedIn === false ? "signed-out" : "connected"
+    chosen: vi.fn(async () => options.chosen?.() ?? "boat"),
+    connect: vi.fn(async (cloud) => {
+      asked.push(`connect ${cloud}`)
+      return options.connected ?? "connected"
     }),
-    signIn: vi.fn(async () => {
-      asked.push("signIn")
-      return "connected" as const
-    }),
-    box: vi.fn(async () => {
-      asked.push("box")
+    box: vi.fn(async (cloud) => {
+      asked.push(`box ${cloud}`)
       return { gatewayId: BOX_GW, boxId: BOX }
     }),
     reach: vi.fn(async () => {
@@ -66,14 +65,14 @@ async function storeWith(
     ...listed[at]!,
     gatewayId: "local",
     notes: "Answer in short sentences.",
-    place: { version: 0, homeBox: null, twins: [] },
+    place: { revision: 0, homeBox: null, twins: [] },
     agents: runs,
     ...(startsOn ? { defaults: { model: startsOn, access: "ask" as const } } : {}),
   }
   if (gateways.boxStartsOn)
     listed.push({
       id: qualifyEntityId(BOX_GW, "gateway-conversations"),
-      name: "Conversations",
+      name: "No project",
       sectionId: "labs",
       private: false,
       topic: "",
@@ -81,7 +80,6 @@ async function storeWith(
       agents: runs,
       defaults: { model: gateways.boxStartsOn, access: "ask" },
     })
-  // The root as the gateway has it now; immer freezes what the store read.
   const root = { get: () => listed[at]! }
   const created: unknown[][] = []
   const twinFolder = { staged: [] as number[], seeded: false, packs: 0 }
@@ -109,13 +107,12 @@ async function storeWith(
     setHome: wrap(
       vi.fn(async (_id, version, home) => {
         const place: ChannelPlace = {
-          version: version + 1,
+          revision: version + 1,
           homeBox: home?.box ?? null,
           twins: home
             ? [{ box: home.box, channel: home.channel }]
             : root.get().place!.twins,
         }
-        // The window's join of the root with its twin, as the source makes it.
         const twin = home ? qualifyEntityId(BOX_GW, home.channel) : undefined
         listed[at] = {
           ...root.get(),
@@ -151,7 +148,6 @@ describe("switching where a project runs", () => {
     const { places, asked } = cloud()
     const { store, channels, created, phase } = await storeWith(places)
     store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
-    // Two of the project's sessions work on this Mac and stay there.
     expect(phase()).toMatchObject({ phase: "confirming", target: "cloud" })
     expect(phase()?.phase === "confirming" && phase()).toMatchObject({
       working: [{ count: 2 }],
@@ -159,16 +155,14 @@ describe("switching where a project runs", () => {
     expect(channels.setHome).not.toHaveBeenCalled()
     store.dispatch(confirmPlace("desktop"))
     await vi.waitFor(() => expect(phase()).toMatchObject({ phase: "settled" }))
-    // Signed in already: no sign-in step. Each step asks for the box again.
-    expect(asked.filter((each) => each !== "boat")).toEqual([
-      "box",
-      "box",
+    expect(asked).toEqual([
+      "connect boat",
+      "box boat",
+      "box boat",
       "reach",
-      "box",
-      "box",
+      "box boat",
+      "box boat",
     ])
-    // The twin step and the commit both ask for the twin, under one request
-    // id, so the box answers the same channel both times.
     expect(created.map((each) => each[1])).toEqual([
       "home-mac-identity-desktop",
       "home-mac-identity-desktop",
@@ -176,7 +170,6 @@ describe("switching where a project runs", () => {
     expect(created[0]?.[0]).toMatchObject({
       gatewayId: BOX_GW,
       coordinator: false,
-      // The root's notes never change, so its twin is told the same.
       notes: "Answer in short sentences.",
       resources: [],
       twinOf: { gateway: "mac-identity", channel: "desktop" },
@@ -259,19 +252,86 @@ describe("switching where a project runs", () => {
     error.mockRestore()
   })
 
-  it("signs in to Boat first when it is not, and goes back to the Mac with the commit alone", async () => {
-    const { places, asked } = cloud({ signedIn: false })
+  it("[PROJPLACE-002|test|the-default-cloud-is-used-to-the-end] keeps to the default cloud it began with, also when the default changes on the way", async () => {
+    let chosen: CloudKind = "agent37"
+    const { places, asked } = cloud({ chosen: () => chosen })
+    vi.mocked(places.reach).mockImplementation(async () => {
+      chosen = "boat"
+    })
+    const { store, phase } = await storeWith(places)
+    store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
+    store.dispatch(confirmPlace("desktop"))
+    await vi.waitFor(() => expect(phase()).toMatchObject({ phase: "settled" }))
+    expect(new Set(asked)).toEqual(new Set(["connect agent37", "box agent37"]))
+    expect(places.chosen).toHaveBeenCalledTimes(1)
+  })
+
+  it("[PROJPLACE-002|test|try-again-takes-the-default-as-it-is-now] asks for the default again on Try again", async () => {
+    let chosen: CloudKind = "agent37"
+    const { places, asked } = cloud({ chosen: () => chosen })
+    vi.mocked(places.connect).mockResolvedValueOnce("not-connected")
+    const { store, channels, phase } = await storeWith(places)
+    store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
+    store.dispatch(confirmPlace("desktop"))
+    await vi.waitFor(() =>
+      expect(phase()).toMatchObject({
+        phase: "failed",
+        cause: "notConnected",
+        cloud: "agent37",
+      }),
+    )
+    expect(asked).toEqual([])
+    expect(channels.setHome).not.toHaveBeenCalled()
+    chosen = "boat"
+    store.dispatch(retryPlace("desktop"))
+    await vi.waitFor(() => expect(phase()).toMatchObject({ phase: "settled" }))
+    expect(new Set(asked)).toEqual(new Set(["connect boat", "box boat", "reach"]))
+  })
+
+  it.each([
+    ["failed", "signIn"],
+    ["locked", "locked"],
+  ] as const)("stops when the cloud answers %s", async (connected, cause) => {
+    const { places, asked } = cloud({ connected })
+    const { store, phase } = await storeWith(places)
+    store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
+    store.dispatch(confirmPlace("desktop"))
+    await vi.waitFor(() =>
+      expect(phase()).toMatchObject({ phase: "failed", cause, cloud: "boat" }),
+    )
+    expect(asked).toEqual(["connect boat"])
+  })
+
+  it.each(["chosen", "connect"] as const)(
+    "says that the cloud could not be asked when %s fails",
+    async (asks) => {
+      const { places } = cloud()
+      vi.mocked(places[asks]).mockRejectedValueOnce(new Error("no answer"))
+      const { store, phase } = await storeWith(places)
+      store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
+      store.dispatch(confirmPlace("desktop"))
+      await vi.waitFor(() =>
+        expect(phase()).toMatchObject({ phase: "failed", cause: "cloud" }),
+      )
+      const failed = phase()
+      expect(failed?.phase === "failed" && failed.cloud).toBe(
+        asks === "connect" ? "boat" : undefined,
+      )
+    },
+  )
+
+  it("connects the cloud first, and goes back to the Mac with the commit alone", async () => {
+    const { places, asked } = cloud()
     const { store, channels, phase, root } = await storeWith(places)
     store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
     store.dispatch(confirmPlace("desktop"))
     await vi.waitFor(() => expect(phase()).toMatchObject({ phase: "settled" }))
-    expect(asked).toContain("signIn")
+    expect(asked[0]).toBe("connect boat")
     expect(root.get().place?.homeBox).toBe(BOX)
     asked.length = 0
-    // Back home: nothing works on the box, so no question; no cloud step.
     store.dispatch(pickPlace({ channelId: "desktop", to: "here" }))
     await vi.waitFor(() => expect(phase()).toMatchObject({ phase: "settled" }))
-    expect(asked.filter((each) => each !== "boat")).toEqual([])
+    expect(asked).toEqual([])
     expect(channels.setHome).toHaveBeenLastCalledWith(
       "desktop",
       1,
@@ -281,23 +341,22 @@ describe("switching where a project runs", () => {
     expect(placeOf(store.getState().workspace, "desktop")).toBe("here")
   })
 
-  it("records a pick before asking Boat anything, so a slow answer never overrides a newer pick", async () => {
+  it("records a pick before asking the cloud anything, so a slow answer never overrides a newer pick", async () => {
     const { places, asked } = cloud()
-    let answer!: (state: "connected") => void
-    vi.mocked(places.boat).mockImplementationOnce(
+    let answer!: (cloud: CloudKind) => void
+    vi.mocked(places.chosen).mockImplementationOnce(
       () => new Promise((resolve) => (answer = resolve)),
     )
     const { store, channels, phase } = await storeWith(places)
-    // Nothing works on this Mac in a project of its own: no question.
     store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
     if (phase()?.phase === "confirming") store.dispatch(confirmPlace("desktop"))
     expect(phase()).toMatchObject({ phase: "moving", step: "signIn" })
     store.dispatch(pickPlace({ channelId: "desktop", to: "here" }))
     expect(phase()).toMatchObject({ phase: "settled" })
-    answer("connected")
+    answer("boat")
     await settle()
     expect(phase()).toMatchObject({ phase: "settled" })
-    expect(asked).not.toContain("box")
+    expect(asked).toEqual([])
     expect(channels.setHome).not.toHaveBeenCalled()
     expect(placeOf(store.getState().workspace, "desktop")).toBe("here")
   })
@@ -338,8 +397,6 @@ describe("switching where a project runs", () => {
   it("keeps a yes the window has not read yet unconfirmed, and Try again settles it", async () => {
     const { places } = cloud()
     const { store, phase, source } = await storeWith(places)
-    // The gateway takes the switch, but the read after it fails: the window
-    // still routes new sessions to this Mac, so the switch does not settle.
     source.refuse("index", "unavailable")
     store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
     store.dispatch(confirmPlace("desktop"))

@@ -6,16 +6,11 @@ import { DesktopIconProvider } from "./icon-provider"
 import { lucideIcons } from "./lucide-icons"
 import { nessaIcons } from "./nessa-icons"
 
-/** Each family's drawings, for every family `model/icon-family.ts` names. */
 export const iconFamilyDrawings: Record<IconFamilyId, DesktopIconFamily> = {
   nessa: nessaIcons,
   lucide: lucideIcons,
 }
 
-/**
- * The window's root icon provider: everything beneath it draws in the family
- * chosen in Settings › Appearance, and follows a change at once.
- */
 export function DesktopIconFamilyProvider({ children }: { children: ReactNode }) {
   const [family] = useIconFamilyPreference()
   return (

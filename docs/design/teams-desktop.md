@@ -15,7 +15,7 @@ The UI says "team"; the code and the protocol say "group".
 
 | File | Owns |
 | --- | --- |
-| `src/desktop/teams/model/team-tree.ts` | The tree read from `group.list`: paths, subtrees, which rows show, search, how many people show |
+| `src/desktop/teams/model/team-tree.ts` | The tree read from `groups.list`: paths, subtrees, which rows show, search, how many people show |
 | `src/desktop/teams/model/team-page.ts` | The team page's one state machine: rename, move and delete, each sent once and answered by sequence number |
 | `src/desktop/teams/model/owner.ts` | Owner and person shapes the components take, and counts in words |
 | `src/desktop/teams/ui/teams-list.tsx` | The Teams tree with Find a team |

@@ -53,7 +53,7 @@ it("[DHLP-002|test|panel-tab-waits-for-shown] opens no tab and asks for no badge
       followers[0]?.list({
         conversations: [
           {
-            conversationId: "server",
+            sessionId: "server",
             title: "Release",
             preview: null,
             updatedAtMs: 1,

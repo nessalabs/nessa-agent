@@ -1,69 +1,57 @@
-use super::super::provider_slots::McpSlots;
-use super::super::socket::{failure, success};
-use super::{json, Answer, Call, Refused};
-use crate::installed_apps::transfer::{TransferError, Transfers};
+use super::issue_access::{code, Asking, Refused};
+use super::provider_connection::ProviderConnection;
+use super::provider_slots::McpSlots;
 use crate::providers::slot_pages::{OpenedPage, SlotPages};
 use crate::providers::slots::{
     fits_call, fits_page, slot_input, CommentOutcome, ProviderSlots, ReactOutcome, ReactionTarget,
     SlotError, SlotName, SlotWriter,
 };
-use nessa_issues::domain::ProjectId;
-use nessa_protocol::product::generated as wire;
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_contract_work::shapes::{
+    IssueErrorCode as Code, IssueSlotCall, IssueSlotName, IssueSlotPage, IssuesCallSlotParams,
+    IssuesCallSlotResult, IssuesOpenSlotResult, PluginTransfer,
+};
+use nessa_installed_apps::transfer::{TransferError, Transfers};
+use nessa_issues::domain::{Issue, ProjectId};
+use nessa_issues_wire::TrackerRefused;
 use nessa_timer::clock;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
-use wire::IssueErrorCode as Code;
+const INLINE_BYTES: usize = nessa_issues_wire::BUDGET;
 
-const INLINE_BYTES: usize = super::BUDGET;
+pub(super) struct Pages<'a> {
+    pub(super) asking: Asking<'a>,
+    pub(super) connection: Option<Arc<ProviderConnection>>,
+    pub(super) transfers: Option<Arc<Mutex<Transfers>>>,
+}
 
-pub(super) fn close_page(
-    state: &super::ProductRouteState,
-    frame: &RequestFrame,
-) -> OutgoingMessage {
-    let Ok(params) = serde_json::from_value::<wire::IssueSlotCloseParams>(frame.params.clone())
-    else {
-        return failure(&frame.id, Code::InvalidRequest.as_str());
+impl From<Refused> for TrackerRefused {
+    fn from(refusal: Refused) -> Self {
+        Self::before(code(&refusal))
+    }
+}
+
+fn commented(outcome: CommentOutcome) -> IssuesCallSlotResult {
+    let (outcome, comment) = match outcome {
+        CommentOutcome::Applied { comment } => ("applied", Some(comment)),
+        CommentOutcome::Unknown => ("unknown", None),
     };
-    close(state, &params.page);
-    success(&frame.id, &wire::EmptyResult {})
-}
-
-pub(super) fn end_named_page(state: &super::ProductRouteState, frame: &RequestFrame) {
-    if frame.method != "issue.slotCall" {
-        return;
-    }
-    if let Some(page) = frame.params.get("page").and_then(serde_json::Value::as_str) {
-        close(state, page);
+    IssuesCallSlotResult {
+        outcome: outcome.to_owned(),
+        comment,
     }
 }
 
-fn close(state: &super::ProductRouteState, page: &str) {
-    if let Some(pages) = state.slot_pages.as_ref() {
-        if let Ok(mut pages) = pages.lock() {
-            pages.close(page);
-        }
+fn reacted(outcome: ReactOutcome) -> IssuesCallSlotResult {
+    let outcome = match outcome {
+        ReactOutcome::Applied => "applied",
+        ReactOutcome::Pending => "pending",
+        ReactOutcome::Unknown => "unknown",
+    };
+    IssuesCallSlotResult {
+        outcome: outcome.to_owned(),
+        comment: None,
     }
-}
-
-pub(crate) fn end_slot_pages(state: &super::ProductRouteState) {
-    if let Some(pages) = state.slot_pages.as_ref() {
-        if let Ok(mut pages) = pages.lock() {
-            pages.end();
-        }
-    }
-}
-
-pub(crate) fn attach_slot_pages(state: &mut super::ProductRouteState) {
-    let over_mcp = state.github_provider.is_some()
-        || state
-            .provider_probe
-            .as_ref()
-            .is_some_and(|probe| probe.mcp.is_some());
-    #[cfg(test)]
-    let over_mcp = over_mcp || state.provider_slots.is_some();
-    state.slot_pages = over_mcp.then(|| Arc::new(Mutex::new(SlotPages::default())));
 }
 
 enum Slots<'c> {
@@ -82,43 +70,53 @@ impl Slots<'_> {
     }
 }
 
-impl Call<'_> {
-    pub(super) async fn slot(&self) -> Answer {
-        let params: wire::IssueSlotParams = self.params()?;
-        let slot = slot_name(params.slot);
-        let issue = self.allowed_issue(&params.issue).await?;
+impl Pages<'_> {
+    pub(super) async fn open(
+        &self,
+        issue: &Issue,
+        slot: IssueSlotName,
+    ) -> Result<IssuesOpenSlotResult, TrackerRefused> {
+        Ok(self.opened(issue, slot_name(slot)).await?)
+    }
+
+    async fn opened(&self, issue: &Issue, slot: SlotName) -> Result<IssuesOpenSlotResult, Refused> {
         let source_version = self.source_version(&issue.project).await?;
-        let none = wire::IssueSlotResult {
-            issue_version: issue.version,
-            source_version,
+        let none = IssuesOpenSlotResult {
+            issue_revision: issue.version,
+            source_revision: source_version,
             page_id: None,
             page: None,
             transfer: None,
         };
         let Some(held) = self.slots() else {
-            return json(&none);
+            return Ok(none);
         };
         let slots = held.get();
         let link = match slots
-            .link(&self.owner, &issue.project, &issue.id, source_version)
+            .link(
+                &self.asking.owner,
+                &issue.project,
+                &issue.id,
+                source_version,
+            )
             .await
         {
             Ok(Some(link)) => link,
-            Ok(None) | Err(SlotError::Revoked | SlotError::Closed) => return json(&none),
+            Ok(None) | Err(SlotError::Revoked | SlotError::Closed) => return Ok(none),
             Err(error) => return Err(refused(error)),
         };
         if !slots.offers(&link, slot).await.map_err(refused)? {
-            return json(&none);
+            return Ok(none);
         }
         let page = match slots.page(&link, slot).await {
             Ok(Some(page)) => page,
-            Ok(None) | Err(SlotError::Revoked | SlotError::Closed) => return json(&none),
+            Ok(None) | Err(SlotError::Revoked | SlotError::Closed) => return Ok(none),
             Err(error) => return Err(refused(error)),
         };
         let Some(input) = slot_input(slot, &link, &page) else {
-            return json(&none);
+            return Ok(none);
         };
-        let page = wire::IssueSlotPage {
+        let page = IssueSlotPage {
             uri: page.uri,
             html: page.html,
             input_json: input.to_string(),
@@ -126,11 +124,11 @@ impl Call<'_> {
         };
         let shaped = serde_json::to_value(&page).map_err(|_| Refused::Unavailable)?;
         if !fits_page(&shaped) {
-            return json(&none);
+            return Ok(none);
         }
         let page_id = Uuid::new_v4().to_string();
         let opened = OpenedPage {
-            owner: self.owner.clone(),
+            owner: self.asking.owner.clone(),
             project: issue.project.clone(),
             issue: issue.id.clone(),
             slot,
@@ -139,16 +137,16 @@ impl Call<'_> {
             grant: link.grant.clone(),
             version: link.version.clone(),
         };
-        let inline = wire::IssueSlotResult {
+        let inline = IssuesOpenSlotResult {
             page_id: Some(page_id.clone()),
             page: Some(page),
             ..none
         };
         let encoded = serde_json::to_vec(&inline).map_err(|_| Refused::Unavailable)?;
         self.pages(|pages| pages.open(page_id.clone(), opened))?
-            .map_err(|_| Refused::Code(Code::IssueSlotCapacity))?;
+            .map_err(|_| Refused::Code(Code::IssueSlotLimitReached))?;
         if encoded.len() <= INLINE_BYTES {
-            return json(&inline);
+            return Ok(inline);
         }
         let held = serde_json::to_vec(&inline.page)
             .map_err(|_| Refused::Unavailable)
@@ -157,39 +155,42 @@ impl Call<'_> {
             Ok(held) => held,
             Err(refusal) => return Err(self.end_page(&page_id, refusal)),
         };
-        json(&wire::IssueSlotResult {
-            issue_version: inline.issue_version,
-            source_version: inline.source_version,
+        Ok(IssuesOpenSlotResult {
+            issue_revision: inline.issue_revision,
+            source_revision: inline.source_revision,
             page_id: inline.page_id,
             page: None,
             transfer: Some(held),
         })
     }
 
-    pub(super) async fn slot_call(&self) -> Answer {
-        if !fits_call(&self.frame.params) {
-            return Err(Refused::Invalid);
+    pub(super) async fn call(
+        &self,
+        params: IssuesCallSlotParams,
+    ) -> Result<IssuesCallSlotResult, TrackerRefused> {
+        let said = serde_json::to_value(&params).ok();
+        if !said.is_some_and(|said| fits_call(&said)) {
+            return Err(Refused::Invalid.into());
         }
-        let params: wire::IssueSlotCallParams = self.params()?;
         let call = Asked::from_wire(params.call)?;
         let opened = self
             .pages(|pages| pages.get(&params.page).cloned())?
-            .filter(|opened| opened.owner == self.owner)
+            .filter(|opened| opened.owner == self.asking.owner)
             .ok_or(Refused::Code(Code::IssueSlotClosed))?;
-        let issue = match self.allowed_issue(opened.issue.as_str()).await {
+        let issue = match self.asking.allowed_issue(opened.issue.as_str()).await {
             Ok(issue) => issue,
-            Err(refusal) => return Err(self.end_page(&params.page, refusal)),
+            Err(refusal) => return Err(self.end_page(&params.page, refusal).into()),
         };
         if self.source_version(&issue.project).await? != opened.source_version
             || issue.version != opened.issue_version
         {
-            return Err(self.end_page(&params.page, Refused::Code(Code::IssueSlotClosed)));
+            return Err(self.closed(&params.page));
         }
         let held = self.slots().ok_or(Refused::Code(Code::IssueSlotClosed))?;
         let slots = held.get();
         let link = match slots
             .link(
-                &self.owner,
+                &self.asking.owner,
                 &issue.project,
                 &issue.id,
                 opened.source_version,
@@ -197,22 +198,22 @@ impl Call<'_> {
             .await
         {
             Ok(Some(link)) if link.grant == opened.grant && link.version == opened.version => link,
-            Ok(_) => return Err(self.end_page(&params.page, Refused::Code(Code::IssueSlotClosed))),
-            Err(error) => return Err(self.end_page_on(&params.page, error)),
+            Ok(_) => return Err(self.closed(&params.page)),
+            Err(error) => return Err(self.end_page_on(&params.page, error).into()),
         };
         let offered = slots
             .offers(&link, opened.slot)
             .await
             .map_err(|error| self.end_page_on(&params.page, error))?;
         if !offered {
-            return Err(self.end_page(&params.page, Refused::Code(Code::IssueSlotClosed)));
+            return Err(self.closed(&params.page));
         }
         if self.source_version(&issue.project).await? != opened.source_version {
-            return Err(self.end_page(&params.page, Refused::Code(Code::IssueSlotClosed)));
+            return Err(self.closed(&params.page));
         }
         let still_open = self.pages(|pages| pages.get(&params.page) == Some(&opened))?;
         if !still_open {
-            return Err(Refused::Code(Code::IssueSlotClosed));
+            return Err(Refused::Code(Code::IssueSlotClosed).into());
         }
         let slot = opened.slot;
         let shown = || {
@@ -220,40 +221,37 @@ impl Call<'_> {
                 .unwrap_or(false)
         };
         let writer = SlotWriter {
-            principal: self.session.context().principal_id().clone(),
+            principal: self.asking.session.context().principal_id().clone(),
             slot,
             shown: &shown,
         };
-        let answer = match call {
-            Asked::Comment(body) => match slots.comment(&link, &writer, body).await {
-                Ok(CommentOutcome::Applied { comment }) => wire::IssueSlotCallResult {
-                    outcome: "applied".to_owned(),
-                    comment: Some(comment),
-                },
-                Ok(CommentOutcome::Unknown) => wire::IssueSlotCallResult {
-                    outcome: "unknown".to_owned(),
-                    comment: None,
-                },
-                Err(error) => return Err(self.end_page_on(&params.page, error)),
-            },
+        let written = match call {
+            Asked::Comment(body) => slots.comment(&link, &writer, body).await.map(commented),
             Asked::React {
                 target,
                 reaction,
                 on,
-            } => match slots.react(&link, &writer, target, reaction, on).await {
-                Ok(outcome) => wire::IssueSlotCallResult {
-                    outcome: match outcome {
-                        ReactOutcome::Applied => "applied",
-                        ReactOutcome::Pending => "pending",
-                        ReactOutcome::Unknown => "unknown",
-                    }
-                    .to_owned(),
-                    comment: None,
-                },
-                Err(error) => return Err(self.end_page_on(&params.page, error)),
-            },
+            } => slots
+                .react(&link, &writer, target, reaction, on)
+                .await
+                .map(reacted),
         };
-        json(&answer)
+        written.map_err(|error| {
+            let refusal = code(&self.end_page_on(&params.page, error));
+            match error {
+                SlotError::Unavailable | SlotError::Store => TrackerRefused::during(refusal),
+                SlotError::Revoked
+                | SlotError::Denied
+                | SlotError::Stale
+                | SlotError::Invalid
+                | SlotError::Closed => TrackerRefused::before(refusal),
+            }
+        })
+    }
+
+    fn closed(&self, page: &str) -> TrackerRefused {
+        self.end_page(page, Refused::Code(Code::IssueSlotClosed))
+            .into()
     }
 
     fn end_page(&self, page: &str, refusal: Refused) -> Refused {
@@ -273,37 +271,36 @@ impl Call<'_> {
     }
 
     fn pages<T>(&self, step: impl FnOnce(&mut SlotPages) -> T) -> Result<T, Refused> {
-        let pages = self
-            .state
-            .slot_pages
+        let connection = self
+            .connection
             .as_ref()
             .ok_or(Refused::Code(Code::IssueSlotClosed))?;
-        let mut pages = pages.lock().map_err(|_| Refused::Unavailable)?;
-        Ok(step(&mut pages))
+        Ok(connection.pages(step))
     }
 
     fn slots(&self) -> Option<Slots<'_>> {
-        let slots = McpSlots::for_session(self.state, self.session, &self.frame.id)
-            .map(|slots| Slots::Mcp(Box::new(slots)));
+        let slots =
+            McpSlots::for_session(self.asking.state, self.asking.session, self.asking.request)
+                .map(|slots| Slots::Mcp(Box::new(slots)));
         #[cfg(test)]
-        let slots = slots.or_else(|| self.state.provider_slots.clone().map(Slots::Given));
+        let slots = slots.or_else(|| self.asking.state.provider_slots.clone().map(Slots::Given));
         slots
     }
 
     async fn source_version(&self, project: &ProjectId) -> Result<u64, Refused> {
-        let Some(sources) = self.service.sources() else {
+        let Some(sources) = self.asking.service.sources() else {
             return Ok(0);
         };
         let view = sources
-            .view(self.owner.clone(), project.clone())
+            .view(self.asking.owner.clone(), project.clone())
             .await
             .map_err(|_| Refused::Unavailable)?;
         Ok(view.row.as_ref().map_or(0, |row| row.version))
     }
 
-    fn hold(&self, bytes: Vec<u8>) -> Result<wire::AppTransfer, Refused> {
+    fn hold(&self, bytes: Vec<u8>) -> Result<PluginTransfer, Refused> {
         let held = self.transfers(|transfers| transfers.hold(bytes, clock::now()))?;
-        Ok(wire::AppTransfer {
+        Ok(PluginTransfer {
             transfer_id: held.transfer_id,
             size: held.size,
             digest: held.digest,
@@ -311,21 +308,19 @@ impl Call<'_> {
     }
 }
 
-impl Call<'_> {
+impl Pages<'_> {
     fn transfers<T>(
         &self,
         step: impl FnOnce(&mut Transfers) -> Result<T, TransferError>,
     ) -> Result<T, Refused> {
         let transfers = self
-            .state
-            .accounts
-            .app_transfers
+            .transfers
             .as_ref()
-            .ok_or(Refused::Code(Code::IssueSlotCapacity))?;
+            .ok_or(Refused::Code(Code::IssueSlotLimitReached))?;
         let mut transfers = transfers.lock().map_err(|_| Refused::Unavailable)?;
         step(&mut transfers).map_err(|error| match error {
             TransferError::Capacity | TransferError::TooLarge => {
-                Refused::Code(Code::IssueSlotCapacity)
+                Refused::Code(Code::IssueSlotLimitReached)
             }
             TransferError::NotFound | TransferError::Invalid | TransferError::Mismatch => {
                 Refused::Unavailable
@@ -344,7 +339,7 @@ enum Asked {
 }
 
 impl Asked {
-    fn from_wire(call: wire::IssueSlotCall) -> Result<Self, Refused> {
+    fn from_wire(call: IssueSlotCall) -> Result<Self, Refused> {
         match (
             call.tool.as_str(),
             call.body,
@@ -374,16 +369,16 @@ fn refused(error: SlotError) -> Refused {
     Refused::Code(match error {
         SlotError::Unavailable => Code::IssueSourceUnreachable,
         SlotError::Revoked => Code::IssueNotFound,
-        SlotError::Denied => Code::IssueNotPermitted,
-        SlotError::Stale => Code::IssueStale,
+        SlotError::Denied => Code::NotAllowed,
+        SlotError::Stale => Code::RevisionMoved,
         SlotError::Closed => Code::IssueSlotClosed,
         SlotError::Invalid => return Refused::Invalid,
-        SlotError::Store => Code::IssuesUnavailable,
+        SlotError::Store => Code::Unavailable,
     })
 }
 
-fn slot_name(name: wire::IssueSlotName) -> SlotName {
+fn slot_name(name: IssueSlotName) -> SlotName {
     match name {
-        wire::IssueSlotName::IssueDetails => SlotName::IssueDetails,
+        IssueSlotName::IssueDetails => SlotName::IssueDetails,
     }
 }

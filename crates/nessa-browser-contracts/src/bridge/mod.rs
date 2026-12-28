@@ -62,9 +62,9 @@ pub use wire::{
     accept_policy, accept_read, accept_shot, accept_view, act_line, act_request, describe_line,
     describe_request, hello_line, hello_ok, navigate_line, navigate_request, policy_line,
     policy_request, read_line, read_request, refusal_name, screenshot_line, screenshot_request,
-    view_line, view_request, AcceptedDescribe, AcceptedRead, AcceptedShot, AcceptedTab, ActAsk,
-    ActReport, BridgeCall, DescribeTab, HostAsk, NavigateAsk, NavigateReport, PolicyAsk,
-    PolicyReport, ShotWire, ViewReport, WireError, WireRead,
+    view_line, view_request, AcceptedDescribe, AcceptedTab, ActAsk, ActReport, BridgeCall,
+    DescribeTab, HostAsk, NavigateAsk, NavigateReport, PolicyAsk, PolicyReport, ShotWire,
+    ViewReport, WireError, WireRead,
 };
 
 #[cfg(test)]

@@ -7,7 +7,6 @@ use sha2::{Digest as _, Sha256};
 
 pub const CALLER_TAG: &str = "nessa-enterprise-caller/v1";
 pub const ADMIN_INTENT_TAG: &str = "nessa-enterprise-admin-intent/v1";
-pub const ADMIN_INTENT_NONCE_CHARS: usize = 43;
 
 pub fn caller_proof_bytes(proof: &CallerProof) -> Vec<u8> {
     canonical(&json!({

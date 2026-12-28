@@ -1,4 +1,4 @@
-import { permissionTargets } from "@nessa/client"
+import { permissionTargets } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
@@ -30,7 +30,7 @@ function fixture(overrides: Partial<ConversationEffects> = {}) {
   const close = vi.fn(async () => {})
   const effects: ConversationEffects = {
     ...scenarioEffects("echo"),
-    create: async (conversationId) => ({ conversationId }),
+    create: async (sessionId) => ({ sessionId }),
     close,
     setApprovalMode: async (_id, mode) => mode,
     follow: (id, follower) => {
@@ -57,14 +57,14 @@ function replace(store: ReturnType<typeof makeStore>, remote = B) {
 it.each([A, B])(
   "LT1: a close waiting for preparation cannot publish into a restored tab for %s",
   async (remote) => {
-    const opening = deferred<{ conversationId: string }>()
+    const opening = deferred<{ sessionId: string }>()
     const { store, close, follows } = fixture({ create: () => opening.promise })
     const pending = store.dispatch(
       controlConversation({ id: "c0", control: { kind: "close" } }),
     )
     const id = replace(store, remote)
     const before = store.getState().conversation.conversations[0]
-    opening.resolve({ conversationId: A })
+    opening.resolve({ sessionId: A })
     await pending
     expect(close).toHaveBeenCalledWith(A)
     expect(store.getState().conversation.conversations[0]).toEqual(before)
@@ -83,11 +83,11 @@ it("LT2: an old permission failure after effect admission does not mark or follo
     },
   })
   const [target] = permissionTargets({
-    conversationId: A,
+    sessionId: A,
     permissions: [
       {
-        review: "0".repeat(32),
-        executionId: "turn",
+        reviewId: "0".repeat(32),
+        turnId: "turn",
         permissionId: "review",
         options: [{ id: "allow" }],
       },
@@ -110,8 +110,8 @@ it("LT2: an old permission failure after effect admission does not mark or follo
 })
 
 it("LT3: finishing an older control does not clear a newer same-conversation control", async () => {
-  const oldOpening = deferred<{ conversationId: string }>()
-  const newOpening = deferred<{ conversationId: string }>()
+  const oldOpening = deferred<{ sessionId: string }>()
+  const newOpening = deferred<{ sessionId: string }>()
   const create = vi
     .fn()
     .mockReturnValueOnce(oldOpening.promise)
@@ -125,13 +125,13 @@ it("LT3: finishing an older control does not clear a newer same-conversation con
     controlConversation({ id, control: { kind: "setApprovalMode", mode: "ask" } }),
   )
   expect(store.getState().conversation.conversations[0].controlPending).toBe(true)
-  oldOpening.resolve({ conversationId: A })
+  oldOpening.resolve({ sessionId: A })
   await old
   expect(store.getState().conversation.conversations[0].controlPending).toBe(true)
   expect(
     store.getState().conversation.conversations[0].cancellationStatus,
   ).toBeUndefined()
-  newOpening.resolve({ conversationId: A })
+  newOpening.resolve({ sessionId: A })
   await newer
   expect(store.getState().conversation.conversations[0].controlPending).toBe(false)
 })
@@ -144,7 +144,7 @@ it.each(["success", "failure"] as const)(
     let executionId = ""
     const { store, follows } = fixture({
       submit: (input) => {
-        executionId = input.executionId
+        executionId = input.turnId
         entered.resolve()
         return sending.promise
       },
@@ -154,7 +154,7 @@ it.each(["success", "failure"] as const)(
     replace(store)
     const before = store.getState().conversation.conversations[0]
     if (outcome === "success")
-      sending.resolve({ conversationId: A, executionId, disposition: "queued" })
+      sending.resolve({ sessionId: A, turnId: executionId, disposition: "queued" })
     else sending.reject(new Error("Old A send failed"))
     await pending
     expect(store.getState().conversation.conversations[0]).toEqual(before)

@@ -9,11 +9,12 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { ChangeGuide } from "@nessa/client"
+import type { ChangeGuide } from "@nessa/client/internal"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { systemProcesses } from "../../src/process.ts"
 import { chat, openChat } from "../pages/chat.ts"
 import { STEP_MS, replyText, waitForTurn } from "../turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const CHANGE_GUIDE: ChangeGuide = {
   overview: {
@@ -110,32 +111,36 @@ export default story(
       writeFileSync(join(repository, "new.txt"), "new\n")
       const gitBefore = treeBytes(join(repository, ".git"))
 
-      const listedAgent = (await client.agents.list()).agents.find(
+      const listedAgent = (await client.agents.list()).items.find(
         (each) => each.agent === "codex",
       )
       assert.ok(
         listedAgent?.defaultModel,
         "gateway must offer codex with a default model",
       )
-      const channel = await client.channels.create({
-        requestId: `eval-changes-${world.id}`,
-        name: "Changes eval",
-        folder: repository,
+      const channel = (
+        await client.projects.create(
+          {
+            name: "Changes eval",
+            folder: repository,
+            agent: "codex",
+            model: listedAgent.defaultModel,
+            coordinator: false,
+          },
+          { requestId: `eval-changes-${world.id}` },
+        )
+      ).project
+
+      const { sessionId: conversationId } = await newChat(client, {
         agent: "codex",
-        model: listedAgent.defaultModel,
-        coordinator: false,
+        projectId: channel.projectId,
       })
 
-      const { conversationId } = await client.conversation.create({
-        agent: "codex",
-        channelId: channel.channelId,
-      })
-
-      const listed = await client.changes.read({ conversationId })
+      const listed = await client.sessions.listChanges({ sessionId: conversationId })
       assert.equal(listed.state, "ready")
       const version = listed.version
-      assert.ok(version, "ready changes.read must return a version")
-      const rows = listed.files ?? []
+      assert.ok(version, "ready changes.list must return a version")
+      const rows = listed.items ?? []
       assert.equal(rows.length, 2)
       const findRow = (path: string) => rows.find((each) => each.path === path)
       assert.equal(findRow("a.txt")?.status, "modified")
@@ -145,8 +150,8 @@ export default story(
         const found = findRow(path)
         let bytes = Buffer.alloc(0)
         for (;;) {
-          const range = await client.changes.file({
-            conversationId,
+          const range = await client.sessions.readChangeFile({
+            sessionId: conversationId,
             version,
             path,
             side: which,
@@ -195,9 +200,7 @@ export default story(
       })
 
       const prompt = "read changes and write change guide"
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, prompt),
-      )
+      await sendText(client, conversationId, prompt)
       const { turn } = await waitForTurn(
         client,
         conversationId,
@@ -209,19 +212,23 @@ export default story(
       assert.equal(turn.status, "completed")
       assert.ok(replyText(turn).includes('"stored":true'))
 
-      const kept = await client.changes.guideRead({ conversationId })
+      const kept = await client.sessions.getChangeGuide({ sessionId: conversationId })
       assert.equal(kept.root, listed.root)
       assert.equal(kept.version, version)
       assert.equal(kept.guide?.overview?.title, CHANGE_GUIDE.overview.title)
 
       writeFileSync(join(repository, "a.txt"), "one\ntwo\nthree\n")
-      const stale = await client.changes
-        .guideSet({ conversationId, version, guide: CHANGE_GUIDE })
+      const stale = await client.sessions
+        .setChangeGuide({
+          sessionId: conversationId,
+          ifVersion: version,
+          guide: CHANGE_GUIDE,
+        })
         .then(
           () => "stored",
           (error: { readonly code?: string }) => error.code ?? "error",
         )
-      assert.equal(stale, "guide_stale")
+      assert.equal(stale, "revision_moved")
 
       const window = await people.owner.window("chromium")
       try {

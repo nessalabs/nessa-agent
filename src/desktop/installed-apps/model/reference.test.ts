@@ -7,7 +7,7 @@ const listing = (id: string): ChatListing =>
 
 describe("what the window shows for a reference (APPREF-001)", () => {
   it("[APPREF-001|test|own-chat-opens] shows a chat it lists", () => {
-    expect(shownFor({ kind: "chat", conversationId: "mine" }, listing)).toEqual({
+    expect(shownFor({ kind: "session", sessionId: "mine" }, listing)).toEqual({
       kind: "show",
       conversationId: "mine",
     })
@@ -19,7 +19,7 @@ describe("what the window shows for a reference (APPREF-001)", () => {
       ["gone", "not_found"],
       ["__proto__", "not_found"],
     ])
-      expect(shownFor({ kind: "chat", conversationId }, listing)).toEqual({
+      expect(shownFor({ kind: "session", sessionId: conversationId }, listing)).toEqual({
         kind: "refused",
         code,
       })
@@ -31,9 +31,9 @@ describe("what the window shows for a reference (APPREF-001)", () => {
       null,
       "mine",
       {},
-      { kind: "chat" },
-      { kind: "chat", conversationId: "" },
-      { kind: "file", conversationId: "mine" },
+      { kind: "session" },
+      { kind: "session", sessionId: "" },
+      { kind: "file", sessionId: "mine" },
     ])
       expect(shownFor(asked, listing)).toEqual({
         kind: "refused",

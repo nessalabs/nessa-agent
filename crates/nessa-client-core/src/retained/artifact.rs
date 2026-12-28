@@ -17,9 +17,9 @@ use crate::read_only_sync::application::{GatewayError, HeldFileRefusal};
 use crate::read_only_sync::domain::{HeldFile, MAX_HELD_FILE_BYTES};
 use crate::read_only_sync::infrastructure::gateway::GatewayConnection;
 use crate::read_only_sync::infrastructure::held_file::DiskFiles;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_session_view::domain::ConversationId;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -293,17 +293,17 @@ fn file_step(step: FileStep) -> ArtifactFileStep {
 }
 
 /// A range that stayed busy through every retry is unreachable, the same
-/// outcome as a subscription that answers `temporarily_unavailable`.
+/// outcome as a follow that answers `busy`.
 /// `fetch_held_file` has already asked the range again for each busy pause.
 /// Every other recognized conversation product code stays that code: a
 /// released file, an unreadable artifact, a missing conversation, and any
-/// other code `artifact.read` is taught. They are not this device's authority
-/// being refused, so pinned status is not asked again. `forbidden` and
-/// `unauthorized` are not conversation codes and still use [`failure`].
+/// other code `artifacts.read` is taught. They are not this device's authority
+/// being refused, so pinned status is not asked again. `not_allowed` and
+/// `not_signed_in` are not conversation codes and still use [`failure`].
 pub(super) fn held_file_failure(error: GatewayError) -> ReadFailure {
     match error {
         GatewayError::HeldFile(HeldFileRefusal::Conversation(code)) => match code {
-            ConversationErrorCode::TemporarilyUnavailable => ReadFailure::Unreachable,
+            SessionErrorCode::Busy | SessionErrorCode::Unavailable => ReadFailure::Unreachable,
             code => ReadFailure::Product(code),
         },
         other => failure(other),
@@ -512,16 +512,12 @@ fn publish_part(ending: &Stopping, part: &mut impl HeldPart) -> PublishEnd {
             result: Err(refusal),
         };
     }
-    // The sync can cross the deadline. The link has not started.
-    // Note that end before returning, so a later stop does not replace it.
     if ending.note_end() {
         return PublishEnd {
             phase: Publication::Stopped,
             result: Err(KeepRefusal::Stopped),
         };
     }
-    // Read the deadline again inside the gate, immediately before the link.
-    // An expiry in the gap after the check above has not started publication.
     match stop.admit(|| {
         if ending.note_end() {
             None
@@ -581,9 +577,6 @@ impl FetchFiles for StopGate<'_> {
     }
     fn keep(&mut self) -> Result<(), KeepRefusal> {
         let end = publish_part(self.ending, &mut self.files);
-        // Only a gate that refused the link becomes `ReadFailure::Stopped`.
-        // A failure already returned, including a cleanup failure after the
-        // link, keeps its cause.
         self.keep_saw_stop = end.phase == Publication::Stopped;
         end.result
     }

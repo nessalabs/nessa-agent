@@ -43,7 +43,7 @@ Keys == Accts \X Periods
 
 VARIABLES
   period,   \* the store clock's current period (owner: the egress store)
-  limit,    \* [Accts -> Nat] (owner: the egress store, written by budget.set)
+  limit,    \* [Accts -> Nat] (owner: the egress store, written by budgets.set)
   settled,  \* [Keys -> Nat] counter: cost of settled rows (owner: the egress store)
   reserved, \* [Keys -> Nat] counter: W per open permit (owner: the egress store)
   lowered,  \* the admin's one limit change happened
@@ -114,7 +114,7 @@ Refuse(x) ==
   /\ UNCHANGED <<period, limit, settled, reserved, lowered, fwds, rows>>
 
 \* An admin sets a first limit on person px, who had none, in the middle of
-\* a period (budget.set, CAS on the limits' revision). Lowering an existing
+\* a period (budgets.set, CAS on the limits' revision). Lowering an existing
 \* limit is the same write: a smaller number in force from this commit.
 SetLimit(a) ==
   /\ ~lowered

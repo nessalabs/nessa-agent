@@ -3,7 +3,7 @@ import type {
   AdminChange,
   AdminRow,
   InspectedInvite,
-  InviteRow,
+  InviteRows,
   PeoplePage,
 } from "../model/enterprise-admin"
 
@@ -13,13 +13,23 @@ export class AdminRefusal extends Error {
   }
 }
 
+export interface AdminChangeSteps {
+  readonly signal: AbortSignal
+  signingIn(open: () => void): void
+  signedIn(): void
+}
+
 export interface EnterpriseAdmin {
-  invites(): Promise<readonly InviteRow[]>
+  invites(): Promise<InviteRows>
   admins(): Promise<readonly AdminRow[]>
   people(query: string, after: string | null): Promise<PeoplePage>
   inspectInvite(token: string): Promise<InspectedInvite>
   join(token: string): Promise<void>
-  run(change: AdminChange, expectedRevision: number): Promise<AdminAnswer>
+  run(
+    change: AdminChange,
+    expectedRevision: number,
+    steps: AdminChangeSteps,
+  ): Promise<AdminAnswer>
 }
 
 export const codeOf = (error: unknown): string =>

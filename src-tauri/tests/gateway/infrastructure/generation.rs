@@ -54,8 +54,6 @@ fn reverting_configuration_gets_fresh_generation_and_failed_bootstrap_retry_reus
     let selected =
         select_generation(&configuration_a, Some(&current), None, || Ok(NEW.into())).unwrap();
     assert_eq!(selected, NEW);
-    // Publication happened but bootstrap failed: the next reconciliation must not
-    // assign another identity to the same already-published desired definition.
     let published = installed(&configuration_a, &selected);
     assert_eq!(
         select_generation(&configuration_a, Some(&published), None, || panic!(

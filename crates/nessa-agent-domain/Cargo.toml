@@ -1,0 +1,25 @@
+[package]
+name = "nessa-agent-domain"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+description = "Agent execution values and rules, without I/O or a runtime"
+publish = false
+
+[features]
+# Counters the tests of the crates above this one read. Production builds leave it off.
+test-support = []
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+nessa-types = { path = "../nessa-types" }
+sha2 = "0.10"
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
+tokio = { version = "1", features = ["rt", "macros", "process", "io-util", "sync", "time", "net"] }
+
+[lints]
+workspace = true

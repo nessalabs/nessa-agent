@@ -126,7 +126,7 @@ export default story(
 
       const calls = (view.tools ?? []).filter(
         (tool) =>
-          tool.executionId === turn.executionId &&
+          tool.turnId === turn.turnId &&
           tool.mcp?.server === "nessa-agents" &&
           tool.mcp.tool === "update_plan",
       )
@@ -138,7 +138,7 @@ export default story(
         (view.plan?.steps ?? []).map((each) => each.status),
         ["done", "skipped", ...FINAL_PENDING.map(() => "pending")],
       )
-      assert.ok(view.plan?.version.startsWith(`${turn.executionId}/`))
+      assert.ok(view.plan?.version.startsWith(`${turn.turnId}/`))
 
       const pane = window.page.locator(chat.focusedPane)
       const card = pane.locator("[data-plan-in-chat]")
@@ -334,10 +334,8 @@ export default story(
       )
       assert.equal(second.view.plan, undefined)
       assert.deepEqual(
-        second.view.messages.flatMap((each) =>
-          each.plan ? [each.plan.executionId] : [],
-        ),
-        [turn.executionId],
+        second.view.messages.flatMap((each) => (each.plan ? [each.plan.turnId] : [])),
+        [turn.turnId],
       )
       await scrollTo("start")
       await tray.waitFor({ state: "detached", timeout: STEP_MS })
@@ -399,8 +397,8 @@ export default story(
       )
       assert.equal(third.view.plan, undefined)
       assert.deepEqual(
-        third.view.messages.flatMap((each) => (each.plan ? [each.plan.executionId] : [])),
-        [turn.executionId, third.turn.executionId],
+        third.view.messages.flatMap((each) => (each.plan ? [each.plan.turnId] : [])),
+        [turn.turnId, third.turn.turnId],
       )
       await scrollTo("end")
       const thirdText = pane.getByText("Third turn set a newer plan.")
@@ -410,7 +408,7 @@ export default story(
       assert.ok(textBox && doneBox && doneBox.y > textBox.y)
       assert.equal(await pill.count(), 0)
 
-      const older = pane.locator(`[data-plan-in-chat="${turn.executionId}"]`)
+      const older = pane.locator(`[data-plan-in-chat="${turn.turnId}"]`)
       await scrollTo("start")
       await waitFor(
         async () => {

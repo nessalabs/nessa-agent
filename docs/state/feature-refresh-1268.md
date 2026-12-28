@@ -9,8 +9,8 @@ sourceRevision: "31d023ed3e4cd60053f771d44137f6af1e1b92ca"
 diagramLinks: {}
 sources:
   - crates/nessa-conversation/src/application/placement.rs
-  - crates/nessa-conversation/src/application/service/channels.rs
-  - crates/nessa-conversation/src/application/service/app_calls.rs
+  - crates/nessa-conversation/src/application/service/moving/channels.rs
+  - crates/nessa-conversation/src/application/service/tools/app_calls.rs
 ---
 
 # Placement and access refresh evidence

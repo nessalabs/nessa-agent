@@ -85,7 +85,7 @@ and current Cedar authority. Moving another supervisor or a copy of the grants
 into the desktop would split ownership of revocation and source changes.
 
 The [preview bridge](../../../src-tauri/src/preview_pane/bridge.rs) checks
-the peer UID and token. Its [client](../../../crates/nessa-conversation/src/infrastructure/browser_bridge_client.rs)
+the peer UID and token. Its [client](../../../crates/nessa-conversation-stores/src/infrastructure/browser_bridge_client.rs)
 accepts a ready greeting and can reuse the stream. A disposable same-UID
 listener without a window answered that greeting and received a synthetic
 browser request. This establishes no viewer identity. A window label, signed
@@ -151,7 +151,7 @@ No disk cache or persistent read receipt. Keep any required local read audit
 to host-generated, content-free events in protected volatile memory. If policy
 requires a durable record, refuse the read. Sync and write audit requirements
 remain unchanged. Never put restricted bytes or derivatives into the
-[backed-up issue database or outboxes](../../../crates/nessa-gateway/src/backup/infrastructure/gateway.rs),
+[backed-up issue database or outboxes](../../../crates/nessa-server/src/composition/backup/gateway.rs),
 restore inputs, Sync Engine, relay, search, agent context, logs, crash reports,
 telemetry, remote audit or exports. Memory-only operation by itself makes no
 guarantee about OS snapshots, paging, dumps or third-party backups. Require

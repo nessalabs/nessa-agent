@@ -6,6 +6,7 @@ import {
   queueModelReply,
   seedSelection,
 } from "../pages/model-selection.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -16,7 +17,14 @@ export default story(
   },
   async (context) => {
     const selection = await seedSelection(context, "codex", "codex")
-    const { client, conversationId, current, target, source, abort } = selection
+    const {
+      client,
+      sessionId: conversationId,
+      current,
+      target,
+      source,
+      abort,
+    } = selection
     const window = await context.people.owner.window("chromium")
     const { page } = window
     try {
@@ -26,9 +34,7 @@ export default story(
       await source.queueTurn({
         steps: [{ do: "text", chunks: [working] }, { do: "wait-cancel" }],
       })
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, "Keep working until stopped"),
-      )
+      await sendText(client, conversationId, "Keep working until stopped")
       await waitFor(
         () => pane.getByText(working, { exact: true }).isVisible(),
         Boolean,
@@ -43,7 +49,7 @@ export default story(
       const waiting = pane.locator("[data-waiting-model]")
       await waitFor(() => waiting.isVisible(), Boolean, abort, "the waiting message")
       assert.ok((await waiting.innerText()).includes("Waiting for this turn to finish"))
-      const held = await client.conversation.read(conversationId)
+      const held = await client.sessions.get({ sessionId: conversationId })
       assert.equal(held.model, current.modelId)
       assert.equal(held.modelChange, undefined)
       assert.equal(held.pending.length, 0)
@@ -52,11 +58,10 @@ export default story(
       assert.equal(running.status, "running")
       await queueModelReply(source)
       await dock.getByRole("button", { name: "Stop", exact: true }).click()
-      const seen = new Set(held.messages.map((message) => message.executionId))
+      const seen = new Set(held.messages.map((message) => message.turnId))
       const view = await completedSelection(selection, page, prompt, seen)
       assert.equal(
-        view.messages.find((message) => message.executionId === running.executionId)
-          ?.status,
+        view.messages.find((message) => message.turnId === running.turnId)?.status,
         "cancelled",
       )
       assert.equal(view.messages.length, 3)

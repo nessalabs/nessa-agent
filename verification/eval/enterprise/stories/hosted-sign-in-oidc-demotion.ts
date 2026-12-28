@@ -12,9 +12,15 @@ import { signInHostedSession, type HostedSession } from "../hosted-window.ts"
 let currentIdp: HostedIdentityProvider | undefined
 
 async function changesGroups(client: PersonClient, name: string): Promise<string> {
-  return client.groups
-    .list()
-    .then((listed) => client.groups.create(listed.revision, listed.groups[0]!.id, name))
+  return client.organization
+    .listGroups()
+    .then((listed) =>
+      client.organization.createGroup({
+        ifRevision: listed.revision,
+        parentId: listed.items[0]!.groupId,
+        name,
+      }),
+    )
     .then(
       () => "changed",
       (error: { code?: string; message?: string }) =>
@@ -71,15 +77,15 @@ export default story(
       )
 
       const demoted = await lead.signIn.refresh()
-      await lead.client.auth.refresh(demoted.token)
+      await lead.client.connection.refresh({ identityToken: demoted.token })
       assert.notEqual(
         await changesGroups(lead.client, `lead ${seed} b`),
         "changed",
         "demoted plain OIDC admin can no longer change groups",
       )
 
-      const { NessaClient } = await nessaClient()
-      late = await NessaClient.connect({
+      const { connectWindow } = await nessaClient()
+      late = await connectWindow({
         stage: "ci",
         url: world.gateway.url.replace(/^http/, "ws"),
         role: "surface",

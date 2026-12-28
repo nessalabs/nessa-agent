@@ -12,13 +12,13 @@ summary: "A direct agent (its descriptor names no bundled adapter: OpenCode,
   an unenforced max-tested runs and is audited first."
 parent: gateway-host-agent-runtimes
 sources:
-  - crates/nessa-sdk/src/application/agent_execution/providers/executable_use.rs
-  - crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs
-  - crates/nessa-sdk/src/infrastructure/acp/sessions/binding.rs
-  - crates/nessa-sdk/src/infrastructure/acp/sessions/deletion.rs
-  - crates/nessa-sdk/src/infrastructure/acp/profile.rs
-  - crates/nessa-gateway/src/agents/application/reported_version.rs
-  - crates/nessa-gateway/src/agents/application/local_host_runtimes.rs
+  - crates/nessa-agent-ports/src/agent_execution/providers/executable_use.rs
+  - crates/nessa-acp/src/executions/worker.rs
+  - crates/nessa-acp/src/sessions/binding.rs
+  - crates/nessa-acp/src/sessions/deletion.rs
+  - crates/nessa-acp/src/profile.rs
+  - crates/nessa-gateway-machines/src/agents/application/reported_version.rs
+  - crates/nessa-gateway-machines/src/agents/application/local_host_runtimes.rs
   - crates/nessa-server/src/composition/host_adapter.rs
   - crates/nessa-server/src/composition/agent.rs
 sourceRevision: "91fb29fef65e299785613c3428b0c413e05d70db"

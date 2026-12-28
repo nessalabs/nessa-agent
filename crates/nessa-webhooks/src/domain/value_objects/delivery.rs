@@ -2,8 +2,6 @@ use nessa_routing_core::webhooks::DeliveryState;
 pub use nessa_routing_core::webhooks::{DeliveryError, Observation, Outcome, Phase, MAX_ATTEMPTS};
 use uuid::Uuid;
 
-/// Immutable delivery value. A transition returns the replacement to save;
-/// returning it is not a storage acknowledgement or a network effect.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Delivery {
     id: Uuid,
@@ -11,8 +9,6 @@ pub struct Delivery {
 }
 
 impl Delivery {
-    /// Restore the current durable shape through live-transition invariants.
-    /// Infrastructure refuses a malformed row rather than resetting it.
     pub(crate) fn restore(
         id: Uuid,
         epoch: u64,
@@ -47,9 +43,6 @@ impl Delivery {
         self.state.timestamp_ms()
     }
 
-    /// Call while holding the current grant and registration permits. This
-    /// checks the pinned revision, not permission: Cedar owns permission.
-    /// Save the returned Sending transition before any POST byte.
     pub fn admit(&self, current_epoch: u64, now_ms: u64) -> Result<Self, DeliveryError> {
         Ok(Self {
             id: self.id,
@@ -57,8 +50,6 @@ impl Delivery {
         })
     }
 
-    /// Resolve a live attempt. Retryable errors can have produced remote
-    /// effects; recipients deduplicate by delivery id. This is not exactly once.
     pub fn observed(&self, observation: Observation, now_ms: u64) -> Result<Self, DeliveryError> {
         Ok(Self {
             id: self.id,
@@ -66,8 +57,6 @@ impl Delivery {
         })
     }
 
-    /// The admitted attempt never invoked transport (for example its absolute
-    /// authority lifetime ended during the durable Sending acknowledgement).
     pub fn not_dispatched(&self) -> Result<Self, DeliveryError> {
         Ok(Self {
             id: self.id,
@@ -75,8 +64,6 @@ impl Delivery {
         })
     }
 
-    /// Restart has no observation for Sending. It records Unknown and does
-    /// not infer either remote success or a safe retry from a lost response.
     pub fn recovered(&self) -> Self {
         Self {
             id: self.id,
@@ -84,8 +71,6 @@ impl Delivery {
         }
     }
 
-    /// Refuse work before dispatch (grant removed, epoch changed or credential
-    /// stopped). An already Sending attempt resolves from its own observation.
     pub fn refused(&self) -> Result<Self, DeliveryError> {
         Ok(Self {
             id: self.id,

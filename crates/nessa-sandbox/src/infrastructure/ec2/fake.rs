@@ -53,11 +53,24 @@ pub struct FakeInstance {
     pub launch: Params,
 }
 
+#[derive(Clone, Debug)]
+pub struct FakeImage {
+    pub id: String,
+    pub name: String,
+    pub deployment: Option<String>,
+}
+
+impl FakeImage {
+    fn serves(&self, deployment: Option<&String>) -> bool {
+        self.deployment.is_none() || self.deployment.as_ref() == deployment
+    }
+}
+
 #[derive(Default)]
 pub struct Ec2 {
     pub instances: Vec<FakeInstance>,
     pub tokens: BTreeMap<String, ([u8; 32], String)>,
-    pub images: BTreeMap<String, String>,
+    pub images: Vec<FakeImage>,
     pub image_root_gib: u32,
     pub made: u64,
     pub lag: u32,
@@ -280,8 +293,15 @@ impl Ec2 {
             );
         }
         let image = params.get("ImageId").cloned().unwrap_or_default();
-        if !self.images.values().any(|known| known == &image) {
+        let Some(image) = self.images.iter().find(|known| known.id == image) else {
             return invalid("InvalidAMIID.NotFound", "no such image");
+        };
+        if !image.serves(tags_of(params, 1).get(DEPLOYMENT)) {
+            return failure(
+                StatusCode::FORBIDDEN,
+                "UnauthorizedOperation",
+                "the image belongs to another deployment",
+            );
         }
         if params
             .get("BlockDeviceMapping.1.DeviceName")
@@ -392,22 +412,22 @@ impl Ec2 {
     }
 
     fn describe_images(&self, params: &Params) -> Response {
-        let wanted = filters(params)
-            .into_iter()
-            .find(|(name, _)| name == &format!("tag:{IMAGE_TAG}"))
-            .map(|(_, value)| value);
+        let filters: BTreeMap<String, String> = filters(params).into_iter().collect();
+        let name = filters.get(&format!("tag:{IMAGE_TAG}"));
+        let deployment = filters.get(&format!("tag:{DEPLOYMENT}"));
         let shown: String = self
             .images
             .iter()
-            .filter(|(tag, _)| Some(*tag) == wanted.as_ref())
-            .map(|(_, id)| {
+            .filter(|image| Some(&image.name) == name)
+            .filter(|image| deployment.is_none() || image.serves(deployment))
+            .map(|image| {
                 format!(
                     "<item><imageId>{}</imageId><imageState>available</imageState>\
                      <creationDate>2026-12-06T00:00:00.000Z</creationDate>\
                      <rootDeviceName>{ROOT_DEVICE}</rootDeviceName><blockDeviceMapping><item>\
                      <deviceName>{ROOT_DEVICE}</deviceName><ebs><volumeSize>{}</volumeSize></ebs>\
                      </item></blockDeviceMapping></item>",
-                    escape(id),
+                    escape(&image.id),
                     self.image_root_gib.max(1)
                 )
             })
@@ -552,10 +572,22 @@ impl FakeEc2 {
         id
     }
 
-    pub fn admit_image(&self, tag: &str) -> String {
+    pub fn admit_image(&self, name: &str) -> String {
+        self.add_image(name, None)
+    }
+
+    pub fn admit_image_of(&self, deployment: &str, name: &str) -> String {
+        self.add_image(name, Some(deployment.to_owned()))
+    }
+
+    fn add_image(&self, name: &str, deployment: Option<String>) -> String {
         let mut ec2 = self.lock();
         let id = format!("ami-{:017x}", ec2.images.len() + 1);
-        ec2.images.insert(tag.to_owned(), id.clone());
+        ec2.images.push(FakeImage {
+            id: id.clone(),
+            name: name.to_owned(),
+            deployment,
+        });
         id
     }
 

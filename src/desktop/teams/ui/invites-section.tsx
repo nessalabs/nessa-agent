@@ -7,29 +7,25 @@ import {
   type ReactNode,
   type RefObject,
 } from "react"
-import { NessaRpcError, personInviteFault, personRefusal } from "@nessa/client"
+import { personInviteFault, refusalCode } from "@nessa/client/internal"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
-import { Input } from "@nessa-ui/react/input"
+import { ChoiceMenu, type ChoiceOption } from "../../ui/choice-menu"
 import { DesktopIcon } from "../../ui/icons"
-import { IconButton } from "../../ui/icon-button"
 import {
   initialInvites,
   inviteDetail,
-  inviteRoles,
   inviteToSend,
   invitesReducer,
   type InviteDraft,
   type InviteFault,
   type InviteFits,
-  type InviteKeeper,
   type InviteRole,
   type InviteToSend,
   type Invited,
   type UnmanagedReason,
   type WaitingInvite,
 } from "../model/team-invites"
-import { RadioList } from "./radio-list"
 import { ReadFailure } from "./read-failure"
 import { inviteRefusalText } from "./refusal-text"
 import { useAnsweredTeamRead } from "./use-team-read"
@@ -39,23 +35,14 @@ export type InviteSent =
   | { readonly kind: "invite"; readonly invite: InviteToSend }
   | { readonly kind: "withdraw"; readonly id: string }
 
-const roleWords: Record<InviteRole, { name: string; detail: string }> = {
-  member: { name: "Member", detail: "Works in chats and projects" },
-  admin: { name: "Admin", detail: "Also invites and removes people" },
-}
-
-const keeperWords: Record<InviteKeeper, string> = {
-  gateway: "Joins on first sign-in.",
-  provider: "Sends a temporary password.",
-}
+const roleOptions: readonly ChoiceOption<InviteRole>[] = [
+  { id: "member", label: "Member" },
+  { id: "admin", label: "Admin" },
+]
 
 const fits: InviteFits = (invite) => {
   const fault = personInviteFault({ email: invite.email, displayName: invite.name })
   return fault === "displayName" ? "name" : fault
-}
-
-function refusalCode(error: unknown): string | undefined {
-  return personRefusal(error) ?? (error instanceof NessaRpcError ? error.code : undefined)
 }
 
 interface ExtraPages {
@@ -73,13 +60,10 @@ const initialExtra: ExtraPages = {
 }
 
 export interface InvitesController {
-  readonly action: ReactNode
-  readonly section: ReactNode
   readonly dialog: ReactNode
   readonly inviteActionRef: RefObject<HTMLButtonElement | null>
   readonly status: "reading" | "failed" | "unmanaged" | "managed"
   readonly reason?: UnmanagedReason
-  readonly keeper?: InviteKeeper
   readonly invites: readonly WaitingInvite[]
   readonly whole: boolean
   readonly hasMore: boolean
@@ -232,8 +216,6 @@ export function useInvites({
 
   if (!enabled || invited.kind === "reading")
     return {
-      action: undefined,
-      section: undefined,
       dialog: undefined,
       inviteActionRef: add,
       status: "reading",
@@ -255,17 +237,6 @@ export function useInvites({
       invited.retry()
     }
     return {
-      action: undefined,
-      section: (
-        <div className="teams-section" data-team-invites="">
-          <div className="teams-section-head">
-            <h3>Invited</h3>
-          </div>
-          <div className="teams-card">
-            <ReadFailure text="Invites couldn’t be read." retry={retry} />
-          </div>
-        </div>
-      ),
       dialog: undefined,
       inviteActionRef: add,
       status: "failed",
@@ -286,8 +257,6 @@ export function useInvites({
   const listed = invited.value
   if (!listed.managed)
     return {
-      action: undefined,
-      section: undefined,
       dialog: undefined,
       inviteActionRef: add,
       status: "unmanaged",
@@ -335,13 +304,10 @@ export function useInvites({
       }
     : undefined
   const refusalText = refusal ? inviteRefusalText(refusal) : undefined
-  const headed =
-    waiting.length > 0 || refusalText !== undefined || stale !== undefined || extra.failed
 
   const dialog = drafting ? (
     <InviteDialog
       draft={drafting.draft}
-      keeper={listed.keeper}
       refusal={drafting.refusal ? inviteRefusalText(drafting.refusal) : undefined}
       sending={sending}
       onDraft={(draft) => dispatch({ type: "draft", draft })}
@@ -351,23 +317,10 @@ export function useInvites({
     />
   ) : null
 
-  const controller: InvitesController = {
-    action: (
-      <IconButton
-        ref={add}
-        icon="add"
-        label="Invite someone"
-        size="sm"
-        tone="muted"
-        disabled={sending}
-        onClick={() => openInvite()}
-      />
-    ),
-    section: null,
+  return {
     dialog,
     inviteActionRef: add,
     status: "managed",
-    keeper: listed.keeper,
     invites: waiting,
     whole,
     hasMore,
@@ -381,31 +334,6 @@ export function useInvites({
     now,
     openInvite,
     withdraw,
-  }
-
-  return {
-    ...controller,
-    section: (
-      <div {...(headed ? { className: "teams-section" } : {})} data-team-invites="">
-        {headed ? (
-          <div className="teams-section-head">
-            <h3>Invited</h3>
-            {stale ? null : (
-              <span className="teams-quiet">
-                {whole ? `${waiting.length} waiting` : `First ${waiting.length}`}
-              </span>
-            )}
-          </div>
-        ) : null}
-        <p className="teams-refusal" role="status">
-          {refusalText ?? null}
-        </p>
-        {waiting.length > 0 || stale || extra.failed ? (
-          <InvitesList invites={controller} />
-        ) : null}
-        {dialog}
-      </div>
-    ),
   }
 }
 
@@ -483,7 +411,6 @@ export function InvitesList({
 
 function InviteDialog({
   draft,
-  keeper,
   refusal,
   sending,
   fault,
@@ -493,7 +420,6 @@ function InviteDialog({
 }: {
   draft: InviteDraft
   fault: InviteFault | undefined
-  keeper: InviteKeeper
   refusal: string | undefined
   sending: boolean
   onDraft: (draft: InviteDraft) => void
@@ -504,9 +430,9 @@ function InviteDialog({
   return (
     <Dialog
       open
-      size="md"
+      size="sm"
       title="Invite someone"
-      className="teams-dialog teams-invite-dialog"
+      className="teams-dialog"
       onOpenChange={(open) => {
         if (!open && !sending) onCancel()
       }}
@@ -527,57 +453,55 @@ function InviteDialog({
       }
     >
       <form
-        className="teams-profile-form"
+        className="teams-invite-form"
         onSubmit={(event) => {
           event.preventDefault()
           onSend()
         }}
       >
-        <Input
-          className="teams-profile-name"
-          type="text"
-          inputMode="email"
-          autoCapitalize="none"
-          aria-label="Email"
-          placeholder="Email"
-          autoFocus
-          autoComplete="off"
-          spellCheck={false}
-          disabled={sending}
-          value={draft.email}
-          onChange={(event) => onDraft({ ...draft, email: event.target.value })}
-        />
-        <Input
-          className="teams-profile-name"
-          type="text"
-          aria-label="Name"
-          placeholder="Name (optional)"
-          autoComplete="off"
-          disabled={sending}
-          value={draft.name}
-          onChange={(event) => onDraft({ ...draft, name: event.target.value })}
-        />
-        <RadioList
-          label="Role"
-          disabled={sending}
-          items={inviteRoles.map((role) => ({
-            key: role,
-            checked: draft.role === role,
-            onPick: () => onDraft({ ...draft, role }),
-            content: (
-              <span className="teams-row-text">
-                <span className="teams-row-name">{roleWords[role].name}</span>
-                <span className="teams-row-detail">{roleWords[role].detail}</span>
-              </span>
-            ),
-          }))}
-        />
-        <p
-          className="teams-invite-note"
-          role="status"
-          {...(told ? { "data-refusal": "" } : {})}
-        >
-          {told ?? keeperWords[keeper]}
+        <div className="teams-card">
+          <label className="teams-invite-field">
+            <span>Email</span>
+            <input
+              type="text"
+              inputMode="email"
+              autoCapitalize="none"
+              aria-label="Email"
+              placeholder="name@company.com"
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+              disabled={sending}
+              value={draft.email}
+              onChange={(event) => onDraft({ ...draft, email: event.target.value })}
+            />
+          </label>
+          <label className="teams-invite-field">
+            <span>Name</span>
+            <input
+              type="text"
+              aria-label="Name"
+              placeholder="Optional"
+              autoComplete="off"
+              disabled={sending}
+              value={draft.name}
+              onChange={(event) => onDraft({ ...draft, name: event.target.value })}
+            />
+          </label>
+          <div className="teams-invite-field">
+            <span aria-hidden="true">Role</span>
+            <ChoiceMenu
+              tone="quiet"
+              label="Role"
+              value={draft.role}
+              options={roleOptions}
+              disabled={sending}
+              onChange={(role) => onDraft({ ...draft, role })}
+            />
+          </div>
+        </div>
+        <p className="teams-refusal" role="status">
+          {told}
         </p>
         <button type="submit" hidden />
       </form>

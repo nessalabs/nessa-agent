@@ -55,14 +55,14 @@ The rule is
 | --- | --- |
 | Comments and their order at one version | The provider's issue read, checked against `$defs/issue` |
 | Who may read them now | The guarded board read in `provider_board.rs`: project admission, source version and checkpoint before and after the exchange |
-| Revoked for this task | A shareable, correlated `revoked` reply to `visible` or `read` of the opened issue. Cedar refusal answers the same `forbidden` |
+| Revoked for this task | A shareable, correlated `revoked` reply to `visible` or `read` of the opened issue. Cedar refusal answers the same `not_allowed` |
 | Which answer paints | `useProviderCards`: one request counter for the discussion, keyed by source, project, feed and task |
 | When to read again | The shared five-second recheck in `watch-provider-review.ts`, with the same ten-second deadline as linked reviews |
 
 Nothing is saved. The gateway never sends a partial discussion: a frame,
 schema or duplicate comment id failure answers unavailable, and an answer
 over the Product payload limit (`MAX_PAYLOAD_BYTES`) answers
-`response_too_large`. Board admission is the grant: the description and
+`too_large`. Board admission is the grant: the description and
 comments are part of the issue the board already shows, so no separate
 Cedar action applies, unlike linked reviews.
 

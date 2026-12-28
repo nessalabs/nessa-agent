@@ -1,5 +1,6 @@
 use std::{path::PathBuf, sync::Arc};
 
+use nessa_data::{BlockingDatabase, PoolOptions, PostgresTarget, SqlReader, SqlStore};
 use nessa_deployment_core::Epoch;
 use nessa_secrets::{
     application::{
@@ -15,7 +16,6 @@ use nessa_secrets::{
     },
     ScopeClass, SecretBody, SecretRef, SecretRevision, SecretScope,
 };
-use nessa_sql::{BlockingDatabase, PoolOptions, PostgresTarget, SqlReader, SqlStore};
 
 fn memory_wraps() -> KeyWraps {
     KeyWraps::new(
@@ -341,10 +341,10 @@ fn spec_dsec_001_store_postgres() {
             "rotating" => rotating_signer_contract(&harness),
             _ => writer_race_contract(&harness),
         }
-        let refused: Result<u64, nessa_sql::SqlError> =
+        let refused: Result<u64, nessa_data::SqlError> =
             SqlReader::postgres(&harness.target, SCHEMA)
                 .unwrap()
-                .read(|tx| tx.execute("DELETE FROM secrets", nessa_sql::params![]));
+                .read(|tx| tx.execute("DELETE FROM secrets", nessa_data::params![]));
         assert!(refused.is_err(), "a reader's transaction cannot write");
     }
 }

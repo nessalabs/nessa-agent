@@ -1,20 +1,9 @@
-/**
- * The call pill's face: where the call stands and which chat it talks to,
- * then the speaker, the microphone, Pause (Resume while paused) and End. It
- * draws the picture it is given
- * and reports presses; the call is the desktop window's (`application/
- * call-pill.ts`).
- *
- * The chat's name is a button that brings the desktop window forward, and
- * the same stretch moves the pill when dragged, since the pill has no title
- * bar: a press that travels is a drag, one that does not is a click.
- */
 import { useRef, type PointerEvent as ReactPointerEvent } from "react"
 import { DesktopIcon } from "../../ui/icons"
-import { pillWords, type CallPicture, type CallPress } from "../model/call-pill"
+import type { CallPicture, CallPress } from "../model/call-pill"
+import { pillWords } from "../model/call-pill-words"
 import "./call-pill.css"
 
-/** How far a press travels, in CSS pixels, before it is a drag and not a click. */
 const DRAG_AFTER = 3
 
 export function CallPill({
@@ -24,17 +13,13 @@ export function CallPill({
 }: {
   picture: CallPicture
   onPress: (press: CallPress) => void
-  /** The person began dragging the pill by its name. */
   onDrag: () => void
 }) {
-  // Where the button was pressed, while it is held; a press that travels
-  // from there is a drag, and its click is then not a press on the name.
   const pressed = useRef<{ x: number; y: number } | null>(null)
   const paused = picture.phase === "paused"
   const dragged = useRef(false)
   const moved = (event: ReactPointerEvent) => {
     const from = pressed.current
-    // Held, and by the main button: a pointer passing over later drags nothing.
     if (!from || dragged.current || (event.buttons & 1) === 0) return
     if (Math.hypot(event.clientX - from.x, event.clientY - from.y) < DRAG_AFTER) return
     dragged.current = true
@@ -54,8 +39,6 @@ export function CallPill({
       <button
         type="button"
         className="call-pill-name"
-        // The state is in the name: a button's own words are all a screen
-        // reader says of it, and a status inside one is never announced.
         aria-label={`${picture.title}, ${pillWords(picture)}. Open chat`}
         onPointerDown={(event) => {
           if (event.button !== 0) return

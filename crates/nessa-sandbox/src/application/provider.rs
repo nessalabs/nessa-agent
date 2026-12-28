@@ -87,6 +87,7 @@ pub enum Asked {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Destroyed {
     Confirmed,
+    NotFound,
     Uncertain,
 }
 

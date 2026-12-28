@@ -1,4 +1,3 @@
-//! Sandbox wake and cost measures as telemetry events and one log line each.
 use nessa_sandbox::application::{SandboxMeasure, SandboxMeter};
 use nessa_telemetry::{Event, MeasureKind, Telemetry};
 

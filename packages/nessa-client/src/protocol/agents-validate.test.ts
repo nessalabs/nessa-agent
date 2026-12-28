@@ -1,25 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import { agentsList, agentsRuntimeStatus, runtimeRequestId } from "./agents-validate.js"
+import { agentsList, agentsRuntimeStatus } from "./agents-validate.js"
 import { checkedShape } from "./product-shape.js"
-
-describe("runtime request ID", () => {
-  it.each(["\uD800", "\uDC00", "valid\uD800", "\uDC00valid"])(
-    "rejects an unpaired UTF-16 surrogate before encoding",
-    (requestId) => {
-      expect(() => runtimeRequestId(requestId)).toThrow("Invalid runtime request ID")
-    },
-  )
-
-  it("preserves a valid surrogate pair", () => {
-    expect(runtimeRequestId("\uD83D\uDCA9")).toBe("\uD83D\uDCA9")
-  })
-})
 
 describe("the agent catalog", () => {
   it("names its agents and hooks switches, and no other place to run", () => {
     const catalog = {
-      agents: [
+      items: [
         {
           agent: "claude",
           launchSource: "default",
@@ -32,6 +19,7 @@ describe("the agent catalog", () => {
               reasoning: true,
               imageInput: true,
               effortLevels: [],
+              startLevels: [],
               fastMode: false,
               approvalModes: [{ id: "ask", name: "Ask", description: "Ask first." }],
             },
@@ -50,8 +38,6 @@ describe("the agent catalog", () => {
     expect(() => agentsList({ ...catalog, defaultAgent: "codex" })).toThrow(
       "Default agent is not configured",
     )
-    // Every gateway runs only its own agents (ADR 1417): an older gateway's
-    // places are not a catalog this client reads.
     expect(() =>
       agentsList(
         checkedShape(
@@ -66,7 +52,7 @@ describe("the agent catalog", () => {
 
 describe("runtime status notes", () => {
   const answer = (notes: unknown) => ({
-    agents: [
+    items: [
       {
         agent: "claude",
         state: "ready",
@@ -84,7 +70,7 @@ describe("runtime status notes", () => {
     const notes = [
       { kind: "provider_credentials_in_shell", names: ["AWS_ACCESS_KEY_ID"] },
     ]
-    expect(agentsRuntimeStatus(answer(notes)).agents[0]?.notes).toEqual(notes)
+    expect(agentsRuntimeStatus(answer(notes)).items[0]?.notes).toEqual(notes)
     expect(() =>
       agentsRuntimeStatus(answer([{ kind: "later_kind", names: ["A"] }])),
     ).toThrow()

@@ -13,12 +13,12 @@ outbox does not decide who may send.
 
 The client guarantee is at least once, not exactly once. One command id is
 minted when the draft is held and is never replaced because a save was lost
-or two callers raced. The server dedupes `conversation.send` on that id: the
+or two callers raced. The server dedupes `sessions.send` on that id: the
 same bytes return the original receipt and do not enqueue a second turn
 (the contract's Replay section). The client may send those bytes again.
 
 Exactly once on the device was rejected. The client cannot see the server's
-commit while it is inside `conversation.send`. Four review rounds tried to
+commit while it is inside `sessions.send`. Four review rounds tried to
 close that gap with compare-and-swap, outcome ranks, and a lease that covered
 only retry. Each round found another interleaving, and the loser was reported
 as `Conflict` (different bytes) or `Unavailable` (nothing was sent). Both tell
@@ -33,7 +33,7 @@ the lease.
 After departure, a lost or conflicting save reloads the row and reports that
 outcome. Unknown means maybe sent. It does not mean not sent. `Unavailable`
 and `Uncertain` are returned only when departure itself did not commit, so
-`conversation.send` was not asked. `Conflict` is returned only when the same
+`sessions.send` was not asked. `Conflict` is returned only when the same
 command id stores different bytes. Same bytes are never `Conflict`.
 
 ## States
@@ -62,10 +62,10 @@ so does an explicit retry. Departure commits first. The caller that committed
 it reloads inside the lease and sends only when that committed row is still
 unknown and still inside the foreground budget
 (`the_departure_winner_reloads_before_it_sends`). The lease is then
-held across `conversation.send` and the save of that answer, including a
+held across `sessions.send` and the save of that answer, including a
 `turn_running` save and its new draft, in that same commit. A second caller
 that also loaded Draft, or an explicit retry whose lookup finds no receipt,
-waits and reloads. It does not call `conversation.send` when a direct
+waits and reloads. It does not call `sessions.send` when a direct
 answer is already stored, or when the foreground budget is already spent. If
 the wait ends without the lease, it reloads and returns that row. It does not
 return `Unavailable`, `Uncertain`, or `Conflict`. Unknown still means maybe
@@ -141,7 +141,7 @@ Departure's unknown is not a direct answer.
 | Failed, `turn_running`, draft id not minted | — | That failed row. No draft. The caller hears `Id`. A later send does not ask the gateway | Person, the send cause (`SendAnswered`, `ForegroundSend`, or `ExplicitRetry`) or Lookup. A replay keeps that cause. Not ReturnedToDraft | Recovery: no lease, and the refusal is already committed. Send: the lease already held is committed with the refusal |
 | Failed, `turn_running`, draft id not minted, open lease commit unavailable | — | The departed row stays. The refusal is not written. The caller hears `Unsaved`. A later send asks the gateway | Person | Yes. `Unavailable` is a failed commit of the lease this send opened |
 
-A direct answer is `conversation.send` returning queued, injected, settled,
+A direct answer is `sessions.send` returning queued, injected, settled,
 a typed refusal, or `submission_unresolved`. Lost and unreadable are not
 direct answers. They look the receipt up. An unreadable answer is not sent
 again in that call.
@@ -259,7 +259,7 @@ other rows (`an_orphaned_audit_history_is_corrupt`).
 | --- | --- | --- |
 | `PhoneRecord::depart` | A draft is sent. This commit finishes before the lease | Unknown, not admitted, cause Departed. The person |
 | `budget` | Foreground is entered and the send count is already at the budget | Not admitted stays not admitted, cause Bound. Nothing is sent. Lookup failed writes nothing |
-| `apply_send` | Foreground calls `conversation.send`. The outcome is not admitted or lookup failed, and the budget remains. The cause argument is SendAnswered, ForegroundSend, or ExplicitRetry | The send count increases by one. A terminal answer keeps that cause and is direct. Lost persists SendLost and keeps the outcome, then a lookup that may resend. Broken persists Unreadable and keeps the outcome, then a lookup that may not resend. `turn_running` returns the failed row. The outbox writes ReturnedToDraft, then Held on the new draft, with the caller's initiator on both |
+| `apply_send` | Foreground calls `sessions.send`. The outcome is not admitted or lookup failed, and the budget remains. The cause argument is SendAnswered, ForegroundSend, or ExplicitRetry | The send count increases by one. A terminal answer keeps that cause and is direct. Lost persists SendLost and keeps the outcome, then a lookup that may resend. Broken persists Unreadable and keeps the outcome, then a lookup that may not resend. `turn_running` returns the failed row. The outbox writes ReturnedToDraft, then Held on the new draft, with the caller's initiator on both |
 | `apply_lookup`, resend false | Reconcile, recovery, and the lookup after Unreadable | A changed outcome persists Lookup: a submit receipt, a refusal, a lost or broken lookup, and not-found that moves lookup failed to not admitted. Not found, lost, or broken on attempted persists nothing: attempted stays attempted and is not retryable. `turn_running` persists Lookup, then ReturnedToDraft, then Held on the new draft. One initiator is used for all three |
 | `apply_lookup`, resend true | The lookup after SendLost in that same foreground call | Not found under the budget persists Lookup only when the outcome changes, then the next send is ForegroundSend. Not found at the budget persists Bound when the row is already not admitted. A not-found lookup that moves lookup failed to not admitted persists Lookup, including at the budget. `turn_running` persists Lookup, then ReturnedToDraft, with that same initiator. Any other changed outcome persists Lookup |
 | `apply_retry` | Explicit retry after a lookup found nothing. Only not admitted or lookup failed | Lookup of not admitted, then ExplicitRetry that sets the send count to zero. The send after that reset is ExplicitRetry |
@@ -299,7 +299,7 @@ them as attempted.
 
 ## Precedence
 
-One order. A direct `conversation.send` answer beats any lookup result,
+One order. A direct `sessions.send` answer beats any lookup result,
 including a lookup of done and a lookup refusal. A forbidden or failed
 lookup never replaces accepted, running, or done.
 
@@ -335,16 +335,16 @@ second rule.
 | H3 | Same command id, different text or images | The original bytes stay. Nothing is sent | `a_changed_body_under_the_same_command_is_refused` |
 | H4 | Same bytes saved again | The original draft, no second row | `saving_the_same_bytes_again_keeps_one_draft` |
 | H5 | Two holders save the same bytes at once | One draft. Both calls return it | `a_concurrent_hold_of_the_same_bytes_keeps_one_draft` |
-| S1 | Send starts | Departed is durable before `conversation.send` is asked | `departure_is_durable_before_the_gateway_is_asked` |
-| S2 | That save's commit is uncertain | `conversation.send` is not asked | `an_uncertain_departure_does_not_send` |
+| S1 | Send starts | Departed is durable before `sessions.send` is asked | `departure_is_durable_before_the_gateway_is_asked` |
+| S2 | That save's commit is uncertain | `sessions.send` is not asked | `an_uncertain_departure_does_not_send` |
 | S15 | The lease commit is uncertain after SendLost, a lookup that changes the outcome, and ForegroundSend | Those events are written again, in order. The row loads | `an_uncertain_lease_rewrites_every_transition` |
 | S12 | Two callers load the same Draft before departure | The waiter blocks on the lease and reloads. It sends the same id only when the stored row is still unknown | `a_lost_departure_does_not_send_again` |
 | S19 | The departure commit wins, then the other caller holds the lease and stores a direct answer | The winner reloads inside the lease and does not send | `the_departure_winner_reloads_before_it_sends` |
 | S3 | Send returns queued, injected, or settled | Accepted, running, or done | `a_queued_send_is_accepted`, `an_injected_send_is_running`, `a_settled_send_is_done` |
 | S4 | Send returns a conversation refusal other than `submission_unresolved` | Failed. The same id is not sent again | `a_refusal_is_failed_and_not_sent_again` |
 | S5 | Send returns `turn_running` | Failed. The text is a new draft under new ids | `turn_running_returns_the_text_to_a_new_draft` |
-| S6 | Send returns `forbidden` or `drive_policy_unenforceable` | Failed. The same id is not sent again | `a_lowered_grant_stays_failed`, `an_unenforceable_drive_policy_stays_failed` |
-| S7 | Send returns `conversation_deleted` | Failed. The text stays readable | `a_deleted_conversation_keeps_the_typed_text` |
+| S6 | Send returns `not_allowed` or `drive_policy_unenforceable` | Failed. The same id is not sent again | `a_lowered_grant_stays_failed`, `an_unenforceable_drive_policy_stays_failed` |
+| S7 | Send returns `session_deleted` | Failed. The text stays readable | `a_deleted_conversation_keeps_the_typed_text` |
 | S8 | Send returns `submission_unresolved` | Unknown, unresolved. The same id is not sent again | `submission_unresolved_is_not_sent_again` |
 | S9 | Send answer is not a receipt or a known refusal | The receipt is read. No further send in that call | `an_unreadable_send_answer_is_not_sent_again` |
 | S10 | Saving the answer fails | Maybe sent. The caller does not hear not sent | `a_failed_save_after_a_send_keeps_possible_delivery` |
@@ -375,7 +375,7 @@ second rule.
 | L10 | That lookup failed row is explicitly retried and the lookup finds nothing | Not admitted, then the same bytes. The row reloads | `a_lookup_failure_is_retried_as_an_explicit_send` |
 | L11 | A later foreground call loses a send of lookup failed, then finds nothing | Lookup of not admitted, then ForegroundSend | `every_transition_and_precedence_pair` |
 | L9 | A waiter reaches lookup failed after that budget is already spent | Stays lookup failed. No send and no Bound event. The row still loads | `a_spent_budget_keeps_lookup_failed` |
-| L8 | Lookup returns `submission_conflict` | Failed. `found` is not a receipt | `a_conflicting_lookup_is_failed` |
+| L8 | Lookup returns `request_reused` | Failed. `found` is not a receipt | `a_conflicting_lookup_is_failed` |
 | R1 | Restart after departure, lookup finds nothing | Unknown. No send | `recovery_does_not_send_when_the_receipt_is_absent` |
 | R7 | Restart after lookup failed, lookup finds nothing | Not admitted. No send | `a_recovery_of_lookup_failed_that_finds_nothing_is_not_admitted` |
 | R2 | Restart after departure, lookup finds settled `dispatched` | Done. No send | `recovery_adopts_a_dispatched_receipt_without_sending` |
@@ -409,7 +409,7 @@ fixed here so a review can see them without editing the contract:
   contract's note that `codex/268-command-receipts` and
   `codex/268-semantic-consumer` are absent from main describes those branch
   tips, which are behind main. This work does not merge them.
-- `forbidden` and `unauthorized` are socket codes. They stay on `failed`.
+- `not_allowed` and `not_signed_in` are socket codes. They stay on `failed`.
   They are not a sixth outcome.
 - `turn_running` is `failed`, and the typed text is copied onto a new draft
   under new ids. The original id is not sent again.
@@ -423,9 +423,9 @@ fixed here so a review can see them without editing the contract:
   The domain leaves the row unchanged. Settled `no_effect`,
   `refused_after_save`, and `unavailable_after_save` are failed, as row L4
   says.
-- Every other conversation code, including `temporarily_unavailable`, stays
+- Every other conversation code, including `busy`, stays
   `failed` and is not retried under the same id.
-- `conversation.send` and `conversation.receipt` are product calls on the
+- `sessions.send` and `sessions.getReceipt` are product calls on the
   pinned session. They are not reads through `RetainedCache`.
 
 The phone application and the desktop saved-tabs caller are not wired here.

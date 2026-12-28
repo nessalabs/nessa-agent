@@ -1,4 +1,3 @@
-//! Actual original private state, pinned TLS and typed consumer/foreign outcomes.
 use super::*;
 #[cfg(unix)]
 use crate::native_owner_recovery::NativeOwnerAdoptionPhase;
@@ -339,7 +338,6 @@ impl Fixture {
             files: Arc::new(OsCacheFiles),
             artifacts: Arc::new(DiskArtifactFiles),
             path: self.root.path().join("private/cache.sqlite"),
-            // A different valid configured address must never substitute for the original.
             address: Some("127.0.0.1:9".parse().unwrap()),
             wall: Arc::new(Wall),
             clock: Arc::new(Monotonic::new()),
@@ -421,16 +419,14 @@ impl Fixture {
                     let mut wire =
                         super::product_tests::fixtures::protected_wire(channel.into_transport());
                     let request = wire.request().unwrap();
-                    assert_eq!(request.method, "conversation.list");
+                    assert_eq!(request.method, "sessions.list");
                     wire.send(nessa_protocol::protocol::OutgoingMessage::Response(
                         nessa_protocol::protocol::ResponseFrame::success(
                             &request.id,
-                            &serde_json::json!({"conversations":[],"complete":true}),
+                            &serde_json::json!({"items":[],"complete":true}),
                         )
                         .unwrap(),
                     ));
-                    // A delivered response is not physical listener completion.
-                    // Keep the real peer until the parent's owned close drains it.
                     assert!(wire.request().is_none());
                     continue;
                 }
@@ -555,9 +551,7 @@ enum Reply {
     ReadRefused,
     #[cfg(feature = "joined-record-pilot")]
     RecordRefused,
-    /// Accept the product handshake and hold it until the client stops.
     HoldHandshake,
-    /// Accept the product open and drop the connection before a session exists.
     DropProduct,
     WrongDisclosure,
     WrongPublic,
@@ -1082,8 +1076,6 @@ fn missing_original_with_valid_owner_pending_or_issued_never_falls_back_or_conne
 
 #[test]
 fn an_owner_phone_redeemed_by_code_takes_the_enrollment_path_not_a_lost_original() {
-    // The owner's phone paired by code holds an owner-phone record and never
-    // had an original; its status reads through the enrollment path.
     let fixture = Fixture::new(Mode::Good);
     fs::remove_file(fixture.original()).unwrap();
     let intent = PublicIntent::new(
@@ -1132,7 +1124,7 @@ fn exact_saved_original_selects_actual_product_ready_and_response_on_original_en
         ready.credential_id,
         fixture.proof.original().source().credential().as_str()
     );
-    let ticket = child.session().request("conversation.list", "{}").unwrap();
+    let ticket = child.session().request("sessions.list", "{}").unwrap();
     let response = ticket.wait();
     assert!(matches!(
         response.value(),
@@ -1442,7 +1434,6 @@ fn actual_worker_unwind_after_publication_is_unconfirmed_completion_with_durable
             .worker(),
         Some(crate::NativeWorkerFault::Panic)
     );
-    // Lost callback is not evidence that the admitted mutation never happened.
     assert!(fixture.state.actual.load_credential().unwrap().is_some());
     *fixture.state.mode.lock().unwrap() = Mode::Good;
     let recovered = captured(parent.status().unwrap());

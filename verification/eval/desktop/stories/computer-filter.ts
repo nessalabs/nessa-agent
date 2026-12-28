@@ -10,6 +10,27 @@ const HEAD = ".issues-side-head[data-computer]"
 const ROW = ".issues-list-row"
 const MAC_TASK = "Tidy the release notes"
 const HOST_TASK = "Train the ranking model"
+const MAC_PROJECT = "Website"
+const HOST_PROJECT = "Ranking"
+
+function project(name: string, projectId: string) {
+  return {
+    owner: { kind: "person", id: "owner" },
+    projectId,
+    name,
+    folder: `/tmp/${projectId}`,
+    folderMade: true,
+    agent: "claude",
+    model: "claude-sonnet-5",
+    approvalMode: "ask",
+    notes: "",
+    createdAtMs: 1,
+    coordinatorSessionId: null,
+    coordinatorOn: false,
+    place: { revision: 0, homeBox: null, twins: [] },
+    twinOf: null,
+  }
+}
 
 function card(title: string, number: number) {
   return {
@@ -23,16 +44,16 @@ function card(title: string, number: number) {
     labels: [],
     external: [],
     createdBy: { kind: "person", id: "owner" },
-    createdAt: 1,
-    updatedAt: 1,
-    version: 1,
+    createdAtMs: 1,
+    updatedAtMs: 1,
+    revision: 1,
     changeSeq: number,
     helpers: [],
     childCount: 0,
     doneChildren: 0,
     helperCount: 0,
     entryCount: 0,
-    lastEntryAt: 1,
+    lastEntryAtMs: 1,
   }
 }
 
@@ -52,26 +73,25 @@ export default story(
         { url: new RegExp(`127\\.0\\.0\\.1:${LOCAL_PORT}`), gatewayId: GATEWAY_ID },
       ],
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.subscribeList",
-        "conversation.unsubscribe",
-        "channel.list",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
-        "remote.list",
-        "remote.credential",
-        "issue.subscribe",
-        "issue.page",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
+        "remoteGateways.list",
+        "remoteGateways.getCredential",
+        "issues.follow",
+        "follows.stop",
       ],
       beforeGoto: async (page) => {
         await page.addInitScript(() =>
@@ -111,43 +131,47 @@ export default story(
           },
         )
       },
-      handle: (method, _params, socket) => {
+      handle: (method, params, socket, tell) => {
         const onHost = socket.url().includes(String(LOCAL_PORT))
-        if (method === "issue.subscribe")
-          return {
-            ok: true,
-            payload: {
-              subscriptionId: onHost ? "2" : "1",
-              head: { incarnation: "eval", changeSeq: 1 },
-              resumed: false,
-            },
-          }
-        if (method === "issue.page")
-          return {
-            ok: true,
-            payload: {
-              issues: [onHost ? card(HOST_TASK, 2) : card(MAC_TASK, 1)],
-              complete: true,
-            },
-          }
-        if (method === "remote.list")
+        if (method === "projects.list") {
+          const listed = onHost
+            ? project(HOST_PROJECT, "ch_hosteval22")
+            : project(MAC_PROJECT, "ch_maceval222")
+          return { ok: true, payload: { items: [listed], complete: true } }
+        }
+        if (method === "issues.follow") {
+          const { followId } = params
+          const issue = onHost ? card(HOST_TASK, 2) : card(MAC_TASK, 1)
+          tell("follows.changed", {
+            followId,
+            place: "eval.1",
+            whole: true,
+            change: { issue },
+          })
+          return { ok: true, payload: {} }
+        }
+        if (method === "follows.stop") return { ok: true, payload: {} }
+        if (method === "remoteGateways.list")
           return {
             ok: true,
             payload: {
               items: [
                 {
-                  id: "remote-dev-1",
+                  remoteGatewayId: "remote-dev-1",
                   sshAlias: "dev-desktop",
                   gatewayId: GATEWAY_ID,
                   buildVersion: "0.0.3",
                   localPort: LOCAL_PORT,
-                  addedAt: 1,
+                  addedAtSeconds: 1,
                 },
               ],
             },
           }
-        if (method === "remote.credential")
-          return { ok: true, payload: { id: "remote-dev-1", credential: "eval-remote" } }
+        if (method === "remoteGateways.getCredential")
+          return {
+            ok: true,
+            payload: { remoteGatewayId: "remote-dev-1", credential: "eval-remote" },
+          }
         return undefined
       },
     })
@@ -166,7 +190,9 @@ export default story(
         (await heads()).map((text) => text.trim()),
         ["This Mac", "dev-desktop"],
       )
-      assert.equal(await side.getByText("Conversations", { exact: true }).count(), 2)
+      assert.equal(await side.getByText(MAC_PROJECT, { exact: true }).count(), 1)
+      assert.equal(await side.getByText(HOST_PROJECT, { exact: true }).count(), 1)
+      assert.equal(await side.getByText("No project", { exact: true }).count(), 0)
       assert.equal((await page.locator(SWITCH).innerText()).trim(), "All computers")
       const rows = () => page.locator(ROW).allInnerTexts()
       await waitFor(
@@ -189,7 +215,8 @@ export default story(
         abort,
         "the filter to show only dev-desktop's projects",
       )
-      assert.equal(await side.getByText("Conversations", { exact: true }).count(), 1)
+      assert.equal(await side.getByText(MAC_PROJECT, { exact: true }).count(), 0)
+      assert.equal(await side.getByText(HOST_PROJECT, { exact: true }).count(), 1)
       assert.equal((await page.locator(SWITCH).innerText()).trim(), "dev-desktop")
       assert.equal(
         await page.locator(".issues-view[data-scope='all']").getAttribute("aria-label"),

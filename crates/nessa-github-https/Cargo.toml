@@ -1,0 +1,20 @@
+[package]
+name = "nessa-github-https"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+description = "GitHub over HTTPS: the answers to nessa-github's GithubApi and GithubAppApi"
+publish = false
+
+[dependencies]
+nessa-github = { path = "../nessa-github" }
+nessa-https-archives = { path = "../nessa-https-archives" }
+async-trait = "0.1"
+httpdate = "=1.0.3"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "stream", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+
+[lints]
+workspace = true

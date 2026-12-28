@@ -7,6 +7,9 @@ pub const AUDIT_CAP: usize = 4096;
 /// Sentence shown when a page or a frame is refused.
 pub const BLOCKED_SITE: &str = "This site is blocked.";
 
+/// Sentence shown when the page itself was refused another address and stays open.
+pub const BLOCKED_LINK: &str = "This page tried to open a blocked address.";
+
 /// Sentence shown when a pop-up is refused.
 pub const BLOCKED_WINDOW: &str = "This window is blocked.";
 

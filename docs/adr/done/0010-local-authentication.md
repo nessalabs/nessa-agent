@@ -72,7 +72,7 @@ The implemented request rules are:
 | Request | What it requires |
 | --- | --- |
 | `server.health` | A valid session and an exact `server.read` grant for this gateway |
-| `credential.issue`, `credential.list`, `credential.revoke` | A valid session, active admin membership, and an exact `credential.manage` grant for this gateway |
+| `credential.issue`, `credential.list`, `credential.revoke` | A valid session, active admin membership, and an exact `organization.manage` grant for this gateway |
 | `auth.session` | A valid session, to read that session's own identity and access information |
 
 An admin role alone does not grant every permission. A list of available methods
@@ -101,7 +101,7 @@ of the classes, structs, and functions that do the work.
 
 ```mermaid
 sequenceDiagram
-    participant Client as NessaClient / establishSession
+    participant Client as NessaClient / establishManagedSession
     participant Handshake as Client handshake functions
     participant Gateway as Gateway handle_socket
     participant Auth as AuthenticateSession
@@ -265,7 +265,7 @@ No credential was sent.
 ```
 
 See [client retry policy](../../../packages/nessa-client/src/application/connect-retry.ts)
-and [recovery tests](../../../packages/nessa-client/src/composition/connect-retry.test.ts).
+and [recovery tests](../../../packages/nessa-client/src/entrances/connect-retry.test.ts).
 
 
 `AuthenticatedSession` is the server's internal record of the checked identity
@@ -279,8 +279,8 @@ before the gateway was ready to accept the session.
 
 | Code to inspect | What it does in this flow |
 | --- | --- |
-| [NessaClient.connect](../../../packages/nessa-client/src/presentation/nessa-client.ts) | Public client entry point, returns a client after setup succeeds |
-| [establishSession](../../../packages/nessa-client/src/composition/root.ts) | Creates the socket, subscribes for the challenge, and runs the handshake |
+| [NessaClient.connect](../../../packages/nessa-client/src/entrances/nessa-client.ts) | Public client entry point, returns a client after setup succeeds |
+| [establishManagedSession](../../../packages/nessa-client/src/entrances/session.ts) | Creates the socket, subscribes for the challenge, and runs the handshake |
 | [waitForSessionChallenge and runProductHandshake](../../../packages/nessa-client/src/application/product-connect-flow.ts) | Receive the challenge, check versions, send the token and nonce, and validate the response |
 | [handle_socket and receive_authentication](../../../crates/nessa-gateway/src/product/socket.rs) | Create the challenge, check the reply, enforce the timeout, and send SessionReady |
 | [AuthenticateSession and ReadCurrentSession](../../../crates/nessa-auth/src/application/session.rs) | Check identity and lifetime, then check current access again |
@@ -524,7 +524,7 @@ a `CredentialSource`. See the [local guide](../../guides/local-auth.md).
 
 Current limits:
 
-- Registry defaults are 1,000 credentials, 4 MiB, and 2,000 receipts per collection.
+- Registry defaults are 1,000 credentials, 8 MiB, and 2,000 receipts per collection.
   Namespace `config.json` can raise these limits without rebuilding. Both startup
   and offline commands validate it. Capacity exhaustion can block creation/recovery.
 - Socket writes default to a five-second deadline. `config.json` also configures
@@ -609,8 +609,8 @@ The stress tests include:
   not leave promises waiting for their normal timeouts.
 
 Run all client tests with `pnpm client:test`. The main coverage is in
-[retry and simulated stress tests](../../../packages/nessa-client/src/composition/connect-retry.test.ts),
-[real socket stress tests](../../../packages/nessa-client/src/composition/connect-stress.test.ts),
+[retry and simulated stress tests](../../../packages/nessa-client/src/entrances/connect-retry.test.ts),
+[real socket stress tests](../../../packages/nessa-client/src/entrances/connect-stress.test.ts),
 [shutdown tests](../../../packages/nessa-client/src/transport/wire-session-lifecycle.test.ts),
 and [configuration tests](../../../packages/nessa-client/src/application/client-config.test.ts).
 The real Rust gateway is checked separately with `pnpm auth:e2e` and
@@ -635,7 +635,7 @@ size is a test fixture, not a session limit or the registry credential-capacity 
 ### Review corrections
 
 Restricted offline surfaces are integration principals with member membership.
-Only a surface explicitly granted `credential.manage` receives admin membership.
+Only a surface explicitly granted an administration permission receives admin membership.
 Reprovisioning updates that role and revokes old surface credentials atomically.
 The registry records `ownerMembershipId`; recovery never chooses an arbitrary admin.
 Issuance rejects empty grants. Registered method names remain descriptive metadata,

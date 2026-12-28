@@ -9,7 +9,7 @@ import {
   type KanbanMove,
 } from "@nessa-ui/react/kanban"
 import { ProviderMeta } from "./provider-cards"
-import type { IssueCard, ProviderBoardCard } from "@nessa/client"
+import type { IssueCard, ProviderBoardCard } from "@nessa/client/internal"
 import {
   boardCardHeight,
   boardColumns,

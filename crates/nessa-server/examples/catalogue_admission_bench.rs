@@ -1,38 +1,6 @@
-//! Time per-entry access admission on a paired reader's catalogue and on
-//! the owner's list, against the same reads with admission bypassed. Not run
-//! in CI.
-//!
-//! ```text
-//! cargo run --release -p nessa-server --example catalogue_admission_bench -- \
-//!     [--sizes 500,5000] [--repeats 20] [--evaluations 20000]
-//! ```
-//!
-//! For each size N it seeds a throwaway `LocalConversationStore` with N of
-//! one owner's conversations, each with a summary and shared with one
-//! receiver (Read and Comment in turn, every tenth one then deleted), and
-//! then:
-//!
-//! - reads the receiver's whole catalogue manifest through
-//!   `NessaCatalogueSource`, the adapter behind
-//!   `conversation.catalogueManifest`, page by page at the published page
-//!   size, once with each entry admitted by the checked-in Cedar policy and
-//!   once by an evaluator that allows everything (admission bypassed), and
-//!   reports p50/p99 per page and the evaluations each page asked;
-//! - lists the owner's conversations as `ConversationService::list` does at
-//!   its bound (the store's listing, one past `MAX_LISTED_CONVERSATIONS`,
-//!   then `OwnerAccess::admits_each`), with Cedar, with admission bypassed,
-//!   and asking Cedar row by row as the list did before. The service itself
-//!   is not built: its environment is crate-private, and the list's own work
-//!   past admission (live state of open conversations) is none here.
-//!
-//! Finally it times single Cedar evaluations of `catalogue.entry` and
-//! `conversation.act`. The report is plain text on stdout; diagnostics go
-//! to stderr.
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    conversation_catalogue_schema, conversation_catalogue_stream, ConversationApprovalMode,
-    ConversationId, ConversationModelId, ConversationSummary,
+use nessa_conversation_stores::infrastructure::{
+    CedarConversationAccessPolicy, LocalConversationStore, NessaCatalogueSource,
 };
 use nessa_server::conversation::application::{
     AccessAction, AccessAsk, AccessDecision, AccessResource, AccessSubject, CatalogueEntryAccess,
@@ -44,13 +12,15 @@ use nessa_server::conversation::domain::Creation;
 use nessa_server::conversation::domain::{
     Capabilities, Conversation, ConversationDeletion, ShareAccess,
 };
-use nessa_server::conversation::infrastructure::{
-    CedarConversationAccessPolicy, LocalConversationStore, NessaCatalogueSource,
+use nessa_session_view::domain::{
+    conversation_catalogue_schema, conversation_catalogue_stream, ConversationApprovalMode,
+    ConversationId, ConversationModelId, ConversationSummary,
 };
 use nessa_sync::replication::catalogue::{
     CataloguePass, CatalogueSource, ManifestRequest, MAX_CATALOGUE_ENTRIES,
 };
 use nessa_sync::replication::domain::{Id, Scope};
+use nessa_types::agents::AgentId;
 use std::error::Error;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
@@ -102,7 +72,6 @@ fn arguments() -> Result<Arguments, Box<dyn Error>> {
     Ok(parsed)
 }
 
-/// Allows everything: admission bypassed.
 struct AllowAll;
 impl ConversationAccessPolicyEvaluator for AllowAll {
     fn evaluate(&self, _: &AccessAsk<'_>) -> AccessDecision {
@@ -112,7 +81,6 @@ impl ConversationAccessPolicyEvaluator for AllowAll {
     }
 }
 
-/// Counts what it passes on.
 struct Counting(Arc<dyn ConversationAccessPolicyEvaluator>, AtomicUsize);
 impl ConversationAccessPolicyEvaluator for Counting {
     fn evaluate(&self, ask: &AccessAsk<'_>) -> AccessDecision {
@@ -178,7 +146,6 @@ fn bench_size(
     );
     println!("\n== N = {size} ==");
 
-    // Manifest: the receiver's whole catalogue, page by page.
     let counted = Arc::new(Counting(cedar.clone(), AtomicUsize::new(0)));
     let admitted = manifest_pass(&store, counted.clone(), &incarnation, repeats)?;
     let evaluations = counted.1.load(Ordering::Relaxed);
@@ -194,7 +161,6 @@ fn bench_size(
     report("  whole read, Cedar per entry", &admitted.reads);
     report("  whole read, admission bypassed", &bypassed.reads);
 
-    // List: as `ConversationService::list` at its bound.
     let caller = caller();
     let mut sql = Vec::new();
     let mut cached = Vec::new();
@@ -248,9 +214,6 @@ fn bench_size(
     Ok(())
 }
 
-/// N conversations of the owner's, each summarized and shared with the
-/// receiver, Read and Comment in turn, every tenth one then deleted. Returns
-/// the catalogue's incarnation.
 async fn seed(store: &Arc<LocalConversationStore>, size: usize) -> Result<String, Box<dyn Error>> {
     for index in 0..size {
         let id = ConversationId::new(&uuid::Uuid::new_v4().to_string())?;
@@ -335,8 +298,6 @@ struct Pass {
     entries: usize,
 }
 
-/// Read the receiver's whole manifest `repeats` times through a source whose
-/// entries `policy` admits, timing each page and each whole read.
 fn manifest_pass(
     store: &Arc<LocalConversationStore>,
     policy: Arc<dyn ConversationAccessPolicyEvaluator>,
@@ -395,8 +356,6 @@ fn manifest_pass(
     Ok(pass)
 }
 
-/// Single Cedar evaluations: a paired reader's catalogue entry and an
-/// owner's act.
 fn bench_evaluations(count: usize, cedar: &CedarConversationAccessPolicy) {
     let (organization, owner) = (organization(), owner());
     let content_owner = nessa_auth::domain::Owner::person(organization.clone(), owner.clone());
@@ -414,6 +373,7 @@ fn bench_evaluations(count: usize, cedar: &CedarConversationAccessPolicy) {
             app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             deleted: false,
             created_by: None,
+            project_lead: None,
             asked_of: None,
             agent: None,
             made_for: None,

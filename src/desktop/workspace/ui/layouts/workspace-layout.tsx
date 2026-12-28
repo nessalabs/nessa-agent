@@ -1,8 +1,3 @@
-/**
- * The workspace window's markup. It takes what `useWorkspaceWindow` decided
- * and does not read the store or dispatch. A view that shows one fact —
- * the content mark, the switcher — keeps that subscription itself.
- */
 import {
   memo,
   useRef,
@@ -25,14 +20,17 @@ import { PanelMaximize, PanelToggle, WorkspacePanel } from "../chrome/right-pane
 import { OverviewLayer } from "../overview/overview-layer"
 import { PaneGrid } from "../panes/pane-grid"
 import { SessionList } from "../session-list/session-list"
+import { HandoverDialogHost } from "../handover/handover-dialog-host"
 import { ShareDialogHost } from "../share/share-dialog-host"
 import { ChannelSettingsHost } from "../channel-settings/channel-settings"
 import { ChatViews } from "../chat-views/chat-views"
+import type { RegionCommands } from "../../adapters/store/region-commands"
 import { panelLanding, type LinkLanding } from "../../adapters/store/link-commands"
 import { LinkPreviewHost } from "../link-preview/link-preview-host"
 import { useLinkClicks } from "../link-preview/use-link-clicks"
 import { NewChannelHost } from "../channel-creation/new-channel-host"
 import { onPageView } from "../../model/sidebar-view"
+import { ShareBoxHost } from "../../../publish"
 import { PlaceView, SidebarViewProvider } from "../chrome/sidebar-view"
 import { DeleteSessionHost } from "../session-row-actions"
 import { OverviewQuietProvider } from "../source-list/overview-quiet"
@@ -49,13 +47,7 @@ import { SwitcherHost } from "./switcher-host"
 import "../chrome/chrome.css"
 import "./layouts.css"
 
-/**
- * How a layout composes the window's sidebar region: the sidebar's variant —
- * channels to choose from, or channels that disclose their sessions — its
- * width until the person drags it and the limits it is held to, and whether
- * a session list stands beside it.
- */
-export interface SidebarRegion {
+export interface SidebarRegion extends RegionCommands {
   readonly sidebar: {
     readonly variant: "channels" | "tree"
     readonly defaultWidth: number
@@ -63,18 +55,12 @@ export interface SidebarRegion {
     readonly view?: ComponentType<{ open: boolean }>
   }
   readonly sessionList: boolean
-  /** Which layout this is, as the window tells the person's agents. */
   readonly arrangement: WindowArrangement
-  /**
-   * What fills the content region instead of the panes alone: a layout's own
-   * view, handed the panes to show when it shows a chat (the Issues layout).
-   */
   readonly content?: ComponentType<{ panes: ReactNode }>
   readonly rightPanel?: boolean
   readonly showAgents?: () => UnknownAction
   readonly titlebarNewSession?: boolean
   readonly titlebarExtra?: ComponentType
-  readonly newItem?: () => UnknownAction
   readonly activeChannel?: (state: unknown) => string | undefined
   readonly links?: LinkLanding
 }
@@ -122,9 +108,6 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
     onPanelDragStart,
     onPanelDragMove,
   } = model
-  // Places (or Shared with you) is a screen of its own: the sidebar and the
-  // page beside it. The right panel and the session list are not on it, nor
-  // their buttons; a maximized panel waits under it, still maximized.
   const onPage = onPageView(sidebarView.state)
   const covered = panelMaximized && !onPage
   const extraShown = region.titlebarExtra !== undefined && !covered && !onPage
@@ -163,7 +146,6 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                     <DesktopAmbient />
                     <WorkspaceTitlebar>
                       <div className="workspace-titlebar-navigation">
-                        {/* The expanded panel has no columns beside it to show or hide. */}
                         {covered ? null : (
                           <IconButton
                             icon="sidebar"
@@ -174,10 +156,6 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                             onClick={onToggleSidebar}
                           />
                         )}
-                        {/* The cluster's fourth control: the session list's toggle
-                            where there is a list — whose head holds New Session —
-                            else New Session itself. The expanded panel stands for
-                            its chat: no column to show, no new chat under it. */}
                         {covered || onPage ? null : region.sessionList ? (
                           <IconButton
                             icon="sessionList"
@@ -195,7 +173,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                           />
                         )}
                       </div>
-                      <div className="workspace-titlebar-space" data-tauri-drag-region />
+                      <div className="workspace-titlebar-space" />
                       {extraShown && TitlebarView ? (
                         <div ref={extraSlot} className="workspace-titlebar-extra">
                           <TitlebarView />
@@ -280,6 +258,8 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                         <PlaceView />
                       </Covered>
                       <ShareDialogHost />
+                      <HandoverDialogHost />
+                      <ShareBoxHost />
                       <ChannelSettingsHost
                         request={channelSettings}
                         onClose={onCloseChannelSettings}
@@ -306,11 +286,6 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
   )
 }
 
-/**
- * What the maximized right panel covers: inert while it does, and laid out
- * as if the wrapper were not there (`display: contents`), so the columns and
- * their selectors are untouched. Each region keeps its own `inert` besides.
- */
 function Covered({ by, children }: { by: boolean; children: ReactNode }) {
   return (
     <div className="workspace-covered" inert={by || undefined}>
@@ -319,11 +294,6 @@ function Covered({ by, children }: { by: boolean; children: ReactNode }) {
   )
 }
 
-/**
- * The sidebar region as the layout composes it, its edges, and the chat
- * area. It renders again only when a column opens or closes; each part reads
- * what it shows for itself.
- */
 const Columns = memo(function Columns({
   region,
   sidebarOpen,
@@ -341,7 +311,6 @@ const Columns = memo(function Columns({
   listOpen: boolean
   sidebarWidth: number
   listWidth: number
-  /** The panes' source, which the chat area's grid and the window's drag share. */
   splitPanes: SplitPanesSource
   onSidebarDragStart: () => void
   onSidebarDragMove: (delta: number) => void
@@ -365,7 +334,6 @@ const Columns = memo(function Columns({
           onMove={onSidebarDragMove}
         />
       ) : null}
-      {/* What the Agents overview covers, and makes inert (`overview-layer.tsx`). */}
       <div className="workspace-content">
         {region.sessionList ? <SessionList /> : null}
         {region.sessionList && (listOpen || sidebarOpen) ? (

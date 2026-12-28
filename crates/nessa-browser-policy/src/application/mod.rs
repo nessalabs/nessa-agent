@@ -19,5 +19,5 @@ pub use cookie_helper::{
 };
 pub use enforcement::{
     blocked_document, blocked_page_url, Cause, Decision, EnforcementGate, EnforcementRecord,
-    InstallFault, Surface, AUDIT_CAP, BLOCKED_DOWNLOAD, BLOCKED_SITE, BLOCKED_WINDOW,
+    InstallFault, Surface, AUDIT_CAP, BLOCKED_DOWNLOAD, BLOCKED_LINK, BLOCKED_SITE, BLOCKED_WINDOW,
 };

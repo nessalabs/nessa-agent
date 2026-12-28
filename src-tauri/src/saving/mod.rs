@@ -1,37 +1,3 @@
-//! Saving a file the page hands over: the host's save dialog, and the host's
-//! own write, one bounded part at a time.
-//!
-//! The page holds a file's verified bytes — one an agent published into a
-//! conversation — and the person asks to keep it. A webview cannot do that
-//! itself here: WKWebView cancels a download nobody handles and WebKitGTK has
-//! no handler either, and the link policy refuses the `blob:` URL a download
-//! would follow (`crate::links`), which is also why the page carries no
-//! `<a download>` at all. So the page asks the host to save, suggesting a
-//! name; the host asks the person where, in the operating system's own
-//! dialog; and the page sends the bytes in parts the host writes there.
-//!
-//! ```text
-//! page ──save_file_begin{name}──▶ suggested_name ─▶ save dialog
-//!      ◀── {state: cancelled} | {state: open, token} ─┘   (temporary file created beside the choice)
-//! page ──save_file_part(≤ 1 MiB, x-nessa-save-token)──▶ appended, whole ≤ 64 MiB
-//! page ──save_file_finish{token}──▶ synced, renamed over the chosen path
-//! page ──save_file_abort{token}───▶ temporary file removed
-//!          idle > LONGEST_IDLE ───▶ temporary file removed, token gone
-//! ```
-//!
-//! Parts, rather than one body, because a call is bounded only if what it
-//! carries is: under the webview's `postMessage` fallback a raw body travels
-//! as a JSON array of one number per byte, which the IPC layer has already
-//! parsed before any check here runs. A part of [`LARGEST_PART_BYTES`] keeps
-//! that array, and the copy each call makes, bounded; the whole is held to
-//! [`LARGEST_SAVED_BYTES`] as it grows (`sessions`).
-//!
-//! The page names no path, and learns none: the dialog's answer stays in the
-//! host, and the page holds only a token. The name is the agent's, so it is
-//! cleaned before the dialog suggests it ([`rule::suggested_name`]), and the
-//! person has the last word on it. The webview is granted nothing new by
-//! this: the commands are Nessa's own, and the host calls the dialog plugin.
-
 mod rule;
 mod sessions;
 
@@ -51,22 +17,16 @@ pub use rule::SaveDestination;
 use rule::{Begun, Chosen, FileNotSaved, NotSavedReason, LARGEST_PART_BYTES};
 pub use sessions::SaveSessions;
 
-/// The request header that names the save a part belongs to. Matches
-/// `SAVE_TOKEN_HEADER` in `src/host/window.ts`.
 pub const TOKEN_HEADER: &str = "x-nessa-save-token";
 
-/// How often a save is checked for having fallen idle.
 const IDLE_CHECK: Duration = Duration::from_secs(15);
 
-/// The real dialog: the operating system's save panel, through the plugin.
 struct NativeDestination(AppHandle);
 
 impl SaveDestination for NativeDestination {
     fn choose(&self, name: String) -> Pin<Box<dyn Future<Output = Chosen> + Send>> {
         let app = self.0.clone();
         Box::pin(async move {
-            // The callback form, as the file picker uses it: the dialog has to
-            // be shown from the main thread, which a blocking wait would hold.
             let (answered, mut answer) = channel(1);
             app.dialog()
                 .file()
@@ -91,17 +51,14 @@ impl SaveDestination for NativeDestination {
     }
 }
 
-/// The dialog this build asks. Called from composition.
 pub fn save_destination(app: &AppHandle) -> Arc<dyn SaveDestination> {
     Arc::new(NativeDestination(app.clone()))
 }
 
-/// The saves in flight. Called from composition, once per process.
 pub fn save_sessions() -> Arc<SaveSessions> {
     Arc::new(SaveSessions::default())
 }
 
-/// A token no page could guess: what stands for the chosen path.
 fn new_token() -> Result<String, FileNotSaved> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|error| {
@@ -113,8 +70,6 @@ fn new_token() -> Result<String, FileNotSaved> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-/// One beginning, from the suggested name to an open save or none: the
-/// dialog, then the temporary file beside what the person chose.
 async fn begun(
     destination: &dyn SaveDestination,
     sessions: &SaveSessions,
@@ -132,12 +87,6 @@ async fn begun(
     }
 }
 
-/// The bytes of one part, however the IPC carried them, refused past
-/// [`LARGEST_PART_BYTES`].
-///
-/// A raw body is what `invoke` sends with a `Uint8Array`. The `postMessage`
-/// fallback sends the same bytes as a JSON array of numbers, so that is taken
-/// too, within the same bound — each element a byte, or it is not this page's.
 fn part_bytes(body: &InvokeBody, most: usize) -> Result<Vec<u8>, FileNotSaved> {
     let too_large = |size: usize| {
         FileNotSaved::new(
@@ -171,8 +120,6 @@ fn part_bytes(body: &InvokeBody, most: usize) -> Result<Vec<u8>, FileNotSaved> {
     }
 }
 
-/// `outcome`, with a refusal's detail in the host's log: the page shows only
-/// that nothing was saved.
 fn logged<T>(outcome: Result<T, FileNotSaved>) -> Result<T, FileNotSaved> {
     if let Err(refusal) = &outcome {
         eprintln!(
@@ -183,7 +130,6 @@ fn logged<T>(outcome: Result<T, FileNotSaved>) -> Result<T, FileNotSaved> {
     outcome
 }
 
-/// Runs a ledger step off the async runtime: a part is a disk write.
 async fn on_disk<T: Send + 'static>(
     step: impl FnOnce() -> Result<T, FileNotSaved> + Send + 'static,
 ) -> Result<T, FileNotSaved> {
@@ -195,8 +141,6 @@ async fn on_disk<T: Send + 'static>(
     })
 }
 
-/// Lets go of the save under `token` once it has sat idle for
-/// [`sessions::LONGEST_IDLE`], and of any other that has; stops once it is gone.
 fn let_go_when_idle(sessions: Arc<SaveSessions>, token: String) {
     spawn(async move {
         loop {
@@ -208,10 +152,6 @@ fn let_go_when_idle(sessions: Arc<SaveSessions>, token: String) {
     });
 }
 
-/// Begin saving a file the person names the place of, suggesting `name`.
-///
-/// `{state: "open", token}` once they chose, `{state: "cancelled"}` when they
-/// closed the dialog — not a failure — and [`FileNotSaved`] otherwise.
 #[tauri::command]
 pub async fn save_file_begin(
     name: String,
@@ -233,8 +173,6 @@ pub async fn save_file_begin(
     logged(outcome)
 }
 
-/// Append one part — the request's body, at most [`LARGEST_PART_BYTES`] — to
-/// the save named by [`TOKEN_HEADER`].
 #[tauri::command]
 pub async fn save_file_part(
     request: Request<'_>,
@@ -255,7 +193,6 @@ pub async fn save_file_part(
     logged(outcome)
 }
 
-/// Finish the save under `token`: synced, and renamed over the chosen path.
 #[tauri::command]
 pub async fn save_file_finish(
     token: String,
@@ -265,7 +202,6 @@ pub async fn save_file_finish(
     logged(on_disk(move || sessions.finish(&token)).await)
 }
 
-/// Give up the save under `token`, removing what it had written.
 #[tauri::command]
 pub async fn save_file_abort(
     token: String,
@@ -284,7 +220,6 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    /// A dialog that answers what it was given, and remembers what it suggested.
     struct Answering {
         answer: Chosen,
         suggested: Mutex<Vec<String>>,
@@ -306,7 +241,6 @@ mod tests {
     }
 
     fn block_on<F: Future>(future: F) -> F::Output {
-        // Every future here is ready the first time it is polled.
         use std::task::{Context, Poll, Waker};
         let mut future = std::pin::pin!(future);
         match future
@@ -384,7 +318,6 @@ mod tests {
         assert_eq!(raw.reason, NotSavedReason::TooLarge);
         let json = part_bytes(&InvokeBody::Json(serde_json::json!(vec![0; 11])), 10).unwrap_err();
         assert_eq!(json.reason, NotSavedReason::TooLarge);
-        // At the real bound: one more number than a part takes is refused.
         let over =
             serde_json::Value::Array(vec![serde_json::Value::from(0u8); LARGEST_PART_BYTES + 1]);
         let refusal = part_bytes(&InvokeBody::Json(over), LARGEST_PART_BYTES).unwrap_err();

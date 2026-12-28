@@ -4,12 +4,14 @@ mod menu;
 mod message;
 mod session;
 mod store;
+mod view_trail;
 
 pub use command::{EverydayAnswer, EverydayQuery};
 pub(in crate::preview_pane) use menu::Armed;
-pub(in crate::preview_pane) use message::{page_channel, page_script};
+pub(in crate::preview_pane) use message::{page_script, page_secret};
 pub(in crate::preview_pane) use session::{begin_download, end_download};
 pub(in crate::preview_pane) use store::EverydayStores;
+pub(in crate::preview_pane) use view_trail::{Seen, LISTS};
 
 pub(in crate::preview_pane) fn answer_history(
     stores: &std::rc::Rc<std::cell::RefCell<EverydayStores>>,

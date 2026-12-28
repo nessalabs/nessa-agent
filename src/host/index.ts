@@ -1,11 +1,3 @@
-/**
- * The injected host for this page, and the one seam to the desktop window.
- *
- * OS-specific behaviour lives in `macos.ts` / `linux.ts` / `browser.ts` /
- * `other.ts`. `resolveHost` picks one. Window commands live in `window.ts`
- * so the Rust event-name test still has a single file to grep.
- */
-
 export type { CompositorKind } from "./features"
 export { host } from "./resolve"
 export {
@@ -85,6 +77,7 @@ export {
   type ReviewNoticeText,
   chooseAttachmentFiles,
   chooseAgentProgram,
+  chooseAppFolder,
   chooseChannelFolder,
   chooseChannelResources,
   homeFolder,
@@ -120,6 +113,8 @@ export {
   retryGatewayStartup,
   saveAgentApiKey,
   vaultCommand,
+  personKey,
+  type PersonKeyRequest,
   vaultBiometrics,
   signInToProvider,
   providerLoginAvailable,
@@ -152,6 +147,8 @@ export {
   sandboxSchemeRegistered,
   setDesktopColorScheme,
   setDesktopZoom,
+  moveWindow,
+  toggleWindowZoom,
   setFrosted,
   startResizeFromLeftEdge,
   windowSize,
@@ -178,7 +175,6 @@ export {
   type OutputWindowFile,
 } from "./window"
 export {
-  canHoldSshForwards,
   holdSshForwards,
   onSshForwardChanged,
   openSshHost,

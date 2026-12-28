@@ -1,37 +1,3 @@
-//! The owner's commands over this gateway's peers: enroll into another
-//! gateway's peer invitation, list what is kept, and forget a peer.
-//!
-//! ```text
-//! enroll: audit intent --> PeerConnector (bounded by the deadline clock)
-//!         --> NativeEnrollmentClient (PeerRead, PeerSlot)
-//!         --> peer gateway's listener --> PeerRecords (pending record) --> audit outcome
-//! forget: audit intent --> PeerRecords (before) --> remove --> audit outcome
-//! list:   PeerRecords
-//! ```
-//! Arrows are calls, in order. The product socket has already asked Cedar for
-//! `credential.manage`; nothing here decides who may ask. Every call of
-//! enroll and forget runs through one audited wrapper: its intent before
-//! anything, its outcome on every way it ends, and success answered only when
-//! both are kept.
-//!
-//! Each peer has its own turn, held by the cycle reading that peer or by the
-//! owner command that names it (`peer.forget`, `peer.relay`, `peer.follow`).
-//! The command stops that peer's cycle (its read's sockets shut, its waits
-//! woken) and takes the turn once given back; the read carries on at the
-//! next cycle. A cycle of any other peer is left running. Enroll, forget,
-//! relay, and follow share one separate turn, the record set, and the
-//! second is `Busy` at once: enroll and forget both change how many records
-//! are kept, and
-//! `MAX_PEERS` is checked against that set, and a relay that cannot take
-//! the set must not stop a read. A read does not hold the record set. Only
-//! another command already holding the turn being asked for makes it
-//! `Busy`. A cycle holds its peer's turn only for
-//! its own peer I/O and local writes: it hands each change's record to the
-//! audit under the turn, which queues it at once, and waits for it to be
-//! kept only after it gives the turn back, so a change the cycle made is
-//! ahead of the command that stopped it, and a slow audit never holds the
-//! turn. Records from cycles running side by side land in the order they
-//! were handed to the audit's one writer.
 use super::audit::AUDIT_HEADROOM;
 use super::connector::raced;
 use super::records::{
@@ -53,10 +19,10 @@ use nessa_auth::{
 };
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_client_core::retained::{FollowRule, ReadStop, HANDSHAKE};
+use nessa_contract_machines::shapes::PeerErrorCode;
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::pairing::socket::{DeadlineStream, WAKE_TICK};
 use nessa_protocol::pairing::EnrollmentChannel;
-use nessa_protocol::product::generated::PeerErrorCode;
 use nessa_protocol::relay::{RelayAddress, DIRECT_HEAD_START};
 use nessa_timer::clock;
 use std::collections::HashMap;
@@ -71,119 +37,65 @@ use std::{
 use tokio::sync::{watch, OwnedSemaphorePermit, Semaphore, TryAcquireError};
 use uuid::Uuid;
 
-/// Entropy for one enrollment: its attempt id and its key exchange.
 pub trait EnrollmentEntropy: RngCore + CryptoRng + Send + 'static {}
 impl<T: RngCore + CryptoRng + Send + 'static> EnrollmentEntropy for T {}
 
-/// Where each enrollment's entropy comes from; composition supplies the
-/// operating system's generator, a test one that fails.
 pub type EnrollmentEntropySource = Arc<dyn Fn() -> Box<dyn EnrollmentEntropy> + Send + Sync>;
 
-/// How long a TCP connect to a peer may take, by the injected deadline clock.
 pub const CONNECT: Duration = Duration::from_secs(5);
-/// How long the audit may take to acknowledge one record, by the same clock.
-/// One not acknowledged by then is not kept, as far as the command knows.
 pub const AUDIT_DEADLINE: Duration = Duration::from_secs(5);
-/// How long an owner command waits, by the same clock, for a poller cycle it
-/// stopped to give back the turn. Stopping shuts the cycle's sockets and
-/// wakes its waits, so what is left is a read's operating-system connect,
-/// which cannot be stopped and lasts at most [`HANDSHAKE`], and local writes;
-/// the cycle only queues its audit records under the turn, and waits for them
-/// after it gives the turn back.
 pub const PREEMPT: Duration = Duration::from_secs(10);
-// The connect a stop cannot cut short, with as long again for local work.
 const _: () = assert!(PREEMPT.as_millis() >= 2 * HANDSHAKE.as_millis());
 
-/// Why a peer command did not do what was asked.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PeerError {
-    /// Another enroll, forget, or relay holds the record set, or another
-    /// command holds this peer's turn. The record set is refused before
-    /// this peer's read is stopped
-    /// (`a_slow_peer_does_not_hold_up_the_others`); the turn is refused
-    /// after that read has been stopped, and the read carries on later.
-    /// No other peer's read is stopped.
     Busy,
-    /// Nothing answered at the address, the connection failed, or what
-    /// answered is not a gateway enrolling peers.
     Unreachable,
-    /// The peer refused: no open invitation, an expired, used or wrong code,
-    /// or no attempts left. The peer does not say which.
     InvitationRefused,
-    /// The code is for a device, not a gateway.
     WrongInvitation,
-    /// The address is this gateway's own.
     OwnGateway,
-    /// A record for that peer is already kept; forget it first.
     Exists,
-    /// This gateway already keeps as many peers as it may.
     Capacity,
-    /// No record for that peer.
     NotFound,
-    /// Storage, the key, or a worker failed, or the gateway is stopping;
-    /// retrying may help.
     Unavailable,
-    /// The command's audit record could not be kept. Before the effect,
-    /// nothing changed; after it, the effect stands and `peer.list` shows it.
     AuditUnavailable,
 }
 impl PeerError {
-    /// The wire code the owner is answered with, and the audit outcome names.
-    /// Total over every failure, so a new one does not compile until it is
-    /// given a code.
     pub fn code(self) -> &'static str {
         match self {
-            Self::Busy => PeerErrorCode::PeerBusy,
+            Self::Busy => PeerErrorCode::Busy,
             Self::Unreachable => PeerErrorCode::PeerUnreachable,
             Self::InvitationRefused => PeerErrorCode::PeerInvitationRefused,
             Self::WrongInvitation => PeerErrorCode::PeerWrongInvitation,
             Self::OwnGateway => PeerErrorCode::PeerOwnGateway,
             Self::Exists => PeerErrorCode::PeerExists,
-            Self::Capacity => PeerErrorCode::PeerCapacity,
+            Self::Capacity => PeerErrorCode::PeerLimitReached,
             Self::NotFound => PeerErrorCode::PeerNotFound,
-            Self::Unavailable => PeerErrorCode::PeerUnavailable,
-            Self::AuditUnavailable => PeerErrorCode::PeerAuditUnavailable,
+            Self::Unavailable => PeerErrorCode::Unavailable,
+            Self::AuditUnavailable => PeerErrorCode::AuditUnavailable,
         }
         .as_str()
     }
 }
 
-/// How reading a peer last went, as the poller saw it since this gateway
-/// started.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SyncState {
-    /// Not read since this gateway started.
     Waiting,
-    /// The last read brought the cache up to what the peer grants.
     Synced,
-    /// The last read stopped at a bound; the next one continues.
     Syncing,
-    /// The peer could not be reached; reads back off.
     Unreachable,
-    /// The peer's address did not answer and its relay said the peer is not
-    /// registered with it; the cache is kept, and reads back off as for
-    /// `Unreachable`.
     Away,
-    /// The peer answered, but the read failed; reads back off.
     Failed,
-    /// This gateway's cache of the peer is full; reads back off until the
-    /// peer grants less.
     Quota,
 }
 
-/// A peer's sync, for `peer.list`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PeerSync {
-    /// How the last read went.
     pub state: SyncState,
-    /// Wall time the last read finished, if one has since this gateway
-    /// started.
     pub last_synced_ms: Option<u64>,
-    /// Conversations the peer's retained cache holds, as last counted.
     pub conversations: Option<u64>,
 }
 
-/// The owner's peer commands over one gateway's records.
 pub struct PeerCommands {
     pub(super) live_records: super::live_record::LiveRecordSlot,
     pub(super) records: Arc<PeerRecords>,
@@ -191,45 +103,21 @@ pub struct PeerCommands {
     audit: Arc<dyn PeerAudit>,
     connector: Arc<dyn PeerConnector>,
     entropy: EnrollmentEntropySource,
-    /// Enroll, forget, and relay, one at a time. Enroll and forget both change
-    /// how many records are kept, and saving a new one refuses past
-    /// `MAX_PEERS`, so the check and the removal must not interleave. Relay
-    /// takes it too, so a relay that cannot run does not stop a read. A read
-    /// does not hold it.
     record_set: Arc<Semaphore>,
-    /// How many owner records may be handed to the audit at once: the
-    /// queue's headroom behind every poller cycle. Enroll and forget both
-    /// hand an intent over before either is written. A further command waits
-    /// for a place inside its audit deadline, rather than being refused
-    /// while the cycles' records are still queued. The place stays until
-    /// that record is answered, including when the deadline passed first.
     audit_room: Arc<Semaphore>,
-    /// One turn per peer. The cycle reading that peer, or the owner command
-    /// that names it, holds the permit. The cycle is registered under this
-    /// lock together with taking and giving back the permit, so a command
-    /// that cannot take the turn knows whether stopping that peer's cycle
-    /// frees it.
     peers: Mutex<PeerTurns>,
-    /// What the poller last saw of each peer.
     syncs: Mutex<HashMap<DeviceKey, PeerSync>>,
-    /// Moves when a granted chat is added, withdrawn, or the cache is emptied.
-    /// The owner's conversation list reads again.
     shared_chats: watch::Sender<u64>,
-    /// Owner commands between their intent and their outcome: shutdown waits
-    /// for them before it closes the audit.
     running: watch::Sender<Admission>,
 }
 
-/// Every peer's turn, and whether shutdown has closed them.
 struct PeerTurns {
     closed: bool,
     peers: HashMap<DeviceKey, PeerTurn>,
-    /// Test evidence survives a free turn's removal, without retaining its semaphore.
     #[cfg(any(test, feature = "test-support"))]
     first_cycles: HashMap<DeviceKey, Arc<ReadStop>>,
 }
 
-/// One peer's turn and the cycle holding it, if a cycle is.
 struct PeerTurn {
     turn: Arc<Semaphore>,
     cycle: Option<Arc<CycleStop>>,
@@ -243,7 +131,6 @@ impl PeerTurn {
     }
 }
 
-/// `key`'s slot when commands are still open, creating it on first use.
 fn open_slot(turns: &mut PeerTurns, key: DeviceKey) -> Option<&mut PeerTurn> {
     if turns.closed {
         return None;
@@ -251,7 +138,6 @@ fn open_slot(turns: &mut PeerTurns, key: DeviceKey) -> Option<&mut PeerTurn> {
     Some(turns.peers.entry(key).or_insert_with(PeerTurn::new))
 }
 
-/// Ends one poller cycle: its read's sockets are shut, and its waits woken.
 pub(super) struct CycleStop {
     read: Arc<ReadStop>,
     woken: watch::Sender<bool>,
@@ -263,25 +149,19 @@ impl CycleStop {
             woken: watch::channel(false).0,
         })
     }
-    /// Stop the cycle: now, and anything it starts later.
     pub(super) fn stop(&self) {
         self.woken.send_replace(true);
         self.read.stop();
     }
-    /// What a blocking read of this cycle stops by.
     pub(super) fn read(&self) -> &Arc<ReadStop> {
         &self.read
     }
-    /// Resolves once the cycle is stopped.
     pub(super) async fn stopped(&self) {
         let mut woken = self.woken.subscribe();
         let _ = woken.wait_for(|stopped| *stopped).await;
     }
 }
 
-/// One peer's turn as its poller cycle holds it. Dropping it clears that
-/// peer's cycle and gives the turn back, both under the peers' lock, so an
-/// owner command never finds the turn taken with no cycle to stop.
 pub(super) struct CycleTurn {
     commands: Arc<PeerCommands>,
     key: DeviceKey,
@@ -297,19 +177,11 @@ impl Drop for CycleTurn {
         if let Some(slot) = turns.peers.get_mut(&self.key) {
             slot.cycle = None;
         }
-        // While the lock is still held, so a command cannot observe the
-        // permit gone and the cycle already cleared.
         drop(self.permit.take());
         take_free_turn(&mut turns, self.key);
     }
 }
 
-/// Drop `key`'s turn when nothing holds it: the cycle is clear and no
-/// command is waiting on that semaphore. A command that saw the cycle
-/// cloned the semaphore first, so this does not remove the turn it is
-/// about to acquire. A forgotten peer, or a key that was never a peer,
-/// does not keep a turn for the life of the process
-/// (`a_peer_turn_is_dropped_when_nothing_holds_it`).
 fn take_free_turn(turns: &mut PeerTurns, key: DeviceKey) {
     let free = turns
         .peers
@@ -319,30 +191,19 @@ fn take_free_turn(turns: &mut PeerTurns, key: DeviceKey) {
         turns.peers.remove(&key);
     }
 }
-/// What an owner command found when it asked for the turn.
 pub(super) enum OwnerTurn {
-    /// It was free.
     Taken(OwnedSemaphorePermit),
-    /// This poller cycle holds it: stop it and wait. The semaphore is cloned
-    /// under the peers' lock, so giving the cycle back cannot remove the
-    /// turn before the command acquires it.
     Cycle(Arc<CycleStop>, Arc<Semaphore>),
-    /// Another owner command holds it.
     Busy,
-    /// The commands are closed for shutdown.
     Closed,
 }
 
-/// Whether owner commands are still admitted, and how many are between
-/// their intent and their outcome: one value, so a command is either
-/// counted before shutdown closes them or refused after, never neither.
 #[derive(Clone, Copy, Default)]
 struct Admission {
     closed: bool,
     running: usize,
 }
 
-/// One owner command counted as running until it is dropped.
 struct Running<'a>(&'a watch::Sender<Admission>);
 impl Drop for Running<'_> {
     fn drop(&mut self) {
@@ -352,10 +213,6 @@ impl Drop for Running<'_> {
     }
 }
 impl PeerCommands {
-    /// Commands over `records`, with `clock` for every deadline of an
-    /// enrollment, its connect included, `audit` for the evidence of each
-    /// enroll and forget, `connector` to dial with, and `entropy` for each
-    /// enrollment.
     pub fn new(
         records: Arc<PeerRecords>,
         clock: Arc<dyn MonotonicClock>,
@@ -383,23 +240,19 @@ impl PeerCommands {
             running: watch::channel(Admission::default()).0,
         }
     }
-    /// Configure opt-in live selection before starting peer polling.
     pub fn with_live_records(mut self, enabled: bool) -> Self {
         self.live_records = super::live_record::LiveRecordSlot::new(enabled);
         self
     }
 
-    /// Whether an admitted view can lease the live record slot.
     pub fn live_records_enabled(&self) -> bool {
         self.live_records.enabled()
     }
 
-    /// Follow changes in the local live record slot.
     pub fn live_record_changes(&self) -> watch::Receiver<u64> {
         self.live_records.changes()
     }
 
-    /// Lease the slot for the selected peer and scope while the view is active.
     pub fn hold_live_record(
         &self,
         selection: super::PeerLiveRecordSelection,
@@ -407,8 +260,6 @@ impl PeerCommands {
         self.live_records.hold(selection)
     }
 
-    /// Wakes when the set of granted chats changes. The receiver has already
-    /// seen the current count, so the first wait is the next change.
     pub fn shared_chat_changes(&self) -> watch::Receiver<u64> {
         let mut changes = self.shared_chats.subscribe();
         changes.borrow_and_update();
@@ -418,11 +269,9 @@ impl PeerCommands {
         self.shared_chats
             .send_modify(|generation| *generation = generation.saturating_add(1));
     }
-    /// The records these commands are over.
     pub fn records(&self) -> &Arc<PeerRecords> {
         &self.records
     }
-    /// Observe the current cycle's stop flag without retaining its turn.
     #[cfg(any(test, feature = "test-support"))]
     pub fn active_read_stop(&self, key: &DeviceKey) -> Option<Arc<ReadStop>> {
         let turns = self.peers.lock().unwrap_or_else(PoisonError::into_inner);
@@ -433,7 +282,6 @@ impl PeerCommands {
             .as_ref()
             .map(|cycle| Arc::clone(cycle.read()))
     }
-    /// The first successfully registered cycle, even after its turn was removed.
     #[cfg(any(test, feature = "test-support"))]
     pub fn first_read_stop(&self, key: &DeviceKey) -> Option<Arc<ReadStop>> {
         self.peers
@@ -443,9 +291,6 @@ impl PeerCommands {
             .get(key)
             .cloned()
     }
-    /// `key`'s turn for `cycle`, if no one holds it. The poller asks again
-    /// later rather than queue, so an owner command never waits behind a
-    /// cycle. `None` once the commands are closed.
     pub(super) fn try_cycle_turn(
         self: &Arc<Self>,
         key: DeviceKey,
@@ -466,9 +311,6 @@ impl PeerCommands {
             permit: Some(permit),
         })
     }
-    /// Stop every cycle that holds a peer's turn. Shutdown asks this so a
-    /// read still running gives its turn back; a command names one peer and
-    /// stops only that peer's cycle.
     pub(super) fn stop_all_cycles(&self) {
         let turns = self.peers.lock().unwrap_or_else(PoisonError::into_inner);
         for slot in turns.peers.values() {
@@ -477,8 +319,6 @@ impl PeerCommands {
             }
         }
     }
-    /// The record set, if no enrollment or forget holds it. Not waited for:
-    /// the other command is `Busy`.
     fn try_record_set(&self) -> Result<OwnedSemaphorePermit, PeerError> {
         match self.record_set.clone().try_acquire_owned() {
             Ok(permit) => Ok(permit),
@@ -486,11 +326,6 @@ impl PeerCommands {
             Err(TryAcquireError::NoPermits) => Err(PeerError::Busy),
         }
     }
-    /// `key`'s turn for an owner command: free, or given back by the cycle
-    /// that held it once stopped, within [`PREEMPT`]. `Busy` when another
-    /// command holds it, or the cycle did not give it back; `Unavailable`
-    /// once the commands are closed. Either way before the command has any
-    /// effect. No other peer's cycle is stopped.
     async fn peer_turn(&self, key: DeviceKey) -> Result<OwnedSemaphorePermit, PeerError> {
         let (cycle, turn) = match self.try_peer_turn(key) {
             OwnerTurn::Taken(permit) => return Ok(permit),
@@ -507,10 +342,6 @@ impl PeerCommands {
             None => Some(PeerError::Busy),
         };
         if outcome.is_some() {
-            // The cycle may already have given the turn back. Its drop could
-            // not remove the entry while this clone held the semaphore, so
-            // drop the clone and remove the entry when nothing else holds it
-            // (`a_peer_turn_is_dropped_when_its_wait_ends_after_the_cycle`).
             drop(turn);
             drop(cycle);
             let mut turns = self.peers.lock().unwrap_or_else(PoisonError::into_inner);
@@ -522,7 +353,6 @@ impl PeerCommands {
             None => Err(PeerError::Busy),
         }
     }
-    /// Give `key`'s turn back and drop it when nothing else holds it.
     fn end_peer_turn(&self, key: DeviceKey, permit: OwnedSemaphorePermit) {
         let mut turns = self.peers.lock().unwrap_or_else(PoisonError::into_inner);
         drop(permit);
@@ -530,8 +360,6 @@ impl PeerCommands {
     }
 }
 
-/// `key`'s turn held by an owner command. Dropping it gives the turn back
-/// and removes it when nothing else is waiting on it.
 struct EndedTurn<'a> {
     commands: &'a PeerCommands,
     key: DeviceKey,
@@ -545,7 +373,6 @@ impl Drop for EndedTurn<'_> {
     }
 }
 impl PeerCommands {
-    /// `key`'s turn if free, else who holds it, read under the peers' lock.
     pub(super) fn try_peer_turn(&self, key: DeviceKey) -> OwnerTurn {
         let mut turns = self.peers.lock().unwrap_or_else(PoisonError::into_inner);
         if turns.closed {
@@ -561,14 +388,6 @@ impl PeerCommands {
             },
         }
     }
-    /// Close the commands for shutdown, once the poller is joined: a command
-    /// asked from now is refused `peer_unavailable` before its intent; one
-    /// already past its intent no longer takes a turn (it answers
-    /// `peer_unavailable`, its outcome kept, before any effect); and every
-    /// command already between
-    /// its intent and its outcome is waited for, until the injected clock
-    /// has moved `limit` past now, so its outcome reaches the audit before
-    /// the audit closes. `true` when none was left running.
     pub async fn close(&self, limit: Duration) -> bool {
         self.running
             .send_modify(|admission| admission.closed = true);
@@ -606,7 +425,6 @@ impl PeerCommands {
             }
         }
     }
-    /// Drop what the poller saw of peers no longer listed.
     pub(super) fn keep_syncs(&self, live: &[DeviceKey]) {
         self.syncs
             .lock()
@@ -620,12 +438,6 @@ impl PeerCommands {
             .get(key)
             .copied()
     }
-    /// Enroll this gateway, with its own key, into the peer invitation that
-    /// `code` opens at `address`, for `initiator`. The record is saved,
-    /// pending, before the claim is confirmed; the peer's owner approves on
-    /// the peer. Audited like every peer command (see [`Self::audited`]): the
-    /// outcome names the peer once it presented its key, and its record as
-    /// found and as left.
     pub async fn enroll(
         &self,
         address: SocketAddr,
@@ -643,7 +455,6 @@ impl PeerCommands {
         )
         .await
     }
-    /// The enrollment, and what it found and left of the peer's record.
     async fn enroll_turn(
         &self,
         address: SocketAddr,
@@ -689,30 +500,20 @@ impl PeerCommands {
             .await?
             .ok_or(PeerError::Unavailable)
     }
-    /// A connection to `address`, or `Unreachable` once the injected clock
-    /// passes [`CONNECT`]; one that completes later is closed unused.
     async fn connect(&self, address: SocketAddr) -> Result<TcpStream, PeerError> {
         self.dial(address).await.map_err(|_| PeerError::Unreachable)
     }
-    /// The same connection, with why it failed: the connector's own error,
-    /// or `TimedOut` once the injected clock passes [`CONNECT`].
     pub(super) async fn dial(&self, address: SocketAddr) -> io::Result<TcpStream> {
         self.within(CONNECT, || self.connector.connect(address))
             .await
             .unwrap_or_else(|| Err(io::ErrorKind::TimedOut.into()))
     }
-    /// A connection to the peer `record` names: its address, raced with its
-    /// relay when it keeps one (see [`raced`]), bounded like [`Self::dial`].
-    /// An enrollment dials only the address: until it, there is no pinned
-    /// key to ask a relay for.
     pub(super) async fn dial_peer(&self, record: &PeerRecord) -> io::Result<TcpStream> {
         let relay = record.relay().zip(relay_key(record.pin()));
         let address = record.address();
         let refused = Mutex::new(None);
         let dialed = self
             .within(CONNECT, || {
-                // Asked only once the race starts its relay leg, so a direct
-                // winner never reaches the relay connector at all.
                 let leg =
                     relay.map(|(relay, key)| async move { self.connector.relay(relay, key).await });
                 raced(
@@ -724,15 +525,11 @@ impl PeerCommands {
             })
             .await;
         dialed.unwrap_or_else(|| {
-            // The relay's refusal, when it gave one, says more than the
-            // deadline does.
             let refused = refused.into_inner().unwrap_or_else(PoisonError::into_inner);
             Err(refused.unwrap_or_else(|| io::ErrorKind::TimedOut.into()))
         })
     }
 
-    /// Run discovery on the pinned session of an already paired peer. This
-    /// does not enroll: the only request is `openDiscovery`.
     pub async fn open_peer_discovery<T: Send + 'static>(
         &self,
         key: DeviceKey,
@@ -770,8 +567,6 @@ impl PeerCommands {
             .await
             .map_err(|_| PeerError::Unavailable)
     }
-    /// Ends once the injected clock has moved `limit` past now, read every
-    /// [`WAKE_TICK`] as [`Self::within`] reads it.
     fn after(&self, limit: Duration) -> impl Future<Output = ()> + '_ {
         let end = self
             .clock
@@ -783,14 +578,6 @@ impl PeerCommands {
             }
         }
     }
-    /// What the work `start` begins answers, or `None` once the injected
-    /// clock has moved `limit` past the moment before it began: the one way
-    /// this gateway's peer commands bound a wait on something outside it.
-    /// The clock is read every [`WAKE_TICK`], so a substituted clock ends the
-    /// wait within one tick of passing the deadline, and read again when
-    /// `work` answers, so an answer that comes after the deadline, before a
-    /// tick saw it, is too late all the same.
-    /// `work` is dropped either way, which abandons it.
     async fn within<F: Future>(
         &self,
         limit: Duration,
@@ -816,15 +603,6 @@ impl PeerCommands {
             }
         }
     }
-    /// Hand `record` to the audit, and whether it was kept within
-    /// [`AUDIT_DEADLINE`]. At most the queue's headroom are handed over at
-    /// once, so a further command waits for a place inside the same deadline
-    /// instead of being refused while poller cycles still fill the queue
-    /// (`a_second_owner_record_waits_for_the_headroom`). A record
-    /// still on its way when the deadline passes counts as not kept. Its
-    /// place stays until that record is answered, so a later command cannot
-    /// hand another over while it is still queued
-    /// (`an_owner_place_stays_until_the_queued_record_leaves`).
     async fn keep(&self, record: PeerAuditRecord) -> bool {
         let deadline = self
             .clock
@@ -851,8 +629,6 @@ impl PeerCommands {
                 }
             }
         };
-        // Queued by the call, before this future is polled. The future does
-        // not borrow the audit, so it can outlive this command.
         let mut answer = self.audit.record(record);
         loop {
             tokio::select! {
@@ -868,15 +644,12 @@ impl PeerCommands {
                 }
             }
         }
-        // The command is answered now. The place stays with the record
-        // until the writer takes it.
         tokio::spawn(async move {
             let _place = place;
             let _ = answer.await;
         });
         false
     }
-    /// Every kept peer, with what its reading last came to.
     pub async fn list(&self) -> Result<Vec<(PeerEntry, Option<PeerSync>)>, PeerError> {
         let entries = self.blocking(|records| records.list()).await?;
         Ok(entries
@@ -896,13 +669,6 @@ impl PeerCommands {
             })
             .collect())
     }
-    /// Remove the record for `key`, and its cache, and return what it was,
-    /// for `initiator`. Local only: the peer's owner revokes the credential on
-    /// the peer. Refused `Busy` while an enrollment or another forget runs,
-    /// which may be saving or removing a record: the record set is one at a
-    /// time, because of `MAX_PEERS`. A poller cycle reading this peer is
-    /// stopped first. A cycle reading any other peer is not.
-    /// Audited like every peer command (see [`Self::audited`]).
     pub async fn forget(
         &self,
         key: DeviceKey,
@@ -915,11 +681,8 @@ impl PeerCommands {
         )
         .await
     }
-    /// The forget, and what it found and left of the record.
     async fn forget_turn(&self, key: DeviceKey) -> (Result<PeerEntry, PeerError>, Evidence) {
         let not_read = Evidence::not_read(Some(key));
-        // The record set first, and without waiting: a forget that cannot
-        // run does not stop this peer's read.
         let _set = match self.try_record_set() {
             Ok(permit) => permit,
             Err(refused) => return (Err(refused), not_read),
@@ -932,9 +695,6 @@ impl PeerCommands {
             },
             Err(refused) => return (Err(refused), not_read),
         };
-        // Nothing else removes records while the record set is held, and
-        // nothing else writes this peer's record while its turn is held, so
-        // the record read here is the one the removal finds.
         let found = match self.blocking(move |records| records.get(&key)).await {
             Ok(Some(found)) => found,
             Ok(None) => {
@@ -947,7 +707,7 @@ impl PeerCommands {
         };
         let before = state_of(&found);
         let records = self.records.clone();
-        let removed = tokio::task::spawn_blocking(move || records.forget(&key))
+        let removed = nessa_telemetry::blocking(move || records.forget(&key))
             .await
             .unwrap_or(Err(ForgetFailure::Record(PrivateStateError::Unavailable)));
         let (after, outcome) = match removed {
@@ -957,15 +717,12 @@ impl PeerCommands {
                 (PeerState::Absent, Ok(entry))
             }
             Ok(None) => (PeerState::Absent, Err(PeerError::NotFound)),
-            // The cache, removed first, then not confirmed durable: the
-            // record is untouched, and forgetting again finishes it.
             Err(ForgetFailure::Cache(PrivateStateError::Uncertain)) => (
                 PeerState::CacheUnconfirmed {
                     record: Box::new(before.clone()),
                 },
                 Err(PeerError::Unavailable),
             ),
-            // The record removed, then not confirmed durable.
             Err(ForgetFailure::Record(PrivateStateError::Uncertain)) => {
                 (PeerState::Unknown, Err(PeerError::Unavailable))
             }
@@ -983,14 +740,6 @@ impl PeerCommands {
             },
         )
     }
-    /// Store which of `key`'s granted conversations this gateway replicates,
-    /// and how many bytes of that replica to keep, for `initiator`. The
-    /// default, with no stored rule, replicates nothing. Changing the set or
-    /// the byte ceiling drops the local replica; the same rule again does
-    /// not. The peer is not dialed, and the rule is not sent to it. A
-    /// conversation the peer did not grant is not granted by naming it here.
-    /// Takes the record set, then this peer's turn, so a read of this peer
-    /// is stopped before the replica is dropped.
     pub async fn follow(
         &self,
         key: DeviceKey,
@@ -1008,7 +757,6 @@ impl PeerCommands {
         )
         .await
     }
-    /// The follow change, and what it found and left.
     async fn follow_turn(
         &self,
         key: DeviceKey,
@@ -1029,7 +777,7 @@ impl PeerCommands {
         };
         let records = self.records.clone();
         let rule_for_store = rule.clone();
-        let applied = tokio::task::spawn_blocking(move || {
+        let applied = nessa_telemetry::blocking(move || {
             let entry = records.get(&key).map_err(FollowFailure::Storage)?;
             let state = entry.as_ref().map(state_of);
             let result = records.apply_follow(&key, &rule_for_store)?;
@@ -1038,7 +786,7 @@ impl PeerCommands {
         .await
         .unwrap_or(Err(FollowFailure::Storage(PrivateStateError::Unavailable)));
         let records = self.records.clone();
-        let loaded = tokio::task::spawn_blocking(move || records.load_follow(&key))
+        let loaded = nessa_telemetry::blocking(move || records.load_follow(&key))
             .await
             .unwrap_or(Err(PrivateStateError::Unavailable));
         let stored = match &loaded {
@@ -1130,16 +878,6 @@ impl PeerCommands {
             ),
         }
     }
-    /// Set the relay kept for `key` to `relay`, or clear it with `None`, for
-    /// `initiator`, and return the record as left. The relay is where this
-    /// gateway asks for the peer when its address does not answer; it
-    /// carries no trust, since the peer still has to present its pinned key.
-    /// Takes the record set, then this peer's turn, so a read of this peer is
-    /// stopped first and the next read uses the new relay. A read of any
-    /// other peer keeps going. A relay that cannot take the record set is
-    /// `Busy` and does not stop a read, so it stays beside an enrollment or
-    /// a forget the way those stay beside each other. Audited like every
-    /// peer command (see [`Self::audited`]).
     pub async fn relay(
         &self,
         key: DeviceKey,
@@ -1156,15 +894,12 @@ impl PeerCommands {
         )
         .await
     }
-    /// The relay change, and what it found and left of the record.
     async fn relay_turn(
         &self,
         key: DeviceKey,
         relay: Option<RelayAddress>,
     ) -> (Result<PeerEntry, PeerError>, Evidence) {
         let not_read = Evidence::not_read(Some(key));
-        // The record set first, and without waiting: a relay that cannot
-        // run does not stop this peer's read.
         let _set = match self.try_record_set() {
             Ok(permit) => permit,
             Err(refused) => return (Err(refused), not_read),
@@ -1178,7 +913,7 @@ impl PeerCommands {
             Err(refused) => return (Err(refused), not_read),
         };
         let records = self.records.clone();
-        let set = tokio::task::spawn_blocking(move || records.set_relay(&key, relay))
+        let set = nessa_telemetry::blocking(move || records.set_relay(&key, relay))
             .await
             .unwrap_or(Err(PrivateStateError::Unavailable));
         match set {
@@ -1198,7 +933,6 @@ impl PeerCommands {
                             },
                         )
                     }
-                    // Written, then not confirmed durable.
                     Err(PrivateStateError::Uncertain) => (
                         Err(PeerError::Unavailable),
                         Evidence {
@@ -1218,7 +952,6 @@ impl PeerCommands {
                 Err(PeerError::NotFound),
                 Evidence::unchanged(key, PeerState::Absent),
             ),
-            // An unreadable record is left as it is: only forgetting it helps.
             Err(PrivateStateError::Corrupt) => (
                 Err(PeerError::Unavailable),
                 Evidence::unchanged(key, PeerState::Unreadable),
@@ -1226,28 +959,12 @@ impl PeerCommands {
             Err(_) => (Err(PeerError::Unavailable), not_read),
         }
     }
-    /// Run one call of a peer command under its audit, the only way either
-    /// command runs. The intent is kept before `turn` starts, so before any
-    /// check, even whether another command holds the turn; no intent, and
-    /// `turn` never runs. `turn` answers with the evidence of what it found
-    /// and left on every path it can end on, as its return type demands, and
-    /// that outcome is kept before the answer: one not kept turns the answer
-    /// into `AuditUnavailable`, while the effect stands. Each record gets
-    /// [`AUDIT_DEADLINE`]; one not acknowledged by then counts as not kept,
-    /// though the audit may still keep it later. Both are logged with
-    /// the target, the initiator and the operation; never a code or key
-    /// material.
     async fn audited<T>(
         &self,
         command: Command,
         initiator: &PrincipalId,
         turn: impl Future<Output = (Result<T, PeerError>, Evidence)>,
     ) -> Result<T, PeerError> {
-        // Counted from before the intent until the outcome is kept, so
-        // shutdown closes the audit only after both; once shutdown has
-        // closed the commands, refused before any intent, so no intent is
-        // left without its outcome when the audit closes. One update decides
-        // both, so no command is between.
         let admitted = self.running.send_if_modified(|admission| {
             if admission.closed {
                 return false;
@@ -1371,11 +1088,9 @@ impl PeerCommands {
             outcome = ?answer, "peer command finished");
         outcome
     }
-    /// What is held of `key` now: its record and whether its cache is
-    /// there, each `Unknown` when storage cannot say.
     pub(super) async fn holding(&self, key: DeviceKey) -> PeerHolding {
         let records = self.records.clone();
-        tokio::task::spawn_blocking(move || PeerHolding {
+        nessa_telemetry::blocking(move || PeerHolding {
             record: match records.get(&key) {
                 Ok(Some(entry)) => state_of(&entry),
                 Ok(None) => PeerState::Absent,
@@ -1393,11 +1108,6 @@ impl PeerCommands {
             cache: CacheState::Unknown,
         })
     }
-    /// Hand the audit the evidence of one change the poller made to `peer`,
-    /// after it was made and while the cycle still holds the turn: the one
-    /// way a poller change is audited. The audit takes the record now, so its
-    /// place among the owner commands' records is the turn's; the answer is
-    /// awaited by [`Self::poller_kept`] once the turn is given back.
     pub(super) fn poller_changed(
         &self,
         peer: DeviceKey,
@@ -1434,34 +1144,12 @@ impl PeerCommands {
             kept,
         }
     }
-    /// Log one cycle's records at [`AUDIT_DEADLINE`]: kept, or not kept and
-    /// the change stands. Then wait until each record that was still
-    /// unanswered has left the queue, or `stopped` is set. The writer sends
-    /// the answer after it takes the record, so that wait is the read slot's
-    /// reservation: dropping the slot at the deadline would let a replacement
-    /// cycle enqueue another batch while these records are still queued
-    /// (`a_read_slot_stays_until_queued_records_leave`). A stop releases the
-    /// wait because the run loop has ended and shutdown drains the writer.
-    /// The cleanup a record describes is never undone or held back for it,
-    /// and no owner command waits on it: the cycle has already given back
-    /// the turn.
-    ///
-    /// An answer that arrived, kept or refused, has already been polled to
-    /// completion. Polling it again panics
-    /// (`an_audit_error_before_the_deadline_is_not_waited_on_again`). Only a
-    /// record still pending at the deadline is waited on here.
-    /// Records still unanswered when `cycle` is stopped. The caller gives
-    /// the turn back and waits on these; polling one that already finished
-    /// panics. An empty return is every record finished, or the poller
-    /// stopped and shutdown drains the writer.
     pub(super) async fn poller_kept<'a>(
         &self,
         mut records: Vec<PollerRecord<'a>>,
         stopped: &mut watch::Receiver<bool>,
         cycle: Option<&CycleStop>,
     ) -> Vec<PollerRecord<'a>> {
-        /// `Pending` was dropped still unanswered. `Kept` and `Refused`
-        /// finished, and their futures must not be polled again.
         #[derive(Clone, Copy, PartialEq, Eq)]
         enum Answer {
             Pending,
@@ -1525,14 +1213,13 @@ impl PeerCommands {
         work: impl FnOnce(&PeerRecords) -> Result<T, PrivateStateError> + Send + 'static,
     ) -> Result<T, PeerError> {
         let records = self.records.clone();
-        tokio::task::spawn_blocking(move || work(&records))
+        nessa_telemetry::blocking(move || work(&records))
             .await
             .map_err(|_| PeerError::Unavailable)?
             .map_err(|_| PeerError::Unavailable)
     }
 }
 
-/// One poller change handed to the audit, and its answer still to come.
 pub(super) struct PollerRecord<'a> {
     peer: DeviceKey,
     operation: Uuid,
@@ -1542,7 +1229,6 @@ pub(super) struct PollerRecord<'a> {
     kept: PeerAuditFuture<'a>,
 }
 
-/// One enrollment's entropy, handed to the client as a concrete generator.
 struct Entropy(Box<dyn EnrollmentEntropy>);
 impl RngCore for Entropy {
     fn next_u32(&mut self) -> u32 {
@@ -1560,7 +1246,6 @@ impl RngCore for Entropy {
 }
 impl CryptoRng for Entropy {}
 
-/// One call of a peer command, as its audit names it.
 #[derive(Clone)]
 enum Command {
     Enroll {
@@ -1583,14 +1268,12 @@ enum Command {
 impl Command {
     fn name(&self) -> &'static str {
         match self {
-            Self::Enroll { .. } => "peer.enroll",
-            Self::Forget { .. } => "peer.forget",
-            Self::Relay { .. } => "peer.relay",
-            Self::Follow { .. } => "peer.follow",
+            Self::Enroll { .. } => "peerGateways.add",
+            Self::Forget { .. } => "peerGateways.remove",
+            Self::Relay { .. } => "peerGateways.setRelay",
+            Self::Follow { .. } => "peerGateways.setCopied",
         }
     }
-    /// What the owner named: the address dialed, or the peer forgotten,
-    /// given a relay, or followed.
     fn target(&self) -> String {
         match self {
             Self::Enroll { address, .. } => address.to_string(),
@@ -1601,25 +1284,19 @@ impl Command {
     }
 }
 
-/// What `peer.follow` stored.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FollowChoice {
     pub rule: FollowRule,
-    /// The local replica was dropped because the rule changed.
     pub replica_reset: bool,
 }
 
-/// What one call found and left of its peer's record.
 struct Evidence {
-    /// The peer, once known.
     peer: Option<DeviceKey>,
     before: PeerState,
     after: PeerState,
-    /// Set by `peer.follow`: the rule before and after, when either was stored.
     follow: Option<FollowAudit>,
 }
 impl Evidence {
-    /// The call ended before it read any record.
     fn not_read(peer: Option<DeviceKey>) -> Self {
         Self {
             peer,
@@ -1628,7 +1305,6 @@ impl Evidence {
             follow: None,
         }
     }
-    /// The record was read as `state` and left as it was.
     fn unchanged(peer: DeviceKey, state: PeerState) -> Self {
         Self {
             peer: Some(peer),
@@ -1637,8 +1313,6 @@ impl Evidence {
             follow: None,
         }
     }
-    /// What an enrollment's slot noted: the peer from the moment its pin was
-    /// seen, its record as first found, and what the save did to it.
     fn of_slot(slot: &PeerSlot, address: SocketAddr, relay: Option<RelayAddress>) -> Self {
         let Some((peer, found)) = slot.found() else {
             return Self::not_read(None);
@@ -1662,7 +1336,6 @@ impl Evidence {
     }
 }
 
-/// The follow rule a `peer.follow` call found and left.
 #[derive(Clone)]
 struct FollowAudit {
     before: Option<FollowRule>,
@@ -1671,7 +1344,6 @@ struct FollowAudit {
     replica_reset_durable: bool,
 }
 
-/// A record as the audit names its state.
 fn state_of(entry: &PeerEntry) -> PeerState {
     match entry {
         PeerEntry::Unreadable(_) => PeerState::Unreadable,
@@ -1697,17 +1369,9 @@ fn state_of(entry: &PeerEntry) -> PeerState {
     }
 }
 
-/// A failed enrollment as the owner can act on it. Total over the client's
-/// failures, so a new one does not compile until it is given a meaning.
-///
-/// Only what a gateway enrolling peers says is told apart. Everything else the
-/// far end does — closing, answering with something that is not TLS, a
-/// handshake or a frame that is not this protocol — is `Unreachable`, so the
-/// answer does not tell an open port from a closed one.
 fn enrollment_refusal(error: NativeClientError) -> PeerError {
     match error {
         NativeClientError::Refused
-        // A wrong code fails the peer's proof.
         | NativeClientError::Crypto(PairingCryptoError::InvalidProof) => {
             PeerError::InvitationRefused
         }
@@ -1718,8 +1382,6 @@ fn enrollment_refusal(error: NativeClientError) -> PeerError {
         | NativeClientError::Crypto(_)
         | NativeClientError::Wire(_)
         | NativeClientError::Phase => PeerError::Unreachable,
-        // This gateway's own state, or a client operation the peer
-        // commands never start.
         NativeClientError::Busy
         | NativeClientError::PendingExists
         | NativeClientError::Enrolled
@@ -1732,7 +1394,6 @@ fn enrollment_refusal(error: NativeClientError) -> PeerError {
     }
 }
 
-/// A peer key as its record's file is named: lowercase hex.
 fn hex(key: &DeviceKey) -> String {
     key.bytes()
         .iter()

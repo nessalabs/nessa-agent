@@ -6,7 +6,7 @@ When an agent publishes an HTML output whose package exceeds a single 64 KiB
 socket frame, installing it from Outputs via Install as app asks the desktop
 host's confirmation dialog with the reviewed digest and persists the exact HTML
 entrypoint on the gateway; attempting to install a copy with even one byte
-altered after review is refused as `app_package_invalid`.
+altered after review is refused as `plugin_package_invalid`.
 
 Sources, each quoted where a rule below rests on it:
 
@@ -23,7 +23,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **LARGEAPP-001**: Publishing an HTML page larger than one 64 KiB frame and installing it from Outputs confirms through the desktop host, persists the exact entrypoint bytes and reviewed digest on the gateway, and refuses any post-review byte modification with `app_package_invalid`.
+- **LARGEAPP-001**: Publishing an HTML page larger than one 64 KiB frame and installing it from Outputs confirms through the desktop host, persists the exact entrypoint bytes and reviewed digest on the gateway, and refuses any post-review byte modification with `plugin_package_invalid`.
   Required scenarios: large-html-page-install-as-app-and-tamper-refusal
 
 ## Plan

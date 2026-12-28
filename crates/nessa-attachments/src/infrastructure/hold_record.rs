@@ -1,22 +1,12 @@
-//! The saved form of a hold. Domain values are mapped field by field, and a
-//! saved record becomes a hold again only through the domain's constructors.
-//!
-//! Beside the hold, a record says whether it is usable yet and which write
-//! produced it. A `pending` record is a hold whose evidence had not been
-//! committed: nothing that asks what a conversation holds may see it. The
-//! `generation` is what a claim on the record is compared with. Retired records
-//! retain the exact lifetime and actual release or upload-reversal evidence.
-//! Prior state excludes Absent by construction through RetiredFrom.
 use crate::{
     application::{ReleaseCause, ReleaseEvidence, RetiredHold, RetirementEvidence, RevertCause},
     domain::{Attachment, Caller, Hold, MediaType, RetiredFrom},
 };
+use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_conversation_core::ConversationId;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// Whether a saved hold may be used.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum RecordState {
     Pending,
@@ -27,7 +17,6 @@ pub(super) enum RecordState {
     },
 }
 
-// Saved spelling belongs to this codec; the domain supplies the legal states.
 impl Serialize for RetiredFrom {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(match self {
@@ -49,7 +38,6 @@ impl<'de> Deserialize<'de> for RetiredFrom {
     }
 }
 
-/// A saved hold, with what the store alone knows about it.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct HoldRecord {
     pub hold: Hold,
@@ -85,10 +73,6 @@ struct StoredHold {
     uploaded_by: StoredCaller,
     ticket_issued_at_ms: u64,
     uploaded_at_ms: u64,
-    /// The lease whose environment published the file; absent for an
-    /// upload, which every record written before publishing existed is.
-    #[serde(default, skip_serializing_if = "SavedField::is_missing")]
-    lease: SavedField<String>,
     #[serde(default, skip_serializing_if = "SavedField::is_missing")]
     was: SavedField<RetiredFrom>,
     #[serde(default, skip_serializing_if = "SavedField::is_missing")]
@@ -103,9 +87,6 @@ enum StoredState {
     Retired,
 }
 
-// Missing and present are different: explicit null must not become a missing
-// retirement field on an active record. Typed deserialization also rejects
-// duplicate and unknown keys, including inside the evidence.
 struct SavedField<T>(Option<T>);
 impl<T> Default for SavedField<T> {
     fn default() -> Self {
@@ -173,14 +154,12 @@ pub(super) fn encode(hold: &Hold, state: RecordState, generation: &str) -> Vec<u
         },
         ticket_issued_at_ms: hold.ticket_issued_at_ms(),
         uploaded_at_ms: hold.uploaded_at_ms(),
-        lease: SavedField(hold.lease().map(str::to_owned)),
         was,
         retirement,
     })
     .expect("a hold record is plain strings and numbers")
 }
 
-/// None for a contradictory, ambiguous, or impossible saved hold.
 pub(super) fn decode(bytes: &[u8]) -> Option<HoldRecord> {
     let record: StoredHold = serde_json::from_slice(bytes).ok()?;
     let state = match (record.state, record.was.0, record.retirement.0) {
@@ -205,29 +184,15 @@ pub(super) fn decode(bytes: &[u8]) -> Option<HoldRecord> {
         &record.uploaded_by.action_id,
     )
     .ok()?;
-    let hold = match record.lease.0 {
-        None => Hold::restore(
-            organization,
-            conversation,
-            uploaded,
-            stored,
-            caller,
-            record.ticket_issued_at_ms,
-            record.uploaded_at_ms,
-        )?,
-        // A published file is kept as it arrived: a record saying otherwise
-        // describes a publish that cannot have happened.
-        Some(lease) if uploaded == stored => Hold::published(
-            organization,
-            conversation,
-            stored,
-            caller,
-            &lease,
-            record.ticket_issued_at_ms,
-            record.uploaded_at_ms,
-        )?,
-        Some(_) => return None,
-    };
+    let hold = Hold::restore(
+        organization,
+        conversation,
+        uploaded,
+        stored,
+        caller,
+        record.ticket_issued_at_ms,
+        record.uploaded_at_ms,
+    )?;
     if let RecordState::Retired { was, evidence } = &state {
         RetiredHold::new(hold.clone(), *was, evidence.clone())?;
     }
@@ -318,7 +283,6 @@ impl StoredRetirement {
     }
 }
 
-/// Single persistence/audit representation of an upload reversal cause.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum StoredRevertCause {
@@ -328,7 +292,6 @@ pub(super) enum StoredRevertCause {
     UploadUnresolved,
     ConversationDeleted,
     ConversationNotFound,
-    NotRecorded,
 }
 impl From<RevertCause> for StoredRevertCause {
     fn from(cause: RevertCause) -> Self {
@@ -339,7 +302,6 @@ impl From<RevertCause> for StoredRevertCause {
             RevertCause::UploadUnresolved => Self::UploadUnresolved,
             RevertCause::ConversationDeleted => Self::ConversationDeleted,
             RevertCause::ConversationNotFound => Self::ConversationNotFound,
-            RevertCause::NotRecorded => Self::NotRecorded,
         }
     }
 }
@@ -352,27 +314,23 @@ impl From<StoredRevertCause> for RevertCause {
             StoredRevertCause::UploadUnresolved => Self::UploadUnresolved,
             StoredRevertCause::ConversationDeleted => Self::ConversationDeleted,
             StoredRevertCause::ConversationNotFound => Self::ConversationNotFound,
-            StoredRevertCause::NotRecorded => Self::NotRecorded,
         }
     }
 }
 
-/// Single persistence/audit representation of an explicit release cause.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum StoredReleaseCause {
     ConversationClosed,
     ConversationDeleted,
-    FileUnpublished,
-    RevisionRefused,
+    RevisionSettled,
 }
 impl From<ReleaseCause> for StoredReleaseCause {
     fn from(cause: ReleaseCause) -> Self {
         match cause {
             ReleaseCause::ConversationClosed => Self::ConversationClosed,
             ReleaseCause::ConversationDeleted => Self::ConversationDeleted,
-            ReleaseCause::FileUnpublished => Self::FileUnpublished,
-            ReleaseCause::RevisionRefused => Self::RevisionRefused,
+            ReleaseCause::RevisionSettled => Self::RevisionSettled,
         }
     }
 }
@@ -381,8 +339,7 @@ impl From<StoredReleaseCause> for ReleaseCause {
         match cause {
             StoredReleaseCause::ConversationClosed => Self::ConversationClosed,
             StoredReleaseCause::ConversationDeleted => Self::ConversationDeleted,
-            StoredReleaseCause::FileUnpublished => Self::FileUnpublished,
-            StoredReleaseCause::RevisionRefused => Self::RevisionRefused,
+            StoredReleaseCause::RevisionSettled => Self::RevisionSettled,
         }
     }
 }

@@ -1,7 +1,7 @@
-import type { AgentsDescribeResult } from "@nessa/client"
+import type { AgentsListDetailsResult } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import described from "../../../protocol/defaults/agents-described.json"
-import { describedAtOrAfter } from "../model/onboarding"
+import { windowAgents } from "../model/onboarding"
 import { httpAgentReadiness, learnAgentsFrom } from "./agents"
 
 function answering(body: unknown, init: { status?: number } = {}) {
@@ -30,8 +30,6 @@ describe("asking the gateway which agents can start", () => {
   })
 
   it("asks this page's own origin when the base is empty", async () => {
-    // A development server proxies the gateway onto it, so there is no port to
-    // name and nothing here has to know one.
     const fetch = answering(READY)
     await httpAgentReadiness({ baseUrl: "", fetch }).read()
     expect(fetch).toHaveBeenCalledWith("/onboarding/agents", expect.anything())
@@ -51,9 +49,6 @@ describe("asking the gateway which agents can start", () => {
   })
 
   it("carries an agent this gateway was not set up for as its own answer", async () => {
-    // Not folded into "not installed". The agent may be sitting on the machine
-    // already, and telling someone to install it is advice that cannot work
-    // however many times they take it.
     const fetch = answering({
       agents: [
         { id: "claude", readiness: "ready" },
@@ -80,8 +75,6 @@ describe("asking the gateway which agents can start", () => {
   })
 
   it("drops an entry whose readiness this build does not understand", async () => {
-    // A newer gateway naming a state this build cannot act on is not a reason
-    // to discard the states it can.
     const fetch = answering({
       agents: [
         { id: "claude", readiness: "ready" },
@@ -96,13 +89,6 @@ describe("asking the gateway which agents can start", () => {
     })
   })
 
-  /**
-   * The report is keyed by agent, and the gateway names the agents. Any string
-   * it sent used to become a key: `constructor` wrote an own property over the
-   * one every object already has, and `__proto__` went to the prototype setter
-   * and was not stored at all — so the report neither held what arrived nor
-   * said it had not. An id is a key only if it is an agent Nessa lists.
-   */
   it("keys the report by the agents Nessa lists, not by whatever was sent", async () => {
     const fetch = answering({
       agents: [
@@ -127,8 +113,6 @@ describe("asking the gateway which agents can start", () => {
   })
 
   it("reports a gateway that is not there as unreachable", async () => {
-    // The failure the person can actually fix. Reporting it as "this agent is
-    // unavailable" blamed Claude for Nessa's own server not running.
     const fetch = vi.fn(() => Promise.reject(new TypeError("Failed to fetch")))
     await expect(httpAgentReadiness({ baseUrl: "", fetch }).read()).resolves.toEqual({
       ok: false,
@@ -254,12 +238,12 @@ describe("the readiness request deadline", () => {
 describe("learning agent descriptions from the gateway", () => {
   const answer = (gatewayEpoch: string, snapshotId: number) =>
     ({
-      ...(described as AgentsDescribeResult),
+      ...(described as AgentsListDetailsResult),
       gatewayEpoch,
       snapshotId,
-    }) satisfies AgentsDescribeResult
+    }) satisfies AgentsListDetailsResult
   type Stamp = { gatewayEpoch: string; snapshotId: number }
-  type Client = { agents: { describe(): Promise<AgentsDescribeResult> } }
+  type Client = { agents: { listDetails(): Promise<AgentsListDetailsResult> } }
 
   function harness() {
     let adopt: (client: Client) => void = () => undefined
@@ -287,11 +271,11 @@ describe("learning agent descriptions from the gateway", () => {
     }
   }
 
-  function answering(...answers: (AgentsDescribeResult | Error)[]) {
-    const pending: ((value: AgentsDescribeResult | Error) => void)[] = []
+  function answering(...answers: (AgentsListDetailsResult | Error)[]) {
+    const pending: ((value: AgentsListDetailsResult | Error) => void)[] = []
     const describe = vi.fn(
       () =>
-        new Promise<AgentsDescribeResult>((resolve, reject) => {
+        new Promise<AgentsListDetailsResult>((resolve, reject) => {
           const next = answers.shift()
           if (next) return next instanceof Error ? reject(next) : resolve(next)
           pending.push((value) =>
@@ -299,11 +283,11 @@ describe("learning agent descriptions from the gateway", () => {
           )
         }),
     )
-    return { client: { agents: { describe } }, describe, pending }
+    return { client: { agents: { listDetails: describe } }, describe, pending }
   }
 
   const held = (gatewayEpoch: string, snapshotId: number) =>
-    describedAtOrAfter({ gatewayEpoch, snapshotId })
+    windowAgents.atOrAfter({ gatewayEpoch, snapshotId })
 
   it("reads again only when a listing is newer than the description held", async () => {
     const gateway = answering(answer("learn-a", 5), answer("learn-a", 7))

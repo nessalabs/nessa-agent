@@ -8,6 +8,14 @@ use crate::spec::{
     LaunchAgent, LaunchPart, NativeHome, Placeholder, HELPER_TTL_MS, TOKEN_HELPER_VARIABLE,
 };
 
+pub const FORWARDED_SETTINGS: [&str; 5] = [
+    "modelOverrides",
+    "awsAuthRefresh",
+    "awsCredentialExport",
+    "gcpAuthRefresh",
+    "apiKeyHelper",
+];
+
 static ADAPTER: std::sync::LazyLock<super::ShippedAdapter> = std::sync::LazyLock::new(|| {
     super::ShippedAdapter::from_harness(include_str!(
         "../../../nessa-sdk/harnesses/claude-acp/package.json"

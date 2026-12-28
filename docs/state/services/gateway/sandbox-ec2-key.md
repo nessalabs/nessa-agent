@@ -129,8 +129,8 @@ against it.
   Running, `stopping` Stopping, `stopped` Stopped, `shutting-down` and
   `terminated` Gone.
 - **Every spec field reaches the instance, or the create is refused.** The
-  image is found by the tag `nessa_image` on an AMI the account owns, written
-  by the AMI build (`deploy/aws/ami`); none is `ImageNotAdmitted`. The size is
+  image is found by the tags `nessa_image` and `nessa_deployment` on an AMI the
+  account owns, written by the stack's image build (`deploy/aws/cdk/lib/sandbox-image.ts`); none is `ImageNotAdmitted`. The size is
   looked up in `Ec2Config.sizes`, a table of instance types, and the disk is
   the root volume's size, written to the root device the AMI names; a size
   not in the table, a disk above `max_disk_gib` or a disk smaller than the
@@ -200,7 +200,7 @@ provider's refusal is a second line that holds for that time.
 
 A destroy that runs while a lost-answer create's instance is not yet listed
 cannot see that instance (`destroyed = "partial"`). The adapter answers a
-destroy that found nothing `Uncertain`, and the controller's sweep
+destroy that found nothing `NotFound`, and the controller's sweep
 (`list_deployment`) stops the instance once it is listed; the leader also
 refuses its runner's hello ([sandbox-lost-wake.md](sandbox-lost-wake.md)).
 

@@ -29,6 +29,8 @@ function attached(
   item.remote = {
     artifacts: [],
     notes: [],
+    agent: "claude",
+    model: "claude-sonnet-5",
     approvalMode: "ask",
     approvalModes: [
       { id: "ask", name: "Provider asks", description: "The provider asks." },
@@ -112,6 +114,8 @@ it("names the model and its agent once the gateway reports them", () => {
         contextWindowTokens: 1_000_000,
         reasoning: true,
       },
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "auto",
       approvalModes: [
         { id: "ask", name: "Provider asks", description: "The provider asks." },
@@ -122,8 +126,6 @@ it("names the model and its agent once the gateway reports them", () => {
 
   expect(document.body.textContent).toContain("Sonnet 5Claude")
   expect(document.body.querySelector("p > svg")).not.toBeNull()
-  // The composer chooses and shows the approval mode; the sheet does not
-  // repeat it or the provider's approval plumbing.
   expect(group("Approvals")).toBeNull()
   expect(document.body.textContent).not.toMatch(
     /Tool calls|Deny a request|Answer later|Native hooks/,
@@ -157,6 +159,7 @@ it("writes a context window that is not a round million as a plain count", () =>
 it("names no agent for an id setup does not list", () => {
   show(
     attached({
+      agent: "constructor",
       runtime: {
         model: "m",
         modelName: "Model M",
@@ -222,7 +225,6 @@ it("says why a lease ended, and of a refused one only why nothing runs", () => {
     "Where it runsComputerThis computerSandboxThe agent's ownStatusEnded when Nessa restarted",
   )
 
-  // The sandbox a refused lease carries is the one it asked for.
   show(
     attached({
       lease: {

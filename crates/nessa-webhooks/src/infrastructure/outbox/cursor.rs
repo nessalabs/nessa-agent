@@ -1,10 +1,7 @@
-//! Whole persisted cursor decoding, shared by restoration and live reads.
 use super::{codec, invalid, unavailable, uuid, SqlOutbox};
 use crate::application::{OutboxError, QueueInitiator};
-use nessa_local_database::rusqlite::{
-    Connection, Error, OptionalExtension, Result as SqlResult, Row,
-};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
+use nessa_data::local::rusqlite::{Connection, Error, OptionalExtension, Result as SqlResult, Row};
 use nessa_sync::replication::domain::Scope;
 use uuid::Uuid;
 
@@ -132,8 +129,6 @@ pub(super) fn row_error(error: Error) -> OutboxError {
     }
 }
 
-/// One owner of the physical source replacement relationship, used by both
-/// saved cursor facts and audit decoding.
 pub(super) fn check_replacement(
     registration: &str,
     conversation: &str,
@@ -149,8 +144,6 @@ pub(super) fn check_replacement(
 }
 
 impl SqlOutbox {
-    /// Capture the native generation before starting physical Head work. A
-    /// prepared Head must not reinterpret a cursor another owner has replaced.
     pub async fn source_checkpoint(
         &self,
         registration: Uuid,
@@ -160,9 +153,6 @@ impl SqlOutbox {
             .await
     }
 
-    /// Correlate the freshly authorized physical head with the durable cursor.
-    /// Replacement freezes the original cursor and captures pending deliveries;
-    /// it never rewinds history or invents a new access epoch.
     pub async fn source_after(
         &self,
         registration: Uuid,

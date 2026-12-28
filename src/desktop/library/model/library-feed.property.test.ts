@@ -3,10 +3,12 @@ import { everything, type LibraryQuestion } from "./library-ask"
 import {
   noFeed,
   rowsDrawn,
+  staleCursor,
   stepLibraryFeed,
   toFetch,
   type LibraryFeed,
   type LibraryFeedEvent,
+  type LibraryRefusal,
 } from "./library-feed"
 import type { LibraryWireRow } from "./library-row"
 import { libraryKinds, type LibraryKind } from "../../workspace/model/artifact-library"
@@ -25,12 +27,13 @@ function row(id: string, recordedAt: number, recentAt?: number): LibraryWireRow 
     conversationId: `c-${id}`,
     artifactId: id,
     name: `${id}.md`,
-    mimeType: "text/markdown",
+    mediaType: "text/markdown",
     kind: "document",
     size: 1,
     version: 1,
     digest: `d-${id}`,
-    recordedAt,
+    recordedAtMs: recordedAt,
+    revision: 1,
     publisher: "agent",
     reach: "own",
     ...(recentAt === undefined ? {} : { recentAt }),
@@ -87,7 +90,7 @@ function listOf(question: LibraryQuestion, gatewayId: string) {
 }
 
 function keyOf(row: LibraryWireRow, question: LibraryQuestion): number {
-  return question.sort === "recent" ? (row.recentAt as number) : row.recordedAt
+  return question.sort === "recent" ? (row.recentAt as number) : row.recordedAtMs
 }
 
 function merged(question: LibraryQuestion): readonly string[] {
@@ -122,10 +125,10 @@ function cursorAt(from: number) {
   return { incarnation: "i", seq: from }
 }
 
-function moves(world: World): readonly World[] {
+function moves(world: World, refusals: readonly LibraryRefusal[]): readonly World[] {
   const out: World[] = []
   if (world.asks < 3)
-    for (const [index, question] of questions.entries())
+    for (const question of refusals.length > 0 ? [everything] : questions)
       for (const keep of [false, true])
         out.push({
           ...world,
@@ -134,7 +137,7 @@ function moves(world: World): readonly World[] {
             type: "asked",
             question,
             gateways: targets(gateways),
-            keep: keep && index === 0,
+            keep: keep && question === world.feed.question,
           }),
         })
   for (const gateway of toFetch(world.feed)) {
@@ -181,6 +184,17 @@ function moves(world: World): readonly World[] {
       flights: world.flights.filter((_, i) => i !== index),
       feed: stepLibraryFeed(world.feed, answer),
     })
+    for (const refusal of refusals)
+      out.push({
+        ...world,
+        flights: world.flights.filter((_, i) => i !== index),
+        feed: stepLibraryFeed(world.feed, {
+          type: "refused",
+          asked: flight.asked,
+          gatewayId: flight.gatewayId,
+          refusal,
+        }),
+      })
   })
   out.push({ ...world, feed: stepLibraryFeed(world.feed, { type: "wantMore", rows: 1 }) })
   return out
@@ -190,7 +204,10 @@ function ids(feed: LibraryFeed) {
   return feed.shown.map((each) => each.artifactId)
 }
 
-function explore(check: (world: World) => void): number {
+function explore(
+  check: (world: World, before?: World) => void,
+  refusals: readonly LibraryRefusal[] = [],
+): number {
   const start: World = {
     feed: stepLibraryFeed(noFeed, {
       type: "asked",
@@ -209,7 +226,10 @@ function explore(check: (world: World) => void): number {
     if (seen.has(key)) continue
     seen.add(key)
     check(world)
-    queue.push(...moves(world))
+    for (const next of moves(world, refusals)) {
+      check(next, world)
+      queue.push(next)
+    }
   }
   return seen.size
 }
@@ -245,13 +265,23 @@ describe("library feed, every ordering of asks, fetches and answers", () => {
     })
   })
 
-  it("[LIBRARY-022|property|a-refresh-keeps-rows-until-answered] keeps drawing the old rows through a refresh until every computer answered", () => {
-    explore(({ feed }) => {
-      const first = feed.gateways.some((gateway) => gateway.next === "first")
-      if (feed.held !== null) expect(first).toBe(true)
-      if (feed.held === null) expect(rowsDrawn(feed)).toBe(feed.shown)
-    })
-  })
+  it("[LIBRARY-022|property|a-refresh-keeps-rows-until-answered] never draws fewer rows of a question than it did, and still reads while it keeps old ones", () => {
+    const states = explore(
+      ({ feed }, before) => {
+        if (feed.held === null) expect(rowsDrawn(feed)).toBe(feed.shown)
+        const refreshed = before?.feed.asked === feed.asked || feed.held !== null
+        if (before?.feed.question === feed.question && refreshed)
+          expect(rowsDrawn(feed).length).toBeGreaterThanOrEqual(
+            rowsDrawn(before.feed).length,
+          )
+        if (feed.held === null || staleCursor(feed)) return
+        const onItsWay = feed.gateways.some((gateway) => gateway.loading)
+        if (!onItsWay) expect(toFetch(feed).length).toBeGreaterThan(0)
+      },
+      ["failed", "stale-cursor"],
+    )
+    expect(states).toBeGreaterThan(1000)
+  }, 30_000)
 
   it("[LIBRARY-026|property|the-menu-offers-the-union-once-every-computer-answered] offers the current question's kinds once every computer answered its first page, and only some asked question's kinds before", () => {
     const known = new Set(questions.map((question) => JSON.stringify(kindsOf(question))))

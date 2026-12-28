@@ -1,4 +1,4 @@
-export type SharePhase = "none" | "opening" | "open"
+export type SharePhase = "none" | "opening" | "open" | "reconnecting"
 
 export interface ShareState {
   readonly phase: SharePhase
@@ -11,12 +11,22 @@ export type ShareEvent =
   | { readonly type: "release"; readonly holder: string }
   | { readonly type: "opened"; readonly epoch: number }
   | { readonly type: "refused"; readonly epoch: number; readonly ended: boolean }
-  | { readonly type: "closed"; readonly epoch: number }
+  | { readonly type: "dropped"; readonly epoch: number }
+  | { readonly type: "closed"; readonly epoch: number; readonly revoked: boolean }
 
 export type ShareNews =
   | { readonly type: "sessionOpened" }
-  | { readonly type: "sessionRefused"; readonly ended: boolean }
-  | { readonly type: "sessionClosed"; readonly ended: boolean }
+  | { readonly type: "sessionDropped" }
+  | {
+      readonly type: "sessionRefused"
+      readonly ended: boolean
+      readonly revoked: boolean
+    }
+  | {
+      readonly type: "sessionClosed"
+      readonly ended: boolean
+      readonly revoked: boolean
+    }
 
 export type ShareEffect =
   | { readonly kind: "open"; readonly epoch: number }
@@ -26,7 +36,7 @@ export type ShareEffect =
 export const unsharedSession: ShareState = { phase: "none", epoch: 0, holders: [] }
 
 export function issueEnds(code: string | undefined): boolean {
-  return code === "app_not_installed"
+  return code === "plugin_not_installed"
 }
 
 function tellAll(holders: readonly string[], news: ShareNews): ShareEffect[] {
@@ -45,7 +55,7 @@ export function shareStep(
         const epoch = state.epoch + 1
         return [{ phase: "opening", epoch, holders }, [{ kind: "open", epoch }]]
       }
-      if (state.phase === "opening") return [{ ...state, holders }, []]
+      if (state.phase !== "open") return [{ ...state, holders }, []]
       return [
         { ...state, holders },
         [{ kind: "tell", holder: event.holder, news: { type: "sessionOpened" } }],
@@ -54,7 +64,7 @@ export function shareStep(
     case "release": {
       if (!state.holders.includes(event.holder)) return [state, []]
       const holders = state.holders.filter((holder) => holder !== event.holder)
-      if (holders.length === 0 && state.phase === "open") {
+      if (holders.length === 0 && state.phase !== "opening" && state.phase !== "none") {
         return [
           { ...state, phase: "none", holders },
           [{ kind: "close", epoch: state.epoch }],
@@ -63,7 +73,8 @@ export function shareStep(
       return [{ ...state, holders }, []]
     }
     case "opened": {
-      if (event.epoch !== state.epoch || state.phase !== "opening") return [state, []]
+      if (event.epoch !== state.epoch) return [state, []]
+      if (state.phase !== "opening" && state.phase !== "reconnecting") return [state, []]
       if (state.holders.length === 0) {
         return [{ ...state, phase: "none" }, [{ kind: "close", epoch: state.epoch }]]
       }
@@ -76,20 +87,39 @@ export function shareStep(
       if (event.epoch !== state.epoch || state.phase !== "opening") return [state, []]
       return [
         { ...state, phase: "none", holders: [] },
-        tellAll(state.holders, { type: "sessionRefused", ended: event.ended }),
+        tellAll(state.holders, {
+          type: "sessionRefused",
+          ended: event.ended,
+          revoked: false,
+        }),
+      ]
+    }
+    case "dropped": {
+      if (event.epoch !== state.epoch || state.phase !== "open") return [state, []]
+      return [
+        { ...state, phase: "reconnecting" },
+        tellAll(state.holders, { type: "sessionDropped" }),
       ]
     }
     case "closed": {
       if (event.epoch !== state.epoch || state.phase === "none") return [state, []]
-      if (state.phase === "opening") {
+      if (state.phase !== "open") {
         return [
           { ...state, phase: "none", holders: [] },
-          tellAll(state.holders, { type: "sessionRefused", ended: false }),
+          tellAll(state.holders, {
+            type: "sessionRefused",
+            ended: false,
+            revoked: event.revoked,
+          }),
         ]
       }
       return [
         { ...state, phase: "none", holders: [] },
-        tellAll(state.holders, { type: "sessionClosed", ended: false }),
+        tellAll(state.holders, {
+          type: "sessionClosed",
+          ended: false,
+          revoked: event.revoked,
+        }),
       ]
     }
   }

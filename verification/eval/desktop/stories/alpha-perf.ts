@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 import { sendAndExpectReply } from "../pages/workspace.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const SESSION_LIST_ROW = ".workspace-list [data-session-row]"
 const SEEDED_COUNT = 8
@@ -28,18 +29,15 @@ export default story(
     }
     await Promise.all(
       ids.map(async (conversationId, index) => {
-        await client.conversation.create({ conversationId, agent: agent.kind })
-        await client.conversation.submit(
-          client.conversation.prepare(
-            conversationId,
-            `alpha perf seeded turn ${index + 1}`,
-          ),
-        )
+        await newChat(client, { sessionId: conversationId, agent: agent.kind })
+        await sendText(client, conversationId, `alpha perf seeded turn ${index + 1}`)
       }),
     )
     await waitFor(
       async () => {
-        const views = await Promise.all(ids.map((id) => client.conversation.read(id)))
+        const views = await Promise.all(
+          ids.map((id) => client.sessions.get({ sessionId: id })),
+        )
         return views.every(
           (view) =>
             view.messages.length >= 1 && view.messages.at(-1)?.status === "completed",

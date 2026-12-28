@@ -3,6 +3,7 @@ import type { Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings, openSettings } from "../../src/window-settings.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 const WORKSPACE = "[data-workspace]"
 const PANE = "[data-pane-key]"
@@ -28,7 +29,10 @@ async function waitFocusedComposer(
           key,
           activeTag: active?.tagName ?? null,
           inPane,
-          ok: Boolean(key) && active?.tagName === "TEXTAREA" && inPane === key,
+          ok:
+            Boolean(key) &&
+            active?.matches("[data-composer-field]") === true &&
+            inPane === key,
         }
       }, FOCUSED_PANE),
     (state) => {
@@ -76,7 +80,7 @@ export default story(
       abort,
     )
 
-    const firstComposer = page.locator(`${FOCUSED_PANE} textarea`).first()
+    const firstComposer = page.locator(`${FOCUSED_PANE} [data-composer-field]`).first()
     await firstComposer.click()
     await waitFocusedComposer(page, abort, "initial composer click")
 
@@ -189,10 +193,10 @@ export default story(
           { do: "end" },
         ],
       })
-      await client.conversation.submit(client.conversation.prepare(chatId, label))
+      await sendText(client, chatId, label)
       await waitFor(
         async () => {
-          const view = await client.conversation.read(chatId)
+          const view = await client.sessions.get({ sessionId: chatId })
           return view.messages.some(
             (message) => message.userText === label && message.status === "running",
           )

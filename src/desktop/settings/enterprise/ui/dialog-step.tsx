@@ -4,12 +4,14 @@ import { Dialog } from "@nessa-ui/react/dialog"
 import { Input } from "@nessa-ui/react/input"
 import "../../../teams/ui/teams.css"
 import "./enterprise.css"
+import { composing } from "../../../ui/composing"
 
 export function DialogStep({
   title,
   back,
   next,
   nextLabel,
+  finished = false,
   onCancel,
   children,
 }: {
@@ -17,6 +19,7 @@ export function DialogStep({
   back?: () => void
   next: (() => void) | undefined
   nextLabel: string
+  finished?: boolean
   onCancel: () => void
   children?: ReactNode
 }) {
@@ -31,9 +34,11 @@ export function DialogStep({
       }}
       footer={
         <>
-          <Button variant="tinted" size="30" onClick={back ?? onCancel}>
-            {back ? "Back" : "Cancel"}
-          </Button>
+          {finished ? null : (
+            <Button variant="tinted" size="30" onClick={back ?? onCancel}>
+              {back ? "Back" : "Cancel"}
+            </Button>
+          )}
           <Button variant="inverse" size="30" disabled={!next} onClick={next}>
             {nextLabel}
           </Button>
@@ -70,7 +75,7 @@ export function TextInput({
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onKeyDown={(event) => {
-        if (event.key === "Enter" && !event.nativeEvent.isComposing && onEnter) onEnter()
+        if (event.key === "Enter" && !composing(event) && onEnter) onEnter()
       }}
     />
   )

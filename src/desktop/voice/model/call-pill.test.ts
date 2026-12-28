@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
-import { callPicture, callPressed, pillWords, samePicture } from "./call-pill"
+import { callPicture, callPressed, samePicture } from "./call-pill"
+import { pillWords } from "./call-pill-words"
 
 const call = { phase: "listening", microphoneOn: true, speakerOn: true } as const
 

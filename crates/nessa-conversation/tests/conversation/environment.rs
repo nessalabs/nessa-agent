@@ -1,24 +1,18 @@
-//! The lease fence and the records that account for a lease, without a
-//! service: admission (rows L1, L2), which events a lease accepts (row L9),
-//! and how a lease left by an earlier run is ended (rows L11, L12, L16).
 use super::*;
 use crate::application::LeaseScope;
 use crate::conversation_test_support::{Provider, ProviderFactory};
 use crate::infrastructure::in_process_environment;
-use nessa_sdk::application::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::providers::{
+use nessa_agent_domain::agent_execution::leases::{CommandTerms, CommandWork, SshDestination};
+use nessa_agent_domain::agent_execution::{executions::MessageChunk, leases::LeaseRevision};
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_agent_ports::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::providers::{
     HarnessHost, HarnessHostIdentity, HarnessLaunch, HarnessProcess,
 };
-use nessa_sdk::application::agent_execution::sessions::{
-    EnvironmentPath, PublishedFile, StorageError,
-};
-use nessa_sdk::domain::agent_execution::leases::{CommandTerms, CommandWork, SshDestination};
-use nessa_sdk::domain::agent_execution::{executions::MessageChunk, leases::LeaseRevision};
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_agent_ports::agent_execution::sessions::{EnvironmentPath, PublishedFile, StorageError};
 use std::collections::VecDeque;
 
-/// A wall clock stopped at one moment.
 struct At(u64);
 impl Clock for At {
     fn unix_milliseconds(&self) -> u64 {
@@ -142,10 +136,8 @@ async fn l9_events_settle_while_ending_and_are_dropped_with_evidence_once_closed
     let mut stream = events(fence, &["t1", "t2", "t3", "t4"]);
     assert!(stream.next().await.unwrap().is_some());
     fence.ending();
-    // The work being stopped still reports how it settled.
     assert!(stream.next().await.unwrap().is_some());
     fence.close();
-    // Ending again does not reopen a closed fence.
     fence.ending();
     assert!(stream.next().await.unwrap().is_none());
     assert_eq!(
@@ -180,8 +172,6 @@ async fn l9_a_cursor_counts_every_event_under_the_lease_across_its_sessions() {
     assert!(first.next().await.unwrap().is_some());
     assert!(first.next().await.unwrap().is_some());
     fence.close();
-    // A second session under the same lease does not start counting again,
-    // so no two drops of one lease share a place.
     let mut second = events(fence, &["t1"]);
     assert!(second.next().await.unwrap().is_none());
     assert_eq!(
@@ -207,8 +197,6 @@ async fn l9_drops_past_the_kept_bound_are_counted_and_not_kept_over_the_whole_le
     fence.close();
     let turns =
         |count: u64| -> Vec<String> { (0..count).map(|index| format!("t{index}")).collect() };
-    // Dropped in two batches, as on a close past its deadline: once when the
-    // lease is interrupted and again when its late cleanup is recorded.
     let early = turns(MAX_KEPT_DROPS - 1);
     let early: Vec<&str> = early.iter().map(String::as_str).collect();
     assert!(events(fence, &early).next().await.unwrap().is_none());
@@ -221,11 +209,8 @@ async fn l9_drops_past_the_kept_bound_are_counted_and_not_kept_over_the_whole_le
     assert_eq!(fence.state().uncounted, 0);
     assert_eq!(second.len(), 1);
 
-    // The lease that takes the most other records still has room for every
-    // drop kept: none of them is refused when it is recorded.
     let id = || opening.lease.clone();
     let mut records = vec![issued(id().as_str(), 1)];
-    // Every command it may have running, its end owed past the lease's.
     records.extend(
         (0..Lease::MAX_LIVE_COMMANDS).map(|n| LeaseRecord::CommandIssued {
             lease: LeaseId::new(format!("command-{n}")).unwrap(),
@@ -238,7 +223,6 @@ async fn l9_drops_past_the_kept_bound_are_counted_and_not_kept_over_the_whole_le
             actor: ActionContext::new("person", "desktop", format!("run-{n}")).unwrap(),
         }),
     );
-    // Every fetch it may have under way, never ended.
     records.extend((0..CurrentLease::MAX_ASKED_FETCHES).map(|n| {
         let request = format!("fetch-{n}");
         LeaseRecord::FetchAsked {
@@ -273,45 +257,32 @@ async fn l9_drops_past_the_kept_bound_are_counted_and_not_kept_over_the_whole_le
 }
 
 #[test]
-fn l7_l8_a_close_that_confirmed_cleanup_but_could_not_save_it_still_ends_the_lease() {
-    let confirmed = CloseOutcome { forced: true };
+fn l7_l8_only_records_that_were_not_saved_let_a_stopped_agent_go() {
+    let unsaved = || StopCause::LeaseUnsaved(StorageError::Io("the disk went away".into()));
+    let decline = || StopCause::Decline {
+        missing: Some(nessa_agent_engine::handles::EvidenceFault::Store),
+        said: "it was not saved".into(),
+    };
+    let confirmed = Some(LeaseCleanup::Confirmed { forced: true });
+    let despite = |causes: Vec<StopCause>, resources| {
+        confirmed_despite(&StopFault::check(causes).unwrap_err(), resources)
+    };
     assert_eq!(
-        confirmed_cleanup(&CleanupReport::confirmed(confirmed)),
-        Some(confirmed)
+        despite(vec![unsaved(), unsaved()], confirmed),
+        Some(CloseOutcome { forced: true })
     );
-    assert_eq!(
-        confirmed_despite(
-            &AgentError::StorageDuringClose {
-                error: StorageError::Io("the disk went away".into()),
-                cleanup_result: Box::new(Ok(confirmed)),
-            },
-            Some(LeaseCleanup::Confirmed {
-                forced: confirmed.forced
-            })
-        ),
-        Some(confirmed)
-    );
-    assert_eq!(
-        confirmed_despite(
-            &AgentError::StorageDuringClose {
-                error: StorageError::Io("the disk went away".into()),
-                cleanup_result: Box::new(Err(AgentError::CleanupUncertain)),
-            },
-            Some(LeaseCleanup::Confirmed {
-                forced: confirmed.forced
-            })
-        ),
-        None
-    );
-    assert_eq!(
-        confirmed_despite(
-            &AgentError::CleanupUncertain,
-            Some(LeaseCleanup::Confirmed {
-                forced: confirmed.forced
-            })
-        ),
-        None
-    );
+    assert_eq!(despite(vec![unsaved()], None), None);
+    assert_eq!(despite(vec![unsaved()], Some(LeaseCleanup::NotHeld)), None);
+    for other in [
+        StopCause::Unreleased,
+        decline(),
+        StopCause::MarkKept(StorageError::Busy),
+        StopCause::GatewayStopping,
+        StopCause::OutOfTime,
+    ] {
+        assert_eq!(despite(vec![unsaved(), other.clone()], confirmed), None);
+        assert_eq!(despite(vec![other], confirmed), None);
+    }
 }
 
 fn held(records: &[LeaseRecord]) -> CurrentLease {
@@ -351,11 +322,8 @@ fn l11_l12_l16_a_lease_an_earlier_run_left_is_accounted_for_from_where_it_stood(
         cleanup: LeaseCleanup::NotHeld,
     };
     let cases = [
-        // Live: ended as lost, with what the environment says it holds.
         (vec![issued("old", 1)], 2),
-        // Ending: the end stands; only the evidence is added.
         (vec![issued("old", 1), ending.clone()], 1),
-        // Interrupted: the evidence accounts for it.
         (
             vec![issued("old", 1), ending.clone(), interrupted.clone()],
             1,
@@ -386,7 +354,6 @@ fn l11_l12_l16_a_lease_an_earlier_run_left_is_accounted_for_from_where_it_stood(
             actor: None,
         }
     );
-    // Final leases need nothing more.
     for records in [
         vec![issued("old", 1), ending.clone(), ended],
         vec![
@@ -405,12 +372,9 @@ fn l11_l12_l16_a_lease_an_earlier_run_left_is_accounted_for_from_where_it_stood(
         assert_eq!(next_revision(Some(&current), &[]).get(), 2);
     }
     assert_eq!(next_revision(None, &[]), LeaseRevision::FIRST);
-    // A lease still live with nothing accounting for it gives the revision
-    // the fold then refuses, never a fresh one.
     assert_eq!(next_revision(Some(&live), &[]), LeaseRevision::FIRST);
 }
 
-/// A wall clock a test moves.
 struct Stepping(std::sync::atomic::AtomicU64);
 impl Clock for Stepping {
     fn unix_milliseconds(&self) -> u64 {
@@ -418,8 +382,6 @@ impl Clock for Stepping {
     }
 }
 
-/// An environment that grants every lease `lease_ms`, its answer arriving
-/// once `clock` has moved on by `delay_ms`.
 struct Granting {
     clock: Arc<Stepping>,
     delay_ms: u64,
@@ -478,11 +440,6 @@ impl Environment for Granting {
     }
 }
 
-/// Row I7: a duration the environment grants a lease of an agent is
-/// accepted, narrower than none, and recorded as the lease's deadline from
-/// the gateway's clock read before the lease was asked for, never when the
-/// grant arrived: the earliest the environment's own deadline can be, so
-/// its expiry never comes before what is recorded.
 #[tokio::test]
 async fn a_granted_duration_is_recorded_as_the_deadline() {
     let clock = Arc::new(Stepping(std::sync::atomic::AtomicU64::new(1_000_000)));
@@ -499,14 +456,13 @@ async fn a_granted_duration_is_recorded_as_the_deadline() {
     )
     .await;
     assert_eq!(opening.refusal, None);
-    // The grant arrived 5s after the ask; the deadline runs from the ask.
     assert_eq!(clock.unix_milliseconds(), 1_005_000);
     assert_eq!(opening.terms.deadline, LeaseDeadline::At(1_060_000));
 }
 
 #[tokio::test]
 async fn a_model_target_and_its_normalized_factory_keep_the_original_lease_fence() {
-    use nessa_sdk::application::agent_execution::providers::ModelChange;
+    use nessa_agent_ports::agent_execution::providers::ModelChange;
     let factory = Arc::new(ProviderFactory::default());
     let original = Arc::new(Provider::new(factory.clone()));
     let opening = open_lease(
@@ -554,7 +510,6 @@ async fn a_model_target_and_its_normalized_factory_keep_the_original_lease_fence
     assert!(lease.model_provider(binding()).is_err());
 }
 
-/// The wrapper fixture borrows its host exactly as hosted provider bindings do.
 struct Hosted {
     inner: Arc<dyn AgentProvider>,
     host: Arc<dyn HarnessHost>,
@@ -604,7 +559,7 @@ impl HarnessHost for UnstartedHost {
 }
 #[tokio::test]
 async fn hosted_lease_fence_and_normalization_delegate_the_captured_host_owner() {
-    use nessa_sdk::application::agent_execution::providers::ModelChange;
+    use nessa_agent_ports::agent_execution::providers::ModelChange;
     let host: Arc<dyn HarnessHost> = Arc::new(UnstartedHost);
     let other: Arc<dyn HarnessHost> = Arc::new(UnstartedHost);
     let factory = Arc::new(ProviderFactory::default());
@@ -648,16 +603,13 @@ async fn hosted_lease_fence_and_normalization_delegate_the_captured_host_owner()
     );
 }
 
-/// An opening asked after the lease began ending, but before its Agent was
-/// told to close (a recovery for queued work), waits for that close, rather
-/// than failing on its own: work waiting on it then ends as closed by the
-/// close, not as failed by a refusal the Agent could not place.
 #[tokio::test]
 async fn an_opening_while_the_lease_ends_waits_for_the_agents_close() {
     use crate::conversation_test_support::AcceptingAudit;
-    use nessa_sdk::application::agent_execution::agents::{Agent, AttachmentRequest};
-    use nessa_sdk::application::agent_execution::sessions::SessionManager;
-    use nessa_sdk::infrastructure::session_storage::{InMemoryStorage, RuntimeMessageCommitClock};
+    use nessa_agent_engine::agent_execution::sessions::SessionManager;
+    use nessa_agent_engine::handles::{Agent, AgentParts, Close};
+    use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+    use nessa_session_store::InMemoryStorage;
 
     let opening = open_lease(
         in_process_environment().as_ref(),
@@ -673,133 +625,29 @@ async fn an_opening_while_the_lease_ends_waits_for_the_agents_close() {
     )
     .await
     .unwrap();
-    let agent = Agent::prepare(opening.fence.clone(), manager, Arc::new(AcceptingAudit))
-        .await
-        .unwrap();
     let actor = ActionContext::new("caller", "surface", "close").unwrap();
+    let agent = Agent::open(AgentParts {
+        provider: opening.fence.clone(),
+        session: manager,
+        audit: Arc::new(AcceptingAudit),
+        actor: actor.into(),
+        models: None,
+        hooks: Vec::new(),
+        lifetime: None,
+    })
+    .await
+    .unwrap();
     opening.fence.ending();
-    let authorization = agent
-        .authorize_attachment(AttachmentRequest::CallerRequested(actor.clone()))
-        .unwrap();
-    let attached = agent.start_attachment(authorization).unwrap();
-    let mut attached = std::pin::pin!(attached.wait());
+    let mut starting = std::pin::pin!(agent.start());
     assert!(
-        tokio::time::timeout(Duration::from_millis(100), attached.as_mut())
+        tokio::time::timeout(Duration::from_millis(100), starting.as_mut())
             .await
             .is_err(),
         "the opening failed before the close asked"
     );
-    agent.close(actor).await.unwrap();
-    assert!(tokio::time::timeout(Duration::from_secs(5), attached)
+    agent.close(Close::Now).await.unwrap();
+    assert!(tokio::time::timeout(Duration::from_secs(5), starting)
         .await
         .expect("the close ends the opening")
         .is_err());
-}
-
-#[test]
-fn actual_cleanup_fact_is_independent_of_diagnostics_and_retained_release() {
-    for forced in [false, true] {
-        let outcome = CloseOutcome { forced };
-        assert_eq!(
-            confirmed_cleanup(&CleanupReport::new(
-                ResourceCleanup::Confirmed(outcome),
-                Err(AgentError::AuditFailure)
-            )),
-            Some(outcome)
-        );
-        assert_eq!(
-            confirmed_cleanup(&CleanupReport::unconfirmed(AgentError::AuditFailure)),
-            None
-        );
-        assert_eq!(
-            confirmed_cleanup(&CleanupReport::new(
-                ResourceCleanup::ReleasePending {
-                    physical: outcome,
-                    failure: AgentError::AuditFailure
-                },
-                Ok(())
-            )),
-            None
-        );
-    }
-}
-
-#[test]
-fn nested_close_storage_failures_preserve_cleanup_without_acknowledging_other_obligations() {
-    let wrap = |error, cleanup_result| AgentError::StorageDuringClose {
-        error,
-        cleanup_result: Box::new(cleanup_result),
-    };
-    let outcome = CloseOutcome { forced: true };
-    let nested = wrap(
-        StorageError::Io("lease finalization".into()),
-        Err(wrap(StorageError::Io("SDK proof".into()), Ok(outcome))),
-    );
-    let original = nested.clone();
-    assert_eq!(confirmed_despite(&nested, None), None);
-    assert_eq!(
-        confirmed_despite(&nested, Some(LeaseCleanup::NotHeld)),
-        None
-    );
-    assert_eq!(
-        confirmed_despite(
-            &nested,
-            Some(LeaseCleanup::Confirmed {
-                forced: outcome.forced
-            })
-        ),
-        Some(outcome)
-    );
-    assert_eq!(
-        nested, original,
-        "both independent storage causes remain unchanged"
-    );
-    for failure in [
-        AgentError::AuditFailure,
-        AgentError::CleanupUncertain,
-        AgentError::Deadline,
-    ] {
-        let nested = wrap(
-            StorageError::Io("lease finalization".into()),
-            Err(wrap(StorageError::Io("SDK proof".into()), Err(failure))),
-        );
-        assert_eq!(
-            confirmed_despite(
-                &nested,
-                Some(LeaseCleanup::Confirmed {
-                    forced: outcome.forced
-                })
-            ),
-            None
-        );
-    }
-}
-
-#[test]
-fn pending_sdk_release_diagnostic_cannot_become_whole_cleanup_confirmation() {
-    for resources in [
-        ResourceCleanup::ReleasePending {
-            physical: CloseOutcome { forced: false },
-            failure: AgentError::StorageDuringClose {
-                error: StorageError::Io("retained executable-use acknowledgement".into()),
-                cleanup_result: Box::new(Ok(CloseOutcome { forced: false })),
-            },
-        },
-        ResourceCleanup::Unconfirmed(AgentError::StorageDuringClose {
-            error: StorageError::Io("another owned resource is still unacknowledged".into()),
-            cleanup_result: Box::new(Ok(CloseOutcome { forced: false })),
-        }),
-    ] {
-        let report = CleanupReport::new(resources, Ok(()));
-        assert_eq!(confirmed_cleanup(&report), None);
-        let resources = confirmed_cleanup(&report).map(|outcome| LeaseCleanup::Confirmed {
-            forced: outcome.forced,
-        });
-        let diagnostic = report.into_result().unwrap_err();
-        assert_eq!(
-            confirmed_despite(&diagnostic, resources),
-            None,
-            "a nested diagnostic about cleanup cannot release the actual SDK resource owner"
-        );
-    }
 }

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import type { ConversationView } from "@nessa/client"
 import {
   advancedMode,
   closeSettings,
@@ -8,8 +7,9 @@ import {
   story,
   waitFor,
 } from "../../src/index.ts"
+import { messageText } from "../../desktop/pages/composer.ts"
 import { ACCESS_VALUES, chat, openChat, pickAccessMode } from "../pages/chat.ts"
-import { STEP_MS, seedConversation } from "../turns.ts"
+import { seedConversation } from "../turns.ts"
 
 export default story(
   {
@@ -29,18 +29,22 @@ export default story(
       abort,
       "ask",
     )
-    const before = await client.conversation.read(conversationId)
+    const before = await client.sessions.get({ sessionId: conversationId })
     assert.equal(before.approvalMode, "ask")
 
     const publishedModes: string[] = []
     const publishedRevisions: string[] = []
-    const sub = await client.subscriptions.view(conversationId, {
-      view: (frame: { readonly view: ConversationView }) => {
-        publishedModes.push(frame.view.approvalMode)
-        publishedRevisions.push(frame.view.revision)
-      },
-      ended: () => {},
-    })
+    const stop = new AbortController()
+    const following = (async () => {
+      const { signal } = stop
+      for await (const { changes } of client.sessions.followView(conversationId, {
+        signal,
+      })) {
+        publishedModes.push(...changes.map(({ view }) => view.approvalMode))
+        publishedRevisions.push(...changes.map(({ view }) => view.revision))
+      }
+    })()
+    following.catch(() => undefined)
 
     const window = await people.owner.window("chromium")
     try {
@@ -53,12 +57,13 @@ export default story(
 
       await pickAccessMode(window.page, dock, "auto", abort)
       await waitFor(
-        async () => (await client.conversation.read(conversationId)).approvalMode,
+        async () =>
+          (await client.sessions.get({ sessionId: conversationId })).approvalMode,
         (mode) => mode === "auto",
         abort,
         "confirmed Auto mode to publish without transcript output",
       )
-      const afterAuto = await client.conversation.read(conversationId)
+      const afterAuto = await client.sessions.get({ sessionId: conversationId })
       assert.equal(afterAuto.approvalMode, "auto")
       assert.notEqual(afterAuto.revision, before.revision)
       assert.equal(afterAuto.messages.length, before.messages.length)
@@ -80,18 +85,19 @@ export default story(
         "view subscription to receive confirmed Auto mode",
       )
 
-      await client.conversation.setApprovalMode(conversationId, "auto")
-      const repeated = await client.conversation.read(conversationId)
+      await client.sessions.setApprovalMode({ sessionId: conversationId, mode: "auto" })
+      const repeated = await client.sessions.get({ sessionId: conversationId })
       assert.equal(repeated.revision, afterAuto.revision)
 
       await pickAccessMode(window.page, dock, "ask", abort)
       await waitFor(
-        async () => (await client.conversation.read(conversationId)).approvalMode,
+        async () =>
+          (await client.sessions.get({ sessionId: conversationId })).approvalMode,
         (mode) => mode === "ask",
         abort,
         "confirmed Ask mode to publish without transcript output",
       )
-      const returned = await client.conversation.read(conversationId)
+      const returned = await client.sessions.get({ sessionId: conversationId })
       assert.equal(returned.approvalMode, "ask")
       assert.notEqual(returned.revision, afterAuto.revision)
       assert.equal(returned.messages.length, before.messages.length)
@@ -112,14 +118,12 @@ export default story(
         abort,
         "view subscription to receive returned Ask revision",
       )
-      assert.equal(
-        await field.inputValue({ timeout: STEP_MS }),
-        "Keep this draft across mode changes",
-      )
+      assert.equal(await messageText(field), "Keep this draft across mode changes")
       assert.deepEqual(window.errors(), [])
     } finally {
-      await sub.close().catch(() => {})
+      stop.abort()
       await window.close()
+      await following
     }
   },
 )

@@ -32,7 +32,7 @@ export default story(
       assert.equal(afterRollback?.serving, true)
       assert.equal(afterRollback?.current, added.receipt?.installed)
 
-      const rows = (laptop.call("remote.list").items ?? []) as readonly {
+      const rows = (laptop.call("remoteGateways.list").items ?? []) as readonly {
         readonly gatewayId: string
       }[]
       assert.equal(rows.length, 1)

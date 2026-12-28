@@ -1,5 +1,6 @@
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
+import { DesktopIcon } from "../../ui/icons"
 import { everyTeam, type TeamTree } from "../model/team-tree"
 import { RadioList } from "./radio-list"
 import { TeamMark } from "./team-marks"
@@ -54,22 +55,37 @@ export function MoveIntoDialog({
       <RadioList
         label="Teams"
         disabled={sending}
-        items={targets.map((target) => ({
-          key: target.team.id,
-          checked: chosen === target.team.id,
-          onPick: () => onPick(target.team.id),
-          style: {
-            paddingInlineStart: `calc(var(--teams-row-inset) + ${target.depth} * var(--teams-indent))`,
+        items={[
+          {
+            key: tree.root.groupId,
+            checked: chosen === tree.root.groupId,
+            onPick: () => onPick(tree.root.groupId),
+            content: (
+              <>
+                <DesktopIcon name="workspace" className="teams-item-icon" />
+                <span className="teams-row-text">
+                  <span className="teams-row-name">Top level</span>
+                </span>
+              </>
+            ),
           },
-          content: (
-            <>
-              <TeamMark name={target.team.name} small />
-              <span className="teams-row-text">
-                <span className="teams-row-name">{target.team.name}</span>
-              </span>
-            </>
-          ),
-        }))}
+          ...targets.map((target) => ({
+            key: target.team.groupId,
+            checked: chosen === target.team.groupId,
+            onPick: () => onPick(target.team.groupId),
+            style: {
+              paddingInlineStart: `calc(var(--teams-row-inset) + ${target.depth} * var(--teams-indent))`,
+            },
+            content: (
+              <>
+                <TeamMark name={target.team.name} small />
+                <span className="teams-row-text">
+                  <span className="teams-row-name">{target.team.name}</span>
+                </span>
+              </>
+            ),
+          })),
+        ]}
       />
     </Dialog>
   )

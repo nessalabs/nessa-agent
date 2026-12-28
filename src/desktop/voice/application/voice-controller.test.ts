@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest"
-import type { VoiceCall } from "@nessa/client"
+import type { VoiceCall } from "@nessa/client/internal"
 import {
   TransportRefused,
+  VoiceCallUnknown,
   VoiceStartRefused,
   type AgentReply,
   type CallCheck,
@@ -27,7 +28,7 @@ const grant: VoiceCall = {
   transport: "scripted",
   callUrl: "ws://127.0.0.1:1/realtime",
   clientSecret: "ek_1",
-  expiresAt: 60_000,
+  expiresAtMs: 60_000,
   model: "gpt-realtime",
 }
 
@@ -70,14 +71,12 @@ class FakeConnection implements RealtimeConnection {
   close() {
     this.closed = true
   }
-  /** The provider sends `event`. */
   emit(event: RealtimeEvent) {
     this.listener(event)
   }
   drop() {
     this.closedListener()
   }
-  /** What the window told the voice as context. */
   told(): string[] {
     return this.sent.flatMap((event) => {
       const item = event.item as
@@ -100,7 +99,6 @@ class FakeConnection implements RealtimeConnection {
 
 class FakeConversation implements VoiceConversation {
   readonly sent: string[] = []
-  /** The turn each message sent started, in order. */
   readonly turnsSent: string[] = []
   readonly ends = new Map<string, AgentReply>()
   sendAnswer: SendResult = "sent"
@@ -121,7 +119,6 @@ class FakeConversation implements VoiceConversation {
   recentTurns() {
     return this.turns
   }
-  /** Turns the conversation no longer shows. */
   readonly gone = new Set<string>()
   turnState(turn: string): TurnState {
     const reply = this.ends.get(turn)
@@ -132,7 +129,6 @@ class FakeConversation implements VoiceConversation {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
   }
-  /** `turns` (every one sent and not ended, by default) end, saying `reply`. */
   end(reply: AgentReply, turns: readonly string[] = this.turnsSent) {
     for (const turn of turns) if (!this.ends.has(turn)) this.ends.set(turn, reply)
     this.changed()
@@ -143,21 +139,36 @@ class FakeConversation implements VoiceConversation {
 }
 
 function manualTimers() {
-  const pending = new Map<number, () => void>()
+  const pending = new Map<number, { run: () => void; at: number }>()
   let next = 0
+  let now = 0
   return {
     timers: {
-      setTimeout: (run: () => void) => {
-        pending.set(++next, run)
+      setTimeout: (run: () => void, ms: number) => {
+        pending.set(++next, { run, at: now + ms })
         return next
       },
       clearTimeout: (handle: unknown) => void pending.delete(handle as number),
     },
     fire() {
-      for (const [handle, run] of [...pending]) {
+      for (const [handle, { run }] of [...pending]) {
         pending.delete(handle)
         run()
       }
+    },
+    async advance(ms: number) {
+      const until = now + ms
+      for (;;) {
+        const due = [...pending]
+          .filter(([, timer]) => timer.at <= until)
+          .sort(([, a], [, b]) => a.at - b.at)[0]
+        if (!due) break
+        now = due[1].at
+        pending.delete(due[0])
+        due[1].run()
+        await settle()
+      }
+      now = until
     },
     pending,
   }
@@ -208,7 +219,6 @@ function setup(
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-/** The person says `transcript` as item `id`, and the voice decides to send it. */
 function says(connection: FakeConnection, id: string, transcript: string) {
   connection.emit({ type: "input_audio_buffer.committed", item_id: id })
   connection.emit({
@@ -218,7 +228,6 @@ function says(connection: FakeConnection, id: string, transcript: string) {
   })
 }
 
-/** The voice's response completes, having called tool `name`. */
 function calls(
   connection: FakeConnection,
   name: string,
@@ -271,10 +280,9 @@ class FakeDecisionsSession implements VoiceDecisionsSession {
 const decisionGrant: VoiceCall = {
   ...grant,
   grantId: "11111111-1111-4111-8111-111111111111",
-  leaseExpiresAt: 60_000,
+  leaseExpiresAtMs: 60_000,
 }
 
-/** The voice sends what it heard, and the agent starts on it. */
 async function sends(connection: FakeConnection, text: string) {
   says(connection, `heard-${text}`, text)
   calls(connection, "send_to_agent", `call-${text}`)
@@ -303,7 +311,6 @@ describe("VoiceController", () => {
     expect(controller.snapshot()).toMatchObject({
       phase: "failed",
       notice: "Voice calls need an OpenAI API key.",
-      // The notice offers to add the key in place.
       fix: "key",
     })
     expect(connect).not.toHaveBeenCalled()
@@ -416,7 +423,6 @@ describe("VoiceController", () => {
     connection.emit({ type: "input_audio_buffer.committed", item_id: "i1" })
     calls(connection, "send_to_agent", "c1")
     await settle()
-    // The transcript wait, and the call's hearing check (V18).
     expect(clock.pending.size).toBe(2)
     expect(TRANSCRIPT_WAIT_MS).toBe(5_000)
     clock.fire()
@@ -551,7 +557,6 @@ describe("VoiceController", () => {
     )
     connection.emit({ type: "response.done", response: { status: "completed" } })
     expect(controller.snapshot().phase).toBe("listening")
-    // Handed over once: a later change tells the voice nothing more.
     const told = connection.told().length
     conversation.changed()
     expect(connection.told()).toHaveLength(told)
@@ -564,7 +569,6 @@ describe("VoiceController", () => {
     await sends(connection, "second")
     await sends(connection, "third")
     conversation.end({ text: "One.", ended: "finished" }, ["turn-1"])
-    // The view moves on: the first turn's end and the second turn leave it.
     conversation.gone.add("turn-1")
     conversation.gone.add("turn-2")
     conversation.changed()
@@ -611,7 +615,6 @@ describe("VoiceController", () => {
     conversation.end({ text: "Done.", ended: "finished" })
     answer("sent")
     await settle()
-    // The reply's response, then the one answering the tool.
     connection.emit({ type: "response.done", response: { status: "completed" } })
     connection.emit({ type: "response.done", response: { status: "completed" } })
     expect(controller.snapshot().phase).toBe("listening")
@@ -636,7 +639,6 @@ describe("VoiceController", () => {
     says(connection, "i2", "second")
     calls(connection, "send_to_agent", "c2")
     await settle()
-    // The first turn ends before its send is answered; the second waits.
     conversation.end({ text: "One.", ended: "finished" }, ["turn-1"])
     answers[0]?.("sent")
     await settle()
@@ -699,10 +701,8 @@ describe("VoiceController", () => {
     const { controller, connection, conversation } = setup()
     await controller.start("s-1")
     await sends(connection, "go")
-    // The reply asks for a response; the provider refuses it.
     conversation.end({ text: "Done.", ended: "finished" })
     expect(controller.snapshot().phase).toBe("speaking")
-    // Another request's refusal changes nothing.
     connection.emit({ type: "error", error: { message: "bad item", event_id: "other" } })
     expect(controller.snapshot().phase).toBe("speaking")
     const asked = connection.sent
@@ -752,7 +752,6 @@ describe("VoiceController", () => {
     expect(controller.snapshot().phase).toBe("listening")
     expect(controller.chatShown()).toBe(false)
     expect(told).toBe(1)
-    // Shown again, and another conversation's panes say nothing of this call.
     const other = controller.show("s-2")
     const again = controller.show("s-1")
     await settle()
@@ -771,7 +770,6 @@ describe("VoiceController", () => {
     let told = 0
     controller.subscribe(() => told++)
     first()
-    // Asked between the two, the answer is still the settled one.
     expect(controller.chatShown()).toBe(true)
     controller.show("s-1")
     await settle()
@@ -802,7 +800,6 @@ describe("VoiceController", () => {
     const asked = connection.sent
       .filter((event) => event.type === "response.create")
       .at(-1)
-    // The provider answers the person by itself first, then refuses ours.
     connection.emit({ type: "response.created" })
     connection.emit({
       type: "error",
@@ -860,7 +857,6 @@ describe("VoiceController", () => {
     expect(hearingHint({ ...quiet, answered: true })).toMatch(
       /^Your voice isn’t being sent/,
     )
-    // A microphone the system took away is said before what it leaves unsent.
     expect(hearingHint({ ...quiet, answered: true, microphoneLive: false })).toMatch(
       /^The system stopped giving Nessa the microphone/,
     )
@@ -897,7 +893,6 @@ describe("VoiceController", () => {
     answer(connection.found)
     await settle()
     expect(controller.snapshot().hint).toBeNull()
-    // Muted, nothing is waiting to check; the unmute schedules a check.
     expect(clock.pending.size).toBe(0)
     controller.setMicrophone(true)
     expect(clock.pending.size).toBe(1)
@@ -934,7 +929,6 @@ describe("VoiceController", () => {
     clock.fire()
     controller.setMicrophone(false)
     controller.setMicrophone(true)
-    // What it found was measured partly muted.
     answer({
       answered: true,
       microphoneLive: true,
@@ -956,7 +950,6 @@ describe("VoiceController", () => {
     ).toBeNull()
   })
   describe("pause and resume", () => {
-    /** A setup whose every connect opens a new connection, kept in order. */
     function reconnecting() {
       const opened: FakeConnection[] = []
       const made = setup({
@@ -977,15 +970,12 @@ describe("VoiceController", () => {
       expect(first.closed).toBe(true)
       expect(controller.snapshot()).toMatchObject({ phase: "paused", sessionId: "s-1" })
       expect(controller.levels()).toEqual({ input: 0, output: 0 })
-      // No hearing check runs against a call that is not there.
       clock.fire()
       await settle()
       expect(first.checks).toBe(0)
-      // The old connection's late events change nothing.
       first.emit({ type: "input_audio_buffer.speech_started" })
       first.emit({ type: "response.created" })
       expect(controller.snapshot().phase).toBe("paused")
-      // Pausing twice is pausing once.
       controller.pause()
       expect(startCall).toHaveBeenCalledTimes(1)
     })
@@ -1005,7 +995,6 @@ describe("VoiceController", () => {
       ]
       expect(controller.snapshot().transcript).toEqual(said)
       controller.pause()
-      // What was said stays on screen through the pause and the resume.
       expect(controller.snapshot().transcript).toEqual(said)
       await controller.resume()
       expect(controller.snapshot().transcript).toEqual(said)
@@ -1021,7 +1010,6 @@ describe("VoiceController", () => {
         "Chat so far:\nPerson: hi\nAgent: hello",
         `${RESUMED}\nPerson: Look at the failing build.\nVoice: Sure, sending it.`,
       ])
-      // The new connection is the call's: what it hears counts.
       second.emit({ type: "input_audio_buffer.speech_started" })
       second.emit({ type: "response.created" })
       expect(controller.snapshot().phase).toBe("speaking")
@@ -1061,7 +1049,6 @@ describe("VoiceController", () => {
       await settle()
       expect(conversation.sent).toEqual(["Fix the lint."])
       expect(controller.snapshot().phase).toBe("paused")
-      // Nothing is asked of a connection that is gone.
       expect(opened[0].responses()).toBe(0)
     })
 
@@ -1094,11 +1081,9 @@ describe("VoiceController", () => {
       await controller.start("s-1")
       says(opened[0], "i1", "Run the tests.")
       calls(opened[0], "send_to_agent", "c1")
-      // Paused before the send is answered: the turn starts while paused.
       controller.pause()
       await settle()
       expect(conversation.sent).toEqual(["Run the tests."])
-      // Seen open while paused, then it leaves the window.
       conversation.changed()
       conversation.gone.add("turn-1")
       conversation.changed()
@@ -1112,15 +1097,12 @@ describe("VoiceController", () => {
     it("V19: speech not yet written down when the call pauses is nothing heard", async () => {
       const { controller, opened, conversation, clock } = reconnecting()
       await controller.start("s-1")
-      // Heard and committed, its transcript still on its way, and sent.
       opened[0].emit({ type: "input_audio_buffer.committed", item_id: "i1" })
       calls(opened[0], "send_to_agent", "c1")
       controller.pause()
       await settle()
-      // Not waited out: the send went on at once with nothing to say.
       expect(clock.pending.size).toBe(0)
       expect(conversation.sent).toEqual([])
-      // After resume a send does not wait for it either.
       await controller.resume()
       says(opened[1], "i2", "Fix the lint.")
       calls(opened[1], "send_to_agent", "c2")
@@ -1354,12 +1336,65 @@ describe("VoiceController", () => {
       const { controller, clock, renewCall, endCall } = decisionSetup()
       await controller.startDecisions(new FakeDecisionsSession())
       expect(CALL_LEASE_RENEW_MS).toBe(10_000)
-      clock.fire()
-      await settle()
+      await clock.advance(CALL_LEASE_RENEW_MS)
       expect(renewCall).toHaveBeenCalledWith(decisionGrant.grantId)
       controller.end()
       await settle()
       expect(endCall).toHaveBeenCalledWith(decisionGrant.grantId)
+    })
+
+    it("DVOICE-006: one failed renewal is asked again and the call goes on", async () => {
+      const renew = vi.fn(async () => 60_000).mockRejectedValueOnce(new Error("offline"))
+      const { controller, clock, renewCall, endCall } = setup({
+        startDecisions: async () => decisionGrant,
+        renewCall: renew,
+      })
+      await controller.startDecisions(new FakeDecisionsSession())
+      await clock.advance(CALL_LEASE_RENEW_MS)
+      expect(renewCall).toHaveBeenCalledTimes(1)
+      expect(controller.snapshot().phase).toBe("speaking")
+      await clock.advance(2_000)
+      expect(renewCall).toHaveBeenCalledTimes(2)
+      await clock.advance(25_000)
+      expect(controller.snapshot().phase).toBe("speaking")
+      expect(endCall).not.toHaveBeenCalled()
+    })
+
+    it("DVOICE-006: the call ends once no renewal has succeeded for a whole lease", async () => {
+      const renewals = [
+        async () => Promise.reject(new Error("offline")),
+        () => new Promise<number>(() => {}),
+      ]
+      for (const renew of renewals) {
+        const { controller, clock } = setup({
+          startDecisions: async () => decisionGrant,
+          renewCall: renew,
+        })
+        await controller.startDecisions(new FakeDecisionsSession())
+        await clock.advance(29_000)
+        expect(controller.snapshot().phase).toBe("speaking")
+        await clock.advance(1_000)
+        expect(controller.snapshot()).toMatchObject({
+          phase: "dropped",
+          notice: "The call timed out.",
+        })
+        expect(clock.pending.size).toBe(0)
+      }
+    })
+
+    it("DVOICE-006: a call the gateway no longer knows ends at once", async () => {
+      const { controller, clock, renewCall } = setup({
+        startDecisions: async () => decisionGrant,
+        renewCall: async () => Promise.reject(new VoiceCallUnknown()),
+      })
+      await controller.startDecisions(new FakeDecisionsSession())
+      await clock.advance(CALL_LEASE_RENEW_MS)
+      expect(controller.snapshot()).toMatchObject({
+        phase: "dropped",
+        notice: "The call timed out.",
+      })
+      await clock.advance(60_000)
+      expect(renewCall).toHaveBeenCalledTimes(1)
     })
 
     it("DVOICE-004: captures transcript lines and forwards tellDecisions notices", async () => {
@@ -1427,10 +1462,8 @@ describe("VoiceController", () => {
       })
       const started = controller.startDecisions(new FakeDecisionsSession())
       await settle()
-      clock.fire()
-      await settle()
-      clock.fire()
-      await settle()
+      await clock.advance(CALL_LEASE_RENEW_MS)
+      await clock.advance(CALL_LEASE_RENEW_MS)
       expect(renewCall).toHaveBeenCalledTimes(2)
       finishConnect(connection)
       expect(await started).toBe("started")

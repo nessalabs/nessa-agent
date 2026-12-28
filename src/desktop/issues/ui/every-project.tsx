@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react"
 import { shallowEqual } from "react-redux"
-import type { IssueCard } from "@nessa/client"
+import type { IssueCard } from "@nessa/client/internal"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { selectChannels } from "../../workspace/adapters/store/selectors"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"

@@ -26,7 +26,7 @@ import {
 } from "./capabilities.ts"
 import type { ProcessPort } from "./process.ts"
 import { AGENT_HANDLES } from "./agents.ts"
-import { bridgePresent, CLOCK_CLEAN, ENGINE_PHASES, FEATURE_PHASES } from "./layout.ts"
+import { CLOCK_CLEAN, ENGINE_PHASES, FEATURE_PHASES } from "./layout.ts"
 import { nativePackages } from "./native-app.ts"
 import { systemProcesses } from "./process.ts"
 import { realTimer } from "./time.ts"
@@ -47,7 +47,6 @@ function fakeEnv(
     browsers?: readonly string[]
     postgres?: string
     isRoot?: boolean
-    realCliEnabled?: boolean
     platform?: NodeJS.Platform
     display?: boolean
     tools?: Readonly<Record<string, string>>
@@ -93,7 +92,6 @@ function fakeEnv(
     hasDisplay: () => options.display === true,
     postgresUrl: () => options.postgres,
     isRoot: () => options.isRoot === true,
-    realCliEnabled: () => options.realCliEnabled === true,
     tool: (name) => {
       const found = options.tools?.[name]
       return found === undefined ? { error: `${name} is not available` } : { found }
@@ -146,31 +144,17 @@ describe("capability registry", () => {
   })
 
   test("E0 capabilities are present with a built gateway; later ones are absent", () => {
-    const present = detect(
-      fakeEnv(
-        {
-          "/repo/verification/eval/legacy/run.mjs": "",
-        },
-        { gateway: true },
-      ),
-    )
+    const present = detect(fakeEnv({}, { gateway: true }))
     const shipped: Capability[] = [
       "world.local",
       "records.read",
       "clock.real",
       "fault.kill",
-      "legacy.stress",
-      "legacy.pair",
-      "legacy.chaos",
-      "legacy.checks",
     ]
     assert.deepEqual(missing(shipped, present), [])
     assert.deepEqual(
-      missing(
-        ["agent.mock", "world.pair", "legacy.junit", "clock.warp.monotonic"],
-        present,
-      ),
-      ["agent.mock", "world.pair", "legacy.junit", "clock.warp.monotonic"],
+      missing(["agent.mock", "world.pair", "clock.warp.monotonic"], present),
+      ["agent.mock", "world.pair", "clock.warp.monotonic"],
     )
   })
 
@@ -199,7 +183,7 @@ describe("capability registry", () => {
     }
   })
 
-  test("world.cells follows world.local; world.sandbox.root requires linux, root, runner, and namespace tools; agent.realCli requires nightly flag and pinned harnesses", () => {
+  test("world.cells follows world.local; world.sandbox.root requires linux, root, runner, and namespace tools; agent.realCli requires pinned harnesses", () => {
     assert.equal(detect(fakeEnv({}, { gateway: true }))("world.cells"), true)
     assert.equal(detect(fakeEnv({}, { gateway: false }))("world.cells"), false)
 
@@ -246,22 +230,13 @@ describe("capability registry", () => {
         "",
       "/repo/crates/nessa-sdk/harnesses/codex-acp/node_modules/.bin/codex-acp": "",
     }
-    assert.equal(
-      detect(fakeEnv(harnessFiles, { gateway: true, realCliEnabled: false }))(
-        "agent.realCli",
-      ),
-      false,
-    )
-    assert.equal(
-      detect(fakeEnv({}, { gateway: true, realCliEnabled: true }))("agent.realCli"),
-      false,
-    )
-    assert.equal(
-      detect(fakeEnv(harnessFiles, { gateway: true, realCliEnabled: true }))(
-        "agent.realCli",
-      ),
-      true,
-    )
+    assert.equal(detect(fakeEnv({}, { gateway: true }))("agent.realCli"), false)
+    assert.equal(detect(fakeEnv(harnessFiles, { gateway: true }))("agent.realCli"), true)
+    const managed = {
+      ...harnessFiles,
+      "/Library/Application Support/ClaudeCode/managed-settings.json": "{}",
+    }
+    assert.equal(detect(fakeEnv(managed, { gateway: true }))("agent.realCli"), false)
   })
 
   test("agent capabilities need the mock-agents manifest and the world's agent handles", () => {
@@ -600,44 +575,6 @@ describe("capability registry", () => {
     assert.deepEqual(cargoMetadataRun(port(101, "", "no Cargo.toml\n"), "/repo", {}), {
       error: "cargo metadata exited with 101: no Cargo.toml",
     })
-  })
-
-  test("legacy capabilities need the bridge folder to exist and hold a file", () => {
-    const legacy = (files: Files) =>
-      missing(
-        ["legacy.stress", "legacy.pair", "legacy.chaos", "legacy.checks"],
-        detect(fakeEnv(files)),
-      )
-    assert.deepEqual(legacy({ "/repo/verification/eval/legacy/run.ts": "" }), [])
-    assert.equal(
-      bridgePresent(
-        "/repo",
-        () => true,
-        () => [],
-      ),
-      false,
-    )
-    assert.deepEqual(legacy({}), [
-      "legacy.stress",
-      "legacy.pair",
-      "legacy.chaos",
-      "legacy.checks",
-    ])
-  })
-
-  test("legacy.junit is present once the stress JUnit bridge exists", () => {
-    assert.equal(
-      detect(fakeEnv({ "/repo/verification/eval/legacy/stress-junit.mjs": "" }))(
-        "legacy.junit",
-      ),
-      true,
-    )
-    assert.equal(
-      detect(fakeEnv({ "/repo/verification/eval/legacy/bridge.mjs": "" }))(
-        "legacy.junit",
-      ),
-      false,
-    )
   })
 })
 

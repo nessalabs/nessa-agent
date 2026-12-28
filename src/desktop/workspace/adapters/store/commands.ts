@@ -1,18 +1,3 @@
-/**
- * The workspace's commands: what a person or an agent dispatches to drive the
- * window. This module is the one list. The plain ones are the slice's
- * actions, re-exported here. Those that need a fresh id, the time, or the
- * source are thunks in the file that owns them — the index, the panes, or
- * the session — and re-exported here, taking what they need from the store's
- * extra argument.
- *
- * ```ts
- * store.dispatch(openBeside({ sessionId: "retry" }))
- * store.dispatch(closePane())              // the focused pane
- * store.dispatch(openWidget({ widget: { plugin: "experiments", id: "run" }, place: "window" }))
- * await store.dispatch(sendMessage({ sessionId: "retry", text: "Run it.", initiator: "agent" }))
- * ```
- */
 import type { ThunkAction, UnknownAction } from "@reduxjs/toolkit"
 import type { WorkspaceDependencies } from "../../application/ports"
 import type { WorkspaceState } from "../../application/workspace-state"
@@ -21,6 +6,7 @@ import { workspaceActions } from "./slice"
 export const {
   focusPane,
   openSession,
+  turnShown,
   openTerminal,
   terminalsListed,
   resizePanes,
@@ -52,6 +38,8 @@ export const {
   renameEnded,
   deleteAsked,
   deleteClosed,
+  handoverAsked: askToHandOff,
+  handoverDialogClosed: closeHandoverDialog,
   arrangementShown,
   panelShown,
   panelTabShown: showPanelTab,
@@ -79,7 +67,16 @@ export type WorkspaceCommand<Result = void> = ThunkAction<
 >
 
 export { followWorkspace, loadWorkspace } from "./index-commands"
-export { unpublishOutput } from "./output-commands"
+export {
+  acceptHandover,
+  askOrEnd,
+  declineHandover,
+  endHandover,
+  followHandovers,
+  handOff,
+  lookForAsks,
+} from "./handover-commands"
+export { deleteOutput } from "./output-commands"
 export { openAppView } from "./app-commands"
 export { artifactPorts, openArtifact } from "./artifact-commands"
 export {
@@ -123,15 +120,20 @@ export {
   providerLoginAvailable,
   removeComposerImage,
   renameSession,
+  putCompanion,
+  removeCompanion,
   forkSession,
   loadEarlier,
   observeAnswerDelivery,
   watchUnconfirmedAnswers,
   refuseStaleAnswer,
+  messageTooLong,
   resendMessage,
   retryOpening,
   retryReview,
   sendMessage,
+  sendWaits,
+  sendOrKeep,
   sendWaitingMessage,
   commentOn,
   signInToProvider,
@@ -157,13 +159,6 @@ export { setUsageLimitAutoContinue } from "./usage-limit-commands"
 export { changeModel } from "./model-commands"
 export { pickProfile, readChatProfiles } from "./profile-commands"
 export {
-  cancelPlace,
-  confirmPlace,
-  pickPlace,
-  placeOf,
-  retryPlace,
-} from "./place-commands"
-export {
   addChannelResources,
   chooseChannelFolder,
   closeChannelCreation,
@@ -173,9 +168,10 @@ export {
   readChannelOwners,
   readOwnerChoices,
   readOwnerPeople,
+  readStepAgents,
   removeChannelResource,
-  setChannelCoordinator,
   setChannelDefaults,
+  setStepAgents,
   transferChannelOwner,
   watchChannelDrops,
 } from "./channel-commands"

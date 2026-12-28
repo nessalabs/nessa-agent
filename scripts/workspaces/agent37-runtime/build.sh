@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Run on a disposable agent37-base instance, from a copy of this checkout
-# beside a copy of workspace-sdk at the revision Cargo.lock pins. Writes
-# the image context (Dockerfile and opt/nessa) to $1. Holds no credentials:
-# the context is only built programs and their licenses.
 set -euo pipefail
 out=${1:?Usage: build.sh <context directory>}
 here=$(cd "$(dirname "$0")" && pwd)
@@ -23,7 +19,6 @@ cp "$(command -v node)" "$out/opt/nessa/bin/node"
 for harness in codex-acp claude-acp; do
   cp crates/nessa-sdk/harnesses/$harness/package.json "$out/opt/nessa/harnesses/$harness.json"
 done
-# One node_modules holding both harnesses, at the versions their bindings pin.
 (cd "$out/opt/nessa/harnesses" && npm init -y >/dev/null \
   && npm install --omit=dev --no-audit --no-fund \
     "@agentclientprotocol/codex-acp@$(node -p 'require("./codex-acp.json").dependencies["@agentclientprotocol/codex-acp"]')" \

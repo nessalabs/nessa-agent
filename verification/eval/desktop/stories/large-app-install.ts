@@ -5,6 +5,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { answerSetup } from "../pages/apps.ts"
 import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
+import { openedPackage, sentPackage } from "../../src/client-steps.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const LARGE_PAGE_PATH = "stress-outputs/large-page.html"
@@ -38,8 +39,8 @@ export default story(
       abort,
     )
 
-    const beforeView = await client.conversation.read(chatId)
-    const seen = new Set(beforeView.messages.map((message) => message.executionId))
+    const beforeView = await client.sessions.get({ sessionId: chatId })
+    const seen = new Set(beforeView.messages.map((message) => message.turnId))
     const pageDigest = sha256(LARGE_PAGE)
     const name = basename(LARGE_PAGE_PATH)
     const appId = name.slice(0, name.lastIndexOf("."))
@@ -68,15 +69,15 @@ export default story(
       .fill("publish large page")
     await page.getByRole("button", { name: "Send" }).first().click()
     const settled = await waitFor(
-      () => client.conversation.read(chatId),
+      () => client.sessions.get({ sessionId: chatId }),
       (view) =>
         view.messages.some(
-          (message) => !seen.has(message.executionId) && message.status === "completed",
+          (message) => !seen.has(message.turnId) && message.status === "completed",
         ),
       abort,
       "large page publish turn to settle",
     )
-    const turn = settled.messages.find((message) => !seen.has(message.executionId))
+    const turn = settled.messages.find((message) => !seen.has(message.turnId))
     const said = (turn?.parts ?? []).map((part) => part.text ?? "").join("")
     assert.ok(
       said.includes(`Published: ${pageDigest}`),
@@ -138,7 +139,10 @@ export default story(
 
     try {
       const read = await waitFor(
-        () => client.apps.read(appId).catch(() => null),
+        () =>
+          openedPackage(client, client.plugins.getPackage({ pluginId: appId })).catch(
+            () => null,
+          ),
         (installed) => installed !== null,
         abort,
         `gateway to serve installed app ${appId}`,
@@ -171,9 +175,16 @@ export default story(
       bytes[bytes.length - 20] ^= 1
       swappedEntry.bytes = bytes.toString("base64")
 
-      await client.apps.uninstall(appId, randomUUID())
-      const refused = await client.apps
-        .install(swapped, read.review.digest, randomUUID())
+      await client.plugins.uninstall({ pluginId: appId }, { requestId: randomUUID() })
+      const refused = await client.plugins
+        .install(
+          {
+            transfer: await sentPackage(client, swapped),
+            reviewedDigest: read.review.digest,
+          },
+          { requestId: randomUUID() },
+        )
+        .then(({ plugin: app }) => app)
         .then(
           () => "allowed",
           (error: { code?: string; cause?: { code?: string }; message?: string }) =>
@@ -181,16 +192,18 @@ export default story(
         )
       assert.equal(
         refused,
-        "app_package_invalid",
+        "plugin_package_invalid",
         "tampered package after review is refused",
       )
       assert.equal(
-        (await client.apps.installed()).some((app) => app.appId === appId),
+        (await client.plugins.list()).items.some((app) => app.pluginId === appId),
         false,
         "tampered package is not installed",
       )
     } finally {
-      await client.apps.uninstall(appId, randomUUID()).catch(() => undefined)
+      await client.plugins
+        .uninstall({ pluginId: appId }, { requestId: randomUUID() })
+        .catch(() => undefined)
     }
 
     assert.deepEqual(opened.errors(), [])

@@ -1,4 +1,3 @@
-//! Manual composed OAuth benchmark over the production library; no real network.
 use nessa_mcp_authorization::application::{
     AuthorizationOwner, AuthorizeAnswer, CallbackQuery, OAuthResponse,
 };
@@ -60,7 +59,6 @@ fn benchmark_scripted_authorize_callback_refresh() {
             let owner = Arc::new(AuthorizationOwner::new(records, audit, memory.clone(), Arc::new(ScriptedCallback::pending()), memory.clone(), memory.clone(), memory.clone(), memory.clone(), true));
             lanes.push(tokio::spawn(async move {
                 let mut rows = Vec::new();
-                // Ten discarded complete workflows warm each independent lane.
                 for sample in 0..(samples / 4 + 10) {
                     let server = Uuid::new_v4();
                     memory.set_resource(server, "https://mcp.example/mcp").await;
@@ -77,7 +75,7 @@ fn benchmark_scripted_authorize_callback_refresh() {
                     let state = consent_url.split("state=").nth(1).unwrap().split('&').next().unwrap().to_owned();
                     assert!(matches!(owner.complete_callback(server, CallbackQuery { state, code: Some("code".into()), denied: false }).await, AuthorizeAnswer::Ready { generation: 1 }));
                     assert_eq!(owner.bearer(server).await.unwrap().unwrap().generation, 1);
-                    assert_eq!(owner.rejected(server, "Bearer").await.unwrap().unwrap().generation, 2);
+                    assert_eq!(owner.rejected(server, Some(1), "Bearer").await.unwrap().unwrap().generation, 2);
                     if sample >= 10 { rows.push((lane, sample - 10, start.elapsed().as_nanos())); }
                 }
                 rows

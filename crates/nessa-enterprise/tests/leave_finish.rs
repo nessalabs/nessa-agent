@@ -3,6 +3,7 @@ mod common;
 use common::*;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::OrganizationId;
+use nessa_data::SqlStore;
 use nessa_deployment::Epoch;
 use nessa_enterprise::application::{
     AdminChange, Answer, Authority, AuthorityCalls, Call, Caller, EnterpriseIdSource,
@@ -16,7 +17,6 @@ use nessa_enterprise::domain::{
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
 use nessa_enterprise::infrastructure::sql::{SqlEnterpriseStore, SCHEMA};
-use nessa_sql::SqlStore;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;

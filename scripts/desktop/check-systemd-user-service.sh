@@ -28,11 +28,6 @@ if ! XDG_RUNTIME_DIR="$runner_runtime" systemctl --user show-environment >/dev/n
   exit 1
 fi
 
-# The hosted runner's existing manager supplies only a delegated cgroup. The
-# nested manager and its bus remain isolated under the temporary runtime root.
-# Registration does not need linger, and CI never changes the runner account's
-# linger setting. It is reported, read from logind's own record, so a run shows
-# which case the acceptance fixture proved.
 if [ -e "/var/lib/systemd/linger/$(id -un)" ]; then
   echo "Linger is on for $(id -un); registration is proven with it on."
 else

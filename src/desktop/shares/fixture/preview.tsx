@@ -22,8 +22,14 @@ import { DecisionAnswersProvider } from "../../workspace/ui/decisions/decision-a
 import type { SharesGateway } from "../adapters/shares-gateway"
 import { reachedGatewayId, type ReachedGateways } from "../application/reached-gateways"
 import type { Reached } from "../model/reached"
-import { guestChats, type ProjectChats, type Share } from "../model/shares"
+import {
+  guestChats,
+  type Candidates,
+  type ProjectChats,
+  type Share,
+} from "../model/shares"
 import { qualifyEntityId } from "../../workspace/model/gateway-id"
+import { ShareDialog } from "../ui/share-dialog"
 import { SharedIssue } from "../ui/shared-issue"
 import { SharedProject } from "../ui/shared-project"
 import { SharedWithYouPage } from "../ui/shared-with-you"
@@ -36,7 +42,7 @@ const owner = { kind: "person", id: "person-mira" } as const
 
 const shares: Share[] = [
   {
-    work: { kind: "channel", id: project },
+    work: { kind: "project", id: project },
     subject: { kind: "person", id: "person-you" },
     access: "read",
     ended: false,
@@ -94,14 +100,44 @@ const guests = [
   chat("chat-copy", "Pricing page copy", "Tightened the second paragraph.", 86_400_000),
 ]
 
+const globex = { organizationId: "globex", name: "Globex Research Institute" }
+const everyone: Candidates = {
+  people: [
+    { id: "person-kai", name: "Kai Moreno", you: false },
+    { id: owner.id, name: "Mira Klein", you: false },
+    { id: "person-mira-there", name: "Mira Klein", you: false, organization: globex },
+    {
+      id: "person-alexandra",
+      name: "Alexandra Montgomery",
+      you: false,
+      organization: globex,
+    },
+    { id: "person-noor", name: "Noor Haddad", you: false, organization: globex },
+  ],
+  teams: [
+    { id: "team-design", name: "Design", people: 4 },
+    { id: "team-legal", name: "Legal and Compliance", people: 12, organization: globex },
+  ],
+  complete: true,
+}
+const sharedNow: Share[] = [
+  ["person", owner.id, undefined, "comment"],
+  ["person", "person-mira-there", globex.organizationId, "read"],
+  ["group", "team-legal", globex.organizationId, "use"],
+].map(([kind, id, organizationId, access]) => ({
+  work: { kind: "session", id: "chat-hero" },
+  subject: { kind, id, ...(organizationId && { organizationId }) } as Share["subject"],
+  access: access as Share["access"],
+  ended: false,
+  revision: 1,
+}))
+const sharing = new URLSearchParams(location.search).get("view") === "share"
+
 const gateway: SharesGateway = {
-  list: async () => ({ shares: [], nowMs: now }),
+  list: async () => ({ shares: sharing ? sharedNow : [], nowMs: now }),
   received: async () => ({ shares, nowMs: now }),
-  candidates: async () => ({
-    people: directory,
-    teams: [],
-    complete: true,
-  }),
+  candidates: async () =>
+    sharing ? everyone : { people: directory, teams: [], complete: true },
   change: async () => undefined,
   chats: async () => {
     if (chatsFail) throw new Error("chats unavailable")
@@ -109,8 +145,8 @@ const gateway: SharesGateway = {
       rows: guests
         .filter((each) => !(unlistedLead && each.id === lead.id))
         .map((each) => ({
-          conversationId: each.id,
-          channelId: project,
+          sessionId: each.id,
+          projectId: project,
           title: each.title,
           preview: each.preview ?? null,
           createdAtMs: each.startedAt,
@@ -143,7 +179,7 @@ const reachedId = reachedGatewayId(gatewayKey, 1)
 const theirProject = "chan-garden"
 const theirShares: Share[] = [
   {
-    work: { kind: "channel", id: theirProject },
+    work: { kind: "project", id: theirProject },
     subject: { kind: "person", id: "person-you" },
     access: "read",
     ended: false,
@@ -161,7 +197,7 @@ const theirShares: Share[] = [
     owner,
   },
   {
-    work: { kind: "conversation", id: "chat-soil" },
+    work: { kind: "session", id: "chat-soil" },
     subject: { kind: "person", id: "person-you" },
     access: "comment",
     ended: false,
@@ -192,8 +228,8 @@ const theirProjects: ProjectChats = new Map([
         seq: 1,
         complete: true,
         rows: theirChats.map((each) => ({
-          conversationId: each.id,
-          channelId: theirProject,
+          sessionId: each.id,
+          projectId: theirProject,
           title: each.title,
           preview: each.preview ?? null,
           createdAtMs: each.startedAt,
@@ -206,60 +242,67 @@ const theirProjects: ProjectChats = new Map([
   ],
 ])
 const theirRead = { shares: theirShares, nowMs: now }
-let reachedNow: Reached = new Map([
-  [
-    gatewayKey,
-    {
-      gatewayKey,
-      title: "Mira’s Mac",
-      from: regressions ? { ...owner, organizationId: "studio" } : owner,
-      generation: 1,
-      route: 1,
-      shown: away ? "away" : "live",
-      read: { seq: 1, value: theirRead },
-      projects: theirProjects,
-      chats: guestChats([], theirRead, theirProjects),
-    },
-  ],
-])
-const reachListeners = new Set<() => void>()
 const otherGateway = "key-other-mac"
 
-function updateReach(change: "away" | "live" | "unrelated") {
-  const home = reachedNow.get(gatewayKey)
-  if (!home) throw new Error("Fixture gateway is missing")
-  const next = new Map(reachedNow)
-  if (change === "unrelated") {
-    next.set(otherGateway, {
-      gatewayKey: otherGateway,
-      title: "Another Mac",
-      generation: 1,
-      route: 2,
-      shown: "live",
-      chats: [],
-      projects: new Map(),
-    })
-  } else {
-    next.set(gatewayKey, { ...home, shown: change })
+function createReachedFixture() {
+  let reachedNow: Reached = new Map([
+    [
+      gatewayKey,
+      {
+        gatewayKey,
+        title: "Mira’s Mac",
+        from: regressions ? { ...owner, organizationId: "studio" } : owner,
+        generation: 1,
+        route: 1,
+        shown: away ? "away" : "live",
+        read: { seq: 1, value: theirRead },
+        projects: theirProjects,
+        chats: guestChats([], theirRead, theirProjects),
+      },
+    ],
+  ])
+  const reachListeners = new Set<() => void>()
+
+  function updateReach(change: "away" | "live" | "unrelated") {
+    const home = reachedNow.get(gatewayKey)
+    if (!home) throw new Error("Fixture gateway is missing")
+    const next = new Map(reachedNow)
+    if (change === "unrelated") {
+      next.set(otherGateway, {
+        gatewayKey: otherGateway,
+        title: "Another Mac",
+        generation: 1,
+        route: 2,
+        shown: "live",
+        chats: [],
+        projects: new Map(),
+      })
+    } else {
+      next.set(gatewayKey, { ...home, shown: change })
+    }
+    reachedNow = next
+    for (const listener of reachListeners) listener()
   }
-  reachedNow = next
-  for (const listener of reachListeners) listener()
+
+  const reached: ReachedGateways<unknown> | undefined = reachedOn
+    ? {
+        read: () => undefined,
+        reached: () => reachedNow,
+        asked: () => 1,
+        entries: () => [],
+        onOrganizations: () => () => undefined,
+        subscribe: (listener) => {
+          reachListeners.add(listener)
+          return () => reachListeners.delete(listener)
+        },
+        stop: async () => undefined,
+      }
+    : undefined
+
+  return { reached, updateReach }
 }
 
-const reached: ReachedGateways<unknown> | undefined = reachedOn
-  ? {
-      read: () => undefined,
-      reached: () => reachedNow,
-      asked: () => 1,
-      entries: () => [],
-      onOrganizations: () => () => undefined,
-      subscribe: (listener) => {
-        reachListeners.add(listener)
-        return () => reachListeners.delete(listener)
-      },
-      stop: async () => undefined,
-    }
-  : undefined
+const { reached, updateReach } = createReachedFixture()
 
 changeFeatures({ kind: "mode", mode: "advanced" })
 
@@ -267,14 +310,12 @@ const board = sharedBoard(owner, "local", project)
 const issues = inMemoryIssues()
 const theirBoard = sharedBoard(owner, reachedId, theirProject)
 const theirIssues = inMemoryIssues()
+let taskFollows = 0
 const theirGateway = {
   ...theirIssues,
   follow: (...args: Parameters<typeof theirIssues.follow>) => {
-    const feed = theirIssues.follow(...args)
-    document.documentElement.dataset.taskSubscriptions = String(
-      theirIssues.calls.filter((call) => call === "subscribe").length,
-    )
-    return feed
+    document.documentElement.dataset.taskFollows = String(++taskFollows)
+    return theirIssues.follow(...args)
   },
 }
 const theirIssueId = theirIssues.seed({
@@ -287,7 +328,7 @@ const theirIssueId = theirIssues.seed({
 }).issueId
 if (regressions)
   theirIssues.touch(theirIssueId, {
-    lead: { threadId: "chat-beds", startedAt: now },
+    lead: { sessionId: "chat-beds", startedAtMs: now },
     comment: "Check the planting dates.",
   })
 theirIssues.seed({ projectId: theirBoard, title: "Add a second soil sensor" })
@@ -369,6 +410,14 @@ function Preview() {
       <section className="place-view" data-place="shared" style={{ left: 0 }}>
         {regressions ? (
           <SharedWorkScenario />
+        ) : view === "share" ? (
+          <ShareDialog
+            gateway={gateway}
+            work={{ kind: "session", id: "chat-hero" }}
+            workName="Hero image sizes"
+            listShares
+            onDone={() => undefined}
+          />
         ) : view === "list" ? (
           <SharedWithYouPage />
         ) : view === "issue" ? (

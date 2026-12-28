@@ -3,10 +3,10 @@
 The conversation stress check answers through the window. Its observer reads the
 window's existing gateway socket; it sends no command and changes no deadline.
 A control ACK means the requested change was applied or already acknowledged
-(`ConversationMutationResult`), not that the provider completed its tool. The
+(`SessionMutationResult`), not that the provider completed its tool. The
 existing final transcript and at-rest checks still own that later evidence.
 
-The observer is installed before navigation and watches only `/session` on the
+The observer is installed before navigation and watches only `/connection` on the
 run's gateway. It retains only the selected review identities, option, command
 identity, typed selection state and response classification, never complete socket
 frames or tool input. Local UTC millisecond observation times distinguish the

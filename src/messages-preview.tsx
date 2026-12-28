@@ -1,12 +1,3 @@
-/**
- * A dev-only look at the panel's Messages tab with made-up history, served at
- * /messages-preview.html by `pnpm dev`. The real panel needs a signed-in
- * gateway before it holds any conversations, and scenario mode never
- * fabricates one, so this composes the same pieces the panel does — the tab
- * strip, the conversation list, the transcript, the panel's own classes — over
- * fixed conversations. Size the window to the panel (about 420 wide) to see it
- * as it ships. Scratch: not part of any bundle.
- */
 import * as React from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -20,9 +11,6 @@ import "@fontsource-variable/geist-mono"
 import "./styles.css"
 
 import { makeStore, type StoreDependencies } from "./store"
-// A dev preview composes the panel's own pieces around fixed conversations, so
-// it reaches the Messages tab's identity and icon where the panel keeps them
-// rather than restating either.
 import { MESSAGES_TAB_ID as MESSAGES, stripOrder } from "./panel/application/messages-tab"
 import { useMessagesTab } from "./panel/ui/use-messages-tab"
 import { MessagesIcon } from "./panel/ui/messages-icon"
@@ -34,7 +22,6 @@ import {
   Transcript,
 } from "./conversation"
 
-/** Conversation types come through the barrel, as the app's do. */
 type Conversation = React.ComponentProps<typeof Transcript>["conversation"]
 type Turn = Conversation["turns"][number]
 
@@ -42,7 +29,7 @@ function said(id: string, user: string, reply?: string): Turn[] {
   const prompt: Turn = {
     id: `${id}:user`,
     from: "user",
-    executionId: id,
+    turnId: id,
     receipt: "delivered",
     content: [{ type: "text", text: user }],
   }
@@ -52,7 +39,7 @@ function said(id: string, user: string, reply?: string): Turn[] {
     {
       id: `${id}:agent`,
       from: "assistant",
-      executionId: id,
+      turnId: id,
       status: "completed",
       text: reply,
       parts: [{ offset: 0, kind: "text", text: reply, toolId: "", noticeId: "" }],
@@ -104,16 +91,9 @@ const history: Conversation[] = [
       "- Install audit landed\n- Delivery payload sizes fixed\n- Next: the Messages tab",
     ),
   ]),
-  // Opened and never written in: a tab, but not a row in the list.
   chat("blank", "New chat", []),
 ]
 
-/**
- * The gateway, as far as the Messages list asks it anything: a list of every
- * conversation, one of them closed — held by no tab here — to show that the
- * list is the gateway's and not the tab strip's. Titles and previews are
- * written the way the gateway derives them.
- */
 const listed = [
   ...history
     .flatMap((item) => {
@@ -144,49 +124,50 @@ const listed = [
   },
 ]
 
-/** What the preview's gateway has archived or deleted, so a row's menu does something. */
-const archivedIds = new Set<string>()
-const deletedIds = new Set<string>()
+function makePreviewStore() {
+  const archivedIds = new Set<string>()
+  const deletedIds = new Set<string>()
 
-/** One half of the list, as the gateway would send it. */
-const listPage = (archived: boolean) => ({
-  conversations: listed
-    .filter((row) => !deletedIds.has(row.conversationId))
-    .filter((row) => archivedIds.has(row.conversationId) === archived)
-    .map((row) => ({ ...row, archived })),
-  complete: true,
-})
-/** The list follows open, each sent its half again after any change. */
-const following = new Set<() => void>()
-const changed = () => following.forEach((send) => send())
+  const listPage = (archived: boolean) => ({
+    conversations: listed
+      .filter((row) => !deletedIds.has(row.conversationId))
+      .filter((row) => archivedIds.has(row.conversationId) === archived)
+      .map((row) => ({ ...row, archived })),
+    complete: true,
+  })
+  const following = new Set<() => void>()
+  const changed = () => following.forEach((send) => send())
 
-const previewStore = makeStore({
-  conversation: {
-    list: async (archived: boolean) => listPage(archived),
-    followList: (
-      archived: boolean,
-      sink: { list: (page: ReturnType<typeof listPage>) => void },
-    ) => {
-      const send = () => queueMicrotask(() => sink.list(listPage(archived)))
-      following.add(send)
-      send()
-      return () => following.delete(send)
-    },
-    archive: async (id: string, archived: boolean) => {
-      const moved = archivedIds.has(id) !== archived
-      if (archived) archivedIds.add(id)
-      else archivedIds.delete(id)
-      changed()
-      return moved
-    },
-    delete: async (id: string) => {
-      deletedIds.add(id)
-      changed()
-    },
-  } as unknown as StoreDependencies["conversation"],
-  attachments: { retain: () => {} } as unknown as StoreDependencies["attachments"],
-  canChoosePaths: false,
-})
+  return makeStore({
+    conversation: {
+      list: async (archived: boolean) => listPage(archived),
+      followList: (
+        archived: boolean,
+        sink: { list: (page: ReturnType<typeof listPage>) => void },
+      ) => {
+        const send = () => queueMicrotask(() => sink.list(listPage(archived)))
+        following.add(send)
+        send()
+        return () => following.delete(send)
+      },
+      archive: async (id: string, archived: boolean) => {
+        const moved = archivedIds.has(id) !== archived
+        if (archived) archivedIds.add(id)
+        else archivedIds.delete(id)
+        changed()
+        return moved
+      },
+      delete: async (id: string) => {
+        deletedIds.add(id)
+        changed()
+      },
+    } as unknown as StoreDependencies["conversation"],
+    attachments: { retain: () => {} } as unknown as StoreDependencies["attachments"],
+    canChoosePaths: false,
+  })
+}
+
+const previewStore = makePreviewStore()
 
 function Panel() {
   const dark = window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -196,7 +177,6 @@ function Panel() {
   const ground = dark ? "ink" : "paper"
   const [conversations, setConversations] = React.useState(history)
   const [activeId, setActiveId] = React.useState("trip")
-  // The panel's own Messages-tab rules, and what leaving the tab lets go of.
   const { messages, move } = useMessagesTab(() =>
     previewStore.dispatch(commandErrorCleared()),
   )
@@ -235,7 +215,6 @@ function Panel() {
     closeable: true,
     icon: <MessagesIcon className="nessa-messages-icon" />,
   }
-  // In the order the panel's strip puts them.
   const byId = new Map(conversationTabs.map((tab) => [tab.id, tab]))
   const tabs = stripOrder(
     messages,
@@ -329,7 +308,6 @@ function Panel() {
 const container = document.getElementById("root")
 if (!container) throw new Error("preview root missing")
 
-/** `?icons`: the Messages icon at the sizes it is drawn at, and recoloured. */
 function Icons() {
   return (
     <div className="flex flex-col gap-8 bg-background p-8">
@@ -369,7 +347,6 @@ function Icons() {
 createRoot(container).render(
   <React.StrictMode>
     <Provider store={previewStore}>
-      {/* This page is its own composition root, so it chooses the clock. */}
       <ClockProvider now={() => Date.now()} elapsed={monotonicElapsed()}>
         {new URLSearchParams(window.location.search).has("icons") ? <Icons /> : <Panel />}
       </ClockProvider>

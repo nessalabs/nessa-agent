@@ -3,14 +3,12 @@ use super::{
     capabilities, classify_reply, exchange, request_line, validator, Probe, Readable, Unavailable,
     FRAME_LIMIT,
 };
-use nessa_issues::application::provider::{Address, Checkpoint, ContentKind, ShareablePage};
-use nessa_protocol::{
-    product::generated::{
-        ProviderBoardCard, ProviderIssueComment, ProviderIssueDiscussion, ProviderReviewDiscussion,
-        ProviderReviewFile, ProviderReviewRevision, ProviderReviewSummary,
-    },
-    protocol::unique_value,
+use nessa_contract_work::shapes::{
+    ProviderBoardCard, ProviderIssueComment, ProviderIssueDiscussion, ProviderReviewDiscussion,
+    ProviderReviewFile, ProviderReviewRevision, ProviderReviewSummary,
 };
+use nessa_issues::application::provider::{Address, Checkpoint, ContentKind, ShareablePage};
+use nessa_protocol::protocol::unique_value;
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use uuid::Uuid;
@@ -26,7 +24,7 @@ pub(crate) enum Job {
     Read(Checkpoint, Option<Open>),
     Close(close::Intent),
     Revoked,
-    Closed(nessa_protocol::product::generated::ProviderCloseOutcome),
+    Closed(nessa_contract_work::shapes::ProviderCloseOutcome),
     Page(ShareablePage),
     Cards(Vec<ProviderBoardCard>),
     Mirror(Box<MirrorJob>),
@@ -466,7 +464,7 @@ impl Job {
             Self::Close(intent) if writable => match session.close(intent).await {
                 Ok(outcome) => Self::Closed(outcome),
                 Err(CallError::Conflict) => {
-                    Self::Closed(nessa_protocol::product::generated::ProviderCloseOutcome::Conflict)
+                    Self::Closed(nessa_contract_work::shapes::ProviderCloseOutcome::Conflict)
                 }
                 Err(CallError::Unavailable | CallError::Revoked) => return Err(Unavailable),
             },

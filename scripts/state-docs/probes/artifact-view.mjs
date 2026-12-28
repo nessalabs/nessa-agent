@@ -48,4 +48,10 @@ export const probes = [
         'Applies(m) == (~shown.gone \\/ m.part = "version") /\\ Newer(m)',
       ),
   },
+  {
+    document: view,
+    name: "Take an artifact that left one chat for deleted",
+    expectedRules: ["GoneIsDeleted"],
+    mutate: (spec) => spec.replace("TakenForGone == FALSE", "TakenForGone == TRUE"),
+  },
 ]

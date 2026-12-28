@@ -1,5 +1,3 @@
-//! Local integrity is not a gateway hold, and a gateway answer is fresh only
-//! when the part on disk matches the named digest.
 use super::{
     confirmed_held_file, local_held_file, ArtifactFault, ArtifactFaultKind, ArtifactFreshness,
     ArtifactRequest, Pause, ReadFailure, ReadStop, StoppedSource,
@@ -9,9 +7,9 @@ use crate::read_only_sync::application::held_file::{
 };
 use crate::read_only_sync::application::{GatewayError, HeldFileRefusal};
 use crate::read_only_sync::domain::HeldRange;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_agent_domain::common::value_objects::Sha256Digest;
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_session_view::domain::ConversationId;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::Write;
@@ -25,7 +23,6 @@ impl Pause for Still {
     fn pause(&self, _: Duration, _: &dyn Fn() -> bool) {}
 }
 
-/// A fetch whose budget is not spent on the zero clock.
 fn running(stop: Arc<ReadStop>) -> super::super::Stopping {
     super::super::Stopping::new(stop, Arc::new(Held), u64::MAX)
 }
@@ -154,7 +151,6 @@ fn a_file_already_on_disk_is_a_local_match_and_asks_nothing() {
     .unwrap()
     .unwrap();
     assert_eq!(outcome, ArtifactFreshness::LocalMatch { bytes: 2 });
-    // The source is in scope and stays unused: a local match has no range to ask.
     let _ = &mut source;
     assert_eq!(reads.load(Ordering::SeqCst), 0);
     fs::write(&output, b"zz").unwrap();
@@ -462,8 +458,6 @@ fn a_budget_that_cancels_a_range_is_unreachable_and_a_stop_stays_stopped() {
     );
     assert_eq!(spent.reached(), 4);
     assert_eq!(spent.resumed_from(), 1);
-    // The budget was the condition that ended the fetch. A stop set after
-    // that note does not replace it.
     stop.stop();
     let kept = super::classify_artifact_fault(fault, &deadline);
     assert_eq!(
@@ -751,7 +745,7 @@ impl HeldFileSource for BusyOnce {
         if n == 0 {
             self.asked.store(true, Ordering::SeqCst);
             return Err(GatewayError::HeldFile(HeldFileRefusal::Conversation(
-                ConversationErrorCode::TemporarilyUnavailable,
+                SessionErrorCode::Busy,
             )));
         }
         let start = usize::try_from(range.offset()).unwrap();
@@ -792,13 +786,13 @@ fn refused_once(error: GatewayError) -> (ScriptedRefusal, Arc<AtomicUsize>) {
 #[test]
 fn a_held_file_product_code_stays_that_code() {
     let codes = [
-        ConversationErrorCode::ConversationDeleted,
-        ConversationErrorCode::ConversationNotFound,
-        ConversationErrorCode::AttachmentNotFound,
-        ConversationErrorCode::AttachmentUnavailable,
-        ConversationErrorCode::ConversationsNotConfigured,
-        ConversationErrorCode::InvalidRequest,
-        ConversationErrorCode::AttachmentCapacity,
+        SessionErrorCode::SessionDeleted,
+        SessionErrorCode::SessionNotFound,
+        SessionErrorCode::AttachmentNotFound,
+        SessionErrorCode::AttachmentUnavailable,
+        SessionErrorCode::NotSupported,
+        SessionErrorCode::InvalidRequest,
+        SessionErrorCode::AttachmentLimitReached,
     ];
     for code in codes {
         let failure = ReadFailure::Product(code);
@@ -837,8 +831,8 @@ fn a_held_file_product_code_stays_that_code() {
         );
     }
     assert_ne!(
-        ReadFailure::Product(ConversationErrorCode::AttachmentNotFound),
-        ReadFailure::Product(ConversationErrorCode::AttachmentUnavailable)
+        ReadFailure::Product(SessionErrorCode::AttachmentNotFound),
+        ReadFailure::Product(SessionErrorCode::AttachmentUnavailable)
     );
     let conversation = conversation();
     let digest = digest_of(b"ab");
@@ -889,7 +883,7 @@ impl HeldFileSource for AlwaysBusy {
     ) -> Result<RangeAnswer, GatewayError> {
         self.reads.fetch_add(1, Ordering::SeqCst);
         Err(GatewayError::HeldFile(HeldFileRefusal::Conversation(
-            ConversationErrorCode::TemporarilyUnavailable,
+            SessionErrorCode::Busy,
         )))
     }
 }
@@ -919,7 +913,6 @@ fn an_exhausted_busy_retry_is_unreachable() {
         ArtifactFaultKind::Gateway(ReadFailure::Unreachable)
     );
     assert_eq!(fault.reached(), 0);
-    // The first answer, then one ask after each of the three busy pauses.
     assert_eq!(reads.load(Ordering::SeqCst), 4);
     assert!(!output.exists());
 }
@@ -970,11 +963,6 @@ fn a_stop_during_a_busy_pause_returns_within_one_slice() {
         fault.kind(),
         ArtifactFaultKind::Gateway(ReadFailure::Stopped)
     );
-    // The first busy delay is 250ms, and the stopper waits 20ms before
-    // stopping, so a pause that ignores the stop still has about 230ms to
-    // run. The wait sleeps one stop slice at a time. A loaded macOS runner
-    // delivered that slice 162ms after the stop, past three slices and short
-    // of the delay, so the bound is four slices (200ms).
     let since_stop = stopped_at.lock().unwrap().expect("stop ran").elapsed();
     assert!(
         since_stop < super::super::STOP_SLICE * 4,
@@ -984,7 +972,6 @@ fn a_stop_during_a_busy_pause_returns_within_one_slice() {
     assert!(!output.exists());
 }
 
-/// Stays at zero until 30ms after the busy answer, then reports the budget spent.
 struct BudgetClock {
     origin: Instant,
     asked_ms: AtomicU64,
@@ -1025,7 +1012,7 @@ impl HeldFileSource for BusyBeforeBudget {
             .max(1);
         self.clock.asked_ms.store(now, Ordering::SeqCst);
         Err(GatewayError::HeldFile(HeldFileRefusal::Conversation(
-            ConversationErrorCode::TemporarilyUnavailable,
+            SessionErrorCode::Busy,
         )))
     }
 }
@@ -1068,10 +1055,6 @@ fn a_budget_that_ends_during_a_busy_pause_is_unreachable() {
         super::classify_artifact_fault(fault, &ending).kind(),
         ArtifactFaultKind::Gateway(ReadFailure::Unreachable)
     );
-    // The first busy delay is 250ms. The budget becomes spent 30ms into that
-    // pause, so a wait that ignores it still has about 220ms to run. The
-    // bound is four stop slices (200ms) from the moment the budget was
-    // spent: one slice of sleep, and the late wake a loaded runner gives it.
     let since_spent = clock
         .spent_at
         .lock()
@@ -1309,7 +1292,6 @@ fn a_budget_that_expires_during_a_mismatched_reread_is_unreachable() {
     )
     .unwrap()
     .unwrap_err();
-    // One check before the range, one before the re-read, one after it.
     assert_eq!(clock.calls.load(Ordering::SeqCst), 3);
     assert_eq!(
         fault.kind(),
@@ -1445,8 +1427,6 @@ fn a_budget_that_expires_during_the_link_stays_published() {
     assert_eq!(end.result, Ok(()));
 }
 
-/// Spends on the `after`th `elapsed_ms` call. The first two checks in
-/// `publish_part` stay clear; the check inside the publication gate spends.
 struct SpendAfter {
     calls: AtomicUsize,
     after: usize,

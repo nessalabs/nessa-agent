@@ -15,25 +15,24 @@ export default story(
   },
   async ({ people, seed }) => {
     await asOwner(people, async (client) => {
-      const issue = await client.issues.create({
-        projectId: "default",
-        title: "Long comment",
-      })
+      const issue = (
+        await client.issues.create({ projectId: "default", title: "Long comment" })
+      ).issue
       const head = `Seed ${seed}: the whole of it. `
       const body = head + "é".repeat(Math.floor((COMMENT_BYTES - head.length) / 2))
-      const ack = await client.issues.comment({ issue: issue.issueId, body })
+      const ack = await client.issues.addComment({ issueId: issue.issueId, body })
       for (let index = 0; index < NEWER; index += 1)
-        await client.issues.comment({
-          issue: issue.issueId,
+        await client.issues.addComment({
+          issueId: issue.issueId,
           body: `${index}`.repeat(COMMENT_BYTES),
         })
       let shown
       let before: string | undefined
       do {
-        const page = await client.issues.read(
-          issue.issueId,
-          before === undefined ? {} : { before },
-        )
+        const page = await client.issues.get({
+          issueId: issue.issueId,
+          ...(before === undefined ? {} : { before }),
+        })
         shown = page.entries.find((entry) => entry.entryId === ack.entryId)
         if (shown !== undefined || !page.moreEntries || page.entries.length === 0) break
         before = page.entries[0].entryId
@@ -49,8 +48,8 @@ export default story(
         body.startsWith(shown.body ?? "\u0000"),
         "the preview is the comment's start",
       )
-      const whole = await client.issues.readText({
-        issue: issue.issueId,
+      const whole = await client.issues.getText({
+        issueId: issue.issueId,
         entryId: ack.entryId,
       })
       assert.equal(whole.text, body)

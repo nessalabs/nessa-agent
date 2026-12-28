@@ -72,3 +72,36 @@ it("[LINKPOP-003|unit|stacking] is covered by what is over it, never by what its
     else Reflect.deleteProperty(document, "elementFromPoint")
   }
 })
+
+it("[POPWIN-004|unit|stacking] a site's own window is covered by a list its tab opens before it", () => {
+  const full = () => new DOMRect(0, 0, 300, 200)
+  const box = (role: string) => {
+    const element = document.createElement("div")
+    element.setAttribute("role", role)
+    element.getBoundingClientRect = full
+    document.body.append(element)
+    return element
+  }
+  const addresses = box("listbox")
+  const frame = box("dialog")
+  frame.dataset.popupWindow = "1"
+  const slot = document.createElement("div")
+  slot.getBoundingClientRect = full
+  frame.append(slot)
+  const linkPopUp = document.createElement("div")
+  linkPopUp.dataset.slot = "dialog-overlay"
+  const under = document.createElement("div")
+  under.getBoundingClientRect = full
+  try {
+    expect(browserPlace(slot)).toEqual({ kind: "overlay", over: [addresses] })
+    addresses.remove()
+    document.body.append(linkPopUp)
+    linkPopUp.append(under)
+    under.append(frame)
+    expect(browserPlace(under)).toEqual({ kind: "overlay", over: [frame] })
+  } finally {
+    addresses.remove()
+    frame.remove()
+    linkPopUp.remove()
+  }
+})

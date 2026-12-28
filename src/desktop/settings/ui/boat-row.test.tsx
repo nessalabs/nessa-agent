@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { vaultAt } from "../../../vault/testing/standing"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { NessaBoatError, type BoatStatus } from "@nessa/client"
+import type { BoatStatus } from "@nessa/client/internal"
 import type { BoatGateway } from "../adapters/boat-gateway"
-import { VaultProvider, useVaultUnlock, type VaultSource } from "../../../vault"
+import { VaultProvider, useVaultUnlock } from "../../../vault"
+import { VaultDialog } from "../../../vault/ui/dialog"
 import { BoatRow } from "./boat-row"
 import { BoatProvider } from "./settings-wiring"
 
@@ -35,7 +37,6 @@ const signedIn: BoatStatus = {
   login: "octo",
   signInAvailable: true,
 }
-/** The row's own button, by name. */
 const button = (name: string) =>
   [...document.querySelectorAll("button")].find((each) => each.textContent === name)
 const row = () => host.querySelector('[data-setting="boat"]')?.textContent ?? ""
@@ -80,16 +81,13 @@ it("signs in with one click, opens Boat, follows the browser, then disconnects",
       </BoatProvider>,
     ),
   )
-  // No token field anywhere: Sign in with Boat is the one way in.
   expect(host.querySelector("input")).toBeNull()
-  expect(row()).toContain("Not connected")
+  expect(row()).toContain("Cloud workspaces using your connected agent subscriptions.")
   await act(async () => button("Sign in with Boat")?.click())
   expect(calls).toEqual(["read", "signIn", `open ${URL_}`])
-  expect(row()).toContain("Finish signing in in your browser")
-  // Open Boat again reopens the same page.
+  expect(row()).toContain("Finish in your browser")
   await act(async () => button("Open Boat")?.click())
   expect(calls.at(-1)).toBe(`open ${URL_}`)
-  // While the browser is out the row reads again on a timer, and hears it end.
   calls.length = 0
   const read = gateway.read
   gateway.read = async () => {
@@ -102,7 +100,7 @@ it("signs in with one click, opens Boat, follows the browser, then disconnects",
   gateway.read = read
   await act(async () => button("Disconnect")?.click())
   expect(calls).toContain("disconnect")
-  expect(row()).toContain("Not connected")
+  expect(row()).toContain("Cloud workspaces using your connected agent subscriptions.")
 })
 
 it("cancels a sign-in still waiting for the browser", async () => {
@@ -114,7 +112,7 @@ it("cancels a sign-in still waiting for the browser", async () => {
       </BoatProvider>,
     ),
   )
-  expect(row()).toContain("Finish signing in")
+  expect(row()).toContain("Finish in your browser")
   await act(async () => button("Cancel")?.click())
   expect(calls).toContain("cancel")
   expect(button("Sign in with Boat")).toBeDefined()
@@ -129,7 +127,7 @@ it("says why a sign-in ended, and how a refused start reads", async () => {
     },
   ])
   gateway.signIn = async () => {
-    throw new NessaBoatError(new Error("unclassified"))
+    throw new Error("unclassified")
   }
   await act(async () =>
     root.render(
@@ -163,13 +161,7 @@ it("rests without a connected gateway", async () => {
 
 it("reads again when a vault dialog elsewhere on the page closes", async () => {
   const { gateway, calls } = fixture([])
-  const source: VaultSource = {
-    status: async () => "locked",
-    setup: async () => "unlocked",
-    unlock: async () => "unlocked",
-    lock: async () => "locked",
-    changePassphrase: async () => "locked",
-  }
+  const source = vaultAt("locked")
   function Elsewhere() {
     const ensure = useVaultUnlock()
     return (
@@ -180,7 +172,7 @@ it("reads again when a vault dialog elsewhere on the page closes", async () => {
   }
   await act(async () =>
     root.render(
-      <VaultProvider source={source}>
+      <VaultProvider dialog={VaultDialog} source={source}>
         <BoatProvider gateway={gateway}>
           <BoatRow />
           <Elsewhere />
@@ -192,7 +184,6 @@ it("reads again when a vault dialog elsewhere on the page closes", async () => {
   const before = reads()
   await act(async () => button("Elsewhere")?.click())
   expect(document.querySelector("[data-vault-dialog]")).not.toBeNull()
-  // Later: the dialog closes without an unlock, and the row reads again.
   await act(async () => button("Later")?.click())
   expect(reads()).toBeGreaterThan(before)
 })

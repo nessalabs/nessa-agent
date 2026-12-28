@@ -1,23 +1,11 @@
-/**
- * The organization's teams, for Settings › Teams: `client.groups` read into
- * the teams model's words. Every change names the revision Settings last
- * read, and every refusal is passed on as the client raised it, so the page
- * shows the gateway's reason (`teams/ui/refusal-text.ts`) and reads again.
- * Nothing here decides whether a change is allowed.
- */
-import type { ProfileDraft as WireProfileDraft } from "@nessa/client"
 import { personName } from "../../../conversation"
 import {
   groupRefusal,
   personRefusal,
-  type ChannelApi,
-  type EnterpriseApi,
-  type GroupApi,
+  refusalCode,
+  type ClientGroups,
   ModelProviderName,
-  type ModelAccountApi,
-  type PeopleApi,
-  type TeamApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { sendTeamChange } from "../../teams/model/team-page"
 import type {
   InviteSent,
@@ -30,18 +18,10 @@ import type {
   TeamPerson,
   TeamProfiles,
 } from "../../teams"
+import type { Membership } from "../model/belonging"
 
-/** What Settings asks of the window's gateway client. */
-export interface TeamsClient {
-  readonly groups: GroupApi
-  readonly people: PeopleApi
-  readonly channels: Partial<Pick<ChannelApi, "ownerPeople">>
-  readonly team?: TeamApi
-  readonly modelAccounts?: ModelAccountApi
-  readonly enterprise?: Pick<EnterpriseApi, "status">
-}
+export type TeamsCalls = Pick<ClientGroups, "account" | "organization">
 
-/** The teams at one registry revision, the root first. */
 export interface TeamsRead {
   readonly revision: number
   readonly teams: readonly Team[]
@@ -49,7 +29,6 @@ export interface TeamsRead {
 
 export interface TeamsGateway {
   list(): Promise<TeamsRead>
-  /** One team's direct people, the caller marked. */
   people(teamId: string): Promise<readonly TeamPerson[]>
   create(
     revision: number,
@@ -60,6 +39,7 @@ export interface TeamsGateway {
   profiles(teamId: string): Promise<TeamProfiles>
   saveProfile(revision: number, teamId: string, draft: ProfileDraft): Promise<number>
   removeProfile(revision: number, profileId: string): Promise<number>
+  membership(): Promise<Membership>
   invited(after?: string): Promise<Invited>
   sendInvite(sent: InviteSent): Promise<void>
   modelKeys(teamId: string): Promise<ModelKeys>
@@ -72,33 +52,29 @@ function wireProvider(provider: string): ModelProviderName {
   return provider as ModelProviderName
 }
 
-async function modelAccountApi(connected: () => Promise<TeamsClient>) {
-  const { modelAccounts } = await connected()
-  if (!modelAccounts) throw new Error("This gateway has no model accounts")
-  return modelAccounts
-}
-
-async function teamApi(connected: () => Promise<TeamsClient>) {
-  const { team } = await connected()
-  if (!team) throw new Error("This gateway has no team profiles")
-  return team
+async function membershipOf(
+  organization: TeamsCalls["organization"],
+): Promise<Exclude<Membership, "withheld">> {
+  const { managed, source } = await organization.getMembershipSource()
+  if (managed) return "gateway"
+  return source ? "provider" : "nobody"
 }
 
 export function teamsGateway({
   connected,
   newId,
 }: {
-  connected: () => Promise<TeamsClient>
+  connected: () => Promise<TeamsCalls>
   newId: () => string
 }): TeamsGateway {
   return {
     async list() {
-      const { groups } = await connected()
-      const { revision, groups: listed } = await groups.list()
+      const { organization } = await connected()
+      const { revision, items: listed } = await organization.listGroups()
       return {
         revision,
-        teams: listed.map(({ id, parentId, name, memberCount }) => ({
-          id,
+        teams: listed.map(({ groupId: id, parentId, name, memberCount }) => ({
+          groupId: id,
           parentId,
           name,
           memberCount,
@@ -106,43 +82,53 @@ export function teamsGateway({
       }
     },
     async people(teamId) {
-      const client = await connected()
-      const [{ revision, members }, reaching] = await Promise.all([
-        client.groups.members(teamId),
-        client.channels
-          .ownerPeople?.({ kind: "group", id: teamId })
+      const { organization } = await connected()
+      const [{ revision, items: members }, reaching] = await Promise.all([
+        organization.listGroupMembers({ groupId: teamId }),
+        organization
+          .listOwnerPeople({ owner: { kind: "group", id: teamId } })
           .catch(() => undefined),
       ])
-      const you = reaching?.people.find((person) => person.you)?.principalId
-      return members.map(({ principalId, membershipId, displayName }) => ({
+      const you = reaching?.items.find((person) => person.you)?.principalId
+      return members.map(({ principalId, membershipId, displayName, role }) => ({
         principalId,
         membershipId,
         name: personName({ displayName }),
         ...(displayName ? { displayName } : {}),
+        admin: role === "admin",
         ...(principalId === you ? { you: true } : {}),
         revision,
       }))
     },
     async create(revision, parentId, name) {
-      const { groups } = await connected()
-      const made = await groups.create(revision, parentId, name)
+      const { organization } = await connected()
+      const made = await organization.createGroup({
+        ifRevision: revision,
+        parentId,
+        name,
+      })
       return { id: made.groupId, revision: made.revision }
     },
     async change(revision, teamId, change) {
-      const { groups, people } = await connected()
+      const { organization } = await connected()
       const left = async (answer: Promise<{ revision: number }>) =>
         (await answer).revision
       return sendTeamChange(
         {
-          rename: (at, id, name) => left(groups.rename(at, id, name)),
-          move: (at, id, parentId) => left(groups.move(at, id, parentId)),
-          delete: (at, id) => left(groups.delete(at, id)),
-          addMember: (at, id, membershipId) =>
-            left(groups.addMember(at, id, membershipId)),
-          removeMember: (at, id, membershipId) =>
-            left(groups.removeMember(at, id, membershipId)),
-          renamePerson: (at, principalId, name) =>
-            left(people.rename(at, principalId, name)),
+          rename: (at, groupId, name) =>
+            left(organization.renameGroup({ ifRevision: at, groupId, name })),
+          move: (at, groupId, parentId) =>
+            left(organization.moveGroup({ ifRevision: at, groupId, parentId })),
+          delete: (at, groupId) =>
+            left(organization.deleteGroup({ ifRevision: at, groupId })),
+          addMember: (at, groupId, membershipId) =>
+            left(organization.addGroupMember({ ifRevision: at, groupId, membershipId })),
+          removeMember: (at, groupId, membershipId) =>
+            left(
+              organization.removeGroupMember({ ifRevision: at, groupId, membershipId }),
+            ),
+          renamePerson: (at, principalId, displayName) =>
+            left(organization.renamePerson({ ifRevision: at, principalId, displayName })),
         },
         revision,
         teamId,
@@ -151,10 +137,19 @@ export function teamsGateway({
       )
     },
     async profiles(teamId) {
-      const team = await teamApi(connected)
-      const { revision, profiles } = await team.profiles(teamId)
+      const { organization } = await connected()
+      const {
+        revision,
+        items: profiles,
+        models = [],
+      } = await organization.listAgentProfiles({ ownerId: teamId })
       return {
         revision,
+        models: models.map(({ agent, modelId, displayName }) => ({
+          agent,
+          modelId,
+          displayName,
+        })),
         profiles: profiles
           .filter((profile) => profile.ownerId === teamId)
           .map((profile) => ({
@@ -163,33 +158,50 @@ export function teamsGateway({
             agent: profile.agent,
             model: profile.model,
             access: profile.approvalMode,
-            bound: profile.boundConversations,
+            bound: profile.boundSessions,
           })),
       }
     },
     async saveProfile(revision, teamId, draft) {
-      const team = await teamApi(connected)
-      const saved = await team.saveProfile(revision, {
+      const { organization } = await connected()
+      const saved = await organization.saveAgentProfile({
+        ifRevision: revision,
         ...(draft.id ? { profileId: draft.id } : {}),
         ownerId: teamId,
         name: draft.name,
-        agent: draft.agent as WireProfileDraft["agent"],
+        agent: draft.agent as Parameters<
+          ClientGroups["organization"]["saveAgentProfile"]
+        >[0]["agent"],
         model: draft.model,
         approvalMode: draft.access,
       })
       return saved.revision
     },
     async removeProfile(revision, profileId) {
-      const team = await teamApi(connected)
-      return (await team.removeProfile(revision, profileId)).revision
+      const { organization } = await connected()
+      return (await organization.deleteAgentProfile({ ifRevision: revision, profileId }))
+        .revision
+    },
+    async membership() {
+      const { organization } = await connected()
+      try {
+        return await membershipOf(organization)
+      } catch (error) {
+        if (refusalCode(error) === "not_allowed") return "withheld"
+        throw error
+      }
     },
     async invited(after) {
-      const { people } = await connected()
-      const { managed, source } = await people.membership()
-      if (!managed) return { managed: false, reason: source ? "provider" : "local" }
-      const read = await people.invites(after)
-      const invites = read.invites.map(
-        ({ inviteId, email, role, displayName, expiresAt }) => ({
+      const { organization } = await connected()
+      const membership = await membershipOf(organization)
+      if (membership !== "gateway")
+        return {
+          managed: false,
+          reason: membership === "provider" ? "provider" : "local",
+        }
+      const read = await organization.listInvites(after === undefined ? {} : { after })
+      const invites = read.items.map(
+        ({ inviteId, email, role, displayName, expiresAtSeconds: expiresAt }) => ({
           id: inviteId,
           email,
           role,
@@ -199,7 +211,6 @@ export function teamsGateway({
       )
       return {
         managed: true,
-        keeper: source === "listing" ? "provider" : "gateway",
         invites,
         ...(read.next === undefined
           ? { whole: true as const }
@@ -207,25 +218,35 @@ export function teamsGateway({
       }
     },
     async sendInvite(sent) {
-      const { people } = await connected()
-      if (sent.kind === "withdraw") return people.withdrawInvite(sent.id)
+      const { organization } = await connected()
+      if (sent.kind === "withdraw") {
+        await organization.revokeInvite({ inviteId: sent.id })
+        return
+      }
       const { email, role, name } = sent.invite
-      await people.invite(email, role, name)
+      await organization.createInvite({
+        email,
+        role,
+        ...(name === undefined ? {} : { displayName: name }),
+      })
     },
     async modelKeys(teamId) {
-      const { revision, keys, fallsBackToOrganization } = await (
-        await modelAccountApi(connected)
-      ).get(teamId)
+      const {
+        revision,
+        items: keys,
+        fallsBackToOrganization,
+      } = await (await connected()).account.listModelKeys({ groupId: teamId })
       return { revision, keys, fallsBackToOrganization }
     },
     async changeKey(revision, teamId, change) {
-      const accounts = await modelAccountApi(connected)
+      const { account } = await connected()
       const provider = wireProvider(change.provider)
-      const requestId = newId()
+      const once = { requestId: newId() }
+      const asked = { ifRevision: revision, groupId: teamId, provider }
       const saved =
         change.kind === "set"
-          ? await accounts.setKey(requestId, revision, teamId, provider, change.key)
-          : await accounts.clearKey(requestId, revision, teamId, provider)
+          ? await account.setModelKey({ ...asked, apiKey: change.key }, once)
+          : await account.deleteModelKey(asked, once)
       return saved.revision
     },
   }

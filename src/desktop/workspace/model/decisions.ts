@@ -1,24 +1,15 @@
-/**
- * The decisions an agent asked the person in one chat (`ask_owner`), and
- * what became of each: still waiting, decided by the person's message,
- * replaced by a newer question before anyone answered, or withdrawn when
- * the person it was for could no longer use the chat. The gateway keeps
- * them (`conversation.decisions`); this is how the window says them.
- */
 import { ago } from "../../model/when"
 import type { OwnerAsk } from "./workspace-index"
 import { isScreeningAsk, screeningLabel } from "./waiting-decisions"
 import { clockTime, dayLabel } from "../../model/day-label"
 
-export type DecisionWriter = "chat" | "pill" | "voice" | "auto_pick" | "helper"
+export type DecisionWriter = "session" | "pill" | "voice" | "auto_pick" | "helper"
 
 export type DecisionOutcome =
   | { readonly state: "waiting" }
   | {
       readonly state: "decided"
-      /** What the person wrote, cut short by the gateway. */
       readonly text: string
-      /** Index into the ask's choices of the one the message names; absent for the person's own words. */
       readonly choice?: number
       readonly settledBy: DecisionWriter
       readonly atMs: number
@@ -30,18 +21,12 @@ export type DecisionOutcome =
       readonly atMs: number
     }
   | { readonly state: "replaced"; readonly atMs: number }
-  /** The person it was for can no longer use the chat, so it stopped waiting. */
   | { readonly state: "withdrawn"; readonly atMs: number }
 
 export interface Decision {
   readonly ask: OwnerAsk
   readonly askedAtMs: number
   readonly outcome: DecisionOutcome
-  /**
-   * While it waits, auto-pick's place: when the gateway sends the recommended
-   * choice, or that the person paused it. Absent when it will not pick: the
-   * agent did not allow it, or auto-pick is off in Settings.
-   */
   readonly autoPick?:
     { readonly state: "due"; readonly atMs: number } | { readonly state: "paused" }
   readonly canShowAnyway?: true
@@ -59,16 +44,8 @@ export function toDecide(decisions: readonly Decision[]): number {
   return decisions.filter((decision) => stateOf(decision) === "waiting").length
 }
 
-/** The decisions dialog's filter: what waits on the person, everything, or what is settled. */
 export type DecisionsFilter = "waiting" | "all" | "decided"
 
-/** How many decisions Chat context lists before "See all". */
-export const decisionsShown = 3
-
-/**
- * Waiting first, then as the gateway listed them: newest first, in the
- * order they were asked, which a clock that stepped back cannot reorder.
- */
 export function decisionsInOrder(decisions: readonly Decision[]): readonly Decision[] {
   return [
     ...decisions.filter((decision) => stateOf(decision) === "waiting"),
@@ -77,7 +54,6 @@ export function decisionsInOrder(decisions: readonly Decision[]): readonly Decis
   ]
 }
 
-/** The decisions a filter keeps; "decided" also keeps the replaced ones, which are settled too. */
 export function decisionsFiltered(
   decisions: readonly Decision[],
   filter: DecisionsFilter,
@@ -90,15 +66,10 @@ export function decisionsFiltered(
   )
 }
 
-/**
- * Where the dialog opens: on To decide when the decision it opens on waits,
- * and on All otherwise, so the chosen one is always in the list.
- */
 export function filterFor(decision: Decision | undefined): DecisionsFilter {
   return decision && stateOf(decision) === "waiting" ? "waiting" : "all"
 }
 
-/** The chosen choice's label, or "Your own words". */
 export function answerLabel(decision: Decision): string | undefined {
   const outcome = decision.outcome
   if (outcome.state !== "decided") return undefined
@@ -107,7 +78,6 @@ export function answerLabel(decision: Decision): string | undefined {
   return choice?.label ?? "Your own words"
 }
 
-/** One short line under a decision's question: where it stands. */
 export function decisionLine(decision: Decision, now: number): string {
   const outcome = decision.outcome
   switch (outcome.state) {
@@ -132,7 +102,6 @@ export function decisionLine(decision: Decision, now: number): string {
 
 export const sentBackByHelper = "Sent back by the helper"
 
-/** The state as a label: Waiting on you, Decided, Auto-picked, Replaced, Withdrawn. */
 export function stateLabel(decision: Pick<Decision, "ask" | "outcome">): string {
   const outcome = decision.outcome
   switch (outcome.state) {
@@ -149,7 +118,6 @@ export function stateLabel(decision: Pick<Decision, "ask" | "outcome">): string 
   }
 }
 
-/** Time until `atMs`, the way a countdown says it: 4:05, 59:59, 2h 5m; 0:00 once it has passed. */
 export function left(atMs: number, now: number): string {
   const seconds = Math.ceil(Math.max(0, atMs - now) / 1000)
   if (seconds >= 3600)
@@ -157,10 +125,6 @@ export function left(atMs: number, now: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
 }
 
-/**
- * Decisions under the day each was asked, keeping their order: a day's
- * group sits where its first decision did, so waiting ones stay on top.
- */
 export function decisionsByDay(
   decisions: readonly Decision[],
   now: number,
@@ -175,18 +139,12 @@ export function decisionsByDay(
   return [...days].map(([day, grouped]) => ({ day, decisions: grouped }))
 }
 
-/**
- * The line under a decision in the dialog's list, where the day is already
- * said above it: the answer and the time it came; a waiting one says what
- * waits, as in Chat context.
- */
 export function listLine(decision: Decision, now: number): string {
   const outcome = decision.outcome
   if (outcome.state !== "decided") return decisionLine(decision, now)
   return `${outcome.settledBy === "auto_pick" ? "Auto-picked " : ""}${answerLabel(decision)} · ${clockTime(outcome.atMs)}`
 }
 
-/** The head of an answered decision's banner: what was chosen and how. */
 export function answeredHead(decision: Decision): string | undefined {
   const outcome = decision.outcome
   if (outcome.state !== "decided") return undefined

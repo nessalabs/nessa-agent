@@ -1,12 +1,16 @@
 use super::state::{GuestRoutes, ProductRouteState};
+use super::visitor::VisitorRuntime;
 use crate::guest_bridge::application::BridgeEnd;
 use nessa_auth::adapters::guest_roster::GuestSlot;
+use nessa_auth::application::owner_moves::OwnersSteady;
 use nessa_auth::application::ports::{AccessError, AccessRefusal};
 use nessa_auth::application::session::{
-    AppRecordFacts, AuthenticatedSession, RefusedSignIn, ScopedAppSession, SessionEnd,
+    AgentAsk, AppRecordFacts, AuthenticatedSession, RefusedSignIn, ScopedAppSession, SessionEnd,
     SessionEvent, SessionJournal, SessionKind, SessionRecord,
 };
 use nessa_auth::domain::{pairing::DeviceKey, PrincipalId};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 use tokio::sync::watch;
 
@@ -16,9 +20,24 @@ pub(super) struct SocketJournal {
     session: String,
     identity: AuthenticatedSession,
     guest: Option<(Arc<GuestRoutes>, GuestSlot)>,
+    visitor: Option<Visiting>,
     bridge: OnceLock<DeviceKey>,
     lease: OnceLock<watch::Receiver<Option<BridgeEnd>>>,
+    asked_by: Option<AgentsUse>,
 }
+
+struct Visiting {
+    visitors: Arc<VisitorRuntime>,
+    closing: watch::Receiver<bool>,
+}
+
+pub(super) struct AgentsUse {
+    pub(super) ask: AgentAsk,
+    pub(super) may_go_on: Box<dyn Fn() -> MayGoOn + Send + Sync>,
+}
+
+pub(super) type MayGoOn =
+    Pin<Box<dyn Future<Output = Result<Option<OwnersSteady>, &'static str>> + Send>>;
 
 impl SocketJournal {
     pub(super) fn guest(
@@ -33,8 +52,59 @@ impl SocketJournal {
             session: identity.context().credential_id().as_str().to_owned(),
             identity,
             guest: Some((guests, slot)),
+            visitor: None,
             bridge: OnceLock::new(),
             lease: OnceLock::new(),
+            asked_by: None,
+        }
+    }
+
+    pub(super) fn visitor(
+        state: &ProductRouteState,
+        visitors: Arc<VisitorRuntime>,
+        identity: AuthenticatedSession,
+    ) -> Self {
+        let closing = state.closing.subscribe();
+        Self {
+            journal: None,
+            kind: SessionKind::Visitor,
+            session: identity.context().credential_id().as_str().to_owned(),
+            identity,
+            guest: None,
+            visitor: Some(Visiting { visitors, closing }),
+            bridge: OnceLock::new(),
+            lease: OnceLock::new(),
+            asked_by: None,
+        }
+    }
+
+    pub(super) fn lent(
+        state: &ProductRouteState,
+        kind: SessionKind,
+        identity: AuthenticatedSession,
+        asked_by: AgentsUse,
+    ) -> Self {
+        Self {
+            journal: state.accounts.sessions.clone(),
+            kind,
+            session: uuid::Uuid::new_v4().to_string(),
+            identity,
+            guest: None,
+            visitor: None,
+            bridge: OnceLock::new(),
+            lease: OnceLock::new(),
+            asked_by: Some(asked_by),
+        }
+    }
+
+    pub(super) fn for_an_agent(&self) -> bool {
+        self.asked_by.is_some()
+    }
+
+    pub(super) async fn may_go_on(&self) -> Result<Option<OwnersSteady>, &'static str> {
+        match &self.asked_by {
+            Some(used) => (used.may_go_on)().await,
+            None => Ok(None),
         }
     }
 
@@ -49,8 +119,10 @@ impl SocketJournal {
             session: uuid::Uuid::new_v4().to_string(),
             identity,
             guest: None,
+            visitor: None,
             bridge: OnceLock::new(),
             lease: OnceLock::new(),
+            asked_by: None,
         };
         let Some(journal) = state.accounts.sessions.clone() else {
             return Ok(entered);
@@ -70,12 +142,53 @@ impl SocketJournal {
         .unwrap_or(Err(AccessError::Unavailable))
     }
 
-    pub(super) fn denied(&self, current: &AuthenticatedSession, method: &str) {
+    fn asked_by(&self) -> Option<AgentAsk> {
+        self.asked_by.as_ref().map(|used| used.ask.clone())
+    }
+
+    pub(super) async fn allowed_for_an_agent(
+        &self,
+        method: &str,
+        target: Option<String>,
+    ) -> Result<(), AccessError> {
+        let Some(journal) = &self.journal else {
+            return Ok(());
+        };
+        let record = SessionRecord {
+            method: Some(method.to_owned()),
+            target,
+            asked_by: self.asked_by(),
+            ..SessionRecord::of(
+                SessionEvent::Allowed,
+                self.kind,
+                &self.session,
+                &self.identity,
+            )
+        };
+        journal.record(record).await
+    }
+
+    pub(super) fn denied(
+        &self,
+        current: &AuthenticatedSession,
+        method: &str,
+        target: Option<String>,
+    ) {
+        if let Some(visiting) = &self.visitor {
+            let visitors = visiting.visitors.clone();
+            if let Some(seat) = visitors.seat(self.identity.context().credential_id()) {
+                let method = method.to_owned();
+                tokio::spawn(async move { visitors.forbidden(&seat, &method).await });
+            }
+            return;
+        }
         let Some(journal) = self.journal.clone() else {
             return;
         };
         let record = SessionRecord {
             bridge: self.bridge.get().copied(),
+            target,
+            asked_by: self.asked_by(),
             ..SessionRecord::denied(self.kind, &self.session, current, method)
         };
         spawn_record(journal, record);
@@ -121,9 +234,10 @@ impl SocketJournal {
     ) -> SessionRecord {
         SessionRecord {
             method: Some(method.to_owned()),
+            target,
+            asked_by: self.asked_by(),
             app: Some(AppRecordFacts {
                 acts_for: app.binding().person().clone(),
-                target,
             }),
             ..SessionRecord::of(event, self.kind, &self.session, app.app_identity())
         }
@@ -153,6 +267,17 @@ impl Drop for SocketJournal {
     fn drop(&mut self) {
         let journal = self.journal.take();
         let guest = self.guest.take();
+        if let Some(Visiting { visitors, closing }) = self.visitor.take() {
+            let credential = self.identity.context().credential_id().clone();
+            let end = match *closing.borrow() {
+                true => SessionEnd::Restart,
+                false => SessionEnd::Closed,
+            };
+            if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+                runtime.spawn(async move { visitors.leave(&credential, end).await });
+            }
+            return;
+        }
         if journal.is_none() && guest.is_none() {
             return;
         }
@@ -218,6 +343,8 @@ pub(super) fn refused_sign_in(state: &ProductRouteState, refused: &RefusedSignIn
             organization: None,
             initiator: None,
             method: None,
+            target: None,
+            asked_by: None,
             guest: None,
             visitor: None,
             bridge: None,

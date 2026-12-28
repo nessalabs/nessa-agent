@@ -59,7 +59,7 @@ export function ComposerProfilePicker({ profile }: { profile: ComposerProfile })
         {profiles === undefined ? null : profiles === "failed" ? (
           <MenuItem disabled>Can’t read profiles</MenuItem>
         ) : profiles.length === 0 ? (
-          <MenuItem disabled>No profiles yet</MenuItem>
+          <MenuItem disabled>No profiles to use</MenuItem>
         ) : (
           <MenuRadioGroup value={shown?.id ?? ""} onValueChange={onPick}>
             {profiles.map((each) => (

@@ -1,9 +1,9 @@
 use super::{background_tasks::BackgroundRun, LeaseRelease};
 use crate::domain::{BackgroundCommand, TaskOutcome, TaskStop};
-use nessa_sdk::application::agent_execution::providers::HarnessHost;
-use nessa_sdk::domain::agent_execution::leases::{
+use nessa_agent_domain::agent_execution::leases::{
     LeaseCleanup, LeaseEndCause, LeaseId, LeaseRefusal,
 };
+use nessa_agent_ports::agent_execution::providers::HarnessHost;
 use std::{future::Future, pin::Pin, sync::Arc};
 use tokio::sync::{broadcast, watch};
 
@@ -50,8 +50,6 @@ pub trait SandboxRun: Send + Sync {
     fn turn_starting(&self, _execution: &str) {}
     fn ends(&self) -> SandboxFuture<'static, LeaseEndCause>;
     fn end(&self, cause: LeaseEndCause) -> SandboxFuture<'_, LeaseRelease>;
-    /// Resolves once the sandbox can say what the run's cleanup took: an
-    /// [`Self::end`] it left unanswered answers when asked again.
     fn accounted(&self) -> SandboxFuture<'static, ()>;
 }
 

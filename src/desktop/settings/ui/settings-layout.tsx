@@ -1,7 +1,3 @@
-/**
- * Settings' markup. It takes what `useSettingsSurface` decided and does not
- * read the workspace store or dispatch.
- */
 import {
   Fragment,
   useCallback,
@@ -15,19 +11,17 @@ import {
   type RefObject,
 } from "react"
 import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
+import { composing } from "../../ui/composing"
 import { DesktopAmbient } from "../../ui/ambient-light"
 import { IdentityButton, IdentityRow } from "../../ui/identity"
 import { EdgePeekStrip } from "../../ui/edge-peek-strip"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
 import { settingsSidebar } from "../model/settings-sidebar"
 import {
-  categoryGroup,
-  settingsCategoryKind,
-  settingsKindLabel,
   settingsCategory,
+  settingsCategoryKind,
+  settingsNavSection,
   settingsResultKey,
-  settingsScope,
-  settingsScopes,
   type SettingsCategoryId,
   type SettingsCategoryKind,
   type SettingsMatch,
@@ -40,18 +34,20 @@ import {
   FoundSetting,
   SettingsGateOpen,
   SettingsGroupSurface,
+  SettingsHeaderPlace,
   SettingsOpenTab,
   SettingsOwnHeader,
   SettingsPageChosen,
   settingsHeadingId,
 } from "./settings-controls"
+import { EnvironmentScope, EnvironmentTarget } from "./environment-context"
+import { EnvironmentPicker } from "./environment-picker"
 import { SettingsMasthead } from "./settings-masthead"
 import { settingsCategoryPages } from "./settings-tabs"
 import type { SettingsSurfaceModel } from "./use-settings-surface"
 import "./settings.css"
 import { tooltip } from "../../ui/tooltip"
 
-/** Each category's icon in the sidebar, for every category the catalogue has. */
 const categoryIcons: Record<SettingsCategoryId, DesktopIconRole> = {
   appearance: "appearance",
   workspace: "workspace",
@@ -71,6 +67,7 @@ const categoryIcons: Record<SettingsCategoryId, DesktopIconRole> = {
   webhooks: "share",
   people: "teams",
   teams: "teams",
+  organization: "workspace",
   enterprise: "teams",
   usage: "timer",
 }
@@ -81,9 +78,6 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
     browserSurface,
     theme,
     onClose,
-    activeWorkspaceId,
-    workspaceName,
-    workspaceStatus,
     rootRef,
     toggleRef,
     sidebarRef,
@@ -103,6 +97,9 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
     chooseScope,
     category,
     pageKey,
+    environment,
+    pickEnvironment,
+    environmentScope,
     categories,
     chooseCategory,
     chosen,
@@ -127,9 +124,6 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
   const pageTitle = settingsCategory(category).label
   const sidebarLabel = `${sidebarAction} (${sidebarShortcut})`
   const scopeListRef = useRef<HTMLDivElement>(null)
-  // Where the UI kit's layers opened from a page land — a modal, a menu, a
-  // tooltip. Settings is a fixed layer above the window, so one portalled to
-  // the body would be drawn underneath it; inside, it paints over the page.
   const [layers, setLayers] = useState<HTMLDivElement | null>(null)
   const { showSheetIn } = useContext(InstalledAppsContext)
   const placeLayers = useCallback(
@@ -164,7 +158,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
     scope: SettingsScopeId
     label: string
     items: { match: SettingsMatch; index: number }[]
-  }[] = settingsScopes
+  }[] = scopes
     .map((each) => ({
       scope: each.id,
       label: each.label,
@@ -192,8 +186,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
       >
         <DesktopAmbient />
 
-        {/* The drag strip and its stationary controls, where the app keeps its own. */}
-        <div className="settings-titlebar" data-tauri-drag-region>
+        <div className="settings-titlebar">
           <button
             ref={toggleRef}
             type="button"
@@ -205,17 +198,6 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
             onClick={toggleSidebar}
           >
             <DesktopIcon name="sidebar" />
-          </button>
-          <button
-            type="button"
-            className="settings-titlebar-button settings-titlebar-back"
-            aria-label="Back to nessa Studio"
-            {...tooltip("Back to nessa Studio")}
-            tabIndex={sidebarOpen ? -1 : 0}
-            aria-hidden={sidebarOpen || undefined}
-            onClick={onClose}
-          >
-            <DesktopIcon name="chevronLeft" />
           </button>
         </div>
 
@@ -244,11 +226,12 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                     role="tab"
                     className="settings-scope"
                     data-scope={item.id}
+                    {...(item.id === "teams" ? tooltip(item.label) : {})}
                     aria-selected={item.id === scope}
                     tabIndex={item.id === scope ? 0 : -1}
                     onClick={() => chooseScope(item.id)}
                   >
-                    {item.label}
+                    <span className="settings-scope-label">{item.label}</span>
                   </button>
                 ))}
               </div>
@@ -264,6 +247,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   onKeyDown={(event) => {
+                    if (composing(event)) return
                     const firstDisplayed = groupedResults[0]?.items[0]?.match
                     if (event.key === "Enter" && firstDisplayed) {
                       go(firstDisplayed)
@@ -302,7 +286,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                 {groupedResults.map((group) => (
                   <Fragment key={group.scope}>
                     <li className="settings-nav-group" role="presentation">
-                      {settingsScope(group.scope).label}
+                      {group.label}
                     </li>
                     {group.items.map(({ match, index }) => (
                       <li key={settingsResultKey(match)}>
@@ -335,33 +319,19 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
             ) : (
               <ul className="settings-nav">
                 {categories.map((item, index) => {
-                  const itemKind = settingsCategoryKind(item.id)
-                  const group = categoryGroup(item.id)
-                  const sectionLabel =
-                    group === "App" ? "App" : settingsKindLabel(itemKind)
-                  const prevItem = index > 0 ? categories[index - 1] : undefined
-                  const prevSectionLabel = prevItem
-                    ? categoryGroup(prevItem.id) === "App"
-                      ? "App"
-                      : settingsKindLabel(settingsCategoryKind(prevItem.id))
-                    : undefined
-                  const showSection = sectionLabel !== prevSectionLabel
+                  const section = settingsNavSection(item.id)
+                  const before = index > 0 ? categories[index - 1] : undefined
+                  const opens =
+                    before !== undefined && settingsNavSection(before.id) !== section
                   return (
                     <Fragment key={item.id}>
-                      {showSection ? (
-                        <li
-                          className="settings-nav-group"
-                          data-settings-kind={itemKind}
-                          role="presentation"
-                        >
-                          {sectionLabel}
-                        </li>
+                      {opens ? (
+                        <li className="settings-nav-gap" role="separator" />
                       ) : null}
                       <li>
                         <button
                           type="button"
                           className="settings-nav-item"
-                          data-settings-kind={itemKind}
                           aria-current={item.id === category ? "page" : undefined}
                           onClick={() => chooseCategory(item.id)}
                         >
@@ -378,8 +348,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
               </ul>
             )}
 
-            {/* Where "nessa Studio" opened Settings, the way back to the app. */}
-            <IdentityRow as="div" mark="none" className="settings-footer">
+            <IdentityRow as="div" mark="none">
               <IdentityButton
                 product="Studio"
                 back
@@ -395,33 +364,32 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
           className="settings-content"
           aria-labelledby={settingsHeadingId}
         >
-          {/* The page's drag strip; its title shows once the masthead's has scrolled away. */}
-          <div className="settings-bar" data-tauri-drag-region>
+          <div className="settings-bar">
             <span className="settings-bar-title" aria-hidden="true">
               {ownHeader ? null : pageTitle}
             </span>
+            {sidebarOpen ? null : (
+              <button
+                type="button"
+                className="settings-titlebar-button settings-bar-close"
+                aria-label="Close Settings"
+                {...tooltip("Close Settings")}
+                onClick={onClose}
+              >
+                <DesktopIcon name="close" />
+              </button>
+            )}
           </div>
           <div ref={scrollRef} className="settings-scroll">
             <SettingsGroupSurface.Provider value="card">
               <SettingsPage
-                key={pageKey}
+                key={category}
+                bodyKey={pageKey}
                 title={pageTitle}
-                workspace={
-                  kind === "workspace" ? (
-                    <span
-                      className="settings-masthead-workspace"
-                      data-settings-workspace={activeWorkspaceId}
-                    >
-                      {workspaceName}
-                      {workspaceStatus && workspaceStatus !== "Connected" ? (
-                        <span
-                          data-status={workspaceStatus.toLowerCase().replace(/\s+/g, "-")}
-                        >
-                          {workspaceStatus}
-                        </span>
-                      ) : null}
-                    </span>
-                  ) : null
+                environment={
+                  environment ? (
+                    <EnvironmentPicker pick={environment} onPick={pickEnvironment} />
+                  ) : undefined
                 }
                 kind={kind}
                 tab={tab}
@@ -434,7 +402,17 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                     <SettingsOpenTab.Provider value={openTab}>
                       <SettingsOwnHeader.Provider value={setOwnHeader}>
                         <SettingsPageChosen.Provider value={chosen}>
-                          <Page />
+                          <EnvironmentTarget.Provider
+                            value={
+                              environment?.shown.kind === "one"
+                                ? environment.shown.id
+                                : undefined
+                            }
+                          >
+                            <EnvironmentScope id={environmentScope}>
+                              <Page />
+                            </EnvironmentScope>
+                          </EnvironmentTarget.Provider>
                         </SettingsPageChosen.Provider>
                       </SettingsOwnHeader.Provider>
                     </SettingsOpenTab.Provider>
@@ -454,7 +432,8 @@ const tabButtonId = (tab: SettingsTabId) => `settings-tab-${tab}`
 
 function SettingsPage({
   title,
-  workspace,
+  bodyKey,
+  environment,
   kind,
   tab,
   tabs,
@@ -464,37 +443,46 @@ function SettingsPage({
 }: {
   ownHeader: boolean
   title: string
-  workspace: ReactNode
+  bodyKey: string
+  environment: ReactNode
   kind: SettingsCategoryKind
   tab: SettingsTabId
   tabs: readonly SettingsTab[] | undefined
   onTab: (tab: SettingsTab) => void
   children: ReactNode
 }) {
+  const [headerPlace, setHeaderPlace] = useState<HTMLElement | null>(null)
   return (
     <div className="settings-column settings-page" data-settings-kind={kind}>
       {ownHeader ? null : (
-        <SettingsMasthead title={title} aside={workspace} headingId={settingsHeadingId}>
+        <SettingsMasthead
+          title={title}
+          actions={
+            <>
+              {environment}
+              <span ref={setHeaderPlace} className="settings-header-actions" />
+            </>
+          }
+          headingId={settingsHeadingId}
+        >
           {tabs ? <SettingsTabStrip tabs={tabs} selected={tab} onSelect={onTab} /> : null}
         </SettingsMasthead>
       )}
       <div
+        key={bodyKey}
         id="settings-panel"
         className="settings-panel"
         role={tabs ? "tabpanel" : undefined}
         aria-labelledby={tabs ? tabButtonId(tab) : undefined}
       >
-        {children}
+        <SettingsHeaderPlace.Provider value={headerPlace}>
+          {children}
+        </SettingsHeaderPlace.Provider>
       </div>
     </div>
   )
 }
 
-/**
- * Places the tab pill by measurement, written straight to the strip's style
- * so moving it is not a render. Only after the first placement does the pill
- * glide, so it never slides in from nowhere.
- */
 function useSettingsTabPill(
   listRef: RefObject<HTMLDivElement | null>,
   selected: SettingsTabId,
@@ -522,10 +510,6 @@ function useSettingsTabPill(
   }, [listRef, selected, tabs])
 }
 
-/**
- * The tabs across the top of a category's page. One tab stop: the arrow keys,
- * Home, and End move between tabs and show each as it is reached.
- */
 function SettingsTabStrip({
   tabs,
   selected,

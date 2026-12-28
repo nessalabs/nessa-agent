@@ -69,7 +69,7 @@ impl AuthorizePairing<'_> {
         ) {
             return Err(AccessError::IdentityMismatch);
         }
-        let manage = Action::new("credential.manage").map_err(|_| AccessError::Unavailable)?;
+        let manage = Action::new("machines.manage").map_err(|_| AccessError::Unavailable)?;
         let mut asked = vec![(&manage, gateway)];
         if intent.class().delegates_owner_grant() {
             for grant in intent.grants() {

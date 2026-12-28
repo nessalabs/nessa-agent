@@ -24,7 +24,7 @@ subjects of the resource's own organization.
   Model rules: enterprise-cross-org-share#ResourceOrgPays
 - **XSHARE-005** [model]: A subject organization turning Hidden ends no share and refuses no access.
   Model rules: enterprise-cross-org-share#HidingKeepsShares
-- **XSHARE-006**: `share.candidates` offers people and teams across the enterprise, each tagged with its organization, never a Hidden organization's people or teams unless already shared with, and `share.grant` accepts a person (enterprise id) or a team (organization and group).
+- **XSHARE-006**: `shares.getCandidates` offers people and teams across the enterprise, each tagged with its organization, never a Hidden organization's people or teams unless already shared with, and `shares.set` accepts a person (enterprise id) or a team (organization and group).
   Required scenarios: candidates-across-orgs, hidden-not-offered, grant-person, grant-team, grant-refused-sharing-off
 - **XSHARE-007**: A chat, project and issue shared from B to a person of A are read, commented and used from A's window; a reshare is refused; stopping the share, A leaving, or B turning sharing out off ends or refuses access.
   Required scenarios: read-chat, comment-chat, use-chat, read-issue, project-tabs, reshare-refused, stop-share, home-leaves, sharing-out-off
@@ -35,7 +35,7 @@ subjects of the resource's own organization.
 
 - [x] `model` CrossOrgShare with negative controls (E0a).
 - [ ] `subjects` share subjects, Cedar for chats, projects and issues, candidates, ending rules (E4 PR 2).
-- [ ] `desktop` share dialog grouped by organization, Shared with you across organizations (E6b).
+- [x] `desktop` other organizations in the Share dialog, Shared with you across organizations (E6b).
 - [ ] `stress` steps `crossOrgShare`, `orgSharingOff`, `orgLeaves`, `orgHidden` (E4, E5).
 
 ## Adversarial review

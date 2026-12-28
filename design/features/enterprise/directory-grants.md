@@ -24,7 +24,7 @@ Source: [Let a remote agent use one folder on this computer](../../../docs/state
 ## Observations and assumptions
 
 - The policy is
-  `crates/nessa-conversation/src/infrastructure/directory_policy/cedar/policy.cedar`,
+  `crates/nessa-conversation-stores/src/infrastructure/directory_policy/cedar/policy.cedar`,
   plus one policy per command rule of a grant, built from the grant. Whether
   the path is inside the folder, how a review ended and who answered it, and
   whether the caller is a paired session are read by the gateway and handed
@@ -47,7 +47,7 @@ Source: [Let a remote agent use one folder on this computer](../../../docs/state
   capability). Their `operation == "exec"` test repeats the program match,
   which no other operation carries.
 - Listing grants is allowed to any caller that is not a paired session: the
-  route already requires `credential.manage`.
+  route already requires `sharing.manage`.
 
 ## Requirements
 
@@ -82,4 +82,4 @@ No row needed a decision: every one follows from the source above.
 
 ## Verification
 
-- `crates/nessa-conversation/tests/conversation/directory_policy.rs`
+- `crates/nessa-conversation-stores/tests/conversation/directory_policy.rs`

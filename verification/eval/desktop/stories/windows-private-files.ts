@@ -12,7 +12,8 @@ export default story(
     needs: [],
   },
   async () => {
-    const { LocalFileCredentialSource } = await loadClient()
+    await loadClient()
+    const { LocalFileCredentialSource } = await import("@nessa/client/node")
     const root = await mkdtemp(join(tmpdir(), "nessa-eval-private-"))
     const file = join(root, "token")
     try {

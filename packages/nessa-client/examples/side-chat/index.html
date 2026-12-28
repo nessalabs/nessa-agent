@@ -95,11 +95,11 @@
           ],
           mayNotOpen: [
             "Side chat can’t open chats",
-            "Your side chat is in your list of chats. To open it here, turn on “Open chats in Nessa’s window” in Settings › Plugins, then try again.",
+            "Your side chat is in your list of chats. To open it here, turn on “Open chats and web pages in Nessa’s window” in Settings › Plugins, then try again.",
           ],
           notShown: ["Couldn’t open the side chat here", "It’s in your list of chats."],
         }
-        const refusals = ["forbidden", "conversation_not_found"]
+        const refusals = ["not_allowed", "session_not_found"]
         let picked
         let working = false
 
@@ -122,7 +122,7 @@
           for (let left = listingTries; pick === picked; left -= 1) {
             try {
               await nessa.open(
-                { kind: "chat", conversationId: pick.conversationId },
+                { kind: "session", sessionId: pick.sessionId },
                 { opens: "here" },
               )
               return
@@ -132,7 +132,7 @@
               if (code === "not_found" && left > 0) await pause()
               else if (code === "not_focused")
                 return show(words.ready, "Open side chat", () => open(pick))
-              else if (code === "forbidden")
+              else if (code === "not_allowed")
                 return show(words.mayNotOpen, "Try again", () => open(pick))
               else if (code === "not_found" && pick.unsure)
                 return show(words.failed, "Try again", () => start(pick.source))
@@ -150,9 +150,9 @@
           return `${start.replace(/[\s\p{P}]+$/u, "")}…`
         }
 
-        async function nameOf(conversationId) {
+        async function nameOf(sessionId) {
           try {
-            return (await nessa.client.conversation.read(conversationId)).title
+            return (await nessa.client.sessions.get({ sessionId })).title
           } catch {
             return undefined
           }
@@ -161,7 +161,7 @@
         async function start(source, again) {
           const pick = again ?? {
             source,
-            conversationId: crypto.randomUUID(),
+            sessionId: crypto.randomUUID(),
             requestId: crypto.randomUUID(),
           }
           picked = pick
@@ -172,19 +172,22 @@
             if (pick !== picked) return
           }
           try {
-            await nessa.client.conversation.fork(source, {
-              conversationId: pick.conversationId,
-              requestId: pick.requestId,
-              title: pick.title,
-              side: true,
-            })
+            await nessa.client.sessions.fork(
+              {
+                sourceSessionId: source,
+                sessionId: pick.sessionId,
+                title: pick.title,
+                side: true,
+              },
+              { requestId: pick.requestId },
+            )
           } catch (error) {
             if (pick !== picked) return
             const code = nessa.refusal(error)
             if (code !== "submission_unresolved") {
               const same = refusals.includes(code) ? undefined : pick
               return show(
-                code === "forbidden" ? words.mayNotCopy : words.failed,
+                code === "not_allowed" ? words.mayNotCopy : words.failed,
                 "Try again",
                 () => start(source, same),
               )
@@ -197,8 +200,8 @@
         nessa.onContext(function () {
           if (picked === undefined) show(words.idle)
         })
-        nessa.onCommand(function ({ reference: { conversationId } }) {
-          if (!working || picked.source !== conversationId) void start(conversationId)
+        nessa.onCommand(function ({ reference: { sessionId } }) {
+          if (!working || picked.source !== sessionId) void start(sessionId)
         })
       })()
     </script>

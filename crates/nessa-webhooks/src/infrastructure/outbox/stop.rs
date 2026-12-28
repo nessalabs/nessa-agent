@@ -1,4 +1,3 @@
-//! One bounded stop representation for live rows, retirement and audit.
 use super::{
     audit::{Cause, AUDIT_BYTES},
     integer, invalid, uuid,

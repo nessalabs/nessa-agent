@@ -36,16 +36,18 @@ export default story(
     await asOwner(people, async (client) => {
       const head = "Done when the largest update reads back whole. "
       const description = head + "d".repeat(DESCRIPTION_BYTES - head.length)
-      const created = await client.issues.create({
-        projectId: "default",
-        title: "Largest update through issue tools",
-        description,
-        startLead: { agent: LEAD_AGENT },
-      })
-      const leadId = created.lead?.threadId
+      const created = (
+        await client.issues.create({
+          projectId: "default",
+          title: "Largest update through issue tools",
+          description,
+          startLead: { agent: LEAD_AGENT },
+        })
+      ).issue
+      const leadId = created.lead?.sessionId
       assert.ok(leadId, "created issue has no lead thread")
       const briefView = await waitForBrief(client, leadId, created, abort)
-      const seen = new Set(briefView.messages.map((each) => each.executionId))
+      const seen = new Set(briefView.messages.map((each) => each.turnId))
 
       await agent.queueTurn({
         steps: [
@@ -104,9 +106,9 @@ export default story(
         "read_text did not answer the whole description",
       )
 
-      const after = await client.issues.read(created.issueId)
+      const after = await client.issues.get({ issueId: created.issueId })
       const updated = after.entries.find((each) => each.entryId === big?.entryId)
-      assert.ok(updated, "posted update missing from issue.read")
+      assert.ok(updated, "posted update missing from issues.get")
       assert.equal(updated.intent, "update")
       assert.equal(await wholeBody(client, created.issueId, updated), ISSUE_UPDATE)
     })

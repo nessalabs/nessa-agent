@@ -6,18 +6,17 @@ import {
   flightFrames,
   flightTarget,
   nextBeat,
-  openingBeat,
   setupField,
 } from "./opening"
 
 describe("the opening's beats", () => {
   it("runs glow, fill, form, open on one clock", () => {
-    expect(openingBeat(0)).toBe("glow")
-    expect(openingBeat(999)).toBe("glow")
-    expect(openingBeat(1000)).toBe("fill")
-    expect(openingBeat(2000)).toBe("form")
-    expect(openingBeat(2900)).toBe("open")
-    expect(openingBeat(60_000)).toBe("open")
+    expect(OPENING_BEATS).toEqual([
+      { beat: "glow", at: 0 },
+      { beat: "fill", at: 1000 },
+      { beat: "form", at: 2000 },
+      { beat: "open", at: 2900 },
+    ])
   })
 
   it("walks each beat to the next after its own length, and stops at open", () => {
@@ -26,7 +25,7 @@ describe("the opening's beats", () => {
     while (beatLength(beat) !== undefined) {
       at += beatLength(beat)!
       beat = nextBeat(beat)
-      expect(openingBeat(at)).toBe(beat)
+      expect(OPENING_BEATS).toContainEqual({ beat, at })
     }
     expect(beat).toBe("open")
     expect(nextBeat("open")).toBe("open")
@@ -63,7 +62,6 @@ describe("flying into the menu bar", () => {
       `scale(${FLIGHT_LIGHT_PX / 820}, ${FLIGHT_LIGHT_PX / 540})`,
     )
     expect(gathered.borderRadius).toBe("50%")
-    // From the window's centre (735, 478) to the icon.
     expect(frames.at(-1)!.transform).toContain("translate(665px, -467px)")
     expect(frames.at(-1)!.opacity).toBe(0)
   })

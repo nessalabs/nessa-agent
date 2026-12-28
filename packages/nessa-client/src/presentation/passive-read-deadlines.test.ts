@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { bounds, passiveReadTiming } from "../generated/product.js"
-import { NessaRpcError } from "../application/rpc-error.js"
+import { Refusal } from "../application/call-errors.js"
+import type { Link } from "../ports/connection.js"
+import { systemClock } from "../transport/system-clock.js"
+import { systemIds } from "../transport/system-ids.js"
+import { WebSocketWire } from "../transport/web-socket-wire.js"
 import { WireSession } from "../transport/wire-session.js"
-import { createRecordReadApi } from "./record-read-api.js"
-import { createCatalogueReadApi } from "./catalogue-read-api.js"
+import { Calls } from "../application/calls.js"
+import { longestWait } from "../domain/method-waits.js"
+import { productMethodRules } from "../generated/product-method-rules.js"
+import { sharedRefusals, type ProductMethods } from "../generated/product-methods.js"
+import { checkedAnswer } from "../protocol/answer-rules.js"
+import { clientGroups } from "./client-groups.js"
 
 const conversation = "00000000-0000-4000-8000-000000000001"
 const scope = {
@@ -22,6 +30,11 @@ const recordRequest = {
   maxPayloadBytes: bounds.maxPhysicalRecordPayloadBytes,
   maxRecordBytes: bounds.maxPhysicalRecordPayloadBytes,
 }
+const recordsHead = {
+  sessionId: conversation,
+  receiverId: "receiver",
+  accessEpoch: "3",
+}
 const catalogueScope = { ...scope, stream: "owner", schema: "catalogue" }
 const pass = { scope: catalogueScope, completed: "0", boundary: "1", generation: "1" }
 const descriptor = {
@@ -31,8 +44,6 @@ const descriptor = {
 }
 const manifest = { pass, maxEntries: 1 }
 
-// The socket seam substitutes only byte delivery; the public APIs, correlation,
-// timeout ownership, large-response classification and decoders are real.
 function connection(requestTimeoutMs?: number) {
   const listeners = new Map<string, (event: { data: string }) => void>()
   const sent: { id: string; method: string }[] = []
@@ -44,9 +55,31 @@ function connection(requestTimeoutMs?: number) {
       listeners.set(name, handler),
     close,
   } as unknown as WebSocket
-  const session = new WireSession(socket, { requestTimeoutMs })
+  const session = new WireSession(new WebSocketWire(socket, systemClock), {
+    clock: systemClock,
+    newRunId: systemIds.runId,
+    requestTimeoutMs,
+  })
+  const link: Link = {
+    status: "connected",
+    peer: { gatewayId: "gateway", organizationId: "org", principalId: "person" },
+    sender: session,
+  }
+  const { sessions } = clientGroups(
+    new Calls<ProductMethods>({
+      connection: { look: () => link, onChange: () => () => {}, onEvent: () => () => {} },
+      clock: systemClock,
+      ids: systemIds,
+      rules: productMethodRules,
+      sharedRefusals,
+      timeoutMs: requestTimeoutMs ?? 30_000,
+      longestWait,
+      readAnswer: checkedAnswer,
+    }),
+  )
   return {
     session,
+    sessions,
     sent,
     close,
     reply: (index: number, payload: unknown) => {
@@ -72,9 +105,13 @@ describe("passive read response deadlines", () => {
   it("retains record correlation and its large-page allowance past 30 seconds", async () => {
     vi.useFakeTimers()
     const socket = connection()
-    const records = createRecordReadApi(socket.session)
-    const head = records.head(conversation, "receiver", "3")
-    const page = records.page(conversation, "3", recordRequest)
+    const records = socket.sessions
+    const head = records.getRecordsHead(recordsHead)
+    const page = records.listRecords({
+      sessionId: conversation,
+      accessEpoch: "3",
+      request: recordRequest,
+    })
     const failures = vi.fn()
     void head.catch(failures)
     void page.catch(failures)
@@ -82,7 +119,7 @@ describe("passive read response deadlines", () => {
     socket.reply(0, { scope, head: "1" })
     const bytes = socket.reply(1, {
       request: recordRequest,
-      records: [
+      items: [
         {
           position: "1",
           id: "record",
@@ -95,22 +132,22 @@ describe("passive read response deadlines", () => {
     expect(socket.close).not.toHaveBeenCalled()
     expect(failures).not.toHaveBeenCalled()
     await expect(head).resolves.toEqual({ scope, head: "1" })
-    expect((await page).records[0].payload).toHaveLength(
+    expect(atob((await page).items[0].payload)).toHaveLength(
       bounds.maxPhysicalRecordPayloadBytes,
     )
     expect(socket.close).not.toHaveBeenCalled()
-    const health = socket.session.request("server.health", {})
+    const health = socket.session.request("gateway.getHealth", {})
     socket.reply(2, { uptimeMs: 1 })
     await expect(health).resolves.toEqual({ uptimeMs: 1 })
   })
 
-  it("accepts late catalogue head, manifest and decoded resolve replies", async () => {
+  it("accepts late catalogue head, list and entry replies", async () => {
     vi.useFakeTimers()
     const socket = connection()
-    const catalogue = createCatalogueReadApi(socket.session)
-    const head = catalogue.head({ receiverId: "receiver", accessEpoch: "3" })
-    const entries = catalogue.manifest({ request: manifest, accessEpoch: "3" })
-    const resolved = catalogue.resolve({
+    const catalogue = socket.sessions
+    const head = catalogue.getCatalogHead({ receiverId: "receiver", accessEpoch: "3" })
+    const entries = catalogue.listCatalog({ request: manifest, accessEpoch: "3" })
+    const resolved = catalogue.getCatalogEntry({
       pass,
       descriptor,
       maxPayloadBytes: 3,
@@ -121,30 +158,26 @@ describe("passive read response deadlines", () => {
     await vi.advanceTimersByTimeAsync(35_000)
     expect(failures).not.toHaveBeenCalled()
     socket.reply(0, { scope: catalogueScope, head: "1" })
-    socket.reply(1, { request: manifest, entries: [descriptor], hasMore: false })
+    socket.reply(1, { request: manifest, items: [descriptor], hasMore: false })
     socket.reply(2, { pass, descriptor, entry: descriptor, payload: "AQID" })
     await expect(head).resolves.toEqual({ scope: catalogueScope, head: "1" })
-    await expect(entries).resolves.toMatchObject({ entries: [descriptor] })
-    expect(Array.from((await resolved).payload)).toEqual([1, 2, 3])
+    await expect(entries).resolves.toMatchObject({ items: [descriptor] })
+    expect((await resolved).payload).toBe("AQID")
     expect(socket.close).not.toHaveBeenCalled()
   })
 
   it("keeps a longer configured passive deadline and ordinary 30-second deadlines", async () => {
     vi.useFakeTimers()
     const socket = connection(60_000)
-    const pending = createRecordReadApi(socket.session).head(
-      conversation,
-      "receiver",
-      "3",
-    )
+    const pending = socket.sessions.getRecordsHead(recordsHead)
     const failures = vi.fn()
     void pending.catch(failures)
     await vi.advanceTimersByTimeAsync(50_000)
     expect(failures).not.toHaveBeenCalled()
     socket.reply(0, { scope, head: "1" })
     await expect(pending).resolves.toEqual({ scope, head: "1" })
-    const ordinary = connection().session.request("server.health", {})
-    const failed = expect(ordinary).rejects.toThrow("request timeout: server.health")
+    const ordinary = connection().session.request("gateway.getHealth", {})
+    const failed = expect(ordinary).rejects.toThrow("request timeout: gateway.getHealth")
     await vi.advanceTimersByTimeAsync(30_001)
     await failed
   })
@@ -152,7 +185,7 @@ describe("passive read response deadlines", () => {
   it("expires an unanswered passive read at the published floor", async () => {
     vi.useFakeTimers()
     const socket = connection(25)
-    const pending = createCatalogueReadApi(socket.session).head({
+    const pending = socket.sessions.getCatalogHead({
       receiverId: "receiver",
       accessEpoch: "3",
     })
@@ -160,9 +193,11 @@ describe("passive read response deadlines", () => {
     void pending.catch(failures)
     await vi.advanceTimersByTimeAsync(passiveReadTiming.minRequestTimeoutMs - 1)
     expect(failures).not.toHaveBeenCalled()
-    const failed = expect(pending).rejects.toThrow(
-      "request timeout: conversation.catalogueHead",
-    )
+    const failed = expect(pending).rejects.toMatchObject({
+      name: "CallFailed",
+      method: "sessions.getCatalogHead",
+      reason: "timed_out",
+    })
     await vi.advanceTimersByTimeAsync(1)
     await failed
     expect(failures).toHaveBeenCalledOnce()
@@ -172,16 +207,12 @@ describe("passive read response deadlines", () => {
   it("preserves a delayed typed server read_timeout instead of timing out locally", async () => {
     vi.useFakeTimers()
     const socket = connection()
-    const pending = createRecordReadApi(socket.session).head(
-      conversation,
-      "receiver",
-      "3",
-    )
+    const pending = socket.sessions.getRecordsHead(recordsHead)
     const outcome = pending.catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(35_000)
     socket.refuse(0)
     const error = await outcome
-    expect(error).toBeInstanceOf(NessaRpcError)
+    expect(error).toBeInstanceOf(Refusal)
     expect(error).toMatchObject({ code: "read_timeout" })
     expect(socket.close).not.toHaveBeenCalled()
   })

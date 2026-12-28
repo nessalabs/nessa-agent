@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs"
-import { ArtifactKind } from "@nessa/client"
+import { ArtifactKind } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import { artifactKindOf } from "./artifacts"
 import { libraryKindOf, libraryKinds } from "./artifact-library"
@@ -16,7 +16,7 @@ const shared = JSON.parse(
 
 it("calls a published file what the Library's kind table expects of the chip", () => {
   for (const case_ of shared.cases) {
-    expect(artifactKindOf({ mimeType: case_.mediaType, name: "file" })).toBe(case_.chip)
+    expect(artifactKindOf({ mediaType: case_.mediaType, name: "file" })).toBe(case_.chip)
   }
 })
 

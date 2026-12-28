@@ -1,5 +1,3 @@
-//! Browser HTTP sign-in, cookie parsing, and origin checks.
-//! HTTPS cookies and loopback development cookies remain separate.
 mod http;
 
 #[cfg(test)]

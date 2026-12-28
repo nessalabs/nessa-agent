@@ -1,7 +1,14 @@
+import { useState } from "react"
+import type { DesktopIconRole } from "../ui/icons"
 import type { PermissionRow } from "./browser-everyday"
+import { NoticeAction, NoticeBar } from "./browser-notices"
 
 function titled(prompt: string): string {
   return prompt.charAt(0).toUpperCase() + prompt.slice(1)
+}
+
+function iconOf(prompt: string): DesktopIconRole {
+  return prompt === "microphone" ? "microphone" : "access"
 }
 
 export function PermissionPrompt({
@@ -16,17 +23,18 @@ export function PermissionPrompt({
   onDeny: () => void
 }) {
   return (
-    <div className="workspace-browser-permission">
-      <p>
-        {origin} wants the {prompt}
-      </p>
-      <button type="button" onClick={onAllow}>
-        Allow
-      </button>
-      <button type="button" onClick={onDeny}>
-        Deny
-      </button>
-    </div>
+    <NoticeBar
+      asks
+      icon={iconOf(prompt)}
+      actions={
+        <>
+          <NoticeAction onClick={onDeny}>Deny</NoticeAction>
+          <NoticeAction onClick={onAllow}>Allow</NoticeAction>
+        </>
+      }
+    >
+      {origin} wants the {prompt}
+    </NoticeBar>
   )
 }
 
@@ -37,19 +45,22 @@ export function PermissionMemory({
   rows: readonly PermissionRow[]
   onReset: () => void
 }) {
-  if (rows.length === 0) return null
+  const [closed, setClosed] = useState<string | null>(null)
+  const first = rows[0]
+  const said = rows
+    .map(
+      (row) => `${titled(row.prompt)} ${row.answer === "allow" ? "allowed" : "denied"}`,
+    )
+    .join(", ")
+  if (closed !== null && closed !== said) setClosed(null)
+  if (!first || closed === said) return null
   return (
-    <div className="workspace-browser-permission">
-      <ul>
-        {rows.map((row) => (
-          <li key={row.prompt}>
-            {titled(row.prompt)} {row.answer === "allow" ? "allowed" : "denied"}
-          </li>
-        ))}
-      </ul>
-      <button type="button" onClick={onReset}>
-        Reset
-      </button>
-    </div>
+    <NoticeBar
+      icon={iconOf(first.prompt)}
+      onClose={() => setClosed(said)}
+      actions={<NoticeAction onClick={onReset}>Reset</NoticeAction>}
+    >
+      {said}
+    </NoticeBar>
   )
 }

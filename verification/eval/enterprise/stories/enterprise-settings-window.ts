@@ -8,13 +8,11 @@ import {
   story,
 } from "../../src/index.ts"
 
-const page = ".settings-enterprise"
-
 export default story(
   {
     rule: "ENTORG-015",
     scenario: "settings-window-of-one",
-    needs: ["world.local", "world.window.chromium", "enterprise.status"],
+    needs: ["world.local", "world.window.chromium", "enterprise.get"],
     world: {
       gateway: gateway.local({ native: true }),
       people: { owner: person({ role: "owner" }) },
@@ -22,36 +20,22 @@ export default story(
   },
   async ({ people, abort }) => {
     const client = await people.owner.client()
-    const status = await client.enterprise.status()
+    const status = await client.organization.getEnterprise()
     assert.equal(status.ofOne, true, "a fresh gateway is alone in its enterprise of one")
 
     const window = await people.owner.window("chromium")
     try {
       await advancedMode(window.page, abort)
       await closeSettings(window.page, abort)
-      await openSettings(window.page, abort, "Enterprise")
-      const shown = window.page.locator(`${page} [data-enterprise="of-one"]`)
-      await shown.waitFor({ timeout: 15_000 })
-      assert.equal(
-        await shown.locator("h2").textContent(),
-        status.name,
-        "the page names the enterprise the gateway answers",
+      await openSettings(window.page, abort, "People")
+      await window.page.locator("[data-people-alone]").waitFor({ timeout: 15_000 })
+      assert.deepEqual(
+        await window.page.locator(".settings-scope").allTextContents(),
+        ["General", "Agents"],
+        "someone alone has no organization tab",
       )
-      assert.match(
-        (await shown.textContent()) ?? "",
-        /Just this organization/,
-        "an organization alone says so",
-      )
-      assert.equal(
-        await window.page.locator(`${page} [data-organization]`).count(),
-        0,
-        "an enterprise of one lists no organizations",
-      )
-      assert.equal(
-        await window.page.locator(`${page} .teams-empty`).count(),
-        0,
-        "the read did not fail",
-      )
+      await window.page.getByLabel("Search settings").fill("enterprise")
+      await window.page.locator(".settings-nav-empty").waitFor({ timeout: 15_000 })
       await closeSettings(window.page, abort)
     } finally {
       await window.close()

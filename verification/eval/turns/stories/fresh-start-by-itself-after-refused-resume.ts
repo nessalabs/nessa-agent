@@ -3,6 +3,7 @@ import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, mock, story } from "../../src/index.ts"
 import { agentControlDir, seedConversation, waitForTurn } from "../turns.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -33,15 +34,13 @@ export default story(
     writeFileSync(resumeFault, "")
     try {
       const framesBefore = (await codex.frames()).length
-      const before = await client.conversation.read(conversationId)
-      const seen = new Set(before.messages.map((each) => each.executionId))
+      const before = await client.sessions.get({ sessionId: conversationId })
+      const seen = new Set(before.messages.map((each) => each.turnId))
       await codex.queueTurn({
         steps: [{ do: "text", chunks: ["Answered in the new session."] }, { do: "end" }],
       })
       const prompt = "message after refused resume"
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, prompt),
-      )
+      await sendText(client, conversationId, prompt)
       const { turn } = await waitForTurn(
         client,
         conversationId,
@@ -52,7 +51,7 @@ export default story(
       )
       assert.equal(turn.status, "completed")
 
-      const view = await client.conversation.read(conversationId)
+      const view = await client.sessions.get({ sessionId: conversationId })
       assert.equal(view.lifecycle.failure, undefined)
       const restarts = view.handoffs.filter((each) => each.kind === "restart")
       assert.equal(restarts.length, 1)

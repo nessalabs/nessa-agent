@@ -49,6 +49,7 @@ function stepWith(apply) {
     }
     if (next.asked !== prev.asked) return { action: "Ask", state: impl }
     if (!isDeepStrictEqual(prev.gw, next.gw)) return { action: "Change", state: impl }
+    if (isDeepStrictEqual(prev, next)) return { action: "Unlink", state: impl }
     throw new Error(`Unmapped ArtifactView transition: ${JSON.stringify({ prev, next })}`)
   }
 }

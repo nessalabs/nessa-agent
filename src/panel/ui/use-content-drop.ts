@@ -12,7 +12,6 @@ type DropActions = {
   pasteAttachment: (text: string) => void
 }
 
-/** Route external content while leaving actual file payloads to FileDropZone. */
 export function createContentDropHandlers(
   actions: DropActions,
   setDragging: (dragging: boolean) => void,
@@ -24,7 +23,6 @@ export function createContentDropHandlers(
           ["Files", "text/plain", "text/uri-list", "text/html"].includes(type),
         )
       ) {
-        // WKWebView requires acceptance here as well as during dragover.
         event.preventDefault()
         setDragging(true)
       }
@@ -53,7 +51,6 @@ export function createContentDropHandlers(
         actions.addFolderEntries(entries)
         return
       }
-      // Native drags can advertise Files without providing any file bytes.
       if (event.dataTransfer.files.length > 0) return
       const imageUrl = droppedImageUrl(event.dataTransfer)
       if (imageUrl) {
@@ -72,7 +69,6 @@ export function createContentDropHandlers(
   }
 }
 
-/** Own drop feedback and acceptance, including the webview navigation guard. */
 export function useContentDrop(actions: DropActions) {
   const [dragging, setDragging] = React.useState(false)
   useDropNavigationGuard()

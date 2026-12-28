@@ -1,13 +1,10 @@
-//! Empty-ledger signed setup through the real authenticated product socket.
 use super::*;
 use nessa_auth::{
     adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial,
     domain::pairing::OwnerPhoneRequestId,
 };
-use nessa_protocol::product::{
-    generated::{PhoneAuthorizeParams, PhoneDiscovery},
-    owner_phone,
-};
+use nessa_contract_machines::shapes::{PhoneDiscovery, PhonesAuthorizeParams};
+use nessa_product_codecs::owner_phone;
 use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
@@ -16,8 +13,8 @@ use zeroize::Zeroizing;
 pub(super) mod client;
 use client::ProductClient;
 
-fn credential(registry: &LocalCredentialStore) -> String {
-    let issued = registry
+fn credential(registry: &Arc<RegistryFile>) -> String {
+    let issued = SignInStore::new(Arc::clone(registry))
         .bootstrap(BootstrapRequest {
             gateway_id: "gateway".into(),
             organization: OrganizationInputDto { id: "org".into() },
@@ -36,21 +33,16 @@ fn credential(registry: &LocalCredentialStore) -> String {
             },
             issued_at: SystemClock.unix_seconds() - 1,
             expires_at: None,
-            grants: [
-                "server.read",
-                "credential.manage",
-                "conversation.read",
-                "conversation.write",
-            ]
-            .into_iter()
-            .map(|action| CredentialGrantDto {
-                action: action.into(),
-                resource: ResourceDto {
-                    organization_id: "org".into(),
-                    id: "gateway".into(),
-                },
-            })
-            .collect(),
+            grants: nessa_types::permissions::owner()
+                .into_iter()
+                .map(|action| CredentialGrantDto {
+                    action: action.into(),
+                    resource: ResourceDto {
+                        organization_id: "org".into(),
+                        id: "gateway".into(),
+                    },
+                })
+                .collect(),
         })
         .unwrap();
     String::from_utf8(issued.evidence.expose_bytes().to_vec()).unwrap()
@@ -58,7 +50,7 @@ fn credential(registry: &LocalCredentialStore) -> String {
 
 fn signed(client: &mut ProductClient, nonce: u8) -> Value {
     let discovery: PhoneDiscovery =
-        serde_json::from_value(client.ok("phone.endpoint", json!({}))).unwrap();
+        serde_json::from_value(client.ok("phones.getEndpoint", json!({}))).unwrap();
     let context = owner_phone::context(discovery).unwrap();
     let identity =
         NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new([nonce; 32]))).unwrap();
@@ -68,7 +60,7 @@ fn signed(client: &mut ProductClient, nonce: u8) -> Value {
             identity.device_key(),
         )
         .unwrap();
-    serde_json::to_value(PhoneAuthorizeParams {
+    serde_json::to_value(PhonesAuthorizeParams {
         original: owner_phone::original(&request).unwrap(),
         signature: identity
             .sign_owner_phone_request(&request)
@@ -87,7 +79,7 @@ async fn signed_setup_from_empty_ledger_activates_once_and_reads_exact_original(
     let token = credential(&registry);
     let (prepared, commands, _peers) = prepared_loopback(namespace.inputs(registry.clone())).await;
     let commands = Arc::new(commands);
-    let state = product(registry.clone()).with_pairing(commands);
+    let state = paired(product(registry.clone()), commands);
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,
@@ -103,7 +95,10 @@ async fn signed_setup_from_empty_ledger_activates_once_and_reads_exact_original(
             .unwrap();
     });
     assert!(
-        registry.pending_pairings().unwrap().is_empty(),
+        DeviceStore::new(Arc::clone(&registry))
+            .pending_pairings()
+            .unwrap()
+            .is_empty(),
         "positive must begin without seeded consent"
     );
     tokio::task::block_in_place(|| {
@@ -117,7 +112,7 @@ async fn signed_setup_from_empty_ledger_activates_once_and_reads_exact_original(
             json!([params["original"], params["signature"]]),
         ] {
             assert_eq!(
-                client.refused("phone.authorize", malformed),
+                client.refused("phones.authorize", malformed),
                 "invalid_request"
             );
         }
@@ -125,19 +120,19 @@ async fn signed_setup_from_empty_ledger_activates_once_and_reads_exact_original(
             std::fs::read(&registry_path).unwrap() == before,
             "malformed input leaves the complete registry revision and bytes unchanged"
         );
-        let initial = client.ok("phone.authorize", params.clone());
+        let initial = client.ok("phones.authorize", params.clone());
         assert_eq!(initial["phase"], "active", "{initial}");
         assert_eq!(initial["original"], params["original"]);
         assert!(initial["credentialId"].is_string());
         assert!(initial["receiver"]["accessEpoch"].is_u64());
-        let replay = client.ok("phone.authorize", params);
+        let replay = client.ok("phones.authorize", params);
         assert_eq!(
             replay, initial,
             "same original must not replace invitation, stage or receiver"
         );
         let read = client.ok(
-            "phone.status",
-            json!({ "requestId": initial["original"]["requestId"],
+            "phones.getAuthorization",
+            json!({ "ofRequestId": initial["original"]["requestId"],
             "originalDigest": initial["originalDigest"] }),
         );
         assert_eq!(read, initial);
@@ -145,15 +140,18 @@ async fn signed_setup_from_empty_ledger_activates_once_and_reads_exact_original(
         changed[0] = json!((changed[0].as_u64().unwrap() + 1) % 256);
         assert_eq!(
             client.refused(
-                "phone.status",
-                json!({ "requestId": initial["original"]["requestId"],
+                "phones.getAuthorization",
+                json!({ "ofRequestId": initial["original"]["requestId"],
             "originalDigest": changed })
             ),
             "pairing_conflict"
         );
     });
     assert!(
-        registry.pending_pairings().unwrap().is_empty(),
+        DeviceStore::new(Arc::clone(&registry))
+            .pending_pairings()
+            .unwrap()
+            .is_empty(),
         "completed setup leaves no unfinished enrollment"
     );
     serving.abort();
@@ -207,7 +205,7 @@ async fn exact_replay_returns_the_stored_original_when_entropy_is_unavailable() 
         })
     });
     let commands = Arc::new(commands);
-    let state = product(registry.clone()).with_pairing(commands);
+    let state = paired(product(registry.clone()), commands);
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,
@@ -225,9 +223,9 @@ async fn exact_replay_returns_the_stored_original_when_entropy_is_unavailable() 
     tokio::task::block_in_place(|| {
         let mut client = ProductClient::connect(address, &token);
         let params = signed(&mut client, 62);
-        let initial = client.ok("phone.authorize", params.clone());
+        let initial = client.ok("phones.authorize", params.clone());
         assert_eq!(initial["phase"], "active", "{initial}");
-        let replay = client.ok("phone.authorize", params);
+        let replay = client.ok("phones.authorize", params);
         assert_eq!(replay, initial);
         assert_eq!(draws.load(Ordering::SeqCst), 0);
         assert_eq!(calls.load(Ordering::SeqCst), 2);

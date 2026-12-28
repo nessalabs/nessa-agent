@@ -1,0 +1,10 @@
+[package]
+name = "nessa-away-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "The pure decisions about a thread on another machine: where its files are, whether its machine is held, and what happens next"
+
+[lints]
+workspace = true

@@ -1,45 +1,33 @@
-//! Implement these ports in local or hosted adapters. Choose adapters in composition.
 use crate::domain::{
     Action, AudienceId, AuthContext, Credential, CredentialId, Grant, Membership, MembershipRole,
     PrincipalKind, Resource,
 };
 use std::{fmt, future::Future, pin::Pin};
 
-/// Runtime-neutral boxed future borrowing its adapter and input for `'a`.
-/// Adapters return typed failures and must not hide unavailable state as success.
 pub type PortFuture<'a, T, E = AccessError> =
     Pin<Box<dyn Future<Output = Result<T, E>> + Send + 'a>>;
 
-/// Private credential bytes: deliberately no Serialize, Clone, Display, or derived Debug.
-/// This wrapper redacts diagnostics; it does not promise memory zeroization.
 pub struct CredentialEvidence(Vec<u8>);
 impl CredentialEvidence {
-    /// Take ownership of `bytes`; reject empty evidence and values over 16 KiB.
-    /// Construction checks size only, not authenticity.
     pub fn new(bytes: Vec<u8>) -> Result<Self, AccessError> {
         if bytes.is_empty() || bytes.len() > 16 * 1024 {
             return Err(AccessError::InvalidCredential);
         }
         Ok(Self(bytes))
     }
-    /// Borrow secret bytes for verification. Never log or serialize this slice.
     pub fn expose_bytes(&self) -> &[u8] {
         &self.0
     }
 }
 
-/// Opaque browser or host session proof. It contains no identity or authority.
-/// Deliberately no Serialize, Clone, Display, or derived Debug.
 pub struct SessionEvidence(Vec<u8>);
 impl SessionEvidence {
-    /// Take ownership of a bounded opaque session identifier.
     pub fn new(bytes: Vec<u8>) -> Result<Self, AccessError> {
         if bytes.is_empty() || bytes.len() > 16 * 1024 {
             return Err(AccessError::InvalidCredential);
         }
         Ok(Self(bytes))
     }
-    /// Borrow secret bytes for verification. Never log or serialize this slice.
     pub fn expose_bytes(&self) -> &[u8] {
         &self.0
     }
@@ -56,23 +44,14 @@ impl fmt::Debug for CredentialEvidence {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// Application failures without provider-specific payloads or credential secrets.
 pub enum AccessError {
-    /// Proof is invalid, expired, revoked, or not yet valid.
     InvalidCredential,
-    /// Current policy refused the requested operation after session validation.
     Denied,
-    /// A previously authenticated credential has been revoked.
     CredentialRevoked,
-    /// A previously authenticated session or credential has expired.
     CredentialExpired,
-    /// The linked membership is disabled.
     InactiveMembership,
-    /// Credential, audience, or membership identifiers do not agree.
     IdentityMismatch,
-    /// Current authorization state predates the revision already verified for the session.
     StaleRevision,
-    /// A required verifier, store, or policy authority is unavailable.
     Unavailable,
 }
 impl AccessError {
@@ -111,23 +90,13 @@ pub enum AccessRefusal {
     IdentityMismatch,
 }
 
-/// A trusted adapter verifies the secret/issuer/audience and resolves its binding.
-/// It cannot turn an arbitrary input DTO into a trusted application context.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VerifiedCredential {
-    /// Verified Nessa binding ID; never a raw unverified provider subject.
     pub credential_id: CredentialId,
-    /// Exclusive proof expiration in Unix seconds. At this instant the proof is invalid.
     pub expires_at: Option<u64>,
 }
 
-/// Adapter that verifies proof validity and resolves a Nessa credential binding.
-/// Hosted adapters must validate issuer and audience before returning a binding.
-/// No DTO mapping or credential-ID lookup alone satisfies this contract.
 pub trait CredentialVerifier: Send + Sync {
-    /// Verify `evidence` for the server-selected `audience`, not a client-selected
-    /// trust policy. Return its binding and exclusive proof expiry, or a typed
-    /// failure. This does not check current Nessa membership or authorize an action.
     fn verify<'a>(
         &'a self,
         evidence: &'a CredentialEvidence,
@@ -135,18 +104,12 @@ pub trait CredentialVerifier: Send + Sync {
     ) -> PortFuture<'a, VerifiedCredential>;
 }
 
-/// Trusted result of resolving an opaque browser or host session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VerifiedSessionCredential {
-    /// Credential binding owned by the verified server-side session record.
     pub credential_id: CredentialId,
 }
 
-/// Verifies an opaque browser or host session and resolves its credential binding.
-/// Implementations must validate the session ID and its deployment-specific
-/// constraints before returning. A raw credential ID is not session proof.
 pub trait SessionVerifier: Send + Sync {
-    /// Resolve verified opaque `evidence` for the server-selected `audience`.
     fn verify_session<'a>(
         &'a self,
         evidence: &'a SessionEvidence,
@@ -191,9 +154,6 @@ pub struct AccessSnapshot {
     pub revision: u64,
 }
 impl AccessSnapshot {
-    /// Consume coherent revocation evidence when lifecycle coordination needs it.
-    /// Absence with revoked metadata, a different credential/history or a future
-    /// journal revision fails closed; no actor is reconstructed from the caller.
     pub fn revocation_fact(
         &self,
     ) -> Result<Option<&super::revocation::CredentialRevocation>, AccessError> {
@@ -214,19 +174,10 @@ impl AccessSnapshot {
         }
     }
 }
-/// Read current credential and membership metadata from one committed revision.
 pub trait AccessReader: Send + Sync {
-    /// Resolve `credential` and its corresponding membership coherently.
-    /// Missing records or an unavailable authority must return an error. Session
-    /// assembly rechecks linkage. Reads starting after a mutation publishes must
-    /// observe that revision or newer; concurrent reads may observe either complete
-    /// revision. Returned snapshots remain owned and unchanged after publication.
     fn read<'a>(&'a self, credential: &'a CredentialId) -> PortFuture<'a, AccessSnapshot>;
 }
 
-/// A coherent access read kept still through one bounded external effect.
-/// This is synchronization evidence, not an authorization decision. Callers
-/// still validate identity, expiry and Cedar policy, and own the effect deadline.
 pub struct AccessHold {
     pub snapshot: AccessSnapshot,
     _keep: Box<dyn Send>,
@@ -241,47 +192,28 @@ impl AccessHold {
     }
 }
 
-/// Credential mutation and effect admission share this authority's fence.
-/// A successful mutation waits for previously held effects; subsequent holds
-/// observe the mutation. Implementations must cover every mutation entry point.
 pub trait AccessAdmission: Send + Sync {
     fn hold<'a>(&'a self, credential: &'a CredentialId) -> PortFuture<'a, AccessHold>;
 }
 
-/// The registry kept still while a check reads a person's teams and the
-/// effect it admits starts: no change to the registry lands until the value
-/// returned drops. It reads nothing; the check reads the closure itself.
 pub trait RegistryFence: Send + Sync {
     fn steady(&self) -> PortFuture<'_, Box<dyn Send>>;
 }
 
-/// Absolute time for credential expiration, distinct from the server uptime clock.
 pub trait Clock: Send + Sync {
-    /// Current absolute Unix time in milliseconds, used to advertise deadlines.
     fn unix_milliseconds(&self) -> u64;
-    /// Whole Unix seconds for credential expiry, derived from the same clock.
     fn unix_seconds(&self) -> u64 {
         self.unix_milliseconds() / 1000
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// Result of evaluating one action against current policy and credential limits.
 pub enum Decision {
-    /// Current policy permits this specific request.
     Allow,
-    /// Current policy does not permit this request.
     Deny,
 }
 
-/// The application supplies authoritative resource ownership and current state.
-/// A session context alone never implies current permission.
 pub trait PolicyEvaluator: Send + Sync {
-    /// Evaluate `action` on authoritative `resource` for the verified `context`.
-    /// `snapshot` must be current and correspond to that context. Implementations
-    /// must enforce tenant ownership, active membership, and credential limits;
-    /// missing/invalid policy data must not produce Allow. This port has no default
-    /// implementation. The caller owns admission ordering and expiry rechecks.
     fn evaluate(
         &self,
         context: &AuthContext,
@@ -291,41 +223,34 @@ pub trait PolicyEvaluator: Send + Sync {
     ) -> Result<Decision, AccessError>;
 }
 
-/// Which way a credential is coming into, or already sits in, the registry.
-/// It is a fact the policy reads, not a verdict: whether a path may hand out
-/// administration is the policy's answer, never this value's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IssuePath {
-    /// The local operator creates the owner credential of a new registry.
     Bootstrap,
-    /// A signed-in administrator issues a credential over the product protocol.
     ProductIssue,
-    /// The registry owner approves this app identity and exact operations.
     AppIssue,
-    /// An outbound webhook registration proposes its integration credential.
     WebhookIssue,
-    /// The local operator provisions a surface's credential offline.
     SurfaceProvision,
-    /// The local operator replaces the owner credential offline.
     OwnerRecovery,
     Window,
-    /// An identity-provider member's first sign-in on a hosted gateway. The
-    /// provider, not a Nessa admin, decided the membership and its role.
     ExternalSignIn,
-    /// A credential already in the registry, checked again when it is read.
     StoredOnLoad,
 }
 
-/// Which credentials may exist at all: who one may be issued to, and which
-/// grants it may carry. Asked when one is issued and whenever the registry
-/// holding it is read or written. A credential exists only when this allows
-/// it; the request-time [`PolicyEvaluator`] then decides each use of it.
-///
-/// Missing or invalid policy data must not produce Allow, and a caller treats
-/// any answer but `Ok(Allow)` as a refusal.
+impl IssuePath {
+    pub const ALL: [Self; 9] = [
+        Self::Bootstrap,
+        Self::ProductIssue,
+        Self::AppIssue,
+        Self::WebhookIssue,
+        Self::SurfaceProvision,
+        Self::OwnerRecovery,
+        Self::Window,
+        Self::ExternalSignIn,
+        Self::StoredOnLoad,
+    ];
+}
+
 pub trait GrantPolicyEvaluator: Send + Sync {
-    /// Whether a principal of `kind` may hold `grant` when the credential
-    /// comes in by `path`.
     fn may_hold(
         &self,
         kind: PrincipalKind,
@@ -333,9 +258,17 @@ pub trait GrantPolicyEvaluator: Send + Sync {
         path: IssuePath,
     ) -> Result<Decision, AccessError>;
 
-    /// Whether a new credential may be issued by `path` to a principal of
-    /// `kind` whose membership has `role`, for `gateway` (the resource the
-    /// credential will be good on, in the membership's organization).
+    fn knows(&self, grant: &Grant) -> Result<bool, AccessError> {
+        for kind in PrincipalKind::ALL {
+            for path in IssuePath::ALL {
+                if self.may_hold(kind, grant, path)? == Decision::Allow {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
     fn may_issue(
         &self,
         kind: PrincipalKind,

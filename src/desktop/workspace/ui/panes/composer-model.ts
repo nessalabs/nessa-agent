@@ -3,14 +3,6 @@ import type { ModelChoice, ModelControl } from "../../model/model-choice"
 import { agentName } from "../../model/workspace-index"
 import { composerModelById, type ComposerModel } from "../../../model/composer-options"
 
-/**
- * What the model picker says of the session's model, in its tooltip: why
- * the last pick was not made, when a made one takes effect, or that a change
- * the source left unconfirmed is settled by the next send, which may then run
- * on the model it asked for rather than the one shown. A change on its way
- * says nothing: the picker already shows it, and Send waits for it
- * (`modelChanging`).
- */
 export function modelPickerNote(
   choice: ModelChoice | undefined,
   control: ModelControl | undefined,
@@ -20,7 +12,7 @@ export function modelPickerNote(
   if (
     choice &&
     (choice.state === "refused" || choice.state === "unknown") &&
-    choice.code === "conversation_configuration_changed"
+    choice.code === "session_setup_changed"
   )
     return { tone: "warning", text: "This chat can’t be reopened." }
   if (busy) return undefined

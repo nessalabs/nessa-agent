@@ -11,12 +11,12 @@ summary: Setup is a saga of recorded steps that never shows an app half made; a
 sourceRevision: "d9a2982c620193d7ae527a735758b1772c49d1c5"
 sources:
   - design/features/gateway/plugins.md
-  - crates/nessa-gateway/src/installed_apps/application.rs
-  - crates/nessa-gateway/src/product/installed_apps.rs
+  - crates/nessa-installed-apps/src/application.rs
+  - crates/nessa-gateway-work/src/installed_apps/installs.rs
   - crates/nessa-apps-core/src/update.rs
   - crates/nessa-apps-core/src/setup.rs
   - crates/nessa-apps-core/src/source_request.rs
-  - crates/nessa-conversation/src/application/service/principals.rs
+  - crates/nessa-conversation/src/application/service/sharing/principals.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AppSetupGrants.tla

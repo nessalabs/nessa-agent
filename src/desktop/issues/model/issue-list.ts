@@ -45,7 +45,7 @@ export interface ListedIssue {
   readonly status?: IssueStatusId
   readonly title: string
   readonly labels: readonly string[]
-  readonly updatedAt?: number
+  readonly updatedAtMs?: number
 }
 
 export function inTab(tab: IssueTab, status: string): boolean {
@@ -115,7 +115,7 @@ export function listRows<C extends ListedIssue>(
     if (!held?.length) continue
     held.sort(
       (a, b) =>
-        (b.card.updatedAt ?? 0) - (a.card.updatedAt ?? 0) ||
+        (b.card.updatedAtMs ?? 0) - (a.card.updatedAtMs ?? 0) ||
         (b.card.number ?? 0) - (a.card.number ?? 0),
     )
     if (headed) rows.push({ kind: "group", group, count: held.length })

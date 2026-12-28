@@ -13,11 +13,12 @@ contract-tests = []
 getrandom = "0.3"
 nessa-deployment-core = { path = "../nessa-deployment-core" }
 nessa-local-storage = { path = "../nessa-local-storage" }
-nessa-sql = { path = "../nessa-sql" }
+nessa-data = { path = "../nessa-data" }
 ring = "=0.17.14"
 zeroize = "=1.9.0"
 
 [dev-dependencies]
+nessa-data = { path = "../nessa-data", features = ["postgres"] }
 nessa-secrets = { path = ".", features = ["contract-tests"] }
 tempfile = "3"
 

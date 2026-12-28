@@ -6,10 +6,10 @@
 //!                     --> Terminal: purge the saved receiver, with receipt
 //!   --> an authority refusal during the run --> pinned status again
 //! ```
-//! `follow` holds the same session for its bounded loop: `conversation.subscribe`,
+//! `follow` holds the same session for its bounded loop: `sessions.followView`,
 //! then one finite records pass per operation, each from the durable
 //! checkpoint, whenever a view's cursor moves.
-//! `fetch` holds it for one held file, one `artifact.read` range per
+//! `fetch` holds it for one held file, one `artifacts.read` range per
 //! operation, into the part beside its output; it opens no cache, and an
 //! output already there is answered before the profile is opened (`fetch`).
 //! Arrows are calls in order (design rows PC1–PC6). No read happens without a
@@ -23,7 +23,7 @@ use crate::read_only_sync::application::device::{
 };
 use crate::read_only_sync::application::driver::{run_catalogue, run_records};
 use crate::read_only_sync::application::follow::{
-    discover, follow, FollowPass, FollowSession, PassResult, Subscribed, Wait,
+    discover, follow, FollowPass, FollowSession, Following, PassResult, Wait,
 };
 use crate::read_only_sync::application::{
     CacheError, CachePolicy, Cancellation, GatewayError, GatewayPolicy,
@@ -39,8 +39,8 @@ use crate::read_only_sync::infrastructure::gateway::{
 use nessa_auth::adapters::pairing::NativeIdentity;
 use nessa_auth::application::pairing::ClientPendingStore;
 use nessa_auth::domain::pairing::ConsentClass;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::product::generated::{product_method, PASSIVE_MIN_REQUEST_TIMEOUT_MS};
+use nessa_product_values::limits::PASSIVE_MIN_REQUEST_TIMEOUT_MS;
+use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::domain::Id;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -84,8 +84,6 @@ pub(super) fn execute_device(
     let pairing = class.is_some();
     let operation = if pairing { "pair" } else { "status" };
     if !pairing {
-        // A device with an issued credential reads status through the purge;
-        // one still pending has no receiver, and so no cached data.
         match open_paired(profile_path, policy) {
             Ok(paired) => {
                 return match paired.device.status() {
@@ -158,8 +156,6 @@ pub(super) fn execute(
         | Command::Drive { profile, .. } => profile,
         _ => return Err(CommandError::Arguments),
     };
-    // The output, when it is there already, answers before anything is opened
-    // or dialled.
     if let Command::Fetch { file, out, .. } = command {
         if let Some(answer) = fetch::kept(file, out, output) {
             return answer;
@@ -178,7 +174,6 @@ pub(super) fn execute(
         Err(error) => return configuration_failure(operation, error.code(), output),
     };
     let cache_path = paired.cache.as_path();
-    // Row PC2–PC4: a fresh pinned status decides before any read.
     let status = match paired.device.status() {
         Ok(status) => status,
         Err(error) => {
@@ -202,7 +197,6 @@ pub(super) fn execute(
             receiver,
             access_epoch,
         } => (receiver, access_epoch),
-        // Row PC3: the client ended the record, and the store purged first.
         PinnedStatus::Terminal => {
             let purge = purge_json(paired.store.purge());
             return refused(
@@ -212,8 +206,6 @@ pub(super) fn execute(
             );
         }
         PinnedStatus::NotActive => {
-            // A purge here would mean a credential record was ended without a
-            // Terminal status; it is reported, never hidden.
             let purge = purge_json(paired.store.purge());
             return refused(
                 operation,
@@ -271,7 +263,7 @@ pub(super) fn execute(
         Command::Comment {
             conversation, text, ..
         } => run.post(
-            product_method::CONVERSATION_MESSAGE,
+            nessa_contract_sessions::methods::names::SESSIONS_ADD_NOTE,
             conversation,
             text,
             output,
@@ -279,7 +271,7 @@ pub(super) fn execute(
         Command::Drive {
             conversation, text, ..
         } => run.post(
-            product_method::CONVERSATION_SEND,
+            nessa_contract_sessions::methods::names::SESSIONS_SEND,
             conversation,
             text,
             output,
@@ -311,7 +303,6 @@ impl OpenError {
 fn open_paired(path: &Path, policy: CachePolicy) -> Result<Paired, OpenError> {
     let profile = Profile::load(path).map_err(OpenError::Profile)?;
     let state = Arc::new(profile.private_state().map_err(OpenError::Profile)?);
-    // Row PC1: nothing is read, dialled or opened without an issued credential.
     let saved = state
         .load_credential()
         .map_err(|_| OpenError::PrivateState)?
@@ -399,8 +390,6 @@ fn profile_code(error: ProfileError) -> &'static str {
         ProfileError::PrivateStateUnavailable => "privateStateUnavailable",
     }
 }
-// B1: one whole-callback budget, not a renewed allowance for each RPC.
-// Finite passes may still exhaust this budget while retaining confirmed pages.
 fn default_gateway_policy() -> Result<GatewayPolicy, GatewayError> {
     GatewayPolicy::new(5000, PASSIVE_MIN_REQUEST_TIMEOUT_MS, 16)
 }
@@ -416,8 +405,8 @@ struct Run<'a> {
     enrollment: Value,
 }
 impl Run<'_> {
-    /// Leave a note (`conversation.message`, recorded only) or send one text
-    /// turn (`conversation.send`). The session is the enrolled principal; this
+    /// Leave a note (`sessions.addNote`, recorded only) or send one text
+    /// turn (`sessions.send`). The session is the enrolled principal; this
     /// does not decide whether that principal may comment or drive.
     fn post(
         self,
@@ -428,19 +417,19 @@ impl Run<'_> {
     ) -> Result<(), CommandError> {
         let request_id = Uuid::new_v4().to_string();
         let conversation_id = conversation.to_string();
-        let note = method == product_method::CONVERSATION_MESSAGE;
+        let note = method == nessa_contract_sessions::methods::names::SESSIONS_ADD_NOTE;
         let params = if note {
             json!({
-                "conversationId": conversation_id,
+                "sessionId": conversation_id,
                 "requestId": request_id,
                 "text": text,
                 "delivery": "record_only",
             })
         } else {
             json!({
-                "conversationId": conversation_id,
+                "sessionId": conversation_id,
                 "requestId": request_id,
-                "executionId": Uuid::new_v4().to_string(),
+                "turnId": Uuid::new_v4().to_string(),
                 "text": text,
                 "attachments": [],
                 "files": [],
@@ -525,7 +514,6 @@ impl Run<'_> {
             self.access_epoch,
             conversation.clone(),
         );
-        // Before subscribing, a preparing discovery is asked again.
         let discovery = discover(|| self.connection.run(|| source.discover()))
             .map_err(CommandError::Gateway)?;
         let scope = match discovery.result {
@@ -546,8 +534,6 @@ impl Run<'_> {
         };
         let mut lines = FollowLines::new(output, self.enrollment.clone());
         let end = follow(&mut session, &mut lines, max_passes).map_err(|_| CommandError::Output)?;
-        // Row PC5: `recheck` asks only after an authority refusal, and once:
-        // a pass that already asked for this cause carries the answer.
         let recheck = match (end.cause, session.rechecked.take()) {
             (Some(cause), Some((asked, answer))) if asked == cause => answer,
             (cause, _) => cause.map_or(Value::Null, |cause| recheck(self.paired, cause)),
@@ -635,8 +621,8 @@ struct ConnectionFollow<'a> {
 }
 impl FollowSession for ConnectionFollow<'_> {
     type Report = Value;
-    fn subscribe(&mut self) -> Result<Subscribed, GatewayError> {
-        self.run.connection.subscribe(&self.conversation)
+    fn follow(&mut self) -> Result<Following, GatewayError> {
+        self.run.connection.follow_view(&self.conversation)
     }
     fn wait(&mut self) -> Result<Wait, GatewayError> {
         self.run.connection.wait_view()

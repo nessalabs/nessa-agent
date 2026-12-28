@@ -1,4 +1,8 @@
-import type { CredentialSource, GatewayEndpointSource, NessaClient } from "@nessa/client"
+import type {
+  CredentialSource,
+  GatewayEndpointSource,
+  connectWindow,
+} from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import { hostAppGateway, hostGateway } from "./host-gateway"
 
@@ -7,8 +11,8 @@ const endpointSource: GatewayEndpointSource = { load: async () => "ws://127.0.0.
 
 function fakeConnect(health: () => Promise<unknown> = async () => ({ ok: true })) {
   const close = vi.fn()
-  const client = { productSession: {}, server: { health }, close }
-  const connect = vi.fn(async () => client) as unknown as typeof NessaClient.connect
+  const client = { productSession: {}, connection: { getGatewayHealth: health }, close }
+  const connect = vi.fn(async () => client) as unknown as typeof connectWindow
   return { connect, client, close }
 }
 
@@ -30,11 +34,8 @@ it("connects as the desktop window under the panel's credential, over the host's
     credentialSource,
     endpointSource,
     surface: { kind: "desktop" },
-    // The credential's name, which the native source hands out to nothing else.
     client: { id: "nessa-panel" },
   })
-  // The host's endpoint decides where; nothing on the page does, and the
-  // secret is the source's to hand over at the handshake, never an option here.
   expect(options).not.toHaveProperty("url")
   expect(options).not.toHaveProperty("auth")
 })

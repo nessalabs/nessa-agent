@@ -1,4 +1,4 @@
-import { previewPane } from "../../host/window"
+import { previewPane, type PopupWindow } from "../../host/window"
 import type { PermissionAsk } from "./browser-everyday"
 import {
   noHandover,
@@ -14,7 +14,7 @@ export interface LivePage {
   readonly favicon: string | null
   readonly audible: boolean
   readonly permission: PermissionAsk | null
-  readonly popupOpen: boolean
+  readonly popups: readonly PopupWindow[]
 }
 
 export const handoverMs = 2_000

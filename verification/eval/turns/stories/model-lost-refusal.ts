@@ -21,11 +21,13 @@ export default story(
     const { world, people, abort } = context
     assert.ok(world.gateway)
     const fault = join(agentControlDir(world.gateway.namespace, "claude"), "session-new")
-    const { client, conversationId, current, target, destination } = await seedSelection(
-      context,
-      "codex",
-      "claude",
-    )
+    const {
+      client,
+      sessionId: conversationId,
+      current,
+      target,
+      destination,
+    } = await seedSelection(context, "codex", "claude")
     const window = await people.owner.window("chromium")
     const { page } = window
     try {
@@ -55,7 +57,7 @@ export default story(
         "the replayed sign-in refusal",
       )
       assert.equal(await opens(), beforeRetry)
-      const view = await client.conversation.read(conversationId)
+      const view = await client.sessions.get({ sessionId: conversationId })
       assert.equal(view.model, current.modelId)
       assert.equal(view.handoffs.length, 0)
       assert.equal(view.messages.length, 1)

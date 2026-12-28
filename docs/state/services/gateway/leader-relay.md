@@ -12,8 +12,8 @@ sources:
   - docs/state/tla/services/gateway/LeaderRelay.tla
   - docs/adr/todo/1705-logical-gateway-per-organization.md
   - crates/nessa-deployment/src/application/route.rs
-  - crates/nessa-gateway/src/leader_relay/infrastructure/standby.rs
-  - crates/nessa-gateway/src/leader_relay/infrastructure/endpoint.rs
+  - crates/nessa-relay/src/leader_relay/infrastructure/standby.rs
+  - crates/nessa-relay/src/leader_relay/infrastructure/endpoint.rs
   - crates/nessa-postgres/src/lease.rs
 diagramLinks: {}
 model:

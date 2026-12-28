@@ -453,6 +453,52 @@ fn spec_benf_005_audit_history() {
 }
 
 #[test]
+fn spec_benf_008_pieces_a_page_writes_itself() {
+    let mut open = EnforcementGate::open();
+    let mut listed = EnforcementGate::open();
+    publish(&mut listed, &local(1, "full", r#""ok.example""#));
+    let mut off = EnforcementGate::open();
+    publish(&mut off, &local(1, "off", r#""ok.example""#));
+    let mut closed = EnforcementGate::open();
+    let _ = closed.note_unreadable();
+    for url in [
+        "about:blank",
+        "about:srcdoc",
+        "about:blank#top",
+        "blob:https://ok.example/5b1f",
+    ] {
+        for surface in [Surface::Navigate, Surface::Frame] {
+            assert!(open.navigation_allowed(surface, url).allowed(), "{url}");
+            assert!(listed.navigation_allowed(surface, url).allowed(), "{url}");
+            assert!(!off.navigation_allowed(surface, url).allowed(), "{url}");
+            assert!(!closed.navigation_allowed(surface, url).allowed(), "{url}");
+        }
+        for surface in [Surface::Popup, Surface::Download] {
+            assert!(!open.navigation_allowed(surface, url).allowed(), "{url}");
+            assert!(!listed.navigation_allowed(surface, url).allowed(), "{url}");
+        }
+    }
+    let other = "blob:https://evil.example/5b1f";
+    assert!(open.navigation_allowed(Surface::Frame, other).allowed());
+    assert!(!listed.navigation_allowed(Surface::Frame, other).allowed());
+    for url in [
+        "blob:null/5b1f",
+        "blob:file:///etc/passwd",
+        "blob:blob:https://ok.example/1",
+        "blob:https://user:pw@ok.example/1",
+        "about:config",
+        "data:text/html,hi",
+        "javascript:alert(1)",
+        "file:///etc/passwd",
+    ] {
+        for surface in [Surface::Navigate, Surface::Frame] {
+            assert!(!open.navigation_allowed(surface, url).allowed(), "{url}");
+            assert!(!listed.navigation_allowed(surface, url).allowed(), "{url}");
+        }
+    }
+}
+
+#[test]
 fn spec_benf_006_blocked_copy() {
     let mut gate = EnforcementGate::open();
     publish(&mut gate, &local(1, "full", r#""ok.example""#));

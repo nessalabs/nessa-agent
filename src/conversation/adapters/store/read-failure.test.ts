@@ -1,6 +1,17 @@
+import { answeringClient, losing } from "@nessa/client/testing"
 import { AttachmentResource } from "./slice"
-import { ConversationErrorCode, NessaRpcError, type NessaClient } from "@nessa/client"
+import {
+  SessionErrorCode,
+  Refusal,
+  following,
+  type SessionViewFollowed,
+  type FollowOptions,
+} from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
+import {
+  FakeFollowGateway,
+  FakeFollowTiming,
+} from "../../../../packages/nessa-client/src/ports/follow-link-fake"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
 import type { ConversationView } from "../../application/view"
@@ -10,7 +21,7 @@ import {
 } from "../../application/ports"
 import { textContent, type MessageContent } from "../../model"
 import { conversationNotice } from "../../ui/notification"
-import { gatewayEffects } from "../gateway/effects"
+import { gatewayEffects, type ChatConnection } from "../gateway/effects"
 import { scenarioEffects } from "../scenario/effects"
 import {
   attachFiles,
@@ -22,19 +33,15 @@ import {
   unfollowConversation,
 } from "./slice"
 
-/**
- * What a failed read becomes on the tab, and what the panel then says.
- *
- * The whole path, through the real adapter: the gateway's code, the client's
- * `NessaRpcError`, the translation, the store, and the notice. The gateway sends
- * the code as the message as well, which is the coincidence the panel used to
- * rest on — so every message here is deliberately *not* the code, and a notice
- * that still appears is one that came from the typed answer.
- */
+const refusal = (code: string, message: string) =>
+  new Refusal("sessions.followView", code, "no", { message, listed: true })
+
 const view = (conversationId: string): ConversationView => ({
-  conversationId,
+  sessionId: conversationId,
   artifacts: [],
   notes: [],
+  agent: "claude",
+  model: "claude-sonnet-5",
   approvalMode: "ask",
   approvalModes: [
     { id: "ask", name: "Provider asks", description: "Provider asks where required." },
@@ -76,28 +83,28 @@ const view = (conversationId: string): ConversationView => ({
   unreadableTruncated: false,
 })
 
-/**
- * A client's view subscriptions, each answering what `read` does: a refusal,
- * or one frame. Nothing comes after it, as from a conversation nobody changes.
- */
-function subscribing(read: () => Promise<ConversationView>) {
-  return {
-    view: async (
-      _conversationId: string,
-      handlers: { view(frame: { cursor: string; view: ConversationView }): void },
-    ) => {
-      const view = await read()
-      queueMicrotask(() => handlers.view({ cursor: view.revision, view }))
-      return { close: async () => {} }
-    },
-  }
-}
+const viewing = (read: () => Promise<ConversationView>) => ({
+  followView(_conversationId: string, options?: FollowOptions) {
+    const link = new FakeFollowGateway<SessionViewFollowed, unknown>()
+    link.whenOpened = () =>
+      void read().then(
+        (view) => {
+          const cursor = { incarnation: "i", position: view.revision }
+          link.tell({
+            whole: true,
+            change: { cursor, view: view as unknown as SessionViewFollowed["view"] },
+          })
+        },
+        (refusal: unknown) => link.end({ again: false, refusal }),
+      )
+    return following(link, new FakeFollowTiming(), options)
+  },
+})
 
-/** A follow tries again after a failure; here, never within the test. */
 const never = () => new Promise<void>(() => {})
 
 function reading(read: () => Promise<ConversationView>) {
-  const client = { subscriptions: subscribing(read) } as unknown as NessaClient
+  const client = { sessions: viewing(read) } as unknown as ChatConnection
   const store = makeStore(
     createDependencies({
       conversation: gatewayEffects(
@@ -215,7 +222,7 @@ it.each([false, true])(
       expect(send).toHaveBeenCalledTimes(1)
       expect(send.mock.calls[0]![0].mode).toBe(steering ? "steering" : "queued")
       expect(send.mock.calls[0]![0]).toMatchObject({
-        conversationId: "00000000-0000-4000-8000-000000000001",
+        sessionId: "00000000-0000-4000-8000-000000000001",
         text: "Keep this draft",
         files: [{ path: "/tmp/notes.txt" }],
       })
@@ -227,12 +234,9 @@ it.each([false, true])(
 )
 
 it("still explains a configuration change when the gateway sends a sentence, not its code", async () => {
-  // The failure this panel used to recognise only because the gateway happened
-  // to repeat the code as the message. A gateway writing prose there must not
-  // take the notice away.
   const tab = await refreshed(
-    new NessaRpcError(
-      ConversationErrorCode.ConversationConfigurationChanged,
+    refusal(
+      SessionErrorCode.SessionSetupChanged,
       "This conversation was created against a different agent configuration.",
     ),
   )
@@ -245,16 +249,8 @@ it("still explains a configuration change when the gateway sends a sentence, not
 })
 
 it("shows no code for a gateway outage, and promises no recovery it cannot make", async () => {
-  for (const code of [
-    ConversationErrorCode.TemporarilyUnavailable,
-    // A read waits for the conversation's agent to open, so a restored tab
-    // polling a cold gateway meets this one routinely — and so does one whose
-    // conversation the gateway has stopped serving until it restarts. The
-    // gateway sends the same code for both, so this says only what holds of
-    // both: the view is stale, and the panel is still asking.
-    ConversationErrorCode.AgentStartupDeadline,
-  ]) {
-    const tab = await refreshed(new NessaRpcError(code, code))
+  for (const code of [SessionErrorCode.Busy, SessionErrorCode.AgentStartupDeadline]) {
+    const tab = await refreshed(refusal(code, code))
     expect(tab.readError).toBe("unavailable")
     const notice = conversationNotice(tab)
     expect(notice).toMatchObject({
@@ -262,17 +258,12 @@ it("shows no code for a gateway outage, and promises no recovery it cannot make"
       retry: { kind: "refresh" },
     })
     expect(notice?.description).not.toMatch(/catch(es)? up|in a moment|shortly|soon/)
-    // The gateway's word for it reaches nobody.
     expect(JSON.stringify(notice)).not.toContain(code)
   }
 })
 
 it("does not reinterpret a code this build has never heard of, or claim a cause for it", async () => {
-  const tab = await refreshed(
-    // A code from a newer gateway, whose message happens to be a code this
-    // build *does* know. Neither may decide anything.
-    new NessaRpcError("conversation_quiesced", "conversation_configuration_changed"),
-  )
+  const tab = await refreshed(refusal("conversation_quiesced", "session_setup_changed"))
   expect(tab.readError).toBe("unavailable")
   const notice = conversationNotice(tab)
   expect(notice).toMatchObject({
@@ -284,7 +275,6 @@ it("does not reinterpret a code this build has never heard of, or claim a cause 
 })
 
 it("says the same for a read that never reached a gateway answer", async () => {
-  // A dropped connection has no code at all, and nothing is invented for it.
   const tab = await refreshed(new Error("socket closed"))
   expect(tab.readError).toBe("unavailable")
   expect(conversationNotice(tab)?.description).not.toContain("socket closed")
@@ -293,9 +283,7 @@ it("says the same for a read that never reached a gateway answer", async () => {
 it("lets the next view clear the read failure, notice and all", async () => {
   const read = vi
     .fn()
-    .mockRejectedValueOnce(
-      new NessaRpcError(ConversationErrorCode.TemporarilyUnavailable, "busy right now"),
-    )
+    .mockRejectedValueOnce(refusal(SessionErrorCode.Busy, "busy right now"))
     .mockResolvedValueOnce(view("00000000-0000-4000-8000-000000000001"))
   const store = reading(read as () => Promise<ConversationView>)
   await store.dispatch(followConversation("c0"))
@@ -306,15 +294,17 @@ it("lets the next view clear the read failure, notice and all", async () => {
   expect(conversationNotice(tab)).toBeNull()
 })
 
-/** A close whose acknowledgement is lost, with the refresh behind it failing too. */
 function closedWithFailingRead(readCause: unknown) {
-  const client = {
-    conversation: {
-      create: async () => ({ conversationId: "00000000-0000-4000-8000-000000000001" }),
-      close: () => Promise.reject(new Error("acknowledgement lost")),
+  const { client: answering } = answeringClient({
+    "sessions.create": ({ sessionId: conversationId }) => ({ sessionId: conversationId }),
+    "sessions.close": () => {
+      throw losing()
     },
-    subscriptions: subscribing(() => Promise.reject(readCause)),
-  } as unknown as NessaClient
+  })
+  const client = {
+    ...answering,
+    sessions: { ...answering.sessions, ...viewing(() => Promise.reject(readCause)) },
+  } as unknown as ChatConnection
   const store = makeStore(
     createDependencies({
       conversation: gatewayEffects(
@@ -333,32 +323,26 @@ function closedWithFailingRead(readCause: unknown) {
 }
 
 it("keeps a failed command and a failed read as two facts that cannot contradict", async () => {
-  // Both at once, in their own fields and their own vocabularies. An ordinary
-  // stale view adds nothing to the control's own sentence, so the sentence
-  // somebody is waiting for is the one shown, and the read never rewrites it.
   const tab = await closedWithFailingRead(new Error("socket closed"))
   expect(tab.failure).toBeUndefined()
-  expect(tab.error).toBe("acknowledgement lost")
+  expect(tab.error).toBe(
+    "Conversation control did not return a trustworthy acknowledgement",
+  )
   expect(tab.readError).toBe("unavailable")
   expect(conversationNotice(tab)).toEqual({
     title: "Conversation needs attention",
-    description: "acknowledgement lost",
+    description: "Conversation control did not return a trustworthy acknowledgement",
     retry: { kind: "refresh" },
   })
 })
 
 it("never offers a refresh for a conversation the gateway has stopped serving", async () => {
-  // The same lost acknowledgement, over a conversation whose configuration the
-  // gateway no longer has. Its sentence invites a refresh, and the refresh is
-  // exactly what can no longer succeed — so the permanent fact wins the notice,
-  // and the retry goes with it. Both facts are still on the tab.
   const tab = await closedWithFailingRead(
-    new NessaRpcError(
-      ConversationErrorCode.ConversationConfigurationChanged,
-      "setup changed",
-    ),
+    refusal(SessionErrorCode.SessionSetupChanged, "setup changed"),
   )
-  expect(tab.error).toBe("acknowledgement lost")
+  expect(tab.error).toBe(
+    "Conversation control did not return a trustworthy acknowledgement",
+  )
   expect(tab.readError).toBe("configuration-changed")
   expect(conversationNotice(tab)).toEqual({
     title: "Conversation setup changed",
@@ -368,20 +352,15 @@ it("never offers a refresh for a conversation the gateway has stopped serving", 
 })
 
 it("reports what a read failure was translated from, including a code it could not name", async () => {
-  // The tab keeps the word; the console keeps the cause. Without this the one
-  // case with no other way out — a gateway answering about a different
-  // conversation — reads as an ordinary stale view and the evidence is gone.
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
   try {
-    const unnamed = new NessaRpcError("conversation_quiesced", "the gateway said so")
+    const unnamed = refusal("conversation_quiesced", "the gateway said so")
     await refreshed(unnamed)
     expect(warn).toHaveBeenLastCalledWith(
       "[nessa] a conversation was not refreshed",
       "unavailable",
       expect.objectContaining({ cause: unnamed }),
     )
-    // The gateway serving another conversation's data: not an adapter failure
-    // at all, so the word is all the tab has and the sentence lives only here.
     const store = reading(async () => view("somebody-else"))
     await store.dispatch(followConversation("c0"))
     expect(store.getState().conversation.conversations[0]!.readError).toBe("unavailable")

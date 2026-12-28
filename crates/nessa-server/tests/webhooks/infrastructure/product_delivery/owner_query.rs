@@ -1,4 +1,3 @@
-//! Requested canonical diagnostics remain distinct from native progress/effects.
 use super::*;
 use std::sync::atomic::AtomicU8;
 
@@ -139,7 +138,8 @@ async fn start(f: &Harness) -> (String, Client, Client, Arc<OwnerProbe>, Release
     let release = ReleasePreparation(preparation.clone());
     f.runtime
         .start_delivery(DeliveryDependencies {
-            metadata: f.grants.clone(),
+            grants: f.grants.clone(),
+            conversations: f.grants.clone(),
             source: probe.clone(),
             policy: Arc::new(CedarConversationAccessPolicy::new().unwrap()),
             capacity: f.state.admission.record_reads().clone(),
@@ -156,7 +156,6 @@ async fn start(f: &Harness) -> (String, Client, Client, Arc<OwnerProbe>, Release
 async fn default_and_false_cursor_skip_head_admission_and_capacity_while_requested_head_refuses_exhaustion(
 ) {
     let f = Harness::new().await;
-    // Native registration observes milliseconds; canonical Auth issues seconds.
     f.clock.0.store(2_345, Ordering::SeqCst);
     let (credential, mut owner, unprivileged, probe, release) = start(&f).await;
     assert_eq!(
@@ -190,12 +189,17 @@ async fn default_and_false_cursor_skip_head_admission_and_capacity_while_request
     let before = native_fingerprint(&f);
     let omitted = owner
         .call(
-            "conversation.webhook.cursor",
-            json!({"conversationId":f.a.to_string(),"credentialId":credential}),
+            "sessions.getWebhookCursor",
+            json!({"sessionId":f.a.to_string(),"credentialId":credential}),
         )
         .await;
-    let explicit=owner.call("conversation.webhook.cursor",json!({"conversationId":f.a.to_string(),"credentialId":credential,"includeSourceHead":false})).await;
-    let refused=owner.call("conversation.webhook.cursor",json!({"conversationId":f.a.to_string(),"credentialId":credential,"includeSourceHead":true})).await;
+    let explicit=owner.call("sessions.getWebhookCursor",json!({"sessionId":f.a.to_string(),"credentialId":credential,"includeSourceHead":false})).await;
+    let refused = owner
+        .call(
+            "sessions.getWebhookCursor",
+            json!({"sessionId":f.a.to_string(),"credentialId":credential,"includeSourceHead":true}),
+        )
+        .await;
     let untouched = before == native_fingerprint(&f);
     let calls = probe.calls.load(Ordering::SeqCst);
     let transport = release.0.calls.load(Ordering::SeqCst);
@@ -209,7 +213,7 @@ async fn default_and_false_cursor_skip_head_admission_and_capacity_while_request
     assert_eq!(omitted["payload"].as_object().unwrap().len(), 4);
     assert!(omitted["payload"].get("observedSourceHead").is_none());
     assert_eq!(refused["ok"], false, "{refused}");
-    assert_eq!(refused["error"]["code"], "temporarily_unavailable");
+    assert_eq!(refused["error"]["code"], "busy");
     assert_eq!(
         calls, 0,
         "omitted/false and exhausted requests perform no physical Head I/O"
@@ -229,14 +233,34 @@ async fn owner_diagnostic_refuses_foreign_and_unauthorized_inputs_before_head_th
     let f = Harness::new().await;
     let (credential, mut owner, mut unprivileged, probe, release) = start(&f).await;
     let before = native_fingerprint(&f);
-    let denied=unprivileged.call("conversation.webhook.cursor",json!({"conversationId":f.a.to_string(),"credentialId":credential,"includeSourceHead":true})).await;
-    let foreign=owner.call("conversation.webhook.cursor",json!({"conversationId":f.b.to_string(),"credentialId":credential,"includeSourceHead":true})).await;
-    let wrong_target=owner.call("conversation.webhook.cursor",json!({"conversationId":f.a.to_string(),"credentialId":"foreign-target","includeSourceHead":true})).await;
+    let denied = unprivileged
+        .call(
+            "sessions.getWebhookCursor",
+            json!({"sessionId":f.a.to_string(),"credentialId":credential,"includeSourceHead":true}),
+        )
+        .await;
+    let foreign = owner
+        .call(
+            "sessions.getWebhookCursor",
+            json!({"sessionId":f.b.to_string(),"credentialId":credential,"includeSourceHead":true}),
+        )
+        .await;
+    let wrong_target=owner.call("sessions.getWebhookCursor",json!({"sessionId":f.a.to_string(),"credentialId":"foreign-target","includeSourceHead":true})).await;
     let early = probe.calls.load(Ordering::SeqCst);
     probe.mode.store(1, Ordering::SeqCst);
-    let unavailable=owner.call("conversation.webhook.cursor",json!({"conversationId":f.a.to_string(),"credentialId":credential,"includeSourceHead":true})).await;
+    let unavailable = owner
+        .call(
+            "sessions.getWebhookCursor",
+            json!({"sessionId":f.a.to_string(),"credentialId":credential,"includeSourceHead":true}),
+        )
+        .await;
     probe.mode.store(2, Ordering::SeqCst);
-    let malformed=owner.call("conversation.webhook.cursor",json!({"conversationId":f.a.to_string(),"credentialId":credential,"includeSourceHead":true})).await;
+    let malformed = owner
+        .call(
+            "sessions.getWebhookCursor",
+            json!({"sessionId":f.a.to_string(),"credentialId":credential,"includeSourceHead":true}),
+        )
+        .await;
     let untouched = before == native_fingerprint(&f);
     let transport = release.0.calls.load(Ordering::SeqCst);
     release.0.release();
@@ -265,13 +289,18 @@ async fn source_replacement_after_native_snapshot_returns_distinct_observed_head
     let before = native_fingerprint(&f);
     let native = owner
         .call(
-            "conversation.webhook.cursor",
-            json!({"conversationId":f.a.to_string(),"credentialId":credential}),
+            "sessions.getWebhookCursor",
+            json!({"sessionId":f.a.to_string(),"credentialId":credential}),
         )
         .await;
     probe.mode.store(3, Ordering::SeqCst);
-    let diagnostic=owner.call("conversation.webhook.cursor",json!({"conversationId":f.a.to_string(),"credentialId":credential,"includeSourceHead":true})).await;
-    let after=owner.call("conversation.webhook.cursor",json!({"conversationId":f.a.to_string(),"credentialId":credential,"includeSourceHead":false})).await;
+    let diagnostic = owner
+        .call(
+            "sessions.getWebhookCursor",
+            json!({"sessionId":f.a.to_string(),"credentialId":credential,"includeSourceHead":true}),
+        )
+        .await;
+    let after=owner.call("sessions.getWebhookCursor",json!({"sessionId":f.a.to_string(),"credentialId":credential,"includeSourceHead":false})).await;
     let untouched = before == native_fingerprint(&f);
     let calls = probe.calls.load(Ordering::SeqCst);
     let transport = release.0.calls.load(Ordering::SeqCst);
@@ -316,7 +345,7 @@ async fn requested_head_rechecks_target_expiry_after_physical_observation() {
     let before = native_fingerprint(&f);
     let conversation = f.a.to_string();
     let call = tokio::spawn(async move {
-        let value=owner.call("conversation.webhook.cursor",json!({"conversationId":conversation,"credentialId":credential,"includeSourceHead":true})).await;
+        let value=owner.call("sessions.getWebhookCursor",json!({"sessionId":conversation,"credentialId":credential,"includeSourceHead":true})).await;
         (owner, value)
     });
     tokio::time::timeout(WAIT, probe.entered.notified())
@@ -331,7 +360,7 @@ async fn requested_head_rechecks_target_expiry_after_physical_observation() {
     drop(unprivileged);
     f.close().await.unwrap();
     assert_eq!(value["ok"], false, "{value}");
-    assert_eq!(value["error"]["code"], "unauthorized");
+    assert_eq!(value["error"]["code"], "not_signed_in");
     assert!(untouched);
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -343,12 +372,10 @@ async fn requested_head_deadline_returns_explicit_refusal_but_shutdown_retains_p
     probe.mode.store(4, Ordering::SeqCst);
     let head = ReleaseHead(probe.clone());
     let before = native_fingerprint(&f);
-    owner.socket.send(Message::Text(json!({"type":"req","id":"diagnostic-timeout","method":"conversation.webhook.cursor","params":{"conversationId":f.a.to_string(),"credentialId":credential,"includeSourceHead":true}}).to_string().into())).await.unwrap();
+    owner.socket.send(Message::Text(json!({"type":"req","id":"diagnostic-timeout","method":"sessions.getWebhookCursor","params":{"sessionId":f.a.to_string(),"credentialId":credential,"includeSourceHead":true}}).to_string().into())).await.unwrap();
     tokio::time::timeout(WAIT, probe.entered.notified())
         .await
         .unwrap();
-    // The receive bound is the published source plus response-delivery phases,
-    // rather than Client::call's shorter generic ten-second fixture deadline.
     let value = tokio::time::timeout(PASSIVE_READ_TIMEOUT + RECORD_SEND_TIMEOUT, async {
         loop {
             if let Message::Text(text) = owner.socket.next().await.unwrap().unwrap() {
@@ -373,7 +400,7 @@ async fn requested_head_deadline_returns_explicit_refusal_but_shutdown_retains_p
     drop(unprivileged);
     f.close().await.unwrap();
     assert_eq!(value["ok"], false, "{value}");
-    assert_eq!(value["error"]["code"], "read_timeout");
+    assert_eq!(value["error"]["code"], "internal_error");
     assert!(retained, "deadline must not abandon owned physical work");
     assert!(
         capacity_after > capacity_held,
@@ -401,12 +428,17 @@ async fn default_checkpoint_needs_no_canonical_read_grant_but_requested_head_doe
     let before = native_fingerprint(&f);
     let omitted = manager
         .call(
-            "conversation.webhook.cursor",
-            json!({"conversationId":f.a.to_string(),"credentialId":credential}),
+            "sessions.getWebhookCursor",
+            json!({"sessionId":f.a.to_string(),"credentialId":credential}),
         )
         .await;
-    let explicit=manager.call("conversation.webhook.cursor",json!({"conversationId":f.a.to_string(),"credentialId":credential,"includeSourceHead":false})).await;
-    let requested=manager.call("conversation.webhook.cursor",json!({"conversationId":f.a.to_string(),"credentialId":credential,"includeSourceHead":true})).await;
+    let explicit=manager.call("sessions.getWebhookCursor",json!({"sessionId":f.a.to_string(),"credentialId":credential,"includeSourceHead":false})).await;
+    let requested = manager
+        .call(
+            "sessions.getWebhookCursor",
+            json!({"sessionId":f.a.to_string(),"credentialId":credential,"includeSourceHead":true}),
+        )
+        .await;
     let untouched = before == native_fingerprint(&f);
     let calls = probe.calls.load(Ordering::SeqCst);
     release.0.release();
@@ -416,7 +448,7 @@ async fn default_checkpoint_needs_no_canonical_read_grant_but_requested_head_doe
     assert_eq!(omitted["ok"], true, "{omitted}");
     assert_eq!(explicit["payload"], omitted["payload"]);
     assert_eq!(requested["ok"], false, "{requested}");
-    assert_eq!(requested["error"]["code"], "forbidden");
+    assert_eq!(requested["error"]["code"], "not_allowed");
     assert_eq!(calls, 0);
     assert!(untouched);
 }

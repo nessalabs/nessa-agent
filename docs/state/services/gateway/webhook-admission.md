@@ -10,31 +10,32 @@ sourceRevision: "c790639702213d79bad32aaa148e2744ca7a9d1d"
 parent: gateway
 sources:
   - crates/nessa-auth/src/application/ports.rs
-  - crates/nessa-auth/src/adapters/local/registry.rs
-  - crates/nessa-auth/src/adapters/local/registry/pairing/tests.rs
-  - crates/nessa-auth/src/adapters/local/registry/pairing/enrollment.rs
-  - crates/nessa-auth/src/adapters/local/registry/pairing/owner_phone.rs
+  - crates/nessa-auth-adapters/src/local/registry.rs
+  - crates/nessa-auth-adapters/src/local/registry/pairing/tests.rs
+  - crates/nessa-auth-adapters/src/local/registry/pairing/enrollment.rs
+  - crates/nessa-auth-adapters/src/local/registry/pairing/owner_phone.rs
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-server/src/composition/root.rs
-  - crates/nessa-gateway/src/core/shutdown.rs
-  - crates/nessa-gateway/src/webhooks/infrastructure/runtime.rs
-  - crates/nessa-gateway/src/product/read_access.rs
+  - crates/nessa-gateway-host/src/core/shutdown.rs
+  - crates/nessa-webhook-delivery/src/webhooks/infrastructure/runtime.rs
+  - crates/nessa-gateway-people/src/chat_grants/changing.rs
+  - crates/nessa-server/src/composition/areas.rs
   - crates/nessa-gateway/src/product/state.rs
   - crates/nessa-server/tests/webhooks/infrastructure/product.rs
   - crates/nessa-conversation/src/application/share_grants.rs
-  - crates/nessa-conversation/src/infrastructure/store/share_grants.rs
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/readers.cedar
-  - crates/nessa-gateway/src/webhooks/application/share.rs
+  - crates/nessa-conversation-stores/src/infrastructure/store/share_grants.rs
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/readers.cedar
+  - crates/nessa-webhook-delivery/src/webhooks/application/share.rs
   - crates/nessa-webhooks/src/application/registration.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/registry.rs
-  - crates/nessa-gateway/tests/webhooks/infrastructure/share.rs
-  - crates/nessa-gateway/src/webhooks/application/admission.rs
-  - crates/nessa-gateway/tests/webhooks/infrastructure/admission.rs
+  - crates/nessa-webhook-delivery/tests/webhooks/infrastructure/share.rs
+  - crates/nessa-webhook-delivery/src/webhooks/application/admission.rs
+  - crates/nessa-webhook-delivery/tests/webhooks/infrastructure/admission.rs
   - crates/nessa-server/tests/composition/local_auth.rs
-  - crates/nessa-conversation/tests/conversation/store.rs
-  - crates/nessa-gateway/src/webhooks/infrastructure/runtime/delivery.rs
+  - crates/nessa-conversation-stores/tests/conversation/store.rs
+  - crates/nessa-webhook-delivery/src/webhooks/infrastructure/runtime/delivery.rs
   - crates/nessa-server/tests/webhooks/infrastructure/product_delivery.rs
-  - crates/nessa-conversation/src/infrastructure/store.rs
+  - crates/nessa-conversation-stores/src/infrastructure/store.rs
 diagramLinks: {}
 diagramDetails:
   - diagram: 0
@@ -105,7 +106,7 @@ The application correlates credential, principal, tenant, membership, audience,
 grant credential, epoch and requested metadata before asking Cedar. The
 WebhookReader subject has one permit: read a live conversation owned by the
 registration's owner in the same tenant, with a read capability and the
-credential's exact conversation.read restriction on this gateway. Owner,
+credential's exact sessions.history restriction on this gateway. Owner,
 comment, drive, artifact and other actions have no webhook permit.
 
 ### Fenced facts still need dispatch checks
@@ -136,7 +137,7 @@ separately owns startup, source replay, Sending and actual response settlement;
 - [Actual registry, grant and Cedar integration](https://github.com/nessalabs/nessa-agent/blob/d4b6e6cba2dd345c129d00f4115d272944f0f079/crates/nessa-gateway/tests/webhooks/infrastructure/admission.rs): one-chat filtering, unshare, stale epoch after re-share, credential revoke, expiry while waiting and no other Cedar authority.
 - [Composed revoke owner](https://github.com/nessalabs/nessa-agent/blob/d4b6e6cba2dd345c129d00f4115d272944f0f079/crates/nessa-server/tests/composition/local_auth.rs): observe the queued writer, abort its observer, then confirm publication after hold release.
 - [Registry regressions](https://github.com/nessalabs/nessa-agent/blob/d4b6e6cba2dd345c129d00f4115d272944f0f079/crates/nessa-auth/src/adapters/local/registry.rs): a hold prevents canonical registry reopening; read-only identity and caller-kind facts remain available.
-- [Principal grant regression](https://github.com/nessalabs/nessa-agent/blob/d4b6e6cba2dd345c129d00f4115d272944f0f079/crates/nessa-conversation/tests/conversation/store.rs): unshare waits, and a re-share cannot revive the old epoch.
+- [Principal grant regression](https://github.com/nessalabs/nessa-agent/blob/d4b6e6cba2dd345c129d00f4115d272944f0f079/crates/nessa-conversation-stores/tests/conversation/store.rs): unshare waits, and a re-share cannot revive the old epoch.
 
 Historical d4b6e6cb source checks passed209 auth tests,29 webhook tests, the principal grant
 regression and the composed revoke regression. These are admission and isolated
@@ -351,4 +352,4 @@ and default/raised stress acceptance remain pending.
 
 ## Bounded rule model
 
-Owns credential-before-grant fence acquisition, checked admission, absolute expiry recheck and permanent cancellation. Credential/principal/tenant/audience and exact grant epoch comparisons are represented by successful gate actions; Cedar policy contents and physical metadata joins remain outside this model. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. Existing source checkpoints and historical test receipts retain their earlier scope. The scoped model review inspected `crates/nessa-gateway/src/webhooks/application/admission.rs`.
+Owns credential-before-grant fence acquisition, checked admission, absolute expiry recheck and permanent cancellation. Credential/principal/tenant/audience and exact grant epoch comparisons are represented by successful gate actions; Cedar policy contents and physical metadata joins remain outside this model. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. Existing source checkpoints and historical test receipts retain their earlier scope. The scoped model review inspected `crates/nessa-webhook-delivery/src/webhooks/application/admission.rs`.

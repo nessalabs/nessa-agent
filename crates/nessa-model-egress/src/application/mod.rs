@@ -1,4 +1,5 @@
 pub mod gateway;
+pub mod key_models;
 pub mod keys;
 pub mod limits;
 pub mod prices;
@@ -15,8 +16,10 @@ pub mod work;
 pub mod contract_tests;
 
 pub use gateway::{
-    KeyProbe, ModelGateway, UpstreamExchange, UpstreamFailure, UpstreamRequest, UpstreamUsage,
+    KeyModels, KeyProbe, ModelGateway, UpstreamExchange, UpstreamFailure, UpstreamRequest,
+    UpstreamUsage,
 };
+pub use key_models::{same_model, KeyModelLists};
 pub use keys::{ModelKeyWriter, ModelKeys, ProviderKey};
 pub use limits::{CostLimitStore, LimitApplied};
 pub use prices::{PriceSource, PricesPending};

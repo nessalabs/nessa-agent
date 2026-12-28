@@ -84,12 +84,6 @@ export const row = (page: Page, title: string) =>
 export const card = (page: Page, title: string) =>
   page.locator(".issue-card", { hasText: title }).first()
 
-export async function cardColumn(page: Page, title: string): Promise<string | null> {
-  return card(page, title).evaluate(
-    (each) => each.closest("[data-status]")?.getAttribute("data-status") ?? null,
-  )
-}
-
 export async function settledIn(
   page: Page,
   title: string,

@@ -7,7 +7,7 @@ use nessa_browser_contracts::policy::{
 };
 pub use nessa_browser_policy_core::{
     blocked_document, Cause, Decision, EnforcementRecord, InstallFault, Surface, AUDIT_CAP,
-    BLOCKED_DOWNLOAD, BLOCKED_SITE, BLOCKED_WINDOW,
+    BLOCKED_DOWNLOAD, BLOCKED_LINK, BLOCKED_SITE, BLOCKED_WINDOW,
 };
 use nessa_browser_policy_core::{
     can_install_revision, finalize_decision, judge_surface, GatePosture,
@@ -105,14 +105,15 @@ impl EnforcementGate {
         let (target_match, host, port) = if matches!(self.posture, Posture::Closed) {
             (Err(Cause::Closed), String::new(), 0)
         } else {
-            match Target::parse(url) {
-                Ok(target) => {
+            match Target::parse(surface, url) {
+                Ok(Target::OwnPage) => (Ok(true), String::new(), 0),
+                Ok(Target::Site { host, port }) => {
                     let matched = match &self.posture {
-                        Posture::Published(policy) => policy.allows(&target.host, target.port),
+                        Posture::Published(policy) => policy.allows(&host, port),
                         Posture::Open => true,
                         Posture::Closed => false,
                     };
-                    (Ok(matched), target.host, target.port)
+                    (Ok(matched), host, port)
                 }
                 Err(cause) => (Err(cause), String::new(), 0),
             }
@@ -194,14 +195,30 @@ impl EnforcementGate {
     }
 }
 
-struct Target {
-    host: String,
-    port: u16,
+enum Target {
+    OwnPage,
+    Site { host: String, port: u16 },
 }
 
 impl Target {
-    fn parse(url: &str) -> Result<Self, Cause> {
+    fn parse(surface: Surface, url: &str) -> Result<Self, Cause> {
         let parsed = Url::parse(url).map_err(|_| Cause::Scheme)?;
+        if matches!(surface, Surface::Navigate | Surface::Frame) {
+            match parsed.scheme() {
+                "about" if matches!(parsed.path(), "blank" | "srcdoc") => {
+                    return Ok(Self::OwnPage);
+                }
+                "blob" => {
+                    let maker = Url::parse(parsed.path()).map_err(|_| Cause::Scheme)?;
+                    return Self::site(&maker);
+                }
+                _ => {}
+            }
+        }
+        Self::site(&parsed)
+    }
+
+    fn site(parsed: &Url) -> Result<Self, Cause> {
         if parsed.scheme() != "http" && parsed.scheme() != "https" {
             return Err(Cause::Scheme);
         }
@@ -219,7 +236,7 @@ impl Target {
         if host.len() > 253 || host.chars().any(|character| character.is_control()) {
             return Err(Cause::Host);
         }
-        Ok(Self {
+        Ok(Self::Site {
             host: host.to_string(),
             port,
         })

@@ -14,6 +14,7 @@ use nessa_auth::application::pairing::PrivateKeyMaterial;
 use nessa_auth::domain::org_statement::StatementKind;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::OrganizationId;
+use nessa_data::SqlStore;
 use nessa_deployment::application::{IdentityUnavailable, WorkloadCredentials, WorkloadIdentity};
 use nessa_deployment::Epoch;
 use nessa_enterprise::application::{
@@ -36,7 +37,6 @@ use nessa_enterprise::infrastructure::sql::{SqlEnterpriseStore, SCHEMA};
 use nessa_secrets::application::{KeyWraps, SecretStore};
 use nessa_secrets::domain::ScopeClass;
 use nessa_secrets::infrastructure::{MemoryKeyWrap, SqlSealedRows, SQL_SCHEMA as SECRETS_SCHEMA};
-use nessa_sql::SqlStore;
 use nessa_types::http_origin::HttpOrigin;
 use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, Issuer, KeyPair};
 use rustls::pki_types::ServerName;

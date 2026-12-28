@@ -3,17 +3,9 @@
   "transport": "websocket",
   "defaultUrl": "ws://127.0.0.1:7421",
   "phase": "authenticated-sessions",
-  "note": "Authenticated session methods are defined in product/manifest.json.",
+  "note": "The gateway's methods and events are in product/manifest.json.",
   "schemas": {
     "common": "schemas/v1/common.json",
-    "frames": "schemas/v1/frames.json",
-    "server": "schemas/v1/server.json"
-  },
-  "methods": {
-    "server.health": {
-      "params": null,
-      "result": "schemas/v1/server.json#/$defs/HealthResult"
-    }
-  },
-  "events": {}
+    "frames": "schemas/v1/frames.json"
+  }
 }

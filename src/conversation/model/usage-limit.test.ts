@@ -1,4 +1,4 @@
-import { clientDueAtMs } from "@nessa/client"
+import { clientDueAtMs } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import {
   formatUsageLimitReset,

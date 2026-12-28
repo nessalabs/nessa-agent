@@ -1,10 +1,3 @@
-/**
- * A session's composer shield, wired to the session's access
- * (`model/access.ts`): it shows what the store says — the person's choice
- * while it is the newer word, else the source's committed mode — and a pick
- * dispatches `chooseAccess`, so the shield never shows a mode nobody asked
- * the source for.
- */
 import { useCallback, useMemo } from "react"
 import {
   composerAccessModeLabels,
@@ -23,11 +16,6 @@ import type { ComposerAccess } from "../../../ui/composer"
 import { failureCopy } from "../failure-copy"
 import { accessFor, shieldFor } from "../../../ui/access-shield"
 
-/**
- * What the shield says when the source refused its last choice:
- * a running turn in its own words, and any other refusal in the window's
- * words for it.
- */
 export function accessRefusalCopy(refusal: {
   readonly reason: WorkspaceFailureReason
   readonly code?: string
@@ -41,7 +29,6 @@ export function accessRefusalCopy(refusal: {
 
 export const confirmedAskCopy = `This chat uses ${composerAccessModeLabels[shieldFor("ask")]}.`
 
-/** The shield's value, its change handler, and what it says of its last choice, for a session's composer. */
 export function useComposerAccess(sessionId: string): ComposerAccess {
   const dispatch = useWorkspaceDispatch()
   const modeLive = useWorkspaceSelector((state) => selectAccess(state, sessionId))

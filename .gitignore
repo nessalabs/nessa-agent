@@ -4,6 +4,7 @@ node_modules/
 
 # --- JavaScript / TypeScript build ---
 dist/
+!/crates/nessa-simulators-apple/tests/stand-in/serve-sim/dist/
 coverage/
 *.tsbuildinfo
 
@@ -47,9 +48,6 @@ src-tauri/icons/nessa-avatar.png
 # are megabytes of video that never diff, and this repository is public — a
 # recording carries whatever else was on screen when it was taken.
 *.mov
-
-# Layout-shift runs: videos, JSON, and the markdown report. The check is manual.
-verification/desktop/evidence/layout-shift/runs/
 
 # Rebuild with pnpm client:docs or client:docs:json.
 docs/generated/client-api/

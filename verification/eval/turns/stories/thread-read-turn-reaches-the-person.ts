@@ -9,6 +9,7 @@ import {
   setAgentIdleSeconds,
   waitForTurn,
 } from "../turns.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 const PROVENANCE_PREFIX = "Provenance: "
 const ORIGIN_PREFIX = "Asked by "
@@ -39,7 +40,7 @@ export default story(
       "earlier person message before provenance",
       abort,
     )
-    const { conversationId: strangerId } = await client.conversation.create({
+    const { sessionId: strangerId } = await newChat(client, {
       agent: "codex",
     })
 

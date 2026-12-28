@@ -91,7 +91,7 @@ async fn world() -> World {
     let path = directory.path().join("egress").join("ledger.sqlite");
     nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
     let ledger = Ledger::over(
-        nessa_sql::SqlStore::sqlite(&path, SCHEMA, nessa_deployment_core::Epoch::FIRST).unwrap(),
+        nessa_data::SqlStore::sqlite(&path, SCHEMA, nessa_deployment_core::Epoch::FIRST).unwrap(),
     );
     ledger.hold(3_600_000).await.unwrap();
     let signer = TestSigner::generate();

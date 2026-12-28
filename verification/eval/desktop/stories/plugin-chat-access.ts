@@ -7,6 +7,7 @@ import {
   addWeekHelper,
   openWeekHelper,
 } from "../week-helper.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -17,13 +18,11 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.app()
-    const { conversationId } = await owner.conversation.create({
+    const { sessionId: conversationId } = await newChat(owner, {
       agent: "codex",
       approvalMode: "full",
     })
-    await owner.conversation.submit(
-      owner.conversation.prepare(conversationId, "Ship on Friday"),
-    )
+    await sendText(owner, conversationId, "Ship on Friday")
     const opened = await people.owner.window("chromium", { host: "desktop" })
     const { page } = opened
     await page.setViewportSize({ width: 1600, height: 900 })
@@ -60,7 +59,7 @@ export default story(
       "Sent by Week helper, a plugin",
       "APPCHATS-005 sender-is-the-plugin: the chat names the plugin above its message",
     )
-    const seen = await owner.conversation.read(conversationId)
+    const seen = await owner.sessions.get({ sessionId: conversationId })
     const writers = [
       ...seen.messages.map((message) => [message.userText, message.plugin]),
       ...seen.pending.map((message) => [message.text, message.plugin]),
@@ -74,18 +73,16 @@ export default story(
       writers.some(([text, plugin]) => text === "Ship on Friday" && plugin === undefined),
     )
 
-    await owner.apps.setPermission(
-      WEEK_HELPER,
-      "chats.change.everywhere",
-      false,
-      randomUUID(),
+    await owner.plugins.setPermission(
+      { pluginId: WEEK_HELPER, permission: "sessions.change.everywhere", on: false },
+      { requestId: randomUUID() },
     )
     await inside.locator("#send").click()
     await inside
       .locator("#said")
       .filter({ hasText: /^(?!sent$).+/ })
       .waitFor()
-    const { messages, pending } = await owner.conversation.read(conversationId)
+    const { messages, pending } = await owner.sessions.get({ sessionId: conversationId })
     assert.equal(
       [
         ...messages.map((message) => message.userText),

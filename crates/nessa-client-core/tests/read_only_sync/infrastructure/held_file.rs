@@ -1,7 +1,3 @@
-//! The output and part on a real file system: the part named for its file,
-//! created only by a first append, held by one fetch at a time, resumed,
-//! linked at the output's name only when kept and never over anything there,
-//! removed when discarded, and an output looked at without following links.
 use super::{part_path, still_named, DiskFiles, MAX_NAME_BYTES, PART_SUFFIX_BYTES};
 use crate::read_only_sync::application::held_file::{
     fetch_held_file, FetchCause, FetchFiles, FileStep, HeldFileSource, KeepRefusal, OutputFound,
@@ -9,8 +5,8 @@ use crate::read_only_sync::application::held_file::{
 };
 use crate::read_only_sync::application::GatewayError;
 use crate::read_only_sync::domain::{HeldFile, HeldRange};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_session_view::domain::ConversationId;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::Path;
@@ -58,7 +54,6 @@ fn the_part_is_named_beside_the_output_for_the_whole_file_it_holds() {
         .unwrap();
     assert_eq!(key.len(), 32);
     assert!(key.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    // Every field that names the file names another part.
     for other in [
         held_as(B, [1; 32], "image/png", 10),
         held_as(A, [2; 32], "image/png", 10),
@@ -98,13 +93,11 @@ fn a_part_resumes_what_an_earlier_run_kept_and_only_keep_names_the_output() {
 
     let mut files = DiskFiles::new(&out, &file).unwrap();
     assert_eq!(files.open_part(), Ok(6));
-    // Larger than one read, so the part comes back in more than one piece.
     let large = vec![7_u8; 100 * 1024];
     files.append(&large).unwrap();
     let (count, seen) = part_bytes(&mut files);
     assert_eq!(count, 6 + large.len() as u64);
     assert_eq!(&seen[..6], b"hello ");
-    // A read does not move where the next append goes.
     files.append(b"!").unwrap();
     assert!(!out.exists());
     files.keep().unwrap();
@@ -133,7 +126,6 @@ fn keeping_never_replaces_an_output_that_is_there() {
     fs::write(&out, b"old").unwrap();
     assert_eq!(files.keep(), Err(KeepRefusal::OutputExists));
     assert_eq!(fs::read(&out).unwrap(), b"old");
-    // The part stays, held, for a later run.
     assert_eq!(part_bytes(&mut files), (3, b"new".to_vec()));
 }
 
@@ -162,9 +154,6 @@ fn a_part_that_cannot_be_created_is_typed() {
     assert_eq!(files.append(b"a"), Err(FileStep::Open));
 }
 
-/// Review P2-1: two fetches of one file to one output. The second can
-/// neither open nor create the part the first holds, so their bytes never
-/// interleave; once the first has kept it, the second finds no part.
 #[test]
 fn two_fetches_never_hold_one_part() {
     let root = tempfile::tempdir().unwrap();
@@ -172,7 +161,6 @@ fn two_fetches_never_hold_one_part() {
     let file = held(b"abcdef");
     let mut first = DiskFiles::new(&out, &file).unwrap();
     let mut second = DiskFiles::new(&out, &file).unwrap();
-    // Neither has a part yet; the first append creates and holds it.
     assert_eq!(first.open_part(), Ok(0));
     assert_eq!(second.open_part(), Ok(0));
     first.append(b"abc").unwrap();
@@ -187,8 +175,6 @@ fn two_fetches_never_hold_one_part() {
     assert_eq!(later.open_part(), Ok(0));
 }
 
-/// The same race through the whole fetch: the second fetch stops on the
-/// lock, typed, and the first keeps exactly the file.
 #[test]
 fn a_second_fetch_of_one_output_stops_on_the_lock_and_the_first_keeps_the_file() {
     struct Serving(Vec<u8>);
@@ -209,7 +195,6 @@ fn a_second_fetch_of_one_output_stops_on_the_lock_and_the_first_keeps_the_file()
     let out = root.path().join("file.bin");
     let bytes: Vec<u8> = (0..70_000).map(|index| (index % 253) as u8).collect();
     let file = held(&bytes);
-    // The first fetch's part, held, with one range in it.
     let mut first = DiskFiles::new(&out, &file).unwrap();
     first.append(&bytes[..32_768]).unwrap();
     let mut second = DiskFiles::new(&out, &file).unwrap();
@@ -238,12 +223,8 @@ fn a_second_fetch_of_one_output_stops_on_the_lock_and_the_first_keeps_the_file()
     assert!(!part_path(&out, &file).exists());
 }
 
-/// What is checked is the part on disk: a part with other bytes in it is
-/// discarded, and the output never appears.
 #[test]
 fn a_part_of_other_bytes_on_disk_is_discarded_and_no_output_appears() {
-    /// A complete part still asks its last range, answered here as the
-    /// file is.
     struct Right;
     impl HeldFileSource for Right {
         fn read(&mut self, _: &HeldFile, range: HeldRange) -> Result<RangeAnswer, GatewayError> {
@@ -285,7 +266,6 @@ fn an_output_name_with_no_room_for_a_part_is_refused_up_front() {
     let file = held(b"abc");
     let longest = "n".repeat(MAX_NAME_BYTES - PART_SUFFIX_BYTES);
     let out = root.path().join(&longest);
-    // The suffix is exactly what the part adds to the name.
     let part = part_path(&out, &file);
     assert_eq!(
         part.file_name().unwrap().len(),
@@ -326,13 +306,9 @@ fn an_output_that_is_not_a_regular_file_of_the_size_is_not_opened() {
     fs::write(&out, b"abcd").unwrap();
     assert_eq!(look(&mut files), (Ok(OutputFound::Other), false));
     fs::write(&out, b"xyz").unwrap();
-    // The size is not the digest: it is read, and the caller checks it.
     assert_eq!(look(&mut files), (Ok(OutputFound::Read(3)), true));
 }
 
-/// A link at the output's name is never followed: one to the very file is
-/// refused, and one that leads nowhere is refused before anything is dialled
-/// and is never written through when the part is kept.
 #[cfg(unix)]
 #[test]
 fn a_link_at_the_output_is_refused_and_never_followed() {
@@ -361,8 +337,6 @@ fn a_link_at_the_output_is_refused_and_never_followed() {
     assert_eq!(fs::read_link(&out).unwrap(), target);
 }
 
-/// There is no check before the publish: the link itself refuses whatever
-/// is at the output's name when it is made, a directory included.
 #[test]
 fn keeping_refuses_whatever_is_at_the_output_when_it_links() {
     let root = tempfile::tempdir().unwrap();
@@ -388,12 +362,9 @@ fn a_part_no_fetch_holds_is_removed_and_a_held_one_stays() {
     drop(holder);
     DiskFiles::new(&out, &file).unwrap().remove_unheld_part();
     assert!(!part_path(&out, &file).exists());
-    // With no part, there is nothing to do.
     DiskFiles::new(&out, &file).unwrap().remove_unheld_part();
 }
 
-/// What `hold` checks after taking the lock: a name moved to another file
-/// is seen, so the part is held once more from the name.
 #[test]
 fn a_name_moved_to_another_file_no_longer_names_the_one_held() {
     let root = tempfile::tempdir().unwrap();
@@ -407,10 +378,6 @@ fn a_name_moved_to_another_file_no_longer_names_the_one_held() {
     assert_eq!(still_named(&path, &held), cfg!(not(unix)));
 }
 
-/// Review P2 (PR #765): a part one conversation's fetch assembled is never
-/// another conversation's. A complete part left when the output appeared
-/// is not resumed by a fetch of the same bytes for another conversation,
-/// which reads every range from the gateway itself.
 #[test]
 fn a_part_assembled_for_one_conversation_is_never_used_for_another() {
     struct Serving {
@@ -447,14 +414,12 @@ fn a_part_assembled_for_one_conversation_is_never_used_for_another() {
         "application/octet-stream",
         bytes.len() as u64,
     );
-    // A's fetch assembles the whole part, then finds the output there.
     let mut files = DiskFiles::new(&out, &in_a).unwrap();
     files.append(&bytes).unwrap();
     fs::write(&out, b"someone's").unwrap();
     assert_eq!(files.keep(), Err(KeepRefusal::OutputExists));
     drop(files);
     fs::remove_file(&out).unwrap();
-    // B's fetch of the same bytes finds no part of its own.
     let mut source = Serving {
         bytes: bytes.clone(),
         asked: vec![],
@@ -470,7 +435,6 @@ fn a_part_assembled_for_one_conversation_is_never_used_for_another() {
     assert_eq!(progress.resumed_from, 0);
     assert_eq!(source.asked, [0, 32_768]);
     assert_eq!(fs::read(&out).unwrap(), bytes);
-    // A's part is still A's, untouched.
     assert_eq!(fs::read(part_path(&out, &in_a)).unwrap(), bytes);
 }
 

@@ -28,7 +28,6 @@ it("lets go of what the list said when the tab is left, and only then", async ()
   const onLeave = vi.fn()
   await React.act(async () =>
     root.render(
-      // Development mode mounts, unmounts and mounts again: not a leave.
       React.createElement(
         React.StrictMode,
         null,
@@ -43,7 +42,6 @@ it("lets go of what the list said when the tab is left, and only then", async ()
   await React.act(async () => move("show"))
   await React.act(async () => move("close"))
   expect(onLeave).toHaveBeenCalledTimes(2)
-  // Leaving something already left is nothing new.
   await React.act(async () => move("leave"))
   expect(onLeave).toHaveBeenCalledTimes(2)
 })

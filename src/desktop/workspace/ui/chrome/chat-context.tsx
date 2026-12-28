@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react"
-import { conversationLeasePlace } from "@nessa/client"
+import { conversationLeasePlace } from "@nessa/client/internal"
 import { Button } from "@nessa-ui/react/button"
 import { GroupHeader } from "@nessa-ui/react/group-header"
 import { formatFileSize } from "@nessa-ui/react/file-preview"
@@ -7,12 +7,19 @@ import { SavePublishedFile } from "../../../../conversation"
 import { DesktopIcon, type DesktopIconRole } from "../../../ui/icons"
 import { openView, toggleChatContextSection } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectChatContextFolded, selectTranscript } from "../../adapters/store/selectors"
+import {
+  selectChatContextFolded,
+  selectMovesAway,
+  selectRunsInTheCloud,
+  selectTranscript,
+} from "../../adapters/store/selectors"
 import type { Transcript } from "../../model/transcript"
+import { folderName } from "../../model/folder-name"
 import { useNativePlugins } from "../../../widgets"
 import { useAccessoryOpen } from "../../adapters/store/widget-hosts"
 import { toDecide } from "../../model/decisions"
 import { useDecisions } from "./decisions-source"
+import { ChatPlaceRow } from "./chat-place"
 import { ChangesSection } from "./changes-section"
 import "./chat-context.css"
 
@@ -28,7 +35,7 @@ export function ChatContext({ sessionId }: { sessionId: string }) {
   return (
     <section className="chat-context" aria-label="Chat details" data-chat-context>
       <Section id="environment" label="Environment" shut={shut} onToggle={toggle}>
-        <Environment transcript={transcript} />
+        <Environment sessionId={sessionId} transcript={transcript} />
       </Section>
       <ChangesSection sessionId={sessionId} />
       <Section id="context" label="Context" shut={shut} onToggle={toggle}>
@@ -103,6 +110,12 @@ function Outputs({
   const dispatch = useWorkspaceDispatch()
   const published = transcript?.published ?? []
   const total = Math.max(transcript?.publishedTotal ?? 0, published.length)
+  if (transcript?.publishedUnread)
+    return (
+      <Section id="outputs" label="Outputs" shut={shut} onToggle={onToggle}>
+        <p className="chat-context-none">Files could not be read.</p>
+      </Section>
+    )
   if (total === 0) return null
   const open = (file?: string) => dispatch(openView({ kind: "outputs", sessionId, file }))
   return (
@@ -119,11 +132,11 @@ function Outputs({
               <button
                 type="button"
                 className="chat-context-output-open"
-                title={file.name}
+                title={file.title ?? file.name}
                 onClick={() => open(key)}
               >
                 <DesktopIcon name="file" size={16} aria-hidden="true" />
-                <span className="chat-context-name">{file.name}</span>
+                <span className="chat-context-name">{file.title ?? file.name}</span>
                 <span className="chat-context-trail">{formatFileSize(file.size)}</span>
               </button>
               <SavePublishedFile conversationId={sessionId} file={file} />
@@ -208,13 +221,6 @@ function Row({
   )
 }
 
-/**
- * What each widget plugin has for this chat, such as its subagents (ADR 326's
- * `SessionAccessory`): one row each, named by the plugin, holding the
- * plugin's own control, which opens its tab for this chat in the panel. A
- * plugin with nothing for this chat draws nothing, and its row is not shown
- * (`chat-context.css`).
- */
 function PluginRows({ sessionId }: { sessionId: string }) {
   const plugins = useNativePlugins()
   const open = useAccessoryOpen(sessionId)
@@ -230,21 +236,33 @@ function PluginRows({ sessionId }: { sessionId: string }) {
   )
 }
 
-/** Where the agent runs, and the folder it works in there. */
-function Environment({ transcript }: { transcript: Transcript | undefined }) {
+function Environment({
+  sessionId,
+  transcript,
+}: {
+  sessionId: string
+  transcript: Transcript | undefined
+}) {
+  const moves = useWorkspaceSelector((state) => selectMovesAway(state, sessionId))
+  const isCopy = useWorkspaceSelector((state) => selectRunsInTheCloud(state, sessionId))
   const lease = transcript?.lease
   const place =
     lease && lease.state !== "unreadable" ? conversationLeasePlace(lease) : undefined
   const workspace = transcript?.runtime?.workspace
-  if (!place && !workspace) return <p className="chat-context-none">Not started yet</p>
+  if (!moves && !place && !workspace)
+    return <p className="chat-context-none">Not started yet</p>
   return (
     <>
-      {place ? <Row icon="device" label={place} /> : null}
+      {moves ? (
+        <ChatPlaceRow sessionId={sessionId} folder={workspace} />
+      ) : place ? (
+        <Row icon="device" label={place} />
+      ) : null}
       {workspace ? (
         <Row
           icon="folder"
           label={folderName(workspace)}
-          trail={workspace}
+          trail={moves && isCopy ? "Its own copy" : workspace}
           title={workspace}
         />
       ) : null}
@@ -252,7 +270,6 @@ function Environment({ transcript }: { transcript: Transcript | undefined }) {
   )
 }
 
-/** The model the chat runs, and how much its catalog says it can hold. */
 function ContextFacts({ transcript }: { transcript: Transcript | undefined }) {
   const runtime = transcript?.runtime
   if (!runtime) return <p className="chat-context-none">Not started yet</p>
@@ -265,11 +282,6 @@ function ContextFacts({ transcript }: { transcript: Transcript | undefined }) {
   )
 }
 
-/**
- * Each published file once, newest first, keyed by its name. The view lists
- * the newest record for each name (#1566), so a name is one file whose bytes
- * a republish replaces: its tab stays, and no window of records shifts a key.
- */
 export function publishedKeys<T extends { artifactId: string }>(
   published: readonly T[],
 ): { file: T; key: string }[] {
@@ -280,13 +292,6 @@ export function publishedKeys<T extends { artifactId: string }>(
   return [...keyed.values()]
 }
 
-/** The last part of a path, which is what people call a folder by. */
-export function folderName(path: string): string {
-  const parts = path.split(/[\\/]+/).filter(Boolean)
-  return parts[parts.length - 1] ?? path
-}
-
-/** A token count as people say it: 200K, 1M. */
 export function tokens(count: number): string {
   if (count >= 1_000_000) return `${trim(count / 1_000_000)}M`
   if (count >= 1_000) return `${trim(count / 1_000)}K`

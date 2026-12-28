@@ -1,3 +1,5 @@
+import type { ReadCause } from "./page-reads"
+
 export type PageInk = "light" | "dark"
 
 export type PageTint =
@@ -5,7 +7,7 @@ export type PageTint =
   | { kind: "tinted"; from: string; color: string; ink: PageInk; unanswered: number }
 
 export type PageTintEvent =
-  { kind: "read"; url: string; color: string | null } | { kind: "gone" }
+  { kind: "read"; url: string; color: string | null; cause: ReadCause } | { kind: "gone" }
 
 export const noTint: PageTint = { kind: "none" }
 
@@ -80,6 +82,7 @@ export function stepTint(tint: PageTint, event: PageTintEvent): PageTint {
   if (tint.kind === "none") return tint
   if (tint.from === event.url)
     return tint.unanswered === 0 ? tint : { ...tint, unanswered: 0 }
+  if (event.cause === "page") return tint
   const unanswered = tint.unanswered + 1
   return unanswered >= heldReads ? noTint : { ...tint, unanswered }
 }

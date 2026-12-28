@@ -37,22 +37,48 @@ function opened(
     desktop,
     place: "sidebar",
     trust,
+    tools: [],
   }
 }
 
-export const SmallApp = sheet(opened(["chats.change", "records.change"], []))
+const tool = (name: string, description: string) => ({ name, description })
+
+export const LendsTools = sheet({
+  ...opened(["sessions.change"], []),
+  tools: [
+    tool("tap", "Tap the screen of the phone beside the chat"),
+    tool("screenshot", "Take a picture of the screen"),
+  ],
+})
+
+export const LendsManyTools = sheet({
+  ...opened(["sessions.change"], []),
+  tools: [
+    tool("tap", "Tap the screen"),
+    tool("type", "Type into the field that is selected"),
+    tool("home", "Go to the home screen"),
+    tool(
+      "swipe",
+      "Swipe from one point of the screen to another, as fast as a finger would",
+    ),
+    tool("open", `Open https://example.com/${"workspaces/student/projects/".repeat(4)}`),
+    tool("shake", "Shake the phone"),
+  ],
+})
+
+export const SmallApp = sheet(opened(["sessions.change", "records.change"], []))
 
 export const BigApp = sheet(
   opened(
     [
-      "chats.read",
-      "chats.change",
+      "sessions.read",
+      "sessions.change",
       "issues.change",
       "artifacts.change",
       "records.change",
-      "workspace.change",
-      "chats.read.everywhere",
-      "chats.change.everywhere",
+      "window.change",
+      "sessions.read.everywhere",
+      "sessions.change.everywhere",
       "issues.change.everywhere",
       "artifacts.change.everywhere",
     ],
@@ -61,7 +87,7 @@ export const BigApp = sheet(
 )
 
 export const ChangesAgents = sheet(
-  opened(["chats.change", "agents.read", "agents.change.everywhere"], []),
+  opened(["sessions.change", "agents.read", "agents.change.everywhere"], []),
 )
 
 export const ChangesProjects = sheet(
@@ -76,21 +102,27 @@ export const ChangesProjects = sheet(
   ),
 )
 
-export const AllowsEverything = sheet(opened(["chats.change", "everything"], []))
+export const AllowsEverything = sheet(opened(["sessions.change", "everything"], []))
 
-export const Blocked = sheet(opened(["chats.read", "chats.change"], [], "blocked"))
+export const Blocked = sheet(opened(["sessions.read", "sessions.change"], [], "blocked"))
 
-export const UnknownAsk = sheet(opened(["chats.read", "camera"], []))
+export const UnknownAsk = sheet(opened(["sessions.read", "camera"], []))
 
 export const UpdateAsksAgain = sheet({
   type: "openUpdate",
   seq: 1,
   appId: "student-workspace",
   digest: "e".repeat(64),
-  capabilities: ["chats.read", "chats.change", "issues.change", "issues.read.everywhere"],
+  capabilities: [
+    "sessions.read",
+    "sessions.change",
+    "issues.change",
+    "issues.read.everywhere",
+  ],
   desktop: ["notifications"],
-  off: ["chats.change", "issues.read.everywhere"],
+  off: ["sessions.change", "issues.read.everywhere"],
   trust: "local",
+  tools: [],
 })
 
 export const UpdateGroupApart = sheet({
@@ -99,14 +131,15 @@ export const UpdateGroupApart = sheet({
   appId: "student-workspace",
   digest: "f".repeat(64),
   capabilities: [
-    "chats.read",
-    "chats.change",
+    "sessions.read",
+    "sessions.change",
     "issues.change",
     "artifacts.change",
     "records.change",
-    "workspace.change",
+    "window.change",
   ],
   desktop: ["notifications"],
-  off: ["chats.change"],
+  off: ["sessions.change"],
   trust: "local",
+  tools: [],
 })

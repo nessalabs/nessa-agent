@@ -1,67 +1,50 @@
-//! Domain records with private fields and explicit construction rules.
-//! IDs describe ownership and linkage; callers resolve whether those records exist.
-//! All timestamps are Unix seconds. No model reads time or performs persistence.
 use super::{
     Action, AudienceId, CredentialId, CredentialLifecycle, CredentialTransition, DomainError,
     Initiator, IssuanceCause, MembershipId, OrganizationId, PrincipalId, ResourceId,
     RevocationCause, Supersession, TransitionCause,
 };
-use nessa_types::app_rights::{AppMethodRight, AppRight, AppRightReach};
+use nessa_types::app_rights::{AppMethodRight, AppRightReach, PluginRight};
 
-/// The read action: the grant a device's or a reading peer's pairing issues.
-pub(crate) const CONVERSATION_READ: &str = "conversation.read";
-
-/// The environment action: the grant an environment peer's pairing issues. Its
-/// holder may connect to this gateway as an environment and admit the leases
-/// this gateway issues it; it reads nothing.
 pub(crate) const ENVIRONMENT_SERVE: &str = "environment.serve";
 
 pub use nessa_auth_core::membership::{MembershipRole, MembershipStatus, PrincipalKind};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// Stable identity of a human, agent, or integration; membership is separate.
 pub struct Principal {
     id: PrincipalId,
     kind: PrincipalKind,
 }
 
 impl Principal {
-    /// Create an actor from a stable `id` and descriptive `kind`; no membership is created.
     pub fn new(id: PrincipalId, kind: PrincipalKind) -> Self {
         Self { id, kind }
     }
 
-    /// Stable identifier of this record.
     pub fn id(&self) -> &PrincipalId {
         &self.id
     }
 
-    /// Actor classification; not an authorization role.
     pub fn kind(&self) -> PrincipalKind {
         self.kind
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// Resource ownership boundary. A local personal organization needs no hosted account.
 pub struct Organization {
     id: OrganizationId,
 }
 
 impl Organization {
-    /// Create an ownership container from its stable `id`; no online account is required.
     pub fn new(id: OrganizationId) -> Self {
         Self { id }
     }
 
-    /// Stable identifier of this record.
     pub fn id(&self) -> &OrganizationId {
         &self.id
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// A principal’s role and current membership state in one organization.
 pub struct Membership {
     id: MembershipId,
     principal_id: PrincipalId,
@@ -71,9 +54,6 @@ pub struct Membership {
 }
 
 impl Membership {
-    /// Create a membership linking `principal_id` to `organization_id`.
-    /// `id` identifies the membership record; `role` and `status` come from the
-    /// configured membership authority. This constructor does not authorize a role change.
     pub fn new(
         id: MembershipId,
         principal_id: PrincipalId,
@@ -90,78 +70,69 @@ impl Membership {
         }
     }
 
-    /// Stable identifier of this record.
     pub fn id(&self) -> &MembershipId {
         &self.id
     }
-    /// Principal to which this record is bound.
     pub fn principal_id(&self) -> &PrincipalId {
         &self.principal_id
     }
-    /// Organization that owns this record or resource.
     pub fn organization_id(&self) -> &OrganizationId {
         &self.organization_id
     }
-    /// Current organization role; callers must not cache it as permanent permission.
     pub fn role(&self) -> MembershipRole {
         self.role
     }
-    /// Current membership state supplied by its authority.
     pub fn status(&self) -> MembershipStatus {
         self.status
     }
-    /// Whether the membership is active; this alone does not grant any action.
     pub fn is_active(&self) -> bool {
         self.status == MembershipStatus::Active
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// Exact resource identity together with its authoritative owning organization.
 pub struct Resource {
     organization_id: OrganizationId,
     id: ResourceId,
     owner_membership: Option<MembershipId>,
     panel_membership: Option<MembershipId>,
+    account_person: Option<PrincipalId>,
     app_call: Option<AppCall>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct AppCall {
-    pub(crate) method: String,
-    pub(crate) rights: Vec<AppRight>,
-    pub(crate) need: Option<(AppMethodRight, AppRightReach)>,
-    pub(crate) asks: Vec<String>,
-    /// What the app already uses, when the call is asked about its limits
-    /// (`appCredential.use`).
-    pub(crate) usage: Option<AppCallUsage>,
+pub struct AppCall {
+    pub method: String,
+    pub rights: Vec<PluginRight>,
+    pub need: Option<(AppMethodRight, AppRightReach)>,
+    pub asks: Vec<String>,
+    pub usage: Option<AppCallUsage>,
 }
 
-/// An app's conversations as one call finds them: facts for policy's
-/// limits, not a verdict.
+impl AppCall {
+    pub const CREATES: &str = "sessions.create";
+    pub const SENDS: &str = "sessions.send";
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct AppCallUsage {
-    pub(crate) conversations: u64,
-    pub(crate) running: u64,
-    /// The call would start a run in a conversation that is not running.
-    pub(crate) starts_run: bool,
+pub struct AppCallUsage {
+    pub conversations: u64,
+    pub running: u64,
+    pub starts_run: bool,
 }
 
 impl Resource {
-    /// Identify `id` inside its owning `organization_id`.
-    /// The caller must resolve ownership from trusted state and use IDs that are
-    /// unique across resource kinds within the organization.
     pub fn new(organization_id: OrganizationId, id: ResourceId) -> Self {
         Self {
             organization_id,
             id,
             owner_membership: None,
             panel_membership: None,
+            account_person: None,
             app_call: None,
         }
     }
 
-    /// Attach the owning membership read from the resource's authority.
     pub(crate) fn with_owner_membership(mut self, owner: MembershipId) -> Self {
         self.owner_membership = Some(owner);
         self
@@ -171,8 +142,6 @@ impl Resource {
         self.owner_membership.as_ref()
     }
 
-    /// Attach the owner's desktop window membership (the provisioned panel
-    /// surface), which may act for the owner where a policy says so.
     pub(crate) fn with_panel_membership(mut self, panel: MembershipId) -> Self {
         self.panel_membership = Some(panel);
         self
@@ -182,8 +151,16 @@ impl Resource {
         self.panel_membership.as_ref()
     }
 
-    /// Attach the method an app session asks to call and its approved
-    /// operations.
+    #[must_use]
+    pub fn with_account_person(mut self, person: PrincipalId) -> Self {
+        self.account_person = Some(person);
+        self
+    }
+
+    pub(crate) fn account_person(&self) -> Option<&PrincipalId> {
+        self.account_person.as_ref()
+    }
+
     pub(crate) fn with_app_call(mut self, call: AppCall) -> Self {
         self.app_call = Some(call);
         self
@@ -193,40 +170,33 @@ impl Resource {
         self.app_call.as_ref()
     }
 
-    /// Organization that owns this record or resource.
     pub fn organization_id(&self) -> &OrganizationId {
         &self.organization_id
     }
-    /// Stable identifier of this record.
     pub fn id(&self) -> &ResourceId {
         &self.id
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// Permission limit for one exact action and resource. No wildcard matching is implied.
 pub struct Grant {
     action: Action,
     resource: Resource,
 }
 
 impl Grant {
-    /// Limit access to the supplied `action` on exactly `resource`; policy must still allow it.
     pub fn new(action: Action, resource: Resource) -> Self {
         Self { action, resource }
     }
-    /// Exact application-owned action name.
     pub fn action(&self) -> &Action {
         &self.action
     }
-    /// Exact resource covered by this grant.
     pub fn resource(&self) -> &Resource {
         &self.resource
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// Secret-free credential metadata bound to one principal, organization, and audience.
 pub struct Credential {
     id: CredentialId,
     principal_id: PrincipalId,
@@ -237,15 +207,6 @@ pub struct Credential {
 }
 
 impl Credential {
-    /// Build metadata for a newly issued, unrevoked credential.
-    ///
-    /// `id` identifies the binding, `principal_id` the actor, `organization_id` the
-    /// tenant, and `audience_id` the deployment allowed to accept the proof.
-    /// `issued_at` is inclusive and `expires_at` exclusive, both in Unix seconds.
-    /// `grants` may be empty; every resource must belong to `organization_id`.
-    ///
-    /// Returns an error if expiry is not after issuance or a grant crosses tenants.
-    /// This validates metadata only; it neither mints nor verifies a secret.
     pub fn new(
         id: CredentialId,
         principal_id: PrincipalId,
@@ -272,53 +233,39 @@ impl Credential {
         })
     }
 
-    /// Stable identifier of this record.
     pub fn id(&self) -> &CredentialId {
         &self.id
     }
-    /// Principal to which this record is bound.
     pub fn principal_id(&self) -> &PrincipalId {
         &self.principal_id
     }
-    /// Organization that owns this record or resource.
     pub fn organization_id(&self) -> &OrganizationId {
         &self.organization_id
     }
-    /// Deployment allowed to accept this credential.
     pub fn audience_id(&self) -> &AudienceId {
         &self.audience_id
     }
-    /// Inclusive start of validity, in Unix seconds.
     pub fn issued_at(&self) -> u64 {
         self.lifecycle.issued_at
     }
-    /// Exclusive end of validity, in Unix seconds.
     pub fn expires_at(&self) -> Option<u64> {
         self.lifecycle.expires_at
     }
-    /// Recorded revocation time in Unix seconds, or None if never revoked.
     pub fn revoked_at(&self) -> Option<u64> {
         self.lifecycle.revoked_at
     }
-    /// Credential restrictions; an empty list grants no product actions.
     pub fn grants(&self) -> &[Grant] {
         &self.grants
     }
 
-    /// Check `now` (Unix seconds) against issuance, exclusive expiry, and revocation.
-    /// Any recorded revocation denies use, even when `now` precedes that record.
-    /// This is a lifetime check, not proof verification or permission evaluation.
     pub fn is_valid_at(&self, now: u64) -> bool {
         self.lifecycle.is_valid_at(now)
     }
 
-    /// The lifecycle fields a transition can change.
     pub fn lifecycle(&self) -> CredentialLifecycle {
         self.lifecycle
     }
 
-    /// Evidence that this credential was created by `cause` on behalf of
-    /// `initiator`. Only a credential that has never been revoked can be issued.
     pub fn issued(
         &self,
         cause: IssuanceCause,
@@ -334,19 +281,10 @@ impl Credential {
         )
     }
 
-    /// Restore a stored revocation time under the same rule as a live one.
-    /// Storage calls this while rebuilding a credential; it yields no evidence
-    /// because the change already happened.
     pub fn restore_revoked_at(&mut self, revoked_at: u64) -> Result<(), DomainError> {
         self.lifecycle.record_revocation(revoked_at).map(|_| ())
     }
 
-    /// Deliberately revoke at `revoked_at` (Unix seconds), including after expiry,
-    /// on behalf of `initiator`. Repeated calls succeed without changing the
-    /// original record and return no new evidence. A first revocation cannot
-    /// precede issuance: the time is the caller's request, so the caller is told.
-    /// The caller must persist the change and its evidence together before
-    /// acknowledging it or publishing an invalidation.
     pub fn revoke(
         &mut self,
         revoked_at: u64,
@@ -369,11 +307,6 @@ impl Credential {
         ))
     }
 
-    /// Retire this credential automatically because `by` replaces it, at the
-    /// later of `at` and this credential's own issuance. An automatic
-    /// supersession has no caller to correct an odd timestamp, so it is clamped
-    /// forward rather than rejected. Already-revoked credentials are unchanged
-    /// and yield no evidence.
     pub fn supersede(
         &mut self,
         at: u64,
@@ -410,7 +343,7 @@ mod tests {
             100,
             200,
             vec![Grant::new(
-                Action::new("conversation.read").unwrap(),
+                Action::new("sessions.history").unwrap(),
                 Resource::new(
                     OrganizationId::new(grant_organization).unwrap(),
                     ResourceId::new("conversation-1").unwrap(),

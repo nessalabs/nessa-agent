@@ -3,10 +3,8 @@ use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 
 use super::consent::{cross_site, escape, guarded, page, redirected, unavailable};
-use crate::github::application::{
-    AppRegistrations, RegistrationRefusal, Settled, REGISTRATION_TTL,
-};
 use crate::product::ProductRouteState;
+use nessa_github_access::{AppRegistrations, RegistrationRefusal, Settled, REGISTRATION_TTL};
 
 const COOKIE_PREFIX: &str = "nessa-github-app-";
 const MAX_NONCE_BYTES: usize = 64;

@@ -8,6 +8,7 @@ mod runner_tokens;
 mod secrets;
 mod snapshots;
 mod store;
+mod telling;
 mod workload;
 
 #[cfg(feature = "contract-tests")]
@@ -29,7 +30,7 @@ pub use controller::{
 };
 pub use egress_policy::{
     AllowSet, EgressAllowSet, EgressCandidate, EgressError, EgressHostPolicy, EgressOrigin,
-    EgressReading, EgressVerdict, NoProfileConnectors, ProfileGitHosts, GIT_PORT,
+    EgressReading, EgressVerdict, ProfileGitHosts, GIT_PORT,
 };
 pub use metering::{
     hello_measures, measures_of, refusal_label, MeteredAudit, MeteredProvider, SandboxMeasure,
@@ -47,4 +48,5 @@ pub use runner_tokens::{
 pub use secrets::{bootstrap_token, sandbox_root_ca, SandboxSecrets, SecretError};
 pub use snapshots::{PresignedDownload, RunnerArchives, SecretSource, SecretValue, SnapshotBlobs};
 pub use store::{SandboxStore, SandboxStoreError, Stored};
+pub use telling::{SweepChecks, TellingAudit};
 pub use workload::{IssueError, WorkloadCertificate, WorkloadIssuer, WORKLOAD_TTL};

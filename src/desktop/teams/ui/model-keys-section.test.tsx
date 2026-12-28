@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { modelAccountRefusal, NessaRpcError } from "@nessa/client"
+import { modelAccountRefusal, NessaRpcError } from "@nessa/client/internal"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { KeyChange, ModelKeys } from "../model/model-keys"
 import { ModelKeysSection } from "./model-keys-section"

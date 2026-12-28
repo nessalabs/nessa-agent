@@ -12,7 +12,7 @@ export default story(
       "world.local",
       "world.window.chromium",
       "agent.mock",
-      "artifact.comments",
+      "artifacts.listComments",
       "artifact.window",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
@@ -34,29 +34,33 @@ export default story(
     const long = (mark: string) => mark.repeat(4096)
     const threads: string[] = []
     for (let n = 0; n < 9; n += 1) {
-      const { comment } = await owner.artifacts.comment({
-        conversationId: chat,
-        requestId: randomUUID(),
-        artifactId: plan.artifactId,
-        version: 1,
-        text: long(String(n)),
-      })
+      const { comment } = await owner.artifacts.addComment(
+        {
+          sessionId: chat,
+          artifactId: plan.artifactId,
+          version: 1,
+          text: long(String(n)),
+        },
+        { requestId: randomUUID() },
+      )
       threads.push(comment.commentId)
     }
     for (let n = 0; n < 10; n += 1)
-      await owner.artifacts.reply({
-        conversationId: chat,
-        requestId: randomUUID(),
-        artifactId: plan.artifactId,
-        commentId: threads[0] ?? "",
-        text: long("r"),
-      })
-    const firstPage = await owner.artifacts.comments({
-      conversationId: chat,
+      await owner.artifacts.addReply(
+        {
+          sessionId: chat,
+          artifactId: plan.artifactId,
+          commentId: threads[0] ?? "",
+          text: long("r"),
+        },
+        { requestId: randomUUID() },
+      )
+    const firstPage = await owner.artifacts.listComments({
+      sessionId: chat,
       artifactId: plan.artifactId,
     })
     assert.ok(firstPage.next, "the threads take more than one page")
-    assert.ok(firstPage.comments[0]?.earlier, "the busy thread names older replies")
+    assert.ok(firstPage.items[0]?.earlier, "the busy thread names older replies")
 
     const window = await people.owner.window("chromium")
     const page = window.page
@@ -97,12 +101,12 @@ export default story(
     const written: string[] = []
     let cursor: string | undefined
     do {
-      const next = await owner.artifacts.comments({
-        conversationId: chat,
+      const next = await owner.artifacts.listComments({
+        sessionId: chat,
         artifactId: plan.artifactId,
-        ...(cursor === undefined ? {} : { cursor }),
+        ...(cursor === undefined ? {} : { after: cursor }),
       })
-      written.push(...next.comments.map((comment) => comment.text))
+      written.push(...next.items.map((comment) => comment.text))
       cursor = next.next
     } while (cursor !== undefined)
     assert.equal(written.at(-1), "A window comment", "the text is sent trimmed")

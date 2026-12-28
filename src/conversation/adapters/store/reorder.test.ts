@@ -15,11 +15,13 @@ function deferred<T>() {
 }
 function view(ids: string[]): ConversationView {
   return {
-    conversationId: "server",
+    sessionId: "server",
     artifacts: [],
     notes: [],
     unreadable: [],
     unreadableTruncated: false,
+    agent: "claude",
+    model: "claude-sonnet-5",
     approvalMode: "ask",
     approvalModes: [
       { id: "ask", name: "Provider asks", description: "Provider asks where required." },
@@ -36,7 +38,7 @@ function view(ids: string[]): ConversationView {
     questions: [],
     tools: [],
     pending: ids.map((executionId) => ({
-      executionId,
+      turnId: executionId,
       text: executionId,
       attachments: [],
       files: [],
@@ -106,7 +108,7 @@ for (const outcome of [
       }),
     )
     const tab = store.getState().conversation.conversations[0]!
-    expect(tab.remote?.pending.map((item) => item.executionId)).toEqual(serverOrder)
+    expect(tab.remote?.pending.map((item) => item.turnId)).toEqual(serverOrder)
     expect(reorder).toHaveBeenCalledExactlyOnceWith("server", ["b", "a"])
     expect(send).not.toHaveBeenCalled()
     expect(remove).not.toHaveBeenCalled()
@@ -134,7 +136,7 @@ it("refreshes after a lost reorder acknowledgement without replaying the control
     }),
   )
   const tab = store.getState().conversation.conversations[0]!
-  expect(tab.remote?.pending.map((item) => item.executionId)).toEqual(["b", "a"])
+  expect(tab.remote?.pending.map((item) => item.turnId)).toEqual(["b", "a"])
   expect(tab.error).toBe("acknowledgement lost")
   expect(reorder).toHaveBeenCalledTimes(1)
   expect(read).toHaveBeenCalledTimes(1)
@@ -142,7 +144,7 @@ it("refreshes after a lost reorder acknowledgement without replaying the control
 })
 it("captures order before awaiting creation and rejects duplicate controls while busy", async () => {
   const effects = scenarioEffects("echo")
-  const gate = deferred<{ conversationId: string }>()
+  const gate = deferred<{ sessionId: string }>()
   const create = vi.fn(() => gate.promise)
   const reorder = vi.fn(async () => "applied" as const)
   const store = makeStore(
@@ -169,7 +171,7 @@ it("captures order before awaiting creation and rejects duplicate controls while
   )
   expect(create).toHaveBeenCalledTimes(1)
   expect(reorder).not.toHaveBeenCalled()
-  gate.resolve({ conversationId: "server" })
+  gate.resolve({ sessionId: "server" })
   await first
   expect(reorder).toHaveBeenCalledExactlyOnceWith("server", ["b", "a"])
 })

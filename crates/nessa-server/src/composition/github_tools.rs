@@ -1,10 +1,10 @@
-//! Fixed GitHub reads from an admitted live agent turn. The token stays here.
 use crate::conversation::application::{AgentToolRequest, ConversationService};
-use crate::github::application::{GithubConnections, GithubReadError, GithubReadFailure};
-use crate::github::domain::{GithubReadKind, GithubRepository};
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
+use nessa_github::application::GithubReadFailure;
+use nessa_github::domain::{GithubReadKind, GithubRepository};
+use nessa_github_access::{GithubConnections, GithubReadError};
+use nessa_sdk::sessions::SessionId;
+use nessa_session_view::domain::ConversationId;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::{Arc, OnceLock};
@@ -27,7 +27,7 @@ impl GithubTools {
     }
 
     pub(super) fn attach(&self, service: ConversationService) {
-        let _ = self.service.set(service);
+        assert!(self.service.set(service).is_ok(), "service wired once");
     }
 }
 
@@ -103,11 +103,11 @@ impl BuiltInServer for GithubTools {
         vec!["github-read/1".into()]
     }
 
-    fn skills(&self) -> Option<&nessa_sdk::domain::mcp_skills::SkillCatalog> {
-        static SKILLS: std::sync::OnceLock<nessa_sdk::domain::mcp_skills::SkillCatalog> =
+    fn skills(&self) -> Option<&nessa_sdk::mcp_skills::SkillCatalog> {
+        static SKILLS: std::sync::OnceLock<nessa_sdk::mcp_skills::SkillCatalog> =
             std::sync::OnceLock::new();
         Some(SKILLS.get_or_init(|| {
-            use nessa_sdk::domain::mcp_skills::{SkillCatalog, SkillDefinition, SkillFile};
+            use nessa_sdk::mcp_skills::{SkillCatalog, SkillDefinition, SkillFile};
             SkillCatalog::new(vec![SkillDefinition {
                 skill_path: "nessa-github".to_owned(),
                 files: vec![SkillFile::markdown(
@@ -201,8 +201,6 @@ description: Read GitHub repositories, issues, and pull requests using the signe
                     Ok(path) => path,
                     Err(_) => return failed("invalid_request"),
                 };
-                // The relay fixes the source session and call. The caller
-                // cannot supply an actor or an authority claim in arguments.
                 if service
                     .admit_agent_tool(
                         source,

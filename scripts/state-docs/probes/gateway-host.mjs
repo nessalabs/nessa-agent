@@ -1,5 +1,3 @@
-// Finite safety weakenings for the gateway, native host and relay owners.
-// The harness resolves each document through the catalog and never edits its model.
 export const probes = [
   {
     document: "gateway-issue-lifecycle",
@@ -101,8 +99,6 @@ export const probes = [
     document: "gateway-app-principal-teardown",
     name: "Teardown does not wait for calls already admitted",
     expectedRules: ["UninstallLeavesNothing"],
-    // Fence and select both take the gate; either alone is enough, so the
-    // control removes the wait from both.
     mutate: (spec) =>
       spec
         .replace('/\\ tear = "revoked" /\\ holder = 0', '/\\ tear = "revoked"')
@@ -208,7 +204,6 @@ export const probes = [
     document: "gateway-peer-discovery",
     name: "Publish after observing the credential is noncurrent",
     expectedRules: ["PublishOnlyObservedCurrent"],
-    // Allow a bad publish while still letting the next refresh withdraw it.
     mutate: (spec) =>
       spec.replace(
         'phase = "Active" /\\ credential = "current")',
@@ -343,9 +338,25 @@ export const probes = [
     expectedRules: ["PhysicalStopBeforeReceipt"],
     mutate: (spec) =>
       spec.replace(
-        'req\' = "Live" /\\ phase\' = "Settling"\n           /\\ UNCHANGED <<gw, work, lost, vm, receipt, woke>>',
-        'req\' = "Live" /\\ phase\' = "Settling" /\\ receipt\' = "Sleeping"\n           /\\ UNCHANGED <<gw, work, lost, vm, woke>>',
+        'req\' = "Live" /\\ phase\' = "Settling"\n           /\\ UNCHANGED <<gw, work, lost, vm, receipt, woke, start>>',
+        'req\' = "Live" /\\ phase\' = "Settling" /\\ receipt\' = "Sleeping"\n           /\\ UNCHANGED <<gw, work, lost, vm, woke, start>>',
       ),
+  },
+  {
+    document: "gateway-cloud-box-sleep",
+    name: "Say that the VM runs only once the wake is over",
+    expectedRules: ["PhysicalStopBeforeReceipt"],
+    mutate: (spec) =>
+      spec.replace(
+        'phase\' = "Waking" /\\ receipt\' = "Running"\n        /\\ UNCHANGED <<gw, work, lost, vm, req, start>>',
+        'phase\' = "Waking"\n        /\\ UNCHANGED <<gw, work, lost, vm, req, receipt, start>>',
+      ),
+  },
+  {
+    document: "gateway-cloud-box-sleep",
+    name: "Record sleep while a start may still take effect",
+    expectedRules: ["PhysicalStopBeforeReceipt"],
+    mutate: (spec) => spec.replace('/\\ start # "Live" /\\ receipt\'', "/\\ receipt'"),
   },
   {
     document: "gateway-cloud-box-sleep",

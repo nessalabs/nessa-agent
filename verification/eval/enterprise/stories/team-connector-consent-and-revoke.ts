@@ -27,13 +27,18 @@ export default story(
       await world.server.restart({ env: provider.environment })
 
       const admin = await people.owner.client()
-      const listed = await admin.groups.list()
-      const root = listed.groups.find((each) => each.parentId === null)
+      const listed = await admin.organization.listGroups()
+      const root = listed.items.find((each) => each.parentId === null)
       assert.ok(root, "organization has a root group")
-      const group = await admin.groups.create(listed.revision, root.id, `cr-${seed}`)
+      const group = await admin.organization.createGroup({
+        ifRevision: listed.revision,
+        parentId: root.groupId,
+        name: `cr-${seed}`,
+      })
 
-      const revision = async () => (await admin.team.connectors()).revision
-      const created = await admin.team.createConnector(await revision(), {
+      const revision = async () => (await admin.organization.listConnectors()).revision
+      const created = await admin.organization.createConnector({
+        ifRevision: await revision(),
         ownerId: group.groupId,
         kind: "remote_mcp",
         name: `cr-${seed}`,
@@ -42,16 +47,18 @@ export default story(
       const connectorId = created.connectorId
 
       const status = async () => {
-        const { connectors } = await admin.team.connectors(group.groupId)
+        const { items: connectors } = await admin.organization.listConnectors({
+          ownerId: group.groupId,
+        })
         const found = connectors.find((each) => each.connectorId === connectorId)
         return found ? `${found.status}:${found.generation ?? "-"}` : "missing"
       }
 
       const openAttempt = async (account: string, browser: FormBrowser) => {
-        const authorized = await admin.team.authorizeConnector(
-          await revision(),
+        const authorized = await admin.organization.authorizeConnector({
+          ifRevision: await revision(),
           connectorId,
-        )
+        })
         assert.equal(authorized.status, "pending_consent")
         assert.ok(authorized.consentUrl, "pending_consent includes consentUrl")
         assert.ok(authorized.attemptId, "pending_consent includes attemptId")
@@ -139,10 +146,10 @@ export default story(
         assert.ok(browser, "chromium window has a browser instance")
         const context = await browser.newContext({ ignoreHTTPSErrors: true })
         try {
-          const authorized = await admin.team.authorizeConnector(
-            await revision(),
+          const authorized = await admin.organization.authorizeConnector({
+            ifRevision: await revision(),
             connectorId,
-          )
+          })
           assert.equal(authorized.status, "pending_consent")
           assert.ok(authorized.consentUrl)
           provider.consentAs("admin@team.test")
@@ -173,7 +180,10 @@ export default story(
       assert.equal(await status(), "ready:1")
       assert.ok(provider.codes().length > 0, "provider saw code exchange")
 
-      const revoked = await admin.team.revokeConnector(await revision(), connectorId)
+      const revoked = await admin.organization.revokeConnector({
+        ifRevision: await revision(),
+        connectorId,
+      })
       assert.equal(revoked.applied, true)
       assert.equal(await status(), "needs_consent:-")
 
@@ -186,10 +196,13 @@ export default story(
 
       assert.equal(
         await refusalCode(
-          admin.team.authorizeConnector((await revision()) + 1, connectorId),
+          admin.organization.authorizeConnector({
+            ifRevision: (await revision()) + 1,
+            connectorId,
+          }),
         ),
-        "revision_conflict",
-        "authorize at a stale revision is refused revision_conflict",
+        "revision_moved",
+        "authorize at a stale revision is refused revision_moved",
       )
     } finally {
       await provider.close()

@@ -67,7 +67,3 @@ const shortDay = new Intl.DateTimeFormat("en-US", {
 export function dayLabel(day: string): string {
   return shortDay.format(Date.parse(`${day}T00:00:00Z`))
 }
-
-export function lastDayOf(window: UsageWindow): string {
-  return utcDay(Date.parse(`${window.to}T00:00:00Z`) - dayMs)
-}

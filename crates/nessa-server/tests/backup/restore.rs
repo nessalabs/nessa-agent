@@ -1,9 +1,3 @@
-//! Quarantine, acceptance, and on-demand fetch of a deferred conversation.
-//!
-//! A failed or partial stage leaves the live path untouched. Acceptance is a
-//! rename onto an empty live path. An oversized conversation is fetched only
-//! when it is opened, and only when its stream still matches the cut.
-
 use crate::conversation::domain::Creation;
 use std::fs;
 use std::io::{Read, Write};
@@ -13,11 +7,10 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 
-use crate::backup::infrastructure::capture_namespace;
+use crate::composition::backup::capture_namespace;
 use crate::composition::{install_serving_stores, install_serving_stores_audited};
 use crate::conversation::application::{ConversationCreationDisposition, ConversationRepository};
 use crate::conversation::domain::Conversation;
-use crate::conversation::infrastructure::LocalConversationStore;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_backup::application::{
     accept_quarantine, current_staging_id, open_deferred_conversation, ordered_roots, root_posture,
@@ -42,10 +35,9 @@ use nessa_backup::infrastructure::{
     DirectoryVerificationSource, ExportFormat, FileDeletionLog, FileRestoreAudit, KeyedInventory,
     OsPublicationIds, OsStagingIds, SqliteDeferredSource,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
+use nessa_conversation_stores::infrastructure::LocalConversationStore;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
+use nessa_types::agents::AgentId;
 
 struct Roots {
     _keep: tempfile::TempDir,
@@ -120,8 +112,6 @@ impl MemoryAudit {
         }
     }
 
-    /// Start a new assertion/failure-injection window while retaining actual
-    /// stage/accept records as the journal authority for later opens.
     fn checkpoint(&self) -> Self {
         let mut history = self.history.clone();
         history.extend(self.lines());
@@ -909,8 +899,6 @@ async fn a_marker_that_survives_a_failed_spend_is_retained() {
     assert!(marker.ends_with(b"\n"));
     assert!(audit.lines().iter().all(|line| line.cause != "spent"));
     assert!(!place.live.exists());
-    // Both physical retirement and the invalidating audit failed; the intent
-    // alone must never make this still-present readiness marker authoritative.
     let resumed = audit.checkpoint();
     assert_eq!(accept(&place, &resumed).unwrap_err(), RestoreFault::Tamper);
     let deferred = FakeSource::matching(&session);
@@ -1619,8 +1607,6 @@ async fn a_constant_ready_marker_is_not_a_generation() {
         &FixedStage("stage-fixed"),
     )
     .unwrap();
-    // Deliberately mutate trusted permission metadata to prepare this malformed
-    // fixture; ordinary namespace writers cannot change the protected marker.
     let marker = place.quarantine.join("accept-ready");
     #[cfg(unix)]
     {
@@ -1804,7 +1790,7 @@ async fn a_failed_outcome_audit_retires_the_owned_quarantine_bytes() {
 
 #[tokio::test]
 async fn an_older_inventory_is_refused() {
-    let fence = DeletionFence::conversation("conv-1").unwrap();
+    let fence = DeletionFence::conversation("conv-1", 7, false).unwrap();
     let cut = {
         let mut log = DeletionLog::default();
         log = log.append(fence).0;
@@ -1846,7 +1832,9 @@ async fn a_revoked_grant_is_absent_from_quarantine() {
                 .unwrap(),
         )
         .0;
-    log = log.append(DeletionFence::conversation("conv-1").unwrap()).0;
+    log = log
+        .append(DeletionFence::conversation("conv-1", 7, false).unwrap())
+        .0;
     let bundle = publish(
         vec![
             Row {
@@ -1941,8 +1929,10 @@ async fn a_worker_fence_omits_the_environment_peer_credential() {
 
 #[tokio::test]
 async fn a_reissued_grant_is_kept_and_the_revoked_epoch_is_not() {
-    let revoked = br#"{"conversationId":"conv-1","receiverId":"recv-1","credentialId":"cred-1","policyRevision":4}"#;
-    let renewed = br#"{"conversationId":"conv-1","receiverId":"recv-1","credentialId":"cred-1","policyRevision":9}"#;
+    let revoked =
+        br#"{"conversationId":"conv-1","receiverId":"recv-1","credentialId":"cred-1","policyRevision":4}"#;
+    let renewed =
+        br#"{"conversationId":"conv-1","receiverId":"recv-1","credentialId":"cred-1","policyRevision":9}"#;
     let log = DeletionLog::default()
         .append(
             DeletionFence::share_grant("conv-1", "recv-1", "cred-1", GrantRole::Read, 4).unwrap(),
@@ -2298,7 +2288,7 @@ async fn a_later_deletion_is_installed_as_a_fence() {
     )
     .await;
     let later_log = DeletionLog::default()
-        .append(DeletionFence::conversation(id).unwrap())
+        .append(DeletionFence::conversation(id, 7, false).unwrap())
         .0;
     let later = seal_inventory(bundle.key, &later_log);
     let place = roots();
@@ -2356,7 +2346,7 @@ async fn a_later_deletion_is_installed_as_a_fence() {
                 ),
                 PrincipalId::new("restored").unwrap(),
                 "panel".into(),
-                "conversation.create".into(),
+                "sessions.create".into(),
                 1,
             )
             .unwrap(),
@@ -2434,7 +2424,7 @@ async fn an_unaudited_deferred_session_is_not_copied_into_the_serving_store() {
     )
     .unwrap();
     install_serving_stores_audited(&served, &place.live, &servable).unwrap();
-    let connection = nessa_local_database::rusqlite::Connection::open(
+    let connection = nessa_data::local::rusqlite::Connection::open(
         served.join("conversations/sessions/records.sqlite3"),
     )
     .unwrap();
@@ -2448,10 +2438,6 @@ async fn an_unaudited_deferred_session_is_not_copied_into_the_serving_store() {
     assert_eq!(count, 1);
 }
 
-/// A cut an older gateway took holds a remote worker's lease ledger, one
-/// lease still open (ADR 1417). It is checked with the rest of the cut, and
-/// not placed: nothing reads it, no worker runs for it, and acceptance asks
-/// for no receipt.
 #[tokio::test]
 async fn an_older_cuts_lease_ledger_is_checked_and_not_placed() {
     let granted = br#"{"kind":"granted","lease":"lease-1"}"#;
@@ -2499,7 +2485,7 @@ async fn an_older_cuts_lease_ledger_is_checked_and_not_placed() {
 async fn a_fenced_deferred_conversation_is_not_listed() {
     let digest = Fingerprint::of(b"session-v1");
     let log = DeletionLog::default()
-        .append(DeletionFence::conversation("conv-bulk").unwrap())
+        .append(DeletionFence::conversation("conv-bulk", 7, false).unwrap())
         .0;
     let bundle = publish(
         note_bundle_rows(),
@@ -3080,7 +3066,6 @@ async fn a_non_unicode_root_is_not_audited() {
     assert!(!place.live.exists());
 }
 
-/// Removal, the move aside, and emptying all fail for a `.partial` session.
 struct KeepsPartialSession;
 
 impl QuarantineLayout for KeepsPartialSession {
@@ -3342,7 +3327,7 @@ async fn a_session_over_64_mib_is_restored_when_opened() {
     let offset = [0u8, 0, 0, 0, 0, 0, 0, 1];
     let bulk_len = usize::try_from(SESSION_EXPORT_LIMIT).unwrap() + 4096;
     let database_path = sessions.join("records.sqlite3");
-    let database = nessa_local_database::rusqlite::Connection::open(&database_path).unwrap();
+    let database = nessa_data::local::rusqlite::Connection::open(&database_path).unwrap();
     database
         .execute_batch(
             "CREATE TABLE event_streams(
@@ -3400,7 +3385,7 @@ async fn a_session_over_64_mib_is_restored_when_opened() {
         .execute(
             "INSERT INTO event_records(stream_key, offset, event_id, schema_id, schema_version, payload)
              VALUES (2, ?1, 'bulk-event', 'nessa.record', 1, zeroblob(?2))",
-            nessa_local_database::rusqlite::params![offset.as_slice(), bulk_len as i64],
+            nessa_data::local::rusqlite::params![offset.as_slice(), bulk_len as i64],
         )
         .unwrap();
     drop(database);
@@ -3447,7 +3432,6 @@ async fn a_session_over_64_mib_is_restored_when_opened() {
         Posture::Quarantined
     );
     assert!(!holds(&place.quarantine, kept));
-    // The ledger an older gateway left is not cut, so no lease waits on a receipt.
     accept(&place, &audit).unwrap();
     assert_eq!(
         fs::read(place.live.join("replay.blocked")).unwrap(),
@@ -3520,7 +3504,7 @@ async fn a_fenced_conversation_inside_the_session_is_not_restored() {
     let fenced = b"FENCED-STREAM-BYTES";
     let bytes = session_database(&[("conv-kept", kept), ("conv-fenced", fenced)]);
     let later = DeletionLog::default()
-        .append(DeletionFence::conversation("conv-fenced").unwrap())
+        .append(DeletionFence::conversation("conv-fenced", 7, false).unwrap())
         .0;
     let bundle = publish(
         vec![Row {
@@ -3560,7 +3544,7 @@ async fn a_fenced_conversation_inside_the_session_is_not_restored() {
     assert!(!place.live.exists());
 
     let absent = DeletionLog::default()
-        .append(DeletionFence::conversation("conv-other").unwrap())
+        .append(DeletionFence::conversation("conv-other", 7, false).unwrap())
         .0;
     let bytes = session_database(&[("conv-kept", kept)]);
     let bundle = publish(
@@ -3590,7 +3574,7 @@ async fn a_fenced_conversation_inside_the_session_is_not_restored() {
 fn session_database(rows: &[(&str, &[u8])]) -> Vec<u8> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("records.sqlite3");
-    let database = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let database = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     database
         .execute_batch(
             "CREATE TABLE event_streams(
@@ -3624,7 +3608,7 @@ fn session_database(rows: &[(&str, &[u8])]) -> Vec<u8> {
             .execute(
                 "INSERT INTO event_streams(stream_key, public_id, incarnation, floor, tail)
                  VALUES (?1, ?2, ?3, ?4, ?4)",
-                nessa_local_database::rusqlite::params![
+                nessa_data::local::rusqlite::params![
                     key,
                     id,
                     incarnation.as_slice(),
@@ -3636,14 +3620,14 @@ fn session_database(rows: &[(&str, &[u8])]) -> Vec<u8> {
             .execute(
                 "INSERT INTO event_stream_names(public_id, latest_incarnation, active_stream_key)
                  VALUES (?1, ?2, ?3)",
-                nessa_local_database::rusqlite::params![id, incarnation.as_slice(), key],
+                nessa_data::local::rusqlite::params![id, incarnation.as_slice(), key],
             )
             .unwrap();
         database
             .execute(
                 "INSERT INTO event_records(stream_key, offset, event_id, schema_id, schema_version, payload)
                  VALUES (?1, ?2, 'event', 'nessa.record', 1, ?3)",
-                nessa_local_database::rusqlite::params![key, tail.as_slice(), payload],
+                nessa_data::local::rusqlite::params![key, tail.as_slice(), payload],
             )
             .unwrap();
     }
@@ -3972,7 +3956,6 @@ async fn a_failed_fetch_fallback_empties_the_session() {
     assert!(!path.with_extension("sqlite3.rejected").exists());
 }
 
-/// Remove, rename, and empty all fail once the session file exists.
 struct KeepsBytes;
 
 impl QuarantineLayout for KeepsBytes {
@@ -4160,7 +4143,6 @@ async fn a_promoted_tree_stays_live_when_the_parent_sync_fails() {
         .all(|line| !(line.before == "unchanged" && line.after == "unchanged")));
 }
 
-/// The rename has happened. The parent sync is reported as not durable.
 struct ReportsUnsynced;
 
 impl QuarantineLayout for ReportsUnsynced {
@@ -4413,8 +4395,6 @@ async fn an_unaudited_session_is_not_promoted() {
         .is_file());
 }
 
-/// The rename onto the session name succeeded. After that, removing an absent
-/// path fails, so retiring the temp name fails. The final name is still retired.
 struct ExistsFailsAfterPublish;
 
 impl QuarantineLayout for ExistsFailsAfterPublish {
@@ -4521,8 +4501,6 @@ impl QuarantineLayout for RefusesStageBegin {
     ) -> Result<Box<dyn Staging>, RestoreFault> {
         self.begins.fetch_add(1, Ordering::SeqCst);
         if self.retained {
-            // Model FILE_CREATE succeeding before a constructor's permission
-            // readback fails, before a Staging cleanup owner can be returned.
             fs::create_dir(&self.partial).unwrap();
             Err(RestoreFault::Retained)
         } else {
@@ -4787,7 +4765,7 @@ async fn a_retained_quarantine_is_recorded_unready() {
 #[tokio::test]
 async fn an_unreadable_session_body_is_not_sealed_when_a_conversation_is_fenced() {
     let later = DeletionLog::default()
-        .append(DeletionFence::conversation("conv-fenced").unwrap())
+        .append(DeletionFence::conversation("conv-fenced", 7, false).unwrap())
         .0;
     let bundle = publish(
         vec![Row {
@@ -4941,7 +4919,6 @@ async fn a_deferred_line_changed_after_loading_is_not_fetched() {
     assert!(!audit.lines().iter().any(|line| line.after == "available"));
 }
 
-/// Model the adapter's typed report after the live rename and a failed source retirement.
 struct ReportsRetainedSource {
     durable: bool,
     attempts: [AtomicUsize; 2],
@@ -5315,8 +5292,6 @@ fn windows_security_bytes(path: &Path) -> Vec<u8> {
     }
     let name: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
     let mut needed = 0;
-    // Owner, group, and DACL include the self-relative descriptor's control
-    // flags and each ACE's inheritance flags, not merely rendered permissions.
     let information = 1 | 2 | 4;
     let first = unsafe {
         GetFileSecurityW(
@@ -5333,8 +5308,6 @@ fn windows_security_bytes(path: &Path) -> Vec<u8> {
     assert!(needed > 0);
     let mut descriptor = vec![0u32; (needed as usize).div_ceil(4)];
     let capacity = (descriptor.len() * 4) as u32;
-    // The counted UTF-16 name and aligned writable descriptor storage remain
-    // live for the native call; the returned byte count bounds the final slice.
     let read = unsafe {
         GetFileSecurityW(
             name.as_ptr(),
@@ -5414,9 +5387,6 @@ async fn final_available_audit_keeps_owned_session_names_pinned_without_changing
                         .clone()
                         .expect("the source captured foreign descriptors after admission"),
                 );
-                // The final audit follows owned ACL release. ERROR_SHARING_VIOLATION
-                // on a new writer proves the retained File's sharing pin still
-                // protects each leaf, rather than an unreleased restrictive ACL.
                 for path in [&output, &sidecar] {
                     let bytes = fs::read(path).unwrap();
                     let write = fs::OpenOptions::new().write(true).open(path).unwrap_err();
@@ -5441,8 +5411,6 @@ async fn final_available_audit_keeps_owned_session_names_pinned_without_changing
         let copying = SessionSourceHook {
             inner: &source,
             hook: Mutex::new(Some(|| {
-                // Admission has verified the empty sessions namespace and
-                // begin_session has retained its original parent authority.
                 assert_eq!(windows_security_bytes(&sessions), parent_before);
                 fs::create_dir(sessions.join("foreign-directory")).unwrap();
                 fs::write(&foreign, b"foreign session").unwrap();
@@ -5495,8 +5463,6 @@ async fn final_available_audit_keeps_owned_session_names_pinned_without_changing
             assert_eq!(report.digest, session.digest);
             assert!(!report.already_present);
             assert!(audit.available("conv-bulk", "pub-audit-pins").unwrap());
-            // Normal SQLite pathname opens and mutation resume only after the
-            // successful application call drops the publication attempt.
             assert_eq!(
                 DirectoryQuarantine
                     .session_cut(&output, "conv-bulk")
@@ -5839,8 +5805,6 @@ enum TestRetirement {
     FailPublish,
 }
 
-/// A named-file test owner for the retained-resource matrix. The modes model
-/// adapter outcomes explicitly; real ownership/race tests use DirectoryQuarantine.
 struct TestAttempt {
     mode: TestRetirement,
     temp: PathBuf,
@@ -6101,7 +6065,6 @@ async fn a_failed_release_never_records_or_reuses_an_available_receipt() {
         let session = sealed_session(b"session-v1");
         let (_bundle, place, audit) =
             deferred_bundle(deferred_rows("conv-bulk", session.size, session.digest)).await;
-        // Cross a working sink with a sink that fails after decision+match.
         let audit = if unavailable_audit {
             audit.failing_after(2)
         } else {
@@ -6354,7 +6317,6 @@ async fn restoring_every_old_live_byte_after_a_failed_new_acceptance_does_not_re
         );
         assert_eq!(*source.writes.lock().unwrap(), 0);
         assert!(!place.live.join("sessions/conv-bulk.sqlite3").exists());
-        // A fresh, completely acknowledged generation remains a valid recovery.
         fs::rename(&place.live, &parked_old).unwrap();
         place.quarantine = place._keep.path().join("quarantine-c");
         stage(
@@ -6534,8 +6496,6 @@ async fn a_failed_postpromotion_audit_cannot_publish_a_retained_generation_twice
         Some("stage-once")
     );
     let marker = fs::read(place.quarantine.join("accept-ready")).unwrap();
-    // Persist the live intent, then fail every following append. This targets
-    // the old post-rename source spend and the repaired live completion alike.
     let failed_audit = FailsAfterPromotionIntent {
         inner: audit.checkpoint(),
         target: DirectoryQuarantine
@@ -6586,7 +6546,6 @@ async fn a_failed_postpromotion_audit_cannot_publish_a_retained_generation_twice
     let first_image = snapshot_tree_files(&place.live);
     let resumed = failed_audit.inner.checkpoint();
     let another_live = place._keep.path().join("another-live");
-    // A fresh target and a recovered audit sink cannot reuse this generation.
     assert_eq!(
         accept_quarantine(
             &AcceptRequest {
@@ -6617,7 +6576,6 @@ async fn a_failed_postpromotion_audit_cannot_publish_a_retained_generation_twice
     assert_eq!(fs::read(fresh.live.join("journal.txt")).unwrap(), journal);
 }
 
-/// Fail writes only after the actual live-target promotion intent was stored.
 struct FailsAfterPromotionIntent {
     inner: MemoryAudit,
     target: String,
@@ -6797,7 +6755,7 @@ async fn a_deferred_source_cannot_publish_an_additional_conversation() {
             let keep = tempfile::tempdir().unwrap();
             let path = keep.path().join("source.sqlite3");
             fs::write(&path, &source.bytes).unwrap();
-            let database = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+            let database = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
             database.execute("INSERT INTO event_records(stream_key,offset,event_id,schema_id,schema_version,payload) SELECT 999,offset,'unrequested-event',schema_id,schema_version,?1 FROM event_records LIMIT 1",[b"orphan-private-record".as_slice()]).unwrap();
             drop(database);
             source.bytes = fs::read(path).unwrap();
@@ -6819,7 +6777,7 @@ async fn a_deferred_source_cannot_publish_an_additional_conversation() {
         );
         assert_eq!(*matching.writes.lock().unwrap(), 1);
         let path = place.live.join("sessions/conv-bulk.sqlite3");
-        let database = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+        let database = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
         assert_eq!(
             database
                 .query_row("SELECT count(*) FROM event_streams", [], |row| row
@@ -6857,7 +6815,7 @@ async fn a_deferred_source_side_data_is_excluded_from_the_published_image() {
     fs::write(&path, &source.bytes).unwrap();
     let marker = b"PR1066-unrequested-private-side-data-7e40f56bd9c145d5";
     let secret = marker.repeat(128);
-    let database = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let database = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     database.execute_batch("CREATE TABLE private_side_data(payload BLOB); ALTER TABLE event_records ADD COLUMN unrelated BLOB;").unwrap();
     database
         .execute(
@@ -6882,7 +6840,7 @@ async fn a_deferred_source_side_data_is_excluded_from_the_published_image() {
     let published = place.live.join("sessions/conv-bulk.sqlite3");
     let bytes = fs::read(&published).unwrap();
     assert!(!bytes.windows(marker.len()).any(|bytes| bytes == marker));
-    let database = nessa_local_database::rusqlite::Connection::open(published).unwrap();
+    let database = nessa_data::local::rusqlite::Connection::open(published).unwrap();
     assert_eq!(
         database
             .query_row(

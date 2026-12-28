@@ -1,5 +1,3 @@
-/* Over the workspace while the gateway connects; under the startup screen
-   (z-index 1100), which takes over if the gateway never answers. */
 .connecting-splash {
   position: fixed;
   z-index: 1090;
@@ -17,8 +15,6 @@
   pointer-events: none;
 }
 
-/* The word comes in late, so a gateway that answers at once shows only the
-   window's own colour, never a flash of text. */
 .connecting-splash-text {
   color: var(--desktop-muted);
   font-size: var(--desktop-text-body);
@@ -40,8 +36,6 @@
   transition: none;
 }
 
-/* The sweep's crest in Nessa's colours, the setup field's palette
-   (BloomField's magenta, violet, amber and blue), over the muted word. */
 .connecting-splash-text[data-slot="loading-text"] [data-shimmer="true"] {
   background-image: linear-gradient(
     90deg,

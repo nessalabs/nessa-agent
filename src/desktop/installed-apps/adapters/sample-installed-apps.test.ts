@@ -6,7 +6,7 @@ it("[PLUGIN-018|test|add-through-setup-sheet] answers an update with the app who
   for (const appId of ["student-workspace", "lab-notes"]) {
     const { package: pkg } = await apps.read(appId)
     const updated = await apps.update(pkg, "r")
-    expect(updated.review.appId).toBe(appId)
-    expect(updated.kind === "updated" && updated.app.appId).toBe(appId)
+    expect(updated.review.pluginId).toBe(appId)
+    expect(updated.kind === "updated" && updated.app.pluginId).toBe(appId)
   }
 })

@@ -166,14 +166,16 @@ export default story(
             width: Math.round(box?.width ?? 0),
             height: Math.round(box?.height ?? 0),
             circle: wake ? getComputedStyle(wake).display !== "none" : false,
-            typing: !!form && document.activeElement === form.querySelector("textarea"),
+            typing:
+              !!form &&
+              document.activeElement === form.querySelector("[data-composer-field]"),
           }
         }),
       )
 
     await page.setViewportSize({ width: 1200, height: 760 })
     try {
-      await page.locator(`${FOCUSED_PANE} textarea`).focus()
+      await page.locator(`${FOCUSED_PANE} [data-composer-field]`).focus()
       for (let index = 0; index < 2; index += 1) {
         const count = await page.locator(PANE).count()
         await page.keyboard.press("ControlOrMeta+Shift+Backslash")
@@ -207,7 +209,7 @@ export default story(
       assert.ok(drafted?.key && other?.key, "drafted and folded panes have keys")
 
       await page
-        .locator(`[data-pane-key="${drafted.key}"] textarea`)
+        .locator(`[data-pane-key="${drafted.key}"] [data-composer-field]`)
         .fill("kept as a line")
       await page.locator(`[data-pane-key="${other.key}"] .desktop-composer-wake`).click()
       await waitFor(
@@ -222,7 +224,9 @@ export default story(
         kept && !kept.circle && kept.width > 40,
         `drafted pane stays unfolded: ${JSON.stringify(kept)}`,
       )
-      await page.locator(`[data-pane-key="${drafted.key}"] textarea`).fill("")
+      await page
+        .locator(`[data-pane-key="${drafted.key}"] [data-composer-field]`)
+        .fill("")
     } finally {
       if (!abort.aborted) {
         const currentKeys = await page

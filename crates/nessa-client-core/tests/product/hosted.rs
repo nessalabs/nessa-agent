@@ -1,12 +1,10 @@
-//! A session to a hosted organization gateway opens over its WebSocket with
-//! the ID token, and is then the same session a paired gateway's is.
 use super::fixtures::ready;
 use super::limits;
 use crate::local_product::HostedAddress;
 use crate::product::{
     LocalProductConnector, ProductCompletion, ProductFailure, ProductSession, ThreadProductWake,
 };
-use nessa_protocol::product::generated::{product_event, SessionChallenge, PRODUCT_VERSION};
+use nessa_product_values::{limits::PRODUCT_VERSION, shapes::ConnectionChallenge};
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::json;
 use std::net::{TcpListener, TcpStream};
@@ -22,7 +20,6 @@ impl Gateway {
             .send(Message::text(message.to_wire_text().unwrap()))
             .unwrap();
     }
-    /// The next request, or `None` once the phone has closed.
     fn request(&mut self) -> Option<RequestFrame> {
         loop {
             match self.0.read() {
@@ -34,8 +31,6 @@ impl Gateway {
     }
 }
 
-/// A hosted gateway on loopback that signs `token` in as a person whose
-/// credential id is not the token, then runs `script`.
 fn hosted(
     token: &'static str,
     script: impl FnOnce(&mut Gateway) + Send + 'static,
@@ -50,12 +45,12 @@ fn hosted(
         let mut gateway = Gateway(tungstenite::accept(socket).unwrap());
         gateway.send(&OutgoingMessage::Event(
             EventFrame::push(
-                product_event::SESSION_CHALLENGE,
-                &SessionChallenge {
+                nessa_product_values::events::CONNECTION_CHALLENGED,
+                &ConnectionChallenge {
                     min_version: PRODUCT_VERSION,
                     max_version: PRODUCT_VERSION,
                     nonce: "hosted-nonce".into(),
-                    expires_at: 100,
+                    expires_at_seconds: 100,
                 },
                 0,
                 0,
@@ -97,9 +92,9 @@ fn prepare(address: HostedAddress, token: &str) -> ProductSession {
 fn a_hosted_session_opens_with_the_token_then_answers_and_delivers_events() {
     let (address, gateway) = hosted("id-token", |gateway| {
         let list = gateway.request().unwrap();
-        assert_eq!(list.method, "conversation.list");
+        assert_eq!(list.method, "sessions.list");
         gateway.send(&OutgoingMessage::Event(
-            EventFrame::push("conversation.listed", &json!({"seq":1}), 1, 1).unwrap(),
+            EventFrame::push("artifact.changed", &json!({"seq":1}), 1, 1).unwrap(),
         ));
         gateway.send(&OutgoingMessage::Response(
             ResponseFrame::success(&list.id, &json!({})).unwrap(),
@@ -111,14 +106,14 @@ fn a_hosted_session_opens_with_the_token_then_answers_and_delivers_events() {
     let ready = session.wait_ready().unwrap();
     assert_eq!(ready.principal_id, "ext_principal_person");
     let ticket = session
-        .request("conversation.list", &json!({}).to_string())
+        .request("sessions.list", &json!({}).to_string())
         .unwrap();
     assert!(matches!(
         ticket.wait().value(),
         ProductCompletion::Response(response) if response.ok
     ));
     let events = session.events_for(2_000).unwrap();
-    assert_eq!(events.values()[0].event, "conversation.listed");
+    assert_eq!(events.values()[0].event, "artifact.changed");
     session.close().unwrap();
     gateway.join().unwrap();
 }
@@ -142,8 +137,5 @@ fn a_hosted_gateway_that_cannot_be_reached_fails_the_opening() {
         "{cause:?}"
     );
     assert!(session.ready().is_none());
-    assert_eq!(
-        session.request("conversation.list", "{}").err(),
-        Some(cause)
-    );
+    assert_eq!(session.request("sessions.list", "{}").err(), Some(cause));
 }

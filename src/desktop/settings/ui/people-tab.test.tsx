@@ -7,6 +7,7 @@ import { ClockProvider } from "../../../clock"
 import { testStore } from "../../workspace/testing"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import { TeamsProvider } from "./teams-context"
+import { PeopleTab } from "./people-tab"
 import { TeamsTab } from "./teams-tab"
 
 let root: Root
@@ -28,10 +29,109 @@ const flush = async () => {
   for (let i = 0; i < 10; i++) await act(async () => Promise.resolve())
 }
 
+it("[GROUP-011|test|people-renames] sends the name to the gateway, reads the people again before it settles, and says so when they cannot be read", async () => {
+  let read = 0
+  const people = vi.fn(async () => {
+    read += 1
+    if (read === 3) throw new Error("offline")
+    return [
+      {
+        principalId: "p_1",
+        membershipId: "m_1",
+        name: ["Mira", "Noor", "", "Kofi"][read - 1],
+        displayName: ["Mira", "Noor", "", "Kofi"][read - 1],
+        revision: read,
+      },
+    ]
+  })
+  const change = vi.fn(async () => {})
+  const gateway = {
+    list: async () => ({
+      revision: 1,
+      teams: [{ groupId: "org", parentId: null, name: "Everyone", memberCount: 1 }],
+    }),
+    people,
+    change,
+    membership: async () => "gateway" as const,
+    invited: async () => ({ managed: true, invites: [], whole: true }),
+  } as unknown as TeamsGateway
+  act(() =>
+    root.render(
+      <Provider store={testStore()}>
+        <ClockProvider now={() => 1000} elapsed={() => 1000}>
+          <TeamsProvider gateway={gateway}>
+            <PeopleTab />
+          </TeamsProvider>
+        </ClockProvider>
+      </Provider>,
+    ),
+  )
+  await flush()
+  const rename = async (from: string, to: string) => {
+    const trigger = document.querySelector<HTMLElement>(
+      `[aria-label="Actions for ${from}"]`,
+    )
+    await act(async () => {
+      trigger?.focus()
+      trigger?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      )
+    })
+    await act(async () =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((each) => each.textContent === "Rename")
+        ?.click(),
+    )
+    const field = document.querySelector<HTMLInputElement>(
+      'input[aria-label="Person\'s name"]',
+    )
+    if (!field) throw new Error("no name field")
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        field,
+        to,
+      )
+      field.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    act(() => {
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    })
+    await flush()
+  }
+  const names = () =>
+    [...document.querySelectorAll(".teams-item .teams-row-name")].map(
+      (each) => each.textContent,
+    )
+
+  await rename("Mira", "Noor")
+  expect(change).toHaveBeenLastCalledWith(1, "org", {
+    kind: "name",
+    principalId: "p_1",
+    name: "Noor",
+    revision: 1,
+  })
+  expect(names()).toEqual(["Noor"])
+
+  await rename("Noor", "Kofi")
+  expect(change).toHaveBeenLastCalledWith(1, "org", {
+    kind: "name",
+    principalId: "p_1",
+    name: "Kofi",
+    revision: 2,
+  })
+  expect(document.body.textContent).toContain("People couldn’t be read again.")
+  const again = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (each) => each.textContent === "Try again",
+  )
+  act(() => again?.click())
+  await flush()
+  expect(names()).toEqual(["Kofi"])
+  expect(document.body.textContent).not.toContain("couldn’t be read")
+})
+
 it("opens AddPeopleDialog on the first click on a sub-team and reuses the gateway invites read for the Invite bridge", async () => {
   const invited = vi.fn(async () => ({
     managed: true as const,
-    keeper: "gateway" as const,
     invites: [],
     whole: true as const,
   }))
@@ -39,15 +139,16 @@ it("opens AddPeopleDialog on the first click on a sub-team and reuses the gatewa
     list: async () => ({
       revision: 1,
       teams: [
-        { id: "org", parentId: null, name: "Acme", memberCount: 1 },
-        { id: "eng", parentId: "org", name: "Engineering", memberCount: 1 },
+        { groupId: "org", parentId: null, name: "Acme", memberCount: 1 },
+        { groupId: "eng", parentId: "org", name: "Engineering", memberCount: 1 },
       ],
     }),
     people: async () => [
       { principalId: "p_1", membershipId: "m_1", name: "Saurav", revision: 1, you: true },
     ],
-    profiles: async () => ({ revision: 1, profiles: [] }),
+    profiles: async () => ({ revision: 1, profiles: [], models: [] }),
     modelKeys: async () => ({ revision: 1, keys: [], fallsBackToOrganization: false }),
+    membership: async () => "gateway" as const,
     invited,
     sendInvite: async () => {},
   } as unknown as TeamsGateway
@@ -91,19 +192,9 @@ it("opens AddPeopleDialog on the first click on a sub-team and reuses the gatewa
   expect(document.body.textContent).toContain("Invite someone")
 })
 
-it.each([
-  {
-    reason: "local" as const,
-    expected:
-      "This gateway has no sign-in for other people. Connect a team gateway to invite them.",
-  },
-  {
-    reason: "provider" as const,
-    expected: "People come from your identity provider. Add them there.",
-  },
-])(
-  "waits for invites to resolve without flashing and then explains $reason unmanaged membership on No match",
-  async ({ reason, expected }) => {
+it.each([{ reason: "local" as const }, { reason: "provider" as const }])(
+  "waits for invites to resolve without flashing and offers no invite where the $reason keeps the people",
+  async ({ reason }) => {
     let resolveInvites!: (value: { managed: false; reason: "local" | "provider" }) => void
     const invited = vi.fn(
       () =>
@@ -115,8 +206,8 @@ it.each([
       list: async () => ({
         revision: 1,
         teams: [
-          { id: "org", parentId: null, name: "Acme", memberCount: 2 },
-          { id: "eng", parentId: "org", name: "Engineering", memberCount: 1 },
+          { groupId: "org", parentId: null, name: "Acme", memberCount: 2 },
+          { groupId: "eng", parentId: "org", name: "Engineering", memberCount: 1 },
         ],
       }),
       people: async (teamId: string) =>
@@ -140,8 +231,9 @@ it.each([
                 you: true,
               },
             ],
-      profiles: async () => ({ revision: 1, profiles: [] }),
+      profiles: async () => ({ revision: 1, profiles: [], models: [] }),
       modelKeys: async () => ({ revision: 1, keys: [], fallsBackToOrganization: false }),
+      membership: async () => "gateway" as const,
       invited,
       sendInvite: async () => {},
     } as unknown as TeamsGateway
@@ -187,7 +279,6 @@ it.each([
 
     expect(invited).toHaveBeenCalledTimes(1)
     expect(document.body.textContent).toContain("No match.")
-    expect(document.querySelector(".teams-picker-note")).toBeNull()
     expect(
       [...document.querySelectorAll<HTMLButtonElement>("button")].filter((each) =>
         each.textContent?.includes("Invite"),
@@ -198,7 +289,6 @@ it.each([
     await flush()
 
     expect(document.body.textContent).toContain("No match.")
-    expect(document.body.textContent).toContain(expected)
     expect(
       [...document.querySelectorAll<HTMLButtonElement>("button")].filter((each) =>
         each.textContent?.includes("Invite"),
@@ -215,15 +305,16 @@ it("degrades silently without invite button or unmanaged note when reading invit
     list: async () => ({
       revision: 1,
       teams: [
-        { id: "org", parentId: null, name: "Acme", memberCount: 1 },
-        { id: "eng", parentId: "org", name: "Engineering", memberCount: 1 },
+        { groupId: "org", parentId: null, name: "Acme", memberCount: 1 },
+        { groupId: "eng", parentId: "org", name: "Engineering", memberCount: 1 },
       ],
     }),
     people: async () => [
       { principalId: "p_1", membershipId: "m_1", name: "Saurav", revision: 1, you: true },
     ],
-    profiles: async () => ({ revision: 1, profiles: [] }),
+    profiles: async () => ({ revision: 1, profiles: [], models: [] }),
     modelKeys: async () => ({ revision: 1, keys: [], fallsBackToOrganization: false }),
+    membership: async () => "gateway" as const,
     invited,
     sendInvite: async () => {},
   } as unknown as TeamsGateway
@@ -253,7 +344,6 @@ it("degrades silently without invite button or unmanaged note when reading invit
 
   expect(invited).toHaveBeenCalledTimes(1)
   expect(document.body.textContent).toContain("Everyone is already in this team.")
-  expect(document.querySelector(".teams-picker-note")).toBeNull()
   expect(
     [...document.querySelectorAll<HTMLButtonElement>("button")].filter((each) =>
       each.textContent?.includes("Invite"),

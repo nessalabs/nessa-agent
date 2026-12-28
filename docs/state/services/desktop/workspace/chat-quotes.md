@@ -21,9 +21,9 @@ sources:
   - src/desktop/workspace/ui/transcript/message.tsx
   - src/desktop/ui/composer-quotes.tsx
   - verification/eval/desktop/stories/chat-quotes.ts
-  - crates/nessa-protocol/src/conversation/domain/quoted_message.rs
-  - crates/nessa-protocol/src/conversation/domain/conversation_summary.rs
-  - crates/nessa-protocol/tests/fixtures/quoted-message.json
+  - crates/nessa-session-view/src/domain/quoted_message.rs
+  - crates/nessa-session-view/src/domain/conversation_summary.rs
+  - crates/nessa-session-view/tests/quoted-message.json
 diagramLinks: {}
 ---
 # Quote and comment on a selection
@@ -41,7 +41,7 @@ images; the pill and the chips only dispatch.
 | How quotes are written into a message and read back | `model/quoted-selections.ts`, the only writer and reader |
 | Which quotes a Send took | `messageSent`, from the rendered `quoteIds`, checked against the live quotes |
 | The quote list of a sent message | The message text itself; the bubble parses it on render |
-| A quoted conversation's title and preview | `ConversationTitle` / `ConversationPreview` in nessa-protocol, reading the message's line through `QuotedMessage` |
+| A quoted conversation's title and preview | `ConversationTitle` / `ConversationPreview` in nessa-session-view, reading the message's line through `QuotedMessage` |
 | Which chip's card is open | The chips' own render state, dropped when its quote is gone |
 
 No wire field changes: the agent receives the quotes as text. The gateway

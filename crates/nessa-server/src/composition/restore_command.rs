@@ -1,5 +1,3 @@
-//! Stage, accept, list, and open a quarantined restore without starting a gateway.
-
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -7,14 +5,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-use nessa_gateway::env::{MissingNamespace, NamespaceLock, NamespaceLockError};
+use nessa_gateway_host::env::{MissingNamespace, NamespaceLock, NamespaceLockError};
 use nessa_local_storage::create_directory;
+use nessa_telemetry::{Fact, Run};
 
 use super::backup_output::print;
 use super::serving_restore::{
     deletion_fenced, exclude_deleted_streams, install_serving_stores_audited,
-    merge_published_session, namespace_is_restore_root, remove_imported_stream,
-    restore_install_matches, serving_has_stream,
+    merge_published_session, namespace_is_restore_root, remove_imported_stream, serving_has_stream,
+    serving_namespace_is_foreign, Merged,
 };
 use crate::conversation::application::{ConversationError, OpenPreparation};
 use crate::core::RunError;
@@ -107,8 +106,6 @@ fn roots(destination: &Path) -> Roots {
     }
 }
 
-/// Run one restore command. JSON goes to `output`. Exit 0 is a completed
-/// stage, accept, list, or open. Exit 1 is a refusal. Exit 2 is usage.
 pub fn run_backup_restore(arguments: &[std::ffi::OsString], output: &mut dyn Write) -> u8 {
     let command = match parse_restore(arguments) {
         Ok(command) => command,
@@ -177,7 +174,7 @@ fn prepare_for_stress(
     let prepared = match super::stress_restore::build_stress_restore(destination, count) {
         Ok(prepared) => prepared,
         Err(error) => {
-            return print_prepare_error(output, &error);
+            return print_prepare_error(output, &error.to_string());
         }
     };
     if count == 0 {
@@ -354,9 +351,6 @@ fn accept(
     );
     match report {
         Ok(()) => {}
-        // The quarantine is spent once the rename has happened. A later
-        // accept, including one whose pointer write failed, still records
-        // the pointer when the live tree is already the authority.
         Err(error @ (RestoreFault::LiveOccupied | RestoreFault::Tamper)) => {
             if already_accepted(&roots.live, &audit).is_err() {
                 return refused(output, error);
@@ -384,7 +378,7 @@ fn accept(
             }
             Err(_) => return refused(output, RestoreFault::Unreadable),
         };
-        if nessa_gateway::env::write_fresh_incarnation(namespace).is_err()
+        if nessa_gateway_host::env::write_fresh_incarnation(namespace).is_err()
             || create_directory(&namespace.join("backup")).is_err()
             || fs::write(&pointer, text).is_err()
         {
@@ -471,12 +465,6 @@ impl FetchProgress for CommandProgress<'_> {
     }
 }
 
-fn serving_namespace_is_foreign(namespace: &Path, live: &Path) -> bool {
-    let metadata = namespace.join("conversations/metadata.sqlite3");
-    let sessions = namespace.join("conversations/sessions/records.sqlite3");
-    (metadata.is_file() || sessions.is_file()) && !restore_install_matches(namespace, live)
-}
-
 fn already_accepted(live: &Path, audit: &FileRestoreAudit<WallClock>) -> Result<(), RestoreFault> {
     confirm_accepted(live, &DirectoryQuarantine, audit)?;
     let anchored = DirectoryQuarantine.anchor(live)?;
@@ -523,14 +511,6 @@ fn refused(output: &mut dyn Write, error: RestoreFault) -> u8 {
     )
 }
 
-/// What startup found in `namespace/backup/accepted-restore.txt`.
-///
-/// Absent is an ordinary gateway. A pointer that is not an accepted live
-/// restore, or one whose identity is not a fresh re-pair, refuses startup
-/// before the gateway listens. An installed restore that has lost its pointer
-/// is not an ordinary gateway: conversation operations would open a fresh
-/// stream and never fetch the saved history. Historical outbox names are not
-/// executed.
 pub(crate) fn startup_authority(namespace: &Path) -> Result<Option<AcceptedBinding>, RunError> {
     if namespace_is_restore_root(namespace) {
         return Err(RunError::Restore(
@@ -539,7 +519,7 @@ pub(crate) fn startup_authority(namespace: &Path) -> Result<Option<AcceptedBindi
     }
     let pointer = namespace.join("backup").join("accepted-restore.txt");
     if !pointer.is_file() {
-        if crate::backup::infrastructure::installed_restore(namespace) {
+        if crate::composition::backup::installed_restore(namespace) {
             return Err(RunError::Restore(
                 "this restored backup has lost the pointer that names its accepted tree".into(),
             ));
@@ -601,8 +581,6 @@ pub(crate) fn startup_authority(namespace: &Path) -> Result<Option<AcceptedBindi
             "restored conversations were not installed: {error}"
         ))
     })?;
-    // Install returns once its marker matches, including after a fetch that
-    // committed and then stopped. Exclusion runs on every start, before listen.
     exclude_deleted_streams(namespace).map_err(|error| {
         RunError::Restore(format!(
             "a deleted conversation's history was not excluded: {error}"
@@ -647,24 +625,16 @@ impl OpenPreparation for DeferredPreparation {
             Err(DeferredOpenFailure::Unavailable) => Err(ConversationError::Unavailable),
         }
     }
-
-    fn writes(&self, conversation_id: &str) -> bool {
-        self.0.may_write(conversation_id)
-    }
 }
 
-/// The opener startup installs, also fetched before any serving session opens.
 pub(crate) fn preparation_for(opener: Arc<GatewayDeferredOpen>) -> Arc<dyn OpenPreparation> {
     Arc::new(DeferredPreparation(opener))
 }
 
-/// Opens a deferred conversation on the accepted restore before the
-/// conversation service starts an agent.
 pub(crate) struct GatewayDeferredOpen {
     namespace: PathBuf,
     binding: AcceptedBinding,
     policy: CedarInventoryPolicy,
-    /// Deferred conversation ids named by the sealed restore at startup.
     deferred: HashSet<String>,
 }
 
@@ -706,8 +676,6 @@ impl GatewayDeferredOpen {
         if !self.deferred.contains(conversation_id) {
             return DeferredStep::Nothing;
         }
-        // A delete that already fenced this id must not be followed by the
-        // backup's history. A stream committed before that exclusion finished
         match deletion_fenced(&self.namespace, conversation_id) {
             Ok(true) => DeferredStep::RemoveImported,
             Ok(false) if serving_has_stream(&self.namespace, conversation_id) => {
@@ -717,33 +685,84 @@ impl GatewayDeferredOpen {
             Err(_) => DeferredStep::Unknown,
         }
     }
-
-    pub(crate) fn may_write(&self, conversation_id: &str) -> bool {
-        self.step(conversation_id) != DeferredStep::Nothing
-    }
 }
 
 impl DeferredConversationOpen for GatewayDeferredOpen {
     fn open(&self, conversation_id: &str) -> Result<(), DeferredOpenFailure> {
-        match self.step(conversation_id) {
+        let fetched = match self.step(conversation_id) {
             DeferredStep::Nothing => return Ok(()),
-            DeferredStep::Unknown => return Err(DeferredOpenFailure::Unavailable),
+            DeferredStep::Unknown => Err(NotFetched::unavailable("deletions_unreadable")),
             DeferredStep::RemoveImported => {
                 remove_imported_stream(&self.namespace, conversation_id)
                     .map_err(|_| DeferredOpenFailure::Unavailable)?;
                 return Ok(());
             }
-            DeferredStep::Fetch => {}
+            DeferredStep::Fetch => self.fetch(conversation_id),
+        };
+        match fetched {
+            Ok(Merged::Deleted) => Ok(()),
+            Ok(Merged::Kept) => {
+                Run::here().raise(
+                    Fact::new("backup.conversation_restored").id("conversation", conversation_id),
+                );
+                Ok(())
+            }
+            Err(NotFetched::NotDeferred) => Ok(()),
+            Err(NotFetched::Failed { open, failure }) => {
+                Run::here().raise(
+                    Fact::new("backup.conversation_not_restored")
+                        .id("conversation", conversation_id)
+                        .word("failure", failure),
+                );
+                Err(open)
+            }
         }
+    }
+}
+
+enum NotFetched {
+    NotDeferred,
+    Failed {
+        open: DeferredOpenFailure,
+        failure: &'static str,
+    },
+}
+
+impl NotFetched {
+    fn unavailable(failure: &'static str) -> Self {
+        Self::Failed {
+            open: DeferredOpenFailure::Unavailable,
+            failure,
+        }
+    }
+}
+
+impl From<RestoreFault> for NotFetched {
+    fn from(fault: RestoreFault) -> Self {
+        let open = match fault {
+            RestoreFault::NotDeferred => return Self::NotDeferred,
+            RestoreFault::SourceMissing => DeferredOpenFailure::SourceMissing,
+            RestoreFault::SourceChanged => DeferredOpenFailure::SourceChanged,
+            _ => DeferredOpenFailure::Unavailable,
+        };
+        Self::Failed {
+            open,
+            failure: fault.cause(),
+        }
+    }
+}
+
+impl GatewayDeferredOpen {
+    fn fetch(&self, conversation_id: &str) -> Result<Merged, NotFetched> {
         let audit = FileRestoreAudit::open(&self.binding.audit, WallClock)
-            .map_err(|_| DeferredOpenFailure::Unavailable)?;
+            .map_err(|_| NotFetched::unavailable("audit"))?;
         let held: Box<dyn nessa_backup::application::DeferredSessionSource> =
             match &self.binding.source {
                 Some(path) if path.is_file() => Box::new(SqliteDeferredSource::new(path)),
                 _ => Box::new(AbsentSessionSource),
             };
         let mut progress = Quiet;
-        match open_accepted_conversation(&mut AcceptedFetch {
+        open_accepted_conversation(&mut AcceptedFetch {
             live: &self.binding.live,
             conversation_id,
             facts: surface(),
@@ -753,18 +772,8 @@ impl DeferredConversationOpen for GatewayDeferredOpen {
             source: held.as_ref(),
             ids: &OsPublicationIds,
             progress: &mut progress,
-        }) {
-            Ok(_) => {
-                // The merge itself omits a conversation fenced while the bytes
-                // were copied. Exclusion is that commit, not a step after it.
-                merge_published_session(&self.namespace, &self.binding.live, conversation_id)
-                    .map_err(|_| DeferredOpenFailure::Unavailable)?;
-                Ok(())
-            }
-            Err(RestoreFault::NotDeferred) => Ok(()),
-            Err(RestoreFault::SourceMissing) => Err(DeferredOpenFailure::SourceMissing),
-            Err(RestoreFault::SourceChanged) => Err(DeferredOpenFailure::SourceChanged),
-            Err(_) => Err(DeferredOpenFailure::Unavailable),
-        }
+        })?;
+        merge_published_session(&self.namespace, &self.binding.live, conversation_id)
+            .map_err(|_| NotFetched::unavailable("not_merged"))
     }
 }

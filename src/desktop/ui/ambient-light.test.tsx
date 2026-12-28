@@ -93,7 +93,6 @@ it("keeps one repaint frame when the light colour changes, and none for a hover"
     return frames.length
   })
   vi.stubGlobal("cancelAnimationFrame", () => {})
-  // A seeded workspace freezes its clock. The repaint deadline must not use it.
   const workspaceNow = () => 1_700_000_000_000
   let elapsed = 1_000
 

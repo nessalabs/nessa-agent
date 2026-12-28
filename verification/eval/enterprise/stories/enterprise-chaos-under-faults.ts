@@ -1,4 +1,4 @@
-import type { ConversationView } from "@nessa/client"
+import type { SessionView } from "@nessa/client/internal"
 import type { Action, CheckContext, Invariant, RecordSnapshot } from "../../src/api.ts"
 import {
   authorityActions,
@@ -14,6 +14,7 @@ import {
   CONVERSATION_VIEWS,
   conversationRecords,
 } from "../../turns/records/conversations.ts"
+import { newChat, preparedMessage, sendText } from "../../src/client-steps.ts"
 
 const TERMINAL = new Set(["completed", "failed", "cancelled"])
 
@@ -28,20 +29,20 @@ function chatsOf(world: object): string[] {
   return ids
 }
 
-function viewsOf(snapshot: RecordSnapshot): readonly ConversationView[] {
+function viewsOf(snapshot: RecordSnapshot): readonly SessionView[] {
   const rows = Object.hasOwn(snapshot, CONVERSATION_VIEWS)
     ? (snapshot[CONVERSATION_VIEWS] ?? [])
     : []
-  return rows.map((row) => row.value as ConversationView)
+  return rows.map((row) => row.value as SessionView)
 }
 
 function withViews(
   snapshot: RecordSnapshot,
-  mutate: (views: readonly ConversationView[]) => readonly ConversationView[],
+  mutate: (views: readonly SessionView[]) => readonly SessionView[],
 ): RecordSnapshot {
   const next = mutate(viewsOf(snapshot)).map((view) => ({
     record: CONVERSATION_VIEWS,
-    key: [view.conversationId] as const,
+    key: [view.sessionId] as const,
     value: view,
   }))
   return { ...snapshot, [CONVERSATION_VIEWS]: next }
@@ -69,34 +70,35 @@ const sendEnterpriseTurn: Action = {
     let conversationId =
       ids.length > 0 && random.next() < 0.7 ? random.pick(ids) : undefined
     if (conversationId === undefined) {
-      const created = await client.conversation
-        .create({ agent: "codex" })
-        .catch(() => null)
+      const created = await newChat(client, { agent: "codex" }).catch(() => null)
       if (!created) return
-      conversationId = created.conversationId
+      conversationId = created.sessionId
       ids.push(conversationId)
     } else {
-      const reachable = await client.conversation.read(conversationId).catch(() => null)
+      const reachable = await client.sessions
+        .get({ sessionId: conversationId })
+        .catch(() => null)
       if (!reachable) return
     }
     const token = `ent-chaos-${random.int(1_000_000)}`
-    const prepared = client.conversation.prepare(conversationId, `Prompt ${token}`)
+    const prepared = await preparedMessage(conversationId, `Prompt ${token}`)
     await queueTurnOrSkip(codex, {
       steps: [{ do: "text", chunks: [`Reply ${token}`] }, { do: "end" }],
     })
-    const submitted = await client.conversation
-      .submit(prepared)
+    const submitted = await client.chat
+      .send(prepared)
       .then(() => true)
       .catch(() => false)
     if (!submitted) {
       await waitFor(
         async () =>
-          (await client.conversation.read(conversationId).catch(() => null)) !== null,
+          (await client.sessions.get({ sessionId: conversationId }).catch(() => null)) !==
+          null,
         (up) => up,
         context.abort,
         "gateway to recover before retrying enterprise chaos turn",
       )
-      await client.conversation.submit(prepared).catch(() => undefined)
+      await client.chat.send(prepared).catch(() => undefined)
     }
   },
 }
@@ -112,11 +114,15 @@ const createTeamGroup: Action = {
   name: "create-team-group",
   async run(context, random) {
     const client = await context.people.owner.client()
-    const listed = await client.groups.list().catch(() => null)
-    const root = listed?.groups.find((each) => each.parentId === null)
+    const listed = await client.organization.listGroups().catch(() => null)
+    const root = listed?.items.find((each) => each.parentId === null)
     if (!listed || !root) return
-    await client.groups
-      .create(listed.revision, root.id, `chaos-team-${random.int(1_000_000)}`)
+    await client.organization
+      .createGroup({
+        ifRevision: listed.revision,
+        parentId: root.groupId,
+        name: `chaos-team-${random.int(1_000_000)}`,
+      })
       .catch(() => undefined)
   },
 }
@@ -127,11 +133,11 @@ async function settleAtRest(context: CheckContext): Promise<void> {
 
   const hasMessage = await waitFor(
     async () => {
-      const listed = await client.conversation.list().catch(() => null)
+      const listed = await client.sessions.list().catch(() => null)
       if (!listed) return undefined
-      for (const summary of listed.conversations) {
-        const view = await client.conversation
-          .read(summary.conversationId)
+      for (const summary of listed.items) {
+        const view = await client.sessions
+          .get({ sessionId: summary.sessionId })
           .catch(() => null)
         if (!view) return undefined
         if (view.messages.length > 0) return true
@@ -144,23 +150,21 @@ async function settleAtRest(context: CheckContext): Promise<void> {
   )
 
   if (!hasMessage) {
-    const created = await client.conversation.create({ agent: "codex" })
-    ids.push(created.conversationId)
+    const created = await newChat(client, { agent: "codex" })
+    ids.push(created.sessionId)
     await queueTurnOrSkip(context.world.agent("codex"), {
       steps: [{ do: "text", chunks: ["Baseline settled turn."] }, { do: "end" }],
     })
-    await client.conversation.submit(
-      client.conversation.prepare(created.conversationId, "baseline settle prompt"),
-    )
+    await sendText(client, created.sessionId, "baseline settle prompt")
   }
 
   await waitFor(
     async () => {
-      const listed = await client.conversation.list().catch(() => null)
+      const listed = await client.sessions.list().catch(() => null)
       if (!listed) return false
-      for (const summary of listed.conversations) {
-        const view = await client.conversation
-          .read(summary.conversationId)
+      for (const summary of listed.items) {
+        const view = await client.sessions
+          .get({ sessionId: summary.sessionId })
           .catch(() => null)
         if (!view) return false
         if (view.permissions.length > 0 || view.pending.length > 0) return false
@@ -190,12 +194,12 @@ const noChatWorkingAtRest: Invariant = {
                 ...views[0]!,
                 permissions: [
                   {
-                    review: "planted-review",
+                    reviewId: "planted-review",
                     origin: "harness",
                     toolName: "planted",
                     title: "Planted",
                     kind: "execute",
-                  } as ConversationView["permissions"][number],
+                  } as SessionView["permissions"][number],
                 ],
               },
               ...views.slice(1),
@@ -207,7 +211,7 @@ const noChatWorkingAtRest: Invariant = {
       if (view.permissions.length > 0 || view.pending.length > 0) {
         return {
           holds: false,
-          why: `${view.conversationId} still has ${view.permissions.length} permissions and ${view.pending.length} pending items`,
+          why: `${view.sessionId} still has ${view.permissions.length} permissions and ${view.pending.length} pending items`,
         }
       }
     }
@@ -246,16 +250,16 @@ const everyTurnTerminalAndUnique: Invariant = {
         if (!TERMINAL.has(message.status)) {
           return {
             holds: false,
-            why: `${view.conversationId} turn ${message.executionId} stayed ${message.status}`,
+            why: `${view.sessionId} turn ${message.turnId} stayed ${message.status}`,
           }
         }
-        if (seen.has(message.executionId)) {
+        if (seen.has(message.turnId)) {
           return {
             holds: false,
-            why: `${view.conversationId} duplicated executionId ${message.executionId}`,
+            why: `${view.sessionId} duplicated turnId ${message.turnId}`,
           }
         }
-        seen.add(message.executionId)
+        seen.add(message.turnId)
       }
     }
     return { holds: true }
@@ -276,7 +280,7 @@ const transcriptsCompleteAtRest: Invariant = {
           : [
               {
                 ...views[0]!,
-                transcriptState: "unavailable" as ConversationView["transcriptState"],
+                transcriptState: "unavailable" as SessionView["transcriptState"],
               },
               ...views.slice(1),
             ],
@@ -287,7 +291,7 @@ const transcriptsCompleteAtRest: Invariant = {
       if (view.transcriptState !== "complete") {
         return {
           holds: false,
-          why: `${view.conversationId} transcriptState is ${view.transcriptState}`,
+          why: `${view.sessionId} transcriptState is ${view.transcriptState}`,
         }
       }
     }

@@ -1,19 +1,9 @@
-//! Coherent acknowledged prehistory, not a substitute for threshold effects.
-//! One representative delivery uses the real public durability path. Remaining
-//! past rows use canonical domain transitions/audit builders in one fixture
-//! transaction, with every corresponding private audit file actually written
-//! and the audit directory synced once. Per-file fsync is deliberately omitted
-//! here: this bulk prehistory is setup, no retention test simulates power loss
-//! (every "restart"/"cold" case is an in-process reopen), and the up-to-6144
-//! individual FlushFileBuffers calls cost over two minutes per fixture call on
-//! Windows CI, which overran the server-other step budget (#1203).
-//! Retention tests still invoke the real crossing/reset/stop and recovery paths.
 use super::super::super::audit::Record;
 use super::super::super::{capacity, codec, intents, journal, restoration, source_reset, stored};
 use super::Fixture;
 use crate::application::{DeliveryCause, Outbox, PENDING_LIMIT, RETAINED_LIMIT};
 use crate::domain::{Delivery, Observation};
-use nessa_local_database::rusqlite::{params, Transaction};
+use nessa_data::local::rusqlite::{params, Transaction};
 use nessa_local_storage::OpenMode;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -104,11 +94,6 @@ pub(super) async fn acknowledged_prehistory(
         ],
     )
     .unwrap();
-    // These represent already acknowledged history. Materialize the exact
-    // canonical projections, write every file and sync their directory, then
-    // commit their published flags with the fixture rows. No production
-    // publisher, flush, or acknowledgement code is changed or bypassed by the
-    // actual operation that follows this setup.
     let records = {
         let mut query = tx
             .prepare("SELECT id,record FROM audit WHERE published=0 ORDER BY rowid")
@@ -219,8 +204,6 @@ async fn acknowledged_fixture_matches_real_public_history_and_durable_projection
     }
 }
 
-// Normalize only fresh identities. All state, payload, scope, target, causal
-// before/after, initiator, time and acknowledgement values remain compared.
 fn snapshot(f: &Fixture) -> Value {
     let c = f.store.owner.connection.lock().unwrap();
     let mut identities = BTreeMap::new();

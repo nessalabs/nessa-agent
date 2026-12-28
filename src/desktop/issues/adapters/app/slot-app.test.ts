@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { NessaRpcError, type IssueSlotCall } from "@nessa/client"
+import { NessaRpcError, type IssueSlotCall } from "@nessa/client/internal"
 import { slotAppCalls, slotAppServer, type SlotPageRead } from "./slot-app"
 
 const read: SlotPageRead = {
@@ -18,7 +18,7 @@ const address = {
   sessionId: "issue-slot:issue-1",
   server: "issue-slot:issue-1",
   app: {
-    executionId: "6f1c2a7e-0000-4000-8000-000000000001:v4",
+    turnId: "6f1c2a7e-0000-4000-8000-000000000001:v4",
     toolId: "issue.details",
     instanceId: "i",
   },
@@ -64,7 +64,7 @@ describe("the page's server", () => {
     expect(other.kind).toBe("refused")
   })
 
-  it("sends a comment as issue.slotCall from its own page instance", async () => {
+  it("sends a comment as issues.callSlot from its own page instance", async () => {
     const { server, sent } = recording(async () => ({
       outcome: "applied",
       comment: "c9",
@@ -111,7 +111,7 @@ describe("the page's server", () => {
     for (const code of [
       "issue_slot_closed",
       "issue_not_found",
-      "issue_not_permitted",
+      "not_allowed",
       "invalid_request",
     ]) {
       const { server } = recording(() => Promise.reject(new NessaRpcError(code, code)))

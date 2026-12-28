@@ -1,0 +1,35 @@
+.service-mark {
+  display: flex;
+  flex: none;
+}
+
+.service-mark .mark-tile {
+  overflow: hidden;
+}
+
+.service-mark .mark-tile[data-tinted] {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 9%);
+}
+
+.service-mark[data-service="nessa-cloud"] img {
+  width: 100%;
+  height: 100%;
+  scale: 1.26;
+}
+
+.service-mark[data-service="boat"] [data-slot="device-figure"] {
+  width: 118%;
+}
+
+.service-mark[data-service="boat"] .mark-tile svg {
+  width: 100%;
+  height: auto;
+}
+
+.service-mark .cloud-mark {
+  width: 56%;
+}
+
+.service-mark .mark-tile[data-tinted] svg {
+  color: inherit;
+}

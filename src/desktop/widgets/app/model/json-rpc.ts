@@ -1,40 +1,22 @@
-/**
- * JSON-RPC 2.0 as an MCP App's frame speaks it (MCP Apps, *Communication
- * Protocol*), read from data the window does not trust.
- *
- * Everything that arrives is parsed into a **copy** made here — plain
- * objects, arrays and JSON scalars, rebuilt field by field — and only the
- * copy is used afterwards: the original is never read twice, so nothing can
- * change between the check and the use. The copy is bounded (depth, nodes,
- * string length), so a hostile frame cannot make the window hold more than
- * that for it.
- */
-
-/** A request's id: a JSON-RPC string or number, never `null`. */
 export type RequestId = string | number
 
-/** A JSON value, as the copy holds it. */
 export type Json = null | boolean | number | string | readonly Json[] | JsonObject
 export interface JsonObject {
   readonly [key: string]: Json
 }
 
-/** The JSON-RPC error codes the host answers with. */
 export const errorCodes = {
   parse: -32700,
   invalidRequest: -32600,
   methodNotFound: -32601,
   invalidParams: -32602,
   internal: -32603,
-  /** MCP Apps' implementation-defined code: denied, or failed. */
   refused: -32000,
-  /** Asked before `ui/notifications/initialized`. */
   notInitialized: -32002,
 } as const
 
 export type ErrorCode = (typeof errorCodes)[keyof typeof errorCodes]
 
-/** What one message from a frame is, once read. */
 export type Envelope =
   | {
       readonly kind: "request"
@@ -49,17 +31,14 @@ export type Envelope =
     }
   | { readonly kind: "result"; readonly id: RequestId; readonly result: JsonObject }
   | { readonly kind: "error"; readonly id: RequestId; readonly code: number }
-  /** Not a JSON-RPC 2.0 message; `id` when one could be read, to answer it. */
   | { readonly kind: "malformed"; readonly id: RequestId | null }
 
-/** How much of a frame's data one message may make the window hold. */
 export interface CopyBounds {
   readonly depth: number
   readonly nodes: number
   readonly stringLength: number
 }
 
-/** The bounds every message is read under: generous for any app, finite for a hostile one. */
 export const messageBounds: CopyBounds = {
   depth: 64,
   nodes: 100_000,
@@ -69,12 +48,6 @@ export const messageBounds: CopyBounds = {
 const methodLength = 256
 const idLength = 256
 
-/**
- * A copy of `value` as JSON, or `undefined` when it is not JSON (a function,
- * `undefined`, a non-finite number, a typed array, a cycle) or exceeds
- * `bounds`. Own enumerable string keys only; `__proto__` is copied as an own
- * key, never as the copy's prototype.
- */
 export function copyJson(
   value: unknown,
   bounds: CopyBounds = messageBounds,
@@ -115,12 +88,10 @@ export function copyJson(
   return copy(value, 0)
 }
 
-/** Whether a copied value is a JSON object (not an array, not a scalar). */
 export function isObject(value: Json | undefined): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-/** The value `object` holds under `key` itself — never one it inherits. */
 export function field(object: JsonObject, key: string): Json | undefined {
   return Object.hasOwn(object, key) ? object[key] : undefined
 }
@@ -133,10 +104,6 @@ function readId(value: Json | undefined): RequestId | null {
 
 const noParams: JsonObject = Object.freeze({})
 
-/**
- * Reads one message. The whole of `data` is copied first, under `bounds`;
- * everything after reads the copy.
- */
 export function readEnvelope(
   data: unknown,
   bounds: CopyBounds = messageBounds,
@@ -147,7 +114,6 @@ export function readEnvelope(
   const rawId = field(message, "id")
   const id = readId(rawId)
   const hasId = rawId !== undefined
-  // An id that is present and not a valid one cannot be answered under it.
   if (hasId && id === null) return { kind: "malformed", id: null }
   const method = field(message, "method")
   if (method !== undefined) {
@@ -172,13 +138,11 @@ export function readEnvelope(
   return { kind: "malformed", id }
 }
 
-/** What the host posts to a frame. */
 export type Outgoing =
   | { readonly jsonrpc: "2.0"; readonly id: RequestId; readonly result: JsonObject }
   | {
       readonly jsonrpc: "2.0"
       readonly id: RequestId
-      /** One of `errorCodes`, or a server's own code passed on (`relayError`). */
       readonly error: {
         readonly code: number
         readonly message: string
@@ -193,15 +157,21 @@ export type Outgoing =
       readonly params: JsonObject
     }
 
-function refusalData(
-  code: string,
-  { message, details }: { readonly message?: string; readonly details?: unknown },
-): JsonObject {
+export type Applied = "no" | "unknown"
+
+interface Said {
+  readonly message?: string
+  readonly details?: unknown
+  readonly applied: Applied
+}
+
+function refusalData(code: string, { message, details, applied }: Said): JsonObject {
   const held = details === undefined ? undefined : copyJson(details)
   return {
     code,
     ...(message === undefined ? {} : { message }),
     ...(held === undefined ? {} : { details: held }),
+    applied,
   }
 }
 
@@ -217,21 +187,12 @@ export const refuse = (id: RequestId, code: ErrorCode, message: string): Outgoin
   error: { code, message },
 })
 
-export const refuseFor = (
-  id: RequestId,
-  reason: string,
-  said: { readonly message?: string; readonly details?: unknown } = {},
-): Outgoing => ({
+export const refuseFor = (id: RequestId, reason: string, said: Said): Outgoing => ({
   jsonrpc: "2.0",
   id,
   error: { code: errorCodes.refused, message: reason, data: refusalData(reason, said) },
 })
 
-/**
- * An error the app's own server answered with, passed on as it came: its code
- * is any integer, of either sign (JSON-RPC 2.0, *Error object*), and the
- * gateway has already bounded its message (`McpRemoteErrorDetails`).
- */
 export const relayError = (
   id: RequestId,
   error: { readonly code: number; readonly message: string },

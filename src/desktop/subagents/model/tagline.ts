@@ -1,9 +1,3 @@
-/**
- * A subagent's tagline: one line picked from its seed, so the same subagent
- * always says the same thing. It is decoration. It says nothing about what
- * the subagent is doing (`tagline.test.ts` holds the pick stable, and that
- * every line is reachable).
- */
 const lines = [
   "Saving the world, one diff at a time",
   "I just want to retire",
@@ -31,10 +25,8 @@ const lines = [
   "Chasing the last half point",
 ] as const
 
-/** Every line a seed can pick. The test that each is reachable reads this. */
 export const taglines: readonly string[] = lines
 
-/** A small stable hash of a string's code units. */
 function hash(text: string): number {
   let value = 2166136261
   for (let index = 0; index < text.length; index += 1)
@@ -42,7 +34,6 @@ function hash(text: string): number {
   return value >>> 0
 }
 
-/** The line a subagent with this seed says; the same seed always returns it. */
 export function tagline(seed: string): string {
   return lines[hash(seed) % lines.length]
 }

@@ -11,7 +11,7 @@ The provisional version 1 manifest uses `schemaVersion` (1), `appId`,
 lowercase hexadecimal `sha256`. The entrypoint names a declared `.html` asset
 and the icon, when present, names a declared asset. An optional `source` names
 the domain the package comes from: two or more lowercase labels of letters,
-digits and inner hyphens joined by dots (`AppSource` in `nessa-apps-core`); a
+digits and inner hyphens joined by dots (`PluginSource` in `nessa-apps-core`); a
 package without one is a local app. Paths use forward slashes
 and have up to 240 bytes, eight components, and 64 bytes per component.
 Components start with a lowercase ASCII letter or digit and use lowercase
@@ -22,7 +22,7 @@ The parser rejects unknown fields and bounds the manifest JSON to 64 KiB and
 128 asset declarations. The portable verifier accepts bytes that the caller
 already holds. A separate Product transport would bound these bytes before
 delivery. `requestedCapabilities` lists the
-rights the app asks for (`AppRight` in `nessa-types`), each at most once.
+rights the app asks for (`PluginRight` in `nessa-types`), each at most once.
 Declarations confer no authority. Integrity checks confirm correspondence with the manifest.
 
 The optional `disposable-store` feature adds a private SQLite adapter for

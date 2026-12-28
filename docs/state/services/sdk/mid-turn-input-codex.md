@@ -9,7 +9,7 @@ summary: The mid-turn input rules checked with Codex's adapter behaviour. A
   binding restarts the agent and sends the message as its next prompt.
 sources:
   - docs/state/tla/services/sdk/MidTurnInputCodex.tla
-  - crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs
+  - crates/nessa-acp/src/executions/worker.rs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/MidTurnInputCodex.tla

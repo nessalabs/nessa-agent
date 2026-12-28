@@ -71,7 +71,6 @@ impl RetirementRequest {
 #[path = "../../../tests/desktop_runtime/domain.rs"]
 mod tests;
 
-/// A single process incarnation, distinct from its reusable runtime fingerprint.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuntimeInstance(String);
 impl RuntimeInstance {
@@ -128,11 +127,6 @@ impl RunningRuntime {
             && &self.generation == request.running_generation()
     }
 }
-/// Validated admitted retirement evidence.
-///
-/// Admission remains fenced after restart once a retirement was admitted, even
-/// when cleanup or audit acknowledgement failed. Confirmation separately tells
-/// the host whether it may replace the process.
 #[derive(Clone, Debug)]
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub struct RetirementFence {
@@ -188,7 +182,6 @@ impl RetirementFence {
     }
 }
 
-/// Original lifecycle attribution retained by an admitted retirement fence.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub struct RetirementCause {
@@ -231,26 +224,15 @@ impl RetirementCause {
     }
 }
 
-/// Why this gateway would not retire (ADR 221), by the names in
-/// `protocol/defaults/gateway-retirement-refusals.json`, which the desktop host
-/// reads too. The host acts on the name alone.
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RetirementRefusal {
-    /// Every agent's resources were released, but retirement could not be
-    /// completed, and this gateway's conversation data is no longer where it
-    /// was opened.
     DataMissing,
-    /// Anything else that could not be confirmed.
     NotConfirmed,
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 impl RetirementRefusal {
-    /// The refusal for a retirement that did not happen. `DataMissing` needs
-    /// both facts: nothing this gateway started still holds resources, by the
-    /// SDK's own cleanup fact, and the data its records belong in is gone.
-    /// Then stopping this gateway leaves nothing running.
     pub fn of(nothing_left_running: bool, data_missing: bool) -> Self {
         if nothing_left_running && data_missing {
             Self::DataMissing
@@ -266,7 +248,6 @@ impl RetirementRefusal {
         }
     }
 
-    /// The refusal a stored result names, if it is one of the published names.
     pub fn named(name: &str) -> Option<Self> {
         [Self::DataMissing, Self::NotConfirmed]
             .into_iter()
@@ -274,7 +255,6 @@ impl RetirementRefusal {
     }
 }
 
-/// Validates the complete result tuple before it crosses the persistence boundary.
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub fn validate_retirement_evidence(
     request: RetirementRequest,
@@ -301,7 +281,6 @@ pub fn validate_retirement_evidence(
     }
 }
 
-/// Identity of the service definition, independent of the runtime's content.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServiceGeneration(Fingerprint);
 impl ServiceGeneration {

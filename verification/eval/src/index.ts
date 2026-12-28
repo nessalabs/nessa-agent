@@ -6,7 +6,7 @@ export {
   type BrowserHostState,
   type FakeTab,
 } from "./browser-host.ts"
-export { chaos } from "./chaos.ts"
+export { chaos, seededRandom } from "./chaos.ts"
 export { clock, mock, person, realCli } from "./fixtures.ts"
 export {
   CELL_TENANCY_RECORD,

@@ -57,8 +57,6 @@ it("says what the turn read and what it wrote, so a reader knows their files wer
 })
 
 it("counts only the kinds the provider named, never guessing at the rest", () => {
-  // An unsaid kind arrives as `other`; calling it a read would put a number
-  // on the line that is not true.
   const work = [
     { key: "a", tool: tool("completed") },
     { key: "b", tool: tool("completed", "search") },

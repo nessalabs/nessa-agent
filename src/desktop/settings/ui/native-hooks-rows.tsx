@@ -8,16 +8,6 @@ import {
 import { Group, ItemRow, Toggle } from "./settings-controls"
 import { NativeHooksContext } from "./settings-wiring"
 
-/**
- * Settings › Privacy & Permissions › Native hooks: whether the next process start
- * of each described agent whose own hooks a person may allow omits Nessa's
- * request to leave that harness's hooks off, one row each. With no gateway the
- * rows rest. Another client
- * can change the choice, so the rows read it again when the window regains
- * focus or becomes visible.
- */
-
-/** Said once, under the group: the rows say only their state. */
 const warning =
   "Hooks can approve or change tool calls without asking. Turn them off for projects you don’t trust."
 
@@ -34,8 +24,6 @@ type Phase =
     }
 
 type Request = { readonly kind: "read" } | { readonly kind: "save" }
-
-export type NativeHooksPhase = Phase
 
 export const hooksChoiceWords = { on: "On", off: "Off" } as const
 
@@ -54,8 +42,6 @@ export function useNativeHooksChoice() {
     phase: restingPhase(gateway),
   }))
   const phase = held.gateway === gateway ? held.phase : restingPhase(gateway)
-  // A save owns admission through its reread, before React disables either
-  // switch. Cleanup retires that owner before a replacement source reads.
   const latest = useRef<Request>({ kind: "read" })
   useEffect(() => {
     if (!gateway) return
@@ -123,7 +109,6 @@ export function useNativeHooksChoice() {
         )
         return
       }
-      // A lost response may still have been applied. The read is what is in effect.
       setPhase(
         again.ok
           ? {
@@ -179,7 +164,6 @@ function HookRow({
   }
   const failed = phase.failed === agent
   const configured = !phase.unconfigured?.includes(agent)
-  // A word of state, only where there is one to say.
   const detail = failed ? "Couldn’t change this" : configured ? undefined : "Not set up"
   return (
     <ItemRow

@@ -1,45 +1,26 @@
-/**
- * Settings › Apps › Outside apps: keys the person makes for programs outside
- * Nessa. The gateway owns every key; this is the dialog that makes one, and
- * the names and scopes read back from the gateway's list.
- *
- * Model: `docs/state/tla/services/desktop/workspace/OutsideAppKeys.tla`.
- * Every issue carries the dialog's version. An answer for a dialog closed or
- * opened again since changes nothing here; its key is listed by the next
- * read. Only the first answer to a request carries the secret, and it is
- * shown once: closing the dialog forgets it.
- */
-/** A gateway grant, as the gateway's credential calls take it. */
 export interface KeyGrant {
   readonly action: string
   readonly resource: { readonly organizationId: string; readonly id: string }
 }
 
-/** The parts of a listed gateway credential that make an outside key. */
 export interface ListedCredential {
   readonly id: string
   readonly principalId: string
-  readonly revokedAt: number | null
-  readonly issuedAt: number
+  readonly revokedAtSeconds: number | null
+  readonly issuedAtSeconds: number
   readonly grants: readonly { readonly action: string }[]
 }
 
-/** What a key may do. Each is a fixed set of gateway grants. */
 export type OutsideScope = "health" | "chats"
 
 export const OUTSIDE_SCOPES: readonly OutsideScope[] = ["health", "chats"]
 
-const ACTIONS: Record<OutsideScope, readonly string[]> = {
-  health: ["server.read"],
-  chats: ["server.read", "conversation.read", "conversation.write"],
-}
+export type ScopeActions = Readonly<Record<OutsideScope, readonly string[]>>
 
-/** Principals of outside keys start with this; nothing else does. */
 export const OUTSIDE_PRINCIPAL = "outside-app:"
 
 export const MAX_NAME_CHARS = 60
 
-/** A name as kept: control characters become spaces, trimmed, clipped. */
 export function cleanName(name: string): string {
   return Array.from(name.replace(/\p{Cc}/gu, " ").trim())
     .slice(0, MAX_NAME_CHARS)
@@ -49,11 +30,6 @@ export function cleanName(name: string): string {
 
 const bytes = (text: string) => new TextEncoder().encode(text).length
 
-/**
- * The principal a new key authenticates: its request's id and its name,
- * the name clipped so the whole id fits `maxBytes`, the limit the gateway
- * publishes for a principal id.
- */
 export function outsidePrincipal(id: string, name: string, maxBytes: number): string {
   const head = `${OUTSIDE_PRINCIPAL}${id}:`
   let budget = maxBytes - bytes(head)
@@ -71,30 +47,33 @@ export function isOutsidePrincipal(principalId: string): boolean {
 }
 
 export function grantsFor(
-  scope: OutsideScope,
+  actions: readonly string[],
   organizationId: string,
   gatewayId: string,
 ): KeyGrant[] {
-  return ACTIONS[scope].map((action) => ({
+  return actions.map((action) => ({
     action,
     resource: { organizationId, id: gatewayId },
   }))
 }
 
-/** A key as Settings lists it. */
 export interface OutsideKey {
   readonly credentialId: string
   readonly name: string
-  readonly scope: OutsideScope | "other"
+  readonly scope: OutsideScope | "other" | "outdated"
   readonly issuedAt: number
 }
 
-/** The live outside keys in a credential list, newest first. */
-export function outsideKeysOf(credentials: readonly ListedCredential[]): OutsideKey[] {
+export function outsideKeysOf(
+  credentials: readonly ListedCredential[],
+  outdated: ReadonlySet<string>,
+  scopes: ScopeActions,
+): OutsideKey[] {
   return credentials
     .filter(
       (credential) =>
-        credential.revokedAt === null && isOutsidePrincipal(credential.principalId),
+        credential.revokedAtSeconds === null &&
+        isOutsidePrincipal(credential.principalId),
     )
     .map((credential): OutsideKey => {
       const rest = credential.principalId.slice(OUTSIDE_PRINCIPAL.length)
@@ -103,14 +82,16 @@ export function outsideKeysOf(credentials: readonly ListedCredential[]): Outside
         .map((grant) => grant.action)
         .sort()
         .join(" ")
-      const scope =
-        OUTSIDE_SCOPES.find((each) => [...ACTIONS[each]].sort().join(" ") === actions) ??
-        "other"
+      const scope = outdated.has(credential.id)
+        ? "outdated"
+        : (OUTSIDE_SCOPES.find(
+            (each) => [...scopes[each]].sort().join(" ") === actions,
+          ) ?? "other")
       return {
         credentialId: credential.id,
         name: at < 0 ? "" : rest.slice(at + 1),
         scope,
-        issuedAt: credential.issuedAt,
+        issuedAt: credential.issuedAtSeconds,
       }
     })
     .sort(
@@ -118,7 +99,6 @@ export function outsideKeysOf(credentials: readonly ListedCredential[]): Outside
     )
 }
 
-/** The dialog that makes a key. */
 export type KeyDialog =
   | { readonly phase: "closed"; readonly version: number }
   | {
@@ -127,7 +107,6 @@ export type KeyDialog =
       readonly name: string
       readonly scope: OutsideScope
       readonly failure?: string
-      /** The last request, kept so Make again retries it rather than making a second key. */
       readonly requestId?: string
     }
   | {
@@ -141,7 +120,6 @@ export type KeyDialog =
       readonly phase: "showing"
       readonly version: number
       readonly name: string
-      /** Absent when the gateway had already answered this request once. */
       readonly secret?: string
     }
 

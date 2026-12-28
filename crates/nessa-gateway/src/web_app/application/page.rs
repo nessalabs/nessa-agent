@@ -1,9 +1,6 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 use sha2::{Digest, Sha256};
 
-/// The window's page and the content policy it is served under. Its inline
-/// scripts are allowed by their SHA-256 hashes, read from the page itself,
-/// so the policy names exactly the scripts the build put there.
 pub struct Page {
     html: Vec<u8>,
     script_hashes: Vec<String>,
@@ -26,21 +23,14 @@ impl Page {
         &self.html
     }
 
-    /// `providers` are the origins of the identity provider a hosted gateway
-    /// signs people in with, which the page calls for discovery and the code
-    /// exchange (any https origin is allowed already; a provider on this
-    /// machine is named here).
-    pub fn content_policy(&self, socket: &str, providers: &[String]) -> String {
+    pub fn content_policy(&self, socket: &str, reached: &[String]) -> String {
         let scripts = self.script_hashes.join(" ");
-        let providers: String = providers
-            .iter()
-            .map(|origin| format!(" {origin}"))
-            .collect();
+        let reached: String = reached.iter().map(|origin| format!(" {origin}")).collect();
         format!(
             "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' {scripts}; \
              style-src 'self' 'unsafe-inline'; font-src 'self' data:; \
              media-src 'self' data: blob:; img-src 'self' blob: data: https:; \
-             connect-src 'self' {socket} blob: https:{providers}; worker-src 'self' blob:; \
+             connect-src 'self' {socket} blob: https: wss:{reached}; worker-src 'self' blob:; \
              object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
         )
     }

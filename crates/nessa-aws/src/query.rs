@@ -11,6 +11,7 @@ const CONTENT_TYPE: &str = "application/x-www-form-urlencoded; charset=utf-8";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CallError {
+    SignedOut(String),
     NotSent(String),
     Lost(String),
     Api {
@@ -24,7 +25,7 @@ impl CallError {
     pub fn code(&self) -> &str {
         match self {
             Self::Api { code, .. } => code,
-            Self::NotSent(_) | Self::Lost(_) => "",
+            Self::SignedOut(_) | Self::NotSent(_) | Self::Lost(_) => "",
         }
     }
 }
@@ -68,6 +69,7 @@ pub fn unreadable(action: &str) -> CallError {
 impl From<SendError> for CallError {
     fn from(error: SendError) -> Self {
         match error {
+            SendError::SignedOut(reason) => Self::SignedOut(reason),
             SendError::Credentials(reason) | SendError::NotConnected(reason) => {
                 Self::NotSent(reason)
             }

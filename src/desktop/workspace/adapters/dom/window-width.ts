@@ -1,31 +1,9 @@
-/**
- * Fitting the workspace's side columns to the window: the layouts draw them
- * from the window's width (`adapters/window-width.ts`), and fold them when
- * it grows too narrow for the panes beside them (`model/window-fit.ts`).
- */
 import { useLayoutEffect, useRef } from "react"
 
-/**
- * Calls `fit` with the window's width when the window is resized, when the
- * number of pane columns changes, and once on mount — only then, so a column
- * the person opened by hand in a small window stays open until either
- * changes, and one the window folded for room returns once there is room.
- *
- * A resize, and the first mount, fold before paint: the fold is that frame,
- * and nothing waits for a later effect that a resize observer's synchronous
- * render would flush out of turn. A change in the number of pane columns
- * folds on the next frame. A pane that takes the sidebar's spare room has
- * already folded it in state (`arranged`); what the page paints of that
- * fold waits until the new boxes (`usePaintedWithPanes`).
- */
 export function useFitOnResize(
   windowWidth: number,
   columns: number,
   fit: (windowWidth: number) => void,
-  /**
-   * Whether this fit is the one in use. One that is not keeps what it saw
-   * last, so taken up again it fits only if the room changed since.
-   */
   active = true,
 ) {
   const latest = useRef(fit)

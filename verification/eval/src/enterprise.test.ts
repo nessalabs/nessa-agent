@@ -30,7 +30,7 @@ function served(
     orgs: [],
     audit: [{ outcome: "founded", revision: 1 }, ...audit],
     boot: BOOT,
-    refusals: ["forbidden", "not_member"],
+    refusals: ["not_allowed", "not_member"],
     ...overrides,
   }
   return { record: AUTHORITY_RECORDS, key: [value.enterprise], value }
@@ -108,7 +108,7 @@ describe("enterprise authority records", () => {
   test("one lost call excuses one extra outcome, not a commit and a refusal", () => {
     const audit = [
       { outcome: "committed" as const, revision: 2 },
-      { outcome: "refused" as const, refusal: "forbidden" },
+      { outcome: "refused" as const, refusal: "not_allowed" },
     ]
     const unanswered = answered(1, lost, { boot: null, lostIn: BOOT })
     assert.equal(
@@ -119,9 +119,9 @@ describe("enterprise authority records", () => {
 
   test("refusals count only for codes the authority names, never for views", () => {
     const seen = snapshot(
-      [served([{ outcome: "refused", refusal: "forbidden" }])],
+      [served([{ outcome: "refused", refusal: "not_allowed" }])],
       [
-        answered(1, refuse("forbidden")),
+        answered(1, refuse("not_allowed")),
         answered(2, refuse("conflict")),
         answered(3, refuse("busy")),
         answered(4, refuse("unavailable")),

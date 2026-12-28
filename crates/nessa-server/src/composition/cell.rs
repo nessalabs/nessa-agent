@@ -3,13 +3,13 @@ use nessa_deployment::application::{
     OrgTenancy, Revision, TenancyApplied, TenancyState, TenancyStore,
 };
 use nessa_deployment::{DeploymentId, Epoch};
-use nessa_gateway::cell::child::{ChildFactory, ChildGateway, Timing};
-use nessa_gateway::cell::front::{Front, FrontTiming};
-use nessa_gateway::cell::infrastructure::{HttpProbe, ProcessSpawner};
-use nessa_gateway::cell::launch::SettingsFiles;
-use nessa_gateway::cell::DeploymentHost;
-use nessa_gateway::cli::entrypoint::{CellCommand, CELL_HELP};
-use nessa_gateway::env::{inherited_from_system, CellSettings, CellStore, CellTenancy};
+use nessa_gateway_host::cell::child::{ChildFactory, ChildGateway, Timing};
+use nessa_gateway_host::cell::front::{Front, FrontTiming};
+use nessa_gateway_host::cell::infrastructure::{HttpProbe, ProcessSpawner};
+use nessa_gateway_host::cell::launch::SettingsFiles;
+use nessa_gateway_host::cell::DeploymentHost;
+use nessa_gateway_host::cli::entrypoint::{CellCommand, CELL_HELP};
+use nessa_gateway_host::env::{inherited_from_system, CellSettings, CellStore, CellTenancy};
 use nessa_timer::clock;
 use std::io::Write;
 use std::sync::Arc;
@@ -26,7 +26,7 @@ async fn tenancy(store: &CellStore) -> Result<Arc<dyn TenancyStore>, RunError> {
     match &store.tenancy {
         CellTenancy::File(file) => {
             let file = file.clone();
-            let opened = tokio::task::spawn_blocking(move || nessa_sql::SqliteTenancy::open(&file))
+            let opened = nessa_telemetry::blocking(move || nessa_data::SqliteTenancy::open(&file))
                 .await
                 .map_err(|error| refused(&error))?
                 .map_err(|error| refused(&error))?;
@@ -132,7 +132,7 @@ async fn stopped() {
 async fn observe(host: DeploymentHost<ChildGateway>, files: Arc<SettingsFiles>) {
     loop {
         let reading = files.clone();
-        match tokio::task::spawn_blocking(move || reading.refresh()).await {
+        match nessa_telemetry::blocking(move || reading.refresh()).await {
             Ok(Ok(())) => {}
             Ok(Err(error)) => tracing::warn!(%error, "cell settings files could not be read"),
             Err(error) => tracing::warn!(%error, "cell settings files could not be read"),

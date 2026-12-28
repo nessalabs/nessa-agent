@@ -1,3 +1,5 @@
+import { chatNamed, chatSpokenOf } from "../workspace-state"
+import type { SessionSummary } from "../../model/workspace-index"
 import { describe, expect, it } from "vitest"
 import { qualifyEntityId } from "../../model/gateway-id"
 import { retention } from "../../model/retention"
@@ -13,6 +15,9 @@ import {
 import {
   modelForNextTurn,
   paneShowingSession,
+  sessionOf,
+  withSession,
+  withSessions,
   type WorkspaceState,
 } from "../workspace-state"
 import { closePane, createDraft, openBeside, openSession } from "./panes"
@@ -29,6 +34,8 @@ import {
   transcriptRetried,
   unreadShown,
   updateReceived,
+  updatesReceived,
+  chatPlacesHeard,
 } from "./updates"
 
 const loaded = () =>
@@ -187,14 +194,11 @@ describe("updates from the source", () => {
 
   it("files a twin's session under its project, whether heard before or after the twin was known", () => {
     const twin = "gw:box:ch_twin"
-    // Heard before the index knew the twin: it stays in the twin's channel.
     const early = summary("cloudy", twin, 900, "idle", { revision: 3 })
     const before = updateReceived(loaded(), {
       update: { kind: "session", session: early },
     })
     expect(before.sessions.cloudy?.channelId).toBe(twin)
-    // The index now lists the project with its twin, and the same summary at
-    // the same revision: the session is filed under the project.
     const index = testIndex()
     const withTwin = {
       ...index,
@@ -217,7 +221,6 @@ describe("updates from the source", () => {
     })
     expect(known.sessions.cloudy?.channelId).toBe("desktop")
     expect(known.sessions.cloudy?.revision).toBe(3)
-    // Heard after: filed under the project as it arrives.
     const later = updateReceived(known, {
       update: {
         kind: "session",
@@ -308,7 +311,6 @@ describe("updates from the source", () => {
     const removed = sessionRemoved(two, { sessionId: "c", revision: 2, draftId: "fresh" })
     expect(shown(removed)).toEqual(["a"])
     expect(Object.keys(removed.sessions)).not.toContain("c")
-    // The only legal outcome for the last pane: a new session's home in the same channel.
     const last = sessionRemoved(loaded(), {
       sessionId: "a",
       revision: 2,
@@ -317,7 +319,6 @@ describe("updates from the source", () => {
     expect(shown(last)).toEqual(["fresh"])
     expect(last.drafts.fresh.channelId).toBe("desktop")
     expect(last.sessions.a).toBeUndefined()
-    // A removal of a session not yet listed is remembered, in case an older read lists it.
     const unknown = loaded()
     const remembered = sessionRemoved(unknown, {
       sessionId: "missing",
@@ -334,7 +335,6 @@ describe("updates from the source", () => {
       reason: "unknown-session",
     })
     expect(failed.transcriptFailures.a).toBe("unknown-session")
-    // Revision 0 is the window's own, not a conversation the source sent.
     expect(transcriptLoaded(failed, { transcript: emptyTranscript("a") })).toBe(failed)
     const read = transcriptLoaded(failed, { transcript: transcript("a", 1) })
     expect(read.transcriptFailures).toEqual({})
@@ -475,7 +475,6 @@ describe("what goes with a session", () => {
       { ...loaded(), chosenModels: { a: astra } },
       { sessionId: "a", revision: 3, draftId: "fresh" },
     )
-    // An obsolete local override does not change the established model carried into a new home.
     expect(chosen.drafts.fresh.model).toEqual(loaded().sessions.a.model)
     const elsewhere = sessionRemoved(
       { ...loaded(), view: { channelId: "gateway" } },
@@ -676,7 +675,6 @@ describe("the index read again: the resync", () => {
     })
     expect(resynced.sessions.c).toBeUndefined()
     expect(shown(resynced)).toEqual(["a"])
-    // Taken out at the revision held: an older summary stays out, a newer one lists it again.
     expect(resynced.removed).toEqual([{ sessionId: "c", revision: 1 }])
     const stale = updateReceived(resynced, {
       update: { kind: "session", session: summary("c", "desktop", 1) },
@@ -723,7 +721,6 @@ describe("the index read again: the resync", () => {
     expect(streamed.panes).toBeNull()
     expect(streamed.sessions.a).toBeUndefined()
 
-    // With a channel listed again, New Session opens a pane from nothing.
     const relisted = { ...streamed, channels: loaded().channels }
     for (const beside of [undefined, "right"] as const)
       expect(
@@ -732,8 +729,6 @@ describe("the index read again: the resync", () => {
   })
 
   it("takes an index that contradicts itself as far as it holds together", () => {
-    // A channel under a section the index does not list is reachable from
-    // nowhere in the sidebar: it and its session are left out, not opened.
     const index = testIndex()
     const taken = indexLoaded(listedWorkspace, {
       index: {
@@ -775,7 +770,6 @@ describe("the index read again: the resync", () => {
     const resynced = indexLoaded(brought, { index: testIndex(), draftId: "x", read: "r" })
     expect(resynced.sessions.z).toBeDefined()
     expect(resynced.reading).toEqual([])
-    // Heard before the read was asked, it is not: the read is the newer word.
     const early = updateReceived(loaded(), {
       update: { kind: "session", session: summary("z", "gateway", 900) },
     })
@@ -801,19 +795,14 @@ describe("the index read again: the resync", () => {
   })
 
   it("takes out what the stream brought before a read was asked, though an older read was on its way", () => {
-    // Read r1 is on its way; the stream brings z; read r2 is asked after it,
-    // and its index — the newer word — no longer lists z (its removal lost).
     const one = indexRequested(loaded(), { read: "r1" })
     const brought = updateReceived(one, {
       update: { kind: "session", session: summary("z", "gateway", 900) },
     })
     const two = indexRequested(brought, { read: "r2" })
-    // r2 answers first: z came before it, so it goes.
     const newer = indexLoaded(two, { index: testIndex(), draftId: "x", read: "r2" })
     expect(newer.sessions.z).toBeUndefined()
-    // r1, asked before r2, is outrun: its answer, whenever it comes, is let go.
     expect(newer.reading).toEqual([{ read: "r1", heard: ["z"], outrun: true }])
-    // In the other order, r1 keeps it — it may predate z — and r2 then takes it out.
     const older = indexLoaded(two, { index: testIndex(), draftId: "x", read: "r1" })
     expect(older.sessions.z).toBeDefined()
     const both = indexLoaded(older, { index: testIndex(), draftId: "y", read: "r2" })
@@ -822,9 +811,6 @@ describe("the index read again: the resync", () => {
   })
 
   it("lets an older read's answer go unread once a newer read's has been applied", () => {
-    // r1 and r2 on their way; r2 — the newer word — answers first and lists
-    // a session r1's older answer does not: applying r1 would take it out
-    // and leave a tombstone a later index listing it could not undo.
     const two = indexRequested(indexRequested(loaded(), { read: "r1" }), { read: "r2" })
     const withB = {
       ...testIndex(),
@@ -836,7 +822,6 @@ describe("the index read again: the resync", () => {
     expect(older.sessions.b2).toBeDefined()
     expect(older.removed).toEqual(newer.removed)
     expect(older.reading).toEqual([])
-    // In the order asked, the newer answer is applied last, and says what stands.
     const inOrder = indexLoaded(
       indexLoaded(two, { index: testIndex(), draftId: "x", read: "r1" }),
       { index: withB, draftId: "y", read: "r2" },
@@ -932,11 +917,9 @@ describe("a bounded view replaced by the next", () => {
 
 describe("a removal's revision", () => {
   it("is counted against the summary's revision, never the conversation's", () => {
-    // The summary is at 1 and the conversation at 5: a removal at 2 outranks the summary.
     const held = transcriptLoaded(loaded(), { transcript: transcript("a", 5) })
     const removed = sessionRemoved(held, { sessionId: "a", revision: 2, draftId: "x" })
     expect(removed.sessions.a).toBeUndefined()
-    // The summary is at 3 and the conversation at 1: a removal at 2 is older than it.
     const newer = updateReceived(loaded(), {
       update: {
         kind: "session",
@@ -972,7 +955,6 @@ describe("what is kept of sessions no pane shows", () => {
       }),
     )
     const kept = Object.keys(held.transcripts)
-    // "a" is shown, and the eight newest of the ten others stay.
     expect(kept).toContain("a")
     expect(kept).toHaveLength(retention.unshownConversations + 1)
     expect(kept).not.toContain("s0")
@@ -1016,7 +998,6 @@ describe("what is kept of sessions no pane shows", () => {
       draftId: "x",
       read: "r",
     })
-    // s0 is the oldest and in no pane: a voice call talks to it.
     const state = sessionHeld(listed, { sessionId: "s0" })
     expect(sessionHeld(state, { sessionId: "s0" })).toBe(state)
     expect(shownSessionIds(state)).toContain("s0")
@@ -1037,8 +1018,6 @@ describe("what is kept of sessions no pane shows", () => {
   })
 
   it("keeps a conversation's newest revision when its content is let go, so an older read cannot bring it back", () => {
-    // s0 is heard at revision 10 while a read of it is on its way; nine newer
-    // conversations push its content out; the read then answers revision 2.
     const sessions = Array.from({ length: retention.unshownConversations + 1 }, (_, i) =>
       summary(`s${i}`, "gateway", 1000 + i),
     )
@@ -1063,14 +1042,10 @@ describe("what is kept of sessions no pane shows", () => {
     expect(late).toBe(evicted)
     expect(late.transcripts.s0).toBeUndefined()
     expect(late.conversationRevisions.s0).toBe(10)
-    // Shown, with a failed read already on screen: the older answer leaves
-    // that failure, so Try Again stays.
     const showing = openSession(evicted, { sessionId: "s0" })
     const failed = transcriptFailed(showing, { sessionId: "s0", reason: "unavailable" })
     expect(failed.transcriptFailures.s0).toBe("unavailable")
     expect(transcriptLoaded(failed, { transcript: transcript("s0", 2) })).toBe(failed)
-    // Shown again, the same revision is that conversation: its messages,
-    // approval and activity come back. An older one, above, does not.
     const again = transcript("s0", 10, "s0-message")
     const reread = transcriptLoaded(failed, {
       transcript: {
@@ -1093,18 +1068,14 @@ describe("what is kept of sessions no pane shows", () => {
     expect(reread.transcripts.s0?.approvals[0]?.id).toBe("ap")
     expect(reread.conversationRevisions.s0).toBe(10)
     expect(reread.transcriptFailures.s0).toBeUndefined()
-    // Held at that revision, the same revision changes nothing, even a different body.
     const heldBody = reread.transcripts.s0
     const same = transcriptLoaded(reread, {
       transcript: transcript("s0", 10, "replaced"),
     })
     expect(same.transcripts.s0).toBe(heldBody)
-    // A newer one than it had is still taken. s0 is the oldest unshown
-    // session, so retention lets the body go again and keeps the revision.
     const newer = transcriptLoaded(evicted, { transcript: transcript("s0", 11) })
     expect(newer.transcripts.s0).toBeUndefined()
     expect(newer.conversationRevisions.s0).toBe(11)
-    // Let go with its session.
     const gone = sessionRemoved(evicted, {
       sessionId: "s0",
       revision: 1001,
@@ -1122,5 +1093,355 @@ describe("what is kept of sessions no pane shows", () => {
     expect(removed.removed).toHaveLength(retention.removals)
     expect(removed.removed[0].sessionId).toBe("gone-1")
     expect(removed.removed.at(-1)?.sessionId).toBe(`gone-${retention.removals}`)
+  })
+})
+
+describe("FOLDERLINK-004: a chat on a box that asks for a folder", () => {
+  const asking = (askId: string | null) => ({
+    places: [
+      {
+        sessionId: "a",
+        work: "there" as const,
+        boxId: "box-1",
+        trouble: null,
+        told: null,
+        folderAsk: askId === null ? null : { askId, path: "/figures", why: "to compare" },
+      },
+    ],
+  })
+  const statusOf = (state: WorkspaceState) => state.sessions.a?.status
+
+  it("needs the person while it asks, without a newer summary, and then stands as before", () => {
+    const before = loaded()
+    const own = statusOf(before)
+    expect(own).not.toBe("needs-you")
+    const asked = chatPlacesHeard(before, asking("q1"))
+    expect(statusOf(asked)).toBe("needs-you")
+    const replaced = chatPlacesHeard(asked, asking("q2"))
+    expect(statusOf(replaced)).toBe("needs-you")
+    const answered = chatPlacesHeard(replaced, asking(null))
+    expect(answered.sessions.a).toEqual(before.sessions.a)
+  })
+
+  it("keeps what the source says of it meanwhile for after the answer", () => {
+    const asked = chatPlacesHeard(loaded(), asking("q1"))
+    const session = { ...summary("a", "gateway", 900, "idle"), revision: 90 }
+    const heard = updateReceived(asked, { update: { kind: "session", session } })
+    expect(statusOf(heard)).toBe("needs-you")
+    expect(statusOf(chatPlacesHeard(heard, asking(null)))).toBe("idle")
+  })
+
+  it("still needs the person when the source says so itself", () => {
+    const session = { ...summary("a", "gateway", 900, "needs-you"), revision: 90 }
+    const own = updateReceived(loaded(), { update: { kind: "session", session } })
+    const asked = chatPlacesHeard(own, asking("q1"))
+    expect(statusOf(chatPlacesHeard(asked, asking(null)))).toBe("needs-you")
+  })
+
+  it("is marked by a first list that brings the question, and unmarked by the next", () => {
+    const list = (askId: string | null) => {
+      return { ...testIndex(), chatPlaces: asking(askId).places }
+    }
+    const read = (state: WorkspaceState, askId: string | null) =>
+      indexLoaded(indexRequested(state, { read: "again" }), {
+        index: list(askId),
+        draftId: "x",
+        read: "again",
+      })
+    const asked = read(loaded(), "q1")
+    expect(statusOf(asked)).toBe("needs-you")
+    expect(statusOf(read(asked, null))).toBe(statusOf(loaded()))
+  })
+})
+
+describe("CHATMOVE-009: a chat that runs somewhere else now", () => {
+  const elsewhere = (id: string, revision: number) => ({
+    ...summary(id, "gateway", 900),
+    gatewayId: "gw-box",
+    revision,
+  })
+  const hear = (state: WorkspaceState, session: SessionSummary) =>
+    updateReceived(state, { update: { kind: "session", session } })
+
+  it("keeps its pane, what is typed, its open view and its words until new ones come", () => {
+    const view = {
+      kind: "decisions",
+      sessionId: "a",
+      askId: null,
+      sideChat: false,
+      sidebarHidden: false,
+    } as const
+    const open = transcriptLoaded(loaded(), { transcript: transcript("a", 1) })
+    const typed = {
+      ...open,
+      composerText: { a: { text: "half a thought", revision: 1 } },
+      chatDetails: { ...open.chatDetails, view },
+    }
+    const state = hear(typed, elsewhere("a", 90))
+    expect(state.sessions["a"]?.gatewayId).toBe("gw-box")
+    expect(shown(state)).toEqual(shown(typed))
+    expect(state.composerText).toBe(typed.composerText)
+    expect(state.chatDetails).toBe(typed.chatDetails)
+    expect(state.transcripts["a"]).toBe(typed.transcripts["a"])
+  })
+
+  it("forgets the words of a chat nobody looks at, so they are read where it is", () => {
+    const base = transcriptLoaded(loaded(), { transcript: transcript("b", 1) })
+    expect(shown(base)).not.toContain("b")
+    expect(base.transcripts["b"]).toBeDefined()
+    const state = hear(base, elsewhere("b", 90))
+    expect(state.transcripts["b"]).toBeUndefined()
+  })
+
+  it("says a read failed where it runs now, though older words are held", () => {
+    const open = transcriptLoaded(loaded(), { transcript: transcript("a", 1) })
+    const fail = { sessionId: "a", reason: "unavailable" } as const
+    expect(transcriptFailed(open, fail)).toBe(open)
+    const moved = hear(
+      { ...open, transcripts: { a: { ...transcript("a", 1), gatewayId: "local" } } },
+      elsewhere("a", 90),
+    )
+    expect(transcriptFailed(moved, fail).transcriptFailures["a"]).toBe("unavailable")
+  })
+
+  it("tries again to read a chat that could not be read where it was", () => {
+    const failed = transcriptFailed(loaded(), { sessionId: "a", reason: "unavailable" })
+    expect(failed.transcriptFailures["a"]).toBe("unavailable")
+    expect(hear(failed, elsewhere("a", 90)).transcriptFailures["a"]).toBeUndefined()
+  })
+
+  it("opens the one chat when its box names it", () => {
+    const cloudBox = { boxId: "box-1", cloud: "boat" as const }
+    const known = {
+      ...loaded(),
+      gateways: { "gw-box": { gatewayId: "gw-box", cloudBox } },
+    } as unknown as WorkspaceState
+    const placed = chatPlacesHeard(known, {
+      places: [{ sessionId: "b", work: "here", boxId: null, trouble: null, told: null }],
+    })
+    const there = qualifyEntityId("gw-box", "b")
+    expect(shown(openSession(placed, { sessionId: there }))).toContain("b")
+    expect(chatNamed(placed, qualifyEntityId("gw-box", "c"))).toBe(
+      qualifyEntityId("gw-box", "c"),
+    )
+  })
+  it("[THREAD-016|test|own-words-open-the-chat] finds the chat a reply names from where its own chat runs or began", () => {
+    const there = qualifyEntityId("gw-box", "x")
+    const state = loaded()
+    const row = state.sessions["b"]!
+    const known = {
+      ...state,
+      gateways: {
+        "gw-box": { gatewayId: "gw-box", cloudBox: { boxId: "box-1", cloud: "boat" } },
+      },
+      sessions: {
+        ...state.sessions,
+        a: { ...state.sessions["a"]!, gatewayId: "gw-box" },
+        [there]: { ...row, id: there, gatewayId: "gw-box" },
+      },
+    } as unknown as WorkspaceState
+    const moved = chatPlacesHeard(known, {
+      places: [{ sessionId: "a", work: "here", boxId: null, trouble: null, told: null }],
+    })
+    expect(chatSpokenOf(moved, "a", "x")?.id).toBe(there)
+    expect(chatSpokenOf(moved, "a", "b")?.id).toBe("b")
+    expect(chatSpokenOf(moved, there, "a")?.id).toBe("a")
+    expect(chatSpokenOf(moved, "b", "x")).toBeUndefined()
+    expect(chatSpokenOf(moved, there, "b")).toBeUndefined()
+    expect(chatSpokenOf(moved, "a", "constructor")).toBeUndefined()
+  })
+})
+
+describe("batched session summary updates", () => {
+  const applyOneByOne = (
+    initial: WorkspaceState,
+    batches: readonly (readonly SessionSummary[])[],
+  ): WorkspaceState =>
+    batches.reduce(
+      (state, batch) =>
+        batch.reduce(
+          (current, session) =>
+            updateReceived(current, { update: { kind: "session", session } }),
+          state,
+        ),
+      initial,
+    )
+
+  const applyBatched = (
+    initial: WorkspaceState,
+    batches: readonly (readonly SessionSummary[])[],
+  ): WorkspaceState =>
+    batches.reduce((state, sessions) => updatesReceived(state, { sessions }), initial)
+
+  it("matches sequential updateReceived across page boundaries, duplicates, removals, guests, relocations, and pending reads", () => {
+    let base = loaded()
+    base = createDraft(base, {
+      draftId: "draft-1",
+      channelId: "desktop",
+      beside: "right",
+      room: roomy,
+    })
+    base = chooseModel(base, {
+      sessionId: "draft-1",
+      model: { provider: "openai", modelId: "gpt-5.6-terra" },
+    })
+    base = transcriptLoaded(base, { transcript: transcript("a", 5) })
+    base = transcriptLoaded(base, { transcript: transcript("b", 5) })
+    base = transcriptFailed(base, { sessionId: "a", reason: "unavailable" })
+    base = sessionRemoved(base, { sessionId: "c", revision: 4, draftId: "unused" })
+    base = indexRequested(base, { read: "r1" })
+    base = indexRequested(base, { read: "r2" })
+
+    const guest1: SessionSummary = {
+      ...summary("g1", "desktop", 800, "idle", { revision: 2 }),
+      access: "read",
+    }
+    const guest1Newer: SessionSummary = {
+      ...summary("g1", "desktop", 850, "running", { revision: 3 }),
+      access: "read",
+    }
+
+    const page1: SessionSummary[] = [
+      summary("dup", "desktop", 100, "idle", { revision: 2 }),
+      summary("dup", "desktop", 200, "running", { revision: 5 }),
+      summary("dup", "desktop", 150, "idle", { revision: 3 }),
+      summary("c", "gateway", 300, "idle", { revision: 4 }),
+      summary("c", "gateway", 350, "running", { revision: 5 }),
+      guest1,
+      { ...summary("a", "desktop", 900, "idle", { revision: 6 }), gatewayId: "gw-box" },
+      { ...summary("b", "desktop", 905, "idle", { revision: 6 }), gatewayId: "gw-box" },
+      summary("draft-1", "desktop", 910, "idle", { revision: 2 }),
+      summary("invalid", "desktop", 915, "idle", { revision: 0 }),
+    ]
+
+    const page2: SessionSummary[] = [
+      summary("dup", "desktop", 250, "idle", { revision: 4 }),
+      guest1Newer,
+      summary("new-chat", "gateway", 950, "idle", { revision: 1 }),
+    ]
+
+    const sequential = applyOneByOne(base, [page1, page2])
+    const batched = applyBatched(base, [page1, page2])
+
+    expect(batched).toEqual(sequential)
+    expect(batched.sessions.dup?.revision).toBe(5)
+    expect(batched.sessions.c?.revision).toBe(5)
+    expect(batched.removed).toEqual([])
+    expect(batched.guests.g1?.revision).toBe(3)
+    expect(batched.sessions.a?.gatewayId).toBe("gw-box")
+    expect(batched.transcripts.a).toBeDefined()
+    expect(batched.transcriptFailures.a).toBeUndefined()
+    expect(batched.transcripts.b).toBeUndefined()
+    expect(batched.drafts["draft-1"]).toBeUndefined()
+    expect(batched.chosenModels["draft-1"]).toBeUndefined()
+    expect(batched.reading[0].heard).toEqual(sequential.reading[0].heard)
+
+    const afterIndexSequential = indexLoaded(sequential, {
+      index: testIndex(),
+      draftId: "unused",
+      read: "r1",
+    })
+    const afterIndexBatched = indexLoaded(batched, {
+      index: testIndex(),
+      draftId: "unused",
+      read: "r1",
+    })
+    expect(afterIndexBatched).toEqual(afterIndexSequential)
+    expect(afterIndexBatched.sessions["new-chat"]?.revision).toBe(1)
+  })
+
+  it("returns the exact same state and session tables when a batch has no effective changes", () => {
+    const base = indexRequested(
+      sessionRemoved(loaded(), { sessionId: "c", revision: 5, draftId: "unused" }),
+      { read: "r1" },
+    )
+    const unchanged = updatesReceived(base, {
+      sessions: [
+        base.sessions.a!,
+        { ...base.sessions.b!, revision: 1 },
+        summary("c", "gateway", 500, "idle", { revision: 5 }),
+        summary("bad", "desktop", 500, "idle", { revision: 0 }),
+      ],
+    })
+    expect(unchanged).toBe(base)
+    expect(unchanged.sessions).toBe(base.sessions)
+    expect(unchanged.guests).toBe(base.guests)
+    expect(unchanged.reading).toBe(base.reading)
+    expect(updatesReceived(base, { sessions: [] })).toBe(base)
+  })
+
+  it("handles 2,000 sessions in bounded batches with exact parity and deduplicated pending reads", () => {
+    const base = indexRequested(loaded(), { read: "r-scale" })
+    const total = 2_000
+    const batchSize = 128
+    const all = Array.from({ length: total }, (_, index) =>
+      summary(`scale-${index}`, "desktop", 10_000 + index, "idle", { revision: 2 }),
+    )
+    const chunks: SessionSummary[][] = []
+    for (let offset = 0; offset < all.length; offset += batchSize) {
+      chunks.push(all.slice(offset, offset + batchSize))
+    }
+
+    const batched = applyBatched(base, chunks)
+    expect(Object.keys(batched.sessions)).toHaveLength(
+      Object.keys(base.sessions).length + total,
+    )
+    expect(batched.reading[0].heard).toHaveLength(total)
+    expect(new Set(batched.reading[0].heard).size).toBe(total)
+    expect(batched.sessions["scale-0"]?.revision).toBe(2)
+    expect(batched.sessions["scale-1999"]?.revision).toBe(2)
+
+    const repeated = applyBatched(batched, chunks)
+    expect(repeated).toBe(batched)
+    expect(repeated.sessions).toBe(batched.sessions)
+  })
+
+  it("places summaries through one batch-capable owner across withSession, withSessions, and updatesReceived", () => {
+    const moving = chatPlacesHeard(loaded(), {
+      places: [
+        {
+          sessionId: "m1",
+          work: "here",
+          boxId: null,
+          trouble: null,
+          told: null,
+          folderAsk: { askId: "a1", path: "/tmp", why: "read" },
+        },
+      ],
+    })
+    const own = summary("m1", "desktop", 900, "idle", { revision: 2 })
+    const guest: SessionSummary = {
+      ...summary("g-place", "desktop", 901, "idle", { revision: 2 }),
+      access: "read",
+    }
+    const viaSingle = withSession(withSession(moving, own), guest)
+    const viaBatch = withSessions(moving, [own, guest])
+    const viaUpdates = updatesReceived(moving, { sessions: [own, guest] })
+    expect(viaBatch).toEqual(viaSingle)
+    expect(viaUpdates).toEqual(viaSingle)
+    expect(viaBatch.sessions.m1?.status).toBe("needs-you")
+    expect(viaBatch.sessions.m1?.statusWithoutAsk).toBe("idle")
+    expect(viaBatch.guests["g-place"]?.revision).toBe(2)
+    expect(
+      withSessions(viaBatch, [viaBatch.sessions.m1!, viaBatch.guests["g-place"]!]),
+    ).toBe(viaBatch)
+  })
+
+  it("preserves __proto__ as an own property in sessions and guests tables", () => {
+    const base = loaded()
+    const protoSession = summary("__proto__", "desktop", 900, "idle", { revision: 2 })
+    const afterSession = updatesReceived(base, { sessions: [protoSession] })
+    expect(Object.hasOwn(afterSession.sessions, "__proto__")).toBe(true)
+    expect(Object.getPrototypeOf(afterSession.sessions)).toBe(Object.prototype)
+    expect(sessionOf(afterSession, "__proto__")).toBe(protoSession)
+
+    const protoGuest: SessionSummary = {
+      ...summary("__proto__", "desktop", 905, "running", { revision: 3 }),
+      access: "read",
+    }
+    const afterGuest = updatesReceived(base, { sessions: [protoGuest] })
+    expect(Object.hasOwn(afterGuest.guests, "__proto__")).toBe(true)
+    expect(Object.getPrototypeOf(afterGuest.guests)).toBe(Object.prototype)
+    expect(sessionOf(afterGuest, "__proto__")).toBe(protoGuest)
   })
 })

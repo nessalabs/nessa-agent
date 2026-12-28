@@ -1,5 +1,5 @@
 ---- MODULE ArtifactRecents ----
-\* The Library's Recents order for one reader: artifact.library with sort
+\* The Library's Recents order for one reader: artifacts.list with sort
 \* recent walks the listing rows by key = max(row's recent_ms, the reader's
 \* opened mark), newest first, with seq breaking ties, one row a page here.
 \* The cursor is (key, seq). A row's recent_ms is its first recorded_at and
@@ -59,7 +59,7 @@ Publish(a, t) ==
   /\ stable' = stable \ {a}
   /\ UNCHANGED <<mark, wst, cur, seen, dup>>
 
-\* artifact.opened on a listed row at t.
+\* artifacts.markOpened on a listed row at t.
 Open(a, t) ==
   /\ writes < MaxWrites /\ Listed(a)
   /\ writes' = writes + 1

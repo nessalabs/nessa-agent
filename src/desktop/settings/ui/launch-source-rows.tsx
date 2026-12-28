@@ -1,18 +1,8 @@
 import { useContext, useEffect, useRef, useState } from "react"
-import { AgentLaunchSource, AgentStartedSource } from "@nessa/client"
+import { AgentLaunchSource, AgentStartedSource } from "@nessa/client/internal"
 import { waitsForRestart, type LaunchSourceRow } from "../adapters/launch-sources-gateway"
 import { Group, ItemRow, RowAction, Toggle } from "./settings-controls"
 import { LaunchSourcesContext } from "./settings-wiring"
-
-/**
- * Settings › Advanced › Mock agents: one switch per agent that, on, starts the
- * agent's mock instead of its own program the next time Nessa starts. The
- * gateway reads the choice once at start, so a row whose choice differs from
- * what this run started says so, and Restart asks the gateway to start again. Another client
- * can change the choice, and a restart is a new connection, so the rows read
- * it again when the connection comes back and when the window regains focus
- * or becomes visible.
- */
 
 const note = "Scripted local agents. Takes effect after restart."
 
@@ -27,8 +17,6 @@ type Phase =
       readonly failed?: string
     }
 
-/** How often, and how many times, the rows read the gateway again while it
- * restarts, before they say it could not. */
 const RESTART_READ_EVERY_MS = 1_000
 const RESTART_READS = 30
 
@@ -198,7 +186,6 @@ export function LaunchSourceRows() {
   )
 }
 
-/** A word of state, only where there is one to say. */
 function rowDetail(row: LaunchSourceRow, failed: boolean): string | undefined {
   if (failed) return "Couldn’t change this"
   if (row.started === undefined) return "Not set up"

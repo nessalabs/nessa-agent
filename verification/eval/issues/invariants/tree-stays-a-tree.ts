@@ -1,4 +1,4 @@
-import type { IssueCard } from "@nessa/client"
+import type { IssueCard } from "@nessa/client/internal"
 import type { Invariant } from "../../src/api.ts"
 import { ISSUE_CARDS } from "../records/issues.ts"
 import { cards, withCards } from "./cards.ts"

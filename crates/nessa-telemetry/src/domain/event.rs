@@ -9,7 +9,11 @@
 //! past its limit is cut at a character boundary, and attributes past
 //! [`Attributes::MAX`] are left off. An event cannot hold an unbounded
 //! value, so no sink has to check for one (`limits_are_held_where_values_are_made`).
-use std::{borrow::Cow, time::SystemTime};
+use super::run::{Failure, RunId, StartedBy, Trail};
+use std::{
+    borrow::Cow,
+    time::{Duration, SystemTime},
+};
 
 /// Most UTF-8 bytes of an event name or an attribute key.
 pub const MAX_NAME_BYTES: usize = 128;
@@ -201,6 +205,26 @@ pub enum Shape {
         /// How it is read.
         kind: MeasureKind,
     },
+    /// A [`Fact`](super::Fact) raised by a run.
+    Raised {
+        /// The run.
+        run: RunId,
+        /// What the run was started by.
+        by: StartedBy,
+    },
+    /// A run failed.
+    Failed {
+        /// The run.
+        run: RunId,
+        /// What the run was started by.
+        by: StartedBy,
+        /// Where and how.
+        failure: Failure,
+        /// How long what failed took, when that was measured.
+        took: Option<Duration>,
+        /// What the run went through before.
+        before: Trail,
+    },
 }
 
 /// One telemetry event.
@@ -316,6 +340,10 @@ impl Event {
     /// The event's name.
     pub fn name(&self) -> &str {
         &self.name
+    }
+    pub(crate) fn with(mut self, attributes: Attributes) -> Self {
+        self.attributes = attributes;
+        self
     }
     /// How it should be read.
     pub fn shape(&self) -> &Shape {

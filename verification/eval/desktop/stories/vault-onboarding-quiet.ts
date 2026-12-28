@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { gatewayHost } from "../../src/desktop-host.mjs"
+import { vaultStatus } from "../pages/vault.ts"
 
 export default story(
   {
@@ -37,7 +38,7 @@ export default story(
       })
       await page.exposeFunction("__NESSA_VAULT_COMMAND", () => ({
         ok: true,
-        status: { state: "locked" },
+        status: vaultStatus("locked"),
       }))
 
       await page.goto(setupUrl)

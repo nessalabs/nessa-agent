@@ -14,7 +14,7 @@ export interface DeclaredCommand {
 }
 
 interface HasCommands {
-  readonly appId: string
+  readonly pluginId: string
   readonly views: readonly DeclaredView[]
   readonly commands: readonly DeclaredCommand[]
 }
@@ -26,10 +26,10 @@ export interface DeclaredCommandGroup extends Omit<ChatCommandGroup, "commands">
 export function chatCommandGroups(
   apps: readonly HasCommands[],
 ): readonly DeclaredCommandGroup[] {
-  return apps.flatMap(({ appId, views, commands }) => {
+  return apps.flatMap(({ pluginId: appId, views, commands }) => {
     const forChats = commands.flatMap(({ id, title, on, view }) => {
       const page = views.find((each) => each.id === view && each.places.includes("pane"))
-      return page && on.includes("chat")
+      return page && on.includes("session")
         ? [{ id, title, view: { appId, view }, opens: page.opens }]
         : []
     })

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { systemClock } from "./system-clock.js"
 import { waitForSocketOpen } from "./socket.js"
 
 describe("waitForSocketOpen", () => {
@@ -20,7 +21,7 @@ describe("waitForSocketOpen", () => {
       },
     } as unknown as WebSocket
 
-    const pending = waitForSocketOpen(socket, 500)
+    const pending = waitForSocketOpen(socket, systemClock, 500)
     socket.close()
     await expect(pending).rejects.toThrow("WebSocket closed (1006)")
   })

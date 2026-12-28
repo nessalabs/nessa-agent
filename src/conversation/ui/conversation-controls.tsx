@@ -1,4 +1,4 @@
-import { deadlinePendingLine, permissionTargets } from "@nessa/client"
+import { deadlinePendingLine, permissionTargets } from "@nessa/client/internal"
 import { historyExtent, historyNotices, type Conversation } from "../model"
 import { controlConversation, refollowConversation } from "../adapters/store/slice"
 import { useConversationDispatch } from "../adapters/store/hooks"
@@ -17,12 +17,6 @@ import {
   ToolApprovalAction,
 } from "@nessa-ui/react/tool-approval"
 
-/**
- * Render exact offered choices. A review is shown, and its choices offered,
- * only once all it shows has been read whole from its live owner; until then
- * it says it is loading, or that it could not be loaded, and offers trying
- * again.
- */
 export function ConversationControls({
   conversation,
   gatewayAvailable,
@@ -35,7 +29,7 @@ export function ConversationControls({
   const targets =
     remote && conversation.serverConversationId
       ? permissionTargets({
-          conversationId: conversation.serverConversationId,
+          sessionId: conversation.serverConversationId,
           permissions: remote.permissions,
         })
       : []
@@ -48,10 +42,8 @@ export function ConversationControls({
         </p>
       ))}
       {remote?.reviewsWaiting.map((waiting) => (
-        // Listed, but what it shows is still being read: nothing is offered
-        // on a review nobody has seen (`reviewDetails`).
         <ToolApproval
-          key={waiting.review}
+          key={waiting.reviewId}
           variant="floating"
           aria-label={`Approve ${waiting.toolName}`}
           aria-busy={!waiting.failed}
@@ -85,11 +77,9 @@ export function ConversationControls({
       ))}
       {remote?.permissions.map((permission, index) => (
         <ToolApproval
-          // The review's key beside its ids: one opened again under the same
-          // ids is a new card.
           key={JSON.stringify([
-            permission.review,
-            permission.executionId,
+            permission.reviewId,
+            permission.turnId,
             permission.permissionId,
           ])}
           variant="floating"

@@ -252,11 +252,7 @@ jobs:
             target: x86_64-unknown-linux-gnu
             updater-target: linux-x86_64
     runs-on: ${{ matrix.runner }}
-    # The apt step can run 65 minutes. macOS build jobs on runs 35483042120,
-    # 35478911855, 35475799232 and 35472485973 took at most 25.7 minutes, and
-    # no Linux release job has completed. 65 + 25.7 is 90.7, past the previous
-    # 90 minute bound. 120 minutes sits above that sum.
-    timeout-minutes: 120
+    timeout-minutes: 240
     env:
       # Produces each update artifact's .sig beside it — the .app.tar.gz or the
       # .deb. Without it the bundle is built and signs nothing,
@@ -453,10 +449,13 @@ jobs:
       # trusts, then every archive's size and sha256.
       - name: Add the AWS stack template
         run: cp deploy/aws/cdk/template/nessa.template.json release-assets/nessa-aws.template.json
-      - name: Check the host bundle the way a client will
+      - name: Check the host bundle and the sandbox archive the way a client will
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: node scripts/desktop/host-bundle.mjs verify --directory release-assets --version "$VERSION"
+        run: |
+          set -euo pipefail
+          node scripts/desktop/host-bundle.mjs verify --directory release-assets --version "$VERSION"
+          node scripts/desktop/sandbox-archive.mjs verify --directory release-assets --version "$VERSION"
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -487,6 +486,10 @@ jobs:
           glibc 2.28 or later, installed on a host by
           `nessa host add`. `host-manifest.json` lists each one's sha256 and is
           signed with the updater key (`host-manifest.json.sig`).
+
+          `nessa-sandbox-<version>-linux-aarch64.tar.gz` is what a team gateway
+          in AWS builds its sandbox image from, inside that AWS account.
+          `sandbox-manifest.json` holds its sha256 and is signed the same way.
 
           `nessa-aws.template.json` is the CloudFormation template of a team
           gateway in your own AWS account (deploy/aws/cdk). The app deploys

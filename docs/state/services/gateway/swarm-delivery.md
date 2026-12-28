@@ -9,10 +9,10 @@ summary: "Messages between threads are delivered in order or cancelled, never
   a turn; and a swarm settles after stops and a gateway restart."
 parent: gateway
 sources:
-  - crates/nessa-conversation/src/application/service/agent_tools.rs
-  - crates/nessa-conversation/src/application/service/thread_reports.rs
-  - crates/nessa-conversation/src/application/service/thread_report_admission.rs
-  - crates/nessa-conversation/src/application/service/notes.rs
+  - crates/nessa-conversation/src/application/service/tools/agent_tools.rs
+  - crates/nessa-conversation/src/application/service/sending/thread_reports.rs
+  - crates/nessa-conversation/src/application/service/sending/thread_report_admission.rs
+  - crates/nessa-conversation/src/application/service/sending/notes.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SwarmDelivery.tla

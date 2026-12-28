@@ -1,0 +1,10 @@
+[package]
+name = "nessa-vault-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Pure vault decisions: which password needs the computer's key, how long wrong tries wait, and the recovery code's letters; no IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

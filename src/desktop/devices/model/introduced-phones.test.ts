@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { noticeText } from "../../settings/model/linked-device-words"
-import {
-  allowAnswer,
-  allowShown,
-  declineAnswer,
-  newlyWaiting,
-  type IntroducedPhone,
-} from "./introduced-phones"
+import { allowShown, newlyWaiting, type IntroducedPhone } from "./introduced-phones"
+import { allowAnswer, declineAnswer } from "./phone-answers"
 
 const phone: IntroducedPhone = {
   invitationId: "aa",

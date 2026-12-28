@@ -178,7 +178,7 @@ destroying a machine for a key that is already retired.
 A destroy that runs while a lost-answer create's machine is not yet listed
 cannot see that machine (`destroyed = "partial"`). A destroy of a key with no machine leaves no
 trace at Fly, so it retires nothing; the adapter answers a destroy that found
-nothing `Uncertain`, and the controller's sweep
+nothing `NotFound`, and the controller's sweep
 (`list_deployment`, [sandbox-lifecycle.md](sandbox-lifecycle.md) `Sweep`)
 stops the machine once it is listed; the leader also refuses its runner's
 hello ([sandbox-lost-wake.md](sandbox-lost-wake.md)). Fly keeps destroyed

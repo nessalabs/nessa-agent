@@ -1,16 +1,4 @@
-/**
- * Where a hosted organization gateway's identity provider sends the person
- * back to after they sign in, and how the window hears it. The window opens
- * the provider in the person's browser with `redirectUri`, then `wait`s for
- * the address the provider sent the browser to (the code and state; the
- * window exchanges the code itself with its PKCE verifier).
- *
- * - In the app: a loopback port the host opens for this one sign-in
- *   (`src-tauri/src/hosted_sign_in.rs`, RFC 8252 §7.3).
- * - In a browser: a page on the window's own origin (`hosted-return.html`)
- *   that posts its address on a channel the window listens to.
- */
-import type { HostedRedirectProbe } from "@nessa/client"
+import type { HostedRedirectProbe } from "@nessa/client/internal"
 import hostedReturnDefaults from "../../../../protocol/defaults/hosted-sign-in-return.json"
 import {
   hostedSignInCancel,
@@ -95,7 +83,6 @@ export function nativeHostedReturn(): HostedReturnPort {
   }
 }
 
-/** A browser window's return: a page on its own origin. */
 export function browserHostedReturn(origin: string): HostedReturnPort {
   return async () => {
     const channel = new BroadcastChannel(HOSTED_RETURN_CHANNEL)

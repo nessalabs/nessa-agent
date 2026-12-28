@@ -1,7 +1,3 @@
-/**
- * These run under `pnpm lint:rules`, beside the other rule tests, for the same
- * reason: a rule tester needs ESLint itself.
- */
 import test from "node:test"
 import { RuleTester } from "eslint"
 import tseslint from "typescript-eslint"

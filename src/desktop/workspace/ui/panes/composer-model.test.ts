@@ -23,7 +23,7 @@ describe("model picker notes", () => {
     ["agent_unsupported", "This agent isn’t available here. Choose another model."],
     ["agent_unavailable", "This agent isn’t available here. Choose another model."],
     ["model_change_not_applied", "Model didn’t change. Choose again to try."],
-    ["conversation_configuration_changed", "This chat can’t be reopened."],
+    ["session_setup_changed", "This chat can’t be reopened."],
     ["invalid_request", "The model change wasn’t made. Choose again to try."],
   ])("explains %s", (code, text) => {
     expect(

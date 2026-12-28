@@ -24,15 +24,15 @@ pub use outbox::{NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed};
 pub use ports::{
     Appender, BoardFacts, CommitRefusal, Decided, DecisionRecord, GithubReadFacts, GithubReader,
     IssueActivity, IssueCursor, IssueFilter, IssueFuture, IssuePage, IssuePolicyEvaluator,
-    IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer, PolicyUnavailable, ProjectCount,
-    SharedAction, SharedFacts, StoreError, ThreadAction, ThreadFacts, WallClock,
+    IssueStore, NewIssue, NumberPage, OldClosed, Opening, PolicyAnswer, PolicyUnavailable,
+    ProjectCount, SharedAction, SharedFacts, StoreError, ThreadAction, ThreadFacts, WallClock,
 };
 pub use provider_writes::{
     Journaled, ProviderWriteJournal, WriteAct, WriteKey, WriteReceipt, WriteRow, WriteSettled,
 };
 pub use service::{
     CommentFrom, CreateIssue, GithubReadRefused, IssueError, IssueRead, IssueRef, IssuesService,
-    PersonChange, TextField, MAX_ENTRIES, MAX_LIST,
+    NewComment, PersonChange, TextField, MAX_ENTRIES, MAX_LIST,
 };
 pub use source_ports::{
     GithubRepos, GithubSource, RepoIdentity, SourceError, SourceFuture, SourceKind, SourceRow,

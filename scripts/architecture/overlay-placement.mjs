@@ -1,19 +1,5 @@
 import { maskRustNonCode, normalizedPath } from "./rust-boundaries.mjs"
 
-/**
- * The setup window is positioned by `Host::place_overlay` and by nothing else.
- *
- * A position asked of the window builder is not a second opinion, it is the
- * last word: on macOS `setFrameTopLeftPoint` may not be called off the main
- * thread, so tao queues it, and the queued block lands a turn of the event loop
- * *after* `place_overlay` — which runs during `setup`, before the loop turns at
- * all. A screen-covering overlay was pulled back to where the unplaced 960x640
- * window would have been centred, leaving the menu bar and a strip of desktop
- * undimmed beside it and the page's content visibly off centre.
- *
- * Only the builder call is forbidden. `place_overlay` itself centres the window
- * on hosts that cannot cover the screen, which is the point.
- */
 export function overlayPlacementViolations(path, source) {
   if (normalizedPath(path) !== "src-tauri/src/panel.rs") return []
 

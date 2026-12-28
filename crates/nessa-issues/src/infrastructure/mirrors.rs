@@ -7,7 +7,7 @@ use crate::application::{
 use crate::domain::{
     Actor, Entry, EntryId, EntryKind, ExternalSource, IssueId, IssueRefusal, ProviderFields,
 };
-use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, Transaction};
+use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, Transaction};
 
 pub const NATIVE_MAX_BYTES: usize = 64 * 1024;
 

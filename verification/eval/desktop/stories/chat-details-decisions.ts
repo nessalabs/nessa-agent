@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 
@@ -40,22 +41,22 @@ export default story(
     const page = opened.page
 
     const conversationId = randomUUID()
-    await client.conversation.create({ conversationId, agent: agent.kind })
+    await newChat(client, { sessionId: conversationId, agent: agent.kind })
 
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["chat details ready"] }, { do: "end" }],
     })
     const naming = "prepare chat for details card"
-    await client.conversation.submit(client.conversation.prepare(conversationId, naming))
+    await sendText(client, conversationId, naming)
     const named = await waitFor(
-      () => client.conversation.read(conversationId),
+      () => client.sessions.get({ sessionId: conversationId }),
       (view) => view.messages.some((message) => message.status === "completed"),
       abort,
       "initial chat turn to settle",
     )
 
     const asking = "ask owner to choose release timing"
-    const seenAfterName = new Set(named.messages.map((message) => message.executionId))
+    const seenAfterName = new Set(named.messages.map((message) => message.turnId))
     await agent.queueTurn({
       steps: [
         {
@@ -68,21 +69,21 @@ export default story(
         { do: "end" },
       ],
     })
-    await client.conversation.submit(client.conversation.prepare(conversationId, asking))
+    await sendText(client, conversationId, asking)
     const asked = await waitFor(
-      () => client.conversation.read(conversationId),
+      () => client.sessions.get({ sessionId: conversationId }),
       (view) =>
         view.messages.some(
           (message) =>
-            !seenAfterName.has(message.executionId) && message.status === "completed",
+            !seenAfterName.has(message.turnId) && message.status === "completed",
         ),
       abort,
       "ask_owner turn to settle",
     )
 
     const readRowAsk = async () => {
-      const { conversations } = await client.conversation.list({})
-      return conversations.find((each) => each.conversationId === conversationId)?.ask
+      const { items: conversations } = await client.sessions.list()
+      return conversations.find((each) => each.sessionId === conversationId)?.ask
     }
     const ask = await waitFor(
       readRowAsk,
@@ -263,7 +264,7 @@ export default story(
     const otherIndex = ASK_ARGS.choices.findIndex(
       (_, index) => index !== ASK_ARGS.recommended,
     )
-    const seenAfterAsk = new Set(asked.messages.map((message) => message.executionId))
+    const seenAfterAsk = new Set(asked.messages.map((message) => message.turnId))
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["decision received"] }, { do: "end" }],
     })
@@ -271,11 +272,11 @@ export default story(
     await view.locator("[data-decisions-send]").click()
 
     await waitFor(
-      () => client.conversation.read(conversationId),
+      () => client.sessions.get({ sessionId: conversationId }),
       (current) =>
         current.messages.some(
           (message) =>
-            !seenAfterAsk.has(message.executionId) && message.status === "completed",
+            !seenAfterAsk.has(message.turnId) && message.status === "completed",
         ),
       abort,
       "decision answer turn to settle",

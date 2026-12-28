@@ -1,11 +1,11 @@
 //! `follow` lines on stdout, one JSON object per line in arrival order:
-//! `subscribed`, `pass` (its `report` is the `sync-records` object), `view`
+//! `following`, `pass` (its `report` is the `sync-records` object), `view`
 //! for each view whose cursor moved, and a final `ended`. Refusals before
-//! subscribing are not follow lines.
-use super::online::{gateway_failure, subscription_ended, write};
+//! following are not follow lines.
+use super::online::{gateway_failure, write};
 use super::CommandError;
 use crate::read_only_sync::application::follow::{
-    End, EndReason, FollowEvents, OutputLost, Subscribed, Trigger, ViewCursor,
+    End, EndReason, FollowEvents, Following, OutputLost, Trigger, ViewCursor,
 };
 use serde_json::{json, Value};
 use std::io::Write;
@@ -15,15 +15,10 @@ use std::io::Write;
 pub(crate) struct FollowLines<'a> {
     output: &'a mut dyn Write,
     enrollment: Value,
-    subscription: Option<String>,
 }
 impl<'a> FollowLines<'a> {
     pub(crate) fn new(output: &'a mut dyn Write, enrollment: Value) -> Self {
-        Self {
-            output,
-            enrollment,
-            subscription: None,
-        }
+        Self { output, enrollment }
     }
     fn line(&mut self, value: Value) -> Result<(), OutputLost> {
         write(value, self.output).map_err(|_| OutputLost)
@@ -31,25 +26,18 @@ impl<'a> FollowLines<'a> {
     /// The final line. `recheck` is the pinned status asked after an
     /// authority refusal, or `null`. Only a clean end succeeds.
     pub(crate) fn end(&mut self, end: End, recheck: Value) -> Result<(), CommandError> {
-        let (reason, ended) = match end.reason {
-            EndReason::PassesExhausted => ("passesExhausted", None),
-            EndReason::Idle => ("idle", None),
-            EndReason::SubscribeRefused => ("subscribeRefused", None),
-            EndReason::Unauthorized => ("unauthorized", None),
-            EndReason::Unavailable => ("unavailable", None),
-            EndReason::PassFailed => ("passFailed", None),
-            EndReason::SubscriptionEnded(reason) => {
-                ("subscriptionEnded", Some(subscription_ended(reason)))
-            }
-            EndReason::ConnectionClosed => ("connectionClosed", None),
+        let reason = match end.reason {
+            EndReason::PassesExhausted => "passesExhausted",
+            EndReason::Idle => "idle",
+            EndReason::FollowRefused => "followRefused",
+            EndReason::Unauthorized => "not_signed_in",
+            EndReason::Unavailable => "unavailable",
+            EndReason::PassFailed => "passFailed",
+            EndReason::FollowEnded => "followEnded",
+            EndReason::ConnectionClosed => "connectionClosed",
         };
-        // A refused end names both: how the subscription ended, and the
-        // typed refusal it carried.
         let cause = end.cause.map(gateway_failure);
-        let mut line = json!({"kind":"ended","reason":reason,"cause":cause,"recheck":recheck});
-        if let Some(ended) = ended {
-            line["ended"] = ended;
-        }
+        let line = json!({"kind":"ended","reason":reason,"cause":cause,"recheck":recheck});
         write(line, self.output)?;
         if end.clean() {
             Ok(())
@@ -59,10 +47,9 @@ impl<'a> FollowLines<'a> {
     }
 }
 impl FollowEvents<Value> for FollowLines<'_> {
-    fn subscribed(&mut self, subscribed: &Subscribed) -> Result<(), OutputLost> {
-        self.subscription = Some(subscribed.subscription.clone());
-        let line = json!({"kind":"subscribed","subscriptionId":subscribed.subscription,
-            "connectionOperation":subscribed.operation.to_string(),"enrollment":self.enrollment});
+    fn following(&mut self, following: &Following) -> Result<(), OutputLost> {
+        let line = json!({"kind":"following",
+            "connectionOperation":following.operation.to_string(),"enrollment":self.enrollment});
         self.line(line)
     }
     fn pass(&mut self, trigger: Trigger, report: &Value) -> Result<(), OutputLost> {
@@ -75,7 +62,7 @@ impl FollowEvents<Value> for FollowLines<'_> {
         self.line(json!({"kind":"pass","trigger":trigger,"report":report}))
     }
     fn view(&mut self, cursor: &ViewCursor, during_pass: bool) -> Result<(), OutputLost> {
-        let line = json!({"kind":"view","subscriptionId":self.subscription,
+        let line = json!({"kind":"view",
             "cursor":{"incarnation":cursor.incarnation,"position":cursor.position},
             "duringPass":during_pass});
         self.line(line)

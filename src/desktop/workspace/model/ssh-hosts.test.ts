@@ -28,7 +28,7 @@ const forward = (over: Partial<SshForwardView> = {}): SshForwardView => ({
 })
 
 const registration = {
-  id: "reg-1",
+  remoteGatewayId: "reg-1",
   sshAlias: "lab",
   gatewayId: "gw-lab",
   buildVersion: "0.2.1",

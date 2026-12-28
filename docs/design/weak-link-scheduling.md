@@ -1,10 +1,10 @@
 # Weak-link and metered sync scheduling
 
 Issue [#262](https://github.com/nessalabs/nessa-agent/issues/262). The live read
-on a device is `conversation.subscribe` plus a checkpoint copy. The watch
+on a device is `sessions.followView` plus a checkpoint copy. The watch
 scheduler the unpushed `codex/262-*` branches targeted was deleted with that
 path (#257). This note schedules the path that exists. It does not change
-`follow`'s ending rows: a subscription end still ends that loop.
+`follow`'s ending rows: the end of a view still ends that loop.
 
 ## Who decides
 
@@ -18,7 +18,7 @@ are: one quantum, once the schedule has admitted it.
 | --- | --- | --- |
 | `follow` | When one subscription ends (its rows W10–W11) and how many times `source_preparing` retries inside that pass | Which of transcript, catalogue, history and artifact runs next |
 | records `driver` | How many pages one admitted pass applies | Whether that pass may start |
-| `held_file` | Retrying the same range after `temporarily_unavailable` | Whether the next range may start, and whether it outranks a transcript |
+| `held_file` | Retrying the same range after `busy` | Whether the next range may start, and whether it outranks a transcript |
 
 `source_preparing` retries and a busy artifact range stay inside the quantum
 already admitted. They are not new admits, so they do not re-check the
@@ -160,7 +160,7 @@ Each line names the test that fails when the line is removed.
 | --- | --- |
 | Revive the unpushed watch scheduler | #257 deleted that path. Nothing calls it |
 | Put quotes in `nessa-sync` | Timers and link policy stay out of the core. The core owns the pass |
-| Long polling beside `conversation.subscribe` | No measurement here shows a second live path is needed. `follow` keeps its ending rows |
+| Long polling beside `sessions.followView` | No measurement here shows a second live path is needed. `follow` keeps its ending rows |
 | Let a missing transcript quote fall through to an artifact | The allowance would be spent on the cheaper interest |
 | Skip reconnect when the loss arrives during the quantum | That is the loss that happens while bytes are moving |
 | Treat pace as a duration the host measures | The host would read a clock. The caller sends `pace_elapsed` |
@@ -168,9 +168,9 @@ Each line names the test that fails when the line is removed.
 
 ## Measurements
 
-The harness is `weak_link_measure`. It writes one real SDK record source (the
-store a gateway reads; this process does not open a second gateway), copies
-it through `run_records` one page at a time into one real private cache,
+The harness is `weak_link_measure`. The example saves one session in a
+real record store and hands its records over (no gateway is opened). The
+harness copies them through `run_records` one page at a time into one real private cache,
 unpaced and paced at 8,000 payload bytes/s, then reopens the cache. Both
 profiles keep the same payload bytes and the same downloaded and applied
 positions. Applied lag on the paced profile is the schedule wait above, on a

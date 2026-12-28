@@ -1,0 +1,66 @@
+pub mod key {
+    pub const DATA_DIR: &str = "NESSA_DATA_DIR";
+    pub const INSTANCE: &str = "NESSA_INSTANCE";
+    pub const HOME: &str = "HOME";
+    pub const UPTIME_BACKEND: &str = "NESSA_UPTIME_BACKEND";
+    pub const UPTIME_FIXED_MS: &str = "NESSA_UPTIME_FIXED_MS";
+    pub const STAGE: &str = "NESSA_STAGE";
+    pub const HOST: &str = "NESSA_HOST";
+    pub const PUBLIC_ORIGIN: &str = "NESSA_PUBLIC_ORIGIN";
+    pub const PORT: &str = "NESSA_PORT";
+    pub use nessa_contract_machines::THREAD_MACHINE;
+    pub const SOCKET_DIR: &str = "NESSA_SOCKET_DIR";
+    pub const SERVICE_GENERATION: &str = "NESSA_SERVICE_GENERATION";
+    pub const DEPLOYMENT_DATABASE_URL: &str = "NESSA_DEPLOYMENT_DATABASE_URL";
+    pub const DEPLOYMENT_ID: &str = "NESSA_DEPLOYMENT_ID";
+    pub const REPLICA_SLOT: &str = "NESSA_REPLICA_SLOT";
+    pub const LEASE_TTL_MS: &str = "NESSA_LEASE_TTL_MS";
+    pub const LOCAL_LEASE_TTL_MS: &str = "NESSA_LOCAL_LEASE_TTL_MS";
+    pub const IDENTITY_ISSUER: &str = "NESSA_IDENTITY_ISSUER";
+    pub const IDENTITY_PROVIDER: &str = "NESSA_IDENTITY_PROVIDER";
+    pub const IDENTITY_CLIENT_ID: &str = "NESSA_IDENTITY_CLIENT_ID";
+    pub const IDENTITY_ORGANIZATION: &str = "NESSA_IDENTITY_ORGANIZATION";
+    pub const IDENTITY_ADMIN_ROLE: &str = "NESSA_IDENTITY_ADMIN_ROLE";
+    pub const IDENTITY_ORGANIZATION_CLAIM: &str = "NESSA_IDENTITY_ORGANIZATION_CLAIM";
+    pub const IDENTITY_ROLE_CLAIM: &str = "NESSA_IDENTITY_ROLE_CLAIM";
+    pub const IDENTITY_SCOPES: &str = "NESSA_IDENTITY_SCOPES";
+    pub const IDENTITY_MEMBERS: &str = "NESSA_IDENTITY_MEMBERS";
+    pub const IDENTITY_FIRST_ADMIN: &str = "NESSA_IDENTITY_FIRST_ADMIN";
+    pub const IDENTITY_USER_POOL_ID: &str = "NESSA_IDENTITY_USER_POOL_ID";
+    pub const IDENTITY_API_URL: &str = "NESSA_IDENTITY_API_URL";
+    pub const IDENTITY_API_KEY: &str = "NESSA_IDENTITY_API_KEY";
+    pub const IDENTITY_TOKEN_AUDIENCE: &str = "NESSA_IDENTITY_TOKEN_AUDIENCE";
+    pub const RELAY_LISTEN: &str = "NESSA_RELAY_LISTEN";
+    pub const RELAY_ADDRESS: &str = "NESSA_RELAY_ADDRESS";
+    pub const WORKLOAD_IDENTITY_DIR: &str = "NESSA_WORKLOAD_IDENTITY_DIR";
+    pub const SANDBOX_PROVIDER: &str = "NESSA_SANDBOX_PROVIDER";
+    pub const SANDBOX_RUNNER: &str = "NESSA_SANDBOX_RUNNER";
+    pub const SANDBOX_MCP_STAND_IN: &str = "NESSA_SANDBOX_MCP_STAND_IN";
+    pub const MODEL_EGRESS_URL: &str = "NESSA_MODEL_EGRESS_URL";
+    pub const SANDBOX_IDLE_SLEEP_MS: &str = "NESSA_SANDBOX_IDLE_SLEEP_MS";
+    pub const SANDBOX_WAKE_MS: &str = "NESSA_SANDBOX_WAKE_MS";
+    pub const SANDBOX_LOST_RUNNER_MS: &str = "NESSA_SANDBOX_LOST_RUNNER_MS";
+    pub const SANDBOX_SWEEP_MS: &str = "NESSA_SANDBOX_SWEEP_MS";
+    pub const SANDBOX_RUNNER_URL: &str = "NESSA_SANDBOX_RUNNER_URL";
+    pub const EC2_REGION: &str = "NESSA_EC2_REGION";
+    pub const EC2_ENDPOINT: &str = "NESSA_EC2_ENDPOINT";
+    pub const AWS_ACCESS_KEY_ID: &str = "NESSA_AWS_ACCESS_KEY_ID";
+    pub const AWS_SECRET_ACCESS_KEY: &str = "NESSA_AWS_SECRET_ACCESS_KEY";
+    pub const EC2_LAUNCH_TEMPLATE: &str = "NESSA_EC2_LAUNCH_TEMPLATE";
+    pub const EC2_LAUNCH_TEMPLATE_VERSION: &str = "NESSA_EC2_LAUNCH_TEMPLATE_VERSION";
+    pub const EC2_SUBNETS: &str = "NESSA_EC2_SUBNETS";
+    pub const EC2_INSTANCE_TYPES: &str = "NESSA_EC2_INSTANCE_TYPES";
+    pub const BOAT_ENDPOINT: &str = "NESSA_BOAT_ENDPOINT";
+    pub const BOAT_MACHINE_TYPES: &str = "NESSA_BOAT_MACHINE_TYPES";
+    pub const SANDBOX_IMAGE: &str = "NESSA_SANDBOX_IMAGE";
+    pub const BLOB_REGION: &str = "NESSA_BLOB_REGION";
+    pub const BLOB_BUCKET: &str = "NESSA_BLOB_BUCKET";
+    pub const BLOB_PREFIX: &str = "NESSA_BLOB_PREFIX";
+    pub const BLOB_ENDPOINT: &str = "NESSA_BLOB_ENDPOINT";
+    pub const KMS_ENDPOINT: &str = "NESSA_KMS_ENDPOINT";
+    pub const AWS_ENDPOINT_URL: &str = "AWS_ENDPOINT_URL";
+}
+
+pub mod default {
+    pub const HOST: &str = "127.0.0.1";
+}

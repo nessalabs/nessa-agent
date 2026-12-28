@@ -8,10 +8,10 @@ use crate::application::sign_in::{Generation, SignInStore};
 use crate::domain::issue::{GithubIssue, IssueComment, IssueState, Label, ReactionCount};
 use crate::domain::reaction::Reaction;
 use async_trait::async_trait;
-use nessa_gateway::github::application::{
+use nessa_github::application::{
     refreshed, ApiFailure, GithubApi, GithubBody, GithubReadFailure, GithubResponse,
 };
-use nessa_gateway::github::domain::{rfc3339, AccessToken, GithubReadKind, GithubRepository};
+use nessa_github::domain::{rfc3339, AccessToken, GithubReadKind, GithubRepository};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -516,7 +516,7 @@ pub(super) fn parse_issue(value: &Value) -> Option<GithubIssue> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_gateway::github::application::GithubAnswerMeta;
+    use nessa_github::application::GithubAnswerMeta;
 
     fn answer(body: Result<Value, GithubReadFailure>) -> GithubResponse {
         GithubResponse {

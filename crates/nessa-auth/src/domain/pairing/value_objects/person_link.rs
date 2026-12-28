@@ -59,7 +59,11 @@ impl PersonLinkChange {
             || record.credential_principal().as_ref() != Some(credential.principal_id())
             || record.intent().resource().organization_id() != credential.organization_id()
             || record.intent().audience() != credential.audience_id()
-            || !credential.grants().iter().eq(record.intent().grants())
+            || credential.grants().is_empty()
+            || credential
+                .grants()
+                .iter()
+                .any(|grant| grant.resource() != record.intent().resource())
         {
             return Err(PairingError::Conflict);
         }
@@ -82,8 +86,6 @@ impl PersonLinkChange {
             return Err(PairingError::Conflict);
         }
         record.verify_terminal_revocation(revocation)?;
-        // The fixed expiry and retained revocation time preserve which boundary
-        // ended this credential first, including a retry after the other event.
         let expired_first = credential.expires_at().is_some_and(|expiry| {
             credential
                 .revoked_at()

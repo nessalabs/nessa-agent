@@ -4,7 +4,7 @@ title: Make and revoke a key for a program outside Nessa
 kind: statechart
 status: implemented
 parent: desktop-workspace
-summary: Settings › Apps › Outside apps makes a gateway key for a program that
+summary: Settings › Advanced › Outside apps makes a gateway key for a program that
   runs outside Nessa, shows its secret once, and revokes it. The program links
   with that key through @nessa/client and stops for good once it is revoked.
 sources:
@@ -35,7 +35,7 @@ modelCheck:
 # Make and revoke a key for a program outside Nessa
 
 A program the person runs outside Nessa (a dashboard, a script, a menu bar
-tool) can sign in to their gateway with a key they make in Settings › Apps ›
+tool) can sign in to their gateway with a key they make in Settings › Advanced ›
 Outside apps. The key is a gateway credential for its own `integration`
 principal, so the program sees only what its key allows and only its own
 chats, never the person's.
@@ -44,9 +44,10 @@ chats, never the person's.
 
 | Fact | Owner | Everyone else |
 | --- | --- | --- |
-| Each key: made, live, revoked | the gateway (`credential.issue`, `credential.list`, `credential.revoke`) | Settings lists it from `credential.list` |
-| What a key may do | its grants, fixed when it is made: `server.read` (check Nessa is running), or with `conversation.read` and `conversation.write` (start and read its own chats) | Cedar checks them on every call |
+| Each key: made, live, revoked | the gateway (`credentials.issue`, `credentials.list`, `credentials.revoke`) | Settings lists it from `credentials.list` |
+| What a key may do | its grants, fixed when it is made: `machines.read` and `agents.read` (check Nessa is running), or every permission of a person's own reading and work (start and read its own chats) | Cedar checks them on every call |
 | Which credentials are outside keys | the principal id, `outside-app:<request id>:<name>` | Linked devices skips them whatever their grants |
+| Whether a key has to be made again | the gateway: `outdated` in `credentials.list`, for a key with no permission it knows | Settings says it no longer works; a key that still holds some known permissions reads as made elsewhere or by an older Nessa |
 | The secret | the first answer to the issue request, only | Settings shows it once; Done forgets it |
 | The dialog | Settings' reducer (`keyDialog`), stamped with a version | an answer for an older version is dropped |
 | The program's link | the program (`link`), stamped with a version | a handle for an older connect is closed unread |
@@ -66,7 +67,7 @@ stateDiagram-v2
 ```
 
 
-- **Make** sends `credential.issue` with a fresh request id. A refusal or an
+- **Make** sends `credentials.issue` with a fresh request id. A refusal or an
   unanswered request keeps that id, so Make again retries the same issue and
   never makes a second key. Every field of the issue comes from the request
   id, the name and the scope, so a retry is the same request to the gateway;
@@ -74,7 +75,7 @@ stateDiagram-v2
 - **The secret** is in the first answer only. A retry the gateway already
   answered says the key was made and its secret already shown, with Revoke
   as the way out.
-- **Revoke** sends `credential.revoke`. The gateway ends the key's sessions,
+- **Revoke** sends `credentials.revoke`. The gateway ends the key's sessions,
   and the program's next request is refused with `credential_revoked`. The
   program side is [Link a program outside Nessa with a key](../../client/outside-app-link.md).
 

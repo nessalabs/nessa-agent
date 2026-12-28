@@ -1,0 +1,33 @@
+{
+  "NessaAwayKey": {
+    "entityTypes": {
+      "Person": {
+        "shape": { "type": "Record", "attributes": {}, "additionalAttributes": false }
+      },
+      "Key": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "owner": { "type": "Entity", "name": "Person", "required": true }
+          },
+          "additionalAttributes": false
+        }
+      }
+    },
+    "actions": {
+      "use": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Key"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "machineMadeForThread": { "type": "Boolean", "required": true }
+            },
+            "additionalAttributes": false
+          }
+        }
+      }
+    }
+  }
+}

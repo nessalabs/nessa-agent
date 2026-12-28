@@ -87,7 +87,7 @@ Every write first updates the one write row, so writes run one at a time on
 both SQLite and Postgres, and the reads that follow see every earlier commit.
 The fence is read at the start of the same transaction and its row stays
 locked until the commit (`FOR SHARE` on Postgres, `BEGIN IMMEDIATE` on
-SQLite, both in `nessa-sql`), so a newer replica's raise waits for every open
+SQLite, both in `nessa-data`), so a newer replica's raise waits for every open
 write and a replica that lost the fence cannot start one. The audit entries, the new version and
 the retire and create go in the same transaction as the record. The retire
 also names the revision the join read and fails if O moved, a second guard

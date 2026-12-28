@@ -1,23 +1,19 @@
-//! The follow loop against scripted substitutes, one test per behavior.
 use super::*;
-use crate::read_only_sync::application::{SubscriptionCode, SubscriptionRefusal};
-use nessa_protocol::product_contract::generated::{
-    ConversationErrorCode, RecordReadErrorCode, SessionCloseReason,
-};
+use crate::read_only_sync::application::FollowRefusal;
+use nessa_contract_sessions::shapes::RecordReadErrorCode;
+use nessa_product_values::shapes::{ConnectionCloseReason, SessionErrorCode};
 use std::collections::VecDeque;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Call {
-    Subscribe,
+    Follow,
     Wait,
     Pass,
 }
-/// A session that answers each call from its script, in order.
 struct Script {
-    subscribe: Option<Result<Subscribed, GatewayError>>,
+    follow: Option<Result<Following, GatewayError>>,
     waits: VecDeque<Result<Wait, GatewayError>>,
     passes: VecDeque<PassResult>,
-    /// The next pass cannot begin, with this cause.
     unbegun: Option<GatewayError>,
     calls: Vec<Call>,
 }
@@ -27,8 +23,7 @@ impl Script {
         waits: impl IntoIterator<Item = Result<Wait, GatewayError>>,
     ) -> Self {
         Self {
-            subscribe: Some(Ok(Subscribed {
-                subscription: "1".into(),
+            follow: Some(Ok(Following {
                 operation: 2,
                 first: Wait::View {
                     cursor: cursor(1),
@@ -44,9 +39,9 @@ impl Script {
 }
 impl FollowSession for Script {
     type Report = usize;
-    fn subscribe(&mut self) -> Result<Subscribed, GatewayError> {
-        self.calls.push(Call::Subscribe);
-        self.subscribe.take().expect("one subscribe")
+    fn follow(&mut self) -> Result<Following, GatewayError> {
+        self.calls.push(Call::Follow);
+        self.follow.take().expect("one follow")
     }
     fn wait(&mut self) -> Result<Wait, GatewayError> {
         self.calls.push(Call::Wait);
@@ -70,11 +65,10 @@ impl FollowSession for Script {
 }
 #[derive(Debug, PartialEq, Eq)]
 enum Line {
-    Subscribed(String),
+    Following(u64),
     Pass(Trigger, usize),
     View(ViewCursor, bool),
 }
-/// Lines as written; the line numbered `refuse_at` (from zero) is refused.
 #[derive(Default)]
 struct Lines {
     written: Vec<Line>,
@@ -90,8 +84,8 @@ impl Lines {
     }
 }
 impl FollowEvents<usize> for Lines {
-    fn subscribed(&mut self, subscribed: &Subscribed) -> Result<(), OutputLost> {
-        self.push(Line::Subscribed(subscribed.subscription.clone()))
+    fn following(&mut self, following: &Following) -> Result<(), OutputLost> {
+        self.push(Line::Following(following.operation))
     }
     fn pass(&mut self, trigger: Trigger, report: &usize) -> Result<(), OutputLost> {
         self.push(Line::Pass(trigger, *report))
@@ -121,76 +115,61 @@ fn view(position: u64, during_pass: bool) -> Result<Wait, GatewayError> {
     })
 }
 
-/// Every subscribe refusal ends before any pass, keeping its typed code;
-/// authority codes are the ones `asks_status` names for the PC5 recheck.
 #[test]
-fn subscribe_refusal_ends_before_any_pass() {
+fn a_refused_follow_ends_before_any_pass() {
     for refusal in [
-        SubscriptionRefusal::Subscription(SubscriptionCode::Capacity),
-        SubscriptionRefusal::Subscription(SubscriptionCode::Duplicate),
-        SubscriptionRefusal::Conversation(ConversationErrorCode::ConversationNotFound),
-        SubscriptionRefusal::Forbidden,
+        FollowRefusal::LimitReached,
+        FollowRefusal::Conversation(SessionErrorCode::SessionNotFound),
+        FollowRefusal::Forbidden,
     ] {
-        let cause = GatewayError::Subscription(refusal);
+        let cause = GatewayError::Follow(refusal);
         let mut script = Script::new([], []);
-        script.subscribe = Some(Err(cause));
+        script.follow = Some(Err(cause));
         let (end, lines) = run(&mut script, 3);
-        assert_eq!(end.reason, EndReason::SubscribeRefused);
+        assert_eq!(end.reason, EndReason::FollowRefused);
         assert_eq!(end.cause, Some(cause));
         assert!(!end.clean());
-        assert_eq!(
-            asks_status(cause),
-            refusal == SubscriptionRefusal::Forbidden
-        );
-        assert_eq!(script.calls, [Call::Subscribe]);
+        assert_eq!(asks_status(cause), refusal == FollowRefusal::Forbidden);
+        assert_eq!(script.calls, [Call::Follow]);
         assert!(lines.is_empty());
     }
-    // A subscribe lost on the transport is not a refusal.
     let mut script = Script::new([], []);
-    script.subscribe = Some(Err(GatewayError::Closed(None)));
+    script.follow = Some(Err(GatewayError::Closed(None)));
     assert_eq!(run(&mut script, 3).0.reason, EndReason::ConnectionClosed);
 }
 
-/// A subscription that ends in its first frame ends the run before any
-/// pass, with the refusal it carried.
 #[test]
 fn an_end_as_the_first_frame_runs_no_pass() {
-    let cause = GatewayError::Subscription(SubscriptionRefusal::Forbidden);
+    let cause = GatewayError::Follow(FollowRefusal::Forbidden);
     let mut script = Script::new([], []);
-    script.subscribe = Some(Ok(Subscribed {
-        subscription: "1".into(),
+    script.follow = Some(Ok(Following {
         operation: 2,
-        first: Wait::Ended(Ended {
-            reason: SubscriptionEnd::Refused,
-            cause: Some(cause),
-        }),
+        first: Wait::Ended(Ended::Refused(cause)),
     }));
     let (end, lines) = run(&mut script, 3);
     assert_eq!(
         end,
         End {
-            reason: EndReason::SubscriptionEnded(SubscriptionEnd::Refused),
+            reason: EndReason::FollowRefused,
             cause: Some(cause),
         }
     );
-    assert_eq!(script.calls, [Call::Subscribe]);
-    assert_eq!(lines, [Line::Subscribed("1".into())]);
+    assert_eq!(script.calls, [Call::Follow]);
+    assert_eq!(lines, [Line::Following(2)]);
 }
 
-/// The recheck pass runs first even when the session already holds a newer
-/// view, which `wait` then returns at once.
 #[test]
 fn first_pass_is_the_recheck_even_with_a_kept_view() {
     let mut script = Script::new([PassResult::Complete; 2], [view(2, true)]);
     let (end, lines) = run(&mut script, 2);
     assert_eq!(
         script.calls,
-        [Call::Subscribe, Call::Pass, Call::Wait, Call::Pass]
+        [Call::Follow, Call::Pass, Call::Wait, Call::Pass]
     );
     assert_eq!(
         lines,
         [
-            Line::Subscribed("1".into()),
+            Line::Following(2),
             Line::Pass(Trigger::Recheck, 1),
             Line::View(cursor(2), true),
             Line::Pass(Trigger::View, 2),
@@ -199,7 +178,6 @@ fn first_pass_is_the_recheck_even_with_a_kept_view() {
     assert_eq!(end.reason, EndReason::PassesExhausted);
 }
 
-/// A view whose cursor moved, read while waiting, starts exactly one pass.
 #[test]
 fn a_moved_view_while_waiting_starts_one_pass() {
     let mut script = Script::new(
@@ -218,9 +196,6 @@ fn a_moved_view_while_waiting_starts_one_pass() {
     assert_eq!(end.reason, EndReason::Idle);
 }
 
-/// A view at the cursor already copied changed only live facts: it writes
-/// no line and runs no pass. That includes the first view again, which the
-/// recheck pass already covered. A new incarnation is a moved cursor.
 #[test]
 fn a_view_at_the_same_cursor_runs_no_pass() {
     let moved = ViewCursor {
@@ -255,8 +230,6 @@ fn a_view_at_the_same_cursor_runs_no_pass() {
     assert_eq!(end.reason, EndReason::Idle);
 }
 
-/// An incomplete pass is followed at once by the next one, with no
-/// wait between them.
 #[test]
 fn incomplete_pass_continues_without_waiting() {
     let mut script = Script::new(
@@ -270,13 +243,7 @@ fn incomplete_pass_continues_without_waiting() {
     let (end, lines) = run(&mut script, 5);
     assert_eq!(
         script.calls,
-        [
-            Call::Subscribe,
-            Call::Pass,
-            Call::Pass,
-            Call::Pass,
-            Call::Wait
-        ]
+        [Call::Follow, Call::Pass, Call::Pass, Call::Pass, Call::Wait]
     );
     assert_eq!(
         lines[1..],
@@ -289,8 +256,6 @@ fn incomplete_pass_continues_without_waiting() {
     assert_eq!(end.reason, EndReason::Idle);
 }
 
-/// An authority refusal during a pass ends the run after its line,
-/// with the cause the PC5 recheck is asked for.
 #[test]
 fn authority_failure_ends_unauthorized() {
     let cause = GatewayError::Record(RecordReadErrorCode::WrongReceiver);
@@ -308,9 +273,6 @@ fn authority_failure_ends_unauthorized() {
     assert!(!end.clean());
 }
 
-/// A transport, timeout or protocol failure during a pass, or a
-/// wait's protocol failure, is `unavailable`; a pass that failed with no
-/// gateway cause is `passFailed`. Neither waits or passes again.
 #[test]
 fn transport_or_cache_failure_ends_the_follow() {
     for cause in [
@@ -326,7 +288,7 @@ fn transport_or_cache_failure_ends_the_follow() {
                 cause: Some(cause)
             }
         );
-        assert_eq!(script.calls, [Call::Subscribe, Call::Pass]);
+        assert_eq!(script.calls, [Call::Follow, Call::Pass]);
     }
     let mut script = Script::new([PassResult::Failed(None)], []);
     assert_eq!(
@@ -340,8 +302,6 @@ fn transport_or_cache_failure_ends_the_follow() {
     assert_eq!(run(&mut script, 5).0.reason, EndReason::Unavailable);
 }
 
-/// A pass that cannot begin has no report, so it writes no pass
-/// line; the run ends on its cause.
 #[test]
 fn pass_that_cannot_begin_ends_without_a_pass_line() {
     let mut script = Script::new([], []);
@@ -354,47 +314,33 @@ fn pass_that_cannot_begin_ends_without_a_pass_line() {
             cause: Some(GatewayError::Busy)
         }
     );
-    assert_eq!(lines, [Line::Subscribed("1".into())]);
+    assert_eq!(lines, [Line::Following(2)]);
 }
 
-/// The subscription's end, kept during a pass, stops the run at the next
-/// wait, after that pass's line. A refused end keeps its typed refusal, so
-/// an authority refusal asks the pinned status again.
 #[test]
-fn subscription_end_stops_after_the_running_pass() {
-    let lagging = Ended {
-        reason: SubscriptionEnd::Lagging,
-        cause: None,
-    };
-    let revoked = GatewayError::Subscription(SubscriptionRefusal::Forbidden);
-    let refused = Ended {
-        reason: SubscriptionEnd::Refused,
-        cause: Some(revoked),
-    };
-    for ended in [lagging, refused] {
+fn the_follows_end_stops_after_the_running_pass() {
+    let revoked = GatewayError::Follow(FollowRefusal::Forbidden);
+    for (ended, reason, cause) in [
+        (Ended::Again, EndReason::FollowEnded, None),
+        (
+            Ended::Refused(revoked),
+            EndReason::FollowRefused,
+            Some(revoked),
+        ),
+    ] {
         let mut script = Script::new([PassResult::Complete], [Ok(Wait::Ended(ended))]);
         let (end, lines) = run(&mut script, 5);
-        assert_eq!(
-            end,
-            End {
-                reason: EndReason::SubscriptionEnded(ended.reason),
-                cause: ended.cause,
-            }
-        );
+        assert_eq!(end, End { reason, cause });
         assert_eq!(lines.last(), Some(&Line::Pass(Trigger::Recheck, 1)));
         assert!(!end.clean());
     }
     assert!(asks_status(revoked));
 }
 
-/// A closed connection, while waiting or during a pass, ends
-/// `connectionClosed` whether or not the close carries a reason. Plain EOF
-/// asks for no status recheck. A terminal revoke stays `connectionClosed`
-/// and does ask, so the composition reports that recheck on the ended line.
 #[test]
 fn connection_close_stays_connection_closed() {
     let plain = GatewayError::Closed(None);
-    let revoked = GatewayError::Closed(Some(SessionCloseReason::AuthorizationLost));
+    let revoked = GatewayError::Closed(Some(ConnectionCloseReason::AuthorizationLost));
     for cause in [plain, revoked] {
         let mut waiting = Script::new([PassResult::Complete], [Err(cause)]);
         let mut passing = Script::new([PassResult::Failed(Some(cause))], []);
@@ -413,7 +359,6 @@ fn connection_close_stays_connection_closed() {
     assert!(asks_status(revoked));
 }
 
-/// A wait that reaches its deadline with nothing read ends cleanly.
 #[test]
 fn idle_wait_ends_cleanly() {
     let mut script = Script::new([PassResult::Complete], [Err(GatewayError::TimedOut)]);
@@ -428,13 +373,11 @@ fn idle_wait_ends_cleanly() {
     assert!(end.clean());
 }
 
-/// The recheck counts toward the budget, and the last pass is not
-/// followed by a wait, even when it was incomplete.
 #[test]
 fn pass_budget_ends_cleanly() {
     let mut script = Script::new([PassResult::Complete], []);
     let (end, _) = run(&mut script, 1);
-    assert_eq!(script.calls, [Call::Subscribe, Call::Pass]);
+    assert_eq!(script.calls, [Call::Follow, Call::Pass]);
     assert!(end.clean());
     let mut script = Script::new(
         [PassResult::Complete, PassResult::Incomplete],
@@ -451,13 +394,12 @@ fn pass_budget_ends_cleanly() {
     assert_eq!(script.calls.last(), Some(&Call::Pass));
 }
 
-/// A refused line stops the loop there; nothing after it is called.
 #[test]
 fn output_failure_stops_the_follow() {
     for (refuse_at, calls) in [
-        (0, vec![Call::Subscribe]),
-        (1, vec![Call::Subscribe, Call::Pass]),
-        (2, vec![Call::Subscribe, Call::Pass, Call::Wait]),
+        (0, vec![Call::Follow]),
+        (1, vec![Call::Follow, Call::Pass]),
+        (2, vec![Call::Follow, Call::Pass, Call::Wait]),
     ] {
         let mut script = Script::new([PassResult::Complete; 2], [view(2, false)]);
         let mut lines = Lines {
@@ -469,9 +411,6 @@ fn output_failure_stops_the_follow() {
     }
 }
 
-/// A pass answered `source_preparing` is the same pass again, at
-/// once and uncounted toward `MAX_PASSES`; the attempt that succeeds
-/// continues the follow loop as any complete pass does.
 #[test]
 fn preparing_pass_is_retried_until_it_succeeds() {
     let preparing = PassResult::Failed(Some(GatewayError::Record(
@@ -484,7 +423,7 @@ fn preparing_pass_is_retried_until_it_succeeds() {
     let (end, lines) = run(&mut script, 1);
     assert_eq!(
         script.calls,
-        [Call::Subscribe, Call::Pass, Call::Pass, Call::Pass]
+        [Call::Follow, Call::Pass, Call::Pass, Call::Pass]
     );
     assert_eq!(
         lines[1..],
@@ -494,13 +433,10 @@ fn preparing_pass_is_retried_until_it_succeeds() {
             Line::Pass(Trigger::Preparing, 3),
         ]
     );
-    // The one counted pass is the one that succeeded.
     assert_eq!(end.reason, EndReason::PassesExhausted);
     assert!(end.clean());
 }
 
-/// A source still preparing after `PREPARING_ATTEMPTS` attempts ends
-/// the run explicitly with that cause; it is never reported as success.
 #[test]
 fn preparing_beyond_the_attempt_bound_ends_unavailable() {
     let (captured, _guard) = limit_log();
@@ -535,8 +471,6 @@ fn preparing_beyond_the_attempt_bound_ends_unavailable() {
     );
 }
 
-/// Discovery attempts answering these failures in order, and the attempts
-/// `discover` made before it returned the one it reports.
 fn discovery(answers: &[Option<GatewayError>]) -> (Option<GatewayError>, u64) {
     let mut answers = answers.iter().copied();
     let mut made = 0_u64;
@@ -555,17 +489,12 @@ fn discovery(answers: &[Option<GatewayError>]) -> (Option<GatewayError>, u64) {
     (reported.outcome.failure, made)
 }
 
-/// Before subscribing, a discovery answered `source_preparing` is
-/// asked again at once, and the attempt that succeeds is the one reported, so
-/// the follow loop goes on to subscribe instead of refusing.
 #[test]
 fn preparing_discovery_is_retried_until_it_succeeds() {
     let preparing = Some(GatewayError::Record(RecordReadErrorCode::SourcePreparing));
     assert_eq!(discovery(&[preparing, preparing, None]), (None, 3));
 }
 
-/// A discovery still preparing after `PREPARING_ATTEMPTS` attempts is reported
-/// with that cause; any other failure is reported at once.
 #[test]
 fn discovery_retries_only_preparing_and_only_up_to_the_bound() {
     let (captured, _guard) = limit_log();

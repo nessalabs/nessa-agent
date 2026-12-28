@@ -1,15 +1,3 @@
-/**
- * Devices, the page Places opens for the hub's machines: the hub itself, then
- * one list of every other device — the clouds it is connected to, and the
- * phones and apps linked to it — each saying what it is underneath its name.
- * A cloud opens its own page; "Add device" asks which kind and adds it here.
- *
- * Every gateway runs only its own agents (ADR 1417): the hub runs every chat
- * it shows, and another computer runs a gateway of its own.
- *
- * Everything shown is what the gateway last answered, read again every
- * `pollMs` while the page is open; nothing is kept once it closes.
- */
 import { useFeature } from "../../app-mode"
 import { Button } from "@nessa-ui/react/button"
 import { DeviceFigure, type DeviceFigureKind } from "@nessa-ui/react/device-figure"
@@ -34,7 +22,7 @@ import { Dot, Tile } from "./device-tile"
 import { IntroducedPhoneTile } from "./introduced-phone-tile"
 import { AddGateway, listeningPort } from "./add-gateway"
 import { AddOrganization } from "./add-organization"
-import type { AwsSetupView } from "@nessa/client"
+import type { AwsSetupView } from "@nessa/client/internal"
 import { awsTile } from "../model/aws-setup"
 import { AwsSetup } from "./aws-setup"
 import { useMacLinkStatus } from "../../org-link"
@@ -42,38 +30,30 @@ import { MacOrganization } from "../../org-link/ui/mac-organization"
 import { useGatewayRegistry } from "../../settings/ui/settings-wiring"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
 import { hasNativeHost } from "../../../host"
-import { browserHostedReturn, nativeHostedReturn } from "../adapters/hosted-return"
+import { windowHostedReturn } from "../adapters/window-hosted-return"
 
-/** Where a hosted organization's sign-in returns, in this host. */
-const hostedReturn = hasNativeHost()
-  ? nativeHostedReturn()
-  : browserHostedReturn(window.location.origin)
 const openOrganizationSignIn = openInBrowser(hasNativeHost())
 import "./devices.css"
 import { BackButton } from "./back-button"
 import { DevicesGatewayContext as Gateway } from "./devices-context"
 import { AddSshHost, SshHostPage, sshHostStatus, useSshHosts } from "./ssh-hosts"
+import { newestRead } from "../model/newest-read"
 import {
   useActiveWorkspace,
   useActiveWorkspaceController,
   type SshHostRow,
 } from "../../workspace"
 
-/** What the page last read. `undefined`: not answered yet. */
 interface Read {
-  /** `undefined` until the first answer; `null` when the hub cannot be read. */
   readonly hub?: HubCard | null
   readonly cloud?: CloudState | null
   readonly linked?: readonly LinkedDevice[] | null
   readonly introduced?: readonly IntroducedPhone[]
-  /** Where the hub last said it listens; a gateway invitation names its port. */
   readonly listening?: string
   readonly aws?: AwsSetupView
-  /** The last read of the list failed. */
   readonly unreachable: boolean
 }
 
-/** Reads the devices now and every `pollMs` until unmounted. */
 function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () => void } {
   const [read, setRead] = useState<Read>({ unreachable: false })
   const [round, setRound] = useState(0)
@@ -84,31 +64,31 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
       return
     }
     let live = true
+    const reads = newestRead()
     const load = async () => {
-      const [list, cloud, linked, introduced, aws] = await Promise.all([
+      const turn = reads.ask()
+      const [list, cloud, linked, aws] = await Promise.all([
         gateway.list(),
         gateway.cloud(),
         gateway.linked(),
-        gateway.introduced(),
         gateway.awsSetup?.read(),
       ])
-      if (!live) return
+      if (!live || !reads.take(turn)) return
       setRead((last) => ({
-        // A list that could not read the hub this time keeps the last one.
+        introduced: last.introduced,
         hub: list.ok && list.value.hub ? hubCard(list.value.hub) : (last.hub ?? null),
         cloud: cloud.ok ? cloud.value : null,
         linked: linked.ok ? linked.value : null,
-        introduced: introduced.ok ? introduced.value : last.introduced,
         listening: list.ok ? list.value.listening : last.listening,
         aws: aws === undefined ? undefined : aws.ok ? aws.value : last.aws,
         unreachable: !list.ok,
       }))
     }
+    const stopWaiting = gateway.onWaiting((introduced) => {
+      setRead((last) => ({ ...last, introduced }))
+    })
     loadRef.current = () => void load()
     void load()
-    const stopWaiting = gateway.onWaiting((introduced) => {
-      if (live) setRead((last) => ({ ...last, introduced }))
-    })
     return () => {
       live = false
       loadRef.current = () => undefined
@@ -147,7 +127,7 @@ export default function DevicesView() {
   const organization = (onBack: () => void) => (
     <AddOrganization
       registry={registry}
-      hostedReturn={hostedReturn}
+      hostedReturn={windowHostedReturn}
       openInBrowser={openOrganizationSignIn}
       address={page.kind === "add-organization" ? page.address : undefined}
       surface="page"
@@ -375,7 +355,6 @@ function DevicesList({
   )
 }
 
-/** Nothing for a moment, then the kit's loading text: most reads land first. */
 function DelayedLoading() {
   const [long, setLong] = useState(false)
   useEffect(() => {
@@ -432,7 +411,6 @@ function Stat({ label, usage }: { label: string; usage: Usage }) {
   )
 }
 
-/** Where the cloud stands, in a word or two: what to do about it is on its page. */
 function cloudWord(cloud: CloudState | null): string {
   return cloud === "connected"
     ? "Connected"
@@ -463,7 +441,6 @@ function CloudTiles({
         name={name}
         kind={kind}
         status="ready"
-        // One word: where the cloud stands, said once beside its name.
         said={cloudWord(state)}
         onClick={() => onOpen(id)}
         data-devices-cloud={state}
@@ -494,6 +471,12 @@ function AwsTile({ open, onOpen }: { open: AwsSetupView; onOpen: () => void }) {
   )
 }
 
+const linkedAccess: Record<LinkedDevice["access"], string> = {
+  full: "Full access",
+  shared: "Reads shared chats",
+  outdated: "Set it up again",
+}
+
 function LinkedTiles({ linked }: { linked: readonly LinkedDevice[] | null | undefined }) {
   const now = useNow(60_000)
   if (!linked) return null
@@ -501,8 +484,8 @@ function LinkedTiles({ linked }: { linked: readonly LinkedDevice[] | null | unde
     <Tile
       key={device.credentialId}
       art="phone"
-      name={device.fullAccess ? "Your phone" : "Linked device"}
-      kind={`${device.fullAccess ? "Full access" : "Reads shared chats"} · since ${dayOf(device.issuedAt * 1000, now)}`}
+      name={device.access === "shared" ? "Linked device" : "Your phone"}
+      kind={`${linkedAccess[device.access]} · since ${dayOf(device.issuedAt * 1000, now)}`}
       status="online"
       data-devices-linked={device.credentialId}
     />
@@ -569,7 +552,6 @@ const addKinds: readonly {
   },
 ]
 
-/** "Add device": which kind, then that kind's own way in. */
 function AddDevice({
   gateways,
   organizations,
@@ -617,7 +599,6 @@ function AddDevice({
   )
 }
 
-/** "Add device › Cloud": which cloud, then its own page to connect it. */
 function AddCloud({
   onBack,
   onPick,
@@ -625,7 +606,6 @@ function AddCloud({
 }: {
   onBack: () => void
   onPick: (cloud: Cloud) => void
-  /** Set up a team gateway on AWS; absent where this window cannot. */
   onAws: (() => void) | undefined
 }) {
   return (
@@ -676,10 +656,7 @@ function AddCloud({
   )
 }
 
-/** Agent37's own page: its key. */
 function Agent37Page({ onBack }: { onBack: () => void }) {
-  // The row below reads, connects, unlocks and disconnects; the header
-  // follows what it last read.
   const [read, setRead] = useState<CloudState | undefined>()
   const states = useCloudStates()
   const state = read ?? states.agent37
@@ -716,7 +693,6 @@ function Agent37Page({ onBack }: { onBack: () => void }) {
   )
 }
 
-/** Boat's own page: its connection and VM settings, managed here. */
 function CloudPage({
   cloud,
   onBack,
@@ -726,8 +702,6 @@ function CloudPage({
   onBack: () => void
   onChanged: () => void
 }) {
-  // The list's poll is what notices the vault opening elsewhere: a new
-  // answer there reads Boat's status here again.
   const connection = useBoatConnection(onChanged, cloud)
   const state = connection.status?.state
   const word =

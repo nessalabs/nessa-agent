@@ -26,20 +26,24 @@ import {
 } from "../../workspace/application/workspace-state"
 import { sessionTime } from "../../workspace/model/time-labels"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
+import { ChatSign } from "../../workspace/ui/chrome/chat-sign"
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
-import { chatsGroups, chatsSorts, type ChatsSort } from "../model/project-chats"
+import {
+  chatsGroups,
+  chatsSorts,
+  statusWords,
+  type ChatsSort,
+} from "../model/project-chats"
 import { leadOf } from "../adapters/store/project-tabs-root"
 import { newChatTab, peekChat, pickChat } from "../adapters/store/project-tabs-commands"
-import {
-  issuesActions,
-  selectChatsSort,
-  type IssuesState,
-} from "../adapters/store/issues-store"
+import { issuesActions, selectChatsSort } from "../adapters/store/issues-store"
 import { inNewTab } from "./open-issue"
 import { isGeneral } from "../model/general-tabs"
 import "./project-chats.css"
 
-type WithIssues = { issues: IssuesState }
+import { type WithIssues, useIssuesSelector } from "./issues-selector"
+import { projectOfPlace, spaceOf } from "../model/space"
+import { selectAppProjects } from "../adapters/store/places-slice"
 
 function typing(target: EventTarget | null): boolean {
   return (
@@ -48,11 +52,11 @@ function typing(target: EventTarget | null): boolean {
   )
 }
 
-const down = new Set(["j", "ArrowDown"])
-const up = new Set(["k", "ArrowUp"])
+const down: ReadonlySet<string> = new Set(["j", "ArrowDown"])
+const up: ReadonlySet<string> = new Set(["k", "ArrowUp"])
 
 export function ProjectChats({
-  project,
+  project: place,
   peek,
   panes,
 }: {
@@ -61,6 +65,9 @@ export function ProjectChats({
   panes: ReactNode
 }) {
   const dispatch = useWorkspaceDispatch()
+  const project = useIssuesSelector(
+    (root) => projectOfPlace(place, selectAppProjects(root)) ?? place,
+  )
   const sessions = useWorkspaceSelector((root) => root.workspace.sessions)
   const lead = useWorkspaceSelector((root) => leadOf(root.workspace, project))
   const sort = useWorkspaceSelector((root) =>
@@ -91,6 +98,9 @@ export function ProjectChats({
       onPeek={(sessionId) => dispatch(peekChat(project, sessionId))}
       onNew={() => dispatch(newChatTab(project))}
       onSurface={setSurface}
+      kept={
+        spaceOf(place).kind === "app" ? undefined : "This project’s chats are kept here."
+      }
     >
       {(order) =>
         peek !== null && surface !== null ? (
@@ -119,6 +129,7 @@ export function ChatsList({
   onNew,
   onSurface,
   notice,
+  kept,
   children,
 }: {
   project: string
@@ -132,6 +143,7 @@ export function ChatsList({
   onNew?: () => void
   onSurface?: (surface: HTMLElement | null) => void
   notice?: ReactNode
+  kept?: string
   children?: (order: readonly string[]) => ReactNode
 }) {
   const [query, setQuery] = useState("")
@@ -216,7 +228,7 @@ export function ChatsList({
                 ? undefined
                 : isGeneral(project)
                   ? "Chats outside a project are kept here."
-                  : "This project’s chats are kept here."
+                  : kept
             }
             action={
               onNew && !query.trim() ? (
@@ -284,6 +296,7 @@ function ChatPeek({
       className="project-peek"
       data-peek={sessionId}
       onKeyDown={(event) => {
+        if (!event.currentTarget.contains(event.target as Node)) return
         if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
           event.preventDefault()
           open()
@@ -319,8 +332,6 @@ function ChatPeek({
     </FocusView>
   )
 }
-
-const statusWords = { "needs-you": "Needs you", running: "Working" } as const
 
 function PeekStatus({ sessionId }: { sessionId: string }) {
   const session = useWorkspaceSelector((root) => selectSession(root, sessionId))
@@ -395,6 +406,7 @@ const ChatRow = memo(function ChatRow({
         description={session.preview || undefined}
         trailing={
           <span className="project-chats-time">
+            <ChatSign sessionId={sessionId} />
             {session.status === "running"
               ? "now"
               : session.updatedAt > 0

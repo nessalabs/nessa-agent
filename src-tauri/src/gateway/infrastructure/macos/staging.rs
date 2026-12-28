@@ -1,22 +1,3 @@
-//! Immutable runtime installations. Copy and verify in a private sibling directory,
-//! then publish once; old and already-published generations are never rewritten.
-//!
-//! The shipping copy clones the whole source tree with one `clonefile`, checks
-//! that clone against the survey, then one thread seals every directory and
-//! every file. A directory is opened without following a link, set to `0700`,
-//! and stripped of extended attributes by the same normalization a file gets,
-//! before any file is sealed. A path that is not the surveyed type — a
-//! directory or file replaced by a symlink, or a symlink the survey did not
-//! record — refuses the attempt before any permission, attribute, or sync
-//! call. The digest follows the seal: it reads execute bits, and those bits
-//! have to be the sealed mode.
-//! `ENOTSUP` and `EXDEV` fall back to per-file work on one thread, and that
-//! path's digest overlaps the syncs after every seal has returned. Progress
-//! counts a file only after that `sync_all` returns, and the zero report is
-//! sent once the file count is known, before `clonefile`. Every file sync
-//! and every directory sync finishes before the exclusive rename. A failed
-//! attempt drops only its own temporary directory, after any digest thread
-//! has joined. The attempt owns that directory; a worker does not.
 use super::{generation::random_generation, runtime_fingerprint};
 use crate::gateway::application::{RuntimeCopyPhase, RuntimeCopyProgress};
 use serde_json::{json, Value};
@@ -48,14 +29,6 @@ struct ValidatedRuntime {
     inode: u64,
 }
 
-/// Successful full-tree validations retained by one injected launchd adapter.
-///
-/// Published generations are immutable to the host. Reuse still checks that
-/// the private root directory is the same filesystem object with the expected
-/// owner and mode before trusting the earlier full validation. This deliberately
-/// trusts the publication contract: code in this process never mutates a child
-/// of a published root. A privileged or out-of-process in-place child mutation
-/// that preserves the root inode is outside this cache's threat model.
 #[derive(Default)]
 pub(super) struct ValidatedRuntimes(Mutex<HashSet<ValidatedRuntime>>);
 
@@ -105,16 +78,10 @@ impl ValidatedRuntimes {
 struct TemporaryRuntime(PathBuf);
 impl Drop for TemporaryRuntime {
     fn drop(&mut self) {
-        // This guard owns only the random directory created by this attempt.
         let _ = fs::remove_dir_all(&self.0);
     }
 }
 
-/// Off unless a staging measurement test on this thread turns it on.
-///
-/// `phase!` compiles the operation alone outside tests, and these helpers are
-/// test-only with it. A test that arms the flag records how long each
-/// operation took; every other test leaves it off and runs the same operations.
 #[cfg(test)]
 static STAGE_TIMING: AtomicBool = AtomicBool::new(false);
 
@@ -143,10 +110,6 @@ struct StagePhases {
     byte_copy: Duration,
     permissions: Duration,
     xattr: Duration,
-    /// Wall span from the first `sync_all` start to the last finish.
-    ///
-    /// Comparable with the single-threaded measurement. `file_sync_work` is
-    /// the sum of those calls, which is longer than the span once they overlap.
     file_sync: Duration,
     file_sync_work: Duration,
     sync_started: Option<Instant>,
@@ -163,8 +126,6 @@ struct StagePhases {
     bytes: u64,
     cloned_files: u64,
     copied_files: u64,
-    /// The shipping path's one directory `clonefile` returned success.
-    /// Per-file fallback and the sequential comparison leave this false.
     tree_cloned: bool,
 }
 
@@ -276,10 +237,6 @@ fn note_file(cloned: bool, bytes: u64) {
     });
 }
 
-/// Times `op` when a measurement is armed, and runs `op` directly otherwise.
-///
-/// Both arms evaluate the same expression. The direct arm is the only one the
-/// shipping build compiles.
 macro_rules! phase {
     ($kind:expr, $op:expr) => {{
         #[cfg(test)]
@@ -307,15 +264,11 @@ macro_rules! note_link {
     }};
 }
 
-/// A sealed file waiting for `sync_all`. `bytes` is what progress counts after
-/// that sync returns.
 struct SealedFile {
     file: fs::File,
     bytes: u64,
 }
 
-/// Files already sealed, waiting for `sync_all`. The bound keeps a large tree
-/// from holding one open file per entry.
 struct FileQueue {
     bound: usize,
     inner: Mutex<FileQueueState>,
@@ -380,7 +333,6 @@ impl FileQueue {
     }
 }
 
-/// In-flight `sync_all` calls. The pending count and the wait share one mutex.
 #[derive(Default)]
 struct SyncWait {
     state: Mutex<SyncState>,
@@ -428,7 +380,6 @@ impl SyncWait {
     }
 }
 
-/// Counts a file as pending until it is queued, including when the push panics.
 struct SyncQueued<'a> {
     wait: &'a SyncWait,
     queued: bool,
@@ -456,7 +407,6 @@ impl Drop for SyncQueued<'_> {
     }
 }
 
-/// Completes the matching `start` if a worker drops the file unfinished.
 struct SyncFinish<'a> {
     wait: &'a SyncWait,
     result: Option<Result<(), String>>,
@@ -490,9 +440,6 @@ type CopyHookFn = dyn FnMut(&Path) -> Result<(), String> + Send;
 #[cfg(test)]
 type SyncHookFn = dyn FnMut() + Send;
 
-// The attempt that is staging captures these on its own thread. Workers use
-// that capture. They do not read the slot, so a test on another thread cannot
-// see or clear them.
 #[cfg(test)]
 thread_local! {
     static COPY_HOOK: RefCell<Option<Arc<Mutex<CopyHookFn>>>> = const { RefCell::new(None) };
@@ -602,10 +549,6 @@ pub(super) fn stage_runtime_cached(
     Ok(published)
 }
 
-/// One file the copy will clone or byte-copy. `bytes` is the size known
-/// before any copy starts, and the total the progress report is measured
-/// against. `mode` is the source mode at survey time; sealing keeps its
-/// execute bits.
 struct PlannedFile {
     source: PathBuf,
     destination: PathBuf,
@@ -620,26 +563,16 @@ struct PlannedLink {
 
 struct PlannedCopy {
     files: Vec<PlannedFile>,
-    /// Post-order: a directory is listed after the directories inside it, so
-    /// directory `sync` runs after the entries it names are durable. Reversed,
-    /// it is a parent-before-child create order.
     directories: Vec<PathBuf>,
     links: Vec<PlannedLink>,
 }
 
-/// What the survey recorded at one path. The clone is accepted only when every
-/// path still has this type, read with `symlink_metadata`.
 enum SurveyedEntry {
     Directory,
     File,
     Link(PathBuf),
 }
 
-/// The clone must still be the surveyed tree. Nothing is followed.
-///
-/// A directory that became a symlink after the survey would be chmod'd through
-/// that link, and a file open only passes `O_NOFOLLOW` on its last component.
-/// This is the check before any of those calls.
 fn cloned_tree_matches(staged: &Path, plan: &PlannedCopy) -> Result<(), String> {
     let mut surveyed = HashMap::new();
     for directory in &plan.directories {
@@ -715,13 +648,6 @@ fn substituted_symlink(path: &Path) -> String {
     format!("Cloned runtime substituted a symlink at {}", path.display())
 }
 
-/// How far `sync_all` has got. A file is counted after its own sync returns.
-/// The count and the callback share one lock, so a slower report cannot move
-/// the percent backwards and cannot land after the final file. The callback
-/// must not call back into this progress. A non-final report is sent only when
-/// its percent is higher than the last one sent. The final file is always sent.
-/// `sync_progress_counts_a_file_only_after_its_sync_returns` observes the count.
-/// `a_slower_progress_report_does_not_move_the_percent_backwards` holds the callback.
 struct CopyProgress<'a> {
     state: Mutex<CopyCount>,
     report: Option<&'a (dyn Fn(RuntimeCopyProgress) + Sync)>,
@@ -757,8 +683,6 @@ impl<'a> CopyProgress<'a> {
         progress
     }
 
-    /// `opening` is the zero report from [`Self::start`]. A finished file
-    /// passes `opening` as false and adds its planned size.
     fn synced(&self, bytes: u64, opening: bool) {
         let Some(report) = self.report else {
             return;
@@ -833,8 +757,6 @@ fn stage_runtime_using(
     )
 }
 
-/// Per-file clone on one thread. The comparison test times this against the
-/// shipping tree clone. It is test-only: production uses [`stage_runtime`].
 #[cfg(test)]
 fn stage_runtime_sequential(
     source: &Path,
@@ -845,7 +767,6 @@ fn stage_runtime_sequential(
     stage_files(source, installations, expected, report, 1, &clone_file)
 }
 
-/// Shipping copy, with the directory clone injected so a test can refuse it.
 fn stage_runtime_tree(
     source: &Path,
     installations: &Path,
@@ -922,8 +843,6 @@ fn stage_attempt(
     let temporary = TemporaryRuntime(temporary_path);
     copy(&temporary.0, &source, &hooks)?;
     phase!(Phase::Publish, publish(&temporary.0, &published))?;
-    // After publication the old temporary path no longer exists; its guard cannot
-    // remove the published directory even if directory synchronization fails.
     phase!(
         Phase::ParentSync,
         nessa_local_storage::sync_directory(installations).map_err(|error| error.to_string())
@@ -931,16 +850,6 @@ fn stage_attempt(
     Ok(published)
 }
 
-/// Copy, flush, and hash `source` into `staged` one file at a time.
-///
-/// Directories and symlinks are created before file workers start. `workers`
-/// is 1 for the comparison's old path. The injected overlap tests pass the
-/// machine's parallelism. The copy pool and the sync pool both join before
-/// this returns, including on failure, so the caller's temporary-directory
-/// guard removes that directory only after every worker has closed its files.
-/// The attempt owns the directory. Production does not call this: it
-/// `clonefile`s the tree, and its per-file fallback calls `run_planned`
-/// with one worker.
 #[cfg(test)]
 fn copy_sync_and_match(
     staged: &Path,
@@ -962,11 +871,6 @@ fn copy_sync_and_match(
     run_planned(staged, expected, &plan, workers, &progress, hooks, clone)
 }
 
-/// One `clonefile` of the source tree, then one thread seals and syncs.
-///
-/// The zero report goes out once the survey knows the file count, before
-/// `clonefile`, so the bar is not stuck behind that call. `Ok(false)` is
-/// `ENOTSUP` or `EXDEV`: the per-file path then runs on one thread.
 fn copy_tree(
     staged: &Path,
     source: &Path,
@@ -1052,14 +956,10 @@ fn run_planned(
         }
         let copied = copies.wait();
         if let Err(error) = copied {
-            // Sync workers leave only after the queue is closed. Joining them
-            // here keeps the temporary directory alive until their files close.
             queue.close();
             let _ = syncs.wait();
             return Err(error);
         }
-        // Bytes are sealed. Hashing them overlaps the syncs still in flight;
-        // sync_all does not change those bytes.
         let (digest_tx, digest_rx) = mpsc::channel();
         let digest_path = staged.to_path_buf();
         #[cfg(test)]
@@ -1087,12 +987,6 @@ fn seal_cloned_tree(
     for directory in &plan.directories {
         seal_directory(directory)?;
     }
-    // One thread, so the digest cannot overlap this loop without hashing a
-    // file that is not sealed yet. The fingerprint includes execute bits.
-    // Seal keeps the bits the source had; hashing afterwards reads those bits
-    // and not a mode `clonefile` was still wearing. `sync_all` is in this
-    // loop so a crash cannot observe a renamed tree whose file metadata never
-    // reached disk.
     for file in &plan.files {
         hooks.note_file(&file.source)?;
         let sealed = phase!(
@@ -1209,8 +1103,6 @@ fn copy_planned_files(
             result: None,
         };
         if attempt.cancel.load(Ordering::Relaxed) {
-            // The first error is already recorded. This file is not copied,
-            // and finishing Ok leaves that error as the one `wait` returns.
             finish.result = Some(Ok(()));
             continue;
         }
@@ -1233,13 +1125,6 @@ fn copy_planned_files(
     }
 }
 
-/// Survey `source` into `plan`.
-///
-/// `create` is the per-file path: it makes child directories and symlinks as
-/// it goes, and the caller has already created and counted the root. The tree
-/// path passes `create` as false, counts every directory including the root,
-/// and records symlinks for [`materialize`] if `clonefile` cannot run. Either
-/// way a directory is pushed after its children.
 fn walk_tree(
     root: &Path,
     source: &Path,
@@ -1303,7 +1188,6 @@ fn validate_fingerprint(expected: &str) -> Result<(), String> {
 fn publish(temporary: &Path, published: &Path) -> Result<(), String> {
     let temporary = CString::new(utf8(temporary)?).map_err(|error| error.to_string())?;
     let published = CString::new(utf8(published)?).map_err(|error| error.to_string())?;
-    // Unlike rename(), exclusive publication cannot replace an existing empty dir.
     if unsafe { libc::renamex_np(temporary.as_ptr(), published.as_ptr(), libc::RENAME_EXCL) } != 0 {
         return Err(Error::last_os_error().to_string());
     }
@@ -1324,7 +1208,6 @@ fn children(directory: &Path) -> Result<Vec<(String, PathBuf)>, String> {
         let name = entry_name(entry.file_name())?;
         entries.push((name, entry.path()));
     }
-    // JavaScript Array.sort compares UTF-16 code units, not UTF-8 bytes.
     entries.sort_by(|left, right| left.0.encode_utf16().cmp(right.0.encode_utf16()));
     Ok(entries)
 }
@@ -1346,8 +1229,6 @@ fn copy_file(
     syncs: &SyncWait,
     hooks: &AttemptHooks,
 ) -> Result<(), String> {
-    // Before the open, so a test can move or replace the bundle and fail this
-    // attempt even when another worker has already copied a different file.
     hooks.note_file(path)?;
     let mut input = phase!(
         Phase::Open,
@@ -1393,13 +1274,6 @@ fn copy_file(
     Ok(())
 }
 
-/// Mode and extended attributes for one surveyed directory.
-///
-/// The descriptor is the directory itself: `O_NOFOLLOW` refuses a symlink
-/// substituted after the survey match, and `fchmod` does not follow. Attribute
-/// removal is [`normalize_extended_attributes`], the same call a sealed file
-/// uses, so a cloned directory cannot publish a bundle quarantine or any
-/// other removable attribute the file path would have dropped.
 fn seal_directory(path: &Path) -> Result<(), String> {
     let directory = phase!(
         Phase::Open,
@@ -1427,17 +1301,9 @@ fn seal_file(file: &fs::File, source_mode: u32) -> Result<(), String> {
     phase!(Phase::Xattr, normalize_extended_attributes(file))
 }
 
-/// Permissions, extended attributes, and `sync_all`, as one step.
-///
-/// A copy seals the file on the copying thread and runs `sync_all` on the
-/// pool. This is those same two steps for the clone test, which does not use
-/// the pool. It is test-only: the shipping build has no other caller, and a
-/// function only tests call is dead code in the build `-D warnings` checks.
 #[cfg(test)]
 fn finalize_file(file: &fs::File, source_mode: u32) -> Result<(), String> {
     seal_file(file, source_mode)?;
-    // copyfile clones still create a new directory entry whose file state must
-    // reach disk before the containing directory can be published durably.
     phase!(
         Phase::FileSync,
         file.sync_all().map_err(|error| error.to_string())
@@ -1454,9 +1320,6 @@ fn normalize_extended_attributes(file: &fs::File) -> Result<(), String> {
         }
         let error = Error::last_os_error();
         if name == PROVENANCE && error.raw_os_error() == Some(libc::EPERM) {
-            // macOS attaches this protected process-provenance marker to files
-            // and directories created by both copy paths. It cannot carry
-            // bundle-supplied policy.
             continue;
         }
         if error.raw_os_error() != Some(libc::ENOATTR) {
@@ -1494,20 +1357,8 @@ fn extended_attribute_names(file: libc::c_int) -> Result<Vec<Vec<u8>>, String> {
         .collect())
 }
 
-/// `CLONE_NOFOLLOW` from `<sys/clonefile.h>`. The libc crate does not export it.
 const CLONE_NOFOLLOW: u32 = 0x0001;
 
-/// Clone the source directory onto `destination`, which must not exist.
-///
-/// `copyfile(COPYFILE_RECURSIVE)` still clonefiles each file and creates each
-/// directory, and it rejects `COPYFILE_CLONE_FORCE`. One `clonefile` of the
-/// directory is the call that is not a per-file metadata transaction. The
-/// kernel clones each item; this process then rewrites modes and extended
-/// attributes, which a faithful recursive copy would have kept. The caller
-/// matches that clone against the survey before any of those writes.
-/// `ENOTSUP` and `EXDEV` return `Ok(false)` so the caller can copy one file at
-/// a time. The syscall is all-or-nothing: a failure leaves no destination
-/// tree.
 fn clone_directory(source: &Path, destination: &Path) -> Result<bool, String> {
     let source = CString::new(utf8(source)?).map_err(|error| error.to_string())?;
     let destination = CString::new(utf8(destination)?).map_err(|error| error.to_string())?;
@@ -1550,13 +1401,6 @@ fn clone_file(source: &Path, destination: &Path) -> Result<bool, String> {
         Err(error.to_string())
     }
 }
-/// How launchd starts this staged runtime.
-///
-/// The runtime directory is named here and nowhere else in the service's
-/// environment. Everything the gateway runs out of it — `nessa`, `node`, the
-/// ACP entry, `nessa-mcp` — it addresses by absolute path, so the directory
-/// does not belong on any `PATH`; on the agent's it would mean Nessa's bundled
-/// Node shadowing whichever one the user's project pinned.
 pub(super) fn launch_settings(runtime: &Path) -> Value {
     json!([
         runtime.join("nessa"),
@@ -1618,12 +1462,6 @@ fn publication_checks(directory: &Path, expected: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Full-tree SHA-256 in the packaging walk order.
-///
-/// The byte sequence is one hash of framed entries, not a tree of per-file
-/// hashes, so it cannot be recombined from worker results. Small files are
-/// read ahead on a bounded pool; one hasher still updates each frame and its
-/// bytes in walk order. A large file is streamed on that hasher.
 fn tree_fingerprint(directory: &Path) -> Result<String, String> {
     let root = directory
         .canonicalize()

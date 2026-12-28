@@ -1,9 +1,7 @@
-//! Session entry verifies identity and asks the injected policy whether the
-//! original issuance permits entry. Callers still authorize each operation against
-//! fresh state and own invalidation/expiry handling for open connections.
 mod app;
 mod guest;
 mod journal;
+mod signed_in;
 pub use app::{
     AdmitAppCall, AdmitAppUsage, AppCallAsk, AppCallFacts, AppUsage, AuthenticateAppSession,
     ReadCurrentAppSession, ScopedAppSession,
@@ -13,9 +11,10 @@ pub use guest::{
     HeldGuests, GUEST_CREDENTIAL_PREFIX,
 };
 pub use journal::{
-    AppRecordFacts, GuestRecordFacts, SessionEnd, SessionEvent, SessionJournal, SessionKind,
-    SessionRecord, VisitorRecordFacts,
+    AgentAsk, AppRecordFacts, GuestRecordFacts, SessionEnd, SessionEvent, SessionJournal,
+    SessionKind, SessionRecord, VisitorRecordFacts,
 };
+pub use signed_in::SignedIn;
 
 pub const VISITOR_CREDENTIAL_PREFIX: &str = "visitor:";
 
@@ -29,12 +28,6 @@ use crate::domain::{
     Resource, ResourceId,
 };
 
-/// A session's exclusive deadline, shared by every copy of one session.
-///
-/// A socket holds its session across many concurrent reads; `session.refresh`
-/// moves the deadline for all of them at once. Only [`RefreshSession`] sets
-/// it, and only to the expiry of an identity token it just verified for the
-/// same credential, so nothing outside this module can extend a session.
 #[derive(Debug, Clone)]
 pub struct SessionDeadline(Option<std::sync::Arc<std::sync::atomic::AtomicU64>>);
 
@@ -47,10 +40,6 @@ impl SessionDeadline {
             .as_ref()
             .map(|at| at.load(std::sync::atomic::Ordering::Acquire))
     }
-    /// Move the deadline to `expires_at` when that is later, and answer the
-    /// deadline now. It only moves later: an older token handed in after a
-    /// newer one cannot shorten a deadline the newer token set, and the
-    /// socket's expiry wait, asleep until that deadline, is never slept past.
     fn extend(&self, expires_at: u64) -> Option<u64> {
         self.0.as_ref().map(|at| {
             at.fetch_max(expires_at, std::sync::atomic::Ordering::AcqRel)
@@ -73,31 +62,22 @@ impl From<Option<u64>> for SessionDeadline {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// Verified session identity plus the lifetime and state revision checked at entry.
-/// This result grants no action and does not subscribe to future invalidations.
 pub struct AuthenticatedSession {
-    /// Stable verified identity selectors; no cached role or permission.
     context: AuthContext,
-    /// Exclusive session expiration in Unix seconds, shared by every copy.
     expires_at: SessionDeadline,
-    /// Committed revision checked during authentication, not a freshness guarantee.
     auth_revision: u64,
     kind: SessionKind,
 }
 
 impl AuthenticatedSession {
-    /// Stable identity verified during authentication, without cached permissions.
     pub fn context(&self) -> &AuthContext {
         &self.context
     }
 
-    /// Exclusive session deadline in Unix seconds; callers cannot extend it.
-    /// Read it again after a wait: `session.refresh` can move it.
     pub fn expires_at(&self) -> Option<u64> {
         self.expires_at.get()
     }
 
-    /// Committed revision at authentication, used to reject older snapshots.
     pub fn auth_revision(&self) -> u64 {
         self.auth_revision
     }
@@ -137,17 +117,12 @@ impl AuthenticatedSession {
     }
 }
 
-/// Validate a session against one current committed snapshot, without granting
-/// permission to perform an action. Shared by gateway liveness and authorization.
 pub struct ReadCurrentSession<'a> {
-    /// Current credential and membership state.
     pub access: &'a dyn AccessReader,
-    /// Absolute expiry clock.
     pub clock: &'a dyn Clock,
 }
 
 impl ReadCurrentSession<'_> {
-    /// Reject revoked, expired, inactive, mismatched, or stale identity state.
     pub async fn execute(
         &self,
         session: &AuthenticatedSession,
@@ -158,7 +133,6 @@ impl ReadCurrentSession<'_> {
     }
 }
 
-/// Shared expiry, lifecycle and identity checks for verified sessions.
 fn validate_current(
     session: &AuthenticatedSession,
     snapshot: &AccessSnapshot,
@@ -201,20 +175,13 @@ fn validate_current(
     Ok(())
 }
 
-/// Reconstruct current identity only after a trusted adapter verifies an opaque
-/// browser or host session. Raw credential IDs cannot invoke this boundary.
 pub struct ResumeSession<'a> {
-    /// Existing policy owner decides whether this original issuance may enter a session.
     pub policy: &'a dyn PolicyEvaluator,
-    /// Verifies opaque session evidence and returns its credential binding.
     pub verifier: &'a dyn SessionVerifier,
-    /// Reads current credential and membership state.
     pub access: &'a dyn AccessReader,
-    /// Absolute expiry clock.
     pub clock: &'a dyn Clock,
 }
 impl ResumeSession<'_> {
-    /// Verify `evidence`, then reconstruct identity from current registry state.
     pub async fn execute(
         &self,
         evidence: &SessionEvidence,
@@ -262,29 +229,13 @@ impl ResumeSession<'_> {
     }
 }
 
-/// Application use case assembled from trusted adapters by the composition root.
-/// Borrows dependencies; owns no connections, global state, or background tasks.
 pub struct AuthenticateSession<'a> {
-    /// Existing policy owner decides whether this original issuance may enter a session.
     pub policy: &'a dyn PolicyEvaluator,
-    /// Trusted proof verifier and credential-binding resolver.
     pub verifier: &'a dyn CredentialVerifier,
-    /// Reader of coherent current credential/membership state.
     pub access: &'a dyn AccessReader,
-    /// Absolute-time source sampled to check credential and proof expiry.
     pub clock: &'a dyn Clock,
 }
 impl AuthenticateSession<'_> {
-    /// Authenticate opaque `evidence` for the configured deployment `audience`.
-    ///
-    /// Verifies proof, reads one access snapshot, checks binding/membership linkage,
-    /// and samples the clock after those reads. The result expires at the earlier
-    /// of proof and credential expiry. Verifier/store failures propagate; invalid
-    /// lifetime, mismatched identity, and disabled membership return typed errors.
-    ///
-    /// Callers must enforce the returned deadline and reauthorize operations with
-    /// current state. A revocation after the snapshot read is handled by gateway
-    /// invalidation/admission rules, not by this one-time authentication call.
     pub async fn execute(
         &self,
         evidence: &CredentialEvidence,
@@ -295,8 +246,6 @@ impl AuthenticateSession<'_> {
             .map_err(|refused| refused.error)
     }
 
-    /// [`Self::execute`], with a refusal naming the credential the proof
-    /// verified, and its principal once the access snapshot was read.
     pub async fn execute_identified(
         &self,
         evidence: &CredentialEvidence,
@@ -366,12 +315,6 @@ impl AuthenticateSession<'_> {
     }
 }
 
-/// Renew an open session with a newer identity token (`session.refresh`),
-/// without reconnecting. The token must verify to the same credential the
-/// session was opened with; the session's deadline, shared by every copy of
-/// it, becomes that token's expiry: never later than a token the provider
-/// issued (`TokenPathBound` in `docs/state/tla/services/auth/HostedSignIn.tla`).
-/// A session with no deadline (an operator's) has nothing to refresh.
 pub struct RefreshSession<'a> {
     pub policy: &'a dyn PolicyEvaluator,
     pub verifier: &'a dyn CredentialVerifier,
@@ -450,7 +393,6 @@ pub fn admit_session(
         credential.audience_id().clone(),
     );
     let action = Action::new("session.enter").map_err(|_| AccessError::Unavailable)?;
-    // The credential itself is the subject of entry, not a conversation grant.
     let resource = Resource::new(
         credential.organization_id().clone(),
         ResourceId::new(credential.id().as_str()).map_err(|_| AccessError::Unavailable)?,
@@ -556,7 +498,6 @@ mod tests {
                     status,
                 );
                 let revision = 1;
-                // This fixture explicitly creates its own original product issuance.
                 let original = crate::domain::CredentialTransition::new(
                     credential.id().clone(),
                     None,
@@ -591,7 +532,6 @@ mod tests {
             now: 10,
         }
     }
-    // These contract doubles complete immediately. No async runtime dependency.
     fn ready<T>(future: impl Future<Output = T>) -> T {
         let waker = Waker::noop();
         match std::pin::pin!(future)

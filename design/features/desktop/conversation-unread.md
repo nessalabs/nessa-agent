@@ -2,8 +2,8 @@
 
 ## User intent
 
-When the gateway lists a running conversation but refuses `conversation.subscribe`
-as `temporarily_unavailable`, both the open transcript note (inside the chat area)
+When the gateway lists a running conversation but refuses `sessions.followView`
+as `busy`, both the open transcript note (inside the chat area)
 and the Agents overview peek (beside the list at 1440px and beneath the row at
 700px) display the conversation-read failure copy and never the unconfirmed-call
 copy.
@@ -19,11 +19,11 @@ Sources, each quoted where a rule below rests on it:
 ## Observations and assumptions
 
 - The window loads `/desktop.html` over a scripted Playwright WebSocket gateway
-  that lists one running conversation and refuses `conversation.subscribe`.
+  that lists one running conversation and refuses `sessions.followView`.
 
 ## Requirements
 
-- **UNREAD-001**: When `conversation.subscribe` fails with `temporarily_unavailable`, the transcript note and both wide and narrow Agents overview peeks display `"Nessa couldn’t read this chat just now."` inside their regions without calling unexpected gateway methods.
+- **UNREAD-001**: When `sessions.followView` fails with `busy`, the transcript note and both wide and narrow Agents overview peeks display `"Nessa couldn’t read this chat just now."` inside their regions without calling unexpected gateway methods.
   Required scenarios: unreadable-conversation-transcript-note-and-overview-peek
 
 ## Plan

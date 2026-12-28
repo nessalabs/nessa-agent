@@ -1,5 +1,7 @@
-//! The harness keeps one payload across paced and unpaced copies, and reopens it.
 use super::{profiles_match, report};
+
+#[path = "../../support/weak_link_records.rs"]
+mod weak_link_records;
 
 #[test]
 fn paced_and_unpaced_keep_the_same_bytes_and_reopen() {
@@ -7,8 +9,10 @@ fn paced_and_unpaced_keep_the_same_bytes_and_reopen() {
         .enable_all()
         .build()
         .expect("measurement runtime");
-    // Awaited on this runtime. A `block_on` inside the report would panic here.
-    let report = runtime.block_on(report());
+    let report = runtime.block_on(async {
+        let directory = tempfile::tempdir().unwrap();
+        report(weak_link_records::weak_link_records(directory.path()).await).await
+    });
     assert_eq!(report["profilesMatch"], true);
     let unpaced = &report["profiles"][0];
     let paced = &report["profiles"][1];

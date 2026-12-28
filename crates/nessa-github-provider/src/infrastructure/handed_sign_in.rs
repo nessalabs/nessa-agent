@@ -1,7 +1,7 @@
 use crate::application::sign_in::{Generation, SignInState, SignInStore, StoreFailed};
-use nessa_gateway::github::domain::{AccessToken, GithubAccount, GithubSignIn};
+use nessa_github::domain::{AccessToken, GithubAccount, GithubSignIn};
 
-pub use nessa_gateway::providers::github_host::{HANDED_ACCOUNT, HANDED_LOGIN, HANDED_TOKEN};
+pub use nessa_github::application::{HANDED_ACCOUNT, HANDED_LOGIN, HANDED_TOKEN};
 
 pub struct HandedSignIn(GithubSignIn);
 

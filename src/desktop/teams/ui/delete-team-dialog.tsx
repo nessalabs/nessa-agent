@@ -121,7 +121,7 @@ export function DeleteTeamDialog({
             </div>
           ))}
           {(blocked === "children" ? inside : []).map((child) => (
-            <div key={child.id} className="teams-item">
+            <div key={child.groupId} className="teams-item">
               <TeamMark name={child.name} />
               <span className="teams-row-text">
                 <span className="teams-row-name">{child.name}</span>
@@ -129,7 +129,7 @@ export function DeleteTeamDialog({
               <button
                 type="button"
                 className="teams-text-button"
-                onClick={() => onOpenTeam(child.id)}
+                onClick={() => onOpenTeam(child.groupId)}
               >
                 Open
               </button>

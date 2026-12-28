@@ -7,7 +7,7 @@ publish = false
 description = "The enterprise above organizations: person ids it mints, the organizations it holds, the views it signs for each, and the one write rule every authority store runs (nessa-agent#1884)."
 
 [features]
-eval = ["nessa-eval-control/active"]
+eval = []
 
 [dependencies]
 async-trait = "0.1"
@@ -23,9 +23,8 @@ nessa-auth = { path = "../nessa-auth" }
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-deployment-core = { path = "../nessa-deployment-core" }
 nessa-enterprise-core = { path = "../nessa-enterprise-core" }
-nessa-eval-control = { path = "../nessa-eval-control" }
 nessa-secrets = { path = "../nessa-secrets" }
-nessa-sql = { path = "../nessa-sql" }
+nessa-data = { path = "../nessa-data" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-types = { path = "../nessa-types" }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -33,12 +32,14 @@ rustls-webpki = { version = "0.103", default-features = false, features = ["ring
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-tokio = { version = "1", features = ["net", "rt", "sync"] }
+tokio = { version = "1", features = ["macros", "net", "rt", "sync"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
 x509-parser = "0.18"
 
 [dev-dependencies]
+nessa-data = { path = "../nessa-data", features = ["postgres"] }
 hyper = { version = "1", features = ["server", "http1"] }
 nessa-auth = { path = "../nessa-auth", features = ["contract-tests"] }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }

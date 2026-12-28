@@ -6,7 +6,7 @@ of audit #48. This document keeps the reasoning; the code is the contract.
 
 ## The problem, in plain words
 
-The local credential registry (`crates/nessa-auth/src/adapters/local/registry.rs`)
+The local credential registry (`crates/nessa-auth-adapters/src/local/registry.rs`)
 remembers *what* a credential looks like now, but not *how it got there*.
 
 Today, when a credential is revoked, the only thing written is one field:
@@ -177,7 +177,7 @@ callers. No behaviour change.
 ```mermaid
 flowchart TB
     subgraph Callers
-        A1[Admin RPC<br/>credential.issue / credential.revoke]
+        A1[Admin RPC<br/>credentials.issue / credentials.revoke]
         A2[Offline command<br/>bootstrap / recover_owner / provision_surface]
     end
 
@@ -269,7 +269,7 @@ Four commits, each leaving `cargo test --workspace` green:
    the two request entrypoints and the browser-session journal call it there.
 2. **Domain transitions** in `crates/nessa-auth/src/domain/transition.rs`, and
    `Credential::issued / revoke / supersede / restore_revoked_at` in `models.rs`.
-3. **Registry journal** in `crates/nessa-auth/src/adapters/local/registry.rs`:
+3. **Registry journal** in `crates/nessa-auth-adapters/src/local/registry.rs`:
    schema 2, the four mutation sites routed through `Credential`, the old
    `supersede()` helper deleted, `validate_transitions` called from
    `validate_registry`, results carrying evidence,

@@ -1,14 +1,3 @@
-//! On-disk settings.
-//!
-//! There is no settings UI yet, so the file is the interface: it is written
-//! with its defaults on first launch, which is what makes the keys
-//! discoverable. A later settings surface reads and writes the same shape.
-//! `service.claude.configurationDirectory` is read at launch and becomes the
-//! Claude entry of the service definition's agent directories.
-//! Path is stage-scoped via [`crate::local_data`] (ADR 0005).
-//!
-//! Global summon lives in `shortcuts.json` (ADR 0004), not here.
-
 mod repair;
 pub(crate) mod storage;
 
@@ -20,23 +9,15 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-/// `serde(default)` so a file written by an older build — or one a person has
-/// hand-edited down to a single key — still loads, with the missing keys
-/// filled from the defaults rather than failing the launch.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     pub panel: Panel,
-    /// Durable service identity and provider configuration.
     pub service: Service,
-    /// Keep background agents running after quitting the desktop by default.
     pub stop_agents_on_quit: bool,
-    /// How far first-run setup got. A file written before this key existed
-    /// loads as "not done", which is the same answer a first launch gives.
     pub onboarding: Onboarding,
 }
 
-/// Inputs that may intentionally change the packaged gateway registration.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Service {
@@ -47,51 +28,26 @@ pub struct Service {
     pub folder_agent: FolderAgentService,
 }
 
-/// The agent whose sign-in folder `service` keeps, by the key settings files
-/// already store it under.
 pub const FOLDER_AGENT: &str = "claude";
 
-/// Durable folder settings of [`FOLDER_AGENT`], shared by readiness and process
-/// launch.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct FolderAgentService {
     pub configuration_directory: Option<PathBuf>,
 }
 
-/// What first-run setup has settled.
-///
-/// Two facts, and both are read back. Setup runs in a window of its own that is
-/// gone before the panel needs either, so what it decided is kept here rather
-/// than handed over.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Onboarding {
-    /// Whether first-run setup has been completed. A launch with this true
-    /// opens straight into the panel instead of the setup window.
     pub completed: bool,
-    /// The agent setup chose, by the name the gateway knows it by. Absent where
-    /// nobody has chosen one, and a conversation then starts on whichever agent
-    /// the gateway is configured to default to — never on a guess made here.
-    /// Kept as written rather than parsed: which agents exist is the gateway's
-    /// to say, and a desktop that validated the name would have to be rebuilt
-    /// to learn a new one.
     pub agent: Option<String>,
 }
 
-/// The panel's geometry, in logical pixels. It opens in the lower right of the
-/// screen it is summoned on, so these describe the size, not the corner.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Panel {
-    /// The width the panel opens at on first launch. After that the window's
-    /// own width wins, so a drag on the resize edge is not thrown away.
     pub width: f64,
-    /// The height the panel opens at. `null` — the default — fills whatever
-    /// the work area leaves once the menu bar and the Dock have taken theirs,
-    /// and keeps re-filling it as the panel moves between displays.
     pub height: Option<f64>,
-    /// How narrow the resize edge may drag the panel.
     pub min_width: f64,
 }
 
@@ -105,53 +61,20 @@ impl Default for Panel {
     }
 }
 
-/// Where the desktop's settings are kept, as the rest of the host asks about
-/// them.
-///
-/// The host's own port, in the host's vocabulary: settings in, settings out,
-/// and no path, file, or serializer visible to a caller. The real
-/// implementation is [`SettingsFile`], built once in composition; a test
-/// substitutes one holding the file in memory, which is what lets the
-/// decisions that read and write settings — the first-run flag, the quit
-/// policy — be exercised without a disk or a running app.
 pub trait SettingsStore: Send + Sync {
-    /// The panel-preference read: defaults stand in for anything missing or
-    /// unreadable, because a launch that cannot read those preferences still
-    /// has to open a panel. See [`load_from`].
     fn load(&self) -> Settings;
 
-    /// Read the durable inputs that own the packaged service and credential
-    /// namespace.
-    ///
-    /// An absent file is a first launch and therefore has the default service
-    /// inputs. A file that exists but cannot be read or parsed is an error: its
-    /// service identity is unknown, so defaults cannot safely stand in for it.
     fn load_service(&self) -> io::Result<Service>;
 
-    /// Read, apply `change`, write the result back, and answer with what was
-    /// written. See [`update_in`] for what an unusable file does here.
-    ///
-    /// # Errors
-    ///
-    /// The typed read failure when the file is there but unusable, the write's
-    /// own failure when the replacement does not land, and `NotFound` when
-    /// there is no config root to write into.
     fn update(&self, change: &mut dyn FnMut(&mut Settings)) -> io::Result<Settings>;
 }
 
-/// `settings.json` under the stage-scoped config root ([`crate::local_data`]).
-///
-/// The path is resolved once, in composition, rather than per call: it is
-/// derived from the process environment, which does not change while the app
-/// runs. `None` is a launch with no config root at all — there is nothing to
-/// read and nowhere to write, and the defaults are all it can have.
 pub struct SettingsFile {
     path: Option<PathBuf>,
     storage: Arc<dyn storage::Storage>,
 }
 
 impl SettingsFile {
-    /// The real file, under the config root composition resolved.
     pub fn at(config_root: Option<PathBuf>) -> Self {
         Self {
             storage: Arc::new(
@@ -192,20 +115,13 @@ impl SettingsStore for SettingsFile {
     }
 }
 
-/// A [`SettingsFile`] whose file is a map in this process.
-///
-/// Built here, next to the rules it stands in for, so every module that makes a
-/// decision from settings substitutes the same one.
 #[cfg(test)]
 pub(crate) mod testing {
     use super::*;
 
     pub(crate) struct InMemorySettings {
-        /// Hand this to whatever is under test.
         pub(crate) store: SettingsFile,
-        /// The "disk", for seeding a file or reading back what landed.
         pub(crate) storage: Arc<storage::MemoryStorage>,
-        /// The one path `store` reads and writes.
         pub(crate) path: PathBuf,
     }
 
@@ -223,27 +139,12 @@ pub(crate) mod testing {
     }
 }
 
-/// What one read of the settings file found.
-///
-/// The three outcomes are kept apart because a reader that only wants to *carry
-/// on* and a reader that wants to *write back* need different answers from the
-/// same read. Both go through [`read_from`]; each decides for itself what an
-/// unusable file means.
 enum Found {
-    /// The file was read and is valid settings.
     Settings(Settings),
-    /// There is no file yet. Defaults are a legitimate basis: this is the first
-    /// launch, and nothing of the person's can be lost by writing them.
     Absent,
-    /// There is a file, but this build cannot make settings of it — malformed
-    /// JSON, or a read that failed for a reason other than its absence. The
-    /// contents are still on disk and still whatever the person meant, so the
-    /// defaults describe nobody's settings.
     Unusable(io::Error),
 }
 
-/// The one read. Shared by the lenient [`load`] and the strict [`update`] so
-/// there is a single account of what the file says.
 fn read_from(path: &Path, store: &dyn storage::Storage) -> Found {
     match store.read(path) {
         Ok(raw) => match parse(&raw) {
@@ -261,15 +162,6 @@ fn read_from(path: &Path, store: &dyn storage::Storage) -> Found {
     }
 }
 
-/// Reads the settings, falling back to the defaults for anything missing — and
-/// writes the file when it is absent, so there is something to edit. A
-/// malformed file is reported and ignored rather than replaced: overwriting
-/// would throw away whatever the person was in the middle of typing.
-///
-/// This is the *startup* read, and carrying on with defaults is the right
-/// answer for it: a launch that cannot read its settings still has to open a
-/// panel. It is the wrong basis for changing the file, which is what
-/// [`update_in`] is for.
 fn load_from(path: &Path, store: &dyn storage::Storage) -> Settings {
     match read_from(path, store) {
         Found::Settings(settings) => settings,
@@ -287,18 +179,6 @@ fn load_from(path: &Path, store: &dyn storage::Storage) -> Settings {
     }
 }
 
-/// Changes the settings on disk: read, apply `change`, write the result back.
-///
-/// Refuses — and writes nothing at all — when the file is there but cannot be
-/// read or parsed. Defaults are what a *launch* falls back to; saving them over
-/// a file that merely failed to parse would replace the person's real settings
-/// with a build's opinion of them, silently, because the write itself succeeds.
-/// An absent file is the one case where the defaults are nobody's loss, and is
-/// the first-launch materialisation this module is built around.
-///
-/// Returns what was written, for a caller that has to show the new value —
-/// a menu item's tick, say — without reading the file a second time and
-/// risking a different answer than the one it just saved.
 fn update_in(
     path: &Path,
     store: &dyn storage::Storage,
@@ -335,18 +215,12 @@ mod tests {
         assert_eq!(settings.panel.width, 420.0);
         assert!(!settings.stop_agents_on_quit);
         assert!(settings.panel.height.is_none());
-        // A settings file written before first-run setup was persisted has no
-        // such key, and says the same thing a first launch does: not done.
         assert!(!settings.onboarding.completed);
-        // Nor does it name an agent, which is why the gateway's own default is
-        // what a conversation starts on rather than a guess made here.
         assert_eq!(settings.onboarding.agent, None);
     }
 
     #[test]
     fn the_agent_setup_chose_survives_a_reload() {
-        // Setup runs in a window that is gone by the time the panel asks, so
-        // this is the whole of how the choice reaches it.
         let path = PathBuf::from("settings.json");
         let store = FakeStorage::default();
         let mut settings = load_from(&path, &store);
@@ -367,9 +241,6 @@ mod tests {
 
     #[test]
     fn an_agent_name_this_build_does_not_know_is_kept_as_written() {
-        // Which agents exist is the gateway's to say. A desktop that rejected
-        // an unfamiliar name would have to be rebuilt to learn a new one, and
-        // would meanwhile throw away a choice somebody actually made.
         let settings = parse(r#"{ "onboarding": { "agent": "gemini" } }"#).unwrap();
         assert_eq!(settings.onboarding.agent.as_deref(), Some("gemini"));
     }
@@ -385,8 +256,6 @@ mod tests {
         write(&path, &settings, &store).unwrap();
 
         assert!(load_from(&path, &store).onboarding.completed);
-        // Written under the same camelCase convention as every other key, so
-        // the file stays the editable interface it is meant to be.
         let written = store.files.lock().unwrap().get(&path).unwrap().clone();
         let raw = String::from_utf8(written).unwrap();
         assert!(raw.contains(r#""completed": true"#), "{raw}");
@@ -510,10 +379,6 @@ mod tests {
         assert!(!load_from(&path, &store).stop_agents_on_quit);
     }
 
-    /// The case the bug destroyed: a file that cannot be parsed must not be
-    /// replaced by an update, and the original bytes must still be on disk —
-    /// atomic replacement only promises the file is never torn, not that it is
-    /// replaced with the right contents.
     #[test]
     fn an_update_refuses_a_malformed_file_and_leaves_its_bytes_alone() {
         let path = PathBuf::from("settings.json");
@@ -534,8 +399,6 @@ mod tests {
         assert_eq!(store.files.lock().unwrap().get(&path), Some(&original));
     }
 
-    /// A transient read failure with a writer that would happily succeed: the
-    /// update is still refused, because the defaults describe nobody's settings.
     #[test]
     fn an_update_refuses_an_unreadable_file_even_when_the_write_would_succeed() {
         let path = PathBuf::from("settings.json");
@@ -557,8 +420,6 @@ mod tests {
         assert_eq!(store.files.lock().unwrap().get(&path), Some(&original));
     }
 
-    /// The loss the defect actually caused: settings that are readable and not
-    /// the defaults keep every key the change did not touch.
     #[test]
     fn every_update_reads_and_writes_inside_one_exclusive_turn() {
         let path = PathBuf::from("settings.json");
@@ -608,9 +469,6 @@ mod tests {
         assert!(saved.stop_agents_on_quit);
     }
 
-    /// What the tray's quit-policy item ticks has to be what reached the disk,
-    /// not what the caller assumed it flipped: the value it toggled came from
-    /// the file this same call read.
     #[test]
     fn an_update_reports_the_value_it_wrote() {
         let path = PathBuf::from("settings.json");
@@ -634,7 +492,6 @@ mod tests {
         assert!(!load_from(&path, &store).stop_agents_on_quit);
     }
 
-    /// No file yet is the one case where the defaults are nobody's loss.
     #[test]
     fn an_update_writes_over_an_absent_file() {
         let path = PathBuf::from("settings.json");
@@ -667,8 +524,6 @@ mod tests {
         );
     }
 
-    /// The port over a file: what a caller gets is the same lenient load and
-    /// strict update the functions above describe, reached without a path.
     #[test]
     fn the_store_loads_and_updates_the_file_under_its_root() {
         let settings = testing::in_memory();
@@ -683,9 +538,6 @@ mod tests {
         assert!(settings.store.load().stop_agents_on_quit);
     }
 
-    /// No config root is not an empty settings file: the panel can use its
-    /// defaults, but there is no authority for service identity and nowhere to
-    /// write.
     #[test]
     fn a_launch_with_no_config_root_gets_the_defaults_and_refuses_to_write() {
         let store = SettingsFile::at(None);

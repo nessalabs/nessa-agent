@@ -13,13 +13,14 @@ contract-tests = ["dep:axum"]
 async-trait = "0.1"
 axum = { version = "0.8", optional = true }
 base64 = "0.22"
-boat_client = { git = "https://github.com/nessalabs/workspace-sdk", rev = "f665dbf2972efed3d6f34518c8bd1d14554a4de4" }
+boat_client = { git = "https://github.com/nessalabs/workspace-sdk", rev = "871aa346e45dd5c9632f7117483c4fc15c4a0f59" }
 getrandom = "0.3"
 nessa-aws = { path = "../nessa-aws" }
 nessa-deployment-core = { path = "../nessa-deployment-core" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-sandbox-core = { path = "../nessa-sandbox-core" }
-nessa-sql = { path = "../nessa-sql" }
+nessa-data = { path = "../nessa-data" }
+nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "pem", "ring", "x509-parser"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "json", "query"] }
@@ -35,10 +36,12 @@ x509-parser = { version = "0.18", features = ["verify"] }
 zeroize = "=1.9.0"
 
 [dev-dependencies]
+nessa-data = { path = "../nessa-data", features = ["postgres"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-sandbox = { path = ".", features = ["contract-tests"] }
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "net", "rt", "rt-multi-thread", "time"] }
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }

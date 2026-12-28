@@ -1,7 +1,3 @@
-//! Builds the attachment store once and hands out the four things made from
-//! it: the service the socket and the upload route share, where a surface
-//! reads back a held file, what conversations ask, and where the agent
-//! adapter reads image bytes.
 use crate::{
     attachments::{ConversationHolds, RepositoryOwnership},
     conversation::application::{
@@ -19,25 +15,16 @@ use nessa_attachments::{
     },
 };
 use nessa_auth::application::ports::Clock;
-use nessa_sdk::application::agent_execution::providers::UserImageSource;
+use nessa_sdk::providers::UserImageSource;
 use std::{path::Path, sync::Arc};
 
-/// One store, seen four ways.
 pub(super) struct Attachments {
     pub service: AttachmentService,
-    /// Where a surface reads back a file a conversation holds.
     pub reads: HeldReads,
     pub conversations: Arc<dyn ConversationAttachments>,
     pub images: Arc<dyn UserImageSource>,
 }
 
-/// Compose attachments under `root`, a private directory beside `conversations/`.
-///
-/// `conversations` is the conversation context's own repository: beginning an
-/// upload asks it who owns a conversation, and never opens an agent to find out.
-/// `access` is the conversation access policy that answers: an upload acts on
-/// the conversation, and a read back of a held file is `artifact.read`.
-/// `normalizer` is how an uploaded image becomes the image that is kept.
 pub(super) fn attachments(
     root: &Path,
     conversations: Arc<dyn ConversationRepository>,

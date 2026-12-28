@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The menu parts: one list of items renders in a dropdown or a context menu,
- * both on the window's menu card, and a chosen item is marked to blink as its
- * menu closes — unless its handler kept the menu open.
- */
 import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -32,9 +27,6 @@ beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   host = document.createElement("div")
   document.body.append(host)
-  // Focus starts somewhere real. Left on an element an earlier test removed,
-  // jsdom reports the next focus move as the window blurring, and a Radix
-  // menu closes on that.
   host.tabIndex = -1
   host.focus()
   root = createRoot(host)
@@ -45,8 +37,6 @@ afterEach(() => {
   host.remove()
 })
 
-// Not modal: a modal menu locks scrolling through a CommonJS package that loads
-// a second React under Node (see `server.deps.inline` in vitest.config.ts).
 const render = (tree: ReactNode) => act(() => root.render(tree))
 const menu = () => document.querySelector<HTMLElement>('[role="menu"]')
 const item = (name: string) =>
@@ -54,7 +44,6 @@ const item = (name: string) =>
     candidate.textContent?.startsWith(name),
   )
 
-/** The same items, written once, as the pane and session menus share theirs. */
 function Items({ onOpen, onPin }: { onOpen: () => void; onPin: () => void }) {
   return (
     <>

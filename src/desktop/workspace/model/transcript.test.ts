@@ -44,23 +44,18 @@ describe("an agent message's parts", () => {
       parts,
       ...(working ? { working: true as const } : {}),
     })
-    // The run's trace already says the agent is at work, on which call.
     expect(shownActivity([reply([running], true)], activity)).toBeNull()
-    // A finished call that ends the turn so far is still the live trace.
     expect(shownActivity([reply([done], true)], activity)).toBeNull()
-    // A call still running while the agent writes past it keeps its trace live.
     expect(
       shownActivity(
         [reply([running, { kind: "text", text: "Meanwhile" }], true)],
         activity,
       ),
     ).toBeNull()
-    // Nothing yet, or a run the agent has written past: only the row says so.
     expect(shownActivity([], activity)).toBe(activity)
     expect(
       shownActivity([reply([done, { kind: "text", text: "Next" }], true)], activity),
     ).toBe(activity)
-    // A run in a turn that ended is not live.
     expect(shownActivity([reply([running], false)], activity)).toBe(activity)
     expect(shownActivity([reply([running], true)], null)).toBeNull()
   })
@@ -193,7 +188,7 @@ describe("messages the person sent", () => {
       version: 1,
       name,
       digest: `sha256:${"a".repeat(64)}`,
-      mimeType: "text/plain",
+      mediaType: "text/plain",
       size: 1,
     })
     const parts: Part[] = [

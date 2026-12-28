@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
+import { motionSettled } from "../pages/motion.ts"
 import { createChatInWindow, openFilePicker } from "../pages/workspace.ts"
 
 const FOCUSED_DOCK = "[data-pane-key][data-pane-focused] .workspace-dock"
@@ -52,8 +53,8 @@ export default story(
       "both attachments to stage in composer",
     )
 
-    const beforeView = await client.conversation.read(chatId)
-    const seen = new Set(beforeView.messages.map((message) => message.executionId))
+    const beforeView = await client.sessions.get({ sessionId: chatId })
+    const seen = new Set(beforeView.messages.map((message) => message.turnId))
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["Attachments received."] }, { do: "end" }],
     })
@@ -64,10 +65,10 @@ export default story(
     await dock.getByRole("button", { name: "Send", exact: true }).click()
 
     await waitFor(
-      () => client.conversation.read(chatId),
+      () => client.sessions.get({ sessionId: chatId }),
       (view) =>
         view.messages.some(
-          (message) => !seen.has(message.executionId) && message.status === "completed",
+          (message) => !seen.has(message.turnId) && message.status === "completed",
         ),
       abort,
       "attachment turn to complete",
@@ -98,6 +99,7 @@ export default story(
 
     for (const width of [600, 1280]) {
       await page.setViewportSize({ width, height: 800 })
+      await motionSettled(page, abort, `width ${width}: the window to settle`)
       const measured = await page.evaluate((listSel) => {
         const list = document.querySelector(listSel)
         if (!list) return null

@@ -1,9 +1,4 @@
-/**
- * What the in-memory source's sample sessions are written with: the models
- * they run on, the parts an agent's message is made of, and the shape of one
- * sample session. The samples themselves are in `sample-starred.ts` and
- * `sample-labs.ts`; `sample-workspace.ts` turns them into an index.
- */
+import type { Companion } from "../../model/companion"
 import type { ModelRef, SessionStatus } from "../../model/workspace-index"
 import type {
   Approval,
@@ -15,10 +10,6 @@ import type {
   TurnMessage,
 } from "../../model/transcript"
 
-/**
- * The answers a sample review offers. The in-memory source can honour each
- * of them; a review that does not list one does not show it.
- */
 export const sampleApprovalOptions: readonly ApprovalOption[] = [
   { id: "deny", label: "Deny", choice: "deny" },
   { id: "always", label: "Always allow in this project", choice: "always" },
@@ -69,22 +60,18 @@ export interface SampleSession {
   readonly title: string
   readonly model: ModelRef
   readonly status?: SessionStatus
-  /** Minutes since it last moved, and since it began. */
   readonly updated: number
   readonly started?: number
   readonly preview: string
-  /** What is going on in it now, as the source summarises it (`SessionSummary.now`). */
   readonly now?: string
   readonly pinned?: boolean
   readonly unread?: boolean
-  /** What it is doing, and for how many seconds, while it runs. */
   readonly activity?: readonly [label: string, seconds: number]
   readonly approval?: Omit<Approval, "answering" | "failure">
-  /** What it runs on and the files its agent published, for Chat context. */
   readonly runtime?: TranscriptRuntime
   readonly lease?: TranscriptLease
+  readonly companions?: readonly Companion[]
   readonly published?: readonly FilePart[]
-  /** The conversation, each message with its minutes-ago. */
   readonly messages: readonly (readonly [
     "user" | "agent" | "note",
     number,
@@ -93,7 +80,6 @@ export interface SampleSession {
   ])[]
 }
 
-/** A prompt and its reply, the reply's steps first. */
 export function exchange(
   prompt: string,
   reply: string,

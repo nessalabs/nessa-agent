@@ -504,6 +504,43 @@ async fn an_email_counts_only_under_the_deployments_email_rule() {
     assert_eq!(email(EmailTrust::Claim, malformed).await, None);
 }
 
+#[test]
+fn spec_idp_013_microsofts_own_word_on_an_email_counts_only_from_microsoft() {
+    let token = |claim: Value| {
+        let mut token = json!({"email": "ada@example.com"});
+        token
+            .as_object_mut()
+            .unwrap()
+            .extend(claim.as_object().unwrap().clone());
+        token.as_object().unwrap().clone()
+    };
+    let entra = "https://login.microsoftonline.com/9f1c/v2.0";
+    for yes in [json!(true), json!(1), json!("1"), json!("true")] {
+        let claims = token(json!({ "xms_edov": yes }));
+        assert_eq!(
+            email_of(&claims, EmailTrust::Claim, entra).as_deref(),
+            Some("ada@example.com")
+        );
+        for other in [
+            ISSUER,
+            "https://login.microsoftonline.com.example.net/v2.0",
+            "http://login.microsoftonline.com/9f1c/v2.0",
+        ] {
+            assert_eq!(email_of(&claims, EmailTrust::Claim, other), None, "{other}");
+        }
+        assert_eq!(email_of(&claims, EmailTrust::None, entra), None);
+    }
+    for no in [
+        json!({}),
+        json!({ "xms_edov": false }),
+        json!({ "xms_edov": "0" }),
+        json!({ "xms_edov": 2 }),
+        json!({ "xms_edov": true, "email_verified": false }),
+    ] {
+        assert_eq!(email_of(&token(no), EmailTrust::Claim, entra), None);
+    }
+}
+
 #[tokio::test]
 async fn a_repeated_profile_or_group_claim_is_refused_whole() {
     let signer = Signer::new("k1");

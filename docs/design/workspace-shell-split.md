@@ -79,7 +79,7 @@ keeps each row. A new state is a defect.
 
 1. **One command list.** Every dispatch site imports from `commands.ts` or the
    workspace barrel. The implementation files are imported only by
-   `commands.ts`. `WorkspaceCommand` stays declared in `commands.ts`, and the
+   `commands.ts`. `WindowAsk` stays declared in `commands.ts`, and the
    implementation files import it as a type, so they do not cycle at runtime.
    `scripts/architecture/workspace-shell-split.mjs` refuses any other import
    of those files, and `scripts/architecture/workspace-shell-split.test.mjs`

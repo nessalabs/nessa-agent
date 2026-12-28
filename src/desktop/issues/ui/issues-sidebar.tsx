@@ -1,3 +1,4 @@
+import { composerFieldSelector } from "../../model/composer-field"
 import { AppFace, projectFace } from "../../ui/app-face/app-face"
 import {
   useContext,
@@ -20,19 +21,22 @@ import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
-import {
-  selectChannels,
-  selectWaitingDecisionCount,
-} from "../../workspace/adapters/store/selectors"
+import { selectWaitingDecisionCount } from "../../workspace/adapters/store/selectors"
+import { useOwnProjects } from "./own-projects"
 import { useRowFocusKept } from "../../workspace/ui/row-focus"
 import { ChannelSettingsButton } from "../../workspace/ui/channel-settings/channel-settings"
 import { projectCounts } from "../model/every-project"
 import {
   issuesActions,
   selectIssuesShown,
+  selectProjectTabs,
   type IssuesShown,
   type IssuesState,
 } from "../adapters/store/issues-store"
+import { selectHeldApps } from "../adapters/store/places-slice"
+import { listedApps } from "../model/app-places"
+import { appSpaceOf, homeOf } from "../model/space"
+import { useIssuesSelector } from "./issues-selector"
 import { showLead, showProject } from "../adapters/store/project-tabs-commands"
 import { PlaceGlyph, type PlaceGlyphName } from "./issue-glyphs"
 import { EveryProjectFeeds, useEveryCopies, useProjectOf } from "./every-project"
@@ -40,6 +44,8 @@ import { projectGroups, shows, type Computer } from "../model/computers"
 import { gatewayStatusLabel, readsFrom } from "../../workspace/model/gateway-id"
 import { ComputerSwitch } from "./computer-switch"
 import { useComputers } from "./computers"
+import { librarySpace } from "../model/space"
+import { leadTab } from "../model/project-tabs"
 import { GeneralTabs, SectionFold, useGeneralShown } from "./general-tabs"
 import { ProjectContextMenu } from "./project-menu"
 import { usePinnedProjects } from "./pinned-projects"
@@ -65,8 +71,8 @@ function isPlace(current: Place | null, place: Place): boolean {
 }
 
 function focusComposer(frames = 12) {
-  const field = document.querySelector<HTMLTextAreaElement>(
-    ".project-chat [data-pane-focused] .desktop-composer textarea",
+  const field = document.querySelector<HTMLElement>(
+    `.project-chat [data-pane-focused] .desktop-composer ${composerFieldSelector}`,
   )
   if (field) {
     field.focus()
@@ -80,7 +86,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
   const shown = useWorkspaceSelector((state) =>
     selectIssuesShown(state as unknown as { issues: IssuesState }),
   )
-  const channels = useWorkspaceSelector(selectChannels)
+  const channels = useOwnProjects()
   const needs = useWorkspaceSelector(selectWaitingDecisionCount)
   const every = useEveryCopies()
   const { computers, filter, choose } = useComputers()
@@ -95,8 +101,14 @@ export function IssuesSidebar({ open }: { open: boolean }) {
     filter,
   )
   const sidebar = useSidebarView()
-  const { mountedApps } = useContext(InstalledAppsContext)
+  const { listing } = useContext(InstalledAppsContext)
+  const held = useIssuesSelector(selectHeldApps)
+  const apps = listing.kind === "ready" ? listedApps(listing.apps, held) : []
   const current = sidebar && sidebar.state.view !== "tasks" ? null : placeOf(shown)
+  const libraryFront = useWorkspaceSelector(
+    (root) =>
+      selectProjectTabs(root as unknown as { issues: IssuesState }, librarySpace).front,
+  )
   const general = useGeneralShown() && current !== null
   const tree = useRef<HTMLDivElement>(null)
   useRowFocusKept(tree, "[data-row]")
@@ -169,28 +181,42 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             <PlaceRow
               glyph="library"
               label={pageNames.library}
-              current={sidebar.state.view === "library"}
+              current={
+                isPlace(current, { project: librarySpace }) && libraryFront === leadTab
+              }
               count=""
               onClick={() => sidebar.dispatch({ type: "showLibrary" })}
             />
           ) : null}
           {sidebar
-            ? mountedApps.map((app) => (
+            ? apps.map((app) => (
                 <PlaceRow
-                  key={app.appId}
+                  key={app.pluginId}
                   glyph="app"
-                  label={appName(app.appId)}
-                  current={
-                    sidebar.state.view === "app" && sidebar.state.appId === app.appId
+                  icon={
+                    <span className="issues-side-slot">
+                      <AppFace
+                        face={{ kind: "app", name: appName(app.pluginId) }}
+                        size={16}
+                      />
+                    </span>
                   }
+                  label={appName(app.pluginId)}
+                  current={isPlace(current, { project: appSpaceOf(app.pluginId) })}
                   count=""
                   trailing={
                     shown.kind === "project" &&
+                    app.mountedSidebar === true &&
+                    homeOf(shown.project) !== "app" &&
                     sidebarView(app)?.places.includes("pane") ? (
-                      <OpenAppBeside appId={app.appId} />
+                      <OpenAppBeside appId={app.pluginId} />
                     ) : undefined
                   }
-                  onClick={() => sidebar.dispatch({ type: "showApp", appId: app.appId })}
+                  onClick={() => {
+                    sidebar.dispatch({ type: "workspaceMoved" })
+                    dispatch(showContent({ content: "panes" }))
+                    dispatch(showProject(appSpaceOf(app.pluginId)))
+                  }}
                 />
               ))
             : null}

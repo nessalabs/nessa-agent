@@ -1,11 +1,10 @@
-//! Explicit principal selection for canonical records, distinct from a receiver.
 use super::{RecordReadFuture, RecordReadLease, RecordReadOperation, RecordReadResponse};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::{domain::ConversationId, read_scope::ReadRefusal};
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::read_scope::ReadRefusal;
 use nessa_sync::replication::domain::{Id, Scope};
 use uuid::Uuid;
 
-/// A checked selector, not an authorization decision or a receiver binding.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PrincipalRecordScope {
     registration: Uuid,
@@ -33,19 +32,15 @@ impl PrincipalRecordScope {
             epoch,
         }
     }
-    /// Actual granted principal selected by application admission.
     pub fn principal(&self) -> &PrincipalId {
         &self.principal
     }
-    /// Organization of the admitted conversation and principal.
     pub fn organization(&self) -> &OrganizationId {
         &self.organization
     }
-    /// Conversation owner checked by the existing Cedar policy.
     pub fn owner(&self) -> &PrincipalId {
         &self.owner
     }
-    /// Exact conversation whose physical records are selected.
     pub fn conversation(&self) -> &ConversationId {
         &self.conversation
     }
@@ -70,11 +65,7 @@ impl PrincipalRecordScope {
     }
 }
 
-/// Physical I/O behind current principal authority. Implementations retain the
-/// supplied lease through worker/source join even when the waiter disappears.
 pub trait PrincipalRecordReadSource: Send + Sync {
-    /// Read one head or page without creating a paired receiver or an Agent.
-    /// The caller must acquire current principal authority before invoking I/O.
     fn read_principal<'a>(
         &'a self,
         admitted: PrincipalRecordScope,

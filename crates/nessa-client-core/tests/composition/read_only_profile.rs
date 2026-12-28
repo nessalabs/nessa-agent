@@ -1,4 +1,3 @@
-//! Private command configuration uses the real file and private-state owners.
 use super::{Profile, ProfileError, MAX_PROFILE_BYTES};
 use nessa_auth::application::pairing::ClientPendingStore;
 use nessa_local_storage::OpenMode;
@@ -23,8 +22,6 @@ fn document(root: &Path) -> Vec<u8> {
     .unwrap()
 }
 
-/// Profile admission: bounded, strict, a numeric address, an absolute root and
-/// a relative directory; parsing touches no private state.
 #[test]
 fn private_profile_admission_is_bounded_and_explicit() {
     let root = tempfile::tempdir().unwrap();
@@ -63,7 +60,6 @@ fn private_profile_admission_is_bounded_and_explicit() {
             &serde_json::to_string(&root.path().join("cache.sqlite3")).unwrap(),
             "\"relative.sqlite3\"",
         ),
-        // The bearer profile is not a current shape.
         serde_json::to_string(&json!({"receiver":"r","accessEpoch":1,
             "credentialFile":root.path(),"endpointRoot":root.path(),
             "endpointDirectory":"gateway"}))
@@ -82,8 +78,6 @@ fn private_profile_admission_is_bounded_and_explicit() {
     assert!(!root.path().join("device").exists());
 }
 
-/// The private state directory is created beneath the root on first use and
-/// opened through its owner: empty, and exclusive to one opener.
 #[test]
 fn profile_opens_one_private_state_owner() {
     let temporary = tempfile::tempdir().unwrap();

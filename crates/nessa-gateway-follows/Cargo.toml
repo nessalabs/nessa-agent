@@ -1,0 +1,27 @@
+[package]
+name = "nessa-gateway-follows"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The gateway's one way to tell a caller what changes: one engine for every followed thing, and the port a thing implements to be followed"
+
+[features]
+contract-tests = []
+
+[dependencies]
+async-trait = "0.1"
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-timer = { path = "../nessa-timer" }
+serde = "1"
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+tracing = "0.1"
+
+[dev-dependencies]
+nessa-gateway-follows = { path = ".", features = ["contract-tests"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "test-util", "time"] }
+
+[lints]
+workspace = true

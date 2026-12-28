@@ -16,21 +16,27 @@ export default story(
     const admin = await people.owner.client()
     const scope = {
       kind: "person" as const,
-      id: (await admin.auth.session()).principalId,
+      id: (await admin.connection.get()).principalId,
     }
-    const read = await admin.budgets.list()
-    const set = await admin.budgets.set("set", read.revision, scope, "day", 2_500_000)
+    const read = await admin.account.listBudgets()
+    const set = await admin.account.setBudget(
+      { ifRevision: read.revision, scope, period: "day", limitMicros: 2_500_000 },
+      { requestId: "set" },
+    )
     assert.equal(set.revision, read.revision + 1)
     assert.equal(
       await refused(
-        admin.budgets.set("stale", read.revision, scope, "month", 1),
+        admin.account.setBudget(
+          { ifRevision: read.revision, scope, period: "month", limitMicros: 1 },
+          { requestId: "stale" },
+        ),
         budgetRefusal,
       ),
-      "revision_conflict",
+      "revision_moved",
       "a change from a revision already passed is refused",
     )
-    const listed = await admin.budgets.list()
-    const mine = listed.limits.filter(
+    const listed = await admin.account.listBudgets()
+    const mine = listed.items.filter(
       (limit) =>
         limit.scope.kind === scope.kind &&
         limit.scope.id === scope.id &&
@@ -49,12 +55,15 @@ export default story(
     )
     assert.equal(limit.spentMicros, 0)
     assert.equal(limit.reservedMicros, 0)
-    const removed = await admin.budgets.remove("drop", listed.revision, scope, "day")
+    const removed = await admin.account.deleteBudget(
+      { ifRevision: listed.revision, scope, period: "day" },
+      { requestId: "drop" },
+    )
     assert.equal(removed.revision, listed.revision + 1)
-    const gone = await admin.budgets.list()
+    const gone = await admin.account.listBudgets()
     assert.equal(gone.revision, removed.revision)
     assert.ok(
-      !gone.limits.some((each) => each.scope.id === scope.id && each.period === "day"),
+      !gone.items.some((each) => each.scope.id === scope.id && each.period === "day"),
       "the removed limit is not listed",
     )
   },

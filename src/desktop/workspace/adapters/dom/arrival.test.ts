@@ -29,7 +29,7 @@ const from: Arrival = {
 beforeEach(() => {
   host = document.createElement("div")
   host.innerHTML =
-    '<form class="desktop-composer"><textarea></textarea></form><div data-role="user"><div class="workspace-bubble">Sent words</div></div><div class="workspace-heading">Title</div>'
+    '<form class="desktop-composer"><textarea data-composer-field></textarea></form><div data-role="user"><div class="workspace-bubble">Sent words</div></div><div class="workspace-heading">Title</div>'
   document.body.append(host)
   disconnect = vi.fn()
   finish = []

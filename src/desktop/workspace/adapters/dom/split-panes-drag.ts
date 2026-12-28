@@ -1,11 +1,8 @@
-/** The workspace carries a small title card and highlights a target without moving live chats. */
 import type { SplitPanesDragOptions } from "../../../split-panes"
 import { focusedPaneAttribute } from "./focus"
 
-/** The card stays this size over every target. */
 export const dragCardSize = { width: 280, height: 44 } as const
 
-/** A pane or list row's visible identity, without any conversation or input copy. */
 export const dragCard: SplitPanesDragOptions["copyOf"] = (
   _carried,
   { pressed, pane, picture },
@@ -28,11 +25,6 @@ export const dragCard: SplitPanesDragOptions["copyOf"] = (
   return card
 }
 
-/**
- * The side columns drawn under the workspace's root as the press begins —
- * the sidebar docked or revealed from the edge over the panes, the session
- * list docked — which are never targets, whatever is under them.
- */
 export function sideColumns(root: HTMLElement): readonly Element[] {
   const { sidebar, list } = root.dataset
   return [
@@ -43,19 +35,16 @@ export function sideColumns(root: HTMLElement): readonly Element[] {
   ].flatMap((column) => (column ? [column] : []))
 }
 
-/** The window's titlebar beside the workspace's root: its controls. */
 const titlebarOf = (root: HTMLElement) =>
   root.parentElement?.querySelector<HTMLElement>(".workspace-titlebar") ?? null
 
-/** Everything the workspace adds to a drag, built once for its root. */
 export function workspaceDragOptions(): SplitPanesDragOptions {
   return {
     copyOf: dragCard,
     copySize: dragCardSize,
     previewPanes: false,
     covered: sideColumns,
-    stripped: ["data-tauri-drag-region", focusedPaneAttribute],
-    // A drop's outline starts below the titlebar row, where a pane's content does.
+    stripped: [focusedPaneAttribute],
     clearOf: titlebarOf,
   }
 }

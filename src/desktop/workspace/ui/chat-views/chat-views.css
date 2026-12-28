@@ -18,12 +18,6 @@
   padding-inline: 16px 10px;
 }
 
-.chat-outputs-actions {
-  display: flex;
-  flex: none;
-  gap: 4px;
-}
-
 .chat-outputs-list {
   display: flex;
   flex-direction: column;

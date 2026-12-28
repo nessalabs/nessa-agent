@@ -2,9 +2,11 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { ComputeAccounts, ComputeGroups } from "@nessa/client"
+import type { ComputeAccounts, ComputeGroups } from "@nessa/client/internal"
 import { ClockProvider } from "../../../clock"
-import { VaultProvider, type VaultSource } from "../../../vault"
+import { VaultProvider } from "../../../vault"
+import { vaultAt } from "../../../vault/testing/standing"
+import { VaultDialog } from "../../../vault/ui/dialog"
 import type { RentedMachinesGateway, Told } from "../adapters/rented-machines-gateway"
 import type { Refused } from "../model/rented-machines"
 import { RentedMachinesRows } from "./rented-machines-rows"
@@ -29,13 +31,13 @@ afterEach(async () => {
 const ok = <T,>(value: T): Told<T> => ({ ok: true, value })
 const no = (refusal: Refused["refusal"]) => ({ ok: false, refused: { refusal } }) as const
 const accounts = (modal: boolean, lambda: boolean): ComputeAccounts => ({
-  accounts: [
+  items: [
     { cloud: "modal", connected: modal, endsMachinesItself: true },
     { cloud: "lambda", connected: lambda, endsMachinesItself: false },
   ],
   complete: true,
 })
-const none: ComputeGroups = { groups: [], complete: true }
+const none: ComputeGroups = { items: [], complete: true }
 
 function fake<T extends Partial<RentedMachinesGateway> = object>(over?: T) {
   return {
@@ -47,19 +49,12 @@ function fake<T extends Partial<RentedMachinesGateway> = object>(over?: T) {
     ...(over as T),
   }
 }
-const vault = (status: VaultSource["status"]): VaultSource => ({
-  status,
-  setup: async () => "unlocked",
-  unlock: async () => "unlocked",
-  lock: async () => "locked",
-  changePassphrase: async () => "locked",
-})
-const open = vault(async () => "unlocked")
+const open = vaultAt("unlocked")
 const render = (gateway?: RentedMachinesGateway) =>
   act(async () =>
     root.render(
       <ClockProvider now={() => NOW} elapsed={() => 0}>
-        <VaultProvider source={open}>
+        <VaultProvider source={open} dialog={VaultDialog}>
           <RentedMachinesProvider gateway={gateway}>
             <RentedMachinesRows />
           </RentedMachinesProvider>
@@ -101,11 +96,11 @@ const escape = () =>
 const look = () => act(async () => void window.dispatchEvent(new Event("focus")))
 const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
 const running = (...names: string[]): ComputeGroups => ({
-  groups: names.map((group) => ({
+  items: names.map((group) => ({
     group,
     machines: 2,
     ready: true,
-    endsAt: NOW / 1000 + 3600,
+    endsAtSeconds: NOW / 1000 + 3600,
   })),
   complete: true,
 })
@@ -121,12 +116,12 @@ it("[COMPUTE-021|test|each-state-has-its-words-and-one-button] never offers to c
     ],
     [fake({ accounts: async () => no("vault_locked") }), "locked", "unlock", "Locked"],
     [
-      fake({ accounts: async () => no("forbidden") }),
+      fake({ accounts: async () => no("not_allowed") }),
       "unread",
       "retry",
       "Only someone who manages",
     ],
-    [fake(), "disconnected", "connect", "Not connected"],
+    [fake(), "disconnected", "connect", "GPU machines on your own"],
     [
       fake({ accounts: async () => ok(accounts(true, true)) }),
       "connected",
@@ -251,7 +246,7 @@ it("[COMPUTE-022|test|the-overrun-is-said-before-and-after-connecting] warns whe
   await escape()
   await press(row("lambda"), "connect")
   expect(document.querySelector("[data-compute-warning]")?.textContent).toContain(
-    "costs money",
+    "cost money",
   )
   await render(fake({ accounts: async () => ok(accounts(true, true)) }))
   expect(row("lambda").textContent).toContain("cost money")
@@ -260,7 +255,9 @@ it("[COMPUTE-022|test|the-overrun-is-said-before-and-after-connecting] warns whe
 
 it("[COMPUTE-023|test|a-running-group-is-stopped-after-one-question] lists a group and stops it only when told", async () => {
   let groups: ComputeGroups = {
-    groups: [{ group: "sweep", machines: 2, ready: true, endsAt: NOW / 1000 + 3600 }],
+    items: [
+      { group: "sweep", machines: 2, ready: true, endsAtSeconds: NOW / 1000 + 3600 },
+    ],
     complete: true,
   }
   const gateway = fake({
@@ -288,7 +285,7 @@ it("[COMPUTE-023|test|machines-at-boat-are-listed-and-stopped] shows Boat's mach
   const boat = { cloud: "boat", connected: true, endsMachinesItself: true } as const
   const base = accounts(false, false)
   const gateway = fake({
-    accounts: async () => ok({ ...base, accounts: [boat, ...base.accounts] }),
+    accounts: async () => ok({ ...base, items: [boat, ...base.items] }),
     groups: vi.fn(async () => ok(running("xp-1"))),
   })
   await render(gateway)
@@ -326,7 +323,9 @@ it("[COMPUTE-023|test|a-refused-key-is-given-up-only-when-told] says machines ma
     cloud: "lambda",
     leaveMachines: true,
   })
-  expect(row("lambda").textContent).toBe("LambdaNot connectedConnect…")
+  expect(row("lambda").textContent).toBe(
+    "LambdaGPU machines on your own Lambda account.Connect…",
+  )
 })
 
 it("[COMPUTE-022|test|closing-the-dialog-does-not-hide-the-outcome] says on the row how a connect ended", async () => {

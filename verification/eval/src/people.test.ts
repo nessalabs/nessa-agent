@@ -265,8 +265,8 @@ describe("non-owner windows (people.window)", () => {
     }
     const fakeClient = (principalId: string, membershipId: string, failSession = false) =>
       ({
-        auth: {
-          session: async () => {
+        connection: {
+          get: async () => {
             if (failSession) throw new Error("session lookup failed")
             return {
               principalId,

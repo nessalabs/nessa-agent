@@ -1,0 +1,32 @@
+[package]
+name = "nessa-docs"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Live documents: one session per open Markdown document merges, saves and shows changes, and makes its versions"
+
+[dependencies]
+nessa-artifacts = { path = "../nessa-artifacts" }
+nessa-auth = { path = "../nessa-auth" }
+nessa-docs-core = { path = "../nessa-docs-core" }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-data = { path = "../nessa-data" }
+nessa-sync = { workspace = true, features = ["yrs"] }
+nessa-timer = { path = "../nessa-timer" }
+async-trait = "0.1"
+getrandom = "0.3"
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
+tracing = "0.1"
+
+[dev-dependencies]
+nessa-data = { path = "../nessa-data", features = ["postgres"] }
+nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
+nessa-local-storage = { path = "../nessa-local-storage" }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
+yrs = "0.28.2"
+
+[lints]
+workspace = true

@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use nessa_auth::application::ports::Clock;
-use nessa_sdk::application::agent_execution::permissions::{
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
+use nessa_agent_ports::agent_execution::permissions::{
     IdlePermissionRules, PermissionCaller, PermissionRules, RememberError, RememberRequest,
 };
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
-use nessa_sdk::domain::agent_execution::permissions::PermissionEffect;
+use nessa_auth::application::ports::Clock;
 
 use super::{
     open_browser_bridge, recheck_browser_send, BridgeRefusal, BrowserFacts, BrowserSend,
@@ -121,7 +121,7 @@ fn remember(memory: &PermissionMemory, tool: &str, host: Option<&str>, effect: P
             tool,
             site: host,
             effect,
-            granted_by: &nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+            granted_by: &nessa_agent_ports::agent_execution::permissions::ActionContext::new(
                 "owner", "surface", "request",
             )
             .unwrap(),
@@ -151,11 +151,10 @@ fn spec_bridge_001_acts_follow_the_access_level_and_remember_one_site() {
                 tool,
                 site: Some("wiki.corp.example"),
                 effect: PermissionEffect::Allow,
-                granted_by:
-                    &nessa_sdk::application::agent_execution::permissions::ActionContext::new(
-                        "owner", "surface", "request",
-                    )
-                    .unwrap(),
+                granted_by: &nessa_agent_ports::agent_execution::permissions::ActionContext::new(
+                    "owner", "surface", "request",
+                )
+                .unwrap(),
                 caller: PermissionCaller::Owner,
                 execution_id: &execution,
                 conversation_id: "conversation",
@@ -265,7 +264,7 @@ fn rules_are_scoped_to_one_site() {
                     site: None,
                     effect: PermissionEffect::Allow,
                     granted_by:
-                        &nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+                        &nessa_agent_ports::agent_execution::permissions::ActionContext::new(
                             "owner", "surface", "request",
                         )
                         .unwrap(),
@@ -613,7 +612,7 @@ fn spec_bread_011_cedar_refuses_exactly_the_reads_that_follow_another_rule() {
                     site: Some("wiki.corp.example"),
                     effect: PermissionEffect::Allow,
                     granted_by:
-                        &nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+                        &nessa_agent_ports::agent_execution::permissions::ActionContext::new(
                             "owner", "surface", "request"
                         )
                         .unwrap(),

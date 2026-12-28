@@ -19,7 +19,6 @@ import {
   type PaneLayout,
 } from "./pane-layout"
 
-/** The layout as rows of item ids per column, the way a person would draw it. */
 const drawn = (layout: PaneLayout) =>
   layout.columns.map((column) => column.panes.map((pane) => pane.item))
 
@@ -29,14 +28,12 @@ const keyOf = (layout: PaneLayout, item: string) => {
   return pane.key
 }
 
-/** a | b over c: two columns, the second stacked. */
 function threePanes(): PaneLayout {
   const one = singlePane("a")
   const two = splitPane(one, keyOf(one, "a"), "right", "b")
   return splitPane(two, keyOf(two, "b"), "bottom", "c")
 }
 
-/** a over d | b over c: the full grid. */
 function fullGrid(): PaneLayout {
   const three = threePanes()
   return splitPane(three, keyOf(three, "a"), "bottom", "d")
@@ -90,7 +87,6 @@ describe("a pane layout", () => {
     layout = splitPane(layout, keyOf(layout, "b"), "right", "c")
     expect(layout.columns).toHaveLength(paneLimits.maxColumns)
     expect(splitPane(layout, keyOf(layout, "c"), "right", "d")).toBe(layout)
-    // Stacking is still allowed.
     expect(drawn(splitPane(layout, keyOf(layout, "c"), "bottom", "d"))).toEqual([
       ["a"],
       ["b"],

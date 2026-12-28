@@ -561,8 +561,11 @@ async fn a_mirror_keeps_its_lead_and_split_while_github_changes_it() {
             owner(),
             person(),
             IssueRef::Id(mirror.id.clone()),
-            CommentBody::new("on it").unwrap(),
-            Intent::Note,
+            crate::application::NewComment {
+                named: None,
+                body: CommentBody::new("on it").unwrap(),
+                intent: Intent::Note,
+            },
             crate::application::CommentFrom::Owner {
                 surface: "desktop".to_owned(),
             },
@@ -612,6 +615,7 @@ async fn a_persons_link_to_the_tracked_repository_is_never_adopted() {
 async fn a_github_project_opens_no_top_level_issue_of_its_own_pending_included() {
     let world = world();
     let create = || CreateIssue {
+        named: None,
         project: project(),
         title: Title::new("My own").unwrap(),
         description: Description::default(),
@@ -875,6 +879,7 @@ fn the_timer_wakes_each_project_once_a_period_and_soon_after_a_restart() {
 
 fn own_issue(external: Vec<crate::domain::ExternalIssue>) -> CreateIssue {
     CreateIssue {
+        named: None,
         project: project(),
         title: Title::new("My own").unwrap(),
         description: Description::default(),

@@ -1,10 +1,8 @@
-//! Host cleanup observes the application-owned review selection lifetime.
 use super::*;
 use crate::conversation::application::{
     ReviewNoticeAudit, ReviewNoticeAuditCause, ReviewNoticeAuditFailure, ReviewNoticeAuditRecord,
     SelectReviewNotice,
 };
-use crate::conversation::infrastructure::{DurableReviewNoticeAudit, MonotonicReviewNoticeClock};
 use crate::conversation_test_support::RecordingReviewNoticeAudit;
 use crate::core::{Outcome, ShutdownStage};
 use crate::product::HostProductFixture;
@@ -12,7 +10,10 @@ use nessa_auth::application::{
     ports::{Clock, CredentialEvidence},
     session::AuthenticateSession,
 };
-use nessa_sdk::domain::agent_execution::{executions::ExecutionId, permissions::PermissionId};
+use nessa_conversation_stores::infrastructure::{
+    DurableReviewNoticeAudit, MonotonicReviewNoticeClock,
+};
+use nessa_sdk::{executions::ExecutionId, permissions::PermissionId};
 use std::{future::Ready, pin::Pin, sync::Condvar};
 use tokio::sync::{Notify, Semaphore};
 
@@ -29,6 +30,7 @@ async fn review_audit_admission_is_fenced_and_pending_metadata_prevents_confirma
     cleanup_product(
         &report,
         &state,
+        None,
         async { Ok(()) },
         async { Ok(()) },
         None::<Ready<Result<(), ConversationError>>>,
@@ -88,7 +90,6 @@ async fn review_audit_ready_completion_wins_expired_deadline() {
     assert!(read_report(&slot, ShutdownReport::confirmed));
 }
 
-// Block the real worker's physical clock, after its admission but before write.
 #[derive(Default)]
 struct PhysicalClock {
     released: Mutex<bool>,
@@ -157,7 +158,7 @@ async fn review_audit_host_shutdown_joins_physical_write_and_queued_selection() 
     let fixture = HostProductFixture::new().await;
     let state = fixture.state().with_review_notice_auditor(auditor);
     let session = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: state.verifier.as_ref(),
         access: state.access.as_ref(),
         clock: state.clock.as_ref(),
@@ -212,6 +213,7 @@ async fn review_audit_host_shutdown_joins_physical_write_and_queued_selection() 
         cleanup_product(
             &output,
             &state,
+            None,
             async { Ok(()) },
             async { Ok(()) },
             None::<Ready<Result<(), ConversationError>>>,
@@ -339,7 +341,7 @@ async fn review_audit_host_deadline_preserves_first_delivery_failure() {
     ));
     let state = fixture.state().with_review_notice_auditor(auditor.clone());
     let session = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: state.verifier.as_ref(),
         access: state.access.as_ref(),
         clock: state.clock.as_ref(),
@@ -373,6 +375,7 @@ async fn review_audit_host_deadline_preserves_first_delivery_failure() {
     cleanup_product(
         &report,
         &state,
+        None,
         async { Ok(()) },
         async { Ok(()) },
         None::<Ready<Result<(), ConversationError>>>,

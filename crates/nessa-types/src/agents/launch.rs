@@ -2,7 +2,6 @@
 //! which model, from which program.
 //!
 //! ```text
-//! LaunchIdentity { agent, account, model } + LaunchSource ──▶ one provider builder
 //! OpeningGate(identity, purpose) ──▶ lease | refused, before each process starts
 //! lease.spawned(group) ──▶ the held child runs ──▶ process ends ──▶ lease dropped
 //! ```
@@ -42,18 +41,6 @@ impl LaunchIdentity {
             model: None,
         }
     }
-}
-
-/// Which program a launch starts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum LaunchSource {
-    /// The adapter shipped inside Nessa.
-    Bundled,
-    /// The program the person installed on this machine.
-    Installed,
-    /// The agent's mock, the descriptor's `mock_command`: no account and no
-    /// credential, for tests and demos.
-    Mock,
 }
 
 /// Why a process of an agent is about to start.

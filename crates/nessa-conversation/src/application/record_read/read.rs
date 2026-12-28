@@ -1,18 +1,17 @@
-//! Fresh passive admission followed by one exact, bounded physical record read.
-
 use super::super::{AdmitPassiveRead, PassiveRead};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::read_scope::{
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::read_scope::{
     passive_read_selector, validate_record_selector, ReadRefusal, ReceiverReadScope,
 };
 use nessa_sync::replication::domain::{CapabilityError, Page, PageRequest, Scope};
-use std::{future::Future, pin::Pin};
+use std::{future::Future, pin::Pin, time::Duration};
 
-/// Refusals keep admission, physical identity, and source failures distinct.
+pub const DISCOVERY_STEPS_PER_READ: usize = 128;
+pub const READ_WORK_BUDGET: Duration = Duration::from_millis(200);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecordReadError {
-    /// The source's announced capabilities cannot be used by this reader.
     Incompatible(CapabilityError),
     Admission(ReadRefusal),
     InvalidRequest,
@@ -20,19 +19,16 @@ pub enum RecordReadError {
     HistoryPruned,
     RecordTooLarge,
     TemporarilyUnavailable,
-    /// Unexpected outer worker panic, retained for process cleanup diagnostics.
     WorkerPanicked,
     ReadTimeout,
     SourcePreparing,
 }
 
-/// One fixed operation on a freshly opened physical source.
 pub enum RecordReadOperation {
     Head,
     Page(PageRequest),
 }
 
-/// The bounded result before product encoding.
 pub struct RecordHead {
     pub scope: Scope,
     pub head: u64,
@@ -43,9 +39,6 @@ pub enum RecordReadValue {
     Page(Page),
 }
 
-/// Read capacity ownership that survives caller cancellation once handed to the
-/// source thread. The product socket places its global permit and shared socket
-/// slot in this opaque token; application logic does not inspect them.
 pub struct RecordReadLease {
     _token: Box<dyn Send>,
 }
@@ -58,9 +51,6 @@ impl RecordReadLease {
     }
 }
 
-/// The read thread returns its token only after its SDK source is fully joined.
-/// The product writer retains it until the response is encoded and checked
-/// for sending (row R64), or until socket teardown.
 pub struct RecordReadResponse {
     pub value: RecordReadValue,
     pub lease: RecordReadLease,
@@ -69,7 +59,6 @@ pub struct RecordReadResponse {
 pub type RecordReadFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, RecordReadError>> + Send + 'a>>;
 
-/// Source I/O is injected behind freshly admitted receiver authority.
 pub trait RecordReadSource: Send + Sync {
     fn read<'a>(
         &'a self,
@@ -79,7 +68,6 @@ pub trait RecordReadSource: Send + Sync {
     ) -> RecordReadFuture<'a, RecordReadResponse>;
 }
 
-/// One call reauthorizes, checks physical identity, then reads a bounded result.
 pub struct ReadRecords<'a> {
     pub admission: AdmitPassiveRead<'a>,
     pub source: &'a dyn RecordReadSource,

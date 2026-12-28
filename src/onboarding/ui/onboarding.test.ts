@@ -47,7 +47,6 @@ describe("the agent picker with nothing to pick", () => {
   ])("offers another ask when %s", (_reason, state) => {
     const markup = picker(state)
     expect(markup).toContain("Check again")
-    // A real button, so it is reachable by tab like every other control here.
     expect(markup).toContain("<button")
   })
 
@@ -63,15 +62,12 @@ describe("the agent picker with nothing to pick", () => {
   it("does not ask again when an agent is ready to be picked", () => {
     const ready = recordReadiness(asking, { claude: "ready" })
     expect(picker(ready)).not.toContain("Check again")
-    // And a choice made against that answer survives it being confirmed again.
     expect(chooseAgent(ready, "claude").agent).toBe("claude")
   })
 })
 
 describe("the managed gateway while setup is open", () => {
   it("shows startup as progress rather than an agent failure", () => {
-    // Even a retained agent answer cannot outrank the native owner's newer
-    // statement that the gateway is starting again.
     const markup = picker(recordReadiness(asking, { claude: "ready" }), {
       revision: 4,
       state: "starting",
@@ -106,7 +102,6 @@ describe("the managed gateway while setup is open", () => {
 
       expect(markup).toContain("Nessa couldn’t start")
       expect(markup).toContain("Try starting Nessa again")
-      // The host's diagnostic is for its log; setup does not recite it.
       expect(markup).not.toContain(startup.message)
       expect(markup).not.toContain("Choose an agent")
       expect(markup).not.toContain("Continue")
@@ -132,11 +127,9 @@ describe("an agent that cannot be picked", () => {
 
 describe("the agent picker's rows", () => {
   it("shows each supported setup agent's real mark and omits OpenCode and Local AI", () => {
-    // Every agent ready, so no readiness mark adds paths of its own.
     const markup = picker(
       recordReadiness(asking, { claude: "ready", codex: "ready", opencode: "ready" }),
     )
-    // Claude's and Codex's marks, and nothing drawn for anyone else.
     expect(markup.match(/<path /g)?.length).toBeGreaterThanOrEqual(2)
     expect(markup).not.toContain("OpenCode")
     expect(markup).not.toContain("Local AI")
@@ -158,11 +151,8 @@ describe("the welcome", () => {
         onRetryGateway: () => {},
       }),
     )
-    // The whole line is there from the first frame, plain words in the app's
-    // own ink: not typed in letter by letter, and not painted in colour.
     expect(markup).toMatch(/<h1[^>]*>Welcome to Nessa<\/h1>/)
     expect(markup).toContain("Your personal sidekick")
-    // The way on is there from the start, so the step never lacks one.
     expect(markup).toContain("Get started")
     expect(markup).toContain('aria-label="Step 1 of 3"')
   })

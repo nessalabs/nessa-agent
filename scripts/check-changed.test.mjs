@@ -6,14 +6,13 @@ import { dirname, join } from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 
+import { orderCommands, parseCheckScript, plan } from "./check-changed.mjs"
 import {
   changedPaths,
-  orderCommands,
-  parseCheckScript,
-  plan,
+  gitBase,
   pnpmInvocation,
   runScripts,
-} from "./check-changed.mjs"
+} from "./diff-plan-support.mjs"
 import { documentationOnly } from "./documentation-only.mjs"
 
 test("an empty list runs the full local check", () => {
@@ -90,7 +89,7 @@ test("each owned crate maps to the package script CI already runs for it", () =>
   ])
   assert.deepEqual(plan(["crates/nessa-mcp/src/lib.rs"]).commands, ["mcp:check"])
   assert.deepEqual(plan(["crates/nessa-images/src/lib.rs"]).commands, ["images:check"])
-  assert.deepEqual(plan(["crates/nessa-local-database/src/lib.rs"]).commands, [
+  assert.deepEqual(plan(["crates/nessa-data/src/local/mod.rs"]).commands, [
     "database:check",
   ])
   assert.deepEqual(plan(["scripts/agents/record-mcp-clients.mjs"]).commands, [
@@ -141,7 +140,45 @@ test("git discovery includes the branch diff and untracked files", () => {
     "src/new.tsx",
     "verification/test with spaces.mjs",
   ])
-  assert.equal(calls[0], "merge-base HEAD origin/main")
+  assert.ok(calls.includes("merge-base HEAD origin/main"))
+})
+
+test("git discovery compares with the nearest of main and the build branches", () => {
+  const ownCommits = { "main-fork": 9, "old-build": 7, "other-build": 6, "build-fork": 2 }
+  const git = (forks, head) => (args) => {
+    assert.ok(args.every((arg) => typeof arg === "string"))
+    if (args[0] === "symbolic-ref") return head === undefined ? null : `${head}\n`
+    if (args[0] === "for-each-ref")
+      return Object.keys(forks)
+        .filter((branch) => branch.includes("/build/"))
+        .join("\n")
+    if (args[0] === "rev-list") return `${ownCommits[args[2].split("..")[0]]}\n`
+    return Object.hasOwn(forks, args[2]) ? `${forks[args[2]]}\n` : null
+  }
+  const wave = "refs/remotes/origin/build/wave"
+  const old = "refs/remotes/origin/build/old"
+  const main = { "origin/main": "main-fork" }
+  assert.equal(gitBase(git(main)), "main-fork")
+  assert.equal(
+    gitBase(git({ ...main, [wave]: "build-fork", [old]: "old-build" })),
+    "build-fork",
+  )
+  assert.equal(
+    gitBase(git({ "origin/main": "build-fork", [old]: "old-build" })),
+    "build-fork",
+  )
+  assert.equal(
+    gitBase(git({ ...main, [old]: "other-build", [wave]: "build-fork" })),
+    "build-fork",
+    "a branch that joins two build branches",
+  )
+  assert.equal(gitBase(git({ [wave]: "build-fork" })), "build-fork")
+  assert.equal(gitBase(git({ main: "main-fork" })), "main-fork")
+  assert.equal(gitBase(git({})), null)
+  assert.equal(gitBase(git({ ...main, [old]: "" })), "main-fork")
+  const both = { ...main, [wave]: "build-fork" }
+  assert.equal(gitBase(git(both, "refs/heads/build/wave")), "main-fork")
+  assert.equal(gitBase(git(both, "refs/heads/claude/build/wave")), "build-fork")
 })
 
 test("git discovery fails closed when the base cannot be named", () => {

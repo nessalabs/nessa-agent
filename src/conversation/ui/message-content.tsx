@@ -1,9 +1,9 @@
 import * as React from "react"
 import { Clipboard } from "lucide-react"
-import { MessageMarkdown } from "@nessa-ui/react/message-markdown"
 import { Button } from "@nessa-ui/react/button"
 import type { MessageContent } from "../model"
 import { pastedTextLabel } from "./composer-content"
+import { AgentMessageMarkdown } from "./agent-markdown"
 import { MessageImages } from "./message-images"
 
 type MarkdownNode = {
@@ -15,13 +15,11 @@ type MarkdownNode = {
   [key: string]: unknown
 }
 
-/** Parse the whole document, then replace owned slots before Markdown becomes HTML. */
 function pastedDocument(content: MessageContent) {
   const prefix = `nessapaste${crypto.randomUUID().replaceAll("-", "")}x`
   const pastes = new Map<string, string>()
   const source = content
     .map((part, index) => {
-      // Files and images are not Markdown; `MessageImages` paints them below.
       if (
         part.type === "file" ||
         part.type === "image-reference" ||
@@ -56,8 +54,6 @@ function pastedDocument(content: MessageContent) {
   const plugin = () => (tree: MarkdownNode) => {
     const visit = (node: MarkdownNode): MarkdownNode[] => {
       if (node.type === "text" && node.value?.includes(prefix)) return split(node.value)
-      // URL destinations, HTML, code, and math can swallow inline nodes. Render
-      // only these containing constructs literally, keeping the pill reachable.
       if (
         Object.entries(node).some(
           ([key, value]) =>
@@ -106,23 +102,20 @@ function pastedDocument(content: MessageContent) {
   return { source, pastes, plugin }
 }
 
-/** Preserve surrounding Markdown while pasted payloads remain independently viewable. */
 export function MessageContentView({
   content,
   conversationId,
   onOpenPaste,
 }: {
   content: MessageContent
-  /** The gateway's identity for the conversation, to read referenced images from. */
   conversationId?: string
   onOpenPaste: (text: string) => void
 }) {
   const document = React.useMemo(() => pastedDocument(content), [content])
   return (
     <>
-      {/* An image-only turn has no text; an empty Markdown block would only add a gap. */}
       {document.source.trim() ? (
-        <MessageMarkdown
+        <AgentMessageMarkdown
           className="text-inherit [&_p]:whitespace-pre-wrap [&_a]:text-inherit [&_blockquote]:text-inherit [&_th]:text-foreground [&_code]:text-foreground"
           remarkPlugins={[document.plugin]}
           components={{
@@ -143,8 +136,6 @@ export function MessageContentView({
                 </Button>
               )
             },
-            // A table containing slots has synthetic source; do not expose its
-            // Markdown-source copy control. Ordinary tables keep the default.
             ...(document.pastes.size
               ? {
                   table: ({
@@ -158,7 +149,7 @@ export function MessageContentView({
           }}
         >
           {document.source}
-        </MessageMarkdown>
+        </AgentMessageMarkdown>
       ) : null}
       <MessageImages content={content} conversationId={conversationId} />
     </>

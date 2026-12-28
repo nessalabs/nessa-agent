@@ -19,12 +19,12 @@ use nessa_auth::{
     application::{pairing::ClientPendingStore, ports::Clock as WallClock},
     domain::{pairing::DisclosedConsent, ResourceId},
 };
-#[cfg(feature = "joined-record-pilot")]
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::{
     clock::Clock as MonotonicClock,
     pairing::{socket::NativeWakeReport, wire::NativePairingStatus},
 };
+#[cfg(feature = "joined-record-pilot")]
+use nessa_session_view::domain::ConversationId;
 #[cfg(feature = "joined-record-pilot")]
 use nessa_sync::replication::domain::Id;
 #[cfg(feature = "test-support")]
@@ -176,7 +176,6 @@ impl<T> JoinedRecordCompletion<T> {
         Self { initial, record }
     }
 
-    // Keep the existing fixture API independent of the Rust opt-in surface.
     #[cfg(feature = "test-support")]
     fn into_fixture_result(self) -> Result<Result<T, ReadFailure>, NativeClientError> {
         match self.record {
@@ -539,38 +538,6 @@ impl RetainedEnrollmentClient {
         self.client
             .status_completed(
                 stream,
-                received,
-                move || begin.begin_status(),
-                move |enrollment| complete_status(&finish, enrollment),
-            )
-            .await
-    }
-
-    /// Test-only selected relay; no direct fallback and no status replay.
-    /// `expires_ms` belongs to this client's injected monotonic clock.
-    #[cfg(feature = "test-support")]
-    #[doc(hidden)]
-    pub async fn status_joined_for_test(
-        &self,
-        relay: std::net::SocketAddr,
-        pin: [u8; 44],
-        stop: Arc<super::ReadStop>,
-        expires_ms: u64,
-        received: Option<DisclosedConsent>,
-    ) -> Result<RetainedEnrollmentStatus, NativeClientError> {
-        let route = super::joined_status::JoinedStatusRoute::new(
-            relay,
-            pin,
-            Arc::new(super::TokioJoinedDial),
-        )
-        .map_err(|error| NativeClientError::Io(error.kind()))?;
-        let begin = self.store.clone();
-        let finish = self.store.clone();
-        self.client
-            .status_joined_completed(
-                route,
-                stop,
-                expires_ms,
                 received,
                 move || begin.begin_status(),
                 move |enrollment| complete_status(&finish, enrollment),

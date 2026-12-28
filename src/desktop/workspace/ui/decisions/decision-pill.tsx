@@ -4,6 +4,7 @@ import { Kbd } from "@nessa-ui/react/kbd"
 import { DesktopIcon } from "../../../ui/icons"
 import type { WaitingDecision } from "../../model/waiting-decisions"
 import { MicButton } from "./decision-reason"
+import { composing } from "../../../ui/composing"
 
 export function optionLetter(index: number): string {
   return String.fromCharCode(65 + index)
@@ -17,6 +18,7 @@ export type PillMode =
       readonly letter: string
       readonly label: string
       readonly text: string
+      readonly needs?: "folder"
     }
   | { readonly kind: "rethink"; readonly text: string }
   | { readonly kind: "held"; readonly words: string; readonly back?: true }
@@ -78,15 +80,21 @@ export function DecisionPill({
       ? mode
       : undefined
   const typing = field?.kind
+  const needs = field?.kind === "note" ? field.needs : undefined
   useEffect(() => {
-    if (typing) ownField.current?.focus()
-  }, [typing])
+    const box = ownField.current
+    if (!typing || !box) return
+    box.focus()
+    if (needs) box.scrollLeft = box.scrollWidth
+  }, [typing, needs])
   const { ask } = decision
   const fieldWords =
     field?.kind === "note"
       ? {
-          label: `Note for ${field.letter}`,
-          placeholder: `Add a note to ${field.letter} (optional)`,
+          label: field.needs ? "Folder" : `Note for ${field.letter}`,
+          placeholder: field.needs
+            ? "The folder's path"
+            : `Add a note to ${field.letter} (optional)`,
           send: `Send ${field.label}`,
           back: "Back to the options, keeping the pick",
         }
@@ -175,6 +183,7 @@ export function DecisionPill({
               className="decision-pill-input"
               aria-label={fieldWords.label}
               placeholder={fieldWords.placeholder}
+              title={needs && field.text ? field.text : undefined}
               value={field.text}
               data-decisions-own={field.kind}
               onChange={(event) => onOwnText(event.target.value)}
@@ -189,7 +198,7 @@ export function DecisionPill({
                   event.key === "Enter" &&
                   !event.metaKey &&
                   !event.ctrlKey &&
-                  !event.nativeEvent.isComposing
+                  !composing(event)
                 ) {
                   event.preventDefault()
                   onGo()

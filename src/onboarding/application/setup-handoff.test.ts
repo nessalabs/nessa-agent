@@ -11,12 +11,10 @@ import {
 import { setupRecovery } from "./setup-recovery"
 import type { SetupHandoff } from "../../host"
 
-/** Every event in order, the way the surface would record them. */
 function record(...events: Parameters<typeof applySetupHandoff>[1][]): SetupHandoffState {
   return events.reduce(applySetupHandoff, noSetupHandoff)
 }
 
-/** An answer to whichever attempt is outstanding, which is the ordinary case. */
 function answer(state: SetupHandoffState, outcome: SetupHandoff): SetupHandoffState {
   expect(state.requested, "no attempt is outstanding").toBeDefined()
   return applySetupHandoff(state, { type: "settled", attempt: state.requested!, outcome })
@@ -31,7 +29,6 @@ describe("when the handoff is asked for", () => {
   it("asks once, however many times the surface is drawn", () => {
     const asked = record({ type: "requested" })
     expect(shouldHandOver(asked, false)).toBe(false)
-    // The same event again is the same state, so nothing re-renders on it.
     expect(applySetupHandoff(asked, { type: "requested" })).toBe(asked)
   })
 
@@ -69,10 +66,6 @@ describe("what the handoff leaves on screen", () => {
   })
 
   it("ignores an answer belonging to an attempt a retry abandoned", () => {
-    // A retry is only offered once an answer is on screen, so nothing is in
-    // flight when one is made — this is what keeps that from being load-bearing.
-    // `finishSetupWindow` cannot be cancelled, so a call that does outlive its
-    // attempt still names the attempt it was made for.
     const second = record(
       { type: "requested" },
       { type: "settled", attempt: 1, outcome: handoffRejection(new Error("first")) },
@@ -86,11 +79,9 @@ describe("what the handoff leaves on screen", () => {
       attempt: 1,
       outcome: handoffRejection(new Error("late")),
     })
-    // Unchanged: the second attempt is still outstanding and nothing is on screen.
     expect(late).toBe(second)
     expect(setupRecovery(late.outcome)).toBeNull()
 
-    // The attempt actually waited on still lands.
     const settled = answer(late, { outcome: "handed-over" })
     expect(settled.outcome).toEqual({ outcome: "handed-over" })
     expect(settled.requested).toBeUndefined()
@@ -104,7 +95,6 @@ describe("closing the window instead", () => {
       applySetupHandoff(asked, { type: "closed", close: { outcome: "closed" } })
         .closeFailed,
     ).toBe(false)
-    // A browser has no window of its own to close. That is not a failure.
     expect(
       applySetupHandoff(asked, { type: "closed", close: { outcome: "no-native-host" } })
         .closeFailed,
@@ -123,7 +113,6 @@ describe("closing the window instead", () => {
       { type: "settled", attempt: 1, outcome: handoffRejection(new Error("no panel")) },
       { type: "closed", close: { outcome: "close-failed", cause: "no" } },
     )
-    // The note under the buttons changed; the screen and its ways out did not.
     expect(refused.closeFailed).toBe(true)
     expect(setupRecovery(refused.outcome)?.heading).toBe("Couldn’t open the panel")
   })
@@ -135,8 +124,6 @@ describe("closing the window instead", () => {
       { type: "closed", close: { outcome: "close-failed", cause: "no" } },
       { type: "retry" },
     )
-    // Everything the failed attempt left is gone, except the count — the next
-    // attempt needs a number the abandoned one cannot answer to.
     expect(retried).toEqual({ ...noSetupHandoff, attempts: 1 })
     expect(retried.closeFailed).toBe(false)
     expect(setupRecovery(retried.outcome)).toBeNull()
@@ -146,8 +133,6 @@ describe("closing the window instead", () => {
 describe("asking for the handoff at most once per attempt", () => {
   it("lets one claim through and refuses the rest", () => {
     const gate = createHandoffGate()
-    // The effect running twice against one state — a development double-invoke,
-    // or a re-render arriving before the dispatch does.
     expect(gate.claim()).toBe(true)
     expect(gate.claim()).toBe(false)
     expect(gate.claim()).toBe(false)
@@ -158,7 +143,6 @@ describe("asking for the handoff at most once per attempt", () => {
     expect(gate.claim()).toBe(true)
     gate.release()
     expect(gate.claim()).toBe(true)
-    // And the attempt after that is held again while it is outstanding.
     expect(gate.claim()).toBe(false)
   })
 
@@ -177,7 +161,6 @@ describe("asking for the handoff at most once per attempt", () => {
     const one = createHandoffGate()
     const other = createHandoffGate()
     expect(one.claim()).toBe(true)
-    // A second setup surface has its own, so one does not block the other.
     expect(other.claim()).toBe(true)
   })
 })
@@ -197,7 +180,6 @@ describe("saving again after a refused write", () => {
     const saving = applySetupHandoff(refused, { type: "save-again" })
     expect(saving.resume).toBe("record")
     expect(shouldHandOver(saving, false)).toBe(true)
-    // A number the outstanding attempt cannot answer to, as a retry gets.
     expect(applySetupHandoff(saving, { type: "requested" }).requested).toBe(2)
   })
 

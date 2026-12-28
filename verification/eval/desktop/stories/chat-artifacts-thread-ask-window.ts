@@ -9,6 +9,7 @@ import {
   say,
   writeFile,
 } from "../steps/artifacts.ts"
+import { everyVersion } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -18,8 +19,8 @@ export default story(
       "world.local",
       "world.window.chromium",
       "agent.mock",
-      "artifact.versions",
-      "artifact.comments",
+      "artifacts.listVersions",
+      "artifacts.listComments",
       "artifact.agent",
       "artifact.window",
     ],
@@ -41,20 +42,24 @@ export default story(
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
     for (let n = 0; n < 12; n += 1)
-      await owner.artifacts.comment({
-        conversationId: chat,
-        requestId: randomUUID(),
+      await owner.artifacts.addComment(
+        {
+          sessionId: chat,
+          artifactId: plan.artifactId,
+          version: 1,
+          text: `Earlier note ${n}. ${"More words to fill the panel. ".repeat(6)}`,
+        },
+        { requestId: randomUUID() },
+      )
+    const { comment } = await owner.artifacts.addComment(
+      {
+        sessionId: chat,
         artifactId: plan.artifactId,
         version: 1,
-        text: `Earlier note ${n}. ${"More words to fill the panel. ".repeat(6)}`,
-      })
-    const { comment } = await owner.artifacts.comment({
-      conversationId: chat,
-      requestId: randomUUID(),
-      artifactId: plan.artifactId,
-      version: 1,
-      text: "Say more here",
-    })
+        text: "Say more here",
+      },
+      { requestId: randomUUID() },
+    )
     const thread = comment.commentId
     await agent.queueTurn({
       steps: [
@@ -95,24 +100,24 @@ export default story(
       abort,
       "the agent's edit to show as version 2",
     )
-    const versions = await owner.artifacts.versions({
-      conversationId: chat,
+    const versions = await everyVersion(owner, {
+      sessionId: chat,
       artifactId: plan.artifactId,
     })
     assert.equal(versions.versions.at(-1)?.commentId, thread, "the edit names the thread")
-    const sent = (await owner.conversation.read(chat)).messages.find((message) =>
-      message.userText?.includes("expand the first line"),
+    const sent = (await owner.sessions.get({ sessionId: chat })).messages.find(
+      (message) => message.userText?.includes("expand the first line"),
     )
     assert.equal(sent?.artifact?.commentId, thread, "the send names the thread")
 
     await waitFor(
       async () =>
         (
-          await owner.artifacts.comments({
-            conversationId: chat,
+          await owner.artifacts.listComments({
+            sessionId: chat,
             artifactId: plan.artifactId,
           })
-        ).comments
+        ).items
           .find((each) => each.commentId === thread)
           ?.replies.map((reply) => reply.text)
           .join(" | ") ?? "",

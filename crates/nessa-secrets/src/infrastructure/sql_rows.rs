@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use nessa_data::{params, Row, SqlError, SqlReader, SqlSchema, SqlStore, Tx};
 use nessa_deployment_core::Epoch;
-use nessa_sql::{params, Row, SqlError, SqlReader, SqlSchema, SqlStore, Tx};
 
 use crate::{
     application::{SealedReads, SealedRow, SealedRows, SecretError},
@@ -35,6 +35,7 @@ CREATE TABLE secrets(
     nonce bytea NOT NULL,
     ciphertext bytea NOT NULL,
     PRIMARY KEY(scope, subject));",
+    steps: &[],
 };
 
 fn unavailable(error: SqlError) -> SecretError {

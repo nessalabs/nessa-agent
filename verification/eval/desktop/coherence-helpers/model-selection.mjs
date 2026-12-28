@@ -214,6 +214,23 @@ export const selectionScreens = [
         .hover()
     },
   ),
+  screen(
+    "team-model-gone",
+    [
+      ...delivery,
+      "src/desktop/ui/composer-profile-picker.tsx",
+      "src/desktop/workspace/ui/failure-copy.ts",
+    ],
+    async (page, dock) => {
+      await dock
+        .locator('[data-profile-picker][aria-label="Profile: Reviewer"]')
+        .waitFor()
+      await send(dock)
+      await page.getByText("Model not available").first().waitFor()
+      await page.getByText("No profiles to use", { exact: true }).waitFor()
+    },
+    "body",
+  ),
   screen("handoff", transcript, async (page) => {
     await page.locator(chat.handoffLine).nth(2).waitFor()
     await page.locator(chat.handoffLine).locator("svg").waitFor()

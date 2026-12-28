@@ -1,7 +1,7 @@
 ------------------------------ MODULE TeamMembers -----------------------------
 \* Settings › Teams adds people to a team, and removes one, from its page.
 \* The page shows the team's people as read at a registry revision. Add
-\* people… sends one group.addMember per picked person, in turn: the first
+\* people… sends one groups.addMember per picked person, in turn: the first
 \* names the revision the page read and each next one the revision the last
 \* answer gave. The gateway saves a change only from the revision now; any
 \* other is refused and the batch stops there, never replayed. A person the

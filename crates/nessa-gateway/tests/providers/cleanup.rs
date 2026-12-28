@@ -1,7 +1,5 @@
 use super::*;
-use nessa_sdk::application::agent_execution::{
-    agents::AgentError, providers::HarnessCleanupFuture,
-};
+use nessa_agent_ports::agent_execution::{agents::AgentError, providers::HarnessCleanupFuture};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Once,

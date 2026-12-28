@@ -4,13 +4,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::stores::secrets::{ReadSandboxSecrets, StoredModelKeys, StoredTurnTokenCheck};
+use nessa_data::SqlStore;
 use nessa_deployment::application::Scheduler;
 use nessa_deployment::DeploymentId;
 use nessa_deployment::Epoch;
-use nessa_gateway::cli::entrypoint::EGRESS_HELP;
 use nessa_gateway::conversation::application::model_accounts::ModelAccountStore;
-use nessa_gateway::env::{self as gateway_env, Environment};
-use nessa_gateway::product::{BudgetRoutes, ModelAccountRoutes};
+use nessa_gateway_host::cli::entrypoint::EGRESS_HELP;
+use nessa_gateway_host::env::{self as gateway_env, Environment};
+use nessa_gateway_machines::{Ledger as BudgetLedger, ModelKeys as SavedModelKeys};
 use nessa_model_egress::application::local_workload;
 use nessa_model_egress::application::reconcile::FINAL_AFTER_MS;
 use nessa_model_egress::application::{
@@ -26,7 +27,7 @@ use nessa_model_egress::application::{
     TokenVerifier,
 };
 use nessa_model_egress::domain::{
-    BudgetScope, CostLimit, CostMicros, LimitPeriod, LimitsAt, RunRef, UtcDay,
+    BudgetScope, CostLimitChange, CostMicros, LimitActor, LimitPeriod, LimitsAt, RunRef, UtcDay,
 };
 use nessa_model_egress::infrastructure::anthropic::{self, AnthropicGateway};
 use nessa_model_egress::infrastructure::openai::{self, OpenaiGateway};
@@ -41,7 +42,6 @@ use nessa_model_egress::infrastructure::{http, Ledger, SCHEMA};
 use nessa_model_egress::LOCAL_DEPLOYMENT;
 use nessa_sandbox::application::SandboxSecrets;
 use nessa_sandbox::infrastructure::issue_egress_server;
-use nessa_sql::SqlStore;
 use tokio::net::TcpListener;
 
 use crate::core::RunError;
@@ -321,7 +321,7 @@ type Secrets = (
 );
 
 async fn secrets(config: Environment) -> Result<Secrets, RunError> {
-    let reader = tokio::task::spawn_blocking(move || super::stores::secrets::reader(&config))
+    let reader = nessa_telemetry::blocking(move || super::stores::secrets::reader(&config))
         .await
         .map_err(|error| failed("deployment secrets")(&error))??;
     Ok((
@@ -444,13 +444,15 @@ impl Place {
 
     async fn ledger(&self) -> Result<Ledger, RunError> {
         let path = gateway_env::egress_ledger(&self.namespace);
-        tokio::task::spawn_blocking(move || -> Result<Ledger, RunError> {
+        nessa_telemetry::blocking(move || -> Result<Ledger, RunError> {
             let directory = path.parent().unwrap_or_else(|| Path::new("."));
             nessa_local_storage::create_directory(directory)
                 .map_err(|error| failed("ledger")(&error))?;
-            SqlStore::sqlite(&path, SCHEMA, Epoch::FIRST)
-                .and_then(Ledger::retrofitted)
-                .map_err(|error| failed("ledger")(&error))
+            let store = SqlStore::sqlite(&path, SCHEMA, Epoch::FIRST)
+                .map_err(|error| failed("ledger")(&error))?;
+            #[cfg(feature = "eval")]
+            let store = store.with_eval_hooks(super::eval_control::data_eval_hooks());
+            Ledger::retrofitted(store).map_err(|error| failed("ledger")(&error))
         })
         .await
         .map_err(|error| failed("ledger")(&error))?
@@ -464,7 +466,7 @@ impl Place {
     }
 }
 
-fn upstreams() -> Vec<Arc<dyn ModelGateway>> {
+pub(super) fn upstreams() -> Vec<Arc<dyn ModelGateway>> {
     vec![
         Arc::new(AnthropicGateway::new(
             variable("NESSA_EGRESS_ANTHROPIC_URL")
@@ -476,23 +478,23 @@ fn upstreams() -> Vec<Arc<dyn ModelGateway>> {
     ]
 }
 
-pub(super) fn model_account_routes(
+pub(super) fn model_keys(
     accounts: Arc<dyn ModelAccountStore>,
     secrets: Option<&super::stores::secrets::DeploymentSecrets>,
-) -> Option<Arc<ModelAccountRoutes>> {
+) -> Option<SavedModelKeys> {
     let Some(secrets) = secrets else {
-        tracing::warn!("no secrets store for model keys; model account methods answer model_account_store_unavailable");
+        tracing::warn!("no secrets store for model keys; model account methods answer unavailable");
         return None;
     };
-    Some(Arc::new(ModelAccountRoutes::new(
+    Some(SavedModelKeys {
         accounts,
-        Arc::new(secrets.clone()),
-        upstreams(),
-    )))
+        keys: Arc::new(secrets.clone()),
+        providers: upstreams(),
+    })
 }
 
 pub(super) struct LedgerRoutes {
-    pub(super) budgets: Arc<BudgetRoutes>,
+    pub(super) budgets: BudgetLedger,
     pub(super) usage: Arc<dyn UsageQuery>,
     reports: FileReportAccounts,
     days: Arc<dyn ProviderDays>,
@@ -567,7 +569,7 @@ pub(super) fn ledger_routes(config: &Environment) -> Option<LedgerRoutes> {
     let place = match Place::of(config) {
         Ok(place) => place,
         Err(error) => {
-            tracing::warn!(%error, "no local namespace for the egress ledger; budget and usage methods answer budget_store_unavailable");
+            tracing::warn!(%error, "no local namespace for the egress ledger; budget and usage methods answer unavailable");
             return None;
         }
     };
@@ -576,10 +578,10 @@ pub(super) fn ledger_routes(config: &Environment) -> Option<LedgerRoutes> {
         opened: tokio::sync::Mutex::new(None),
     });
     Some(LedgerRoutes {
-        budgets: Arc::new(BudgetRoutes {
+        budgets: BudgetLedger {
             limits: ledger.clone(),
             usage: ledger.clone(),
-        }),
+        },
         usage: ledger.clone(),
         reports: FileReportAccounts::new(ledger.place.report_accounts()),
         days: ledger.clone(),
@@ -615,13 +617,23 @@ impl CostLimitStore for LedgerOnUse {
         self.ledger().await?.list().await
     }
 
+    async fn changes(&self) -> Result<Vec<CostLimitChange>, EgressStoreError> {
+        self.ledger().await?.changes().await
+    }
+
     async fn put(
         &self,
         request: &str,
         expected: u64,
-        limit: &CostLimit,
+        scope: &BudgetScope,
+        period: LimitPeriod,
+        limit: CostMicros,
+        actor: &LimitActor,
     ) -> Result<LimitApplied, EgressStoreError> {
-        self.ledger().await?.put(request, expected, limit).await
+        self.ledger()
+            .await?
+            .put(request, expected, scope, period, limit, actor)
+            .await
     }
 
     async fn remove(
@@ -630,11 +642,11 @@ impl CostLimitStore for LedgerOnUse {
         expected: u64,
         scope: &BudgetScope,
         period: LimitPeriod,
-        by: &str,
+        actor: &LimitActor,
     ) -> Result<LimitApplied, EgressStoreError> {
         self.ledger()
             .await?
-            .remove(request, expected, scope, period, by)
+            .remove(request, expected, scope, period, actor)
             .await
     }
 
@@ -760,24 +772,5 @@ async fn stopped() {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_egress_certificate_lasts_a_day_unless_a_setting_names_another_length() {
-        assert_eq!(
-            server_certificate_ttl(None).unwrap(),
-            SERVER_CERTIFICATE_TTL
-        );
-        assert_eq!(
-            server_certificate_ttl(Some("90".into())).unwrap(),
-            Duration::from_secs(90)
-        );
-        for refused in ["0", "59", "604801", "a day"] {
-            assert!(
-                server_certificate_ttl(Some(refused.into())).is_err(),
-                "{refused}"
-            );
-        }
-    }
-}
+#[path = "../../tests/unit/egress_ttl.rs"]
+mod tests;

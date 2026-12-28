@@ -1,7 +1,5 @@
-import { useCallback, useContext, useEffect, useId, useRef, useState } from "react"
-import type { ComputeGroupSummary } from "@nessa/client"
-import { Button } from "@nessa-ui/react/button"
-import { Dialog } from "@nessa-ui/react/dialog"
+import { useCallback, useContext, useEffect, useRef, useState } from "react"
+import type { ComputeGroupSummary } from "@nessa/client/internal"
 import { useNow } from "../../../clock"
 import { useVaultUnlock } from "../../../vault"
 import type { RentedMachinesGateway, Told } from "../adapters/rented-machines-gateway"
@@ -25,6 +23,9 @@ import {
   type Stopped,
 } from "../model/rented-machines"
 import { setting } from "../model/settings-catalogue"
+import { ConnectDialog, type Fact } from "./connect-dialog"
+import { Question } from "./question"
+import { GlyphMark, ServiceMark } from "./service-mark"
 import { FoundSetting, Group, ItemRow, RowAction } from "./settings-controls"
 import { RentedMachinesContext } from "./settings-wiring"
 import {
@@ -75,7 +76,7 @@ export function RentedMachinesRows() {
   const gateway = useContext(RentedMachinesContext)
   const accounts = useComputeAccounts(gateway)
   return (
-    <Group title="Rented machines">
+    <Group title="Rented machines" even>
       <BoatRows gateway={gateway} accounts={accounts} />
       {rentingClouds.map(({ id }) => (
         <CloudRows key={id} cloud={id} gateway={gateway} accounts={accounts} />
@@ -100,6 +101,7 @@ function BoatRows({
     <>
       {groups.refused ? (
         <ItemRow
+          leading={<ServiceMark service="boat" />}
           label={`Machines at ${boatMachines.name}`}
           detail={refusedWords(boatMachines, groups.refused)}
           data-compute-state="unread"
@@ -191,7 +193,7 @@ function CloudRows({
     reading: "Loading…",
     unread: accounts.refused && refusedWords(cloud, accounts.refused),
     connected: account && accountWords(cloud, account),
-    disconnected: connecting && !asking ? "Connecting…" : "Not connected",
+    disconnected: connecting && !asking ? "Connecting…" : setting(id).detail,
   }[state]
   const shown = state === "connected" || state === "disconnected"
   const problem =
@@ -203,6 +205,7 @@ function CloudRows({
         unavailable={!gateway}
         setting={id}
         found={found}
+        leading={<ServiceMark service={id} />}
         label={setting(id).label}
         detail={words}
         data-compute-state={state}
@@ -265,13 +268,14 @@ function CloudRows({
         : null}
       {connected && groups.complete === false ? (
         <ItemRow
+          leading={<GlyphMark icon="server" />}
           label={`More machines run at ${cloud.name}`}
           detail="Stop some of these to see the rest."
           className="settings-row-quiet"
         />
       ) : null}
       {asking && account ? (
-        <ConnectDialog
+        <ConnectCloudDialog
           cloud={cloud}
           warns={!account.endsMachinesItself}
           connect={connect}
@@ -285,6 +289,7 @@ function CloudRows({
       ) : null}
       {leaving ? (
         <Question
+          name="compute"
           title={`Disconnect ${cloud.name} anyway?`}
           says={leaveWords(cloud, leaving)}
           keep="Keep"
@@ -297,56 +302,6 @@ function CloudRows({
         />
       ) : null}
     </>
-  )
-}
-
-function Question({
-  title,
-  says,
-  keep,
-  confirm,
-  onKeep,
-  onConfirm,
-}: {
-  title: string
-  says: string
-  keep: string
-  confirm: string
-  onKeep: () => void
-  onConfirm: () => void
-}) {
-  return (
-    <Dialog
-      open
-      size="sm"
-      showCloseButton={false}
-      data-compute-question=""
-      title={title}
-      description={says}
-      onOpenChange={(open) => {
-        if (!open) onKeep()
-      }}
-      footer={
-        <>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onKeep}
-            data-compute-action="keep"
-          >
-            {keep}
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            onClick={onConfirm}
-            data-compute-action="confirm"
-          >
-            {confirm}
-          </Button>
-        </>
-      }
-    />
   )
 }
 
@@ -370,6 +325,7 @@ function GroupRow({
   return (
     <>
       <ItemRow
+        leading={<GlyphMark icon="server" />}
         label={group.group}
         detail={groupWords(cloud, group, now)}
         data-compute-group={group.group}
@@ -395,6 +351,7 @@ function GroupRow({
       </ItemRow>
       {confirming ? (
         <Question
+          name="compute"
           title={`Stop ${group.group}?`}
           says={stopWords(group)}
           keep="Keep running"
@@ -404,7 +361,7 @@ function GroupRow({
             setConfirming(false)
             void act(
               (each) => each.stop({ cloud: cloud.id, group: group.group }),
-              () => setStopped({ endsAt: group.endsAt, atMs: now }),
+              () => setStopped({ endsAt: group.endsAtSeconds, atMs: now }),
             )
           }}
         />
@@ -413,7 +370,7 @@ function GroupRow({
   )
 }
 
-function ConnectDialog({
+function ConnectCloudDialog({
   cloud,
   warns,
   connect,
@@ -430,77 +387,47 @@ function ConnectDialog({
 }) {
   const [keyId, setKeyId] = useState("")
   const [key, setKey] = useState("")
-  const id = useId()
-  const whole = key.trim() !== "" && (cloud.keyId === undefined || keyId.trim() !== "")
+  const facts: readonly Fact[] = [
+    { icon: "privacy", says: "Your key is kept in your vault." },
+    { icon: "tag", says: `${cloud.name} bills you for the machines.` },
+    ...(warns
+      ? [{ icon: "timer", says: overrunWarning, "data-compute-warning": "" } as const]
+      : []),
+  ]
   return (
-    <Dialog
-      open
-      size="sm"
+    <ConnectDialog
+      service={cloud.id}
       title={`Connect ${cloud.name}`}
+      description={setting(cloud.id).detail}
+      facts={facts}
       data-compute-dialog={cloud.id}
-      onOpenChange={(open) => {
-        if (!open) onClose()
-      }}
-    >
-      <form
-        className="settings-surface settings-boat"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (!whole) return
-          void connect({
-            cloud: cloud.id,
-            ...(cloud.keyId === undefined ? {} : { keyId: keyId.trim() }),
-            key: key.trim(),
-          })
-        }}
-      >
-        {cloud.keyId === undefined ? null : (
-          <>
-            <label htmlFor={`${id}-id`}>{cloud.keyId}</label>
-            <input
-              id={`${id}-id`}
-              className="settings-input"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder={cloud.keyIdHint}
-              value={keyId}
-              onChange={(event) => setKeyId(event.target.value)}
-              disabled={busy}
-            />
-          </>
-        )}
-        <label htmlFor={`${id}-key`}>{cloud.key}</label>
-        <div className="settings-boat-fields">
-          <input
-            id={`${id}-key`}
-            className="settings-input"
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={cloud.keyHint}
-            value={key}
-            onChange={(event) => setKey(event.target.value)}
-            disabled={busy}
-          />
-          <button className="settings-button" type="submit" disabled={!whole || busy}>
-            {busy ? "Connecting…" : `Connect ${cloud.name}`}
-          </button>
-        </div>
-        <p className="settings-boat-note">
-          Make one in{" "}
-          <a href={cloud.keysPage} target="_blank" rel="noreferrer">
-            {cloud.name}
-          </a>
-          . Nessa keeps it in your vault. Machines are paid from your {cloud.name}{" "}
-          account.
-        </p>
-        {warns ? <p data-compute-warning="">{overrunWarning}</p> : null}
-        {refused ? (
-          <p role="alert" className="settings-boat-note settings-decisions-problem">
-            {refusedWords(cloud, refused)}
-          </p>
-        ) : null}
-      </form>
-    </Dialog>
+      keysPage={cloud.keysPage}
+      keysFrom={cloud.name}
+      fields={[
+        ...(cloud.keyId === undefined
+          ? []
+          : [
+              {
+                label: cloud.keyId,
+                hint: cloud.keyIdHint,
+                value: keyId,
+                onChange: setKeyId,
+                shown: true,
+              },
+            ]),
+        { label: cloud.key, hint: cloud.keyHint, value: key, onChange: setKey },
+      ]}
+      confirm={`Connect ${cloud.name}`}
+      busy={busy}
+      problem={refused && refusedWords(cloud, refused)}
+      onConnect={() =>
+        void connect({
+          cloud: cloud.id,
+          ...(cloud.keyId === undefined ? {} : { keyId: keyId.trim() }),
+          key: key.trim(),
+        })
+      }
+      onClose={onClose}
+    />
   )
 }

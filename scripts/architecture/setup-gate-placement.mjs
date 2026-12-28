@@ -1,24 +1,7 @@
 import { normalizedPath } from "./rust-boundaries.mjs"
 
-/** The composition whose surface becomes the panel in place. */
 const BROWSER_COMPOSITION = "src/composition/browser.tsx"
 
-/**
- * In a browser, the panel is rendered inside first-run setup and nowhere else.
- *
- * This surface has no host to write the agent choice to and no second window to
- * read it back in: the same page becomes the panel, so the gate handing the
- * choice over is the only record it ever gets. That handover is one prop on one
- * element here, and both halves of it — the gate that offers it and the
- * dependencies that keep it — are covered by their own tests. Delete this
- * element and every suite still passes while a user shown Codex as ready, who
- * picks it and finishes setup, silently gets the gateway's default.
- *
- * Checked in the source rather than by mounting it, because mounting the panel
- * means mounting the whole design system to assert one thing about one element,
- * and the assertion would then have several ways to fail that have nothing to
- * do with the claim.
- */
 export function setupGatePlacementViolations(path, source) {
   if (normalizedPath(path) !== BROWSER_COMPOSITION) return []
 

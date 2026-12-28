@@ -35,17 +35,17 @@ export const acknowledgedWritesSurvive: Invariant = {
         return { holds: false, why: `#${ack.number} was acknowledged and is not listed` }
       if (card.number !== ack.number)
         return { holds: false, why: `#${ack.number} is listed as #${card.number}` }
-      if (card.version < ack.version)
+      if (card.revision < ack.version)
         return {
           holds: false,
-          why: `#${ack.number} is listed at version ${card.version}, acknowledged at ${ack.version}`,
+          why: `#${ack.number} is listed at version ${card.revision}, acknowledged at ${ack.version}`,
         }
-      if (card.version === ack.version && card.status !== ack.status)
+      if (card.revision === ack.version && card.status !== ack.status)
         return {
           holds: false,
           why: `#${ack.number} is listed ${card.status}, acknowledged ${ack.status}`,
         }
-      if (card.version === ack.version && (card.parentId ?? null) !== ack.parentId)
+      if (card.revision === ack.version && (card.parentId ?? null) !== ack.parentId)
         return {
           holds: false,
           why: `#${ack.number} is listed under ${card.parentId ?? "nothing"}, acknowledged under ${ack.parentId ?? "nothing"}`,

@@ -4,8 +4,8 @@
 ordered source attribution. `ExecutionRequest` contains a separate `user_message: UserMessage`, an `ExecutionId`, and caller-supplied token admission counts. For example:
 
 ```rust
-use nessa_sdk::domain::agent_execution::prompts::SystemPromptBuilder;
-use nessa_sdk::domain::agent_execution::prompts::{PromptSource, PromptSourceKind};
+use nessa_sdk::prompts::SystemPromptBuilder;
+use nessa_sdk::prompts::{PromptSource, PromptSourceKind};
 
 let core = PromptSource::new(PromptSourceKind::Core, "system")?;
 let plugin = PromptSource::new(PromptSourceKind::Plugin, "security-review")?;
@@ -67,8 +67,8 @@ of its retry identity, and both are saved with it. An app a message names must
 be an MCP tool call this session recorded before it; the rule, how contexts
 reach the agent, and how they are saved are in
 [An app in its conversation](../../../../docs/design/mcp-app-calls.md#an-app-in-its-conversation-390).
-The types are in [`app_message.rs`](../../src/domain/agent_execution/prompts/value_objects/app_message.rs)
-and [`user_message.rs`](../../src/domain/agent_execution/prompts/value_objects/user_message.rs).
+The types are in [`app_message.rs`](../../../nessa-agent-domain/src/agent_execution/prompts/value_objects/app_message.rs)
+and [`user_message.rs`](../../../nessa-agent-domain/src/agent_execution/prompts/value_objects/user_message.rs).
 
 A `LinkedFile` is the other half, and it is carried in the opposite way. It holds
 one absolute path and nothing else — no digest, no media type, no size, because
@@ -132,8 +132,8 @@ advertised `promptCapabilities.image` at `initialize`, reported as
 The model's recorded limits, the binding's image offer, the retained text
 limit (4 MiB of UTF-8, `ExecutionRequest::validate_message_size`), an app the
 message names, and a context sent to a model with no text input are checked
-when a message is submitted, before it is accepted, by `Agent::invoke`,
-`enqueue`, `enqueue_steering`, and `steer`. A refusal there saved nothing,
+when a message is submitted, before it is accepted, by `enqueue`,
+`enqueue_steering`, and `steer`. A refusal there saved nothing,
 queued nothing, and sent nothing.
 
 | Refused because | Error |
@@ -141,7 +141,7 @@ queued nothing, and sent nothing.
 | the model or the binding offers no image input | `ImageInputRefused(NotOffered)` |
 | an image's encoding is not one the model lists | `ImageInputRefused(MediaType(..))` |
 | an image is larger than the model's `max_raw_bytes()` | `ImageInputRefused(ImageTooLarge { .. })` |
-| an app the message names is no earlier recorded MCP tool call to the same server and tool | [`UnknownApp(..)`](../../src/application/agent_execution/sessions/app_sources.rs) |
+| an app the message names is no earlier recorded MCP tool call to the same server and tool | [`UnknownApp(..)`](../../../nessa-agent-ports/src/agent_execution/sessions/app_sources.rs) |
 | the message carries app contexts and the model takes no text input | `InvalidInput(..)` |
 
 The connected agent's image answer, and whether the encoded message fits one
@@ -213,7 +213,7 @@ message always fits one frame, a message alone can never be refused this way.
 that one is the buffer an agent subprocess can make the host allocate: raising
 the frame size to carry images does not raise what an agent can demand.
 
-Each `Agent::invoke(ExecutionRequest { user_message, .. })` sends only that new
+Each `ExecutionRequest` sends only its new
 user message on `session/prompt`. The ACP agent maintains history and emits the
 assistant response; the client does not resend earlier messages or append assistant
 messages itself. Create streamed output values with `MessageChunk::text(...)` or

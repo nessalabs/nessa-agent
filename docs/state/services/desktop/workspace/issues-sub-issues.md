@@ -57,28 +57,27 @@ window never counts rows to get them.
 
 ## Children the board never read
 
-The project page reads open issues and ones closed in the last 14 days. A
+A project's start holds open issues and ones closed in the last 14 days. A
 sub-issue closed long ago is in neither, so the rows would miss it. While an
 issue page is open, the window reads that issue's children with
-`issue.page {parent}`, bound to the same subscription, and holds each card it
-did not have **off the board** (`offBoard`). The board and the list skip
-those. A card leaves `offBoard` only when the project page or a frame
-brings it, since then it is recent. Opening an old child's page reads it,
+`issues.listChildren`, a plain read, and holds each card it did not have **off the
+board** (`offBoard`). The board and the list skip those. A card leaves
+`offBoard` only when the follow brings it, since then it is recent. Opening an old child's page reads it,
 and that read keeps it off the board too.
 
 ## States of one issue's rows
 
 Each open of an issue page starts its rows at a new **epoch**. A child page
 answer counts only for the epoch and feed it was sent under, and only while
-the rows are reading. Pages are read only while the copy is live; a feed
-that resumes keeps complete rows, and one that does not (a reload) swaps the
+the rows are reading. Pages are read only while the copy is live; a follow
+that goes on keeps complete rows, and one that does not (a reload) swaps the
 copy, which drops off-board cards, so every open issue's rows read again at
 a new epoch.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Want: page opened / new epoch
-    Want --> Reading: copy live / issue.page parent, cursor
+    Want --> Reading: copy live / issues.listChildren, cursor
     Reading --> Want: page answer, more left / keep higher numbers, move cursor
     Reading --> Complete: last page / keep higher numbers
     Reading --> Want: answer lost or retryable / retry later
@@ -115,8 +114,8 @@ The property test `src/desktop/issues/model/sub-issues.property.test.ts`
 runs the same rules against the real transitions, with closes, reopens,
 reloads and answers landing in any order.
 
-It leaves out feed drops and the copy's own paging (in the
-[view](issues-view.md) model), several pages per answer, the 50-row cap,
+It leaves out lost connections and how a start comes in parts (in the
+[follow](../../gateway/follow.md) model), several pages per answer, the 50-row cap,
 and how rows draw. The negative controls are in
 [issues-desktop.mjs](../../../../../scripts/state-docs/probes/issues-desktop.mjs).
 

@@ -3,6 +3,10 @@ use super::owner_routes::{blocking, serve};
 use super::product_client::ProductClient;
 use super::support::{sockets, Fixture, NOW_MS, WAIT};
 use async_trait::async_trait;
+use nessa_account_key::{
+    application::{Holding, SignedIn},
+    infrastructure::stand_in::{sign_in_of, StandInSignIns},
+};
 use nessa_auth::{
     adapters::pairing::OsEntropy,
     application::{
@@ -15,161 +19,129 @@ use nessa_auth::{
         },
         pairing::PairingStore,
     },
-    domain::pairing::{AttemptId, PairingPhase},
+    domain::pairing::{AttemptId, PairingInitiator, PairingPhase, TerminalCause},
 };
-use nessa_device_pairing::infrastructure::{IntroductionWiring, NativeEnrollmentConnections};
-use nessa_gateway::nessa_cloud::{
-    application::{
-        CloudAccess, CloudCallbackListener, CloudConnectionStore, NessaCloudConnections,
-        PendingCloudCallback, StoreError,
-    },
-    domain::{AdmissionToken, CloudAccount, CloudTier, VerifiedCloudConnection},
-    infrastructure::{
-        CloudGatewayIdentity, CloudIntroductionAudit, CloudIntroductionVerifier,
-        ConfiguredCloudEndpoint, DurableNessaCloudAudit, Ed25519CloudTokenVerifier,
-        NessaCloudConfig,
-    },
+use nessa_cloud_client::{
+    contract::{Device, DeviceKind, DeviceList},
+    Applied, CallError, CallProblem,
 };
-use nessa_protocol::nessa_cloud::{
-    devices::IntroductionMessage,
-    encode_hex,
-    tokens::{sign_token, PHONE_CONTEXT},
+use nessa_cloud_sealing::{
+    introduction_statement, sign_as_device, signing_half, to_text, IntroductionStatement,
+    SigningSecret,
 };
-use nessa_protocol::pairing::wire::{AccountIntroduction, NativePairingReply, NativePairingStatus};
+use nessa_device_pairing::{
+    application::WaitingIntroductions,
+    infrastructure::{IntroductionWiring, NativeEnrollmentConnections},
+};
+use nessa_gateway_cloud::nessa_cloud::{
+    application::CloudConnectionWatcher,
+    directory::application::{AccountDevices, NewDescription},
+    infrastructure::{CloudIntroductionAudit, CloudIntroductionVerifier, DurableNessaCloudAudit},
+};
+use nessa_protocol::nessa_cloud::encode_hex;
+use nessa_protocol::pairing::wire::{
+    NativePairingReply, NativePairingStatus, PhoneOnListIntroduction,
+};
 use nessa_server::app::dependencies::RuntimeDependencies;
 use serde_json::{json, Value};
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex},
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
+use zeroize::Zeroizing;
 
-const USER: &str = "user_owner";
+pub const ACCOUNT: &str = "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
+const DEVICE: &str = "device_d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1";
+const SIGN_IN: &str = "sign_in_1";
 
-struct Unlocked;
-impl CloudAccess for Unlocked {
-    fn generation(&self) -> Option<u64> {
-        Some(1)
-    }
+fn account_phone() -> SigningSecret {
+    SigningSecret::from_bytes(Zeroizing::new([0x17; 32]))
 }
 
-#[derive(Default)]
-struct Stored(Mutex<HashMap<u64, VerifiedCloudConnection>>);
+struct OnePhone;
 #[async_trait]
-impl CloudConnectionStore for Stored {
-    async fn load(&self, generation: u64) -> Result<Option<VerifiedCloudConnection>, StoreError> {
-        Ok(self.0.lock().unwrap().get(&generation).cloned())
+impl AccountDevices for OnePhone {
+    fn service_now_ms(&self) -> u64 {
+        NOW_MS
     }
-    async fn save(&self, generation: u64, c: &VerifiedCloudConnection) -> Result<(), StoreError> {
-        self.0.lock().unwrap().insert(generation, c.clone());
-        Ok(())
-    }
-    async fn delete(&self, generation: u64) -> Result<(), StoreError> {
-        self.0.lock().unwrap().remove(&generation);
-        Ok(())
-    }
-}
 
-struct NoCallbacks;
-#[async_trait]
-impl CloudCallbackListener for NoCallbacks {
-    async fn open(&self) -> std::io::Result<Box<dyn PendingCloudCallback>> {
-        Err(std::io::ErrorKind::Unsupported.into())
-    }
-}
-
-fn issuer() -> CloudGatewayIdentity {
-    CloudGatewayIdentity::from_seed(&[0x42; 32]).unwrap()
-}
-
-fn account_phone() -> CloudGatewayIdentity {
-    CloudGatewayIdentity::from_seed(&[0x17; 32]).unwrap()
-}
-
-fn sign_in(fixture: &Fixture) {
-    let config = NessaCloudConfig::parse(
-        json!({
-            "webUrl": "https://cloud.nessalabs.ai",
-            "hooksUrl": "https://eu1.hooks.nessalabs.ai",
-            "devicesUrl": "https://devices.nessa.page",
-            "issuerPublicKey": issuer().public_key().to_hex(),
+    async fn list(&self, _: &Arc<Holding>) -> Result<DeviceList, CallError> {
+        let phone = Device {
+            device: DEVICE.to_owned(),
+            sign_in: SIGN_IN.to_owned(),
+            kind: DeviceKind::Phone,
+            name: "Ada’s iPhone".to_owned(),
+            signing: to_text(&signing_half(&account_phone())),
+            sealing: to_text(&[9; 32]),
+            reach: None,
+            signed_in_at_ms: 1,
+            seen_at_ms: 1,
+            revision: 1,
+        };
+        Ok(DeviceList {
+            account: ACCOUNT.to_owned(),
+            devices: vec![phone],
         })
-        .to_string()
-        .as_bytes(),
-    )
-    .unwrap();
-    let mac = CloudGatewayIdentity::from_seed(&[0x24; 32]).unwrap();
-    let stored = Arc::new(Stored::default());
-    stored.0.lock().unwrap().insert(
-        1,
-        VerifiedCloudConnection::new(
-            CloudAccount::new(USER.into(), None, None, CloudTier::Free, 4_000_000_000).unwrap(),
-            mac.public_key(),
-            "https://eu1.hooks.nessalabs.ai".into(),
-            AdmissionToken::new("admission.token".into()).unwrap(),
-        )
-        .unwrap(),
-    );
+    }
+
+    async fn describe(&self, _: &Arc<Holding>, _: NewDescription<'_>) -> Result<Device, CallError> {
+        Err(CallError::new(CallProblem::Unavailable, Applied::No))
+    }
+
+    async fn remove(&self, _: &Arc<Holding>, _: &str) -> Result<(), CallError> {
+        Err(CallError::new(CallProblem::Unavailable, Applied::No))
+    }
+}
+
+fn sign_in(fixture: &Fixture) -> Arc<CloudIntroductionVerifier> {
+    bind(fixture, Arc::new(OnePhone))
+}
+
+pub fn bind(fixture: &Fixture, devices: Arc<dyn AccountDevices>) -> Arc<CloudIntroductionVerifier> {
     let audit = Arc::new(DurableNessaCloudAudit::new(
         fixture.directory.path().join("nessa-cloud-audit"),
         fixture.time.clone(),
     ));
-    let connections = Arc::new(NessaCloudConnections::new(
-        Arc::new(Unlocked),
-        stored,
-        Arc::new(ConfiguredCloudEndpoint::new(
-            config.clone(),
-            mac.public_key(),
-        )),
-        Arc::new(Ed25519CloudTokenVerifier::from_config(&config)),
-        Arc::new(NoCallbacks),
-        audit.clone(),
-        fixture.time.clone(),
+    let signed_in = StandInSignIns::of(Some(sign_in_of(ACCOUNT, "device")));
+    let gateway: Arc<dyn WaitingIntroductions> = fixture.gateway.clone();
+    let verifier = Arc::new(CloudIntroductionVerifier::new(
+        Arc::new(SignedIn::new(Arc::new(signed_in))),
+        devices,
+        Arc::downgrade(&gateway),
     ));
     fixture.gateway.bind_introductions(IntroductionWiring {
-        verifier: Arc::new(CloudIntroductionVerifier::new(
-            config.issuer_public_key,
-            connections,
-        )),
+        verifier: verifier.clone(),
         audit: Arc::new(CloudIntroductionAudit::new(audit)),
     });
+    verifier
 }
 
-fn introduction(fixture: &Fixture, seed: u8, user: &str) -> AccountIntroduction {
-    let phone_key = *account_phone().public_key().as_bytes();
-    let claims = json!({
-        "user_id": user,
-        "phone_key": encode_hex(&phone_key),
-        "tier": "free",
-        "iat": 100,
-        "exp": 1_000_000,
-    });
-    let issuer = issuer();
-    let phone_token = sign_token(&serde_json::to_vec(&claims).unwrap(), PHONE_CONTEXT, |m| {
-        issuer.sign(m)
-    });
-    let message = IntroductionMessage {
-        native_key: fixture.gateway.identity().public_key(),
-        device_key: *phone(seed).device_key().bytes(),
-        attempt: [0x55; 16],
+fn introduction(fixture: &Fixture, seed: u8, account: &str) -> PhoneOnListIntroduction {
+    let statement = introduction_statement(IntroductionStatement {
+        account,
+        device: DEVICE,
+        sign_in: SIGN_IN,
+        native_key: &fixture.gateway.identity().public_key(),
+        pairing_key: phone(seed).device_key().bytes(),
+        attempt: &[0x55; 16],
         issued_at_ms: NOW_MS,
-        phone_token: &phone_token,
-        device_name: "Ada’s iPhone",
+        name: "Ada’s iPhone",
         platform: "ios",
-    };
-    let signature = account_phone().sign(&message.bytes().unwrap());
-    AccountIntroduction {
+    });
+    PhoneOnListIntroduction {
         attempt: AttemptId::new([0x55; 16]),
-        phone_token: phone_token.clone(),
-        phone_key,
+        account: account.into(),
+        device: DEVICE.into(),
+        sign_in: SIGN_IN.into(),
         device_name: "Ada’s iPhone".into(),
         platform: "ios".into(),
         issued_at_ms: NOW_MS,
-        signature,
+        signature: sign_as_device(&account_phone(), &statement),
     }
 }
 
-async fn introduce(fixture: &Fixture, seed: u8, wire: AccountIntroduction) -> NativePairingReply {
+async fn introduce(
+    fixture: &Fixture,
+    seed: u8,
+    wire: PhoneOnListIntroduction,
+) -> NativePairingReply {
     let (server, stream) = sockets();
     let connections = Arc::new(NativeEnrollmentConnections::new(
         fixture.gateway.clone(),
@@ -217,7 +189,7 @@ fn reader(fixture: &Fixture) -> String {
             issued_at: 100,
             expires_at: None,
             grants: vec![CredentialGrantDto {
-                action: "conversation.read".into(),
+                action: "sessions.history".into(),
                 resource: ResourceDto {
                     organization_id: "org".into(),
                     id: "gateway".into(),
@@ -231,7 +203,7 @@ fn reader(fixture: &Fixture) -> String {
     String::from_utf8(evidence.expose_bytes().to_vec()).unwrap()
 }
 
-fn audited(fixture: &Fixture) -> Vec<Value> {
+pub fn audited(fixture: &Fixture) -> Vec<Value> {
     let mut records: Vec<Value> =
         std::fs::read_dir(fixture.directory.path().join("nessa-cloud-audit"))
             .unwrap()
@@ -251,16 +223,16 @@ async fn spec_ndev_053_an_account_phone_introduces_itself_and_the_owner_approves
     let token = fixture.owner_token.clone();
     let mut owner = blocking(|| ProductClient::connect(address, &token));
     assert_eq!(
-        blocking(|| owner.event("pairing.waiting")),
+        blocking(|| owner.event("pairings.waitingChanged")),
         json!({"items": []})
     );
     let NativePairingReply::Status(NativePairingStatus::Claimed(consent)) =
-        introduce(&fixture, 0x51, introduction(&fixture, 0x51, USER)).await
+        introduce(&fixture, 0x51, introduction(&fixture, 0x51, ACCOUNT)).await
     else {
         panic!("the phone is answered Claimed");
     };
     let id = *consent.public().invitation().bytes();
-    let waiting = blocking(|| owner.event("pairing.waiting"));
+    let waiting = blocking(|| owner.event("pairings.waitingChanged"));
     let item = &waiting["items"][0];
     assert_eq!(waiting["items"].as_array().unwrap().len(), 1);
     assert_eq!(item["invitationId"], json!(id));
@@ -276,10 +248,10 @@ async fn spec_ndev_053_an_account_phone_introduces_itself_and_the_owner_approves
             "source": "nessaCloud",
             "deviceName": "Ada’s iPhone",
             "platform": "ios",
-            "phoneKey": account_phone().public_key().as_bytes(),
+            "phoneKey": signing_half(&account_phone()),
         })
     );
-    let pending = blocking(|| owner.ok("pairing.pending", json!({})));
+    let pending = blocking(|| owner.ok("pairings.list", json!({})));
     assert!(
         pending["items"]
             .as_array()
@@ -290,17 +262,17 @@ async fn spec_ndev_053_an_account_phone_introduces_itself_and_the_owner_approves
     );
     let approved = blocking(|| {
         owner.ok(
-            "pairing.approve",
+            "pairings.approve",
             json!({"invitationId": id, "deviceKey": phone(0x51).device_key().bytes()}),
         )
     });
     assert_eq!(approved["status"]["phase"], "active", "{approved}");
     assert_eq!(
-        blocking(|| owner.event("pairing.waiting")),
+        blocking(|| owner.event("pairings.waitingChanged")),
         json!({"items": []})
     );
     let record = fixture
-        .registry
+        .devices
         .read_pairing(consent.public().invitation())
         .unwrap();
     assert_eq!(record.phase(), PairingPhase::Active);
@@ -320,28 +292,34 @@ async fn spec_ndev_054_another_account_is_refused_and_only_an_owner_hears_of_wai
     let fixture = Fixture::phone_owner().await;
     sign_in(&fixture);
     assert!(matches!(
-        introduce(&fixture, 0x52, introduction(&fixture, 0x52, "user_other")).await,
+        introduce(
+            &fixture,
+            0x52,
+            introduction(&fixture, 0x52, "account_b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2")
+        )
+        .await,
         NativePairingReply::IntroductionRefused(
             nessa_auth::domain::pairing::IntroductionRefusal::NotThisAccount
         )
     ));
-    assert!(fixture.registry.pending_pairings().unwrap().is_empty());
+    assert!(fixture.devices.pending_pairings().unwrap().is_empty());
     assert_eq!(audited(&fixture)[0]["event"], "phone-introduction-refused");
     assert_eq!(
         audited(&fixture)[0]["detail"]["failure"],
         "not_this_account"
     );
-    introduce(&fixture, 0x51, introduction(&fixture, 0x51, USER)).await;
+    introduce(&fixture, 0x51, introduction(&fixture, 0x51, ACCOUNT)).await;
     let address = serve(&fixture, true).await;
     let reader = reader(&fixture);
     let heard = blocking(|| {
         let mut client = ProductClient::connect(address, &reader);
-        assert_eq!(client.refused("pairing.pending", json!({})), "forbidden");
-        client.events_within("pairing.waiting", Duration::from_millis(500))
+        assert_eq!(client.refused("pairings.list", json!({})), "not_allowed");
+        client.events_within("pairings.waitingChanged", Duration::from_millis(500))
     });
     assert!(heard.is_empty(), "{heard:?}");
     let token = fixture.owner_token.clone();
-    let waiting = blocking(|| ProductClient::connect(address, &token).event("pairing.waiting"));
+    let waiting =
+        blocking(|| ProductClient::connect(address, &token).event("pairings.waitingChanged"));
     assert_eq!(waiting["items"].as_array().unwrap().len(), 1);
     fixture.gateway.shutdown().await;
 }
@@ -354,12 +332,12 @@ async fn spec_ndev_059_two_identical_asks_at_once_share_one_record() {
     let token = fixture.owner_token.clone();
     let mut owner = blocking(|| ProductClient::connect(address, &token));
     assert_eq!(
-        blocking(|| owner.event("pairing.waiting")),
+        blocking(|| owner.event("pairings.waitingChanged")),
         json!({"items": []})
     );
     let (first, second) = tokio::join!(
-        introduce(&fixture, 0x51, introduction(&fixture, 0x51, USER)),
-        introduce(&fixture, 0x51, introduction(&fixture, 0x51, USER)),
+        introduce(&fixture, 0x51, introduction(&fixture, 0x51, ACCOUNT)),
+        introduce(&fixture, 0x51, introduction(&fixture, 0x51, ACCOUNT)),
     );
     let claimed = |reply: NativePairingReply| match reply {
         NativePairingReply::Status(NativePairingStatus::Claimed(consent)) => {
@@ -369,10 +347,10 @@ async fn spec_ndev_059_two_identical_asks_at_once_share_one_record() {
     };
     let invitation = claimed(first);
     assert_eq!(claimed(second), invitation);
-    let pending = fixture.registry.pending_pairings().unwrap();
+    let pending = fixture.devices.pending_pairings().unwrap();
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].id(), invitation);
-    let waiting = blocking(|| owner.event("pairing.waiting"));
+    let waiting = blocking(|| owner.event("pairings.waitingChanged"));
     assert_eq!(waiting["items"].as_array().unwrap().len(), 1, "{waiting}");
     assert_eq!(
         waiting["items"][0]["invitationId"],
@@ -385,5 +363,55 @@ async fn spec_ndev_059_two_identical_asks_at_once_share_one_record() {
             .all(|record| record["event"] == "phone-introduced"),
         "neither ask is refused: {audit:?}"
     );
+    fixture.gateway.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_ndev_073_signing_out_ends_what_the_owner_has_not_answered() {
+    let fixture = Fixture::phone_owner().await;
+    let verifier = sign_in(&fixture);
+    let address = serve(&fixture, true).await;
+    let token = fixture.owner_token.clone();
+    let mut owner = blocking(|| ProductClient::connect(address, &token));
+    assert_eq!(
+        blocking(|| owner.event("pairings.waitingChanged")),
+        json!({"items": []})
+    );
+    let NativePairingReply::Status(NativePairingStatus::Claimed(consent)) =
+        introduce(&fixture, 0x51, introduction(&fixture, 0x51, ACCOUNT)).await
+    else {
+        panic!("the phone is answered Claimed");
+    };
+    let waiting = blocking(|| owner.event("pairings.waitingChanged"));
+    assert_eq!(waiting["items"].as_array().unwrap().len(), 1);
+
+    verifier.connection_ends().await;
+
+    assert_eq!(
+        blocking(|| owner.event("pairings.waitingChanged")),
+        json!({"items": []})
+    );
+    let record = fixture
+        .devices
+        .read_pairing(consent.public().invitation())
+        .unwrap();
+    assert_eq!(
+        record.terminal(),
+        Some((TerminalCause::SignedOut, &PairingInitiator::System))
+    );
+    let id = *consent.public().invitation().bytes();
+    let approved = blocking(|| {
+        owner.refused(
+            "pairings.approve",
+            json!({"invitationId": id, "deviceKey": phone(0x51).device_key().bytes()}),
+        )
+    });
+    assert_eq!(approved, "pairing_conflict");
+    assert!(matches!(
+        introduce(&fixture, 0x51, introduction(&fixture, 0x51, ACCOUNT)).await,
+        NativePairingReply::IntroductionRefused(
+            nessa_auth::domain::pairing::IntroductionRefusal::Unavailable
+        )
+    ));
     fixture.gateway.shutdown().await;
 }

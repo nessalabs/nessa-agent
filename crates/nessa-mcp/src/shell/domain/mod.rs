@@ -1,11 +1,3 @@
-//! Shell domain values and causes.
-//!
-//! ```text
-//! command.rs / causes.rs / identity.rs -> shell application
-//! ```
-//!
-//! Arrows show dependency direction; this module has no transport or process
-//! implementation knowledge.
 mod causes;
 mod command;
 mod identity;

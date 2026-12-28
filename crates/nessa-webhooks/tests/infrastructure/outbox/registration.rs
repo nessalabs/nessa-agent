@@ -5,27 +5,24 @@ use crate::application::{
     RegistrationIntent, RegistrationIntents,
 };
 use async_trait::async_trait;
-use nessa_auth::{
-    adapters::{
-        cedar::CedarPolicyEvaluator,
-        local::{BootstrapRequest, LocalCredentialStore},
+use nessa_auth::application::{
+    credential_admin::{
+        CredentialAdminError, CredentialIssuePurpose, IssueCredentialOutcome,
+        IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialRequest,
     },
-    application::{
-        credential_admin::{
-            CredentialAdminError, CredentialIssuePurpose, IssueCredentialOutcome,
-            IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialRequest,
-        },
-        dto::{
-            CredentialGrantDto, InitiatorDto, MembershipInputDto, MembershipRoleDto,
-            MembershipStateDto, OrganizationInputDto, PrincipalInputDto, PrincipalKindDto,
-            ResourceDto,
-        },
+    dto::{
+        CredentialGrantDto, InitiatorDto, MembershipInputDto, MembershipRoleDto,
+        MembershipStateDto, OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
     },
+};
+use nessa_auth_adapters::{
+    cedar::CedarPolicyEvaluator,
+    local::{BootstrapRequest, SignInStore},
 };
 
 struct Registered {
     _root: tempfile::TempDir,
-    auth: LocalCredentialStore,
+    auth: SignInStore,
     store: SqlOutbox,
     clock: Arc<Time>,
     path: PathBuf,
@@ -36,12 +33,14 @@ impl Registered {
         let root = tempfile::tempdir().unwrap();
         let private = root.path().join("private");
         nessa_local_storage::create_directory(&private).unwrap();
-        let auth = LocalCredentialStore::open(
-            &private,
-            "auth.json",
-            Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        )
-        .unwrap();
+        let auth = SignInStore::new(std::sync::Arc::new(
+            nessa_auth_adapters::local::RegistryFile::open(
+                &private,
+                "auth.json",
+                Arc::new(CedarPolicyEvaluator::new().unwrap()),
+            )
+            .unwrap(),
+        ));
         let _boot = auth
             .bootstrap(BootstrapRequest {
                 gateway_id: "gateway".into(),
@@ -61,7 +60,7 @@ impl Registered {
                 credential_id: "owner-key".into(),
                 issued_at: 1,
                 expires_at: None,
-                grants: vec![grant("credential.manage")],
+                grants: vec![grant("organization.manage")],
             })
             .unwrap();
         let clock = Arc::new(Time(AtomicU64::new(10_000)));
@@ -101,7 +100,7 @@ impl Registered {
                 audience_id: "gateway".into(),
                 issued_at: 10,
                 expires_at: Some(100),
-                grants: vec![grant("conversation.read")],
+                grants: vec![grant("sessions.history")],
             },
             config: RegistrationConfig {
                 destination: Destination::parse("https://recipient.test/private-only-fixture")
@@ -130,7 +129,6 @@ impl Registered {
             .unwrap()
     }
     fn reopen(&mut self) {
-        // Replace the handle only after its canonical lock owner is dropped.
         let replacement_root = tempfile::tempdir().unwrap();
         let replacement_private = replacement_root.path().join("private");
         nessa_local_storage::create_directory(&replacement_private).unwrap();
@@ -252,7 +250,7 @@ async fn auth_commit_and_uncertain_install_ack_recover_without_another_credentia
             })
             .execute(proposal)
             .await,
-            Err(RegistrationFailure::Store(OutboxError::Unavailable))
+            Err(RegistrationFailure::NotInstalled(OutboxError::Unavailable))
         ));
         assert_eq!(f.count("registrations"), i64::from(committed));
         f.reopen();
@@ -285,7 +283,7 @@ async fn conflicting_config_and_caller_inputs_do_not_rewrite_reserved_command() 
         match index {
             0 => changed.config.destination = Destination::parse("https://other.test/").unwrap(),
             1 => changed.config.key = Arc::new(MacKey::new([30; 32])),
-            2 => changed.issue.grants.push(grant("conversation.write")),
+            2 => changed.issue.grants.push(grant("sessions.change")),
             3 => changed.issue.expires_at = Some(99),
             4 => changed.issue.principal.id = "other-hook".into(),
             _ => unreachable!(),
@@ -464,8 +462,6 @@ async fn installed_intent_contradictions_reject_before_live_or_restored_publicat
             "{field}"
         );
         assert_eq!(std::fs::read_dir(&f.audit).unwrap().count(), count_before);
-        // Cold open must also refuse, before publication. Release the original
-        // canonical lock using the same isolated replacement helper.
         let replacement = Registered::new();
         drop(std::mem::replace(&mut f.store, replacement.store));
         assert!(

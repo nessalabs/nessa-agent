@@ -43,10 +43,10 @@ A person changes one gateway's catalog through `<namespace>/catalog/override.jso
 - **CATALOG-006** [model]: Every publish has a new `SnapshotId`; a runtime status of an older id never admits a launch.
   Model rules: gateway-catalog-snapshot#SnapshotIdGrows, gateway-catalog-snapshot#AdmitMatchesCurrentRules
   Required scenarios: publish-raises-minimum
-- **CATALOG-007** [model]: A change reaches new provider builds, `agents.listed` and the egress without a restart; a model the snapshot no longer has is refused at the next build as `model_unavailable`.
+- **CATALOG-007** [model]: A change reaches new provider builds, `agents.follow` and the egress without a restart; a model the snapshot no longer has is refused at the next build as `model_unavailable`.
   Model rules: gateway-catalog-snapshot#SnapshotConverges
   Required scenarios: override-adds-a-model
-- **CATALOG-011**: `agents.list` carries each model's effort levels and fast mode and the catalog status (revision, source, override state and problem); `agents.listed` is sent on every new snapshot.
+- **CATALOG-011**: `agents.list` carries each model's effort levels and fast mode and the catalog status (revision, source, override state and problem); `agents.follow` tells every new snapshot.
   Required scenarios: list-carries-catalog-status
 - **CATALOG-012**: Every change to the published override state or members, refusals and returns to the accepted file included, is audited before the accepted copy is saved and before it is published; a failed audit publishes nothing and the next poll retries; a failed accepted-copy write is audited as withdrawn and published as invalid with the accepted members kept, until `override.json` changes or the gateway restarts.
   Required scenarios: audit-before-publish
@@ -77,7 +77,7 @@ A person can pick newly advertised models without waiting for a catalog release.
   Required scenarios: advertised-choices, modality-evidence
 - **CATALOG-017**: A bounded local probe replaces the previous discovery in the audited snapshot, preserves compiled and override metadata and prices, and drops stale additions on failure.
   Required scenarios: refresh-discovery, offline-fallback, discovery-worker
-- **CATALOG-018**: When an adapter's choices are catalog IDs and list every model its account offers (Codex), `agents.list` leaves out the compiled models of its provider that the account did not list, except an override's additions and the agent's configured default. An alias list (Claude), an empty list, or a list with a row discovery rejected hides nothing. Launches still take the whole catalog, except that CATALOG-036 refuses an unoffered model's turn.
+- **CATALOG-018**: When an adapter's choices are catalog IDs and list every model its account offers (Codex), `agents.list` leaves out the compiled models of its provider that the account did not list, except an override's additions and the agent's configured default. An alias list (Claude), an empty list, or a list with a row discovery rejected hides nothing. Launches still take the whole catalog, except that CATALOG-036 refuses an unoffered model's turn. A team chat runs on a team's key, so this list never decides for it (MACC-008).
   Required scenarios: the-picker-hides-what-codex-does-not-offer, claude-aliases-hide-nothing, a-dropped-row-hides-nothing
 
 - **CATALOG-034**: When Codex runs on a custom model provider (a non-OpenAI `model_provider` in its `config.toml`), discovery runs on that account and the picker offers exactly the IDs Codex lists, under the provider's own names, except where CATALOG-035 offers a listed alias under its catalog model. When the configured default is not among them, `agents.list` opens on the model the account's own configuration selects, if Codex lists it. That model keeps its place among the 256 discovered models a provider may add, so the default is always a listed model.
@@ -86,7 +86,7 @@ A person can pick newly advertised models without waiting for a catalog release.
 - **CATALOG-035**: A compiled model may name the IDs other providers serve it under (`providerIds` in `models.json`, most preferred first). When an account's list names one of them and not the catalog ID, the model stays offered under its catalog ID and name, the listed alias is not added as a model of its own, and a chat on that model, new or existing, is launched on the alias that comes first in `providerIds` among those listed, whatever order the account lists them in. This holds whether or not the list is whole (CATALOG-018). A provider ID names one model of its provider and is never another model's own ID.
   Required scenarios: a-provider-id-offers-its-catalog-model, an-existing-chat-is-sent-the-provider-id, provider-ids-are-unique, a-partial-list-still-sends-the-provider-id
 
-- **CATALOG-036**: A turn of a gateway-hosted or fixed agent on its default account, in a channel's folder or with a job or reply style or with neither, on a compiled model the snapshot marks unoffered (CATALOG-018) and serves under no provider ID (CATALOG-035), is refused before the agent is asked, with `model_not_offered_by_provider`. Nothing is sent, and a record of the refusal naming the agent, provider, model and catalog snapshot is written under `audit/model-offer`, with the chat it was opened for and who asked (principal, surface and request) when an explicit command opened the agent: creating a chat, changing its model or approval mode, switching its agent, or a send that opens it. An opening the gateway makes on its own records no initiator. If the record cannot be written, the turn fails with `audit_unavailable` instead.
+- **CATALOG-036**: A turn of a gateway-hosted or fixed agent on its default account, in a channel's folder or with a job or reply style or with neither, on a compiled model the snapshot marks unoffered (CATALOG-018) and serves under no provider ID (CATALOG-035), is refused before the agent is asked, with `model_not_offered_by_provider`. A team chat's turn is checked against its paying key instead (MACC-009). Nothing is sent, and a record of the refusal naming the agent, provider, model and catalog snapshot is written under `audit/model-offer`, with the chat it was opened for and who asked (principal, surface and request) when an explicit command opened the agent: creating a chat, changing its model or approval mode, switching its agent, or a send that opens it. An opening the gateway makes on its own records no initiator. If the record cannot be written, the turn fails with `audit_unavailable` instead.
   Required scenarios: a-model-the-account-does-not-offer-is-refused-before-the-turn
 
 The worker accepts an injected source of model choices. A late answer for a replaced runtime cannot publish. A failed refresh withdraws additions and a later probe can restore them.
@@ -97,7 +97,7 @@ Adversarial review. Recheck runtime identity after I/O, exclude registered accou
 
 ### Desktop (P1-C-desktop)
 
-- **CATALOG-020** [model]: The picker lists exactly the models the chat's gateway lists, with their effort levels and fast mode, and follows a new snapshot without a reload. A listing is taken only from the current `agents.subscribe` or from a read nothing was written after, never older than the one held by `(gatewayEpoch, snapshotId)`; nothing under `src/` names a catalog file.
+- **CATALOG-020** [model]: The picker lists exactly the models the chat's gateway lists, with their effort levels and fast mode, and follows a new snapshot without a reload. A listing is taken only from the current `agents.follow` or from a read nothing was written after, never older than the one held by `(gatewayEpoch, snapshotId)`; nothing under `src/` names a catalog file.
   Model rules: desktop-workspace-catalog-follow#NeverBackward, desktop-workspace-catalog-follow#Converges, desktop-workspace-catalog-follow#PickerFollowsChatGateway
   Required scenarios: picker-follows-catalog-change
 
@@ -114,7 +114,7 @@ Adversarial review. Recheck runtime identity after I/O, exclude registered accou
 
 ## Observations and assumptions
 
-- CATALOG-006 `publish-raises-minimum`: `spec_catalog_006_publish_raises_minimum` in `crates/nessa-gateway/tests/agents/local_host_runtimes.rs` (a ready status settled under the older snapshot is refused `agent_runtime_outdated` at the next admission and re-settles as outdated under the new minimum). CATALOG-033 waits on the remote signed catalog (P1-C2), which waits on a published release.
+- CATALOG-006 `publish-raises-minimum`: `spec_catalog_006_publish_raises_minimum` in `crates/nessa-gateway-machines/tests/agents/local_host_runtimes.rs` (a ready status settled under the older snapshot is refused `agent_runtime_outdated` at the next admission and re-settles as outdated under the new minimum). CATALOG-033 waits on the remote signed catalog (P1-C2), which waits on a published release.
 - Token limits have one owner, `models.json`; a price row repeats its model's limits and is refused unless they are equal.
 - Data never names something Nessa runs, except detection facts, display-only install and update command text (never executed) and, in Phase 2, a `standard-acp` program basename with bounded arguments behind per-host enablement.
 - Shared (enterprise) replicas each read their own accepted override and can differ for one poll interval.

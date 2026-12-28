@@ -280,7 +280,7 @@ specified here.
 
 **Each row's tests** (in `crates/nessa-conversation/tests/conversation/deletion.rs`
 unless named otherwise; SDK tests in
-`crates/nessa-sdk/tests/infrastructure/acp/contracts/deletion.rs`):
+`crates/nessa-acp/tests/acp/contracts/deletion.rs`):
 
 1. `the_agents_own_record_is_asked_to_go_after_the_stop_and_before_the_history`, `delete_stops_a_live_conversation_before_it_records_or_erases_anything`, `the_deletion_record_names_the_conversation_who_deleted_it_and_the_provider_session`, `deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit_record`, `a_person_s_delete_that_finishes_leaves_nothing_waiting`
 2. `a_deleted_conversation_refuses_every_command_on_it`

@@ -1,22 +1,23 @@
-use crate::product::generated::{
-    ConversationViewCursor, RecordScope, MAX_RECORD_RESPONSE_BYTES,
-    MAX_VIEW_CURSOR_INCARNATION_CHARACTERS, MIN_VIEW_CURSOR_INCARNATION_CHARACTERS,
-};
 use crate::protocol::{RequestFrame, MAX_PAYLOAD_BYTES};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use nessa_product_values::{
+    limits::{
+        MAX_RECORD_RESPONSE_BYTES, MAX_VIEW_CURSOR_INCARNATION_CHARACTERS,
+        MIN_VIEW_CURSOR_INCARNATION_CHARACTERS,
+    },
+    shapes::{RecordScope, SessionViewCursor},
+};
 use nessa_sync::replication::domain::{Id, Scope};
 use serde::Serialize;
 use std::io::{Error, Result as IoResult, Write};
 
-/// The product response could not be encoded within its published byte budget.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReadEncodeError {
     ResponseTooLarge,
     InvalidPayload,
 }
 
-/// Invalid wire shape or a source page that failed the sync-engine contract.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReadWireError {
     InvalidRequest,
@@ -24,20 +25,14 @@ pub enum ReadWireError {
     ResponseTooLarge,
 }
 
-/// A view cursor a later follow can send. The incarnation is the published
-/// character bound. The position is [`decimal_u64`], which is what the
-/// gateway's `Cursor::decode` parses before it answers `invalid_request`.
-pub fn conforming_view_cursor(cursor: &ConversationViewCursor) -> bool {
+pub fn conforming_view_cursor(cursor: &SessionViewCursor) -> bool {
     let length = cursor.incarnation.chars().count();
     (MIN_VIEW_CURSOR_INCARNATION_CHARACTERS..=MAX_VIEW_CURSOR_INCARNATION_CHARACTERS)
         .contains(&length)
         && decimal_u64(&cursor.position).is_ok()
 }
 
-/// Whether `cursor` is behind `floor` in the same incarnation. Another
-/// incarnation is a replacement, and an equal position is not behind. Positions
-/// compare as [`decimal_u64`], which is how the gateway decides row S5.
-pub fn view_cursor_behind(cursor: &ConversationViewCursor, floor: &ConversationViewCursor) -> bool {
+pub fn view_cursor_behind(cursor: &SessionViewCursor, floor: &SessionViewCursor) -> bool {
     if cursor.incarnation != floor.incarnation {
         return false;
     }
@@ -87,7 +82,6 @@ pub fn wire_scope(scope: &Scope) -> RecordScope {
     }
 }
 
-/// Decode standard canonical base64 into at most the admitted payload bytes.
 pub fn decode_payload(value: &str, maximum: usize) -> Result<Vec<u8>, ReadWireError> {
     let encoded_max = maximum
         .checked_add(2)
@@ -148,8 +142,6 @@ impl Write for CappedWriter {
     }
 }
 
-/// Serialize the actual generated page result in the product response envelope.
-/// The writer stops before allocating beyond `MAX_RECORD_RESPONSE_BYTES`.
 pub fn encode_response<T: Serialize>(
     request_id: &str,
     result: &T,
@@ -172,7 +164,6 @@ pub fn encode_response<T: Serialize>(
         .map_err(|_| ReadEncodeError::InvalidPayload)
 }
 
-/// Serialize a generated parameter DTO using the existing request frame owner.
 pub fn encode_request<T: Serialize>(
     id: &str,
     method: &str,

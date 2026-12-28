@@ -46,8 +46,8 @@ export default story(
       abort,
     )
 
-    const beforeView = await client.conversation.read(chatId)
-    const seen = new Set(beforeView.messages.map((message) => message.executionId))
+    const beforeView = await client.sessions.get({ sessionId: chatId })
+    const seen = new Set(beforeView.messages.map((message) => message.turnId))
     await agent.queueTurn({
       steps: [
         {
@@ -85,10 +85,10 @@ export default story(
     await page.getByRole("textbox", { name: "Message" }).first().fill("publish outputs")
     await page.getByRole("button", { name: "Send", exact: true }).first().click()
     await waitFor(
-      () => client.conversation.read(chatId),
+      () => client.sessions.get({ sessionId: chatId }),
       (view) =>
         view.messages.some(
-          (message) => !seen.has(message.executionId) && message.status === "completed",
+          (message) => !seen.has(message.turnId) && message.status === "completed",
         ),
       abort,
       "publish outputs turn to complete",

@@ -1,12 +1,10 @@
-// A process adapter: it starts and holds subprocesses for a port its caller
-// owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 use crate::{
     gateway_endpoint::application::GatewayEndpointAccess,
     surface_credential::SurfaceCredentials,
     vault::application::{
         contract::{VAULT_ERROR_CODES, VAULT_PASSPHRASE_CHANGE_STATES, VAULT_STATES},
-        Command, Failure, VaultConnection,
+        Command, Failure, VaultConnection, MAY_NOT_MANAGE,
     },
 };
 use std::{
@@ -32,7 +30,6 @@ impl Drop for Pipes {
         }
     }
 }
-/// One retained child belongs to the native application, not a webview's render.
 pub struct NativeVault {
     binary: PathBuf,
     endpoint: Arc<GatewayEndpointAccess>,
@@ -86,7 +83,7 @@ impl NativeVault {
         let address = url
             .strip_prefix("ws://")
             .ok_or(Failure::VaultUnavailable)?
-            .trim_end_matches("/session");
+            .trim_end_matches("/connection");
         let address: std::net::SocketAddr =
             address.parse().map_err(|_| Failure::VaultUnavailable)?;
         let mut child = ProcessCommand::new(&self.binary)
@@ -134,14 +131,13 @@ impl VaultConnection for NativeVault {
         self.next_request.fetch_add(1, Ordering::SeqCst)
     }
     fn command(&self, request: Command, request_id: u64) -> Result<serde_json::Value, Failure> {
-        if request
-            .passphrase
-            .as_ref()
-            .is_some_and(|value| value.len() > 16384)
+        if [&request.passphrase, &request.code]
+            .into_iter()
+            .flatten()
+            .any(|typed| typed.len() > 16384)
         {
             return Err(Failure::VaultUnavailable);
         }
-        // Reject overlap instead of accumulating passphrases or blocking worker queues.
         let mut slot = self.pipes.try_lock().map_err(|_| Failure::VaultBusy)?;
         if self.closed.load(Ordering::SeqCst) {
             return Err(Failure::VaultUnavailable);
@@ -165,11 +161,14 @@ impl VaultConnection for NativeVault {
         }
         let operation = request.operation();
         let unconfirmed = request.unconfirmed_failure();
-        let passphrase = request.passphrase;
+        let Command {
+            passphrase, code, ..
+        } = request;
         let bytes = Zeroizing::new(
             serde_json::to_vec(&WireCommand {
                 operation,
                 passphrase: passphrase.as_deref().map(|value| value.as_str()),
+                code: code.as_deref().map(|value| value.as_str()),
             })
             .map_err(|_| Failure::VaultUnavailable)?,
         );
@@ -177,13 +176,9 @@ impl VaultConnection for NativeVault {
             return Err(Failure::VaultUnavailable);
         }
         let pipes = slot.as_mut().ok_or(Failure::VaultUnavailable)?;
-        // Once any command bytes may have crossed the pipe, an I/O failure
-        // cannot establish that a passphrase change left storage untouched.
         let mut result = exchange(pipes, &bytes, operation).map_err(|_| unconfirmed);
         if connection_unusable(&result) {
             *slot = None;
-            // Status is a projection. Secret-bearing commands never replay after
-            // an uncertain delivery; their caller checks status explicitly.
             if operation == "status"
                 && !self.closed.load(Ordering::SeqCst)
                 && self.cancelled_through.load(Ordering::SeqCst) < request_id
@@ -249,9 +244,10 @@ fn connection_unusable(result: &Result<serde_json::Value, Failure>) -> bool {
                 && matches!(
                     reply["code"].as_str(),
                     Some(
-                        "vault_unavailable"
-                            | "vault_change_not_confirmed"
-                            | "vault_change_not_confirmed_audit_unavailable"
+                        "unavailable"
+                            | "vault_change_unconfirmed"
+                            | "vault_change_unconfirmed_unrecorded"
+                            | "vault_recovery_code_not_confirmed"
                     )
                 )
         }
@@ -277,16 +273,26 @@ fn reply(pipe: &mut BufReader<ChildStdout>, operation: &str) -> Result<serde_jso
     let reply: Reply =
         serde_json::from_slice(&read_line(pipe)?).map_err(|_| Failure::VaultUnavailable)?;
     let valid = match &reply {
+        Reply::Made(made) => made.ok && operation == "makeRecoveryCode",
+        Reply::Success(_) if operation == "makeRecoveryCode" => false,
         Reply::Success(success) => {
-            let states = if operation == "changePassphrase" {
-                VAULT_PASSPHRASE_CHANGE_STATES
-            } else {
-                VAULT_STATES
-            };
-            success.ok && states.contains(&success.status.state.as_str())
+            let status = &success.status;
+            success.ok
+                && if operation == "changePassphrase" {
+                    VAULT_PASSPHRASE_CHANGE_STATES.contains(&status.state.as_str())
+                        && status.short_password.is_none()
+                        && status.retry_after_seconds.is_none()
+                        && status.recovery_code_set_at_ms.is_none()
+                } else {
+                    VAULT_STATES.contains(&status.state.as_str())
+                        && status.short_password.is_some()
+                        && status.retry_after_seconds.is_some()
+                }
         }
         Reply::Refusal(refusal) => {
-            !refusal.ok && VAULT_ERROR_CODES.contains(&refusal.code.as_str())
+            !refusal.ok
+                && (refusal.code == MAY_NOT_MANAGE
+                    || VAULT_ERROR_CODES.contains(&refusal.code.as_str()))
         }
     };
     if !valid {
@@ -302,8 +308,20 @@ struct Ready {
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(untagged)]
 enum Reply {
+    Made(Made),
     Success(Success),
     Refusal(Refusal),
+}
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Made {
+    ok: bool,
+    made: MadeCode,
+}
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct MadeCode {
+    code: String,
 }
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
@@ -312,9 +330,15 @@ struct Success {
     status: ReplyStatus,
 }
 #[derive(serde::Deserialize, serde::Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ReplyStatus {
     state: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    short_password: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retry_after_seconds: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recovery_code_set_at_ms: Option<u64>,
 }
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
@@ -333,6 +357,8 @@ struct WireCommand<'a> {
     operation: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     passphrase: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<&'a str>,
 }
 
 #[cfg(all(test, unix))]

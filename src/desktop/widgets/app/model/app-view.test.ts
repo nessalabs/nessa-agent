@@ -1,4 +1,3 @@
-/** What a host draws for an app view (#349, What a host draws — app rows). */
 import { describe, expect, it } from "vitest"
 import { appDraws, appLines, firstView, type AppViewState } from "./app-view"
 import type { FailedReason, Lifecycle } from "./lifecycle"

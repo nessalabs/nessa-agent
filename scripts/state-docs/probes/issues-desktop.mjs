@@ -1,109 +1,11 @@
 const discussion = "desktop-provider-discussion"
-const feed = "desktop-workspace-issues-view"
 const moves = "desktop-workspace-issues-board-moves"
-const history = "desktop-workspace-issues-store-history"
 const children = "desktop-workspace-issues-sub-issues"
-const counts = "desktop-workspace-issues-counts"
 const viewer = "desktop-workspace-needs-you-viewer"
 const answer = "desktop-workspace-issue-decision-answer"
 const pages = "desktop-workspace-question-pages"
 
 export const probes = [
-  {
-    document: feed,
-    name: "Apply a page answer without the version check",
-    expectedRules: ["NeverBackwards", "LiveIsComplete"],
-    mutate: (spec) =>
-      spec.replace(
-        "/\\ Hold(Newer(page.i, page.s))",
-        "/\\ Hold([held EXCEPT ![page.i] = page.s])",
-      ),
-  },
-  {
-    document: feed,
-    name: "Drop the version check from every write to the copy",
-    expectedRules: ["NeverBackwards", "LiveIsComplete"],
-    mutate: (spec) =>
-      spec.replace(
-        "Newer(i, s) == [held EXCEPT ![i] = Max(held[i], s)]",
-        "Newer(i, s) == [held EXCEPT ![i] = s]",
-      ),
-  },
-  {
-    document: feed,
-    name: "Capture the feed head after the snapshot instead of before it",
-    expectedRules: ["LiveIsComplete"],
-    mutate: (spec) =>
-      spec
-        .replace(
-          "/\\ phase' = \"Loading\" /\\ cursor' = seq /\\ paged' = {}",
-          "/\\ phase' = \"Loading\" /\\ cursor' = cursor /\\ paged' = {}",
-        )
-        .replace(
-          "  /\\ synced' = (paged' = Issues)\n  /\\ UNCHANGED <<seq, stamp, cursor, drops, reopens>>",
-          "  /\\ synced' = (paged' = Issues)\n  /\\ cursor' = (IF paged' = Issues THEN seq ELSE cursor)\n  /\\ UNCHANGED <<seq, stamp, drops, reopens>>",
-        ),
-  },
-  {
-    document: feed,
-    name: "Show the board live after its first snapshot page",
-    expectedRules: ["LiveIsComplete"],
-    mutate: (spec) =>
-      spec.replace(
-        '/\\ phase\' = IF paged\' = Issues THEN "Live" ELSE "Loading"',
-        '/\\ phase\' = "Live"',
-      ),
-  },
-  {
-    document: feed,
-    name: "Go live on a resumed feed before the snapshot finished",
-    expectedRules: ["LiveIsComplete"],
-    mutate: (spec) =>
-      spec.replace(
-        'THEN /\\ phase\' = IF synced THEN "Live" ELSE "Loading"',
-        'THEN /\\ phase\' = "Live"',
-      ),
-  },
-  {
-    document: feed,
-    name: "Send a later change before an earlier one",
-    expectedRules: ["LiveIsComplete"],
-    mutate: (spec) =>
-      spec.replace(
-        "       /\\ \\A j \\in Issues: stamp[j] > cursor => stamp[i] <= stamp[j]\n",
-        "",
-      ),
-  },
-  {
-    document: feed,
-    name: "Keep the project's copy when the feed is refused",
-    expectedRules: ["EndedHoldsNothing"],
-    mutate: (spec) =>
-      spec.replace(
-        "/\\ phase' = \"Ended\" /\\ held' = Zero /\\ high' = Zero\n",
-        '/\\ phase\' = "Ended"\n  /\\ UNCHANGED <<held, high>>\n',
-      ),
-  },
-  {
-    document: feed,
-    name: "Apply a page answer that lands after the feed was refused",
-    expectedRules: ["EndedHoldsNothing"],
-    mutate: (spec) =>
-      spec.replace(
-        '  /\\ phase = "Loading" /\\ page.state = "read"\n  /\\ paged\' = paged \\cup {page.i}\n  /\\ Hold(Newer(page.i, page.s))\n  /\\ page\' = None\n  /\\ phase\' = IF paged\' = Issues THEN "Live" ELSE "Loading"',
-        '  /\\ phase \\in {"Loading", "Ended"} /\\ page.state = "read"\n  /\\ paged\' = paged \\cup {page.i}\n  /\\ Hold(Newer(page.i, page.s))\n  /\\ page\' = None\n  /\\ phase\' = IF phase = "Ended" THEN "Ended" ELSE IF paged\' = Issues THEN "Live" ELSE "Loading"',
-      ),
-  },
-  {
-    document: feed,
-    name: "Open a shared board again without moving its feed number on",
-    expectedRules: ["LiveIsComplete"],
-    mutate: (spec) =>
-      spec.replace(
-        "/\\ phase' = \"Idle\" /\\ page' = None /\\ reopens' = reopens + 1\n",
-        "/\\ phase' = \"Idle\" /\\ UNCHANGED page /\\ reopens' = reopens + 1\n",
-      ),
-  },
   {
     document: moves,
     name: "Clear every card's pending move on one answer",
@@ -173,44 +75,6 @@ export const probes = [
       spec.replace(
         "/\\ detail' = Max(detail, s) /\\ dhigh'",
         "/\\ detail' = s /\\ dhigh'",
-      ),
-  },
-  {
-    document: history,
-    name: "Let a card be dragged while the copy is not live",
-    expectedRules: ["NoCrossHistory"],
-    mutate: (spec) => spec.replace('  /\\ phase = "Live" /\\ req = 0', "  /\\ req = 0"),
-  },
-  {
-    document: history,
-    name: "Resume a feed whose cursor is ahead of a restored store",
-    expectedRules: ["LiveIsCurrentHistory", "NoCrossHistory"],
-    mutate: (spec) => spec.replace("IF inc = heldInc /\\ ~rewound", "IF inc = heldInc"),
-  },
-  {
-    document: history,
-    name: "Resume a feed from another incarnation",
-    expectedRules: ["LiveIsCurrentHistory", "NoCrossHistory"],
-    mutate: (spec) => spec.replace("IF inc = heldInc /\\ ~rewound", "IF ~rewound"),
-  },
-  {
-    document: history,
-    name: "Merge the new history's copy into the old one by version",
-    expectedRules: ["HeldIsReal"],
-    mutate: (spec) =>
-      spec.replace(
-        "/\\ held' = staged /\\ staged' = 0",
-        "/\\ held' = (IF held > staged THEN held ELSE staged) /\\ staged' = 0",
-      ),
-  },
-  {
-    document: history,
-    name: "Clear the board and page the new copy into it",
-    expectedRules: ["NoEmptyPaint"],
-    mutate: (spec) =>
-      spec.replace(
-        '     ELSE phase\' = "Staging"\n  /\\ UNCHANGED <<ver, epoch, inc, rewound, restores, held, heldInc, heldEpoch, staged, req, cross>>',
-        '     ELSE phase\' = "Staging"\n  /\\ held\' = IF phase\' = "Staging" THEN 0 ELSE held\n  /\\ UNCHANGED <<ver, epoch, inc, rewound, restores, heldInc, heldEpoch, staged, req, cross>>',
       ),
   },
   {
@@ -359,69 +223,6 @@ export const probes = [
         "/\\ ~Busy /\\ Shown(a) /\\ a \\notin unsure",
         "/\\ ~Busy /\\ Shown(a)",
       ),
-  },
-  {
-    document: counts,
-    name: "Count every project, not only those the person may read",
-    expectedRules: ["NoLeak"],
-    mutate: (spec) =>
-      spec.replace(
-        "Counted == [p \\in Projects |-> IF allowed[p] THEN open[p] ELSE Absent]",
-        "Counted == [p \\in Projects |-> open[p]]",
-      ),
-  },
-  {
-    document: counts,
-    name: "Keep the last list sent across a new subscription",
-    expectedRules: ["QuietAgrees"],
-    mutate: (spec) =>
-      spec.replace(
-        "/\\ told' = None /\\ dirty' = TRUE /\\ phase' = \"Opening\"",
-        "/\\ told' = told /\\ dirty' = TRUE /\\ phase' = \"Opening\"",
-      ),
-  },
-  {
-    document: counts,
-    name: "Let the timer run without a pass",
-    expectedRules: ["QuietAgrees"],
-    mutate: (spec) =>
-      spec.replace(
-        "/\\ dirty' = TRUE /\\ accessMoved' = FALSE",
-        "/\\ dirty' = dirty /\\ accessMoved' = FALSE",
-      ),
-  },
-  {
-    document: counts,
-    name: "Apply a list after the feed was refused",
-    expectedRules: ["EndedShowsNothing"],
-    mutate: (spec) => spec.replace('IF phase = "Live" /\\ m.s = mine', "IF m.s = mine"),
-  },
-  {
-    document: counts,
-    name: "Drop a list that arrives before its subscription is answered",
-    expectedRules: ["QuietAgrees"],
-    mutate: (spec) =>
-      spec.replace(
-        "THEN held' = m.c /\\ UNCHANGED shown",
-        "THEN UNCHANGED <<shown, held>>",
-      ),
-  },
-  {
-    document: counts,
-    name: "Resume the owner-wide feed instead of opening a fresh snapshot",
-    expectedRules: ["CardsAgree"],
-    mutate: (spec) =>
-      spec.replace(
-        "/\\ has' = allowed /\\ hidden' = {p \\in Projects : ~allowed[p]}",
-        "/\\ has' = has /\\ hidden' = {}",
-      ),
-  },
-  {
-    document: counts,
-    name: "Keep the feed open when a skipped project is readable again",
-    expectedRules: ["CardsAgree"],
-    mutate: (spec) =>
-      spec.replace("Regranted == \\E p \\in hidden : allowed[p]", "Regranted == FALSE"),
   },
   {
     document: pages,

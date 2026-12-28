@@ -1,6 +1,3 @@
-//! The composed `fetch` over a real protected connection to a scripted
-//! native peer and real files: the one JSON line, the typed exit, the
-//! recheck only after an authority refusal, and no output unless verified.
 use super::{fetch, kept};
 use crate::read_only_sync::application::held_file::{FetchFiles, Pause, BUSY_RETRY_DELAYS_MS};
 use crate::read_only_sync::domain::HeldFile;
@@ -10,11 +7,11 @@ use crate::read_only_sync::infrastructure::gateway::tests::session::{
 };
 use crate::read_only_sync::infrastructure::gateway::GatewayConnection;
 use crate::read_only_sync::infrastructure::held_file::DiskFiles;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::product::generated::product_method;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
+
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_session_view::domain::ConversationId;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::cell::Cell;
@@ -41,7 +38,10 @@ fn held(bytes: &[u8]) -> HeldFile {
 }
 fn refuse(socket: &mut PeerSocket, code: &str) {
     let read = request(socket);
-    assert_eq!(read.method, product_method::ARTIFACT_READ);
+    assert_eq!(
+        read.method,
+        nessa_contract_work::methods::names::ARTIFACTS_READ
+    );
     send(
         socket,
         OutgoingMessage::Response(ResponseFrame::failure(&read.id, code, "refused")),
@@ -62,14 +62,11 @@ fn serve(socket: &mut PeerSocket, bytes: &[u8]) {
         ),
     );
 }
-/// The one line `output` holds, parsed.
 fn line(output: &[u8]) -> Value {
     assert_eq!(output.iter().filter(|byte| **byte == b'\n').count(), 1);
     assert_eq!(output.last(), Some(&b'\n'));
     serde_json::from_slice(output).unwrap()
 }
-/// Run the composed fetch against `script`, with a recheck that counts how
-/// often it was asked.
 fn run(
     out: &Path,
     file: &HeldFile,
@@ -125,7 +122,7 @@ fn a_refused_fetch_leaves_no_output_and_no_empty_part() {
     let root = tempfile::tempdir().unwrap();
     let out = root.path().join("file.bin");
     let (result, value, asked) = run(&out, &held(&bytes()), |socket| {
-        refuse(socket, ConversationErrorCode::AttachmentNotFound.as_str())
+        refuse(socket, SessionErrorCode::AttachmentNotFound.as_str())
     });
     assert!(matches!(result, Err(CommandError::OnlineRefused)));
     assert_eq!(value["successful"], false);
@@ -144,7 +141,9 @@ fn a_refused_fetch_leaves_no_output_and_no_empty_part() {
 fn a_forbidden_range_asks_the_status_again() {
     let root = tempfile::tempdir().unwrap();
     let out = root.path().join("file.bin");
-    let (result, value, asked) = run(&out, &held(&bytes()), |socket| refuse(socket, "forbidden"));
+    let (result, value, asked) = run(&out, &held(&bytes()), |socket| {
+        refuse(socket, "not_allowed")
+    });
     assert!(matches!(result, Err(CommandError::OnlineRefused)));
     assert_eq!(asked, 1);
     assert_eq!(value["recheck"], json!({"enrollment":{"phase":"terminal"}}));
@@ -161,10 +160,7 @@ fn a_range_busy_past_the_bound_keeps_the_part_and_asks_nothing_more() {
     let (result, value, asked) = run(&out, &file, move |socket| {
         serve(socket, &served);
         for _ in 0..=BUSY_RETRY_DELAYS_MS.len() {
-            refuse(
-                socket,
-                ConversationErrorCode::TemporarilyUnavailable.as_str(),
-            );
+            refuse(socket, SessionErrorCode::Busy.as_str());
         }
     });
     assert!(matches!(result, Err(CommandError::OnlineRefused)));
@@ -173,7 +169,6 @@ fn a_range_busy_past_the_bound_keeps_the_part_and_asks_nothing_more() {
     assert_eq!(value["busyRetries"], "3");
     assert_eq!(value["reached"], "32768");
     assert!(!out.exists());
-    // The first range waits in the part for the next run.
     assert_eq!(entries(root.path()), 1);
 }
 
@@ -186,8 +181,6 @@ fn an_output_already_there_answers_before_anything_is_dialled() {
     assert!(kept(&file, &out, &mut output).is_none());
     assert!(output.is_empty());
 
-    // A part an earlier run left, held by no one, goes once the output is
-    // there and is the file.
     DiskFiles::new(&out, &file)
         .unwrap()
         .append(b"partial")
@@ -201,7 +194,6 @@ fn an_output_already_there_answers_before_anything_is_dialled() {
     assert_eq!(value["connectionCheck"], "notPerformed");
     assert_eq!(value["ranges"], "0");
     assert_eq!(value["recheck"], Value::Null);
-    // Only the output is left.
     assert_eq!(entries(root.path()), 1);
 
     fs::write(&out, b"someone's own file").unwrap();
@@ -215,7 +207,6 @@ fn an_output_already_there_answers_before_anything_is_dialled() {
     assert_eq!(fs::read(&out).unwrap(), b"someone's own file");
 }
 
-/// Every line has the same keys, answered before or after dialling.
 #[test]
 fn a_line_answered_before_dialling_has_the_keys_of_one_after() {
     let root = tempfile::tempdir().unwrap();

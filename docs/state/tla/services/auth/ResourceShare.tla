@@ -93,7 +93,7 @@ SetBG(b) ==
   /\ Registry /\ gLive /\ bInG # b /\ bInG' = b
   /\ UNCHANGED <<aIn, gLive, Rows, Work, Flags>>
 
-\* group.delete is refused (`group_has_shares`) while the grant store names
+\* groups.delete is refused (`group_has_shares`) while the grant store names
 \* G, asked under the registry's admission like `group_owns_resources`.
 DeleteG ==
   /\ Registry /\ gLive /\ ~shareG.on

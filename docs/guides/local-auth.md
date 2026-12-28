@@ -33,7 +33,7 @@ when the new one is written, because the server refuses to start on a file that
 still has it. Anything it cannot resolve — most often a clone where
 `(cd crates/nessa-sdk/harnesses/claude-acp && npm ci --omit=dev)` has not been
 run yet — is printed with the command that fixes it, and the gateway still
-starts, answering `conversations_not_configured` for chat. See
+starts, answering `not_supported` for chat. See
 [gateway chat](gateway-chat.md) for the section's fields.
 
 Everything below is the deliberate path, and the only path for a server you
@@ -70,10 +70,10 @@ nessa doctor
 nessa auth token | pbcopy  # macOS: paste into the browser sign-in form
 ```
 
-`auth token` authenticates as a CLI surface over `/session` and requests a new
+`auth token` authenticates as a CLI surface over `/connection` and requests a new
 browser credential from the gateway. It never opens the live registry. Each
-invocation creates a distinct member principal with only `server.read` and
-`conversation.write` on the authenticated gateway and organization. Tokens have no expiry by default, capped by the CLI credential's expiry.
+invocation creates a distinct member principal with only `machines.read`, `agents.read` and
+[every permission of a person's own work](#what-a-credential-may-do) on the authenticated gateway and organization. Tokens have no expiry by default, capped by the CLI credential's expiry.
 Use `nessa auth token --ttl 12h` (positive `s`, `m`, `h`, or `d` duration)
 for temporary access, or `--no-expiry` to state the default explicitly. Only the secret goes to stdout;
 request and credential IDs go to stderr. Issuance is never automatically retried.
@@ -119,18 +119,49 @@ orphan access to conversations associated with the old identity. It does not
 repair or preserve the old registry. A refusal-audit sink failure is reported
 after the original registry fault and never authorizes startup.
 
-The gateway serves authenticated WebSocket sessions at `/session`. The panel uses
+The gateway serves authenticated WebSocket sessions at `/connection`. The panel uses
 this protocol and automatically loads its own credential through the native host.
 `auth init` assigns it a distinct principal and private file at
 `auth/surfaces/nessa-panel.token`, with all currently implemented permissions:
-`server.read`, `conversation.read`, `conversation.write`, and `credential.manage`.
-The owner credential `auth init` writes carries the same four; `conversation.read`
-is what lets it pair a device, whose consent is to read conversations. Credentials
-issued before keep the grants they were issued with: run `auth recover-owner` (below)
-to bring the owner credential to the current grants, and re-provision the panel with
-`auth provision-surface --local --surface-id nessa-panel`.
-Use `auth init --local --owner-token-file /absolute/new.token --chat-grants server.read,conversation.write`
+every one of administration, and of a person's own reading and
+work (below). The owner credential `auth init` writes carries the same; `sessions.history`
+and `artifacts.read` are what let it pair a device, whose consent is to read
+conversations. Credentials issued before keep the grants they were issued with. A
+permission this gateway does not know allows nothing, and the gateway names it once in
+its log when it starts: run `auth recover-owner`
+(below) to bring the owner credential to the current grants, and re-provision the
+panel with `auth provision-surface --local --surface-id nessa-panel`. Do the same for
+`nessa-mcp`, for every other surface with the `--grants` it needs, and make outside apps' keys and phone pairings again.
+Use `auth init --local --owner-token-file /absolute/new.token --chat-grants machines.read,agents.read,projects.read,sessions.read,sessions.change`
 to restrict initial chat access. Client metadata never grants permissions.
+
+## What a credential may do
+
+Everything a person works with has its own permission, `<what>.read` or
+`<what>.change`, and a credential holds each by itself: `sessions.read` does not
+come with `sessions.change`.
+
+| What | Permissions |
+| --- | --- |
+| Chats | `sessions.read`, `sessions.change` |
+| Projects | `projects.read`, `projects.change` |
+| Issues | `issues.read`, `issues.change` |
+| Artifacts, folders and uploads | `artifacts.change` |
+| Docs edited together | `docs.change` |
+| A plugin's own records | `records.read`, `records.change` |
+| Shares, offers and guests | `sharing.read`, `sharing.change` |
+| The organization and its people | `organization.read`, `organization.change` |
+| Coding agents and their accounts | `agents.read`, `agents.change` |
+| MCP apps a chat shows | `plugins.read`, `plugins.change` |
+| Voice calls | `voice.read`, `voice.change` |
+| Workflows and their runs | `workflows.read`, `workflows.change` |
+| The desktop window | `window.read`, `window.change` |
+| Stored records, transcripts and the catalog of chats | `sessions.history` |
+| The gateway and where it can be reached | `machines.read` |
+| Signing the statement a visitor shows to another gateway | `organization.visit` |
+
+The permissions of administration, such as `organization.manage`, are for admins.
+A command that takes `--grants` refuses a name it does not know.
 
 ## Mint a restricted token
 
@@ -160,7 +191,7 @@ it does not grant authority.
     "state": "active"
   },
   "grants": [{
-    "action": "server.read",
+    "action": "machines.read",
     "resource": { "organizationId": "ORG_ID", "id": "GATEWAY_ID" }
   }]
 }
@@ -172,7 +203,7 @@ pnpm auth:cli issue --url ws://127.0.0.1:7421 --credential-file "$HOME/nessa-own
 
 The output path must be new. The CLI writes the secret privately and prints its
 credential metadata. This token can read server health; it cannot administer
-credentials. Connect through `NessaClient.connect` with `profile: "product"` and
+credentials. Connect through `connect` with `profile: "product"` and
 `auth: { credential }`, reading the credential from its protected file.
 
 A retry with the same request returns `secretUnavailable: true` and the original
@@ -222,20 +253,20 @@ authorization boundaries, and platform limits.
 Stop the gateway, then provision or replace the credential assigned to a surface:
 
 ```sh
-target/debug/nessa auth provision-surface --local --surface-id terminal --grants server.read
-target/debug/nessa auth provision-surface --local --surface-id nessa-panel --grants server.read,conversation.read,conversation.write,credential.manage
+target/debug/nessa auth provision-surface --local --surface-id terminal --grants machines.read
+target/debug/nessa auth provision-surface --local --surface-id nessa-panel
 target/debug/nessa auth provision-surface --local --surface-id nessa-mcp
 ```
 
 Each surface has a distinct principal, membership, and token. Reprovisioning revokes
-only that surface's prior credentials. Other surface names default to `server.read`;
-`nessa-panel` defaults to the owner set, and `nessa-mcp` defaults to
-`server.read`, `conversation.read`, and `conversation.write` (not `credential.manage`).
+only that surface's prior credentials. Other surface names default to `machines.read` and `agents.read`;
+`nessa-panel` defaults to the owner set, and `nessa-mcp` defaults to the same without
+administration.
 `nessa server --provision-local` creates the MCP file when it is absent.
 `nessa mcp` signs in with it. Add `--expires-at` for temporary access. This is an offline OS-authorized operation, never a capability
 selected by remote `client.id` or `surface` metadata.
 
-The Node SDK loads `auth/surfaces/<client.id>.token` automatically when `auth` is
+The Node SDK (`@nessa/client/node`) loads `auth/surfaces/<client.id>.token` automatically when `auth` is
 omitted, using its stage and `NESSA_DATA_DIR` / `NESSA_INSTANCE` namespace. A custom
 `CredentialSource` can use another host's private storage. The desktop panel injects
 its native source. Browser callers must supply a source or explicit credential.
@@ -246,21 +277,21 @@ loading. Remote connections require `wss:` in every stage, including development
 URLs containing user information are rejected.
 
 Surface principals have kind `integration`. Provisioning assigns `member` unless the
-selected grants include `credential.manage`, which requires `admin`. Reprovisioning
+selected grants include one of administration, which requires `admin`. Reprovisioning
 replaces the surface membership role and revokes its previous credentials in one
 commit. Owner recovery uses the registry's explicit `ownerMembershipId`, independent
 of record order. The current registry contract requires this field; there is no
 legacy fallback or automatic data migration.
 
-Issuance requires at least one supported grant. The method list in `auth.session`
+Issuance requires at least one supported grant. The method list in `connection.get`
 describes registered RPCs; it does not mean the caller may use them. Each protected
 request still checks its exact grants and current membership.
 
 Credential RPC failures distinguish `credential_conflict` (changed payload or
 conflicting identity), `credential_capacity` (configured limit),
 `credential_not_found`, and `credential_store_unavailable`. The first three are
-command rejections and are not automatically retried. Mutations retain their
-`requestId` in `NessaMutationError`; inspect its `cause` for the RPC error. Raise
+command rejections and are not automatically retried. Each is a `Refusal` with that
+`code`; pass your own `requestId` to repeat the same command. Raise
 capacity or change a conflicting command deliberately rather than blindly retrying.
 
 ## Configure limits without rebuilding
@@ -280,7 +311,7 @@ The following values are the defaults:
 {
   "registry": {
     "maxCredentials": 1000,
-    "maxRegistryBytes": 4194304,
+    "maxRegistryBytes": 8388608,
     "maxReceipts": 2000
   },
   "session": {
@@ -312,9 +343,9 @@ gateway listens on a network address it announces itself as
 the desktop's code.
 
 Enrolled desktop peer gateways with a native listener can use LivePage over
-direct TCP or the configured native relay. The follower first asks for support
-on its authenticated grant subscription and uses the ordinary Product path
-when support is absent. Set `"desktopLiveRecord": false` on the follower or
+direct TCP or the configured native relay. The follower asks when a
+conversation is selected and uses the ordinary Product path when the origin
+refuses. Set `"desktopLiveRecord": false` on the follower or
 `"recordCarrier": false` on the origin in the existing `native` section and
 restart that gateway to roll back.
 
@@ -366,23 +397,6 @@ meaningful actions/batches at checkpoints; a single admission must not grant an
 unlimited stream of future operations.
 
 Settings do not change platform private-file checks.
-
-## App authoring rollback floor
-
-The compatibility reader can validate a previously recorded `app.author` grant
-for an integration, including a revoked credential. This does not let any
-issuance path create that grant and does not authorize an app-authoring
-operation. The compatibility rule does not turn on an app feature.
-
-If authoring issuance is enabled in a later release, confirm first that all
-binaries that might open that live registry, including the rollback build,
-carry this reader support. Older readers reject the stored grant even after
-its credential is revoked. Roll back authoring by disabling its entry point
-and revoking the exact authoring credential through the current compatible
-registry owner, while keeping the current registry and its receipts. Do not
-replace it with a pre-provision snapshot: that can discard ordinary credential
-revocations and receipts recorded later. Replacing the surface token file does
-not itself revoke the credential.
 
 ## Windows storage
 
@@ -510,14 +524,15 @@ Tauri development retains its existing HTTP dev server. This does not add a
 remote gateway deployment or install a trusted CA automatically.
 
 Provision a dedicated browser surface token using the offline surface command
-above with `--surface-id nessa-browser --grants server.read,conversation.write`.
+above with `--surface-id nessa-browser --grants machines.read,agents.read,sessions.read,sessions.change,projects.read,issues.read,artifacts.change`,
+or the [permissions](#what-a-credential-may-do) that browser needs.
 Its token file is `auth/surfaces/nessa-browser.token` under the selected namespace.
 Provisioning is an offline command: follow the existing gateway-stop requirement.
 Enter that token once. Do not use the owner token for normal browser sessions.
 
 Browser endpoints require a trusted loopback Origin and a custom request header;
 the session is bound to the exact origin that signed in. No CORS access is enabled.
-Cookie authentication is accepted only on `/browser/session`; native `/session`
+Cookie authentication is accepted only on `/browser/session`; native `/connection`
 continues to require explicit credential evidence. Sign-out closes all sockets
 using that browser session on the next state check, without cancelling agents.
 

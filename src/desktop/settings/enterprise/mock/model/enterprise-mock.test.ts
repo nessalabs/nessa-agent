@@ -154,7 +154,7 @@ const REFUSALS: readonly (readonly [string, EnterpriseChange, string])[] = [
     "enterprise_view_too_old",
   ],
   ["stale", { kind: "inviteOrg", name: "Fieldwork" }, "enterprise_view_too_old"],
-  ["member", { kind: "addAdmin", person: "pe-orbit-1" }, "forbidden"],
+  ["member", { kind: "addAdmin", person: "pe-orbit-1" }, "not_allowed"],
 ]
 
 describe("enterprise mock state machine", () => {
@@ -197,7 +197,7 @@ describe("enterprise mock state machine", () => {
     expect(isAdmin(demoted.state)).toBe(false)
     expect(decide(demoted.state, { kind: "renameEnterprise", name: "Acme" })).toEqual({
       kind: "refused",
-      refusal: "forbidden",
+      refusal: "not_allowed",
     })
     expect(
       decide(demoted.state, { kind: "setRule", key: "listed", on: false }).kind,
@@ -233,7 +233,7 @@ describe("enterprise mock state machine", () => {
     expect(joined.state.orgRole).toBe("admin")
     expect(decide(joined.state, { kind: "renameEnterprise", name: "Mine" })).toEqual({
       kind: "refused",
-      refusal: "forbidden",
+      refusal: "not_allowed",
     })
   })
 

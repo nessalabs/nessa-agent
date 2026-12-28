@@ -14,10 +14,8 @@ use crate::agent_credentials::{
     },
 };
 
-/// Operating-system correlations for independently settling save work.
 pub struct RandomCredentialSaveIds;
 
-/// Audit sink used when desktop composition cannot resolve a trusted root.
 pub struct UnavailableCredentialSaveAudit;
 
 impl CredentialSaveAudit for UnavailableCredentialSaveAudit {
@@ -45,7 +43,6 @@ impl CredentialSaveIds for RandomCredentialSaveIds {
     }
 }
 
-/// Immutable local audit records for credential replacement intent and outcome.
 pub struct FileCredentialSaveAudit {
     trusted_root: PathBuf,
     relative_directory: PathBuf,

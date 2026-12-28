@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Settings › Accounts › GitHub: the row rests without a gateway; with one it
- * offers Connect, shows the code while the gateway waits and reads again
- * only then, shows the signed-in account with its picture and "Connected"
- * (its actions out only under the pointer or focus), and says why a try
- * ended.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -54,7 +47,6 @@ const button = (name: string) =>
     (each) => (each.getAttribute("aria-label") ?? each.textContent) === name,
   )
 
-/** A gateway whose state is `view`, changed by its actions as the gateway would. */
 function fake(initial: GithubView) {
   let view = initial
   const calls: string[] = []
@@ -131,11 +123,9 @@ it("connects, shows the code and where to enter it, and names the account once e
   expect(row()?.querySelector('[data-slot="settings-row-detail"]')?.textContent).toMatch(
     /^@octo /,
   )
-  expect(row()?.querySelector(".settings-github-status")?.textContent).toBe("Connected")
-  expect(row()?.querySelector("[data-github-repositories]")?.getAttribute("href")).toBe(
+  expect(host.querySelector("[data-github-repositories]")?.getAttribute("href")).toBe(
     installUrl,
   )
-  // Signed in, nothing waits on GitHub: the row stops reading on a timer.
   const reads = github.calls.filter((call) => call === "read").length
   await act(async () => vi.advanceTimersByTime(10_000))
   expect(github.calls.filter((call) => call === "read").length).toBe(reads)
@@ -174,7 +164,7 @@ it("draws the account's picture through the composed avatar, and only an initial
   expect(row()?.querySelector("img")).toBeNull()
 })
 
-it("keeps its actions in reach: one Tab away at rest, out while one is in flight or failed", async () => {
+it("keeps its actions in reach, also after one failed", async () => {
   const github = fake(connected)
   let answer: ((outcome: GithubOutcome) => void) | undefined
   const gateway: GithubGateway = {
@@ -182,24 +172,17 @@ it("keeps its actions in reach: one Tab away at rest, out while one is in flight
     disconnect: () => new Promise<GithubOutcome>((resolve) => (answer = resolve)),
   }
   await show(gateway)
-  // At rest the actions wait for the pointer or focus (settings.css). They
-  // stay in the tab order: opacity and pointer-events hide the pointer hit,
-  // not the controls. WebKit still needs Option+Tab to reach them.
-  expect(row()?.hasAttribute("data-github-settled")).toBe(true)
-  const link = row()?.querySelector<HTMLAnchorElement>("[data-github-repositories]")
-  const actions = row()?.querySelector(".settings-github-actions")
+  const link = host.querySelector<HTMLAnchorElement>("[data-github-repositories]")
   expect(link?.tabIndex).toBe(0)
-  expect(link?.getAttribute("aria-label")).toBe("Choose repositories")
-  expect(actions?.hasAttribute("inert")).toBe(false)
-  expect(actions?.getAttribute("aria-hidden")).toBeNull()
+  expect(link?.textContent).toBe("Choose repositories…")
   expect(button("Disconnect")?.disabled).toBe(false)
   await act(async () => button("Disconnect")?.click())
-  expect(row()?.hasAttribute("data-github-settled")).toBe(false)
+  expect(button("Disconnect")?.disabled).toBe(true)
   await act(async () =>
     answer?.({ ok: false, sentence: "The gateway is busy. Try again." }),
   )
   expect(state()).toBe("connected")
-  expect(row()?.hasAttribute("data-github-settled")).toBe(false)
+  expect(button("Disconnect")?.disabled).toBe(false)
 })
 
 it("shows a refused action's sentence over what the gateway now says", async () => {
@@ -256,7 +239,6 @@ it("keeps the code shown, and polling, when one read fails while it waits", asyn
   expect(state()).toBe("connecting")
   expect(row()?.querySelector("[data-github-code]")).not.toBeNull()
   expect(row()?.textContent).toContain("The gateway is busy.")
-  // The next read answers the same state: the failure is no longer said.
   fails = false
   await act(async () => vi.advanceTimersByTime(2_000))
   expect(state()).toBe("connecting")
@@ -287,7 +269,6 @@ it("lets a read slower than the poll finish, rather than overtaking it", async (
   const before = reads
   await act(async () => vi.advanceTimersByTime(2_000))
   expect(reads).toBe(before + 1)
-  // Two more polls pass while that read is out: neither starts another.
   await act(async () => vi.advanceTimersByTime(4_000))
   expect(reads).toBe(before + 1)
   await act(async () => answer?.({ ok: true, view: connected }))

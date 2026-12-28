@@ -1,0 +1,18 @@
+[package]
+name = "nessa-cloud-contract"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "What Nessa's cloud services send and take: the generated copy of the contract in nessa-pages, and nothing else"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+hex = "0.4"
+serde_json = "1"
+sha2 = "0.10"
+
+[lints]
+workspace = true

@@ -4,7 +4,7 @@ import { Provider } from "react-redux"
 import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
 import "../../styles.css"
-import type { AgentsDescribeResult } from "@nessa/client"
+import type { AgentsListDetailsResult } from "@nessa/client/internal"
 import described from "../../../../protocol/defaults/agents-described.json"
 import { learnAgents } from "../../../onboarding/model/onboarding"
 import { ClockProvider } from "../../../clock"
@@ -32,8 +32,10 @@ import { DecisionsProvider } from "../ui/chrome/decisions-source"
 import { DecisionAnswersProvider } from "../ui/decisions/decision-answers"
 import { DecisionPortsProvider } from "../ui/decisions/decision-ports"
 import { DecisionsHost } from "../ui/decisions/decisions-opening"
+import { MachineFoldersContext } from "../../folder-picker/ui/machine-folders-context"
+import { sampleMachineFolders } from "../../folder-picker/adapters/in-memory/sample-machine-folders"
 
-learnAgents(described as AgentsDescribeResult)
+learnAgents(described as AgentsListDetailsResult)
 
 const params = new URLSearchParams(location.search)
 const state = params.get("state") ?? "queue"
@@ -106,6 +108,27 @@ const invoices: Ask = {
   reason: "One layout is less to test.",
 }
 
+const place: Ask = {
+  askId: "d".repeat(32),
+  question: "Where is the code that trains the model?",
+  choices: [
+    {
+      label: "Choose a folder",
+      consequence: "I read the training script there and start from it.",
+      undo: "easy",
+      picks: "folder",
+    },
+    {
+      label: "Start from nothing",
+      consequence: "I write a small training script in this project.",
+      undo: "easy",
+    },
+  ],
+  recommended: 0,
+  reason: "Your own script already loads the data the way you want.",
+}
+const asksForFolder = state.startsWith("folder")
+
 const ruleQuestion: Ask = {
   askId: sampleRuleQuestionAskId,
   kind: "rule",
@@ -171,8 +194,8 @@ function makeStore(): { readonly store: Store; readonly decisions: DecisionSourc
           ...session,
           channelId: "payments",
           status: "needs-you" as const,
-          ask: webhooks,
-          title: "Billing webhooks",
+          ask: asksForFolder ? place : webhooks,
+          title: asksForFolder ? "Faster training" : "Billing webhooks",
           updatedAt: now - 300_000,
         }
       : session.id === second?.id
@@ -286,6 +309,22 @@ async function play() {
       await click("[data-decisions-transcript-toggle]")
       await scriptPlayed(base)
       return
+    case "folder-typed":
+      await click('[data-decisions-choice="Choose a folder"]')
+      return
+    case "folder-sending":
+    case "folder":
+    case "folder-chosen":
+      await click('[data-decisions-choice="Choose a folder"]')
+      await found('[role="option"]')
+      if (base === "folder") return
+      await click('[data-folder-window] [role="option"]')
+      Array.from(document.querySelectorAll<HTMLElement>("[data-folder-window] button"))
+        .find((each) => each.textContent === "Choose")
+        ?.click()
+      await found('[data-decisions-own="note"]')
+      if (base === "folder-sending") await click("[data-decisions-send]")
+      return
     case "rethink":
       await click("[data-decisions-rethink]")
       await click("[data-decisions-mic]")
@@ -344,26 +383,30 @@ function Frame({ children }: { children: (decisions: DecisionSource) => ReactNod
   return made ? <Provider store={made.store}>{children(made.decisions)}</Provider> : null
 }
 
+const folders = state === "folder-typed" ? undefined : sampleMachineFolders()
+
 function Preview() {
-  const held = state.startsWith("held") ? 600_000 : 300
+  const held = state.startsWith("held") || state === "folder-sending" ? 600_000 : 300
   return (
     <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
       <Frame>
         {(decisions) => (
-          <DecisionsProvider source={decisions}>
-            <DecisionPortsProvider insights={insights} call={call}>
-              <DecisionAnswersProvider holdMs={held}>
-                <div data-surface="window" style={{ minHeight: "100svh" }}>
-                  <DecisionsHost
-                    open
-                    on={{ sessionId: firstId() }}
-                    onClose={() => {}}
-                    title="Decisions"
-                  />
-                </div>
-              </DecisionAnswersProvider>
-            </DecisionPortsProvider>
-          </DecisionsProvider>
+          <MachineFoldersContext.Provider value={folders}>
+            <DecisionsProvider source={decisions}>
+              <DecisionPortsProvider insights={insights} call={call}>
+                <DecisionAnswersProvider holdMs={held}>
+                  <div data-surface="window" style={{ minHeight: "100svh" }}>
+                    <DecisionsHost
+                      open
+                      on={{ sessionId: firstId() }}
+                      onClose={() => {}}
+                      title="Decisions"
+                    />
+                  </div>
+                </DecisionAnswersProvider>
+              </DecisionPortsProvider>
+            </DecisionsProvider>
+          </MachineFoldersContext.Provider>
         )}
       </Frame>
     </ClockProvider>

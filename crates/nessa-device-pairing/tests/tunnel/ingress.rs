@@ -1,6 +1,3 @@
-//! The ingress over real loopback sockets, with a semaphore standing in for
-//! the listener's tunnel pool: what is upgraded, what is refused, and that
-//! the bytes cross both ways.
 use super::*;
 use crate::tunnel::application::{MemoryDeviceSecrets, SecretRevocation};
 use futures_util::{SinkExt, StreamExt};
@@ -131,13 +128,12 @@ async fn a_websocket_on_the_native_path_reaches_the_listener_and_bytes_cross() {
 async fn any_other_path_is_refused_and_reaches_nothing() {
     let mut serving = serve(4).await;
     let refused =
-        tokio_tungstenite::connect_async(format!("ws://{}/session", serving.address)).await;
+        tokio_tungstenite::connect_async(format!("ws://{}/connection", serving.address)).await;
     match refused {
         Err(tungstenite::Error::Http(response)) => assert_eq!(response.status(), 404),
         other => panic!("expected a 404, got {other:?}"),
     }
     assert!(serving.joined.try_recv().is_err());
-    // Its permit was given back once it was refused.
     tokio::time::timeout(REAL, async {
         while serving.pool.available_permits() != 4 {
             tokio::task::yield_now().await;
@@ -169,7 +165,6 @@ async fn strangers_holding_connections_cannot_keep_a_paired_device_out() {
         let mut stream = tokio::net::TcpStream::connect(serving.address)
             .await
             .unwrap();
-        // A complete upgrade with no secret, and the socket left open.
         tokio::io::AsyncWriteExt::write_all(
             &mut stream,
             b"GET /native HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n",
@@ -200,8 +195,6 @@ async fn strangers_holding_connections_cannot_keep_a_paired_device_out() {
     serving.stop().await;
 }
 
-/// Connections that never finish the upgrade stay within the pre-auth
-/// slots. The ones past that are closed, and none of them takes a tunnel permit.
 #[tokio::test]
 async fn incomplete_upgrades_stay_within_the_preauth_slots() {
     let mut serving = serve(4).await;
@@ -274,7 +267,6 @@ async fn a_revoked_device_is_rejected_and_takes_no_permit() {
     }
     assert!(serving.joined.try_recv().is_err());
     assert_eq!(serving.pool.available_permits(), 4);
-    // The path form of a secret that was never issued is the same refusal.
     let path = format!(
         "ws://{}/native/{}",
         serving.address,
@@ -317,8 +309,6 @@ async fn with_no_tunnel_the_listening_socket_alone_is_waited_on() {
     }
     let (joined, receiver) = mpsc::channel::<Tunneled>(1);
     let mut accept = TunneledAccept::new(Never, receiver);
-    // The tunnel's sender is gone (no tunnel, or it stopped): the closed
-    // source is not answered as a connection, and accept keeps waiting.
     drop(joined);
     assert!(
         tokio::time::timeout(Duration::from_millis(100), accept.accept())
@@ -328,8 +318,6 @@ async fn with_no_tunnel_the_listening_socket_alone_is_waited_on() {
     assert!(!accept.open);
 }
 
-/// Open sessions release the pre-auth slot when the upgrade finishes.
-/// More than four of them stay up, and a later handshake is still admitted.
 #[tokio::test]
 async fn open_sessions_leave_a_preauth_slot_for_the_next_handshake() {
     let permits = super::PREAUTH_CAPACITY + 2;

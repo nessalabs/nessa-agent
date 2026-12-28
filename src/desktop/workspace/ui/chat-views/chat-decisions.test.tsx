@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Decisions in Chat context (`decisions.tsx`), through the whole shell: the
- * latest three, waiting first, "See all" and a row opening the dialog, its
- * filters, a waiting decision answered there with the transcript's card,
- * and the list read again when the chat's ask changes.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -96,32 +90,30 @@ function decision(askId: string, askedAt: number, outcome: DecisionOutcome): Dec
   return { ask: ask(askId), askedAtMs: askedAt * minute, outcome }
 }
 
-/** Newest first, as the gateway lists them. */
 const settled: readonly Decision[] = [
   decision("d3", 75, {
     state: "decided",
-    settledBy: "chat" as const,
+    settledBy: "session" as const,
     text: "Not yet. Ask me Monday.",
     atMs: 80 * minute,
   }),
   decision("d2", 70, { state: "replaced", atMs: 75 * minute }),
   decision("d1", 60, {
     state: "decided",
-    settledBy: "chat" as const,
+    settledBy: "session" as const,
     text: "Ship",
     choice: 0,
     atMs: 61 * minute,
   }),
   decision("d4", 50, {
     state: "decided",
-    settledBy: "chat" as const,
+    settledBy: "session" as const,
     text: "Wait",
     choice: 1,
     atMs: 52 * minute,
   }),
 ]
 
-/** A source that answers with `list()` as it is when asked, and counts the reads and pauses. */
 function decisionsOf(list: () => readonly Decision[] | Error) {
   const reads: string[] = []
   const pauses: [string, string, boolean][] = []
@@ -224,7 +216,6 @@ describe("Decisions in the focus view", () => {
     expect(dialog()?.querySelector('[data-decision-detail="w"]')).not.toBeNull()
     expect(pressedFilter()).toBe("waiting")
     expect(listed()).toEqual(["w"])
-    // Not the chat's ask now: drawn as a record, never a card that sends.
     expect(dialog()?.querySelector("[data-owner-ask]")).toBeNull()
     expect(selectSession(store.getState(), "a")?.ask).toBeUndefined()
   })
@@ -560,7 +551,6 @@ describe("Decisions in the focus view", () => {
     const detail = () => dialog()?.querySelector('[data-decision-detail="auto"]')
     expect(detail()?.textContent).toContain("Auto-picked Ship")
     expect(detail()?.textContent).toContain("No answer in time")
-    // The pick's own words are not shown as something the person said.
     expect(detail()?.querySelector("blockquote")).toBeNull()
     await click(detail()?.querySelector("[data-change-answer]"))
     const offered = [
@@ -680,7 +670,6 @@ describe("Decisions in the focus view", () => {
     await frames()
     const line = host.querySelector('[data-owner-ask="live"] [data-auto-pick-line]')
     expect(line?.textContent).toContain("Picking Ship…")
-    // One for the ask's change, one because the pick is late.
     expect(reads.length).toBeGreaterThanOrEqual(before + 2)
   })
 

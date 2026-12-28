@@ -1,7 +1,8 @@
 # Nessa on AWS
 
-The machine image a team sandbox boots from is built here (`ami/`), and the
-stack that makes a cell's AWS resources is in `cdk/`. The EC2 sandbox
+The stack that makes a cell's AWS resources, the image its sandboxes boot
+from among them, is in `cdk/`. What only a sandbox on AWS needs is in
+`sandbox/`. The EC2 sandbox
 provider that uses them is `Ec2SandboxProvider` in `crates/nessa-sandbox`; its
 rules are in
 [sandbox-ec2-key.md](../../docs/state/services/gateway/sandbox-ec2-key.md).
@@ -51,22 +52,14 @@ refuses to start.
 ## The sandbox image
 
 A sandbox instance boots an AMI that holds the same files as the container
-image in `deploy/sandbox-image`. `ami/build.sh <region> <deployment> [image repository]` builds it:
+image in `deploy/sandbox-image`. The stack builds it in the cell's own account
+from the release's sandbox archive, tags it with its name and removes it with
+the stack or when a newer one took its place. The rules are in
+[aws-sandbox-image.md](../../design/features/gateway/aws-sandbox-image.md).
 
-```sh
-deploy/aws/ami/build.sh us-east-1 acme
-```
-
-It needs `packer`, the `aws` CLI and credentials that may run a build
-instance. Packer starts an arm64 Debian 12 instance, builds the container
-image from the current commit there, copies its files onto the root disk,
-installs the boot unit and makes the AMI. The script then tags the AMI
-`nessa_image = <repository>@sha256:<image id>` and prints that reference. Set
-it as the cell's sandbox image: the provider finds the AMI by that tag, and a
-spec whose image has no AMI is refused as not admitted.
-
-Build a new AMI whenever the sandbox image changes. Old AMIs can be
-deregistered once no sandbox record names their image.
+`deploy/sandbox-image/pack.sh <archive>` makes the archive from the current
+commit, and `deploy/sandbox-image/install-test.sh <archive>` installs it on
+Ubuntu 24.04 in a container, on a machine of the archive's own architecture.
 
 ### How a sandbox boots
 
@@ -107,7 +100,7 @@ The gateway role cannot read it.
   prove the policy, and check what EC2 answers a repeated client token after
   its instance is terminated, with the same user data and with other user
   data. A nightly run needs an AWS account, the
-  cell's stack and an AMI built.
+  cell's stack.
 - **Wake time.** A wake is a new instance restored from the last snapshot.
   Measure it on the first live run (launch to the runner's hello) before
   choosing sizes; a stopped instance that starts again is not used by the
@@ -119,7 +112,7 @@ The gateway role cannot read it.
 
 ## Checks
 
-The `gateway-contract` job of the pull request gate checks the Packer
-template and lints the scripts.
-`crates/nessa-sandbox/tests/ec2.rs` runs `ami/nessa-sandbox-boot` against a
+The `gateway-contract` job of the pull request gate lints the scripts and checks
+the stack; the host bundle workflow packs and installs the archive.
+`crates/nessa-sandbox/tests/ec2.rs` runs `sandbox/nessa-sandbox-boot` against a
 stand-in metadata service.

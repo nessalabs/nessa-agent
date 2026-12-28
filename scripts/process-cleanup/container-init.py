@@ -27,7 +27,6 @@ def processes():
                 'pgid': int(fields[2]),
             }
         except (OSError, ValueError, IndexError):
-            # /proc entries can disappear between listing and reading.
             continue
     return result
 
@@ -48,10 +47,9 @@ def packages():
 def main():
     test_name = sys.argv[1]
     before = processes()
-    # A container-local file avoids output-pipe capacity blocking the child.
     with open('/tmp/libtest-output', 'w+', encoding='utf-8') as output:
         child = subprocess.Popen(
-            ['/probe/nessa-sdk-tests', '--exact', test_name, '--nocapture', '--test-threads=1'],
+            ['/probe/nessa-acp-tests', '--exact', test_name, '--nocapture', '--test-threads=1'],
             stdout=output,
             stderr=subprocess.STDOUT,
         )
@@ -62,7 +60,6 @@ def main():
             timed_out = True
             child.kill()
             exit_code = child.wait(timeout=2)
-        # Tini needs time to collect adopted descendants after the direct test exits.
         time.sleep(1)
         after = processes()
         output.seek(0)
@@ -83,7 +80,6 @@ def main():
             'packages': packages(),
         }
         print(json.dumps(report), flush=True)
-        # The report was captured while PID 1 was still alive.
         time.sleep(1)
 
 

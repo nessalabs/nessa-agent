@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { story } from "../../src/index.ts"
 import { madeSince, sessions, sessionsThrough } from "../agent-sessions.ts"
 import { asApp, everyIssue } from "../client.ts"
+import { secondProject } from "../projects.ts"
 import { LEAD_AGENT, agentWorld } from "../world.ts"
 import { WITH_WINDOW, openProjectTasks, ownerWindow, row } from "../window/issues-view.ts"
 
@@ -26,6 +27,7 @@ export default story(
     world: agentWorld(),
   },
   async ({ people, agents, abort }) => {
+    const projectId = await asApp(people, secondProject)
     const agent = agents[LEAD_AGENT]
     const window = await ownerWindow(people)
     const page = window.page
@@ -50,7 +52,7 @@ export default story(
         )
       })
     const listed = await asApp(people, async (client) =>
-      (await everyIssue(client, "default")).find((each) => each.title === title),
+      (await everyIssue(client, projectId)).find((each) => each.title === title),
     )
     assert.ok(shown, "the window shows no numbered row")
     assert.ok(listed, "the gateway has no task with that title")
@@ -60,7 +62,7 @@ export default story(
       "the window's number is the gateway's",
     )
     assert.equal(listed.status, "working")
-    assert.ok(listed.lead?.threadId, "the task has no lead thread")
+    assert.ok(listed.lead?.sessionId, "the task has no lead thread")
     const through = await sessionsThrough(agent, title, abort)
     assert.deepEqual(
       madeSince(before, through.sessions),

@@ -1,0 +1,31 @@
+[package]
+name = "nessa-keychain"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+description = "One named secret in this computer's credential store: Keychain, Credential Manager or Secret Service"
+publish = false
+
+[dependencies]
+nessa-vault = { path = "../nessa-vault" }
+sha2 = "0.10"
+zeroize = "=1.9.0"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Use encrypted Secret Service sessions with interaction explicitly disabled.
+dbus-secret-service = { version = "=4.1.0", default-features = false, features = ["crypto-rust", "vendored"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+core-foundation-sys = "0.8"
+security-framework = "3.7"
+security-framework-sys = "2.17"
+
+[target.'cfg(not(any(target_os = "macos", target_os = "linux")))'.dependencies]
+keyring = { version = "=3.6.3", default-features = false, features = ["windows-native"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

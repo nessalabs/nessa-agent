@@ -447,12 +447,13 @@ fn spec_bcookie_004_audit_without_value() {
     assert_eq!(parsed["cookie"], "device_posture");
     assert_eq!(parsed["result"], "set");
     assert!(failed.contains("\"timeout\""));
-    let keys: Vec<_> = parsed
+    let mut keys: Vec<_> = parsed
         .as_object()
         .expect("object")
         .keys()
         .cloned()
         .collect();
+    keys.sort();
     assert_eq!(keys, vec!["cookie", "host", "initiator", "result"]);
 }
 

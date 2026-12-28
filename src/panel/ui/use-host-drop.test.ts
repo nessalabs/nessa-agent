@@ -1,17 +1,4 @@
 // @vitest-environment jsdom
-/**
- * What the panel does with a drop the host describes.
- *
- * The host half of this is tested in `src-tauri/src/attachments/dropping.rs`
- * and the seam between them by `refusal.rs`'s two-way name check. What is left
- * — and what is here — is the routing: a drag of files must reach the *same*
- * call a picker selection reaches, and a drag of anything else must reach the
- * readers that already knew what to do with it.
- *
- * Nothing here can perform a drag. What it can do is hand the hook exactly what
- * the host emits, which is a serialized struct with a test of its own on the
- * other side.
- */
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import * as React from "react"
 import { act } from "react"
@@ -29,13 +16,6 @@ import type { ChosenFile } from "../../host"
 
 type Dropped = Parameters<Parameters<typeof onAttachmentDropped>[0]>[0]
 
-/**
- * Which draft each drop was bound to, standing in for the attachments hook.
- *
- * The hook learns this from the host at the gesture and has its own tests for
- * it; what is tested here is that every answer a drop gives is routed by that
- * name rather than by whatever is on screen when the answer arrives.
- */
 const destination = (conversationId: string) =>
   ({
     store: {},
@@ -58,7 +38,6 @@ const actions = {
   pasteAttachment: vi.fn(),
   refuse: vi.fn(),
 }
-/** The handler the hook registered, once it has subscribed. */
 let deliver: (dropped: Dropped) => void
 let drag: (over: boolean) => void
 let container: HTMLElement
@@ -123,16 +102,11 @@ afterEach(async () => {
 
 it("sends dropped files down the same route a picked selection takes", async () => {
   const target = bound.get("b1")
-  // Both, in one drop, because the type is what decides and the gesture is
-  // not: the hook hands the whole selection over untouched and
-  // `addChosenFiles` splits it, exactly as it does for `+`.
   const dropped = [file("shot.png", "image/png"), file("ContentView.swift", "")]
 
   await act(async () => deliver(dropOf({ files: dropped })))
 
   expect(actions.addChosenFiles).toHaveBeenCalledWith(dropped, target)
-  // Nothing was classified here. A second opinion about what an image is is
-  // the defect this feature already had once.
   expect(actions.pasteAttachment).not.toHaveBeenCalled()
   expect(actions.addImageUrl).not.toHaveBeenCalled()
   expect(actions.refuse).not.toHaveBeenCalled()
@@ -184,8 +158,6 @@ it("keeps one host subscription across owner replacement and ignores it after un
 })
 
 it("pastes dragged prose, which no longer reaches the page any other way", async () => {
-  // The page receives no `drop` event at all now, so this is the only route
-  // dragged text has. The host read these three off the drag pasteboard.
   bound.clear()
   await act(async () =>
     deliver(
@@ -227,11 +199,6 @@ it("downloads an image dragged off a web page, which also has no other route", a
 
 it("says why a drop was turned away, in the panel's own words and on its own draft", async () => {
   const target = bound.get("b1")
-  // The host's reason, through the one function that knows its vocabulary —
-  // and on the conversation the drop landed on. A folder refused forty seconds
-  // later used to land on whichever tab was open by then: the draft it was
-  // really about lost its tile with no explanation, and a different draft was
-  // told about a file it had never seen.
   await act(async () =>
     deliver(
       dropOf({
@@ -251,16 +218,11 @@ it("draws the drop target while a drag is over the panel, and stops on the drop"
   await act(async () => drag(true))
   expect(dragging).toBe(true)
 
-  // The drop itself puts it down, rather than waiting for a `leave` that a
-  // completed drag never sends.
   await act(async () => deliver(dropOf({ files: [file("a.pdf", "application/pdf")] })))
   expect(dragging).toBe(false)
 })
 
 it("answers the handlers that are current when the drop lands", async () => {
-  // The subscription is made once, at mount. A drop three tabs later must not
-  // reach the handlers that were current then — which is what capturing the
-  // actions in the effect would do.
   const later = vi.fn()
   await act(async () => {
     actions.addChosenFiles = later
@@ -273,10 +235,6 @@ it("answers the handlers that are current when the drop lands", async () => {
 })
 
 it("routes every terminal answer by the drop's own name, whatever arrives when", async () => {
-  // Two drops on two drafts, answering out of order — which is what two
-  // fetches of different sizes do, one of them forty-five seconds long. Files
-  // and refusals alike belong to the drop that produced them, not to the tab
-  // in front of somebody when the answer lands.
   const targetB1 = bound.get("b1")
   const targetB2 = bound.get("b2")
   const targetB3 = bound.get("b3")

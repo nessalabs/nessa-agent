@@ -1,6 +1,3 @@
-//! Retryable desktop gateway reconciliation; native effects enter through the owned port.
-//! `host_ownership` retains the desktop service-label lease before journal recovery
-//! and shared writes. Gateway, reconciliation and stop workers share its lifetime.
 mod host_ownership;
 mod ports;
 mod service;

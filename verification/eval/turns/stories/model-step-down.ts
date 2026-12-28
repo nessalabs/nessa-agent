@@ -31,7 +31,7 @@ export default story(
     try {
       await advancedMode(page, context.abort)
       await closeSettings(page, context.abort)
-      const dock = await openChat(page, selection.conversationId)
+      const dock = await openChat(page, selection.sessionId)
       const shield = dock.locator(chat.accessShield)
       const shown = () => shield.getAttribute("data-access-mode")
       await waitFor(

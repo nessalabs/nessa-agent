@@ -1,11 +1,9 @@
 import type { ArtifactDraftStore } from "../../application/ports"
 import type { StoredDraft } from "../../model/artifact-draft"
-import type { ArtifactKey } from "../../model/artifacts"
+import { artifactIdentity, sameArtifact, type ArtifactKey } from "../../model/artifacts"
 
 const database = "nessa.desktop.artifact-drafts"
 const objects = "drafts"
-
-const idOf = (key: ArtifactKey) => `${key.sessionId}\n${key.artifactId}`
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -38,8 +36,8 @@ export function isStoredDraft(value: unknown, key: ArtifactKey): value is Stored
   if (!value || typeof value !== "object") return false
   const draft = value as Partial<StoredDraft>
   return (
-    draft.key?.sessionId === key.sessionId &&
-    draft.key.artifactId === key.artifactId &&
+    draft.key !== undefined &&
+    sameArtifact(draft.key, key) &&
     typeof draft.baseVersion === "number" &&
     typeof draft.baseText === "string" &&
     typeof draft.text === "string" &&
@@ -58,14 +56,16 @@ export function draftStoreHere(): ArtifactDraftStore {
 export function indexedDbDraftStore(): ArtifactDraftStore {
   return {
     async read(key) {
-      const found = await run<unknown>("readonly", (store) => store.get(idOf(key)))
+      const found = await run<unknown>("readonly", (store) =>
+        store.get(artifactIdentity(key)),
+      )
       return isStoredDraft(found, key) ? found : undefined
     },
     async write(draft) {
-      await run("readwrite", (store) => store.put(draft, idOf(draft.key)))
+      await run("readwrite", (store) => store.put(draft, artifactIdentity(draft.key)))
     },
     async remove(key) {
-      await run("readwrite", (store) => store.delete(idOf(key)))
+      await run("readwrite", (store) => store.delete(artifactIdentity(key)))
     },
   }
 }
@@ -74,13 +74,13 @@ export function memoryDraftStore(): ArtifactDraftStore {
   const held = new Map<string, StoredDraft>()
   return {
     async read(key) {
-      return held.get(idOf(key))
+      return held.get(artifactIdentity(key))
     },
     async write(draft) {
-      held.set(idOf(draft.key), draft)
+      held.set(artifactIdentity(draft.key), draft)
     },
     async remove(key) {
-      held.delete(idOf(key))
+      held.delete(artifactIdentity(key))
     },
   }
 }

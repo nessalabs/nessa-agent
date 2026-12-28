@@ -1,35 +1,22 @@
-/**
- * Settings › Terminal › Resume in words: a program rule as typed and as
- * read, and a kept program's line. The gateway checks every rule again; this
- * only stops a rule it would refuse before it is sent.
- */
-
-/** One program rule: which program, where, with what, and Allow or Never. */
 export interface ResumeRule {
-  /** `*`, a file name, or an absolute path. */
   readonly program: string
   readonly action: "allow" | "never"
   readonly folder?: string
   readonly args?: string[]
 }
 
-/** A program kept now, and whether it comes back at the next restart. */
 export interface KeptProgram {
   readonly command: string
   readonly comesBack: boolean
 }
 
-/** A rule as the person types it. */
 export interface RuleDraft {
   readonly program: string
   readonly folder: string
-  /** Arguments the command must hold, separated by spaces. */
   readonly args: string
   readonly action: "allow" | "never"
 }
 
-/** The rule to send: the draft trimmed, its arguments split. The gateway
- * decides whether it is acceptable; see {@link RuleRefused}. */
 export function draftRule(draft: RuleDraft): ResumeRule {
   const folder = draft.folder.trim()
   const args = draft.args.split(/\s+/).filter(Boolean)
@@ -41,10 +28,8 @@ export function draftRule(draft: RuleDraft): ResumeRule {
   }
 }
 
-/** The part of a rule the gateway refused, or `count` for too many rules. */
 export type RefusedPart = "program" | "folder" | "args" | "count"
 
-/** The gateway refused the rules it was sent and kept the ones it had. */
 export class RuleRefused extends Error {
   readonly part: RefusedPart
 
@@ -55,7 +40,6 @@ export class RuleRefused extends Error {
   }
 }
 
-/** What to fix, for a refused part. */
 export function refusalMessage(part: RefusedPart): string {
   switch (part) {
     case "program":
@@ -69,7 +53,6 @@ export function refusalMessage(part: RefusedPart): string {
   }
 }
 
-/** A rule's line under its program: "Allow · in /work · with --resume". */
 export function describeRule(rule: ResumeRule): string {
   const parts: string[] = [rule.action === "never" ? "Never" : "Allow"]
   if (rule.program === "*") parts[0] += " every program"
@@ -78,7 +61,6 @@ export function describeRule(rule: ResumeRule): string {
   return parts.join(" · ")
 }
 
-/** A kept program's line: its command, and whether it comes back. */
 export function savedProgramDetail(saved: KeptProgram): string {
   const fate = saved.comesBack
     ? "Comes back after a restart"

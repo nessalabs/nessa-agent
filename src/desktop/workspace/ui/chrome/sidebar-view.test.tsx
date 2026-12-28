@@ -31,7 +31,7 @@ function show(state: SidebarViewState) {
           <div className="workspace-content">
             <div data-pane-focused>
               <div className="desktop-composer">
-                <textarea />
+                <textarea data-composer-field />
               </div>
             </div>
           </div>

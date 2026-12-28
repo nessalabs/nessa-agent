@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuites name="nessa-eval" tests="8" failures="2" errors="0" skipped="1" time="64.750">
+<testsuites name="nessa-eval" tests="7" failures="2" errors="0" skipped="1" time="22.750">
   <testsuite name="eval.turns" tests="6" failures="1" errors="0" skipped="1" time="22.750">
     <testcase classname="eval.turns.gateway-health" name="[EVAL-001|test|local-gateway-answers-health] local gateway answers health" time="1.250"/>
     <testcase classname="eval.turns.budget-refusal" name="[TTOKEN-012|test|budget-refusal-shows-on-turn] budget refusal shows on turn" time="0.000"><skipped message="not reached: agent.modelClient"/></testcase>
@@ -11,10 +11,7 @@
 2. fault: restart gateway
 3. subscribe</failure></testcase>
   </testsuite>
-  <testsuite name="LEGACY-stress" tests="1" failures="0" errors="0" skipped="0" time="30.000">
-    <testcase classname="legacy.stress.turns" name="reply" time="30.000"/>
-  </testsuite>
-  <testsuite name="LEGACY-checks" tests="1" failures="1" errors="0" skipped="0" time="12.000">
-    <testcase classname="legacy.checks.turns" name="verification/desktop/scripts/turn-outcomes.mjs" time="12.000"><failure message="exited with 1"></failure></testcase>
+  <testsuite name="eval" tests="1" failures="1" errors="0" skipped="0" time="0.000">
+    <testcase classname="eval.required" name="this run requires world.postgres" time="0.000"><failure message="no NESSA_EVAL_POSTGRES_URL"></failure></testcase>
   </testsuite>
 </testsuites>

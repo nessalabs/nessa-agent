@@ -1,5 +1,5 @@
 ---- MODULE PairingWaiting ----
-\* One owner connection's `pairing.waiting` forwarder: it reads the open
+\* One owner connection's `pairings.waitingChanged` forwarder: it reads the open
 \* introductions, sends them, and sleeps until the introductions-changed
 \* signal moves, the earliest expiry passes or its retry timer fires.
 \*
@@ -18,7 +18,7 @@ vars == <<fw, last, fails, delay, reads, closed>>
 
 \* Read outcomes. Busy and a stale revision are the registry's;
 \* policyUnavailable is an owner authorization that could not be evaluated, or
-\* an admission answered temporarily_unavailable;
+\* an admission answered busy;
 \* denied and revoked are standing refusals of the session.
 Outcomes == {"ok", "busy", "policyUnavailable", "denied", "revoked"}
 Passing == {"busy", "policyUnavailable"}

@@ -27,9 +27,10 @@ fn unavailable(what: &str) -> Refusal {
 
 fn not_sent(error: SendError) -> Refusal {
     match error {
-        SendError::Credentials(why) | SendError::NotConnected(why) | SendError::Lost(why) => {
-            Refusal::Unavailable(why)
-        }
+        SendError::SignedOut(why)
+        | SendError::Credentials(why)
+        | SendError::NotConnected(why)
+        | SendError::Lost(why) => Refusal::Unavailable(why),
         SendError::Clock => unavailable("no wall clock"),
     }
 }

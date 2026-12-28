@@ -21,19 +21,19 @@ sources:
   - src/desktop/settings/ui/permission-rule-rows.tsx
   - src/desktop/settings/ui/permission-rule-rows.test.tsx
   - src/desktop/settings/adapters/permission-rules-gateway.ts
-  - crates/nessa-gateway/src/product/trusted_apps.rs
-  - crates/nessa-conversation/src/application/service/app_calls.rs
-  - crates/nessa-conversation/src/infrastructure/trusted_apps.rs
-  - crates/nessa-conversation/src/infrastructure/settings_audit.rs
-  - crates/nessa-gateway/tests/product/trusted_apps.rs
-  - crates/nessa-conversation/tests/conversation/settings_audit.rs
+  - crates/nessa-gateway-work/src/installed_apps/trusted.rs
+  - crates/nessa-conversation/src/application/service/tools/app_calls.rs
+  - crates/nessa-conversation-stores/src/infrastructure/trusted_apps.rs
+  - crates/nessa-conversation-stores/src/infrastructure/settings_audit.rs
+  - crates/nessa-gateway-work/tests/installed_apps.rs
+  - crates/nessa-conversation-stores/tests/conversation/settings_audit.rs
 ---
 
 # Revoke remembered app access
 
 Open Settings → Privacy & Permissions → Access and revoke the app remembered by **Always allow this app**. Trust is gateway-wide by MCP server, so the next app message requires approval again. This is separate from a tool permission rule scoped to a project, from removing an MCP server, and from cancelling an already admitted app action.
 
-The list and revoke product methods require `credential.manage`; a paired device's ordinary session lacks that grant. The server name is the trust identity. An empty name is refused. A gateway with no MCP apps reports no trusted servers, and revoking absent trust is an unchanged result.
+The list and revoke product methods require `plugins.manage`; a paired device's ordinary session lacks that grant. The server name is the trust identity. An empty name is refused. A gateway with no MCP apps reports no trusted servers, and revoking absent trust is an unchanged result.
 
 ```mermaid
 stateDiagram-v2
@@ -62,7 +62,7 @@ An applied audit failure returns an error after trust has already changed. The p
 
 ## Implementation evidence
 
-[Product tests](../../../../../crates/nessa-gateway/tests/product/trusted_apps.rs) cover request validation. [Settings audit tests](../../../../../crates/nessa-conversation/tests/conversation/settings_audit.rs) retain server identity and reject contradictory rewrites. [App-message tests](../../../../../crates/nessa-conversation/tests/conversation/app_messages.rs) exercise remembered trust and removal. [Access rows](../../../../../src/desktop/settings/ui/permission-rule-rows.test.tsx) cover app listing, revoke ownership and stale reads. No new proof is attributed to the existing permission-rule model.
+[Product tests](../../../../../crates/nessa-gateway-work/tests/installed_apps.rs) cover request validation. [Settings audit tests](../../../../../crates/nessa-conversation-stores/tests/conversation/settings_audit.rs) retain server identity and reject contradictory rewrites. [App-message tests](../../../../../crates/nessa-conversation/tests/conversation/app_messages.rs) exercise remembered trust and removal. [Access rows](../../../../../src/desktop/settings/ui/permission-rule-rows.test.tsx) cover app listing, revoke ownership and stale reads. No new proof is attributed to the existing permission-rule model.
 
 ## Verification scope
 

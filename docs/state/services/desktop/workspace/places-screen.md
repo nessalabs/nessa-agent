@@ -22,10 +22,10 @@ model:
   config: tla/services/desktop/workspace/PlacesScreen.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-12T19:06:14.082Z
+  date: 2026-12-22T20:48:12.954Z
   config: tla/services/desktop/workspace/PlacesScreen.cfg
-  modelDigest: 69df510dd72c4ab7641640194e00308bfd32afe799b83de114b41ba74422d04c
-  states: 1501
+  modelDigest: 00491bb47305548a05bf51844469a2dce24bc494e6df75a976df5842d9890dca
+  states: 1609
   held:
     - TypeOK
     - NothingHiddenUnderPage
@@ -45,7 +45,13 @@ layout's own sidebar, the session list, the chats and the right panel.
 for now) in the sidebar and the chosen place's page beside it. nessa's mark
 at the sidebar's foot flips between them. [Shared with you](shared-with-you.md)
 and the [Library](library-feed.md) are pages like a place's, shown beside the
-Tasks sidebar; opening an artifact from the Library brings its chat in front.
+Tasks sidebar; opening an artifact from the Library brings its chat in front. In the Issues
+layout the Library is a [Space with tabs](project-tabs.md#the-librarys-tabs)
+instead, and the artifact opens there. The Library also
+holds one [published page's settings](../../../../../design/features/desktop/share.md):
+the same screen with a `page` named in the opening its state carries, so the Library row and its
+breadcrumb lead back to the whole list. The model has one Library state for both,
+because every rule here holds the same with or without a page named.
 
 ```mermaid
 stateDiagram-v2
@@ -56,10 +62,15 @@ stateDiagram-v2
     Shared --> Places: the mark
     Places --> Tasks: work brought in front
     Shared --> Tasks: work brought in front
-    Tasks --> Library: the Library row
+    Tasks --> Library: the Library row, or another part of the window (on a tab, with Where chosen)
     Library --> Tasks: work brought in front (an artifact opened)
+    Tasks --> PageSettings: All settings, from an artifact's Share box
+    Library --> PageSettings: a published page's settings
+    PageSettings --> Library: Library, or the page deleted
+    PageSettings --> Tasks: work brought in front
     Places --> Places: the sidebar shown, hidden, dragged or folded; a column changed by an agent or the window's width; the panel or list key (declined); the switcher's key
     Shared --> Shared: the same
+    Library --> Library: the same, or the chat behind it deleted elsewhere
 ```
 
 ## Who owns what
@@ -83,8 +94,13 @@ see it.
 
 ## What does not
 
-The page is not made of the window's columns, so changing them leaves it
-where it is:
+The chat in front going away by itself: deleted from another client, or no
+longer listed. The window falls back to another chat or a new one under the
+page, and nobody asked for that one (`chatInFrontWent`). Work brought in front
+after it still turns back.
+
+The page is not made of the window's columns either, so changing them leaves
+it where it is:
 
 - the sidebar's button or key, dragging its edge, and the window's width
   folding it;
@@ -127,8 +143,8 @@ when the page opens holds whatever the columns do after.
 
 - `NothingHiddenUnderPage`: while a page shows, nothing new was brought in
   front since it opened.
-- `ColumnsKeepScreen`: a column change, a declined key or a key that only
-  asks never changes the screen.
+- `ColumnsKeepScreen`: a column change, a declined key, a key that only
+  asks or the chat in front going away never changes the screen.
 - `NoColumnControlsOnPage`: a page offers no right panel or session list
   controls.
 - `PageOwnsTheWindow`: on a page the sidebar can be reached and the right

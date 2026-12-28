@@ -1,5 +1,3 @@
-//! The process adapter behind [`ServerProcesses`]: a dynamic app's server
-//! started with [`Command`]. The only place this crate names a process type.
 #![allow(clippy::disallowed_types)]
 
 use std::fs::{self, File};
@@ -9,7 +7,6 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 
 use super::server::{ServerLaunch, ServerProcess, ServerProcesses};
 
-/// Programs started with [`Command`]: what the app host composes.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SystemServerProcesses;
 
@@ -19,7 +16,6 @@ impl ServerProcesses for SystemServerProcesses {
             .map_err(|error| format!("{}: {error}", launch.log.display()))?;
         let errors = log.try_clone().map_err(|error| error.to_string())?;
         let mut command = Command::new(&launch.program);
-        // Nothing of Nessa's own environment reaches it but what is set here.
         for (name, _) in std::env::vars_os() {
             if name.to_string_lossy().starts_with("NESSA_") {
                 command.env_remove(name);
@@ -68,7 +64,6 @@ impl ServerProcess for SystemServerProcess {
     }
 }
 
-/// The server's log, readable by its owner only.
 fn private_log(path: &Path) -> io::Result<File> {
     let mut options = fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
@@ -77,12 +72,9 @@ fn private_log(path: &Path) -> io::Result<File> {
         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         options.mode(0o600);
         let file = options.open(path)?;
-        // A log left by an older build keeps its mode on open.
         file.set_permissions(fs::Permissions::from_mode(0o600))?;
         Ok(file)
     }
-    // On Windows the launcher folder is in the user's own profile, whose
-    // ACL already keeps other users out.
     #[cfg(not(unix))]
     options.open(path)
 }

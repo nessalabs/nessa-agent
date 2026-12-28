@@ -1,4 +1,3 @@
-//! The background command MCP boundary; session identity comes from the relay.
 use crate::conversation::{
     application::{
         background_tasks::{
@@ -10,8 +9,8 @@ use crate::conversation::{
     domain::{BackgroundCommand, BackgroundTaskId},
 };
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
+use nessa_sdk::sessions::SessionId;
+use nessa_session_view::domain::ConversationId;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::{Arc, OnceLock};
@@ -27,7 +26,7 @@ impl BackgroundTools {
         })
     }
     pub(super) fn attach(&self, service: ConversationService) {
-        let _ = self.service.set(service);
+        assert!(self.service.set(service).is_ok(), "service wired once");
     }
 }
 #[derive(Deserialize)]
@@ -57,8 +56,6 @@ struct Task {
 }
 
 pub(super) struct Arguments;
-// Claude reports the argument object; Codex reports its MCP envelope. Decode
-// both current provider representations here, before comparing domain values.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum ObservedInput {
@@ -106,11 +103,11 @@ impl BuiltInServer for BackgroundTools {
     fn configuration(&self) -> Vec<String> {
         vec!["background-tasks".into()]
     }
-    fn skills(&self) -> Option<&nessa_sdk::domain::mcp_skills::SkillCatalog> {
-        static SKILLS: std::sync::OnceLock<nessa_sdk::domain::mcp_skills::SkillCatalog> =
+    fn skills(&self) -> Option<&nessa_sdk::mcp_skills::SkillCatalog> {
+        static SKILLS: std::sync::OnceLock<nessa_sdk::mcp_skills::SkillCatalog> =
             std::sync::OnceLock::new();
         Some(SKILLS.get_or_init(|| {
-            use nessa_sdk::domain::mcp_skills::{SkillCatalog, SkillDefinition, SkillFile};
+            use nessa_sdk::mcp_skills::{SkillCatalog, SkillDefinition, SkillFile};
             SkillCatalog::new(vec![SkillDefinition {
                 skill_path: "nessa-background".to_owned(),
                 files: vec![SkillFile::markdown(

@@ -8,10 +8,9 @@ import {
   NessaCredentialUnavailableError,
   type CredentialSource,
   type GatewayEndpointSource,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { gatewayPort } from "../../../env/gateway-ports"
 
-/** The native host verifies the server publication before returning its URL. */
 export function nativeGatewayEndpointSource(): GatewayEndpointSource | undefined {
   if (!hasNativeHost()) return undefined
   return {
@@ -24,7 +23,6 @@ export function nativeGatewayEndpointSource(): GatewayEndpointSource | undefined
   }
 }
 
-/** The native host exposes only the bundled chat credential, never arbitrary paths. */
 export function nativeCredentialSource(): CredentialSource | undefined {
   if (!hasNativeHost()) return undefined
   return {

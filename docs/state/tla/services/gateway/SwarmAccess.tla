@@ -9,6 +9,7 @@ Ask == 0
 Auto == 1
 Full == 2
 Modes == {Ask, Auto, Full}
+OneMode == {Ask}
 Busy == {"running", "waiting"}
 
 VARIABLES exists, owner, parent, chan, mode, ownerMode, pending, turn, epoch, init, src, fresh, asked,
@@ -67,6 +68,13 @@ OwnerSend(t) ==
 
 AgentSend(p, c) ==
   /\ p # c /\ CanUseThreadTools(p) /\ owner[c] = owner[p]
+  /\ Begin(c, "agent", p)
+  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, review, answered, flip, stoppedEp, captured, continued, refusedAt, asked>>
+
+Leads(p, c) == p = Root /\ chan[Root] /\ c # Root /\ chan[c]
+
+LeadSend(p, c) ==
+  /\ turn[p] = "running" /\ init[p] = "agent" /\ Leads(p, c) /\ owner[c] = owner[p]
   /\ Begin(c, "agent", p)
   /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, review, answered, flip, stoppedEp, captured, continued, refusedAt, asked>>
 
@@ -196,7 +204,7 @@ Step ==
   \/ \E t \in Threads, e \in 1..MaxEpoch : OwnerAllow(t, e)
   \/ Restart
   \/ \E t \in Threads, m \in Modes : OwnerAsksMode(t, m)
-  \/ \E p, c \in Threads : AgentSend(p, c) \/ AgentClose(p, c)
+  \/ \E p, c \in Threads : AgentSend(p, c) \/ LeadSend(p, c) \/ AgentClose(p, c)
   \/ \E p \in Threads, c \in Kids : \E w \in Asks(c) : Spawn(p, c, w)
 
 TypeOK ==
@@ -222,9 +230,9 @@ SpawnNeverRaisesStep ==
     /\ (asked'[c] = Unasked /\ ~chan[parent'[c]] => mode'[c] = Ask)
 SpawnNeedsAnOwnerTurnBelowTheLimitStep ==
   \A c \in Kids : Made(c) => init[parent'[c]] = "owner" /\ (Limit = 0 \/ AtWork(parent'[c]) < Limit)
-SendNeedsAnOwnerTurnOfTheSameOwnerStep ==
+SendNeedsAnOwnerTurnOrTheLeadStep ==
   \A c \in Threads : (Started(c) /\ init'[c] = "agent" /\ src'[c] \in Threads)
-        => init[src'[c]] = "owner" /\ turn[src'[c]] = "running" /\ owner[src'[c]] = owner[c]
+        => (init[src'[c]] = "owner" \/ Leads(src'[c], c)) /\ turn[src'[c]] = "running" /\ owner[src'[c]] = owner[c]
 CloseOnlyWhatItCreatedStep ==
   \A c \in Threads : (~closing[c] /\ closing'[c])
         => parent[c] # None /\ init[parent[c]] = "owner" /\ turn[parent[c]] = "running"
@@ -234,7 +242,7 @@ Slips ==
   \cup (IF NoCallOnAStoppedTurnStep THEN {} ELSE {"NoCallOnAStoppedTurn"})
   \cup (IF SpawnNeverRaisesStep THEN {} ELSE {"SpawnNeverRaises"})
   \cup (IF SpawnNeedsAnOwnerTurnBelowTheLimitStep THEN {} ELSE {"SpawnNeedsAnOwnerTurnBelowTheLimit"})
-  \cup (IF SendNeedsAnOwnerTurnOfTheSameOwnerStep THEN {} ELSE {"SendNeedsAnOwnerTurnOfTheSameOwner"})
+  \cup (IF SendNeedsAnOwnerTurnOrTheLeadStep THEN {} ELSE {"SendNeedsAnOwnerTurnOrTheLead"})
   \cup (IF CloseOnlyWhatItCreatedStep THEN {} ELSE {"CloseOnlyWhatItCreated"})
 
 Next == Step /\ slipped' = slipped \cup Slips
@@ -245,7 +253,7 @@ ReviewedCallsMatchTheirReview == "ReviewedCallsMatchTheirReview" \notin slipped
 NoCallOnAStoppedTurn == "NoCallOnAStoppedTurn" \notin slipped
 SpawnNeverRaises == "SpawnNeverRaises" \notin slipped
 SpawnNeedsAnOwnerTurnBelowTheLimit == "SpawnNeedsAnOwnerTurnBelowTheLimit" \notin slipped
-SendNeedsAnOwnerTurnOfTheSameOwner == "SendNeedsAnOwnerTurnOfTheSameOwner" \notin slipped
+SendNeedsAnOwnerTurnOrTheLead == "SendNeedsAnOwnerTurnOrTheLead" \notin slipped
 CloseOnlyWhatItCreated == "CloseOnlyWhatItCreated" \notin slipped
 
 ControlScope == slipped = {} /\ TLCGet("level") <= 5

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { story, waitFor } from "../../src/index.ts"
 import { asApp } from "../client.ts"
+import { secondProject } from "../projects.ts"
 import { agentWorld } from "../world.ts"
 import {
   WITH_WINDOW,
@@ -22,8 +23,9 @@ export default story(
     world: agentWorld(),
   },
   async ({ people, world, abort }) => {
+    const projectId = await asApp(people, secondProject)
     const opened = await asApp(people, (client) =>
-      client.issues.create({ projectId: "default", title: TITLE }),
+      client.issues.create({ projectId, title: TITLE }).then(({ issue }) => issue),
     )
     const window = await ownerWindow(people)
     const page = window.page
@@ -70,8 +72,10 @@ export default story(
       abort,
       "the card to move again once the board is live",
     )
-    const stored = await asApp(people, (client) => client.issues.read(opened.issueId))
+    const stored = await asApp(people, (client) =>
+      client.issues.get({ issueId: opened.issueId }),
+    )
     assert.equal(stored.issue.status, "todo")
-    assert.equal(stored.issue.version, opened.version)
+    assert.equal(stored.issue.revision, opened.revision)
   },
 )

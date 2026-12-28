@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 import {
   fullestOf,
   limitOf,
-  reached,
   resetText,
   scopeKey,
   shareText,
@@ -44,7 +43,6 @@ describe("cost limits", () => {
     expect(shareText(limit({ spentMicros: 400_000_000 }))).toBe("100%")
     expect(shareText(limit({ limitMicros: 0, spentMicros: 0 }))).toBe("100%")
     expect(spentShare(limit({ spentMicros: 900_000_000 }))).toBe(1)
-    expect(reached(limit({}))).toBe(false)
   })
 
   it("[USAGE-003|test|quiet-limit-cell] shows the fuller of a day and a month limit", () => {

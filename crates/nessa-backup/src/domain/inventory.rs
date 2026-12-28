@@ -1,6 +1,3 @@
-//! The stores one gateway cut must name, including both local outboxes.
-
-/// One durable store the cut joins and reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum StoreKind {
     CanonicalRecords,
@@ -19,6 +16,7 @@ pub enum StoreKind {
     RelayConfiguration,
     LeaseRecords,
     ArtifactHolds,
+    Artifacts,
     DeviceCredentials,
     PeerCredentials,
     EnvironmentPeerCredentials,
@@ -30,7 +28,6 @@ pub enum StoreKind {
 }
 
 impl StoreKind {
-    /// The spelling used in the manifest.
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::CanonicalRecords => "canonical-records",
@@ -49,6 +46,7 @@ impl StoreKind {
             Self::RelayConfiguration => "relay-configuration",
             Self::LeaseRecords => "lease-records",
             Self::ArtifactHolds => "artifact-holds",
+            Self::Artifacts => "artifacts",
             Self::DeviceCredentials => "device-credentials",
             Self::PeerCredentials => "peer-credentials",
             Self::EnvironmentPeerCredentials => "environment-peer-credentials",
@@ -60,15 +58,10 @@ impl StoreKind {
         }
     }
 
-    /// The device outbox and the environment outbox. A failure or a skipped
-    /// row aborts the cut instead of publishing the other stores without it.
-    /// `a_failed_outbox_source_aborts_the_cut` and
-    /// `a_skipped_outbox_row_aborts_the_cut`.
     pub const fn requires_every_row(self) -> bool {
         matches!(self, Self::DeviceOutbox | Self::EnvironmentOutbox)
     }
 
-    /// The store a manifest token names, if it is one this cut keeps.
     pub fn parse(token: &str) -> Option<Self> {
         WRITER_INVENTORY
             .iter()
@@ -77,10 +70,6 @@ impl StoreKind {
     }
 }
 
-/// Every store a cut joins, in the order their snapshots are taken.
-///
-/// The device outbox and the environment outbox are pinned with the other
-/// stores, before deletion fences are appended.
 pub const WRITER_INVENTORY: &[StoreKind] = &[
     StoreKind::CanonicalRecords,
     StoreKind::ConversationMetadata,
@@ -98,6 +87,7 @@ pub const WRITER_INVENTORY: &[StoreKind] = &[
     StoreKind::RelayConfiguration,
     StoreKind::LeaseRecords,
     StoreKind::ArtifactHolds,
+    StoreKind::Artifacts,
     StoreKind::DeviceCredentials,
     StoreKind::PeerCredentials,
     StoreKind::EnvironmentPeerCredentials,
@@ -128,12 +118,11 @@ mod tests {
             .iter()
             .filter(|kind| !kind.requires_every_row())
             .all(|kind| !kind.as_str().contains("outbox")));
-        assert_eq!(WRITER_INVENTORY.len(), 24);
+        assert_eq!(WRITER_INVENTORY.len(), 25);
         let mut ordered = WRITER_INVENTORY.to_vec();
         ordered.sort();
         ordered.dedup();
         assert_eq!(ordered.len(), WRITER_INVENTORY.len());
-        // Exhaustive so a new store cannot compile until the inventory names it.
         for kind in WRITER_INVENTORY {
             match kind {
                 StoreKind::CanonicalRecords
@@ -152,6 +141,7 @@ mod tests {
                 | StoreKind::RelayConfiguration
                 | StoreKind::LeaseRecords
                 | StoreKind::ArtifactHolds
+                | StoreKind::Artifacts
                 | StoreKind::DeviceCredentials
                 | StoreKind::PeerCredentials
                 | StoreKind::EnvironmentPeerCredentials

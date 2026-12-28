@@ -5,10 +5,7 @@ use crate::agents::infrastructure::LaunchedAgentCredentials;
 use crate::desktop_runtime::application::ConversationData;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::desktop_runtime::domain::RetirementRefusal;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-use crate::desktop_runtime::infrastructure::ConversationDirectory;
 use nessa_auth::{
-    adapters::local::BootstrapRequest,
     application::dto::{
         CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
         OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
@@ -16,8 +13,12 @@ use nessa_auth::{
     application::ports::AccessAdmission,
     domain::{CredentialId, GroupId, Owner, OwnerRef, PrincipalId},
 };
+use nessa_auth_adapters::local::BootstrapRequest;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use nessa_conversation_local::desktop_runtime::ConversationDirectory;
 use nessa_enterprise::application::EnterpriseIdSource;
-use nessa_gateway::{enterprise::infrastructure::RandomIds, env::MockEnv};
+use nessa_enterprise::link::infrastructure::RandomIds;
+use nessa_gateway_host::env::MockEnv;
 use std::{
     future::Future,
     sync::Mutex,
@@ -25,10 +26,6 @@ use std::{
     time::Duration,
 };
 
-/// A configuration naming both agents, with no file on disk for either.
-///
-/// Nothing here needs to exist: these are the paths the probe would stat, and
-/// this is the code that decides which agents it gets to stat at all.
 fn both_agents() -> AgentsConfig {
     let runtimes: serde_json::Map<String, serde_json::Value> = [AgentId::CLAUDE, AgentId::OPENCODE]
         .into_iter()
@@ -52,16 +49,6 @@ fn both_agents() -> AgentsConfig {
     .unwrap()
 }
 
-/// An agent the gateway could not start, with the agent already installed, is
-/// not one the probe is asked about.
-///
-/// `providers` leaves an agent out for either of two reasons and only one of
-/// them is a fact about this installation. A command nobody has installed yet
-/// is a command somebody can install, and the probe re-stats it on every ask so
-/// that setup keeps offering the button. A provider that could not be built
-/// with everything already on disk failed on something no install re-asks, and
-/// letting the probe stat that command would have it answer `ready` for an
-/// agent no conversation can be opened on.
 #[test]
 fn an_agent_this_run_cannot_start_is_not_one_readiness_answers_for() {
     let config = both_agents();
@@ -86,9 +73,6 @@ fn an_agent_this_run_cannot_start_is_not_one_readiness_answers_for() {
     );
 }
 
-/// No agents configured is no agents to answer for, which is not the same
-/// answer as an agent that is configured and unstartable — it is setup having
-/// nothing to list.
 #[test]
 fn a_gateway_configured_with_no_agents_answers_for_none() {
     assert!(launch_files(None, &HashSet::new(), &uncaptured()).is_empty());
@@ -110,13 +94,13 @@ fn listed(
     )
     .and_then(|listing| listing.compiled_defaults(snapshot))
     .unwrap();
-    crate::product::agents_listing::AgentsListing::list(&listing, snapshot).unwrap()
+    nessa_gateway_machines::agent_programs::AgentsListing::list(&listing, snapshot).unwrap()
 }
 
 #[test]
 fn spec_catalog_004_a_model_the_override_adds_is_never_offered_auto_at_launch() {
     use nessa_catalog::application::{CatalogInputs, CatalogReader};
-    use nessa_sdk::application::agent_execution::providers::ApprovalMode;
+    use nessa_sdk::providers::ApprovalMode;
     let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
     let document = serde_json::json!({
         "models": [{
@@ -149,12 +133,11 @@ fn spec_catalog_004_a_model_the_override_adds_is_never_offered_auto_at_launch() 
             .map(|choice| choice.id)
             .collect::<Vec<_>>()
     };
-    assert!(nessa_sdk::infrastructure::acp::vendors::approval_modes(
-        AgentId::ANTIGRAVITY,
-        "gemini-test-1"
-    )
-    .iter()
-    .any(|choice| choice.id == ApprovalMode::Auto));
+    assert!(
+        nessa_sdk::acp::vendors::approval_modes(AgentId::ANTIGRAVITY, "gemini-test-1")
+            .iter()
+            .any(|choice| choice.id == ApprovalMode::Auto)
+    );
     assert_eq!(ids("gemini-test-1"), vec![ApprovalMode::Ask]);
     let baseline = catalog
         .models()
@@ -223,7 +206,7 @@ fn spec_catalog_004_a_model_the_override_adds_is_listed_ask_only_and_never_a_def
         &catalog.current(),
     );
     let modes = |id: &str| {
-        offered.agents[0]
+        offered.items[0]
             .models
             .iter()
             .find(|model| model.model_id == id)
@@ -276,9 +259,9 @@ fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
             &nessa_catalog::infrastructure::baseline().unwrap(),
         ),
     );
-    assert_eq!(offered.agents.len(), 2);
+    assert_eq!(offered.items.len(), 2);
     assert_eq!(offered.default_agent, "codex");
-    for agent in &offered.agents {
+    for agent in &offered.items {
         let selected = agent
             .models
             .iter()
@@ -289,9 +272,9 @@ fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
         assert_eq!(selected.approval_modes[1].id, WireApprovalMode::Auto);
         assert_eq!(selected.approval_modes[2].id, WireApprovalMode::Full);
     }
-    assert_eq!(offered.agents[0].agent, "claude");
-    assert_eq!(offered.agents[1].agent, "codex");
-    for agent in &offered.agents {
+    assert_eq!(offered.items[0].agent, "claude");
+    assert_eq!(offered.items[1].agent, "codex");
+    for agent in &offered.items {
         for model in &agent.models {
             let ids: Vec<_> = model
                 .approval_modes
@@ -323,16 +306,23 @@ fn opened(result: Result<Arc<LocalReceiverAuthority>, RunError>) {
     }
 }
 
-fn namespace_with_registry() -> (tempfile::TempDir, std::path::PathBuf, LocalCredentialStore) {
+fn namespace_with_registry() -> (
+    tempfile::TempDir,
+    std::path::PathBuf,
+    std::sync::Arc<nessa_auth_adapters::local::RegistryFile>,
+) {
     let directory = tempfile::tempdir().unwrap();
     let namespace = directory.path().join("namespace");
     nessa_local_storage::create_directory(&namespace.join("auth")).unwrap();
-    let store = LocalCredentialStore::open(
-        namespace.join("auth"),
-        "credentials.json",
-        std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let file = std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
+            namespace.join("auth"),
+            "credentials.json",
+            std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    );
+    let store = SignInStore::new(std::sync::Arc::clone(&file));
     store
         .bootstrap(BootstrapRequest {
             gateway_id: "gateway".into(),
@@ -352,7 +342,7 @@ fn namespace_with_registry() -> (tempfile::TempDir, std::path::PathBuf, LocalCre
             credential_id: "credential".into(),
             issued_at: SystemClock.unix_seconds() - 1,
             expires_at: None,
-            grants: ["credential.manage".into()]
+            grants: ["organization.manage".into()]
                 .into_iter()
                 .map(|action| CredentialGrantDto {
                     action,
@@ -364,15 +354,15 @@ fn namespace_with_registry() -> (tempfile::TempDir, std::path::PathBuf, LocalCre
                 .collect(),
         })
         .unwrap();
-    (directory, namespace, store)
+    (directory, namespace, file)
 }
 
 struct StartupClock;
 
 #[tokio::test]
 async fn product_revoke_waits_for_effect_hold_and_survives_observer_loss() {
-    let (_directory, _namespace, store) = namespace_with_registry();
-    let store = Arc::new(store);
+    let (_directory, _namespace, file) = namespace_with_registry();
+    let store = Arc::new(SignInStore::new(file));
     let id = CredentialId::new("credential").unwrap();
     let hold = store.hold(&id).await.unwrap();
     let admin = Arc::new(LocalAdmin {
@@ -389,9 +379,6 @@ async fn product_revoke_waits_for_effect_hold_and_survives_observer_loss() {
             })
             .await
     });
-    // Tokio's fair lock queues a later reader behind the physical revoke
-    // writer. Observe that ordering before cancelling the socket observer;
-    // merely yielding would allow a late worker to pass the old try-write path.
     tokio::time::timeout(Duration::from_secs(2), async {
         loop {
             let mut probe = std::pin::pin!(store.hold(&id));
@@ -434,9 +421,6 @@ fn startup_environment(namespace: &Path) -> Environment {
     config
 }
 
-/// Offline owner recovery and panel rotation commit revocations while the
-/// gateway is stopped. Startup reconciles both into the inventory before
-/// returning routes, while the replacement credentials remain active.
 #[tokio::test]
 async fn startup_records_offline_credential_rotations_once() {
     use nessa_backup::application::DeletionLogStore;
@@ -445,12 +429,15 @@ async fn startup_records_offline_credential_rotations_once() {
     let directory = tempfile::tempdir().unwrap();
     let namespace = directory.path().join("namespace");
     nessa_local_storage::create_directory(&namespace.join("auth")).unwrap();
-    let store = LocalCredentialStore::open(
-        namespace.join("auth"),
-        "credentials.v1.json",
-        Arc::new(CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let file = std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
+            namespace.join("auth"),
+            "credentials.v1.json",
+            Arc::new(CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    );
+    let store = SignInStore::new(std::sync::Arc::clone(&file));
     let owner_person = EnterpriseIdSource::person_id(&RandomIds);
     let now = SystemClock.unix_seconds();
     store
@@ -473,7 +460,7 @@ async fn startup_records_offline_credential_rotations_once() {
             issued_at: now - 1,
             expires_at: None,
             grants: vec![CredentialGrantDto {
-                action: "credential.manage".into(),
+                action: "organization.manage".into(),
                 resource: ResourceDto {
                     organization_id: "org".into(),
                     id: "gateway".into(),
@@ -487,14 +474,14 @@ async fn startup_records_offline_credential_rotations_once() {
                 "panel",
                 request.into(),
                 credential.into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 now,
                 None,
             )
             .unwrap();
     }
     store
-        .recover_owner("owner-new".into(), &["credential.manage"], now, None)
+        .recover_owner("owner-new".into(), &["organization.manage"], now, None)
         .unwrap();
     nessa_local_storage::create_directory(&namespace.join("receiver-access")).unwrap();
     let log = FileDeletionLog::open(namespace.join("backup")).unwrap();
@@ -503,6 +490,7 @@ async fn startup_records_offline_credential_rotations_once() {
     let config = startup_environment(&namespace);
     let signer = super::super::native_pairing::restore_statement_signer(
         &namespace,
+        Arc::new(nessa_auth_adapters::local::DeviceStore::new(file)),
         Arc::new(store),
         Arc::new(SystemClock),
     )
@@ -560,8 +548,6 @@ async fn startup_records_offline_credential_rotations_once() {
     assert_eq!(log.load().await.unwrap(), captured);
 }
 
-/// Startup cannot report reconciled deletion evidence while a committed
-/// source is unreadable. The authenticated prior inventory remains intact.
 #[tokio::test]
 async fn startup_refuses_an_unreadable_committed_fence_source() {
     use nessa_backup::application::DeletionLogStore;
@@ -583,8 +569,9 @@ async fn startup_refuses_an_unreadable_committed_fence_source() {
     .unwrap();
     let log = FileDeletionLog::open(namespace.join("backup")).unwrap();
     let empty = log.load().await.unwrap();
-    let (before, _) = empty
-        .append(nessa_backup::domain::DeletionFence::conversation("previously-deleted").unwrap());
+    let (before, _) = empty.append(
+        nessa_backup::domain::DeletionFence::conversation("previously-deleted", 7, false).unwrap(),
+    );
     log.store(&empty, &before).await.unwrap();
     let config = startup_environment(&namespace);
     let leader = super::super::leader::lead(&config).await.unwrap();
@@ -593,12 +580,11 @@ async fn startup_refuses_an_unreadable_committed_fence_source() {
     assert_eq!(log.load().await.unwrap(), before);
 }
 
-/// Native pairing opens the receiver journal. That must not create
-/// `conversations/`, which retirement reads as conversation data still there.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn a_native_only_journal_is_not_conversation_data() {
-    let (_directory, namespace, store) = namespace_with_registry();
+    let (_directory, namespace, file) = namespace_with_registry();
+    let store = nessa_auth_adapters::local::DeviceStore::new(file);
     assert!(!receiver_cleanup_owed(&store).unwrap());
     opened(receiver_access(&namespace, &store, "policy"));
     let journal = receiver_journal(&namespace);
@@ -612,12 +598,10 @@ fn a_native_only_journal_is_not_conversation_data() {
     );
 }
 
-/// An absent journal is created when nothing owes a fence, and left absent
-/// when an enrollment still does. Creating one would make that fence a
-/// missing receiver.
 #[test]
 fn a_missing_journal_is_not_recreated_while_cleanup_is_owed() {
-    let (_directory, namespace, store) = namespace_with_registry();
+    let (_directory, namespace, file) = namespace_with_registry();
+    let store = nessa_auth_adapters::local::DeviceStore::new(file);
     opened(receiver_access(&namespace, &store, "policy"));
     let journal = receiver_journal(&namespace);
     std::fs::remove_file(&journal).unwrap();
@@ -661,22 +645,23 @@ fn a_missing_journal_is_not_recreated_while_cleanup_is_owed() {
     assert!(journal.is_file());
 }
 
-/// The owed-cleanup decision is read before any journal is created. A store
-/// that cannot answer that read fails authentication and leaves the namespace
-/// without a journal file.
 #[test]
 fn a_failed_pending_pairings_read_is_authentication_and_creates_no_journal() {
     let directory = tempfile::tempdir().unwrap();
     let namespace = directory.path().join("namespace");
     nessa_local_storage::create_directory(&namespace.join("auth")).unwrap();
-    let store = LocalCredentialStore::open(
-        namespace.join("auth"),
-        "credentials.json",
-        std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let file = std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
+            namespace.join("auth"),
+            "credentials.json",
+            std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    );
+    let store = SignInStore::new(std::sync::Arc::clone(&file));
+    let devices = nessa_auth_adapters::local::DeviceStore::new(file);
     assert!(!store.is_initialized());
-    let Err(error) = receiver_access(&namespace, &store, "policy") else {
+    let Err(error) = receiver_access(&namespace, &devices, "policy") else {
         panic!("a journal was opened without a pairing read");
     };
     assert!(matches!(error, RunError::Authentication(_)), "{error}");
@@ -690,9 +675,6 @@ fn a_failed_pending_pairings_read_is_authentication_and_creates_no_journal() {
     assert!(!conversation_root(&namespace).exists());
 }
 
-/// A journal already stored under `conversations/` is moved once. The old
-/// path is not what later opens. An empty conversation directory goes with
-/// it; one that still holds another file stays.
 #[test]
 fn a_journal_left_under_conversations_is_moved() {
     let (_directory, namespace, _store) = namespace_with_registry();
@@ -703,8 +685,6 @@ fn a_journal_left_under_conversations_is_moved() {
         Ok(authority) => drop(authority),
         Err(error) => panic!("legacy journal did not open: {error}"),
     }
-    // A killed write leaves the rollback journal, and a file left in
-    // write-ahead mode leaves its log, beside the database.
     for suffix in ["-journal", "-wal", "-shm"] {
         std::fs::write(
             legacy_dir.join(format!("receiver-access.sqlite3{suffix}")),
@@ -712,8 +692,6 @@ fn a_journal_left_under_conversations_is_moved() {
         )
         .unwrap();
     }
-    // Cleanup owed would refuse a missing journal. The move has to happen
-    // first, or this start would refuse and leave the file where it was.
     opened(open_receiver_journal(
         &namespace,
         "policy",
@@ -733,8 +711,6 @@ fn a_journal_left_under_conversations_is_moved() {
     }
     assert!(!legacy_dir.exists());
 
-    // An earlier start moved the database and was killed before the rollback
-    // file. The next start still takes that file, and the directory goes.
     let (_partial, partial, _store) = namespace_with_registry();
     let partial_dir = conversation_root(&partial);
     nessa_local_storage::create_directory(&partial_dir).unwrap();
@@ -776,8 +752,6 @@ fn a_journal_left_under_conversations_is_moved() {
     assert!(kept_dir.join("metadata.sqlite3").is_file());
 }
 
-/// Both journals on disk: the current file stays, and the old rollback is not
-/// renamed onto it.
 #[test]
 fn both_journals_present_leaves_the_current_file() {
     let (_directory, namespace, _store) = namespace_with_registry();
@@ -802,7 +776,6 @@ fn both_journals_present_leaves_the_current_file() {
     );
 }
 
-/// A parent that is a file is not an absent journal.
 #[test]
 fn a_non_notfound_stat_is_agent_not_a_missing_journal() {
     let (_directory, namespace, _store) = namespace_with_registry();
@@ -828,7 +801,6 @@ fn a_non_notfound_stat_is_agent_not_a_missing_journal() {
     );
 }
 
-/// A symlink sidecar is not a regular file, so it stays and the directory stays.
 #[test]
 fn a_symlink_sidecar_is_left_and_keeps_conversations() {
     let (_directory, namespace, _store) = namespace_with_registry();
@@ -860,16 +832,12 @@ fn a_symlink_sidecar_is_left_and_keeps_conversations() {
     assert_eq!(std::fs::read(&current).unwrap(), b"current");
 }
 
-/// Names the substitute keeps. `Dir` is a directory; `File` is a regular file;
-/// `Other` is anything a move must leave alone, a symlink included.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MemoryKind {
     Dir,
     File,
 }
 
-/// A journal filesystem with no disk. Moves, stats, and directory syncs are
-/// the records this holds, so a test can fail the sync after the rename.
 struct MemoryJournalFiles {
     entries: std::sync::Mutex<std::collections::BTreeMap<std::path::PathBuf, MemoryKind>>,
     synced: std::sync::Mutex<Vec<std::path::PathBuf>>,
@@ -968,10 +936,6 @@ fn legacy_names(namespace: &std::path::Path) -> (std::path::PathBuf, std::path::
     (legacy_dir, legacy)
 }
 
-/// The move is not finished when the rename returns. The new directory, the
-/// namespace, and the old directory are synced before the empty old directory
-/// is removed, and the namespace is synced again once it is gone. Nothing
-/// here is a real directory.
 #[test]
 fn a_legacy_move_syncs_its_directories_before_it_finishes() {
     let namespace = std::path::PathBuf::from("/namespace");
@@ -1005,8 +969,6 @@ fn a_legacy_move_syncs_its_directories_before_it_finishes() {
     );
 }
 
-/// A file that is not a journal stays, so the old directory stays. The
-/// namespace is still synced after the new directory and before the old one.
 #[test]
 fn a_legacy_move_syncs_the_namespace_when_the_old_directory_stays() {
     let namespace = std::path::PathBuf::from("/namespace");
@@ -1030,9 +992,6 @@ fn a_legacy_move_syncs_the_namespace_when_the_old_directory_stays() {
     );
 }
 
-/// A directory sync that fails is the move not finishing. The names may
-/// already have changed; startup does not report success or remove the old
-/// directory.
 #[test]
 fn a_directory_sync_failure_leaves_the_move_unfinished() {
     let namespace = std::path::PathBuf::from("/namespace");
@@ -1074,7 +1033,7 @@ fn spec_catalog_010_each_listed_model_says_its_own_image_input() {
             &catalog,
         );
         let image_input = |id: &str| {
-            offered.agents[0]
+            offered.items[0]
                 .models
                 .iter()
                 .find(|model| model.model_id == id)
@@ -1091,7 +1050,7 @@ struct StoredCredential(std::sync::Mutex<Option<crate::agents::application::Agen
 impl crate::agents::application::AgentCredentialSource for StoredCredential {
     fn read(
         &self,
-        _: nessa_protocol::agents::AgentId,
+        _: nessa_types::agents::AgentId,
     ) -> Result<
         Option<crate::agents::application::AgentCredential>,
         crate::agents::application::AgentCredentialFailure,
@@ -1102,16 +1061,13 @@ impl crate::agents::application::AgentCredentialSource for StoredCredential {
     }
 }
 
-/// A running Claude is asked about by what it started with: a stored
-/// credential switched to a subscription mid-run changes nothing until the
-/// chat's next start, which records the subscription.
 #[test]
 fn a_running_claude_is_billed_by_what_it_started_with() {
     use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};
     use crate::conversation::application::{AgentBilling, AgentBillings};
     use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
-    use nessa_protocol::agents::AgentId;
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_session_view::domain::ConversationId;
+    use nessa_types::agents::AgentId;
     let stored = std::sync::Arc::new(StoredCredential(std::sync::Mutex::new(Some(
         AgentCredentialKind::ApiKey,
     ))));
@@ -1128,7 +1084,6 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
         OwnerRef::Person(PrincipalId::new("alice").unwrap()),
     );
     let billing = |agent| billings.billing(Some(&chat), &owner, agent).unwrap();
-    // Before any start: what the next start would read.
     assert_eq!(billing(AgentId::CLAUDE), AgentBilling::ApiKey);
     let first = launched.launched(
         &chat.to_string(),
@@ -1136,10 +1091,7 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
         Some(AgentCredentialKind::ApiKey),
     );
     *stored.0.lock().unwrap() = Some(AgentCredentialKind::OAuthToken);
-    // Running on the key it started with.
     assert_eq!(billing(AgentId::CLAUDE), AgentBilling::ApiKey);
-    // Parked, then started again: the start reads the subscription and
-    // records it.
     drop(first);
     assert_eq!(billing(AgentId::CLAUDE), AgentBilling::Subscription);
     let second = launched.launched(
@@ -1148,27 +1100,21 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
         Some(AgentCredentialKind::OAuthToken),
     );
     assert_eq!(billing(AgentId::CLAUDE), AgentBilling::Subscription);
-    // Switched back to a key while that process runs: still the subscription.
     *stored.0.lock().unwrap() = Some(AgentCredentialKind::ApiKey);
     assert_eq!(billing(AgentId::CLAUDE), AgentBilling::Subscription);
-    // Once it is parked, what the next start would read: the key.
     drop(second);
     assert_eq!(billing(AgentId::CLAUDE), AgentBilling::ApiKey);
-    // Codex never has a credential of Nessa's.
     *stored.0.lock().unwrap() = None;
     assert_eq!(billing(AgentId::CODEX), AgentBilling::Subscription);
 }
 
-/// A Kiro chat started on its owner's own login is billed as the
-/// subscription while it runs, even once a key is saved; parked, it is asked
-/// about what its next start would read.
 #[test]
 fn spec_kirosi_007_billed() {
     use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};
     use crate::conversation::application::{AgentBilling, AgentBillings};
     use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
-    use nessa_protocol::agents::AgentId;
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_session_view::domain::ConversationId;
+    use nessa_types::agents::AgentId;
     let stored = std::sync::Arc::new(StoredCredential(std::sync::Mutex::new(None)));
     let launched = std::sync::Arc::new(
         crate::agents::infrastructure::LaunchedAgentCredentials::new(stored.clone()),
@@ -1328,9 +1274,9 @@ fn team_owned_chats_on_egress_gateway_are_billed_as_api_key_while_personal_chats
     );
 }
 
-fn uncaptured() -> nessa_gateway::agents::application::Capture {
-    use nessa_gateway::agents::application::HostEnvironment;
-    nessa_gateway::agents::application::UncapturedEnvironment::default().current()
+fn uncaptured() -> nessa_gateway_machines::agents::application::Capture {
+    use nessa_gateway_machines::agents::application::HostEnvironment;
+    nessa_gateway_machines::agents::application::UncapturedEnvironment::default().current()
 }
 
 #[test]
@@ -1369,12 +1315,19 @@ fn spec_agent_031_agents_list_offers_only_what_the_snapshot_lists() {
         &catalog(&[AgentId::CLAUDE, AgentId::CODEX]),
     );
     let names: Vec<&str> = both
-        .agents
+        .items
         .iter()
         .map(|option| option.agent.as_str())
         .collect();
     assert_eq!(names, ["claude", "codex"]);
     assert_eq!(both.default_agent, "claude");
+    let terra = both.items[1]
+        .models
+        .iter()
+        .find(|model| model.model_id == "gpt-5.6-terra")
+        .unwrap();
+    assert_eq!(terra.effort_levels[..2], ["none", "low"]);
+    assert_eq!(terra.start_levels, terra.effort_levels[1..]);
     let retired = listed(
         &config,
         &configured,
@@ -1382,7 +1335,7 @@ fn spec_agent_031_agents_list_offers_only_what_the_snapshot_lists() {
         &catalog(&[AgentId::CODEX]),
     );
     let names: Vec<&str> = retired
-        .agents
+        .items
         .iter()
         .map(|option| option.agent.as_str())
         .collect();
@@ -1428,7 +1381,11 @@ fn startup_logs_the_reason_when_terminals_are_unavailable() {
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("nessa-terminal-helper");
     let runtime = tracing::subscriber::with_default(subscriber, || {
-        prepare_terminal_runtime(dir.path(), Some(missing.clone()))
+        prepare_terminal_runtime(
+            dir.path(),
+            Some(missing.clone()),
+            &Arc::new(crate::terminal::SystemTerminalHost),
+        )
     });
     assert!(runtime.is_none());
     let output = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
@@ -1456,6 +1413,98 @@ fn startup_logs_the_reason_when_terminals_are_unavailable() {
     assert!(
         output.contains("reason=\"terminals are not supported on this platform\""),
         "missing platform reason in: {output}"
+    );
+}
+
+async fn waiting_in_a_composed_server(settings: Option<&str>) -> Vec<&'static str> {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    nessa_local_storage::create_directory(&data).unwrap();
+    let env = MockEnv::new()
+        .set("NESSA_DATA_DIR", data.to_str().unwrap())
+        .set("NESSA_STAGE", "ci")
+        .set("NESSA_IDENTITY_PROVIDER", "oidc")
+        .set("NESSA_IDENTITY_ISSUER", "https://id.example")
+        .set("NESSA_IDENTITY_CLIENT_ID", "client")
+        .set("NESSA_IDENTITY_MEMBERS", "roster")
+        .set("NESSA_IDENTITY_FIRST_ADMIN", "ada@example.com");
+    let config = Environment::load(&env).unwrap();
+    let leader = super::super::leader::lead_now(&config).await.unwrap();
+    if let Some(settings) = settings {
+        let namespace = config.auth_directory.as_ref().unwrap().parent().unwrap();
+        let path = namespace.join("config.json");
+        let mut file =
+            nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew).unwrap();
+        std::io::Write::write_all(&mut file, settings.as_bytes()).unwrap();
+    }
+    let product = product_state(&config, Arc::new(StartupClock), None, &leader)
+        .await
+        .unwrap();
+    let bound = std::net::SocketAddr::from(([127, 0, 0, 1], 8080));
+    let team = super::super::team_connectors::compose;
+    let served = team(product.routes, &leader, &config, bound, None, None);
+    let waiting = served.await.unwrap().methods_not_set_up();
+    leader.release().await.unwrap();
+    waiting
+}
+
+#[tokio::test]
+async fn spec_gwcall_013_a_lent_key_and_moving_chats_wait_in_a_composed_server_that_pairs() {
+    let pairs = r#"{"native":{"listenAddress":"127.0.0.1:0"}}"#;
+    let waiting = waiting_in_a_composed_server(Some(pairs)).await;
+    assert_eq!(
+        waiting,
+        [
+            "awayKeys.lend",
+            "folderCalls.answer",
+            "folderCalls.take",
+            "handovers.accept",
+            "handovers.decline",
+            "handovers.end",
+            "handovers.list",
+            "handovers.listAsks",
+            "handovers.start",
+            "sessionCopies.add",
+            "sessionCopies.close",
+            "sessionCopies.delete",
+            "sessionCopies.get",
+            "sessionCopies.open",
+            "sessionCopies.pack",
+            "sessionPlaces.list",
+            "sessionPlaces.move",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_gwcall_013_a_lent_key_and_the_organization_statements_wait_without_pairing() {
+    assert_eq!(
+        waiting_in_a_composed_server(None).await,
+        [
+            "awayKeys.lend",
+            "folderCalls.answer",
+            "folderCalls.take",
+            "handovers.accept",
+            "handovers.decline",
+            "handovers.end",
+            "handovers.list",
+            "handovers.listAsks",
+            "handovers.start",
+            "organization.attestGateway",
+            "organization.attestGuest",
+            "organization.listKeys",
+            "sessionCopies.add",
+            "sessionCopies.close",
+            "sessionCopies.delete",
+            "sessionCopies.get",
+            "sessionCopies.open",
+            "sessionCopies.pack",
+            "sessionPlaces.list",
+            "sessionPlaces.move",
+            "shareOffers.create",
+            "shareOffers.list",
+            "shareOffers.revoke",
+        ]
     );
 }
 
@@ -1496,12 +1545,14 @@ async fn hosted_first_boot_initializes_registry_without_local_tokens_and_is_idem
             forbidden.display()
         );
     }
-    let store = LocalCredentialStore::open(
-        auth,
-        "credentials.v1.json",
-        Arc::new(CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let store = SignInStore::new(std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
+            auth,
+            "credentials.v1.json",
+            Arc::new(CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    ));
     let persisted = store.identity().unwrap();
     assert_eq!(persisted.gateway_id, first_gateway.id().as_str());
     assert_eq!(
@@ -1538,12 +1589,14 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
     super::super::serving_restore::install_serving_stores(&hosted_namespace, &live).unwrap();
     let hosted_auth = dir.path().join("hosted-auth");
     nessa_local_storage::create_directory(&hosted_auth).unwrap();
-    let hosted_store = LocalCredentialStore::open(
-        hosted_auth,
-        "credentials.v1.json",
-        Arc::new(CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let hosted_store = SignInStore::new(std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
+            hosted_auth,
+            "credentials.v1.json",
+            Arc::new(CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    ));
     hosted_store
         .bootstrap_hosted(HostedBootstrapRequest {
             gateway_id: "gw_hosted_restore".into(),
@@ -1553,7 +1606,7 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
         })
         .unwrap();
 
-    bind_restored_catalogue_owner(&hosted_store, &hosted_namespace, &live, true)
+    bind_restored_catalogue_owner(&hosted_store, &hosted_namespace, &live, true, None)
         .expect("ownerless hosted registry completes startup without local owner rebinding");
     assert!(
         !hosted_namespace
@@ -1563,7 +1616,7 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
     );
 
     let non_hosted_err =
-        bind_restored_catalogue_owner(&hosted_store, &hosted_namespace, &live, false)
+        bind_restored_catalogue_owner(&hosted_store, &hosted_namespace, &live, false, None)
             .expect_err("non-hosted gateway must fail closed when local owner is absent");
     assert!(matches!(non_hosted_err, RunError::Authentication(_)));
 
@@ -1571,12 +1624,14 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
     super::super::serving_restore::install_serving_stores(&local_namespace, &live).unwrap();
     let local_auth = dir.path().join("local-auth");
     nessa_local_storage::create_directory(&local_auth).unwrap();
-    let local_store = LocalCredentialStore::open(
-        local_auth,
-        "credentials.v1.json",
-        Arc::new(CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let local_store = SignInStore::new(std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
+            local_auth,
+            "credentials.v1.json",
+            Arc::new(CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    ));
     local_store
         .bootstrap(BootstrapRequest {
             gateway_id: "gw_local_restore".into(),
@@ -1599,7 +1654,7 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
             issued_at: SystemClock.unix_seconds() - 1,
             expires_at: None,
             grants: vec![CredentialGrantDto {
-                action: "server.read".into(),
+                action: "machines.read".into(),
                 resource: ResourceDto {
                     organization_id: "org_local_restore".into(),
                     id: "gw_local_restore".into(),
@@ -1608,7 +1663,7 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
         })
         .unwrap();
 
-    bind_restored_catalogue_owner(&local_store, &local_namespace, &live, false)
+    bind_restored_catalogue_owner(&local_store, &local_namespace, &live, false, None)
         .expect("local-owner registry binds restored conversations to its local owner");
     assert!(
         local_namespace
@@ -1624,7 +1679,7 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
     use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
     use nessa_catalog::domain::OverrideState;
     use nessa_catalog::infrastructure::CompiledBaseline;
-    use nessa_sdk::application::model_catalog::ModelChoices;
+    use nessa_sdk::acp::vendors::discovery::read_model_choices;
     use serde_json::json;
 
     let inputs = CompiledBaseline::load().unwrap();
@@ -1633,7 +1688,7 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
         {"value":"new-choice","name":"New choice"}
     ]}]});
     let native = json!({"data":[{"model":"new-choice","inputModalities":["text","image"]}]});
-    let choices = ModelChoices::read(agent, &session, true, Some(&native)).unwrap();
+    let choices = read_model_choices(agent, &session, true, Some(&native)).unwrap();
     let sources = CatalogSources {
         discovery: [(agent, choices)].into(),
         ..Default::default()
@@ -1651,13 +1706,13 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
     }))
     .unwrap();
     let offered = listed(&config, &HashSet::from([agent]), agent, &snapshot);
-    let ids: Vec<&str> = offered.agents[0]
+    let ids: Vec<&str> = offered.items[0]
         .models
         .iter()
         .map(|m| m.model_id.as_str())
         .collect();
     assert_eq!(ids, ["gpt-6-astra", "new-choice"]);
-    let choice = offered.agents[0]
+    let choice = offered.items[0]
         .models
         .iter()
         .find(|m| m.model_id == "new-choice")
@@ -1679,7 +1734,7 @@ fn spec_catalog_034_a_custom_provider_opens_on_its_own_model() {
     use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
     use nessa_catalog::domain::OverrideState;
     use nessa_catalog::infrastructure::CompiledBaseline;
-    use nessa_sdk::application::model_catalog::ModelChoices;
+    use nessa_sdk::acp::vendors::discovery::read_model_choices;
     use serde_json::json;
 
     let inputs = CompiledBaseline::load().unwrap();
@@ -1689,7 +1744,7 @@ fn spec_catalog_034_a_custom_provider_opens_on_its_own_model() {
         {"value":"global.openai.gpt-6.2-astra","name":"GPT-6.2-Astra"},
         {"value":"global.openai.gpt-6-astra","name":"GPT-6-Astra"}
     ]}]});
-    let choices = ModelChoices::read(agent, &session, true, None).unwrap();
+    let choices = read_model_choices(agent, &session, true, None).unwrap();
     let sources = CatalogSources {
         discovery: [(agent, choices)].into(),
         ..Default::default()
@@ -1707,7 +1762,7 @@ fn spec_catalog_034_a_custom_provider_opens_on_its_own_model() {
     }))
     .unwrap();
     let offered = listed(&config, &HashSet::from([agent]), agent, &snapshot);
-    let codex = &offered.agents[0];
+    let codex = &offered.items[0];
     assert_eq!(codex.default_model, "global.openai.gpt-6.2-astra");
     let ids: Vec<&str> = codex.models.iter().map(|m| m.model_id.as_str()).collect();
     assert_eq!(ids, ["gpt-6-astra", "global.openai.gpt-6.2-astra"]);
@@ -1717,4 +1772,31 @@ fn spec_catalog_034_a_custom_provider_opens_on_its_own_model() {
     };
     let launched = super::super::agent::model(agent, &snapshot, &runtime).unwrap();
     assert_eq!(launched.key().model_id(), "global.openai.gpt-6.2-astra");
+}
+
+#[tokio::test]
+async fn spec_follow_027_places_carry_the_stores_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    nessa_local_storage::create_directory(&data).unwrap();
+    let env = MockEnv::new()
+        .set("NESSA_DATA_DIR", data.to_str().unwrap())
+        .set("NESSA_STAGE", "ci")
+        .set("NESSA_IDENTITY_PROVIDER", "oidc")
+        .set("NESSA_IDENTITY_ISSUER", "https://id.example")
+        .set("NESSA_IDENTITY_CLIENT_ID", "client")
+        .set("NESSA_IDENTITY_MEMBERS", "roster")
+        .set("NESSA_IDENTITY_FIRST_ADMIN", "ada@example.com");
+    let config = Environment::load(&env).unwrap();
+    let leader = super::super::leader::lead_now(&config).await.unwrap();
+    let product = product_state(&config, Arc::new(StartupClock), None, &leader)
+        .await
+        .unwrap();
+    let stores = leader.store_incarnation().to_string().replace('-', "");
+    let namespace = config.auth_directory.as_ref().unwrap().parent().unwrap();
+    let kept =
+        std::fs::read_to_string(nessa_gateway_host::env::incarnation_file(namespace)).unwrap();
+    assert_eq!(kept.replace('-', ""), stores);
+    let name = format!("{:?}", product.routes.follow_name);
+    assert!(name.contains(&format!("\"{stores}\"")), "{name}");
 }

@@ -1,3 +1,4 @@
+import { chatGateway } from "../../application/workspace-state"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { ChangeReview } from "../../../ui/change-review"
@@ -17,7 +18,6 @@ import {
   type ChangeListing,
 } from "../../model/changes"
 import type { ChatView } from "../../model/chat-details"
-import { parseQualifiedId } from "../../model/gateway-id"
 import { atWork } from "../../model/transcript"
 import { useChanges } from "../chrome/changes-source"
 import type { ViewFrame } from "./view-frame"
@@ -84,7 +84,9 @@ function Review({
   const dispatch = useWorkspaceDispatch()
   const [layout, setLayout] = useState<"unified" | "split">("unified")
   const [marks, mark] = useReviewMarks()
-  const gateway = parseQualifiedId(view.sessionId).gatewayId
+  const gateway = useWorkspaceSelector((state) =>
+    chatGateway(state.workspace, view.sessionId),
+  )
   const guide = shownGuide(state)
   const texts = useMemo(() => {
     const shown = new Map<string, DiffFileText>()

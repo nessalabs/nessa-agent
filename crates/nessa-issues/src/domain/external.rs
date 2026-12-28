@@ -179,39 +179,6 @@ impl ExternalIssue {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum ExternalProject {
-    Github(GithubRepo),
-}
-
-impl ExternalProject {
-    pub fn parse(source: &str, reference: &str) -> Result<Self, ValueError> {
-        match ExternalSource::parse(source).ok_or(ValueError::Malformed)? {
-            ExternalSource::Github => GithubRepo::parse(reference).map(Self::Github),
-            ExternalSource::Provider => Err(ValueError::Malformed),
-        }
-    }
-
-    pub fn source(&self) -> ExternalSource {
-        match self {
-            Self::Github(_) => ExternalSource::Github,
-        }
-    }
-
-    pub fn reference(&self) -> String {
-        match self {
-            Self::Github(repo) => repo.to_string(),
-        }
-    }
-
-    pub fn holds(&self, issue: &ExternalIssue) -> bool {
-        match (self, issue) {
-            (Self::Github(repo), ExternalIssue::Github(reference)) => reference.repo() == repo,
-            (Self::Github(_), ExternalIssue::Provider(_)) => false,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,22 +217,12 @@ mod tests {
         assert_eq!(stored.source(), ExternalSource::Provider);
         assert_eq!(stored.reference(), "x".repeat(255));
         assert!(ExternalIssue::stored("provider", "").is_err());
-        assert!(ExternalProject::parse("provider", "scope").is_err());
     }
 
     #[test]
-    fn a_github_project_holds_only_its_own_repositorys_issues() {
-        let project = ExternalProject::parse("github", "nessalabs/nessa-agent").unwrap();
-        assert_eq!(project.reference(), "nessalabs/nessa-agent");
-        let own = ExternalIssue::parse("github", "nessalabs/nessa-agent#7").unwrap();
-        let other = ExternalIssue::parse("github", "nessalabs/nessa_ui#7").unwrap();
-        assert!(project.holds(&own));
-        assert!(!project.holds(&other));
+    fn a_malformed_github_repository_is_refused() {
         for refused in ["nessalabs", "nessalabs/", "/x", "a/b/c", "-a/b"] {
-            assert!(
-                ExternalProject::parse("github", refused).is_err(),
-                "{refused}"
-            );
+            assert!(GithubRepo::parse(refused).is_err(), "{refused}");
         }
     }
 }

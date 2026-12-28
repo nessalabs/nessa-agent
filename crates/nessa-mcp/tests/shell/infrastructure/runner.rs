@@ -105,7 +105,6 @@ fn snapshot(
 #[tokio::test]
 async fn output_arriving_after_exit_is_kept_until_both_streams_close() {
     use shepherd::OutputStream::{Stderr, Stdout};
-    // The stderr reader lags the process exit: its bytes land two reads later.
     let mut reads = vec![
         snapshot(vec![(Stdout, "hello")], (true, false), 0, &[]),
         snapshot(vec![], (true, false), 0, &[]),

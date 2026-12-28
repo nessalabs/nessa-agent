@@ -5,8 +5,6 @@ use axum::{
     Extension,
 };
 use nessa_gateway_endpoint::domain::EndpointIdentity;
-/// HTTP liveness includes one endpoint correlation identity on every run and
-/// the verified generation only for a composed desktop runtime.
 pub async fn handle_http_health(
     endpoint: Option<Extension<EndpointIdentity>>,
     runtime: Option<Extension<RunningRuntime>>,

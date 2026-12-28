@@ -73,9 +73,6 @@ private final class Once: @unchecked Sendable {
     }
 }
 
-/// A hung submission must fail the run. Waiting on the task inside a group
-/// would keep the group alive after the deadline, so the deadline resumes
-/// on its own and `exit` ends anything still blocked.
 private func waitFor<T: Sendable>(_ task: Task<T, Error>) async -> Wait<T> {
     await withCheckedContinuation { (continuation: CheckedContinuation<Wait<T>, Never>) in
         let once = Once()

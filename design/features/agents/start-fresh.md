@@ -83,8 +83,8 @@ context.
   before it is accepted, with the error code `context_not_restored`, so the
   draft stays in the composer and no turn fails. A retry of a message the
   agent already took is still answered from its saved record.
-- **Start fresh is the person's handoff.** `conversation.startFresh
-  {conversationId, requestId}` is a third handoff kind next to switch and
+- **Start fresh is the person's handoff.** `sessions.startFresh
+  {sessionId, requestId}` is a third handoff kind next to switch and
   fork ([conversation handoffs](../../../docs/design/conversation-handoffs.md)):
   the SDK records `HandoffKind::Restart { identity }` with the new native
   session id in the same save (restoration invariant 3), and the first turn
@@ -111,42 +111,23 @@ context.
   to 22:04Z, mock claude.ai/artifact/2LrpGU6NzUMvbyygLHVDpT): the agent's mark,
   "Error opening chat", "Retry continues this chat in a new session.", and
   one Retry button, on the shared agent card, which is now compact for every
-  card that uses it. Retry is `conversation.startFresh` and then the refused
+  card that uses it. Retry is `sessions.startFresh` and then the refused
   message sent again under its own id; the message's own unsent row is not
   shown beside the card. The transcript draws no line for the restart: the
   person does not need the details.
 
 ## Requirements
 
-- **FRESH-001**: A new native session of a used chat opens only after the
-  agent refused `session/resume` (or offers no resume), or for the person's
-  Start fresh. A transport failure or deadline during resume is not reported
-  as `context_not_restored` and opens no new session.
+- **FRESH-001**: A new native session of a used chat opens only after the agent refused `session/resume` (or offers no resume), or for the person's Start fresh. A transport failure or deadline during resume is not reported as `context_not_restored` and opens no new session.
   Required scenarios: refused-resume-fails-open, no-resume-capability, transport-is-not-refusal, model
-- **FRESH-002**: While the attachment failed with `context_not_restored`, a
-  new message is refused with `context_not_restored` before it is accepted,
-  and the gateway does not relaunch the agent for it.
+- **FRESH-002**: While the attachment failed with `context_not_restored`, a new message is refused with `context_not_restored` before it is accepted, and the gateway does not relaunch the agent for it.
   Required scenarios: send-refused-not-failed, model
-- **FRESH-003**: `conversation.startFresh` opens a new native session of the
-  same agent and model, records one restart handoff with that session in one
-  save, and the next turn is given the chat's earlier turns. It is refused
-  unless the attachment failed with `context_not_restored`; a repeat with the
-  same request id answers as the first did.
+- **FRESH-003**: `sessions.startFresh` opens a new native session of the same agent and model, records one restart handoff with that session in one save, and the next turn is given the chat's earlier turns. It is refused unless the attachment failed with `context_not_restored`; a repeat with the same request id answers as the first did.
   Required scenarios: start-fresh-goes-on, stale-start-fresh-refused, repeat, model, eval-start-fresh
 
-- **FRESH-004**: While a chat's attachment failed with `context_not_restored`,
-  or its newest message was refused with that code, the desktop shows the
-  "Error opening chat" card with one Retry. Retry asks for Start fresh first
-  and then sends the refused message again; when Start fresh was refused (the
-  failure is no longer current, for instance after a gateway restart) the
-  message is sent as an ordinary send, which the gateway refuses again only
-  while the failure stands, so the message is never stranded behind the card.
+- **FRESH-004**: While a chat's attachment failed with `context_not_restored`, or its newest message was refused with that code, the desktop shows the "Error opening chat" card with one Retry. Retry asks for Start fresh first and then sends the refused message again; when Start fresh was refused (the failure is no longer current, for instance after a gateway restart) the message is sent as an ordinary send, which the gateway refuses again only while the failure stands, so the message is never stranded behind the card.
   Required scenarios: retry-starts-fresh-then-resends, refused-start-fresh-resends
-- **FRESH-005**: When the agent refuses to resume, the same opening opens one
-  new session of the same agent, saved with a restart record in one save, and
-  the waiting message runs in it given the chat's earlier turns. If that open
-  fails, nothing more is opened by itself: the attachment fails with
-  `context_not_restored`.
+- **FRESH-005**: When the agent refuses to resume, the same opening opens one new session of the same agent, saved with a restart record in one save, and the waiting message runs in it given the chat's earlier turns. If that open fails, nothing more is opened by itself: the attachment fails with `context_not_restored`.
   Required scenarios: fresh-by-itself, fresh-by-itself-fails-once, waiting-turn-takes-it, model, eval-fresh-by-itself
 
 ## Model
@@ -173,7 +154,7 @@ seed. Negative controls break each.
 | FRESH-001 | transport-is-not-refusal | the same test's `resume-wrong-id` case stays a protocol error; the worker maps only a JSON-RPC answer during a restore |
 | FRESH-001..005 | model | `StartFresh.tla`, 1060 states, 8 invariants; 6 negative controls each break their invariant (`AutoFreshOnce` and `AutoFreshOnlyOnRefusal` break `OneAutoFreshPerRefusal`) |
 | FRESH-002 | send-refused-not-failed | `a_refused_resume_whose_new_session_fails_waits_for_start_fresh` (nessa-conversation handoffs): the resume is refused and the new session fails, the second message is refused with `AttachmentUnavailable(Failed(ContextNotRestored))` and opens nothing |
-| FRESH-004 | retry-starts-fresh-then-resends | desktop eval story `verification/eval/desktop/stories/opening-refused-card.ts`: real Chromium window, the card shows "Error opening chat", the line and one Retry, is at most 72px tall; Retry calls `conversation.startFresh` and the card goes. Shots in `verification/eval/desktop/evidence/opening-refused-card/` |
+| FRESH-004 | retry-starts-fresh-then-resends | desktop eval story `verification/eval/desktop/stories/opening-refused-card.ts`: real Chromium window, the card shows "Error opening chat", the line and one Retry, is at most 72px tall; Retry calls `sessions.startFresh` and the card goes. Shots in `verification/eval/desktop/evidence/opening-refused-card/` |
 | FRESH-005 | waiting-turn-takes-it | `a_restart_is_taken_by_the_first_turn_dispatched_after_it`, `only_a_restart_is_taken_at_dispatch`, `a_restart_taken_at_admission_still_replays`, `the_fold_records_a_take_and_a_failed_unit_takes_it_back` (nessa-sdk sessions handoffs), `a_restart_is_taken_only_once_its_turn_is_dispatched` (sessions manager), `a_handoff_take_round_trips_through_the_semantic_stream` (snapshot) |
 | FRESH-005 | fresh-by-itself | `a_refused_resume_opens_a_new_session_once_and_the_message_goes_on` (nessa-conversation handoffs): the open after the refusal asks for no restore, one restart is saved, the turn is given the turn before it, the view shows no failure |
 | FRESH-005 | fresh-by-itself-fails-once | `a_refused_resume_whose_new_session_fails_waits_for_start_fresh`: exactly the two opens, then the failure is `context_not_restored` |

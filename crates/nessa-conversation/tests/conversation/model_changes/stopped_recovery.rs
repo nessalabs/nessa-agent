@@ -1,4 +1,3 @@
-//! Explicit reads retry stopped cleanup without replaying an acknowledged control.
 use super::*;
 use crate::application::{
     HistoryGeneration, PreferenceUpdate, ScheduleActor, ScheduleDraft, ScheduledMessageStore,
@@ -6,6 +5,9 @@ use crate::application::{
 use crate::conversation_test_support::ProviderFactory;
 use crate::domain::ContinuationCause;
 use crate::infrastructure::LocalScheduledMessages;
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_session_view::domain::ConversationModelId;
+use uuid::Uuid;
 
 #[derive(Clone, Copy)]
 enum Control {
@@ -107,9 +109,6 @@ async fn a_recovered_model_change_cancels_the_open_continuation() {
     prepared.service.shutdown().await.unwrap();
 }
 
-/// A model change left pending by a failed cleanup does not refuse a later
-/// mode change as `model_change_uncertain`: the mode change settles it
-/// first, as a send would, and is judged against the model it applied.
 #[tokio::test]
 async fn a_mode_change_settles_a_stranded_model_change_first() {
     let PreparedStop {
@@ -123,9 +122,6 @@ async fn a_mode_change_settles_a_stranded_model_change_first() {
         action_id: "mode-after-stranded-model".into(),
         ..actor
     };
-    // The test catalogue's second model takes Ask only: the refusal names
-    // the mode, judged against the model the recovery applied, not the
-    // stranded model change.
     let refused = tokio::time::timeout(
         Duration::from_secs(5),
         service.set_approval_mode(id.clone(), mode_caller, ConversationApprovalMode::Auto),
@@ -188,7 +184,7 @@ async fn stopped_acknowledgement(control: Control) {
     }
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 2);
     let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
-    let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+    let snapshot = live.agent.session().snapshot().await.unwrap();
     let retained = snapshot.current_configuration.unwrap();
     assert_eq!(retained.actor().principal_id(), actor.principal_id.as_str());
     assert_eq!(retained.actor().surface_id(), actor.surface_id);
@@ -215,7 +211,7 @@ async fn prepare_stopped(control: Control) -> PreparedStop {
         .await
         .unwrap();
     service.read(id.clone(), caller()).await.unwrap();
-    let raw = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let raw = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     let table = match control {
         Control::Model => "model_requests",
         Control::Preset => "mode_requests",
@@ -278,7 +274,7 @@ async fn prepare_stopped(control: Control) -> PreparedStop {
     for opening in [ReadOpening::LiveOnly, ReadOpening::Open] {
         assert!(matches!(
             service.read_at(id.clone(), caller(), opening).await,
-            Err(ConversationError::Agent(AgentError::Closed))
+            Err(ConversationError::Closed)
         ));
     }
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);

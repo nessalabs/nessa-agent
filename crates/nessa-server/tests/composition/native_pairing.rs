@@ -1,17 +1,9 @@
-//! Startup and shutdown of mounted native pairing over the real registry, Cedar
-//! and private state (design rows S4, S10, S12 in
-//! `docs/design/auth/device-pairing.md`, "Owner routes and mounting").
 use super::*;
-use crate::agents::application::{AgentProbe, AgentProbeEvidence};
 use crate::app::dependencies::RuntimeDependencies;
 use crate::composition::local_auth::SystemClock;
 use crate::product::ProductDependencies;
 use nessa_auth::domain::pairing::ConsentClass;
 use nessa_auth::{
-    adapters::{
-        cedar::CedarPolicyEvaluator,
-        local::{BootstrapRequest, LocalCredentialStore},
-    },
     application::{
         dto::{
             CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
@@ -22,8 +14,11 @@ use nessa_auth::{
     },
     domain::{AudienceId, OrganizationId, ResourceId},
 };
+use nessa_auth_adapters::{
+    cedar::CedarPolicyEvaluator,
+    local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore},
+};
 use nessa_device_pairing::infrastructure::{GatewayIdentityError, PairingRuntimeError};
-use nessa_protocol::agents::AgentId;
 use std::{io::Read, time::Duration};
 use tempfile::TempDir;
 
@@ -35,34 +30,31 @@ struct Namespace {
 impl Namespace {
     fn new() -> Self {
         let directory = tempfile::tempdir().unwrap();
-        // A namespace directory is private, as the gateway creates it.
         nessa_local_storage::create_directory(&directory.path().join("namespace/auth")).unwrap();
         Self { directory }
     }
     fn root(&self) -> PathBuf {
         self.directory.path().join("namespace")
     }
-    /// The namespace's receiver journal, as composition opens it.
     fn receivers(&self) -> Arc<LocalReceiverAuthority> {
         let path = super::super::local_auth::receiver_journal(&self.root());
         nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
         Arc::new(LocalReceiverAuthority::open(&path, "policy", Arc::new(SystemClock)).unwrap())
     }
-    fn registry(&self) -> Arc<LocalCredentialStore> {
+    fn registry(&self) -> Arc<RegistryFile> {
         Arc::new(
-            LocalCredentialStore::open(
+            RegistryFile::open(
                 self.root().join("auth"),
                 "credentials.json",
                 std::sync::Arc::new(
-                    nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+                    nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                 ),
             )
             .unwrap(),
         )
     }
-    /// The bootstrapped owner's session, on a registry this test then drops.
     async fn bootstrap(&self) -> AuthenticatedSession {
-        let registry = self.registry();
+        let registry = Arc::new(SignInStore::new(self.registry()));
         let issued = registry
             .bootstrap(BootstrapRequest {
                 gateway_id: "gateway".into(),
@@ -82,7 +74,7 @@ impl Namespace {
                 credential_id: "credential".into(),
                 issued_at: SystemClock.unix_seconds() - 1,
                 expires_at: None,
-                grants: ["credential.manage", "conversation.read"]
+                grants: ["machines.manage", "sessions.history", "artifacts.read"]
                     .into_iter()
                     .map(|action| CredentialGrantDto {
                         action: action.into(),
@@ -95,7 +87,7 @@ impl Namespace {
             })
             .unwrap();
         AuthenticateSession {
-            policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+            policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             verifier: registry.as_ref(),
             access: registry.as_ref(),
             clock: &SystemClock,
@@ -104,10 +96,11 @@ impl Namespace {
         .await
         .unwrap()
     }
-    fn inputs(&self, registry: Arc<LocalCredentialStore>) -> NativeInputs {
+    fn inputs(&self, file: Arc<RegistryFile>) -> NativeInputs {
         NativeInputs {
             namespace: self.root(),
-            registry,
+            devices: Arc::new(DeviceStore::new(Arc::clone(&file))),
+            registry: Arc::new(SignInStore::new(file)),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             receivers: self.receivers(),
             clock: Arc::new(SystemClock),
@@ -125,22 +118,27 @@ impl Namespace {
     }
 }
 
-/// The product state a protected native session would be served with.
-fn product(registry: Arc<LocalCredentialStore>) -> ProductRouteState {
-    struct NoAgents;
-    impl AgentProbe for NoAgents {
-        fn evidence(&self, _: AgentId) -> Option<AgentProbeEvidence> {
-            None
-        }
-    }
+fn linked(state: ProductRouteState) -> ProductRouteState {
+    let areas = crate::composition::machines_area::linked_devices(&state, None);
+    state.with_areas(areas)
+}
+
+fn paired(state: ProductRouteState, commands: Arc<PairingOwnerCommands>) -> ProductRouteState {
+    linked(state.with_pairing(commands))
+}
+
+fn product(file: Arc<RegistryFile>) -> ProductRouteState {
+    let devices = Arc::new(DeviceStore::new(Arc::clone(&file)));
+    let registry = Arc::new(SignInStore::new(file));
     ProductRouteState::new(
         ResourceId::new("gateway").unwrap(),
         OrganizationId::new("org").unwrap(),
         AudienceId::new("gateway").unwrap(),
         ProductDependencies {
-            owner_phone_purpose: registry.clone(),
+            owner_phone_purpose: devices,
             owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                    .unwrap(),
             ),
             owner_phone_receivers: None,
             verifier: registry.clone(),
@@ -148,16 +146,14 @@ fn product(registry: Arc<LocalCredentialStore>) -> ProductRouteState {
             clock: Arc::new(SystemClock),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             uptime_clock: RuntimeDependencies::default().clock,
-            agent_probe: Arc::new(NoAgents),
+            agents: Arc::new(
+                nessa_gateway::product::shown_agents::stand_in::ListedAgents::default(),
+            ),
         },
     )
+    .with_build_version(nessa_gateway_host::env::VERSION)
 }
 
-/// A specific loopback bind on a fixed port. The lifecycle table publishes
-/// that address. The listener stays owned until `bind` adopts it. A
-/// configured port of zero stays unpublished, including after the socket is
-/// given an ephemeral port, so tests that need an unpublished listener do
-/// not use this.
 fn loopback() -> (NativeConfig, std::net::TcpListener) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let listen_address = listener.local_addr().unwrap();
@@ -174,7 +170,6 @@ fn loopback() -> (NativeConfig, std::net::TcpListener) {
     )
 }
 
-/// Port zero. Nothing is published, and no port is reserved.
 fn unpublished() -> NativeConfig {
     NativeConfig {
         listen_address: "127.0.0.1:0".parse().unwrap(),
@@ -186,8 +181,6 @@ fn unpublished() -> NativeConfig {
     }
 }
 
-/// Hand `listener` to `prepared` so `bind` accepts on it instead of binding
-/// the address again.
 fn adopt(prepared: PreparedNative, listener: std::net::TcpListener) -> PreparedNative {
     listener.set_nonblocking(true).unwrap();
     prepared.keep_bound_socket(tokio::net::TcpListener::from_std(listener).unwrap())
@@ -205,8 +198,6 @@ async fn prepared_loopback(
     (adopt(prepared, listener), commands, peers)
 }
 
-/// Row S4: a missing key with enrollment history is refused, never regenerated,
-/// whether its audit evidence went with it or stayed behind to contradict it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_startup_history_without_key_refuses_before_bind() {
     for whole_directory in [false, true] {
@@ -217,13 +208,11 @@ async fn native_startup_history_without_key_refuses_before_bind() {
             prepare(&unpublished(), namespace.inputs(registry.clone()))
                 .await
                 .unwrap();
-        // A first start publishes the key; an invitation is enrollment history.
         assert!(namespace.key_file().exists());
         let created = commands
             .create(&session, ConsentClass::DeviceRead, false)
             .await
             .unwrap();
-        // The peer commands hold the same key store, so they go too.
         drop((prepared, commands, peers));
         drop(registry);
         if whole_directory {
@@ -254,14 +243,15 @@ async fn native_startup_history_without_key_refuses_before_bind() {
         );
         assert!(!namespace.key_file().exists(), "no key is regenerated");
         assert_eq!(
-            registry.read_pairing(created.record().id()).unwrap(),
+            DeviceStore::new(Arc::clone(&registry))
+                .read_pairing(created.record().id())
+                .unwrap(),
             *created.record(),
             "history is not erased"
         );
     }
 }
 
-/// Row S10: a bind failure is typed and leaves the key and history as they were.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_bind_failure_preserves_key_and_history() {
     let namespace = Namespace::new();
@@ -303,10 +293,11 @@ async fn native_bind_failure_preserves_key_and_history() {
     assert_eq!(source.kind(), ErrorKind::AddrInUse);
     assert_eq!(std::fs::read(namespace.key_file()).unwrap(), key);
     assert_eq!(
-        registry.read_pairing(created.record().id()).unwrap(),
+        DeviceStore::new(Arc::clone(&registry))
+            .read_pairing(created.record().id())
+            .unwrap(),
         *created.record()
     );
-    // Once the address is free, the same key is restored, not regenerated.
     drop((commands, peers));
     drop(registry);
     drop(taken);
@@ -322,8 +313,6 @@ async fn native_bind_failure_preserves_key_and_history() {
     assert_eq!(std::fs::read(namespace.key_file()).unwrap(), key);
 }
 
-/// Row S12: stop wakes a held peer and the join waits for its drain and the
-/// runtime's own shutdown.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_shutdown_joins_a_held_peer() {
     let namespace = Namespace::new();
@@ -340,11 +329,8 @@ async fn native_shutdown_joins_a_held_peer() {
     let address = bound.local_address();
     let (failure, failed) = watch::channel(None);
     let mut running = start(bound, failure);
-    // A peer that connects and never speaks holds a connection worker in TLS.
     let mut peer = std::net::TcpStream::connect(address).unwrap();
     peer.set_read_timeout(Some(WAIT)).unwrap();
-    // Admission is proven by the worker holding the socket open, not by a
-    // reply; give the listener a moment to accept it.
     tokio::time::sleep(Duration::from_millis(100)).await;
     running.signal_stop();
     let joined = tokio::time::timeout(WAIT, running.join()).await;
@@ -352,10 +338,8 @@ async fn native_shutdown_joins_a_held_peer() {
         matches!(joined, Ok(Ok(()))),
         "the drain is joined: {joined:?}"
     );
-    // The held peer was woken: its socket ends rather than waiting for TLS.
     let mut byte = [0; 1];
     assert!(matches!(peer.read(&mut byte), Ok(0) | Err(_)));
-    // The runtime's create admission is closed by the join.
     assert!(matches!(
         commands
             .create(&session, ConsentClass::DeviceRead, false)
@@ -368,8 +352,6 @@ async fn native_shutdown_joins_a_held_peer() {
     );
 }
 
-/// Row D6: a listener task that faulted leaves its drain unknown, so `join`
-/// returns that fault and does not go on to reconcile.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn faulted_listener_join_reports_the_fault_without_reconciling() {
     let namespace = Namespace::new();
@@ -403,9 +385,6 @@ async fn faulted_listener_join_reports_the_fault_without_reconciling() {
     );
 }
 
-/// A device's Hello over TLS pinned to `pin` on `stream`: whether the
-/// gateway answered. With no invitation open the gateway refuses the Hello,
-/// so a `Refused` decoded over that TLS is the answer looked for.
 fn answered(stream: std::net::TcpStream, pin: [u8; 44]) -> bool {
     use nessa_auth::{
         adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport, OsEntropy},
@@ -429,10 +408,6 @@ fn answered(stream: std::net::TcpStream, pin: [u8; 44]) -> bool {
     matches!(reply, Ok(Ok(NativePairingReply::Refused)))
 }
 
-/// Issue #266, slice R2a: a gateway configured with a relay registers with
-/// it at start, and a reader that reaches only the relay completes TLS
-/// pinned to the gateway's key and is answered; stop ends the registration
-/// with the listener.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_gateway_with_a_relay_answers_a_reader_that_reaches_only_the_relay() {
     use crate::relay::{
@@ -483,7 +458,6 @@ async fn a_gateway_with_a_relay_answers_a_reader_that_reaches_only_the_relay() {
     let mut running = start(bound, failure);
 
     let answered = tokio::task::spawn_blocking(move || {
-        // The registration may not have landed yet: ask until joined.
         let deadline = std::time::Instant::now() + WAIT;
         let stream = loop {
             let mut stream = std::net::TcpStream::connect(relay_address).unwrap();
@@ -515,12 +489,8 @@ async fn a_gateway_with_a_relay_answers_a_reader_that_reaches_only_the_relay() {
     relay_task.await.unwrap();
 }
 
-/// Issue #266, row RL15 and slice R2a's "no relay fault ends the
-/// listener": with the relay out of reach, direct readers are answered,
-/// the listener reports no failure, and stop still joins cleanly.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_relay_that_cannot_be_reached_leaves_direct_readers_served() {
-    // A port bound and released: nothing listens there.
     let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let nowhere = closed.local_addr().unwrap();
     drop(closed);
@@ -575,8 +545,6 @@ mod owner_phone;
 #[path = "phone_endpoint.rs"]
 mod phone_endpoint;
 
-/// What the fake announcer was asked: each announcement, and how many were
-/// withdrawn.
 #[derive(Default)]
 struct Announcements {
     made: std::sync::Mutex<Vec<LinkingAnnouncement>>,
@@ -602,8 +570,6 @@ impl Announced for FakeAnnounced {
     }
 }
 
-/// A listener on every interface is announced with its address and the
-/// gateway's id once it serves, and withdrawn as stop begins.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_network_listener_is_announced_and_withdrawn_on_stop() {
     let namespace = Namespace::new();
@@ -637,7 +603,9 @@ async fn a_network_listener_is_announced_and_withdrawn_on_stop() {
         *announcements.made.lock().unwrap(),
         [LinkingAnnouncement {
             address,
-            gateway: registry.gateway_id().unwrap(),
+            gateway: SignInStore::new(Arc::clone(&registry))
+                .gateway_id()
+                .unwrap(),
         }]
     );
     running.signal_stop();
@@ -653,7 +621,6 @@ async fn a_network_listener_is_announced_and_withdrawn_on_stop() {
         .unwrap();
 }
 
-/// A loopback listener serves this machine alone: nothing is announced.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_loopback_listener_is_not_announced() {
     let namespace = Namespace::new();
@@ -678,8 +645,6 @@ async fn a_loopback_listener_is_not_announced() {
         .unwrap();
 }
 
-/// A network listener on an ephemeral port is not one the next start
-/// repeats: nothing is announced, though the port it got is not zero.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_ephemeral_network_listener_is_not_announced() {
     let namespace = Namespace::new();
@@ -713,4 +678,20 @@ async fn an_ephemeral_network_listener_is_not_announced() {
         .await
         .unwrap()
         .unwrap();
+}
+
+#[tokio::test]
+async fn registry_gateway_id_satisfies_contract() {
+    let namespace = Namespace::new();
+    let unbootstrapped = RegistryGatewayId(Arc::new(SignInStore::new(namespace.registry())));
+    assert_eq!(
+        unbootstrapped.gateway_id(),
+        Err(PairingStoreError::Unavailable)
+    );
+    drop(unbootstrapped);
+
+    namespace.bootstrap().await;
+    let source = RegistryGatewayId(Arc::new(SignInStore::new(namespace.registry())));
+    let expected = AudienceId::new("gateway").unwrap();
+    nessa_device_pairing::infrastructure::assert_gateway_id_source_contract(&source, &expected);
 }

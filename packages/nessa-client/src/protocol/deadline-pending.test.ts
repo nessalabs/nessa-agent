@@ -69,7 +69,6 @@ describe("deadlinePendingLine", () => {
 })
 
 describe("clientDueAtMs", () => {
-  // Due 30 s after the gateway sent the view, on the gateway's clock.
   const serverNowMs = dueAtMs - 30_000
 
   it("counts down from the gateway's time left whatever this client's clock says", () => {

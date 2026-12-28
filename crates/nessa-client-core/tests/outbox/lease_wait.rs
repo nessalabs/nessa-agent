@@ -1,6 +1,5 @@
-//! Actual SQLite lock refusal, independent of the substituted application wait.
 use super::*;
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use std::sync::mpsc;
 use std::thread;
 
@@ -17,8 +16,6 @@ fn a_bounded_sqlite_lease_wait_keeps_the_committed_departure() {
         .pragma_query_value(None, "busy_timeout", |row| row.get(0))
         .unwrap();
     assert_eq!(u128::from(configured), LEASE_WAIT.as_millis());
-    // Configure only this synthetic connection; exercise SQLite's own busy
-    // handling without spending the production 30-second bound in every suite.
     contender
         .connection
         .busy_timeout(Duration::from_millis(10))

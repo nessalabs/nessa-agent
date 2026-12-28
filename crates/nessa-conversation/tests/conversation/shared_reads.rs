@@ -1,7 +1,5 @@
-//! A chat shared with a person (phase 8A): they read it as a follower, so
-//! the read never opens its agent, and every command stays the owner's.
+use super::super::*;
 use super::shared_use::SharedToolCall;
-use super::*;
 use crate::application::{
     ConversationFuture, ReceivedCursor, RequestShape, RequestedConversation, ResourceShare,
     ResourceShareChange, ResourceShareReceipt, ResourceShareTransition, ResourceShares,
@@ -9,12 +7,12 @@ use crate::application::{
 };
 use crate::conversation_test_support::fixture_with_policy;
 use crate::infrastructure::CedarConversationAccessPolicy;
+use nessa_agent_domain::agent_execution::executions::{Initiator, SharedInitiator};
+use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::resource_shares::SharedKind;
 use nessa_auth::application::resource_shares::{ShareRole, ShareRow, ShareRows, SharedResource};
 use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
-use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
-use nessa_sdk::domain::agent_execution::executions::{Initiator, SharedInitiator};
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use uuid::Uuid;
@@ -35,7 +33,6 @@ impl ShareRows for SharedWithKai {
     }
 }
 
-/// Everyone asked about is an active member in no group.
 struct Members;
 
 impl nessa_auth::application::group_admin::GroupClosureReader for Members {
@@ -50,6 +47,7 @@ impl nessa_auth::application::group_admin::GroupClosureReader for Members {
         Ok(nessa_auth::application::group_admin::GroupClosure {
             revision: 1,
             groups: Vec::new(),
+            stands_for: None,
         })
     }
 }
@@ -121,6 +119,69 @@ async fn a_person_a_chat_is_shared_with_reads_it_without_opening_it_and_changes_
     service.shutdown().await.unwrap();
 }
 
+#[tokio::test]
+async fn spec_artstore_011_a_share_reads_only_through_a_live_link() {
+    use crate::conversation_test_support::{bind_memory_chat_artifacts, publish_named};
+    use nessa_agent_ports::agent_execution::{permissions::ActionContext, sessions::ArtifactId};
+    let policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(Arc::new(Members))
+        .with_shares(Arc::new(SharedWithKai));
+    let (service, _provider) = fixture_with_policy(Arc::new(policy));
+    let (store, artifacts) = bind_memory_chat_artifacts(&service);
+    let id = ConversationId::new(&uuid::Uuid::from_u128(83).to_string()).unwrap();
+    service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    let record = super::super::super::load_conversation(service.inner.metadata.as_ref(), &id)
+        .await
+        .unwrap()
+        .unwrap();
+    publish_named(&store, &record, 1).await;
+    let artifact = ArtifactId::from_bytes([1; 16]);
+    let read = |who: &'static str| {
+        let (artifacts, id) = (artifacts.clone(), id.clone());
+        async move {
+            artifacts
+                .artifact_versions(
+                    &nessa_chat_artifacts::ArtifactReach::Chat(
+                        id.clone(),
+                        nessa_chat_artifacts::CommentReader::Checked,
+                    ),
+                    &nessa_chat_ports::ChatCaller::from(&as_person(who, "read")),
+                    &artifact,
+                )
+                .await
+        }
+    };
+    assert!(read("kai").await.is_ok());
+    assert!(matches!(
+        read("ana").await,
+        Err(nessa_chat_ports::ChatPortError::NotFound)
+    ));
+    store
+        .unlink(
+            artifact,
+            id.clone(),
+            ActionContext::new("person", "panel", "unlink").unwrap(),
+            nessa_artifacts::application::UnlinkBy::ArtifactOwner,
+            2,
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        read("kai").await,
+        Err(nessa_chat_ports::ChatPortError::ArtifactNotFound)
+    ));
+    assert!(store.artifact(artifact).await.unwrap().is_some());
+    service.shutdown().await.unwrap();
+}
+
 #[derive(Default)]
 struct CountedShares(
     std::sync::atomic::AtomicUsize,
@@ -180,8 +241,6 @@ impl ResourceShares for CountedShares {
     }
 }
 
-/// A share is admitted and written while no owner moves, so the owner it
-/// was checked against is still the owner when it lands.
 #[tokio::test]
 async fn a_share_change_waits_for_an_owner_move_to_finish() {
     let (service, _) = fixture_with_policy(crate::conversation_test_support::access_policy());
@@ -273,8 +332,6 @@ fn read_grant() -> ResourceShareTransition {
     }
 }
 
-/// A retry answers its stored receipt before anything that holds only for
-/// a new change is checked: the subject may have left since.
 #[tokio::test]
 async fn a_retried_grant_answers_its_receipt_before_its_subject_is_checked() {
     let (service, shares, id) = shared_chat(83).await;
@@ -317,9 +374,6 @@ async fn a_retried_grant_answers_its_receipt_before_its_subject_is_checked() {
     service.shutdown().await.unwrap();
 }
 
-/// Cedar refuses an owner a share to themselves (`owner.share_grant`
-/// reads the grant's subject), but they may stop one that names them: it
-/// was made before the work moved to them.
 #[tokio::test]
 async fn an_owner_stops_a_share_that_names_them_but_never_grants_one() {
     let (service, shares, id) = shared_chat(84).await;
@@ -350,8 +404,6 @@ async fn an_owner_stops_a_share_that_names_them_but_never_grants_one() {
     service.shutdown().await.unwrap();
 }
 
-/// The role a share names kai in, changed while the test runs; `None` is no
-/// share at all.
 struct KaiShare(std::sync::Mutex<Option<ShareRole>>);
 
 impl ShareRows for KaiShare {
@@ -393,9 +445,6 @@ async fn kai_notes(
         .map(|(note, _)| note.delivery)
 }
 
-/// A sharee's note is checked and written under the share guard: a comment
-/// share leaves one that the agent never reads, a revoke waited out refuses
-/// the next, and none is written while a share write holds the guard.
 #[tokio::test]
 async fn a_sharees_note_is_checked_and_written_under_the_share_guard() {
     let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Comment))));
@@ -420,7 +469,9 @@ async fn a_sharees_note_is_checked_and_written_under_the_share_guard() {
         "a comment share's note is saved and never passed to the agent"
     );
 
-    let writing = Arc::clone(&service.inner.share_guard).write_owned().await;
+    let writing = Arc::clone(&service.inner.sharing.share_guard)
+        .write_owned()
+        .await;
     let waiting = {
         let service = service.clone();
         let id = id.clone();
@@ -440,11 +491,6 @@ async fn a_sharees_note_is_checked_and_written_under_the_share_guard() {
     service.shutdown().await.unwrap();
 }
 
-/// A retry of a sharee's note answers the note it first saved, across a
-/// change of share: a comment note retried after an upgrade to use is still
-/// the saved comment, and a use note retried after a downgrade to comment is
-/// still the note waiting for a turn. A new request is decided by the share
-/// as it is now, and a revoke refuses even a retry.
 #[tokio::test]
 async fn a_sharees_retried_note_answers_its_first_note_across_a_share_change() {
     let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Comment))));
@@ -500,16 +546,12 @@ impl crate::application::AgentBillings for OnApiKey {
         &self,
         _: Option<&ConversationId>,
         _: &nessa_auth::domain::Owner,
-        _: nessa_protocol::agents::AgentId,
+        _: nessa_types::agents::AgentId,
     ) -> Result<crate::application::AgentBilling, AccessError> {
         Ok(crate::application::AgentBilling::ApiKey)
     }
 }
 
-/// Every command a share admitted (stop, answer, cancel, pause) applies its
-/// effect under one hold, asked again there: a use share lets it, a share
-/// write waits for it to finish, and after a revoke the next one is refused.
-/// The owner's own commands take no hold.
 #[tokio::test]
 async fn a_shared_commands_effect_is_asked_again_and_applied_under_the_share_guard() {
     let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Use))));
@@ -541,7 +583,7 @@ async fn a_shared_commands_effect_is_asked_again_and_applied_under_the_share_gua
     let hold = service.shared_effect(&id, &shared).await.unwrap();
     assert!(hold.is_some());
     let write = {
-        let guard = Arc::clone(&service.inner.share_guard);
+        let guard = Arc::clone(&service.inner.sharing.share_guard);
         tokio::spawn(async move { drop(guard.write_owned().await) })
     };
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
@@ -568,7 +610,6 @@ impl nessa_auth::application::ports::RegistryFence for StillRegistry {
     }
 }
 
-/// A registry whose change notice outlives every service that follows it.
 #[derive(Default)]
 struct LastingNotices(std::sync::Mutex<Vec<std::sync::mpsc::Sender<u64>>>);
 
@@ -584,9 +625,6 @@ impl nessa_auth::application::credential_admin::AuthRevisionSource for LastingNo
     }
 }
 
-/// Following the registry's change notice never keeps the runtime from
-/// shutting down, even while the registry lives on: a blocking-pool task
-/// waiting on it would hold the gateway past its shutdown deadline.
 #[test]
 fn following_the_registry_never_holds_the_runtime_open() {
     let registry = Arc::new(LastingNotices::default());
@@ -614,7 +652,6 @@ fn following_the_registry_never_holds_the_runtime_open() {
     assert_eq!(registry.0.lock().unwrap().len(), 1);
 }
 
-/// Keeps each Drive tool decision it is handed, or refuses every one.
 #[derive(Default)]
 struct KeptDecisions {
     kept: std::sync::Mutex<Vec<crate::application::DriveToolAuditRecord>>,
@@ -680,10 +717,6 @@ impl crate::application::ShareGrants for NoGrants {
     }
 }
 
-/// Each tool call of a shared turn is decided by Cedar and committed to the
-/// Drive tool audit, with the share as its authority and the policies that
-/// decided it, before it is answered. A decision that cannot be recorded
-/// refuses the call.
 #[tokio::test]
 async fn a_shared_calls_decision_is_recorded_with_its_policies_before_it_answers() {
     let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Use))));
@@ -735,9 +768,6 @@ async fn a_shared_calls_decision_is_recorded_with_its_policies_before_it_answers
     service.shutdown().await.unwrap();
 }
 
-/// A command a share admitted opens the chat in a name that may no longer
-/// act on it (a team chat's creator who left the team): the share, asked
-/// for its person, is what lets it in, and it is refused once no share does.
 #[tokio::test]
 async fn a_shared_command_opens_the_chat_on_its_share_whoever_it_is_opened_as() {
     let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Comment))));
@@ -964,4 +994,174 @@ async fn command_standing_distinguishes_comment_only_shares_from_other_drive_ref
     sub_service.shutdown().await.unwrap();
     combined_service.shutdown().await.unwrap();
     broken_service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn an_owners_window_lists_and_reads_a_chat_shared_with_the_owner_person() {
+    struct PanelStandingForOwner;
+    impl nessa_auth::application::group_admin::GroupClosureReader for PanelStandingForOwner {
+        fn closure(
+            &self,
+            _: &OrganizationId,
+            principal: &PrincipalId,
+        ) -> Result<nessa_auth::application::group_admin::GroupClosure, AccessError> {
+            let stands_for = if principal.as_str() == "surface:nessa-panel" {
+                Some(PrincipalId::new("pe_owner").unwrap())
+            } else {
+                None
+            };
+            Ok(nessa_auth::application::group_admin::GroupClosure {
+                revision: 1,
+                groups: Vec::new(),
+                stands_for,
+            })
+        }
+    }
+
+    struct OwnerPersonShares(Vec<ResourceShare>);
+    impl ShareRows for OwnerPersonShares {
+        fn reaching(
+            &self,
+            organization: &OrganizationId,
+            resource: SharedResource<'_>,
+        ) -> Result<Vec<ShareRow>, AccessError> {
+            Ok(self
+                .0
+                .iter()
+                .filter(|share| {
+                    &share.target.organization == organization
+                        && share.target.kind == resource.kind
+                        && share.target.id == resource.id
+                })
+                .map(|share| ShareRow {
+                    subject: share.subject.clone(),
+                    role: share.role,
+                    ends_at_ms: share.ends_at_ms,
+                })
+                .collect())
+        }
+    }
+
+    impl ResourceShares for OwnerPersonShares {
+        fn change_share(
+            &self,
+            _: ResourceShareChange,
+        ) -> ConversationFuture<'_, ResourceShareReceipt> {
+            Box::pin(async { Err(ConversationError::Unavailable) })
+        }
+
+        fn replayed<'a>(
+            &'a self,
+            _: &'a SharedTarget,
+            _: &'a PrincipalId,
+            _: &'a str,
+        ) -> ConversationFuture<'a, Option<ResourceShareReceipt>> {
+            Box::pin(async { Ok(None) })
+        }
+
+        fn shares_of<'a>(
+            &'a self,
+            target: &'a SharedTarget,
+        ) -> ConversationFuture<'a, Vec<ResourceShare>> {
+            let found = self
+                .0
+                .iter()
+                .filter(|share| &share.target == target)
+                .cloned()
+                .collect();
+            Box::pin(async move { Ok(found) })
+        }
+
+        fn shared_with<'a>(
+            &'a self,
+            organization: &'a OrganizationId,
+            subjects: &'a [OwnerRef],
+            _: Option<&'a ReceivedCursor>,
+            limit: usize,
+        ) -> ConversationFuture<'a, Vec<ResourceShare>> {
+            let found = self
+                .0
+                .iter()
+                .filter(|share| {
+                    &share.target.organization == organization && subjects.contains(&share.subject)
+                })
+                .take(limit)
+                .cloned()
+                .collect();
+            Box::pin(async move { Ok(found) })
+        }
+
+        fn live_org_qualified_subjects<'a>(
+            &'a self,
+            _: &'a OrganizationId,
+            _: u64,
+        ) -> ConversationFuture<'a, Vec<crate::application::OrgQualifiedShareSubject>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+    }
+
+    let id = ConversationId::new(&uuid::Uuid::from_u128(99).to_string()).unwrap();
+    let share = ResourceShare {
+        target: SharedTarget {
+            organization: OrganizationId::new("org").unwrap(),
+            kind: SharedKind::Conversation,
+            id: id.to_string(),
+        },
+        subject: OwnerRef::Person(PrincipalId::new("pe_owner").unwrap()),
+        role: ShareRole::Read,
+        ends_at_ms: None,
+        shared_by: PrincipalId::new("pe_colleague").unwrap(),
+        shared_at_ms: 100,
+        revision: 1,
+    };
+    let shares = Arc::new(OwnerPersonShares(vec![share.clone()]));
+    let groups = Arc::new(PanelStandingForOwner);
+    let policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(groups.clone())
+        .with_shares(shares.clone());
+    let (service, provider) = fixture_with_policy(Arc::new(policy));
+    service.bind_group_closure(groups);
+    service.bind_resource_shares(shares);
+
+    service
+        .create(
+            id.clone(),
+            as_person("pe_colleague", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    service
+        .close(id.clone(), as_person("pe_colleague", "close"))
+        .await
+        .unwrap();
+    let opens = provider.open_calls.load(Ordering::SeqCst);
+
+    let panel_received = service
+        .shares_received(&as_person("surface:nessa-panel", "received"), None)
+        .await
+        .unwrap();
+    assert_eq!(panel_received, vec![share]);
+
+    let stranger_received = service
+        .shares_received(&as_person("pe_stranger", "received"), None)
+        .await
+        .unwrap();
+    assert!(stranger_received.is_empty());
+
+    let read = service
+        .read(id.clone(), as_person("surface:nessa-panel", "read"))
+        .await;
+    assert!(read.is_ok(), "{read:?}");
+    assert_eq!(provider.open_calls.load(Ordering::SeqCst), opens);
+
+    assert!(matches!(
+        service
+            .read(id.clone(), as_person("pe_stranger", "read"))
+            .await,
+        Err(ConversationError::NotFound)
+    ));
+
+    service.shutdown().await.unwrap();
 }

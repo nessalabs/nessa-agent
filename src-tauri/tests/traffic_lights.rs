@@ -1,19 +1,3 @@
-//! The desktop window's traffic lights stay on the titlebar row.
-//!
-//! The page owns the row: `--desktop-titlebar-height` in
-//! `src/desktop/styles.css`. The build script reads it from there for the host
-//! (`titlebar_geometry.rs`), so the host keeps no copy. Everywhere, this checks
-//! that reader against the stylesheet and that `tauri.conf.json` names no
-//! `trafficLightPosition` to move the buttons a second way. On macOS it then
-//! opens a real window, the way `tauri.conf.json` styles the desktop one, and
-//! measures the buttons after placing them and after each thing that makes
-//! AppKit lay the titlebar out again. The browser half, the page's controls on
-//! the same 24px line, is `verification/desktop/scripts/columns.mjs --only
-//! titlebar-row`.
-//!
-//! Its own `main` (`harness = false` in Cargo.toml): AppKit windows are made
-//! and moved on the process's main thread only.
-
 #[cfg(target_os = "macos")]
 #[allow(dead_code)]
 #[path = "../src/platform/macos/traffic_lights.rs"]
@@ -42,16 +26,12 @@ fn the_host_reads_the_page(root: &Path) {
         Ok(TITLEBAR_HEIGHT),
         "the host was built with a titlebar {TITLEBAR_HEIGHT}pt tall"
     );
-    // The page's row, as `columns.mjs` measures it.
     assert_eq!(TITLEBAR_HEIGHT, 48.0);
-    // The same stylesheet with the height built another way is refused, not
-    // read as the old formula.
     let changed = css.replace(
         "2 * var(--desktop-control-edge) + var(--desktop-control-size)",
         "var(--desktop-control-edge) + var(--desktop-control-size)",
     );
     assert!(titlebar_geometry::titlebar_height(&changed).is_err());
-    // Nor is the old formula read from a comment beside a new live one.
     let commented = changed.replace(
         "--desktop-titlebar-height: calc(",
         "/* --desktop-titlebar-height: calc(\n    2 * var(--desktop-control-edge) + var(--desktop-control-size)\n  ); */\n  --desktop-titlebar-height: calc(",
@@ -77,7 +57,6 @@ mod on_a_real_window {
 
     use super::traffic_lights::{buttons, row_centre, set_zoom, watch, LEFT, ROW_CENTRE};
 
-    // NSWindowStyleMask, as `"titleBarStyle": "Overlay"` builds the window.
     const TITLED: usize = 1;
     const CLOSABLE: usize = 1 << 1;
     const MINIATURIZABLE: usize = 1 << 2;
@@ -152,8 +131,6 @@ mod on_a_real_window {
         spin();
         expect_on_row(&window, "after the frame view laid out again", &before);
 
-        // The page zoomed: its row is that much taller or shorter, and the
-        // buttons follow on the run loop's next check, with nothing else said.
         for zoom in [1.5, 0.8, 1.0] {
             set_zoom(zoom);
             assert_eq!(row_centre(), ROW_CENTRE * zoom);
@@ -168,7 +145,6 @@ mod on_a_real_window {
         window.close();
     }
 
-    /// Lets AppKit post and lay out, and the main queue run what it was handed.
     fn spin() {
         unsafe {
             let date: Retained<AnyObject> =
@@ -178,7 +154,6 @@ mod on_a_real_window {
         }
     }
 
-    /// Each button's centre below the window's top, and its left edge.
     fn measure(window: &NSWindow) -> Vec<(f64, f64)> {
         let height = window.frame().size.height;
         buttons(window)

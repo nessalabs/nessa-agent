@@ -24,7 +24,7 @@ export default story(
       { kind: "provider_credentials_in_shell", names: ["AWS_ACCESS_KEY_ID"] },
     )
     assert.ok(!JSON.stringify(answer).includes(SHELL_SECRET), "status names no value")
-    for (const other of answer.agents.filter((each) => each.agent !== "claude"))
+    for (const other of answer.items.filter((each) => each.agent !== "claude"))
       assert.equal(
         other.notes,
         undefined,

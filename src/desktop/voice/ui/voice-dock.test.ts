@@ -21,7 +21,6 @@ it("says where the call stands in a word or two, and why a call stopped", () => 
     voiceStatus({ ...call, ...change }, agent)
   expect(status({ phase: "connecting" })).toBe("Connecting…")
   expect(status({})).toBe("Listening")
-  // Words being heard are the lines', not the header's.
   expect(status({ hearing: "please look at" })).toBe("Listening")
   expect(status({ microphoneOn: false })).toBe("Microphone off")
   expect(status({ phase: "working" }, "Codex")).toBe("Codex is working…")
@@ -55,7 +54,6 @@ it("lists what was written down, then the words still being said and heard", () 
     { who: "voice", text: "The PR is", live: true },
     { who: "person", text: "and also", live: true },
   ])
-  // What the voice said is the transcript's once it is done: no second copy.
   expect(voiceLines({ ...call, transcript, saying: "Sent." })).toHaveLength(2)
   expect(voiceLines({ ...call, phase: "speaking", saying: "  " })).toEqual([])
 })

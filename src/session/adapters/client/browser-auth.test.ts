@@ -70,7 +70,7 @@ it("keeps unavailable session checks retryable instead of interpreting them as l
     .mockResolvedValue(new Response(null, { status: 503 }))
   await expect(
     createBrowserAuth(request, memoryStorage()).restore(),
-  ).rejects.toMatchObject({ code: "temporarily_unavailable" })
+  ).rejects.toMatchObject({ code: "busy" })
 })
 
 it("selects a same-origin socket over HTTPS, or plain HTTP only on loopback", () => {
@@ -140,14 +140,14 @@ describe("connectBrowserSession", () => {
         pageUrl: "http://127.0.0.1:1420/desktop.html?gateway",
         connect,
       }),
-    ).rejects.toMatchObject({ code: "unauthorized" })
+    ).rejects.toMatchObject({ code: "not_signed_in" })
     expect(connect).not.toHaveBeenCalled()
   })
 
   it("connects over this origin's browser session, as the surface it names", async () => {
     const connect = vi.fn().mockResolvedValue({
       productSession: { version: 1 },
-      server: { health: vi.fn().mockResolvedValue({ ok: true }) },
+      connection: { getGatewayHealth: vi.fn().mockResolvedValue({ ok: true }) },
       close: vi.fn(),
     })
     await connectBrowserSession({

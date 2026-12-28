@@ -25,6 +25,7 @@ Each row names the rule to pass to `pnpm eval --only <rule>`.
 | a key cap (`<kbd>`), a list row (`ui/list-row.*`, the kit's sidebar rows), the identity at a sidebar's foot (`ui/identity.*`) or another repeated pattern | `SHAREDCTL-001` |
 | titlebar, column heads, side columns, Settings chrome, the picture band, anything that slides | `SAFEAREA-001` |
 | a control in a window's or pane's top row, beside the titlebar's Add and the sidebar toggle | `SAFEAREA-001`, `BROWSERTAB-002`, `TERM-003` |
+| anything in a window's top row, a new page or place, a full-window surface, `adapters/titlebar.ts` | `TITLEBAR-001`, `TITLEBAR-003` |
 | a cover (`ui/cover.ts`: Settings, the Agents overview, the New channel flow, a full view, the splash), its entrance, or the motion setting | `COVER-001` |
 | the side rail, its toggle or a full view, the window frame (`.workspace-window`), anything that places a column from the workspace's edge | `COLUMNS-001` |
 | drag and drop, `drop.ts`, `drag.ts`, pane headers | `DRAG-001` |
@@ -36,6 +37,7 @@ Each row names the rule to pass to `pnpm eval --only <rule>`.
 | a file an agent published, its card, a held picture and saving it | `PUBFILES-001` |
 | a session row's own actions (`session-list.tsx`, `session-row-actions.tsx`) | `SESSROW-001` |
 | widths: approval card, composer, column titles, Settings sidebar | `RESP-001` |
+| the header picture, its Customize button | `RESP-002` |
 | a Settings page: masthead, tabs, title on scroll, search landing, focus ring (`src/desktop/settings/ui/`) | `SETPAGE-001` |
 | `index.html`'s load fallback, the panel's stage and window size | `LOADFALL-001` |
 | where the window's workspace comes from, the gateway source's connect and reconnect wait, the index's failure sentences, the empty workspace | `GWSTATE-001` |

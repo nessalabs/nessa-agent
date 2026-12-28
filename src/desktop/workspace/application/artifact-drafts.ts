@@ -15,6 +15,8 @@ import {
   type DraftState,
 } from "../model/artifact-draft"
 import {
+  artifactHolder,
+  artifactIdentity,
   ArtifactRefused,
   artifactTextOf,
   type ArtifactBase,
@@ -41,8 +43,6 @@ interface Held {
   readonly listeners: Set<() => void>
 }
 
-const idOf = (key: ArtifactKey) => `${key.sessionId}\n${key.artifactId}`
-
 export function createArtifactDrafts({
   store,
   source,
@@ -59,7 +59,7 @@ export function createArtifactDrafts({
   const held = new Map<string, Held>()
 
   const entry = (key: ArtifactKey): Held => {
-    const id = idOf(key)
+    const id = artifactIdentity(key)
     let found = held.get(id)
     if (!found) {
       found = {
@@ -156,7 +156,7 @@ export function createArtifactDrafts({
         try {
           const { version } = await source.newest(key)
           const blob = await heldFiles(
-            key.sessionId,
+            artifactHolder(key),
             version,
             new AbortController().signal,
           )
@@ -219,10 +219,10 @@ export function createArtifactDrafts({
 
   return {
     current(key) {
-      return held.get(idOf(key))?.draft
+      return held.get(artifactIdentity(key))?.draft
     },
     loaded(key) {
-      return held.get(idOf(key))?.loaded ?? false
+      return held.get(artifactIdentity(key))?.loaded ?? false
     },
     follow(key, listener) {
       const at = entry(key)

@@ -1,11 +1,10 @@
-//! Attachment rules with no store, clock, socket, or runtime anywhere near them.
 use super::*;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::{
+use nessa_agent_domain::{
     agent_execution::prompts::ImageReference,
     common::value_objects::{ImageMediaType, Sha256Digest},
 };
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation_core::ConversationId;
 
 const CONVERSATION: &str = "00000000-0000-4000-8000-0000000000a1";
 const OTHER_CONVERSATION: &str = "00000000-0000-4000-8000-0000000000a2";
@@ -28,7 +27,6 @@ fn ticket(conversation: &str, attachment: Attachment, issued_at_ms: u64) -> Uplo
         TicketLifetime::starting(issued_at_ms).unwrap(),
     )
 }
-/// A book bounded only in total, for rules that are not about the narrower bounds.
 fn book_of(total: usize) -> TicketBook {
     TicketBook::new(TicketLimits {
         total,
@@ -36,7 +34,6 @@ fn book_of(total: usize) -> TicketBook {
         per_conversation: total,
     })
 }
-/// Issue a ticket that is not a repeat of one already outstanding.
 fn issue(book: &mut TicketBook, byte: u8, ticket: UploadTicket) {
     assert_eq!(
         book.issue(fingerprint(byte), ticket),
@@ -86,8 +83,6 @@ fn a_media_type_is_exactly_what_the_wire_pattern_accepts() {
     }
     assert!(MediaType::parse(&too_long[..127]).is_ok());
     assert!(MediaType::parse("image/svg+xml").unwrap().is_image());
-    // What a camera's raw file is declared as. Each is an image, so each is
-    // normalized rather than kept as sent.
     for raw in [
         "image/x-adobe-dng",
         "image/x-canon-cr3",
@@ -116,7 +111,6 @@ fn an_attachment_is_one_byte_to_twenty_mebibytes() {
             accepted
         );
     }
-    // What the image library reads, and what the wire contract allows.
     assert_eq!(Attachment::MAX_BYTES, 64 * 1024 * 1024);
 }
 
@@ -125,7 +119,6 @@ fn an_image_reference_names_the_same_file_the_store_describes() {
     let image = ImageReference::new(digest(7), ImageMediaType::Webp, 9).unwrap();
     assert_eq!(Attachment::of_image(&image), file(7, "image/webp", 9));
     assert_eq!(file(7, "image/webp", 9).as_image(), Some(image));
-    // Stored, but nothing a message can name: another encoding, or too large.
     assert_eq!(file(7, "image/bmp", 9).as_image(), None);
     assert_eq!(file(7, "application/pdf", 9).as_image(), None);
     assert_eq!(
@@ -146,9 +139,6 @@ fn a_caller_is_nonblank_and_bounded_and_nothing_else() {
             Err(AttachmentError::Caller)
         );
     }
-    // Whatever the conversation context accepts as a caller can be written
-    // down here too, control characters included: evidence must never be
-    // dropped because of how an identifier is spelled.
     for action in ["close\u{7}1", "line\nbreak", " padded ", "\u{0}"] {
         assert_eq!(
             Caller::new(owner(), "panel", action).unwrap().action_id(),
@@ -158,7 +148,6 @@ fn a_caller_is_nonblank_and_bounded_and_nothing_else() {
     let longest = "a".repeat(256);
     assert!(Caller::new(owner(), &longest, &longest).is_ok());
     assert!(Caller::new(owner(), "panel", &"a".repeat(257)).is_err());
-    // 256 bytes, not 256 characters.
     assert!(Caller::new(owner(), "panel", &"é".repeat(129)).is_err());
 }
 
@@ -173,7 +162,6 @@ fn a_ticket_lives_five_minutes_and_is_refused_only_after_its_last_millisecond() 
     assert!(lifetime.is_usable_at(1_000 + TICKET_LIFETIME_MS));
     assert!(!lifetime.is_usable_at(1_000 + TICKET_LIFETIME_MS + 1));
     assert!(!lifetime.is_usable_at(u64::MAX));
-    // A clock that went backwards proves nothing about expiry.
     assert!(lifetime.is_usable_at(0));
     assert_eq!(
         TicketLifetime::starting(u64::MAX - TICKET_LIFETIME_MS + 1),
@@ -198,7 +186,6 @@ fn received_bytes_must_be_exactly_the_described_file() {
         ticket.check_received(10, digest(2)),
         Err(UploadMismatch::Digest)
     );
-    // Both wrong is a size mismatch: a digest of the wrong bytes says nothing.
     assert_eq!(
         ticket.check_received(11, digest(2)),
         Err(UploadMismatch::Size)
@@ -219,12 +206,10 @@ fn a_hold_answers_only_for_the_owner_conversation_and_file_it_names() {
     assert_eq!(hold.ticket_issued_at_ms(), 50);
     assert_eq!(hold.uploaded_at_ms(), 60);
 
-    // Each of these is valid on its own and wrong in one fact only.
     for stored in [
         file(3, "image/jpeg", 8),
         file(2, "image/png", 8),
         file(2, "image/jpeg", 9),
-        // The uploaded file is not what is kept, and must not pass for it.
         file(1, "image/heic", 10),
     ] {
         assert!(
@@ -268,7 +253,6 @@ fn only_an_image_may_be_stored_as_something_else_and_it_stays_an_image() {
     assert!(Hold::from_upload(&image, file(1, "image/png", 10), 1).is_some());
     assert!(Hold::from_upload(&image, file(2, "image/jpeg", 4), 1).is_some());
     assert!(Hold::from_upload(&image, file(2, "application/pdf", 4), 1).is_none());
-    // Still an image, but not one a message could ever name.
     assert!(Hold::from_upload(&image, file(2, "image/bmp", 4), 1).is_none());
     assert!(Hold::from_upload(&image, file(2, "image/heic", 4), 1).is_none());
     let oversized = file(2, "image/png", ImageReference::MAX_BYTES + 1);
@@ -301,7 +285,6 @@ fn an_expired_ticket_is_returned_as_expired_whether_presented_or_swept() {
     issue(&mut book, 2, late.clone());
 
     assert!(book.expire(TICKET_LIFETIME_MS).is_empty());
-    // Presented one millisecond late: it leaves the book, as expired, once.
     assert_eq!(
         book.redeem(&fingerprint(1), TICKET_LIFETIME_MS + 1),
         Redemption::Expired(early)
@@ -325,7 +308,6 @@ fn a_full_book_refuses_new_tickets_until_old_ones_are_accounted_for() {
     }
     let third = || ticket(CONVERSATION, file(3, "image/png", 10), u64::MAX / 2);
     assert_eq!(book.issue(fingerprint(3), third()), Err(BookFull::Total));
-    // Expired tickets still count until their expiry has been handed over.
     assert_eq!(book.issue(fingerprint(3), third()), Err(BookFull::Total));
     assert_eq!(book.expire(u64::MAX / 2).len(), 2);
     issue(&mut book, 3, third());
@@ -359,7 +341,6 @@ fn a_conversation_that_lets_go_takes_its_own_tickets_with_it_and_nobody_elses() 
         [mine, mine_too]
     );
     assert!(book.withdraw(&organization, &conversation).is_empty());
-    // Gone for good, and the others untouched.
     assert_eq!(book.redeem(&fingerprint(1), 1), Redemption::Unknown);
     assert_eq!(book.redeem(&fingerprint(2), 1), Redemption::Usable(theirs));
     assert_eq!(book.redeem(&fingerprint(4), 1), Redemption::Usable(foreign));
@@ -374,7 +355,6 @@ fn the_same_request_made_again_replaces_its_ticket_instead_of_adding_one() {
         book.issue(fingerprint(1), first.clone()),
         Ok(Issued { replaced: None })
     );
-    // Same caller, action, conversation and file; only the time differs.
     assert_eq!(
         book.issue(fingerprint(2), again.clone()),
         Ok(Issued {
@@ -383,7 +363,6 @@ fn the_same_request_made_again_replaces_its_ticket_instead_of_adding_one() {
     );
     assert_eq!(book.outstanding(), 1);
     assert_eq!(book.redeem(&fingerprint(1), 10), Redemption::Unknown);
-    // A full book still takes the repeat: the ticket it replaces makes room.
     let elsewhere = ticket(OTHER_CONVERSATION, file(1, "image/png", 10), 0);
     issue(&mut book, 3, elsewhere);
     assert_eq!(
@@ -394,7 +373,6 @@ fn the_same_request_made_again_replaces_its_ticket_instead_of_adding_one() {
     );
     assert_eq!(book.outstanding(), 2);
 
-    // Anything else about the request differing makes it another request.
     let other_action = UploadTicket::new(
         OrganizationId::new("org").unwrap(),
         ConversationId::new(CONVERSATION).unwrap(),
@@ -441,7 +419,6 @@ fn one_conversation_cannot_take_its_organizations_tickets_nor_one_organization_e
         book.issue(fingerprint(4), issued_to("org", OTHER_CONVERSATION, 4)),
         Err(BookFull::Organization)
     );
-    // Another organization is not affected by either, until the total.
     for byte in [4, 5] {
         issue(&mut book, byte, issued_to("other", CONVERSATION, byte));
     }
@@ -449,7 +426,6 @@ fn one_conversation_cannot_take_its_organizations_tickets_nor_one_organization_e
         book.issue(fingerprint(6), issued_to("third", CONVERSATION, 6)),
         Err(BookFull::Total)
     );
-    // A refusal changed nothing.
     assert_eq!(book.outstanding(), 5);
 }
 
@@ -490,4 +466,12 @@ fn artifact_ids_preserve_one_minted_lifetime_without_name_or_content_attributes(
     assert_eq!(ArtifactId::parse("../path"), Err(InvalidArtifactId));
     assert_eq!(ArtifactId::parse(&"a".repeat(65)), Err(InvalidArtifactId));
     assert_eq!(ArtifactId::parse(&"g".repeat(64)), Err(InvalidArtifactId));
+}
+
+#[test]
+fn a_ticket_secret_never_formats_itself() {
+    use crate::application::TicketSecret;
+    let secret = TicketSecret::from_bytes([0xab; 32]);
+    assert_eq!(format!("{secret:?}"), "TicketSecret(..)");
+    assert_eq!(TicketSecret::parse(&secret.expose()), Some(secret));
 }

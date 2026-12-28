@@ -12,8 +12,8 @@ summary: One ACP binding session owns what a person sends while a turn runs. The
   Claude's adapter behaviour.
 sources:
   - docs/state/tla/services/sdk/MidTurnInput.tla
-  - crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs
-  - crates/nessa-sdk/src/infrastructure/acp/executions/steering.rs
+  - crates/nessa-acp/src/executions/worker.rs
+  - crates/nessa-acp/src/executions/steering.rs
   - crates/nessa-sdk/docs/agent_execution/scheduling.md
 diagramLinks: {}
 model:

@@ -28,7 +28,6 @@ function fixtureMetadata(extraArguments = []) {
   )
 }
 
-/** Verify Cargo's real resolve shape for optional, renamed and transitive edges. */
 export function verifyRuntimeDependencyFixture() {
   assert.deepEqual(
     rustDependencyGraphViolations(fixtureMetadata(), ["portable-runtime"]),

@@ -67,7 +67,7 @@ subsecond delivery; those are separate issues.
 
 ## Local measurement
 
-Run `cargo test -p nessa-sdk --all-features measure_growing_history_message_commit_latency -- --ignored --nocapture`
+Run `cargo test -p nessa-session-store --all-features measure_growing_history_message_commit_latency -- --ignored --nocapture`
 to repeat the real SQLite measurement. It appends 64 one-message generations to
 one growing history, starts each observation timer before admission, waits the
 actual 100 ms deadline, and measures through confirmed `save_changes` and the

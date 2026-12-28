@@ -18,7 +18,7 @@ const target = { project: "gw:default", issueId: "iss_1" }
 function read(readAt: number, extra: Partial<GithubRead> = {}): GithubRead {
   return {
     issueId: "iss_1",
-    readAt,
+    readAtMs: readAt,
     fresh: true,
     pullRequests: [],
     issues: [],
@@ -40,7 +40,7 @@ describe("the GitHub sheet", () => {
       { kind: "answered", seq: 1, read: read(10) },
     ])
     expect(sheet.phase).toBe("fresh")
-    expect(sheet.read?.readAt).toBe(20)
+    expect(sheet.read?.readAtMs).toBe(20)
     expect(sheet.inflight).toBe(false)
   })
 
@@ -52,7 +52,7 @@ describe("the GitHub sheet", () => {
       { kind: "asked", seq: 2 },
       { kind: "answered", seq: 2, read: read(10) },
     ])
-    expect(sheet.read?.readAt).toBe(20)
+    expect(sheet.read?.readAtMs).toBe(20)
     expect(sheet.phase).toBe("fresh")
   })
 
@@ -97,7 +97,7 @@ describe("the GitHub sheet", () => {
     const sheet = run([
       { kind: "opened", target },
       { kind: "asked", seq: 1 },
-      { kind: "answered", seq: 1, read: read(20, { fresh: false, retryAt: 90 }) },
+      { kind: "answered", seq: 1, read: read(20, { fresh: false, retryAtMs: 90 }) },
     ])
     expect(sheet.phase).toBe("stale")
   })
@@ -175,7 +175,7 @@ describe("the GitHub sheet", () => {
     expect(githubPollDelay(shown(settled), 0)).toBe(pollMs)
     expect(githubPollDelay(shown(read(0)), 0)).toBe(pollMs)
     expect(githubPollDelay(shown(null), 0)).toBe(pollMs)
-    expect(githubPollDelay(shown(read(0, { retryAt: 70_000 })), 10_000)).toBe(60_000)
+    expect(githubPollDelay(shown(read(0, { retryAtMs: 70_000 })), 10_000)).toBe(60_000)
     expect(githubPollDelay(shown(null, "issue_source_rate_limited"), 0)).toBe(
       pollAfterLimitMs,
     )
@@ -231,14 +231,17 @@ describe("every sequence of sheet events, to depth 7", () => {
           const restarted = event.kind === "opened" || event.kind === "closed"
           const base = restarted || after.read === null ? 0 : peak
           if (after.read)
-            assert(after.read.readAt >= base, "the shown read time must not go backwards")
+            assert(
+              after.read.readAtMs >= base,
+              "the shown read time must not go backwards",
+            )
           if (event.kind === "changed" && sheet.target !== null)
             assert.equal(
               after.inflight || after.again,
               true,
               "an open sheet must not lose a change",
             )
-          next.push({ sheet: after, peak: after.read ? after.read.readAt : 0 })
+          next.push({ sheet: after, peak: after.read ? after.read.readAtMs : 0 })
         }
       }
       frontier = next.slice(0, 20_000)

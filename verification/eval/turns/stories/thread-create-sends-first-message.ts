@@ -98,15 +98,15 @@ export default story(
     )
     assert.ok(reply.includes("Mock reply."), `subscribe did not take the reply: ${reply}`)
 
-    const child = await client.conversation.read(childId)
+    const child = await client.sessions.get({ sessionId: childId })
     const firsts = child.messages.filter(
       (each) => each.userText === "first work for the child",
     )
     assert.equal(firsts.length, 1, "the first message is the child's one turn")
     assert.equal(child.messages.length, 1, "nothing else was sent to the child")
-    assert.equal(firsts[0].executionId, executionId)
-    assert.equal(firsts[0].agent?.conversationId, parentId)
-    assert.equal(firsts[0].agent?.executionId, turn.executionId)
+    assert.equal(firsts[0].turnId, executionId)
+    assert.equal(firsts[0].agent?.sessionId, parentId)
+    assert.equal(firsts[0].agent?.turnId, turn.turnId)
     assert.deepEqual(window.errors(), [])
   },
 )

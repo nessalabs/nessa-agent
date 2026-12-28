@@ -1,5 +1,6 @@
 import { useCallback } from "react"
 import { useDispatch, useStore } from "react-redux"
+import { isDefaultChannel } from "../../workspace/model/gateway-id"
 import type { IssueLink } from "../../workspace"
 import {
   issuesActions,
@@ -27,6 +28,12 @@ export function issueOfThread(
   )
 }
 
+export function taskShown(task: { project: string; issueId: string }) {
+  return isDefaultChannel(task.project)
+    ? issuesActions.allPageShown(task)
+    : issuesActions.taskOpened(task)
+}
+
 export function useNeedsYouLink(): IssueLink {
   const store = useStore<WithIssues>()
   const dispatch = useDispatch()
@@ -38,12 +45,7 @@ export function useNeedsYouLink(): IssueLink {
         ? {
             label: `Open task #${issue.number}`,
             open: () =>
-              dispatch(
-                issuesActions.taskOpened({
-                  project: issue.project,
-                  issueId: issue.issueId,
-                }),
-              ),
+              dispatch(taskShown({ project: issue.project, issueId: issue.issueId })),
           }
         : null
     },

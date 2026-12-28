@@ -191,16 +191,20 @@ function OwnedBrowser({
     listener.current = onLocationChange
   }, [onLocationChange])
   const [parked, setParked] = useState(!active)
+  const tell = useCallback((location: BrowserLocation) => {
+    const cloud = forwards.current?.cloudAddress(location.url) ?? null
+    listener.current?.(cloud === null ? location : { ...location, cloud })
+  }, [])
   const park = useCallback(() => {
     setParked(true)
     if (address.current)
-      listener.current?.({
+      tell({
         url: address.current,
         favicon: null,
         audible: false,
         parked: true,
       })
-  }, [])
+  }, [tell])
   const attach = useCallback(
     (visible: boolean) => residency.attach(park, visible),
     [park],
@@ -209,10 +213,9 @@ function OwnedBrowser({
     (location: BrowserLocation) => {
       if (disconnect !== generation.current) return
       address.current = location.url
-      const cloud = forwards.current?.cloudAddress(location.url) ?? null
-      listener.current?.(cloud === null ? location : { ...location, cloud })
+      tell(location)
     },
-    [disconnect],
+    [disconnect, tell],
   )
   const detach = useCallback(() => residency.release(park), [park])
   useLayoutEffect(() => {

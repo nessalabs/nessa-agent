@@ -1,10 +1,3 @@
-/**
- * The shapes a client checks every gateway answer and event against, taken
- * from the product schema and the manifest. The schema is the one authority
- * for what an answer holds; the client keeps no second list of its keys.
- */
-
-/** Every keyword the client's checker reads. A schema keyword outside this list and outside `annotations` is refused, so a new keyword cannot reach the client unchecked. */
 export const shapeKeywords = [
   "$ref",
   "type",
@@ -32,7 +25,6 @@ export const shapeKeywords = [
   "else",
 ]
 
-/** Keywords that describe rather than constrain, or that a client validator checks itself. They are left out of the client's table. */
 const annotations = new Set([
   "description",
   "contentEncoding",
@@ -41,46 +33,37 @@ const annotations = new Set([
   "x-maxGrants",
   "x-pageBytes",
   "x-default",
-  "x-rust-type",
   "x-whole",
   "x-continues",
   "x-pairing-byte-array",
   "x-pairing-manual-code",
   "x-close-policy",
+  "x-refuses-null",
+  "x-keeps-null",
   "x-core-utf8-bound",
   "x-core-max-items-bound",
   "x-core-maximum-bound",
   "x-core-base64-bound",
+  "tsType",
 ])
 
 export const namedByClient = [
-  "ConversationCatalogueHeadParams",
-  "ConversationCatalogueManifestParams",
-  "ConversationCatalogueResolveParams",
-  "ConversationExpectedSelection",
-  "ConversationPermission",
-  "ConversationQuestion",
-  "ConversationReadAttachmentParams",
-  "ConversationReadTranscriptParams",
-  "ConversationSearchTranscriptParams",
-  "ConversationSelectionErrorDetails",
-  "DecisionExplainParams",
-  "DecisionForgetNoteParams",
-  "DecisionHelperQueueParams",
-  "DecisionHelperSettingsParams",
-  "DecisionLogParams",
-  "DecisionOverviewParams",
-  "DecisionSetHelperParams",
-  "DecisionShowAnywayParams",
+  "CloudLimitDetails",
+  "SessionExpectedSelection",
+  "SessionPermission",
+  "SessionQuestion",
+  "SessionSelectionErrorDetails",
+  "CopiesFindParams",
   "McpRemoteErrorDetails",
   "McpServersAuditUnavailableDetails",
   "McpServersConfigTooLargeDetails",
   "McpServersInvalidDetails",
   "McpServersRevisionConflictDetails",
   "McpServersStorageUnavailableDetails",
-  "PersonInviteParams",
-  "ProjectRulesParams",
-  "RuleChangeParams",
+  "NotAllowedDetails",
+  "PageFirst",
+  "InvitesCreateParams",
+  "PublishingPausedDetails",
 ]
 
 const types = new Set(["object", "array", "string", "integer", "boolean", "null"])
@@ -92,7 +75,6 @@ function refuse(where, detail) {
 }
 
 function names(method, value) {
-  if (value === null) return null
   const list = typeof value === "string" ? [value] : value
   if (
     !Array.isArray(list) ||
@@ -100,7 +82,7 @@ function names(method, value) {
     list.some((name) => typeof name !== "string" || name.length === 0) ||
     new Set(list).size !== list.length
   )
-    refuse(method, "result must name a schema, a list of schemas, or be null")
+    refuse(method, "result must name a schema or a list of schemas")
   return list
 }
 
@@ -108,6 +90,11 @@ export function answerShapes(definitions, methods, events, named = namedByClient
   const methodResults = {}
   for (const [method, spec] of Object.entries(methods))
     methodResults[method] = names(method, spec.result)
+  const methodChanges = Object.fromEntries(
+    Object.entries(methods).flatMap(([method, spec]) =>
+      spec.change ? [[method, spec.change]] : [],
+    ),
+  )
   const eventPayloads = {}
   for (const [event, payload] of Object.entries(events))
     eventPayloads[event] = names(event, payload)
@@ -117,6 +104,7 @@ export function answerShapes(definitions, methods, events, named = namedByClient
     ...Object.values(methods).flatMap((spec) => (spec.params ? [spec.params] : [])),
     ...Object.values(methodResults).flatMap((list) => list ?? []),
     ...Object.values(eventPayloads).flatMap((list) => list ?? []),
+    ...Object.values(methodChanges),
   ]
   const references = {}
   const reference = (from, where, name) => {
@@ -193,9 +181,11 @@ export function answerShapes(definitions, methods, events, named = namedByClient
     }
   }
   reach(
-    [...Object.values(methodResults), ...Object.values(eventPayloads)].flatMap(
-      (list) => list ?? [],
-    ),
+    [
+      ...Object.values(methodResults),
+      ...Object.values(eventPayloads),
+      ...Object.values(methodChanges),
+    ].flatMap((list) => list ?? []),
   )
   for (const name of named) {
     if (!Object.hasOwn(shapes, name)) refuse(name, "unknown schema")
@@ -204,60 +194,8 @@ export function answerShapes(definitions, methods, events, named = namedByClient
   reach(named)
   return {
     methodResults,
+    methodChanges,
     eventPayloads,
     shapes: Object.fromEntries([...reached].sort().map((name) => [name, shapes[name]])),
   }
-}
-
-/** The client's generated module: the tables above, as data. */
-export function answerShapesTypescript({ methodResults, eventPayloads, shapes }) {
-  return `/* eslint-disable */
-/* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
-/** The name of a schema definition in productShapeSources. */
-export type ProductShapeName = ${Object.keys(shapes)
-    .map((name) => JSON.stringify(name))
-    .join(" | ")}
-/** A keyword the client's answer checker reads (protocol/product-shape.ts). */
-export type ProductShapeKeyword = ${shapeKeywords.map((keyword) => JSON.stringify(keyword)).join(" | ")}
-/** The schema definitions each product method answers with, or null when no definition describes its answer. */
-export const productMethodResults: Readonly<Record<string, readonly string[] | null>> = ${JSON.stringify(methodResults)}
-/** The schema definition each product event carries. */
-export const productEventPayloads: Readonly<Record<string, readonly string[] | null>> = ${JSON.stringify(eventPayloads)}
-/** The schema definitions an answer or event leads to, and those the client reads by name (namedByClient in scripts/product-protocol/answer-shapes.mjs), as JSON text, annotations left out; references name a definition. Parsed on first use (protocol/product-shape.ts). */
-export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
-${Object.entries(shapes)
-  .map(
-    ([name, shape]) =>
-      `  ${JSON.stringify(name)}: ${JSON.stringify(JSON.stringify(shape))},`,
-  )
-  .join("\n")}
-}
-/** One schema node of a definition in productShapeSources. */
-export type ProductShapeNode = {
-  readonly $ref?: string
-  readonly type?: readonly ("object" | "array" | "string" | "integer" | "boolean" | "null")[]
-  readonly const?: unknown
-  readonly enum?: readonly unknown[]
-  readonly properties?: Readonly<Record<string, ProductShapeNode>>
-  readonly required?: readonly string[]
-  readonly additionalProperties?: false
-  readonly items?: ProductShapeNode
-  readonly minItems?: number
-  readonly maxItems?: number
-  readonly uniqueItems?: boolean
-  readonly minLength?: number
-  readonly maxLength?: number
-  readonly pattern?: string
-  readonly "x-utf8MaxBytes"?: number
-  readonly minimum?: number
-  readonly maximum?: number
-  readonly allOf?: readonly ProductShapeNode[]
-  readonly anyOf?: readonly ProductShapeNode[]
-  readonly oneOf?: readonly ProductShapeNode[]
-  readonly not?: ProductShapeNode
-  readonly if?: ProductShapeNode
-  readonly then?: ProductShapeNode
-  readonly else?: ProductShapeNode
-}
-`
 }

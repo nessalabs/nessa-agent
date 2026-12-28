@@ -162,14 +162,6 @@ fn published_runtime_is_private_reusable_immutable_and_definition_uses_staged_pa
         fs::read_link(staged.join("gateway-link")).unwrap(),
         Path::new("nessa")
     );
-    // The service runs the staged copy, never the bundle it was staged from,
-    // and it is addressed absolutely: no search path is derived from it.
-    //
-    // The other half of this is `what_launchd_is_configured_to_run_resolves_to
-    // _a_managed_launch` in `crates/nessa-gateway/src/core/launch.rs`: these
-    // arguments are what tells the server it is the service launchd supervises
-    // rather than something someone typed, and the two crates share no
-    // dependency to state it in one place.
     assert_eq!(
         launch_settings(&staged),
         json!([staged.join("nessa"), "server", "--desktop-runtime", staged])
@@ -710,9 +702,6 @@ fn retained_versions_and_exclusive_publication_never_replace_existing_directorie
     assert_eq!(fs::read_dir(reserved).unwrap().count(), 0);
 }
 
-/// The running job keeps the inode it exec'd. Later opens by the bundle path
-/// see a replacement, or fail if that path was moved. Nothing here retargets
-/// launchd onto the staged copy mid-session.
 #[test]
 fn the_first_launch_keeps_the_bundle_path_when_the_app_is_replaced_or_moved() {
     let bundled = Path::new("/Applications/Nessa.app/Contents/Resources/runtime");
@@ -725,8 +714,6 @@ fn the_first_launch_keeps_the_bundle_path_when_the_app_is_replaced_or_moved() {
     assert!(!launch_settings(launched)
         .to_string()
         .contains(planned.to_str().unwrap()));
-    // The same process keeps the bundle path after publication. The next
-    // launch of the app is what points launchd at the published tree.
     assert_eq!(
         super::super::registration_runtime(true, true, bundled, planned),
         bundled
@@ -863,9 +850,6 @@ fn sync_progress_counts_a_file_only_after_its_sync_returns() {
     assert!(last.bytes_total > 0);
 }
 
-/// Two sync workers can finish together. The first report holds the count
-/// until it returns, so the other file cannot publish a lower percent, or the
-/// final count, while that report is still running.
 #[test]
 fn a_slower_progress_report_does_not_move_the_percent_backwards() {
     let fixture = Fixture::new();
@@ -1250,15 +1234,6 @@ fn sync_microbench(dir: &Path) -> serde_json::Value {
     })
 }
 
-/// Where a cold `stage_runtime` spends its time, plus launchd bootstrap and
-/// first execution beside it.
-///
-/// The tree matches the first-launch shape from #109: thousands of files and
-/// about 390MB, with a quarantine attribute on every file. The destination is
-/// a directory created for this attempt under Application Support. Set
-/// `NESSA_STAGING_PURGE=required` to drop the disk cache after the tree is
-/// built and before staging. `NESSA_STAGING_MEASUREMENT_NODE` names a real
-/// Node binary to stage and execute; without it the executable is `/usr/bin/true`.
 #[test]
 #[ignore = "cold ~390MB stage_runtime measurement for a macOS runner"]
 fn measure_runtime_staging_phases() {
@@ -1570,21 +1545,6 @@ fn strategy_report(timing: &StrategyTiming, workers: usize) -> serde_json::Value
     })
 }
 
-/// Old per-file copy on one thread beside the shipping tree clone.
-///
-/// Run this on the signed Mac after `sudo -v`, so `sudo -n purge` can drop
-/// the disk cache before each copy:
-///
-/// ```text
-/// sudo -v
-/// NESSA_STAGING_PURGE=required cargo test -p nessa-app --release compare_runtime_staging_strategies -- --ignored --nocapture --test-threads=1
-/// ```
-///
-/// `copy_wall_ms` is how long the copy takes. `setup_usable_added_ms` is how
-/// much of that copy sits in front of setup: none. Ready is published before
-/// either copy starts, and agents stay selectable. `first_progress_ms` is when
-/// the bar can appear, at the zero report, before `clonefile` or the first
-/// file copy.
 #[test]
 #[ignore = "cold ~390MB sequential and tree-clone comparison for a signed Mac"]
 fn compare_runtime_staging_strategies() {
@@ -1691,7 +1651,6 @@ fn compare_runtime_staging_strategies() {
     assert!(tree.first_progress <= tree.wall);
 }
 
-/// Releases a deferred publication if the test fails while the thread is paused.
 struct ReleaseOnDrop(Arc<super::super::StagePause>);
 impl Drop for ReleaseOnDrop {
     fn drop(&mut self) {

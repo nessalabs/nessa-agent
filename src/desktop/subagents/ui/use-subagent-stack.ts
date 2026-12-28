@@ -1,8 +1,3 @@
-/**
- * What a conversation's pane header shows of its subagents. Nothing when
- * the preview is off, or when the source has no ready children; otherwise
- * the faces, the busiest first (`byActivity`). `subagent-stack.test.tsx`.
- */
 import { useSyncExternalStore } from "react"
 import type { AvatarStackItem } from "@nessa-ui/react/avatar-stack"
 import { useSubagentsPreview } from "../../adapters/window-preferences"

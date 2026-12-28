@@ -183,7 +183,7 @@ describe("a quoted passage", () => {
 const shared = JSON.parse(
   readFileSync(
     new URL(
-      "../../../../crates/nessa-protocol/tests/fixtures/quoted-message.json",
+      "../../../../crates/nessa-session-view/tests/quoted-message.json",
       import.meta.url,
     ),
     "utf8",

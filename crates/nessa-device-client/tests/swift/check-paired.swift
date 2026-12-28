@@ -39,7 +39,7 @@ import Foundation
                         precondition(!Thread.isMainThread)
                         let json = try snapshot.viewJson()!
                         let view = try JSONSerialization.jsonObject(with: Data(json.utf8)) as! [String: Any]
-                        precondition(view["conversationId"] as? String == arguments[4])
+                        precondition(view["sessionId"] as? String == arguments[4])
                         return snapshot.downloaded()!
                     })
                 precondition(progress > 0)
@@ -165,8 +165,6 @@ import Foundation
         precondition(snapshot.state() == .retained)
         precondition(snapshot.downloaded()! > 0 && snapshot.generation()! > 0)
         if mode == "epoch" {
-            // The first page ends inside a semantic unit. Its confirmed physical
-            // prefix survives, without claiming that the incomplete unit applied.
             precondition(snapshot.downloaded()! > snapshot.applied()!)
             precondition(snapshot.facts()! <= snapshot.applied()!)
         } else {
@@ -175,7 +173,7 @@ import Foundation
         precondition(snapshot.scope()?.origin() == origin && snapshot.scope()?.receiver() == receiver)
         let original = try snapshot.viewJson()!
         let encoded = try JSONSerialization.jsonObject(with: Data(original.utf8)) as! [String: Any]
-        precondition(encoded["conversationId"] as? String == conversation)
+        precondition(encoded["sessionId"] as? String == conversation)
         try native.close()
         let afterClose = try snapshot.viewJson()
         precondition(afterClose == original)
@@ -205,8 +203,6 @@ import Foundation
         print("PASS: Swift \(mode) actual paired cache, scope, UInt64 progress, owned snapshots and closed-session error")
     }
     static func expectedConsentClassName() -> String {
-        // Supplied independently by the Rust paired owner through Auth's wire
-        // publication, rather than deriving text from the generated Swift enum.
         return ProcessInfo.processInfo.environment["NESSA_NATIVE_EXPECTED_CONSENT_CLASS"]!
     }
     static func expectedDeviceKey() -> Data {

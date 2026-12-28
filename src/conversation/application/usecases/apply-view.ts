@@ -1,5 +1,6 @@
 import {
   referencedContent,
+  wordsAlone,
   type AgentSource,
   type AssistantTurn,
   type Conversation,
@@ -17,7 +18,7 @@ function sameAgentSource(
 ): boolean {
   if (a === b) return true
   if (!a || !b) return false
-  return a.conversationId === b.conversationId && a.executionId === b.executionId
+  return a.sessionId === b.sessionId && a.turnId === b.turnId
 }
 
 function sameUsageLimit(
@@ -64,10 +65,12 @@ function sameUserTurn(a: UserTurn, b: UserTurn): boolean {
     a.id === b.id &&
     a.content === b.content &&
     a.receipt === b.receipt &&
-    a.executionId === b.executionId &&
+    a.turnId === b.turnId &&
     a.actionId === b.actionId &&
     a.observedInput === b.observedInput &&
     a.mode === b.mode &&
+    a.notSent?.words === b.notSent?.words &&
+    (a.notSent === undefined) === (b.notSent === undefined) &&
     a.steeringTarget === b.steeringTarget &&
     a.steeringOffset === b.steeringOffset &&
     a.error === b.error &&
@@ -82,7 +85,7 @@ function sameUserTurn(a: UserTurn, b: UserTurn): boolean {
 function sameAssistantTurn(a: AssistantTurn, b: AssistantTurn): boolean {
   return (
     a.id === b.id &&
-    a.executionId === b.executionId &&
+    a.turnId === b.turnId &&
     a.text === b.text &&
     a.thought === b.thought &&
     a.status === b.status &&
@@ -93,25 +96,22 @@ function sameAssistantTurn(a: AssistantTurn, b: AssistantTurn): boolean {
   )
 }
 
-/** Replace server facts while preserving unsent drafts and unacknowledged local submissions. */
 export function applyView(current: Conversation, view: ConversationView): Conversation {
   const knownUsers = new Map<string, UserTurn>()
   const knownAssistants = new Map<string, AssistantTurn>()
   for (const turn of current.turns) {
-    if (!turn.executionId) continue
-    if (turn.from === "user") knownUsers.set(turn.executionId, turn)
-    else knownAssistants.set(turn.executionId, turn)
+    if (!turn.turnId) continue
+    if (turn.from === "user") knownUsers.set(turn.turnId, turn)
+    else knownAssistants.set(turn.turnId, turn)
   }
-  const waiting = new Set(view.pending.map((item) => item.executionId))
-  const toolExecutions = new Set(view.tools.map((tool) => tool.executionId))
+  const waiting = new Set(view.pending.map((item) => item.turnId))
+  const toolExecutions = new Set(view.tools.map((tool) => tool.turnId))
   const projected: Turn[] = []
   const seen = new Set<string>()
   let hasRunningText = false
   for (const message of view.messages) {
-    seen.add(message.executionId)
-    const local = knownUsers.get(message.executionId)
-    // Internal continuations have model input but no person-facing content.
-    // An attachment-only message still has content and keeps its user row.
+    seen.add(message.turnId)
+    const local = knownUsers.get(message.turnId)
     const content =
       local?.content ??
       referencedContent(
@@ -122,25 +122,25 @@ export function applyView(current: Conversation, view: ConversationView): Conver
       )
     if (content.length > 0) {
       const nextUser: UserTurn = {
-        id: local?.id ?? `${message.executionId}:user`,
+        id: local?.id ?? `${message.turnId}:user`,
         from: "user",
         agent: message.agent,
         plugin: message.plugin,
-        // Local content keeps its previews. Without it — another surface's turn,
-        // or this one after a reload — the images are known only by reference and
-        // the files only by the path the turn named.
         content,
-        receipt: waiting.has(message.executionId)
+        receipt: waiting.has(message.turnId)
           ? "queued"
           : message.status === "queued"
             ? "accepted"
             : "delivered",
-        executionId: message.executionId,
+        turnId: message.turnId,
         actionId: local?.actionId,
         observedInput: local?.observedInput,
         mode: local?.mode,
         steeringTarget: message.steeringTarget,
         steeringOffset: message.steeringOffset,
+        ...(message.notSent === true
+          ? { notSent: wordsAlone(message) ? { words: message.userText } : {} }
+          : {}),
       }
       projected.push(local && sameUserTurn(local, nextUser) ? local : nextUser)
     }
@@ -154,7 +154,7 @@ export function applyView(current: Conversation, view: ConversationView): Conver
     }
     if (message.status === "running" && text) hasRunningText = true
     if (
-      (message.status !== "queued" && toolExecutions.has(message.executionId)) ||
+      (message.status !== "queued" && toolExecutions.has(message.turnId)) ||
       text ||
       thought ||
       hasLocalNotice ||
@@ -162,10 +162,10 @@ export function applyView(current: Conversation, view: ConversationView): Conver
       !["queued", "running"].includes(message.status)
     ) {
       const nextAssistant: AssistantTurn = {
-        id: `${message.executionId}:assistant`,
+        id: `${message.turnId}:assistant`,
         from: "assistant",
         parts: message.parts,
-        executionId: message.executionId,
+        turnId: message.turnId,
         text,
         thought,
         authenticationRequired: message.authenticationRequired,
@@ -173,7 +173,7 @@ export function applyView(current: Conversation, view: ConversationView): Conver
         ...(message.usageLimit === undefined ? {} : { usageLimit: message.usageLimit }),
         status: message.error ?? message.status,
       }
-      const prevAssistant = knownAssistants.get(message.executionId)
+      const prevAssistant = knownAssistants.get(message.turnId)
       projected.push(
         prevAssistant && sameAssistantTurn(prevAssistant, nextAssistant)
           ? prevAssistant
@@ -182,19 +182,19 @@ export function applyView(current: Conversation, view: ConversationView): Conver
     }
   }
   for (const pending of view.pending) {
-    if (seen.has(pending.executionId)) continue
-    seen.add(pending.executionId)
-    const local = knownUsers.get(pending.executionId)
+    if (seen.has(pending.turnId)) continue
+    seen.add(pending.turnId)
+    const local = knownUsers.get(pending.turnId)
     const content =
       local?.content ??
       referencedContent(pending.text, pending.attachments, pending.files, pending.uploads)
     if (content.length > 0) {
       const nextPending: UserTurn = {
-        id: local?.id ?? `${pending.executionId}:user`,
+        id: local?.id ?? `${pending.turnId}:user`,
         from: "user",
         content,
         receipt: "queued",
-        executionId: pending.executionId,
+        turnId: pending.turnId,
         actionId: local?.actionId,
         observedInput: local?.observedInput,
         mode: local?.mode,
@@ -202,28 +202,21 @@ export function applyView(current: Conversation, view: ConversationView): Conver
       projected.push(local && sameUserTurn(local, nextPending) ? local : nextPending)
     }
   }
-  // A view can race an admitted send. Keep local intent the server has not
-  // acknowledged yet; never resend as a side effect of read. A queued receipt is
-  // the server's own fact, so a complete queue that omits that identity retires
-  // the classification instead of leaving it active work forever. An incomplete
-  // queue proves nothing, and local failures stay visible either way.
   const confirmedQueued: Receipt[] = ["accepted", "queued"]
   for (const turn of current.turns) {
     if (
       turn.from === "user" &&
-      turn.executionId &&
+      turn.turnId &&
       turn.actionId &&
-      !seen.has(turn.executionId) &&
+      !seen.has(turn.turnId) &&
       turn.receipt !== "delivered" &&
       !(view.queueComplete && confirmedQueued.includes(turn.receipt))
     )
       projected.push(turn)
   }
-  // A refusal the gateway now shows as received is no longer an error; any
-  // other error is not a turn's, so a view says nothing about it.
   const owner = current.turns.find((turn) => turn.id === current.errorTurn)
   const retainedError =
-    owner?.from === "user" && owner.executionId && seen.has(owner.executionId)
+    owner?.from === "user" && owner.turnId && seen.has(owner.turnId)
       ? undefined
       : current.error
   const busy =
@@ -234,9 +227,6 @@ export function applyView(current: Conversation, view: ConversationView): Conver
     projected.every((turn, index) => turn === current.turns[index])
   return {
     ...current,
-    // The gateway names a conversation; a person may rename their tab, and
-    // that name is theirs to keep. Before the gateway has a name, the tab keeps
-    // the one it has.
     title: current.titleEdited ? current.title : (view.title ?? current.title),
     turns: turnsUnchanged ? current.turns : projected,
     revision: view.revision,
@@ -252,12 +242,12 @@ export function applyView(current: Conversation, view: ConversationView): Conver
     pending: "",
     readError: undefined,
     error: retainedError,
-    // The reason describes `error`; clearing one without the other would leave
-    // a notice branching on a failure the conversation no longer reports.
     failure: retainedError === undefined ? undefined : current.failure,
     errorTurn: retainedError === undefined ? undefined : current.errorTurn,
     remote: {
       latestInputId: [...seen].at(-1),
+      agent: view.agent,
+      model: view.model,
       runtime: view.runtime,
       lease: view.lease,
       artifacts: view.artifacts,

@@ -1,11 +1,10 @@
-//! One transaction advances the contiguous source cursor with its delivery.
 use super::journal::{commit, delivery_audit};
 use super::publication::publish;
 use super::stored::{self, StoredDelivery};
 use super::{codec, cursor, integer, unavailable};
 use crate::application::{DeliveryCause, OutboxError, QueuedRecord, MAX_BODY_BYTES};
 use crate::domain::Delivery;
-use nessa_local_database::rusqlite::{params, Connection, OptionalExtension};
+use nessa_data::local::rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
 use uuid::Uuid;
 

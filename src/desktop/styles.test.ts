@@ -1,7 +1,3 @@
-/**
- * What the stylesheet promises about motion, read from the stylesheet: the
- * glide a first message's composer lands on never passes its place.
- */
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -17,7 +13,6 @@ it("glides without overshoot: the composer lands, and never passes its place", (
   const points = (curve ?? "").split(",").map((value) => Number.parseFloat(value))
   expect(points.at(0)).toBe(0)
   expect(points.at(-1)).toBe(1)
-  // At most a pixel past its place over a travel of 600px.
   expect(Math.max(...points)).toBeLessThanOrEqual(1 + 1 / 600)
   expect(points.every((point, index) => index === 0 || point >= points[index - 1])).toBe(
     true,
@@ -34,8 +29,6 @@ it("moves panes and side columns on one drawer motion, instant with reduced moti
   const reduced = /:root\[data-motion="reduced"\] \[data-surface\] \{([^}]*)\}/.exec(
     styles,
   )?.[1]
-  // Panes travel as a side column does: the same duration, and none at all
-  // with reduced motion.
   expect(token(full, "--desktop-flight")).toBe(token(full, "--desktop-drawer"))
   expect(Number(token(full, "--desktop-drawer"))).toBe(340)
   expect(token(reduced ?? "", "--desktop-flight")).toBe("0")
@@ -50,8 +43,6 @@ it("moves panes and side columns on one drawer motion, instant with reduced moti
 })
 
 it("keeps the surfaces' element resets weightless, so no component's own colour loses to them", () => {
-  // `.workspace button { color: inherit }` once outranked `.desktop-send`'s own colour and
-  // drew the send arrow in the colour of its fill. A reset under a surface is `:where(...)`.
   const sheets = [
     "./styles.css",
     "./workspace/ui/chrome/chrome.css",
@@ -63,13 +54,11 @@ it("keeps the surfaces' element resets weightless, so no component's own colour 
 })
 
 it("starts titlebar-row content at the one safe area, never at a length of its own", () => {
-  // The safe area is defined once, from the host's inset and the controls' cluster.
   expect(styles).toMatch(
     /--desktop-titlebar-safe-start:\s*calc\(\s*var\(--desktop-window-controls-inset\)/,
   )
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8")
   const rules = [
-    // The titlebar's cluster starts after the host's own controls.
     [
       read("./workspace/ui/chrome/chrome.css"),
       ".workspace-titlebar {",
@@ -88,9 +77,6 @@ it("starts titlebar-row content at the one safe area, never at a length of its o
 })
 
 it("gives a below column title the block the bar holds", () => {
-  // A title set below the bar is its sibling, so the block set only on the
-  // bar never reaches it. Both hold the length: the script reads the bar,
-  // and the below title's height is that same length.
   const sheet = readFileSync(new URL("./ui/column-header.css", import.meta.url), "utf8")
   const selector = `.desktop-column-bar,
 .desktop-column-title[data-placement="below"]`
@@ -100,9 +86,6 @@ it("gives a below column title the block the bar holds", () => {
 })
 
 it("starts an inline column title after the window's controls wherever they stand over its column", () => {
-  // With the sidebar away, the session list and Settings' page begin at the
-  // window's edge, under the controls: an inline title (`ui/column-header.tsx`)
-  // starts at the safe area there, never at a length of its own.
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8")
   const rules = [
     [
@@ -120,13 +103,10 @@ it("starts an inline column title after the window's controls wherever they stan
 })
 
 it("keeps the list's inline title out from under the window's controls while a drop would fold the sidebar", () => {
-  // The fold's preview slides the list to the window's edge, under the
-  // controls; the title the fold moves to its own row fades from this one.
   const sheet = readFileSync(
     new URL("./workspace/ui/session-list/session-list.css", import.meta.url),
     "utf8",
   )
-  // The attribute is the drag's own (`marks.takesSpare`), never retyped.
   const selector = `.workspace[${marks.takesSpare}][data-sidebar="open"]`
   expect(sheet).toContain(selector)
   const body = sheet.slice(sheet.indexOf(selector)).split("}")[0]
@@ -135,17 +115,9 @@ it("keeps the list's inline title out from under the window's controls while a d
 })
 
 it("spells every split-panes name a host uses as split-panes publishes it", () => {
-  // A host's stylesheet cannot import the names (`marks`, `classes`), and a
-  // host's code or a verification script that retypes one keeps working
-  // until the module renames it — then matches nothing, silently. Every name
-  // the module puts on the page begins with one of these, so any a host
-  // spells from those families must be a published one.
   const published = new Set<string>([...Object.values(marks), ...Object.values(classes)])
-  // A name ends where a name ends; only a file's own name, followed by its
-  // extension (`split-panes-drag.test.tsx`), is not one.
   const family =
     /(?<![/\w-])(?:data-(?:split|drag)|split-panes)-[a-z][a-z-]*(?![\w-]|\.(?:test\.)?(?:css|tsx?|mjs)\b)/g
-  // And a name read through `dataset` (`dataset.dragCarrying` is `data-drag-carrying`).
   const viaDataset = /\bdataset\.((?:split|drag)[A-Z]\w*)/g
   const kebab = (camel: string) =>
     `data-${camel.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`
@@ -169,13 +141,11 @@ it("spells every split-panes name a host uses as split-panes publishes it", () =
       .map((name) => `${relative(root, path)}: ${name}`),
   )
   expect(unpublished).toEqual([])
-  // And the families are what the module sets: none of its names is outside them.
   for (const name of published)
     expect(name).toMatch(/^(?:data-(?:split|drag)|split-panes)-/)
 })
 
 it("previews a fold on the attribute the drag sets, in every sheet that previews one", () => {
-  // A rule on any other name matches nothing: the preview silently stops.
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8")
   for (const path of [
     "./workspace/ui/chrome/chrome.css",
@@ -191,13 +161,9 @@ it("previews a fold on the attribute the drag sets, in every sheet that previews
 })
 
 it("names what a flight restyles, so beginning one restyles a few elements, not every one in every pane", () => {
-  // `.workspace[data-split-flipping] .workspace-pane > *` made the browser restyle all
-  // ~1,100 elements of four panes as a flight began: a rule whose subject is any
-  // element cannot be aimed. Named, it restyles two per pane.
   const sheet = ["./workspace/ui/panes/panes.css", "./split-panes/ui/split-panes.css"]
     .map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
     .join("\n")
-  // The marks a flight and a preview set, as split-panes publishes them.
   const marked = (name: string) =>
     sheet.match(new RegExp(String.raw`^[^{}/]*\[${name}\][^{]*\{`, "gm")) ?? []
   for (const name of [marks.flipping, marks.measuring, marks.flying, marks.reflow])
@@ -212,7 +178,6 @@ it("names what a flight restyles, so beginning one restyles a few elements, not 
 })
 
 it("moves a drop's placeholder by transform, not by laying out its size", () => {
-  // A width or height transition lays the page out on every frame of a drag.
   const sheet = readFileSync(
     new URL("./split-panes/ui/split-panes.css", import.meta.url),
     "utf8",
@@ -221,8 +186,6 @@ it("moves a drop's placeholder by transform, not by laying out its size", () => 
   const transition = body.match(/transition:[^;]*/)?.[0] ?? ""
   expect(transition).toMatch(/^transition:\s*transform\b/)
   expect(transition).not.toMatch(/\b(?:width|height)\b/)
-  // Opaque, and still. A tint over transparent, or a fade, composites the blur
-  // on every frame of the move.
   const background = body.match(/background:[^;]*/)?.[0] ?? ""
   expect(background).toMatch(/var\(--background\)/)
   expect(background).not.toMatch(/transparent/)
@@ -231,7 +194,6 @@ it("moves a drop's placeholder by transform, not by laying out its size", () => 
 })
 
 it("lifts a drag's copy without painting a shadow", () => {
-  // A shadow is painted again each time the copy changes shape.
   const sheet = readFileSync(
     new URL("./split-panes/ui/split-panes.css", import.meta.url),
     "utf8",
@@ -251,12 +213,6 @@ it("lifts a drag's copy without painting a shadow", () => {
     .slice(sheet.indexOf(".split-panes-ghost:not([data-drag-waiting]) {"))
     .split("}")[0]
   expect(shown).toMatch(/will-change:\s*transform/)
-  const scene = sheet
-    .slice(sheet.indexOf(".split-panes-ghost .desktop-night-scene {"))
-    .split("}")[0]
-  expect(scene).toMatch(/content-visibility:\s*hidden/)
-  // The copy's box is the size `drag.ts` sets. The stylesheet only keeps
-  // that box from laying anything out outside itself.
   const band = sheet.slice(sheet.indexOf(`${classes.ghost} {`)).split("}")[0]
   expect(band).toMatch(/contain:\s*strict/)
   expect(band).not.toMatch(/height:/)
@@ -317,7 +273,6 @@ it("drops the composer's blur while a drag is carried and keeps the sidebar trea
   const body = styles.slice(styles.indexOf(selector)).split("}")[0]
   expect(body).toMatch(/backdrop-filter:\s*none/)
   expect(body).toMatch(/background:\s*var\(--background\)/)
-  // The sidebar's treatment does not change on each gesture.
   expect(styles).not.toContain(":root[data-drag-pressing]\n  :is(.workspace-sidebar")
   expect(styles).not.toContain(
     ".workspace[data-overview-glass]\n  :is(.workspace-sidebar",
@@ -326,13 +281,11 @@ it("drops the composer's blur while a drag is carried and keeps the sidebar trea
     .slice(styles.indexOf(":root[data-drag-pressing] .desktop-grain {"))
     .split("}")[0]
   expect(grain).toMatch(/visibility:\s*hidden/)
-  // The sidebar's look stays rather than changing on release.
   expect(styles).not.toContain(":root[data-drag-pressing] .workspace-sidebar {")
   const rows = readFileSync(
     new URL("./workspace/ui/source-list/source-list.css", import.meta.url),
     "utf8",
   )
-  // Every sidebar row: the kit's (`[data-size]` on its control) and the sessions' ListRow.
   const row = rows
     .slice(
       rows.indexOf(
@@ -398,17 +351,11 @@ it("keeps conversation content and the pane's look visible while a layout moves"
       /content-visibility:\s*hidden|visibility:\s*hidden|opacity:\s*0|display:\s*none/,
     )
     expect(rule).not.toMatch(/background:\s*var\(--background\)/)
-    // The composer's glass and shadow stay through the move: taking them off
-    // for a flight and back on at landing flashed it on every fold and drop.
     expect(rule).not.toMatch(/backdrop-filter:\s*none|box-shadow:\s*none/)
   }
 })
 
 it("shows a conversation at full strength the moment it appears: no entry fade or scale on a pane, the widget window or a peek", () => {
-  // #914: each of these once entered from opacity 0 and a smaller scale, so
-  // every workspace change showed the conversation dark or shifted for a
-  // moment. Their own rule may animate nothing; motion inside them is
-  // separate and stays.
   const read = (path: string) =>
     readFileSync(new URL(path, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")
   const panes = read("./workspace/ui/panes/panes.css")
@@ -428,11 +375,6 @@ it("shows a conversation at full strength the moment it appears: no entry fade o
 })
 
 it("keeps the list and the panes under the Agents overview laid out, and only what they hold unpainted", () => {
-  // A pane command asked while the overview is open measures the panes' room:
-  // it must be the room they have, so no box under the overview may leave the
-  // layout or change its size. What the boxes hold — a pane's body, the
-  // list's rows — is skipped (`content-visibility`), which keeps its layout to
-  // come back to and restyles no descendant, as visibility would.
   const sheet = readFileSync(
     new URL("./workspace/ui/layouts/layouts.css", import.meta.url),
     "utf8",
@@ -461,8 +403,6 @@ it("keeps the list and the panes under the Agents overview laid out, and only wh
     .split("}")[0]
   expect(coveredLayer).toMatch(/background:\s*var\(--background\)/)
   expect(coveredLayer).not.toMatch(/desktop-pane-fill/)
-  // No rule on the workspace's covered mark, and one on a covered region's
-  // contents: skipped, never a box hidden, removed or resized.
   const everyCoveredRule = sheet.match(/\[data-overview-covered\][^{]*\{[^}]*\}/g) ?? []
   expect(everyCoveredRule).toEqual([])
   const underCover = [
@@ -478,7 +418,6 @@ it("keeps the list and the panes under the Agents overview laid out, and only wh
   expect(underCover[0]?.[2].replace(/\s+/g, " ").trim()).toBe(
     "content-visibility: hidden; contain-intrinsic-size: auto none;",
   )
-  // The overview's own sheet sets nothing on what is under it.
   expect(overview).not.toMatch(/\.workspace-(?:list|chat)\b/)
 })
 
@@ -500,27 +439,6 @@ it("places a pane with the formula paneBox computes", () => {
   expect(body).toContain("height: calc((100% - (var(--rn) - 1) * var(--g)) * var(--rh))")
 })
 
-it("lays night-scene text out on the frame after its box is measured", () => {
-  const waiting = styles
-    .slice(styles.indexOf(".desktop-night-scene:not([data-scene-ready])"))
-    .split("}")[0]
-  expect(waiting).toMatch(/content-visibility:\s*hidden/)
-  const dimOnly = styles
-    .slice(
-      styles.indexOf(".desktop-night-scene[data-scene-ready]:not([data-scene-complete])"),
-    )
-    .split("}")[0]
-  expect(dimOnly).toContain(".desktop-night-scene-rain")
-  expect(dimOnly).toContain(".desktop-night-scene-steam")
-  expect(dimOnly).toMatch(/content-visibility:\s*hidden/)
-  const layers = styles
-    .slice(styles.indexOf(".desktop-night-scene-layers {"))
-    .split("}")[0]
-  expect(layers).toMatch(/width:\s*max-content/)
-  expect(layers).toMatch(/contain:\s*layout paint style/)
-})
-
-// CSS comments neither hide the active rule nor count as an active rule.
 const shortHomeRuleKeepsSliver = (source: string) =>
   /@container \(max-height: 520px\) \{\s*\.desktop-header:not\(\[data-sliver\]\) \{\s*display:\s*none/.test(
     source.replace(/\/\*[\s\S]*?\*\//g, " "),
@@ -529,16 +447,9 @@ const shortHomeRuleKeepsSliver = (source: string) =>
 it("keeps a conversation's sliver of the header still, beneath the text, and out of short panes", () => {
   const body = (selector: string) => styles.slice(styles.indexOf(selector)).split("}")[0]
   expect(styles).toContain(".desktop-header[data-sliver] {")
-  // Beneath every word in the pane, and taking no pointer.
   expect(body(".desktop-header[data-sliver] {")).toMatch(/z-index:\s*-1/)
   expect(body(".desktop-header[data-sliver] {")).toMatch(/pointer-events:\s*none/)
-  // The night scene's rain and steam hold still in it: no per-frame work.
-  expect(styles).toMatch(
-    /\.desktop-night-scene\[data-still\] \.desktop-night-scene-rain > span,\s*\.desktop-night-scene\[data-still\] \.desktop-night-scene-steam > span \{\s*animation:\s*none/,
-  )
-  // The general short-home rule must not hide this sliver at 520px.
   expect(shortHomeRuleKeepsSliver(styles)).toBe(true)
-  // Gone from a pane shorter than 220px.
   expect(styles).toMatch(
     /@container workspace-pane \(max-height: 219px\) \{\s*\.desktop-header\[data-sliver\] \{\s*display:\s*none/,
   )
@@ -590,8 +501,6 @@ it("puts nothing of a pane but its picture under the window's controls: its head
   )
   const body = (sheet: string, selector: string) =>
     sheet.slice(sheet.indexOf(selector)).split("}")[0]
-  // A top-row pane's header fills the titlebar row — a gutter, the header,
-  // a gutter: `--desktop-titlebar-height` — so what follows begins below it.
   expect(body(panes, ".workspace-pane {")).toMatch(
     /--workspace-pane-top:\s*calc\(max\(0, 1 - var\(--ri\)\) \* var\(--desktop-gutter\)\)/,
   )
@@ -604,7 +513,6 @@ it("puts nothing of a pane but its picture under the window's controls: its head
   expect(body(panes, ".workspace-widget-window {")).toMatch(
     /--workspace-pane-top:\s*var\(--desktop-gutter\)/,
   )
-  // In the corner, the header's name and controls start after the window's.
   const corner = body(panes, ".workspace[data-panes-alone]\n  .workspace-pane:is(")
   expect(corner).toMatch(
     /\.workspace-pane-header \{\s*padding-left: var\(--desktop-titlebar-safe-start\)/,
@@ -627,10 +535,6 @@ it("moves Settings' sidebar by transform, never by animating its width", () => {
 })
 
 it("draws a pill, a short fade and a focus ring from the window's tokens, not from literals", () => {
-  // Settings keeps its own sheet until its redesign lands (#632); everything else
-  // names the scale in `styles.css` — `--desktop-radius-pill`, `--desktop-fast`,
-  // `--desktop-medium`, `--desktop-focus-outline` — so a change to how the app
-  // looks is made in one place.
   const root = fileURLToPath(new URL(".", import.meta.url))
   const sheets = (dir: string): string[] =>
     readdirSync(dir).flatMap((name) => {
@@ -646,7 +550,6 @@ it("draws a pill, a short fade and a focus ring from the window's tokens, not fr
       /(?<![-\w])outline(?:-width)?:[^;]*\b[\d.]+px\b[^;]*\bsolid\b|(?<![-\w])outline:\s*solid\s+[\d.]+px/,
   }
   const comments = /\/\*[\s\S]*?\*\//g
-  // `styles.css` defines the tokens; every other rule uses them.
   const definition = /^\s*--desktop-(?:fast|medium|radius-pill):[^;]*;/gm
   for (const path of sheets(root)) {
     let source = readFileSync(path, "utf8").replace(comments, "")
@@ -657,9 +560,6 @@ it("draws a pill, a short fade and a focus ring from the window's tokens, not fr
 })
 
 it("defines every token the menus, the pickers and the portalled dialogs read on :root, because they sit outside every surface", () => {
-  // A `var()` with no value drops its whole declaration: a menu closed without its
-  // fade, the model picker lost its selected row (both caught in review), and the picker's
-  // rise never played at the base commit, for the same reason. Menus and the model picker portal to <body>.
   const comments = /\/\*[\s\S]*?\*\//g
   const defined = (source: string) =>
     new Set([...source.matchAll(/(--desktop-[\w-]+)\s*:/g)].map((match) => match[1]))
@@ -679,6 +579,7 @@ it("defines every token the menus, the pickers and the portalled dialogs read on
     "./ui/icon-button.css",
     "./browser/address-bar.css",
     "./workspace/ui/link-preview/link-preview.css",
+    "./github-issues/ui/github-issues.css",
   ].map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
   const portalled = [
     ...rules(menu),
@@ -688,20 +589,17 @@ it("defines every token the menus, the pickers and the portalled dialogs read on
       ({ selector }) => !/\.issues-(?:view|panes|back|inset)\b/.test(selector),
     ),
   ]
-  // What the portalled rules define themselves (the popover material) is theirs.
   const own = new Set(portalled.flatMap(({ body }) => [...defined(body)]))
   const read = new Set<string>()
   for (const { body } of portalled)
     for (const [, token] of body.matchAll(/var\((--desktop-[\w-]+)/g))
-      // `--desktop-light-*` is set on <html> by the theme (`adapters/theme-preference.ts`).
       if (!own.has(token) && !token.startsWith("--desktop-light-")) read.add(token)
   expect(read.size).toBeGreaterThan(0)
   for (const token of read) expect(onRoot, token).toContain(token)
+  expect(scope).toMatch(/--nessa-viewer-top:\s*calc\(var\(--desktop-titlebar-height\)/)
 })
 
 it("draws every key cap with the kit's Kbd: no raw <kbd> outside Settings and onboarding", () => {
-  // Settings keeps its own until its redesign (#632); onboarding's keycaps are a
-  // larger, separate drawing. Everything else is `Kbd`, skinned once in chrome.css.
   const root = fileURLToPath(new URL(".", import.meta.url))
   const sources = (dir: string): string[] =>
     readdirSync(dir).flatMap((name) => {
@@ -715,10 +613,6 @@ it("draws every key cap with the kit's Kbd: no raw <kbd> outside Settings and on
 })
 
 it("says !important in the workspace's stylesheets only where a rule waits on its owner", () => {
-  // #657 took the count from 52 to these. The rest wait on their owners: the
-  // pills and the sidebar's group headers on the kit (nessalabs/nessa_ui#124).
-  // A new `!important` is a rule fighting another of the window's own: give
-  // it the weight it needs instead (a reset is `:where(...)`).
   const root = fileURLToPath(new URL("./workspace", import.meta.url))
   const sheets = (dir: string): string[] =>
     readdirSync(dir).flatMap((name) => {
@@ -743,8 +637,6 @@ it("says !important in the workspace's stylesheets only where a rule waits on it
 })
 
 it("judges a short home by the room below the title row, not the pane's box", () => {
-  // The pane runs up behind its title row. A query on the pane counts that
-  // row as room, so a 640px window — a 640px pane — keeps the large scene.
   const panes = readFileSync(
     new URL("./workspace/ui/panes/panes.css", import.meta.url),
     "utf8",
@@ -767,7 +659,6 @@ it("judges a short home by the room below the title row, not the pane's box", ()
 })
 
 it("quiets a short pane's composer at the height the pane limits name", () => {
-  // A container query cannot read a property: the stylesheet repeats the limit.
   const sheet = readFileSync(
     new URL("./workspace/ui/panes/conversation.css", import.meta.url),
     "utf8",
@@ -779,7 +670,6 @@ it("quiets a short pane's composer at the height the pane limits name", () => {
 
 it("sizes every sidebar's row from the one row, never a length of its own", () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8")
-  // The row is defined once, with the window's other scales.
   for (const name of ["height", "pad", "gap", "icon", "text", "label-text"])
     expect(styles, name).toMatch(new RegExp(`\\n  --desktop-row-${name}: [^;]+;`))
   const rule = (sheet: string, selector: string) => {
@@ -791,12 +681,10 @@ it("sizes every sidebar's row from the one row, never a length of its own", () =
   const branch = read("./workspace/ui/source-list/channel-branch.css")
   const settings = read("./settings/ui/settings.css")
   const heights = [
-    // A channel, Agents, "Show all": the kit's row.
     rule(
       sourceList,
       '.workspace-sidebar :where([data-slot="sidebar-menu-item-row"] > [data-size]) {',
     ),
-    // The count laid over it, centred on the same height.
     rule(sourceList, '.workspace-sidebar [data-slot="sidebar-menu-item-trailing"] {'),
     rule(sourceList, ".workspace-section-head {"),
     rule(sourceList, ".workspace-thread-row {"),
@@ -812,7 +700,6 @@ it("sizes every sidebar's row from the one row, never a length of its own", () =
     rule(settings, ".settings-nav-icon {"),
   ]
   for (const body of icons) expect(body).toMatch(/width: var\(--desktop-row-icon\);/)
-  // The words, and the room around them.
   const identity = read("./ui/identity.css")
   const kitRow = rule(
     sourceList,
@@ -844,13 +731,10 @@ it("sizes every sidebar's row from the one row, never a length of its own", () =
   expect(rule(sourceList, ".workspace-thread-row {")).toMatch(
     /padding: 0 var\(--desktop-row-pad\);/,
   )
-  // A row's label leaves room for what is laid over its end: the row's own
-  // pad and gap, never a copy of their sum.
   expect(sourceList).not.toMatch(/padding-right: calc\(\s*\d/)
   expect(
     sourceList.match(/var\(--desktop-row-pad\) \+ var\(--desktop-row-gap\) \+/g),
   ).toHaveLength(5)
-  // The guides under a channel, and its disclosure, stand on the icon column.
   for (const sheet of [sourceList, branch])
     expect(sheet).toMatch(
       /left: calc\(var\(--desktop-row-pad\) \+ var\(--desktop-row-icon\) \/ 2 - /,
@@ -858,8 +742,6 @@ it("sizes every sidebar's row from the one row, never a length of its own", () =
   expect(rule(branch, "--workspace-disclosure-width:").replace(/\s+/g, " ")).toMatch(
     /var\(--desktop-row-icon\) \+ 2 \* \(var\(--desktop-row-pad\) - var\(--workspace-disclosure-inset\)\)/,
   )
-  // A label's clip box reaches past its words by a margin its padding gives
-  // back, so the words stay on the row's columns.
   const label = rule(
     sourceList,
     '.workspace-sidebar [data-slot="sidebar-menu-item-content"],\n.workspace-sidebar [data-slot="sidebar-menu-item-label"],\n.workspace-sidebar [data-slot="sidebar-menu-item-description"] {',
@@ -872,21 +754,11 @@ it("sizes every sidebar's row from the one row, never a length of its own", () =
 })
 
 it("divides the host's room for the traffic lights by the page's zoom", () => {
-  // The host's buttons are in screen points, which the page's zoom does not scale.
   expect(styles).toMatch(
     /\[data-host="macos"\]\[data-surface="window"\] \{[^}]*--desktop-window-controls-inset: calc\(79px \/ var\(--desktop-zoom, 1\)\);/,
   )
 })
 
-/**
- * Covers (`ui/cover.ts`, CODING_STANDARDS.md "Covers"): a surface standing
- * over part of the window that stays painted under it. Each is opaque from
- * its first frame — a cover that fades or slides itself in shows what it
- * covers through it, as Settings once replayed its fade over the workspace
- * when the motion setting changed. Only what is inside a cover may arrive.
- * A cover may fade out only as it hands over to what it covers
- * (`[data-leaving]`), which is then what stays.
- */
 const covers: Record<string, string> = {
   settings: "settings",
   overview: "workspace-overview-layer",
@@ -895,8 +767,9 @@ const covers: Record<string, string> = {
   "workspace-first-launch": "workspace-first-launch",
   "browser-page": "workspace-browser-cover",
   "artifact-rail": "artifact-rail",
-  "address-rows": "browser-address-rows",
+  "address-surface": "browser-address-surface",
   "park-menu": "project-park-menu",
+  "pointed-card": "pointed-card",
 }
 
 it("names every cover the window draws, so each is held to the rule below", () => {
@@ -933,7 +806,6 @@ it("draws every cover opaque from its first frame: nothing on the cover itself f
     const source = readFileSync(path, "utf8").replace(comments, "")
     for (const [, selectors, body] of source.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
       for (const cover of Object.values(covers)) {
-        // A rule whose subject is the cover itself: its class in the last compound.
         const subject = selectors
           .split(",")
           .map(

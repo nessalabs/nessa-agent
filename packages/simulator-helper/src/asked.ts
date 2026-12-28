@@ -1,0 +1,43 @@
+export interface Spot {
+  readonly x: number
+  readonly y: number
+}
+
+export type PhoneButton = "home" | "side" | "delete" | "return"
+
+export type Asked = { readonly id: number } & (
+  | { readonly ask: "describe" }
+  | { readonly ask: "tapElement"; readonly element: string }
+  | { readonly ask: "tapSpot"; readonly at: Spot }
+  | {
+      readonly ask: "drag"
+      readonly from: Spot
+      readonly to: Spot
+      readonly milliseconds: number
+    }
+  | { readonly ask: "type"; readonly text: string; readonly byKeys?: boolean }
+  | { readonly ask: "press"; readonly button: PhoneButton }
+)
+
+export interface Element {
+  readonly element: string
+  readonly role: string
+  readonly label?: string
+  readonly value?: string
+  readonly enabled: boolean
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+export type Why = "gone" | "refused" | "notDone" | "perhapsDone"
+
+export class NotDone extends Error {
+  constructor(
+    readonly why: Why,
+    message: string,
+  ) {
+    super(message)
+  }
+}

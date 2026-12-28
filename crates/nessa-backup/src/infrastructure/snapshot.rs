@@ -1,29 +1,19 @@
-//! A SQLite read snapshot. Opened while admission is held; copied afterwards.
-
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
 use super::snapshot_file::HeldDatabase;
-use nessa_local_database::rusqlite::backup::{Backup, StepResult};
-use nessa_local_database::rusqlite::ffi::{self, sqlite3_int64};
-use nessa_local_database::rusqlite::{Connection, OpenFlags, Transaction};
+use nessa_data::local::rusqlite::backup::{Backup, StepResult};
+use nessa_data::local::rusqlite::ffi::{self, sqlite3_int64};
+use nessa_data::local::rusqlite::{Connection, OpenFlags, Transaction};
 use sha2::{Digest, Sha256};
 
-/// A session file larger than this is named and left out of the cut.
-///
-/// The figure is `page_count * page_size` on the snapshot, which is the
-/// number of bytes a backup would copy, including free pages.
 pub const SESSION_EXPORT_LIMIT: u64 = 64 * 1024 * 1024;
 
-/// Most bytes a public file is read for during the admission hold.
 pub const PUBLIC_FILE_LIMIT: u64 = 8 * 1024 * 1024;
 
-/// Restore's per-identifier allocation budget, separate from payload size.
 const STREAM_METADATA_LIMIT: i64 = 4096;
 
-// Guard the comparison itself: guarding SELECT outputs would still let SQLite
-// allocate non-integer keys while evaluating the join.
 const STREAM_SOURCE_SQL: &str = "FROM event_stream_names n
     LEFT JOIN event_streams s ON CASE
         WHEN typeof(s.stream_key)='integer' AND typeof(n.active_stream_key)='integer'
@@ -36,9 +26,6 @@ const RECORD_HEAD_SQL: &str = "SELECT rowid, offset,
     CASE WHEN typeof(event_id)='text' AND octet_length(event_id) BETWEEN 1 AND ?2 THEN event_id END
     FROM event_records WHERE stream_key = ?1 ORDER BY offset";
 
-/// Reuse an export's pinned transaction, or pin these reads ourselves. SQLite
-/// sorts may spill to disk with the normal VFS; the held-file VFS refuses such
-/// opens, rather than accumulating an image-sized in-memory sorter.
 fn stream_read(connection: &Connection) -> Result<Option<Transaction<'_>>, ()> {
     if connection.is_autocommit() {
         connection
@@ -50,9 +37,6 @@ fn stream_read(connection: &Connection) -> Result<Option<Transaction<'_>>, ()> {
     }
 }
 
-/// Field-size guards below apply to stored columns, not attacker expressions
-/// in views, virtual tables, or generated columns. The implicit rowid must
-/// identify the same physical row that the blob API reads.
 fn ordinary_stream_table(connection: &Connection, table: &str) -> Result<(), ()> {
     let kind: String = connection
         .query_row(
@@ -79,44 +63,28 @@ fn ordinary_stream_table(connection: &Connection, table: &str) -> Result<(), ()>
     }
 }
 
-/// One conversation named from an oversized session file, without its bytes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeferredStream {
     pub conversation_id: String,
     pub size: u64,
-    /// SHA-256 of the incarnation, floor, tail, and records. See [`stream_digest`].
     pub digest: [u8; 32],
 }
 
-/// Bytes copied from a snapshot, or conversations left for a later fetch.
 pub enum SnapshotCopy {
-    /// The vacuumed database image. Free pages are not in these bytes.
     Ready(Vec<u8>),
-    /// The file is above [`SESSION_EXPORT_LIMIT`]. These name its conversations.
-    /// Their records were not copied.
     Deferred(Vec<DeferredStream>),
 }
 
-/// A vacuumed database image, or a file too large to copy.
 pub enum DatabaseImage {
-    /// The vacuumed image. Free pages are not in these bytes.
     Ready(Vec<u8>),
-    /// `page_count * page_size` is above [`SESSION_EXPORT_LIMIT`].
     Bounded,
 }
 
-/// A read transaction on one database file.
-///
-/// The first read starts the snapshot. A commit that lands after [`Self::open`]
-/// is not visible here, including to [`Self::backup_bytes`]. Dropping this
-/// releases the database's shared lock.
 pub struct SqliteSnapshot {
     connection: Connection,
 }
 
 impl SqliteSnapshot {
-    /// Open `path` read-only and begin a read transaction. A missing or
-    /// unreadable file is `Err`. Nothing is created.
     #[allow(
         clippy::result_unit_err,
         reason = "the failure carries nothing; the caller only refuses the cut"
@@ -127,22 +95,16 @@ impl SqliteSnapshot {
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .map_err(|_| ())?;
-        // Configure before BEGIN: this bundled SQLite defaults temporary
-        // storage to memory, including sorts used while enumerating streams.
         connection
             .execute_batch("PRAGMA temp_store=FILE;")
             .map_err(|_| ())?;
         connection.execute_batch("BEGIN").map_err(|_| ())?;
-        // The snapshot starts at the first read, which is this one, still
-        // inside the admission hold.
         connection
             .query_row("PRAGMA data_version", [], |row| row.get::<_, i64>(0))
             .map_err(|_| ())?;
         Ok(Self { connection })
     }
 
-    /// Active conversation ids in this snapshot. A file that is not a session
-    /// database has none. The live file is not read again.
     pub fn active_ids(&self) -> Vec<String> {
         let mut statement = match self.connection.prepare(
             "SELECT CASE WHEN typeof(public_id)='text' THEN public_id END
@@ -157,15 +119,6 @@ impl SqliteSnapshot {
         rows.filter_map(|row| row.ok().flatten()).collect()
     }
 
-    /// Copy this snapshot into memory. The live file is not read again.
-    ///
-    /// A file above [`SESSION_EXPORT_LIMIT`] is [`SnapshotCopy::Deferred`]:
-    /// each active conversation is named with its size and a digest of its
-    /// stream, and the file is not copied. Otherwise the copy is vacuumed so
-    /// deleted rows' free pages are dropped, then the in-memory image is
-    /// released before the published bytes are built. Nothing is written to
-    /// a shared temp directory. The in-memory connection is dropped on every
-    /// return, including a panic while the bytes are being built.
     #[allow(
         clippy::result_unit_err,
         reason = "the failure carries nothing; the caller only refuses the cut"
@@ -177,10 +130,6 @@ impl SqliteSnapshot {
         Ok(SnapshotCopy::Ready(vacuumed_image(&self.connection)?))
     }
 
-    /// The vacuumed image, without naming session conversations.
-    ///
-    /// A file above [`SESSION_EXPORT_LIMIT`] is [`DatabaseImage::Bounded`].
-    /// This does not read event-stream tables, so a channel database can use it.
     #[allow(
         clippy::result_unit_err,
         reason = "the failure carries nothing; the caller only refuses the cut"
@@ -193,8 +142,6 @@ impl SqliteSnapshot {
     }
 }
 
-/// Online backup copies free pages. Vacuum rebuilds the image from the live
-/// rows, and `secure_delete` overwrites pages that vacuum frees.
 fn vacuumed_image(source: &Connection) -> Result<Vec<u8>, ()> {
     let mut memory = Connection::open_in_memory().map_err(|_| ())?;
     {
@@ -209,13 +156,6 @@ fn vacuumed_image(source: &Connection) -> Result<Vec<u8>, ()> {
     serialized_image(memory)
 }
 
-/// Active conversations in an event-stream session file.
-///
-/// `public_id` is the conversation id. `size` is the sum of that stream's
-/// record payloads. The digest binds the incarnation, the floor, the tail,
-/// and each record in offset order: offset, schema id, schema version, event
-/// id, and payload, each length-prefixed. A later append changes the tail and
-/// the digest. This does not copy the database.
 fn deferred_streams(connection: &Connection) -> Result<Vec<DeferredStream>, ()> {
     let _read = stream_read(connection)?;
     ordinary_stream_table(connection, "event_stream_names")?;
@@ -294,8 +234,6 @@ fn stream_digest(
     hasher.update(incarnation);
     hasher.update(floor);
     hasher.update(tail);
-    // Row heads only. Each payload is hashed from the blob API below, so a
-    // record larger than the session cap is not loaded into one buffer.
     visit_digest_records(connection, stream_key, |record| {
         hasher.update(&record.offset);
         write_prefixed(&mut hasher, record.schema_id.as_bytes())?;
@@ -306,7 +244,6 @@ fn stream_digest(
     Ok(hasher.finalize().into())
 }
 
-/// Keep one bounded row head alive, regardless of the number of records.
 fn visit_digest_records<E: From<()>>(
     connection: &Connection,
     stream_key: i64,
@@ -314,8 +251,6 @@ fn visit_digest_records<E: From<()>>(
 ) -> Result<(), E> {
     let _read = stream_read(connection)?;
     ordinary_stream_table(connection, "event_records")?;
-    // Check the ordering key before SQLite can put it into a sorter. The read
-    // transaction keeps this check and the following ordered scan together.
     let invalid: bool = connection
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM event_records WHERE stream_key=?1
@@ -345,8 +280,6 @@ fn visit_digest_records<E: From<()>>(
     Ok(())
 }
 
-/// Hash the payload of `rowid` in chunks. `length` is written before the
-/// bytes, which is the same layout as hashing the value in one buffer.
 fn hash_payload(connection: &Connection, rowid: i64, hasher: &mut Sha256) -> Result<(), ()> {
     let mut blob = connection
         .blob_open("main", "event_records", "payload", rowid, true)
@@ -378,7 +311,6 @@ fn write_prefixed(hasher: &mut Sha256, bytes: &[u8]) -> Result<(), ()> {
     Ok(())
 }
 
-/// Why a deferred conversation could not be read or copied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MaterializeError {
     Missing,
@@ -392,15 +324,12 @@ impl From<()> for MaterializeError {
     }
 }
 
-/// Size and stream digest of one conversation, from the same inputs the export uses.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MaterializedStream {
     pub size: u64,
     pub digest: [u8; 32],
 }
 
-/// Read one conversation's stream fingerprint. A missing file or a missing
-/// conversation is [`MaterializeError::Missing`].
 pub fn inspect_conversation(
     path: &Path,
     conversation_id: &str,
@@ -420,13 +349,6 @@ pub fn inspect_conversation(
     })
 }
 
-/// Stream fingerprint of a database image this process still holds.
-///
-/// The private read-only VFS reads pages from the retained descriptor, including
-/// unnamed or unlinked files, with a one-MiB SQLite page cache. No pathname is
-/// reopened while inspecting the held inode. The known stream tables must
-/// contain exactly this stream, without another head, name, or orphan record.
-/// Publication separately rematerializes that stream into a canonical image.
 pub fn inspect_open_file(
     file: &mut File,
     conversation_id: &str,
@@ -435,10 +357,6 @@ pub fn inspect_open_file(
     let connection = database.connection();
     let _read = stream_read(connection).map_err(|_| MaterializeError::Unreadable)?;
     let (key, stream) = one_stream(connection, conversation_id)?;
-    // A held destination is the whole image we will publish. A matching
-    // requested stream does not authorize another stream or orphan records.
-    // Count at most two heads and inspect record ownership without loading
-    // payloads or comparing malformed non-integer keys.
     let exclusive: bool = connection
         .query_row(
             "SELECT
@@ -460,7 +378,6 @@ pub fn inspect_open_file(
     })
 }
 
-/// Write the conversation into the exact file the restore attempt reserved.
 pub fn materialize_into_file(
     source: &Path,
     conversation_id: &str,
@@ -478,9 +395,6 @@ pub fn materialize_into_file(
     materialize_connection_into_file(&source, conversation_id, destination, progress)
 }
 
-/// Normalize a held source image into a fresh held destination. Only the
-/// requested stream enters the canonical schema; source-side tables, columns,
-/// free pages, and trailing bytes are never copied as database-image bytes.
 pub fn materialize_held_into_file(
     source: &mut File,
     conversation_id: &str,
@@ -539,7 +453,7 @@ fn one_stream(
     );
     let (stream_key, incarnation, floor, tail) = match found {
         Ok(row) => row,
-        Err(nessa_local_database::rusqlite::Error::QueryReturnedNoRows) => {
+        Err(nessa_data::local::rusqlite::Error::QueryReturnedNoRows) => {
             return Err(MaterializeError::Missing);
         }
         Err(_) => return Err(MaterializeError::Unreadable),
@@ -614,7 +528,7 @@ fn copy_stream_into(
     dest.execute(
         "INSERT INTO event_streams(stream_key, public_id, incarnation, floor, tail)
          VALUES (?1, ?2, ?3, ?4, ?5)",
-        nessa_local_database::rusqlite::params![
+        nessa_data::local::rusqlite::params![
             stream_key,
             stream.conversation_id,
             incarnation,
@@ -626,7 +540,7 @@ fn copy_stream_into(
     dest.execute(
         "INSERT INTO event_stream_names(public_id, latest_incarnation, active_stream_key)
          VALUES (?1, ?2, ?3)",
-        nessa_local_database::rusqlite::params![stream.conversation_id, incarnation, stream_key],
+        nessa_data::local::rusqlite::params![stream.conversation_id, incarnation, stream_key],
     )
     .map_err(|_| MaterializeError::Unreadable)?;
     let mut copied = 0u64;
@@ -642,7 +556,7 @@ fn copy_stream_into(
         dest.execute(
             "INSERT INTO event_records(stream_key, offset, event_id, schema_id, schema_version, payload)
              VALUES (?1, ?2, ?3, ?4, ?5, zeroblob(?6))",
-            nessa_local_database::rusqlite::params![
+            nessa_data::local::rusqlite::params![
                 stream_key,
                 record.offset,
                 record.event_id,
@@ -717,14 +631,9 @@ fn snapshot_bytes(connection: &Connection) -> Result<u64, ()> {
     Ok((pages as u64).saturating_mul(page_size as u64))
 }
 
-/// `connection` is the in-memory copy. It is dropped before the returned
-/// buffer is allocated, so the image and the published bytes are not live
-/// together.
 fn serialized_image(connection: Connection) -> Result<Vec<u8>, ()> {
     let mut size: sqlite3_int64 = 0;
     // SAFETY: `handle` is this open connection. Flag 0 allocates a new
-    // buffer with sqlite3_malloc. That buffer stays valid after the
-    // connection is closed and is released with sqlite3_free.
     let ptr =
         unsafe { ffi::sqlite3_serialize(connection.handle(), c"main".as_ptr(), &mut size, 0) };
     drop(connection);
@@ -740,12 +649,6 @@ fn serialized_image(connection: Connection) -> Result<Vec<u8>, ()> {
     Ok(unsafe { std::slice::from_raw_parts(buffer.0, len) }.to_vec())
 }
 
-/// A session image with fenced conversations removed.
-///
-/// `None` means no named conversation was in the image, so the caller keeps
-/// the authenticated bytes. `Some` is that image after those streams were
-/// deleted and the database was vacuumed. An error means the image could
-/// not be checked, and the caller must not keep the original bytes.
 pub fn without_fenced_conversations(
     bytes: &[u8],
     fenced: &[String],
@@ -816,7 +719,6 @@ fn conversation_ids(connection: &Connection) -> Result<Vec<String>, MaterializeE
         .map_err(|_| MaterializeError::Unreadable)
 }
 
-/// An image allocated by `sqlite3_malloc`. Drop frees it, including on panic.
 struct SqliteMalloc(*mut u8);
 
 impl Drop for SqliteMalloc {
@@ -829,7 +731,7 @@ impl Drop for SqliteMalloc {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_local_database::rusqlite::types::ValueRef;
+    use nessa_data::local::rusqlite::types::ValueRef;
 
     #[cfg(target_os = "linux")]
     #[test]
@@ -852,7 +754,7 @@ mod tests {
         connection
             .execute(
                 "INSERT INTO event_streams VALUES (1,'conv',?1,?2,?3,0)",
-                nessa_local_database::rusqlite::params![
+                nessa_data::local::rusqlite::params![
                     vec![1u8; 16],
                     0u64.to_be_bytes().as_slice(),
                     1u64.to_be_bytes().as_slice()
@@ -868,7 +770,7 @@ mod tests {
         connection
             .execute(
                 "INSERT INTO event_records VALUES (1,?1,'event','schema',1,?2)",
-                nessa_local_database::rusqlite::params![
+                nessa_data::local::rusqlite::params![
                     1u64.to_be_bytes().as_slice(),
                     b"bounded payload".as_slice()
                 ],
@@ -906,7 +808,7 @@ mod tests {
         connection
             .execute(
                 "INSERT INTO event_records VALUES (1, ?1, 'event', ?2, 1, zeroblob(0))",
-                nessa_local_database::rusqlite::params![
+                nessa_data::local::rusqlite::params![
                     2u64.to_be_bytes().as_slice(),
                     "s".repeat(STREAM_METADATA_LIMIT as usize + 1)
                 ],
@@ -969,8 +871,6 @@ mod tests {
         connection
             .execute_batch("UPDATE event_records SET schema_version='x'||hex(zeroblob(1048576))")
             .unwrap();
-        // Observe SQLite's result before Rust's i64 decoder could refuse it:
-        // the oversized text is excluded by the query itself.
         let mut statement = connection.prepare(RECORD_HEAD_SQL).unwrap();
         let mut rows = statement.query([1, STREAM_METADATA_LIMIT]).unwrap();
         assert!(matches!(
@@ -1059,7 +959,6 @@ mod tests {
         })
         .unwrap();
         assert_eq!(previous, 10_001);
-        // Query-plan details are test evidence only, not a production decision.
         let plan: String = connection.query_row(
             "EXPLAIN QUERY PLAN SELECT rowid, offset FROM event_records WHERE stream_key=1 ORDER BY offset",
             [], |row| row.get(3),
@@ -1070,17 +969,12 @@ mod tests {
     #[test]
     fn non_integer_stream_keys_are_refused_before_join_comparison() {
         let connection = Connection::open_in_memory().unwrap();
-        // No affinity on these malformed stored keys: INTEGER PRIMARY KEY in
-        // the supported schema would refuse the fixture at insertion.
         connection.execute_batch(
             "CREATE TABLE event_stream_names(public_id TEXT, active_stream_key);
              CREATE TABLE event_streams(stream_key, incarnation BLOB, floor BLOB, tail BLOB);
              INSERT INTO event_stream_names VALUES ('conv', 'x'||hex(zeroblob(524288)));
              INSERT INTO event_streams VALUES ('x'||hex(zeroblob(524288)), zeroblob(16), zeroblob(8), zeroblob(8));"
         ).unwrap();
-        // A malformed active name remains visible as an unmatched head, without
-        // comparing or projecting its oversized text key. It cannot disappear
-        // from an otherwise successful deferred inventory.
         let key_type: String = connection
             .query_row(
                 &format!("SELECT typeof(s.stream_key) {STREAM_SOURCE_SQL}"),
@@ -1094,7 +988,6 @@ mod tests {
             MaterializeError::Unreadable
         );
         assert!(deferred_streams(&connection).is_err());
-        // Supported integer keys remain accepted by the same source query.
         connection
             .execute_batch(
                 "UPDATE event_stream_names SET active_stream_key=7;
@@ -1109,8 +1002,6 @@ mod tests {
             )
             .unwrap();
         assert_eq!(key_type, "integer");
-        // An orphan active key is corruption; retired and absent names are
-        // legitimate missing conversations, not malformed active heads.
         connection
             .execute_batch("UPDATE event_stream_names SET active_stream_key=8")
             .unwrap();
@@ -1175,7 +1066,7 @@ mod tests {
             .execute(
                 "INSERT INTO event_records(stream_key, offset, event_id, schema_id, schema_version, payload)
                  VALUES (7, ?1, 'wide', 'nessa.record', 3, ?2)",
-                nessa_local_database::rusqlite::params![offset_wide.as_slice(), wide.as_slice()],
+                nessa_data::local::rusqlite::params![offset_wide.as_slice(), wide.as_slice()],
             )
             .unwrap();
         connection

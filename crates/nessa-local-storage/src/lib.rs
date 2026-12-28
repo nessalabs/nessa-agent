@@ -1,9 +1,3 @@
-//! Private local storage shared by native adapters. No authentication policy lives here.
-//! Existing unsafe files are rejected, never silently repaired. The one exception
-//! is [`find_shared_read`]: an object only its owner can write, but others can
-//! read, may be tightened by a caller that records the change first (ADR 221).
-// Outside tests, time is read only through nessa_timer::clock and a process is
-// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 use std::{
     ffi::{OsStr, OsString},
@@ -26,8 +20,7 @@ mod windows;
 #[cfg(windows)]
 use windows as platform;
 
-#[cfg(windows)]
-pub use platform::create_no_writers;
+pub use platform::publish_new;
 pub use platform::{
     create_directory, create_directory_beneath, create_directory_exclusive, open, open_beneath,
     remove_directory_beneath, remove_file_beneath, replace, replace_beneath, sync_directory,
@@ -40,8 +33,8 @@ pub use platform::{
     open_relative_directory, open_relative_file, open_session_directory_at,
     open_verified_directory_at, open_verified_file_at, reacquire_exclusive_file,
     relative_entry_kind, relative_names, release_directory_writes, release_file_writes,
-    remove_handle, rename_handle_at, rename_relative_entry_at, seal_directory_writes,
-    seal_file_writes, DirectoryAcl, NativeObjectId, RelativeEntryKind,
+    remove_handle, rename_handle_at, seal_directory_writes, DirectoryAcl, NativeObjectId,
+    RelativeEntryKind,
 };
 #[cfg(unix)]
 pub use platform::{
@@ -54,20 +47,10 @@ pub use retained_directory::{
     PrivateReservationReopenFailure, PublishedPrivateFile,
 };
 pub use shared_read::{find_shared_read, SharedReadCandidate, SharedReadKind};
-// Exclusive rename. An existing destination, including an empty directory, is
-// `AlreadyExists` and is not replaced. A private temporary file is still
-// published by the type that reserved it; this is the rename that publication
-// and a directory promotion share. Both platforms rename, so the name does
-// not stay behind on one of them.
-pub use platform::publish_new;
 
 const TEMPORARY_PREFIX: &str = ".nessa-";
 const TEMPORARY_SUFFIX: &str = ".tmp";
 
-/// Return whether a native name has the exact syntax used for private reservations.
-///
-/// A match proves syntax only. It does not prove that this process created the
-/// entry or that the entry is safe to open, publish, or remove.
 pub fn is_private_temporary_name(name: &OsStr) -> bool {
     let Some(name) = name.to_str() else {
         return false;
@@ -96,10 +79,6 @@ fn temporary_name() -> io::Result<OsString> {
 #[derive(Clone, Copy)]
 pub enum OpenMode {
     Read,
-    /// Opens an existing file for reads without waiting on special-file peers.
-    ///
-    /// The platform still verifies that the opened handle is a private,
-    /// single-linked regular file before returning it.
     ReadNonblocking,
     ReadWrite,
     OpenOrCreate,
@@ -120,10 +99,6 @@ fn unsafe_file() -> io::Error {
     io::Error::new(io::ErrorKind::PermissionDenied, UnsafeFile)
 }
 
-/// An opened file that had no name left when it was checked: it was replaced
-/// or removed after it was opened. Its content is not what the name holds, so
-/// it is refused like any unsafe file, but opening the name again reads what
-/// is there now.
 #[derive(Debug)]
 struct ReplacedFile;
 
@@ -139,9 +114,6 @@ fn replaced_file() -> io::Error {
     io::Error::new(io::ErrorKind::PermissionDenied, ReplacedFile)
 }
 
-/// Reports whether `open` refused a file only because it was replaced or
-/// removed after it was opened. Opening the same name again is safe: it reads
-/// the replacement, or finds nothing.
 pub fn is_replaced_file(error: &io::Error) -> bool {
     if let Some(reopen) = PrivateReservationReopenFailure::from_io(error) {
         return reopen.cleanup_error().is_none() && is_replaced_file(reopen.source_error());
@@ -152,10 +124,6 @@ pub fn is_replaced_file(error: &io::Error) -> bool {
         .is_some()
 }
 
-/// Reports whether an I/O error proves that a local-storage object is unsafe.
-///
-/// Ordinary absence and operating-system availability failures are deliberately
-/// distinct so callers may fall back only when no untrusted object was found.
 pub fn is_unsafe_file(error: &io::Error) -> bool {
     if let Some(reopen) = PrivateReservationReopenFailure::from_io(error) {
         return is_unsafe_file(reopen.source_error())
@@ -166,7 +134,6 @@ pub fn is_unsafe_file(error: &io::Error) -> bool {
         .and_then(|cause| cause.downcast_ref::<UnsafeFile>())
         .is_some()
         || is_replaced_file(error);
-    // What the system itself says of a path that is not what it should be.
     #[cfg(unix)]
     let refused_path =
         matches!(error.raw_os_error(), Some(code) if code == libc::ELOOP || code == libc::ENOTDIR);
@@ -175,17 +142,6 @@ pub fn is_unsafe_file(error: &io::Error) -> bool {
     named_unsafe || refused_path
 }
 
-/// Create a private directory tree one anchored component at a time beneath a
-/// trusted root.
-///
-/// The path must be non-empty, relative, and contain only normal components.
-/// Each prefix is created through the platform's anchored `beneath` operation.
-/// On Unix, its established parent is synced before descent and the final leaf
-/// is synced before success. Windows has no directory-fsync equivalent, so the
-/// same calls revalidate the private tree; a record publisher must separately
-/// flush its file before atomic publication. Native rename and flush semantics
-/// are documented in this crate's README. This function does not claim survival
-/// of arbitrary power loss.
 pub fn create_private_directory_tree_beneath(root: &Path, directory: &Path) -> io::Result<()> {
     create_private_directory_tree_with(
         directory,
@@ -215,7 +171,6 @@ fn create_private_directory_tree_with(
     sync(&relative)
 }
 
-/// A temporary file protected at creation, before any secret bytes are written.
 pub struct PrivateTempFile {
     file: Option<File>,
     path: PathBuf,
@@ -245,7 +200,6 @@ impl PrivateTempFile {
             "could not reserve private temporary file",
         ))
     }
-    /// Reserve a private temporary file within `directory`, relative to a trusted root.
     pub fn new_beneath(root: &Path, directory: &Path) -> io::Result<Self> {
         for _ in 0..10 {
             let relative = directory.join(temporary_name()?);
@@ -267,7 +221,6 @@ impl PrivateTempFile {
             "could not reserve private temporary file",
         ))
     }
-    /// The reserved private name, for libraries that open their own handle.
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -282,37 +235,11 @@ impl PrivateTempFile {
         self.cleanup_required = false;
         Ok(())
     }
-    /// Publish this file under `destination` only if that name is still unused.
-    ///
-    /// One move. When it returns, `destination` is this file — complete,
-    /// single-linked, and readable by any other owner at once — and this
-    /// temporary name no longer exists. There is no moment in between, which
-    /// matters because the reader most likely to arrive during one is a
-    /// concurrent writer that lost the race for this very name and is about to
-    /// read the winner's record back to check that they agree.
-    ///
-    /// Returns `AlreadyExists` when another owner already published there,
-    /// leaving that record untouched. This file is then released by `Drop`,
-    /// exactly as an unpublished temporary is.
-    ///
-    /// # Errors
-    /// Any platform publication failure, including a taken destination.
     pub fn publish(mut self, destination: &Path) -> io::Result<()> {
         publish_new(&self.path, destination)?;
         self.cleanup_required = false;
         Ok(())
     }
-    /// Remove temporary files a killed process left in `directory`.
-    ///
-    /// A process that is killed between reserving a temporary and publishing it
-    /// does not run [`Drop`], so its reservation stays on disk under a name
-    /// nothing will ever claim. It is not a record and never was; one owner
-    /// sweeps them up when it takes the directory. A concurrent writer's own
-    /// temporary may be swept with them, and it sees its publish fail rather
-    /// than lose data.
-    ///
-    /// # Errors
-    /// The directory cannot be read, or a temporary file cannot be removed.
     pub fn clear_stale(directory: &Path) -> io::Result<()> {
         verify_directory(directory)?;
         for entry in std::fs::read_dir(directory)? {
@@ -325,7 +252,6 @@ impl PrivateTempFile {
         }
         Ok(())
     }
-    /// Atomically publish this temporary file to a path beneath the same trusted root.
     pub fn persist_beneath(mut self, destination: &Path) -> io::Result<()> {
         let (root, relative) = self.beneath.clone().ok_or_else(unsafe_file)?;
         match replace_beneath(&root, &relative, destination) {
@@ -337,12 +263,6 @@ impl PrivateTempFile {
         }
     }
 
-    /// Publish this file under a new relative name beneath the trusted root.
-    ///
-    /// The destination is never replaced. `AlreadyExists` means another owner
-    /// already published that name. On any failure, anchored temporary cleanup
-    /// is attempted and a cleanup failure is reported beside the publication
-    /// failure.
     pub fn publish_new_beneath(mut self, destination: &Path) -> io::Result<()> {
         let (root, relative) = self.beneath.clone().ok_or_else(unsafe_file)?;
         match platform::publish_new_beneath(&root, &relative, destination) {
@@ -384,9 +304,6 @@ impl PrivateTempFile {
 impl Drop for PrivateTempFile {
     fn drop(&mut self) {
         if self.cleanup_required {
-            // Drop cannot report cleanup failure. Anchored reservations never
-            // fall back to an absolute path, so a swapped ancestor can retain
-            // the original temporary but cannot redirect deletion elsewhere.
             let _ = self.remove_reserved();
         }
         drop(self.file.take());
@@ -553,19 +470,6 @@ mod tests {
         );
     }
 
-    /// The step `publish` is built out of, and the whole of what it promises.
-    ///
-    /// `publish_new` has to finish the publication, not begin it: the moment it
-    /// returns, `destination` must be a complete record with one link and no
-    /// second name anywhere — because another process is already reading that
-    /// name, and there is nothing to wait for it to finish.
-    ///
-    /// It used to link the destination and leave the publisher to unlink its own
-    /// name afterwards. Between those two calls the record had two links and
-    /// `open` refused it as unsafe, so a reader that arrived in the gap was told
-    /// the record could not be read. In `file_link_audit` that reader is the
-    /// writer that just lost the race for the name; being refused made it
-    /// refuse a legitimate submission, on a machine that happened to be busy.
     #[test]
     fn a_publication_is_complete_and_single_linked_the_moment_it_returns() {
         let root = tempfile::tempdir().unwrap();
@@ -579,7 +483,6 @@ mod tests {
         let reserved = temp.path.clone();
         publish_new(&reserved, &destination).unwrap();
 
-        // Read the way every other owner reads it, with no cleanup in between.
         let mut text = String::new();
         open(&destination, OpenMode::Read)
             .expect("a published record is readable at once")
@@ -588,8 +491,6 @@ mod tests {
         assert_eq!(text, "owner");
         assert!(!reserved.exists(), "the publisher's own name is gone");
     }
-    /// A file replaced after it was opened is told apart from one with a
-    /// second name: the first is safe to open again, the second never is.
     #[cfg(unix)]
     #[test]
     fn a_file_replaced_after_it_was_opened_is_refused_as_replaced() {
@@ -645,23 +546,6 @@ mod tests {
         assert!(open(&path, OpenMode::Read).is_err());
     }
 
-    /// The one failure here somebody can act on, said so they can.
-    ///
-    /// An exclusive rename is not universal: SMB and AFP answer `ENOTSUP`, and
-    /// NFS, eCryptfs and many FUSE mounts answer `EINVAL` or `EOPNOTSUPP`. The
-    /// link-and-unlink this replaced worked on all of them, so the blast radius
-    /// is new, and the errno alone would reach a person as "conversation could
-    /// not be created" with nothing to do about it.
-    ///
-    /// There is no fallback on purpose: falling back to the link would reopen
-    /// the two-linked gap on exactly the volumes where a network round trip
-    /// makes it widest. What a caller gets instead is a kind it can tell apart
-    /// from a taken name, and a sentence naming the volume.
-    ///
-    /// Asserted through the kinds rather than by mounting one of those
-    /// filesystems, which no test here can do: what is pinned is that the three
-    /// outcomes stay distinguishable, since one is ordinary and one is fatal to
-    /// every write this crate makes.
     #[cfg(unix)]
     #[test]
     fn a_volume_that_cannot_publish_is_told_apart_from_a_name_already_taken() {
@@ -683,9 +567,6 @@ mod tests {
             "a taken name is the ordinary case and must not read as a broken volume"
         );
 
-        // And a destination whose directory does not exist is neither: an
-        // unexpected failure keeps the platform's own error rather than being
-        // dressed up as one of the two a caller branches on.
         let mut third = PrivateTempFile::new_in(&directory).unwrap();
         third.as_file_mut().write_all(b"nowhere").unwrap();
         let elsewhere = third
@@ -706,8 +587,6 @@ mod tests {
         temp.as_file().sync_all().unwrap();
         temp.publish(&path).unwrap();
         sync_directory(&directory).unwrap();
-        // The publisher released its own name, so the record is a private,
-        // single-linked file its owner can read back.
         let mut text = String::new();
         open(&path, OpenMode::Read)
             .unwrap()
@@ -729,9 +608,6 @@ mod tests {
             .unwrap();
         assert_eq!(text, "owner");
 
-        // A crash between reserving a temporary and publishing it leaves that
-        // temporary behind — `Drop` does not run for a process that was killed.
-        // It is nobody's record and the next owner releases it.
         let mut abandoned = PrivateTempFile::new_in(&directory).unwrap();
         abandoned
             .as_file_mut()
@@ -742,7 +618,6 @@ mod tests {
         assert!(leftover.exists());
         PrivateTempFile::clear_stale(&directory).unwrap();
         assert!(!leftover.exists());
-        // The record beside it was never involved.
         text.clear();
         open(&path, OpenMode::Read)
             .unwrap()
@@ -779,11 +654,6 @@ mod tests {
         assert!(open(&fifo, OpenMode::ReadNonblocking).is_err());
     }
 
-    /// A removal named relative to a root stops at that root, however the name
-    /// is reached. `fs::remove_file` resolves the whole path in the kernel, so
-    /// a link planted at any directory above the leaf makes it delete
-    /// somebody else's file; the `beneath` form opens one verified component
-    /// at a time and cannot leave.
     #[cfg(unix)]
     #[test]
     fn removals_beneath_a_root_cannot_be_redirected_through_a_symbolic_link() {
@@ -791,8 +661,6 @@ mod tests {
         let root = temporary.path().join("root");
         create_directory(&root).unwrap();
 
-        // Removing what really is beneath the root works, files and empty
-        // directories alike.
         create_directory_beneath(&root, Path::new("agent/versions")).unwrap();
         let file = Path::new("agent/versions/opencode");
         open(&root.join(file), OpenMode::CreateNew).unwrap();
@@ -801,7 +669,6 @@ mod tests {
         remove_directory_beneath(&root, Path::new("agent/versions")).unwrap();
         assert!(!root.join("agent/versions").exists());
 
-        // Elsewhere, reachable only through a link inside the root.
         let outside = temporary.path().join("outside");
         create_directory(&outside).unwrap();
         let treasure = outside.join("keep");
@@ -810,8 +677,6 @@ mod tests {
         create_directory(&victim).unwrap();
         std::os::unix::fs::symlink(&outside, root.join("agent/elsewhere")).unwrap();
 
-        // What the unanchored call would have done, said out loud: the link is
-        // followed and the file outside the root is the one that goes.
         assert!(std::fs::remove_file(root.join("agent/elsewhere/keep")).is_ok());
         assert!(!treasure.exists());
         open(&treasure, OpenMode::CreateNew).unwrap();
@@ -821,16 +686,12 @@ mod tests {
         assert!(remove_directory_beneath(&root, Path::new("agent/elsewhere/directory")).is_err());
         assert!(victim.exists(), "the directory outside the root survived");
 
-        // And the link itself is not a directory to descend through, nor a
-        // path outside the root to be handed in directly.
         assert!(remove_directory_beneath(&root, Path::new("agent/elsewhere")).is_err());
         assert!(remove_file_beneath(&root, Path::new("../outside/keep")).is_err());
         assert!(remove_file_beneath(&root, Path::new("")).is_err());
         assert!(treasure.exists());
     }
 
-    /// ADR 221's repair table, one row at a time: only an object its owner
-    /// alone can write is ever tightened, and only when the caller asks.
     #[cfg(unix)]
     #[test]
     fn only_shared_read_on_an_owned_object_is_repairable() {

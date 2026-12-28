@@ -1,27 +1,23 @@
-import type { AgentRuntimeStatus } from "@nessa/client"
+import type { AgentRuntimeStatus } from "@nessa/client/internal"
 import { holdRuntimes, type HeldRuntimes } from "../../model/agent-runtimes"
-/**
- * What the source says: the index, its updates, and the conversations
- * read for the panes that show them. Every one is a replacement with a
- * revision, and the newer revision wins whichever arrived first — an update
- * that overtook a read, a read answered late, an index read while
- * updates were already flowing (`model/revision.ts`).
- */
 import type { ModelCatalog } from "../../../model/model-catalog"
 import type { StageMismatch, WorkspaceFailureReason } from "../../model/failure"
 import {
   byRecency,
   consistentIndex,
+  type ModelRef,
   type WorkspaceIndex,
   type SessionSummary,
 } from "../../model/workspace-index"
 import { paneCount, removePane, singlePane } from "../../../split-panes/model/pane-layout"
 import { paneItemKey, sessionItem } from "../../model/pane-item"
 import { forgotten, remembered, removedAt } from "../../model/retention"
+import type { ChatPlace } from "../../model/chat-place"
 import { homeGateway, rooted, rootsOf } from "../../model/project-join"
 import { belongsToActiveWorkspace } from "../../model/active-workspace"
 import { parseQualifiedId, qualifyEntityId } from "../../model/gateway-id"
 import { fromSource, knownToSource, supersedes } from "../../model/revision"
+import type { Draft } from "../../model/session-lifecycle"
 import type { Transcript } from "../../model/transcript"
 import type { WorkspaceUpdate } from "../ports"
 import {
@@ -34,79 +30,170 @@ import {
   paneIds,
   paneShowingSession,
   rehomeDraft,
+  isReadable,
+  isReadWhereItRuns,
   sessionOf,
+  setOwn,
   shownIds,
   withPanes,
   without,
-  withSession,
+  withSessions,
   withTranscript,
   type WorkspaceState,
 } from "../workspace-state"
 import { createDraft } from "./panes"
 
-/** Whether the session was removed at or after this revision of it: it stays out. */
-function removedSince(state: WorkspaceState, session: SessionSummary): boolean {
-  const at = removedAt(state.removed, session.id)
-  return at !== undefined && at >= session.revision
-}
-
-/**
- * Whether a conversation from the source is one to hold: the source has
- * spoken of its session in a summary, and it is newer than the one held. One
- * rule for an update and for a read's answer, so a conversation never
- * outlives its session, and the newest heard always wins — a session's
- * summary is the one sign that the source has begun it: a conversation that
- * arrives first is read again once the summary does, while a pane shows the
- * session or when one first does (`effects.ts`).
- *
- * Content let go keeps its revision (`conversationRevisions`). A read at
- * that revision or a newer one is accepted; an older one is not. Whether
- * the body stays is retention's decision (`withTranscript`): a session on
- * screen keeps it, and so do the recent unshown ones. Content still held
- * at that revision stays as it is. Summaries are not part of this
- * exception (`supersedes`).
- */
 function holdsConversation(state: WorkspaceState, transcript: Transcript): boolean {
-  const session = sessionOf(state, transcript.sessionId)
-  if (session === undefined || !knownToSource(session) || !fromSource(transcript))
-    return false
+  if (!isReadable(state, transcript.sessionId) || !fromSource(transcript)) return false
   const held = entry(state.transcripts, transcript.sessionId)
   if (held) return supersedes(transcript, held)
   const remembered = entry(state.conversationRevisions, transcript.sessionId)
   return remembered === undefined || transcript.revision >= remembered
 }
 
-/**
- * A summary from the source, by whichever path it came — the index
- * read or the stream — listed when it is newer than the one held and not
- * outranked by a removal. Listed again after its removal, the removal is
- * history. Once listed, its model comes from the source; draft choices do not
- * override the model of an established conversation (`sessions.test.ts`).
- */
-function summaryHeard(state: WorkspaceState, heard: SessionSummary): WorkspaceState {
-  // Filed under its project here, by the channels the window holds, not by
-  // the source: a summary heard before its twin was known is filed again
-  // when the index says (`indexLoaded`), with no new revision needed.
-  const session = rooted(heard, rootsOf(state.channels))
-  if (!fromSource(session) || removedSince(state, session)) return state
-  if (!supersedes(session, sessionOf(state, session.id))) return state
-  return withSession(
-    {
-      ...state,
-      removed: forgotten(state.removed, session.id),
-      drafts: without(state.drafts, session.id),
-      chosenModels: without(state.chosenModels, session.id),
-    },
-    session,
-  )
+function appendHeard(
+  reading: WorkspaceState["reading"],
+  ids: readonly string[],
+): WorkspaceState["reading"] {
+  if (ids.length === 1) {
+    const id = ids[0]
+    if (reading.every((asked) => asked.heard.includes(id))) return reading
+    return reading.map((asked) =>
+      asked.heard.includes(id) ? asked : { ...asked, heard: [...asked.heard, id] },
+    )
+  }
+  let changed = false
+  const next = reading.map((asked) => {
+    const seen = new Set(asked.heard)
+    const added: string[] = []
+    for (const id of ids) {
+      if (seen.has(id)) continue
+      seen.add(id)
+      added.push(id)
+    }
+    if (added.length === 0) return asked
+    changed = true
+    return { ...asked, heard: [...asked.heard, ...added] }
+  })
+  return changed ? next : reading
 }
 
-/**
- * Takes a session out of the lists, with everything the window held of it —
- * listed again, it is read afresh. A pane showing it closes; the last pane
- * turns into a new session's home under `draftId` when one can start; with
- * no valid home, it clears. No pane is left showing a session that is gone.
- */
+function summariesHeard(
+  state: WorkspaceState,
+  heardList: readonly SessionSummary[],
+  trackReading: boolean,
+): WorkspaceState {
+  if (heardList.length === 0) return state
+  const roots = rootsOf(state.channels)
+  let removedMap: Map<string, number> | null = null
+  if (state.removed.length > 0 && heardList.length > 1) {
+    removedMap = new Map()
+    for (const removal of state.removed) {
+      if (!removedMap.has(removal.sessionId))
+        removedMap.set(removal.sessionId, removal.revision)
+    }
+  }
+  let removed: WorkspaceState["removed"] = state.removed
+  let removedChanged = false
+  let nextDrafts: Record<string, Draft> | null = null
+  let nextChosenModels: Record<string, ModelRef> | null = null
+  let nextTranscriptFailures: Record<string, WorkspaceFailureReason> | null = null
+  let nextTranscripts: Record<string, Transcript> | null = null
+  const recordHeard = trackReading && state.reading.length > 0
+  const heardIds: string[] = []
+  const acceptedById = new Map<string, SessionSummary>()
+  const placed: SessionSummary[] = []
+
+  for (const heard of heardList) {
+    const session = rooted(heard, roots)
+    if (!fromSource(session)) continue
+    const removedRevision =
+      removedMap !== null ? removedMap.get(session.id) : removedAt(removed, session.id)
+    if (removedRevision !== undefined && removedRevision >= session.revision) continue
+    const held = acceptedById.get(session.id) ?? sessionOf(state, session.id)
+    if (!supersedes(session, held)) continue
+
+    if (held && held.gatewayId !== session.gatewayId) {
+      const failures = nextTranscriptFailures ?? state.transcriptFailures
+      if (Object.hasOwn(failures, held.id)) {
+        nextTranscriptFailures ??= { ...state.transcriptFailures }
+        delete nextTranscriptFailures[held.id]
+      }
+      const transcripts = nextTranscripts ?? state.transcripts
+      if (Object.hasOwn(transcripts, held.id)) {
+        const snapshot =
+          placed.length > 0 && state.content === "agents"
+            ? withSessions(state, placed)
+            : state
+        if (!shownIds(snapshot).has(held.id)) {
+          nextTranscripts ??= { ...state.transcripts }
+          delete nextTranscripts[held.id]
+        }
+      }
+    }
+
+    if (removedMap !== null) {
+      if (removedMap.delete(session.id)) removedChanged = true
+    } else {
+      const nextRemoved = forgotten(removed, session.id)
+      if (nextRemoved !== removed) {
+        removed = nextRemoved
+        removedChanged = true
+      }
+    }
+
+    const drafts = nextDrafts ?? state.drafts
+    if (Object.hasOwn(drafts, session.id)) {
+      nextDrafts ??= { ...state.drafts }
+      delete nextDrafts[session.id]
+    }
+
+    const chosenModels = nextChosenModels ?? state.chosenModels
+    if (Object.hasOwn(chosenModels, session.id)) {
+      nextChosenModels ??= { ...state.chosenModels }
+      delete nextChosenModels[session.id]
+    }
+
+    acceptedById.set(session.id, session)
+    placed.push(session)
+    if (recordHeard) heardIds.push(heard.id)
+  }
+
+  if (placed.length === 0) return state
+
+  const finalRemoved =
+    removedMap !== null && removedChanged
+      ? state.removed.filter((removal) => removedMap.has(removal.sessionId))
+      : removed
+
+  const nextReading =
+    recordHeard && heardIds.length > 0
+      ? appendHeard(state.reading, heardIds)
+      : state.reading
+
+  const prepared: WorkspaceState =
+    removedChanged ||
+    nextDrafts !== null ||
+    nextChosenModels !== null ||
+    nextTranscriptFailures !== null ||
+    nextTranscripts !== null ||
+    nextReading !== state.reading
+      ? {
+          ...state,
+          ...(removedChanged ? { removed: finalRemoved } : {}),
+          ...(nextDrafts !== null ? { drafts: nextDrafts } : {}),
+          ...(nextChosenModels !== null ? { chosenModels: nextChosenModels } : {}),
+          ...(nextTranscriptFailures !== null
+            ? { transcriptFailures: nextTranscriptFailures }
+            : {}),
+          ...(nextTranscripts !== null ? { transcripts: nextTranscripts } : {}),
+          ...(nextReading !== state.reading ? { reading: nextReading } : {}),
+        }
+      : state
+
+  return withSessions(prepared, placed)
+}
+
 function removeSession(
   state: WorkspaceState,
   sessionId: string,
@@ -126,29 +213,9 @@ function removeSession(
     target: showing.key,
   })
   const next = restarted !== removed ? restarted : withPanes(removed, null)
-  // Nobody asked for a new session here: what the person was looking at stays.
   return { ...next, view: state.view }
 }
 
-/**
- * The index has arrived — the source's whole list, and the resync for
- * whatever the stream lost. The first time, the workspace opens on the
- * first channel, showing its newest session — or, with no sessions anywhere,
- * a new session's home under `draftId`. A session already held from an
- * update newer than this read is kept, and one removed since stays out.
- *
- * A session the source spoke of that the index does not list, or lists
- * in a channel it does not list, is gone: it is taken out as any removal is,
- * at the revision held, unless the stream brought it since this read
- * (`read`) was asked — the read may be the older of the two. What the
- * stream brought before this read was asked, even while another read was
- * on its way, this read is the newer word on. A session the source has not
- * spoken of yet (revision 0) is the window's own, and stays.
- *
- * Answers may come in any order. One whose read was outrun — a read asked
- * after it answered first — is older than what the window holds, and is let
- * go unread: applied, it would take out a session the newer answer listed.
- */
 export function indexLoaded(
   state: WorkspaceState,
   {
@@ -159,21 +226,23 @@ export function indexLoaded(
 ): WorkspaceState {
   const asked = state.reading.find((pending) => pending.read === read)
   if (asked?.outrun) return { ...state, reading: readAnswered(state.reading, read) }
-  // One owner of what an index may say (`consistentIndex`): what contradicts
-  // the rest of it is left out, so a session is listed only where it shows.
   const index = consistentIndex(given).index
   const inChannel = index.sessions
   const listed = new Set(inChannel.map((session) => session.id))
   const kept = new Set(asked?.heard ?? [])
-  const heard = inChannel.reduce(
-    summaryHeard,
+  const heard = summariesHeard(
     draftsFollowHome(
-      refiled({
-        ...state,
-        sections: index.sections,
-        channels: index.channels,
-      }),
+      withAsks(
+        refiled({
+          ...state,
+          sections: index.sections,
+          channels: index.channels,
+          chatPlaces: byChat(index.chatPlaces ?? []),
+        }),
+      ),
     ),
+    inChannel,
+    false,
   )
   const reconciled = listedSessions(heard)
     .filter(
@@ -260,20 +329,33 @@ export function indexLoaded(
   return createDraft(opened, { draftId, channelId })
 }
 
-/**
- * Every held session in a channel that is now some project's twin, filed
- * under that project. Where a session is filed is the channels' word, not a
- * replacement of the summary, so its revision stays.
- */
 function refiled(state: WorkspaceState): WorkspaceState {
   const roots = rootsOf(state.channels)
   if (roots.size === 0) return state
-  let sessions = state.sessions
+  let sessions: Record<string, SessionSummary> | null = null
   for (const session of Object.values(state.sessions)) {
     const filed = rooted(session, roots)
-    if (filed !== session) sessions = { ...sessions, [session.id]: filed }
+    if (filed !== session) {
+      sessions ??= { ...state.sessions }
+      setOwn(sessions, session.id, filed)
+    }
   }
-  return sessions === state.sessions ? state : { ...state, sessions }
+  return sessions === null ? state : { ...state, sessions }
+}
+
+function withAsks(state: WorkspaceState): WorkspaceState {
+  return withSessions(state, listedSessions(state))
+}
+
+function byChat(places: readonly ChatPlace[]): Readonly<Record<string, ChatPlace>> {
+  return Object.fromEntries(places.map((place) => [place.sessionId, place]))
+}
+
+export function chatPlacesHeard(
+  state: WorkspaceState,
+  { places }: { places: readonly ChatPlace[] },
+): WorkspaceState {
+  return withAsks({ ...state, chatPlaces: byChat(places) })
 }
 
 function draftsFollowHome(state: WorkspaceState): WorkspaceState {
@@ -289,7 +371,6 @@ function draftsFollowHome(state: WorkspaceState): WorkspaceState {
   return next
 }
 
-/** Every read still on its way that was asked before `read`: outrun by its answer. */
 function outrunBy(
   pending: WorkspaceState["reading"],
   asked: WorkspaceState["reading"],
@@ -303,7 +384,6 @@ function outrunBy(
   )
 }
 
-/** The read `read` answered, or failed: what the stream brought since it was asked goes with it. */
 function readAnswered(
   reading: WorkspaceState["reading"],
   read: string,
@@ -313,11 +393,6 @@ function readAnswered(
     : reading
 }
 
-/**
- * The index is being read, as `read`: after a failure, nothing to say until
- * it answers; and until it does, what the stream brings is noted against
- * it, so the read does not take out a session it may predate.
- */
 export function indexRequested(
   state: WorkspaceState,
   { read }: { read: string },
@@ -328,7 +403,6 @@ export function indexRequested(
     : { ...state, reading }
 }
 
-/** The index could not be read. A workspace already open stays open. */
 export function indexFailed(
   state: WorkspaceState,
   {
@@ -349,28 +423,20 @@ export function indexFailed(
   }
 }
 
-/**
- * An update from the source, applied when it is newer than what is held. A
- * summary brought while the index is being read is noted against every read
- * on its way, so none of them can take the session out.
- */
+export function updatesReceived(
+  state: WorkspaceState,
+  { sessions }: { sessions: readonly SessionSummary[] },
+): WorkspaceState {
+  return summariesHeard(state, sessions, true)
+}
+
 export function updateReceived(
   state: WorkspaceState,
   { update }: { update: Extract<WorkspaceUpdate, { kind: "session" | "transcript" }> },
 ): WorkspaceState {
   switch (update.kind) {
-    case "session": {
-      const heard = summaryHeard(state, update.session)
-      const id = update.session.id
-      if (heard === state || heard.reading.every((asked) => asked.heard.includes(id)))
-        return heard
-      return {
-        ...heard,
-        reading: heard.reading.map((asked) =>
-          asked.heard.includes(id) ? asked : { ...asked, heard: [...asked.heard, id] },
-        ),
-      }
-    }
+    case "session":
+      return summariesHeard(state, [update.session], true)
     case "transcript":
       return holdsConversation(state, update.transcript)
         ? withTranscript(state, update.transcript)
@@ -404,14 +470,6 @@ export function catalogListed(
   return { ...state, catalogs: { ...state.catalogs, [gatewayId]: catalog } }
 }
 
-/**
- * The source removed a session, at this revision of its summary (the port
- * counts a removal with the summary, not the conversation). The pane showing
- * it closes; the last pane starts over as a new session's home under
- * `draftId` when one can start. A removal older than the summary held says nothing about it
- * now; one of a session not held is remembered, in case an older read lists
- * it.
- */
 export function sessionRemoved(
   state: WorkspaceState,
   {
@@ -427,35 +485,21 @@ export function sessionRemoved(
   return removeSession(marked, sessionId, draftId)
 }
 
-/**
- * A session's conversation, read because a pane shows it. Kept when it is
- * the one to hold; a read that is not replaces nothing, including a failure
- * already shown. An accepted read clears that failure (`withTranscript`).
- */
 export function transcriptLoaded(
   state: WorkspaceState,
   { transcript }: { transcript: Transcript },
 ): WorkspaceState {
-  if (!sessionOf(state, transcript.sessionId) || !holdsConversation(state, transcript))
-    return state
+  if (!holdsConversation(state, transcript)) return state
   return withTranscript(state, transcript)
 }
 
-/**
- * A conversation on screen could not be read; the pane, or the overview's
- * row, says why, and it is not read again until someone asks
- * (`transcriptRetried`) or it is shown afresh.
- */
 export function transcriptFailed(
   state: WorkspaceState,
   { sessionId, reason }: { sessionId: string; reason: WorkspaceFailureReason },
 ): WorkspaceState {
-  // A read that failed after a conversation arrived another way, or once
-  // nothing on screen shows the session, changes nothing: shown again, it is
-  // read afresh.
   if (
     !sessionOf(state, sessionId) ||
-    entry(state.transcripts, sessionId) ||
+    isReadWhereItRuns(state, sessionId) ||
     !shownIds(state).has(sessionId)
   )
     return state
@@ -465,7 +509,6 @@ export function transcriptFailed(
   }
 }
 
-/** Asks for a conversation that could not be read to be read again. */
 export function transcriptRetried(
   state: WorkspaceState,
   { sessionId }: { sessionId: string },
@@ -476,11 +519,6 @@ export function transcriptRetried(
     : { ...state, transcriptFailures }
 }
 
-/**
- * Something began using `sessionId` off screen, or with null stopped: a
- * voice call talks to it. Its conversation is then read and kept as a shown
- * one is (`shownIds`). The same state when nothing changes.
- */
 export function sessionHeld(
   state: WorkspaceState,
   { sessionId }: { sessionId: string | null },
@@ -488,31 +526,15 @@ export function sessionHeld(
   return state.heldSession === sessionId ? state : { ...state, heldSession: sessionId }
 }
 
-/** The sessions shown in a pane that are listed, in pane order. */
 function sessionsInPanes(state: WorkspaceState): SessionSummary[] {
   return paneIds(state.panes).flatMap((sessionId) => sessionOf(state, sessionId) ?? [])
 }
 
-/**
- * The sessions on screen — in a pane, in the open overview, or asked about
- * by the session list's cards, each bounded (`shownIds`) — whose conversations are the source's to give: listed, and
- * spoken of by the source — a session whose first message is still on its
- * way has nothing to read yet. What the window reads, and reads again on a
- * resync (`effects.ts`).
- */
 export function shownSessionIds(state: WorkspaceState): string[] {
-  return [...shownIds(state)].filter((sessionId) => {
-    const session = sessionOf(state, sessionId)
-    return session !== undefined && knownToSource(session)
-  })
+  return [...shownIds(state)].filter((sessionId) => isReadable(state, sessionId))
 }
 
-/**
- * The sessions shown in a pane and still marked unread: showing one is
- * reading it, whoever opened it and however (`effects.ts` tells the source).
- */
 export function unreadShown(state: WorkspaceState): string[] {
-  // A pane only: a peek in the overview is not reading the session.
   return sessionsInPanes(state)
     .filter((session) => session.unread)
     .map((session) => session.id)

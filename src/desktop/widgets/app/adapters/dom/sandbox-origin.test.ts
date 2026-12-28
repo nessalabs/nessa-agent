@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-/** Where this window's sandbox proxy is, by host — and when it has none (#349, Sandbox). */
 import { afterEach, describe, expect, it } from "vitest"
 import { pageSandbox, platformFor, sandboxFor, sandboxMetaName } from "./sandbox-origin"
 

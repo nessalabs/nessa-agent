@@ -238,6 +238,9 @@ fn completion_vs_terminal() {
             TerminalCause::CredentialRevoked => {
                 panic!("canonical revocation uses its dedicated event")
             }
+            TerminalCause::SignedOut => {
+                panic!("a sign-out ends only an introduced record")
+            }
         };
         let stopped = current
             .transition(PairingEvent::end(cause), actor.clone(), at)

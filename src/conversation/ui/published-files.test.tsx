@@ -47,35 +47,33 @@ const agentFeatures: AgentFeatures = {
 
 const digest = (letter: string) => `sha256:${letter.repeat(64)}`
 const report: PublishedFile = {
-  executionId: "one",
+  turnId: "one",
   name: "report.pdf",
   digest: digest("a"),
-  mimeType: "application/pdf",
+  mediaType: "application/pdf",
   size: 2048,
 }
 const chart: PublishedFile = {
-  executionId: "two",
+  turnId: "two",
   name: "chart.png",
   digest: digest("b"),
-  mimeType: "image/png",
+  mediaType: "image/png",
   size: 3,
 }
-/** Published while no turn ran. */
 const loose: PublishedFile = {
   name: "notes.txt",
   digest: digest("c"),
-  mimeType: "text/plain",
+  mediaType: "text/plain",
   size: 5,
 }
-/** Published by a turn the bounded view left out. */
-const older: PublishedFile = { ...loose, executionId: "gone", name: "older.txt" }
+const older: PublishedFile = { ...loose, turnId: "gone", name: "older.txt" }
 
 function conversation(artifacts: PublishedFile[]): Conversation {
   const turn = (executionId: string, asked: string, said: string): Turn[] => [
     {
       id: `${executionId}:user`,
       from: "user" as const,
-      executionId,
+      turnId: executionId,
       receipt: "delivered" as const,
       content:
         executionId === "one"
@@ -84,7 +82,7 @@ function conversation(artifacts: PublishedFile[]): Conversation {
               {
                 type: "image-reference" as const,
                 digest: digest("d"),
-                mimeType: "image/webp" as const,
+                mediaType: "image/webp" as const,
                 size: 3,
               },
             ]
@@ -93,7 +91,7 @@ function conversation(artifacts: PublishedFile[]): Conversation {
     {
       id: `${executionId}:assistant`,
       from: "assistant" as const,
-      executionId,
+      turnId: executionId,
       text: said,
       status: "completed",
       parts: [{ offset: 0, kind: "text" as const, text: said, toolId: "", noticeId: "" }],
@@ -112,6 +110,8 @@ function conversation(artifacts: PublishedFile[]): Conversation {
     remote: {
       artifacts,
       notes: [],
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [{ id: "ask", name: "Provider asks", description: "Asks." }],
       questions: [],
@@ -174,7 +174,6 @@ async function settle() {
   await React.act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
 }
 
-/** The text of the transcript in order, one entry per message or published file. */
 function order() {
   return [
     ...container.querySelectorAll("[data-published-file], [data-slot='chat-bubble']"),
@@ -223,7 +222,6 @@ it("shows each published file at the turn that published it, an older turn's fir
   expect(shown.indexOf("file:report.pdf")).toBeLessThan(shown.indexOf("Second ask"))
   expect(shown.indexOf("file:chart.png")).toBeGreaterThan(shown.indexOf("Second answer"))
   expect(shown.at(-1)).toBe("file:notes.txt")
-  // By name and size, whatever happens to its bytes.
   expect(container.textContent).toContain("report.pdf2.0 KB")
 })
 
@@ -234,12 +232,10 @@ it("paints a published picture and a referenced image only from verified bytes, 
   )
   const value = conversation([report, chart])
   await render(value, read)
-  // Only what is painted is read: the picture and the referenced image, not the PDF.
   expect(read.mock.calls.map(([id, file]) => [id, file.digest]).sort()).toEqual([
     ["server", chart.digest],
     ["server", digest("d")],
   ])
-  // Until they arrive: stand-ins, labelled, and no picture.
   expect(container.querySelector("img")).toBeNull()
   expect(container.textContent).toContain("WebP image, 3 B")
   await React.act(async () => {
@@ -252,11 +248,9 @@ it("paints a published picture and a referenced image only from verified bytes, 
     "WebP image, 3 B",
     "chart.png",
   ])
-  // A newer view of the same conversation, the same files in it, reads nothing again.
   await render(conversation([report, chart]), read)
   await settle()
   expect(read).toHaveBeenCalledTimes(2)
-  // Let go of when no longer shown.
   await React.act(async () => root.unmount())
   await settle()
   expect(revoked.sort()).toEqual([...made].sort())
@@ -275,7 +269,6 @@ it("keeps the stand-in, and says why in the card and the tile alike, when the co
       (element) => element.textContent,
     ),
   ).toEqual(["No longer kept", "No longer kept"])
-  // Nothing to retry: the answer holds.
   expect(container.querySelector("button[aria-label$='Retry']")).toBeNull()
   expect(container.textContent).not.toContain("Retry")
 })
@@ -301,7 +294,6 @@ it("offers to ask again for a picture it could not read now, and shows it when i
   await React.act(async () => retry.click())
   await settle()
   expect(container.querySelector("[data-published-file='chart.png'] img")).not.toBeNull()
-  // The referenced image's tile offers the same.
   const tile = container.querySelector<HTMLButtonElement>(
     "button[aria-label='WebP image, 3 B: Couldn’t load. Retry']",
   )
@@ -339,7 +331,6 @@ it("saves a file through the host's own way of saving, and says when it could no
   })
   await render(conversation([report]), read, save)
   await settle()
-  // What the transcript painted — the referenced image — is all the page made.
   const painted = [...made]
   const button = container.querySelector<HTMLButtonElement>(
     "button[aria-label='Save report.pdf']",
@@ -349,23 +340,19 @@ it("saves a file through the host's own way of saving, and says when it could no
   await settle()
   expect(read).toHaveBeenCalledWith(
     "server",
-    { digest: report.digest, mimeType: report.mimeType, size: report.size },
+    { digest: report.digest, mediaType: report.mediaType, size: report.size },
     expect.any(AbortSignal),
   )
-  // The host was handed the verified bytes under the published name.
   expect(saved).toEqual([[report.digest, "report.pdf"]])
-  // Nothing in the page downloads: no link, and no object URL made for it.
   expect(container.querySelector("a[download]")).toBeNull()
   expect(made).toEqual(painted)
   expect(container.querySelector("[role='status']")?.textContent).toBe("")
 
-  // The person closing the dialog is no failure.
   save.mockResolvedValueOnce("cancelled")
   await React.act(async () => button.click())
   await settle()
   expect(container.querySelector("[role='status']")?.textContent).toBe("")
 
-  // A host that saved nothing, and bytes that never came, are both said the same way.
   save.mockRejectedValueOnce({ reason: "not-written", detail: "read-only" })
   await React.act(async () => button.click())
   await settle()
@@ -419,7 +406,6 @@ it("shows a file published while no turn ran instead of the empty welcome", asyn
   const read = vi.fn<HeldFileReader>(async () => new Blob(["png"]))
   const empty = { ...conversation([]), turns: [] }
   await render(empty, read, undefined, true)
-  // Nothing in it: the welcome.
   expect(container.textContent).toContain("Ready to start")
   await render({ ...conversation([loose]), turns: [] }, read, undefined, true)
   expect(order()).toEqual(["file:notes.txt"])

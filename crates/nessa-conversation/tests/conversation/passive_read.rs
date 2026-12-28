@@ -1,5 +1,3 @@
-//! Passive read admission against the local ownership adapter.
-
 use crate::application::{
     AdmitPassiveRead, CatalogueReadError, CatalogueReadFuture, CatalogueReadOperation,
     CatalogueReadResponse, CatalogueReadSource, CatalogueReadValue, ConversationRepository,
@@ -10,7 +8,6 @@ use crate::application::{
 use crate::domain::Conversation;
 use crate::domain::Creation;
 use crate::infrastructure::LocalConversationStore;
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::authorization::AuthorizeAction;
 use nessa_auth::application::ports::{
     AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier,
@@ -21,15 +18,17 @@ use nessa_auth::domain::{
     Action, AudienceId, AuthContext, Credential, CredentialId, Grant, Membership, MembershipId,
     MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    conversation_catalogue_stream, ConversationApprovalMode, ConversationId, ConversationModelId,
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::domain::{
+    conversation_catalogue_stream, ConversationApprovalMode, ConversationModelId,
 };
-use nessa_protocol::conversation::read_scope::{ReadRefusal, ReceiverReadScope};
+use nessa_session_view::read_scope::{ReadRefusal, ReceiverReadScope};
 use nessa_sync::replication::catalogue::{
     CataloguePass, EntryKey, ManifestEntry, ManifestPage, ManifestRequest, ResolvedEntry,
 };
 use nessa_sync::replication::domain::{Id, Page, PageRequest, Scope};
+use nessa_types::agents::AgentId;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -117,7 +116,7 @@ async fn record_use_case_admits_before_metadata_and_rechecks_each_request() {
     );
     let bindings = Bindings(Mutex::new(Ok(Some(binding()))));
     let session = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &access,
         access: &access,
         clock: &clock,
@@ -238,7 +237,6 @@ async fn record_use_case_admits_before_metadata_and_rechecks_each_request() {
         max_payload_bytes: 1,
         max_record_bytes: 1,
     };
-    // A Head result cannot satisfy a Page operation, and conversely.
     let result = read
         .execute(
             &session,
@@ -311,7 +309,7 @@ async fn passive_admission_preserves_unverifiable_authority_failures() {
     let clock = FixedClock;
     let policy = CedarPolicyEvaluator::new().unwrap();
     let session = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &access,
         access: &access,
         clock: &clock,
@@ -362,18 +360,14 @@ async fn passive_admission_preserves_unverifiable_authority_failures() {
             grants: &CONVERSATION_READ_GRANT,
             share_grants: &crate::conversation_test_support::EveryConversationGranted,
         };
-        let calls = AtomicUsize::new(0);
         assert_eq!(
             admit
-                .catalogue_with(&session, "receiver", 7, PassiveRead::CatalogueHead, |_| {
-                    calls.fetch_add(1, Ordering::SeqCst);
-                    async { Ok::<(), ()>(()) }
-                })
-                .await,
+                .catalogue(&session, "receiver", 7, PassiveRead::CatalogueHead)
+                .await
+                .map(drop),
             Err(expected),
             "{error:?}"
         );
-        assert_eq!(calls.load(Ordering::SeqCst), 0);
     }
 }
 impl CredentialVerifier for Access {
@@ -410,7 +404,7 @@ struct ConversationReadGrant;
 
 impl PassiveReadGrants for ConversationReadGrant {
     fn grant(&self, _: PassiveRead) -> Option<&'static str> {
-        Some("conversation.read")
+        Some("sessions.history")
     }
 }
 
@@ -429,7 +423,7 @@ fn access() -> Access {
             100,
             200,
             vec![Grant::new(
-                Action::new("conversation.read").unwrap(),
+                Action::new("sessions.history").unwrap(),
                 resource,
             )],
         )
@@ -442,7 +436,6 @@ fn access() -> Access {
             MembershipStatus::Active,
         );
         let revision = 1;
-        // This fixture explicitly creates its own original product issuance.
         let original = nessa_auth::domain::CredentialTransition::new(
             credential.id().clone(),
             None,
@@ -525,7 +518,7 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
     );
     let bindings = Bindings(Mutex::new(Ok(Some(binding()))));
     let session = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &access,
         access: &access,
         clock: &clock,
@@ -582,18 +575,6 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
                 7,
                 PassiveRead::RecordHead,
                 |_| async { Err::<(), _>(ReadRefusal::Forbidden) }
-            )
-            .await,
-        Err(ReadRefusal::Unverifiable)
-    );
-    assert_eq!(
-        admit
-            .catalogue_with(
-                &session,
-                "receiver",
-                7,
-                PassiveRead::CatalogueHead,
-                |_| async { Err::<(), _>(ReadRefusal::WrongOwner) }
             )
             .await,
         Err(ReadRefusal::Unverifiable)
@@ -707,17 +688,11 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
     );
     assert_eq!(
         admit
-            .catalogue_with(&session, "wrong", 7, PassiveRead::CatalogueHead, |_| {
-                calls.fetch_add(1, Ordering::SeqCst);
-                async { Ok::<(), ()>(()) }
-            })
-            .await,
+            .catalogue(&session, "wrong", 7, PassiveRead::CatalogueHead)
+            .await
+            .map(drop),
         Err(ReadRefusal::WrongReceiver)
     );
-    // A binding names its grantor, who need not be the session's principal
-    // (a peer gateway signs in as itself). Its reads are the grantor's: a
-    // conversation that is not the grantor's is refused, and its catalogue
-    // is the grantor's, narrowed to the receiver's grants by the store.
     *bindings.0.lock().unwrap() = Ok(Some(ReceiverBinding {
         owner_id: PrincipalId::new("other-owner").unwrap(),
         ..binding()
@@ -865,7 +840,7 @@ async fn catalogue_use_case_correlates_admitted_selector_and_operation_before_re
     );
     let bindings = Bindings(Mutex::new(Ok(Some(binding()))));
     let session = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &access,
         access: &access,
         clock: &clock,
@@ -939,8 +914,6 @@ async fn catalogue_use_case_correlates_admitted_selector_and_operation_before_re
             Err(CatalogueReadError::Admission(actual)) if actual == refusal)
         );
     }
-    // Origin, incarnation and schema are physical facts; the injected adapter
-    // supplies these, while application correlation owns the admitted selector.
     *source.reply.lock().unwrap() = Some(CatalogueReadValue::Head {
         scope: scope(&parts),
         head: 5,
@@ -1078,9 +1051,6 @@ async fn catalogue_use_case_correlates_admitted_selector_and_operation_before_re
     assert_eq!(source.reads.load(Ordering::SeqCst), calls);
 }
 
-/// A page is not admitted on the head grant, and a manifest or resolve is not
-/// admitted on the catalogue-head grant. The operation being executed selects
-/// the grant.
 #[tokio::test]
 async fn each_operation_asks_for_its_own_grant() {
     let asked = AskedActions(Mutex::new(Vec::new()));
@@ -1098,7 +1068,7 @@ async fn each_operation_asks_for_its_own_grant() {
     );
     let bindings = Bindings(Mutex::new(Ok(Some(binding()))));
     let session = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &access,
         access: &access,
         clock: &clock,
@@ -1287,10 +1257,6 @@ impl PolicyEvaluator for AskedActions {
     }
 }
 
-// Read grants (issue 704): rows G1, G3 and G4 of docs/design/read-grants.md.
-// The store is both the ownership repository and the grant table, as
-// composition wires it.
-
 struct GrantFixture {
     _directory: tempfile::TempDir,
     store: LocalConversationStore,
@@ -1361,7 +1327,7 @@ impl GrantFixture {
 async fn device_session() -> nessa_auth::application::session::AuthenticatedSession {
     let access = access();
     AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &access,
         access: &access,
         clock: &FixedClock,
@@ -1374,8 +1340,6 @@ async fn device_session() -> nessa_auth::application::session::AuthenticatedSess
     .unwrap()
 }
 
-/// Rows G1 (refused before its source, for every record read and the head a
-/// records watch is admitted as) and G3 (granted, then admitted).
 #[tokio::test]
 async fn an_ungranted_conversation_is_refused_before_its_source() {
     let fixture = GrantFixture::new().await;
@@ -1432,8 +1396,6 @@ async fn an_ungranted_conversation_is_refused_before_its_source() {
     }
 }
 
-/// Row J1: a Comment or a Drive grant admits a record head and page exactly
-/// as a Read grant does, and a revoke ends them whatever the role was.
 #[tokio::test]
 async fn a_comment_or_drive_grant_reads_records_as_read_does() {
     use crate::application::ShareGrantTransition;
@@ -1490,7 +1452,6 @@ async fn a_comment_or_drive_grant_reads_records_as_read_does() {
     }
 }
 
-/// Row G4: revocation ends the next read; a read already admitted finishes.
 #[tokio::test]
 async fn a_revoke_ends_the_next_read_and_lets_an_admitted_one_finish() {
     let fixture = GrantFixture::new().await;
@@ -1533,7 +1494,6 @@ async fn a_revoke_ends_the_next_read_and_lets_an_admitted_one_finish() {
             7,
             PassiveRead::RecordPage,
             |_: ReceiverReadScope| async {
-                // The owner revokes while this admitted read is running.
                 fixture
                     .change(crate::application::ShareGrantTransition::Revoke)
                     .await;
@@ -1560,7 +1520,7 @@ async fn a_revoke_ends_the_next_read_and_lets_an_admitted_one_finish() {
 async fn metadata_query_target_fences_passive_admission_and_shares() {
     use crate::application::{ConversationCaller, ConversationError, ShareConversation};
     use crate::conversation_test_support::MemoryRepository;
-    use nessa_sdk::application::agent_execution::sessions::StorageError;
+    use nessa_agent_ports::agent_execution::sessions::StorageError;
     let fixture = GrantFixture::new().await;
     fixture
         .change(crate::application::ShareGrantTransition::Grant(
@@ -1667,9 +1627,6 @@ async fn metadata_query_target_fences_passive_admission_and_shares() {
     );
 }
 
-/// A paired read the access policy cannot decide is unverifiable, never a
-/// conversation the reader may not see, and touches no source; one it
-/// refuses is the answer a missing conversation gets.
 #[tokio::test]
 async fn a_paired_read_the_access_policy_cannot_decide_is_unverifiable() {
     use crate::application::{
@@ -1740,8 +1697,6 @@ async fn a_paired_read_the_access_policy_cannot_decide_is_unverifiable() {
     }
 }
 
-// These existing fixtures contain ordinary credentials only. New owner-phone
-// fixtures must supply the actual canonical registry purpose source and holding port.
 struct OrdinaryPurposeFixture;
 impl nessa_auth::application::pairing::OwnerPhonePurposeSource for OrdinaryPurposeFixture {
     fn owner_phone_purpose<'a>(

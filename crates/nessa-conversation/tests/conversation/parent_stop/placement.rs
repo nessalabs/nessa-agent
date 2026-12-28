@@ -1,12 +1,14 @@
-//! A lifetime can seal while the current-main placement owner is awaited.
 use super::*;
-use crate::application::{ConversationPlaces, Environments, PlacementError};
+use crate::application::{
+    AskForPlace, ConversationPlaces, Environments, OtherMachines, PlaceRefused, PlacedThread,
+    PlacementError,
+};
 use crate::infrastructure::{in_process_environment, FilePlaces};
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus, SessionStorage,
     SessionStorageLease, StorageFuture,
 };
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use std::sync::atomic::AtomicUsize;
 
 struct PausedPlacement {
@@ -144,9 +146,14 @@ async fn an_owned_opening_sealed_during_placement_does_not_acquire_a_lease() {
         before,
         "a lifetime sealed during placement acquired another lease"
     );
-    assert!(matches!(closed, Ok(()) | Err(nessa_sdk::application::agent_execution::subagents::OwnershipFailure::Incomplete)), "{closed:?}");
-    // A close that observed an in-flight factory joins the existing cleanup
-    // owner after its actual opening result has been transferred.
+    assert!(
+        matches!(
+            closed,
+            Ok(())
+                | Err(nessa_agent_ports::agent_execution::subagents::OwnershipFailure::Incomplete)
+        ),
+        "{closed:?}"
+    );
     coordinator
         .end_lifetime(CloseCommand {
             lifetime: lifetime.clone(),
@@ -277,7 +284,7 @@ async fn a_root_sealed_during_first_placement_closes_from_its_actual_opening() {
     assert!(
         matches!(
             closed,
-            Err(nessa_sdk::application::agent_execution::subagents::OwnershipFailure::Incomplete)
+            Err(nessa_agent_ports::agent_execution::subagents::OwnershipFailure::Incomplete)
         ),
         "pending root: {closed:?}"
     );
@@ -300,8 +307,6 @@ async fn a_root_sealed_during_first_placement_closes_from_its_actual_opening() {
     })
     .await
     .unwrap();
-    // The root adapter retains a lightweight completion receipt, not the Slot.
-    // owner after its actual opening result has been transferred.
     coordinator
         .end_lifetime(CloseCommand {
             lifetime: lifetime.clone(),
@@ -402,7 +407,13 @@ async fn a_root_without_completed_nonacquisition_cannot_claim_absence() {
                 timeout: None,
             })
             .await;
-        assert!(matches!(result, Err(nessa_sdk::application::agent_execution::subagents::OwnershipFailure::Incomplete)), "{fact:?}: {result:?}");
+        assert!(
+            matches!(
+                result,
+                Err(nessa_agent_ports::agent_execution::subagents::OwnershipFailure::Incomplete)
+            ),
+            "{fact:?}: {result:?}"
+        );
         assert_eq!(
             coordinator.lifetime_state(&lifetime),
             Some(LifetimeState::Closing)
@@ -422,8 +433,6 @@ async fn an_earlier_root_absence_cannot_release_a_later_held_lease() {
     let target = id();
     let acquisition = Arc::new(crate::application::service::OpeningResources::default());
     acquisition.completion.set(false).unwrap();
-    // Model a completed initial no-hold opening, then a genuine later opening
-    // on the same still-Open root. The original bound adapter keeps its receipt.
     service
         .ownership_gate(
             &target,
@@ -458,7 +467,7 @@ async fn an_earlier_root_absence_cannot_release_a_later_held_lease() {
     assert!(
         matches!(
             result,
-            Err(nessa_sdk::application::agent_execution::subagents::OwnershipFailure::Incomplete)
+            Err(nessa_agent_ports::agent_execution::subagents::OwnershipFailure::Incomplete)
         ),
         "{result:?}"
     );
@@ -471,7 +480,6 @@ async fn an_earlier_root_absence_cannot_release_a_later_held_lease() {
         0,
         "cold NotHeld is not physical cleanup"
     );
-    // Restore the actual retained owner; only its real provider cleanup releases.
     service
         .inner
         .conversations
@@ -571,9 +579,9 @@ async fn a_root_nonacquisition_receipt_cannot_replace_a_failed_history_read() {
         let result = coordinator.end_lifetime(close(first_actor.clone())).await;
         assert!(
             matches!(
-            result,
-            Err(nessa_sdk::application::agent_execution::subagents::OwnershipFailure::Incomplete)
-        ),
+                result,
+                Err(nessa_agent_ports::agent_execution::subagents::OwnershipFailure::Incomplete)
+            ),
             "{result:?}"
         );
         assert_eq!(
@@ -593,4 +601,89 @@ async fn a_root_nonacquisition_receipt_cannot_replace_a_failed_history_read() {
         assert_eq!(provider.open_calls.load(Ordering::SeqCst), 0);
         retire(service, storage, metadata).await;
     }
+}
+
+#[derive(Default)]
+struct Places {
+    taken: Mutex<Vec<ConversationId>>,
+    withdrawn: AtomicUsize,
+}
+impl OtherMachines for Places {
+    fn admit(&self, ask: AskForPlace) -> EnvironmentFuture<'_, Result<PlacedThread, PlaceRefused>> {
+        self.taken.lock().unwrap().push(ask.thread);
+        Box::pin(async {
+            Ok(PlacedThread {
+                machine: "new".into(),
+                branch: "nessa/one".into(),
+                folder: "/away".into(),
+            })
+        })
+    }
+    fn withdraw<'a>(&'a self, thread: &'a ConversationId) -> EnvironmentFuture<'a, ()> {
+        self.taken.lock().unwrap().retain(|taken| taken != thread);
+        self.withdrawn.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async {})
+    }
+    fn placed(&self, thread: &ConversationId) -> Result<Option<PlacedThread>, ConversationError> {
+        let taken = self.taken.lock().unwrap().contains(thread);
+        Ok(taken.then(|| PlacedThread {
+            machine: "new".into(),
+            branch: "nessa/one".into(),
+            folder: "/away".into(),
+        }))
+    }
+    fn own_folder(&self, _: &ConversationId) -> Result<Option<PathBuf>, ConversationError> {
+        Ok(None)
+    }
+
+    fn environment(
+        &self,
+        _: &ConversationId,
+    ) -> Result<Option<Arc<dyn Environment>>, ConversationError> {
+        Ok(None)
+    }
+}
+
+#[tokio::test]
+async fn spec_away_016_a_thread_that_is_refused_gives_its_place_back() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let places = Arc::new(Places::default());
+    let (service, storage, metadata) = fixture_in(
+        &root,
+        provider.clone(),
+        Environments::new(in_process_environment(), Arc::new(FilePlaces::new(&root)))
+            .with_other_machines(places.clone()),
+    );
+    let _coordinator = bind_bounded(&service, &storage, &root, true, 32, Some(1)).await;
+    let parent = id();
+    opened(&service, &provider, &parent).await;
+    let work = hold_turn(&service, &provider, &parent, "parent").await;
+    let starts = |request: &'static str| {
+        let (service, parent) = (service.clone(), parent.clone());
+        async move {
+            let requested = RequestedConversation {
+                environment: Some("new".into()),
+                ..RequestedConversation::default()
+            };
+            service
+                .create_owned_thread(source(&parent, "parent", request), id(), requested)
+                .await
+        }
+    };
+    starts("first").await.unwrap();
+    assert_eq!(places.withdrawn.load(Ordering::SeqCst), 0);
+    let refused = starts("second").await;
+    assert!(
+        matches!(
+            refused,
+            Err(CreationFailure::Target(ConversationError::ThreadLimit))
+        ),
+        "{refused:?}"
+    );
+    assert_eq!(places.withdrawn.load(Ordering::SeqCst), 1);
+    assert_eq!(places.taken.lock().unwrap().len(), 1);
+    drop(work);
+    retire(service, storage, metadata).await;
 }

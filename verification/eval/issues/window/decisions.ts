@@ -11,6 +11,7 @@ import {
   waitForBrief,
 } from "../turns.ts"
 import { LEAD_AGENT } from "../world.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export type AskedIssue = {
   readonly issueId: string
@@ -26,15 +27,26 @@ export async function openDecisionsOn(
   askId: string,
   abort: AbortSignal,
 ): Promise<void> {
+  const trigger = page
+    .locator('button.issues-side-row[aria-label^="Needs you"], .decisions-entry')
+    .first()
   const view = page.locator("[data-decisions-view]")
+  const row = view.locator(`[data-decisions-row="${askId}"]`)
   const onAsk = view.locator(`[data-decisions-decide="${askId}"]`)
   await waitFor(
     async () => {
-      await page.evaluate(
-        (detail) =>
-          window.dispatchEvent(new CustomEvent("nessa:open-decisions", { detail })),
-        { askId },
-      )
+      if ((await view.count()) === 0) {
+        if ((await trigger.count()) === 0) return false
+        await trigger.click()
+        const opened = await view
+          .waitFor({ timeout: 2_000 })
+          .then(() => true)
+          .catch(() => false)
+        if (!opened) return false
+      }
+      if ((await onAsk.count()) === 0 && (await row.count()) > 0) {
+        await row.click()
+      }
       const shown = await onAsk
         .waitFor({ timeout: 2_000 })
         .then(() => true)
@@ -65,7 +77,7 @@ export async function createLedIssueWithAsk(
   abort: AbortSignal,
 ): Promise<AskedIssue> {
   const leadId = randomUUID()
-  await client.conversation.create({ conversationId: leadId, agent: LEAD_AGENT })
+  await newChat(client, { sessionId: leadId, agent: LEAD_AGENT })
   const named = await sendAndSettle(
     client,
     leadId,
@@ -73,15 +85,17 @@ export async function createLedIssueWithAsk(
     new Set(),
     abort,
   )
-  const created = await client.issues.create({
-    projectId: "default",
-    title: options.title,
-    leadThreadId: leadId,
-  })
+  const created = (
+    await client.issues.create({
+      projectId: "default",
+      title: options.title,
+      leadSessionId: leadId,
+    })
+  ).issue
   const briefed = await waitForBrief(client, leadId, created, abort)
   const seenBeforeAsk = new Set([
-    ...named.view.messages.map((each) => each.executionId),
-    ...briefed.messages.map((each) => each.executionId),
+    ...named.view.messages.map((each) => each.turnId),
+    ...briefed.messages.map((each) => each.turnId),
   ])
   await agent.queueTurn(
     askTurnSteps(
@@ -109,6 +123,6 @@ export async function createLedIssueWithAsk(
     leadId,
     askId: ask.askId,
     entryId: ask.entryId,
-    seen: new Set(askedTurn.view.messages.map((each) => each.executionId)),
+    seen: new Set(askedTurn.view.messages.map((each) => each.turnId)),
   }
 }

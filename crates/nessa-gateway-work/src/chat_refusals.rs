@@ -1,0 +1,92 @@
+use nessa_conversation::application::{agent_exit, error_code, ConversationError, McpAppError};
+use nessa_gateway_frame::Refused;
+use nessa_product_codecs::mcp_apps::remote_details;
+use nessa_product_values::shapes::SessionErrorCode as Code;
+use nessa_product_values::shapes::{McpRemoteErrorDetails, SessionAgentExit};
+use nessa_product_values::SharedRefusal;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChatFailed {
+    pub code: Code,
+    pub remote: Option<McpRemoteErrorDetails>,
+    pub exit: Option<SessionAgentExit>,
+    pub nothing_happened: bool,
+}
+
+impl ChatFailed {
+    pub fn of(error: &ConversationError, nothing_happened: bool) -> Self {
+        let cause = error.cause();
+        Self {
+            code: error_code(error),
+            remote: match cause {
+                ConversationError::McpApp(McpAppError::Remote(Some((code, message)))) => {
+                    remote_details(*code, message)
+                }
+                _ => None,
+            },
+            exit: agent_exit(cause).map(|exit| SessionAgentExit {
+                code: exit.code.map(i64::from),
+                signal: exit.signal.and_then(|signal| u64::try_from(signal).ok()),
+            }),
+            nothing_happened,
+        }
+    }
+}
+
+pub(crate) trait Told: Sized {
+    fn told(failed: &ChatFailed) -> Option<Self>;
+}
+
+pub(crate) fn refused<E: Told>(failed: ChatFailed) -> Refused<E> {
+    let code = failed.code;
+    match (E::told(&failed), failed.nothing_happened) {
+        (Some(error), true) => Refused::Because(error),
+        (Some(error), false) => Refused::Unknown(error),
+        (None, true) => Refused::Shared(shared(code)),
+        (None, false) => Refused::UnknownShared(shared(code)),
+    }
+}
+
+fn shared(code: Code) -> SharedRefusal {
+    SharedRefusal::from_code(code.as_str()).unwrap_or_else(|| {
+        tracing::warn!(
+            code = code.as_str(),
+            "a method that opens a chat was refused with a code its method does not list"
+        );
+        SharedRefusal::Unavailable
+    })
+}
+
+macro_rules! told {
+    ($($error:ident { $($name:ident)* } $(=> [$kept:ident: $detailed:ident])?)*) => {$(
+        impl $crate::chat_refusals::Told for $error {
+            fn told(failed: &$crate::chat_refusals::ChatFailed) -> Option<Self> {
+                use nessa_product_values::shapes::SessionErrorCode as Code;
+                match failed.code {
+                    $(Code::$name => Some(Self::$name),)*
+                    $(Code::$detailed => Some(Self::$detailed(failed.$kept.clone())),)?
+                    _ => None,
+                }
+            }
+        }
+    )*};
+}
+
+macro_rules! told_of_an_opened_chat {
+    ($($error:ident { $($name:ident)* } $(=> [$kept:ident: $detailed:ident])?)*) => {
+        $crate::chat_refusals::told! {$(
+            $error {
+                SessionNotFound SessionDeleted SessionUnreadable SessionSetupChanged
+                SessionLimitReached SessionClosed AuditUnavailable
+                ApprovalModeUncertain AgentUnsupported AgentNotConfigured
+                AgentUnavailable AgentOperationFailed ModelUnavailable ModelNotOfferedByProvider
+                ApprovalModeUnavailable SandboxUnavailable
+                DeferredSourceUnavailable DeferredSourceChanged
+                EnvironmentNotConfigured EnvironmentUnavailable
+                $($name)*
+            } $(=> [$kept: $detailed])?
+        )*}
+    };
+}
+
+pub(crate) use {told, told_of_an_opened_chat};

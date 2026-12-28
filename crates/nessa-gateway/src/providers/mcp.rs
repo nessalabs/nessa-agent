@@ -1,18 +1,17 @@
 use super::board::Withheld;
 use super::Unavailable;
 use jsonschema::{Registry, Resource, Validator};
+use nessa_agent_domain::mcp_apps::UiResourceUri;
+use nessa_agent_ports::agent_execution::mcp_servers::{McpError, McpOverStreams, OpenMcpSession};
+use nessa_contract_work::shapes::ProviderIssueDiscussion;
 use nessa_issues::application::{
     MirrorBinding, MirrorExtras, MirrorLinkRow, MirrorPage, MirrorRefusal, MirrorStore,
     MirrorWrite, PageEffect, ScopeRow, Shared,
 };
 use nessa_issues::domain::ProviderFields;
-use nessa_protocol::product::generated::ProviderIssueDiscussion;
-use nessa_sdk::domain::mcp_apps::UiResourceUri;
-use nessa_sdk::infrastructure::clock::Clock as McpClock;
-use nessa_sdk::infrastructure::mcp::{McpError, McpServers, McpSession};
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::{collections::BTreeMap, sync::Arc, time::Duration};
+use std::{collections::BTreeMap, time::Duration};
 use tokio::io::{AsyncRead, AsyncWrite};
 
 pub const MESSAGE_LIMIT: usize = super::FRAME_LIMIT as usize;
@@ -104,25 +103,25 @@ pub(crate) fn validator(name: &str) -> Option<&'static Validator> {
 }
 
 pub(crate) struct Client {
-    session: McpSession,
-    _servers: McpServers,
+    session: Box<dyn OpenMcpSession>,
 }
 
 impl Client {
     pub(crate) async fn open(
         input: impl AsyncWrite + Unpin + Send + 'static,
         output: impl AsyncRead + Unpin + Send + 'static,
-        clock: Arc<dyn McpClock>,
+        connect: &dyn McpOverStreams,
     ) -> Result<Self, Unavailable> {
-        let servers = McpServers::new(Vec::new(), clock).map_err(|_| Unavailable)?;
-        let session = servers
-            .open_over("issue-provider", output, input, MESSAGE_LIMIT)
+        let session = connect
+            .open_over(
+                "issue-provider",
+                Box::new(output),
+                Box::new(input),
+                MESSAGE_LIMIT,
+            )
             .await
             .map_err(|_| Unavailable)?;
-        Ok(Self {
-            session,
-            _servers: servers,
-        })
+        Ok(Self { session })
     }
 
     pub(crate) async fn close(&self) {
@@ -206,6 +205,16 @@ pub(crate) struct MirrorAudit {
     pub outcome: MirrorOutcome,
 }
 
+impl MirrorAudit {
+    pub(crate) fn cut_off(&mut self) {
+        self.outcome = if self.pages > 0 && self.stopped.is_empty() {
+            MirrorOutcome::Paging
+        } else {
+            MirrorOutcome::Unavailable
+        };
+    }
+}
+
 #[derive(Serialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum MirrorOutcome {
     #[default]
@@ -237,7 +246,7 @@ pub(super) async fn exchange(
     scope: Option<super::board::Scope<'_>>,
 ) -> Result<(), Unavailable> {
     use super::board::Job;
-    let client = Client::open(input, output, source.clock.clone()).await?;
+    let client = Client::open(input, output, source.connections.over.as_ref()).await?;
     let done = match job {
         Job::Probe { poll } => {
             let mut opened = Ok(());
@@ -645,4 +654,4 @@ fn count(audit: &mut MirrorAudit, effect: &PageEffect) {
 
 #[cfg(all(test, unix))]
 #[path = "../../tests/providers/mcp.rs"]
-mod tests;
+pub(super) mod tests;

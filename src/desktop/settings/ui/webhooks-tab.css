@@ -16,6 +16,10 @@
   white-space: nowrap;
 }
 
+.webhooks-error {
+  color: var(--desktop-muted);
+}
+
 .webhooks-hint {
   margin: 0;
   font-size: var(--desktop-text-footnote);

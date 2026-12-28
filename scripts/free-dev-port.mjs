@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * Free the Vite (and HMR) ports before `pnpm dev` / `tauri dev` when a prior
- * Nessa vite is still listening. Leaves anything else alone and fails fast
- * with a clear owner — better than cargo compiling then vite dying on bind.
- *
- * Ports match vite.config.ts (1420) and its optional HMR (1421).
- */
 import { spawnSync } from "node:child_process"
 import { dirname, resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -18,14 +11,11 @@ function run(command, args) {
   return spawnSync(command, args, { encoding: "utf8" })
 }
 
-/** @returns {{ pid: number, command: string }[]} */
 function listeners(port) {
   if (process.platform === "win32") {
     const out = run("netstat", ["-ano", "-p", "TCP"]).stdout ?? ""
     const pids = new Set()
     for (const line of out.split(/\r?\n/)) {
-      // TCP    127.0.0.1:1420    0.0.0.0:0    LISTENING    1234
-      // Prefer `:1420` as its own port field, not a prefix of `:14200`.
       if (!new RegExp(`:${port}(?:\\s|$)`).test(line) || !/LISTENING/i.test(line))
         continue
       const pid = Number(line.trim().split(/\s+/).at(-1))
@@ -68,35 +58,11 @@ function processCwd(pid) {
   return ""
 }
 
-/**
- * A leftover from this checkout: node running vite (or the pnpm wrapper) from
- * our tree. Cursor Agents port-forwards are not ours.
- */
 function isNessaVite({ pid, command }) {
   if (!belongsToThisCheckout(pid, command)) return false
   return /\bvite\b/.test(command) || /node_modules[/\\]\.bin[/\\]vite/.test(command)
 }
 
-/**
- * Whether a process belongs to this checkout.
- *
- * The working directory is the evidence, because a command line is not: a
- * sibling checkout at `/work/nessa-agent-other` contains `/work/nessa-agent` as
- * a substring.
- *
- * Windows has no cwd to read here (`lsof` is not there), so it falls back to a
- * path-boundary check on the command. That is weaker, and it is said out loud
- * rather than left to look the same as the Unix answer.
- */
-/**
- * Worktrees this repository keeps *inside* itself, which are not this checkout.
- *
- * `scripts/worktree.sh` makes siblings, and the prefix test below rules those
- * out. Agent worktrees land under `.claude/worktrees/`, which is beneath this
- * root, so the same test called them ours and a run from the main checkout
- * would SIGTERM — then SIGKILL — a vite belonging to somebody else's session.
- * Each nested checkout owns its process and build output independently.
- */
 const NESTED_CHECKOUTS = `${root}/.claude/worktrees/`
 
 function belongsToThisCheckout(pid, command) {
@@ -146,9 +112,7 @@ for (const port of ports) {
         try {
           if (process.platform === "win32") killPid(row.pid)
           else process.kill(row.pid, "SIGKILL")
-        } catch {
-          // already gone
-        }
+        } catch {}
         if (!(await waitUntilFree(port, row.pid))) {
           console.error(`→ could not free :${port} (pid ${row.pid})`)
           failed = true

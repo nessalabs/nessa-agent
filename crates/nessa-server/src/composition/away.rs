@@ -1,0 +1,261 @@
+mod box_machines;
+mod chats;
+mod folders;
+mod histories;
+mod invitation_desk;
+mod key_sign_ins;
+mod parcel_keys;
+
+use self::{
+    box_machines::BoxMachines, chats::GatewayChats, folders::GatewayFolders,
+    histories::StoredHistories, invitation_desk::CloudDesk, key_sign_ins::KeySignIns,
+    parcel_keys::AccountParcelKeys,
+};
+use super::account_key::AccountKey;
+use crate::{
+    conversation::application::{ConversationRepository, ConversationService, OtherMachines},
+    core::RunError,
+    limits::ThreadLimits,
+};
+use async_trait::async_trait;
+use nessa_auth::domain::{OrganizationId, ResourceId};
+use nessa_away::{
+    application::{
+        AwaySettings, Aways, ChatCopies, ChatMoves, ChatRecords, FolderCalls, FolderRunSettings,
+        FolderRuns, Handed, Handovers, MoveSettings, ThreadStands, Threads,
+    },
+    domain::AwayError,
+    infrastructure::{
+        AwayThreads, Carrier, DiskParcels, FileAwayAudit, FileAwayRecords, FileChatRecords,
+        GitWorktrees, MovedChats,
+    },
+    presentation::{ChatCopiesArea, ChatPlacesArea, FolderCallsArea, HandoversArea},
+};
+use nessa_gateway_frame::Routes;
+use nessa_gateway_machines::{
+    away_keys::application::AwayKeys, workspaces::application::CloudBoxes,
+};
+use nessa_issues::application::IssueStore;
+use nessa_sdk::session_storage::RecordStorage;
+use nessa_session_view::domain::ConversationId;
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
+
+const ANSWER_LOOK: Duration = Duration::from_secs(60);
+const LONGEST_LOOK: Duration = Duration::from_secs(30);
+const FIRST_WAIT: Duration = Duration::from_secs(5);
+const QUIET_AFTER: Duration = Duration::from_secs(90);
+const TOO_OLD_FOR: Duration = Duration::from_secs(600);
+
+pub(super) struct Away {
+    pub(super) threads: Arc<Aways>,
+    chats: Arc<FileChatRecords>,
+    pub(super) moved: Arc<MovedChats>,
+    audit: Arc<FileAwayAudit>,
+    handed: PathBuf,
+}
+
+pub(super) fn compose(
+    namespace: &Path,
+    boxes: Arc<CloudBoxes>,
+    keys: Arc<AwayKeys>,
+    limits: ThreadLimits,
+) -> Result<Away, RunError> {
+    let root = namespace.join("away-threads");
+    let mut settings = AwaySettings::new(root.join("folders"), limits.machines);
+    settings.idle = limits.machine_idle;
+    settings.look_every = limits
+        .machine_idle
+        .clamp(Duration::from_secs(1), LONGEST_LOOK);
+    let carrier =
+        Carrier::new(root.join("moves")).map_err(|error| RunError::Agent(error.to_string()))?;
+    let audit = Arc::new(FileAwayAudit::new(namespace.join("away-threads-audit")));
+    let threads = Arc::new(Aways::new(
+        Arc::new(BoxMachines::new(boxes)),
+        Arc::new(KeySignIns::new(keys)),
+        Arc::new(carrier),
+        Arc::new(GitWorktrees::default()),
+        Arc::new(FileAwayRecords::new(root.join("records"))),
+        audit.clone(),
+        settings,
+    ));
+    let root = namespace.join("moved-chats");
+    let chats = Arc::new(FileChatRecords::new(root.join("records")));
+    Ok(Away {
+        threads,
+        moved: Arc::new(MovedChats::new(chats.clone())),
+        chats,
+        audit,
+        handed: root.join("histories"),
+    })
+}
+
+pub(super) struct ServedChats {
+    pub(super) service: ConversationService,
+    pub(super) saved: Arc<dyn ConversationRepository>,
+    pub(super) histories: Arc<RecordStorage>,
+    pub(super) issues: Option<Arc<dyn IssueStore>>,
+    pub(super) organization: OrganizationId,
+    pub(super) gateway: ResourceId,
+}
+
+pub(super) struct Moving {
+    pub(super) moves: Arc<ChatMoves>,
+    pub(super) copies: Arc<ChatCopies>,
+    pub(super) folders: Arc<FolderRuns>,
+    calls: Arc<FolderCalls>,
+    handovers: Option<Arc<Handovers>>,
+}
+
+impl Moving {
+    pub(super) fn hands_over(&mut self, account: &AccountKey) -> Arc<Handovers> {
+        let handovers = Arc::new(Handovers::new(
+            self.moves.clone(),
+            Arc::new(CloudDesk {
+                signed_in: account.signed_in.clone(),
+                calls: account.calls.clone(),
+            }),
+            Arc::new(AccountParcelKeys(account.parts.keeper.clone())),
+            Arc::new(DiskParcels),
+            account.entropy.clone(),
+            ANSWER_LOOK,
+        ));
+        self.handovers = Some(handovers.clone());
+        handovers
+    }
+}
+
+impl Away {
+    pub(super) fn other_machines(&self) -> Arc<dyn OtherMachines> {
+        Arc::new(AwayThreads::new(self.threads.clone(), self.chats.clone()))
+    }
+
+    pub(super) fn serve(&self, served: ServedChats) -> Moving {
+        self.threads.bind_threads(Arc::new(SavedThreads {
+            saved: served.saved.clone(),
+            chats: self.chats.clone(),
+        }));
+        let calls = Arc::new(FolderCalls::new(self.chats.clone()));
+        served.service.bind_far_folders(calls.clone());
+        let folders = Arc::new(FolderRuns::new(
+            self.threads.clone(),
+            self.chats.clone(),
+            Arc::new(GatewayFolders(served.service.clone())),
+            FolderRunSettings {
+                look_every: LONGEST_LOOK,
+                first_wait: FIRST_WAIT,
+                quiet_after: QUIET_AFTER,
+                too_old_for: TOO_OLD_FOR,
+            },
+        ));
+        let here = Arc::new(GatewayChats {
+            service: served.service,
+            saved: served.saved,
+            organization: served.organization,
+            gateway: served.gateway,
+            issues: served.issues,
+        });
+        let histories = Arc::new(StoredHistories(served.histories));
+        let moves = Arc::new(ChatMoves::new(
+            self.threads.clone(),
+            here.clone(),
+            histories.clone(),
+            Handed::new(self.handed.clone()),
+            self.chats.clone(),
+            self.audit.clone(),
+            MoveSettings {
+                look_every: LONGEST_LOOK,
+                first_wait: FIRST_WAIT,
+            },
+        ));
+        let copies = Arc::new(ChatCopies::new(
+            here,
+            histories,
+            std::env::home_dir().map_or_else(
+                || Handed::new(self.handed.clone()),
+                |home| Handed::on_a_box(&home),
+            ),
+            self.chats.clone(),
+            self.audit.clone(),
+        ));
+        self.moved.bind(&moves);
+        Moving {
+            moves,
+            copies,
+            folders,
+            calls,
+            handovers: None,
+        }
+    }
+}
+
+pub(super) fn routes(moving: Option<Moving>) -> Routes {
+    match moving {
+        Some(Moving {
+            moves,
+            copies,
+            folders,
+            calls,
+            handovers,
+        }) => ChatPlacesArea { moves, folders }
+            .routes()
+            .join(
+                FolderCallsArea {
+                    calls,
+                    copies: copies.clone(),
+                }
+                .routes(),
+            )
+            .join(ChatCopiesArea { copies }.routes())
+            .join(
+                handovers.map_or_else(HandoversArea::not_set_up, |handovers| {
+                    HandoversArea(handovers).routes()
+                }),
+            ),
+        None => ChatPlacesArea::not_set_up()
+            .join(FolderCallsArea::not_set_up())
+            .join(ChatCopiesArea::not_set_up())
+            .join(HandoversArea::not_set_up()),
+    }
+}
+
+struct SavedThreads {
+    saved: Arc<dyn ConversationRepository>,
+    chats: Arc<dyn ChatRecords>,
+}
+
+#[async_trait]
+impl Threads for SavedThreads {
+    async fn stands(&self, thread: &str) -> Result<ThreadStands, AwayError> {
+        let unread = |error: String| AwayError::Record(error);
+        let id = ConversationId::new(thread).map_err(|error| unread(format!("{error:?}")))?;
+        let saved = self
+            .saved
+            .load(&id)
+            .await
+            .map_err(|error| unread(error.to_string()))?;
+        let Some(saved) = saved else {
+            return Ok(ThreadStands::NeverMade);
+        };
+        if saved.deletion().is_some() {
+            return Ok(ThreadStands::Deleted);
+        }
+        let moved = self.chats.read(thread)?;
+        if moved.is_some_and(|chat| chat.began_here()) {
+            return Ok(ThreadStands::Moves);
+        }
+        let closed = self
+            .saved
+            .thread_closed(&id)
+            .await
+            .map_err(|error| unread(error.to_string()))?;
+        Ok(if closed {
+            ThreadStands::Closed
+        } else {
+            ThreadStands::Open
+        })
+    }
+}

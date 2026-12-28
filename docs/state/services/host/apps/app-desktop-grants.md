@@ -19,7 +19,7 @@ sources:
   - src-tauri/src/app_launchers.rs
   - src-tauri/src/bin/nessa-app-host/main.rs
   - src-tauri/src/bin/nessa-app-host/desktop.rs
-  - src/desktop/installed-apps/ui/installed-apps-tab.tsx
+  - src/desktop/installed-apps/ui/app-settings.tsx
 diagramLinks: {}
 model:
   spec: tla/services/host/apps/AppDesktopGrants.tla
@@ -51,7 +51,7 @@ or taskbar entry. Its manifest may ask for two things on this computer:
 grants them by leaving them on and pressing Set up on the app's setup sheet
 (PLUGIN-004); the host grants only what the verified bytes ask for, so the
 sheet can narrow a grant and never widen it. They can turn either off, or on
-again, on the app's row in Settings › Workspace › Apps.
+again, on the app's page in Settings › Plugins.
 
 ## Who owns what
 

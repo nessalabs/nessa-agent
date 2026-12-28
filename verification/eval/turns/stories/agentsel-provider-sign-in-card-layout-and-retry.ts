@@ -117,7 +117,7 @@ export default story(
       await claude.queueTurn({
         steps: [{ do: "text", chunks: [retryReply] }, { do: "end" }],
       })
-      const beforeRetry = new Set(afterExpired.messages.map((each) => each.executionId))
+      const beforeRetry = new Set(afterExpired.messages.map((each) => each.turnId))
       await retryButton.click({ timeout: STEP_MS })
 
       await waitFor(

@@ -11,10 +11,12 @@ import {
 import { DesktopIcon } from "../ui/icons/icon-provider"
 import { addressRows, shownAddress, type AddressRow } from "./address-rows"
 import type { Visit } from "./browser-everyday"
-import { browserFavicons } from "./favicon-cache"
-import { useBrowserOverlay } from "./overlay-hold"
+import { hostPath } from "./browser-address"
+import { SiteIcon } from "./site-icon"
+import { useBrowserOverlay } from "./browser-runtime"
 import { Kbd } from "@nessa-ui/react/kbd"
 import "./address-bar.css"
+import { composing } from "../ui/composing"
 
 export type AddressControls = { edit(): void }
 
@@ -117,9 +119,18 @@ export function AddressBar({
   }
   const { host, rest } = shownAddress(url, title)
   return (
-    <div className="browser-address-box">
+    <div
+      className="browser-address-box"
+      onMouseDown={(event) => {
+        if (editing && !(event.target as Element).closest("input, button"))
+          event.preventDefault()
+      }}
+    >
       {editing ? (
         <div className="browser-address" data-editing="">
+          <span className="browser-address-row-icon">
+            <DesktopIcon name="search" size={14} />
+          </span>
           <input
             ref={input}
             aria-label="Web address"
@@ -147,7 +158,7 @@ export function AddressBar({
             }}
             onBlur={stop}
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return
+              if (composing(event)) return
               if (event.key === "Escape") {
                 event.preventDefault()
                 refocus.current = true
@@ -168,27 +179,28 @@ export function AddressBar({
               }
             }}
           />
-          {open ? (
-            <div
-              id={list}
-              role="listbox"
-              aria-label="Go to"
-              className="browser-address-rows"
-              data-cover="address-rows"
-            >
-              {rows.map((row, index) => (
-                <Row
-                  key={`${row.kind}:${row.kind === "ask" ? row.query : row.url}`}
-                  id={`${list}-${index}`}
-                  row={row}
-                  engine={engine}
-                  selected={index === shown}
-                  onPoint={() => setAt(index)}
-                  onPick={() => pick(row)}
-                />
-              ))}
-            </div>
-          ) : null}
+          <div className="browser-address-surface" data-cover="address-surface">
+            {open ? (
+              <div
+                id={list}
+                role="listbox"
+                aria-label="Go to"
+                className="browser-address-rows"
+              >
+                {rows.map((row, index) => (
+                  <Row
+                    key={`${row.kind}:${row.kind === "ask" ? row.query : row.url}`}
+                    id={`${list}-${index}`}
+                    row={row}
+                    engine={engine}
+                    selected={index === shown}
+                    onPoint={() => setAt(index)}
+                    onPick={() => pick(row)}
+                  />
+                ))}
+              </div>
+            ) : null}
+          </div>
         </div>
       ) : (
         <button
@@ -242,7 +254,6 @@ function Row({
       className="browser-address-row"
       data-row={row.kind}
       onMouseMove={selected ? undefined : onPoint}
-      onMouseDown={(event) => event.preventDefault()}
       onClick={onPick}
     >
       <span className="browser-address-row-icon">{icon}</span>
@@ -268,20 +279,4 @@ function rowParts(row: AddressRow, engine: string): [string, string, ReactNode] 
         <SiteIcon url={row.url} />,
       ]
   }
-}
-
-function SiteIcon({ url }: { url: string }) {
-  const favicon = browserFavicons.peek(url)
-  return favicon ? (
-    <img className="browser-address-favicon" src={favicon} alt="" />
-  ) : (
-    <DesktopIcon name="site" size={14} />
-  )
-}
-
-function hostPath(url: string): string {
-  if (!URL.canParse(url)) return url
-  const at = new URL(url)
-  const path = at.pathname === "/" ? "" : at.pathname
-  return `${at.host.replace(/^www\./, "")}${path}`
 }

@@ -4,11 +4,12 @@ import { story, waitFor } from "../../src/index.ts"
 import { asOwner } from "../client.ts"
 import { type ScriptedProvider, withScriptedProvider } from "../scripted-provider.ts"
 import { GATEWAY_ONLY, gatewayWorld } from "../world.ts"
+import { openSlot } from "../../src/client-steps.ts"
 
 const PAGE = "ui://scripted/issue-details"
 
 async function open(client: PersonClient, issue: string) {
-  const shown = await client.issues.slot({ issue, slot: "issue.details" })
+  const shown = await openSlot(client, { issueId: issue, slot: "issue.details" })
   assert.ok(shown.opened !== undefined, "the provider's page is shown on its issue")
   const input = JSON.parse(shown.opened.page.inputJson) as Record<string, unknown>
   return { pageId: shown.opened.pageId, page: shown.opened.page, input }
@@ -79,7 +80,7 @@ export default story(
           )
 
           assert.deepEqual(
-            await client.issues.slotCall(comment(first.pageId, "Seen on 17.4 too")),
+            await client.issues.callSlot(comment(first.pageId, "Seen on 17.4 too")),
             { outcome: "applied", comment: "C_1" },
           )
           assert.deepEqual(
@@ -89,19 +90,19 @@ export default story(
           )
 
           await assert.rejects(
-            client.issues.slotCall(thumbsUp(first.pageId)),
-            /issue_stale/,
+            client.issues.callSlot(thumbsUp(first.pageId)),
+            /revision_moved/,
             "the comment moved the item, so the page's view is stale",
           )
           await assert.rejects(
-            client.issues.slotCall(thumbsUp(first.pageId)),
-            /issue_stale/,
+            client.issues.callSlot(thumbsUp(first.pageId)),
+            /revision_moved/,
             "and a stale view keeps the page open rather than ending it",
           )
 
           assert.equal(await synced(provider, client), issue)
           await assert.rejects(
-            client.issues.slotCall(thumbsUp(first.pageId)),
+            client.issues.callSlot(thumbsUp(first.pageId)),
             /issue_slot_closed/,
             "once the mirror follows, the issue's new version ends the old page",
           )
@@ -113,7 +114,7 @@ export default story(
             "the reopened page shows the new version",
           )
           assert.equal(
-            (await client.issues.slotCall(thumbsUp(second.pageId))).outcome,
+            (await client.issues.callSlot(thumbsUp(second.pageId))).outcome,
             "applied",
           )
           assert.deepEqual(provider.reactions(), { "h1/issue/+1": true })
@@ -128,11 +129,11 @@ export default story(
               abort,
               "the provider to be asked if the issue is visible",
             )
-            await client.issues.slotClose({ page: third.pageId })
+            await client.issues.closeSlot({ page: third.pageId })
           }
           await Promise.all([
             assert.rejects(
-              client.issues.slotCall(comment(third.pageId, "Sent from a closed page")),
+              client.issues.callSlot(comment(third.pageId, "Sent from a closed page")),
               /issue_slot_closed/,
               "a call left waiting by a page that closed meanwhile is refused at dispatch",
             ),
@@ -149,7 +150,7 @@ export default story(
           provider.loseNext("provider_react")
           assert.equal(
             (
-              await client.issues.slotCall({
+              await client.issues.callSlot({
                 page: fourth.pageId,
                 call: {
                   tool: "provider_react",
@@ -167,12 +168,12 @@ export default story(
           const fifth = await open(client, await synced(provider, client))
           provider.revoke(["s1"])
           await assert.rejects(
-            client.issues.slotCall(comment(fifth.pageId, "After the revoke")),
+            client.issues.callSlot(comment(fifth.pageId, "After the revoke")),
             /issue_not_found/,
             "a revoked scope refuses the page's call",
           )
           await assert.rejects(
-            client.issues.slotCall(comment(fifth.pageId, "After the revoke")),
+            client.issues.callSlot(comment(fifth.pageId, "After the revoke")),
             /issue_slot_closed/,
             "and ends the page, so nothing revives it",
           )

@@ -1,28 +1,20 @@
-/**
- * The gateway's stored MCP servers, for Settings › MCP servers: the window's
- * client (`client.mcpServers`) read into the model's words
- * (`model/mcp-servers.ts`). Who may manage servers is the gateway's to say,
- * by its answers; nothing here reads the credential's grants. Each refusal code and problem is
- * mapped by a total table, so a code the protocol adds is a type error here
- * rather than a sentence nobody wrote; a code this build does not know never
- * reaches the table (`NessaMcpServersError` narrows by membership).
- */
 import {
   mcpServerInspect,
   McpServerKind,
-  NessaMcpServersError,
+  mcpServersRefusal,
+  refusalCode,
+  type ClientGroups,
   type ConnectionState,
   type McpInspectedTool,
   type McpInspectedUi,
   type McpServerProblemCode,
-  type McpServersApi,
   type McpServersErrorCode,
-  type McpServersInspectResult,
+  type McpServersCheckResult,
   type McpServersListResult,
   type McpServersRefusal,
   type McpUiCsp,
   type McpUiPermissions,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type {
   Failure,
   InspectedTool,
@@ -39,21 +31,16 @@ import type {
   WriteResult,
 } from "../model/mcp-servers"
 
-/** What Settings asks of the window's gateway client. */
-export interface McpServersClient {
-  readonly mcpServers: McpServersApi
+export interface McpServersClient extends Pick<ClientGroups, "plugins"> {
   readonly connectionState: ConnectionState
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
 }
 
-/** How the connection stands, as the tab follows it. */
 export type McpServersConnection =
   { readonly type: "connected" } | { readonly type: "unreachable" }
 
-/** The stored servers, as Settings › MCP servers manages them. */
 export interface McpServersGateway {
   readonly limits: McpServersLimits
-  /** Tells `handler` how the connection stands, now and on each change, until the returned stop. */
   follow(handler: (connection: McpServersConnection) => void): () => void
   list(): Promise<Outcome<ServerList>>
   save(request: SaveRequest): Promise<Outcome<WriteResult>>
@@ -63,13 +50,12 @@ export interface McpServersGateway {
   revoke(id: string, revision: string): Promise<Outcome<RevokeResult>>
 }
 
-/** The refusals that carry details, each read with them in `refused`. */
 type Detailed =
-  | "mcp_servers_invalid"
+  | "mcp_server_invalid"
   | "audit_unavailable"
-  | "mcp_servers_storage_unavailable"
+  | "mcp_config_unavailable"
   | "mcp_server_remote_error"
-  | "mcp_servers_config_too_large"
+  | "mcp_config_too_large"
 
 const refusalCodes: Record<
   Exclude<McpServersErrorCode, Detailed>,
@@ -82,36 +68,35 @@ const refusalCodes: Record<
     | "configTooLarge"
   >
 > = {
-  mcp_servers_not_configured: "notConfigured",
-  mcp_servers_reserved_name: "reservedName",
-  mcp_servers_not_found: "notFound",
-  mcp_servers_revision_conflict: "revisionConflict",
-  mcp_servers_busy: "busy",
-  mcp_servers_stopping: "stopping",
-  mcp_servers_config_invalid: "configInvalid",
+  not_supported: "notConfigured",
+  mcp_server_reserved_name: "reservedName",
+  mcp_server_not_found: "notFound",
+  mcp_config_moved: "revisionConflict",
+  busy: "busy",
+  mcp_server_stopping: "stopping",
+  mcp_config_invalid: "configInvalid",
   mcp_server_start_failed: "startFailed",
   mcp_server_timed_out: "timedOut",
   mcp_server_gone: "gone",
   mcp_server_malformed: "malformed",
   mcp_server_unreachable: "unreachable",
-  mcp_server_unauthorized: "unauthorized",
+  mcp_server_unauthorized: "not_signed_in",
   mcp_server_insufficient_scope: "insufficientScope",
-  mcp_server_session_collision: "sessionCollision",
-  mcp_servers_authorization_held: "authorizationHeld",
-  mcp_servers_store_unavailable: "storeUnavailable",
-  mcp_servers_registration_unsupported: "registrationUnsupported",
-  mcp_servers_discovery_failed: "discoveryFailed",
-  mcp_servers_authorization_incomplete: "authorizationIncomplete",
+  mcp_server_connection_collision: "sessionCollision",
+  mcp_server_authorization_held: "authorizationHeld",
+  unavailable: "storeUnavailable",
+  mcp_server_registration_unsupported: "registrationUnsupported",
+  mcp_server_discovery_failed: "discoveryFailed",
+  mcp_server_authorization_incomplete: "authorizationIncomplete",
 }
 
-/** Every code in the window's words: what an audit refusal says stopped its request. */
 const causeCodes: Record<McpServersErrorCode, RefusalCode> = {
   ...refusalCodes,
-  mcp_servers_invalid: "invalid",
+  mcp_server_invalid: "invalid",
   audit_unavailable: "auditUnavailable",
-  mcp_servers_storage_unavailable: "storageUnavailable",
+  mcp_config_unavailable: "storageUnavailable",
   mcp_server_remote_error: "remoteError",
-  mcp_servers_config_too_large: "configTooLarge",
+  mcp_config_too_large: "configTooLarge",
 }
 
 const problems: Record<McpServerProblemCode, Problem> = {
@@ -131,7 +116,7 @@ const problems: Record<McpServerProblemCode, Problem> = {
 
 function refused(refusal: McpServersRefusal): Failure {
   switch (refusal.code) {
-    case "mcp_servers_invalid":
+    case "mcp_server_invalid":
       return {
         kind: "invalid",
         ...(refusal.details
@@ -158,15 +143,14 @@ function refused(refusal: McpServersRefusal): Failure {
             }
           : {}),
       }
-    case "mcp_servers_storage_unavailable":
+    case "mcp_config_unavailable":
       return {
         kind: "storageUnavailable",
         ...(refusal.details ? { applied: refusal.details.applied } : {}),
       }
     case "mcp_server_remote_error":
       return { kind: "remoteError", ...(refusal.details ?? {}) }
-    case "mcp_servers_config_too_large":
-      // A list refused so names the revision a remove by name needs (U44).
+    case "mcp_config_too_large":
       return {
         kind: "configTooLarge",
         ...(refusal.details ? { revision: refusal.details.revision } : {}),
@@ -176,17 +160,16 @@ function refused(refusal: McpServersRefusal): Failure {
   }
 }
 
-/** What a failed call means to the tab. */
 export function failureOf(error: unknown): Failure {
-  if (!(error instanceof NessaMcpServersError)) return { kind: "unanswered" }
-  if (error.forbidden) return { kind: "forbidden" }
-  return error.refusal ? refused(error.refusal) : { kind: "unanswered" }
+  if (refusalCode(error) === "not_allowed") return { kind: "not_allowed" }
+  const refusal = mcpServersRefusal(error)
+  return refusal ? refused(refusal) : { kind: "unanswered" }
 }
 
 function serverList(result: McpServersListResult): ServerList {
   return {
     revision: result.revision,
-    servers: result.servers.map((server) => ({
+    servers: result.items.map((server) => ({
       name: server.name,
       command: server.command ?? "",
       args: server.args ?? [],
@@ -194,7 +177,7 @@ function serverList(result: McpServersListResult): ServerList {
       enabled: server.enabled,
       managed: server.managed,
       ...(server.url === undefined ? {} : { url: server.url }),
-      ...(server.id === undefined ? {} : { remoteId: server.id }),
+      ...(server.mcpServerId === undefined ? {} : { remoteId: server.mcpServerId }),
       ...(server.authorization === undefined
         ? {}
         : {
@@ -209,11 +192,6 @@ function serverList(result: McpServersListResult): ServerList {
   }
 }
 
-/**
- * Each CSP list's name as the panel shows it, in the order shown: total over
- * the protocol's lists, so a list it adds is a type error here, not one the
- * panel leaves out.
- */
 const cspNames: Record<keyof McpUiCsp, string> = {
   connectDomains: "connect",
   resourceDomains: "resource",
@@ -221,7 +199,6 @@ const cspNames: Record<keyof McpUiCsp, string> = {
   baseUriDomains: "base-uri",
 }
 
-/** Each permission's name as the panel shows it; total, as `cspNames`. */
 const permissionNames: Record<keyof McpUiPermissions, string> = {
   camera: "camera",
   microphone: "microphone",
@@ -229,7 +206,6 @@ const permissionNames: Record<keyof McpUiPermissions, string> = {
   clipboardWrite: "clipboardWrite",
 }
 
-/** A table's own keys, in its order, typed as the table's. */
 const keysOf = <K extends string>(table: Record<K, string>) => Object.keys(table) as K[]
 
 function inspectedUi(ui: McpInspectedUi): NonNullable<InspectedTool["ui"]> {
@@ -253,7 +229,7 @@ function inspectedTool(tool: McpInspectedTool): InspectedTool {
   }
 }
 
-function inspection(result: McpServersInspectResult): Inspection {
+function inspection(result: McpServersCheckResult): Inspection {
   return {
     complete: result.complete,
     ...(result.cut ? { cut: result.cut } : {}),
@@ -269,11 +245,6 @@ async function outcome<T>(run: () => Promise<T>): Promise<Outcome<T>> {
   }
 }
 
-/**
- * The servers over the window's gateway client. `connected` is the window's
- * one client, connecting on first need, rejecting when none connects in time;
- * while there is none, the connection is retried every `retryMs`.
- */
 export function mcpServersGateway(options: {
   readonly connected: () => Promise<McpServersClient>
   readonly after: (ms: number, run: () => void) => () => void
@@ -281,7 +252,7 @@ export function mcpServersGateway(options: {
 }): McpServersGateway {
   const { connected, after } = options
   const retryMs = options.retryMs ?? 2_000
-  const api = () => connected().then((client) => client.mcpServers)
+  const api = () => connected().then((client) => client.plugins)
   return {
     limits: { inspectDeadlineMs: mcpServerInspect.deadlineMs },
     follow(handler) {
@@ -302,7 +273,6 @@ export function mcpServersGateway(options: {
                 return
               }
               handler({ type: "unreachable" })
-              // Gone for good: the window's next client is another one.
               if (state.status === "closed") {
                 off()
                 retry()
@@ -325,13 +295,13 @@ export function mcpServersGateway(options: {
         cancelRetry()
       }
     },
-    list: () => outcome(async () => serverList(await (await api()).list())),
+    list: () => outcome(async () => serverList(await (await api()).listMcpServers())),
     save: (request) =>
       outcome(async () => {
         const { live } = await (
           await api()
-        ).save({
-          revision: request.revision,
+        ).saveMcpServer({
+          ifRevision: request.revision,
           ...(request.previousName === undefined
             ? {}
             : { previousName: request.previousName }),
@@ -358,13 +328,16 @@ export function mcpServersGateway(options: {
       outcome(async () => {
         const { live } = await (
           await api()
-        ).remove({ revision: request.revision, name: request.name })
+        ).deleteMcpServer({ ifRevision: request.revision, name: request.name })
         return { live }
       }),
-    inspect: (name) => outcome(async () => inspection(await (await api()).inspect(name))),
+    inspect: (name) =>
+      outcome(async () => inspection(await (await api()).checkMcpServer({ name }))),
     authorize: (id, revision) =>
       outcome(async () => {
-        const result = await (await api()).authorize({ revision, id })
+        const result = await (
+          await api()
+        ).authorizeMcpServer({ ifRevision: revision, mcpServerId: id })
         return {
           status: result.status,
           ...(result.consentUrl === undefined ? {} : { consentUrl: result.consentUrl }),
@@ -372,7 +345,9 @@ export function mcpServersGateway(options: {
       }),
     revoke: (id, revision) =>
       outcome(async () => {
-        const result = await (await api()).revoke({ revision, id })
+        const result = await (
+          await api()
+        ).revokeMcpServer({ ifRevision: revision, mcpServerId: id })
         return { settled: result.settled }
       }),
   }

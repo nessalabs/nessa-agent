@@ -58,7 +58,9 @@ rule does not name it.
 | What is saved | What recovery does |
 | --- | --- |
 | Queued or running, no result, no captured stop, nothing live | Owed. Resume records Interrupted and admits one successor. |
+| The same, but the agent had said it finished | Only its result and ending are owed. Recovery writes them down and admits no successor ([EMBED-018](../../../design/features/agents/agent-api.md#requirements)). |
 | The same, and a settled cancelled or withdrawn stop receipt | The gateway Stop owner declines it. No successor. |
+| Running, a failed report or result, no captured stop | Another turn when a retry can fix it and nothing came after it. Otherwise only its result and ending, and no successor. |
 | Queued or running, captured person's stop or session close, scheduling not yet terminal | Owed until that edge is recorded. Resume and decline record it and admit no successor. |
 | Scheduling already cancelled by that stop | Not owed. Not resumed. |
 | Suspended, or interrupted by a restart, with no person's stop | Owed. Resume continues it. |

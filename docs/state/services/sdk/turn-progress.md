@@ -10,9 +10,10 @@ summary: A conversation's list row says whether a turn runs, since when, and how
   fills the row.
 sources:
   - docs/state/tla/services/sdk/TurnProgress.tla
-  - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
-  - crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs
+  - crates/nessa-acp/src/executions/worker.rs
   - crates/nessa-conversation/src/application/service.rs
+  - crates/nessa-conversation/src/application/service/reading/listing.rs
   - protocol/product/v1.json
   - src/desktop/issues/ui/issue-detail.tsx
 diagramLinks: {}
@@ -99,5 +100,5 @@ the queued turn with the finished one's plan) and each is caught.
 A plan is held as three counts, capped at 256 steps, not the steps' text. An
 empty plan is the agent clearing its plan: the row then has no plan, never a
 zero-step one and never the plan before it. The
-row changes only when a count changes, and the list subscription sends a frame
+row changes only when a count changes, and the followed list tells a change
 only when a row changes; `serverNowMs` is left out of that comparison.

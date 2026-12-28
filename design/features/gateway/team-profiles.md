@@ -23,7 +23,7 @@ chart and the TLA+ model; the consent flow has its own
   Model rules: gateway-team-profile#NoPersonCredential, gateway-team-profile#CallOwnedByTurnTeamOrOrg
 - **TPROF-002**: A team chat's turn starts only when the chat is bound to a profile its owning team or the organization owns: with none it is refused `profile_required`, on another team's `profile_not_usable`.
   Required scenarios: turn-profile
-- **TPROF-003**: `conversation.setProfile` binds only a team chat, and only to a profile its team may use; `owner.transfer` of a bound chat to another owner needs a profile the new owner may use, and a move to a person unbinds it.
+- **TPROF-003**: `sessions.setProfile` binds only a team chat, and only to a profile its team may use; `owners.set` of a bound chat to another owner needs a profile the new owner may use, and a move to a person unbinds it.
   Required scenarios: bind-policy, bind-usable
 - **TPROF-004**: Anyone in a team reads and changes that team's profiles and connectors; only an admin changes the organization's; a profile or connector the caller may not read answers as not found.
   Required scenarios: read-policy, manage-policy, registry-access
@@ -41,9 +41,9 @@ chart and the TLA+ model; the consent flow has its own
 - [x] `store` One fenced SQL store, `team_profiles` (SQLite locally, Postgres when shared), opened by the leader with every other fenced store: profiles, connectors and bindings, so a removal and its in-use check are one transaction.
 - [x] `cedar` `profiles.cedar` with every §14.2 policy, plus `hosted.no_person_conversation`, which closes every creation path at `conversation.act`.
 - [x] `service` Registry commands, `setProfile`, the turn-start check and the transfer check in the conversation service; the gateway only parses the wire.
-- [x] `wire` Move `profile.*`, `connector.list/create/remove`, `conversation.setProfile` and the error values out of `pending-wire.json`.
+- [x] `wire` Move `agentProfiles.*`, `connectors.list/create/remove`, `sessions.setProfile` and the error values out of `pending-wire.json`.
 - [x] `eval` `team-profile-lifecycle.ts` and `team-chat-profile-picker.ts` in `verification/eval/enterprise/stories/` replace `teamProfile` and `teamChatProfile`.
-- [x] `consent` Connector credentials, the consent pages and `connector.authorize/revoke` ([team-connectors.md](team-connectors.md)).
+- [x] `consent` Connector credentials, the consent pages and `connectors.authorize/revoke` ([team-connectors.md](team-connectors.md)).
 - [ ] `relay` Installation tokens, relay admission per profile and `connector.use` at each call, with `teamConnectorsOnly`.
 
 ## Adversarial review
@@ -66,7 +66,7 @@ was decided on: a change whose revision is not the one read is answered
 stale (or as its first result, for a retry) before Cedar is asked, and a
 bind writes only while the profile still has the owner Cedar saw. A new id
 is never taken from the client, so a removed profile's id is never reused.
-Every registry change and `conversation.setProfile` holds the registry's
+Every registry change and `sessions.setProfile` holds the registry's
 admission, so a membership change cannot land between the decision and
 the write. A transfer checks the profile before it moves anything, so a
 refusal leaves the chat where it was.
@@ -103,16 +103,16 @@ target owner before it plans any profile move.
 ## Verification
 
 - `spec_tprof_002_turn_profile`, `spec_tprof_003_bind_usable`, `spec_tprof_004_registry_access`, `spec_tprof_006_conversation_create` in `crates/nessa-conversation/tests/conversation/team_profiles.rs`.
-- `spec_tprof_003_bind_policy`, `spec_tprof_004_read_policy`, `spec_tprof_004_manage_policy`, `spec_tprof_006_every_creation_path`, `spec_tprof_007_attach_policy`, `spec_tprof_007_use_policy` in `crates/nessa-conversation/tests/conversation/profiles_policy.rs`.
-- `spec_tprof_005_revision_fence` in `crates/nessa-conversation/tests/conversation/team_profiles.rs`; `spec_tprof_005_store_rules`, `spec_tprof_005_profile_set_rules` in `crates/nessa-conversation/tests/conversation/agent_profiles_store.rs` (the Postgres run of the same suite is `the_team_profile_store_holds_its_rules_on_postgres`).
-- `spec_tprof_003_transfer_moves_then_binds`, `spec_tprof_005_replay_at_a_refreshed_revision`, `spec_tprof_003_inherit_profile`, `spec_tprof_005_replay_before_current_checks` in `crates/nessa-conversation/tests/conversation/team_profiles.rs`; `spec_tprof_005_concurrent_saves_sqlite` and `spec_tprof_005_concurrent_saves_postgres` in `crates/nessa-conversation/tests/conversation/agent_profiles_store.rs`.
+- `spec_tprof_003_bind_policy`, `spec_tprof_004_read_policy`, `spec_tprof_004_manage_policy`, `spec_tprof_006_every_creation_path`, `spec_tprof_007_attach_policy`, `spec_tprof_007_use_policy` in `crates/nessa-conversation-stores/tests/conversation/profiles_policy.rs`.
+- `spec_tprof_005_revision_fence` in `crates/nessa-conversation/tests/conversation/team_profiles.rs`; `spec_tprof_005_store_rules`, `spec_tprof_005_profile_set_rules` in `crates/nessa-conversation-stores/tests/conversation/agent_profiles_store.rs` (the Postgres run of the same suite is `the_team_profile_store_holds_its_rules_on_postgres`).
+- `spec_tprof_003_transfer_moves_then_binds`, `spec_tprof_005_replay_at_a_refreshed_revision`, `spec_tprof_003_inherit_profile`, `spec_tprof_005_replay_before_current_checks` in `crates/nessa-conversation/tests/conversation/team_profiles.rs`; `spec_tprof_005_concurrent_saves_sqlite` and `spec_tprof_005_concurrent_saves_postgres` in `crates/nessa-conversation-stores/tests/conversation/agent_profiles_store.rs`.
 - Eval stories: `verification/eval/enterprise/stories/team-profile-lifecycle.ts` and `verification/eval/enterprise/stories/team-chat-profile-picker.ts`.
 - Model rules checked by the state-models job's negative controls in `scripts/state-docs/probes/team-profile.mjs`.
 
 ### Profile binding request ordering
 
 The gateway's profile-binding state owns both the current binding and the
-recorded result of each accepted `conversation.setProfile` request. The
+recorded result of each accepted `sessions.setProfile` request. The
 desktop supplies the intent, and the binding transaction decides the effect.
 
 | Order at the binding store | Result |

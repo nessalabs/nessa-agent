@@ -1,7 +1,3 @@
-//! The gateway's MCP stop as its cleanup runs it (`cleanup_product`, then
-//! `composition::mcp_servers::stop`): admission closes first, admitted
-//! writes drain to their outcome records before the servers stop, and a
-//! drain that runs out of time is a shutdown that does not confirm.
 use super::*;
 use crate::core::{Outcome, ShutdownStage};
 use crate::mcp_servers::application::{
@@ -9,12 +5,12 @@ use crate::mcp_servers::application::{
     McpServerSettingsError,
 };
 use crate::mcp_servers::domain::{ServerEdit, ServerSave};
-use crate::mcp_servers::infrastructure::settings_test_support::{
+use crate::product::HostProductFixture;
+use nessa_conversation_local::mcp_servers::infrastructure::settings_test_support::{
     config, entry, initiator, inspected_over, server, settings_for, settings_over, LeapingClock,
     ManualClock, MemoryFiles, RecordingAudit, ScriptedInspector,
 };
-use crate::product::HostProductFixture;
-use nessa_sdk::infrastructure::mcp::McpError;
+use nessa_sdk::mcp::McpError;
 use std::sync::atomic::Ordering;
 
 fn save(name: &str) -> ServerEdit {
@@ -26,7 +22,6 @@ fn save(name: &str) -> ServerEdit {
     })
 }
 
-/// Wait, five real seconds at most, until `done`.
 async fn within(what: &str, done: impl Fn() -> bool) {
     let started = std::time::Instant::now();
     while !done() {
@@ -35,7 +30,6 @@ async fn within(what: &str, done: impl Fn() -> bool) {
     }
 }
 
-/// `task`'s answer, within ten real seconds: a test fails rather than hangs.
 async fn joined<T>(task: tokio::task::JoinHandle<T>) -> T {
     tokio::time::timeout(Duration::from_secs(10), task)
         .await
@@ -47,12 +41,6 @@ fn stage(report: &ReportSlot) -> Option<ShutdownStage> {
     report.lock().unwrap().as_ref().map(ShutdownReport::stage)
 }
 
-/// LS3c and LS3d through the gateway's cleanup: a save held in its publish
-/// when shutdown begins. Admission closes before anything is drained — a
-/// later save is `stopping` — the MCP stop waits for the held save while
-/// the servers keep running, and the save's outcome is recorded with its
-/// live set replaced before the servers stop; then the client refuses a
-/// replacement, and the report has the MCP stop `Ok`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_mcp_stop_drains_admitted_writes_before_the_servers_stop() {
     let fixture = HostProductFixture::new().await;
@@ -82,6 +70,7 @@ async fn the_mcp_stop_drains_admitted_writes_before_the_servers_stop() {
             cleanup_product(
                 &report,
                 &state,
+                None,
                 async { Ok(()) },
                 async { Ok(()) },
                 None::<std::future::Ready<Result<(), ConversationError>>>,
@@ -96,20 +85,17 @@ async fn the_mcp_stop_drains_admitted_writes_before_the_servers_stop() {
         stage(&report) == Some(ShutdownStage::Servers)
     })
     .await;
-    // Admission closed: refused, with nothing recorded.
     assert_eq!(
         settings.edit(initiator(), revision, save("b")).await,
         Err(McpServerSettingsError::Stopping)
     );
     assert_eq!(audit.records().len(), 1);
-    // The held save is waited for; the servers run on meanwhile.
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(!cleanup.is_finished(), "the stop did not wait for the save");
     assert_eq!(stage(&report), Some(ShutdownStage::Servers));
     assert_eq!(servers.replace(servers.configured()), Ok(()));
     release.send(()).unwrap();
     joined(cleanup).await;
-    // Recorded, and its live set replaced, before the servers stopped.
     let records = audit.records();
     assert_eq!(records.len(), 2);
     assert!(matches!(
@@ -125,7 +111,6 @@ async fn the_mcp_stop_drains_admitted_writes_before_the_servers_stop() {
         .map(|launch| launch.server.name)
         .collect();
     assert_eq!(live, ["a", "nessa"]);
-    // Then stopped.
     assert_eq!(
         servers.replace(servers.configured()),
         Err(McpError::Stopped)
@@ -135,17 +120,11 @@ async fn the_mcp_stop_drains_admitted_writes_before_the_servers_stop() {
     assert!(joined(editing).await.is_ok());
 }
 
-/// A drain that runs out of time is a shutdown failure: a save waiting on a
-/// lock that is never let go, on a clock that never moves, is still running
-/// at the drain's bound (reached on Tokio's paused clock). The servers stop
-/// all the same; the report carries `Unfinished` for the MCP stop and does
-/// not confirm.
 #[tokio::test]
 async fn an_unfinished_drain_is_an_unconfirmed_shutdown() {
     let fixture = HostProductFixture::new().await;
     let files = MemoryFiles::holding(config(vec![]));
     let audit = Arc::new(RecordingAudit::default());
-    // The lock's wait is on this clock, which nothing advances.
     let (settings, servers) = settings_over(
         files.clone(),
         audit.clone(),
@@ -166,6 +145,7 @@ async fn an_unfinished_drain_is_an_unconfirmed_shutdown() {
     cleanup_product(
         &report,
         &state,
+        None,
         async { Ok(()) },
         async { Ok(()) },
         None::<std::future::Ready<Result<(), ConversationError>>>,
@@ -174,7 +154,6 @@ async fn an_unfinished_drain_is_an_unconfirmed_shutdown() {
         Duration::from_secs(30),
     )
     .await;
-    // At the bound, give or take the timer's millisecond.
     let took = started.elapsed();
     assert!(
         took >= settings.drain_bound() && took < settings.drain_bound() + Duration::from_secs(1),
@@ -197,18 +176,12 @@ async fn an_unfinished_drain_is_an_unconfirmed_shutdown() {
     assert!(shutdown_result(&report).is_err());
 }
 
-/// X-early, through the gateway's cleanup: shutdown begins while a
-/// conversation is still draining. Admission closes at once — a later save
-/// or inspection is `stopping`, unaudited — and the inspection already
-/// running is cut and recorded now, while the conversations have not yet
-/// drained and the MCP stop has not begun; only then do the servers stop.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn x_early_admission_closes_and_inspections_are_cut_while_conversations_drain() {
     let fixture = HostProductFixture::new().await;
     let files = MemoryFiles::holding(config(vec![entry("a")]));
     let audit = Arc::new(RecordingAudit::default());
     let inspector = Arc::new(ScriptedInspector::default());
-    // Held until stopped: the inspection never answers on its own.
     inspector
         .gate
         .forget_permits(tokio::sync::Semaphore::MAX_PERMITS);
@@ -239,6 +212,7 @@ async fn x_early_admission_closes_and_inspections_are_cut_while_conversations_dr
             cleanup_product(
                 &report,
                 &state,
+                None,
                 async { Ok(()) },
                 async { Ok(()) },
                 Some(async move {
@@ -252,7 +226,6 @@ async fn x_early_admission_closes_and_inspections_are_cut_while_conversations_dr
             .await;
         }
     });
-    // The inspection is cut and recorded while the conversations drain.
     let answered = joined(inspecting).await;
     assert_eq!(
         answered,
@@ -271,7 +244,6 @@ async fn x_early_admission_closes_and_inspections_are_cut_while_conversations_dr
         })
     );
     assert_eq!(records[1].cause, McpServerCause::GatewayStopping);
-    // Admission closed: refused, with nothing recorded.
     assert_eq!(
         settings.edit(initiator(), revision, save("b")).await,
         Err(McpServerSettingsError::Stopping)
@@ -285,7 +257,6 @@ async fn x_early_admission_closes_and_inspections_are_cut_while_conversations_dr
         !cleanup.is_finished(),
         "cleanup did not wait for the conversations"
     );
-    // The MCP stop has not begun: the servers still take a replacement.
     assert_eq!(servers.replace(servers.configured()), Ok(()));
     drained.send(()).unwrap();
     joined(cleanup).await;

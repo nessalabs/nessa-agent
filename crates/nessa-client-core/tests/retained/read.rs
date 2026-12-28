@@ -1,65 +1,62 @@
-//! How one read of a paired reader's cache walks the cached conversations,
-//! and how it ends: a full cache still withdraws what the gateway no longer
-//! grants, and a read its budget cut short counts only if it saved something.
 use super::*;
 use nessa_protocol::relay::RelayFrame;
 
 #[test]
 fn connection_reasons_keep_their_retained_failure_and_status_policy() {
-    use nessa_protocol::product_contract::generated::SessionCloseReason;
+    use nessa_product_values::shapes::ConnectionCloseReason;
     for (reason, expected, status) in [
         (
-            SessionCloseReason::HandshakeTimeout,
+            ConnectionCloseReason::HandshakeTimeout,
             ReadFailure::Unreachable,
             false,
         ),
         (
-            SessionCloseReason::TemporaryUnavailable,
+            ConnectionCloseReason::TemporaryUnavailable,
             ReadFailure::Unreachable,
             false,
         ),
         (
-            SessionCloseReason::GatewayRestarting,
+            ConnectionCloseReason::GatewayRestarting,
             ReadFailure::Unreachable,
             false,
         ),
         (
-            SessionCloseReason::GatewayOverloaded,
+            ConnectionCloseReason::GatewayOverloaded,
             ReadFailure::Unreachable,
             false,
         ),
         (
-            SessionCloseReason::TransportInterrupted,
+            ConnectionCloseReason::TransportInterrupted,
             ReadFailure::Unreachable,
             false,
         ),
         (
-            SessionCloseReason::ServerShutdown,
+            ConnectionCloseReason::ServerShutdown,
             ReadFailure::Unreachable,
             false,
         ),
         (
-            SessionCloseReason::ProtocolIncompatible,
+            ConnectionCloseReason::ProtocolIncompatible,
             ReadFailure::Protocol,
             false,
         ),
         (
-            SessionCloseReason::AuthenticationFailed,
+            ConnectionCloseReason::AuthenticationFailed,
             ReadFailure::Refused,
             true,
         ),
         (
-            SessionCloseReason::CredentialRevoked,
+            ConnectionCloseReason::CredentialRevoked,
             ReadFailure::Refused,
             true,
         ),
         (
-            SessionCloseReason::CredentialExpired,
+            ConnectionCloseReason::CredentialExpired,
             ReadFailure::Refused,
             true,
         ),
         (
-            SessionCloseReason::AuthorizationLost,
+            ConnectionCloseReason::AuthorizationLost,
             ReadFailure::Refused,
             true,
         ),
@@ -101,9 +98,9 @@ fn native_protocol_termination_during_records_ends_the_refresh() {
     use crate::read_only_sync::infrastructure::gateway::tests::session::{
         connect, peer, request, send,
     };
-    use nessa_protocol::product::generated::{product_event, product_method, SessionTermination};
+    use nessa_product_values::shapes::ConnectionCloseReason;
+    use nessa_product_values::shapes::ConnectionEnded;
     use nessa_protocol::product::passive_read::wire_scope;
-    use nessa_protocol::product_contract::generated::SessionCloseReason;
     use nessa_protocol::protocol::{EventFrame, OutgoingMessage, ResponseFrame};
     use serde_json::json;
 
@@ -135,12 +132,15 @@ fn native_protocol_termination_during_records_ends_the_refresh() {
             Id::new("gateway").unwrap(),
             Id::new(conversation.to_string()).unwrap(),
             Id::new("incarnation").unwrap(),
-            nessa_sdk::infrastructure::session_storage::physical_record_schema(),
+            nessa_session_records::physical_record_schema(),
             Id::new("epoch-3").unwrap(),
         );
         let (endpoint, peer) = peer(move |socket| loop {
             let reading = request(socket);
-            if during_page && reading.method == product_method::CONVERSATION_RECORDS_HEAD {
+            if during_page
+                && reading.method
+                    == nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD
+            {
                 send(
                     socket,
                     OutgoingMessage::Response(
@@ -156,18 +156,18 @@ fn native_protocol_termination_during_records_ends_the_refresh() {
             assert_eq!(
                 reading.method,
                 if during_page {
-                    product_method::CONVERSATION_RECORDS_PAGE
+                    nessa_contract_sessions::methods::names::SESSIONS_LIST_RECORDS
                 } else {
-                    product_method::CONVERSATION_RECORDS_HEAD
+                    nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD
                 }
             );
             send(
                 socket,
                 OutgoingMessage::Event(
                     EventFrame::push(
-                        product_event::SESSION_TERMINATED,
-                        &SessionTermination {
-                            code: SessionCloseReason::ProtocolIncompatible,
+                        nessa_product_values::events::CONNECTION_ENDED,
+                        &ConnectionEnded {
+                            code: ConnectionCloseReason::ProtocolIncompatible,
                             retryable: false,
                             retry_after_ms: None,
                         },
@@ -197,12 +197,9 @@ fn native_protocol_termination_during_records_ends_the_refresh() {
     }
 }
 
-/// A walk over conversations whose answers the test sets, keeping what the
-/// walk asked of each.
 struct Scripted {
     answers: Vec<(&'static str, Result<Conversation, ReadFailure>)>,
     withdraw_fails: Option<ReadFailure>,
-    /// Each read asked: the conversation and whether it was withdraw-only.
     asked: Vec<(String, bool)>,
     withdrawn: Vec<String>,
     spent_after: usize,
@@ -237,7 +234,6 @@ impl EachConversation for Scripted {
             .map(|(_, answer)| answer.clone())
             .unwrap();
         match answer {
-            // A withdraw-only ask never reads records.
             Ok(Conversation::Read { .. }) if withdraw_only => Ok(Conversation::Unread {
                 connection_kept: true,
             }),
@@ -262,7 +258,6 @@ fn walk(scripted: &mut Scripted, held_back: Option<ReadFailure>) -> Result<bool,
 
 #[test]
 fn a_full_cache_still_withdraws_what_the_gateway_no_longer_grants() {
-    // A is over quota; B, after it, is no longer granted; C is still granted.
     let mut scripted = Scripted::new(vec![
         ("a", Err(ReadFailure::Quota)),
         ("b", Ok(Conversation::Withdrawn)),
@@ -270,7 +265,6 @@ fn a_full_cache_still_withdraws_what_the_gateway_no_longer_grants() {
     ]);
     assert_eq!(walk(&mut scripted, None), Err(ReadFailure::Quota));
     assert_eq!(scripted.withdrawn, ["b"], "B is withdrawn past A's quota");
-    // Once full, the rest are only asked whether they are still granted.
     assert_eq!(
         scripted.asked,
         [
@@ -295,7 +289,6 @@ fn a_full_catalogue_still_withdraws_and_quota_outranks_a_storage_failure() {
     assert_eq!(scripted.withdrawn, ["a", "c"]);
     assert!(scripted.asked.iter().all(|(_, only)| *only));
 
-    // A storage failure alone is reported as such, after the withdrawals.
     let mut scripted = Scripted::new(vec![
         ("a", Err(ReadFailure::Cache)),
         ("b", Ok(Conversation::Withdrawn)),
@@ -350,7 +343,6 @@ fn a_walk_reports_whether_every_conversation_was_read_to_the_end() {
         ("b", Ok(Conversation::Read { complete: true })),
     ]);
     assert_eq!(walk(&mut scripted, None), Ok(false));
-    // No conversation starts once the budget is spent.
     let mut scripted = Scripted::new(vec![
         ("a", Ok(Conversation::Read { complete: true })),
         ("b", Ok(Conversation::Read { complete: true })),
@@ -360,8 +352,6 @@ fn a_walk_reports_whether_every_conversation_was_read_to_the_end() {
     assert_eq!(scripted.asked.len(), 1);
 }
 
-/// Row m3: a full cache stays listed full when the walk past it is then
-/// stopped or loses its connection; a damaged cache or a refusal still wins.
 #[test]
 fn a_held_quota_outlasts_a_stop_or_a_lost_connection() {
     for cut in [ReadFailure::Stopped, ReadFailure::Unreachable] {
@@ -376,7 +366,6 @@ fn a_held_quota_outlasts_a_stop_or_a_lost_connection() {
             "{cut:?}"
         );
         assert_eq!(scripted.withdrawn, ["b"]);
-        // A catalogue held back the same way.
         let mut scripted = Scripted::new(vec![("a", Err(cut))]);
         assert_eq!(
             walk(&mut scripted, Some(ReadFailure::Quota)),
@@ -432,10 +421,6 @@ fn progress(completed: u64, generation: u64) -> CatalogueProgress {
     }
 }
 
-/// A cache whose catalogue progress is at the head but which notes no
-/// finished walk there is walked: an earlier walk was cut short after its
-/// catalogue pass, and the conversations it did not reach may no longer be
-/// granted. Only a walk noted at the same head and generation settles it.
 #[test]
 fn a_cache_without_the_walk_marker_is_walked_at_an_unchanged_head() {
     let saved = progress(7, 3);
@@ -449,14 +434,10 @@ fn a_cache_without_the_walk_marker_is_walked_at_an_unchanged_head() {
         "walked before the catalogue was reset"
     );
     assert!(settled(Some(&saved), Some((7, 3)), 7));
-    // The gateway's head moved on: walk, whatever was noted.
     assert!(!settled(Some(&saved), Some((7, 3)), 8));
     assert!(!settled(None, Some((7, 3)), 7), "no progress at all");
 }
 
-/// Only a walk that finished is noted, and one whose note cannot be written
-/// fails as the cache's failure, so it is backed off, not walked again at
-/// once: the note is what the next read settles on.
 #[test]
 fn a_marker_that_cannot_be_written_fails_the_read() {
     assert_eq!(walked(true, || Ok(())), Ok(true));
@@ -468,16 +449,12 @@ fn a_marker_that_cannot_be_written_fails_the_read() {
         walked(true, || Err(CacheError::Quota)),
         Err(ReadFailure::Quota)
     );
-    // An incomplete walk notes nothing.
     assert_eq!(
         walked(false, || panic!("an incomplete walk is never noted")),
         Ok(false)
     );
 }
 
-/// A read withdraws at most as many conversations as its caller allows, so
-/// the evidence one read leaves stays bounded; it then ends incomplete, and
-/// the next read withdraws the rest.
 #[test]
 fn a_read_withdraws_at_most_its_cap_and_ends_incomplete() {
     let mut scripted = Scripted::new(vec![
@@ -520,15 +497,12 @@ fn a_kept_page_is_announced_only_for_the_failures_that_leave_it() {
 #[test]
 fn a_read_its_budget_cut_short_counts_only_if_it_saved_something() {
     for cut in [ReadFailure::Stopped, ReadFailure::Unreachable] {
-        // Saved something: incomplete, and the next read carries on.
         assert_eq!(read_end(Err(cut), false, true, true), ReadEnd::Incomplete);
-        // Saved nothing: the peer did not answer in time.
         assert_eq!(
             read_end(Err(cut), false, true, false),
             ReadEnd::Failed(ReadFailure::Unreachable)
         );
     }
-    // A walk the budget stopped before any conversation, having saved nothing.
     assert_eq!(
         read_end(Ok(report(false)), false, true, false),
         ReadEnd::Failed(ReadFailure::Unreachable)
@@ -537,36 +511,28 @@ fn a_read_its_budget_cut_short_counts_only_if_it_saved_something() {
         read_end(Ok(report(false)), false, true, true),
         ReadEnd::Read(report(false))
     );
-    // Unreachable before the budget was spent is unreachable, not masked.
     assert_eq!(
         read_end(Err(ReadFailure::Unreachable), false, false, true),
         ReadEnd::Failed(ReadFailure::Unreachable)
     );
-    // A stop is a stop, whatever the read saw first.
     assert_eq!(
         read_end(Err(ReadFailure::Unreachable), true, true, true),
         ReadEnd::Failed(ReadFailure::Stopped)
     );
-    // Up to date is synced, saved or not.
     assert_eq!(
         read_end(Ok(report(true)), false, true, false),
         ReadEnd::Read(report(true))
     );
-    // Other failures pass as they are.
     assert_eq!(
         read_end(Err(ReadFailure::Quota), false, true, true),
         ReadEnd::Failed(ReadFailure::Quota)
     );
 }
 
-/// A stop reaches a read blocked on a silent peer within one slice, by the
-/// flag alone: as on Windows, where shutting the socket from another thread
-/// does not wake a blocked receive. The wait the caller set is far longer.
 #[test]
 fn a_stop_ends_a_blocked_read_without_shutting_its_socket() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-    // Accepted and silent.
     let (_held, _) = listener.accept().unwrap();
     let stop = ReadStop::new();
     let reading = std::thread::spawn({
@@ -581,15 +547,12 @@ fn a_stop_ends_a_blocked_read_without_shutting_its_socket() {
         }
     });
     std::thread::sleep(STOP_SLICE * 4);
-    // The flag only: no socket is shut.
     stop.stopped.store(true, Ordering::SeqCst);
     let (read, waited) = reading.join().unwrap();
     assert_eq!(read, Err(std::io::ErrorKind::ConnectionAborted));
     assert!(waited < Duration::from_secs(5), "{waited:?}");
 }
 
-/// A wait with no stop still lasts as long as the caller set, slice by
-/// slice, and ends as the operating system's timeout would.
 #[test]
 fn a_sliced_wait_lasts_as_long_as_the_caller_set() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -622,7 +585,6 @@ fn uncertain_cache_commit_is_distinct_from_a_pre_effect_failure() {
     assert!(!holds_back(ReadFailure::CacheUncertain));
 }
 
-/// A monotonic clock the test moves by hand.
 struct Moved(std::sync::atomic::AtomicU64);
 impl MonotonicClock for Moved {
     fn elapsed_ms(&self) -> u64 {
@@ -630,12 +592,8 @@ impl MonotonicClock for Moved {
     }
 }
 
-/// A connect with a relay ends once the read's budget on the injected clock
-/// is spent, though neither dial has answered and their own deadlines, on
-/// the system clock, are far off.
 #[test]
 fn a_relayed_connect_ends_when_the_injected_budget_is_spent() {
-    // A relay that takes the connection and never answers it.
     let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let clock = Arc::new(Moved(std::sync::atomic::AtomicU64::new(0)));
     let ending = Arc::new(Stopping::new(ReadStop::new(), clock.clone(), 1_000));
@@ -653,8 +611,6 @@ fn a_relayed_connect_ends_when_the_injected_budget_is_spent() {
             std::thread::sleep(Duration::from_millis(100));
             clock.0.store(1_000, Ordering::SeqCst);
         });
-        // Port 0 is never a listener's, so the direct dial is refused and
-        // the relay leg starts at once.
         connector.connect(
             Some(SocketAddr::from(([127, 0, 0, 1], 0))),
             Duration::from_secs(30),
@@ -667,9 +623,6 @@ fn a_relayed_connect_ends_when_the_injected_budget_is_spent() {
     assert!(started.elapsed() < Duration::from_secs(15));
 }
 
-/// Issue #266, R3: a read that never reached its gateway is `Away` only when
-/// its relay said the gateway is not registered with it; every other end,
-/// a busy gateway's `NoAnswer` included, is reported as before.
 #[test]
 fn a_read_is_away_only_when_its_relay_said_the_gateway_is_offline() {
     let unreachable = ReadEnd::Failed(ReadFailure::Unreachable);
@@ -688,7 +641,6 @@ fn a_read_is_away_only_when_its_relay_said_the_gateway_is_offline() {
     }
 }
 
-/// A monotonic clock that never moves, so no budget runs out.
 struct Still;
 impl MonotonicClock for Still {
     fn elapsed_ms(&self) -> u64 {
@@ -696,7 +648,6 @@ impl MonotonicClock for Still {
     }
 }
 
-/// A relay that takes one `Connect` and answers `answer`.
 fn answering_relay(answer: RelayFrame) -> (RelayAddress, std::thread::JoinHandle<()>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = RelayAddress::try_from(listener.local_addr().unwrap().to_string()).unwrap();
@@ -708,9 +659,6 @@ fn answering_relay(answer: RelayFrame) -> (RelayAddress, std::thread::JoinHandle
     (address, serving)
 }
 
-/// The connector notes the relay's `Offline` whichever way the race ends,
-/// does not take a busy gateway's `NoAnswer` for it, and clears it once a
-/// connect succeeds.
 #[test]
 fn the_connector_notes_a_relay_offline_and_a_connect_clears_it() {
     let refused = SocketAddr::from(([127, 0, 0, 1], 0));
@@ -741,64 +689,12 @@ fn the_connector_notes_a_relay_offline_and_a_connect_clears_it() {
     assert!(!offline.load(Ordering::SeqCst));
 }
 
-/// `dial_gateway`: an address that is not `host:port`, or a pin beside a
-/// relay that is not a key, is said as such before any route is tried, rather than hidden behind the relay's answer;
-/// a refused direct dial goes on to the relay, whose `Offline` it carries;
-/// and without a relay it is the direct dial alone.
-#[test]
-fn dial_gateway_says_a_bad_address_and_carries_the_relays_answer() {
-    let pin = NativeIdentity::generate(&mut nessa_auth::adapters::pairing::OsEntropy)
-        .unwrap()
-        .public_spki();
-    let unused = RelayAddress::try_from("127.0.0.1:9".to_owned()).unwrap();
-    for address in ["no-port", ":7443", "gw:port", "::1"] {
-        let refused = dial_gateway(address, Some((&unused, &pin)), None, Duration::from_secs(5))
-            .expect_err("not an address");
-        assert_eq!(
-            refused.kind(),
-            std::io::ErrorKind::InvalidInput,
-            "{address}"
-        );
-    }
-
-    let not_a_key = dial_gateway(
-        "127.0.0.1:0",
-        Some((&unused, &[0; 44])),
-        None,
-        Duration::from_secs(5),
-    )
-    .expect_err("a pin that is not a key");
-    assert_eq!(not_a_key.kind(), std::io::ErrorKind::InvalidInput);
-
-    let (relay, serving) = answering_relay(RelayFrame::Offline);
-    let offline = dial_gateway(
-        "127.0.0.1:0",
-        Some((&relay, &pin)),
-        None,
-        Duration::from_secs(5),
-    )
-    .expect_err("nothing listens at the gateway's address");
-    serving.join().unwrap();
-    assert_eq!(RelayRefusal::carried(&offline), Some(RelayRefusal::Offline));
-
-    let direct = dial_gateway("127.0.0.1:0", None, None, Duration::from_secs(5))
-        .expect_err("nothing listens at the gateway's address");
-    // Refused on Unix, an unusable address on Windows: either way not this
-    // side's own setup, so a caller dials again.
-    assert_ne!(direct.kind(), std::io::ErrorKind::InvalidInput);
-    assert_eq!(RelayRefusal::carried(&direct), None);
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap();
-    let connected = dial_gateway(&address.to_string(), None, None, Duration::from_secs(5)).unwrap();
-    assert_eq!(connected.peer_addr().unwrap(), address);
-}
-
 #[test]
 fn one_shot_exits_release_only_their_own_shared_stop_sockets() {
     use crate::read_only_sync::infrastructure::gateway::tests::session::{peer, send};
-    use nessa_protocol::product::generated::{product_event, product_method, SessionTermination};
+    use nessa_product_values::shapes::ConnectionCloseReason;
+    use nessa_product_values::shapes::ConnectionEnded;
     use nessa_protocol::product::passive_read::wire_scope;
-    use nessa_protocol::product_contract::generated::SessionCloseReason;
     use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, ResponseFrame};
     use serde_json::json;
     struct Wall;
@@ -818,8 +714,6 @@ fn one_shot_exits_release_only_their_own_shared_stop_sockets() {
         Arc::new(Time(Instant::now())) as Arc<dyn MonotonicClock>,
     );
     let stop = ReadStop::new();
-    // A separate live operation shares cancellation with each one-shot below.
-    // No background thread or timing race is needed to hold its socket open.
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let mut sibling_socket = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     let (mut sibling_peer, _) = listener.accept().unwrap();
@@ -836,13 +730,16 @@ fn one_shot_exits_release_only_their_own_shared_stop_sockets() {
             Id::new("gateway").unwrap(),
             Id::new(conversation.to_string()).unwrap(),
             Id::new("incarnation").unwrap(),
-            nessa_sdk::infrastructure::session_storage::physical_record_schema(),
+            nessa_session_records::physical_record_schema(),
             Id::new("epoch-3").unwrap(),
         );
         let (endpoint, server) = peer(move |socket| {
             while let Some(text) = socket.read_text() {
                 let reading = RequestFrame::decode(&text).unwrap();
-                assert_eq!(reading.method, product_method::CONVERSATION_RECORDS_HEAD);
+                assert_eq!(
+                    reading.method,
+                    nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD
+                );
                 if success {
                     send(
                         socket,
@@ -859,9 +756,9 @@ fn one_shot_exits_release_only_their_own_shared_stop_sockets() {
                         socket,
                         OutgoingMessage::Event(
                             EventFrame::push(
-                                product_event::SESSION_TERMINATED,
-                                &SessionTermination {
-                                    code: SessionCloseReason::ProtocolIncompatible,
+                                nessa_product_values::events::CONNECTION_ENDED,
+                                &ConnectionEnded {
+                                    code: ConnectionCloseReason::ProtocolIncompatible,
                                     retryable: false,
                                     retry_after_ms: None,
                                 },
@@ -950,7 +847,7 @@ fn scoped_stop_registration_drop_and_late_registration_keep_their_owners() {
     first.register(&first_socket).unwrap();
     second.register(&second_socket).unwrap();
     assert_eq!(stop.lock().len(), 2);
-    first.release(); // Explicit close and later drop are idempotent and scoped.
+    first.release();
     assert_eq!(stop.lock().len(), 1);
     drop(first);
     assert_eq!(stop.lock().len(), 1);
@@ -994,16 +891,14 @@ async fn a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages(
 #[cfg(feature = "joined-record-pilot")]
 #[tokio::test]
 async fn a_catalogue_refresh_continues_only_when_the_record_refusal_keeps_its_connection() {
-    use nessa_protocol::product::generated::product_method;
-
     for method in [
-        product_method::CONVERSATION_RECORDS_HEAD,
-        product_method::CONVERSATION_RECORDS_PAGE,
+        nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD,
+        nessa_contract_sessions::methods::names::SESSIONS_LIST_RECORDS,
     ] {
         for refusal in [
             RecordReadErrorCode::SourcePreparing,
             RecordReadErrorCode::WrongOwner,
-            RecordReadErrorCode::Forbidden,
+            RecordReadErrorCode::NotAllowed,
         ] {
             warm_focused_read(FocusedReadCase::Refused(method, refusal)).await;
         }
@@ -1043,15 +938,12 @@ async fn warm_focused_read(case: FocusedReadCase) {
         gateway::tests::session::{connect, peer, request, send, PeerSocket},
     };
     use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
-    use nessa_protocol::conversation::domain::{
+    use nessa_product_codecs::record_read::{decode_page_request, encode_page};
+    use nessa_protocol::product::passive_read::wire_scope;
+    use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
+    use nessa_session_view::domain::{
         conversation_catalogue_schema, conversation_catalogue_stream,
     };
-    use nessa_protocol::product::{
-        generated::product_method,
-        passive_read::wire_scope,
-        record_read::{decode_page_request, encode_page},
-    };
-    use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
     use nessa_sync::replication::{
         application::ReplicaStore,
         catalogue::CatalogueStore,
@@ -1069,7 +961,10 @@ async fn warm_focused_read(case: FocusedReadCase) {
 
     fn answer_record_head(socket: &mut PeerSocket, scope: &Scope, head: u64) {
         let ask = request(socket);
-        assert_eq!(ask.method, product_method::CONVERSATION_RECORDS_HEAD);
+        assert_eq!(
+            ask.method,
+            nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD
+        );
         respond(
             socket,
             &ask,
@@ -1079,7 +974,10 @@ async fn warm_focused_read(case: FocusedReadCase) {
 
     fn answer_page(socket: &mut PeerSocket, after: u64, record: Record) {
         let ask = request(socket);
-        assert_eq!(ask.method, product_method::CONVERSATION_RECORDS_PAGE);
+        assert_eq!(
+            ask.method,
+            nessa_contract_sessions::methods::names::SESSIONS_LIST_RECORDS
+        );
         let requested =
             decode_page_request(&serde_json::from_value(ask.params["request"].clone()).unwrap())
                 .unwrap();
@@ -1130,8 +1028,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
         .cache
         .commit_grant_entries(
             receiver.as_str(),
-            "grant-log",
-            1,
+            "grant-log:1",
             &[(
                 scope.stream().as_str().to_owned(),
                 false,
@@ -1161,7 +1058,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
     cache.select_live_grants(move || Some(selection.clone()));
 
     if matches!(case, FocusedReadCase::CatalogueInterrupted { .. }) {
-        nessa_local_database::rusqlite::Connection::open(root.path().join("cache/cache.sqlite3"))
+        nessa_data::local::rusqlite::Connection::open(root.path().join("cache/cache.sqlite3"))
             .unwrap()
             .execute_batch(
                 "CREATE TRIGGER refuse_third_record BEFORE INSERT ON transcript_records
@@ -1176,7 +1073,10 @@ async fn warm_focused_read(case: FocusedReadCase) {
     let catalogue_scope = catalogue.clone();
     let (endpoint, gateway) = peer(move |socket| {
         let first = request(socket);
-        assert_eq!(first.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+        assert_eq!(
+            first.method,
+            nessa_contract_sessions::methods::names::SESSIONS_GET_CATALOG_HEAD
+        );
         respond(
             socket,
             &first,
@@ -1184,7 +1084,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
         );
         match case {
             FocusedReadCase::Refused(method, error) => {
-                if method == product_method::CONVERSATION_RECORDS_PAGE {
+                if method == nessa_contract_sessions::methods::names::SESSIONS_LIST_RECORDS {
                     answer_record_head(socket, &first_scope, head);
                 }
                 let failed = request(socket);
@@ -1197,8 +1097,8 @@ async fn warm_focused_read(case: FocusedReadCase) {
                         "one conversation",
                     )),
                 );
-                if error == RecordReadErrorCode::Forbidden {
-                    assert!(request_quiet(socket).is_none());
+                if error == RecordReadErrorCode::NotAllowed {
+                    assert!(socket.read_text().is_none());
                     return;
                 }
             }
@@ -1208,7 +1108,10 @@ async fn warm_focused_read(case: FocusedReadCase) {
                     answer_page(socket, after, record);
                 }
                 let metadata = request(socket);
-                assert_eq!(metadata.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+                assert_eq!(
+                    metadata.method,
+                    nessa_contract_sessions::methods::names::SESSIONS_GET_CATALOG_HEAD
+                );
                 if budget_expired {
                     clock.0.store(5_000, Ordering::SeqCst);
                 }
@@ -1223,7 +1126,10 @@ async fn warm_focused_read(case: FocusedReadCase) {
         }
         for _ in 0..2 {
             let metadata = request(socket);
-            assert_eq!(metadata.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+            assert_eq!(
+                metadata.method,
+                nessa_contract_sessions::methods::names::SESSIONS_GET_CATALOG_HEAD
+            );
             respond(
                 socket,
                 &metadata,
@@ -1233,15 +1139,18 @@ async fn warm_focused_read(case: FocusedReadCase) {
         let manifest = request(socket);
         assert_eq!(
             manifest.method,
-            product_method::CONVERSATION_CATALOGUE_MANIFEST
+            nessa_contract_sessions::methods::names::SESSIONS_LIST_CATALOG
         );
         respond(
             socket,
             &manifest,
-            json!({"request": manifest.params["request"], "entries": [], "hasMore": false}),
+            json!({"request": manifest.params["request"], "items": [], "hasMore": false}),
         );
         let metadata = request(socket);
-        assert_eq!(metadata.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+        assert_eq!(
+            metadata.method,
+            nessa_contract_sessions::methods::names::SESSIONS_GET_CATALOG_HEAD
+        );
         respond(
             socket,
             &metadata,
@@ -1264,7 +1173,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
         .unwrap()
         .unwrap();
     match case {
-        FocusedReadCase::Refused(_, RecordReadErrorCode::Forbidden) => {
+        FocusedReadCase::Refused(_, RecordReadErrorCode::NotAllowed) => {
             assert_eq!(outcome, Err(ReadFailure::Refused));
             assert_eq!(progress.completed, 0);
         }
@@ -1279,8 +1188,8 @@ async fn warm_focused_read(case: FocusedReadCase) {
         }
     }
     assert_eq!(
-        cache.cache.grant_cursor(receiver.as_str()).unwrap(),
-        Some(("grant-log".to_owned(), 1))
+        cache.cache.grant_place(receiver.as_str()).unwrap(),
+        Some("grant-log:1".to_owned())
     );
     let advanced = cache.transcript_progress(&scope).unwrap().downloaded;
     match case {
@@ -1315,16 +1224,12 @@ async fn warm_focused_read(case: FocusedReadCase) {
     gateway.join().unwrap();
 }
 
-/// A budget that cancels the grant wait, or the transcript copy that follows
-/// a frame, is unreachable. A caller stop stays stopped. Neither moves the
-/// committed cursor.
 #[test]
 fn a_grant_follow_its_budget_cut_short_is_unreachable_and_a_stop_stays_stopped() {
-    use crate::read_only_sync::infrastructure::gateway::tests::session::{peer, send};
+    use crate::read_only_sync::infrastructure::gateway::tests::session::{
+        answer_grant_follow, peer, tell_grants,
+    };
     use nessa_auth::adapters::pairing::{NativeIdentity, OsEntropy};
-    use nessa_protocol::product::generated::{product_event, product_method};
-    use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
-    use serde_json::json;
     use std::sync::mpsc;
 
     let stop = ReadStop::new();
@@ -1356,22 +1261,7 @@ fn a_grant_follow_its_budget_cut_short_is_unreachable_and_a_stop_stays_stopped()
     let clock = Arc::new(Moved(std::sync::atomic::AtomicU64::new(0)));
     let (ready, heard) = mpsc::channel();
     let (endpoint, gateway) = peer(move |socket| {
-        let opened = request_quiet(socket);
-        assert_eq!(
-            opened.as_ref().map(|frame| frame.method.as_str()),
-            Some(product_method::GRANTS_SUBSCRIBE)
-        );
-        let opened = opened.expect("subscribe");
-        send(
-            socket,
-            OutgoingMessage::Response(
-                nessa_protocol::protocol::ResponseFrame::success(
-                    &opened.id,
-                    &json!({"subscriptionId": "1"}),
-                )
-                .unwrap(),
-            ),
-        );
+        answer_grant_follow(socket).unwrap();
         let _ = ready.send(());
         while socket.read_text().is_some() {}
     });
@@ -1392,7 +1282,7 @@ fn a_grant_follow_its_budget_cut_short_is_unreachable_and_a_stop_stays_stopped()
         |_| {},
     );
     assert_eq!(unread.0, Err(ReadFailure::Unreachable));
-    assert_eq!(cache.cache.grant_cursor("receiver").unwrap(), None);
+    assert_eq!(cache.cache.grant_place("receiver").unwrap(), None);
     drop(cache);
     advancing.join().unwrap();
     gateway.join().unwrap();
@@ -1401,41 +1291,8 @@ fn a_grant_follow_its_budget_cut_short_is_unreachable_and_a_stop_stays_stopped()
     let clock = Arc::new(Moved(std::sync::atomic::AtomicU64::new(0)));
     let (ready, heard) = mpsc::channel();
     let (endpoint, gateway) = peer(move |socket| {
-        let opened = request_quiet(socket).expect("subscribe");
-        send(
-            socket,
-            OutgoingMessage::Response(
-                nessa_protocol::protocol::ResponseFrame::success(
-                    &opened.id,
-                    &json!({"subscriptionId": "1"}),
-                )
-                .unwrap(),
-            ),
-        );
-        send(
-            socket,
-            OutgoingMessage::Event(
-                EventFrame::push(
-                    product_event::GRANTS_CHANGED,
-                    &json!({
-                        "subscriptionId": "1",
-                        "cursor": {"incarnation": "inc", "position": "1"},
-                        "complete": true,
-                        "replaces": true,
-                        "snapshotId": "4",
-                        "grants": [{
-                            "conversationId": conversation,
-                            "absent": false,
-                            "capabilities": "read",
-                            "policyRevision": "1"
-                        }]
-                    }),
-                    1,
-                    0,
-                )
-                .unwrap(),
-            ),
-        );
+        answer_grant_follow(socket).unwrap();
+        tell_grants(socket, "a:log:1", true, &[(conversation, Some("1"))]);
         let _ = ready.send(());
         while socket.read_text().is_some() {}
     });
@@ -1457,65 +1314,35 @@ fn a_grant_follow_its_budget_cut_short_is_unreachable_and_a_stop_stays_stopped()
         |_| {},
     );
     assert_eq!(copied.0, Err(ReadFailure::Unreachable));
-    assert_eq!(cache.cache.grant_cursor("receiver").unwrap(), None);
+    assert_eq!(cache.cache.grant_place("receiver").unwrap(), None);
     drop(cache);
     advancing.join().unwrap();
     gateway.join().unwrap();
 }
 
-/// Incomplete pages of one snapshot stop at the staging budget, and the
-/// committed cursor stays where it was.
 #[test]
-fn an_incomplete_grant_snapshot_past_its_budget_leaves_the_cursor() {
-    use crate::read_only_sync::infrastructure::gateway::tests::session::{peer, send};
-    use nessa_protocol::product::generated::{product_event, product_method};
-    use nessa_protocol::protocol::{EventFrame, OutgoingMessage, ResponseFrame};
+fn spec_follow_028_a_start_past_what_may_wait_keeps_no_place() {
+    use crate::read_only_sync::infrastructure::gateway::tests::session::{
+        answer_grant_follow, peer, send_follow,
+    };
+
     use serde_json::json;
 
     let (endpoint, gateway) = peer(move |socket| {
-        let opened = request_quiet(socket).expect("subscribe");
-        assert_eq!(opened.method, product_method::GRANTS_SUBSCRIBE);
-        send(
-            socket,
-            OutgoingMessage::Response(
-                ResponseFrame::success(&opened.id, &json!({"subscriptionId": "1"})).unwrap(),
-            ),
-        );
-        for page in 0..6_u64 {
-            send(
-                socket,
-                OutgoingMessage::Event(
-                    EventFrame::push(
-                        product_event::GRANTS_CHANGED,
-                        &json!({
-                            "subscriptionId": "1",
-                            "cursor": {"incarnation": "inc", "position": "0"},
-                            "complete": false,
-                            "replaces": page == 0,
-                            "snapshotId": "7",
-                            "grants": [{
-                                "conversationId": format!("page-{page}"),
-                                "absent": false,
-                                "capabilities": "x".repeat(100_000),
-                                "policyRevision": "1"
-                            }]
-                        }),
-                        1,
-                        0,
-                    )
-                    .unwrap(),
-                ),
-            );
-            let Some(asking) = request_quiet(socket) else {
-                break;
-            };
-            assert_eq!(asking.method, product_method::GRANTS_PAGE);
-            send(
-                socket,
-                OutgoingMessage::Response(
-                    ResponseFrame::success(&asking.id, &json!({"subscriptionId": "1"})).unwrap(),
-                ),
-            );
+        answer_grant_follow(socket).unwrap();
+        for index in 0..6 {
+            let mut frame = json!({
+                "followId": "grants",
+                "more": true,
+                "change": {
+                    "sessionId": format!("conversation-{index}"),
+                    "grant": {"capabilities": "x".repeat(100_000), "revision": "1"},
+                },
+            });
+            if index == 0 {
+                frame["whole"] = json!(true);
+            }
+            send_follow(socket, nessa_contract_desk::events::FOLLOWS_CHANGED, &frame);
         }
         while socket.read_text().is_some() {}
     });
@@ -1531,16 +1358,9 @@ fn an_incomplete_grant_snapshot_past_its_budget_leaves_the_cursor() {
         |_| {},
     );
     assert_eq!(failed.0, Err(ReadFailure::Protocol));
-    assert_eq!(cache.cache.grant_cursor("receiver").unwrap(), None);
+    assert_eq!(cache.cache.grant_place("receiver").unwrap(), None);
     drop(cache);
     gateway.join().unwrap();
-}
-
-fn request_quiet(
-    socket: &mut crate::read_only_sync::infrastructure::gateway::tests::session::PeerSocket,
-) -> Option<nessa_protocol::protocol::RequestFrame> {
-    let text = socket.read_text()?;
-    nessa_protocol::protocol::RequestFrame::decode(&text).ok()
 }
 
 #[test]
@@ -1558,10 +1378,10 @@ fn focusing_live_with_backfill_trims_two_views_and_counts_the_pending_open() {
         chats.views.last_mut().unwrap().pending = false;
         peers.push(gateway);
     }
-    let (started, subscribed) = std::sync::mpsc::channel();
+    let (started, followed) = std::sync::mpsc::channel();
     let (opening, opening_peer) = peer(move |socket| {
         let asked = request(socket);
-        assert_eq!(asked.method, "conversation.subscribe");
+        assert_eq!(asked.method, "sessions.followView");
         started.send(()).unwrap();
         while socket.read_text().is_some() {}
     });
@@ -1584,7 +1404,7 @@ fn focusing_live_with_backfill_trims_two_views_and_counts_the_pending_open() {
             chats.views.len() + 1,
             native_follow_chat_slots(false, false)
         );
-        subscribed.recv_timeout(Duration::from_secs(3)).unwrap();
+        followed.recv_timeout(Duration::from_secs(3)).unwrap();
         let slots = native_follow_chat_slots(true, true);
         chats.trim_to_slots(slots, Some(focused));
         assert_eq!(chats.views.len() + 1, slots);
@@ -1630,4 +1450,204 @@ fn spec_ndev_155_the_connector_without_a_direct_address_goes_through_the_relay_o
 
     let refused = connector(None).connect(None, Duration::from_secs(5));
     assert!(matches!(refused, Err(error) if error.kind() == std::io::ErrorKind::AddrNotAvailable));
+}
+
+#[test]
+fn spec_follow_029_any_order_of_grants_and_copies_ends_with_what_is_held_now() {
+    use crate::read_only_sync::infrastructure::cache::ReadOnlyCache;
+
+    type Told = (String, bool, Option<String>, i64);
+    const RECEIVER: &str = "receiver";
+    const CHATS: [&str; 2] = ["a", "b"];
+
+    #[derive(Clone, Copy)]
+    enum Step {
+        Toggle(usize),
+        Change(usize),
+        StartOver,
+        CopyOne,
+        CopyFindsNothing,
+        Cut,
+    }
+    const STEPS: [Step; 8] = [
+        Step::Toggle(0),
+        Step::Toggle(1),
+        Step::Change(0),
+        Step::Change(1),
+        Step::StartOver,
+        Step::CopyOne,
+        Step::CopyFindsNothing,
+        Step::Cut,
+    ];
+    const LENGTH: u32 = 4;
+
+    struct Run<'a> {
+        store: &'a mut ReadOnlyCache,
+        log: Vec<(usize, Option<i64>)>,
+        told: usize,
+        pending: Option<PendingGrant>,
+        uncopied: [bool; 2],
+    }
+
+    impl Run<'_> {
+        fn held(&self, chat: usize) -> Option<i64> {
+            self.log
+                .iter()
+                .rev()
+                .find(|(told, _)| *told == chat)
+                .and_then(|(_, held)| *held)
+        }
+
+        fn change(&mut self, chat: usize, held: bool) {
+            let place = i64::try_from(self.log.len()).unwrap() + 1;
+            self.log.push((chat, held.then_some(place)));
+        }
+
+        fn row(&self, chat: usize) -> Told {
+            let held = self.held(chat);
+            let capabilities = held.map(|_| "read".to_owned());
+            (
+                CHATS[chat].to_owned(),
+                held.is_none(),
+                capabilities,
+                held.unwrap_or(0),
+            )
+        }
+
+        fn tell(&mut self, start: bool) {
+            let changed = |chat: &usize| self.log[self.told..].iter().any(|(told, _)| told == chat);
+            let chats: Vec<usize> = (0..CHATS.len())
+                .filter(|chat| match start {
+                    true => self.held(*chat).is_some(),
+                    false => changed(chat),
+                })
+                .collect();
+            let entries: Vec<Told> = chats.iter().map(|chat| self.row(*chat)).collect();
+            self.told = self.log.len();
+            for chat in 0..CHATS.len() {
+                self.uncopied[chat] =
+                    self.held(chat).is_some() && (self.uncopied[chat] || chats.contains(&chat));
+            }
+            self.store
+                .withdraw_grant_entries(RECEIVER, start, &entries)
+                .unwrap();
+            let current = self.store.grant_present(RECEIVER).unwrap();
+            for (chat, ..) in &current {
+                let chat = CHATS.iter().position(|id| id == chat).unwrap();
+                assert!(self.held(chat).is_some(), "a revoked chat stays");
+            }
+            let place = format!("log:{}", self.told);
+            let earlier = self.pending.take();
+            let frame = PendingGrant::stage(place, start, entries, &current, earlier);
+            assert!(frame.entries.iter().all(|(_, removed, ..)| !removed));
+            for (chat, id) in CHATS.iter().enumerate() {
+                let copying =
+                    |copy: &PendingGrantCopy| copy.grant.0 == *id && copy.status == CopyStop::More;
+                assert!(
+                    !self.uncopied[chat] || frame.copies.iter().any(copying),
+                    "{id} is told and never copied"
+                );
+            }
+            self.pending = Some(frame);
+            self.finish();
+        }
+
+        fn copy(&mut self, found: bool) {
+            let Some(frame) = &mut self.pending else {
+                return;
+            };
+            let (index, copy) = frame.next_copy().unwrap();
+            let chat = CHATS.iter().position(|id| *id == copy.grant.0).unwrap();
+            frame.copied(
+                index,
+                if found {
+                    CopyStop::Held
+                } else {
+                    CopyStop::Gone
+                },
+            );
+            self.uncopied[chat] = false;
+            if !found {
+                self.change(chat, false);
+                let row = self.row(chat);
+                self.store
+                    .withdraw_grant_entries(RECEIVER, false, &[row])
+                    .unwrap();
+            }
+            self.finish();
+        }
+
+        fn finish(&mut self) {
+            if let Some(frame) = self.pending.take_if(|frame| frame.next_copy().is_none()) {
+                assert_eq!(self.uncopied, [false; 2], "a place kept before its copies");
+                self.store
+                    .commit_grant_entries(RECEIVER, &frame.place, &frame.entries)
+                    .unwrap();
+            }
+        }
+    }
+
+    let (_root, mut cache) = open_cache(Arc::new(Still));
+    for order in 0..STEPS.len().pow(LENGTH) {
+        cache
+            .cache
+            .withdraw_grant_entries(RECEIVER, true, &[])
+            .unwrap();
+        cache
+            .cache
+            .commit_grant_entries(RECEIVER, "log:0", &[])
+            .unwrap();
+        let mut run = Run {
+            store: &mut cache.cache,
+            log: Vec::new(),
+            told: 0,
+            pending: None,
+            uncopied: [false; 2],
+        };
+        run.change(0, true);
+        run.tell(false);
+        run.copy(true);
+        let mut left = order;
+        for _ in 0..LENGTH {
+            let step = STEPS[left % STEPS.len()];
+            left /= STEPS.len();
+            match step {
+                Step::Toggle(chat) => {
+                    run.change(chat, run.held(chat).is_none());
+                    run.tell(false);
+                }
+                Step::Change(chat) => {
+                    if run.held(chat).is_some() {
+                        run.change(chat, true);
+                        run.tell(false);
+                    }
+                }
+                Step::StartOver => run.tell(true),
+                Step::CopyOne => run.copy(true),
+                Step::CopyFindsNothing => run.copy(false),
+                Step::Cut => {
+                    run.pending = None;
+                    run.uncopied = [false; 2];
+                    let kept = run.store.grant_place(RECEIVER).unwrap().unwrap();
+                    run.told = kept.strip_prefix("log:").unwrap().parse().unwrap();
+                    run.tell(false);
+                }
+            }
+        }
+        while run.pending.is_some() {
+            run.copy(true);
+        }
+        run.tell(false);
+        let now: Vec<_> = (0..CHATS.len())
+            .filter_map(|chat| Some((CHATS[chat].to_owned(), "read".to_owned(), run.held(chat)?)))
+            .collect();
+        let present = run.store.grant_present(RECEIVER).unwrap();
+        assert_eq!(present, now, "order {order}");
+        let kept = run.store.grant_place(RECEIVER).unwrap();
+        assert_eq!(
+            kept,
+            Some(format!("log:{}", run.log.len())),
+            "order {order}"
+        );
+    }
 }

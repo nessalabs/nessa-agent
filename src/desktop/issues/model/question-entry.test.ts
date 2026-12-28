@@ -46,7 +46,7 @@ const question = (
   ...extra,
 })
 
-const entry = (entryId: string, at: number) => ({ entryId, at })
+const entry = (entryId: string, at: number) => ({ entryId, atMs: at })
 
 describe("the decided rows on an issue's Activity", () => {
   it("comes from what the entry shows, never from the issue", () => {

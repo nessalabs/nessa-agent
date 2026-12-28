@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openChat } from "../pages/chat.ts"
 import { STEP_MS, isEnded, replyText, sendFromDock, waitForTurn } from "../turns.ts"
+import { newChat, sendText, stopTurnOf } from "../../src/client-steps.ts"
 
 const OWNED_PREFIX = "OWNED "
 const CHILD_OWNED_PREFIX = "CHILD-OWNED "
@@ -18,22 +19,21 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const unrelated = await client.conversation.create({ agent: "claude" })
-    const unrelatedId = unrelated.conversationId
-    const parent = await client.conversation.create({ agent: "codex" })
-    const parentId = parent.conversationId
+    const unrelated = await newChat(client, { agent: "claude" })
+    const unrelatedId = unrelated.sessionId
+    const parent = await newChat(client, { agent: "codex" })
+    const parentId = parent.sessionId
 
+    let unrelatedExecution: string | undefined
     try {
       await world.agent("claude").queueTurn({
         steps: [{ do: "text", chunks: ["UNRELATED WAITING"] }, { do: "wait-cancel" }],
       })
       const unrelatedPrompt = "hold unrelated conversation"
-      await client.conversation.submit(
-        client.conversation.prepare(unrelatedId, unrelatedPrompt),
-      )
+      await sendText(client, unrelatedId, unrelatedPrompt)
       const unrelatedTurn = await waitFor(
         async () => {
-          const view = await client.conversation.read(unrelatedId)
+          const view = await client.sessions.get({ sessionId: unrelatedId })
           return view.messages.find(
             (each) =>
               each.userText === unrelatedPrompt &&
@@ -46,12 +46,13 @@ export default story(
         "the unrelated turn to reach its waiting state",
       )
       assert.ok(unrelatedTurn !== undefined)
+      unrelatedExecution = unrelatedTurn.turnId
 
       await world.agent("codex").queueTurn({
         steps: [{ do: "text", chunks: ["seed reply"] }, { do: "end" }],
       })
       const seedPrompt = "seed parent before stop tree"
-      await client.conversation.submit(client.conversation.prepare(parentId, seedPrompt))
+      await sendText(client, parentId, seedPrompt)
       const seed = await waitForTurn(
         client,
         parentId,
@@ -106,10 +107,10 @@ export default story(
       const seenBeforeParent = await sendFromDock(client, parentId, dock, parentPrompt)
       const parentRunning = await waitFor(
         async () => {
-          const view = await client.conversation.read(parentId)
+          const view = await client.sessions.get({ sessionId: parentId })
           const turn = view.messages.find(
             (each) =>
-              !seenBeforeParent.has(each.executionId) &&
+              !seenBeforeParent.has(each.turnId) &&
               each.userText === parentPrompt &&
               each.status === "running",
           )
@@ -136,9 +137,9 @@ export default story(
 
       const childSeedTurn = await waitFor(
         async () => {
-          const view = await client.conversation.read(childId)
+          const view = await client.sessions.get({ sessionId: childId })
           return view.messages.find(
-            (each) => each.executionId === seedExecutionId && each.status === "completed",
+            (each) => each.turnId === seedExecutionId && each.status === "completed",
           )
         },
         (found) => found !== undefined,
@@ -146,16 +147,16 @@ export default story(
         "the child seed turn to complete",
       )
       assert.ok(childSeedTurn !== undefined)
-      assert.equal(childSeedTurn.agent?.conversationId, parentId)
-      assert.equal(childSeedTurn.agent?.executionId, parentRunning.turn.executionId)
+      assert.equal(childSeedTurn.agent?.sessionId, parentId)
+      assert.equal(childSeedTurn.agent?.turnId, parentRunning.turn.turnId)
 
       await waitFor(
         async () => {
-          const view = await client.conversation.read(parentId)
+          const view = await client.sessions.get({ sessionId: parentId })
           return view.messages.some(
             (each) =>
-              each.agent?.conversationId === childId &&
-              each.agent?.executionId === seedExecutionId &&
+              each.agent?.sessionId === childId &&
+              each.agent?.turnId === seedExecutionId &&
               each.status === "queued",
           )
         },
@@ -193,10 +194,10 @@ export default story(
       })
 
       const childPrompt = "spawn grandchild"
-      await client.conversation.submit(client.conversation.prepare(childId, childPrompt))
+      await sendText(client, childId, childPrompt)
       const childRunning = await waitFor(
         async () => {
-          const view = await client.conversation.read(childId)
+          const view = await client.sessions.get({ sessionId: childId })
           const turn = view.messages.find(
             (each) => each.userText === childPrompt && each.status === "running",
           )
@@ -219,10 +220,10 @@ export default story(
 
       const grandchildRunning = await waitFor(
         async () => {
-          const view = await client.conversation.read(grandchildId)
+          const view = await client.sessions.get({ sessionId: grandchildId })
           return view.messages.find(
             (each) =>
-              each.executionId === grandchildExecutionId &&
+              each.turnId === grandchildExecutionId &&
               each.status === "running" &&
               replyText(each).includes("GRANDCHILD WAITING"),
           )
@@ -232,13 +233,11 @@ export default story(
         "the grandchild to reach its waiting turn",
       )
       assert.ok(grandchildRunning !== undefined)
-      assert.equal(grandchildRunning.agent?.conversationId, childId)
-      assert.equal(grandchildRunning.agent?.executionId, childRunning.turn.executionId)
+      assert.equal(grandchildRunning.agent?.sessionId, childId)
+      assert.equal(grandchildRunning.agent?.turnId, childRunning.turn.turnId)
 
-      const beforeStopView = await client.conversation.read(parentId)
-      const beforeStopIds = new Set(
-        beforeStopView.messages.map((each) => each.executionId),
-      )
+      const beforeStopView = await client.sessions.get({ sessionId: parentId })
+      const beforeStopIds = new Set(beforeStopView.messages.map((each) => each.turnId))
       const beforeStopFrames = await world.agent("codex").frames()
       const lastSeqBeforeStop = beforeStopFrames.at(-1)?.seq ?? 0
       const parentPromptFrame = [...beforeStopFrames].reverse().find((entry) => {
@@ -275,16 +274,16 @@ export default story(
         "the parent turn to settle cancelled",
       )
       assert.equal(stoppedParent.turn.status, "cancelled")
-      assert.equal(stoppedParent.turn.executionId, parentRunning.turn.executionId)
+      assert.equal(stoppedParent.turn.turnId, parentRunning.turn.turnId)
 
       for (const [id, executionId] of [
-        [childId, childRunning.turn.executionId],
+        [childId, childRunning.turn.turnId],
         [grandchildId, grandchildExecutionId],
       ] as const) {
         const settledDescendant = await waitFor(
           async () => {
-            const view = await client.conversation.read(id)
-            const turn = view.messages.find((each) => each.executionId === executionId)
+            const view = await client.sessions.get({ sessionId: id })
+            const turn = view.messages.find((each) => each.turnId === executionId)
             return turn !== undefined && isEnded(turn.status) ? turn : undefined
           },
           (found) => found !== undefined,
@@ -297,7 +296,7 @@ export default story(
       for (const id of [parentId, childId, grandchildId]) {
         await waitFor(
           async () => {
-            const view = await client.conversation.read(id)
+            const view = await client.sessions.get({ sessionId: id })
             return (
               view.queueComplete &&
               view.messages.every((each) => isEnded(each.status)) &&
@@ -319,11 +318,13 @@ export default story(
         .first()
         .waitFor({ state: "visible", timeout: STEP_MS })
 
-      const parentAfterStop = await client.conversation.read(parentId)
+      const parentAfterStop = await client.sessions.get({
+        sessionId: parentId,
+      })
       assert.deepEqual(
         parentAfterStop.messages
-          .filter((each) => !beforeStopIds.has(each.executionId))
-          .map((each) => each.executionId),
+          .filter((each) => !beforeStopIds.has(each.turnId))
+          .map((each) => each.turnId),
         [],
         "a cancellation report restarted the stopped parent",
       )
@@ -345,15 +346,16 @@ export default story(
         "a post-Stop session/prompt frame was dispatched to the stopped parent session",
       )
 
-      const unrelatedAfterStop = await client.conversation.read(unrelatedId)
+      const unrelatedAfterStop = await client.sessions.get({
+        sessionId: unrelatedId,
+      })
       const unrelatedActive = unrelatedAfterStop.messages.find(
-        (each) => each.executionId === unrelatedTurn.executionId,
+        (each) => each.turnId === unrelatedTurn.turnId,
       )
       assert.equal(unrelatedActive?.status, "running")
       assert.equal(
-        unrelatedAfterStop.pending.filter(
-          (each) => each.executionId === unownedExecutionId,
-        ).length,
+        unrelatedAfterStop.pending.filter((each) => each.turnId === unownedExecutionId)
+          .length,
         1,
       )
 
@@ -376,11 +378,11 @@ export default story(
 
       await waitFor(
         async () => {
-          const view = await client.conversation.read(parentId)
+          const view = await client.sessions.get({ sessionId: parentId })
           const released = view.messages.some(
             (each) =>
-              each.agent?.conversationId === childId &&
-              each.agent?.executionId === seedExecutionId &&
+              each.agent?.sessionId === childId &&
+              each.agent?.turnId === seedExecutionId &&
               each.status === "completed",
           )
           return (
@@ -395,7 +397,11 @@ export default story(
       )
       assert.deepEqual(window.errors(), [])
     } finally {
-      await client.stopThread(unrelatedId).catch(() => {})
+      if (unrelatedExecution !== undefined)
+        await stopTurnOf(client, {
+          sessionId: unrelatedId,
+          turnId: unrelatedExecution,
+        }).catch(() => {})
     }
   },
 )

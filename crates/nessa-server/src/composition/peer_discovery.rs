@@ -1,13 +1,11 @@
-//! Discovery key agreement on the pinned session, and the LAN announcement
-//! that carries one rotating token per paired peer. Neither path enrolls.
 use nessa_auth::{
-    adapters::local::{GrantorPeer, LocalCredentialStore},
     application::ports::Clock,
     domain::{
         pairing::{DeviceKey, PublicIntent},
         CredentialId,
     },
 };
+use nessa_auth_adapters::local::{DeviceStore, GrantorPeer};
 use nessa_client_core::pairing::NativeClientError;
 use nessa_peer_gateways::{
     application::{
@@ -30,9 +28,8 @@ use std::{
 };
 use tokio::{sync::watch, task::JoinHandle};
 
-/// The granting side of discovery, stored on the peer's pairing record.
 pub(super) struct RegistryDiscovery {
-    pub store: Arc<LocalCredentialStore>,
+    pub store: Arc<DeviceStore>,
     pub clock: Arc<dyn Clock>,
 }
 
@@ -98,7 +95,6 @@ fn random_bytes() -> Option<[u8; 32]> {
     Some(bytes)
 }
 
-/// Announces while `stop` is false, and withdraws on the way out.
 pub(super) struct LanTask {
     stop: watch::Sender<bool>,
     task: JoinHandle<()>,
@@ -107,7 +103,7 @@ pub(super) struct LanTask {
 impl LanTask {
     pub(super) fn start(
         peers: Arc<PeerCommands>,
-        store: Arc<LocalCredentialStore>,
+        store: Arc<DeviceStore>,
         clock: Arc<dyn Clock>,
         address: Option<SocketAddr>,
     ) -> Self {
@@ -187,9 +183,6 @@ async fn discovery_cycles(
     }
 }
 
-// Each network attempt is CONNECT (5s) plus TLS_DEADLINE (10s) and the
-// single ENROLLMENT_DEADLINE (30s), not a new allowance per frame. Stop is
-// observed before the next peer; local storage/worker drain is still joined.
 async fn drive_dialers(
     peers: &PeerCommands,
     stopped: &watch::Receiver<bool>,
@@ -272,9 +265,6 @@ fn dial_discovery(
                     return Err(NativeClientError::Storage(error));
                 }
                 Err(DiscoveryAuthoritySaveError::Unstored(error)) => {
-                    // The exact authority decision is known even if its audit
-                    // cannot be kept. Withdraw independently, then join this
-                    // owned attempt. Never recover publication from a diagnostic.
                     publication_stop.send_replace(true);
                     tracing::error!(?error, "LAN publication stopped: noncurrent authority evidence could not be stored");
                     return Err(NativeClientError::Storage(error));
@@ -312,7 +302,7 @@ fn refresh_interval() -> Duration {
 
 fn announce_payload(
     peers: &PeerCommands,
-    store: &LocalCredentialStore,
+    store: &DeviceStore,
     clock: &dyn Clock,
     address: SocketAddr,
 ) -> Option<Vec<u8>> {
@@ -364,8 +354,6 @@ fn push_grantor(macs: &mut Vec<[u8; 32]>, peer: &GrantorPeer) {
     }
 }
 
-/// Exercise the actual native discovery dial path from the composed two-gateway
-/// fixture without waiting a whole publication interval or advertising on LAN.
 #[cfg(test)]
 pub(super) async fn discovery_cycle_for_test(peers: &PeerCommands) -> bool {
     let (stop, stopped) = watch::channel(false);

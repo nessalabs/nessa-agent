@@ -10,6 +10,7 @@ import {
   reachedAway,
   reachedMore,
   reachedOffers,
+  offersToReach,
   reachedShown,
   reachedWork,
   type Reached,
@@ -17,7 +18,7 @@ import {
 import type { Share, SharesRead } from "./shares"
 
 const chat: Share = {
-  work: { kind: "conversation", id: "c1" },
+  work: { kind: "session", id: "c1" },
   subject: { kind: "person", id: "kai", organizationId: "acme" },
   access: "comment",
   ended: false,
@@ -68,6 +69,35 @@ describe("the gateways the window reaches", () => {
       { gatewayKey: "k", title: "Saurav's Mac" },
       { gatewayKey: "m", title: UNTITLED_GATEWAY },
     ])
+  })
+
+  it("[VISIT-017|test|another-sign-in-starts-empty] holds nothing of a visit made through another sign-in", () => {
+    const next = counter()
+    const through = (home: string) => [{ gatewayKey: "x", title: "X", through: home }]
+    const first = reachedOffers(new Map(), through("acme#1"), next)
+    const shown = reachedShown(first, "x", "live")
+    const held = reachedAnswered(shown, "x", 1, 1, read(chat))
+    expect(held.get("x")?.chats).toHaveLength(1)
+    expect(reachedOffers(held, through("acme#1"), next)).toBe(held)
+    const swapped = reachedOffers(held, through("acme#2"), next).get("x")
+    expect(swapped).toMatchObject({ through: "acme#2", shown: "opening", chats: [] })
+    expect(swapped?.route).not.toBe(held.get("x")?.route)
+  })
+
+  it("[VISIT-017|test|stays-with-its-home] goes on through the home a visit has while that one offers it or is unread", () => {
+    const by = (home: string) => ({ gatewayKey: "x", title: "X", through: home })
+    const [acme, beta] = [by("acme#1"), by("beta#1")]
+    const held = reachedOffers(new Map(), [beta], counter())
+    const chosen = (reached: Reached, read: (typeof acme)[], unread: string[] = []) =>
+      offersToReach(reached, read, unread).map((offer) => offer.through)
+    expect(chosen(new Map(), [acme, beta])).toEqual(["acme#1"])
+    expect(chosen(held, [acme, beta])).toEqual(["beta#1"])
+    expect(chosen(held, [acme], ["beta#1"])).toEqual(["beta#1"])
+    expect(chosen(held, [], ["beta#1"])).toEqual(["beta#1"])
+    expect(chosen(held, [acme])).toEqual(["acme#1"])
+    const ended = reachedShown(held, "x", "ended")
+    expect(chosen(ended, [acme], ["beta#1"])).toEqual(["acme#1"])
+    expect(chosen(ended, [], ["beta#1"])).toEqual([])
   })
 
   it("starts a new generation for a gateway offered again after it was withdrawn", () => {
@@ -197,7 +227,7 @@ describe("the gateways the window reaches", () => {
   })
 
   it("lists chats, projects and issues from a reached gateway", () => {
-    const project: Share = { ...chat, work: { kind: "channel", id: "p1" }, lead: "c9" }
+    const project: Share = { ...chat, work: { kind: "project", id: "p1" }, lead: "c9" }
     const issue: Share = { ...chat, work: { kind: "issue", id: "iss_1" } }
     expect(
       reachedWork(liveWith(read(chat, project, issue))).map((row) => row.share),
@@ -205,10 +235,10 @@ describe("the gateways the window reaches", () => {
   })
 
   it("takes a project's chats only in the reach they were asked in, and drops them with the share", () => {
-    const project: Share = { ...chat, work: { kind: "channel", id: "p1" }, lead: "c9" }
+    const project: Share = { ...chat, work: { kind: "project", id: "p1" }, lead: "c9" }
     const held = liveWith(read(project))
     const generation = held.get("k")?.generation ?? 0
-    const rows = [{ conversationId: "c3", title: "Tokens" }]
+    const rows = [{ sessionId: "c3", title: "Tokens" }]
     const stale = reachedProjectChats(held, "k", generation + 1, "p1", {
       seq: 1,
       answer: { rows, complete: true },

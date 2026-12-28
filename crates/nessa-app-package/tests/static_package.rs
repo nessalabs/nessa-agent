@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
 
 use nessa_app_package::{
-    parse_manifest, verify_package, AssetIntegrityError, CommandSubject, DesktopRequest,
-    PackageError, ServerRuntime, ViewOpens, ViewPlace, MAX_COMMANDS, MAX_FILES, MAX_MANIFEST_BYTES,
-    MAX_VIEWS, MAX_VIEW_TITLE_CHARS,
+    lent_call_params, parse_manifest, verify_package, AssetIntegrityError, CommandSubject,
+    DesktopRequest, InputRefused, InputType, PackageError, PackageManifest, ServerRuntime,
+    ViewOpens, ViewPlace, MAX_COMMANDS, MAX_FILES, MAX_MANIFEST_BYTES, MAX_TOOLS, MAX_VIEWS,
+    MAX_VIEW_TITLE_CHARS,
 };
 use nessa_types::app_identity::ExtensionAppIdError;
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -200,11 +201,11 @@ fn parses_version_icon_and_unique_capability_declarations_before_assets() {
     ]);
     input["icon"] = json!("icon.svg");
     input["requestedCapabilities"] = json!([
-        "chats.read",
-        "chats.change",
+        "sessions.read",
+        "sessions.change",
         "issues.read",
         "records.change",
-        "workspace.change"
+        "window.change"
     ]);
     let parsed = parse_manifest(encoded(&input)).unwrap();
     assert_eq!(parsed.package_version(), "1.0.0");
@@ -212,17 +213,17 @@ fn parses_version_icon_and_unique_capability_declarations_before_assets() {
     assert_eq!(parsed.requested_capabilities().len(), 5);
     assert!(parsed
         .requested_capabilities()
-        .contains(&AppRight::RecordsChange));
+        .contains(&PluginRight::RecordsChange));
     assert_eq!(
         parsed.verify_held(held()).unwrap_err(),
         PackageError::MissingAsset
     );
 
     for invalid in [
-        json!(["chats.read", "chats.read"]),
+        json!(["sessions.read", "sessions.read"]),
         json!(["list"]),
         json!(["admin"]),
-        json!(["chats.read", "chats.change", "chats.read"]),
+        json!(["sessions.read", "sessions.change", "sessions.read"]),
     ] {
         input["requestedCapabilities"] = invalid;
         assert_eq!(
@@ -308,7 +309,7 @@ fn with_server(entry: &str, runtime: &str) -> (Vec<u8>, BTreeMap<String, Vec<u8>
             .collect(),
     );
     input["server"] = json!({"entry": entry, "runtime": runtime});
-    input["requestedCapabilities"] = json!(["chats.read"]);
+    input["requestedCapabilities"] = json!(["sessions.read"]);
     (encoded(&input), assets)
 }
 
@@ -325,7 +326,6 @@ fn reads_a_declared_server_entry_run_by_node_or_bun() {
         record.manifest().server().unwrap().runtime(),
         ServerRuntime::Bun
     );
-    // A package without one is a static app.
     let plain = encoded(&manifest_of_held());
     assert!(verify_package(plain, held())
         .unwrap()
@@ -355,8 +355,6 @@ fn refuses_a_server_that_is_not_a_declared_script_for_its_runtime() {
             "{entry} {runtime}"
         );
     }
-    // A server signs in as the app, so a package asking for nothing in
-    // Nessa cannot have one.
     let (manifest, assets) = with_server("server/main.mjs", "node");
     let mut input: Value = serde_json::from_slice(&manifest).unwrap();
     input["requestedCapabilities"] = json!([]);
@@ -364,7 +362,6 @@ fn refuses_a_server_that_is_not_a_declared_script_for_its_runtime() {
         verify_package(encoded(&input), assets).unwrap_err(),
         PackageError::InvalidServer
     );
-    // The declaration takes exactly its two fields.
     let (manifest, assets) = with_server("server/main.mjs", "node");
     let mut input: Value = serde_json::from_slice(&manifest).unwrap();
     input["server"]["args"] = json!(["--inspect"]);
@@ -386,6 +383,8 @@ fn a_dynamic_starter_holds_its_server_and_asks_for_what_it_uses() {
     assert_eq!(server.runtime(), ServerRuntime::Bun);
     let main = std::str::from_utf8(starter.asset(server.entry()).unwrap()).unwrap();
     assert!(main.contains("from \"@nessa/client\""));
+    assert!(main.contains("sessions.create({ sessionId: id })"));
+    assert!(!main.contains("conversation"));
     assert_eq!(
         starter
             .manifest()
@@ -393,9 +392,8 @@ fn a_dynamic_starter_holds_its_server_and_asks_for_what_it_uses() {
             .iter()
             .copied()
             .collect::<Vec<_>>(),
-        [AppRight::ChatsChange,]
+        [PluginRight::SessionsChange,]
     );
-    // Naming a server asks to run it on each computer it is installed on.
     assert!(starter
         .manifest()
         .desktop()
@@ -406,7 +404,6 @@ fn a_dynamic_starter_holds_its_server_and_asks_for_what_it_uses() {
         .desktop()
         .clone();
     assert!(plain_asks.is_empty());
-    // It fits the inline profile Settings and the CLI exchange.
     nessa_app_package::scaffold_inline_package(
         "notes".into(),
         "1.0.0".into(),
@@ -431,7 +428,6 @@ fn a_manifest_may_ask_for_notifications_and_a_tray_item_and_nothing_else() {
         parsed.desktop().iter().copied().collect::<Vec<_>>(),
         [DesktopRequest::Notifications, DesktopRequest::Tray]
     );
-    // Running its own program is asked by naming a server, never declared.
     for invalid in [
         json!(["tray", "tray"]),
         json!(["camera"]),
@@ -466,7 +462,13 @@ fn spec_apppane_001_a_manifest_names_its_views_and_their_places() {
     input["views"] = json!([
         {"id": "home", "title": "Semester", "places": ["sidebar", "pane"]},
         {"id": "aside", "title": "Side chat", "places": ["pane"], "opens": "beside"},
+        {"id": "start", "title": "New tab", "places": ["newTab"]},
     ]);
+    assert!(matches!(
+        parse_manifest(encoded(&input)),
+        Err(PackageError::InvalidViews)
+    ));
+    input["requestedCapabilities"] = json!(["sessions.change"]);
     let parsed = parse_manifest(encoded(&input)).unwrap();
     let named: Vec<_> = parsed
         .views()
@@ -495,17 +497,220 @@ fn spec_apppane_001_a_manifest_names_its_views_and_their_places() {
                 vec![ViewPlace::Pane],
                 ViewOpens::Beside
             ),
+            (
+                "start",
+                Some("New tab"),
+                vec![ViewPlace::NewTab],
+                ViewOpens::Here
+            ),
         ]
     );
     assert!(parsed.asks_for_sidebar());
 }
 
 #[test]
+fn spec_companion_005_a_view_may_stand_beside_a_chat_and_only_there() {
+    let mut input = manifest(vec![declaration("index.html", b"abc")]);
+    input["views"] = json!([{"id": "phone", "title": "Phone", "places": ["focus"]}]);
+    let parsed = parse_manifest(encoded(&input)).unwrap();
+    assert_eq!(parsed.views()[0].places(), [ViewPlace::Focus]);
+    assert!(!parsed.asks_for_sidebar());
+}
+
+fn tap() -> Value {
+    json!({
+        "name": "tap",
+        "description": "Tap the screen",
+        "input": {
+            "x": {"type": "number", "description": "From the left, 0 to 1"},
+            "hold": {"type": "boolean", "description": "Keep the finger down", "optional": true}
+        },
+        "call": {"method": "simulators.tap", "params": {"fingers": 1}, "at": "deviceId"}
+    })
+}
+
+fn lending(places: &[&str], tools: Value) -> Result<PackageManifest, PackageError> {
+    let mut input = manifest(vec![declaration("index.html", b"abc")]);
+    input["views"] = json!([{"id": "phone", "title": "Phone", "places": places, "tools": tools}]);
+    parse_manifest(encoded(&input))
+}
+
+#[test]
+fn spec_lent_001_a_view_beside_a_chat_may_lend_tools() {
+    let parsed = lending(&["focus"], json!([tap()])).unwrap();
+    let [tool] = parsed.views()[0].tools() else {
+        panic!("one tool");
+    };
+    assert_eq!((tool.name(), tool.method()), ("tap", "simulators.tap"));
+    assert_eq!(tool.description(), "Tap the screen");
+    assert!(tool.needs_place());
+    assert!(tool.input()["hold"].optional && !tool.input()["x"].optional);
+}
+
+#[test]
+fn spec_lent_001_tools_nessa_cannot_lend_are_refused() {
+    let with = |change: &dyn Fn(&mut Value)| {
+        let mut tool = tap();
+        change(&mut tool);
+        json!([tool])
+    };
+    let many = |count: usize| {
+        let named = |at: usize| {
+            let mut tool = tap();
+            tool["name"] = json!(format!("tap-{at}"));
+            tool
+        };
+        json!((0..count).map(named).collect::<Vec<_>>())
+    };
+    assert_eq!(
+        lending(&["focus"], many(MAX_TOOLS)).unwrap().views()[0]
+            .tools()
+            .len(),
+        MAX_TOOLS
+    );
+    for invalid in [
+        json!([]),
+        many(MAX_TOOLS + 1),
+        json!([tap(), tap()]),
+        with(&|tool| tool["name"] = json!("Tap")),
+        with(&|tool| tool["name"] = json!("1tap")),
+        with(&|tool| tool["name"] = json!("")),
+        with(&|tool| tool["name"] = json!("t".repeat(33))),
+        with(&|tool| tool["description"] = json!("")),
+        with(&|tool| tool["description"] = json!("a\u{202e}b")),
+        with(&|tool| tool["description"] = json!("a\nb")),
+        with(&|tool| tool["input"]["x"]["type"] = json!("object")),
+        with(&|tool| tool["input"]["x"]["description"] = json!(" ")),
+        with(&|tool| tool["input"]["fingers"] = tool["input"]["x"].clone()),
+        with(&|tool| tool["input"]["deviceId"] = tool["input"]["x"].clone()),
+        with(&|tool| tool["call"]["params"]["deviceId"] = json!("other")),
+        with(&|tool| tool["call"]["method"] = json!("tap")),
+        with(&|tool| tool["call"]["method"] = json!("simulators.")),
+        with(&|tool| tool["call"]["method"] = json!("simulators.tap now")),
+    ] {
+        assert_eq!(
+            lending(&["focus"], invalid.clone()).unwrap_err(),
+            PackageError::InvalidTools,
+            "{invalid}"
+        );
+    }
+    for places in [&["pane"][..], &["sidebar"][..]] {
+        assert_eq!(
+            lending(places, json!([tap()])).unwrap_err(),
+            PackageError::InvalidTools
+        );
+    }
+}
+
+#[test]
+fn spec_lent_001_a_name_given_twice_in_a_tool_is_refused() {
+    let mut tool = tap();
+    tool["call"]["params"] = json!({"fingers": {"left": 1, "least": [{"right": null}]}});
+    let mut input = manifest(vec![declaration("index.html", b"abc")]);
+    input["views"] =
+        json!([{"id": "phone", "title": "Phone", "places": ["focus"], "tools": [tool]}]);
+    let written = input.to_string();
+    let hold = tap()["input"]["hold"].to_string();
+    assert!(parse_manifest(written.clone().into_bytes()).is_ok());
+    for (once, twice) in [
+        (r#""fingers":"#, r#""fingers":2,"fingers":"#.to_owned()),
+        (r#""left":"#, r#""left":2,"left":"#.to_owned()),
+        (r#""right":"#, r#""right":2,"right":"#.to_owned()),
+        (r#""hold":"#, format!(r#""hold":{hold},"hold":"#)),
+    ] {
+        assert_eq!(written.matches(once).count(), 1, "{once}");
+        assert_eq!(
+            parse_manifest(written.replace(once, &twice).into_bytes()).unwrap_err(),
+            PackageError::MalformedManifest,
+            "{once}"
+        );
+    }
+}
+
+#[test]
+fn spec_lent_003_what_a_tool_sends_is_its_own_then_the_agents() {
+    let parsed = lending(&["focus"], json!([tap()])).unwrap();
+    let tool = &parsed.views()[0].tools()[0];
+    let sends = |place, added: Value| {
+        let added = added.as_object().unwrap().clone();
+        lent_call_params(tool, place, added).map(Value::Object)
+    };
+    assert_eq!(
+        sends(Some("udid-1"), json!({"x": 0.5, "hold": true})),
+        Ok(json!({"x": 0.5, "hold": true, "fingers": 1, "deviceId": "udid-1"}))
+    );
+    assert!(sends(Some("udid-1"), json!({"x": 1})).is_ok());
+    for (place, added, refused) in [
+        (None, json!({"x": 0.5}), InputRefused::NoPlace),
+        (Some("a"), json!({}), InputRefused::Missing("x".into())),
+        (
+            Some("a"),
+            json!({"x": 0.5, "deviceId": "b"}),
+            InputRefused::NotTaken("deviceId".into()),
+        ),
+        (
+            Some("a"),
+            json!({"x": 0.5, "fingers": 9}),
+            InputRefused::NotTaken("fingers".into()),
+        ),
+        (
+            Some("a"),
+            json!({"x": "0.5"}),
+            InputRefused::WrongType("x".into(), InputType::Number),
+        ),
+    ] {
+        assert_eq!(sends(place, added), Err(refused));
+    }
+}
+
+#[test]
+fn spec_lent_001_an_input_may_be_sent_under_another_name_or_as_a_part() {
+    let whole =
+        |sent_as: &str| json!({"type": "integer", "description": "A number", "as": sent_as});
+    let tool = |input: Value| {
+        let mut tool = tap();
+        tool["input"] = input;
+        json!([tool])
+    };
+    let spot = json!({"x": whole("spot.x"), "y": whole("spot.y"), "id": whole("elementId")});
+    let parsed = lending(&["focus"], tool(spot)).unwrap();
+    let added = json!({"x": 1, "y": 2, "id": 3});
+    let sent = lent_call_params(
+        &parsed.views()[0].tools()[0],
+        Some("udid-1"),
+        added.as_object().unwrap().clone(),
+    );
+    assert_eq!(
+        sent.map(Value::Object),
+        Ok(json!({"spot": {"x": 1, "y": 2}, "elementId": 3, "fingers": 1, "deviceId": "udid-1"}))
+    );
+    for invalid in [
+        json!({"x": whole("spot.x"), "y": whole("spot.x")}),
+        json!({"x": whole("spot"), "y": whole("spot.y")}),
+        json!({"x": whole("y"), "y": {"type": "integer", "description": "Another"}}),
+        json!({"x": whole("deviceId")}),
+        json!({"x": whole("fingers.x")}),
+        json!({"x": whole("spot.")}),
+        json!({"x": whole(".x")}),
+        json!({"x": whole("spot.x.y")}),
+        json!({"x": whole("")}),
+    ] {
+        assert_eq!(
+            lending(&["focus"], tool(invalid.clone())).unwrap_err(),
+            PackageError::InvalidTools,
+            "{invalid}"
+        );
+    }
+}
+
+#[test]
 fn spec_apppane_001_views_nessa_cannot_offer_are_refused() {
-    let view = |id: &str, title: &str, places: serde_json::Value| json!({"id": id, "title": title, "places": places});
+    let view =
+        |id: &str, title: &str, places: Value| json!({"id": id, "title": title, "places": places});
     let pane = || json!(["pane"]);
     let long_title = "a".repeat(MAX_VIEW_TITLE_CHARS + 1);
     let mut input = manifest(vec![declaration("index.html", b"abc")]);
+    input["requestedCapabilities"] = json!(["sessions.change"]);
     for invalid in [
         json!([]),
         json!([view("a", "A", json!([]))]),
@@ -516,6 +721,11 @@ fn spec_apppane_001_views_nessa_cannot_offer_are_refused() {
             view("a", "A", json!(["sidebar"])),
             view("b", "B", json!(["sidebar"]))
         ]),
+        json!([
+            view("a", "A", json!(["sidebar", "newTab"])),
+            view("b", "B", json!(["newTab"]))
+        ]),
+        json!([view("a", "A", pane()), view("b", "B", json!(["newTab"]))]),
         json!([view("", "A", pane())]),
         json!([view("A", "A", pane())]),
         json!([view("a:b", "A", pane())]),
@@ -553,7 +763,7 @@ fn spec_plugcmd_001_a_manifest_names_its_commands_and_what_they_are_for() {
         .commands()
         .is_empty());
 
-    input["commands"] = json!([{"id": "open", "title": "Open", "on": ["chat"], "view": "main"}]);
+    input["commands"] = json!([{"id": "open", "title": "Open", "on": ["session"], "view": "main"}]);
     let whole = parse_manifest(encoded(&input)).unwrap();
     assert_eq!(whole.commands()[0].view(), "main");
 
@@ -562,8 +772,8 @@ fn spec_plugcmd_001_a_manifest_names_its_commands_and_what_they_are_for() {
         {"id": "aside", "title": "Side chat", "places": ["pane"], "opens": "beside"},
     ]);
     input["commands"] = json!([
-        {"id": "side-chat", "title": "Start side chat", "on": ["chat"], "view": "aside"},
-        {"id": "quiz", "title": "Quiz me", "on": ["chat"], "view": "aside"},
+        {"id": "side-chat", "title": "Start side chat", "on": ["session"], "view": "aside"},
+        {"id": "quiz", "title": "Quiz me", "on": ["session"], "view": "aside"},
     ]);
     let parsed = parse_manifest(encoded(&input)).unwrap();
     let named: Vec<_> = parsed
@@ -571,7 +781,7 @@ fn spec_plugcmd_001_a_manifest_names_its_commands_and_what_they_are_for() {
         .iter()
         .map(|command| (command.id(), command.title(), command.on(), command.view()))
         .collect();
-    let chat = &[CommandSubject::Chat][..];
+    let chat = &[CommandSubject::Session][..];
     assert_eq!(
         named,
         [
@@ -583,8 +793,8 @@ fn spec_plugcmd_001_a_manifest_names_its_commands_and_what_they_are_for() {
 
 #[test]
 fn spec_plugcmd_001_commands_nessa_cannot_offer_are_refused() {
-    let command = |id: &str, title: &str, on: serde_json::Value, view: &str| json!({"id": id, "title": title, "on": on, "view": view});
-    let chat = || json!(["chat"]);
+    let command = |id: &str, title: &str, on: Value, view: &str| json!({"id": id, "title": title, "on": on, "view": view});
+    let chat = || json!(["session"]);
     let long_title = "a".repeat(MAX_VIEW_TITLE_CHARS + 1);
     let mut input = manifest(vec![declaration("index.html", b"abc")]);
     input["views"] = json!([
@@ -595,7 +805,7 @@ fn spec_plugcmd_001_commands_nessa_cannot_offer_are_refused() {
         json!([]),
         json!([command("a", "A", json!([]), "aside")]),
         json!([command("a", "A", json!(["issue"]), "aside")]),
-        json!([command("a", "A", json!(["chat", "chat"]), "aside")]),
+        json!([command("a", "A", json!(["session", "session"]), "aside")]),
         json!([command("a", "A", chat(), "home")]),
         json!([command("a", "A", chat(), "gone")]),
         json!([
@@ -641,11 +851,28 @@ fn spec_plugcmd_001_an_app_that_runs_a_program_has_no_commands() {
         declaration("main.mjs", b"run"),
     ]);
     input["server"] = json!({"entry": "main.mjs", "runtime": "node"});
-    input["requestedCapabilities"] = json!(["chats.read"]);
+    input["requestedCapabilities"] = json!(["sessions.read"]);
     parse_manifest(encoded(&input)).unwrap();
-    input["commands"] = json!([{"id": "a", "title": "A", "on": ["chat"], "view": "main"}]);
+    input["commands"] = json!([{"id": "a", "title": "A", "on": ["session"], "view": "main"}]);
     assert_eq!(
         parse_manifest(encoded(&input)).unwrap_err(),
         PackageError::InvalidCommands
     );
+}
+
+#[test]
+fn spec_space_006_an_app_keeps_sessions_when_it_asks_to_start_or_change_them() {
+    let keeps = |asked: Value| {
+        let mut input = manifest_of_held();
+        input["requestedCapabilities"] = asked;
+        parse_manifest(encoded(&input)).unwrap().keeps_sessions()
+    };
+    assert!(keeps(json!(["sessions.change"])));
+    assert!(keeps(json!([
+        "artifacts.change",
+        "sessions.change.everywhere"
+    ])));
+    assert!(keeps(json!(["everything"])));
+    assert!(!keeps(json!([])));
+    assert!(!keeps(json!(["sessions.read.everywhere", "window.change"])));
 }

@@ -13,7 +13,7 @@ const product = "crates/nessa-server/src/product/read_access.rs"
 test("a cedar adapter directory may use the engine and implement the port", () => {
   for (const path of [
     adapter,
-    "crates/nessa-conversation/src/infrastructure/tool_policy/cedar/mod.rs",
+    "crates/nessa-conversation-stores/src/infrastructure/tool_policy/cedar/mod.rs",
   ])
     assert.deepEqual(
       policyEngineViolations(
@@ -148,7 +148,6 @@ test("out-of-line modules resolve the way rustc loads them", () => {
     ),
     [["crates/nessa-auth/tests/cedar.rs"]],
   )
-  // A file loaded through #[path] owns its own directory, like a mod.rs.
   assert.deepEqual(
     paths(
       moduleDeclarations(

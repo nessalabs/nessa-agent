@@ -1,52 +1,37 @@
-//! The gateway's connection to each configured MCP server for each harness
-//! session (ADR 344), composed before any agent is built.
-//!
-//! ```text
-//! AgentsConfig.mcpServers ──LaunchSettings::launch_set──▶ McpServers: the live set (each started by the gateway)
-//!                                 │ configured(), read at each provider open and each hello
-//!                                 ├──▶ StandIns: <this executable> mcp-relay <socket> <name> <keyed digest>
-//!                                 │             ──▶ every agent's session/new (AcpConfig.mcp_servers)
-//!                                 ├──▶ Relay: admits a stand-in against the digests now
-//!                                 ├◀── McpServerSettings::edit replaces it after each publish (`settings`)
-//!                                 └──▶ McpServerInspector: open_once for mcpServers.inspect (`settings`)
-//! ```
-//!
-//! Arrows are what each is built from. The digest is keyed with a secret
-//! minted for this process ([`ConfigurationKey`]), which the stand-ins and
-//! the relay share, and the stored servers' revision with it. On Unix the relay is composed even
-//! with no server configured, so a set replaced later reaches the next open.
-//! A relay socket that cannot be bound leaves MCP servers off for this run,
-//! logged: an agent is never handed a server directly instead, because then
-//! its calls and an app's would reach different sessions.
 use super::agent::{agent_search_path, AgentsConfig};
+use super::mcp_transport_authorization::TransportAuthorization;
 use super::runtime_config::{RuntimeConfig, MAX_CONFIG_BYTES};
 use crate::conversation::application::{AppCallPolicyEvaluator, DroppedContexts, McpAppAudit};
-use crate::conversation::infrastructure::CedarAppCallPolicyEvaluator;
 use crate::core::RunError;
 use crate::mcp_servers::{
     application::{BuiltInServer, McpServerSettings, TeamSession, Unfinished},
     domain::{relay_arguments, ConfigurationKey},
-    infrastructure::{
-        bind, built_in_digest, launch_digest, team_digest, BoundRelay, ConfigCheck, ConfigFiles,
-        ConfigJsonStore, ConversationGrants, DurableMcpServerAudit, LaunchSettings, LiveMcpServers,
-        McpServerInspector, OsConfigFiles, OsTokens, Relay, ResourceTicketStore, TeamSlot,
-        TicketEvent, TokenSource,
-    },
 };
-use crate::product::mcp_servers::list_fits;
 use crate::timer::clock;
+use nessa_conversation_local::mcp_servers::infrastructure::{
+    built_in_digest, launch_digest, team_digest, ConfigCheck, ConfigFiles, ConfigJsonStore,
+    ConversationGrants, LaunchSettings, LiveMcpServers, McpServerInspector, OsTokens, Relay,
+    ResourceTicketStore, TeamSlot, TicketEvent, TokenSource,
+};
+use nessa_conversation_local::mcp_servers::relay_socket::{bind, BoundRelay};
+use nessa_conversation_local::mcp_servers::{
+    DurableMcpServerAudit, OsConfigFiles, ReqwestExchange,
+};
+use nessa_conversation_stores::infrastructure::CedarAppCallPolicyEvaluator;
 use nessa_deployment::SlotId;
+use nessa_gateway_work::mcp_servers::list_fits;
 use nessa_mcp_authorization::application::AuthorizationOwner;
 use nessa_mcp_authorization::infrastructure::{
     FileAuthorizationAudit, FileRecords, HttpsOAuth, LoopbackCallback, OsEntropy, SystemAuthClock,
-    TransportAuthorization,
 };
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::{
+use nessa_sdk::mcp_servers::NoAuthorization;
+use nessa_sdk::sessions::SessionId;
+use nessa_sdk::{
     acp::sessions::{McpServerList, McpServerSource, StandInSessions, StdioMcpServer},
     clock::RuntimeClock,
     mcp::McpServers,
 };
+use nessa_telemetry::Runs;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashSet},
@@ -57,59 +42,24 @@ use std::{
 };
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
-/// How often the resource ticket store looks for tickets past their
-/// deadline between the calls it answers: an unredeemed ticket's bytes are
-/// let go of, and its expiry reported, at most this long after it.
 pub(super) const RESOURCE_TICKET_SWEEP: Duration = Duration::from_secs(5);
-/// How long the gateway's exit waits for its MCP App recorders, together,
-/// to record what was already reported: bounded, as the app calls' own
-/// records are, so a record that hangs does not hold the exit.
 pub(super) const RECORDERS_FINISH: Duration = Duration::from_secs(10);
 
-/// What composition hands the server lifecycle: the servers to start once it
-/// is listening and stop once conversations have, and the relay to serve.
 pub(super) struct McpComposition {
     pub(super) servers: McpServers,
-    /// How a stored server is launched, and the managed one: what each
-    /// change's live set is built with ([`settings`]).
     pub(super) launches: LaunchSettings,
     pub(super) relay: Arc<Relay>,
     pub(super) listener: BoundRelay,
-    /// This process's key for configuration digests: the stand-ins' and the
-    /// relay's, and the stored servers' revision ([`settings`]).
     pub(super) key: ConfigurationKey,
-    /// The MCP App resources held behind tickets: the conversation service
-    /// issues and releases on it, `GET /mcp-resources` redeems on it
-    /// (`ProductRouteState::with_resource_tickets`), and the server lifecycle
-    /// sweeps it (`ResourceTicketStore::sweep_periodically`). One instance,
-    /// shared by `Arc`.
     pub(super) resource_tickets: Arc<ResourceTicketStore>,
-    /// Each ticket's unredeemed end — expired, released, or dropped — as the
-    /// store reports it. Composition takes it once, for `audit_ticket_ends`,
-    /// beside the conversation service that audits an app's calls.
     pub(super) ticket_events: Option<UnboundedReceiver<TicketEvent>>,
-    /// The task recording those ends, once started: the server lifecycle
-    /// stops it last, after the conversations whose ends it records.
     pub(super) ticket_recorder: Option<AuditRecorder>,
-    /// The task recording each MCP App context the conversations' apps drop
-    /// unsent (`audit_context_drops`), once started: stopped beside the
-    /// ticket recorder, after the conversations whose drops it records.
     pub(super) context_drop_recorder: Option<AuditRecorder>,
-    /// Which chats are a team's and what their stand-ins reach, filled once
-    /// the conversation service and the team's credentials are composed.
     pub(super) team: TeamSlot,
-    /// Which server and tools an MCP App may reach: the Cedar bundle,
-    /// loaded and strictly validated once, for every conversation's apps.
     pub(super) app_policy: Arc<dyn AppCallPolicyEvaluator>,
 }
 
 impl McpComposition {
-    /// Start the recorders of what outlives an app's call, each writing to
-    /// `audit`: every ticket's unredeemed end (`audit_ticket_ends`, on the
-    /// store's events, taken once), and every held context's drop
-    /// (`audit_context_drops`). The sink the conversations' apps report
-    /// each drop to is returned, for the conversation service; both are
-    /// finished by [`finish_recorders`] after the conversations.
     pub(super) fn start_recorders(
         &mut self,
         audit: Arc<dyn McpAppAudit>,
@@ -119,11 +69,13 @@ impl McpComposition {
             self.ticket_recorder = Some(AuditRecorder {
                 what: "ticket ends",
                 stop,
-                task: tokio::spawn(crate::mcp_servers::infrastructure::audit_ticket_ends(
-                    events,
-                    audit.clone(),
-                    stopping,
-                )),
+                task: tokio::spawn(
+                    nessa_conversation_local::mcp_servers::infrastructure::audit_ticket_ends(
+                        events,
+                        audit.clone(),
+                        stopping,
+                    ),
+                ),
             });
         }
         let (dropped, drops) = unbounded_channel();
@@ -131,28 +83,22 @@ impl McpComposition {
         self.context_drop_recorder = Some(AuditRecorder {
             what: "context drops",
             stop,
-            task: tokio::spawn(crate::conversation::infrastructure::audit_context_drops(
-                drops, audit, stopping,
-            )),
+            task: tokio::spawn(
+                nessa_conversation_stores::infrastructure::audit_context_drops(
+                    drops, audit, stopping,
+                ),
+            ),
         });
-        Arc::new(dropped)
+        Arc::new(nessa_conversation_stores::infrastructure::ContextDropReports(dropped))
     }
 }
 
-/// A task recording what the conversations report after the command that
-/// caused it — a ticket's unredeemed end, or a held context's drop — named
-/// by `what` in its logs.
 pub(super) struct AuditRecorder {
     pub(super) what: &'static str,
     pub(super) stop: tokio::sync::oneshot::Sender<()>,
     pub(super) task: tokio::task::JoinHandle<()>,
 }
 
-/// Have every recorder in `recorders` record everything already reported,
-/// then stop — all at once, under the one `bound` — called once the
-/// conversations, and their apps, have ended. A recorder still recording at
-/// the bound is let go of, and said so
-/// (`recorders_finish_together_under_one_bound`).
 pub(super) async fn finish_recorders(
     recorders: impl IntoIterator<Item = AuditRecorder>,
     bound: Duration,
@@ -186,10 +132,6 @@ pub(super) fn relay_socket(namespace: &Path, slot: &SlotId, uid: u32) -> PathBuf
     PathBuf::from(format!("/tmp/nessa-mcp-{uid}")).join(format!("{name}.sock"))
 }
 
-/// What a configured server is started with, read through `lookup`: the
-/// locale and the user's own variables, and the agents' search path
-/// (`agent_search_path`) — the one the Nessa MCP shell tool had when an agent
-/// started it.
 pub(super) fn server_environment(
     captured: &crate::agents::application::Capture,
     lookup: impl Fn(&str) -> Option<OsString>,
@@ -206,10 +148,6 @@ pub(super) fn server_environment(
     environment
 }
 
-/// The stand-in for each server in `servers`, run by `gateway` over
-/// `socket`: the gateway's executable, `mcp-relay`, the socket, the server's
-/// name, and the digest of its command, arguments and environment keyed with
-/// `key` ([`launch_digest`]), which the relay compares at each hello.
 pub(super) fn stand_ins(
     servers: &McpServers,
     gateway: &str,
@@ -217,8 +155,6 @@ pub(super) fn stand_ins(
     key: &ConfigurationKey,
     built_in: &[Arc<dyn BuiltInServer>],
 ) -> Vec<StdioMcpServer> {
-    // The built-in server takes its name: a configured one of the same name
-    // is not offered beside it.
     let taken = |name: &str| built_in.iter().any(|server| server.name() == name);
     let mut stand_ins: Vec<StdioMcpServer> = servers
         .configured()
@@ -263,23 +199,15 @@ pub(super) fn stand_ins(
     stand_ins
 }
 
-/// The stand-ins for the live set, which every provider open reads
-/// ([`McpServerSource`]): an open gets the stand-ins for the servers
-/// configured then, and keeps them for its provider session's life.
 pub(super) struct StandIns {
     servers: McpServers,
     gateway: String,
     socket: String,
     key: ConfigurationKey,
-    /// The servers the gateway serves itself, offered beside the configured.
     built_in: Vec<Arc<dyn BuiltInServer>>,
     team: TeamSlot,
 }
 impl StandIns {
-    /// Stand-ins for `servers`, run by `gateway` over `socket`, their digests
-    /// keyed with `key`; `None` when the gateway's or the socket's path is
-    /// not UTF-8: a stand-in's command and arguments must be
-    /// ([`StdioMcpServer::problem`]).
     pub(super) fn new(
         servers: McpServers,
         gateway: &Path,
@@ -296,7 +224,6 @@ impl StandIns {
         })
     }
 
-    /// These stand-ins, a team chat's read from `team`.
     pub(super) fn with_team(mut self, team: TeamSlot) -> Self {
         self.team = team;
         self
@@ -312,8 +239,7 @@ impl StandIns {
             .filter(|server| !server.person_credentials())
             .cloned()
             .collect();
-        let room = nessa_sdk::infrastructure::acp::sessions::MAX_MCP_SERVERS
-            .saturating_sub(built_in.len());
+        let room = nessa_sdk::acp::sessions::MAX_MCP_SERVERS.saturating_sub(built_in.len());
         let offered: Vec<_> = team.iter().collect();
         if offered.len() > room {
             tracing::warn!(
@@ -347,7 +273,6 @@ impl StandIns {
         stand_ins
     }
 
-    /// These stand-ins, with the built-in servers beside them.
     pub(super) fn with_built_in(mut self, server: Vec<Arc<dyn BuiltInServer>>) -> Self {
         self.built_in = server;
         self
@@ -385,37 +310,31 @@ impl McpServerSource for StandIns {
     }
 }
 
-/// A new key for this process's configuration digests, drawn from `tokens`;
-/// `None` when the random source fails.
 pub(super) fn configuration_key(tokens: &dyn TokenSource) -> Option<ConfigurationKey> {
     let mut bytes = [0; 32];
     tokens.fill(&mut bytes).ok()?;
     Some(ConfigurationKey::new(bytes))
 }
 
-/// Take over `agents`' MCP servers: start nothing yet, bind the relay socket
-/// at `socket` ([`relay_socket`]), give each provider open the stand-ins, run
-/// by `gateway`, for the servers configured then, and give it a grant whose
-/// token its stand-ins carry. Composed with no server configured too, so a
-/// set replaced later ([`McpServers::replace`]) reaches the next open.
-/// `None` when the socket cannot be bound, a path is not UTF-8, or no key
-/// for the digests could be drawn — then `agents` is left with no MCP
-/// servers, and why is logged. `bundled` is whether this is the desktop
-/// gateway, whose managed server `desktop::configure` put in `agents` in
-/// place of any stored under its name ([`LaunchSettings::new`]).
-///
-/// # Errors
-///
-/// [`RunError::Agent`] when the configured servers could not all be launched
-/// as configured, or the MCP App call policy's bundle does not validate.
+#[derive(Default)]
+pub(super) struct GatewayServers {
+    pub(super) offered: Vec<Arc<dyn BuiltInServer>>,
+    pub(super) lent_tools: Option<Arc<dyn BuiltInServer>>,
+}
+
 pub(super) async fn compose(
     agents: &mut AgentsConfig,
     socket: &Path,
     gateway: &Path,
     environment: BTreeMap<OsString, OsString>,
     bundled: bool,
-    built_in: Vec<Arc<dyn BuiltInServer>>,
+    served: GatewayServers,
+    runs: Runs,
 ) -> Result<Option<McpComposition>, RunError> {
+    let GatewayServers {
+        offered: built_in,
+        lent_tools,
+    } = served;
     let mut names = HashSet::new();
     if built_in.iter().any(|server| !names.insert(server.name())) {
         return Err(RunError::Agent(
@@ -445,11 +364,8 @@ pub(super) async fn compose(
     servers
         .replace_all(launch_set, remotes)
         .map_err(|error| RunError::Agent(error.to_string()))?;
-    if let Some(http) = crate::mcp_servers::infrastructure::ReqwestExchange::new() {
-        servers.set_remote_transport(
-            Arc::new(http),
-            Arc::new(nessa_sdk::infrastructure::mcp::NoAuthorization),
-        );
+    if let Some(http) = ReqwestExchange::new() {
+        servers.set_remote_transport(Arc::new(http), Arc::new(NoAuthorization));
     } else {
         tracing::error!("remote MCP is unreachable this run: the HTTP client could not be built");
     }
@@ -491,15 +407,25 @@ pub(super) async fn compose(
             return Ok(None);
         }
     };
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let tokens = Arc::new(OsTokens);
+    let grants = match &lent_tools {
+        Some(_) => ConversationGrants::lending(tokens, socket.to_path_buf()),
+        None => ConversationGrants::new(tokens),
+    };
     agents.mcp_stand_ins = McpServerList::read_from(Arc::new(stand_ins));
     agents.stand_ins = StandInSessions::granted_by(Arc::new(grants.clone()));
+    let relay = Relay::new(Arc::new(servers.clone()), grants, key.clone())
+        .with_team(team.clone())
+        .with_runs(runs);
+    let relay = built_in
+        .into_iter()
+        .fold(relay, |relay, server| relay.with_built_in(server));
+    let relay = lent_tools
+        .into_iter()
+        .fold(relay, |relay, server| relay.with_lent_tools(server));
     let (ticket_ends, ticket_events) = unbounded_channel();
     Ok(Some(McpComposition {
-        relay: Arc::new(built_in.into_iter().fold(
-            Relay::new(servers.clone(), grants, key.clone()).with_team(team.clone()),
-            |relay, server| relay.with_built_in(server),
-        )),
+        relay: Arc::new(relay),
         team,
         key,
         servers,
@@ -517,13 +443,11 @@ pub(super) async fn compose(
     }))
 }
 
-/// The stored-server owner and the authorization owner for one gateway run.
 pub(super) struct ManagedMcp {
     pub(super) settings: McpServerSettings,
     pub(super) authorization: Arc<AuthorizationOwner>,
 }
 
-// Unix composition tests are the callers. A non-test build has none.
 #[cfg_attr(not(all(test, unix)), allow(dead_code))]
 pub(super) fn settings(
     mcp: &McpComposition,
@@ -534,7 +458,6 @@ pub(super) fn settings(
     Ok(manage(mcp, agents, config, audit)?.map(|managed| managed.settings))
 }
 
-/// [`settings`] together with the authorization owner, for the product routes.
 pub(super) fn manage(
     mcp: &McpComposition,
     agents: &AgentsConfig,
@@ -544,8 +467,6 @@ pub(super) fn manage(
     manage_over(mcp, agents, Arc::new(OsConfigFiles::new(config)), audit)
 }
 
-/// [`settings`] over `files`: the real file and its lock, or — in a test —
-/// something wrapped around them.
 #[cfg_attr(not(all(test, unix)), allow(dead_code))]
 pub(super) fn settings_over(
     mcp: &McpComposition,
@@ -612,11 +533,11 @@ fn manage_over(
             Arc::new(store),
             Arc::new(server_audit),
             Arc::new(LiveMcpServers::new(
-                mcp.servers.clone(),
+                Arc::new(mcp.servers.clone()),
                 mcp.launches.clone(),
             )),
             Arc::new(McpServerInspector::new(
-                mcp.servers.clone(),
+                Arc::new(mcp.servers.clone()),
                 mcp.launches.clone(),
                 Arc::new(RuntimeClock::new()),
             )),
@@ -627,7 +548,6 @@ fn manage_over(
     }))
 }
 
-/// The configured remote URL a bearer would be sent to.
 struct ConfiguredResources(McpServers);
 
 impl nessa_mcp_authorization::application::ResourceLookup for ConfiguredResources {
@@ -640,7 +560,6 @@ impl nessa_mcp_authorization::application::ResourceLookup for ConfiguredResource
     }
 }
 
-/// Closes the local sessions of one server name.
 struct NamedDrain(McpServers);
 
 #[async_trait::async_trait]
@@ -650,7 +569,6 @@ impl nessa_mcp_authorization::application::SessionDrain for NamedDrain {
     }
 }
 
-/// Used when the HTTPS client cannot be built. No request is sent.
 struct RefusingOAuth;
 
 #[async_trait::async_trait]
@@ -695,21 +613,6 @@ fn fallback_agents(agents: &AgentsConfig) -> Option<serde_json::Map<String, serd
     )]))
 }
 
-/// The gateway's MCP stop, in its one order: `settings` — when this gateway
-/// manages its stored servers — admits no more changes or inspections and
-/// stops the inspections under way (done already as cleanup began,
-/// `ProductRouteState::close_mcp_server_admission`), and drains every
-/// admitted one to its outcome record ([`McpServerSettings::shutdown`]);
-/// then `servers` stop, whatever
-/// the drain answered. Called once, by the gateway's cleanup
-/// (`root::cleanup_product`), after conversations
-/// (`the_mcp_stop_drains_admitted_writes_before_the_servers_stop`).
-///
-/// # Errors
-///
-/// [`Unfinished`] when the drain ran out of time: the servers are stopped
-/// all the same, and the shutdown report is not confirmed
-/// (`an_unfinished_drain_is_an_unconfirmed_shutdown`).
 pub(super) async fn stop(
     settings: Option<&McpServerSettings>,
     servers: &McpServers,

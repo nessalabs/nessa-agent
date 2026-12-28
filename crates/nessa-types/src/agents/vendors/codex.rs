@@ -2,7 +2,7 @@ use super::named;
 use crate::agents::launch::{
     BundledAdapter, LaunchFacts, ShellVariable, ShellVariableRole, TerminalProgram,
 };
-use crate::agents::{AccountKind, AgentDescriptor, Credential};
+use crate::agents::{AccountKind, AgentDescriptor, Credential, UsualModel};
 
 /// Codex's facts.
 pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
@@ -69,6 +69,10 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     key_hint: None,
     terminal_apps: &[named("codex"), named("openai-codex")],
     composer_default_model: None,
+    usual_model: Some(UsualModel {
+        model: named("gpt-6.1-sol"),
+        plans: false,
+    }),
 };
 
 impl crate::agents::AgentId {

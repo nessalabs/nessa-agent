@@ -16,11 +16,6 @@ import {
 } from "./shares-context"
 import "./shares.css"
 
-/**
- * Shared with you's page: the list, or a shared issue or project open in it.
- * A shared chat opens in the workspace's own chat view, as the person's
- * chats do.
- */
 export function SharedWithYouPage() {
   const sidebar = useSidebarView()
   const dispatch = useWorkspaceDispatch()
@@ -48,7 +43,7 @@ export function SharedWithYouPage() {
         onClose={close}
       />
     )
-  if (open?.kind === "channel")
+  if (open?.kind === "project")
     return (
       <SharedProject
         key={`${open.gatewayId ?? ""} ${open.id}`}
@@ -62,7 +57,7 @@ export function SharedWithYouPage() {
   return (
     <SharedList
       onOpen={(target) => {
-        if (target.kind === "conversation")
+        if (target.kind === "session")
           openSessionId(qualifyEntityId(target.gatewayId ?? LOCAL_GATEWAY_ID, target.id))
         else
           sidebar?.dispatch({
@@ -78,11 +73,9 @@ export function SharedWithYouPage() {
   )
 }
 
-/** What a row opens: a shared chat, issue or project. */
 interface OpenTarget {
-  readonly kind: "conversation" | "issue" | "channel"
+  readonly kind: "session" | "issue" | "project"
   readonly id: string
-  /** The id of the reach of another person's gateway it is on, when it is not on the window's own. */
   readonly gatewayId?: string
 }
 
@@ -149,17 +142,16 @@ function SharedList({ onOpen }: { onOpen: (target: OpenTarget) => void }) {
 
 const kindLabel = {
   issue: "Issue",
-  conversation: "Chat",
-  channel: "Project",
+  session: "Chat",
+  project: "Project",
 } as const
 
 const untitled = {
   issue: "Untitled issue",
-  conversation: "Untitled chat",
-  channel: "Untitled project",
+  session: "Untitled chat",
+  project: "Untitled project",
 } as const
 
-/** Who offered a reached gateway, by the organization's people the window knows. */
 function offeredBy(
   from: Parameters<typeof subjectName>[0] | undefined,
   known: Parameters<typeof subjectName>[1],
@@ -171,20 +163,13 @@ function ownerName(share: Share, known: Parameters<typeof subjectName>[1]): stri
   return share.owner ? subjectName(share.owner, known) : "Someone"
 }
 
-/** Where a row's work is, when it is on another person's own gateway the window reaches. */
 interface RowPlace {
   readonly gatewayKey: string
   readonly gatewayId: string
-  /** The gateway's name, as its offer gives it. */
   readonly title: string
   readonly away: boolean
 }
 
-/**
- * One piece of work shared with the person, wherever it is: its owner and
- * access, and for work on another person's own gateway, that gateway's name
- * and whether it is away.
- */
 function SharedRow({
   share,
   ownerName: owner,
@@ -216,7 +201,7 @@ function SharedRow({
             : undefined
         }
       >
-        {share.work.kind === "conversation" ? (
+        {share.work.kind === "session" ? (
           share.owner ? (
             <OwnerMark owner={share.owner} name={owner} />
           ) : null

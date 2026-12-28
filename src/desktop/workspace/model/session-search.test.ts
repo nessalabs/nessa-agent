@@ -102,6 +102,30 @@ describe("the switcher's rows", () => {
     ).toBe(true)
   })
 
+  it("NOPROJECT-003: never offers no project as a project, on any computer", () => {
+    const none = (id: string): Channel => ({
+      id,
+      name: "No project",
+      sectionId: "labs",
+      private: false,
+      topic: "",
+    })
+    const rows = switcherRows({
+      query: "project",
+      sessions: [],
+      channels: [
+        ...channels,
+        none("gateway-conversations"),
+        none("gw:box:gateway-conversations"),
+        { ...none("side"), name: "side project" },
+      ],
+      channelId: "gateway",
+    })
+    expect(
+      rows.flatMap((row) => (row.kind === "channel" ? [row.channel.id] : [])),
+    ).toEqual(["side"])
+  })
+
   it("matches a session by its channel or agent when its title does not", () => {
     const rows = switcherRows({
       query: "codex",
@@ -194,5 +218,55 @@ describe("the switcher's rows", () => {
     expect(offered("side")).toEqual([["Apps", "aside", 4]])
     expect(offered("notes")).toEqual([["Apps", "aside", 0]])
     expect(offered("zzz")).toEqual([])
+  })
+
+  it("retains the first channel name for duplicate channel IDs and ignores default-project names", () => {
+    const duplicateChannels: Channel[] = [
+      { id: "dup", name: "alpha", sectionId: "labs", private: false, topic: "" },
+      { id: "dup", name: "omega", sectionId: "labs", private: false, topic: "" },
+      {
+        id: "gateway-conversations",
+        name: "No project",
+        sectionId: "labs",
+        private: false,
+        topic: "",
+      },
+    ]
+    const mixedSessions: SessionSummary[] = [
+      { ...session("s-dup", "Quiet thread"), channelId: "dup" },
+      {
+        ...session("s-default", "Standalone thread"),
+        channelId: "gateway-conversations",
+      },
+    ]
+    const alphaHits = switcherRows({
+      query: "alpha",
+      sessions: mixedSessions,
+      channels: duplicateChannels,
+      channelId: "dup",
+    })
+      .filter((row) => row.kind === "session")
+      .map((row) => row.session.id)
+    expect(alphaHits).toEqual(["s-dup"])
+
+    const omegaHits = switcherRows({
+      query: "omega",
+      sessions: mixedSessions,
+      channels: duplicateChannels,
+      channelId: "dup",
+    })
+      .filter((row) => row.kind === "session")
+      .map((row) => row.session.id)
+    expect(omegaHits).toEqual([])
+
+    const defaultProjectHits = switcherRows({
+      query: "project",
+      sessions: mixedSessions,
+      channels: duplicateChannels,
+      channelId: "dup",
+    })
+      .filter((row) => row.kind === "session")
+      .map((row) => row.session.id)
+    expect(defaultProjectHits).toEqual([])
   })
 })

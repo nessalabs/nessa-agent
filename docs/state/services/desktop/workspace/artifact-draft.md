@@ -50,7 +50,7 @@ stateDiagram-v2
     Editing --> Conflict: stale / a block both sides changed differently
     Conflict --> Conflict: Keep mine or Take theirs on one block
     Conflict --> Editing: every conflicting block settled
-    Editing --> Cap: version_cap / the draft stays here
+    Editing --> Cap: version_limit_reached / the draft stays here
 ```
 
 - **When it commits.** Done, closing the view, switching file, and every five

@@ -1,4 +1,5 @@
 import {
+  useContext,
   useId,
   useImperativeHandle,
   useLayoutEffect,
@@ -21,6 +22,9 @@ import {
   useWorkspaceSelector,
   useWorkspaceStore,
 } from "../../workspace/adapters/store/hooks"
+import { appName } from "../../installed-apps/model/app-name"
+import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
+import { AppFace } from "../../ui/app-face/app-face"
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
 import { terminalAgentOf } from "../../workspace/model/terminal"
 import { TerminalIcon } from "../../workspace/ui/terminals/terminal-icon"
@@ -29,11 +33,10 @@ import { useOpenTerminal } from "../../workspace/ui/terminals/use-open-terminal"
 import { boardCards, shownStatus } from "../model/issue-copy"
 import { newTabRows, type NewTabRow } from "../model/new-tab"
 import type { NewTabChoice } from "../model/project-tabs"
-import { leadOf } from "../adapters/store/project-tabs-root"
+import { channelOfPlace, leadOf } from "../adapters/store/project-tabs-root"
 import { modelsWhere } from "../../workspace/application/workspace-state"
 import {
   askInNewChat,
-  channelOfPlace,
   chooseInNewTab,
   newChatInNewTab,
 } from "../adapters/store/project-tabs-commands"
@@ -47,8 +50,14 @@ import {
 import { PlaceGlyph } from "./issue-glyphs"
 import { Kbd } from "@nessa-ui/react/kbd"
 import { isGeneral } from "../model/general-tabs"
-import { useSidebarView } from "../../workspace"
+import { spaceOf } from "../model/space"
+import { OwnChats } from "./own-chats"
+import { pageNames, useSidebarView } from "../../workspace"
+import { useHandoffs } from "../../workspace/ui/handover/use-handoffs"
+import { selectMayOpen } from "../adapters/store/places-slice"
+import { useIssuesSelector } from "./issues-selector"
 import "./new-tab.css"
+import { composing } from "../../ui/composing"
 
 export function NewTab({
   project,
@@ -66,8 +75,10 @@ export function NewTab({
   const sessions = useWorkspaceSelector((root) => root.workspace.sessions)
   const terminals = useWorkspaceSelector((root) => root.workspace.terminals)
   const lead = useWorkspaceSelector((root) => leadOf(root.workspace, project))
-  const channel = useWorkspaceSelector((root) => channelOfPlace(root.workspace, project))
-  const models = useWorkspaceSelector((root) => modelsWhere(root.workspace, project))
+  const channel = useIssuesSelector((root) =>
+    channelOfPlace(root as unknown as PlacesRoot, project),
+  )
+  const models = useWorkspaceSelector((root) => modelsWhere(root.workspace, channel))
   const terminalSource = useTerminalSource()
   const openTerminal = useOpenTerminal()
   const openTasks = useOpenTasks(project)
@@ -102,6 +113,22 @@ export function NewTab({
   const [showRecents] = useNewTabRecentsPreference()
   const recent = useVisits("")
   const general = isGeneral(project)
+  const inApp = spaceOf(project).kind === "app"
+  const listsTasks = useIssuesSelector((root) => selectMayOpen(root, project, "tasks"))
+  const { listing } = useContext(InstalledAppsContext)
+  const apps =
+    spaceOf(project).kind === "project" && listing.kind === "ready"
+      ? listing.apps
+          .filter((app) => app.mountedSidebar === true)
+          .map((app) => ({ appId: app.pluginId, name: appName(app.pluginId) }))
+      : []
+  const words = general
+    ? "Ask anything or enter a web address"
+    : "Search chats or enter a web address"
+  const handoffs = useHandoffs(inApp ? null : channel)
+  const listsArtifacts = useIssuesSelector((root) =>
+    selectMayOpen(root, project, "artifacts"),
+  )
   const rows = useMemo(
     () =>
       askFirst(
@@ -143,12 +170,8 @@ export function NewTab({
             autoFocus
             size="lg"
             className="project-new-tab-field"
-            aria-label={general ? "Ask anything" : "Search chats or enter a web address"}
-            placeholder={
-              general
-                ? "Ask anything or enter a web address"
-                : "Search chats or enter a web address"
-            }
+            aria-label={general ? "Ask anything" : words}
+            placeholder={words}
             role="combobox"
             aria-expanded={rows.length > 0}
             aria-controls={list}
@@ -160,7 +183,7 @@ export function NewTab({
               setAt(0)
             }}
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing || event.keyCode === 229) return
+              if (composing(event)) return
               if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                 if (rows.length === 0) return
                 event.preventDefault()
@@ -206,7 +229,7 @@ export function NewTab({
         {rows.length > 0 ? null : (
           <section className="project-new-tab-open" aria-label="Open">
             <h2 className="project-new-tab-head">Open</h2>
-            <div className="project-new-tab-tiles">
+            <div className="project-new-tab-tiles" data-in-app={inApp || undefined}>
               {general ? (
                 <>
                   <Tile
@@ -222,32 +245,42 @@ export function NewTab({
                       dispatch(issuesActions.allShown())
                     }}
                   />
-                  <Tile
-                    icon={<DesktopIcon name="library" />}
-                    label="Artifacts"
-                    onOpen={() => sidebar?.dispatch({ type: "showLibrary" })}
-                  />
                 </>
               ) : (
                 <>
-                  <Tile
-                    icon={<PlaceGlyph name="issues" />}
-                    label="Tasks"
-                    count={openTasks}
-                    onOpen={() => choose({ kind: "tasks" })}
-                  />
+                  {listsTasks ? (
+                    <Tile
+                      icon={<PlaceGlyph name="issues" />}
+                      label="Tasks"
+                      count={openTasks}
+                      onOpen={() => choose({ kind: "tasks" })}
+                    />
+                  ) : null}
                   <Tile
                     icon={<DesktopIcon name="search" />}
                     label="Chats"
                     onOpen={() => choose({ kind: "chats" })}
                   />
-                  <Tile
-                    icon={<DesktopIcon name="library" />}
-                    label="Artifacts"
-                    onOpen={() => choose({ kind: "artifacts" })}
-                  />
                 </>
               )}
+              {handoffs.isShown ? (
+                <Tile
+                  icon={<DesktopIcon name="handOff" />}
+                  label={pageNames.handoffs}
+                  count={handoffs.waiting}
+                  counted="waiting"
+                  onOpen={() => choose({ kind: "handoffs" })}
+                />
+              ) : null}
+              <Tile
+                icon={<DesktopIcon name="library" />}
+                label="Artifacts"
+                onOpen={() =>
+                  listsArtifacts
+                    ? choose({ kind: "artifacts" })
+                    : sidebar?.dispatch({ type: "showLibrary" })
+                }
+              />
               <Tile
                 icon={<DesktopIcon name="newSession" />}
                 label="New chat"
@@ -268,7 +301,10 @@ export function NewTab({
                     openingTerminalRef.current = true
                     setOpeningTerminal(true)
                     openTerminal({
-                      channelId: channelOfPlace(store.getState().workspace, project),
+                      channelId: channelOfPlace(
+                        store.getState() as unknown as PlacesRoot,
+                        project,
+                      ),
                       isCurrent: () => {
                         if (!mountedRef.current) return false
                         const state = store.getState() as unknown as {
@@ -304,7 +340,30 @@ export function NewTab({
                 onOpen={() => choose({ kind: "browser", url: "" })}
               />
             </div>
-            {showRecents === "on" && recent.length > 0 ? (
+            {apps.length > 0 ? (
+              <>
+                <h2 className="project-new-tab-head">Apps</h2>
+                <div className="project-new-tab-tiles" data-apps>
+                  {apps.map(({ appId, name }) => (
+                    <Tile
+                      key={appId}
+                      icon={<AppFace face={{ kind: "app", name }} size={16} />}
+                      label={name}
+                      title={name}
+                      onOpen={() =>
+                        choose({ kind: "view", view: { appId, at: null, title: name } })
+                      }
+                    />
+                  ))}
+                </div>
+              </>
+            ) : null}
+            {inApp ? (
+              <OwnChats
+                project={channel}
+                onOpen={(sessionId) => choose({ kind: "chat", sessionId })}
+              />
+            ) : showRecents === "on" && recent.length > 0 ? (
               <>
                 <h2 className="project-new-tab-head">Recent</h2>
                 <div className="project-new-tab-recent">
@@ -330,13 +389,20 @@ export function NewTab({
   )
 }
 
+type PlacesRoot = Parameters<typeof channelOfPlace>[0]
+
 function askFirst(general: boolean, rows: readonly NewTabRow[]): readonly NewTabRow[] {
   if (!general || rows[0]?.kind !== "search") return rows
   const ask = rows.find((row) => row.kind === "ask")
   return ask ? [ask, ...rows.filter((row) => row !== ask)] : rows
 }
 
-const openStatuses = new Set(["backlog", "todo", "working", "review"])
+const openStatuses: ReadonlySet<string> = new Set([
+  "backlog",
+  "todo",
+  "working",
+  "review",
+])
 
 function useOpenTasks(project: string): number {
   const copy = useWorkspaceSelector((root) =>
@@ -349,16 +415,22 @@ function useOpenTasks(project: string): number {
   )
 }
 
-function Tile({
+export function Tile({
+  autoFocus,
   icon,
   label,
+  title,
   count,
+  counted = "open",
   disabled,
   onOpen,
 }: {
+  autoFocus?: boolean
   icon: ReactNode
   label: string
+  title?: string
   count?: number
+  counted?: "open" | "waiting"
   disabled?: boolean
   onOpen: () => void
 }) {
@@ -366,8 +438,10 @@ function Tile({
     <button
       type="button"
       className="project-new-tab-tile"
+      autoFocus={autoFocus}
       disabled={disabled}
-      aria-label={count ? `${label}, ${count} open` : undefined}
+      title={title}
+      aria-label={count ? `${label}, ${count} ${counted}` : undefined}
       onClick={onOpen}
     >
       <span className="project-new-tab-tile-icon">

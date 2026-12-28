@@ -381,7 +381,7 @@ fn ledger(directory: &tempfile::TempDir) -> Ledger {
     let path = directory.path().join("egress").join("ledger.sqlite");
     nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
     Ledger::over(
-        nessa_sql::SqlStore::sqlite(&path, SCHEMA, nessa_deployment_core::Epoch::FIRST).unwrap(),
+        nessa_data::SqlStore::sqlite(&path, SCHEMA, nessa_deployment_core::Epoch::FIRST).unwrap(),
     )
 }
 
@@ -606,26 +606,27 @@ async fn spec_recon_002_a_new_account_keeps_its_first_day_until_it_is_written() 
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn spec_recon_001_a_ledger_made_before_provider_days_gets_them_when_opened() {
-    const BEFORE: nessa_sql::SqlSchema = nessa_sql::SqlSchema {
+    const BEFORE: nessa_data::SqlSchema = nessa_data::SqlSchema {
         name: SCHEMA.name,
         sqlite: concat!(
             "PRAGMA user_version = 1;\n",
             include_str!("../src/infrastructure/ledger.sql")
         ),
         postgres: "",
+        steps: &[],
     };
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("egress").join("ledger.sqlite");
     nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
     let old = Ledger::over(
-        nessa_sql::SqlStore::sqlite(&path, BEFORE, nessa_deployment_core::Epoch::FIRST).unwrap(),
+        nessa_data::SqlStore::sqlite(&path, BEFORE, nessa_deployment_core::Epoch::FIRST).unwrap(),
     );
     let red = red(EgressProvider::Anthropic);
     assert!(old.last_day(&red).await.is_err());
     drop(old);
     let open = || {
         Ledger::retrofitted(
-            nessa_sql::SqlStore::sqlite(&path, SCHEMA, nessa_deployment_core::Epoch::FIRST)
+            nessa_data::SqlStore::sqlite(&path, SCHEMA, nessa_deployment_core::Epoch::FIRST)
                 .unwrap(),
         )
         .unwrap()

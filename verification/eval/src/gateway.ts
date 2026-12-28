@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import type { HarnessVariant, ProcessContext } from "./api.ts"
+import { NO_MODEL, pointClaudeAt } from "./agents.ts"
 import { repoRoot } from "./capabilities.ts"
 import {
   EVAL_BUILD_COMMAND,
@@ -86,6 +87,8 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
         const configPath = join(namespace, "config.json")
         if (context.agents !== undefined && context.agents.length > 0)
           writeAgentConfig(configPath, join(directory, "workspace"), context.agents)
+        if (context.agents?.some((agent) => agent.realCli && agent.kind === "claude"))
+          pointClaudeAt(directory, NO_MODEL)
         if (options.native) {
           mkdirSync(namespace, { recursive: true, mode: 0o700 })
           const existing: unknown = existsSync(configPath)

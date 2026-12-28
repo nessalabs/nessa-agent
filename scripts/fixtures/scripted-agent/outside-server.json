@@ -1,0 +1,28 @@
+{
+  "turns": [
+    {
+      "when": "Which session",
+      "steps": [
+        { "do": "text", "chunks": ["${session.opening} ${session.id}"] },
+        { "do": "end" }
+      ]
+    },
+    {
+      "when": "Write it down",
+      "steps": [
+        { "do": "text", "chunks": ["One moment."] },
+        {
+          "do": "permission",
+          "tool": "Write",
+          "arguments": { "file_path": "/hello.txt", "content": "Hello there." },
+          "title": "Write hello.txt",
+          "on": {
+            "allow-once": [{ "do": "text", "chunks": ["Allowed."] }],
+            "deny-once": [{ "do": "text", "chunks": ["Denied."] }]
+          }
+        },
+        { "do": "end" }
+      ]
+    }
+  ]
+}

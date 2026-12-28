@@ -338,8 +338,6 @@ fn a_poll_keeps_its_window_across_slice_timeouts() {
     assert_eq!(reads.load(Ordering::SeqCst), 3);
 }
 
-/// Row W11: the peer ending the connection is an untyped close however the
-/// platform reports it; Windows reports a reset or abort, not end of stream.
 #[test]
 fn peer_reset_or_abort_is_an_untyped_close_and_other_errors_stay_transport() {
     for (kind, expected) in [

@@ -9,7 +9,7 @@ summary: Private intents, canonical cursors and causal delivery outcomes compose
 sourceRevision: "4b33de21f7fd68df83e308de4134ef1dda82f01f"
 parent: gateway
 sources:
-  - crates/nessa-conversation/src/infrastructure/store/share_grants.rs
+  - crates/nessa-conversation-stores/src/infrastructure/store/share_grants.rs
   - crates/nessa-server/tests/webhooks/infrastructure/product_delivery/discovery.rs
   - crates/nessa-webhooks/src/domain/value_objects/registration_lifecycle.rs
   - crates/nessa-webhooks/tests/domain/registration_lifecycle.rs
@@ -22,7 +22,7 @@ sources:
   - crates/nessa-webhooks/src/infrastructure/outbox/stop.rs
   - crates/nessa-webhooks/tests/infrastructure/outbox/registration_stop.rs
   - crates/nessa-webhooks/tests/infrastructure/outbox/stop_rows.rs
-  - crates/nessa-auth/tests/revocation.rs
+  - crates/nessa-auth-adapters/tests/revocation.rs
   - crates/nessa-webhooks/src/application/registration.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/intents.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/cancellation.rs
@@ -52,19 +52,19 @@ sources:
   - crates/nessa-webhooks/src/infrastructure/outbox/source_reset/mod.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/source_reset/store.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/source_reset/owner.rs
-  - crates/nessa-gateway/src/product/webhook_reset.rs
+  - crates/nessa-webhook-delivery/src/webhooks/places.rs
   - crates/nessa-webhooks/tests/infrastructure/outbox/owner_reset.rs
   - crates/nessa-server/tests/webhooks/infrastructure/product_delivery/owner_reset.rs
   - crates/nessa-server/tests/webhooks/infrastructure/product_delivery/owner_query.rs
   - protocol/product/v1.json
   - protocol/product/manifest.json
-  - packages/nessa-client/src/presentation/conversation-api.ts
+  - packages/nessa-client/src/application/client-chat.ts
   - crates/nessa-webhooks/src/infrastructure/outbox/source_reset/fact.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/source_reset/retention.rs
   - crates/nessa-webhooks/tests/infrastructure/outbox/cleanup.rs
   - crates/nessa-webhooks/tests/infrastructure/outbox.rs
   - crates/nessa-webhooks/tests/infrastructure/outbox/source_reset.rs
-  - crates/nessa-gateway/src/webhooks/infrastructure/runtime/delivery.rs
+  - crates/nessa-webhook-delivery/src/webhooks/infrastructure/runtime/delivery.rs
   - crates/nessa-server/tests/webhooks/infrastructure/product_delivery.rs
   - crates/nessa-server/src/composition/root.rs
   - crates/nessa-server/src/composition/local_auth.rs
@@ -291,9 +291,9 @@ The reset, attempt pin and public status changes are checked at the source
 revision recorded above. Whole-feature independent review and source-matched
 CI/platform/browser acceptance remain separate gates.
 
-`conversation.webhook.cursor` reads the current scoped checkpoint for a registered
+`sessions.getWebhookCursor` reads the current scoped checkpoint for a registered
 webhook target. While frozen, it returns the server-issued capture UUID as
-`requestId`. `conversation.webhook.reset` accepts that request, conversation and
+`requestId`. `sessions.resetWebhookCursor` accepts that request, conversation and
 target credential; it accepts no scope, epoch or offset from the caller. Both
 commands run under retained product ownership, fresh credential and Cedar checks.
 Reset uses existing owner and target-sharing policy with current target facts;
@@ -346,7 +346,7 @@ read deadline limits the caller's wait; retained runtime ownership keeps physica
 work, its credential hold and reader permit until completion even after timeout
 or caller loss. No native connection or attempt-pin mutex spans physical I/O.
 The query performs no audit publication, cursor advancement, queue or transport.
-`server.health` remains a separate read without physical source work.
+`gateway.getHealth` remains a separate read without physical source work.
 
 The browser stress step captures one Head after its unique visible witness turn
 commits, then waits for the native cursor to reach that fixed checkpoint in the
@@ -364,7 +364,7 @@ remains through physical completion, response/unposted settlement and consumed
 acknowledgement. Ordinary native mutations promptly return Unavailable throughout
 this interval, including publication outage. Canonical credential revoke and grant
 unshare independently commit and prevent later unauthorized dispatch. Read-only
-`server.health` exposes namespace pending outcome, temporary native exclusion and
+`gateway.getHealth` exposes namespace pending outcome, temporary native exclusion and
 the last operation-local refusal without database I/O or target/secret disclosure.
 Preparation refusal creates no pin, Sending, POST or attempt increment; paced
 registration rotation prevents a permanently refused target starving a sibling.
@@ -734,4 +734,4 @@ corrected remote platform or browser-stress pass.
 
 ## Bounded rule model
 
-Owns one attempt's durable Sending publication before POST, retained observation before outcome callbacks and cold unresolved Sending becoming Unknown. It deliberately excludes queue selection, cursor resets, retention cleanup, retries and registration stop histories; these are separate safety obligations, not proved by this model. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. Existing source checkpoints and historical test receipts retain their earlier scope. The scoped model review inspected `crates/nessa-gateway/src/webhooks/infrastructure/runtime/delivery.rs`, `crates/nessa-webhooks/src/domain/value_objects/delivery.rs`.
+Owns one attempt's durable Sending publication before POST, retained observation before outcome callbacks and cold unresolved Sending becoming Unknown. It deliberately excludes queue selection, cursor resets, retention cleanup, retries and registration stop histories; these are separate safety obligations, not proved by this model. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. Existing source checkpoints and historical test receipts retain their earlier scope. The scoped model review inspected `crates/nessa-webhook-delivery/src/webhooks/infrastructure/runtime/delivery.rs`, `crates/nessa-webhooks/src/domain/value_objects/delivery.rs`.

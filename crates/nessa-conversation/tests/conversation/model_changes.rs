@@ -1,18 +1,20 @@
-//! Live model controls preserve the native turn and commit a single selection.
 use super::*;
+use crate::application::SubmittedMessage;
 use crate::application::{ConversationModelRequestState, SelectionRecord};
 use crate::conversation_test_support::{access_policy, mode_fixture};
 use crate::infrastructure::LocalConversationStore;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::view::{
-    ConversationModelChangeEffect, ConversationModelChangeStatus,
-};
-use nessa_sdk::application::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
+use nessa_agent_ports::agent_execution::providers::{
     ExecutionReport, ObservationFailure, ObservationFailureCause, ProviderExecutionReply,
     ProviderOperationFailure, ProviderSessionState,
 };
-use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_store::InMemoryStorage;
+use nessa_session_view::domain::ConversationModelId;
+use nessa_session_view::view::{ConversationModelChangeEffect, ConversationModelChangeStatus};
 use std::time::Duration;
+use uuid::Uuid;
 
 fn caller() -> ConversationCaller {
     ConversationCaller {
@@ -24,9 +26,6 @@ fn caller() -> ConversationCaller {
     }
 }
 
-// Read the current public keyed-content contract, including the full review's
-// turn/request identities. The view's key remains its immutable identity while
-// a model or preset control is pending.
 async fn listed_model_review(
     service: &ConversationService,
     id: &ConversationId,
@@ -52,7 +51,7 @@ async fn listed_model_review(
         "the fixture review fits one content range"
     );
     let review: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(review["review"].as_str(), Some(key.as_str()));
+    assert_eq!(review["reviewId"].as_str(), Some(key.as_str()));
     review
 }
 
@@ -102,7 +101,7 @@ async fn spec_model_030_s4_native_applied() {
     let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
     let native = live
         .agent
-        .session_manager()
+        .session()
         .snapshot()
         .await
         .unwrap()
@@ -120,13 +119,13 @@ async fn spec_model_030_s4_native_applied() {
     assert_eq!(selected.model, requested);
     assert_eq!(selected.effect, ConversationModelChangeEffect::NextTurn);
     assert_eq!(
-        live.agent.active_execution_id().unwrap().as_str(),
+        live.agent.state().running().cloned().unwrap().as_str(),
         "ongoing"
     );
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
     assert_eq!(provider.close_calls.load(Ordering::SeqCst), 0);
     assert_eq!(provider.cancel_calls.load(Ordering::SeqCst), 0);
-    let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+    let snapshot = live.agent.session().snapshot().await.unwrap();
     assert_eq!(snapshot.provider_context, native);
     let record = snapshot.model_change.as_ref().unwrap();
     assert_eq!(record.actor(), &actor.actor().unwrap());
@@ -155,7 +154,7 @@ async fn spec_model_030_s4_native_applied() {
     finish.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            if live.agent.active_execution_id().is_none() {
+            if live.agent.state().running().is_none() {
                 break;
             }
             tokio::task::yield_now().await;
@@ -264,7 +263,7 @@ async fn a_pending_model_control_keeps_the_original_review_answerable_after_call
     assert_eq!(during.permissions.len(), 1);
     assert_eq!(
         during.permissions[0].review,
-        review["review"].as_str().unwrap()
+        review["reviewId"].as_str().unwrap()
     );
     changing.abort();
     assert!(changing.await.unwrap_err().is_cancelled());
@@ -273,9 +272,9 @@ async fn a_pending_model_control_keeps_the_original_review_answerable_after_call
         service.answer(
             id.clone(),
             caller(),
-            review["executionId"].as_str().unwrap().to_owned(),
+            review["turnId"].as_str().unwrap().to_owned(),
             review["permissionId"].as_str().unwrap().to_owned(),
-            review["review"].as_str().unwrap().to_owned(),
+            review["reviewId"].as_str().unwrap().to_owned(),
             "allow".into(),
             PermissionCaller::Owner,
         ),
@@ -306,7 +305,7 @@ async fn a_pending_model_control_keeps_the_original_review_answerable_after_call
     finish_turn.send(()).unwrap();
     let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while live.agent.active_execution_id().is_some() {
+        while live.agent.state().running().is_some() {
             tokio::task::yield_now().await;
         }
     })
@@ -357,7 +356,7 @@ async fn a_failed_metadata_commit_recovers_from_exact_sdk_evidence_without_repla
     )
     .await
     .unwrap();
-    let raw = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let raw = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     raw.execute_batch("CREATE TRIGGER refuse_model_terminal BEFORE UPDATE OF state ON model_requests BEGIN SELECT RAISE(ABORT,'controlled terminal failure'); END;").unwrap();
     let actor = caller();
     let target = ConversationModelId::new("second-model").unwrap();
@@ -417,12 +416,12 @@ async fn a_failed_metadata_commit_recovers_from_exact_sdk_evidence_without_repla
     );
     let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
     assert_eq!(
-        live.agent.active_execution_id().unwrap().as_str(),
+        live.agent.state().running().cloned().unwrap().as_str(),
         "held-across-storage-failure"
     );
     finish.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while live.agent.active_execution_id().is_some() {
+        while live.agent.state().running().is_some() {
             tokio::task::yield_now().await;
         }
     })
@@ -490,7 +489,7 @@ async fn an_active_permission_preset_keeps_the_original_review_and_native_turn()
     assert!(provider.mode_updates.lock().unwrap().is_empty());
     assert_eq!(
         after_noop.0.permissions[0].review,
-        review["review"].as_str().unwrap()
+        review["reviewId"].as_str().unwrap()
     );
     assert_eq!(
         metadata
@@ -532,7 +531,7 @@ async fn an_active_permission_preset_keeps_the_original_review_and_native_turn()
     assert_eq!(during.permissions.len(), 1);
     assert_eq!(
         during.permissions[0].review,
-        review["review"].as_str().unwrap()
+        review["reviewId"].as_str().unwrap()
     );
     assert!(
         provider.permission_answers.lock().unwrap().is_empty(),
@@ -542,9 +541,9 @@ async fn an_active_permission_preset_keeps_the_original_review_and_native_turn()
         .answer(
             id.clone(),
             caller(),
-            review["executionId"].as_str().unwrap().to_owned(),
+            review["turnId"].as_str().unwrap().to_owned(),
             review["permissionId"].as_str().unwrap().to_owned(),
-            review["review"].as_str().unwrap().to_owned(),
+            review["reviewId"].as_str().unwrap().to_owned(),
             "allow".into(),
             PermissionCaller::Owner,
         )
@@ -561,12 +560,12 @@ async fn an_active_permission_preset_keeps_the_original_review_and_native_turn()
     );
     let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
     assert_eq!(
-        live.agent.active_execution_id().unwrap().as_str(),
+        live.agent.state().running().cloned().unwrap().as_str(),
         "permission-preset-turn"
     );
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
     assert_eq!(provider.close_calls.load(Ordering::SeqCst), 0);
-    let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+    let snapshot = live.agent.session().snapshot().await.unwrap();
     assert_eq!(
         snapshot.current_configuration.unwrap().actor(),
         &actor.actor().unwrap()
@@ -581,7 +580,7 @@ async fn an_active_permission_preset_keeps_the_original_review_and_native_turn()
     );
     finish.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while live.agent.active_execution_id().is_some() {
+        while live.agent.state().running().is_some() {
             tokio::task::yield_now().await;
         }
     })
@@ -680,7 +679,7 @@ async fn a_foreign_pending_initiator_cannot_authorize_retirement_or_publication(
     )
     .await
     .unwrap();
-    let raw = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let raw = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     raw.execute("INSERT INTO model_requests(agent,conversation_id,request_id,initiator,surface,prior_model,prior_mode,requested_model,state,requested_at_ms,prior_provider,prior_context,requested_provider,requested_context) VALUES('claude',?1,'foreign-request','other-person','other-window','test','ask','second-model','pending',1,'gateway-test','test','gateway-test','test')",[id.to_string()]).unwrap();
     assert!(matches!(
         service.read(id.clone(), caller()).await,
@@ -708,7 +707,7 @@ async fn a_foreign_pending_initiator_cannot_authorize_retirement_or_publication(
     finish.send(()).unwrap();
     let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while live.agent.active_execution_id().is_some() {
+        while live.agent.state().running().is_some() {
             tokio::task::yield_now().await;
         }
     })
@@ -726,18 +725,11 @@ mod stopped_recovery;
 #[path = "model_changes/retained_identity.rs"]
 mod retained_identity;
 
-/// A model control the provider fails while a turn runs (Claude's adapter
-/// answering `Internal error`) leaves the conversation readable, its pending
-/// request settled by the next opening read, and a person's next message
-/// taken: nothing waits on a change no caller will ask about again.
 #[tokio::test]
 async fn a_model_control_failed_during_a_turn_settles_and_the_chat_takes_messages() {
     failed_model_control_during_a_turn(false).await;
 }
 
-/// The same, when the agent cannot be opened again at once (a VM still
-/// waking): the change stays pending past its own call, and the retry that
-/// resumes the turn it left owed settles it first, on nobody's request.
 #[tokio::test]
 async fn a_change_left_pending_is_settled_by_the_retry_of_the_turn_it_left_owed() {
     failed_model_control_during_a_turn(true).await;
@@ -757,7 +749,6 @@ async fn failed_model_control_during_a_turn(reopen_fails_once: bool) {
     let inner = Arc::get_mut(&mut service.inner).expect("composition precedes any live work");
     inner.metadata = metadata.clone();
     inner.storage = storage.clone();
-    // Turns a failure left owed are resumed, as on a gateway.
     let marks = Arc::new(OwedTurns::default());
     service.bind_unfinished_turns(
         marks.clone(),
@@ -805,8 +796,6 @@ async fn failed_model_control_during_a_turn(reopen_fails_once: bool) {
         },
         ProviderSessionState::CleanupRequired,
     ));
-    // The harness's worker ends with the failed control, and the turn it was
-    // running ends failed with it.
     let failure = AgentError::Provider {
         code: -32603,
         diagnostic: None,
@@ -847,8 +836,6 @@ async fn failed_model_control_during_a_turn(reopen_fails_once: bool) {
         .expect("the model control answers")
         .unwrap();
     assert!(refused.is_err(), "{refused:?}");
-    // Nothing is left owed, and nothing waits on the failed change: the
-    // retry loop settles it as it resumes the turn the failure left owed.
     let settled = tokio::time::timeout(Duration::from_secs(10), async {
         while marks.holds(&id) || metadata.pending_model_change(&id).await.unwrap().is_some() {
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -894,7 +881,6 @@ async fn failed_model_control_during_a_turn(reopen_fails_once: bool) {
     retries.abort();
 }
 
-/// Turns marked unfinished, kept in memory: what a gateway's marks keep.
 #[derive(Default)]
 struct OwedTurns(std::sync::Mutex<HashMap<ConversationId, (u32, Option<u64>)>>);
 impl crate::application::UnfinishedTurns for OwedTurns {

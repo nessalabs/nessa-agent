@@ -259,8 +259,6 @@ test("incomplete, duplicate, conflicting and receiver-masked parts are not compl
   assert.throws(() => assemble([first[0], ...first.slice(0, -1)]))
   assert.throws(() => assemble([second[0], ...first.slice(1)]))
   assert.throws(() => assemble(first.map((line) => line.replace("first", "***"))))
-  // Content correlation is not an execution identity: identical reports cannot
-  // prove that two separate process executions occurred.
   assert.throws(() => assemble([...first, ...first]))
 })
 
@@ -313,7 +311,7 @@ test("Windows keeps default libtest capture and the full unchanged selection and
   assert.match(block, /timeout-minutes: 90/)
   assert.match(
     block,
-    /run: node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- -p nessa-local-storage -p nessa-auth -p nessa-server/,
+    /run: node scripts\/rust-packages\.mjs tested node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- CRATES\n/,
   )
   assert.match(block, /partition: \[server-conversation, server-other\]/)
   assert.doesNotMatch(block, /continue-on-error/)

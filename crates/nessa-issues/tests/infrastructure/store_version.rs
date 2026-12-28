@@ -1,5 +1,5 @@
 use super::*;
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 use std::fs;
 
 fn older(path: &Path, version: i64, row: &str) {
@@ -17,6 +17,11 @@ fn kept(path: &Path) -> String {
         .unwrap()
         .query_row("SELECT id FROM kept", [], |row| row.get(0))
         .unwrap()
+}
+
+#[test]
+fn spec_saved_004_version_4_is_never_started_again() {
+    assert!(!super::schema().unwrap().starts_again(4));
 }
 
 #[test]

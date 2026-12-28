@@ -17,11 +17,13 @@ export const reparent: Action = {
       if (all.length < 2) return
       const card = random.pick(all)
       const parent = random.next() < 0.25 ? null : random.pick(all).issueId
-      const moving = client.issues.update({
-        issue: card.issueId,
-        version: card.version,
-        parent,
-      })
+      const moving = client.issues
+        .update({
+          issueId: card.issueId,
+          ifRevision: card.revision,
+          parentIssueId: parent,
+        })
+        .then(({ issue }) => issue)
       const refused = await refusal(moving)
       if (refused === undefined) acknowledge(context, await moving)
       else if (!TREE_REFUSALS.has(refused.code))

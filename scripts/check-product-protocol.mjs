@@ -1,4 +1,3 @@
-/** Validate product fixtures and generated Rust/TypeScript contract consistency. */
 import {
   applyCoreWireBounds,
   coreWireContract,
@@ -22,8 +21,6 @@ ajv.addKeyword({
   schemaType: "number",
   validate: (limit, value) => Buffer.byteLength(value, "utf8") <= limit,
 })
-// What one message's images may weigh together. `maxItems` bounds how many
-// there are and `ImageAttachment.size` how heavy one is; neither says this.
 ajv.addKeyword({
   keyword: "x-maxTotalBytes",
   type: "array",
@@ -51,7 +48,7 @@ for (const [name, fixture] of Object.entries(read("fixtures.json"))) {
   if (!validate?.(fixture))
     throw new Error(`Invalid ${name} fixture: ${JSON.stringify(validate?.errors)}`)
 }
-const validateLifecycle = ajv.getSchema(`${schema.$id}#/$defs/ConversationLifecycle`)
+const validateLifecycle = ajv.getSchema(`${schema.$id}#/$defs/SessionLifecycle`)
 for (const invalid of [
   { phase: "failed" },
   { phase: "starting", failure: { code: "provider", message: "failed" } },
@@ -84,16 +81,16 @@ if (
   throw new Error("Product lifecycle evidence rejects an exact UTF-8 bound")
 {
   const changesFixtures = read("fixtures.json")
-  const listed = changesFixtures.ChangesReadResult
-  const guide = changesFixtures.ChangesGuideReadResult.guide
+  const listed = changesFixtures.ChangesListResult
+  const guide = changesFixtures.ChangesGetGuideResult.guide
   const flow = guide.overview.flow
-  const modified = listed.files[0]
+  const modified = listed.items[0]
   const listedWithoutVersion = Object.fromEntries(
     Object.entries(listed).filter(([field]) => field !== "version"),
   )
   for (const [name, valid, invalid] of [
     [
-      "ChangesReadResult",
+      "ChangesListResult",
       [
         listed,
         { ...listed, next: 1 },
@@ -111,9 +108,9 @@ if (
       ],
     ],
     [
-      "ChangesFileResult",
+      "ChangesReadFileResult",
       [
-        changesFixtures.ChangesFileResult,
+        changesFixtures.ChangesReadFileResult,
         { state: "ready", size: 0, offset: 0, data: "" },
         { state: "binary" },
         { state: "changed" },
@@ -126,7 +123,7 @@ if (
         { state: "binary", data: "" },
         { state: "changed", size: 1 },
         { state: "tooLarge" },
-        { ...changesFixtures.ChangesFileResult, limit: 524288 },
+        { ...changesFixtures.ChangesReadFileResult, limit: 524288 },
         { state: "tooLarge", limit: 1 },
         { state: "ready", size: 524289, offset: 0, data: "" },
       ],
@@ -184,10 +181,10 @@ if (
       ],
     ],
     [
-      "ChangesGuideReadResult",
-      [changesFixtures.ChangesGuideReadResult, {}, { root: "/r" }],
+      "ChangesGetGuideResult",
+      [changesFixtures.ChangesGetGuideResult, {}, { root: "/r" }],
       [
-        { root: "/r", guide: changesFixtures.ChangesGuideReadResult.guide },
+        { root: "/r", guide: changesFixtures.ChangesGetGuideResult.guide },
         { guide, version: listed.version },
         { version: listed.version },
       ],
@@ -263,31 +260,33 @@ if (
     })
     return Math.max(...each)
   }
-  const page = defs.ChangesReadResult["x-maxEncodedBytes"]
-  for (const name of ["ChangesReadResult", "ChangesFileResult", "ChangesGuideReadResult"])
+  const page = defs.ChangesListResult["x-maxEncodedBytes"]
+  for (const name of [
+    "ChangesListResult",
+    "ChangesReadFileResult",
+    "ChangesGetGuideResult",
+  ])
     if (defs[name]["x-maxEncodedBytes"] !== page || page > frame - 4096)
       throw new Error(`${name} must be cut at the same page size, well inside the frame`)
-  if (worst(defs.ChangesFileResult) > page)
-    throw new Error("A changes.file range can be larger than a page")
-  if (worst(defs.ChangesReadResult, new Set(), 1) > page)
+  if (worst(defs.ChangesReadFileResult) > page)
+    throw new Error("A changes.readFile range can be larger than a page")
+  if (worst(defs.ChangesListResult, new Set(), 1) > page)
     throw new Error(
-      `A changes.read page cannot always hold one row: ${worst(defs.ChangesReadResult, new Set(), 1)}`,
+      `A changes.list page cannot always hold one row: ${worst(defs.ChangesListResult, new Set(), 1)}`,
     )
-  if (worst(defs.ChangesGuideSetParams, new Set(["guide"])) + page > frame)
+  if (worst(defs.ChangesSetGuideParams, new Set(["guide"])) + page > frame)
     throw new Error(
-      "A guide that fits a changes.guide.read answer may not fit a changes.guide.set request",
+      "A guide that fits a changes.getGuide answer may not fit a changes.setGuide request",
     )
 }
-const validateAuth = ajv.getSchema(`${schema.$id}#/$defs/SessionAuthenticateParams`)
-const auth = read("fixtures.json").SessionAuthenticateParams
-const head = read("fixtures.json").ConversationRecordsHeadParams
-const page = read("fixtures.json").ConversationRecordsPageParams
+const validateAuth = ajv.getSchema(`${schema.$id}#/$defs/ConnectionAuthenticateParams`)
+const auth = read("fixtures.json").ConnectionAuthenticateParams
+const head = read("fixtures.json").SessionsGetRecordsHeadParams
+const page = read("fixtures.json").SessionsListRecordsParams
 const validateRecordHead = ajv.getSchema(
-  `${schema.$id}#/$defs/ConversationRecordsHeadParams`,
+  `${schema.$id}#/$defs/SessionsGetRecordsHeadParams`,
 )
-const validateRecordPage = ajv.getSchema(
-  `${schema.$id}#/$defs/ConversationRecordsPageParams`,
-)
+const validateRecordPage = ajv.getSchema(`${schema.$id}#/$defs/SessionsListRecordsParams`)
 for (const invalid of [
   { ...head, accessEpoch: "0" },
   { ...head, accessEpoch: "03" },
@@ -320,28 +319,25 @@ for (const invalid of [
   if (validateAuth(invalid))
     throw new Error("Product auth schema accepts invalid fixture")
 }
-// The list's bounds: what a row may say, how many rows there are, and that
-// what a summary has not got is null rather than an empty string.
-const validateList = ajv.getSchema(`${schema.$id}#/$defs/ConversationListResult`)
-const listed = read("fixtures.json").ConversationListResult
-const row = listed.conversations[0]
+const validateList = ajv.getSchema(`${schema.$id}#/$defs/SessionsListResult`)
+const listed = read("fixtures.json").SessionsListResult
+const row = listed.items[0]
 for (const invalid of [
-  { complete: true, conversations: [row], serverNowMs: undefined },
-  { complete: true, conversations: [{ ...row, title: "" }] },
+  { complete: true, items: [row], serverNowMs: undefined },
+  { complete: true, items: [{ ...row, title: "" }] },
   {
     complete: true,
-    conversations: [{ ...row, plan: { completed: 1, inProgress: 0, total: 257 } }],
+    items: [{ ...row, plan: { completed: 1, inProgress: 0, total: 257 } }],
   },
-  { complete: true, conversations: [{ ...row, plan: { completed: 1, total: 4 } }] },
-  { complete: true, conversations: [{ ...row, preview: "" }] },
-  { complete: true, conversations: [{ ...row, title: "😀".repeat(65) }] },
-  { complete: true, conversations: [{ ...row, preview: "😀".repeat(129) }] },
-  { complete: true, conversations: [{ ...row, archived: undefined }] },
-  { complete: true, conversations: [{ ...row, unread: 1 }] },
-  { complete: true, conversations: Array.from({ length: 501 }, () => row) },
-  // Whether the bound left any out is always said.
-  { conversations: [row] },
-  { complete: "yes", conversations: [row] },
+  { complete: true, items: [{ ...row, plan: { completed: 1, total: 4 } }] },
+  { complete: true, items: [{ ...row, preview: "" }] },
+  { complete: true, items: [{ ...row, title: "😀".repeat(65) }] },
+  { complete: true, items: [{ ...row, preview: "😀".repeat(129) }] },
+  { complete: true, items: [{ ...row, archived: undefined }] },
+  { complete: true, items: [{ ...row, unread: 1 }] },
+  { complete: true, items: Array.from({ length: 501 }, () => row) },
+  { items: [row] },
+  { complete: "yes", items: [row] },
 ]) {
   if (
     validateList(
@@ -352,16 +348,14 @@ for (const invalid of [
 }
 if (
   !validateList({
-    conversations: [{ ...row, title: "😀".repeat(64), preview: "😀".repeat(128) }],
+    items: [{ ...row, title: "😀".repeat(64), preview: "😀".repeat(128) }],
     complete: false,
     serverNowMs: listed.serverNowMs,
   })
 )
   throw new Error("Product conversation list rejects an exact UTF-8 bound")
-// The view's title follows the list's bounds: null before anything was said,
-// never an empty string, never over the byte bound.
-const validateView = ajv.getSchema(`${schema.$id}#/$defs/ConversationView`)
-const view = read("fixtures.json").ConversationView
+const validateView = ajv.getSchema(`${schema.$id}#/$defs/SessionView`)
+const view = read("fixtures.json").SessionView
 for (const invalid of [
   { ...view, title: "" },
   { ...view, title: "😀".repeat(65) },
@@ -376,13 +370,12 @@ if (validateView(JSON.parse(JSON.stringify({ ...view, model: undefined }))))
   throw new Error("Product conversation view accepts a missing model")
 if (validateView({ ...view, model: "" }))
   throw new Error("Product conversation view accepts an empty model")
-// The artifacts a view lists: required, at most 64, each closed and bounded.
 const artifact = view.artifacts[0]
 const artifactName = "😀".repeat(63) + "abc"
 for (const valid of [
   { ...view, artifacts: [] },
   { ...view, artifacts: Array(64).fill(artifact) },
-  { ...view, artifacts: [{ ...artifact, executionId: undefined }] },
+  { ...view, artifacts: [{ ...artifact, turnId: undefined }] },
   { ...view, artifacts: [{ ...artifact, name: artifactName, size: 67108864 }] },
 ]) {
   if (!validateView(JSON.parse(JSON.stringify(valid))))
@@ -402,8 +395,6 @@ for (const invalid of [
   if (validateView(JSON.parse(JSON.stringify(invalid))))
     throw new Error("Product conversation view accepts an invalid artifact")
 }
-// The notes a view lists: required, at most 64, each closed and bounded,
-// its turn and its retirement named only by the fields that carry them.
 const note = view.notes[0]
 for (const valid of [
   { ...view, notes: [] },
@@ -413,8 +404,8 @@ for (const valid of [
     notes: [
       {
         ...note,
-        executionId: undefined,
-        afterExecutionId: undefined,
+        turnId: undefined,
+        afterTurnId: undefined,
         deliveryState: "pending",
       },
     ],
@@ -424,7 +415,7 @@ for (const valid of [
     notes: [
       {
         ...note,
-        executionId: undefined,
+        turnId: undefined,
         deliveryState: "retired",
         retiredReason: "permission_lost",
       },
@@ -437,7 +428,7 @@ for (const valid of [
         ...note,
         delivery: "record_only",
         deliveryState: "recorded",
-        executionId: undefined,
+        turnId: undefined,
       },
     ],
   },
@@ -465,14 +456,12 @@ for (const invalid of [
   { ...view, notes: [{ ...note, author: { kind: "app", surface: "phone" } }] },
   { ...view, notes: [{ ...note, author: { kind: "owner" } }] },
   { ...view, notes: [{ ...note, author: undefined }] },
-  { ...view, notes: [{ ...note, policyRevision: 3 }] },
+  { ...view, notes: [{ ...note, revision: 3 }] },
 ]) {
   if (validateView(JSON.parse(JSON.stringify(invalid))))
     throw new Error("Product conversation view accepts an invalid note")
 }
-// Records this read could not apply: required, at most 32, each a decimal
-// position and, when present, the turn the line follows.
-const gap = { id: "12", afterExecutionId: "run-0" }
+const gap = { id: "12", afterTurnId: "run-0" }
 for (const valid of [
   { ...view, unreadable: [] },
   {
@@ -496,12 +485,11 @@ for (const invalid of [
   { ...view, unreadable: [{ id: "" }] },
   { ...view, unreadable: [{ id: "x" }] },
   { ...view, unreadable: [{ ...gap, report: true }] },
-  { ...view, unreadable: [{ id: "12", afterExecutionId: "" }] },
+  { ...view, unreadable: [{ id: "12", afterTurnId: "" }] },
 ]) {
   if (validateView(JSON.parse(JSON.stringify(invalid))))
     throw new Error("Product conversation view accepts an invalid unreadable record")
 }
-// Past 32 gaps the list stays at 32 and the view says it was cut.
 for (const valid of [
   { ...view, unreadableTruncated: false },
   { ...view, unreadableTruncated: true },
@@ -517,11 +505,7 @@ for (const invalid of [
   if (validateView(JSON.parse(JSON.stringify(invalid))))
     throw new Error("Product conversation view accepts an invalid unreadableTruncated")
 }
-// A deadline's dueAtMs and the view's serverNowMs are compared in a client's
-// numbers, so both stop at the largest integer a client reads exactly.
-const validateDeadline = ajv.getSchema(
-  `${schema.$id}#/$defs/ConversationPermissionDeadline`,
-)
+const validateDeadline = ajv.getSchema(`${schema.$id}#/$defs/SessionPermissionDeadline`)
 const deadline = {
   waitMs: 30000,
   dueAtMs: Number.MAX_SAFE_INTEGER,
@@ -535,12 +519,10 @@ if (validateDeadline({ ...deadline, dueAtMs: Number.MAX_SAFE_INTEGER + 1 }))
   throw new Error(
     "Product permission deadline accepts a dueAtMs a client cannot read exactly",
   )
-// Only a refusal can stop the turn.
 if (!validateDeadline({ ...deadline, stopsTurn: true }))
   throw new Error("Product permission deadline rejects a refusal that stops the turn")
 if (validateDeadline({ ...deadline, effect: "allow", stopsTurn: true }))
   throw new Error("Product permission deadline accepts an allow that stops the turn")
-// The reason is a sentence the client shows: not blank, no control characters.
 for (const reason of [" ", "\u3000\t", "denied\nlater", "denied\u0085", "denied\u007f"]) {
   if (validateDeadline({ ...deadline, reason }))
     throw new Error(
@@ -549,10 +531,9 @@ for (const reason of [" ", "\u3000\t", "denied\nlater", "denied\u0085", "denied\
 }
 if (!validateDeadline({ ...deadline, reason: " Denied — nobody answered. " }))
   throw new Error("Product permission deadline rejects a padded sentence")
-// A tool's MCP identity and structured result: optional, bounded, and closed.
-const validateTool = ajv.getSchema(`${schema.$id}#/$defs/ConversationTool`)
+const validateTool = ajv.getSchema(`${schema.$id}#/$defs/SessionTool`)
 const tool = {
-  executionId: "run",
+  turnId: "run",
   toolId: "call",
   title: "mcp.charts.show",
   kind: "execute",
@@ -590,53 +571,48 @@ for (const invalid of [
   if (validateTool(invalid))
     throw new Error("Product conversation tool accepts an out-of-bounds MCP result")
 }
-const validateListParams = ajv.getSchema(`${schema.$id}#/$defs/ConversationListParams`)
-for (const invalid of [{ archived: "yes" }, { archived: true, cursor: "x" }]) {
+const validateListParams = ajv.getSchema(`${schema.$id}#/$defs/SessionsListParams`)
+for (const invalid of [{ archived: "yes" }, { archived: true, after: "x" }]) {
   if (validateListParams(invalid))
     throw new Error("Product conversation list accepts invalid params")
 }
-// Observation pages are the catalogue bound, not a larger list. A page that
-// omits `complete`, or that carries more rows than the schema allows, is not
-// a pass. An unfinished page may omit its cursor; that is not exhaustion.
-const validateObserve = ajv.getSchema(`${schema.$id}#/$defs/ConversationObserveResult`)
-const validateObserveParams = ajv.getSchema(
-  `${schema.$id}#/$defs/ConversationObserveParams`,
-)
-const pageMax = schema.$defs.ConversationObserveResult.properties.conversations.maxItems
+const validateObserve = ajv.getSchema(`${schema.$id}#/$defs/SessionsListAllResult`)
+const validateObserveParams = ajv.getSchema(`${schema.$id}#/$defs/SessionsListAllParams`)
+const pageMax = schema.$defs.SessionsListAllResult.properties.items.maxItems
 const observeCursor = {
   incarnation: "a".repeat(32),
   boundary: "7",
   creation: "7",
-  id: row.conversationId,
+  id: row.sessionId,
 }
 if (
-  !validateObserve({ conversations: [row], complete: false, cursor: observeCursor }) ||
-  !validateObserve({ conversations: [row], complete: false }) ||
-  !validateObserve({ conversations: [], complete: true }) ||
+  !validateObserve({ items: [row], complete: false, next: observeCursor }) ||
+  !validateObserve({ items: [row], complete: false }) ||
+  !validateObserve({ items: [], complete: true }) ||
   !validateObserve({
-    conversations: Array.from({ length: pageMax }, () => row),
+    items: Array.from({ length: pageMax }, () => row),
     complete: false,
-    cursor: observeCursor,
+    next: observeCursor,
   })
 )
   throw new Error("Product conversation observe rejects a catalogue page")
 for (const invalid of [
-  { conversations: [row] },
-  { conversations: [row], complete: "yes" },
+  { items: [row] },
+  { items: [row], complete: "yes" },
   {
-    conversations: Array.from({ length: pageMax + 1 }, () => row),
+    items: Array.from({ length: pageMax + 1 }, () => row),
     complete: false,
-    cursor: observeCursor,
+    next: observeCursor,
   },
   {
-    conversations: [row],
+    items: [row],
     complete: false,
-    cursor: { ...observeCursor, boundary: "01" },
+    next: { ...observeCursor, boundary: "01" },
   },
   {
-    conversations: [row],
+    items: [row],
     complete: false,
-    cursor: { ...observeCursor, id: "not-a-uuid" },
+    next: { ...observeCursor, id: "not-a-uuid" },
   },
 ]) {
   if (validateObserve(JSON.parse(JSON.stringify(invalid))))
@@ -644,51 +620,50 @@ for (const invalid of [
 }
 if (
   !validateObserveParams({}) ||
-  !validateObserveParams({ archived: false, cursor: observeCursor })
+  !validateObserveParams({ archived: false, after: observeCursor })
 )
   throw new Error("Product conversation observe rejects a pass request")
 if (
-  validateObserveParams({ archived: true, cursor: { ...observeCursor, creation: "01" } })
+  validateObserveParams({ archived: true, after: { ...observeCursor, creation: "01" } })
 )
   throw new Error("Product conversation observe accepts an ill-formed cursor")
 for (const [name, fixture] of [
-  ["ConversationArchiveParams", read("fixtures.json").ConversationArchiveParams],
-  ["ConversationDeleteParams", read("fixtures.json").ConversationDeleteParams],
-  ["ConversationRenameParams", read("fixtures.json").ConversationRenameParams],
+  ["SessionsArchiveParams", read("fixtures.json").SessionsArchiveParams],
+  ["SessionsDeleteParams", read("fixtures.json").SessionsDeleteParams],
+  ["SessionsRenameParams", read("fixtures.json").SessionsRenameParams],
 ]) {
   const validate = ajv.getSchema(`${schema.$id}#/$defs/${name}`)
   for (const invalid of [
     { ...fixture, requestId: "" },
     { ...fixture, requestId: "😀".repeat(65) },
-    { ...fixture, conversationId: "not-a-uuid" },
+    { ...fixture, sessionId: "not-a-uuid" },
     { ...fixture, reason: "because" },
   ]) {
     if (validate(invalid)) throw new Error(`Product ${name} accepts an invalid command`)
   }
 }
-const validateRename = ajv.getSchema(`${schema.$id}#/$defs/ConversationRenameParams`)
-const rename = read("fixtures.json").ConversationRenameParams
+const validateRename = ajv.getSchema(`${schema.$id}#/$defs/SessionsRenameParams`)
+const rename = read("fixtures.json").SessionsRenameParams
 for (const invalid of [
   { ...rename, title: "" },
   { ...rename, title: "😀".repeat(49) },
-  { conversationId: rename.conversationId, requestId: rename.requestId },
+  { sessionId: rename.sessionId, requestId: rename.requestId },
 ]) {
   if (validateRename(invalid)) throw new Error("Product rename accepts an invalid title")
 }
 if (!validateRename({ ...rename, title: "😀".repeat(48) }))
   throw new Error("Product rename rejects a title at its bound")
-// Conversation command correlation and bounds are part of the product contract.
-const validateSend = ajv.getSchema(`${schema.$id}#/$defs/ConversationSendParams`)
-const send = read("fixtures.json").ConversationSendParams
+const validateSend = ajv.getSchema(`${schema.$id}#/$defs/SessionSendParams`)
+const send = read("fixtures.json").SessionSendParams
 for (const invalid of [
   { ...send, requestId: "" },
   { ...send, requestId: "😀".repeat(65) },
-  { ...send, executionId: "" },
-  { ...send, expectedAskId: null },
-  { ...send, expectedAskId: "a".repeat(31) },
-  { ...send, expectedAskId: "A".repeat(32) },
+  { ...send, turnId: "" },
+  { ...send, ifAskId: null },
+  { ...send, ifAskId: "a".repeat(31) },
+  { ...send, ifAskId: "A".repeat(32) },
   { ...send, text: "x".repeat(8193) },
-  { ...send, executionId: "😀".repeat(65) },
+  { ...send, turnId: "😀".repeat(65) },
   { ...send, text: "😀".repeat(2049) },
   { ...send, principalId: "untrusted-caller" },
 ]) {
@@ -700,14 +675,11 @@ const images = (count, size) => Array.from({ length: count }, () => ({ ...image,
 for (const invalid of [
   { ...send, attachments: images(11, 1) },
   { ...send, attachments: images(1, 5_242_881) },
-  // Each image is within its own bound; together they are over the message's.
   { ...send, attachments: images(3, 4 * 1024 * 1024) },
 ]) {
   if (validateSend(invalid))
     throw new Error("Product conversation schema accepts oversized attachments")
 }
-// A linked file names a path and carries no bytes, so what the schema can
-// refuse is the shape of the path. The gateway's domain refuses the rest.
 const files = (paths) => paths.map((path) => ({ path }))
 for (const invalid of [
   { ...send, files: files(["report.pdf"]) },
@@ -715,11 +687,9 @@ for (const invalid of [
   { ...send, files: files([""]) },
   { ...send, files: files(["/tmp/a\nb.pdf"]) },
   { ...send, files: files(["/tmp/a\u0000b.pdf"]) },
-  // C1 controls and DEL, which the gateway refuses with `char::is_control`.
   { ...send, files: files(["/tmp/a\u0085b.pdf"]) },
   { ...send, files: files(["/tmp/a\u009fb.pdf"]) },
   { ...send, files: files(["/tmp/a\u007fb.pdf"]) },
-  // Components that do not survive being written as a URI.
   { ...send, files: files(["/tmp/"]) },
   { ...send, files: files(["/"]) },
   { ...send, files: files(["//tmp/a.pdf"]) },
@@ -729,10 +699,6 @@ for (const invalid of [
   { ...send, files: files(["/tmp/../etc/passwd"]) },
   { ...send, files: files(["/tmp/./a.pdf"]) },
   { ...send, files: files([`/${"a".repeat(4096)}`]) },
-  // Over the bound in bytes while under it in code points, which is the only
-  // case that tells the two apart: `maxLength` counts code points and takes
-  // this, so `x-utf8MaxBytes` is the rule doing the work, and it has to be the
-  // same rule the gateway applies.
   { ...send, files: files([`/${"\u0451".repeat(2048)}`]) },
   { ...send, files: files(Array.from({ length: 11 }, (_, i) => `/tmp/${i}.pdf`)) },
   { ...send, files: [{ path: "/tmp/a.pdf", name: "a.pdf" }] },
@@ -743,24 +709,18 @@ for (const invalid of [
     )
 }
 for (const valid of [
-  { ...send, executionId: "😀".repeat(64) },
+  { ...send, turnId: "😀".repeat(64) },
   { ...send, requestId: "😀".repeat(64) },
   { ...send, text: "😀".repeat(2048) },
   { ...send, attachments: images(10, 1024 * 1024) },
   { ...send, files: [] },
-  // Spaces, parentheses, quotes, and non-Latin names are ordinary file names.
   { ...send, files: files([`/tmp/it's a "report" (final) 100%.pdf`, "/tmp/отчёт.pdf"]) },
-  // So are brackets and backslashes. The gateway hands the path to the agent
-  // inside a markdown link and encodes both halves of that link down to an
-  // allowlist, so nothing downstream depends on a path not holding one.
   {
     ...send,
     files: files(["/tmp/[draft] notes.pdf", "/tmp/a]b.pdf", "/tmp/back\\slash"]),
   },
   { ...send, files: files([`/${"a".repeat(4095)}`]) },
-  // Exactly 4096 bytes and only 2049 code points: the bound is bytes.
   { ...send, files: files([`/${"\u0451".repeat(2047)}a`]) },
-  // A leading dot is a hidden file and a name of three dots is a name.
   { ...send, files: files(["/Users/ada/.zshrc", "/Users/ada/...", "/tmp/a:b.pdf"]) },
   { ...send, files: files(Array.from({ length: 10 }, (_, i) => `/tmp/${i}.pdf`)) },
 ]) {
@@ -769,11 +729,8 @@ for (const valid of [
       `Product conversation schema rejects exact UTF-8 bound: ${JSON.stringify(validateSend.errors)}`,
     )
 }
-// The agent a creation names is bounded like every other bounded string here:
-// in UTF-8 bytes, not code units. Without that, a name of nine emoji is 18 code
-// units and passes `maxLength`, while the gateway's own bound counts 36 bytes.
-const validateCreate = ajv.getSchema(`${schema.$id}#/$defs/ConversationCreateParams`)
-const create = read("fixtures.json").ConversationCreateParams
+const validateCreate = ajv.getSchema(`${schema.$id}#/$defs/SessionsCreateParams`)
+const create = read("fixtures.json").SessionsCreateParams
 for (const invalid of [
   { ...create, agent: "" },
   { ...create, agent: "x".repeat(33) },
@@ -786,18 +743,18 @@ if (!validateCreate({ ...create, agent: "\u{1f600}".repeat(8) }))
   throw new Error(
     `Product conversation schema rejects exact UTF-8 bound: ${JSON.stringify(validateCreate.errors)}`,
   )
-const validateReorder = ajv.getSchema(`${schema.$id}#/$defs/ConversationReorderParams`)
-const reorder = read("fixtures.json").ConversationReorderParams
+const validateReorder = ajv.getSchema(`${schema.$id}#/$defs/SessionsReorderTurnsParams`)
+const reorder = read("fixtures.json").SessionsReorderTurnsParams
 for (const invalid of [
-  { ...reorder, executionIds: ["same", "same"] },
-  { ...reorder, executionIds: [""] },
-  { ...reorder, executionIds: Array.from({ length: 65 }, (_, i) => `e-${i}`) },
+  { ...reorder, turnIds: ["same", "same"] },
+  { ...reorder, turnIds: [""] },
+  { ...reorder, turnIds: Array.from({ length: 65 }, (_, i) => `e-${i}`) },
   { ...reorder, requestId: "" },
 ]) {
   if (validateReorder(invalid))
     throw new Error("Product reorder schema accepts invalid command")
 }
-if (!validateReorder({ ...reorder, executionIds: [] }))
+if (!validateReorder({ ...reorder, turnIds: [] }))
   throw new Error("Empty queue order must be valid")
 const contractTests = spawnSync(
   process.execPath,
@@ -806,10 +763,15 @@ const contractTests = spawnSync(
     "scripts/product-protocol/answer-shapes.test.mjs",
     "scripts/product-protocol/core-contract.test.mjs",
     "scripts/product-protocol/event-metadata.test.mjs",
+    "scripts/product-protocol/method-facts.test.mjs",
+    "scripts/product-protocol/method-groups.test.mjs",
+    "scripts/product-protocol/permissions.test.mjs",
+    "scripts/product-protocol/method-types.test.mjs",
     "scripts/product-protocol/phone-wire.test.mjs",
     "scripts/product-protocol/rust-wire-shapes.test.mjs",
     "scripts/product-protocol/protocol-generation.test.mjs",
     "scripts/product-protocol/surface-parity.test.mjs",
+    "scripts/product-protocol/names.test.mjs",
   ],
   { cwd: root, stdio: "inherit" },
 )

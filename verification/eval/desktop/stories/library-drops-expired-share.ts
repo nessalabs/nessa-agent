@@ -11,7 +11,7 @@ export default story(
   {
     rule: "LIBRARY-005",
     scenario: "drops-expired-share",
-    needs: ["world.local", "people.many", "agent.mock", "artifact.library"],
+    needs: ["world.local", "people.many", "agent.mock", "artifacts.list"],
     world: {
       gateway: gateway.local(),
       people: { owner: person({ role: "owner" }), reader: person() },
@@ -38,13 +38,15 @@ export default story(
       "the report to be listed",
     )
 
-    await owner.shares.grant({
-      requestId: `${chat}-until`,
-      resource: { kind: "conversation", id: chat },
-      subject: { kind: "person", id: people.reader.principalId },
-      access: "read",
-      endsAtMs: world.clock.wallNow() + EXPIRY_LEAD_MS,
-    })
+    await owner.sharing.setShare(
+      {
+        resource: { kind: "session", id: chat },
+        subject: { kind: "person", id: people.reader.principalId },
+        access: "read",
+        endsAtMs: world.clock.wallNow() + EXPIRY_LEAD_MS,
+      },
+      { requestId: `${chat}-until` },
+    )
     assert.deepEqual(
       (await libraryRows(reader)).rows.map((row) => [row.name, row.reach]),
       [["report.md", "share"]],

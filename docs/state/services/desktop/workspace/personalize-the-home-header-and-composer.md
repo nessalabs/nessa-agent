@@ -40,7 +40,7 @@ modelCheck:
 ---
 # personalize the home header and composer
 
-You can choose a home image, adjust its focal position and change local composer appearance. Cancelling an edit restores the previous choice.
+Nessa has no header picture of its own: until you choose one, a new chat and a conversation are plain. You can choose a home image, adjust its focal position, remove it, and change local composer appearance. Cancelling an edit restores the previous choice.
 
 Images are stored locally in the browser's database and are limited to 25 MB. Animated images play for the focused pane. These preferences do not change agent configuration or server history.
 
@@ -53,7 +53,7 @@ stateDiagram-v2
     FramingDraft --> FramingDraft: Drag or zoom or keyboard / change framing
     FramingDraft --> RetainedPicture: Done / keep framing
     FramingDraft --> RetainedPicture: Cancel / restore retained framing
-    RetainedPicture --> RetainedPicture: Restore built-in scene
+    RetainedPicture --> RetainedPicture: Remove picture / plain header
     note right of FramingDraft
         Image stored in IndexedDB; framing local preference.
         Palette failure preserves theme without tint.
@@ -74,4 +74,4 @@ The source owner and regression intent were traced at `77a6b620af4d94b234294f6d2
 
 ## Bounded rule model
 
-Two picture choices model first storage read versus a later local choice, independently completing IndexedDB writes and stale decode/palette completion. A clear is represented by another chosen version whose payload is the built-in scene; identity matters, not the blob bytes. Memory retains the latest local choice and decode results publish only for their current picture. Persistence may finish out of order or fail: the adapter has no write-version fence, so this model intentionally does not promise that a later reload sees the most recent choice. Object-URL revocation and GIF still-frame guards use the same held-picture identity. Exact palette math, image bounds and framing geometry remain pure contracts; retained framing changes only on Done, while Cancel drops the draft. Composer page hysteresis uses 7-line open and 3-line close thresholds from page-mode.ts. The model checks design safety, not the implementation. It asserts no liveness and abstracts transport timing into nondeterministic completion order. Regression sources are evidence of intended behavior; this documentation change does not claim their execution.
+Two picture choices model first storage read versus a later local choice, independently completing IndexedDB writes and stale decode/palette completion. A clear is represented by another chosen version with no picture; identity matters, not the blob bytes. Memory retains the latest local choice and decode results publish only for their current picture. Persistence may finish out of order or fail: the adapter has no write-version fence, so this model intentionally does not promise that a later reload sees the most recent choice. Object-URL revocation and GIF still-frame guards use the same held-picture identity. Exact palette math, image bounds and framing geometry remain pure contracts; retained framing changes only on Done, while Cancel drops the draft. Composer page hysteresis uses 7-line open and 3-line close thresholds from page-mode.ts. The model checks design safety, not the implementation. It asserts no liveness and abstracts transport timing into nondeterministic completion order. Regression sources are evidence of intended behavior; this documentation change does not claim their execution.

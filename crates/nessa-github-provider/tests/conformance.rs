@@ -1,6 +1,7 @@
 mod support;
 
-use nessa_gateway::github::infrastructure::{GithubApp, GithubHttps};
+use nessa_github::application::GithubApp;
+use nessa_github_https::GithubHttps;
 use nessa_github_provider::application::provider::GithubProvider;
 use nessa_github_provider::infrastructure::contract::Contract;
 use nessa_github_provider::infrastructure::github::GraphGithub;
@@ -65,6 +66,9 @@ fn main() -> ExitCode {
         || Command::new("node").arg("--version").output().is_err()
     {
         println!("conformance: skipped, Node or the repository's node_modules is missing");
+        if std::env::var_os("NESSA_REQUIRE_CONFORMANCE").is_some() {
+            return ExitCode::FAILURE;
+        }
         return ExitCode::SUCCESS;
     }
     let me = std::env::current_exe().unwrap();

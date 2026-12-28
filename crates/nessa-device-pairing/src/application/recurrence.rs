@@ -1,9 +1,3 @@
-//! Whether an enrollment failure will recur if the same step is tried again.
-//!
-//! The one classifier for it: approval's `activationStopped` (retryable or
-//! permanent) and startup's restart policy for an unfinished cleanup both
-//! derive from these functions, so the owner and the relaunch decision cannot
-//! disagree (design rows A11, S8, S16).
 use super::receivers::ReceiverError;
 use nessa_auth::{
     application::{
@@ -94,11 +88,4 @@ pub fn store_error_recurs(error: PairingStoreError) -> bool {
 
 pub fn receiver_error_recurs(error: ReceiverError) -> bool {
     core::receiver_error_recurs(receiver_error_kind(error))
-}
-
-/// An owner authorization failure that cannot clear without a new pairing. An
-/// expired session or an inactive membership can: by signing in again, or an
-/// admin re-enabling the membership.
-pub fn access_error_recurs(error: AccessError) -> bool {
-    core::access_refusal_recurs(access_refusal_kind(error))
 }

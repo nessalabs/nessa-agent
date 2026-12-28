@@ -1,12 +1,12 @@
-//! Shared conversation ownership and admission tests use real SDK scheduling.
 use super::{
-    service::attachment_failure_message, ConversationAgent, ConversationAgents, ConversationCaller,
+    service::startup_failure, ConversationAgent, ConversationAgents, ConversationCaller,
     ConversationCreation, ConversationCreationAudit, ConversationCreationAuditRecord,
     ConversationDependencies, ConversationError, ConversationFuture, ConversationLimits,
     ConversationOwnershipState, ConversationRepository, ConversationService,
     ProviderSessionErasers, RequestedAgent, RequestedConversation, RuntimeReadiness,
     SubmissionMode, SubmittedMessage, UnfinishedDeletions,
 };
+use crate::application::StopCause;
 use crate::application::{
     ConversationAgentSwitch, ConversationModelApplication, ConversationModelRequest,
     ConversationModelRequestState, SelectionRecord,
@@ -21,31 +21,30 @@ use crate::{
     },
     domain::{Conversation, ConversationDeletion},
 };
+use nessa_agent_domain::agent_execution::{
+    executions::{ExecutionId, MessageChunk, MessageId},
+    permissions::PermissionAuthorityError,
+};
+use nessa_agent_engine::handles::CloseError;
+use nessa_agent_engine::handles::ReviewError;
+use nessa_agent_ports::agent_execution::executions::{
+    ExecutionController, ExecutionEvent, ExecutionUpdate,
+};
+use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
+use nessa_agent_ports::agent_execution::providers::ApprovalMode as ProviderApprovalMode;
+use nessa_agent_ports::agent_execution::providers::HarnessHostIdentity;
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_auth::application::owner_moves::OwnerMoving;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_protocol::conversation::view::{
+use nessa_conversation_core::ConversationId;
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::domain::{ConversationSummary, ConversationTitle};
+use nessa_session_view::view::{
     ConversationApprovalModeChangeStatus, ConversationDisposition, ConversationLifecyclePhase,
     ConversationList, ConversationMessageStatus, ConversationStartupFailureCode,
     ConversationTranscriptState, ConversationView,
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_protocol::{
-    agents::AgentId,
-    conversation::domain::{ConversationId, ConversationSummary, ConversationTitle},
-};
-use nessa_sdk::application::agent_execution::permissions::PermissionCaller;
-use nessa_sdk::application::agent_execution::providers::ApprovalMode as ProviderApprovalMode;
-use nessa_sdk::application::agent_execution::providers::HarnessHostIdentity;
-use nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock;
-use nessa_sdk::{
-    application::agent_execution::executions::{
-        ExecutionController, ExecutionEvent, ExecutionUpdate,
-    },
-    domain::agent_execution::{
-        executions::{ExecutionId, MessageChunk, MessageId},
-        permissions::PermissionAuthorityError,
-    },
-};
+use nessa_types::agents::AgentId;
 use std::time::Duration;
 
 #[test]
@@ -118,15 +117,16 @@ async fn an_idle_mode_change_commits_once_and_an_uncertain_change_recovers_prior
         .unwrap();
     assert_eq!(provider.mode_updates.lock().unwrap().len(), 1);
     assert!(matches!(
-        service
-            .set_approval_mode(
-                conversation_id.clone(),
-                caller("panel", "mode-auto"),
-                ConversationApprovalMode::Full,
-            )
-            .await,
-        Err(ConversationError::RequestConflict)
-    ));
+           service
+               .set_approval_mode(
+                   conversation_id.clone(),
+                   caller("panel", "mode-auto"),
+                   ConversationApprovalMode::Full,
+               )
+               .await,
+           Err(ConversationError::AfterItBegan(cause))
+    if matches!(*cause, ConversationError::RequestConflict)
+       ));
     assert_eq!(provider.mode_updates.lock().unwrap().len(), 1);
     *provider.mode_failure.lock().unwrap() = Some(AgentError::Protocol("lost mode reply".into()));
     assert!(matches!(
@@ -171,11 +171,18 @@ async fn an_idle_mode_change_commits_once_and_an_uncertain_change_recovers_prior
         )
         .await
         .unwrap();
-    let admitted = audit.records.lock().unwrap().iter().find_map(|record| match record {
-        nessa_sdk::application::agent_execution::executions::ExecutionAuditRecord::QueueAdmitted(record)
-            if record.execution_id().as_str() == "mode-turn" => Some(record.clone()),
-        _ => None,
-    }).unwrap();
+    let admitted = audit
+        .records
+        .lock()
+        .unwrap()
+        .iter()
+        .find_map(|record| match record {
+            nessa_agent_ports::agent_execution::executions::ExecutionAuditRecord::QueueAdmitted(
+                record,
+            ) if record.execution_id().as_str() == "mode-turn" => Some(record.clone()),
+            _ => None,
+        })
+        .unwrap();
     assert_eq!(admitted.approval_mode(), Some(ProviderApprovalMode::Auto));
     assert!(admitted
         .admission_generation()
@@ -437,7 +444,7 @@ async fn failed_session_retirement_keeps_mode_recovery_pending_without_a_second_
         service
             .read(conversation_id.clone(), caller("panel", "read-pending"))
             .await,
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
     assert!(records
@@ -649,11 +656,18 @@ async fn a_turn_waits_for_an_admitted_mode_change_and_uses_its_committed_mode() 
     );
     sending.await.unwrap().unwrap();
     completed(&service, &conversation_id, 1).await;
-    let admitted = audit.records.lock().unwrap().iter().find_map(|record| match record {
-        nessa_sdk::application::agent_execution::executions::ExecutionAuditRecord::QueueAdmitted(record)
-            if record.execution_id().as_str() == "turn-after-mode" => Some(record.clone()),
-        _ => None,
-    }).unwrap();
+    let admitted = audit
+        .records
+        .lock()
+        .unwrap()
+        .iter()
+        .find_map(|record| match record {
+            nessa_agent_ports::agent_execution::executions::ExecutionAuditRecord::QueueAdmitted(
+                record,
+            ) if record.execution_id().as_str() == "turn-after-mode" => Some(record.clone()),
+            _ => None,
+        })
+        .unwrap();
     assert_eq!(admitted.approval_mode(), Some(ProviderApprovalMode::Auto));
     service.shutdown().await.unwrap();
 }
@@ -1036,30 +1050,25 @@ async fn a_deferred_mode_is_committed_but_a_wrong_cold_profile_cannot_admit_a_tu
     assert!(provider.executions.lock().unwrap().is_empty());
     service.shutdown().await.unwrap();
 }
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_sdk::{
-    application::agent_execution::{
-        agents::{
-            AgentError, AgentExit, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
-            AttachmentFailureCode,
-        },
-        permissions::PermissionSelectionState,
-        providers::{
-            AgentProvider, CleanupFuture, CleanupReport, ProviderCleanup, ProviderIdentity,
-            ProviderOpenError, ProviderOpenFuture, ProviderOpenRequest,
-        },
-        sessions::{
-            CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus,
-            SessionChange, SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease,
-            StorageError, StorageFuture,
-        },
-    },
-    domain::{
-        agent_execution::sessions::{ExecutionSessionId, ProviderContext, SessionId},
-        effective_capabilities::value_objects::EffectiveCapabilities,
-    },
-    infrastructure::session_storage::InMemoryStorage,
+use nessa_agent_domain::{
+    agent_execution::sessions::{ExecutionSessionId, ProviderContext, SessionId},
+    effective_capabilities::value_objects::EffectiveCapabilities,
 };
+use nessa_agent_ports::agent_execution::{
+    agents::{AgentError, AgentExit, AgentStartupContext, AgentStartupPhase, AgentStartupStep},
+    permissions::PermissionSelectionState,
+    providers::{
+        AgentProvider, CleanupFuture, CleanupReport, ProviderCleanup, ProviderIdentity,
+        ProviderOpenError, ProviderOpenFuture, ProviderOpenRequest,
+    },
+    sessions::{
+        CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus,
+        SessionChange, SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease,
+        StorageError, StorageFuture,
+    },
+};
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_store::InMemoryStorage;
 use std::{
     collections::HashMap,
     future::Future,
@@ -1085,51 +1094,82 @@ fn caller(surface: &str, action: &str) -> ConversationCaller {
 }
 
 #[test]
-fn attachment_failure_messages_follow_only_their_typed_category() {
-    for (code, expected) in [
+fn a_failed_start_is_shown_by_its_kind() {
+    use nessa_agent_engine::handles::{EvidenceFault, ProviderFault, StartFault};
+    use nessa_session_view::view::ConversationStartupFailureCode as Code;
+    let exited =
+        |code, signal| StartFault::Provider(ProviderFault::Exited(AgentExit { code, signal }));
+    for (fault, held, code, expected) in [
         (
-            AttachmentFailureCode::Audit,
+            StartFault::Unrecorded(EvidenceFault::Audit),
+            false,
+            Code::Audit,
             "Required attachment audit was not acknowledged.",
         ),
         (
-            AttachmentFailureCode::Provider,
+            StartFault::Provider(ProviderFault::Silent),
+            false,
+            Code::Provider,
             "The agent provider could not attach.",
         ),
         (
-            AttachmentFailureCode::Storage,
+            StartFault::Interrupted,
+            false,
+            Code::Provider,
+            "The agent provider could not attach.",
+        ),
+        (
+            StartFault::Store(StorageError::Busy),
+            false,
+            Code::Storage,
             "Attachment state could not be saved.",
         ),
         (
-            AttachmentFailureCode::Cleanup,
+            StartFault::Provider(ProviderFault::BrokeProtocol("torn".into())),
+            true,
+            Code::Provider,
+            "The agent provider could not attach.",
+        ),
+        (
+            StartFault::Interrupted,
+            true,
+            Code::Cleanup,
             "Attachment cleanup could not be confirmed.",
         ),
         (
-            AttachmentFailureCode::AgentUnavailable,
+            StartFault::NotOffered,
+            false,
+            Code::AgentUnavailable,
             "This gateway does not offer the conversation's agent right now.",
         ),
         (
-            AttachmentFailureCode::AgentExited(AgentExit {
-                code: Some(3),
-                signal: None,
-            }),
+            StartFault::ContextNotRestored { said: None },
+            false,
+            Code::ContextNotRestored,
+            "The agent could not reopen this chat's saved session.",
+        ),
+        (
+            exited(Some(3), None),
+            false,
+            Code::AgentExited,
             "Agent stopped at start (exit code 3)",
         ),
         (
-            AttachmentFailureCode::AgentExited(AgentExit {
-                code: None,
-                signal: Some(9),
-            }),
+            exited(None, Some(9)),
+            false,
+            Code::AgentExited,
             "Agent stopped at start (signal 9)",
         ),
         (
-            AttachmentFailureCode::AgentExited(AgentExit::default()),
+            exited(None, None),
+            false,
+            Code::AgentExited,
             "Agent stopped at start",
         ),
     ] {
-        let message = attachment_failure_message(code);
-        assert_eq!(message, expected);
-        assert!(!message.is_empty());
-        assert!(message.len() <= 2048);
+        let shown = startup_failure(&fault, held);
+        assert_eq!((shown.code, shown.message.as_str()), (code, expected));
+        assert_eq!(shown.exit.is_some(), code == Code::AgentExited);
     }
 }
 async fn completed(service: &ConversationService, id: &ConversationId, count: usize) {
@@ -1270,7 +1310,7 @@ async fn creation_audit_is_complete_and_failure_prevents_success_and_provider_op
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1342,7 +1382,7 @@ async fn failed_creation_audit_is_recovered_once_from_stored_creator_evidence() 
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1418,8 +1458,6 @@ impl ConversationCreationAudit for GatedCreationAudit {
             {
                 return Err(ConversationError::Audit);
             }
-            // Caller-requested creation records are idempotent by conversation
-            // identity; keep one so repeats are visible as repeats.
             let mut records = self.records.lock().unwrap();
             if !records.iter().any(|existing| {
                 existing.conversation_id == record.conversation_id
@@ -1461,7 +1499,7 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1483,8 +1521,6 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
     ));
     assert!(repository.records.lock().unwrap().contains_key(&id));
 
-    // Ownership is published, so both direct wire entry points resolve it. Neither
-    // may open the provider while the mandatory creation audit is unacknowledged.
     assert!(matches!(
         service.read(id.clone(), caller("panel", "read-1")).await,
         Err(ConversationError::Audit)
@@ -1496,6 +1532,7 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
                 caller("panel", "send-1"),
                 "send-1".into(),
                 SubmittedMessage {
+                    person_words: Vec::new(),
                     returns_ask: false,
                     follow_up_of: None,
                     expected_ask_id: None,
@@ -1525,7 +1562,6 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
     ));
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 0);
     assert!(provider.executions.lock().unwrap().is_empty());
-    // Each refused entry point attempted the gate; none of them accepted it.
     assert_eq!(audit.attempts.load(Ordering::SeqCst), 4);
     assert!(audit.records.lock().unwrap().is_empty());
 
@@ -1541,6 +1577,7 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
             caller("phone", "send-2"),
             "send-2".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -1559,8 +1596,6 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
         .unwrap();
     completed(&service, &id, 1).await;
 
-    // Recovery audits the original creator's evidence exactly once, and a later
-    // read does not repeat it against the already opened provider.
     let records = audit.records.lock().unwrap().clone();
     assert_eq!(records.len(), 1);
     assert_eq!(
@@ -1603,7 +1638,7 @@ async fn a_failed_reopen_audit_refuses_before_the_conversation_becomes_usable() 
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1624,7 +1659,6 @@ async fn a_failed_reopen_audit_refuses_before_the_conversation_becomes_usable() 
     opened(&provider, 1).await;
     service.shutdown().await.unwrap();
 
-    // A fresh owner map, so the next create must open the provider again.
     let service = ConversationService::new(
         ConversationDependencies {
             input_files: None,
@@ -1644,7 +1678,7 @@ async fn a_failed_reopen_audit_refuses_before_the_conversation_becomes_usable() 
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1653,8 +1687,6 @@ async fn a_failed_reopen_audit_refuses_before_the_conversation_becomes_usable() 
         None,
     )
     .unwrap();
-    // The original creation stays acknowledged; only this caller's reopen
-    // attribution is refused.
     audit.reject_reopen.store(true, Ordering::SeqCst);
     assert!(matches!(
         service
@@ -1666,8 +1698,6 @@ async fn a_failed_reopen_audit_refuses_before_the_conversation_becomes_usable() 
             .await,
         Err(ConversationError::Audit)
     ));
-    // The reopen is attributed before its effect, so a refused attribution
-    // leaves no reopened conversation behind.
     opened(&provider, 1).await;
 
     audit.reject_reopen.store(false, Ordering::SeqCst);
@@ -1730,7 +1760,7 @@ async fn caller_loss_does_not_cancel_creation_audit_or_owned_provider_open() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1866,6 +1896,7 @@ async fn permission_consumption_case(
             caller("panel", "send"),
             "review".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -1970,10 +2001,9 @@ async fn permission_consumption_case(
     );
     release.send(()).unwrap();
     match answer.await.unwrap() {
-        Err(ConversationError::PermissionAnswer {
-            error: AgentError::AuditFailure,
-            selection: actual,
-        }) => assert_eq!(actual, selection),
+        Err(ConversationError::PermissionAnswer(ReviewError::Unrecorded { selection: actual })) => {
+            assert_eq!(actual, selection)
+        }
         other => panic!("unexpected answer result: {other:?}"),
     }
     assert_eq!(
@@ -2013,6 +2043,7 @@ async fn settled_permission_answers_wake_readers_and_expose_the_next_review() {
                 caller("panel", "send"),
                 "reviews".into(),
                 SubmittedMessage {
+                    person_words: Vec::new(),
                     returns_ask: false,
                     follow_up_of: None,
                     expected_ask_id: None,
@@ -2090,10 +2121,11 @@ async fn settled_permission_answers_wake_readers_and_expose_the_next_review() {
         } else {
             assert!(matches!(
                 answer.await.unwrap(),
-                Err(ConversationError::PermissionAnswer {
-                    error: AgentError::AuditFailure,
-                    selection: PermissionSelectionState::Consumed,
-                })
+                Err(ConversationError::PermissionAnswer(
+                    ReviewError::Unrecorded {
+                        selection: PermissionSelectionState::Consumed
+                    }
+                ))
             ));
         }
         assert!(
@@ -2110,14 +2142,9 @@ async fn settled_permission_answers_wake_readers_and_expose_the_next_review() {
     }
 }
 
-// An answered review leaves no event in the committed history the view is
-// folded from. When the open-review limit counted that history, a turn that
-// had asked as many reviews as the limit hid every later one, and each hidden
-// review waited out its deadline with nobody shown it. Now every review the
-// SDK may hold open is shown, and only those still waiting.
 #[tokio::test]
 async fn every_review_the_agent_may_hold_open_is_offered_and_answered_ones_leave() {
-    const LIMIT: usize = nessa_sdk::domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
+    const LIMIT: usize = nessa_agent_domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
     let (service, provider, _, _) = fixture(ConversationLimits::default());
     provider.request_permission.store(LIMIT, Ordering::SeqCst);
     provider.answer_succeeds.store(true, Ordering::SeqCst);
@@ -2138,6 +2165,7 @@ async fn every_review_the_agent_may_hold_open_is_offered_and_answered_ones_leave
             caller("panel", "send"),
             "reviews".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -2183,7 +2211,6 @@ async fn every_review_the_agent_may_hold_open_is_offered_and_answered_ones_leave
             .await
             .unwrap();
     }
-    // The end state is waited for itself: every review still waiting.
     let expected: Vec<String> = (2..LIMIT)
         .map(|index| format!("permission-{index}"))
         .collect();
@@ -2211,9 +2238,6 @@ async fn every_review_the_agent_may_hold_open_is_offered_and_answered_ones_leave
     service.shutdown().await.unwrap();
 }
 
-// A review is offered whatever the size of its input: the view carries the
-// start, and the whole is read range by range while the review waits, so a
-// person can see all of it before they choose.
 #[tokio::test]
 async fn a_large_write_review_is_listed_and_read_whole_from_its_live_owner_before_it_is_answered() {
     let (service, provider, _, _) = fixture(ConversationLimits::default());
@@ -2240,6 +2264,7 @@ async fn a_large_write_review_is_listed_and_read_whole_from_its_live_owner_befor
             caller("panel", "send"),
             "reviews".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -2270,7 +2295,6 @@ async fn a_large_write_review_is_listed_and_read_whole_from_its_live_owner_befor
     })
     .await
     .unwrap();
-    // The view lists it by a key of its own, whatever the size of its input.
     assert_eq!(entry.review.len(), 32);
     assert_eq!(entry.tool_name, "write_file");
     let read = |offset: u64, caller_id: &'static str| {
@@ -2307,16 +2331,14 @@ async fn a_large_write_review_is_listed_and_read_whole_from_its_live_owner_befor
         )
         .await
         .unwrap();
-    // Once answered, it is no longer listed or served.
     assert!(matches!(
         read(0, "late").await,
-        Err(ConversationError::Agent(AgentError::StalePermission))
+        Err(ConversationError::Review(ReviewError::NotWaiting))
     ));
     finish.send(()).unwrap();
     service.shutdown().await.unwrap();
 }
 
-/// The key the view lists the agent's waiting review `permission` under.
 async fn key_of(service: &ConversationService, id: &ConversationId, permission: &str) -> String {
     shown_reviews(service, id)
         .await
@@ -2326,11 +2348,10 @@ async fn key_of(service: &ConversationService, id: &ConversationId, permission: 
         .expect("the review is listed")
 }
 
-/// Every review a read lists, each as its live owner shows it.
 async fn shown_reviews(
     service: &ConversationService,
     id: &ConversationId,
-) -> Vec<nessa_protocol::conversation::view::ConversationPermission> {
+) -> Vec<nessa_session_view::view::ConversationPermission> {
     let view = service
         .read(id.clone(), caller("panel", "listed"))
         .await
@@ -2347,13 +2368,10 @@ async fn shown_reviews(
     shown
 }
 
-use nessa_sdk::domain::agent_execution::questions::{
+use nessa_agent_domain::agent_execution::questions::{
     AgentQuestion, AnswerOption, AnswerShape, Question,
 };
 
-/// A question as large as one may be asked: its message, and each of its
-/// questions, headers and options as long as each may be, in characters
-/// that take the most an encoding can make of them.
 fn largest_question(index: usize) -> AgentQuestion {
     AgentQuestion::new(
         "\"".repeat(1024),
@@ -2378,7 +2396,6 @@ fn largest_question(index: usize) -> AgentQuestion {
     .unwrap()
 }
 
-/// A conversation whose turn waits on what `provider` asks, until `finish`.
 async fn asking(service: &ConversationService) -> ConversationId {
     let id = id();
     service
@@ -2395,6 +2412,7 @@ async fn asking(service: &ConversationService) -> ConversationId {
             caller("panel", "send"),
             "asks".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -2414,13 +2432,9 @@ async fn asking(service: &ConversationService) -> ConversationId {
     id
 }
 
-// A question is listed by a small entry under a key of its own, however
-// large it is: every one the agent may hold open, each at its largest, is
-// listed, and all it asks is read whole from the live owner. An answer
-// names the key, so one naming another is stale and changes nothing.
 #[tokio::test]
 async fn every_question_the_agent_may_hold_open_is_listed_read_whole_and_answered_by_its_key() {
-    use nessa_sdk::domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
+    use nessa_agent_domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
     let (service, provider, _, _) = fixture(ConversationLimits::default());
     *provider.ask_questions.lock().unwrap() =
         (0..MAX_OPEN_QUESTIONS).map(largest_question).collect();
@@ -2442,8 +2456,6 @@ async fn every_question_the_agent_may_hold_open_is_listed_read_whole_and_answere
     .await
     .unwrap();
     assert_eq!(view.interaction_view_error, None);
-    // The owner's list row lists the same entries, so a window learns what
-    // waits on the person without following the conversation.
     let row = |listed: ConversationList| {
         listed
             .conversations
@@ -2476,7 +2488,7 @@ async fn every_question_the_agent_may_hold_open_is_listed_read_whole_and_answere
             }
         }
         let shown: serde_json::Value = serde_json::from_slice(&whole).unwrap();
-        assert_eq!(shown["question"], entry.question.as_str());
+        assert_eq!(shown["questionSetId"], entry.question.as_str());
         let question_id = if index == 0 {
             "question".to_owned()
         } else {
@@ -2502,18 +2514,15 @@ async fn every_question_the_agent_may_hold_open_is_listed_read_whole_and_answere
             None,
         )
     };
-    // Another question's key, or one no question has: the agent holding
-    // the question refuses it as stale, and nothing is answered.
     for stale in [view.questions[1].question.clone(), "0".repeat(32)] {
         assert!(matches!(
             answer(stale).await,
-            Err(ConversationError::Agent(AgentError::StalePermission))
+            Err(ConversationError::Review(ReviewError::NotWaiting))
         ));
     }
     assert!(provider.question_answers.lock().unwrap().is_empty());
     answer(view.questions[0].question.clone()).await.unwrap();
     assert_eq!(provider.question_answers.lock().unwrap().len(), 1);
-    // Answered, it is no longer listed or served.
     let after = service
         .read(id.clone(), caller("panel", "after"))
         .await
@@ -2534,15 +2543,12 @@ async fn every_question_the_agent_may_hold_open_is_listed_read_whole_and_answere
                 1,
             )
             .await,
-        Err(ConversationError::Agent(AgentError::StalePermission))
+        Err(ConversationError::Review(ReviewError::NotWaiting))
     ));
     finish.send(()).unwrap();
     service.shutdown().await.unwrap();
 }
 
-// An answer or a cancel names the key of the review the person was shown;
-// one naming another key answers nothing, whatever waits under the same
-// identities, and that review waits on.
 #[tokio::test]
 async fn an_answer_naming_another_reviews_key_is_stale_and_answers_nothing() {
     let (service, provider, _, _) = fixture(ConversationLimits::default());
@@ -2559,7 +2565,6 @@ async fn an_answer_naming_another_reviews_key_is_stale_and_answers_nothing() {
     .await
     .unwrap();
     let other = key_of(&service, &id, "permission-1").await;
-    let other_key = other.clone();
     let execution = shown_reviews(&service, &id).await[0].execution_id.clone();
     for stale in [other, "0".repeat(32)] {
         assert!(matches!(
@@ -2574,10 +2579,7 @@ async fn an_answer_naming_another_reviews_key_is_stale_and_answers_nothing() {
                     PermissionCaller::Owner,
                 )
                 .await,
-            Err(ConversationError::PermissionAnswer {
-                error: AgentError::StalePermission,
-                selection: PermissionSelectionState::Pending,
-            })
+            Err(ConversationError::PermissionAnswer(ReviewError::NotWaiting))
         ));
         assert!(matches!(
             service
@@ -2590,19 +2592,10 @@ async fn an_answer_naming_another_reviews_key_is_stale_and_answers_nothing() {
                     "no".into(),
                 )
                 .await,
-            Err(ConversationError::Agent(AgentError::StalePermission))
+            Err(ConversationError::Review(ReviewError::NotWaiting))
         ));
     }
-    // Each reached the agent naming its stale key, and the agent's own
-    // controller refused it there: both reviews still wait.
-    let stale_keys = provider
-        .permission_answers
-        .lock()
-        .unwrap()
-        .iter()
-        .map(|answer| answer.key.clone())
-        .collect::<Vec<_>>();
-    assert_eq!(stale_keys, [Some(other_key), Some("0".repeat(32))]);
+    assert!(provider.permission_answers.lock().unwrap().is_empty());
     assert_eq!(shown_reviews(&service, &id).await.len(), 2);
     service
         .answer(
@@ -2616,7 +2609,7 @@ async fn an_answer_naming_another_reviews_key_is_stale_and_answers_nothing() {
         )
         .await
         .unwrap();
-    assert_eq!(provider.permission_answers.lock().unwrap().len(), 3);
+    assert_eq!(provider.permission_answers.lock().unwrap().len(), 1);
     finish.send(()).unwrap();
     service.shutdown().await.unwrap();
 }
@@ -2739,7 +2732,7 @@ async fn restart_rejects_non_owner_before_provider_open_or_capacity_reservation(
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -2796,6 +2789,7 @@ async fn queued_turns_finish_in_order_and_retries_do_not_dispatch_twice() {
             caller("panel", "first"),
             "first".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -2819,6 +2813,7 @@ async fn queued_turns_finish_in_order_and_retries_do_not_dispatch_twice() {
             caller("phone", "second"),
             "second".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -2848,6 +2843,7 @@ async fn queued_turns_finish_in_order_and_retries_do_not_dispatch_twice() {
             caller("panel", "first"),
             "first".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -2993,7 +2989,7 @@ async fn transient_storage_open_failure_retires_slot_and_retry_opens_once() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3066,7 +3062,7 @@ impl ConversationRepository for GatedCreateRepository {
         &self,
         id: &ConversationId,
         request_id: &str,
-        code: ConversationErrorCode,
+        code: SessionErrorCode,
     ) -> ConversationFuture<'_, ()> {
         self.inner.note_switch_failure(id, request_id, code)
     }
@@ -3111,7 +3107,7 @@ impl ConversationRepository for GatedCreateRepository {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
-        terminal_failure_code: Option<ConversationErrorCode>,
+        terminal_failure_code: Option<SessionErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest> {
         self.inner
             .finish_model_change(id, request_id, state, terminal_failure_code)
@@ -3161,6 +3157,13 @@ impl ConversationRepository for GatedCreateRepository {
     }
     fn requires_mode_verification(&self, id: &ConversationId) -> ConversationFuture<'_, bool> {
         self.inner.requires_mode_verification(id)
+    }
+    fn settle_choice(
+        &self,
+        id: &ConversationId,
+        choice: crate::application::SettledChoice,
+    ) -> ConversationFuture<'_, Conversation> {
+        self.inner.settle_choice(id, choice)
     }
     fn close_thread(&self, id: &ConversationId) -> ConversationFuture<'_, ()> {
         self.inner.close_thread(id)
@@ -3238,7 +3241,7 @@ async fn blocked_metadata_create_does_not_hold_unrelated_live_owner_lock() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3331,7 +3334,7 @@ async fn resource_free_provider_failure_waits_for_explicit_close_before_retry() 
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3411,9 +3414,6 @@ impl AgentProvider for UncertainOpenProvider {
         })
     }
 }
-/// Preparation the conversation must wait for, and which records whether the
-/// conversation reached the provider before that wait finished.
-/// One configured agent whose runtime something is preparing.
 fn prepared(
     provider: Arc<dyn AgentProvider>,
     readiness: Arc<dyn RuntimeReadiness>,
@@ -3428,7 +3428,7 @@ fn prepared(
                 reserved_output_tokens: 4096,
                 readiness: Some(readiness),
                 sandbox:
-                    nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                    nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )]),
         AgentId::CLAUDE,
@@ -3480,8 +3480,6 @@ async fn readiness_waiters(readiness: &HeldReadiness, count: usize) {
     .expect("conversation attachment owners reach runtime readiness");
 }
 
-/// A first message arriving while the runtime is still being prepared gets a
-/// stable conversation immediately without launching a second cold provider.
 #[tokio::test]
 async fn a_conversation_waits_for_runtime_preparation_before_opening_a_provider() {
     let (_, provider, repository, storage) = fixture(ConversationLimits::default());
@@ -3509,7 +3507,7 @@ async fn a_conversation_waits_for_runtime_preparation_before_opening_a_provider(
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3527,8 +3525,6 @@ async fn a_conversation_waits_for_runtime_preparation_before_opening_a_provider(
         )
         .await
         .unwrap();
-    // The retained attachment owner is held at the gate, while the command is
-    // already complete and the lifecycle is available to readers.
     tokio::time::timeout(std::time::Duration::from_secs(3), async {
         while !readiness.waited.load(Ordering::SeqCst) {
             tokio::task::yield_now().await;
@@ -3585,7 +3581,7 @@ async fn close_releases_only_its_waiting_attachment_owner_and_stale_authorizatio
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3633,8 +3629,6 @@ async fn close_releases_only_its_waiting_attachment_owner_and_stale_authorizatio
     .expect("close joins the targeted attachment owner before readiness")
     .unwrap();
 
-    // The old Agent and its storage lease are gone, so the same durable
-    // conversation can prepare a fresh generation while readiness stays held.
     service
         .create(
             first.clone(),
@@ -3694,7 +3688,7 @@ async fn bounded_queue_controls_complete_while_attachment_waits_for_runtime() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3722,6 +3716,7 @@ async fn bounded_queue_controls_complete_while_attachment_waits_for_runtime() {
                     caller("panel", execution_id),
                     execution_id.into(),
                     SubmittedMessage {
+                        person_words: Vec::new(),
                         returns_ask: false,
                         follow_up_of: None,
                         expected_ask_id: None,
@@ -3772,17 +3767,9 @@ async fn bounded_queue_controls_complete_while_attachment_waits_for_runtime() {
     service.shutdown().await.unwrap();
 }
 
-/// The desktop quit path is the same guarantee in another delivery mode.
-///
-/// It stops agents without fencing admission, so it never set the signal a
-/// parked opening watches: quit spent its whole per-owner budget waiting for an
-/// opening that was itself waiting for the runtime, reported the owner as
-/// uncleaned, and then let that opening launch a provider the pass had already
-/// walked past — a Claude Code process tree left behind by quitting.
 #[tokio::test]
 async fn stopping_agents_supersedes_a_conversation_waiting_for_runtime_preparation() {
     let (_, provider, repository, storage) = fixture(ConversationLimits::default());
-    // Never released: this stands in for a cold launch still in progress.
     let (_release, gate) = oneshot::channel();
     let readiness = Arc::new(GatedReadiness {
         release: Mutex::new(Some(gate)),
@@ -3807,7 +3794,7 @@ async fn stopping_agents_supersedes_a_conversation_waiting_for_runtime_preparati
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3832,8 +3819,6 @@ async fn stopping_agents_supersedes_a_conversation_waiting_for_runtime_preparati
     })
     .await
     .expect("the opening gate waits for preparation");
-    // Well inside the 10s per-owner budget, so passing is not that timeout
-    // expiring and reporting success by another name.
     tokio::time::timeout(
         std::time::Duration::from_secs(3),
         service.stop_active_agents(),
@@ -3841,11 +3826,8 @@ async fn stopping_agents_supersedes_a_conversation_waiting_for_runtime_preparati
     .await
     .expect("quit must not wait out a preparation with no deadline")
     .unwrap();
-    // Nothing was launched past the stop, so quit leaves no provider behind.
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 0);
 
-    // And admission is untouched: stopping the agents is not retirement, so the
-    // conversation this released can be opened again afterwards.
     *readiness.release.lock().unwrap() = None;
     service
         .create(
@@ -3865,14 +3847,9 @@ async fn stopping_agents_supersedes_a_conversation_waiting_for_runtime_preparati
     service.shutdown().await.unwrap();
 }
 
-/// Preparation has no deadline of its own, and a conversation waiting for it
-/// holds a shared admission guard. Teardown therefore has to supersede the
-/// wait, or shutdown waits out its own admission budget and reports unconfirmed
-/// cleanup for an ordinary boot-time race.
 #[tokio::test]
 async fn retirement_supersedes_a_conversation_waiting_for_runtime_preparation() {
     let (_, provider, repository, storage) = fixture(ConversationLimits::default());
-    // Never released: this stands in for a cold launch still in progress.
     let (_release, gate) = oneshot::channel();
     let readiness = Arc::new(GatedReadiness {
         release: Mutex::new(Some(gate)),
@@ -3897,7 +3874,7 @@ async fn retirement_supersedes_a_conversation_waiting_for_runtime_preparation() 
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3921,14 +3898,10 @@ async fn retirement_supersedes_a_conversation_waiting_for_runtime_preparation() 
     })
     .await
     .expect("the opening gate waits for preparation");
-    // Well inside the 10s admission budget, so this passing is not the timeout
-    // expiring and reporting success by another name.
     tokio::time::timeout(std::time::Duration::from_secs(3), service.shutdown())
         .await
         .expect("shutdown must not wait out a preparation with no deadline")
         .unwrap();
-    // The retained attachment owner is joined, and no provider is launched
-    // past the fence for nothing to close.
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 0);
 }
 
@@ -3960,8 +3933,6 @@ impl AgentProvider for StartupDeadlineOnceProvider {
         }
     }
 }
-/// Attachment failure is a late lifecycle result, retained until an explicit
-/// close releases that generation and a new caller-authorized attempt replaces it.
 #[tokio::test]
 async fn a_startup_deadline_is_projected_and_explicit_close_allows_retry() {
     let (_, provider, repository, storage) = fixture(ConversationLimits::default());
@@ -3988,7 +3959,7 @@ async fn a_startup_deadline_is_projected_and_explicit_close_allows_retry() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4012,8 +3983,6 @@ async fn a_startup_deadline_is_projected_and_explicit_close_allows_retry() {
     assert_eq!(failure.message, "The agent provider could not attach.");
     let revision = failed.revision;
 
-    // Re-reading and reconnect-style creation retain one failed generation;
-    // diagnostics do not authorize a replay.
     service
         .create(
             id.clone(),
@@ -4070,8 +4039,6 @@ impl AgentProvider for UncertainStartupDeadlineProvider {
         })
     }
 }
-/// Unconfirmed cleanup stays a separate typed lifecycle fact. Repeating create
-/// cannot discard its owner or reinterpret the provider attempt as unowned.
 #[tokio::test]
 async fn a_startup_deadline_with_unconfirmed_cleanup_retains_its_slot() {
     let (_, _, repository, storage) = fixture(ConversationLimits::default());
@@ -4099,7 +4066,7 @@ async fn a_startup_deadline_with_unconfirmed_cleanup_retains_its_slot() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4160,7 +4127,7 @@ async fn uncertain_provider_cleanup_keeps_one_slot_and_blocks_reopening() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4201,7 +4168,6 @@ async fn rejected_capacity_does_not_write_metadata_even_with_concurrent_creates(
         max_conversations: 1,
         ..ConversationLimits::default()
     });
-    // Only an agent that can resume its provider session is parked.
     provider.session_resume.store(true, Ordering::SeqCst);
     let busy = id();
     service
@@ -4213,7 +4179,6 @@ async fn rejected_capacity_does_not_write_metadata_even_with_concurrent_creates(
         .await
         .unwrap();
     opened(&provider, 1).await;
-    // An agent at work is never let go to make room.
     let (release, held) = tokio::sync::oneshot::channel::<()>();
     *provider.execution_gate.lock().unwrap() = Some(held);
     let running = provider.execution_started.notified();
@@ -4248,11 +4213,8 @@ async fn rejected_capacity_does_not_write_metadata_even_with_concurrent_creates(
     assert!(matches!(c, Err(ConversationError::Capacity)), "{c:?}");
     assert_eq!(repository.records.lock().unwrap().len(), 1);
     assert_eq!(provider.close_calls.load(Ordering::SeqCst), 0);
-    // Once it has nothing to do, it is let go for the next one; its
-    // conversation stays and opens again when asked for.
     release.send(()).unwrap();
     completed(&service, &busy, 1).await;
-    // Its receipt settles a moment before the runner lets it go idle.
     let next = id();
     tokio::time::timeout(std::time::Duration::from_secs(3), async {
         loop {
@@ -4277,10 +4239,6 @@ async fn rejected_capacity_does_not_write_metadata_even_with_concurrent_creates(
 }
 #[tokio::test]
 async fn a_creation_saving_at_the_last_place_holds_it_from_another() {
-    // The first creation has passed its capacity check and is saving its row;
-    // a second, of another conversation, finds the place taken and saves
-    // nothing, rather than taking it and leaving the first refused after its
-    // row was written.
     let (service, provider, repository, _) = fixture(ConversationLimits {
         max_conversations: 1,
         ..ConversationLimits::default()
@@ -4335,6 +4293,7 @@ async fn restart_restores_saved_messages_without_replaying_input() {
             caller("panel", "first"),
             "first".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -4354,7 +4313,6 @@ async fn restart_restores_saved_messages_without_replaying_input() {
     completed(&service, &id, 1).await;
     service.shutdown().await.unwrap();
     drop(service);
-    // Receipt and observation supervisors release their temporary Agent references.
     tokio::task::yield_now().await;
     let restored = ConversationService::new(
         ConversationDependencies {
@@ -4375,7 +4333,7 @@ async fn restart_restores_saved_messages_without_replaying_input() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4426,7 +4384,7 @@ async fn initialization_panic_is_published_and_does_not_strand_shutdown() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4453,10 +4411,6 @@ async fn initialization_panic_is_published_and_does_not_strand_shutdown() {
         .expect("shutdown reports unknowable panic ownership without hanging");
     assert!(matches!(shutdown, Err(ConversationError::Retirement(_))));
 }
-/// A delete of a conversation whose provider launch failed without its
-/// cleanup being confirmed — an agent that holds what it launched, or an
-/// opening that failed while holding it: a stop that is not confirmed leaves
-/// the deletion unfinished, erasing nothing.
 async fn delete_after_a_held_opening(
     agents: ConversationAgents,
     storage: Arc<dyn SessionStorage>,
@@ -4482,7 +4436,7 @@ async fn delete_after_a_held_opening(
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4507,9 +4461,11 @@ async fn delete_after_a_held_opening(
     assert!(
         matches!(
             failures.stop,
-            Some(crate::application::StopFailure::Failed(
-                AgentError::CleanupUncertain
-            ))
+            Some(crate::application::StopFailure::Failed(ref fault))
+                if matches!(
+                    fault.first(),
+                    StopCause::Unreleased | StopCause::Close(CloseError::Kept { .. })
+                )
         ),
         "{failures:?}"
     );
@@ -4562,6 +4518,7 @@ async fn boundary_steering_can_be_removed_without_dispatch() {
             caller("panel", "running"),
             "running".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -4585,6 +4542,7 @@ async fn boundary_steering_can_be_removed_without_dispatch() {
             caller("phone", "steer"),
             "steer".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -4642,6 +4600,7 @@ async fn close_then_replay_recovers_without_redispatch_and_new_input_still_works
             caller("panel", "original"),
             "original".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -4669,6 +4628,7 @@ async fn close_then_replay_recovers_without_redispatch_and_new_input_still_works
             caller("panel", "original"),
             "original".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -4702,6 +4662,7 @@ async fn close_then_replay_recovers_without_redispatch_and_new_input_still_works
             caller("phone", "new"),
             "new".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -4757,7 +4718,7 @@ async fn hostile_panic_payload_does_not_strand_initialization_waiters() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4823,14 +4784,11 @@ async fn a_context_only_fingerprint_change_opens_fresh_and_keeps_the_conversatio
         queue_history: vec![],
         invocations: vec![],
         lease: None,
-        artifacts: Vec::new(),
         handoffs: Vec::new(),
         plan: None,
         earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
-        unreleased: Vec::new(),
-        comments_owed: Vec::new(),
-        receipts: Vec::new(),
+        posts: None,
         notes: Vec::new(),
     };
     lease
@@ -4846,9 +4804,6 @@ async fn a_context_only_fingerprint_change_opens_fresh_and_keeps_the_conversatio
         .await
         .unwrap();
     drop(lease);
-    // Same provider and model, a different context fingerprint. The saved
-    // native session is not resumed; a new one is opened and recorded with
-    // the fingerprint that opened it. The conversation itself stays.
     service
         .read(id.clone(), caller("panel", "read"))
         .await
@@ -4857,8 +4812,6 @@ async fn a_context_only_fingerprint_change_opens_fresh_and_keeps_the_conversatio
     let opened = provider.provider_opens.lock().unwrap().clone();
     assert_eq!(opened.len(), 1);
     assert_eq!(opened[0].1, None);
-    // The attached agent holds the storage lease, so the saved identity is
-    // read without taking it.
     let saved = storage
         .read_committed(session_id.clone())
         .await
@@ -4912,6 +4865,7 @@ async fn desktop_quit_keeps_gateway_admission_open() {
             caller("panel", "submit-next"),
             "next".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -4934,13 +4888,10 @@ async fn desktop_quit_keeps_gateway_admission_open() {
 
 #[tokio::test]
 async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_default() {
-    // Two agents configured, the default being the one the conversation was not
-    // created on. What proves the record decided is which process was opened.
     let claude = Arc::new(ProviderFactory::default());
     let codex = Arc::new(ProviderFactory::default());
     let repository = Arc::new(MemoryRepository::default());
     let storage = Arc::new(InMemoryStorage::new());
-    // Claude is the default, so a creation naming nothing would go to it.
     let both = || {
         ConversationAgents::new(
             HashMap::from([
@@ -4952,7 +4903,7 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
                         execution_audit: Arc::new(crate::conversation_test_support::AcceptingAudit),
                         reserved_output_tokens: 4096,
                         readiness: None,
-                        sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                        sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
                     },
                 ),
                 (
@@ -4963,7 +4914,7 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
                         execution_audit: Arc::new(crate::conversation_test_support::AcceptingAudit),
                         reserved_output_tokens: 4096,
                         readiness: None,
-                        sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                        sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
                     },
                 ),
             ]),
@@ -4990,7 +4941,7 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -5010,7 +4961,9 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
                 model: None,
                 approval_mode: None,
                 environment: None,
+                begun_by: None,
                 fork: false,
+                effort: None,
             },
         )
         .await
@@ -5022,8 +4975,6 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
         Some(AgentId::CODEX)
     );
 
-    // Reopened after a restart, still on Codex, although a creation that names
-    // nothing would start on Claude.
     service.shutdown().await.unwrap();
     drop(service);
     tokio::task::yield_now().await;
@@ -5046,7 +4997,7 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -5069,11 +5020,6 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
 
 #[tokio::test]
 async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_storage() {
-    // The other side of the record deciding: an operator drops an agent from the
-    // configuration and restarts, and every conversation created on it is now
-    // unopenable. It must say so as a refusal nobody should retry, and it must
-    // not take the exclusive storage lease to find that out — the answer is the
-    // same on every attempt and leasing is what a reopen that could work does.
     let codex = Arc::new(ProviderFactory::default());
     let claude = Arc::new(ProviderFactory::default());
     let repository = Arc::new(MemoryRepository::default());
@@ -5088,7 +5034,7 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
                 reserved_output_tokens: 4096,
                 readiness: None,
                 sandbox:
-                    nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                    nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )
     };
@@ -5118,7 +5064,7 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -5138,7 +5084,9 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
                 model: None,
                 approval_mode: None,
                 environment: None,
+                begun_by: None,
                 fork: false,
+                effort: None,
             },
         )
         .await
@@ -5147,7 +5095,6 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
     drop(service);
     tokio::task::yield_now().await;
 
-    // Restarted with Codex no longer configured at all.
     let without_codex = ConversationService::new(
         ConversationDependencies {
             input_files: None,
@@ -5171,7 +5118,7 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -5190,23 +5137,12 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
             .await,
         Err(ConversationError::AgentNotConfigured)
     ));
-    // Never opened on the agent that is still here, and never opened at all.
     assert_eq!(claude.open_calls.load(Ordering::SeqCst), 0);
     opened(&codex, 1).await;
 }
 
 #[tokio::test]
 async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_was_given() {
-    // The same operator, one step further on. Every panel tab for the dropped
-    // agent is read once on reconnect, and each of those reads is refused
-    // instantly, having acquired nothing: no lease, no provider, nothing to
-    // clean up. A refusal like that must give its `max_conversations` slot
-    // back, or the panel's own reconnect exhausts the server — at the default
-    // limit, thirty-two dead tabs and no new conversation can be created on the
-    // agent that is still configured.
-    //
-    // "Do not retry this" and "this attempt still owns something" were one flag
-    // when that was true of every permanent failure. It is not true of this one.
     let codex = Arc::new(ProviderFactory::default());
     let claude = Arc::new(ProviderFactory::default());
     let repository = Arc::new(MemoryRepository::default());
@@ -5221,11 +5157,10 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
                 reserved_output_tokens: 4096,
                 readiness: None,
                 sandbox:
-                    nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                    nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )
     };
-    // One slot, so the leak is one refusal away rather than thirty-two.
     let limits = ConversationLimits {
         max_conversations: 1,
         ..ConversationLimits::default()
@@ -5258,7 +5193,7 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
                 provider_sessions: ProviderSessionErasers::default(),
                 deletion_budgets: DELETION_BUDGETS,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: Arc::new(TestClock),
                 environment: crate::infrastructure::in_process_environment().into(),
@@ -5277,7 +5212,9 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
                     model: None,
                     approval_mode: None,
                     environment: None,
+                    begun_by: None,
                     fork: false,
+                    effort: None,
                 },
             )
             .await
@@ -5309,7 +5246,7 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -5325,7 +5262,7 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
             .unwrap();
         assert_eq!(
             view.lifecycle.phase,
-            nessa_protocol::conversation::view::ConversationLifecyclePhase::Absent
+            nessa_session_view::view::ConversationLifecyclePhase::Absent
         );
     }
     assert!(matches!(
@@ -5343,7 +5280,6 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
             .await,
         Err(ConversationError::AgentNotConfigured)
     ));
-    // And the one slot is still free for the agent that is still here.
     let fresh = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     assert!(
         without_codex
@@ -5360,10 +5296,6 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
 
 #[tokio::test]
 async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_leased() {
-    // Held by someone else, this conversation's storage would answer `Busy` to
-    // anyone who opened it. So a refusal that still says `AgentNotConfigured` is
-    // proof the agent was settled first — and that a conversation no build here
-    // can open stops taking and dropping an exclusive lease on every attempt.
     let claude = Arc::new(ProviderFactory::default());
     let codex = Arc::new(ProviderFactory::default());
     let repository = Arc::new(MemoryRepository::default());
@@ -5378,7 +5310,7 @@ async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_
                 reserved_output_tokens: 4096,
                 readiness: None,
                 sandbox:
-                    nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                    nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )
     };
@@ -5410,7 +5342,7 @@ async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_
                 provider_sessions: ProviderSessionErasers::default(),
                 deletion_budgets: DELETION_BUDGETS,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: Arc::new(TestClock),
                 environment: crate::infrastructure::in_process_environment().into(),
@@ -5429,7 +5361,9 @@ async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_
                     model: None,
                     approval_mode: None,
                     environment: None,
+                    begun_by: None,
                     fork: false,
+                    effort: None,
                 },
             )
             .await
@@ -5438,7 +5372,6 @@ async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_
     }
     tokio::task::yield_now().await;
 
-    // Somebody else is holding this conversation's storage.
     let held = storage
         .open(SessionId::new(id.to_string()).unwrap())
         .await
@@ -5467,7 +5400,7 @@ async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -5505,7 +5438,9 @@ async fn an_agent_this_server_cannot_start_is_refused_before_anything_is_written
                     model: None,
                     approval_mode: None,
                     environment: None,
+                    begun_by: None,
                     fork: false,
+                    effort: None,
                 }
             )
             .await,
@@ -5517,10 +5452,6 @@ async fn an_agent_this_server_cannot_start_is_refused_before_anything_is_written
 
 #[tokio::test]
 async fn reopening_is_never_refused_over_an_agent_that_conversation_does_not_need() {
-    // The panel sends the agent it remembers on every creation, reopens
-    // included. A conversation already on record runs on the agent it was
-    // created with, so a remembered choice this server can no longer start is
-    // nothing to do with it.
     let (service, provider, _, _) = fixture(ConversationLimits::default());
     let id = id();
     service
@@ -5541,7 +5472,9 @@ async fn reopening_is_never_refused_over_an_agent_that_conversation_does_not_nee
                 model: None,
                 approval_mode: None,
                 environment: None,
+                begun_by: None,
                 fork: false,
+                effort: None,
             },
         )
         .await
@@ -5552,13 +5485,6 @@ async fn reopening_is_never_refused_over_an_agent_that_conversation_does_not_nee
 
 #[tokio::test]
 async fn a_name_this_build_knows_nothing_about_refuses_a_creation_and_not_a_reopen() {
-    // The same rule one step further out. The host keeps whatever name setup
-    // wrote, on purpose — throwing away an unfamiliar one would throw away a
-    // choice somebody made — so a name from another build, or from one this
-    // machine was rolled back from, reaches every creation the panel sends.
-    // Refused where it was parsed, that failed every send, close, reorder and
-    // permission answer in every existing conversation, none of which needs the
-    // name at all.
     let (service, provider, _, _) = fixture(ConversationLimits::default());
     let existing = id();
     let fresh = id();
@@ -5580,16 +5506,15 @@ async fn a_name_this_build_knows_nothing_about_refuses_a_creation_and_not_a_reop
                 model: None,
                 approval_mode: None,
                 environment: None,
+                begun_by: None,
                 fork: false,
+                effort: None,
             },
         )
         .await
         .unwrap();
     opened(&provider, 1).await;
 
-    // A conversation that does not exist yet has nothing else to be run on, so
-    // the name is refused there — and as the misspelling it is, not as a fact
-    // about what this installation has configured.
     assert!(matches!(
         service
             .create(
@@ -5601,7 +5526,9 @@ async fn a_name_this_build_knows_nothing_about_refuses_a_creation_and_not_a_reop
                     model: None,
                     approval_mode: None,
                     environment: None,
+                    begun_by: None,
                     fork: false,
+                    effort: None,
                 },
             )
             .await,
@@ -5612,18 +5539,6 @@ async fn a_name_this_build_knows_nothing_about_refuses_a_creation_and_not_a_reop
 
 #[tokio::test]
 async fn a_caller_context_too_damaged_to_record_is_refused_on_a_reopen_too() {
-    // A reopen builds no conversation — it writes this caller's surface and
-    // action into the reopen's own audit record instead. `ActionContext`
-    // refuses a blank and bounds the length; it allows control characters,
-    // which the conversation entity does not. So the same context was refused
-    // for a new conversation and accepted for a reopen, where it landed
-    // unvalidated in a durable `correlation_id`.
-    //
-    // Built on a recording audit rather than the fixture's accepting one,
-    // because the refusal is not the whole claim. A check that sat after the
-    // reopen's own `record` would still answer `InvalidInput`, and would have
-    // handed the damaged context to the audit port on the way — refused, and
-    // written down anyway. Only the port can say which happened.
     let (_, provider, repository, storage) = fixture(ConversationLimits::default());
     let audit = Arc::new(RecordingCreationAudit {
         records: Mutex::new(Vec::new()),
@@ -5650,7 +5565,7 @@ async fn a_caller_context_too_damaged_to_record_is_refused_on_a_reopen_too() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -5669,8 +5584,6 @@ async fn a_caller_context_too_damaged_to_record_is_refused_on_a_reopen_too() {
         )
         .await
         .unwrap();
-    // Whatever an accepted creation writes is the baseline; the claim is that a
-    // refused caller adds nothing to it.
     let before = audit.records.lock().unwrap().len();
     let wiped = "reopen\u{0}\u{1b}[2Jwiped";
     assert!(matches!(
@@ -5683,8 +5596,6 @@ async fn a_caller_context_too_damaged_to_record_is_refused_on_a_reopen_too() {
             .await,
         Err(ConversationError::InvalidInput)
     ));
-    // Refused before anything was reopened, so the record never existed to be
-    // written: the same answer this context gets for a new conversation.
     opened(&provider, 1).await;
     assert!(matches!(
         service
@@ -5696,9 +5607,6 @@ async fn a_caller_context_too_damaged_to_record_is_refused_on_a_reopen_too() {
             .await,
         Err(ConversationError::InvalidInput)
     ));
-    // The evidence the finding was actually about: prior evidence unchanged,
-    // and nothing of this caller's written down. Only the first creation's
-    // record is there, and no correlation id carries what it sent.
     {
         let records = audit.records.lock().unwrap();
         assert_eq!(
@@ -5718,15 +5626,6 @@ async fn a_caller_context_too_damaged_to_record_is_refused_on_a_reopen_too() {
 
 #[tokio::test]
 async fn a_caller_context_too_damaged_to_record_is_refused_by_every_command() {
-    // The rule belongs to the attribution, not to one command. Every command on
-    // this service writes the caller's surface and action into a durable record
-    // — the execution audit carries the action as `requestId` — so a context
-    // that cannot be written down honestly is refused wherever it arrives, not
-    // only where a conversation happens to be constructed.
-    //
-    // `submit` and `close` stand for the rest: they share the one function that
-    // builds the attribution, so a command that stopped asking would have to
-    // stop calling it.
     let (service, _, _, _) = fixture(ConversationLimits::default());
     let id = id();
     service
@@ -5745,6 +5644,7 @@ async fn a_caller_context_too_damaged_to_record_is_refused_by_every_command() {
                 caller("panel", wiped),
                 "execution".into(),
                 SubmittedMessage {
+                    person_words: Vec::new(),
                     returns_ask: false,
                     follow_up_of: None,
                     expected_ask_id: None,
@@ -5766,14 +5666,13 @@ async fn a_caller_context_too_damaged_to_record_is_refused_by_every_command() {
         service.close(id.clone(), caller("panel", wiped)).await,
         Err(ConversationError::InvalidInput)
     ));
-    // And an ordinary context still gets through both, so the rule refuses the
-    // damage rather than the command.
     service
         .submit(
             id.clone(),
             caller("panel", "send"),
             "execution".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -5797,10 +5696,6 @@ async fn a_caller_context_too_damaged_to_record_is_refused_by_every_command() {
 
 #[tokio::test]
 async fn a_default_agent_nobody_configured_is_refused_before_any_conversation_exists() {
-    // The pairing is the invariant, not either half of it. A default that is not
-    // among the configured agents would accept a creation naming nothing and
-    // then have nothing to open it with — at which point the conversation is
-    // already on disk.
     let factory = Arc::new(ProviderFactory::default());
     let configured = || {
         HashMap::from([(
@@ -5812,7 +5707,7 @@ async fn a_default_agent_nobody_configured_is_refused_before_any_conversation_ex
                 reserved_output_tokens: 4096,
                 readiness: None,
                 sandbox:
-                    nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                    nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )])
     };
@@ -5822,8 +5717,6 @@ async fn a_default_agent_nobody_configured_is_refused_before_any_conversation_ex
     ));
     assert!(ConversationAgents::new(configured(), AgentId::CLAUDE).is_ok());
 
-    // An agent that reserves no output at all is refused for its own reason: a
-    // submission would be admitted against a budget with nothing left in it.
     let nothing_reserved = HashMap::from([(
         AgentId::CLAUDE,
         ConversationAgent {
@@ -5832,7 +5725,7 @@ async fn a_default_agent_nobody_configured_is_refused_before_any_conversation_ex
             execution_audit: Arc::new(crate::conversation_test_support::AcceptingAudit),
             reserved_output_tokens: 0,
             readiness: None,
-            sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+            sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
         },
     )]);
     assert!(matches!(
@@ -5841,20 +5734,10 @@ async fn a_default_agent_nobody_configured_is_refused_before_any_conversation_ex
     ));
 }
 
-/// A conversation waits for its own agent's runtime to be prepared, and for no
-/// other agent's.
-///
-/// The scan being paid for belongs to the runtime this conversation is about to
-/// launch. One readiness for the whole server would have a Codex conversation
-/// park behind Claude's 199 MB binary being scanned — work it gains nothing
-/// from, on the very first message, which is the failure preparation exists to
-/// prevent rather than to relocate.
 #[tokio::test]
 async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
     let (_, claude, repository, storage) = fixture(ConversationLimits::default());
     let codex = Arc::new(ProviderFactory::default());
-    // Never released: Claude's runtime is still being scanned for the whole of
-    // this test.
     let (_release, gate) = oneshot::channel();
     let claude_readiness = Arc::new(GatedReadiness {
         release: Mutex::new(Some(gate)),
@@ -5876,7 +5759,7 @@ async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
                             ),
                             reserved_output_tokens: 4096,
                             readiness: Some(claude_readiness.clone()),
-                            sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                            sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
                         },
                     ),
                     (
@@ -5889,7 +5772,7 @@ async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
                             ),
                             reserved_output_tokens: 4096,
                             readiness: None,
-                            sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                            sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
                         },
                     ),
                 ]),
@@ -5910,7 +5793,7 @@ async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -5920,8 +5803,6 @@ async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
     )
     .unwrap();
 
-    // Well inside any budget, so passing is this returning rather than a
-    // timeout expiring and reporting success by another name.
     tokio::time::timeout(
         std::time::Duration::from_secs(3),
         service.create(
@@ -5933,7 +5814,9 @@ async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
                 model: None,
                 approval_mode: None,
                 environment: None,
+                begun_by: None,
                 fork: false,
+                effort: None,
             },
         ),
     )
@@ -5941,8 +5824,6 @@ async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
     .expect("a Codex conversation must not wait for Claude's runtime")
     .expect("the conversation opens");
     opened(&codex, 1).await;
-    // Claude's preparation was neither joined nor started by a conversation
-    // that runs on something else.
     assert!(!claude_readiness.waited.load(Ordering::SeqCst));
     assert_eq!(claude.open_calls.load(Ordering::SeqCst), 0);
     service.shutdown().await.unwrap();
@@ -6047,8 +5928,6 @@ async fn custom_committed_adapter_cannot_substitute_requested_session_or_destroy
     service.shutdown().await.unwrap();
 }
 
-/// A committed read that has taken none of the records yet the first time it
-/// is asked, as one read of a long history stops at its bound.
 struct ShortFirstRead {
     inner: Arc<InMemoryStorage>,
     short: AtomicBool,
@@ -6129,9 +6008,9 @@ async fn a_note_past_where_one_committed_read_stops_is_still_found() {
         .leave_note(
             id.clone(),
             caller("panel", "note"),
-            nessa_sdk::domain::agent_execution::executions::Initiator::Owner,
+            nessa_agent_domain::agent_execution::executions::Initiator::Owner,
             "a note".into(),
-            nessa_sdk::application::agent_execution::sessions::NoteDelivery::NextTurn,
+            nessa_agent_ports::agent_execution::sessions::NoteDelivery::NextTurn,
         )
         .await
         .unwrap();
@@ -6151,12 +6030,10 @@ async fn a_note_past_where_one_committed_read_stops_is_still_found() {
     service.shutdown().await.unwrap();
 }
 
-/// Two granted peers that reuse one request id each keep their own note.
-/// Opening the conversation uses the grantor. The note records the peer.
 #[tokio::test]
 async fn two_peers_keep_separate_notes_under_one_request_id() {
-    use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
-    use nessa_sdk::domain::agent_execution::executions::Initiator;
+    use nessa_agent_domain::agent_execution::executions::Initiator;
+    use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
     let (_, provider, repository, storage) = fixture(ConversationLimits::default());
     let service = ConversationService::new(
         ConversationDependencies {
@@ -6309,8 +6186,6 @@ async fn committed_reads_recheck_tombstone_after_title_lookup() {
             .await
             .unwrap()
             .unwrap();
-        // Another metadata writer commits the authoritative deletion while the
-        // candidate is waiting for its title. The view must never publish it.
         records
             .record_deletion(
                 &id,
@@ -6497,9 +6372,6 @@ async fn returned_committed_views_bound_late_titles_and_preserve_pending_selecti
             .await
             .unwrap();
         assert!(!baseline.truncated);
-        // Calibrate from the actual service result, excluding the metadata whose
-        // late addition this regression exercises. The semantic snapshot remains
-        // complete and valid at the custom adapter boundary.
         let mut without_metadata = baseline.clone();
         without_metadata.title = None;
         without_metadata.selection = None;

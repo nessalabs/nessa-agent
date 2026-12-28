@@ -45,7 +45,7 @@ it("[LINKPOP-004|component|taken-once] keeps one live page, with its sign-in she
     favicon: null,
     audible: false,
     permission: null,
-    popupOpen: true,
+    popups: [{ id: 4, size: null }],
   })
   await act(async () =>
     root.render(
@@ -58,7 +58,7 @@ it("[LINKPOP-004|component|taken-once] keeps one live page, with its sign-in she
   )
   expect(asked("live")).not.toContain("close")
   expect(invoke.mock.calls.map(([, { kind }]) => kind)).not.toContain("show")
-  expect(host.textContent + host.innerHTML).toContain("Close sign-in")
+  expect(host.textContent + host.innerHTML).toContain("Close window")
   await act(async () => root.unmount())
   expect(asked("live").filter((kind) => kind === "close")).toHaveLength(1)
 })

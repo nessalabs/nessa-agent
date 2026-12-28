@@ -2,25 +2,12 @@ use std::{error::Error, fmt};
 
 pub use nessa_types::agents::AgentCredentialKind;
 
-/// One credential that is safe to represent at every supported launch boundary.
-///
-/// The text stays private and is never serialized or used as diagnostic text.
-/// The operating system, allocator, and provider APIs can retain transient
-/// memory copies, so this value does not claim secure erasure.
 pub struct AgentCredential {
     kind: AgentCredentialKind,
     secret: Box<str>,
 }
 
 impl AgentCredential {
-    /// Build a bounded, nonblank plain-text credential.
-    ///
-    /// The exact text is retained; surrounding whitespace is not trimmed or
-    /// otherwise changed.
-    ///
-    /// # Errors
-    /// Returns [`AgentCredentialError`] when `secret` is empty, larger than 16
-    /// KiB, not UTF-8, entirely whitespace, or contains a control character.
     pub fn new(kind: AgentCredentialKind, secret: Vec<u8>) -> Result<Self, AgentCredentialError> {
         if secret.is_empty() || secret.len() > 16 * 1024 {
             return Err(AgentCredentialError);
@@ -35,18 +22,15 @@ impl AgentCredential {
         })
     }
 
-    /// The environment meaning the provider adapter must preserve.
     pub const fn kind(&self) -> AgentCredentialKind {
         self.kind
     }
 
-    /// Borrow the private text only at the keychain or process-launch boundary.
     pub fn expose(&self) -> &str {
         &self.secret
     }
 }
 
-/// A candidate credential cannot be represented consistently at every boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AgentCredentialError;
 

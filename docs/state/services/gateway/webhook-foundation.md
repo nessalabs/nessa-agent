@@ -168,7 +168,7 @@ key and failure diagnostics omit URL paths, record contents and remote text.
 ## Signed bytes
 
 The encoder preserves a supplied compact record JSON value and wraps it
-in `conversationId`, `incarnation`, `position`, `record` order. It refuses an
+in `sessionId`, `incarnation`, `position`, `record` order. It refuses an
 oversized or malformed record before retaining the final body. The HMAC uses
 the existing SHA256 primitive and three big-endian u64 length-prefixed fields:
 canonical decimal Unix milliseconds, UUID delivery ID, exact body bytes.
@@ -190,7 +190,7 @@ admission through Cedar, current credential checks, shared revoke permits,
 capability-filtered record source, transactional outbox/replay cursor, audit
 acknowledgement, retention, live/restart reconciliation and incarnation reset.
 Consequently this slice cannot establish the one-chat, unshare/revoke,
-stale-grant-before-send or forbidden conversation.send integration gates.
+stale-grant-before-send or forbidden sessions.send integration gates.
 
 Tests for this source live under
 [domain](../../../../crates/nessa-webhooks/tests/domain/delivery.rs),

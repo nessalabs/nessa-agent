@@ -15,7 +15,7 @@ The second call goes through the same public API and access checks as other call
 
 ```mermaid
 flowchart LR
-    UI[Surface] --> C[NessaClient]
+    UI[Surface] --> C[Nessa client]
     C <--> G[Gateway]
     G --> R[nessa-sdk coordinator]
     R <-->|Run and report results with IDs| B[ACP binding]
@@ -23,7 +23,7 @@ flowchart LR
     R -->|Append| S[Event stream and local store]
     S -->|Saved record subscriptions| G
     A -->|Optional tool call| M[MCP adapter]
-    M --> AC[NessaClient with limited access]
+    M --> AC[Nessa client with limited access]
     AC <--> G
 ```
 
@@ -60,7 +60,7 @@ sequenceDiagram
     P-->>R: Actual supported features
     R->>S: Save creation outcome
     R-->>G: Same creation ID and readiness
-    G-->>A: conversationId C
+    G-->>A: sessionId C
     B->>G: Authenticated conversation.get(C)
     G->>G: Authorize resource read
     G->>R: Read limited state summary
@@ -102,7 +102,7 @@ creation rather than starting another provider.
 
 ## 2. Record input, then assign it in a later authorized turn
 
-This is ADR 0011 phase B, which can be tested through NessaClient before MCP exists.
+This is ADR 0011 phase B, which can be tested through Nessa client before MCP exists.
 Saving a message returns a receipt immediately. A later explicit prompt chooses
 which pending messages to include; the tool does not wait for that turn.
 
@@ -110,14 +110,14 @@ which pending messages to include; the tool does not wait for that turn.
 sequenceDiagram
     participant E as Sending agent
     participant M as Optional MCP adapter
-    participant C as Sender's NessaClient
+    participant C as Sender's Nessa client
     participant G as Gateway
     participant R as Target SDK coordinator
     participant S as Target conversation stream
     participant O as Authorized turn starter
     participant P as Target ACP binding
     E->>M: Send message with requestId X and next_turn
-    M->>C: conversation.message(X, target, next_turn, body)
+    M->>C: sessions.addNote(X, target, next_turn, body)
     C->>G: Authenticated product request
     G->>G: Authorize message and verify source
     G->>R: Command with verified source details
@@ -165,7 +165,7 @@ receipt. Reusing the same request ID finds what Nessa already accepted.
 
 ```mermaid
 sequenceDiagram
-    participant C as NessaClient
+    participant C as Nessa client
     participant G as Gateway
     participant R as SDK coordinator
     participant S as Stream runtime
@@ -201,15 +201,15 @@ does not replace transcript records the client has never applied.
 ## MCP boundary and initial tool surface
 
 Start with one local stdio adapter process per configured principal/profile.
-Startup code passes it a protected credential source and NessaClient. It must not
+Startup code passes it a protected credential source and Nessa client. It must not
 borrow the panel's owner connection or accept secrets as tool arguments.
 Explicit administrative provisioning is separate from listing or calling tools.
 
 | Tool group | Proposed mappings | Delivery gate |
 | --- | --- | --- |
-| Read | `nessa_list_conversations` → `conversation.list`; `nessa_get_conversation` → `conversation.get`; `nessa_read_events` → `stream.read_after` | 0011 phase A read APIs verified |
+| Read | `nessa_list_conversations` → `sessions.list`; `nessa_get_conversation` → `conversation.get`; `nessa_read_events` → `stream.read_after` | 0011 phase A read APIs verified |
 | Control, opt-in | `nessa_open_conversation` → `conversation.open` (create); `nessa_start_turn` → `turn.prompt`; `nessa_cancel_turn` → `turn.cancel` | Corresponding 0008 operations and scoped checks verified |
-| Collaborate, opt-in | `nessa_send_message` → `conversation.message`; `nessa_message_status` → `message.status` | 0011 phase B verified |
+| Collaborate, opt-in | `nessa_send_message` → `sessions.addNote`; `nessa_message_status` → `message.status` | 0011 phase B verified |
 | Approvals, separate opt-in | `nessa_respond_approval` → `approval.respond` | Interaction semantics and explicit grant verified |
 
 List and call only working operations allowed by both the current profile and
@@ -240,10 +240,10 @@ Nessa command ID, target, message body, and delivery intent.
 {
   "type": "req",
   "id": "rpc-41",
-  "method": "conversation.message",
+  "method": "sessions.addNote",
   "params": {
     "requestId": "request-review-17",
-    "conversationId": "conv-target",
+    "sessionId": "conv-target",
     "body": { "type": "text", "text": "The parser review is ready." },
     "delivery": "next_turn"
   }
@@ -259,7 +259,7 @@ Nessa command ID, target, message body, and delivery intent.
     "name": "nessa_send_message",
     "arguments": {
       "requestId": "request-review-17",
-      "conversationId": "conv-target",
+      "sessionId": "conv-target",
       "body": { "type": "text", "text": "The parser review is ready." },
       "delivery": "next_turn"
     }
@@ -302,7 +302,7 @@ contracts for each adapter.
 ## Later CLI and deferred hosting
 
 An automation CLI makes structured API calls; an interactive terminal surface is
-a different consumer. Add the CLI when a real caller needs it. Use NessaClient
+a different consumer. Add the CLI when a real caller needs it. Use Nessa client
 directly instead of starting MCP through a shell:
 
 ```sh

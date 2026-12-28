@@ -1,10 +1,10 @@
-import { isRetryableConnectionError, NessaConnectionClosedError } from "@nessa/client"
+import {
+  isRetryableConnectionError,
+  NessaConnectionClosedError,
+} from "@nessa/client/internal"
 import { attemptFailure, type EstablishedDevSession } from "../client/dev-session"
 import type { createSessionHandle } from "../client/handle"
 
-/** Keeps the application connected after the client's finite retry window ends.
- * Only transport setup is retried; no conversation commands are retained here.
- */
 export function superviseSession({
   session,
   connect,
@@ -69,7 +69,6 @@ export function superviseSession({
         return
       }
       current = established.client
-      // onClose can fire synchronously for an already-closed client.
       const offClose = current.onClose((error) => failure(error, gen))
       if (disposed || gen !== generation) {
         offClose()

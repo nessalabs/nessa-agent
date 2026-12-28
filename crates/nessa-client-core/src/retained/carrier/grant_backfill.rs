@@ -6,7 +6,7 @@ use super::super::{
 };
 use super::grant_live::PendingPage;
 use crate::read_only_sync::application::Cancellation;
-use nessa_protocol::product_contract::generated::RecordReadErrorCode;
+use nessa_contract_sessions::shapes::RecordReadErrorCode;
 use nessa_sync::replication::{
     application::{RecordSource, SyncError},
     domain::{validate_page, Limits, OpenPageRequest, Page, Scope},

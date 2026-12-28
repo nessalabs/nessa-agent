@@ -11,7 +11,7 @@ export default story(
   {
     rule: "ARTIFACT-009",
     scenario: "anchors-follow-the-newest-version",
-    needs: ["world.local", "agent.mock", "artifact.comments"],
+    needs: ["world.local", "agent.mock", "artifacts.listComments"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -30,14 +30,16 @@ export default story(
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
     const comment = (quote: string) =>
-      owner.artifacts.comment({
-        conversationId: chat,
-        requestId: randomUUID(),
-        artifactId: plan.artifactId,
-        version: 1,
-        anchor: { quote, prefix: "", suffix: "" },
-        text: `about ${quote}`,
-      })
+      owner.artifacts.addComment(
+        {
+          sessionId: chat,
+          artifactId: plan.artifactId,
+          version: 1,
+          anchor: { quote, prefix: "", suffix: "" },
+          text: `about ${quote}`,
+        },
+        { requestId: randomUUID() },
+      )
     assert.equal(
       await refusal(comment("Not in the plan.")),
       "invalid_request",
@@ -58,8 +60,8 @@ export default story(
       "published again",
       abort,
     )
-    const { comments } = await owner.artifacts.comments({
-      conversationId: chat,
+    const { items: comments } = await owner.artifacts.listComments({
+      sessionId: chat,
       artifactId: plan.artifactId,
     })
     const shown = new Map(comments.map((each) => [each.commentId, each.outdated]))

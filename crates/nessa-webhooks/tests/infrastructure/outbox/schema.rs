@@ -1,6 +1,6 @@
 use super::*;
 use crate::infrastructure::outbox::codec::RowTooLarge;
-use nessa_local_database::rusqlite::Error;
+use nessa_data::local::rusqlite::Error;
 
 #[test]
 fn schema_text_is_bounded_before_owned_definitions_are_constructed() {
@@ -33,8 +33,6 @@ fn retained_progress_inventory_covers_the_canonical_tables() {
         .filter(|entry| entry.kind == "table")
         .map(|entry| entry.name)
         .collect();
-    // Owners and proof rules are documented together in the design's retained
-    // initial-publication table. A new persisted family needs an explicit rule.
     assert_eq!(
         tables,
         [

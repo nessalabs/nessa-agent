@@ -1,6 +1,3 @@
-//! One bound laptop listener feeds the authenticated VM preview. The
-//! control connection and accepted streams are children of the listener's
-//! task. Aborting it drops every connection, including in-flight upgrades.
 mod http;
 mod transport;
 pub(crate) use transport::{GatewayPreviewTransport, PreviewTransport};
@@ -28,7 +25,6 @@ struct Registry {
 }
 
 impl Forwards {
-    /// A reloaded desktop document relinquishes both active and opening listeners.
     pub fn clear(&self) {
         let mut registry = self.0.lock().unwrap_or_else(|e| e.into_inner());
         registry.generation = registry.generation.wrapping_add(1);
@@ -45,7 +41,7 @@ type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 fn channel_url(endpoint: &Url, kind: &str) -> Result<Url, String> {
     let mut url = endpoint.clone();
-    let session = url.path().trim_end_matches('/').ends_with("/session");
+    let session = url.path().trim_end_matches('/').ends_with("/connection");
     {
         let mut segments = url.path_segments_mut().map_err(|_| "Invalid gateway URL")?;
         segments.pop_if_empty();
@@ -115,9 +111,6 @@ pub async fn start_forward(
     .await
 }
 
-/// Bind a loopback port, authorize with the gateway, then publish only if the
-/// requesting desktop still owns this generation. Dropping either pending
-/// resource before publication releases it without starting a serving task.
 async fn start(
     state: &Forwards,
     transport: &dyn PreviewTransport,
@@ -224,15 +217,13 @@ mod tests {
 
     #[test]
     fn preview_siblings_keep_the_configured_route() {
-        let base = Url::parse("wss://gateway.example/tenant/room/session/?box=boat").unwrap();
+        let base = Url::parse("wss://gateway.example/tenant/room/connection/?box=boat").unwrap();
         assert_eq!(
             channel_url(&base, "control").unwrap().as_str(),
             "wss://gateway.example/tenant/room/preview/control?box=boat"
         );
     }
 
-    /// A desktop-free fixture for the real gateway transport. The Boat driver
-    /// deletes the isolated conversation to end the service and this listener.
     #[tokio::test]
     #[ignore = "started by the Boat preview verification driver"]
     async fn boat_transport_listener() {

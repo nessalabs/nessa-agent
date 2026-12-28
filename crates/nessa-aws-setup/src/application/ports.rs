@@ -1,10 +1,31 @@
-use crate::domain::{ChangeSetId, ExecuteAnswer, Offer, Run, Seen, Settled};
+use crate::domain::{
+    ChangeSetId, CompanySignIn, ExecuteAnswer, Offer, Progress, Run, Seen, Settled,
+};
 use async_trait::async_trait;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Sizes {
+    pub gateway: String,
+    pub database: String,
+    pub two_zones: bool,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Form {
     pub gateway_address: String,
     pub admin_email: String,
+    pub sizes: Sizes,
+    pub sign_in: Option<SignInTyped>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SignInTyped {
+    pub issuer: String,
+    pub client_id: String,
+}
+
+pub trait StackFile: Send + Sync {
+    fn text(&self, sizes: Option<&Sizes>) -> Result<String, StackError>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -12,6 +33,13 @@ pub struct Release {
     pub version: String,
     pub bundle_url: String,
     pub bundle_sha256: String,
+    pub sandbox: Option<SandboxArchive>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct SandboxArchive {
+    pub url: String,
+    pub sha256: String,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -30,13 +58,8 @@ pub struct Change {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Plan {
-    pub set: ChangeSetId,
-    pub changes: Vec<Change>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StackError {
+    SignedOut(String),
     Denied(String),
     Unavailable(String),
     Stuck(String),
@@ -45,6 +68,7 @@ pub enum StackError {
 impl StackError {
     pub fn code(&self) -> &'static str {
         match self {
+            Self::SignedOut(_) => "aws_signed_out",
             Self::Denied(_) => "aws_denied",
             Self::Unavailable(_) => "aws_unavailable",
             Self::Stuck(_) => "aws_stack_stuck",
@@ -66,6 +90,8 @@ pub trait Stacks: Send + Sync {
     async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError>;
     async fn execute(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError>;
     async fn settled(&self) -> Result<Option<Settled>, StackError>;
+    async fn asked(&self) -> Result<Vec<Change>, StackError>;
+    async fn progress(&self) -> Result<Progress, StackError>;
     async fn protect(&self) -> Result<(), StackError>;
     async fn remove(&self) -> Result<(), StackError>;
 }
@@ -80,6 +106,7 @@ pub struct Served {
     pub origin: String,
     pub address: Option<String>,
     pub recorded: bool,
+    pub issuer: Option<String>,
 }
 
 #[async_trait]
@@ -90,6 +117,11 @@ pub trait GatewayOrigin: Send + Sync {
 #[async_trait]
 pub trait Zones: Send + Sync {
     async fn holding(&self, address: &str) -> Result<Option<String>, StackError>;
+}
+
+#[async_trait]
+pub trait CompanySignIns: Send + Sync {
+    async fn checked(&self, typed: &SignInTyped) -> Result<CompanySignIn, StackError>;
 }
 
 #[async_trait]
@@ -134,6 +166,14 @@ impl<T: Stacks + ?Sized> Stacks for std::sync::Arc<T> {
 
     async fn settled(&self) -> Result<Option<Settled>, StackError> {
         (**self).settled().await
+    }
+
+    async fn asked(&self) -> Result<Vec<Change>, StackError> {
+        (**self).asked().await
+    }
+
+    async fn progress(&self) -> Result<Progress, StackError> {
+        (**self).progress().await
     }
 
     async fn protect(&self) -> Result<(), StackError> {

@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import type { ComputeAccount, ComputeCloud, ComputeGroupSummary } from "@nessa/client"
+import type {
+  ComputeAccount,
+  ComputeCloud,
+  ComputeGroupSummary,
+} from "@nessa/client/internal"
 import { useVisibilityPoll } from "../../../clock"
 import { useVaultSettled } from "../../../vault"
 import type { RentedMachinesGateway, Told } from "../adapters/rented-machines-gateway"
@@ -71,7 +75,7 @@ export function useComputeAccounts(
     seen.current = settled
     void look()
   }, [settled, look])
-  return { value: value?.accounts, refused, look }
+  return { value: value?.items, refused, look }
 }
 
 export interface GroupsRead extends Held<readonly ComputeGroupSummary[]> {
@@ -89,5 +93,5 @@ export function useComputeGroups(
     [gateway, cloud, connected],
   )
   const { value, refused, look } = useNewestRead(ask)
-  return { value: value?.groups, refused, complete: value?.complete, look }
+  return { value: value?.items, refused, complete: value?.complete, look }
 }

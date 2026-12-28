@@ -1,30 +1,16 @@
-//! Fits an uploaded image to the selected model, through `nessa-images`.
 use crate::application::{ImageNormalizer, NormalizeError, NormalizeFuture, NormalizedImage};
 use crate::domain::ImageModel;
-use nessa_images::{normalize_with, Encoding, Error, Limits, LimitsError, PlatformDecoder};
-use nessa_sdk::domain::{
+use nessa_agent_domain::{
     agent_execution::prompts::ImageReference, common::value_objects::ImageMediaType,
     model_metadata::value_objects::ImageInputLimits,
 };
+use nessa_images::{normalize_with, Encoding, Error, Limits, LimitsError, PlatformDecoder};
 use std::sync::Arc;
 
 pub trait ModelImageLimits: Send + Sync {
     fn image_limits(&self, model: &ImageModel) -> Option<ImageInputLimits>;
 }
 
-/// The selected model's image limits, applied to every upload that says it is
-/// an image.
-///
-/// The numbers are the model catalog's and nowhere else's. This adapter only
-/// translates them: the catalog counts base64 text because providers do, the
-/// library counts stored bytes; and the edge worth sending is the smaller of
-/// what the model sees and what a long conversation's images are held to. A
-/// message's own per-image ceiling stays absolute whatever a model allows.
-///
-/// The system decoder is the one thing here that reads from outside this
-/// process — HEIC, AVIF and camera RAW go to the operating system — so it
-/// arrives from composition rather than being reached for, and a test can put
-/// a decoder that refuses, stalls, or answers nonsense in its place.
 pub struct ModelImageNormalizer {
     models: Arc<dyn ModelImageLimits>,
     platform: Option<&'static dyn PlatformDecoder>,
@@ -69,7 +55,7 @@ impl ImageNormalizer for ModelImageNormalizer {
             let limits = self.limits(model).ok_or(NormalizeError::NotOffered)?;
             let platform = self.platform;
             let fitted =
-                tokio::task::spawn_blocking(move || normalize_with(&original, &limits, platform))
+                nessa_telemetry::blocking(move || normalize_with(&original, &limits, platform))
                     .await
                     .map_err(|_| NormalizeError::Failed)?
                     .map_err(|error| match error {

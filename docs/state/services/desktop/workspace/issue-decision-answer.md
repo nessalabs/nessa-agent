@@ -68,7 +68,7 @@ choice takes the answer back from the box. A plain comment is never an answer.
 ## Who owns what
 
 - **The decision** belongs to the asking conversation. Its record
-  (`conversation.decisions`) says waiting, decided (with the choice or the
+  (`sessions.listDecisions`) says waiting, decided (with the choice or the
   person's words, and whether auto-pick sent it) or replaced. The issue's
   entry only points at it; nothing about the answer is written to the issue.
 - **What waits** is the gateway's chat list (`SessionSummary.ask`). The

@@ -44,16 +44,14 @@ export default story(
     await entry.waitFor({ timeout: 15_000 })
     await entry.locator('[data-question-choice="Safari first"] input').click()
 
-    await page.evaluate(
-      ({ askId }) => {
-        const send = document.querySelector<HTMLButtonElement>("[data-question-send]")
-        send?.click()
-        window.dispatchEvent(
-          new CustomEvent("nessa:open-decisions", { detail: { askId } }),
-        )
-      },
-      { askId: asked.askId },
-    )
+    await page.evaluate(() => {
+      const send = document.querySelector<HTMLButtonElement>("[data-question-send]")
+      send?.click()
+      const needsYou = document.querySelector<HTMLButtonElement>(
+        'button.issues-side-row[aria-label^="Needs you"], .decisions-entry',
+      )
+      needsYou?.click()
+    })
     await page.keyboard.press("ControlOrMeta+Enter")
 
     await asApp(people, (client) =>
@@ -73,7 +71,7 @@ export default story(
     assert.ok((await decided.textContent())?.includes("Safari first"))
     await page.waitForTimeout(1_000)
     const answers = await asApp(people, async (client) => {
-      const read = await client.conversation.read(asked.leadId)
+      const read = await client.sessions.get({ sessionId: asked.leadId })
       return read.messages.filter((each) => each.userText === "Safari first").length
     })
     assert.equal(answers, 1, `lead got the answer ${answers} times, not once`)

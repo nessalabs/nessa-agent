@@ -16,8 +16,8 @@ export const probes = [
     mutate: (spec) =>
       replaceOnce(
         spec,
-        "         same == {i \\in Indices : toasts[i].key = k}",
-        "         same == {}",
+        "  /\\ LET same == {i \\in Indices : toasts[i].key = k}",
+        "  /\\ LET same == {}",
       ),
   },
   {
@@ -27,7 +27,7 @@ export const probes = [
     mutate: (spec) =>
       replaceOnce(
         spec,
-        "Newest(s) == IF Len(s) > Kept THEN SubSeq(s, Len(s) - Kept + 1, Len(s)) ELSE s",
+        "Newest(s) == IF Cardinality(Passing(s)) > Kept THEN Without(s, Oldest(Passing(s))) ELSE s",
         "Newest(s) == s",
       ),
   },
@@ -60,8 +60,8 @@ export const probes = [
     mutate: (spec) =>
       replaceOnce(
         spec,
-        "Expires(t, f) == t.version = f.version /\\ t.running /\\ t.left = 0",
-        "Expires(t, f) == t.version = f.version /\\ t.left = 0",
+        "Expires(t, f) == t.key \\notin ToSee /\\ t.version = f.version /\\ t.running /\\ t.left = 0",
+        "Expires(t, f) == t.key \\notin ToSee /\\ t.version = f.version /\\ t.left = 0",
       ),
   },
   {
@@ -71,8 +71,8 @@ export const probes = [
     mutate: (spec) =>
       replaceOnce(
         spec,
-        "Expires(t, f) == t.version = f.version /\\ t.running /\\ t.left = 0",
-        "Expires(t, f) == t.version = f.version /\\ t.running",
+        "Expires(t, f) == t.key \\notin ToSee /\\ t.version = f.version /\\ t.running /\\ t.left = 0",
+        "Expires(t, f) == t.key \\notin ToSee /\\ t.version = f.version /\\ t.running",
       ),
   },
   {
@@ -85,6 +85,13 @@ export const probes = [
         "                 ELSE toasts\n     IN /\\ toasts' = next\n        /\\ timers' = Schedule(timers, next)",
         "                 ELSE toasts\n     IN /\\ toasts' = next\n        /\\ timers' = timers",
       ),
+  },
+  {
+    document,
+    name: "Push out the oldest card although it has to be seen",
+    expectedRules: ["StaysUntilClosed"],
+    mutate: (spec) =>
+      replaceOnce(spec, "Without(s, Oldest(Passing(s))) ELSE s", "Without(s, 1) ELSE s"),
   },
   {
     document,

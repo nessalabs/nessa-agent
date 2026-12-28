@@ -8,7 +8,6 @@ use nessa_auth::{
 };
 use nessa_protocol::{
     clock::Clock,
-    conversation::read_scope::validate_passive_read_selector,
     pairing::{
         socket::{check_deadline, DeadlineStream, NativeDeadline, NativeSocket, WakeEndpoint},
         wire::{
@@ -19,6 +18,7 @@ use nessa_protocol::{
     },
     relay::{join_blocking, GatewayKey},
 };
+use nessa_session_view::read_scope::validate_passive_read_selector;
 #[cfg(feature = "test-support")]
 use nessa_sync::replication::domain::Page;
 use nessa_sync::replication::{
@@ -51,7 +51,6 @@ impl JoinedEpisode {
         }
     }
 
-    // This tick polls the one admitted dial future, not repeated connects.
     async fn await_dial<T>(
         &self,
         dial: impl Future<Output = Result<T>>,
@@ -95,15 +94,11 @@ impl JoinedEpisode {
     }
 }
 
-// A dial transfers one exact connected socket. Orchestration chooses when and
-// how long to poll it, while composition supplies the physical connector.
 pub(crate) type JoinedDialFuture = Pin<Box<dyn Future<Output = Result<TcpStream>> + Send>>;
 pub(crate) trait JoinedStatusDial: Send + Sync {
     fn dial(&self, address: SocketAddr) -> JoinedDialFuture;
 }
 
-// The stream remains the sole registration owner. Consuming this result
-// hands the next protocol the original stream, never a rewrapped raw socket.
 pub(crate) type JoinedStream = (
     DeadlineStream<JoinedStatusSocket>,
     Arc<NativeDeadline>,
@@ -144,7 +139,7 @@ pub(crate) struct JoinedStatusRoute {
 }
 
 impl JoinedStatusRoute {
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(test)]
     pub(crate) fn new(
         address: SocketAddr,
         pin: [u8; 44],
@@ -187,11 +182,7 @@ impl JoinedStatusRoute {
         wake: Arc<WakeEndpoint>,
         reactor: &tokio::runtime::Handle,
     ) -> Result<JoinedStream> {
-        // Only the already-admitted blocking worker calls this, while the
-        // caller runtime is driving status_completed. Do not create a runtime,
-        // spawn a second reader, or move a pending dial out of this owner.
         let raw = reactor.block_on(async {
-            // Refuse even the port invocation before budget/stop admission.
             episode.remaining(&wake)?;
             episode
                 .await_dial(self.dial.dial(self.address), &wake)
@@ -252,7 +243,6 @@ pub(crate) struct JoinedRecordSelection {
     wake: Arc<WakeEndpoint>,
 }
 
-// This wrapper retains the full-scope selector used by the lower fixture.
 #[cfg(all(test, feature = "test-support"))]
 pub(crate) fn join_after_active_for_test(
     status: std::result::Result<NativePairingStatus, NativeClientError>,
@@ -278,8 +268,6 @@ pub(crate) fn join_after_active_for_test(
     )
 }
 
-// Scope eligibility is not a grant. The selected peer still authorizes
-// Bind, Head and Page against the live issued credential and physical source.
 pub(super) fn join_after_active(
     status: &NativePairingStatus,
     state: &dyn nessa_auth::application::pairing::ClientPendingStore,
@@ -341,7 +329,6 @@ fn validate_joined_target(
         .map_err(|_| NativeClientError::Refused)
 }
 
-// Keep the selector-only unit matrix on the same framing and fence.
 #[cfg(all(test, feature = "test-support"))]
 pub(crate) fn select_joined_record_for_test(
     selection: JoinedRecordSelection,
@@ -459,16 +446,12 @@ fn with_selected_joined_record<T>(
         })?;
     super::carrier::accept_selection(channel.receive_envelope())?;
     after_accepted();
-    // TLS may have buffered the plaintext before stop/wake/expiry changed.
-    // Recheck the same episode and exact wake, not just the socket deadline.
     episode
         .remaining(&wake)
         .map_err(|_| ReadFailure::Unreachable)?;
     use_transport(channel.into_transport(), interrupt, &scope, &episode, &wake)
 }
 
-// The enrollment worker owns this exact socket and registration from Connect
-// through pinned status. A dropped waiter doesn't release its physical ticket.
 pub(crate) struct JoinedStatusSocket {
     raw: TcpStream,
     stop: Arc<ReadStop>,

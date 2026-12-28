@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat, openChat } from "../../turns/pages/chat.ts"
 import { seedConversation, STEP_MS } from "../../turns/turns.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 type Held = {
   readonly id: string
@@ -31,16 +32,16 @@ export default story(
     const out = new Map<string, (raw: string) => void>()
     const held = new Map<string, Held>()
     const failing = new Set<string>()
-    await page.routeWebSocket(/\/session(?:\?|$)/, (socket) => {
+    await page.routeWebSocket(/\/(?:browser\/session|connection)(?:\?|$)/, (socket) => {
       const server = socket.connectToServer()
       socket.onMessage((raw) => {
         const frame = JSON.parse(String(raw))
-        if (frame.params?.conversationId === watched) {
-          if (frame.method === "conversation.send" && frame.params.expectedAskId) {
-            answers.push(frame.params.executionId)
+        if (frame.params?.sessionId === watched) {
+          if (frame.method === "sessions.send" && frame.params.ifAskId) {
+            answers.push(frame.params.turnId)
             lost.add(frame.id)
           }
-          if (frame.method === "conversation.decisions" && holding) {
+          if (frame.method === "sessions.listDecisions" && holding) {
             if (failing.size > 0) failing.add(frame.id)
             asked.push(frame.id)
             out.set(frame.id, (text) => socket.send(text))
@@ -73,7 +74,7 @@ export default story(
               type: "res",
               id: frame.id,
               ok: false,
-              error: { code: "temporarily_unavailable", message: "refresh failed" },
+              error: { code: "busy", message: "refresh failed" },
             }),
           )
         if (failing.has(frame.id)) {
@@ -84,7 +85,7 @@ export default story(
           id: frame.id,
           decided:
             frame.ok === true &&
-            frame.payload.decisions.some(
+            frame.payload.items.some(
               (one: { ask: { askId: string }; outcome?: { state: string } }) =>
                 one.ask.askId === askId && one.outcome?.state === "decided",
             ),
@@ -125,16 +126,14 @@ export default story(
           { do: "end" },
         ],
       })
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, "Ask me about the format"),
-      )
+      await sendText(client, conversationId, "Ask me about the format")
       const waiting = await waitFor(
-        () => client.conversation.decisions(conversationId),
-        ({ decisions }) => decisions.some(({ outcome }) => !outcome),
+        () => client.sessions.listDecisions({ sessionId: conversationId }),
+        ({ items: decisions }) => decisions.some(({ outcome }) => !outcome),
         abort,
         "the ask to wait on the person",
       )
-      askId = waiting.decisions[0].ask.askId
+      askId = waiting.items[0].ask.askId
       await codex.queueTurn({ steps: [{ do: "text", chunks: ["Kept."] }, { do: "end" }] })
       watched = conversationId
       answers.length = 0
@@ -152,8 +151,8 @@ export default story(
       holding = true
       await dialog.locator("[data-decisions-send]").click({ timeout: STEP_MS })
       await waitFor(
-        () => client.conversation.decisions(conversationId),
-        ({ decisions }) =>
+        () => client.sessions.listDecisions({ sessionId: conversationId }),
+        ({ items: decisions }) =>
           decisions.some(
             ({ ask, outcome }) => ask.askId === askId && outcome?.state === "decided",
           ),
@@ -196,9 +195,10 @@ export default story(
         .locator('.decisions-dialog-state[data-state="decided"]')
         .waitFor({ timeout: STEP_MS })
       assert.equal(answers.length, 1)
-      const after = await client.conversation.read(conversationId)
+      const after = await client.sessions.get({ sessionId: conversationId })
       assert.equal(
-        after.messages.filter(({ executionId }) => executionId === answers[0]).length,
+        after.messages.filter(({ turnId: executionId }) => executionId === answers[0])
+          .length,
         1,
         "one answer reached the chat",
       )

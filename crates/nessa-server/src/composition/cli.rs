@@ -1,11 +1,12 @@
-//! Construct the CLI's local gateway adapter and route command output.
 use super::local_auth::SystemClock;
+#[cfg(unix)]
+use crate::{cli::application::LentToolsPort, mcp_servers::application::LentToolsFailure};
 use crate::{
     cli::{
-        application::{invoke, issue_token, refusal_body, web_link, Gateway},
+        application::{invoke, issue_token, refusal_body, web_link, Gateway, LentToolCommand},
         infrastructure::{
             hosted::{token_store, LoopbackReturn},
-            serve_mcp, LocalGateway,
+            serve_mcp, LocalGateway, TemporaryPictures,
         },
     },
     core::{local_timings, RunError},
@@ -17,32 +18,40 @@ use nessa_client_core::local_product::{HostedAddress, ProductCaller};
 use nessa_gateway_endpoint::{
     application::DiscoverGatewayEndpoint, infrastructure::FileEndpointDiscovery,
 };
-use serde_json::json;
+use serde_json::{json, Value};
 use std::{
-    io::{self, Write},
+    io::{self, Read, Write},
     net::SocketAddr,
     path::PathBuf,
 };
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-/// Send one catalog method and print the handler's JSON.
+fn call_params(given: &str) -> Result<Value, RunError> {
+    let mut read = String::new();
+    let text = if given == "-" {
+        std::io::stdin()
+            .read_to_string(&mut read)
+            .map_err(|error| failure(error.to_string()))?;
+        &read
+    } else {
+        given
+    };
+    serde_json::from_str(text).map_err(|_| failure("call --params must be one JSON value"))
+}
+
 pub(super) fn call(
     method: &str,
     params: &str,
     credential_file: Option<PathBuf>,
 ) -> Result<(), RunError> {
-    let params = serde_json::from_str(params)
-        .map_err(|_| failure("call --params must be one JSON value"))?;
+    let params = call_params(params)?;
     let mut gateway = connect(credential_file, ProductCaller::CLI)?;
     finish(invoke(&mut gateway, method, params))
 }
 
-/// Send one catalog method to the hosted organization gateway at `gateway`,
-/// signed in with the tokens `login` kept for it.
 pub(super) fn hosted_call(method: &str, params: &str, gateway: &str) -> Result<(), RunError> {
-    let params = serde_json::from_str(params)
-        .map_err(|_| failure("call --params must be one JSON value"))?;
+    let params = call_params(params)?;
     let (origin, store) = hosted_store(gateway)?;
     let address = HostedAddress::parse(&origin)
         .ok_or_else(|| failure(HostedError::InvalidAddress.to_string()))?;
@@ -55,8 +64,6 @@ pub(super) fn hosted_call(method: &str, params: &str, gateway: &str) -> Result<(
     finish(invoke(&mut gateway, method, params))
 }
 
-/// Sign in to the hosted organization gateway at `gateway` in a browser on
-/// this computer, and keep the provider's tokens for that gateway only.
 pub(super) fn login(gateway: &str) -> Result<(), RunError> {
     let (origin, store) = hosted_store(gateway)?;
     let http = nessa_client_core::hosted::http::ReqwestHttp::new().map_err(hosted_failure)?;
@@ -77,13 +84,11 @@ pub(super) fn login(gateway: &str) -> Result<(), RunError> {
     Ok(())
 }
 
-/// Forget the sign-in kept for the hosted organization gateway at `gateway`.
 pub(super) fn logout(gateway: &str) -> Result<(), RunError> {
     let (origin, store) = hosted_store(gateway)?;
     hosted::sign_out(&store, &origin).map_err(hosted_failure)
 }
 
-/// How long `login` waits for the person to finish in the browser.
 const LOGIN_WAIT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 fn hosted_store(
@@ -147,7 +152,47 @@ pub(super) fn announce_sign_in(
     });
 }
 
-/// Serve the catalog as MCP tools on stdin and stdout, as the nessa-mcp credential.
+#[cfg(unix)]
+struct ShellTools(nessa_conversation_local::mcp_servers::lent_tools::ShellPass);
+
+#[cfg(unix)]
+#[async_trait::async_trait]
+impl LentToolsPort for ShellTools {
+    async fn ask(
+        &self,
+        operation: &str,
+        arguments: serde_json::Value,
+    ) -> Result<serde_json::Value, LentToolsFailure> {
+        self.0.ask(operation, arguments).await
+    }
+}
+
+pub(super) async fn lent_tool(command: LentToolCommand) -> Result<(), RunError> {
+    #[cfg(unix)]
+    let shell = nessa_conversation_local::mcp_servers::lent_tools::ShellPass::read(|name| {
+        std::env::var(name).ok()
+    })
+    .map(ShellTools);
+    #[cfg(unix)]
+    let chat = shell.as_ref().map(|shell| shell as &dyn LentToolsPort);
+    #[cfg(not(unix))]
+    let chat = None;
+    match crate::cli::application::lent_tool(chat, &TemporaryPictures, command).await {
+        Ok(printed) => {
+            if let Some(note) = printed.note {
+                Stderr.show(&note);
+            }
+            io::stdout()
+                .write_all(printed.output.as_bytes())
+                .map_err(|_| failure("tool output failed"))
+        }
+        Err(refusal) => {
+            Stderr.show(&refusal);
+            std::process::exit(1)
+        }
+    }
+}
+
 pub(super) fn mcp(credential_file: Option<PathBuf>) -> Result<(), RunError> {
     let mut gateway = connect(credential_file, ProductCaller::MCP)?;
     serve_mcp(&mut gateway, std::io::stdin().lock(), std::io::stdout())

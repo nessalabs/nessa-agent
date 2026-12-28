@@ -16,7 +16,7 @@ sources:
   - crates/nessa-issues/src/application/mirrors.rs
   - crates/nessa-issues/src/application/sync.rs
   - crates/nessa-gateway/src/providers/github_host.rs
-  - crates/nessa-gateway/src/github/application/connections.rs
+  - crates/nessa-github-access/src/connections.rs
   - crates/nessa-github-provider/src/infrastructure/lineage_files.rs
 diagramLinks: {}
 model:
@@ -130,7 +130,7 @@ with its owner after the switch.
 | Listing never loaded comments, so no issue could stop a scan | Kept: an item carries only its latest comments, at most 100 (one request; 10, then none, when GitHub's answer is over 4 MiB) and 320 KiB |
 | Title and body taken from GitHub; local edits to them refused | Unchanged (`MirrorField`) |
 | Labels were never taken from GitHub | Changed: the provider owns labels (P1); a migrated mirror's labels become GitHub's at adoption |
-| Out-of-order updates dropped by `updatedAt` | Replaced by page epochs and the source-version fence (rule 5) |
+| Out-of-order updates dropped by `updatedAtMs` | Replaced by page epochs and the source-version fence (rule 5) |
 | `TooManyChanges` cap on one scan | Replaced by provider paging and `cursorExpired` rescans |
 | Its own token and read budget | Replaced by the gateway sign-in lease (rule 6) |
 

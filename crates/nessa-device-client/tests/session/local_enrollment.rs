@@ -1,4 +1,3 @@
-//! Local public correlation uses the admitted private owner, without transport effects.
 use super::*;
 use crate::test_support::PrivateFixture;
 use nessa_auth::{

@@ -8,14 +8,14 @@ use crate::read_only_sync::application::{
     driver::{CatalogueRun, RecordDriverCause, RecordDriverError, RecordRun},
     CacheError, CachedProgress, GatewayAttempt,
 };
+use nessa_agent_ports::agent_execution::sessions::CommittedStatus;
 use nessa_projection::ViewOf;
-use nessa_protocol::conversation::view::ConversationTranscriptState;
-use nessa_sdk::application::agent_execution::sessions::CommittedStatus;
+use nessa_session_view::view::ConversationTranscriptState;
 use nessa_sync::replication::catalogue::{CatalogueError, CatalogueProgress};
 use serde_json::{json, Value};
 use std::io::Write;
 mod causes;
-pub(crate) use causes::{cache_failure, gateway_failure, subscription_ended};
+pub(crate) use causes::{cache_failure, gateway_failure};
 use causes::{catalogue_failure, core_failure};
 
 /// `device` carries the enrollment evidence the run was admitted under, and

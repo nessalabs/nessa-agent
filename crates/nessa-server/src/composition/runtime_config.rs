@@ -1,11 +1,12 @@
-//! File loading belongs to composition; consumers receive typed settings.
 use super::agent::AgentsConfig;
 use crate::{
-    conversation::infrastructure::BoatRuntimeConfig,
     core::RunError,
+    limits::ThreadLimits,
     product::{ConfiguredLimits, OperationalLimits, SessionSettings},
 };
-use nessa_auth::{adapters::local::LocalStoreConfig, domain::pairing::OwnerPhoneRequest};
+use nessa_auth::domain::pairing::OwnerPhoneRequest;
+use nessa_auth_adapters::local::LocalStoreConfig;
+use nessa_conversation_stores::infrastructure::BoatRuntimeConfig;
 use nessa_device_pairing::tunnel::application::{TunnelMode, DEFAULT_TUNNEL_INGRESS};
 pub(super) use nessa_protocol::relay::RelayAddress;
 use nessa_protocol::tunnel::TunnelAddress;
@@ -17,45 +18,26 @@ use std::{
     time::Duration,
 };
 
-/// A host a phone can open TCP to. Unspecified, loopback, multicast, the
-/// IPv4 this-network block `0.0.0.0/8`, the IPv4 limited broadcast, and an
-/// IPv6 link-local address are not that host.
 pub(super) fn routable_advertised_host(address: IpAddr) -> bool {
-    // Validate the host through Auth's endpoint owner. Port 1 is only a
-    // nonzero placeholder: the configured port may intentionally be zero.
     !address.to_canonical().is_loopback()
         && OwnerPhoneRequest::validate_endpoint(SocketAddr::new(address, 1)).is_ok()
 }
 
-/// The most bytes `config.json` may have: what startup reads and what a
-/// change to the stored MCP servers may write (`mcp_servers::settings`).
 pub(super) const MAX_CONFIG_BYTES: usize = 65_536;
 
 #[derive(Default, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct RuntimeConfig {
-    /// Private endpoint/MAC seeds selected by the existing credential.issue principal.
     pub webhooks: Vec<super::webhooks::WebhookConfig>,
     pub registry: LocalStoreConfig,
-    /// Ordinary parent turn Stop policy for this namespace.
     pub subagents: SubagentsConfig,
     pub session: SessionConfig,
-    /// Tier-3 admission and the cold-read budget. Absent keeps the defaults.
     pub limits: LimitsConfig,
     pub agents: Option<AgentsConfig>,
-    /// Ordinary VM lifetime defaults and channel overrides, never credentials.
     pub boat: BoatRuntimeConfig,
-    /// Native device pairing; absent, `null` or `"enabled": false` keeps it
-    /// off (design rows S1, S2). Settings › Linked devices writes it
-    /// (`native_linking`).
     #[serde(deserialize_with = "native_section")]
     pub native: Option<NativeConfig>,
-    /// Which telemetry sinks are on; absent, all off (`telemetry.rs`).
     pub telemetry: super::telemetry::TelemetryConfig,
-    /// Retired by ADR 1417: every gateway runs only its own agents, so
-    /// `sshHosts`, `defaultEnvironment`, `envServe`, `environmentTools` and
-    /// `pool` name nothing this build uses. A file an older build wrote is
-    /// still read, and what they say is ignored.
     #[serde(rename = "sshHosts")]
     pub(crate) _ssh_hosts: IgnoredAny,
     #[serde(rename = "defaultEnvironment")]
@@ -68,35 +50,41 @@ pub(super) struct RuntimeConfig {
     pub(crate) _pool: IgnoredAny,
 }
 
-/// Namespace configuration; absence preserves recursive child Stop.
 #[derive(Debug, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct SubagentsConfig {
     pub stop_children_on_parent_stop: bool,
-    /// How many threads one agent may have at work at once before
-    /// `create_thread` answers `thread_limit_reached`. 0, the default,
-    /// bounds none. Only here: no settings view shows it.
     pub max_live_threads: u64,
+    pub max_machines: u64,
+    pub machine_idle_seconds: u64,
 }
 impl Default for SubagentsConfig {
     fn default() -> Self {
+        let limits = ThreadLimits::default();
         Self {
             stop_children_on_parent_stop: true,
             max_live_threads: 0,
+            max_machines: limits.machines as u64,
+            machine_idle_seconds: limits.machine_idle.as_secs(),
         }
     }
 }
 impl SubagentsConfig {
-    /// The bound on one agent's threads at work, `None` for none.
     pub fn live_threads(&self) -> Option<usize> {
         usize::try_from(self.max_live_threads)
             .ok()
             .filter(|limit| *limit > 0)
     }
+
+    pub fn limits(&self) -> ThreadLimits {
+        ThreadLimits {
+            live: self.live_threads(),
+            machines: usize::try_from(self.max_machines).unwrap_or(usize::MAX),
+            machine_idle: Duration::from_secs(self.machine_idle_seconds),
+        }
+    }
 }
 
-/// Where the native enrollment listener binds. The address is numeric: serde's
-/// standard `SocketAddr` parser, so no hostname is ever looked up.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct NativeConfig {
@@ -105,44 +93,27 @@ pub(super) struct NativeConfig {
     pub record_carrier: Option<bool>,
     #[serde(default)]
     pub desktop_live_record: bool,
-    /// A relay to serve through as well (issue #266): readers that cannot
-    /// reach the listen address reach this gateway through it. Absent, the
-    /// gateway serves only directly.
     #[serde(default)]
     pub relay: Option<RelayAddress>,
-    /// Host a wildcard listen address is published as. The bound port is the
-    /// listener's. Absent, a wildcard listener is not disclosed.
     #[serde(default)]
     pub advertised_address: Option<IpAddr>,
-    /// The web tunnel (`docs/design/auth/tunnel.md`): absent, `null` or
-    /// `"enabled": false` keeps it off. Settings writes it
-    /// (`pairing.setTunnel`).
     #[serde(default, deserialize_with = "tunnel_section")]
-    #[cfg_attr(not(unix), allow(dead_code))] // served by the Unix composition only
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub tunnel: Option<TunnelConfig>,
 }
 
-/// The web tunnel as `config.json` names it. A named tunnel's token is not
-/// here: it is a private file beside the gateway's state
-/// (`tunnel::infrastructure::files`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct TunnelConfig {
-    /// The loopback address the provider forwards to.
     pub ingress: SocketAddr,
     pub mode: TunnelMode,
-    /// A named tunnel's public address; required for one.
     pub hostname: Option<TunnelAddress>,
 }
 
-/// `native.tunnel` as written: [`TunnelConfig`]'s fields, the provider
-/// (only `cloudflare` so far) and `enabled`. False keeps the rest, so on
-/// again finds it; absent is on. Off reads as no section.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct TunnelSection {
     #[serde(default = "on")]
     pub enabled: bool,
-    /// Only `cloudflare` parses; anything else is refused at startup.
     #[serde(default)]
     #[allow(dead_code)]
     pub provider: TunnelProviderName,
@@ -179,10 +150,6 @@ impl From<TunnelModeName> for TunnelMode {
 }
 
 impl TunnelSection {
-    /// The setting it names, when on. The ingress must be loopback: it
-    /// forwards whatever reaches it into the native listener, so only this
-    /// machine's tunnel program may reach it. A named tunnel needs its
-    /// hostname.
     pub(super) fn config(self) -> Result<Option<TunnelConfig>, &'static str> {
         let ingress = self.ingress.unwrap_or(DEFAULT_TUNNEL_INGRESS);
         if !ingress.ip().is_loopback() {
@@ -221,9 +188,6 @@ where
     bool::deserialize(deserializer).map(Some)
 }
 
-/// `native` as written: [`NativeConfig`]'s fields and `enabled`. False keeps
-/// native pairing off while keeping the addresses, so turning it back on from
-/// Settings finds them again; absent is on. Off reads as no section.
 fn native_section<'de, D>(deserializer: D) -> Result<Option<NativeConfig>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -257,17 +221,10 @@ where
         }))
 }
 
-/// Where native pairing listens when Settings turns it on and `config.json`
-/// names no address yet: every interface, so a phone on the local network
-/// can reach it (and find it by its announcement). The listener admits only
-/// TLS with a pairing code or a paired key.
 #[cfg(unix)]
 pub(super) const DEFAULT_NATIVE_LISTEN: SocketAddr =
     SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), 47650);
 
-/// The address Settings named before it listened on the network. Only this
-/// machine could reach it, so turning linking on replaces it with
-/// [`DEFAULT_NATIVE_LISTEN`]; any other saved address is the person's own.
 #[cfg(unix)]
 pub(super) const SUPERSEDED_NATIVE_LISTEN: SocketAddr =
     SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 47650);
@@ -279,7 +236,6 @@ pub(super) struct SessionConfig {
     write_timeout_ms: u64,
     current_state_interval_ms: u64,
 }
-/// Counts and the cold-read budget. Omitted fields stay the value object's defaults.
 #[derive(Debug, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct LimitsConfig {
@@ -341,8 +297,6 @@ impl RuntimeConfig {
         Self::load(auth_directory)
     }
 
-    /// Optional config.json beside auth/, scoped to the same stage and instance.
-    /// Invalid existing files fail startup; only a missing file selects defaults.
     pub fn load(auth_directory: &Path) -> Result<Self, RunError> {
         let path = config_path(
             auth_directory
@@ -384,9 +338,6 @@ impl RuntimeConfig {
         Ok(config)
     }
 
-    /// A wildcard listener publishes `advertisedAddress` on the configured
-    /// port. The address is configuration, not a route-table probe: it has to
-    /// be a routable host of the listen family, and it applies only to a wildcard.
     fn advertised_address(&self) -> Result<(), RunError> {
         let Some(native) = &self.native else {
             return Ok(());
@@ -406,8 +357,6 @@ impl RuntimeConfig {
     }
 
     pub fn session(&self) -> Result<SessionSettings, RunError> {
-        // The settings type owns what a usable deadline is, so a configuration
-        // file and an embedding caller are rejected by the same rule.
         SessionSettings::new(
             Duration::from_millis(self.session.handshake_timeout_ms),
             Duration::from_millis(self.session.write_timeout_ms),
@@ -417,8 +366,6 @@ impl RuntimeConfig {
     }
 
     pub fn limits(&self) -> Result<OperationalLimits, RunError> {
-        // The value object owns what a usable count and budget are, so a
-        // configuration file and an embedding caller are rejected by the same rule.
         OperationalLimits::configured(ConfiguredLimits {
             requests: self.limits.requests,
             controls: self.limits.controls,
@@ -437,7 +384,6 @@ impl RuntimeConfig {
         .map_err(refused)
     }
 }
-/// Where the namespace at `namespace` keeps `config.json`.
 pub(super) fn config_path(namespace: &Path) -> std::path::PathBuf {
     namespace.join("config.json")
 }
@@ -464,7 +410,8 @@ fn without_catalog_key(bytes: &[u8]) -> Option<Vec<u8>> {
 #[cfg(unix)]
 pub(super) async fn remove_catalog_key(namespace: &Path) -> Result<(), RunError> {
     use crate::mcp_servers::application::StoreError;
-    use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson, OsConfigFiles};
+    use nessa_conversation_local::mcp_servers::infrastructure::{ConfigCheck, ConfigJson};
+    use nessa_conversation_local::mcp_servers::OsConfigFiles;
     let config = ConfigJson::new(
         std::sync::Arc::new(OsConfigFiles::new(config_path(namespace))),
         ConfigCheck {
@@ -473,7 +420,7 @@ pub(super) async fn remove_catalog_key(namespace: &Path) -> Result<(), RunError>
                 without_catalog_key(bytes).is_some_and(|bytes| RuntimeConfig::parse(&bytes).is_ok())
             }),
         },
-        std::sync::Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        std::sync::Arc::new(nessa_sdk::clock::RuntimeClock::new()),
     );
     let failed = |error| invalid(format!("config.json: {error:?}"));
     let _lock = config.lock().await.map_err(failed)?;
@@ -495,13 +442,9 @@ pub(super) async fn remove_catalog_key(namespace: &Path) -> Result<(), RunError>
     Ok(())
 }
 
-/// `config.json` could not be read: the file system can change before the next
-/// start, so this stays a retried setup failure.
 fn invalid(error: impl std::fmt::Display) -> RunError {
     RunError::Authentication(format!("invalid runtime config: {error}"))
 }
-/// `config.json` was read and its contents refused. Reading the same file
-/// again refuses it the same way (design row S2).
 fn refused(error: impl std::fmt::Display) -> RunError {
     RunError::RuntimeConfig(error.to_string())
 }
@@ -630,16 +573,17 @@ mod tests {
 
     #[test]
     fn partial_settings_override_only_their_scope() {
-        let a = RuntimeConfig::parse(br#"{"registry":{"maxCredentials":2000,"maxRegistryBytes":8388608},"session":{"writeTimeoutMs":75}}"#).unwrap();
+        let a = RuntimeConfig::parse(br#"{"registry":{"maxCredentials":2000,"maxRegistryBytes":16777216},"session":{"writeTimeoutMs":75}}"#).unwrap();
         let b = RuntimeConfig::parse(b"{}").unwrap();
         assert_eq!(a.registry.max_credentials, 2000);
-        assert_eq!(a.registry.max_registry_bytes, 8388608);
+        assert_eq!(a.registry.max_registry_bytes, 16777216);
         assert_eq!(a.registry.max_receipts, 2000);
         assert_eq!(
             a.session().unwrap().write_timeout(),
             Duration::from_millis(75)
         );
         assert_eq!(b.registry.max_credentials, 1000);
+        assert_eq!(b.registry.max_registry_bytes, 8388608);
         assert_eq!(b.session().unwrap().write_timeout(), Duration::from_secs(5));
         let narrowed = RuntimeConfig::parse(br#"{"limits":{"requests":2}}"#).unwrap();
         assert_eq!(narrowed.limits().unwrap().requests(), 2);
@@ -686,8 +630,6 @@ mod tests {
         }
     }
 
-    /// Design row S2: refused contents are a configuration failure that a
-    /// restart cannot fix, whichever section they are in.
     #[test]
     fn refused_runtime_configuration_is_not_worth_restarting_for() {
         for bytes in [
@@ -762,8 +704,6 @@ mod tests {
         }
     }
 
-    /// A relay is optional, may be named by host or address, and anything
-    /// that is not `host:port` within 255 bytes refuses startup.
     #[test]
     fn native_relay_is_host_and_port() {
         let relay = |bytes: &[u8]| {
@@ -856,8 +796,6 @@ mod tests {
             );
         }
     }
-    /// Design rows S1 and S2: native pairing is off unless named, and a
-    /// malformed native section refuses startup before anything is opened.
     #[test]
     fn native_config_refuses_before_effect() {
         assert!(RuntimeConfig::parse(b"{}").unwrap().native.is_none());
@@ -865,7 +803,6 @@ mod tests {
             .unwrap()
             .native
             .is_none());
-        // Off keeps its addresses in the file, and is no section to startup.
         assert!(RuntimeConfig::parse(
             br#"{"native":{"enabled":false,"listenAddress":"127.0.0.1:47650"}}"#
         )
@@ -906,8 +843,6 @@ mod tests {
             br#"{"native":{}}"#,
             br#"{"native":{"listenAddress":"127.0.0.1:1","tls":true}}"#,
             br#"{"native":"127.0.0.1:47650"}"#,
-            // An off section still has to parse: turning it on must not
-            // surface one that never did.
             br#"{"native":{"enabled":false}}"#,
             br#"{"native":{"enabled":false,"listenAddress":"localhost:1"}}"#,
             br#"{"native":{"enabled":"no","listenAddress":"127.0.0.1:1"}}"#,
@@ -922,8 +857,6 @@ mod tests {
 
     #[test]
     fn a_zero_polling_interval_is_rejected_by_both_entry_paths() {
-        // The file path and a caller constructing settings directly now fail on
-        // the same rule, rather than one of them reaching `tokio::time::interval`.
         assert!(RuntimeConfig::parse(br#"{"session":{"currentStateIntervalMs":0}}"#).is_err());
         assert_eq!(
             SessionSettings::new(

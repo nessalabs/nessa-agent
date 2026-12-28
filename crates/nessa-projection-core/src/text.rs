@@ -3,7 +3,7 @@
 /// The most bytes of a file the listing reads and hashes; a bigger file is
 /// listed by its size and modification time instead.
 pub const MAX_HASHED_BYTES: u64 = 1024 * 1024;
-/// The most bytes of one side `changes.file` answers with as text.
+/// The most bytes of one side `changes.readFile` answers with as text.
 pub const MAX_TEXT_BYTES: u64 = 524_288;
 /// Prefix length scanned for NUL bytes when classifying binary content (git rule).
 pub const BINARY_SNIFF_BYTES: usize = 8000;

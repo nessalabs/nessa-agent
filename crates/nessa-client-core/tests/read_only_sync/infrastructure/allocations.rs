@@ -1,5 +1,3 @@
-//! Thread-local Rust allocation measurement around synchronous cache calls.
-//! SQLite's C allocations are outside this measurement; SDK payload copies use Rust.
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     cell::Cell,

@@ -8,8 +8,6 @@ import {
 } from "../../adapters/store/commands"
 import { useWorkspaceDispatch } from "../../adapters/store/hooks"
 
-/** The workspace supplies the shared card's sign-in, this computer's external
- * login, and Try again, which sends the refused words as a new message. */
 export function ProviderSignIn({
   provider,
   sessionId,

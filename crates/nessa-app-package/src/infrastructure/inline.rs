@@ -1,7 +1,3 @@
-//! The package profile: how large an app package may be, and the smaller cut
-//! that travels inline in one socket frame. The package verifier still owns
-//! the bytes.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -11,50 +7,26 @@ use crate::{
     ServerRuntime, VerifiedPackage, MAX_PATH_BYTES,
 };
 
-/// The most decoded bytes one app package holds, manifest and files
-/// together: the one owner of how large an app may be. A package past one
-/// socket frame travels in parts.
 pub const MAX_PACKAGE_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_PACKAGE_VERSION_BYTES: usize = 128;
-/// The most files one package holds.
 pub const MAX_PACKAGE_ASSETS: usize = 8;
-/// The most decoded bytes of a package that travels inline, in one 64 KiB
-/// socket frame with the rest of its request. Larger ones travel in parts.
 pub const MAX_INLINE_BYTES: usize = 44 * 1024;
-/// The largest page [`scaffold_inline_page_package`] takes under any app id
-/// of up to 64 bytes and a version of up to 16: the profile less what the
-/// starter adds around the page. A client offers to install a page only up
-/// to this size.
 pub const MAX_PAGE_BYTES: usize = MAX_PACKAGE_BYTES - 4 * 1024;
-/// The longest base64 field of a package in the profile.
 pub const MAX_ENCODED_BYTES: usize = MAX_PACKAGE_BYTES.div_ceil(3) * 4;
 const MAX_INLINE_ENCODED_BYTES: usize = MAX_INLINE_BYTES.div_ceil(3) * 4;
 
-/// One held asset in the inline authoring profile.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InlineAsset {
     pub path: String,
     pub bytes_base64: String,
 }
 
-/// Held bytes for an app, base64 as the wire carries them. This is not an
-/// installed app or a grant.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InlinePackage {
     pub manifest_base64: String,
     pub assets: Vec<InlineAsset>,
 }
 
-/// Validation facts about the supplied package, not evidence of provenance.
-#[derive(Debug, Eq, PartialEq)]
-pub struct ValidationReceipt {
-    pub app_id: String,
-    pub package_version: String,
-    pub entrypoint: String,
-    pub asset_count: usize,
-}
-
-/// Stable authoring input refusals; none retain caller-provided bytes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum InlineRefusal {
     InvalidEncoding,
@@ -86,6 +58,7 @@ impl From<PackageError> for InlineRefusal {
             | PackageError::InvalidServer
             | PackageError::InvalidDesktopRequests
             | PackageError::InvalidViews
+            | PackageError::InvalidTools
             | PackageError::InvalidCommands
             | PackageError::InvalidSource
             | PackageError::InvalidDigest => Self::ManifestInvalid,
@@ -93,11 +66,6 @@ impl From<PackageError> for InlineRefusal {
     }
 }
 
-/// Build and encode the same verified starter as the package owner: static,
-/// or a dynamic app whose server `server` runs.
-///
-/// # Errors
-/// Rejects invalid declarations or content outside the small inline profile.
 pub fn scaffold_inline_package(
     app_id: String,
     package_version: String,
@@ -107,11 +75,6 @@ pub fn scaffold_inline_package(
     encode_inline_package(&scaffold_package(app_id, package_version, server)?)
 }
 
-/// The inline starter whose page is `page` ([`scaffold_page_package`]).
-///
-/// # Errors
-/// Rejects a page that leaves the package outside the inline profile, and
-/// whatever the starter itself refuses.
 pub fn scaffold_inline_page_package(
     app_id: String,
     package_version: String,
@@ -124,12 +87,6 @@ pub fn scaffold_inline_page_package(
     encode_inline_package(&scaffold_page_package(app_id, package_version, page)?)
 }
 
-/// Encode verified bytes in the inline profile, as `apps.read` hands an
-/// installed package back. A package larger than the profile is refused
-/// rather than cut.
-///
-/// # Errors
-/// Rejects a package outside the small inline profile.
 pub fn encode_inline_package(package: &VerifiedPackage) -> Result<InlinePackage, InlineRefusal> {
     let mut total = package.manifest().json().len();
     let mut count = 0;
@@ -152,11 +109,6 @@ pub fn encode_inline_package(package: &VerifiedPackage) -> Result<InlinePackage,
     })
 }
 
-/// Decode and verify the exact held bytes, keeping them for a caller that
-/// installs or renders what it checked.
-///
-/// # Errors
-/// Rejects invalid encoding, oversize input, and nonverifying packages.
 pub fn verify_inline_package(input: &InlinePackage) -> Result<VerifiedPackage, InlineRefusal> {
     verify_inline(input)
 }
@@ -167,21 +119,6 @@ pub fn admit_inline_package(input: &InlinePackage) -> Result<VerifiedPackage, In
         return Err(InlineRefusal::ManifestInvalid);
     }
     Ok(package)
-}
-
-/// Validate the exact held bytes and return only the verification facts.
-///
-/// # Errors
-/// Rejects invalid encoding, oversize input, and nonverifying packages.
-pub fn validate_inline_package(input: &InlinePackage) -> Result<ValidationReceipt, InlineRefusal> {
-    let package = verify_inline(input)?;
-    let manifest = package.manifest();
-    Ok(ValidationReceipt {
-        app_id: manifest.app_id().as_str().to_owned(),
-        package_version: manifest.package_version().to_owned(),
-        entrypoint: manifest.entrypoint().to_owned(),
-        asset_count: package.assets().count(),
-    })
 }
 
 fn verify_inline(input: &InlinePackage) -> Result<VerifiedPackage, InlineRefusal> {
@@ -205,8 +142,6 @@ fn verify_inline(input: &InlinePackage) -> Result<VerifiedPackage, InlineRefusal
     Ok(verify_package(manifest, held)?)
 }
 
-/// Whether `package`, already in the profile, travels inline: its decoded
-/// bytes fit one socket frame with the rest of a request.
 pub fn fits_inline(package: &InlinePackage) -> bool {
     package
         .assets
@@ -239,7 +174,6 @@ fn decoded_size(text: &str) -> Result<usize, InlineRefusal> {
 }
 
 fn decode(text: &str) -> Result<Vec<u8>, InlineRefusal> {
-    // STANDARD requires canonical padding and rejects nonzero trailing bits.
     STANDARD
         .decode(text)
         .map_err(|_| InlineRefusal::InvalidEncoding)
@@ -273,9 +207,9 @@ mod tests {
             serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
         let defs = &schema["$defs"];
         for bound in [
-            &defs["AppPackage"]["properties"]["manifest"]["maxLength"],
-            &defs["AppPackageAsset"]["properties"]["bytes"]["maxLength"],
-            &defs["AppsStarterParams"]["properties"]["page"]["maxLength"],
+            &defs["PluginPackage"]["properties"]["manifest"]["maxLength"],
+            &defs["PluginPackageAsset"]["properties"]["bytes"]["maxLength"],
+            &defs["PluginsCreateStarterParams"]["properties"]["page"]["maxLength"],
         ] {
             assert_eq!(bound.as_u64(), Some(MAX_ENCODED_BYTES as u64));
         }
@@ -359,15 +293,10 @@ mod tests {
         assert_eq!(checked.manifest().icon(), Some("icon.png"));
         assert!(checked.asset("icon.png").unwrap().starts_with(b"\x89PNG"));
         assert!(checked.manifest().requested_capabilities().is_empty());
-        assert_eq!(
-            validate_inline_package(&input),
-            Ok(ValidationReceipt {
-                app_id: "sample-app".to_owned(),
-                package_version: "preview + 1".to_owned(),
-                entrypoint: "index.html".to_owned(),
-                asset_count: 2,
-            })
-        );
+        assert_eq!(checked.manifest().app_id().as_str(), "sample-app");
+        assert_eq!(checked.manifest().package_version(), "preview + 1");
+        assert_eq!(checked.manifest().entrypoint(), "index.html");
+        assert_eq!(checked.assets().count(), 2);
 
         assert_eq!(
             scaffold_inline_package("nessa".to_owned(), "preview".to_owned(), None),
@@ -389,22 +318,22 @@ mod tests {
         assert_eq!(verify_inline(&input).unwrap().manifest().json(), json);
         input.assets[0].bytes_base64 = STANDARD.encode(vec![0; asset.len()]);
         assert_eq!(
-            validate_inline_package(&input),
+            verify_inline_package(&input).map(drop),
             Err(InlineRefusal::AssetDigest)
         );
         input.assets[0].bytes_base64.clear();
         assert_eq!(
-            validate_inline_package(&input),
+            verify_inline_package(&input).map(drop),
             Err(InlineRefusal::AssetLength)
         );
         input.assets[0].path = "other.html".to_owned();
         assert_eq!(
-            validate_inline_package(&input),
+            verify_inline_package(&input).map(drop),
             Err(InlineRefusal::AssetInventory)
         );
         input.assets.clear();
         assert_eq!(
-            validate_inline_package(&input),
+            verify_inline_package(&input).map(drop),
             Err(InlineRefusal::AssetInventory)
         );
     }
@@ -417,7 +346,7 @@ mod tests {
             bytes_base64: String::new(),
         });
         assert_eq!(
-            validate_inline_package(&input),
+            verify_inline_package(&input).map(drop),
             Err(InlineRefusal::AssetInventory)
         );
     }
@@ -427,7 +356,7 @@ mod tests {
         let mut input = starter();
         input.manifest_base64 = STANDARD.encode(vec![0; MAX_PACKAGE_BYTES]);
         assert_eq!(
-            validate_inline_package(&input),
+            verify_inline_package(&input).map(drop),
             Err(InlineRefusal::InlineLimit)
         );
         input.manifest_base64.clear();
@@ -438,7 +367,7 @@ mod tests {
             })
             .collect();
         assert_eq!(
-            validate_inline_package(&input),
+            verify_inline_package(&input).map(drop),
             Err(InlineRefusal::InlineLimit)
         );
         assert_eq!(
@@ -453,13 +382,13 @@ mod tests {
         for encoded in ["Zh==", "Zg", "Zg=_"] {
             input.manifest_base64 = encoded.to_owned();
             assert_eq!(
-                validate_inline_package(&input),
+                verify_inline_package(&input).map(drop),
                 Err(InlineRefusal::InvalidEncoding)
             );
         }
         input.manifest_base64 = STANDARD.encode(b"not a manifest");
         assert_eq!(
-            validate_inline_package(&input),
+            verify_inline_package(&input).map(drop),
             Err(InlineRefusal::ManifestInvalid)
         );
     }

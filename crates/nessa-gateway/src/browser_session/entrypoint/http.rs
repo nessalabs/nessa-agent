@@ -1,10 +1,3 @@
-use crate::browser_session::{
-    application::{
-        invalidation_reason, BrowserSessionVerifier, ClaimLoginCode, ReadBrowserSession, SignIn,
-    },
-    domain::value_objects::{LoginCode, RemovalReason},
-};
-use crate::core::served_origin::{PageOrigin, ServedOrigin};
 use crate::product::ProductRouteState;
 use axum::{
     extract::State,
@@ -15,6 +8,13 @@ use axum::{
 use nessa_auth::application::{
     ports::{AccessError, SessionEvidence},
     session::{AuthenticateSession, ResumeSession},
+};
+use nessa_browser_sessions::served_origin::{PageOrigin, ServedOrigin};
+use nessa_browser_sessions::{
+    application::{
+        invalidation_reason, BrowserSessionVerifier, ClaimLoginCode, ReadBrowserSession, SignIn,
+    },
+    domain::value_objects::{LoginCode, RemovalReason},
 };
 use serde::Deserialize;
 use std::fmt::Write;
@@ -85,8 +85,6 @@ pub async fn login(
     sign_in(state, headers, |_| async move { Ok(body.token) }).await
 }
 
-/// `POST /browser/claim`: spend a one-time login code, mint the browser
-/// credential it names, and sign in with it as a pasted token would.
 pub async fn claim(
     State(state): State<ProductRouteState>,
     headers: HeaderMap,

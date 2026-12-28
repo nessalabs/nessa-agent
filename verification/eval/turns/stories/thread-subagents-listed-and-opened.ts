@@ -95,7 +95,10 @@ export default story(
         await page.locator('[data-subagent-row][data-subagent-name="Sol"]').innerText()
       ).includes("Closed"),
     )
-    assert.equal(await page.locator("[data-subagent-panel] textarea").count(), 0)
+    assert.equal(
+      await page.locator("[data-subagent-panel] [data-composer-field]").count(),
+      0,
+    )
 
     await page
       .locator('[data-subagent-row][data-subagent-name="Mara"]')

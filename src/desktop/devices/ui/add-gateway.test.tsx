@@ -2,8 +2,12 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { PairingApi } from "@nessa/client"
-import type { GatewayPairing, PairingScope } from "../adapters/gateway-pairing"
+import type { PairingsCreateResult } from "@nessa/client/internal"
+import type {
+  GatewayInvitations,
+  GatewayPairing,
+  PairingScope,
+} from "../adapters/gateway-pairing"
 import * as deviceKey from "../../settings/model/device-key"
 import { AddGateway } from "./add-gateway"
 
@@ -22,7 +26,7 @@ const saved = (samePerson: boolean | undefined = true) => ({
   generation: 1,
   class: "peer-gateway-conversation-read",
   grant: {
-    action: "conversation.read",
+    action: "sessions.history",
     resource: { organizationId: "org", id: "gateway" },
   },
   createdAtMs: 1,
@@ -48,7 +52,7 @@ beforeEach(() => {
       status: vi.fn(async () => saved()),
       approve: vi.fn(),
       cancel: vi.fn(async () => ({ ...saved(), phase: "terminal" as const })),
-    } as unknown as PairingApi,
+    } as unknown as GatewayInvitations,
   }
   gateway = {
     after: (ms, run) => {
@@ -103,7 +107,6 @@ it("does not create before the choice, authenticates explicitly, and renders the
   expect(gateway.open).toHaveBeenCalledWith("owner-secret", expect.any(AbortSignal))
   expect(container.querySelector('[type="password"]')).toBeNull()
   expect(scope.pairing.create).not.toHaveBeenCalled()
-  // A returned false is rendered as false, not overwritten by the earlier toggle.
   vi.mocked(scope.pairing.create).mockResolvedValue({
     code: "ABCD-EFGH",
     status: saved(false),
@@ -251,7 +254,7 @@ it("resumes Human invitations without asking their immutable choice again", asyn
 })
 
 it("serializes double create and ignores a late answer after sign-out", async () => {
-  let finish!: (value: Awaited<ReturnType<PairingApi["create"]>>) => void
+  let finish!: (value: PairingsCreateResult) => void
   vi.mocked(scope.pairing.create).mockImplementation(
     () =>
       new Promise((resolve) => {

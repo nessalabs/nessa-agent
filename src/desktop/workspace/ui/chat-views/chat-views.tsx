@@ -5,12 +5,14 @@ import {
 } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChatView, selectSession } from "../../adapters/store/selectors"
+import { companionKey } from "../../model/companion"
 import { Conversation } from "../panes/conversation"
 import { Suspense, useCallback, useState, type ComponentProps } from "react"
 import type { ChangesView } from "./changes-view"
 import type { ChatDecisions } from "./chat-decisions"
 import type { ChatOutputs } from "./chat-outputs"
 import type { ArtifactFocus } from "../artifacts/artifact-focus"
+import type { ChatCompanion } from "./chat-companion"
 import type { ChatImage } from "./chat-image"
 import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import type { ViewFrame } from "./view-frame"
@@ -43,9 +45,14 @@ export const chatImageView = lazySurface<ComponentProps<typeof ChatImage>>("Imag
   import("./chat-image").then((module) => ({ default: module.ChatImage })),
 )
 
+export const chatCompanionView = lazySurface<ComponentProps<typeof ChatCompanion>>(
+  "Companion",
+  () => import("./chat-companion").then((module) => ({ default: module.ChatCompanion })),
+)
+
 export function ChatViews() {
   const view = useWorkspaceSelector(selectChatView)
-  const session = useWorkspaceSelector((state) =>
+  const chat = useWorkspaceSelector((state) =>
     view ? selectSession(state, view.sessionId) : undefined,
   )
   const dispatch = useWorkspaceDispatch()
@@ -59,8 +66,8 @@ export function ChatViews() {
     onClose: () => dispatch(closeView()),
     sidebarHidden: view.sidebarHidden,
     onSidebarHiddenChange: (hidden) => dispatch(setViewSidebarHidden({ hidden })),
-    sideChat: session && {
-      label: session.title,
+    sideChat: chat && {
+      label: chat.title ?? "Chat",
       shown: view.sideChat,
       onShownChange: (shown) => dispatch(setViewSideChat({ shown })),
       content: view.sideChat ? (
@@ -90,6 +97,13 @@ export function ChatViews() {
             />
           ) : view.kind === "artifact" ? (
             <artifactView.Surface key={view.artifactId} view={view} frame={frame} />
+          ) : view.kind === "companion" ? (
+            <chatCompanionView.Surface
+              key={`${view.sessionId} ${companionKey(view.companion)}`}
+              sessionId={view.sessionId}
+              companion={view.companion}
+              frame={frame}
+            />
           ) : view.kind === "image" ? (
             <chatImageView.Surface
               key={view.image.kind === "held" ? view.image.image.digest : view.image.url}

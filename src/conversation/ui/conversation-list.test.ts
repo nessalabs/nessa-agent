@@ -1,4 +1,4 @@
-import { prepareSubmission } from "@nessa/client"
+import { prepareSubmission } from "@nessa/client/internal"
 // @vitest-environment jsdom
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -26,7 +26,6 @@ let root: Root
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  // jsdom has no `matchMedia`, and each row's avatar asks it about motion.
   window.matchMedia = ((query: string) => ({
     matches: false,
     media: query,
@@ -43,7 +42,6 @@ afterEach(async () => {
   container.remove()
 })
 
-/** A static list double: each follow reads once, like the view doubles in store tests. */
 function followByListing(
   list: ConversationEffects["list"],
 ): ConversationEffects["followList"] {
@@ -69,7 +67,6 @@ function followByListing(
   }
 }
 
-/** A gateway holding one conversation that no tab in this window has open. */
 async function gatewayWithClosedConversation(
   overrides: Partial<ReturnType<typeof scenarioEffects>> = {},
 ) {
@@ -78,8 +75,8 @@ async function gatewayWithClosedConversation(
   await effects.submit(
     prepareSubmission({
       mode: "queued",
-      conversationId: written,
-      executionId: "e1",
+      sessionId: written,
+      turnId: "e1",
       requestId: "a1",
       text: "Book the   Lisbon flight",
       attachments: [],
@@ -119,7 +116,6 @@ function rows() {
 it("lists what the gateway holds, including a conversation no tab has open", async () => {
   const { store, list } = await gatewayWithClosedConversation()
   const onSelect = await render(store)
-  // Once for the rows and once for which are archived.
   expect(list.mock.calls).toEqual([[false], [true]])
   expect(rows().map((row) => row.textContent)).toEqual([
     expect.stringContaining("Book the Lisbon flight"),
@@ -153,7 +149,6 @@ it("says the list could not be loaded rather than that there is nothing", async 
     }),
   )
   await render(store)
-  // Before the gateway arrives there is nothing to have failed yet.
   expect(container.textContent).toContain("Connecting…")
   await React.act(async () => {
     store.dispatch(
@@ -162,18 +157,15 @@ it("says the list could not be loaded rather than that there is nothing", async 
   })
   expect(rows()).toHaveLength(0)
   expect(container.textContent).toContain("Conversations could not be loaded")
-  // Nothing was ever listed, so there is nothing to be out of date.
   expect(container.textContent).not.toContain("could not be refreshed")
 })
 
-/** The open row menu's item with these words. */
 function menuItem(label: string) {
   return [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
     (item) => item.textContent === label,
   )
 }
 
-/** Opens a row's menu the keyboard way and chooses one, as a person would. */
 async function press(title: string, label: string) {
   const row = rows().find((item) => item.textContent?.includes(title)) as HTMLElement
   await React.act(async () => {
@@ -208,7 +200,6 @@ it("archives a conversation from its row, and says so", async () => {
   await vi.waitFor(() => expect(rows()).toHaveLength(0))
   expect(store.getState().conversationHistory.archivedIds).toEqual([written])
   expect(container.textContent).toContain("Archived")
-  // The undo is a row card: the conversation's own avatar over its title.
   const card = container.querySelector("[data-slot=undo-card]")
   const { title } = store.getState().conversationHistory.undoable ?? {}
   expect(title).toBeTruthy()
@@ -228,7 +219,6 @@ it("brings an archived conversation back when its archive is undone", async () =
   await React.act(async () => undo?.click())
   await vi.waitFor(() => expect(rows()).toHaveLength(1))
   expect(store.getState().conversationHistory.archivedIds).toEqual([])
-  // Undone, it is no longer on offer.
   expect(
     [...container.querySelectorAll("button")].some((item) => item.textContent === "Undo"),
   ).toBe(false)
@@ -238,9 +228,7 @@ it("deletes a conversation only once the row's own confirmation is pressed", asy
   const { store } = await gatewayWithClosedConversation()
   await render(store)
   await press("Book the Lisbon flight", "Delete")
-  // The first press asks; nothing has gone yet.
   expect(rows()).toHaveLength(1)
-  // The menu stays open, asking again.
   const confirm = menuItem("Confirm delete")
   expect(confirm).toBeDefined()
   await React.act(async () => confirm?.click())
@@ -254,8 +242,8 @@ it("puts a row back and says why when the gateway refuses to archive it", async 
   await effects.submit(
     prepareSubmission({
       mode: "queued",
-      conversationId: written,
-      executionId: "e1",
+      sessionId: written,
+      turnId: "e1",
       requestId: "a1",
       text: "Book the Lisbon flight",
       attachments: [],
@@ -284,11 +272,9 @@ it("keeps a row out while its action is unanswered, even across leaving the list
   await render(store)
   await press("Book the Lisbon flight", "Archive")
   expect(rows()).toHaveLength(0)
-  // Leaving the Messages tab and coming back while the gateway has not answered.
   await React.act(async () => root.render(React.createElement("div")))
   await render(store)
   expect(rows()).toHaveLength(0)
-  // Refused while the list is closed: said when it is next shown, not wiped.
   await React.act(async () => root.render(React.createElement("div")))
   await React.act(async () => refuse())
   await render(store)
@@ -302,8 +288,8 @@ it("announces each action, even the same one twice", async () => {
   await effects.submit(
     prepareSubmission({
       mode: "queued",
-      conversationId: other,
-      executionId: "e2",
+      sessionId: other,
+      turnId: "e2",
       requestId: "a2",
       text: "Book the Lisbon flight too",
       attachments: [],
@@ -319,19 +305,16 @@ it("announces each action, even the same one twice", async () => {
   await press("Book the Lisbon flight too", "Archive")
   await vi.waitFor(() => expect(region()).toContain("Archived"))
   const first = region()
-  // Focus moved to the row that took its place.
   expect(document.activeElement?.textContent).toContain("Book the Lisbon flight")
   await press("Book the Lisbon flight", "Archive")
   await vi.waitFor(() => expect(region()).not.toBe(first))
   expect(region()).toContain("Archived")
 })
 
-/** The sentence only a screen reader hears, saying what an action did. */
 function announced() {
   return container.querySelector("p.sr-only[role=status]")?.textContent ?? ""
 }
 
-/** A tab onto `written` that has read its turns, left in the background. */
 async function heldOpen(store: ReturnType<typeof makeStore>) {
   store.dispatch(openListed({ serverConversationId: written, title: "Lisbon" }))
   const tab = store
@@ -361,8 +344,6 @@ it("keeps the tab after a lost delete, and says the gateway did not confirm it",
       /The gateway did not confirm whether “.+” was deleted\. The list shows where it stands\./,
     ),
   )
-  // Nothing is inferred from the read that follows: the tab onto it stays
-  // open with its turns until it reads for itself, and nothing is announced.
   expect(store.getState().conversationHistory.deletedIds).toEqual([])
   expect(
     store
@@ -379,9 +360,7 @@ it("keeps the row of an open conversation the list has not caught up with out wh
       const listing = await effects.list(archived)
       return {
         ...listing,
-        conversations: listing.conversations.filter(
-          (row) => row.conversationId !== written,
-        ),
+        conversations: listing.conversations.filter((row) => row.sessionId !== written),
       }
     },
     archive: async (id: string, archived: boolean) => {
@@ -399,7 +378,6 @@ it("keeps the row of an open conversation the list has not caught up with out wh
 
 it("announces nothing when archiving changed nothing", async () => {
   const { store } = await gatewayWithClosedConversation({
-    // Already archived on the gateway.
     archive: vi.fn(async () => false),
   })
   await render(store)
@@ -448,7 +426,6 @@ it("does not offer Undo again while that undo is out", async () => {
   await press("Book the Lisbon flight", "Archive")
   await vi.waitFor(() => expect(undoButton()).toBeDefined())
   await React.act(async () => undoButton()?.click())
-  // Pressing it twice would ask twice; while it is out, it is not there to press.
   expect(undoButton()).toBeUndefined()
   await React.act(async () => held[0]!())
 })
@@ -458,11 +435,9 @@ it("does not list a conversation it knows was deleted, even while a tab is open 
   await heldOpen(store)
   await render(store)
   expect(rows()).toHaveLength(1)
-  // Deleted on another surface; an archive of it is refused as deleted.
   await effects.delete(written)
   await press("Book the Lisbon flight", "Archive")
   await vi.waitFor(() => expect(container.textContent).toMatch(/was deleted/))
-  // Neither the list nor the tab open on it brings it back as a row.
   await vi.waitFor(() =>
     expect(store.getState().conversationHistory.leavingIds).toEqual([]),
   )
@@ -480,7 +455,6 @@ it("does not list an archived conversation, even while a tab is open on it", asy
   await vi.waitFor(() =>
     expect(store.getState().conversationHistory.leavingIds).toEqual([]),
   )
-  // The tab open on it does not bring it back as a row.
   expect(rows()).toHaveLength(0)
 })
 
@@ -542,8 +516,8 @@ it("PL2: Messages stays current through another caller's create, archive, undo a
     await effects.submit(
       prepareSubmission({
         mode: "queued",
-        conversationId: written,
-        executionId: "external-turn",
+        sessionId: written,
+        turnId: "external-turn",
         requestId: "external-send",
         text: "External conversation",
         attachments: [],
@@ -584,8 +558,8 @@ it("PL4: leaving Messages closes both list follows; a later external change appl
   await effects.submit(
     prepareSubmission({
       mode: "queued",
-      conversationId: written,
-      executionId: "gone-turn",
+      sessionId: written,
+      turnId: "gone-turn",
       requestId: "gone-send",
       text: "After leaving",
       attachments: [],

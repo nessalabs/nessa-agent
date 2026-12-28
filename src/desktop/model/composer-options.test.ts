@@ -4,6 +4,7 @@ import {
   defaultComposerModel,
   groupByProvider,
   providerLabel,
+  startLevelsFor,
   thinkingLevelsFor,
   offeredLevelIndex,
   levelRank,
@@ -23,7 +24,13 @@ function model(
     provider,
     modelId,
     displayName: modelId,
-    reasoning: effortLevels === null ? null : { effortLevels },
+    reasoning:
+      effortLevels === null
+        ? null
+        : {
+            effortLevels,
+            startLevels: effortLevels.filter((level) => level !== "none"),
+          },
     fastMode: false,
     maxContextWindowTokens: 200_000,
   }
@@ -95,11 +102,21 @@ describe("thinkingLevelsFor", () => {
     expect(levels.some((level) => level.utmost)).toBe(false)
   })
 
+  it("starts only at the levels the gateway says a chat can start at", () => {
+    const published = model("x", "y", ["none", "low", "high"])
+    const started = {
+      ...published,
+      reasoning: { effortLevels: ["none", "low", "high"], startLevels: ["high"] },
+    }
+    expect(values(startLevelsFor(started))).toEqual(["high"])
+    expect(startLevelsFor(model("x", "y", null))).toEqual([])
+    expect(startLevelsFor(undefined)).toEqual([])
+  })
+
   it("marks only a level published past Max as Ultra, the utmost", () => {
     const levels = thinkingLevelsFor(model("x", "y", ["low", "max", "ultra"]))
     expect(levels.map((level) => level.utmost ?? false)).toEqual([false, false, true])
     expect(levels[2]).toMatchObject({ label: "Ultra", utmost: true })
-    // A name the control does not word is shown as its provider writes it.
     expect(thinkingLevelsFor(model("x", "y", ["turbo"]))[0]).toMatchObject({
       value: "turbo",
       label: "Turbo",
@@ -142,9 +159,7 @@ describe("offeredLevelIndex", () => {
 
   it("shows a level the model lacks as the highest it offers below it", () => {
     expect(offeredLevelIndex(upToMax, "xhigh")).toBe(2)
-    // Below all it offers: its least.
     expect(offeredLevelIndex(upToMax, "none")).toBe(0)
-    // A level past Max stands below nothing, so a carried High is never shown as it.
     expect(
       offeredLevelIndex(
         thinkingLevelsFor(model("x", "y", ["low", "max", "ultra"])),

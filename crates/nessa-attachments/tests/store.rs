@@ -1,5 +1,3 @@
-//! The real store on a real filesystem: privacy, hostile names, restart, and
-//! uploads racing a release of the same bytes.
 use super::*;
 use crate::application::{
     AttachmentStore, ReleaseCause, ReleaseScope, RemovedBlob, RetirementEvidence, RevertCause,
@@ -35,7 +33,6 @@ fn hold_for(organization_id: &str, conversation_id: &str, uploaded: &[u8], store
     );
     Hold::from_upload(&ticket, attachment(stored, media_type), 2_000).unwrap()
 }
-/// Stage `stored` in two writes and keep it under `hold`: written, not yet usable.
 async fn keep(store: &LocalAttachmentStore, hold: &Hold, stored: &[u8]) -> Kept {
     let mut staged = store.stage().await.unwrap();
     let (first, second) = stored.split_at(stored.len() / 2);
@@ -53,7 +50,6 @@ async fn claim(store: &LocalAttachmentStore, hold: &Hold, stored: &[u8]) -> Hold
         Kept::Existing(existing) => panic!("already kept: {existing:?}"),
     }
 }
-/// Keep and confirm, as an upload whose evidence was committed does.
 async fn keep_usable(store: &LocalAttachmentStore, hold: &Hold, stored: &[u8]) {
     let claim = claim(store, hold, stored).await;
     assert_eq!(
@@ -95,8 +91,6 @@ async fn a_kept_upload_is_held_found_and_read_and_survives_a_restart() {
     let store = open(root.path());
     let hold = hold_for("org", CONVERSATION, b"what was sent", b"what is kept");
     keep_usable(&store, &hold, b"what is kept").await;
-    // A usable hold is never replaced: keeping the same file again, even as
-    // the result of some other upload, finds the hold as it stands.
     let another = hold_for("org", CONVERSATION, b"another original", b"what is kept");
     assert_eq!(
         keep(&store, &another, b"what is kept").await,
@@ -117,7 +111,6 @@ async fn a_kept_upload_is_held_found_and_read_and_survives_a_restart() {
             .unwrap(),
         Some(hold.clone())
     );
-    // The stored file was never uploaded, and the uploaded one is not kept.
     assert!(store
         .find_upload(
             hold.organization_id(),
@@ -182,12 +175,9 @@ async fn every_fact_of_a_hold_must_agree_before_it_answers() {
     assert!(!asks("org", CONVERSATION, attachment(b"bytes", "text/plain")).await);
     assert!(!asks("org", CONVERSATION, attachment(b"other", PDF)).await);
     assert!(!asks("org", OTHER_CONVERSATION, attachment(b"bytes", PDF)).await);
-    // Organizations that differ only by case, or that look like a path, are
-    // different owners with different directories.
     for other in ["Org", "ORG", "../org", "org/../org", "."] {
         assert!(!asks(other, CONVERSATION, attachment(b"bytes", PDF)).await);
     }
-    // A digest with another size describes bytes that cannot exist.
     let impossible =
         Attachment::new(digest_of(b"bytes"), MediaType::parse(PDF).unwrap(), 6).unwrap();
     assert!(!asks("org", CONVERSATION, impossible).await);
@@ -206,7 +196,6 @@ async fn a_hold_without_its_bytes_is_not_a_hold() {
     )
     .unwrap();
     assert!(!holds(&store, &hold).await);
-    // So beginning again asks for the bytes instead of claiming to have them.
     assert!(store
         .find_upload(
             hold.organization_id(),
@@ -233,7 +222,6 @@ async fn names_from_outside_never_leave_the_root() {
         .map(|entry| entry.unwrap().file_name())
         .collect();
     assert_eq!(outside, ["attachments"]);
-    // Six owners, six records, one copy of the bytes; every name is derived.
     let holds_root = root.path().join("attachments/holds");
     let records = files_beneath(&holds_root);
     assert_eq!(records.len(), 6);
@@ -246,7 +234,6 @@ async fn names_from_outside_never_leave_the_root() {
         assert_eq!(names.len(), 3);
         assert!(names[0].len() == 64 && names[0].bytes().all(|b| b.is_ascii_hexdigit()));
         assert_eq!(names[1], CONVERSATION);
-        // The stored digest, a tag for the media type, and nothing from outside.
         assert_eq!(names[2].len(), 64 + 1 + 16 + 5);
         assert!(names[2].starts_with(&format!("{}-", digest_of(b"bytes").to_hex())));
         assert!(names[2].ends_with(".json"));
@@ -275,7 +262,6 @@ async fn everything_written_is_private_and_what_is_not_private_is_refused_not_re
         }
     }
 
-    // Bytes someone else can read are not served, and are left as found.
     let blob = attachments.join("blobs").join(digest_of(b"bytes").to_hex());
     fs::set_permissions(&blob, fs::Permissions::from_mode(0o644)).unwrap();
     assert_eq!(
@@ -295,7 +281,6 @@ async fn everything_written_is_private_and_what_is_not_private_is_refused_not_re
     assert_eq!(mode(&blob), 0o644);
     fs::set_permissions(&blob, fs::Permissions::from_mode(0o600)).unwrap();
 
-    // A second name for the same bytes is refused the same way.
     fs::hard_link(&blob, attachments.join("blobs/alias")).unwrap();
     assert_eq!(
         store.read(digest_of(b"bytes"), 16).await,
@@ -305,7 +290,6 @@ async fn everything_written_is_private_and_what_is_not_private_is_refused_not_re
     assert!(holds(&store, &hold).await);
     drop(store);
 
-    // Neither is a directory that is not private.
     for name in ["", "blobs", "holds", "incoming"] {
         let directory = attachments.join(name);
         fs::set_permissions(&directory, fs::Permissions::from_mode(0o755)).unwrap();
@@ -335,7 +319,6 @@ async fn a_linked_directory_is_not_followed() {
     staged.finish().await.unwrap();
     assert_eq!(staged.keep(hold.clone()).await, Err(StoreUnavailable));
     assert!(fs::read_dir(&elsewhere).unwrap().next().is_none());
-    // The bytes published for a hold that never came to exist are not left behind.
     assert!(store.read(digest_of(b"bytes"), 16).await.unwrap().is_none());
 }
 
@@ -350,7 +333,6 @@ async fn staged_bytes_that_are_not_the_described_file_are_never_published() {
         staged.finish().await.unwrap();
         assert_eq!(staged.keep(hold.clone()).await, Err(StoreUnavailable));
     }
-    // Nor a transfer nobody finished.
     let mut staged = store.stage().await.unwrap();
     staged.write(b"described".to_vec()).await.unwrap();
     assert_eq!(staged.keep(hold.clone()).await, Err(StoreUnavailable));
@@ -372,7 +354,6 @@ async fn an_abandoned_transfer_removes_its_file_and_a_crashed_one_is_swept_at_op
     drop(staged);
     assert!(files_beneath(&incoming).is_empty());
 
-    // What a crash leaves: a transfer's file, and a half-written hold record.
     let hold = upload(&store, CONVERSATION, b"bytes").await;
     drop(store);
     let conversation_directory = root.path().join("attachments").join(hold_directory(
@@ -409,7 +390,7 @@ async fn release_lets_go_of_one_conversation_and_bytes_go_with_their_last_hold()
         .release(
             &organization("org"),
             &conversation(OTHER_CONVERSATION),
-            ReleaseScope::AllBut(&[]),
+            ReleaseScope::All,
             &release_evidence(),
         )
         .await
@@ -434,7 +415,6 @@ async fn release_lets_go_of_one_conversation_and_bytes_go_with_their_last_hold()
                 )
                 .expect("valid original retirement"),
             ],
-            // `shared` is still held by the other conversation.
             removed: vec![RemovedBlob::new(vec![RetiredHold::new(
                 alone.clone(),
                 RetiredFrom::Held,
@@ -448,7 +428,6 @@ async fn release_lets_go_of_one_conversation_and_bytes_go_with_their_last_hold()
     assert!(!holds(&store, &second).await);
     assert!(!holds(&store, &alone).await);
     assert!(holds(&store, &first).await);
-    // Same conversation identifier, another organization: untouched.
     assert!(holds(&store, &foreign).await);
     assert!(store.read(digest_of(b"alone"), 16).await.unwrap().is_none());
 
@@ -456,7 +435,7 @@ async fn release_lets_go_of_one_conversation_and_bytes_go_with_their_last_hold()
         .release(
             &organization("org"),
             &conversation(CONVERSATION),
-            ReleaseScope::AllBut(&[]),
+            ReleaseScope::All,
             &release_evidence(),
         )
         .await
@@ -481,7 +460,7 @@ async fn release_lets_go_of_one_conversation_and_bytes_go_with_their_last_hold()
             .release(
                 &organization("org"),
                 &conversation(CONVERSATION),
-                ReleaseScope::AllBut(&[]),
+                ReleaseScope::All,
                 &release_evidence()
             )
             .await
@@ -497,7 +476,6 @@ async fn release_lets_go_of_one_conversation_and_bytes_go_with_their_last_hold()
             failures: 0,
         }
     );
-    // A restart agrees with all of it.
     drop(store);
     let store = open(root.path());
     assert!(!holds(&store, &first).await);
@@ -510,7 +488,6 @@ async fn a_record_that_cannot_be_read_is_reported_kept_and_never_costs_the_other
     let store = open(root.path());
     let good = upload(&store, CONVERSATION, b"good").await;
     let damaged = upload(&store, CONVERSATION, b"damaged").await;
-    // Valid JSON, valid values, but it claims to be another conversation's hold.
     let claimed = hold_for("org", OTHER_CONVERSATION, b"damaged", b"damaged");
     let record = root.path().join("attachments").join(path_of(&damaged));
     let forged = encode(&claimed, RecordState::Kept, "forged");
@@ -525,7 +502,6 @@ async fn a_record_that_cannot_be_read_is_reported_kept_and_never_costs_the_other
             .await,
         Err(StoreUnavailable)
     );
-    // An unrelated upload still begins.
     assert!(store
         .find_upload(
             good.organization_id(),
@@ -540,7 +516,7 @@ async fn a_record_that_cannot_be_read_is_reported_kept_and_never_costs_the_other
         .release(
             &organization("org"),
             &conversation(CONVERSATION),
-            ReleaseScope::AllBut(&[]),
+            ReleaseScope::All,
             &release_evidence(),
         )
         .await
@@ -558,7 +534,6 @@ async fn a_record_that_cannot_be_read_is_reported_kept_and_never_costs_the_other
         .expect("valid original retirement")])
         .expect("nonempty same-digest retirements")]
     );
-    // The unreadable record is exactly as it was, and its bytes are still protected.
     assert_eq!(fs::read(&record).unwrap(), forged);
     assert_eq!(
         store
@@ -575,7 +550,7 @@ async fn a_record_that_cannot_be_read_is_reported_kept_and_never_costs_the_other
                 .release(
                     &organization("org"),
                     &conversation(CONVERSATION),
-                    ReleaseScope::AllBut(&[]),
+                    ReleaseScope::All,
                     &release_evidence()
                 )
                 .await
@@ -593,11 +568,6 @@ async fn a_kept_record_that_describes_another_file_is_a_failure_not_an_answer() 
     let hold = hold_for("org", CONVERSATION, b"bytes", b"bytes");
     keep_usable(&store, &hold, b"bytes").await;
 
-    // A record's name carries a digest and sixteen digits of the hash of a
-    // media type, which is not the whole file: the same name also fits a
-    // record claiming another length for those bytes. What is kept decides,
-    // not where it is filed, so this one is refused rather than handed back
-    // as a hold on bytes that cannot exist.
     let impossible =
         Attachment::new(digest_of(b"bytes"), MediaType::parse(PDF).unwrap(), 6).unwrap();
     let disagreeing = Hold::from_upload(
@@ -620,7 +590,6 @@ async fn a_kept_record_that_describes_another_file_is_a_failure_not_an_answer() 
     staged.write(b"bytes".to_vec()).await.unwrap();
     staged.finish().await.unwrap();
     assert_eq!(staged.keep(hold.clone()).await, Err(StoreUnavailable));
-    // Left exactly as it was found, for whoever investigates.
     assert_eq!(fs::read(&record).unwrap(), forged);
 }
 
@@ -630,7 +599,6 @@ async fn a_pending_hold_is_invisible_protects_its_bytes_and_answers_only_to_its_
     let store = open(root.path());
     let hold = hold_for("org", CONVERSATION, b"bytes", b"bytes");
     let claimed = claim(&store, &hold, b"bytes").await;
-    // Written, but nothing that asks what the conversation holds can see it.
     assert!(!holds(&store, &hold).await);
     assert!(store
         .find_upload(
@@ -641,14 +609,12 @@ async fn a_pending_hold_is_invisible_protects_its_bytes_and_answers_only_to_its_
         .await
         .unwrap()
         .is_none());
-    // Its bytes are protected all the same: another conversation letting go
-    // of the same bytes does not take them.
     let other = upload(&store, OTHER_CONVERSATION, b"bytes").await;
     let report = store
         .release(
             other.organization_id(),
             other.conversation_id(),
-            ReleaseScope::AllBut(&[]),
+            ReleaseScope::All,
             &release_evidence(),
         )
         .await
@@ -659,7 +625,6 @@ async fn a_pending_hold_is_invisible_protects_its_bytes_and_answers_only_to_its_
         b"bytes"
     );
 
-    // A claim nobody was given changes nothing.
     let stranger = HoldClaim::new("not-the-generation");
     assert_eq!(
         store
@@ -667,7 +632,6 @@ async fn a_pending_hold_is_invisible_protects_its_bytes_and_answers_only_to_its_
             .await,
         Ok(Discard::NotMine)
     );
-    // Its own claim takes it back, bytes and all, once.
     assert_eq!(
         store
             .discard(&hold, &claimed, RevertCause::ConfirmationFailed)
@@ -699,14 +663,12 @@ async fn taking_a_hold_back_undoes_that_upload_and_never_a_later_one_of_the_same
     let first = hold_for("org", CONVERSATION, b"first original", b"same result");
     let second = hold_for("org", CONVERSATION, b"second original", b"same result");
 
-    // The later upload is recorded and confirmed while the earlier still waits.
     let earlier = claim(&store, &first, b"same result").await;
     let later = claim(&store, &second, b"same result").await;
     assert_eq!(
         store.confirm(&second, &later).await,
         Ok(Confirmation::Confirmed)
     );
-    // The earlier one's evidence failed. Taking it back touches nothing.
     assert_eq!(
         store
             .discard(&first, &earlier, RevertCause::ConfirmationFailed)
@@ -725,7 +687,6 @@ async fn taking_a_hold_back_undoes_that_upload_and_never_a_later_one_of_the_same
             .unwrap(),
         Some(second.clone())
     );
-    // Had its evidence been committed instead, it would find the file kept.
     assert_eq!(
         store.confirm(&first, &earlier).await,
         Ok(Confirmation::AlreadyKept)
@@ -734,14 +695,12 @@ async fn taking_a_hold_back_undoes_that_upload_and_never_a_later_one_of_the_same
         .release(
             &organization("org"),
             &conversation(CONVERSATION),
-            ReleaseScope::AllBut(&[]),
+            ReleaseScope::All,
             &release_evidence(),
         )
         .await
         .unwrap();
 
-    // The other order: the earlier upload's evidence lands first, so it takes
-    // the hold over; the later one's failure then has nothing to undo.
     let earlier = claim(&store, &first, b"same result").await;
     let later = claim(&store, &second, b"same result").await;
     assert_eq!(
@@ -765,8 +724,6 @@ async fn taking_a_hold_back_undoes_that_upload_and_never_a_later_one_of_the_same
             .unwrap(),
         Some(first.clone())
     );
-    // A hold confirmed under a claim is still that claim's to take back: what
-    // an upload does when making it usable failed partway.
     assert_eq!(
         store
             .discard(&first, &earlier, RevertCause::ConfirmationFailed)
@@ -795,7 +752,7 @@ async fn a_release_takes_pending_holds_too_and_a_late_claim_cannot_bring_one_bac
         .release(
             &organization("org"),
             &conversation(CONVERSATION),
-            ReleaseScope::AllBut(&[]),
+            ReleaseScope::All,
             &release_evidence(),
         )
         .await
@@ -822,8 +779,6 @@ async fn a_release_takes_pending_holds_too_and_a_late_claim_cannot_bring_one_bac
     );
     assert_eq!(report.removed.len(), 2);
     assert_eq!(report.failures, 0);
-    // The upload that was waiting on its evidence finds its hold gone, and
-    // neither confirming nor taking back recreates anything.
     assert_eq!(
         store.confirm(&waiting, &claimed).await,
         Ok(Confirmation::Gone)
@@ -866,7 +821,6 @@ async fn the_same_bytes_kept_as_two_types_are_two_holds_and_one_copy() {
     .unwrap();
     keep_usable(&store, &png, b"bytes").await;
     keep_usable(&store, &raw, b"bytes").await;
-    // Declaring the bytes again as something else took nothing away.
     assert!(holds(&store, &png).await);
     assert!(holds(&store, &raw).await);
     assert_eq!(
@@ -882,13 +836,12 @@ async fn the_same_bytes_kept_as_two_types_are_two_holds_and_one_copy() {
         .release(
             &organization("org"),
             &conversation(CONVERSATION),
-            ReleaseScope::AllBut(&[]),
+            ReleaseScope::All,
             &release_evidence(),
         )
         .await
         .unwrap();
     assert_eq!(report.retired.len(), 2);
-    // One copy of the bytes, so one removal.
     assert_eq!(report.removed.len(), 1);
     assert_eq!(report.failures, 0);
 }
@@ -907,7 +860,6 @@ async fn a_pending_hold_left_by_a_crash_stays_invisible_until_replaced_or_releas
         store.read(digest_of(b"bytes"), 16).await.unwrap().unwrap(),
         b"bytes"
     );
-    // The same file uploaded again replaces it, under a claim of its own.
     let again = claim(&store, &hold, b"bytes").await;
     assert!(again != lost);
     assert_eq!(
@@ -925,8 +877,6 @@ async fn bytes_are_never_lost_while_a_hold_on_them_exists() {
         let bytes = format!("round {round}").into_bytes();
         let leaving = upload(&store, CONVERSATION, &bytes).await;
         let arriving = hold_for("org", OTHER_CONVERSATION, &bytes, &bytes);
-        // The arriving upload is fully staged, so only its publish-and-hold
-        // races the release of the last other hold on the same bytes.
         let mut staged = store.stage().await.unwrap();
         staged.write(bytes.clone()).await.unwrap();
         staged.finish().await.unwrap();
@@ -935,7 +885,6 @@ async fn bytes_are_never_lost_while_a_hold_on_them_exists() {
             let (barrier, hold, store) = (barrier.clone(), arriving.clone(), store.clone());
             tokio::spawn(async move {
                 barrier.wait().await;
-                // Its evidence is committed at once, so it confirms at once.
                 match staged.keep(hold.clone()).await.unwrap() {
                     Kept::Pending(claim) => assert_eq!(
                         store.confirm(&hold, &claim).await,
@@ -953,7 +902,7 @@ async fn bytes_are_never_lost_while_a_hold_on_them_exists() {
                     .release(
                         &organization("org"),
                         &conversation(CONVERSATION),
-                        ReleaseScope::AllBut(&[]),
+                        ReleaseScope::All,
                         &release_evidence(),
                     )
                     .await
@@ -964,8 +913,6 @@ async fn bytes_are_never_lost_while_a_hold_on_them_exists() {
             let (barrier, store, hold) = (barrier.clone(), store.clone(), arriving.clone());
             tokio::spawn(async move {
                 barrier.wait().await;
-                // Whatever this sees, it must be able to see it: never an error
-                // from a half-published file.
                 holds(&store, &hold).await
             })
         };
@@ -974,7 +921,6 @@ async fn bytes_are_never_lost_while_a_hold_on_them_exists() {
         asking.await.unwrap();
         assert_eq!(report.failures, 0);
         assert!(!holds(&store, &leaving).await);
-        // Whichever went first, the surviving hold still has its bytes.
         assert!(holds(&store, &arriving).await, "round {round}");
         assert_eq!(
             store.read(digest_of(&bytes), 64).await.unwrap().unwrap(),
@@ -984,7 +930,7 @@ async fn bytes_are_never_lost_while_a_hold_on_them_exists() {
             .release(
                 &organization("org"),
                 &conversation(OTHER_CONVERSATION),
-                ReleaseScope::AllBut(&[]),
+                ReleaseScope::All,
                 &release_evidence(),
             )
             .await
@@ -1001,32 +947,3 @@ mod artifact_range_tests;
 
 #[path = "held_reads.rs"]
 mod held_read_tests;
-
-#[tokio::test]
-async fn a_close_keeps_the_files_its_records_still_list_and_lets_go_of_the_rest() {
-    let root = tempfile::tempdir().unwrap();
-    let store = open(root.path());
-    let listed = upload(&store, CONVERSATION, b"report").await;
-    let draft = upload(&store, CONVERSATION, b"draft").await;
-
-    let report = store
-        .release(
-            &organization("org"),
-            &conversation(CONVERSATION),
-            ReleaseScope::AllBut(std::slice::from_ref(listed.stored())),
-            &release_evidence(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(report.failures, 0);
-    assert_eq!(report.retired.len(), 1);
-    assert_eq!(report.retired[0].hold(), &draft);
-    assert!(holds(&store, &listed).await);
-    assert!(!holds(&store, &draft).await);
-    assert_eq!(
-        store.read(digest_of(b"report"), 16).await.unwrap(),
-        Some(b"report".to_vec())
-    );
-    assert!(store.read(digest_of(b"draft"), 16).await.unwrap().is_none());
-}

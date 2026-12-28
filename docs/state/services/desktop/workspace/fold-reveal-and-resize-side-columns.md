@@ -19,6 +19,7 @@ sources:
   - src/desktop/model/side-column.test.ts
   - src/desktop/ui/cover.ts
   - src/desktop/split-panes/adapters/dom/flip.tsx
+  - src/desktop/adapters/hold-still.ts
   - src/desktop/adapters/motion-preference.ts
 diagramLinks: {}
 model:
@@ -66,6 +67,31 @@ stateDiagram-v2
         Release or blur reevaluates inside/outside.
         Stale timer events are ignored.
     end note
+```
+
+## What moves with a fold
+
+The sidebar and the row beside it move as one. The row's items (a `region`: the
+Issues page, the session list, the chat) give or take the sidebar's room at
+their edge and are laid out again on every frame, as they are while the
+sidebar's edge is dragged, so what is on them leaves from exactly where it
+stood. When the panes themselves change, they fly by transform instead and the
+row lands at once. The frame that lays the window out again is slow, so every
+part waits at its start until that frame is drawn, and then all start on one
+clock.
+
+```mermaid
+sequenceDiagram
+    participant Person
+    participant Layout as Workspace layout
+    participant Flip as FlipScope
+    participant Parts as Sidebar, page, tabs, panes
+    Person->>Layout: ⌘B
+    Layout->>Flip: open columns change
+    Flip->>Parts: put each back where it was, clock held
+    Note over Parts: the slow frame is drawn, showing no change
+    Flip->>Parts: start every clock together
+    Parts-->>Person: one slide, from the old place to the new
 ```
 
 ## A fold under a cover

@@ -1,107 +1,65 @@
-import { createServer } from "node:http"
+import { mkdtempSync, rmSync } from "node:fs"
 import type { AddressInfo } from "node:net"
-import type { NessaClient } from "@nessa/client"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import type { WindowClient } from "@nessa/client/internal"
+import { listens } from "../outside/http.ts"
+import { LAMBDA_KEY, lambdaCloud } from "../outside/lambda.ts"
+import { PretendMachines } from "../outside/machines.ts"
+import { realTimer } from "../src/time.ts"
 
-type Instance = { readonly id: string; readonly tags: unknown }
+export { LAMBDA_KEY }
 
-export const LAMBDA_KEY = "eval-lambda-key"
+const A10 = {
+  cloud: "lambda",
+  shape: "gpu_1x_a10",
+  gpu: "A10 (24 GB PCIe)",
+  gpus: 1,
+  microsPerHour: 750_000,
+} as const
 
 export async function listenAsLambda({ lingers = false } = {}) {
-  let made = 0
-  let ending: Instance[] = []
-  let instances: Instance[] = [
+  const folder = mkdtempSync(join(tmpdir(), "nessa-eval-lambda-"))
+  const settings = { most: null, startSeconds: 0, stopSeconds: lingers ? 3 : 0 }
+  const machines = new PretendMachines(folder, realTimer().wallNow, () => settings)
+  machines.make(
     {
-      id: "i0",
-      tags: [
-        { key: "nessa-group", value: "left" },
-        { key: "nessa-index", value: "0" },
-        { key: "nessa-until", value: "1" },
-        { key: "nessa-ask", value: "0123456789abcdef" },
-      ],
+      cloud: "lambda",
+      shape: A10.shape,
+      name: "left",
+      region: "us-west-1",
+      tags: {
+        "nessa-group": "left",
+        "nessa-index": "0",
+        "nessa-until": "1",
+        "nessa-ask": "0123456789abcdef",
+      },
+      endsAfterMs: null,
     },
-  ]
-  const server = createServer((request, response) => {
-    const chunks: Buffer[] = []
-    request.on("data", (chunk: Buffer) => chunks.push(chunk))
-    request.on("end", () => {
-      const answer = (status: number, body: unknown) =>
-        response
-          .writeHead(status, { "content-type": "application/json" })
-          .end(JSON.stringify(body))
-      if (request.headers.authorization !== `Bearer ${LAMBDA_KEY}`) {
-        const error = { code: "global/invalid-api-key", message: "no", suggestion: "" }
-        answer(401, { error })
-        return
-      }
-      const text = Buffer.concat(chunks).toString("utf8")
-      const body = (text ? JSON.parse(text) : {}) as Record<string, unknown>
-      const shown = (status: string) => (instance: Instance) => ({
-        ...instance,
-        status,
-        ip: "203.0.113.7",
-        region: { name: "us-west-1", description: "California" },
-        instance_type: { name: "gpu_1x_a10" },
-      })
-      switch (`${request.method} ${request.url}`) {
-        case "GET /api/v1/instances": {
-          const data = [
-            ...instances.map(shown("active")),
-            ...ending.map(shown("terminating")),
-          ]
-          ending = []
-          return answer(200, { data })
-        }
-        case "GET /api/v1/instance-types":
-          return answer(200, {
-            data: {
-              gpu_1x_a10: {
-                instance_type: {
-                  name: "gpu_1x_a10",
-                  description: "1x A10",
-                  gpu_description: "A10 (24 GB PCIe)",
-                  price_cents_per_hour: 75,
-                  specs: { vcpus: 30, memory_gib: 200, storage_gib: 1400, gpus: 1 },
-                },
-                regions_with_capacity_available: [
-                  { name: "us-west-1", description: "California" },
-                ],
-              },
-            },
-          })
-        case "POST /api/v1/ssh-keys":
-          return answer(200, {
-            data: { id: "k1", name: body.name, public_key: "p", private_key: "PRIVATE" },
-          })
-        case "POST /api/v1/instance-operations/launch": {
-          made += 1
-          instances = [...instances, { id: `i${made}`, tags: body.tags }]
-          return answer(200, { data: { instance_ids: [`i${made}`] } })
-        }
-        case "POST /api/v1/instance-operations/terminate": {
-          const ids = body.instance_ids as readonly string[]
-          if (lingers) ending = instances.filter((instance) => ids.includes(instance.id))
-          instances = instances.filter((instance) => !ids.includes(instance.id))
-          return answer(200, { data: { terminated_instances: [] } })
-        }
-        default:
-          return answer(404, {
-            error: { code: "global/not-found", message: "", suggestion: "" },
-          })
-      }
-    })
-  })
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done))
+    "i0",
+  )
+  const server = await listens(
+    0,
+    lambdaCloud(machines, () => ({ checkedOn: "2026-12-23", prices: [A10] })),
+  )
   const { port } = server.address() as AddressInfo
   return {
     url: `http://127.0.0.1:${port}/api/v1`,
-    running: () => instances.length,
-    close: () => server.close(),
+    running: () =>
+      machines.running().filter((machine) => machines.state(machine) !== "stopping")
+        .length,
+    close: () => {
+      server.closeAllConnections()
+      server.close()
+      machines.endAll()
+      rmSync(folder, { recursive: true, force: true })
+    },
   }
 }
 
-export async function openVault(owner: Pick<NessaClient, "vault">) {
-  const vault = await owner.vault.status()
+export async function openVault(owner: Pick<WindowClient, "account">) {
+  const vault = await owner.account.getVaultStatus()
   const passphrase = "eval-compute-vault-passphrase"
-  if (vault.state === "unconfigured") await owner.vault.setup(passphrase)
-  else if (vault.state === "locked") await owner.vault.unlock(passphrase)
+  if (vault.state === "unconfigured") await owner.account.createVault({ passphrase })
+  else if (vault.state === "locked") await owner.account.unlockVault({ passphrase })
 }

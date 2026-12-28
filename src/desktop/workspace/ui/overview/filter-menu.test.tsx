@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The overview's filter menu: each choice shows its number, and pressing the
- * number picks that choice as a click does, closing the menu; a held
- * modifier or a key that names no choice leaves it alone.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -65,7 +60,6 @@ it("picks the choice a number names by choosing its row, and closes", () => {
   opened(onChange)
   const week = item("Last 7 days")
   press("5")
-  // Chosen as a click chooses it: marked to blink as the menu fades.
   expect(week?.hasAttribute("data-chosen")).toBe(true)
   expect(onChange).toHaveBeenCalledWith({ ...filter, range: "week" })
   expect(menu()).toBeNull()

@@ -26,6 +26,9 @@ Shift+Tab leave the row, and Option+Tab and Option+Shift+Tab move between
 the two controls. That is WebKit's platform rule: Tab walks text fields
 unless Option is held or Full Keyboard Access is on. `pointer-events` does
 not decide it. The controls were already reachable by the platform chord.
+Since 2026-12-26 the row no longer hides them: Disconnect is always shown and
+Choose repositories has a row of its own, so the hidden state below is history.
+The keyboard chords still hold.
 
 The trace check reads `startedAtMs` and `endedAtMs`. Those are the session's
 receipt time. The supervisor was stamping them when it later read the

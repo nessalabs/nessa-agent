@@ -1,12 +1,9 @@
-//! SQL work and ownership checks; full-boundary lifecycle fixtures stay intact.
 use super::*;
 use crate::infrastructure::outbox::journal::{
     TRIM_PROTECTED_TERMINALS, TRIM_REGISTRATION_AUDIT, TRIM_TERMINALS,
 };
-use nessa_local_database::rusqlite::StatementStatus;
+use nessa_data::local::rusqlite::StatementStatus;
 
-// These are deliberately SQL metadata fixtures, not an authenticated replay or
-// audit-publication fixture. Real full-boundary tests exercise those owners.
 async fn terminal_metadata(count: usize) -> Fixture {
     let f = Fixture::new().await;
     f.store.queue(f.record(1)).await.unwrap();
@@ -36,8 +33,6 @@ async fn terminal_metadata(count: usize) -> Fixture {
 async fn terminal_cleanup_walks_one_indexed_cutoff_per_registration() {
     for count in [128, 512, RETAINED_LIMIT] {
         let f = terminal_metadata(count).await;
-        // A full pending backlog must not make terminal selection visit
-        // nonterminal rows. This makes the partial-index requirement observable.
         {
             let mut c = f.store.owner.connection.lock().unwrap();
             let source = c
@@ -169,8 +164,6 @@ async fn delivery_retirement_removes_only_its_published_audit_and_preserves_owed
         .unwrap(),
         0
     );
-    // If a raw corrupt writer bypasses the retirement owner, owed evidence is
-    // retained for restore refusal rather than erased by the cleanup trigger.
     let next = c
         .query_row(
             "SELECT id FROM deliveries ORDER BY rowid LIMIT 1",
@@ -257,7 +250,6 @@ async fn queued_lifecycle_selection_does_not_walk_terminal_history() {
 
 #[tokio::test]
 async fn queued_lifecycle_selection_refuses_excess_distinct_registration_work() {
-    // Metadata-only work-bound fixture, not authenticated/restorable history.
     let f = terminal_metadata(1).await;
     let c = f.store.owner.connection.lock().unwrap();
     let original = f.registration.id.to_string();

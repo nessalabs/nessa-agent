@@ -29,85 +29,94 @@ export default story(
     const reqId = (name: string) => `${tag}-${name}`
     const model = await defaultModelOf(sharer, agents.codex)
 
-    const project = await sharer.channels.create({
-      requestId: reqId("project"),
-      name: `issue-share-${seed}`,
-      agent: agents.codex.kind,
-      model,
-      coordinator: false,
-    })
-    const projectId = project.channelId
-    const made = await sharer.issues.create({
-      projectId,
-      title: `Shared issue ${seed}`,
-    })
+    const project = (
+      await sharer.projects.create(
+        {
+          name: `issue-share-${seed}`,
+          agent: agents.codex.kind,
+          model,
+          coordinator: false,
+        },
+        { requestId: reqId("project") },
+      )
+    ).project
+    const projectId = project.projectId
+    const made = (
+      await sharer.issues.create({ projectId, title: `Shared issue ${seed}` })
+    ).issue
     const issue = made.issueId
     const resource = { kind: "issue" as const, id: issue }
     const readerSubject = { kind: "person" as const, id: people.reader.principalId }
-    const reads = () => refusalCode(reader.issues.read(issue, { owner: board }))
+    const reads = () => refusalCode(reader.issues.get({ issueId: issue, owner: board }))
     const comments = (body: string) =>
-      refusalCode(reader.issues.comment({ owner: board, issue, body }))
+      refusalCode(reader.issues.addComment({ owner: board, issueId: issue, body }))
 
     assert.equal(
       await reads(),
-      "issue_not_permitted",
+      "not_allowed",
       "an unshared issue is refused to someone outside its owner",
     )
 
-    const granted = await sharer.shares.grant({
-      requestId: reqId("read"),
-      resource,
-      subject: readerSubject,
-      access: "read",
-    })
+    const granted = await sharer.sharing.setShare(
+      { resource, subject: readerSubject, access: "read" },
+      { requestId: reqId("read") },
+    )
     assert.equal(granted.applied, true, "sharing an issue is applied")
 
-    const received = await reader.shares.received()
-    const found = received.shares.find((each) => each.resource.id === issue)
-    assert.deepEqual(found?.owner, board, "share.received names the issue's owning board")
+    const received = await reader.sharing.listReceivedShares()
+    const found = received.items.find((each) => each.resource.id === issue)
+    assert.deepEqual(
+      found?.owner,
+      board,
+      "shares.listReceived names the issue's owning board",
+    )
 
     assert.equal(await reads(), "allowed", "reading an issue shared to read succeeds")
     assert.equal(
       await comments("a reader may not comment"),
-      "issue_not_permitted",
+      "not_allowed",
       "a person with a read share cannot comment on the issue",
     )
 
     const edited = await refusalCode(
-      reader.issues.setStatus({
-        owner: board,
-        issue,
-        version: made.version,
-        action: "close",
-      }),
+      reader.issues
+        .setStatus({
+          owner: board,
+          issueId: issue,
+          ifRevision: made.revision,
+          action: "close",
+        })
+        .then(({ issue }) => issue),
     )
     assert.equal(
       edited,
-      "issue_not_permitted",
-      "closing an issue shared to read is refused issue_not_permitted",
+      "not_allowed",
+      "closing an issue shared to read is refused not_allowed",
     )
 
     const wholeBoard = await refusalCode(reader.issues.list({ owner: board }))
     assert.equal(
       wholeBoard,
-      "issue_not_permitted",
+      "not_allowed",
       "listing the board of a single shared issue is refused",
     )
 
     const projectList = await refusalCode(reader.issues.list({ owner: board, projectId }))
     assert.equal(
       projectList,
-      "issue_not_permitted",
+      "not_allowed",
       "listing a project when only one issue is shared is refused",
     )
 
     const reshared = await refusalCode(
-      reader.shares.grant({
-        requestId: reqId("reshare"),
-        resource,
-        subject: { kind: "person", id: people.sharer.principalId },
-        access: "read",
-      }),
+      reader.sharing.setShare(
+        {
+          resource,
+          subject: { kind: "person", id: people.sharer.principalId },
+          access: "read",
+        },
+        { requestId: reqId("reshare") },
+      ),
     )
     assert.equal(
       reshared,
@@ -116,12 +125,14 @@ export default story(
     )
 
     const own = await refusalCode(
-      sharer.shares.grant({
-        requestId: reqId("self"),
-        resource,
-        subject: { kind: "person", id: people.sharer.principalId },
-        access: "read",
-      }),
+      sharer.sharing.setShare(
+        {
+          resource,
+          subject: { kind: "person", id: people.sharer.principalId },
+          access: "read",
+        },
+        { requestId: reqId("self") },
+      ),
     )
     assert.equal(
       own,
@@ -129,15 +140,13 @@ export default story(
       "sharing an issue with its own owner is refused share_not_found",
     )
 
-    await sharer.shares.grant({
-      requestId: reqId("comment"),
-      resource,
-      subject: readerSubject,
-      access: "comment",
-    })
+    await sharer.sharing.setShare(
+      { resource, subject: readerSubject, access: "comment" },
+      { requestId: reqId("comment") },
+    )
     const body = `comment through a share ${tag}`
     assert.equal(await comments(body), "allowed", "commenting with a comment share lands")
-    const timeline = await sharer.issues.read(issue)
+    const timeline = await sharer.issues.get({ issueId: issue })
     assert.ok(
       timeline.entries.some(
         (entry) =>
@@ -146,30 +155,26 @@ export default story(
       "the owner reads the comment made through a share",
     )
 
-    await sharer.shares.revoke({
-      requestId: reqId("stop"),
-      resource,
-      subject: readerSubject,
-    })
+    await sharer.sharing.revokeShare(
+      { resource, subject: readerSubject },
+      { requestId: reqId("stop") },
+    )
     assert.notEqual(
       await reads(),
       "allowed",
       "a stopped issue share no longer reads the issue",
     )
 
-    const projectShare = { kind: "channel" as const, id: projectId }
+    const projectShare = { kind: "project" as const, id: projectId }
     const endsAtMs = world.clock.wallNow() + EXPIRY_LEAD_MS
-    await sharer.shares.grant({
-      requestId: reqId("project-read"),
-      resource: projectShare,
-      subject: readerSubject,
-      access: "read",
-      endsAtMs,
-    })
+    await sharer.sharing.setShare(
+      { resource: projectShare, subject: readerSubject, access: "read", endsAtMs },
+      { requestId: reqId("project-read") },
+    )
 
     const listedIssues = await reader.issues.list({ owner: board, projectId })
     assert.ok(
-      listedIssues.issues.some((card) => card.issueId === issue),
+      listedIssues.items.some((card) => card.issueId === issue),
       "listing a shared project's issues includes the issue",
     )
     assert.equal(
@@ -185,10 +190,9 @@ export default story(
       "the project share to stop reading its issues after its end time passes",
     )
 
-    await sharer.shares.revoke({
-      requestId: reqId("project-stop"),
-      resource: projectShare,
-      subject: readerSubject,
-    })
+    await sharer.sharing.revokeShare(
+      { resource: projectShare, subject: readerSubject },
+      { requestId: reqId("project-stop") },
+    )
   },
 )

@@ -8,14 +8,9 @@ use nessa_auth::{
     application::pairing::OwnerPhoneReservation, domain::pairing::OwnerPhoneRequestId,
 };
 use nessa_client_core::pairing::{OwnerPhonePreparation, OwnerPhonePreparationError};
-use nessa_protocol::{
-    pairing::MAX_PROTECTED_RESPONSE_BYTES,
-    product::{
-        generated::PhoneDiscovery,
-        owner_phone::{self, PhoneDtoError},
-    },
-    protocol::unique_value,
-};
+use nessa_contract_machines::shapes::PhoneDiscovery;
+use nessa_product_codecs::{owner_phone, owner_phone::PhoneDtoError};
+use nessa_protocol::{pairing::MAX_PROTECTED_RESPONSE_BYTES, protocol::unique_value};
 use std::{
     error::Error,
     fmt::{Display, Formatter, Result as FormatResult},

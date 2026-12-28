@@ -35,7 +35,7 @@ modelCheck:
 # Link a program outside Nessa with a key
 
 `packages/nessa-client/examples/outside-dashboard` is a small program that
-works on its own and, given a key from Settings › Apps › Outside apps
+works on its own and, given a key from Settings › Advanced › Outside apps
 (`NESSA_KEY`), also shows what Nessa says. It uses the same `@nessa/client`
 as everything else.
 
@@ -64,7 +64,7 @@ stateDiagram-v2
 ```
 
 - **Standalone**: the program shows its own count, and nothing from Nessa.
-- **Connected**: each summary reads `server.health`, and the chat list when
+- **Connected**: each summary reads `gateway.getHealth`, and the chat list when
   the key allows it. A read that lands after the link changed is not shown.
 - **Stopped**: the socket closed with `credential_revoked`, or a read or a
   connect was refused for it. The client is closed and the program never

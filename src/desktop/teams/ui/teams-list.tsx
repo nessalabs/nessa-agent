@@ -10,13 +10,11 @@ export function TeamsList({
   tree,
   ownedCounts,
   onOpen,
-  onNewTeam,
   refusal,
 }: {
   tree: TeamTree
   ownedCounts?: ReadonlyMap<string, number>
   onOpen: (teamId: string) => void
-  onNewTeam?: () => void
   refusal?: string | undefined
 }) {
   const [query, setQuery] = useState("")
@@ -45,37 +43,38 @@ export function TeamsList({
   }
   return (
     <div className="teams-list">
-      <div className="teams-list-head">
-        <SearchField
-          size="sm"
-          className="teams-find"
-          placeholder="Find a team"
-          aria-label="Find a team"
-          value={query}
-          onValueChange={setQuery}
-        />
-        {onNewTeam ? (
-          <button type="button" className="teams-text-button" onClick={onNewTeam}>
-            New team…
-          </button>
-        ) : null}
-      </div>
+      {tree.byId.size > 1 ? (
+        <div className="teams-list-head">
+          <SearchField
+            size="sm"
+            className="teams-people-search"
+            placeholder="Find a team"
+            aria-label="Find a team"
+            value={query}
+            onValueChange={setQuery}
+          />
+        </div>
+      ) : null}
       <p className="teams-refusal" role="status">
         {refusal ?? null}
       </p>
       <div
         className="teams-card"
-        role={searching && found.length === 0 ? undefined : "list"}
+        role={(searching ? found : rows).length === 0 ? undefined : "list"}
         aria-label="Teams"
+        data-unnested={
+          (!searching && rows.every((row) => row.depth === 0 && row.inside === 0)) ||
+          undefined
+        }
       >
         {searching ? (
           found.length > 0 ? (
             found.map(({ team, above }) => (
-              <div key={team.id} className="teams-row" role="listitem">
+              <div key={team.groupId} className="teams-row" role="listitem">
                 <button
                   type="button"
                   className="teams-row-main"
-                  onClick={() => onOpen(team.id)}
+                  onClick={() => onOpen(team.groupId)}
                 >
                   <TeamMark name={team.name} />
                   <span className="teams-row-text">
@@ -84,17 +83,19 @@ export function TeamsList({
                       <span className="teams-row-detail">{above.join(" › ")}</span>
                     ) : null}
                   </span>
-                  {side(team.id, team.memberCount)}
+                  {side(team.groupId, team.memberCount)}
                 </button>
               </div>
             ))
           ) : (
             <p className="teams-empty">No team called that</p>
           )
+        ) : rows.length === 0 ? (
+          <p className="teams-empty">No teams yet</p>
         ) : (
           rows.map((row) => (
             <div
-              key={row.team.id}
+              key={row.team.groupId}
               className="teams-row"
               role="listitem"
               aria-level={row.depth + 1}
@@ -109,7 +110,7 @@ export function TeamsList({
                   data-open={row.open || undefined}
                   aria-expanded={row.open}
                   aria-label={`Teams inside ${row.team.name}`}
-                  onClick={() => toggle(row.team.id)}
+                  onClick={() => toggle(row.team.groupId)}
                 >
                   <DesktopIcon name="chevronRight" />
                 </button>
@@ -119,13 +120,13 @@ export function TeamsList({
               <button
                 type="button"
                 className="teams-row-main"
-                onClick={() => onOpen(row.team.id)}
+                onClick={() => onOpen(row.team.groupId)}
               >
                 <TeamMark name={row.team.name} />
                 <span className="teams-row-text">
                   <span className="teams-row-name">{row.team.name}</span>
                 </span>
-                {side(row.team.id, row.team.memberCount, row.open ? 0 : row.inside)}
+                {side(row.team.groupId, row.team.memberCount, row.open ? 0 : row.inside)}
               </button>
             </div>
           ))

@@ -35,10 +35,10 @@ and the TLA+ models.
   Tier: nightly
 - **EVALWORLD-008** [model]: In the model of warps of both kinds delivered late and out of order, to participants that acknowledge and ones that do not, with restarts, no view goes back while a participant is up, a monotonic warp leaves the wall clock, a wall warp moves both, the world's warp returns only after every acknowledging participant applied it, and a restarted one counts as up only once it caught up.
   Model rules: tooling-sim-clock-control#MonoNeverBack, tooling-sim-clock-control#WallNeverBack, tooling-sim-clock-control#MonotonicLeavesWall, tooling-sim-clock-control#WallWarpMovesBoth, tooling-sim-clock-control#WarpReturnsAfterApplied, tooling-sim-clock-control#ReadyHasApplied, tooling-sim-clock-control#NoViewAhead, tooling-sim-clock-control#WallNeverAheadOfMono, tooling-sim-clock-control#WaitingCanReturn
-- **EVALWORLD-009**: With the slow store set, each statement a `nessa_sql` transaction runs waits a seeded delay no longer than its bound before it runs, and once cleared no statement waits.
+- **EVALWORLD-009**: With the slow store set, each statement a `nessa_data` transaction runs waits a seeded delay no longer than its bound before it runs, and once cleared no statement waits.
   Required scenarios: slow-store-delays-statements, slow-store-cleared
   Tier: pr
-- **EVALWORLD-010**: A runtime fault flag turns off its guard only in the eval binary and only while the world has it set; a flag the binary does not know is refused, and the world's `flags.set` fails naming it. No release build can carry a flag. The first flag, `store-fence-off`, lets a deposed `nessa_sql` writer write, which the fence check catches.
+- **EVALWORLD-010**: A runtime fault flag turns off its guard only in the eval binary and only while the world has it set; a flag the binary does not know is refused, and the world's `flags.set` fails naming it. No release build can carry a flag. The first flag, `store-fence-off`, lets a deposed `nessa_data` writer write, which the fence check catches.
   Required scenarios: fence-flag-lets-deposed-write, unknown-flag-refused, no-flag-without-eval-build
   Tier: pr
 - **EVALWORLD-011**: A client reaches the gateway through the world's fault proxy: stalled, it holds every byte both ways; dropped, it closes every connection and refuses new ones; healed, it forwards what it held, in order; delayed, each chunk waits and order is kept. Record readers never go through it.
@@ -71,7 +71,7 @@ and the TLA+ models.
 - [x] `fail-closed` Not reached is green only for a capability not built: tier floors (`requires`), PR-tier reach that selects every area for a change it cannot place, deletion receipts (`replaced.json`), and the step gate read from the mock-agents pin.
 - [x] `sim-clock` The `sim-clock` feature on `nessa_timer` (E3): sim `Sleep`, `Timeout`, `Interval`, `Elapsed` and `wall_now` behind the same names, warps and jitter (EVALWORLD-004..006).
 - [x] `control` `nessa-eval-control`, the one reader of the control folder in a Rust process: clock lines, `faults.json`, acknowledgements in `seen/` (EVALWORLD-007, 008).
-- [x] `slow-store` Seeded statement delay in `nessa_sql` (EVALWORLD-009).
+- [x] `slow-store` Seeded statement delay in `nessa_data` (EVALWORLD-009).
 - [x] `flags` Runtime fault flags and the first one, `store-fence-off` (EVALWORLD-010).
 - [x] `binary` The `eval` feature on `nessa-server`, built into `target/eval-binary` with its own cache key; build cost measured (EVALWORLD-007).
 - [x] `proxy` The fault proxy in the eval core, people's requests through it when a world needs `fault.proxy` (EVALWORLD-011, 012).

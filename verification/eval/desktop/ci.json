@@ -24,7 +24,7 @@
         "records.read",
         "world.window.chromium",
         "world.window.host",
-        "artifact.versions"
+        "artifacts.listVersions"
       ],
       "only": ["stories"]
     },
@@ -35,7 +35,7 @@
         "records.read",
         "world.window.chromium",
         "world.window.host",
-        "artifact.versions"
+        "artifacts.listVersions"
       ],
       "shards": 4
     },
@@ -47,7 +47,7 @@
         "world.window.chromium",
         "world.window.host",
         "world.window.webkit",
-        "artifact.versions"
+        "artifacts.listVersions"
       ],
       "engines": ["chromium", "webkit"],
       "shards": 2
@@ -65,7 +65,7 @@
         "world.window.chromium",
         "world.window.host",
         "world.window.webkit",
-        "artifact.versions",
+        "artifacts.listVersions",
         "catalog.agents"
       ],
       "engines": ["chromium", "webkit"]
@@ -77,7 +77,7 @@
         "records.read",
         "world.window.chromium",
         "world.window.host",
-        "artifact.versions"
+        "artifacts.listVersions"
       ],
       "only": ["stories"],
       "engines": ["chromium"]

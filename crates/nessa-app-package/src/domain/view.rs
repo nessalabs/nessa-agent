@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use nessa_types::app_identity::AppViewId;
 use nessa_types::hidden_text::hidden_character;
 
+use super::lent_tool::{validate_tools, LentTool, ToolDeclaration};
 use super::static_package::PackageError;
 
 pub const MAX_VIEWS: usize = 4;
@@ -13,6 +14,8 @@ pub const DEFAULT_VIEW_ID: &str = "main";
 pub enum ViewPlace {
     Sidebar,
     Pane,
+    NewTab,
+    Focus,
 }
 
 impl ViewPlace {
@@ -20,6 +23,8 @@ impl ViewPlace {
         match self {
             Self::Sidebar => "sidebar",
             Self::Pane => "pane",
+            Self::NewTab => "newTab",
+            Self::Focus => "focus",
         }
     }
 
@@ -27,6 +32,8 @@ impl ViewPlace {
         match value {
             "sidebar" => Some(Self::Sidebar),
             "pane" => Some(Self::Pane),
+            "newTab" => Some(Self::NewTab),
+            "focus" => Some(Self::Focus),
             _ => None,
         }
     }
@@ -61,6 +68,7 @@ pub struct AppView {
     title: Option<String>,
     places: Vec<ViewPlace>,
     opens: ViewOpens,
+    tools: Vec<LentTool>,
 }
 
 impl AppView {
@@ -84,12 +92,17 @@ impl AppView {
         self.opens
     }
 
+    pub fn tools(&self) -> &[LentTool] {
+        &self.tools
+    }
+
     fn whole_app(id: AppViewId) -> Self {
         Self {
             id,
             title: None,
             places: vec![ViewPlace::Pane],
             opens: ViewOpens::Here,
+            tools: Vec::new(),
         }
     }
 }
@@ -99,11 +112,13 @@ pub(crate) struct ViewDeclaration {
     pub title: String,
     pub places: Vec<String>,
     pub opens: Option<String>,
+    pub tools: Option<Vec<ToolDeclaration>>,
 }
 
 pub(crate) fn validate_views(
     declared: Option<Vec<ViewDeclaration>>,
     runs_a_program: bool,
+    keeps_sessions: bool,
 ) -> Result<Vec<AppView>, PackageError> {
     let declared = match declared {
         None if runs_a_program => return Ok(Vec::new()),
@@ -117,11 +132,14 @@ pub(crate) fn validate_views(
         return Err(PackageError::InvalidViews);
     }
     let mut ids = BTreeSet::new();
+    let mut tool_names = BTreeSet::new();
     let mut in_sidebar = 0;
+    let mut in_new_tab = 0;
     let mut views = Vec::with_capacity(declared.len());
     for view in declared {
         let places = places(&view.places)?;
         in_sidebar += usize::from(places.contains(&ViewPlace::Sidebar));
+        in_new_tab += usize::from(places.contains(&ViewPlace::NewTab));
         let opens = match view.opens.as_deref() {
             None => ViewOpens::Here,
             Some(word) => ViewOpens::from_declaration(word).ok_or(PackageError::InvalidViews)?,
@@ -130,14 +148,22 @@ pub(crate) fn validate_views(
         if !valid_title(&view.title) || !ids.insert(id.clone()) {
             return Err(PackageError::InvalidViews);
         }
+        let tools = match view.tools {
+            None => Vec::new(),
+            Some(_) if !places.contains(&ViewPlace::Focus) => {
+                return Err(PackageError::InvalidTools)
+            }
+            Some(tools) => validate_tools(tools, &mut tool_names)?,
+        };
         views.push(AppView {
             id,
             title: Some(view.title),
             places,
             opens,
+            tools,
         });
     }
-    if in_sidebar > 1 {
+    if in_sidebar > 1 || in_new_tab > in_sidebar || (in_new_tab > 0 && !keeps_sessions) {
         return Err(PackageError::InvalidViews);
     }
     Ok(views)

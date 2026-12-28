@@ -41,11 +41,16 @@ export default story(
     let hidden = false
 
     const adminBefore = await people.ada.client()
-    const listed = await adminBefore.groups.list()
-    const root = listed.groups.find((each) => each.parentId === null)
+    const listed = await adminBefore.organization.listGroups()
+    const root = listed.items.find((each) => each.parentId === null)
     assert.ok(root, "the organization has a root group")
-    const teamId = (await adminBefore.groups.create(listed.revision, root.id, teamName))
-      .groupId
+    const teamId = (
+      await adminBefore.organization.createGroup({
+        ifRevision: listed.revision,
+        parentId: root.groupId,
+        name: teamName,
+      })
+    ).groupId
 
     const window = await people.ada.window("chromium")
     const { page } = window
@@ -75,9 +80,9 @@ export default story(
           "Settings > Teams to show a Try again refusal",
         )
 
-        const during = await (await people.ada.client()).groups.list()
+        const during = await (await people.ada.client()).organization.listGroups()
         assert.ok(
-          during.groups.some((each) => each.id === teamId),
+          during.items.some((each) => each.groupId === teamId),
           "the team stays while the issue store did not open",
         )
 
@@ -99,7 +104,9 @@ export default story(
         const afterAdmin = await people.ada.client()
         await waitFor(
           async () =>
-            !(await afterAdmin.groups.list()).groups.some((each) => each.id === teamId),
+            !(await afterAdmin.organization.listGroups()).items.some(
+              (each) => each.groupId === teamId,
+            ),
           (gone) => gone,
           AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
           "the empty team to be deleted once every store opens again",

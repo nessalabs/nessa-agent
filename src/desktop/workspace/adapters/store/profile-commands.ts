@@ -4,9 +4,9 @@ import {
   entry,
   sessionOf,
   type WorkspaceState,
+  chatGateway,
 } from "../../application/workspace-state"
 import { knownToSource } from "../../model/revision"
-import { parseQualifiedId } from "../../model/gateway-id"
 import { channelOnGateway } from "../../model/project-join"
 import { agentChoice } from "../../../../onboarding/model/onboarding"
 import {
@@ -48,12 +48,16 @@ export function startsIn(
 ): string {
   const channel = channelOf(state, project)
   if (!channel) return project
-  return channelOnGateway(channel, parseQualifiedId(sessionId).gatewayId) ?? project
+  return channelOnGateway(channel, chatGateway(state, sessionId)) ?? project
+}
+
+export function teamProject(state: WorkspaceState, channelId: string): boolean {
+  return channelOf(state, channelId)?.owner?.kind === "group"
 }
 
 export function teamChat(state: WorkspaceState, sessionId: string): boolean {
   const channelId = channelIdOf(state, sessionId)
-  return channelId !== undefined && channelOf(state, channelId)?.owner?.kind === "group"
+  return channelId !== undefined && teamProject(state, channelId)
 }
 
 export function profileForNextTurn(

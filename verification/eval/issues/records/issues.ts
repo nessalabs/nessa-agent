@@ -1,4 +1,4 @@
-import type { IssueCard } from "@nessa/client"
+import type { IssueCard } from "@nessa/client/internal"
 import type { RecordSourceFactory } from "../../src/api.ts"
 import { everyIssue, ownerConnection } from "../client.ts"
 

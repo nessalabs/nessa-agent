@@ -215,7 +215,7 @@ status: implemented
 summary: Provider attachment and its cleanup ownership
 parent: sdk
 sources:
-  - crates/nessa-sdk/src/application/agent_execution/agents/lifecycle.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/lifecycle.rs
 diagramLinks: {}
 ---
 ```

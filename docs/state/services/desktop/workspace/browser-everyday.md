@@ -7,7 +7,7 @@ summary: After a restart each tab gets its own back and forward stack back. A
   finished download is listed once, and a failed one is not listed as saved. A
   permission answer is stored for the site that was asked, and that site is not
   asked again.
-sourceRevision: "876fa6ab4f7606539193681bed0b3ba4634575cd"
+sourceRevision: "a4ea311a940789b29f9691b49cf1d8ff9359b7fa"
 parent: desktop-workspace
 sources:
   - design/features/desktop/browser.md
@@ -18,6 +18,8 @@ sources:
   - src-tauri/src/preview_pane.rs
   - src-tauri/src/preview_pane/everyday/store.rs
   - src-tauri/src/preview_pane/everyday/journal.rs
+  - src-tauri/src/preview_pane/everyday/view_trail.rs
+  - crates/nessa-browser-contracts/src/everyday/trail.rs
   - src/desktop/issues/ui/project-history.tsx
 diagramLinks: {}
 model:
@@ -72,6 +74,24 @@ stateDiagram-v2
 
 **HistoryRestored.** A restored window shows each tab's own saved length and
 cursor.
+
+A swipe can ask for a tab's trail: the pages one way, nearest first
+([Swipe to go back and forward](../../../../../design/features/desktop/browser-swipe.md)).
+The native view's own list is the truth for every page that view opened. What
+the tab kept from before the view stands on each side of it. The saved stack is
+written from the two together, and is what the next view starts from. Loading a
+kept page puts a new entry in the native list, so the entries there until then
+no longer count, and their pages move to the kept side they now stand on. No
+page is matched by its address. Back, Forward and a swipe go to the first row.
+In a view that never loaded a kept page, one step is the view's own, which
+passes over pages a script added by itself. A step counts from the page on its way, and from the page still there once that
+one failed. A row's request names the URL it expects there, so a tab that has
+moved since refuses it. On Linux and Windows the native list is not read: Back
+and Forward ask the native view first and the saved stack after.
+
+The trail also says whether the page shown is a new visit: a page gone back to
+or restored is not. The stack keeps the newest 50 pages, or older ones when the
+page shown is among them.
 
 A tab's stack is not the profile's history. The history is one journal in
 the preview pane (`everyday/journal.rs`): each page the profile opened, with

@@ -1,6 +1,6 @@
 ----------------------------- MODULE SharedProject -----------------------------
 \* A project shared with a person: its Chats tab lists the chats the gateway
-\* says the share reaches (share.chats). The owner adds chats, moves one out
+\* says the share reaches (shares.listSessions). The owner adds chats, moves one out
 \* of the project, or stops the share at any time. Each answer is what the
 \* gateway's Cedar admitted when it was made; the tab shows the newest one
 \* it got, and a read cut short keeps what it held. Opening a chat is
@@ -34,7 +34,7 @@ Share(s) == ~owns /\ changes < MaxChanges /\ s # shared /\ shared' = s
   /\ changes' = changes + 1
   /\ UNCHANGED <<inProject, asked, reads, shownSeq, top, listed, answered>> /\ UNCHANGED still
 
-\* The window asks share.chats. The gateway answers the chats in the project
+\* The window asks shares.listSessions. The gateway answers the chats in the project
 \* its Cedar admits now: every page, or only the first, which leaves some out.
 Read == asked < MaxSeq /\ asked' = asked + 1
   /\ \E rows \in SUBSET Reached, complete \in BOOLEAN :

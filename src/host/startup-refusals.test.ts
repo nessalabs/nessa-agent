@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { COULD_NOT_START } from "../startup/application/copy"
 import {
-  documentUnservedSentence,
   hostRefusalFromInvoke,
   HostRefusalError,
-  scriptUnservedSentence,
   startupCode,
   startupLine,
   startupRefusalSentence,
@@ -67,13 +65,5 @@ describe("startup refusals", () => {
     }
     for (const [key, code] of Object.entries(codes) as [StartupCodeKey, string][])
       expect(startupCode(key)).toBe(code)
-  })
-
-  it("fills the page and the script into the dev-server sentences", () => {
-    const page = "http://localhost:1420/desktop.html"
-    const script = "/src/desktop/main.tsx"
-    expect(documentUnservedSentence(page)).toContain(page)
-    expect(scriptUnservedSentence(page, script)).toContain(script)
-    expect(scriptUnservedSentence(page, script)).toContain("did not serve")
   })
 })

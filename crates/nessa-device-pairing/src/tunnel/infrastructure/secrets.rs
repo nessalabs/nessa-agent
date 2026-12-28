@@ -1,21 +1,3 @@
-//! Paired devices' tunnel secrets, on disk.
-//!
-//! `<namespace>/tunnel/device-secrets.json` holds each active secret.
-//! `<conversations>/audit/tunnel-device-secrets/` holds two private records
-//! for each issue and each revocation, tied by one operation id: an intent,
-//! written before the secret file changes, and a publication, written only
-//! after that change is stored. A retry of a failed publication keeps the
-//! same operation id and does not write a second intent. A publication that
-//! is already visible is synced again before it counts as finished: the
-//! rename can land while the directory sync is still outstanding. The same
-//! is true of `device-secrets.json`: its folder is synced again before an
-//! issue or a revoke is confirmed. The unpublished
-//! secret sits in `<namespace>/tunnel/pending/`, not in the audit. The
-//! secret itself is not in the audit and not in a log.
-//!
-//! A secret admits a tunnel connection, and a relay lookup, only while its
-//! credential is still an active device credential. Revoking the credential
-//! or unpairing the device removes the secret.
 use super::super::application::{
     any_mac, any_match, DeviceTunnelSecrets, SecretError, SecretRevocation,
 };
@@ -34,9 +16,7 @@ use std::{
 
 const SECRETS_FILE: &str = "device-secrets.json";
 
-/// Which credentials still hold an active device credential.
 pub trait ActiveDeviceCredentials: Send + Sync {
-    /// Their ids, or an error when the registry cannot be read.
     fn ids(&self) -> Result<Vec<String>, SecretError>;
 }
 
@@ -46,37 +26,28 @@ struct Row {
     secret: [u8; 32],
 }
 
-/// The file store composed into the gateway.
 pub struct FileDeviceSecrets {
     secrets: PathBuf,
     audit: PathBuf,
     clock: Arc<dyn Clock>,
     active: Arc<dyn ActiveDeviceCredentials>,
     gate: Mutex<()>,
-    /// Test hook: the next `count` secret-file writes fail before the file changes.
     #[cfg(test)]
     fail_publications: std::sync::atomic::AtomicU32,
-    /// Test hook: the next `count` publication audits fail after the file write.
     #[cfg(test)]
     fail_confirmations: std::sync::atomic::AtomicU32,
-    /// Test hook: the next `count` audit records fail after the file is renamed into place.
     #[cfg(test)]
     fail_audit_syncs: std::sync::atomic::AtomicU32,
-    /// Test hook: this many directory syncs succeed before `fail_audit_syncs` applies.
     #[cfg(test)]
     pass_audit_syncs: std::sync::atomic::AtomicU32,
-    /// Test hook: the next `count` secret-directory syncs fail after the file rename.
     #[cfg(test)]
     fail_secret_syncs: std::sync::atomic::AtomicU32,
 }
 
 impl FileDeviceSecrets {
-    /// The store for `namespace`: secrets under `tunnel/`, audit under
-    /// `conversations/audit/tunnel-device-secrets`.
     pub fn open(
         namespace: &Path,
-        registry: Arc<nessa_auth::adapters::local::LocalCredentialStore>,
-        audience: nessa_auth::domain::AudienceId,
+        active: Arc<dyn ActiveDeviceCredentials>,
         clock: Arc<dyn Clock>,
     ) -> Arc<Self> {
         Arc::new(Self::new(
@@ -86,11 +57,10 @@ impl FileDeviceSecrets {
                 .join("audit")
                 .join("tunnel-device-secrets"),
             clock,
-            Arc::new(RegistryIds { registry, audience }),
+            active,
         ))
     }
 
-    /// Secrets in `directory` (`<namespace>/tunnel`), audit records in `audit`.
     pub fn new(
         directory: PathBuf,
         audit: PathBuf,
@@ -116,21 +86,18 @@ impl FileDeviceSecrets {
         }
     }
 
-    /// Fail the next `count` writes of `device-secrets.json` without changing it.
     #[cfg(test)]
     fn fail_next_publications(&self, count: u32) {
         self.fail_publications
             .store(count, std::sync::atomic::Ordering::SeqCst);
     }
 
-    /// Fail the next `count` publication audits, after the secret file is written.
     #[cfg(test)]
     fn fail_next_confirmations(&self, count: u32) {
         self.fail_confirmations
             .store(count, std::sync::atomic::Ordering::SeqCst);
     }
 
-    /// Fail the next `count` audit writes after the record has been renamed into place.
     #[cfg(test)]
     fn fail_next_audit_syncs(&self, count: u32) {
         self.pass_audit_syncs
@@ -139,14 +106,12 @@ impl FileDeviceSecrets {
             .store(count, std::sync::atomic::Ordering::SeqCst);
     }
 
-    /// Fail the next `count` syncs of the secret directory after `device-secrets.json` is renamed.
     #[cfg(test)]
     fn fail_next_secret_syncs(&self, count: u32) {
         self.fail_secret_syncs
             .store(count, std::sync::atomic::Ordering::SeqCst);
     }
 
-    /// Let `successful` directory syncs finish, then fail the one after them.
     #[cfg(test)]
     fn fail_audit_sync_after(&self, successful: u32) {
         self.pass_audit_syncs
@@ -232,13 +197,9 @@ impl FileDeviceSecrets {
             .map_err(|_| SecretError::Storage)?;
         file.persist(&self.secrets)
             .map_err(|_| SecretError::Storage)?;
-        // The replacement is visible. It is durable only after this sync,
-        // and a retry that finds the file already there uses the same step.
         self.durable_secrets()
     }
 
-    /// The secret directory's durability barrier. Issue and revoke confirm
-    /// only after this succeeds.
     fn durable_secrets(&self) -> Result<(), SecretError> {
         let directory = self.secrets.parent().ok_or(SecretError::Storage)?;
         #[cfg(test)]
@@ -251,16 +212,11 @@ impl FileDeviceSecrets {
             )
             .is_ok()
         {
-            // The rename has landed. A directory sync that fails must not
-            // let the audit say the change finished.
             return Err(SecretError::Storage);
         }
         sync_directory(directory).map_err(|_| SecretError::Storage)
     }
 
-    /// An intent with no matching publication. Its operation id is stable
-    /// across retries. The secret, when one is waiting to be published, is
-    /// in the pending file and not here.
     fn open_operation(
         &self,
         credential_id: &str,
@@ -288,12 +244,7 @@ impl FileDeviceSecrets {
                 continue;
             }
             let operation_id = value["operationId"].as_str().ok_or(SecretError::Audit)?;
-            // A visible publication is not finished until its directory sync
-            // has succeeded. The retry of a sync that failed after the rename
-            // comes through here.
             if self.publication_durable(operation_id)? {
-                // The secret file already holds the effect. Drop the
-                // unpublished copy once the publication itself is durable.
                 self.clear_pending(operation_id)?;
                 continue;
             }
@@ -335,13 +286,9 @@ impl FileDeviceSecrets {
                 .map_err(|_| SecretError::Audit)?;
             file.publish(&path).map_err(|_| SecretError::Audit)?;
         }
-        // The record is visible, including one a previous attempt renamed
-        // into place. It is durable only after this sync.
         self.durable_audit()
     }
 
-    /// The audit directory's durability barrier. Every path that treats a
-    /// record as already published goes through here before success.
     fn durable_audit(&self) -> Result<(), SecretError> {
         #[cfg(test)]
         if self
@@ -365,17 +312,11 @@ impl FileDeviceSecrets {
             )
             .is_ok()
         {
-            // The rename has landed. A directory sync that fails must not
-            // pretend the record is absent, and a retry must reach this
-            // barrier again.
             return Err(SecretError::Audit);
         }
         sync_directory(&self.audit).map_err(|_| SecretError::Audit)
     }
 
-    /// Whether `operation_id` already has a publication, after making that
-    /// directory durable. `Err` when the publication is visible and the sync
-    /// still fails, so the caller does not report the operation finished.
     fn publication_durable(&self, operation_id: &str) -> Result<bool, SecretError> {
         if !self
             .audit
@@ -448,8 +389,6 @@ impl FileDeviceSecrets {
         }
     }
 
-    /// Record the intent to issue, and keep the secret aside until the file
-    /// write lands. The intent names the operation id a retry will reuse.
     fn intend_issue(
         &self,
         credential_id: &str,
@@ -470,8 +409,6 @@ impl FileDeviceSecrets {
             initiator: initiator.to_owned(),
             before: None,
         };
-        // A failed audit write may still have renamed the intent into place.
-        // The pending secret stays, so the retry of this same intent can read it.
         self.intend(&open)?;
         Ok(open)
     }
@@ -492,18 +429,12 @@ impl FileDeviceSecrets {
         Ok(open)
     }
 
-    /// Confirm operations the secret file already shows. Every issue and
-    /// revoke runs this first, while the row is still the evidence of what
-    /// was published. An issuance whose row is stored becomes active. A
-    /// revocation whose row is already gone becomes revoked.
     fn reconcile(&self, credential_id: &str, rows: &[Row]) -> Result<(), SecretError> {
         if let Some(row) = rows.iter().find(|row| row.credential_id == credential_id) {
             if let Some(open) = self.open_operation(credential_id, ACTION_ISSUE)? {
                 if fingerprint(&row.secret) != open.fingerprint {
                     return Err(SecretError::Storage);
                 }
-                // The row is already in the file. Sync its directory before
-                // the audit records the issue as finished.
                 self.durable_secrets()?;
                 self.confirm(&open, "active")?;
                 self.clear_pending(&open.operation_id)?;
@@ -571,13 +502,9 @@ impl DeviceTunnelSecrets for FileDeviceSecrets {
             .iter()
             .position(|row| row.credential_id == credential_id)
         else {
-            // The file write already removed the row, and the publication
-            // audit did not land. Confirm that same revocation.
             if let Some(open) = self.open_operation(credential_id, ACTION_REVOKE)? {
                 self.confirm(&open, "revoked")?;
             }
-            // The secret was never stored. Close an open issue so a retry
-            // cannot publish it after this revocation.
             if let Some(open) = self.open_operation(credential_id, ACTION_ISSUE)? {
                 self.clear_pending(&open.operation_id)?;
                 self.write_record(&open, "published", None)?;
@@ -613,24 +540,9 @@ impl DeviceTunnelSecrets for FileDeviceSecrets {
     }
 }
 
-struct RegistryIds {
-    registry: Arc<nessa_auth::adapters::local::LocalCredentialStore>,
-    audience: nessa_auth::domain::AudienceId,
-}
-
-impl ActiveDeviceCredentials for RegistryIds {
-    fn ids(&self) -> Result<Vec<String>, SecretError> {
-        self.registry
-            .active_device_credential_ids(&self.audience)
-            .map(|ids| ids.into_iter().map(|id| id.as_str().to_owned()).collect())
-            .map_err(|_| SecretError::Storage)
-    }
-}
-
 const ACTION_ISSUE: &str = "issue";
 const ACTION_REVOKE: &str = "revoke";
 
-/// One operation's intent. The publication record uses the same id.
 struct Open {
     operation_id: String,
     action: String,
@@ -692,8 +604,6 @@ fn decode_key(text: &str) -> Result<[u8; 32], SecretError> {
     bytes.try_into().map_err(|_| SecretError::Storage)
 }
 
-/// First 16 hex characters of SHA-256. Enough to tell two secrets apart in
-/// an audit record, and not enough to stand in for one.
 fn fingerprint(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
@@ -1041,14 +951,9 @@ mod tests {
         );
     }
 
-    /// The confirmation rename landed and the directory sync failed. A retry
-    /// that only sees the file would report success and leave that sync
-    /// undone. The barrier runs again, and only then is the issue finished.
     #[test]
     fn a_publication_that_lands_is_synced_again_when_the_directory_sync_fails() {
         let (directory, secrets, _) = store(vec!["device-1".into()]);
-        // The intent's sync succeeds. The confirmation's sync fails after
-        // its rename.
         secrets.fail_audit_sync_after(1);
         assert_eq!(
             secrets.issue("device-1", &[7; 32], "owner"),
@@ -1069,7 +974,6 @@ mod tests {
             secrets.accepts(&secret),
             "the secret file was written before the confirmation sync"
         );
-        // The retry must hit the barrier. Skipping it would return the secret.
         secrets.fail_next_audit_syncs(1);
         assert_eq!(
             secrets.issue("device-1", &[7; 32], "owner"),
@@ -1099,9 +1003,6 @@ mod tests {
         assert_eq!(published[0]["after"], "active");
     }
 
-    /// The secret-file rename landed and the folder sync failed. A retry
-    /// that only reads the new file would confirm the issue and leave that
-    /// sync undone.
     #[test]
     fn a_secret_file_that_lands_is_synced_again_before_it_is_confirmed() {
         let (directory, secrets, _) = store(vec!["device-1".into()]);
@@ -1132,7 +1033,6 @@ mod tests {
             .as_str()
             .unwrap()
             .to_owned();
-        // Skipping the barrier would confirm and return the secret.
         secrets.fail_next_secret_syncs(1);
         assert_eq!(
             secrets.issue("device-1", &[7; 32], "owner"),

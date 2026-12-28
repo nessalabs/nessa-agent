@@ -1,7 +1,3 @@
-//! Candidate restore publication mechanics. Native qualification is owned by
-//! `tests/windows_protected_directory.rs`; see the N01–N07 ordering table in
-//! `docs/design/retained-directory-publication.md`. No path fallback is used.
-
 use super::{check, information, validate_native_name, LocalAllocation, User};
 use crate::{unsafe_file, verify_file};
 use std::{
@@ -18,12 +14,11 @@ use std::{
 mod closed_file;
 mod relative;
 pub use closed_file::{
-    open_verified_directory_at, open_verified_file_at, reacquire_exclusive_file, seal_file_writes,
-    NativeObjectId,
+    open_verified_directory_at, open_verified_file_at, reacquire_exclusive_file, NativeObjectId,
 };
 pub use relative::{
     open_relative_directory, open_relative_file, relative_entry_kind, relative_names,
-    rename_relative_entry_at, RelativeEntryKind,
+    RelativeEntryKind,
 };
 
 use windows_sys::Wdk::{
@@ -80,18 +75,10 @@ fn require_directory_access(file: &File, required: u32) -> io::Result<()> {
     Ok(())
 }
 
-/// Create an absent root, verifying modern inheritance before permitting additions.
-///
-/// Its user ACL omits DELETE_CHILD from creation. The initial handle does not
-/// share DELETE, protecting this root even when its parent grants DELETE_CHILD.
-/// WRITE sharing permits the native rename destination-parent internal open;
-/// seal every copied directory before final identity and content validation.
 pub fn create_protected_directory_at(parent: &File, name: &OsStr) -> io::Result<File> {
     create_directory_at(parent, name, FILE_SHARE_READ | FILE_SHARE_WRITE)
 }
 
-/// Create one append-only child directory. Its parent must also omit DELETE_CHILD.
-/// Close descendant handles after sealing and final validation, before root rename.
 pub fn create_protected_subdirectory_at(parent: &File, name: &OsStr) -> io::Result<File> {
     create_directory_at(
         parent,
@@ -107,9 +94,6 @@ fn create_directory_at(parent: &File, name: &OsStr, sharing: u32) -> io::Result<
     Ok(file)
 }
 
-// Exclusive birth and current readonly ACL keep this newly owned namespace
-// empty. Only the original trusted handle has BUILD authority; actual child
-// operations still check the current readonly parent ACL (native phase tests).
 fn create_readonly_directory_at(parent: &File, name: &OsStr, sharing: u32) -> io::Result<File> {
     let descriptor = User::current()?.descriptor_with_access(true, "FRFX")?;
     let file = relative(
@@ -126,9 +110,6 @@ fn create_readonly_directory_at(parent: &File, name: &OsStr, sharing: u32) -> io
     Ok(file)
 }
 
-// Call only on the empty, readonly directory from the private birth helper,
-// before any append grant. The provider may traverse children; none can exist
-// at this phase. Never use this provider operation after ADD becomes available.
 fn modern_enable(file: &File) -> io::Result<()> {
     let descriptor = User::current()?.descriptor_with_access(true, "FRFX")?;
     let mut present = 0;
@@ -186,9 +167,6 @@ fn append_descriptor() -> io::Result<LocalAllocation> {
     User::current()?.descriptor_with_access(true, &format!("0x{access:08x}"))
 }
 
-/// Retain an existing private session directory without changing its ACL.
-/// The original no-DELETE-sharing handle pins its name; required original
-/// addition/control rights are checked before a source or leaf is created.
 pub fn open_session_directory_at(parent: &File, name: &OsStr) -> io::Result<File> {
     let file = relative(
         parent,
@@ -204,8 +182,6 @@ pub fn open_session_directory_at(parent: &File, name: &OsStr) -> io::Result<File
     Ok(file)
 }
 
-/// Create an absent session directory with its final protected full ACL.
-/// Retain the original no-DELETE-sharing handle; never seal or release this ACL.
 pub fn create_session_directory_at(parent: &File, name: &OsStr) -> io::Result<File> {
     let descriptor = User::current()?.descriptor(true)?;
     let file = relative(
@@ -222,8 +198,6 @@ pub fn create_session_directory_at(parent: &File, name: &OsStr) -> io::Result<Fi
     Ok(file)
 }
 
-/// Exact protected DACL of one owned stage/copy directory.
-/// The private storage contract requires a protected current-user-owned DACL.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectoryAcl {
     words: Vec<usize>,
@@ -234,7 +208,6 @@ pub struct DirectoryAcl {
 }
 
 impl DirectoryAcl {
-    /// Capture the ACL bytes and bind restoration to this directory's identity.
     pub fn capture(file: &File) -> io::Result<Self> {
         require_directory(file)?;
         let identity = information(file)?;
@@ -289,8 +262,6 @@ impl DirectoryAcl {
         })
     }
 
-    /// Native control helper for exact-byte and identity characterization tests.
-    /// Production exposes capture only; arbitrary directories cannot be restored.
     #[cfg(test)]
     fn restore(&self, file: &File) -> io::Result<()> {
         self.restore_with(file, |descriptor| unsafe {
@@ -309,8 +280,6 @@ impl DirectoryAcl {
         if identity.dwVolumeSerialNumber != self.volume || index != self.index {
             return Err(unsafe_file());
         }
-        // A stack descriptor references the retained exact ACL bytes. The
-        // restore is restricted to owned stage/copy directory authority.
         let mut descriptor = SECURITY_DESCRIPTOR::default();
         unsafe {
             check(InitializeSecurityDescriptor(
@@ -344,15 +313,10 @@ impl DirectoryAcl {
     }
 }
 
-/// Exclusively create a private file with temporary read-only user permissions.
-/// The initial payload and DELETE authority omit write sharing. Native tests
-/// require competing write/deletion operations to fail after this handle closes.
 pub fn create_protected_file_at(parent: &File, name: &OsStr) -> io::Result<File> {
     create_file_with_sharing(parent, name, FILE_SHARE_READ | FILE_SHARE_DELETE)
 }
 
-/// Create a fresh session publication inode with lifetime WRITE/DELETE exclusion.
-/// Keep this original handle through own-handle rename, ACL release and audit.
 pub fn create_pinned_file_at(parent: &File, name: &OsStr) -> io::Result<File> {
     create_file_with_sharing(parent, name, FILE_SHARE_READ)
 }
@@ -372,7 +336,6 @@ fn create_file_with_sharing(parent: &File, name: &OsStr, sharing: u32) -> io::Re
     Ok(file)
 }
 
-/// Open one existing directory without following its final reparse point.
 pub fn open_directory_at(parent: &File, name: &OsStr) -> io::Result<File> {
     let file = relative(
         parent,
@@ -387,7 +350,6 @@ pub fn open_directory_at(parent: &File, name: &OsStr) -> io::Result<File> {
     Ok(file)
 }
 
-/// Open a read-only private child without following its final reparse point.
 pub fn open_file_at(parent: &File, name: &OsStr) -> io::Result<File> {
     let file = relative(
         parent,
@@ -447,7 +409,6 @@ fn relative(
         Length: size_of::<OBJECT_ATTRIBUTES>() as u32,
         RootDirectory: parent.as_raw_handle(),
         ObjectName: &mut unicode,
-        // No multi-component lookup; preserve the caller's native case spelling.
         Attributes: 0,
         SecurityDescriptor: descriptor.map_or(null(), |descriptor| descriptor.0.cast()),
         SecurityQualityOfService: null_mut(),
@@ -483,9 +444,6 @@ fn relative(
     Ok(unsafe { File::from_raw_handle(handle) })
 }
 
-/// Exclusively rename the exact retained object to one relative destination.
-/// Requires DELETE on `source`; an occupied destination is left intact.
-/// Windows refuses directory rename while descendant handles remain open.
 pub fn rename_handle_at(source: &File, destination: &File, name: &OsStr) -> io::Result<()> {
     let native_name = name;
     let name = name_units(name)?;
@@ -518,10 +476,6 @@ pub fn rename_handle_at(source: &File, destination: &File, name: &OsStr) -> io::
         );
         if result < 0 {
             let code = RtlNtStatusToDosError(result);
-            // An occupied target with an exclusive writer can produce a sharing
-            // error before the kernel reports name collision. Observe only that
-            // retained-relative target; a missing/unreadable target keeps the
-            // original failure, including unrelated sharing conflicts.
             if code == ERROR_SHARING_VIOLATION
                 && matches!(relative_entry_kind(destination, native_name), Ok(Some(_)))
             {
@@ -535,7 +489,6 @@ pub fn rename_handle_at(source: &File, destination: &File, name: &OsStr) -> io::
     }
 }
 
-/// Remove the exact retained object from its namespace. Directories must be empty.
 pub fn remove_handle(file: &File) -> io::Result<()> {
     let disposition = FILE_DISPOSITION_INFO_EX {
         Flags: FILE_DISPOSITION_FLAG_DELETE | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS,
@@ -550,12 +503,6 @@ pub fn remove_handle(file: &File) -> io::Result<()> {
     }
 }
 
-/// Terminal release of one owned directory after publication or retirement.
-/// Production callers complete namespace sealing before this release; the
-/// low-level admission check requires private protected modern state.
-/// The raw assignment deliberately
-/// ends in the protected legacy model; no subsequent provider transition or
-/// retry is permitted. Exact full-access DACL and terminal controls are read back.
 pub fn release_directory_writes(file: &File) -> io::Result<()> {
     require_directory(file)?;
     require_modern_directory(file)?;
@@ -589,18 +536,11 @@ pub fn release_directory_writes(file: &File) -> io::Result<()> {
     Ok(())
 }
 
-/// Refuse further additions before final whole-tree identity/content validation.
-/// Native tests exercise real creation/rename through pre-acquired ADD handles.
-/// Requires the original MAX protected-constructor handle or its duplicate.
-/// A verified reopen is not qualified for provider sealing; it is used only
-/// for terminal raw release. Ownership alone does not establish isolation.
 pub fn seal_directory_writes(file: &File) -> io::Result<()> {
     set_directory_descriptor(file, User::current()?.descriptor_with_access(true, "FRFX")?)?;
     require_directory(file)
 }
 
-/// Release temporary file restrictions through the retained WRITE_DAC handle.
-/// The caller owns the ordering: call only after successful live publication.
 pub fn release_file_writes(file: &File) -> io::Result<()> {
     set_descriptor(file, User::current()?.descriptor(false)?)
 }
@@ -647,11 +587,6 @@ fn set_directory_descriptor(file: &File, descriptor: LocalAllocation) -> io::Res
     }
 }
 
-// Directory-only provider transition on an already modern, private owned
-// directory. Callers retain the original MAX constructor handle or a duplicate.
-// Reopened handles are reserved for terminal raw release, not this provider path.
-// Model-zero directories are refused before any effect.
-// Files never enter this path or its fallible post-assignment readback.
 unsafe fn set_directory_security(file: &File, descriptor: PSECURITY_DESCRIPTOR) -> io::Result<()> {
     require_directory(file)?;
     require_modern_directory(file)?;
@@ -718,16 +653,7 @@ fn set_descriptor(file: &File, descriptor: LocalAllocation) -> io::Result<()> {
     Ok(())
 }
 
-// Raw mechanics for file permissions and terminal directory release only.
-// The directory append/seal provider path checks the modern model;
-// its original MAX provenance is supplied by owned constructors or duplicates.
-// It never enters the writable-file window.
 unsafe fn set_native_descriptor(file: &File, descriptor: PSECURITY_DESCRIPTOR) -> io::Result<()> {
-    // Protection is carried in the full descriptor itself. Neither bc6's
-    // high-bit selector nor 09c's low selector established foreign-child
-    // preservation. Terminal directory release has its own exact postcondition.
-    // File descriptors are prepared before writable permission windows;
-    // directory model preparation/readback never enters this file-only path.
     let status =
         unsafe { NtSetSecurityObject(file.as_raw_handle(), DACL_SECURITY_INFORMATION, descriptor) };
     if status < 0 {
@@ -735,9 +661,6 @@ unsafe fn set_native_descriptor(file: &File, descriptor: PSECURITY_DESCRIPTOR) -
             unsafe { RtlNtStatusToDosError(status) } as i32,
         ));
     }
-    // Do not put fallible readback after mutation here: FRFW callers must
-    // reach their unconditional FR reseal before any further fallible work.
-    // Directory entrypoints and test-only restoration own protected-ACL readback.
     Ok(())
 }
 
@@ -806,8 +729,6 @@ mod tests {
     }
 
     fn native_acl_receipt(file: &File) -> (Vec<u8>, SECURITY_DESCRIPTOR_CONTROL) {
-        // NtQuerySecurityObject guarantees a 64KiB buffer suffices for NTFS SDs.
-        // Align the self-relative descriptor, and query only READ_CONTROL data.
         let mut buffer = vec![0usize; 65536 / size_of::<usize>()];
         let mut needed = 0;
         let descriptor = buffer.as_mut_ptr().cast();
@@ -945,8 +866,6 @@ mod tests {
                 "stored target ACL/control changed: {phase}"
             );
         }
-        // Provider copies are observations of this opened name, never the
-        // immutable native storage baseline or an assertion across names.
         log_acl_receipt(
             &format!("{phase}/provider-held"),
             &acl_receipt(held),
@@ -1006,9 +925,6 @@ mod tests {
     }
 
     fn inject_foreign_children(owned: &std::path::Path) -> Vec<File> {
-        // Native 303 showed that moving an entry can protect it. Establish the
-        // actual required state under this root instead: ordinary creation,
-        // then explicit disposable-fixture ACL setup through held handles.
         drop(foreign_children(owned));
         for (name, directory) in [
             ("foreign-directory", true),
@@ -1247,8 +1163,6 @@ mod tests {
             assert_eq!(std::fs::read(&target_path).unwrap(), payload);
             assert!(native_acl_receipt(&held) == before);
             assert!(native_acl_receipt(&target) == before);
-            // Provider presentations remain diagnostics; stored security has
-            // its own immutable native baseline throughout these ordinary ops.
             drop((directory, target, held));
         }
     }
@@ -1418,8 +1332,6 @@ mod tests {
             &ordinary_external,
         )
         .unwrap();
-        // Disposable ordinary children may inherit no DELETE. Grant cleanup
-        // authority on these exact empty fixture objects, never on the parent.
         for (name, is_directory) in [("ordinary-file", false), ("ordinary-dir", true)] {
             let path = root.path().join("phases").join(name);
             let metadata = std::fs::OpenOptions::new()
@@ -1571,8 +1483,6 @@ mod tests {
             create_protected_directory_at(&ancestor, OsStr::new("max-control")).unwrap();
         let child = create_protected_subdirectory_at(&directory, OsStr::new("child")).unwrap();
         let identity = NativeObjectId::capture(&child).unwrap();
-        // Ordinary children retain their parent's append ACL; no explicit FA
-        // setup can conceal whether the old provider actually grants FA.
         let children = foreign_children(&root.path().join("max-control/child"));
         let before: Vec<_> = children.iter().map(native_acl_receipt).collect();
         seal_directory_writes(&child).unwrap();
@@ -1615,7 +1525,6 @@ mod tests {
             crate::create_directory_exclusive(&root.path().join("legacy")).unwrap();
             let _birth_parent = legacy_birth_parent(&root.path().join("legacy"));
             let alias = root.path().join("legacy/external");
-            // Ordinary creation supplies no explicit child security descriptor.
             std::fs::write(&alias, b"external alias unchanged").unwrap();
             let external = std::fs::OpenOptions::new()
                 .read(true)
@@ -2140,8 +2049,6 @@ mod tests {
     fn an_ancestor_delete_child_handle_cannot_acquire_delete_on_the_held_root() {
         let _ordinary = token::OrdinaryToken::enter();
         let root = tempfile::tempdir().unwrap();
-        // Acquire the ancestor rights before the protected child exists. They
-        // remain granted even if the child receives a restrictive creation ACL.
         let ancestor = std::fs::OpenOptions::new()
             .access_mode(FILE_LIST_DIRECTORY | FILE_ADD_SUBDIRECTORY | FILE_DELETE_CHILD)
             .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
@@ -2176,8 +2083,6 @@ mod tests {
             .unwrap();
         let directory = create_protected_directory_at(&ancestor, OsStr::new("sealed")).unwrap();
         let child = create_protected_subdirectory_at(&directory, OsStr::new("child")).unwrap();
-        // Acquire real ADD rights while copying permits additions. RootDirectory
-        // retains this same object after its ACL changes; no path reopening occurs.
         let preacquired = relative(
             &directory,
             OsStr::new("child"),
@@ -2239,8 +2144,6 @@ mod tests {
             .open(root.path())
             .unwrap();
         let directory = create_protected_directory_at(&ancestor, OsStr::new("sealed")).unwrap();
-        // Acquire real ADD rights while copying permits additions. RootDirectory
-        // retains this same object after its ACL changes; no path reopening occurs.
         let preacquired = relative(
             &ancestor,
             OsStr::new("sealed"),
@@ -2300,7 +2203,6 @@ mod tests {
             .unwrap();
         let directory = create_protected_directory_at(&ancestor, OsStr::new("sealed")).unwrap();
         let child = create_protected_subdirectory_at(&directory, OsStr::new("child")).unwrap();
-        // Test actual mutations, even if a backup-intent opener returns a handle.
         match relative(
             &directory,
             OsStr::new("child"),

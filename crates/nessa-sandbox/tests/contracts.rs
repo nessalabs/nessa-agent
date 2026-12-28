@@ -88,8 +88,8 @@ async fn the_memory_issuer_keeps_the_workload_contract() {
     workload_contract(&issuer, issuer.root_pem()).await;
 }
 
-fn first_epoch() -> nessa_sql::Epoch {
-    nessa_sql::Epoch::new(1).unwrap()
+fn first_epoch() -> nessa_data::Epoch {
+    nessa_data::Epoch::new(1).unwrap()
 }
 
 #[test]
@@ -99,7 +99,9 @@ fn the_sqlite_store_keeps_the_store_contract() {
     nessa_local_storage::create_directory(&private).unwrap();
     let path = private.join("sandboxes.sqlite3");
     let open = || {
-        SqlSandboxStore::new(nessa_sql::SqlStore::sqlite(&path, SQL_SCHEMA, first_epoch()).unwrap())
+        SqlSandboxStore::new(
+            nessa_data::SqlStore::sqlite(&path, SQL_SCHEMA, first_epoch()).unwrap(),
+        )
     };
     sandbox_store_contract(&open(), &open());
 }
@@ -110,14 +112,14 @@ fn the_postgres_store_keeps_the_store_contract() {
         eprintln!("NESSA_POSTGRES_URL is not set; the Postgres sandbox store contract did not run");
         return;
     };
-    let target = nessa_sql::PostgresTarget {
-        database: nessa_sql::BlockingDatabase::open(&url, nessa_sql::PoolOptions::default())
+    let target = nessa_data::PostgresTarget {
+        database: nessa_data::BlockingDatabase::open(&url, nessa_data::PoolOptions::default())
             .unwrap(),
         schema: format!("sandboxes_{}", std::process::id()),
     };
     let open = || {
         SqlSandboxStore::new(
-            nessa_sql::SqlStore::postgres(&target, SQL_SCHEMA, first_epoch()).unwrap(),
+            nessa_data::SqlStore::postgres(&target, SQL_SCHEMA, first_epoch()).unwrap(),
         )
     };
     sandbox_store_contract(&open(), &open());

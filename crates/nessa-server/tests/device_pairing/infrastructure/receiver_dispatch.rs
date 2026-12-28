@@ -1,4 +1,3 @@
-//! Physical receiver dispatch authority using actual enrollment and registry leases.
 use super::{
     activation,
     support::{pending, Fixture, WAIT},
@@ -13,7 +12,7 @@ use nessa_device_pairing::application::{
     PairingReceivers, ReceiverDispatch, ReceiverError, ReceiverRequest,
 };
 use nessa_server::app::dependencies::RuntimeDependencies;
-use nessa_server::device_pairing::ConversationReceivers;
+use nessa_server::composition::conversation_receivers::ConversationReceivers;
 use std::{net::TcpStream, sync::atomic::Ordering};
 
 async fn staging() -> (Fixture, nessa_auth::domain::pairing::InvitationId) {
@@ -41,7 +40,7 @@ async fn staging() -> (Fixture, nessa_auth::domain::pairing::InvitationId) {
     .unwrap();
     let id = created.record().id();
     let (_, key) = fixture
-        .registry
+        .devices
         .read_pairing(id)
         .unwrap()
         .claim_binding()
@@ -67,7 +66,7 @@ async fn staging() -> (Fixture, nessa_auth::domain::pairing::InvitationId) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn receiver_dispatch_requires_kind_and_remembered_terminal_receipt() {
     let (fixture, id) = staging().await;
-    let stage = fixture.registry.clone().acquire_stage(id).unwrap();
+    let stage = fixture.devices.clone().acquire_stage(id).unwrap();
     let real = ConversationReceivers::new(fixture.receivers.clone());
     let dispatch = ReceiverDispatch::for_pair(&stage).unwrap();
     let selector: ReceiverRequest = (*dispatch).clone();
@@ -83,14 +82,14 @@ async fn receiver_dispatch_requires_kind_and_remembered_terminal_receipt() {
         Some(original.epoch())
     );
     fixture
-        .registry
+        .devices
         .remember_receiver(id, &original, fixture.time.as_ref())
         .unwrap();
     assert!(ReceiverDispatch::for_pair(&stage).is_err());
     assert!(ReceiverDispatch::for_fence(&stage).is_err());
     fixture.time.set(stage.current().unwrap().expires_at_ms());
     fixture
-        .registry
+        .devices
         .end_pairing(id, RuntimeEnd::Expired, fixture.time.as_ref())
         .unwrap();
     let fence = ReceiverDispatch::for_fence(&stage).unwrap();
@@ -119,30 +118,29 @@ async fn receiver_dispatch_requires_kind_and_remembered_terminal_receipt() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn receiver_dispatch_original_pair_survives_terminal_and_blocks_new_pair() {
     let (fixture, id) = staging().await;
-    let stage = fixture.registry.clone().acquire_stage(id).unwrap();
+    let stage = fixture.devices.clone().acquire_stage(id).unwrap();
     let real = ConversationReceivers::new(fixture.receivers.clone());
     let admitted = ReceiverDispatch::for_pair(&stage).unwrap();
     let selector: ReceiverRequest = (*admitted).clone();
     let original = real.paired(&selector).unwrap().unwrap();
     fixture.time.set(stage.current().unwrap().expires_at_ms());
     fixture
-        .registry
+        .devices
         .end_pairing(id, RuntimeEnd::Expired, fixture.time.as_ref())
         .unwrap();
     assert!(ReceiverDispatch::for_pair(&stage).is_err());
     assert!(ReceiverDispatch::for_fence(&stage).is_err());
-    assert!(fixture.registry.clone().acquire_stage(id).is_err());
-    // An already admitted physical dispatch retains its original correlation.
+    assert!(fixture.devices.clone().acquire_stage(id).is_err());
     assert_eq!(real.pair(&admitted).unwrap(), original);
     let terminal = fixture
-        .registry
+        .devices
         .remember_receiver(id, &original, fixture.time.as_ref())
         .unwrap();
     assert_eq!(terminal.phase(), PairingPhase::Terminal);
     assert!(terminal.cleanup_pending());
     drop(admitted);
     drop(stage);
-    let cleanup = fixture.registry.clone().acquire_stage(id).unwrap();
+    let cleanup = fixture.devices.clone().acquire_stage(id).unwrap();
     let fence = ReceiverDispatch::for_fence(&cleanup).unwrap();
     real.fence(&fence, original.receiver(), original.epoch())
         .unwrap();
@@ -159,18 +157,18 @@ async fn receiver_dispatch_original_pair_survives_terminal_and_blocks_new_pair()
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn receiver_dispatch_fence_cannot_replace_original_receipt_with_regranted_epoch() {
     let (fixture, id) = staging().await;
-    let stage = fixture.registry.clone().acquire_stage(id).unwrap();
+    let stage = fixture.devices.clone().acquire_stage(id).unwrap();
     let real = ConversationReceivers::new(fixture.receivers.clone());
     let pair = ReceiverDispatch::for_pair(&stage).unwrap();
     let selector: ReceiverRequest = (*pair).clone();
     let original = real.paired(&selector).unwrap().unwrap();
     fixture
-        .registry
+        .devices
         .remember_receiver(id, &original, fixture.time.as_ref())
         .unwrap();
     fixture.time.set(stage.current().unwrap().expires_at_ms());
     fixture
-        .registry
+        .devices
         .end_pairing(id, RuntimeEnd::Expired, fixture.time.as_ref())
         .unwrap();
     let fence = ReceiverDispatch::for_fence(&stage).unwrap();
@@ -200,8 +198,6 @@ async fn receiver_dispatch_fence_cannot_replace_original_receipt_with_regranted_
         )
         .await
         .unwrap();
-    // Receiver regrant requires a changed credential. Exercise the canonical
-    // P46 path through a replacement and its revocation before returning.
     for (replacement, active, request) in [
         (
             Some(nessa_auth::domain::CredentialId::new("dispatch-replacement").unwrap()),
@@ -234,7 +230,6 @@ async fn receiver_dispatch_fence_cannot_replace_original_receipt_with_regranted_
         .await
         .unwrap();
     assert!(regranted.access_epoch > revoked.access_epoch);
-    // Substituting the new epoch would conceal the intervening original revocation.
     assert_eq!(
         real.fence(&fence, original.receiver(), regranted.access_epoch),
         Err(ReceiverError::Conflict)

@@ -3,6 +3,7 @@ import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import { IconButton } from "../../../ui/icon-button"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChannel } from "../../adapters/store/selectors"
+import { isDefaultChannel } from "../../application/workspace-state"
 import { useWorkspaceFrame } from "../workspace-frame"
 import type { ChannelSettingsPage } from "./channel-settings-sheet"
 
@@ -29,7 +30,9 @@ export function ChannelSettingsHost({
   onClose: () => void
 }) {
   const channel = useWorkspaceSelector((state) =>
-    request ? selectChannel(state, request.channelId) : undefined,
+    request && !isDefaultChannel(request.channelId)
+      ? selectChannel(state, request.channelId)
+      : undefined,
   )
   useEffect(() => {
     if (request && !channel) onClose()
@@ -61,6 +64,7 @@ export function ChannelSettingsButton({
 }) {
   const frame = useWorkspaceFrame()
   const trigger = useRef<HTMLButtonElement>(null)
+  if (isDefaultChannel(channelId)) return null
   return (
     <IconButton
       ref={trigger}

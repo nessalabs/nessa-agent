@@ -40,7 +40,7 @@ export default story(
       const client = await people.owner.app()
       const opencode = await waitFor(
         async () =>
-          (await client.agents.runtimeStatus()).agents.find(
+          (await client.agents.listRuntimes()).items.find(
             (each) => each.agent === "opencode",
           ),
         (each) => each !== undefined && each.state !== "resolving" && !each.provisional,

@@ -3,11 +3,13 @@ import {
   closedDialog,
   keyDialog,
   OUTSIDE_PRINCIPAL,
+  OUTSIDE_SCOPES,
   outsideKeysOf,
 } from "../../../src/desktop/installed-apps/model/outside-keys.ts"
 
 const SPEC = "docs/state/tla/services/desktop/workspace/OutsideAppKeys.tla"
 const CONFIG = "docs/state/tla/services/desktop/workspace/OutsideAppKeys.cfg"
+const NO_ACTIONS = Object.fromEntries(OUTSIDE_SCOPES.map((scope) => [scope, []]))
 
 function requestIdForKey(madeBy, key) {
   for (const [req, ownedKey] of Object.entries(madeBy)) {
@@ -20,9 +22,9 @@ function credentialFor(key, index) {
   return {
     id: key,
     principalId: `${OUTSIDE_PRINCIPAL}${key}:Outside app`,
-    revokedAt: null,
-    issuedAt: index + 1,
-    grants: [{ action: "server.read" }],
+    revokedAtSeconds: null,
+    issuedAtSeconds: index + 1,
+    grants: [{ action: "machines.read" }, { action: "agents.read" }],
   }
 }
 
@@ -51,7 +53,7 @@ function stepWith(reducer) {
     )
     if (revokedKey) {
       const credentials = impl.credentials.map((entry) =>
-        entry.id === revokedKey ? { ...entry, revokedAt: 1 } : entry,
+        entry.id === revokedKey ? { ...entry, revokedAtSeconds: 1 } : entry,
       )
       return { action: `Revoke:${revokedKey}`, state: { ...impl, credentials } }
     }
@@ -131,7 +133,7 @@ export const outsideAppKeysReplay = {
     version: impl.dialog.version,
     req: impl.dialog.phase === "issuing" ? impl.dialog.requestId : "none",
     shown: impl.shown,
-    activeKeys: outsideKeysOf(impl.credentials)
+    activeKeys: outsideKeysOf(impl.credentials, new Set(), NO_ACTIONS)
       .map((entry) => entry.credentialId)
       .sort(),
   }),

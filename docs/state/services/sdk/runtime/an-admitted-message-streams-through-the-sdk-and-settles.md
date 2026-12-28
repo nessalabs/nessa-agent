@@ -7,17 +7,17 @@ summary: "An accepted message waits for its agent and execution slot."
 sourceRevision: "aa91831b5331d3461969f6a7be723a6d3325f29b"
 parent: "sdk-runtime"
 sources:
-  - "crates/nessa-sdk/src/application/agent_execution/agents/agent.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/submissions.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs"
-  - "crates/nessa-sdk/src/domain/agent_execution/executions/entities/invocation_history.rs"
-  - "crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/agent.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/submissions.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs"
+  - "crates/nessa-agent-domain/src/agent_execution/executions/entities/invocation_history.rs"
+  - "crates/nessa-acp/src/executions/worker.rs"
   - "crates/nessa-sdk/docs/agent_execution/scheduling.md"
-  - "crates/nessa-sdk/tests/application/agent_execution/scheduling/retries.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/agents/conformance/queue_order.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/agents/streaming_persistence.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/agents/review_regressions/terminal_settlement.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/scheduling/retries.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/agents/conformance/queue_order.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/agents/streaming_persistence.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/agents/review_regressions/terminal_settlement.rs"
 diagramLinks:
   Queued: "sdk-scheduling"
   Observing: "sdk-history"
@@ -52,7 +52,7 @@ A recognized usage-limit result is terminal for this work. The gateway's opt-in 
 
 ## Further reading
 
-[Source](../../../../../crates/nessa-sdk/src/application/agent_execution/agents/agent.rs) · [Related source](../../../../../crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs) · [Related tests](../../../../../crates/nessa-sdk/tests/application/agent_execution/scheduling/retries.rs)
+[Source](../../../../../crates/nessa-agent-engine/src/agent_execution/agents/agent.rs) · [Related source](../../../../../crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs) · [Related tests](../../../../../crates/nessa-agent-engine/tests/application/agent_execution/scheduling/retries.rs)
 
 ## Model coverage
 

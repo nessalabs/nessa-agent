@@ -7,11 +7,13 @@ import { applyView } from "./apply-view"
 import { beginSend, failSend } from "./send-draft"
 
 const view: ConversationView = {
-  conversationId: "server",
+  sessionId: "server",
   artifacts: [],
   notes: [],
   unreadable: [],
   unreadableTruncated: false,
+  agent: "claude",
+  model: "claude-sonnet-5",
   approvalMode: "ask",
   approvalModes: [
     { id: "ask", name: "Provider asks", description: "Provider asks where required." },
@@ -23,7 +25,7 @@ const view: ConversationView = {
   transcriptState: "complete",
   messages: [
     {
-      executionId: "run",
+      turnId: "run",
       userText: "read",
       attachments: [],
       files: [],
@@ -36,7 +38,7 @@ const view: ConversationView = {
   ],
   pending: [
     {
-      executionId: "next",
+      turnId: "next",
       text: "follow up",
       attachments: [],
       files: [],
@@ -47,8 +49,8 @@ const view: ConversationView = {
   questionsWaiting: [],
   permissions: [
     {
-      review: "0".repeat(32),
-      executionId: "run",
+      reviewId: "0".repeat(32),
+      turnId: "run",
       permissionId: "review",
       toolId: "tool",
       title: "Read",
@@ -63,7 +65,7 @@ const view: ConversationView = {
   questions: [],
   tools: [
     {
-      executionId: "run",
+      turnId: "run",
       input: "",
       details: "",
       toolId: "tool",
@@ -143,8 +145,8 @@ it("keeps error and status separate from actual assistant text, and handles empt
 
 it("keeps a question while the view lists it and drops it when a later view does not", () => {
   const question = {
-    question: "0".repeat(32),
-    executionId: "run",
+    questionSetId: "0".repeat(32),
+    turnId: "run",
     questionId: "place",
     message: "Where should this land?",
     questions: [],
@@ -172,7 +174,7 @@ it("labels confirmed waiting work as queued without inventing an assistant messa
   const projected = applyView(conversation("tab"), {
     ...view,
     pending: [
-      { executionId: "run", text: "read", attachments: [], files: [], mode: "queued" },
+      { turnId: "run", text: "read", attachments: [], files: [], mode: "queued" },
     ],
     messages: [{ ...view.messages[0]!, parts: [], status: "queued" }],
   })
@@ -186,7 +188,7 @@ it("shows provider attachment as starting rather than model thinking", () => {
     lifecycle: { phase: "starting" },
     messages: [{ ...view.messages[0]!, parts: [], status: "queued" }],
     pending: [
-      { executionId: "run", text: "read", attachments: [], files: [], mode: "queued" },
+      { turnId: "run", text: "read", attachments: [], files: [], mode: "queued" },
     ],
   })
   expect(projected.phase).toBe("starting")
@@ -202,7 +204,7 @@ it("does not label queued work as model thinking after attachment failed", () =>
     },
     messages: [{ ...view.messages[0]!, parts: [], status: "queued" }],
     pending: [
-      { executionId: "run", text: "read", attachments: [], files: [], mode: "queued" },
+      { turnId: "run", text: "read", attachments: [], files: [], mode: "queued" },
     ],
   })
   expect(projected.phase).toBe("idle")
@@ -219,7 +221,6 @@ it("keeps selected work in the transcript while the first output is still pendin
   expect(projected.remote?.pending).toEqual([])
 })
 
-/** Confirm several local submissions as queued, then stop that queue. */
 function stoppedQueue(queueComplete: boolean) {
   const identities = ["one", "two", "three"]
   let tabs = emptyLocalTabs()
@@ -240,7 +241,7 @@ function stoppedQueue(queueComplete: boolean) {
     queueComplete: true,
     transcriptState: "complete",
     pending: identities.map((executionId) => ({
-      executionId,
+      turnId: executionId,
       text: executionId,
       attachments: [],
       files: [],
@@ -252,7 +253,6 @@ function stoppedQueue(queueComplete: boolean) {
     ["two", "queued"],
     ["three", "queued"],
   ])
-  // The bounded replacement retains only the last cancelled row.
   const stopped = applyView(queued, {
     ...view,
     pending: [],
@@ -262,7 +262,7 @@ function stoppedQueue(queueComplete: boolean) {
     queueComplete,
     messages: [
       {
-        executionId: "three",
+        turnId: "three",
         userText: "three",
         attachments: [],
         files: [],
@@ -277,20 +277,17 @@ function stoppedQueue(queueComplete: boolean) {
 function userReceipts(turns: Turn[]) {
   return turns
     .filter((turn): turn is UserTurn => turn.from === "user")
-    .map((turn) => [turn.executionId, turn.receipt])
+    .map((turn) => [turn.turnId, turn.receipt])
 }
 
 it("a complete empty queue retires confirmed queued rows the server no longer lists", () => {
   const { stopped } = stoppedQueue(true)
   expect(userReceipts(stopped.turns)).toEqual([["three", "delivered"]])
-  // The retired rows are omitted history, which the same view already marks.
   expect(stopped.remote?.truncated).toBe(true)
   expect(stopped.remote?.queueComplete).toBe(true)
 })
 
 it("an accepted row the server stops listing is retired by a complete queue", () => {
-  // A message the gateway reports as queued but omits from a complete pending
-  // list is confirmed by the gateway, not local intent.
   const sent = beginSend(emptyLocalTabs(), {
     conversationId: "c0",
     executionId: "run",
@@ -365,14 +362,8 @@ it("a complete queue still keeps unacknowledged local sends and local failures",
   ])
 })
 
-/** A send refused before admission: the message was not taken, so the draft is back. */
 const refused = { kind: "refused", reupload: false } as const
 
-/**
- * The sentence and the typed reason behind it describe the same failure, so a
- * view that retires one retires the other. A notice left branching on a reason
- * the conversation no longer reports would name a cause with nothing to show.
- */
 it("retires a refusal's reason with its sentence, and keeps both while the failed turn stands", () => {
   const sent = beginSend(emptyLocalTabs(), {
     conversationId: "c0",
@@ -390,7 +381,6 @@ it("retires a refusal's reason with its sentence, and keeps both while the faile
     "agent-startup-deadline",
   ).conversations[0]!
   expect(failed.failure).toBe("agent-startup-deadline")
-  // A view that says nothing about this execution leaves the failure standing.
   const unrelated = applyView(failed, {
     ...view,
     messages: [],
@@ -401,7 +391,6 @@ it("retires a refusal's reason with its sentence, and keeps both while the faile
   })
   expect(unrelated.error).toBe(failed.error)
   expect(unrelated.failure).toBe("agent-startup-deadline")
-  // A view that has the turn after all supersedes what the local failure said.
   const seen = applyView(failed, {
     ...view,
     pending: [],
@@ -430,7 +419,7 @@ it("stale queued rows no longer hold the conversation in thinking after an offli
 
 const DIGEST = `sha256:${"ab".repeat(32)}`
 it("shows a turn it never held the bytes for as text plus image references", () => {
-  const picture = { digest: DIGEST, mimeType: "image/png" as const, size: 2048 }
+  const picture = { digest: DIGEST, mediaType: "image/png" as const, size: 2048 }
   const applied = applyView(emptyLocalTabs().conversations[0]!, {
     ...view,
     tools: [],
@@ -438,18 +427,17 @@ it("shows a turn it never held the bytes for as text plus image references", () 
     questions: [],
     messages: [
       {
-        executionId: "captioned",
+        turnId: "captioned",
         userText: "what is this?",
         attachments: [picture],
         files: [],
         parts: [],
         status: "completed",
       },
-      // An image-only turn still has content, so the transcript has something to paint.
       {
-        executionId: "bare",
+        turnId: "bare",
         userText: "",
-        attachments: [picture, { ...picture, mimeType: "image/jpeg" }],
+        attachments: [picture, { ...picture, mediaType: "image/jpeg" }],
         files: [],
         parts: [],
         status: "queued",
@@ -457,14 +445,14 @@ it("shows a turn it never held the bytes for as text plus image references", () 
     ],
     pending: [
       {
-        executionId: "bare",
+        turnId: "bare",
         text: "",
-        attachments: [picture, { ...picture, mimeType: "image/jpeg" }],
+        attachments: [picture, { ...picture, mediaType: "image/jpeg" }],
         files: [],
         mode: "queued",
       },
       {
-        executionId: "waiting",
+        turnId: "waiting",
         text: "",
         attachments: [picture],
         files: [],
@@ -480,7 +468,7 @@ it("shows a turn it never held the bytes for as text plus image references", () 
     ],
     [
       { type: "image-reference", ...picture },
-      { type: "image-reference", ...picture, mimeType: "image/jpeg" },
+      { type: "image-reference", ...picture, mediaType: "image/jpeg" },
     ],
     [{ type: "image-reference", ...picture }],
   ])
@@ -494,7 +482,7 @@ it("keeps a sent turn's local previews when the gateway echoes it by reference",
     placementId: "f",
     upload: {
       status: "stored" as const,
-      image: { digest: DIGEST, mimeType: "image/png" as const, size: 2048 },
+      image: { digest: DIGEST, mediaType: "image/png" as const, size: 2048 },
     },
     resource: AttachmentResource.create({
       name: "finder.png",
@@ -524,9 +512,9 @@ it("keeps a sent turn's local previews when the gateway echoes it by reference",
     pending: [],
     messages: [
       {
-        executionId: "mine",
+        turnId: "mine",
         userText: "",
-        attachments: [{ digest: DIGEST, mimeType: "image/png", size: 2048 }],
+        attachments: [{ digest: DIGEST, mediaType: "image/png", size: 2048 }],
         files: [],
         parts: [],
         status: "running",
@@ -539,7 +527,6 @@ it("keeps a sent turn's local previews when the gateway echoes it by reference",
 it("names the tab as the gateway does, unless somebody renamed it", () => {
   const named = applyView(conversation("c0"), { ...view, title: "Flights to Lisbon" })
   expect(named.title).toBe("Flights to Lisbon")
-  // Nothing said yet: the tab keeps the name it has.
   expect(applyView(named, { ...view, title: null }).title).toBe("Flights to Lisbon")
   const renamed = { ...conversation("c0"), title: "Trip", titleEdited: true as const }
   expect(applyView(renamed, { ...view, title: "Flights to Lisbon" }).title).toBe("Trip")
@@ -625,7 +612,7 @@ it("keeps the observed input boundary through pending acknowledgement and an inc
   const base = emptyLocalTabs()
   const before = applyView(base.conversations[0]!, {
     ...view,
-    messages: [{ ...view.messages[0]!, executionId: "B" }],
+    messages: [{ ...view.messages[0]!, turnId: "B" }],
     pending: [],
   })
   const sent = beginSend(
@@ -641,12 +628,10 @@ it("keeps the observed input boundary through pending acknowledgement and an inc
   const acknowledged = applyView(sent.conversations[0]!, {
     ...view,
     messages: [],
-    pending: [
-      { executionId: "A", text: "local", attachments: [], files: [], mode: "queued" },
-    ],
+    pending: [{ turnId: "A", text: "local", attachments: [], files: [], mode: "queued" }],
   })
   expect(acknowledged.turns[0]).toMatchObject({
-    executionId: "A",
+    turnId: "A",
     observedInput: "B",
     receipt: "queued",
   })
@@ -657,7 +642,7 @@ it("keeps the observed input boundary through pending acknowledgement and an inc
     pending: [],
   })
   expect(omitted.turns[0]).toMatchObject({
-    executionId: "A",
+    turnId: "A",
     observedInput: "B",
     receipt: "queued",
   })
@@ -668,12 +653,11 @@ it("carries the files its agent published as the view lists them, and replaces t
     executionId: "run",
     name: "chart.png",
     digest: `sha256:${"a".repeat(64)}`,
-    mimeType: "image/png",
+    mediaType: "image/png",
     size: 3,
   }
   const first = applyView(conversation("tab"), { ...view, artifacts: [published] })
   expect(first.remote?.artifacts).toEqual([published])
-  // The list is the view's whole account: an older entry it gave up is gone here too.
   expect(applyView(first, { ...view, artifacts: [] }).remote?.artifacts).toEqual([])
 })
 
@@ -687,9 +671,7 @@ it("carries the notes left in the conversation as the view lists them, and repla
   }
   const first = applyView(conversation("tab"), { ...view, notes: [left] })
   expect(first.remote?.notes).toEqual([left])
-  // A note is not a turn: none is made of it.
   expect(first.turns).toEqual(applyView(conversation("tab"), view).turns)
-  // The list is the view's whole account, the note's new state included.
   const taken = { ...left, deliveryState: "assigned" as const }
   expect(applyView(first, { ...view, notes: [taken] }).remote?.notes).toEqual([taken])
   expect(applyView(first, { ...view, notes: [] }).remote?.notes).toEqual([])
@@ -713,7 +695,7 @@ it("preserves unchanged turn references when streaming updates only the latest t
     pending: [],
     messages: [
       {
-        executionId: "exec-1",
+        turnId: "exec-1",
         userText: "First",
         attachments: [],
         files: [],
@@ -721,7 +703,7 @@ it("preserves unchanged turn references when streaming updates only the latest t
         status: "completed",
       },
       {
-        executionId: "exec-2",
+        turnId: "exec-2",
         userText: "Second",
         attachments: [],
         files: [],
@@ -770,4 +752,41 @@ it("preserves unchanged turn references when streaming updates only the latest t
     permissions: [],
   })
   expect(metadataOnly.turns).toBe(second.turns)
+})
+
+it("[TURN-019|test|panel-knows-what-to-send-again] keeps its words to send again when it was words alone", () => {
+  const image = { digest: "sha256:a", mediaType: "image/png" as const, size: 4 }
+  const left = {
+    turnId: "left",
+    userText: "Plot May",
+    attachments: [],
+    files: [],
+    parts: [],
+    status: "cancelled",
+    notSent: true,
+  }
+  const drawn = (message: ConversationView["messages"][number]) =>
+    applyView(conversation("c0"), { ...view, tools: [], messages: [message] }).turns.find(
+      (turn): turn is UserTurn => turn.from === "user",
+    )
+
+  expect(drawn(left)?.notSent).toEqual({ words: "Plot May" })
+  expect(drawn({ ...left, notSent: undefined })).not.toHaveProperty("notSent")
+  for (const more of [
+    { attachments: [image] },
+    { files: [{ path: "/notes.md" }] },
+    { plugin: "Weather" },
+    { mcpApp: { server: "weather" } },
+  ])
+    expect(drawn({ ...left, ...more })?.notSent).toEqual({})
+})
+
+it("[MODEL-034|test|panel-reads-view-agent] keeps the chat's own agent and model without a runtime", () => {
+  const projected = applyView(conversation("tab"), {
+    ...view,
+    agent: "codex",
+    model: "no-longer-offered",
+    runtime: undefined,
+  })
+  expect(projected.remote).toMatchObject({ agent: "codex", model: "no-longer-offered" })
 })

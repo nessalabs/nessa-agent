@@ -1,9 +1,3 @@
-/**
- * The in-memory source's sample index: sections, channels, sessions
- * and their conversations, dated relative to `now` so they always read as
- * recent. Only `in-memory-source.ts` reads this; nothing else in the window
- * knows it exists.
- */
 import type {
   Channel,
   WorkspaceIndex,
@@ -12,6 +6,7 @@ import type {
 } from "../../model/workspace-index"
 import type { Activity, Message, Transcript } from "../../model/transcript"
 import type { ChatProfile } from "../../model/team-chat-profile"
+import type { SampleSession } from "./sample-content"
 import { labsSamples } from "./sample-labs"
 import { starredSamples } from "./sample-starred"
 import { sampleAsks, sampleQuestions } from "./sample-asks"
@@ -25,6 +20,13 @@ const sections: Section[] = [
   { id: "labs", name: "Nessa Labs" },
   { id: "personal", name: "Personal" },
 ]
+
+export interface MoreSample {
+  readonly channels: readonly Channel[]
+  readonly samples: readonly SampleSession[]
+}
+
+const nothingMore: MoreSample = { channels: [], samples: [] }
 
 const channel = (
   id: string,
@@ -67,18 +69,20 @@ export const sampleProfiles: ChatProfile[] = [
   },
 ]
 
-/** The sample workspace as it stands at `now`: its index, and every conversation. */
-export function sampleWorkspace(now: number): {
+export function sampleWorkspace(
+  now: number,
+  more: MoreSample = nothingMore,
+): {
   index: WorkspaceIndex
   transcripts: Map<string, Transcript>
 } {
   const ago = (minutes: number) => now - minutes * minute
-  const sessions: SessionSummary[] = samples.map((sample) => ({
+  const all = [...more.samples, ...samples]
+  const sessions: SessionSummary[] = all.map((sample) => ({
     id: sample.id,
     channelId: sample.channelId,
     title: sample.title,
     model: sample.model,
-    // A chat whose agent asked the person waits on them.
     status:
       sampleAsks[sample.id] || sampleQuestions[sample.id]
         ? "needs-you"
@@ -94,7 +98,7 @@ export function sampleWorkspace(now: number): {
     revision: 1,
   }))
   const transcripts = new Map(
-    samples.map((sample): [string, Transcript] => {
+    all.map((sample): [string, Transcript] => {
       const messages: Message[] = sample.messages.map(
         ([role, minutes, parts, asked], index) =>
           role === "note"
@@ -116,6 +120,7 @@ export function sampleWorkspace(now: number): {
                 id: `${sample.id}-${index + 1}`,
                 role,
                 at: ago(minutes),
+                turn: index,
                 parts,
                 ...asked,
               },
@@ -136,10 +141,14 @@ export function sampleWorkspace(now: number): {
           revision: 1,
           ...(sample.runtime ? { runtime: sample.runtime } : {}),
           ...(sample.lease ? { lease: sample.lease } : {}),
+          ...(sample.companions ? { companions: sample.companions } : {}),
           ...(sample.published ? { published: sample.published } : {}),
         },
       ]
     }),
   )
-  return { index: { sections, channels, sessions }, transcripts }
+  return {
+    index: { sections, channels: [...more.channels, ...channels], sessions },
+    transcripts,
+  }
 }

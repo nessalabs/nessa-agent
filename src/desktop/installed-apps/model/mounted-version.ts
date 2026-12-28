@@ -5,7 +5,7 @@ export interface MountedVersion {
 }
 
 export interface ListedApp {
-  readonly appId: string
+  readonly pluginId: string
   readonly digest: string
 }
 
@@ -17,7 +17,7 @@ export function listedDigest(
   apps: readonly ListedApp[] | undefined,
   appId: string,
 ): string | undefined {
-  return apps?.find((entry) => entry.appId === appId)?.digest
+  return apps?.find((entry) => entry.pluginId === appId)?.digest
 }
 
 export function seeListedDigest(

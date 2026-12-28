@@ -19,13 +19,13 @@ sources:
   - docs/design/agent-accounts.md
   - docs/design/conversation-handoffs.md
   - docs/design/usage-limit-continuation.md
-  - crates/nessa-conversation/src/application/service/handoffs.rs
-  - crates/nessa-conversation/src/application/service/group_owners.rs
-  - crates/nessa-conversation/src/application/service/parking.rs
-  - crates/nessa-conversation/src/application/service/resumption.rs
-  - crates/nessa-conversation/src/application/service/scheduled_messages.rs
+  - crates/nessa-conversation/src/application/service/moving/handoffs.rs
+  - crates/nessa-conversation/src/application/service/moving/group_owners.rs
+  - crates/nessa-conversation/src/application/service/ending/parking.rs
+  - crates/nessa-conversation/src/application/service/sending/resumption.rs
+  - crates/nessa-conversation/src/application/service/sending/scheduled_messages.rs
   - crates/nessa-conversation/src/domain/scheduled_message.rs
-  - crates/nessa-conversation/src/infrastructure/schema.sql
+  - crates/nessa-conversation-stores/src/infrastructure/schema.sql
   - crates/nessa-server/src/composition/current_agent.rs
 sourceRevision: "cf177f7e809decf513ef09754bfcb1931671c3d2"
 diagramLinks: {}
@@ -97,7 +97,7 @@ work:
     anchor: { diagram: 0, node: Pending }
     dependsOn: [ chat-account-field ]
   - id: switch-generalised
-    title: "conversation.switchAgent takes an account; the switch row, same_request
+    title: "sessions.setAgent takes an account; the switch row, same_request
       and the CHECK compare agent, model and account"
     anchor:
       {
@@ -125,7 +125,7 @@ work:
       }
     dependsOn: [ switch-generalised ]
   - id: owner-transfer-rebinds
-    title: "owner.transfer asks account_for for the new owner and writes a rebind
+    title: "owners.set asks account_for for the new owner and writes a rebind
       row; it is refused while a switch is pending, and a rebind is never given
       up"
     anchor:
@@ -370,7 +370,7 @@ when agent and account both stay the same. The `agent_switches` row and
 account. A switch is accepted only between turns: no turn is running, no
 other opening holds the chat, and no other switch is pending. The gateway settles a pending request before evaluating the next choice
 against the resulting selection. Reusing a request identifier for a different
-target or method returns `request_conflict`. The implemented
+target or method returns `request_reused`. The implemented
 [model change](model-change-settle.md) can also use this journal to hand off
 between models on one agent. Its origin distinguishes that case from the
 public cross-agent command. Account selection remains proposed.
@@ -390,7 +390,7 @@ arrive after the journal moved on, and no version check on answers is needed.
 
 ## When the agent or the owner changes
 
-A switch of agent or a team profile (`conversation.setProfile`) asks
+A switch of agent or a team profile (`sessions.setProfile`) asks
 `account_for` with no requested account, so the chat lands on the owner's
 default for the new agent, never on the old agent's account. A composer switch
 that names an account of another agent gets the same default. A fork, and a
@@ -399,7 +399,7 @@ the rule does not keep it (the account is gone, or the source chat's owner may
 not use it) they are refused with `account_unavailable`; they never fall back
 to a default account.
 
-An owner transfer (`owner.transfer`) asks `account_for` for the new owner with
+An owner transfer (`owners.set`) asks `account_for` for the new owner with
 the chat's account. A chat moving from a person to a group is on that person's
 own account, which the group may not use, so the transfer writes a rebind row
 on `default` in the same step as the owner change. A chat moving back to the

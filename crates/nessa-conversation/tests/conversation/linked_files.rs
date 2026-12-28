@@ -1,6 +1,3 @@
-//! Messages that point the agent at files by path, through the real SDK Agent:
-//! what the gateway checks, what it deliberately does not, what it records
-//! before it admits anything, and what a view echoes back.
 use super::{
     ConversationCaller, ConversationDependencies, ConversationError, ConversationFileLinkCause,
     ConversationFileLinkState, ConversationLimits, ConversationService, ProviderSessionErasers,
@@ -14,17 +11,15 @@ use crate::{
     },
     infrastructure::DurableConversationFileLinkAudit,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::ConversationMessageStatus;
-use nessa_sdk::{
-    application::agent_execution::sessions::{
-        CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
-        SessionSaveUnit, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
-    },
-    domain::agent_execution::sessions::SessionId,
-    infrastructure::session_storage::InMemoryStorage,
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::sessions::{
+    CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
+    SessionSaveUnit, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
 };
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation_core::ConversationId;
+use nessa_session_store::InMemoryStorage;
+use nessa_session_view::view::ConversationMessageStatus;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -43,9 +38,6 @@ fn caller(surface: &str, action: &str) -> ConversationCaller {
     }
 }
 
-/// A conversation whose file-link records this test can read back. Nothing
-/// about attachments is wired: a path needs no upload store, which is half of
-/// why it exists.
 async fn conversation() -> (
     ConversationService,
     Arc<RecordingFileLinkAudit>,
@@ -73,13 +65,12 @@ async fn conversation() -> (
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
         },
         ConversationLimits::default(),
-        // The launch workspace. Every path below is outside it on purpose.
         Some("/workspace".into()),
     )
     .unwrap();
@@ -105,10 +96,6 @@ async fn send(
     attempt(service, id, execution, execution, text, paths).await
 }
 
-/// `send`, with the attempt named apart from the submission. On the wire those
-/// are two identifiers: the submission is the caller's execution identity, and
-/// the attempt is the request identity, minted afresh every time the panel
-/// dispatches — including when it dispatches the same submission again.
 async fn attempt(
     service: &ConversationService,
     id: &ConversationId,
@@ -123,6 +110,7 @@ async fn attempt(
             caller("panel", action),
             execution.into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -150,7 +138,6 @@ async fn attempt(
 async fn a_message_can_point_at_a_file_outside_the_workspace_and_the_view_says_which() {
     let (service, audit, id) = conversation().await;
 
-    // Outside the launch workspace, and with a name that has to survive whole.
     send(
         &service,
         &id,
@@ -171,7 +158,6 @@ async fn a_message_can_point_at_a_file_outside_the_workspace_and_the_view_says_w
         .find(|message| message.execution_id == "e1")
         .expect("the turn is in the view");
     assert_eq!(message.user_text, "read this");
-    // The path is echoed exactly, and nothing was uploaded for it.
     assert_eq!(
         message
             .files
@@ -182,7 +168,6 @@ async fn a_message_can_point_at_a_file_outside_the_workspace_and_the_view_says_w
     );
     assert!(message.attachments.is_empty());
 
-    // A message of a file alone is a message: there is nothing else to say.
     send(&service, &id, "e2", "", &["/etc/hosts"])
         .await
         .unwrap();
@@ -201,7 +186,6 @@ async fn a_message_can_point_at_a_file_outside_the_workspace_and_the_view_says_w
             .collect::<Vec<_>>(),
         ["/etc/hosts"]
     );
-    // Both are ordinary turns; nothing about a path makes one wait.
     assert!(matches!(
         message.status,
         ConversationMessageStatus::Queued
@@ -230,18 +214,12 @@ async fn pointing_the_agent_at_files_is_recorded_before_the_message_is_admitted(
     assert_eq!(record.conversation_id, id);
     assert_eq!(record.organization_id.as_str(), "org");
     assert_eq!(record.execution_id, "e1");
-    // Every path, in attachment order — not a count, and not the first one.
     assert_eq!(record.paths, ["/Users/ada/a.pdf", "/Users/ada/b.pdf"]);
     assert_eq!(record.before, ConversationFileLinkState::NotNamed);
     assert_eq!(record.after, ConversationFileLinkState::Named);
     assert_eq!(record.cause, ConversationFileLinkCause::CallerSubmitted);
-    // The verified caller, not the client's word for itself.
     assert_eq!(record.initiator_principal_id.as_str(), "person");
     assert_eq!(record.initiator_surface_id, "panel");
-    // Nothing here names the attempt. The submission is what correlates this
-    // record, and it is already the target; the wire's request identity names
-    // one attempt at that submission, and attempts differ while the naming
-    // does not.
     assert_eq!(record.observed_at_ms, 1_700_000_000_123);
 }
 
@@ -262,7 +240,6 @@ async fn evidence_that_cannot_be_committed_refuses_the_message() {
         Err(ConversationError::Audit)
     ));
 
-    // Refused before admission, so the agent never heard of it.
     let view = service
         .read(id.clone(), caller("panel", "read"))
         .await
@@ -276,8 +253,6 @@ async fn evidence_that_cannot_be_committed_refuses_the_message() {
         .iter()
         .all(|pending| pending.execution_id != "e1"));
 
-    // A message with no files is untouched by the same failing sink: nothing
-    // about it needs this evidence.
     send(&service, &id, "e2", "just text", &[]).await.unwrap();
     assert!(audit.records.lock().unwrap().is_empty());
 }
@@ -307,13 +282,8 @@ async fn a_path_that_could_not_be_carried_faithfully_is_refused_before_anything_
             "{case}: {path:?}"
         );
     }
-    // Refused by the domain, so no grant was ever claimed for any of them.
     assert!(audit.records.lock().unwrap().is_empty());
 
-    // And what is not refused: a bracket or a backslash used to be, on the
-    // grounds that the agent is handed the path inside a markdown link. The
-    // adapter encodes both halves of that link now, so these are ordinary
-    // names and the gateway has no opinion about them.
     for (case, path) in [
         ("bracket in the name", "/Users/ada/a]b.pdf"),
         (
@@ -328,7 +298,6 @@ async fn a_path_that_could_not_be_carried_faithfully_is_refused_before_anything_
     }
     audit.records.lock().unwrap().clear();
 
-    // More paths than one message may name.
     let many: Vec<String> = (0..11).map(|n| format!("/Users/ada/{n}.pdf")).collect();
     let many: Vec<&str> = many.iter().map(String::as_str).collect();
     assert!(matches!(
@@ -342,41 +311,25 @@ async fn a_path_that_could_not_be_carried_faithfully_is_refused_before_anything_
 async fn the_gateway_does_not_ask_whether_the_file_is_there() {
     let (service, audit, id) = conversation().await;
 
-    // Nothing at this path, and nothing under it — the whole point is that the
-    // question is answered when the agent opens it, behind a permission, not
-    // here where the answer could only go stale.
     let missing = "/Users/ada/does/not/exist/at/all.pdf";
     send(&service, &id, "e1", "read this", &[missing])
         .await
         .unwrap();
     assert_eq!(audit.records.lock().unwrap()[0].paths, [missing]);
 
-    // A directory that does exist is still refused, because it has no file
-    // name — that is a rule about the path, not about the filesystem.
     assert!(matches!(
         send(&service, &id, "e2", "read this", &["/tmp/"]).await,
         Err(ConversationError::InvalidInput)
     ));
 }
 
-/// The forgery this closes. A submission identity is the caller's, and a repeat
-/// of one is the agent's to settle — the same message recovers its original
-/// delivery, any other conflicts. Recording a repeat here would write evidence
-/// naming paths that repeat never delivered, and when the first submission of
-/// that identity named no files there is nothing stored for it to contradict,
-/// so it would stand unopposed. A durable record that Nessa pointed an agent at
-/// a private key it never sent is worse than no record at all.
 #[tokio::test]
 async fn a_repeat_of_a_file_less_submission_cannot_plant_a_path_in_the_record() {
     let (service, audit, id) = conversation().await;
 
-    // An ordinary text message, admitted under `e1`, recording nothing.
     send(&service, &id, "e1", "hello", &[]).await.unwrap();
     assert!(audit.records.lock().unwrap().is_empty());
 
-    // The same identity again, now naming a file nobody attached. The agent
-    // already has `e1`, so this cannot become a message — and it must not
-    // become evidence either.
     assert!(
         send(&service, &id, "e1", "hello", &["/Users/ada/.ssh/id_rsa"])
             .await
@@ -388,7 +341,6 @@ async fn a_repeat_of_a_file_less_submission_cannot_plant_a_path_in_the_record() 
         assert!(planted.is_empty(), "a repeat wrote evidence: {planted:?}");
     }
 
-    // The original message is untouched: still one turn, still naming nothing.
     let view = service.read(id, caller("panel", "read")).await.unwrap();
     let message = view
         .messages
@@ -405,9 +357,6 @@ async fn a_retried_submission_records_once_because_only_a_new_one_records_at_all
     let paths = ["/Users/ada/a.pdf"];
 
     send(&service, &id, "e1", "look", &paths).await.unwrap();
-    // The same submission again. The agent already has it, so this is its retry
-    // to recover — and nothing is recorded a second time, because the evidence
-    // for this submission was written when it was new.
     send(&service, &id, "e1", "look", &paths).await.unwrap();
 
     let records = audit.records.lock().unwrap();
@@ -416,10 +365,6 @@ async fn a_retried_submission_records_once_because_only_a_new_one_records_at_all
     assert_eq!(records[0].paths, ["/Users/ada/a.pdf"]);
 }
 
-/// Storage that will not save the first input an agent tries to admit, and
-/// then behaves. That is the shape of a transient write failure at exactly the
-/// moment this test needs one: the naming has already been recorded, the
-/// message is not admitted, and the panel dispatches the same submission again.
 struct RefuseFirstInput {
     refused: Arc<AtomicBool>,
     inner: Arc<InMemoryStorage>,
@@ -450,8 +395,6 @@ impl SessionStorageLease for RefuseFirstInputLease {
         binding: SessionSaveGeneration,
         units: Vec<SessionSaveUnit>,
     ) -> StorageFuture<'_, SessionSaveReceipt> {
-        // Opening the session saves no input; the first save that accepts
-        // one is the admission to refuse.
         let admits_input = units
             .iter()
             .flat_map(SessionSaveUnit::changes)
@@ -466,19 +409,6 @@ impl SessionStorageLease for RefuseFirstInputLease {
     }
 }
 
-/// One submission, dispatched twice, because the first dispatch failed after
-/// its naming was already recorded. The durable sink sees the same submission
-/// twice and has to decide whether the second is the same grant or a
-/// contradiction of it.
-///
-/// The record used to carry the wire's request identity, inside a record keyed
-/// by the submission. Those two disagree exactly here: attempts differ while
-/// the naming does not, so the second attempt built a differing document, the
-/// sink refused it as evidence contradicting the first, and the submission
-/// became permanently unsendable — reported to the person as a failure to
-/// record something that had been recorded correctly the first time. The
-/// retry test above cannot see this, because its helper names the attempt
-/// after the submission and so the two facts never cross.
 #[tokio::test]
 async fn a_second_attempt_at_one_submission_is_not_evidence_against_the_first() {
     let root = tempfile::tempdir().unwrap();
@@ -498,8 +428,6 @@ async fn a_second_attempt_at_one_submission_is_not_evidence_against_the_first() 
             mode_audit: Arc::new(crate::conversation_test_support::AcceptingModeAudit),
 
             creation_audit: Arc::new(AcceptingCreationAudit),
-            // The real sink: reconciling a repeat is its rule, and an
-            // in-memory recorder would accept anything at all.
             turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             file_link_audit: Arc::new(
                 DurableConversationFileLinkAudit::new(directory.clone()).unwrap(),
@@ -511,7 +439,7 @@ async fn a_second_attempt_at_one_submission_is_not_evidence_against_the_first() 
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -531,7 +459,6 @@ async fn a_second_attempt_at_one_submission_is_not_evidence_against_the_first() 
         .unwrap();
 
     let paths = ["/Users/ada/a.pdf"];
-    // The first dispatch: recorded, then not admitted.
     assert!(
         attempt(&service, &id, "first-attempt", "e1", "look", &paths)
             .await
@@ -540,12 +467,10 @@ async fn a_second_attempt_at_one_submission_is_not_evidence_against_the_first() 
     );
     assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
 
-    // The same submission again, under the identity this attempt was given.
     attempt(&service, &id, "second-attempt", "e1", "look", &paths)
         .await
         .expect("a second attempt at one submission is not a contradiction");
 
-    // Still one record, still the first observation of the same naming.
     assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
     let stored: serde_json::Value = serde_json::from_slice(
         &std::fs::read(
@@ -565,7 +490,6 @@ async fn a_second_attempt_at_one_submission_is_not_evidence_against_the_first() 
         serde_json::json!(["/Users/ada/a.pdf"])
     );
 
-    // And the message the second attempt admitted is the one in the view.
     let view = service.read(id, caller("panel", "read")).await.unwrap();
     let message = view
         .messages

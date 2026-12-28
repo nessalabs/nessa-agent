@@ -1,5 +1,3 @@
-// A live desktop page pays for a native webview. Blank and parked tabs only
-// retain their React host. Map insertion order records when a view went idle.
 export class BrowserResidency {
   private readonly live = new Set<() => void>()
   private readonly idle = new Map<() => void, ReturnType<typeof setTimeout>>()

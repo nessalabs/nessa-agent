@@ -24,7 +24,7 @@ provides a cell in AWS, and the gateway role's permissions, are in
   Required scenarios: the-provider-contract
 - **ESBX-003**: Only an instance that carries the tag key `nessa_key` is a sandbox. Other instances of the cell carry its deployment tag too and are not listed, stopped or terminated.
   Required scenarios: the-cells-other-instances-are-not-sandboxes
-- **ESBX-004**: Every field of the spec reaches the instance or the create is refused before any secret is read: the image is the AMI tagged with it (none is `ImageNotAdmitted`), the size is an instance type of the configured table, and the disk is the root volume, no smaller than the AMI's own and no larger than the configured bound (`SizeNotOffered`).
+- **ESBX-004**: Every field of the spec reaches the instance or the create is refused before any secret is read: the image is the AMI tagged with it and with the spec's deployment (none is `ImageNotAdmitted`), the size is an instance type of the configured table, and the disk is the root volume, no smaller than the AMI's own and no larger than the configured bound (`SizeNotOffered`).
   Required scenarios: every-spec-field-reaches-the-instance-or-is-refused, an-image-with-no-ami-is-not-admitted, a-disk-smaller-than-the-images-root-is-refused, a-size-outside-the-table-is-refused
 - **ESBX-005**: A failed call reads as what a retry may assume. A call that was not sent, throttling and missing capacity are `Unavailable`; a lost answer or a 5xx after a change is `Uncertain`; quota is the `Quota` refusal. An instance EC2 does not know yet is not taken for a terminated one.
   Required scenarios: every-failed-change-reads-as-what-a-retry-may-assume, an-unknown-instance-is-not-taken-for-terminated, a-failed-check-after-the-create-is-uncertain
@@ -42,9 +42,9 @@ provides a cell in AWS, and the gateway role's permissions, are in
 - [x] `model` SandboxEc2Key with negative controls for the client token, the read of the answered instance and the check after the create.
 - [x] `client` EC2 Query API client with Signature Version 4, instance-role credentials and a strict XML reader; no AWS SDK.
 - [x] `adapter` `Ec2SandboxProvider`, `FakeEc2`, the provider contract.
-- [x] `boot` `ec2/boot.rs` owns the user data; `deploy/aws/ami` builds the arm64 AMI and its boot unit.
+- [x] `boot` `ec2/boot.rs` owns the user data; the stack builds the arm64 AMI with its boot unit ([aws-sandbox-image](aws-sandbox-image.md)).
 - [x] `stress` step `sandboxEc2` on `local_sandbox_host --ec2-fake`.
-- [ ] `stack` The cell's AWS resources as a CDK app (its own change).
+- [x] `stack` The cell's AWS resources as a CDK app (`deploy/aws/cdk`).
 - [x] `archives` The hosted composition implements `RunnerArchives` from what the runner hub recorded for the upload (`hosted-composition.md`, HCMP-003).
 - [ ] `live` A run against a real account: a dry-run launch under the gateway role, and a repeated client token after its instance is terminated.
 

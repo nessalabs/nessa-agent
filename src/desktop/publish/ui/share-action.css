@@ -1,0 +1,30 @@
+.publish-live {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  color: var(--foreground);
+}
+
+.publish-live::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--nessa-notification-success);
+  content: "";
+}
+
+.publish-action {
+  margin-inline-start: 6px;
+}
+
+.artifact-toolbar-note:has(> .publish-live) {
+  flex: none;
+}
+
+@container artifact-toolbar (max-width: 320px) {
+  .artifact-toolbar .publish-live {
+    gap: 0;
+    font-size: 0;
+  }
+}

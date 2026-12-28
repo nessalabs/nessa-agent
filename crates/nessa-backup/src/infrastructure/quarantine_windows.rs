@@ -1,9 +1,3 @@
-//! Windows filesystem adapter for the shared restore lifecycle.
-//!
-//! Native mechanics and ACL rules belong to nessa-local-storage. This adapter
-//! maps their outcomes and retains session directories without changing their ACLs.
-//! The shared lifecycle owns final validation, publication and audit ordering.
-
 use super::{duplicate, EntryKind, RestoreFault};
 use nessa_local_storage::{self as storage, OpenMode};
 use std::{
@@ -59,7 +53,6 @@ pub fn protected_file(
     })
 }
 
-/// A fetch leaf stays pinned against write and delete opens through its final audit.
 pub fn pinned_file(
     parent: &File,
     name: &OsStr,
@@ -99,9 +92,6 @@ pub fn release_copy_directory(directory: &File) -> Result<(), RestoreFault> {
     storage::release_directory_writes(directory).map_err(|_| RestoreFault::Retained)
 }
 
-/// Session directory retained without delete sharing before any leaf is created.
-/// Its ACL is final from acquisition onward. Only this attempt's pinned leaves
-/// receive permission changes; inherited permissions on unrelated children stay intact.
 pub struct SessionDirectory {
     directory: File,
 }
@@ -123,7 +113,6 @@ impl SessionDirectory {
         &self.directory
     }
 
-    /// Setup has no parent permission effects to undo on failure.
     pub fn prepare<T>(
         &mut self,
         setup: impl FnOnce(&File) -> Result<T, RestoreFault>,

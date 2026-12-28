@@ -1,5 +1,3 @@
-//! Exercise host publication across bind fallback, upstream refusal and a
-//! desktop reload while the network handshake is still outstanding.
 use super::{start, transport::BoundPreview, Forwards, PreviewTransport};
 use futures_util::future::BoxFuture;
 use std::{io, sync::Mutex};
@@ -60,7 +58,7 @@ impl Transport {
             forwards,
             self,
             "test".into(),
-            Url::parse("wss://gateway.test/session").unwrap(),
+            Url::parse("wss://gateway.test/connection").unwrap(),
             "ticket".into(),
             3000,
             || {},

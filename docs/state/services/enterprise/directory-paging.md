@@ -4,7 +4,7 @@ title: "Search the enterprise directory a page at a time while views change"
 kind: statechart
 status: proposed
 parent: enterprise
-summary: "directory.search reads only the view the organization's gateway holds.
+summary: "enterprise.searchPeople reads only the view the organization's gateway holds.
   Each page is read from one held view, in key order, and the next page starts
   strictly after the last key sent, so a search never repeats a person, never
   lists someone the held view does not hold, and finds everyone every view
@@ -15,7 +15,6 @@ sources:
   - docs/design/enterprise-layer/contracts.md
   - design/features/enterprise/enterprise-directory.md
   - crates/nessa-enterprise/src/domain/directory.rs
-  - crates/nessa-gateway/src/enterprise/directory.rs
 diagramLinks: {}
 model:
   spec: tla/services/enterprise/DirectoryPaging.tla
@@ -52,7 +51,7 @@ The enterprise authority decides which people each organization's view holds
 (`view_for`, [publication](org-publication.md)): the organization's own
 members, members of Joined organizations that are Listed, and people the
 organization already shares with. The gateway's view cache holds one view and
-applies only a newer one ([the view](view.md)). `directory.search` is a read of
+applies only a newer one ([the view](view.md)). `enterprise.searchPeople` is a read of
 that held view and nothing else: the gateway keeps no directory of its own.
 
 ## One search

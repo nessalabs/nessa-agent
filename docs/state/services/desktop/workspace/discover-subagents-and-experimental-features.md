@@ -6,7 +6,7 @@ status: "implemented"
 summary: "The desktop shows sample agent activity and experimental navigation."
 parent: "desktop-workspace"
 sources:
-  - "src/desktop/settings/ui/settings-tabs.tsx"
+  - "src/desktop/settings/ui/advanced-tab.tsx"
   - "src/desktop/dependencies.ts"
   - "src/desktop/widgets/fixture/sample-widgets.ts"
   - "src/desktop/widgets/application/registry.test.ts"
@@ -25,7 +25,7 @@ They do not start a working subagent system. A visible sample session or disable
 
 ## Further reading
 
-[Source](../../../../../src/desktop/settings/ui/settings-tabs.tsx) · [Related source](../../../../../src/desktop/dependencies.ts) · [Related tests](../../../../../src/desktop/widgets/application/registry.test.ts)
+[Source](../../../../../src/desktop/settings/ui/advanced-tab.tsx) · [Related source](../../../../../src/desktop/dependencies.ts) · [Related tests](../../../../../src/desktop/widgets/application/registry.test.ts)
 
 ## Model coverage
 

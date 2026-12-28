@@ -1,4 +1,4 @@
-import type { IssueStatus } from "@nessa/client"
+import type { IssueStatus } from "@nessa/client/internal"
 import type { IssuesSource } from "../../application/ports"
 import { inMemoryIssues, type InMemoryIssues } from "./in-memory-issues"
 
@@ -114,7 +114,7 @@ export function seedIssues(gateway: InMemoryIssues, projectId: string, count = 0
         reference,
       })),
       ...(sample.lead
-        ? { lead: { threadId: sample.lead, startedAt: 1_700_000_000_000 } }
+        ? { lead: { sessionId: sample.lead, startedAtMs: 1_700_000_000_000 } }
         : {}),
     })
     if (sample.comment) gateway.touch(issue.issueId, { comment: sample.comment })
@@ -163,7 +163,7 @@ const family = {
 } as const
 
 const lead = (threadId: string) => ({
-  lead: { threadId, startedAt: 1_700_000_000_000 },
+  lead: { sessionId: threadId, startedAtMs: 1_700_000_000_000 },
 })
 
 export function seedFamily(

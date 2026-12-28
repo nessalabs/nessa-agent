@@ -10,13 +10,13 @@ import { PublishedFiles } from "./published-files"
 
 const digest = (letter: string) => `sha256:${letter.repeat(64)}`
 const referenced: MessageContent = [
-  { type: "image-reference", digest: digest("d"), mimeType: "image/png", size: 3 },
+  { type: "image-reference", digest: digest("d"), mediaType: "image/png", size: 3 },
 ]
 const chart: PublishedFile = {
-  executionId: "two",
+  turnId: "two",
   name: "chart.png",
   digest: digest("b"),
-  mimeType: "image/png",
+  mediaType: "image/png",
   size: 3,
 }
 
@@ -66,7 +66,7 @@ it("[CHATIMG-002|test|held-image-opens] a held image is a button that opens it b
     kind: "held",
     name: "PNG image, 3 B",
     fileName: "image.png",
-    image: { digest: digest("d"), mimeType: "image/png", size: 3 },
+    image: { digest: digest("d"), mediaType: "image/png", size: 3 },
   })
 })
 
@@ -87,7 +87,7 @@ it("[CHATIMG-003|test|published-picture-opens-its-version] a published picture i
     kind: "held",
     name: "chart.png",
     fileName: "chart.png",
-    image: { digest: chart.digest, mimeType: "image/png", size: 3 },
+    image: { digest: chart.digest, mediaType: "image/png", size: 3 },
   })
 })
 

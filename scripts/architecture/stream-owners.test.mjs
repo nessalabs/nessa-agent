@@ -3,24 +3,21 @@ import test from "node:test"
 
 import { streamOwnerViolations } from "./stream-owners.mjs"
 
-const importLine = [
-  "import type { ConversationApi }",
-  "fr" + "om",
-  '"@nessa/client"',
-].join(" ")
+const importLine = ["import type { ClientGroups }", "fr" + "om", '"@nessa/client"'].join(
+  " ",
+)
 
 const secondChatClient = `
-let subscription: ThreadSubscription | undefined
 export function sharesGateway({ connected }) {
   return {
     async readChat(conversationId) {
       const { conversation } = await connected()
-      return conversation.read(conversationId)
+      return sessions.get(conversationId)
     },
     followChat(conversationId) {
       void (async () => {
         const client = await connected()
-        const subscription = await client.subscribe(conversationId)
+        for await (const seen of client.sessions.followView(conversationId)) void seen
       })()
     },
   }
@@ -38,14 +35,14 @@ test("a second conversation client in the window is refused", () => {
 
 test("each way of opening a conversation is caught on its own", () => {
   for (const line of [
-    "connected.subscriptions.view(id, handlers)",
-    "connected().subscriptions.list(handlers)",
-    "await conversation.readEarlier(id, before, after)",
-    "let stream: ThreadSubscription",
-    "const sub = await nessa.subscribe(id)",
-    'request({ method: "conversation.subscribe" })',
-    "method: 'conversation.observe'",
-    'send({ method: "conversation.read", params })',
+    "connected.sessions.followView(id, { signal })",
+    "connected().sessions.followList({ archived })",
+    "await sessions.getEarlier(id, before, after)",
+    "client.sessions.follow(id)",
+    'request({ method: "sessions.followView" })',
+    'request({ method: "sessions.follow" })',
+    "method: 'sessions.listAll'",
+    'send({ method: "sessions.get", params })',
   ])
     assert.ok(
       streamOwnerViolations("src/desktop/voice/adapters/chat.ts", line).some((v) =>
@@ -53,6 +50,23 @@ test("each way of opening a conversation is caught on its own", () => {
       ),
       line,
     )
+})
+
+test("a second follower of one artifact is refused", () => {
+  for (const line of [
+    "client.artifacts.follow(id, { signal })",
+    'request({ method: "artifacts.follow" })',
+  ]) {
+    const refused = (path) =>
+      streamOwnerViolations(path, line).some((v) =>
+        /an artifact followed by itself/.test(v),
+      )
+    assert.ok(refused("src/desktop/library/adapters/follow.ts"), line)
+    assert.ok(
+      !refused("src/desktop/workspace/adapters/gateway/artifact-changes.ts"),
+      line,
+    )
+  }
 })
 
 test("the owner, its fake and tests may open it", () => {
@@ -69,21 +83,21 @@ test("the panel has its own owner, and the window's owner is not it", () => {
   assert.deepEqual(
     streamOwnerViolations(
       "src/conversation/adapters/gateway/effects.ts",
-      "connected().subscriptions.view(id)",
+      "connected().sessions.followView(id)",
     ),
     [],
   )
   assert.match(
     streamOwnerViolations(
       "src/panel/ui/app.tsx",
-      "connected().subscriptions.view(id)",
+      "connected().sessions.followView(id)",
     )[0],
     /effects\.ts already owns/,
   )
 })
 
 test("the issue feed and the agent catalogue have one owner per window", () => {
-  const issues = "c.subscriptions.issues(null)"
+  const issues = "c.issues.follow({}, { signal })"
   assert.match(
     streamOwnerViolations("src/desktop/home/adapters/feed.ts", issues).join("\n"),
     /issue feed, which src\/desktop\/issues\/adapters\/gateway\/issue-gateway\.ts already owns/,
@@ -96,7 +110,11 @@ test("the issue feed and the agent catalogue have one owner per window", () => {
     streamOwnerViolations("src/panel/adapters/issues.ts", issues).join("\n"),
     /issue feed, which no module of this window opens yet/,
   )
-  for (const code of ["now.subscriptions.agents(h)", "await c.agents.list()"])
+  for (const code of [
+    "c?.agents.follow({ signal })",
+    'call("agents.follow")',
+    "await c.agents.list()",
+  ])
     assert.match(
       streamOwnerViolations("src/desktop/models/agents.ts", code).join("\n"),
       /agent catalogue, which src\/desktop\/workspace\/adapters\/gateway\/gateway-source\.ts already owns/,
@@ -110,24 +128,42 @@ test("the issue feed and the agent catalogue have one owner per window", () => {
   )
 })
 
-test("reaching the subscriptions API another way is refused too", () => {
+test("Nessa Cloud's webhooks have one owner", () => {
+  const refused = (line) =>
+    streamOwnerViolations("src/desktop/home/adapters/hooks.ts", line).filter(
+      (violation) => violation.includes("Nessa Cloud webhooks"),
+    )
+  for (const action of [
+    "listWebhooks",
+    "createWebhook",
+    "setWebhookSigningSecret",
+    "revokeWebhook",
+    "listWebhookDeadLetters",
+    "removeWebhookDeadLetter",
+  ]) {
+    const line = `(await connected()).cloud.${action}(params)`
+    assert.equal(refused(line).length, 1, line)
+    assert.deepEqual(
+      streamOwnerViolations(
+        "src/desktop/settings/adapters/nessa-cloud-webhooks-gateway.ts",
+        line,
+      ),
+      [],
+      line,
+    )
+  }
+  assert.deepEqual(refused("(await connected()).cloud.getUsage()"), [])
+})
+
+test("reaching a chat another way is refused too", () => {
   for (const line of [
-    "const { view } = c.subscriptions",
-    "const s = (await connected()).subscriptions",
-    "readonly subscriptions: Pick<SubscriptionApi, 'view'>",
-    "const { subscriptions } = await connected()",
-    "const { read } = c.conversation",
-    "(await connected()).subscribe(conversationId)",
+    "const { followView } = c.sessions",
+    "const { follow } = (await connected()).sessions",
+    "const { get } = c.sessions",
     "createConversationReadTools({ conversation })",
-    'readonly conversation: Pick<ConversationApi, "shares" | "read">',
-    "connected: () => Promise<{ conversation: ConversationApi }>",
-    "const c = (await connected()).subscriptions\n",
-    "interface Api extends ConversationApi {}",
-    "const byId: Record<string, ConversationApi> = {}",
-    "const api = value as ConversationApi",
-    "const api = value satisfies ConversationApi",
-    'import "./a.css"\nconst x = await gw.conversation.read(id)\n' + importLine,
-    'const ui = import("./ui")\nconst x = await gw.conversation.read(id)\n' + importLine,
+    'readonly sessions: Pick<ClientGroups["sessions"], "rename" | "get">',
+    'import "./a.css"\nconst x = await gw.sessions.get(id)\n' + importLine,
+    'const ui = import("./ui")\nconst x = await gw.sessions.get(id)\n' + importLine,
   ])
     assert.ok(
       streamOwnerViolations("src/desktop/shares/adapters/x.ts", line).length > 0,
@@ -139,19 +175,15 @@ test("store subscriptions and code outside src are not gateway streams", () => {
   for (const [path, text] of [
     ["src/desktop/workspace/ui/overview/overview.tsx", "store.subscribe(listener)"],
     ["src/desktop/voice/application/call-chat.ts", "chats.subscribe(onChange)"],
-    ["src/desktop/installed-apps/model/outside-keys.ts", 'chats: ["conversation.read"]'],
+    ["src/desktop/installed-apps/model/outside-keys.ts", 'chats: ["sessions.get"]'],
     [
       "src/desktop/settings/adapters/rules.ts",
-      'conversation: Pick<ConversationApi, "permissionRules">',
+      'sessions: Pick<ClientGroups["sessions"], "rename">',
     ],
     ["src/desktop/settings/adapters/rules.ts", importLine],
-    ["src/desktop/settings/adapters/rules.ts", 'type A = ConversationApi["answer"]'],
-    ["src/desktop/voice/adapters/calls.ts", "this.subscriptions.clear()"],
-    ["src/desktop/voice/adapters/calls.ts", "for (const s of this.subscriptions) s()"],
-    ["src/desktop/voice/adapters/calls.ts", "return this.subscriptions\n"],
     [
-      "packages/nessa-client/src/presentation/nessa-client.ts",
-      "openThreadSubscription(s, id)",
+      "packages/nessa-client/src/entrances/connected-client.ts",
+      "client.sessions.followView(id)",
     ],
   ])
     assert.deepEqual(streamOwnerViolations(path, text), [], path)
@@ -191,7 +223,7 @@ test("a second issue view, chat view or composer is refused, and so is a second 
     ],
     [
       "src/desktop/shares/adapters/shares-gateway.ts",
-      'await conversation.message(id, text, "record_only", {})',
+      'await sessions.addNote(id, text, "record_only", {})',
       /a conversation's messages and notes/,
     ],
     [
@@ -199,6 +231,15 @@ test("a second issue view, chat view or composer is refused, and so is a second 
       "await conversation.submit(prepared)",
       /a conversation's messages and notes/,
     ],
+    ...[
+      "await connected.chat.send(prepared)",
+      "await client.chat.addNote(note, { requestId })",
+      'type Sends = Pick<ClientChat, "readReview" | "send">',
+    ].map((line) => [
+      "src/desktop/shares/adapters/shares-gateway.ts",
+      line,
+      /a conversation's messages and notes/,
+    ]),
   ]
   for (const [path, line, stream] of cases)
     assert.ok(
@@ -223,7 +264,7 @@ test("the one views and their data owners may draw and write them", () => {
     ],
     [
       "src/desktop/workspace/adapters/gateway/gateway-source.ts",
-      'conversation.message(id, t, "record_only", {})',
+      'sessions.addNote(id, t, "record_only", {})',
     ],
     ["src/panel/ui/app.tsx", "<Transcript messages={messages} />"],
   ]
@@ -233,7 +274,7 @@ test("the one views and their data owners may draw and write them", () => {
 
 test("the waiting phones have one reader in the window", () => {
   for (const line of [
-    'client.on("pairing.waiting", heard)',
+    'client.on("pairings.waitingChanged", heard)',
     "const items = pairingWaiting(payload).items",
   ]) {
     assert.ok(
@@ -252,8 +293,8 @@ test("the waiting phones have one reader in the window", () => {
 test("the plugins the person could add have one reader in the window", () => {
   for (const line of [
     "const entries = await gateway.catalogue()",
-    "await client.apps.catalogueRead(appId, digest)",
-    'await session.request("apps.catalogue", {})',
+    "await client.plugins.getCatalogPackage(appId, digest)",
+    'await session.request("plugins.listCatalog", {})',
   ]) {
     assert.ok(
       streamOwnerViolations("src/desktop/settings/ui/plugins-tab.tsx", line).some(
@@ -266,4 +307,31 @@ test("the plugins the person could add have one reader in the window", () => {
       [],
     )
   }
+})
+
+test("the client's grouped calls are streams too, by the method each one sends", () => {
+  for (const [line, stream] of [
+    ["await calls.issues.addComment({ issue, body })", /an issue's reads and comments/],
+    ["await calls.cloud.changeDoc({ liveId, data, piece })", /a live document's joins/],
+    ["await calls.issues.getGithubFeed({})", /the GitHub issues and pull requests feed/],
+    ["await organization.getLink()", /organization link status/],
+    ["await calls.sessions.get({ conversationId })", /a conversation's read/],
+    [
+      'readonly artifacts: Pick<ClientGroups["artifacts"], "addReply">',
+      /a session's artifact reads and writes/,
+    ],
+  ])
+    assert.ok(
+      streamOwnerViolations("src/desktop/home/adapters/second.ts", line).some(
+        (violation) => stream.test(violation),
+      ),
+      line,
+    )
+  assert.deepEqual(
+    streamOwnerViolations(
+      "src/desktop/home/adapters/second.ts",
+      'await calls.issues.create({ title }); type A = Pick<ClientGroups["artifacts"], "publish">',
+    ),
+    [],
+  )
 })

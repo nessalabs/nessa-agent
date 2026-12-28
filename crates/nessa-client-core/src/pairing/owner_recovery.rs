@@ -98,7 +98,6 @@ pub enum OwnerPhoneSettlementFailure {
     Correlation(NativeClientError),
 }
 
-// This internal value never escapes the physical work closure.
 struct RestoredOwner {
     identity: NativeIdentity,
     preparation: OwnerPhonePreparation,
@@ -117,7 +116,6 @@ fn restore_owner(
     validate(&reservation)?;
     let key = key.ok_or(OwnerPhonePreparationError::Incomplete)?;
     let identity = NativeIdentity::restore(key).map_err(OwnerPhonePreparationError::Crypto)?;
-    // Reuse canonical preparation's proof function; do not reimplement signing/digest.
     let preparation = proof(&reservation, &identity)?;
     if preparation.original() != expected.original()
         || preparation.signature() != expected.signature()
@@ -135,9 +133,6 @@ fn restore_owner(
 }
 
 impl NativeEnrollmentClient {
-    // The retained combined-owner composition alone calls this shared worker seam.
-    // Existing dispatcher/helpers and the clock field become pub(super), not a
-    // public callback or clock API. This impl belongs to the same pairing feature.
     pub(crate) async fn owner_recovery_completed<T: Send + 'static>(
         &self,
         stream: TcpStream,
@@ -172,7 +167,6 @@ impl NativeEnrollmentClient {
                 stream.blocking().map_err(super::client::physical_error)?;
                 recover_on_stream(stream, &deadline, restored, received.as_ref())
             })();
-            // The physical task owns both the same-state Arc and all factual completion.
             Ok(complete(result, pending, state.as_ref()))
         })
         .await
@@ -333,8 +327,6 @@ fn exchange<S: NativeSocket>(
     Ok(status)
 }
 
-// A failed Result<Recovered, ...> cannot call this: it requires the private-constructor
-// recovered type. Retained completion matches Ok before invoking settlement.
 pub(crate) fn settle(
     recovered: &OwnerPhoneRecovered,
     state: &dyn OwnerPhoneState,
@@ -385,7 +377,6 @@ pub(crate) fn settle(
         if reported.public() != status.public() || reported.kind() != expected_kind {
             return Err(OwnerPhoneRecoveryFailure::Native(conflict()));
         }
-        // An injected nominal success must have actually bound the SAME original.
         let original = restore_owner(state, &recovered.preparation)
             .map_err(OwnerPhoneRecoveryFailure::Preparation)?;
         if original.bound != Some(status.public()) {
@@ -412,7 +403,6 @@ fn correlate_key_pin_public(
     original: &OwnerPhoneRequest,
     expected_public: PublicIntent,
 ) -> Result<(), NativeClientError> {
-    // This private bounded zeroizing copy stays native; Auth owns key derivation.
     let identity = NativeIdentity::restore(PrivateKeyMaterial::new(zeroize::Zeroizing::new(
         *key.expose_bytes(),
     )))
@@ -524,8 +514,6 @@ pub fn current_owner_phone(
         .load_original()
         .map_err(OwnerPhonePreparationError::Private)?
     else {
-        // A signed enrollment whose original disappeared never falls back to
-        // the code path; an owner phone redeemed by code never had one.
         if state
             .enrollment_signed()
             .map_err(OwnerPhonePreparationError::Private)?

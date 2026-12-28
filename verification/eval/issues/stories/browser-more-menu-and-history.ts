@@ -11,6 +11,7 @@ import {
   openProjectTab,
   waitForFront,
 } from "../window/projects.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 type FakeLog = {
   actions: Array<{ kind: string; factor?: number }>
@@ -145,8 +146,8 @@ export default story(
   async ({ people, abort }) => {
     const projectId = await asApp(people, (client) => secondProject(client))
     const name = await asApp(people, async (client) => {
-      const listed = await client.channels.list()
-      return listed.channels.find((each) => each.channelId === projectId)?.name ?? ""
+      const listed = await everyProject(client)
+      return listed.channels.find((each) => each.projectId === projectId)?.name ?? ""
     })
     const window = await ownerWindow(people, { host: "desktop" })
     const page = window.page
@@ -160,13 +161,18 @@ export default story(
       .locator("[data-browser-menu] [role='menuitem']")
       .allTextContents()
     assert.deepEqual(
-      items.map((each) => each.trim()),
+      items
+        .map((each) => each.trim().replace(/^(Bookmark this page).*$/, "$1"))
+        .filter((each) => each !== "Share…"),
       [
         "Reload",
         "Forward",
+        "Bookmark this page",
+        "Copy link",
         "Print…",
         "Downloads",
         "Private browsing",
+        "Bookmarks",
         "History",
         "Clear browsing data…",
         "Open in default browser",

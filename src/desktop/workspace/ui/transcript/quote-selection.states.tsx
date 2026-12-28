@@ -61,8 +61,8 @@ export const QuoteASelection = flow(
     },
     "Sent with the quote": async ({ key, type, find, has, check }) => {
       await key("Escape", "[data-quote-card] textarea")
-      await type('textarea[aria-label="Message"]', "Please explain.")
-      await key("Enter", 'textarea[aria-label="Message"]')
+      await type(".desktop-composer [data-composer-field]", "Please explain.")
+      await key("Enter", ".desktop-composer [data-composer-field]")
       await find(".desktop-sent-quotes .desktop-quote-chip")
       check("The composer lets the quote go", !has(".desktop-composer-quote"))
     },

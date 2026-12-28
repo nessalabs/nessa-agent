@@ -23,18 +23,12 @@ import { gunzipSync } from "node:zlib"
 
 export const NODE_VERSION = "26.8.1"
 
-// Official Content-Length and gzip ISIZE values for the pinned archives are
-// 57,813,947/223,933,952 (Darwin arm64), 59,214,465/226,483,712 (Darwin x64),
-// and 62,281,031/229,468,160 (Linux x64). These ceilings preserve every target
-// with headroom while bounding cache reads, downloads, and decompression.
 export const MAX_NODE_ARCHIVE_BYTES = 96 * 1024 * 1024
 export const MAX_NODE_TAR_BYTES = 384 * 1024 * 1024
 const NODE_DOWNLOAD_TIMEOUT_SECONDS = 120
 const NODE_DOWNLOAD_PROCESS_TIMEOUT_MS = 125_000
 const ARCHIVE_READ_CHUNK_BYTES = 1024 * 1024
 
-// These are the matching entries from Node's official v26.8.1 SHASUMS256.txt.
-// They are source data for the build, not values fetched while packaging.
 const NODE_ARCHIVES = Object.freeze({
   "darwin-arm64": Object.freeze({
     archive: `node-v${NODE_VERSION}-darwin-arm64.tar.gz`,
@@ -54,7 +48,6 @@ const NODE_ARCHIVES = Object.freeze({
   }),
 })
 
-/** Select the one reviewed official Node archive for a build host. */
 export function nodeArchive(platform, arch) {
   const key = `${platform}-${arch}`
   if (!Object.hasOwn(NODE_ARCHIVES, key))
@@ -119,10 +112,6 @@ function safeLink(entry, target, hardLink, distribution) {
     throw new Error(`Node archive link escapes its distribution: ${entry}`)
 }
 
-/**
- * Read the two files Nessa ships only after validating the complete tar stream.
- * No archive path is handed to an extracting program.
- */
 export function readNodeArchive(
   bytes,
   distribution,
@@ -388,13 +377,6 @@ function cleanupDownloadStage({
   rmdirSync(stage)
 }
 
-/**
- * Return one immutable digest-named cache object.
- *
- * Exclusive publication coordinates cooperative writers. A process with write
- * access to the cache can still replace the object after this function returns;
- * callers trust only the bytes verified and returned by this invocation.
- */
 export function acquireVerifiedNodeArchive({
   cache,
   release,
@@ -481,7 +463,6 @@ export function acquireVerifiedNodeArchive({
   return result
 }
 
-/** Acquire, verify, and stage Node plus its license into a desktop runtime. */
 export function prepareBundledNode({
   arch,
   cache,

@@ -1,4 +1,3 @@
-/** Bare Node, no `node_modules`, like the scanner it tests. */
 import assert from "node:assert/strict"
 import test from "node:test"
 
@@ -35,7 +34,6 @@ test("reads a regular expression after a comment or a condition as one, so a `/*
     const blanked = withoutComments(code)
     assert.match(blanked, /import\("\.\.\/\.\.\/\.\.\/workspace"\)/, code)
   }
-  // A `)` that ends a value: the `/` after it divides, and a comment after that is one.
   assert.equal(
     withoutComments("const n = (a + b) / c /* half */").trimEnd(),
     "const n = (a + b) / c",

@@ -1,4 +1,3 @@
-//! Projections are bounded display state, not permission or scheduling authority.
 use super::{
     conversation_session, ConversationCaller, ConversationDependencies, ConversationLimits,
     ConversationModeRequest, ConversationModeRequestState, ConversationRepository,
@@ -10,43 +9,44 @@ use crate::conversation_test_support::{
     MemoryRepository, MemorySummaries, Provider, ProviderFactory, RecordingFileLinkAudit,
     RecordingModeAudit, RecordingTurnOriginAudit, TestClock, Unlisted, DELETION_BUDGETS,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_projection::tool_uis::McpToolUis;
-use nessa_projection::IntoView;
-use nessa_projection::{bound_view, Projection, MAX_VIEW_BYTES};
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
-use nessa_protocol::conversation::view::ConversationTranscriptState;
-use nessa_protocol::conversation::view::{
-    ConversationCapabilities, ConversationLifecyclePhase, ConversationMessageStatus,
-    ConversationView,
+use nessa_agent_domain::agent_execution::executions::{
+    ExecutionId, ExecutionOutcome, Initiation, MessageChunk,
 };
-use nessa_sdk::application::agent_execution::agents::{AgentError, ProviderDiagnostic};
-use nessa_sdk::application::agent_execution::executions::{
+use nessa_agent_domain::agent_execution::prompts::{PromptText, UserMessage};
+use nessa_agent_domain::agent_execution::sessions::{
+    ExecutionSessionId, ProviderContext, SessionId,
+};
+use nessa_agent_domain::agent_execution::tools::{
+    McpTool, ToolCallId, ToolCallUpdate, ToolContent, ToolStatus,
+};
+use nessa_agent_domain::mcp_apps::UiResourceUri;
+use nessa_agent_ports::agent_execution::agents::{AgentError, ProviderDiagnostic};
+use nessa_agent_ports::agent_execution::executions::{
     ExecutionEvent, ExecutionRequest, ExecutionUpdate, SubmissionMode as InvocationSubmissionMode,
 };
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::providers::{
     CleanupReport, ExecutionReport, ObservationFailure, ObservationFailureCause,
     OperationCapabilities, ProviderExecutionReply, ProviderIdentity, ProviderSessionState,
 };
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::queued_turn;
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus, InvocationRecord,
     MessageCommitClock, MessageCommitSleep, SessionSnapshot, SessionStorage,
     SubmissionAcknowledgement,
 };
-use nessa_sdk::domain::agent_execution::executions::{
-    ExecutionId, ExecutionOutcome, Initiation, MessageChunk,
-};
-use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
-use nessa_sdk::domain::agent_execution::sessions::{
-    ExecutionSessionId, ProviderContext, SessionId,
-};
-use nessa_sdk::domain::agent_execution::tools::{
-    McpTool, ToolCallId, ToolCallUpdate, ToolContent, ToolStatus,
-};
-use nessa_sdk::domain::mcp_apps::UiResourceUri;
-use nessa_sdk::infrastructure::session_storage::{
-    InMemoryStorage, RecordStorage, RuntimeMessageCommitClock,
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation_core::ConversationId;
+use nessa_projection::tool_uis::McpToolUis;
+use nessa_projection::IntoView;
+use nessa_projection::{bound_view, Projection, MAX_VIEW_BYTES};
+use nessa_session_store::{InMemoryStorage, RecordStorage};
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_session_view::view::ConversationTranscriptState;
+use nessa_session_view::view::{
+    ConversationCapabilities, ConversationLifecyclePhase, ConversationMessageStatus,
+    ConversationView,
 };
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -54,8 +54,6 @@ use std::time::Duration;
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
-/// Preparing an empty session commits Opened before provider attachment. This
-/// must not look like absent history, which the frontend may reclaim on tab close.
 #[tokio::test]
 async fn prepared_empty_history_is_complete_before_provider_attachment_in_both_stores() {
     let directory = tempfile::tempdir().unwrap();
@@ -238,8 +236,6 @@ fn said(text: &str) -> UserMessage {
     UserMessage::text_only(PromptText::new(text).unwrap())
 }
 
-/// A conversation id as the gateway makes them: what an MCP tool's UI is
-/// looked up under (`conversation_session`).
 const MCP_CONVERSATION: &str = "00000000-0000-4000-8000-0000000000aa";
 
 fn projection_for(conversation: &str) -> Projection {
@@ -282,7 +278,12 @@ fn committed(
         applied,
         downloaded,
         head,
-        snapshot.cloned(),
+        snapshot.cloned().map(|mut snapshot| {
+            if snapshot.queue_history.is_empty() {
+                snapshot.queue_history = queued_turn::queue_history(&snapshot.invocations);
+            }
+            snapshot
+        }),
         CommittedStatus::new(completeness, freshness),
     )
     .unwrap()
@@ -313,12 +314,12 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
             0,
         ),
         queue_history: vec![],
-        invocations: vec![InvocationRecord {
+        invocations: vec![queued_turn::dispatched(InvocationRecord {
             decline: None,
             cancellation_delivery: None,
             resumed_from: None,
             target_event_offset: None,
-            submission: InvocationSubmissionMode::Immediate,
+            submission: InvocationSubmissionMode::Queued,
             request: ExecutionRequest {
                 execution_id: ExecutionId::new("execution").unwrap(),
                 user_message: said("message"),
@@ -333,21 +334,18 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
             acknowledgement: SubmissionAcknowledgement::Acknowledged,
             events,
             scheduling: vec![],
-            cancellation: None,
             provider_report: None,
             local_cancellation: None,
+            stop_asked: None,
             local_outcome: None,
             result: None,
-        }],
+        })],
         lease: None,
-        artifacts: Vec::new(),
         handoffs: Vec::new(),
         plan: None,
         earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
-        unreleased: Vec::new(),
-        comments_owed: Vec::new(),
-        receipts: Vec::new(),
+        posts: None,
         notes: Vec::new(),
     }
 }
@@ -408,6 +406,7 @@ async fn assert_terminal_failure_round_trip(
             caller("send"),
             "execution".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -543,9 +542,6 @@ async fn provider_failure_stays_terminal_across_closed_session_reads_and_restora
 
 #[tokio::test]
 async fn protocol_failure_after_partial_tool_preserves_observation_across_terminal_reads() {
-    // The accepted prefix is a valid domain update. The ACP contract tests own
-    // malformed-wire parsing; this boundary starts with its typed protocol
-    // failure and proves the SDK/session/projection path that follows it.
     assert_terminal_failure_round_trip(
         AgentError::Protocol("invalid tool status".into()),
         vec![ExecutionUpdate::Tool(ToolCallUpdate::new(
@@ -562,12 +558,6 @@ async fn protocol_failure_after_partial_tool_preserves_observation_across_termin
     .await;
 }
 
-/// A provider that ended its own session — a failed turn whose cleanup the
-/// agent ran itself and could not confirm — leaves an agent that takes no
-/// more work until it is closed. The conversation is stopped, not gone: the
-/// next message closes that agent, opens the conversation again and is sent,
-/// where it used to be refused as `conversation_closed` for as long as the
-/// gateway ran.
 #[tokio::test]
 async fn a_message_after_the_agent_ended_its_own_session_opens_it_again() {
     let (service, provider, _repository, _storage) = fixture(ConversationLimits::default());
@@ -597,6 +587,7 @@ async fn a_message_after_the_agent_ended_its_own_session_opens_it_again() {
         .await
         .unwrap();
     let message = |text: &str| SubmittedMessage {
+        person_words: Vec::new(),
         returns_ask: false,
         follow_up_of: None,
         expected_ask_id: None,
@@ -665,14 +656,9 @@ async fn a_message_after_the_agent_ended_its_own_session_opens_it_again() {
     service.shutdown().await.unwrap();
 }
 
-/// The tools a server listed, as the view's lookup sees them: `charts`'
-/// `show` has whatever UI the test sets in the conversation's own session,
-/// nothing else has any, and no other conversation's session has it.
 struct ListedUis {
-    /// The conversation whose session lists it, as its SDK session is named.
     conversation: String,
     uri: Mutex<Option<String>>,
-    /// Every session the view asked about.
     asked: Mutex<Vec<SessionId>>,
 }
 impl ListedUis {
@@ -733,7 +719,6 @@ fn an_mcp_tools_ui_comes_from_the_listed_tools_and_moves_the_revision() {
         &[],
         None
     ));
-    // Not listed yet: no UI, and the wire says nothing about one.
     let unknown = projection.read();
     assert_eq!(unknown.tools[0].mcp.as_ref().unwrap().resource_uri, None);
     let wire = serde_json::to_value(&unknown.tools[0]).unwrap();
@@ -742,7 +727,6 @@ fn an_mcp_tools_ui_comes_from_the_listed_tools_and_moves_the_revision() {
         serde_json::json!({ "server": "charts", "tool": "show" })
     );
 
-    // Listed later: the same projection's next read has it, under a new revision.
     *listed.uri.lock().unwrap() = Some("ui://charts/show.html".into());
     let known = projection.read();
     let mcp = known.tools[0].mcp.as_ref().unwrap();
@@ -753,12 +737,9 @@ fn an_mcp_tools_ui_comes_from_the_listed_tools_and_moves_the_revision() {
     );
     assert_ne!(known.revision, unknown.revision);
     assert_eq!(projection.read().revision, known.revision);
-    // A tool without UI, and a tool that is not MCP's, are as they were.
     assert_eq!(known.tools[1].mcp.as_ref().unwrap().resource_uri, None);
     assert_eq!(known.tools[2].mcp, None);
 
-    // A committed replacement retains the injected lookup, and later changes
-    // in cached UI metadata revise that committed view without live events.
     assert!(projection.replace_committed(
         &committed("incarnation", 2, 2, 2, Some(&snapshot)),
         &[],
@@ -785,7 +766,6 @@ fn an_mcp_tools_ui_comes_from_the_listed_tools_and_moves_the_revision() {
         serde_json::to_value(&removed.tools[0]).unwrap()["mcp"],
         serde_json::json!({"server":"charts","tool":"show"})
     );
-    // Without a lookup, no UI.
     let mut bare = Projection::new("conversation".into(), unknown.capabilities.clone(), None);
     assert!(bare.replace_committed(
         &committed("incarnation", 1, 1, 1, Some(&snapshot)),
@@ -963,8 +943,6 @@ async fn service_committed_and_cold_pending_mode_views_preserve_cached_mcp_ui() 
         })
         .await
         .unwrap();
-    // Refuse recovery audit before a cold Agent can be resolved; the pending
-    // view must therefore use the service's committed, read-only constructor.
     audit.fail_application_once.store(true, Ordering::SeqCst);
     let opens = provider.open_calls.load(Ordering::SeqCst);
     let cold =
@@ -974,8 +952,6 @@ async fn service_committed_and_cold_pending_mode_views_preserve_cached_mcp_ui() 
     let later_opens = provider.open_calls.load(Ordering::SeqCst);
     cold.shutdown().await.unwrap();
     assert_eq!(live_uri.as_deref(), Some("ui://charts/show.html"));
-    // The view asks about the very session the agent was opened in — the
-    // one its MCP grants are issued for — and no other.
     let opened: Vec<_> = provider
         .opened_sessions
         .lock()

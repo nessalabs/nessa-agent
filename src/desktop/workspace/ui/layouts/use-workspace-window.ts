@@ -1,10 +1,3 @@
-/**
- * The workspace window's orchestration: reviews, the arrangement the agents
- * are told, the side columns, keys, the switcher, focus, drag,
- * and Escape. `WorkspaceShell` calls this and passes the result to
- * `WorkspaceLayout`, which renders it. See
- * `docs/design/workspace-shell-split.md`.
- */
 import {
   useCallback,
   useEffect,
@@ -15,6 +8,7 @@ import {
   type RefObject,
 } from "react"
 import type { HostKind } from "../../../../host/features"
+import { useBrowserRuntime } from "../../../browser/browser-runtime"
 import { reducedMotion } from "../../../adapters/motion-preference"
 import { useThemePreference } from "../../../adapters/theme-preference"
 import { useEdgePeek, type EdgePeekControls } from "../../../adapters/use-edge-peek"
@@ -57,7 +51,7 @@ import {
   resizeSessionList,
   resizeSidebar,
   selectChannel as chooseChannel,
-  sendMessage,
+  sendOrKeep,
   showContent,
   toggleChannel,
   toggleChatDetails,
@@ -69,7 +63,8 @@ import {
   useWorkspaceSelector,
   useWorkspaceStore,
 } from "../../adapters/store/hooks"
-import { reviewToOpen, reviewWaitsIn } from "../../adapters/gateway/review-notices"
+import { desktopEventBus } from "../../../adapters/desktop-event-bus"
+import { reviewWaitsIn } from "../../adapters/gateway/review-notices"
 import { paneBoxFrame, usePaintedWithPanes } from "../../adapters/store/paint-with-panes"
 import {
   selectWorkspaceKeysSuspended,
@@ -109,8 +104,8 @@ import {
 } from "../workspace-frame"
 import { workspaceShortcuts } from "./shortcuts"
 import type { SidebarRegion } from "./workspace-layout"
+import type { LibraryOpening } from "../../../library/open-library"
 
-/** The frame the window lends its parts; its functions keep their identity. */
 function useWindowFrame(
   root: RefObject<HTMLElement | null>,
   bindings: readonly Binding<ShortcutCommand>[],
@@ -154,34 +149,17 @@ const moves: Partial<Record<ShortcutCommand, Direction>> = {
   moveDown: "down",
 }
 
-/**
- * Runs the window's keys: the commands every layout shares, and `own` for
- * the ones the window answers with its own parts (the switcher, the list). A
- * handler may decline an unavailable action; its bound key remains consumed.
- * While a page shows (`onPage`), what each key does there is `pageKey`'s
- * (`model/sidebar-view.ts`): a key that acts on the chats turns the window
- * back to Tasks (`leavePlaces`), so what it brings is never left under the
- * page, even a change the window cannot see, such as the chat already in
- * front asked for again; the sidebar's key acts and stays; the right panel's
- * and the list's are declined; the switcher's only ask. A command that
- * declines (`false`) leaves the page where it is.
- * Where the caret goes after
- * each is not the keys' business: it follows the focused pane
- * (`adapters/dom/focus.ts`).
- */
 function useWorkspaceKeys(
   own: Partial<Record<ShortcutCommand, () => boolean | void>>,
-  /** While true, only `own` commands run: something modal has the keyboard. */
   paused: boolean,
-  /** Runs first for every command the keys bring. */
   before: ((command: ShortcutCommand) => void) | undefined,
   leavePlaces: () => void,
-  /** Whether a page (Places, Shared with you) shows now. */
   onPage: () => boolean,
-  /** What the layout has that changes a key's role on a page. */
   pageContext: PageKeyContext,
   openTerminalShell: () => void,
+  activeChannel: () => string | undefined,
 ) {
+  const { keyboard } = useBrowserRuntime()
   const dispatch = useWorkspaceDispatch()
   const store = useWorkspaceStore()
   const focused = () => selectFocusedPaneKey(store.getState())
@@ -190,11 +168,8 @@ function useWorkspaceKeys(
     const pane = panes ? panesOf(panes)[index] : undefined
     if (!pane) return false
     const already = pane.key === focused()
-    // Focusing goes back to the panes from the overview or a widget over them.
     dispatch(focusPane({ pane: pane.key }))
-    // Already the focused pane, its key does not move, so focus-follows has
-    // nothing to follow: the caret is brought back from wherever it is — the
-    // panel, say — here.
+    keyboard.takeFromPages()
     if (already) focusInFront(document, performanceFocusClock)
   }
   const focusBeside = (step: -1 | 1) => {
@@ -213,9 +188,6 @@ function useWorkspaceKeys(
     }
     if (role === "declined") return false
     const done = run(command)
-    // Only a key that acted turns back to Tasks, which docks the maximized
-    // panel (`useSidebarViewState`): one that declined leaves the page, and
-    // the panel waiting under it, as they were.
     if (done !== false && role === "leaves") leavePlaces()
     return done
   })
@@ -241,13 +213,12 @@ function useWorkspaceKeys(
         return
       case "newSessionBeside":
       case "splitRight":
-        dispatch(newSession({ beside: "right" }))
+        dispatch(newSession({ beside: "right", channelId: activeChannel() }))
         return
       case "splitDown":
-        dispatch(newSession({ beside: "bottom" }))
+        dispatch(newSession({ beside: "bottom", channelId: activeChannel() }))
         return
       case "closePane":
-        // What is in front: a widget over the panes, else the focused pane.
         dispatch(closeInFront())
         return
       case "focusPane1":
@@ -271,25 +242,14 @@ function useWorkspaceKeys(
   }
 }
 
-/** The shape of what moves on screen: the panes' arrangement and which columns are open. */
 function useMotionShape(...columns: boolean[]): { shape: string; columns: string } {
-  // Painted with the new boxes, so the click does not render the window for a shape it has not drawn.
   const panes = usePaintedWithPanes(selectPaneShape, paneBoxFrame)
   return { shape: panes, columns: columns.join(",") }
 }
 
-/** A column's width as laid out — never as a slide draws it — which a drag of its edge starts from. */
 const drawnWidth = (root: HTMLElement | null, selector: string) =>
   root?.querySelector<HTMLElement>(selector)?.offsetWidth ?? 0
 
-/**
- * A notice can name a conversation the list has not shown yet: the gateway
- * sends a waiting review before the list frame that names it, and a session
- * the workspace does not hold cannot be opened. The one clicked last is
- * opened as soon as the window holds it, while a review there still waits:
- * once none does, the click has nothing left to show, and a conversation
- * that turns up later does not take a pane.
- */
 function useReviewOpen() {
   const dispatch = useWorkspaceDispatch()
   const store = useWorkspaceStore()
@@ -307,20 +267,18 @@ function useReviewOpen() {
       asked = null
       void dispatch(openSession({ sessionId }))
     }
-    const open = (event: Event) => {
-      asked = reviewToOpen(event) ?? asked
-      openAsked()
-    }
     const unsubscribe = store.subscribe(openAsked)
-    window.addEventListener("nessa-open-review", open)
+    const stopReview = desktopEventBus.on("open-review", (conversationId) => {
+      if (conversationId.length > 0) asked = conversationId
+      openAsked()
+    })
     return () => {
       unsubscribe()
-      window.removeEventListener("nessa-open-review", open)
+      stopReview()
     }
   }, [dispatch, store])
 }
 
-/** The window tells the person's agents what it shows only while a layout of panes is on screen. */
 function useShownArrangement(region: SidebarRegion) {
   const dispatch = useWorkspaceDispatch()
   useEffect(() => {
@@ -331,7 +289,6 @@ function useShownArrangement(region: SidebarRegion) {
   }, [dispatch, region.arrangement])
 }
 
-/** The layout says whether the right panel is drawn, for the person's agents. */
 function useShownPanel(open: boolean) {
   const dispatch = useWorkspaceDispatch()
   useEffect(() => {
@@ -340,9 +297,6 @@ function useShownPanel(open: boolean) {
 }
 
 function useWorkspaceChrome(region: SidebarRegion) {
-  // Painted with the new boxes. The fold's attribute is set a frame earlier
-  // (`FoldMark`), while the spare hold is on. A person's toggle still paints
-  // in the turn: it does not change the column count.
   const chrome = usePaintedWithPanes(selectChrome, paneBoxFrame)
   const sidebarOpen = drawn(chrome.sidebar)
   const listDrawn = useWorkspaceSelector(selectSessionListOpen)
@@ -357,8 +311,6 @@ function useWorkspaceChrome(region: SidebarRegion) {
   const listWidth = region.sessionList
     ? columnWidth(chrome.sessionListWidth, sessionListLimits, fullWidth)
     : 0
-  // The right panel, beside the panes. Maximized, it covers the
-  // workspace until Escape or its button.
   const [panelPlace, setPanelPlace] = usePanelPreference()
   const [panelMaximized, setPanelMaximized] = useState(false)
   const panelOpen = region.rightPanel !== false && panelPlace.open
@@ -367,9 +319,6 @@ function useWorkspaceChrome(region: SidebarRegion) {
   usePanelAsked(panelPlace, setPanelPlace)
   usePanelSet(panelPlace, setPanelPlace)
   const panelDrawnWidth = panelWidth(panelPlace.width, fullWidth)
-  // The panel stands beside the workspace's columns, not among
-  // them: the columns fit what is left. The fit itself is `ColumnFit`, so
-  // this count does not render the window.
   const windowWidth = fullWidth - (panelOpen ? panelDrawnWidth : 0)
   const panelRef = useRef(panelPlace)
   panelRef.current = panelPlace
@@ -411,13 +360,6 @@ function useWorkspaceChrome(region: SidebarRegion) {
   }
 }
 
-/**
- * The right panel belongs to the chat in front, so expanded it stands for
- * that chat alone. It holds only while that chat stays in front: anything
- * that brings another — a new session, a session opened, another pane
- * focused, the overview or a widget over the panes — docks it again,
- * so nothing ever opens out of sight under it.
- */
 function usePanelHeldByChat(maximized: boolean, setMaximized: (value: boolean) => void) {
   const store = useWorkspaceStore()
   useEffect(() => {
@@ -434,12 +376,6 @@ function usePanelHeldByChat(maximized: boolean, setMaximized: (value: boolean) =
   }, [store, maximized, setMaximized])
 }
 
-/**
- * A widget opened into a chat's panel asks the window to show the panel
- * (`panelAsked`); whether it is open stays the window's, remembered as the
- * person left it. Only a change of the count asks: the count the window
- * starts with has been answered already.
- */
 function usePanelAsked(place: PanelPlace, setPlace: (place: PanelPlace) => void) {
   const asked = useWorkspaceSelector(selectPanelAsked)
   const answered = useRef(asked)
@@ -452,11 +388,6 @@ function usePanelAsked(place: PanelPlace, setPlace: (place: PanelPlace) => void)
   }, [asked, setPlace])
 }
 
-/**
- * The panel set open or closed on purpose (`panelSet`, an agent's
- * `arrange_window`), kept as the person's own toggle is. Only a change of
- * the count sets it: the count the window starts with has been answered.
- */
 function usePanelSet(place: PanelPlace, setPlace: (place: PanelPlace) => void) {
   const set = useWorkspaceSelector(selectPanelSet)
   const answered = useRef(set.count)
@@ -473,7 +404,6 @@ function useColumnDrag(
   region: SidebarRegion,
   root: RefObject<HTMLDivElement | null>,
   listOpen: boolean,
-  /** The sidebar's drawn width; its box is wider by the gutter it stands in. */
   sidebarWidth: number,
 ) {
   const dispatch = useWorkspaceDispatch()
@@ -511,11 +441,8 @@ function useWorkspaceSwitcher(
   region: SidebarRegion,
   root: RefObject<HTMLDivElement | null>,
   togglePanel: () => void,
-  /** Docks the expanded right panel, which a window command brings the workspace back from. */
   dockPanel: () => void,
-  /** Turns the sidebar back to Tasks, for every key that acts on the chats and every switcher pick. */
   leavePlaces: () => void,
-  /** Whether a page (Places, Shared with you) shows now. */
   onPage: () => boolean,
 ) {
   const dispatch = useWorkspaceDispatch()
@@ -602,23 +529,16 @@ function useWorkspaceSwitcher(
     showTerminals,
     openTerminalRef,
   )
-  const openTerminalShell = useWindowOpenTerminal(frame, () =>
-    region.activeChannel?.(store.getState()),
-  )
+  const activeChannel = () => region.activeChannel?.(store.getState())
+  const openTerminalShell = useWindowOpenTerminal(frame, activeChannel)
   openTerminalRef.current = openTerminalShell
-  // While the switcher is up it has the keyboard, but for ⌘K, which closes it.
-  // On Tasks any window key docks the expanded panel first, one it declines
-  // included: a key is the person turning back to the workspace, and what it
-  // opens is seen. On a page a key acts as `pageKey` says.
   const viewOpen = useWorkspaceSelector(selectWorkspaceKeysSuspended)
   const inert = viewOpen
   useWorkspaceKeys(
     inert
       ? {}
       : {
-          // The switcher only asks: its pick is what brings the workspace in front.
           switcher: () => setSwitcher((open) => (open ? null : "open")),
-          // Offered as "beside" only where a pane could open there; else it is a jump.
           openBeside: () =>
             switcher ? false : setSwitcher(dispatch(canOpenBeside()) ? "split" : "open"),
           toggleSessionList: () => {
@@ -629,7 +549,6 @@ function useWorkspaceSwitcher(
             if (switcher || region.rightPanel === false) return false
             togglePanel()
           },
-          // A place to go, as the sidebar's entry is: asked again, it stays; Escape in it leaves.
           showOverview: () => {
             if (switcher) return false
             dispatch(region.showAgents?.() ?? showContent({ content: "agents" }))
@@ -642,7 +561,6 @@ function useWorkspaceSwitcher(
                 },
               }
             : {}),
-          // Searching the list brings it back first; with no list, it is a jump.
           search: () => {
             if (switcher) return false
             if (!region.sessionList) return setSwitcher("open")
@@ -660,10 +578,8 @@ function useWorkspaceSwitcher(
     onPage,
     { sessionList: region.sessionList },
     openTerminalShell,
+    activeChannel,
   )
-  // Beside where the room allows it, in the focused pane's place where not —
-  // what ⌘-click does — so a pick never goes nowhere, and a typed message is
-  // never lost.
   const onPickSwitcher = (row: SwitcherRow, asked: boolean) => {
     setSwitcher(null)
     leavePlaces()
@@ -690,17 +606,13 @@ function useWorkspaceSwitcher(
       openTerminalShell({ channelId: row.channelId, beside })
     } else {
       const draftId = dispatch(
-        // Its own first message goes in a blank draft, never one left with typing.
         newSession({
           channelId: row.channelId,
           beside: beside ? "right" : undefined,
           fresh: Boolean(row.text),
         }),
       )
-      if (draftId && row.text)
-        void dispatch(
-          sendMessage({ sessionId: draftId, text: row.text, initiator: "person" }),
-        )
+      if (draftId && row.text) dispatch(sendOrKeep(draftId, row.text))
     }
   }
   return {
@@ -724,19 +636,15 @@ export interface WorkspaceWindowModel {
   frame: WorkspaceFrame
   peek: EdgePeekControls
   shape: string
-  /** Which side columns are open: a change of these alone is a drawer (`FlipScope`). */
   openColumns: string
   splitPanes: SplitPanesSource
-  /** Tasks or Places, which nessa's mark flips (`sidebar-view.tsx`). */
   sidebarView: SidebarView
   sidebarOpen: boolean
   listOpen: boolean
   listedChannel: string | null
   sidebarWidth: number
   listWidth: number
-  /** The width the side columns are fitted to: the window, less an open right panel. */
   windowWidth: number
-  /** The whole window, the right panel's room included: what a page is fitted to. */
   fullWidth: number
   switcher: SwitcherMode | null
   channelSettings: ChannelSettingsRequest | null
@@ -750,7 +658,6 @@ export interface WorkspaceWindowModel {
   onSidebarDragMove: (delta: number) => void
   onListDragStart: () => void
   onListDragMove: (delta: number) => void
-  /** The right panel: open, covering the workspace, and its drawn width. */
   panelOpen: boolean
   panelMaximized: boolean
   panelWidth: number
@@ -776,14 +683,19 @@ export function useWorkspaceWindow({
   const [theme] = useThemePreference()
   const store = useWorkspaceStore()
   const chrome = useWorkspaceChrome(region)
-  const sidebarView = useSidebarViewState(chrome.dockPanel)
+  const { showLibrary } = region
+  const libraryPlace = useMemo(
+    () =>
+      showLibrary ? (at?: LibraryOpening) => store.dispatch(showLibrary(at)) : undefined,
+    [showLibrary, store],
+  )
+  const sidebarView = useSidebarViewState(chrome.dockPanel, libraryPlace)
   const { dispatch: sidebarViewDispatch } = sidebarView
   const leavePlaces = useCallback(
     () => sidebarViewDispatch({ type: "workspaceMoved" }),
     [sidebarViewDispatch],
   )
   useShownPanel(chrome.panelOpen)
-  // Read by the keys when one comes, after the commit that drew the screen.
   const shownPage = onPageView(sidebarView.state)
   const onPage = useRef(shownPage)
   useLayoutEffect(() => {
@@ -802,12 +714,10 @@ export function useWorkspaceWindow({
   usePanelEscape(root, chrome.panelMaximized, chrome.setPanelMaximized, isOnPage)
   const panelDrag = usePanelDrag(chrome.panelWidth, chrome.resizePanel, chrome.closePanel)
   useFocusFollowsPane(store, root, performanceFocusClock)
-  // The panes' drag spans the window: sessions are picked up from its lists.
   const splitPanes = useMemo(() => workspaceSplitPanes(store), [store])
   const dragOptions = useMemo(workspaceDragOptions, [])
   useSplitPanesDrag(root, splitPanes, dragOptions)
   const peek = useEdgePeek(!chrome.sidebarOpen, chrome.sidebarOpen)
-  // Each widget host on the page, by scope, for Escape to find (`widget-escape.ts`).
   const [escapeScopes] = useState<EscapeScopes>(() => new Map())
   useWidgetEscape({ store, root, scopes: escapeScopes })
   const { shape, columns: openColumns } = useMotionShape(
@@ -869,12 +779,6 @@ export function useWorkspaceWindow({
   }
 }
 
-/**
- * Escape leaves the maximized panel — what covers the workspace, so nothing
- * under it answers — unless a dialog, menu or list over it takes Escape
- * first, the window itself is under Settings, whose keys are its own, or a
- * page shows: the panel is not drawn there, and waits as it was for Tasks.
- */
 function usePanelEscape(
   root: RefObject<HTMLElement | null>,
   maximized: boolean,
@@ -891,7 +795,6 @@ function usePanelEscape(
         event.target.closest('[role="dialog"], [role="menu"], [role="listbox"]')
       )
         return
-      // Ahead of the workspace's own Escapes, which leave a prevented one alone.
       event.preventDefault()
       setMaximized(false)
     }
@@ -900,13 +803,7 @@ function usePanelEscape(
   }, [root, maximized, setMaximized, onPage])
 }
 
-/** The panel's edge, on its left: dragged left it widens, and far enough right it folds. */
-function usePanelDrag(
-  /** The panel's drawn width; its box is wider by the gutter it stands in. */
-  width: number,
-  resize: (width: number) => void,
-  close: () => void,
-) {
+function usePanelDrag(width: number, resize: (width: number) => void, close: () => void) {
   const from = useRef(0)
   const now = useRef(width)
   now.current = width

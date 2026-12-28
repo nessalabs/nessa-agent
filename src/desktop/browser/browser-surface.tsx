@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useReducer,
@@ -13,8 +14,8 @@ import {
   listenBrowserPopup,
   previewPane,
   type BrowserPage,
+  type PopupWindow,
 } from "../../host/window"
-import { useElapsed } from "../../clock"
 import { RotateCw } from "lucide-react"
 import { IconButton } from "../ui/icon-button"
 import type { HTMLAttributes, ReactNode } from "react"
@@ -23,9 +24,11 @@ import { browserAddress } from "./browser-address"
 import {
   answerPermission,
   clearDownload,
+  leapHistory,
   listenDownloads,
   listenOpenTab,
   listenPageInput,
+  listenPageRepaints,
   listenPermission,
   loadDownloads,
   loadPermissions,
@@ -41,12 +44,18 @@ import {
   type PermissionRow,
 } from "./browser-everyday"
 import { DownloadList } from "./browser-downloads"
-import { BrowserMenu } from "./browser-menu"
+import { BookmarkButton, type BookmarkControls } from "./bookmark-button"
+import { isLoopback } from "./browser-forwards"
+import { BrowserMenu, type BrowserMenuControls } from "./browser-menu"
 import { ClearBrowsingDialog } from "./clear-browsing"
 import { openSettings } from "../settings"
 import { AddressBar, type AddressControls } from "./address-bar"
 import { PermissionMemory, PermissionPrompt } from "./browser-permission"
-import { registerBrowserSurface } from "./browser-session"
+import { BrowserNotices, NoticeShown } from "./browser-notices"
+import { firstNotice, stepNotice } from "./model/browser-notice"
+import { useBrowserRuntime } from "./browser-runtime"
+import { usePageSwipe } from "./page-swipe"
+import type { SwipeDirection } from "./model/page-swipe"
 import {
   claimPage,
   closePage,
@@ -56,31 +65,21 @@ import {
 } from "./live-pages"
 import { engineLabel, templateOf, useSearchEngine } from "./search-engine"
 import { browserFailureMessage } from "./browser-failure"
-import { PasskeyFallback } from "./passkey-fallback"
-import { browserPlace, browserViewport, type BrowserPlace } from "./browser-viewport"
-import {
-  coverImage,
-  coverWork,
-  holdsOverlay,
-  liveCover,
-  pageCover,
-  pageHidden,
-  stepCover,
-  type PageCover,
-  type PageCoverEvent,
-} from "./page-cover"
-import { holdOverlays, listenOverlays } from "./overlay-hold"
-import { followSiteZoom, rememberZoom, sameOrigin, zoomOf } from "./page-zoom"
+import { browserPlace, browserViewport } from "./browser-viewport"
+import { PageCoverImage } from "./page-cover-image"
+import { usePageCover, type CoveredView } from "./use-page-cover"
+import { PopupWindowFrame } from "./popup-window"
+import { sameOrigin } from "./page-zoom"
 import { browserFavicons } from "./favicon-cache"
 import type { BrowserBar, BrowserLocation } from "./browser-view"
+import { noReads, stepReads, type ReadCause } from "./model/page-reads"
 import { noTint, stepTint } from "./model/page-tint"
 import { pageTintProps } from "./page-tint-props"
 import "./browser-view.css"
 
-/** What the window may ask of a mounted browser without reaching into it. */
 export interface BrowserControls {
-  /** Puts the caret in the address bar with the address selected, as ⌘L does in a browser. */
   focusAddress(): void
+  bookmark?(): void
   takePicture?(): void
   prepareCover?(): void
 }
@@ -99,47 +98,6 @@ function originOf(url: string): string {
   }
 }
 
-type CoverRect = { left: number; top: number; width: number; height: number }
-
-function PageCoverImage({
-  cover,
-  rect,
-  onPainted,
-  onFailed,
-}: {
-  cover: PageCover
-  rect: CoverRect | null
-  onPainted: (ask: number) => void
-  onFailed: (ask: number) => void
-}) {
-  const image = coverImage(cover)
-  if (!image) return null
-  const ask = cover.ask
-  return (
-    <img
-      key={ask}
-      alt=""
-      data-cover="browser-page"
-      data-page-hidden={pageHidden(cover) || undefined}
-      className="workspace-browser-cover"
-      src={image}
-      draggable={false}
-      style={rect ?? undefined}
-      onError={() => onFailed(ask)}
-      onLoad={(event) => {
-        if (cover.kind !== "painting") return
-        void event.currentTarget
-          .decode()
-          .catch(() => undefined)
-          .then(() =>
-            requestAnimationFrame(() => requestAnimationFrame(() => onPainted(ask))),
-          )
-      }}
-    />
-  )
-}
-
-/** The mounted native child and its trusted navigation controls. */
 export function BrowserSurface({
   active,
   initialUrl,
@@ -197,25 +155,30 @@ export function BrowserSurface({
   onAsk?: (query: string) => void
   pageAsk?: ReactNode
 }) {
+  const browserRuntime = useBrowserRuntime()
   const [draft, setDraft] = useState(initialUrl)
   const [page, setPage] = useState<BrowserPage | null>(null)
-  const [error, setError] = useState(initialError)
+  const [reloads, setReloads] = useState(0)
+  const [notice, noticeStep] = useReducer(stepNotice, initialError, firstNotice)
   const [ready, setReady] = useState(false)
   const [downloadsOpen, setDownloadsOpen] = useState(false)
   const [clearOpen, setClearOpen] = useState(false)
   const [zoom, setZoom] = useState(1)
   const zoomRef = useRef(1)
   const zoomedOn = useRef("")
-  const followZoom = useCallback(async (key: string, url: string) => {
-    const keep = privateRef.current && sameOrigin(zoomedOn.current, url)
-    zoomedOn.current = url
-    if (keep) return
-    const factor = zoomOf(url)
-    setZoom(factor)
-    if (factor === zoomRef.current) return
-    zoomRef.current = factor
-    await previewPane(key, { kind: "zoom", factor }).catch(() => undefined)
-  }, [])
+  const followZoom = useCallback(
+    async (key: string, url: string) => {
+      const keep = privateRef.current && sameOrigin(zoomedOn.current, url)
+      zoomedOn.current = url
+      if (keep) return
+      const factor = browserRuntime.zoom.of(url)
+      setZoom(factor)
+      if (factor === zoomRef.current) return
+      zoomRef.current = factor
+      await previewPane(key, { kind: "zoom", factor }).catch(() => undefined)
+    },
+    [browserRuntime.zoom],
+  )
   const [downloads, setDownloads] = useState<DownloadRow[]>([])
   const [permission, setPermission] = useState<PermissionAsk | null>(null)
   const pending = useRef<PermissionAsk | null>(null)
@@ -224,7 +187,14 @@ export function BrowserSurface({
   }, [permission])
   const replayed = useRef<{ takes: string; page: LivePage } | null>(null)
   const [remembered, setRemembered] = useState<PermissionRow[]>([])
-  const [label, setLabel] = useState<{ title: string | null; favicon: string | null }>({
+  const answersFor = useRef<string | null>(null)
+  const ownPiece = useRef<string | null>(null)
+  const [label, setLabel] = useState<{
+    url: string
+    title: string | null
+    favicon: string | null
+  }>({
+    url: initialUrl,
     title: null,
     favicon: null,
   })
@@ -233,6 +203,8 @@ export function BrowserSurface({
   const privateRef = useRef(privateTab)
   const slot = useRef<HTMLDivElement>(null)
   const address = useRef<AddressControls>(null)
+  const bookmark = useRef<BookmarkControls>(null)
+  const menu = useRef<BrowserMenuControls>(null)
   const owner = useRef<string | null>(null)
   const native = useRef(false)
   const navigation = useRef(0)
@@ -242,22 +214,14 @@ export function BrowserSurface({
   const title = useRef<string | null>(null)
   const audible = useRef(false)
   const asked = useRef(0)
-  const coverRef = useRef<PageCover>(liveCover)
-  const overlaysOver = useRef<readonly Element[]>([])
-  const [cover, setCover] = useState<PageCover>(liveCover)
-  const [coverRect, setCoverRect] = useState<CoverRect | null>(null)
-  const coverIssued = useRef(new Set<string>())
-  const placed = useRef("")
-  const [popupOpen, setPopupOpen] = useState(false)
-  const sheet = useRef(false)
+  const [popups, setPopups] = useState<readonly PopupWindow[]>([])
+  const popupsNow = useRef(popups)
   useLayoutEffect(() => {
-    sheet.current = popupOpen
-  }, [popupOpen])
-  const [passkeyNotice, setPasskeyNotice] = useState(false)
+    popupsNow.current = popups
+  }, [popups])
   const [engine] = useSearchEngine()
   const resume = useRef(initialUrl)
   const visible = useRef(active)
-  const now = useElapsed()
   const pictureListener = useRef(onPicture)
   const goneListener = useRef(onPageGone)
   useLayoutEffect(() => {
@@ -266,6 +230,7 @@ export function BrowserSurface({
   }, [onPicture, onPageGone])
   const pressListener = useRef(onPagePress)
   const keyListener = useRef(onPageKey)
+  const readSoon = useRef<(() => void) | null>(null)
   useLayoutEffect(() => {
     pressListener.current = onPagePress
     keyListener.current = onPageKey
@@ -281,137 +246,41 @@ export function BrowserSurface({
       ask !== asked.current ||
       generation !== navigation.current ||
       !page?.snapshot ||
-      page.url !== current.current
+      page.url !== (ownPiece.current ?? current.current)
     )
       return
     pictureListener.current?.({ url: page.url, image: page.snapshot })
   }, [])
-  const coverStep = useCallback(
-    (event: PageCoverEvent) => {
-      const previous = coverRef.current
-      const next = stepCover(previous, event)
-      if (next === previous) return
-      coverRef.current = next
-      setCover(next)
-      const key = owner.current
-      if (key) holdOverlays(key, holdsOverlay(next) ? overlaysOver.current : [])
-      if (next.kind === "painting" && previous.kind !== "painting" && slot.current) {
-        const at = slot.current.getBoundingClientRect()
-        const zoom = Number(document.documentElement.dataset.zoom ?? 1)
-        const bounds = placed.current
-          ? (JSON.parse(placed.current) as CoverRect | null)
-          : null
-        setCoverRect(
-          bounds
-            ? {
-                left: bounds.left / zoom - at.left,
-                top: bounds.top / zoom - at.top,
-                width: bounds.width / zoom,
-                height: bounds.height / zoom,
-              }
-            : null,
-        )
-        const ask = next.ask
-        setTimeout(() => coverStep({ kind: "failed", ask }), pageCover.askMs)
-      }
-      const work = coverWork(next)
-      if (!key || work.kind === "none") return
-      const issued =
-        work.kind === "snapshot"
-          ? `${work.kind}:${work.ask}`
-          : `${work.kind}:${work.ask}:${work.tries}`
-      if (coverIssued.current.has(issued)) return
-      coverIssued.current.add(issued)
-      if (work.kind === "snapshot") {
-        const generation = navigation.current
-        let settled = false
-        const timer = setTimeout(() => {
-          if (settled) return
-          settled = true
-          coverStep({ kind: "failed", ask: work.ask })
-        }, pageCover.askMs)
-        void previewPane(key, { kind: "snapshot", full: true })
-          .catch(() => null)
-          .then((page) => {
-            clearTimeout(timer)
-            if (settled || owner.current !== key) return
-            settled = true
-            if (page?.snapshot && page.url === current.current)
-              coverStep({
-                kind: "pictured",
-                ask: work.ask,
-                generation,
-                image: page.snapshot,
-                now: now(),
-              })
-            else coverStep({ kind: "failed", ask: work.ask })
-          })
-        return
-      }
-      const refused = () => {
-        placed.current = ""
-        setTimeout(() => {
-          if (owner.current === key)
-            coverStep({
-              kind: "refused",
-              work: work.kind,
-              ask: work.ask,
-              tries: work.tries,
-            })
-        }, pageCover.retryMs)
-      }
-      if (work.kind === "hide") {
-        placed.current = JSON.stringify(null)
-        void previewPane(key, { kind: "place", bounds: null }).then(() => {
-          if (owner.current === key) coverStep({ kind: "hidden", ask: work.ask })
-        }, refused)
-        return
-      }
-      const bounds =
-        visible.current && slot.current ? browserViewport(slot.current) : null
-      placed.current = JSON.stringify(bounds)
-      void previewPane(key, { kind: "place", bounds }).then(() => {
-        if (owner.current === key)
-          coverStep({ kind: "shown", ask: work.ask, generation: navigation.current })
-      }, refused)
-    },
-    [now],
-  )
-  const resetCover = useCallback(() => {
-    coverIssued.current.clear()
-    const key = owner.current
-    if (key) holdOverlays(key, [])
-    overlaysOver.current = []
-    coverRef.current = stepCover(coverRef.current, { kind: "reset" })
-    setCover(coverRef.current)
-  }, [])
-  const overlayCheck = useCallback(
-    (place: BrowserPlace | null, generation: number) => {
-      overlaysOver.current = place?.kind === "overlay" ? place.over : []
-      coverStep({ kind: "over", over: place?.kind === "overlay", generation, now: now() })
-      const key = owner.current
-      if (key)
-        holdOverlays(key, holdsOverlay(coverRef.current) ? overlaysOver.current : [])
-    },
-    [coverStep, now],
-  )
-  const checkOverlay = useCallback(() => {
-    if (!slot.current || !native.current || !visible.current || opening.current) return
-    overlayCheck(browserPlace(slot.current), navigation.current)
-  }, [overlayCheck])
-  useLayoutEffect(() => listenOverlays(checkOverlay), [checkOverlay])
+  const [covered] = useState<CoveredView>(() => ({
+    key: () => owner.current,
+    shown: () => visible.current,
+    settled: () => native.current && !opening.current,
+    url: () => ownPiece.current ?? current.current,
+    generation: () => navigation.current,
+    snapshot: (key) => previewPane(key, { kind: "snapshot", full: true }),
+    place: (key, bounds) => previewPane(key, { kind: "place", bounds }),
+  }))
+  const pageCover = usePageCover(slot, covered)
+  const {
+    step: coverStep,
+    prepare: prepareCover,
+    follow: followSlot,
+    replace: replacePage,
+    reset: resetCover,
+    uncovered,
+  } = pageCover
   useLayoutEffect(
     () =>
-      followSiteZoom((site) => {
+      browserRuntime.zoom.follow((site) => {
         const key = owner.current
         if (!key || !native.current || privateRef.current) return
         if (sameOrigin(site, current.current)) void followZoom(key, current.current)
       }),
-    [followZoom],
+    [browserRuntime.zoom, followZoom],
   )
   const report = useCallback(
     (url: string) => {
-      setLabel({ title: title.current, favicon: favicon.current })
+      setLabel({ url, title: title.current, favicon: favicon.current })
       onLocationChange({
         url,
         favicon: favicon.current,
@@ -421,15 +290,16 @@ export function BrowserSurface({
     },
     [onLocationChange],
   )
-  const prepareCover = useCallback(() => {
-    if (!native.current || !visible.current || opening.current) return
-    coverStep({ kind: "prepare", generation: navigation.current })
-  }, [coverStep])
   useImperativeHandle(
     controlRef,
     () => ({
       focusAddress() {
-        address.current?.edit()
+        const edit = () => address.current?.edit()
+        if (menu.current) menu.current.leaveFor(edit)
+        else edit()
+      },
+      bookmark() {
+        bookmark.current?.open()
       },
       takePicture() {
         void takePicture()
@@ -438,6 +308,10 @@ export function BrowserSurface({
     }),
     [prepareCover, takePicture],
   )
+  useEffect(
+    () => browserRuntime.keyboard.follow(() => (native.current ? owner.current : null)),
+    [browserRuntime.keyboard],
+  )
   useLayoutEffect(() => {
     const again = replayed.current?.takes === takes ? replayed.current : null
     replayed.current = null
@@ -445,8 +319,10 @@ export function BrowserSurface({
     const key = handed?.key ?? crypto.randomUUID()
     owner.current = key
     if (handed) {
+      noticeStep({ kind: "viewHanded" })
       native.current = true
       current.current = handed.url
+      ownPiece.current = null
       resume.current = ""
       title.current = handed.title
       favicon.current = handed.favicon
@@ -459,16 +335,16 @@ export function BrowserSurface({
       if (tabId) void previewPane(key, { kind: "adopt", tab: tabId }).catch(() => null)
       void followZoom(key, handed.url)
       setPermission(handed.permission)
-      setPopupOpen(handed.popupOpen)
+      setPopups(handed.popups)
       pending.current = handed.permission
-      sheet.current = handed.popupOpen
+      popupsNow.current = handed.popups
       void loadPermissions(key).then((rows) => {
         if (owner.current === key) setRemembered(rows)
       })
       setReady(true)
     }
     return () => {
-      holdOverlays(key, [])
+      browserRuntime.overlays.hold(key, [])
       const live = native.current && !opening.current && current.current !== ""
       resume.current = current.current || resume.current
       owner.current = null
@@ -482,7 +358,7 @@ export function BrowserSurface({
         favicon: favicon.current,
         audible: audible.current,
         permission: pending.current,
-        popupOpen: sheet.current,
+        popups: popupsNow.current,
       }
       if (peek && live) releasePage(peek, page)
       else if (takes && live) {
@@ -498,7 +374,35 @@ export function BrowserSurface({
         void closePage(key)
       }
     }
-  }, [followZoom, onAttach, onDetach, peek, report, tabId, takes])
+  }, [
+    browserRuntime.overlays,
+    followZoom,
+    onAttach,
+    onDetach,
+    peek,
+    report,
+    tabId,
+    takes,
+  ])
+  const swipe = usePageSwipe({
+    key: () =>
+      native.current && visible.current && !opening.current ? owner.current : null,
+    can: () => ({
+      back: page?.canGoBack === true,
+      forward: page?.canGoForward === true,
+    }),
+    go: ({ direction, steps, page: to }) => {
+      const key = owner.current
+      if (!key) return
+      void (to
+        ? leapHistory(key, direction, steps, to.url)
+        : travelHistory(key, direction))
+    },
+    takeKeyboard: (key) => {
+      void previewPane(key, { kind: "yield" }).catch(() => undefined)
+    },
+  })
+  const { close: closeSwipe, pageMoved: swipeMoved } = swipe
   const visitRef = useRef<(text: string) => Promise<void>>(async () => {})
   const session = useRef({
     close: async () => {
@@ -514,16 +418,20 @@ export function BrowserSurface({
       if (url) await visitRef.current(url)
     },
   })
-  useLayoutEffect(() => registerBrowserSurface(session.current), [])
+  useLayoutEffect(
+    () => browserRuntime.session.register(session.current),
+    [browserRuntime.session],
+  )
   useLayoutEffect(() => {
     let live = true
     let stop = () => {}
     void Promise.all([
       listenBrowserPopup((popup) => {
-        if (live && popup.key === owner.current) setPopupOpen(popup.open)
+        if (live && popup.key === owner.current) setPopups(popup.open)
       }),
       listenBrowserBlocked((notice) => {
-        if (live && notice.key === owner.current) setError(notice.message)
+        if (live && notice.key === owner.current)
+          noticeStep({ kind: "said", message: notice.message })
       }),
     ]).then((stops) => {
       if (!live) stops.forEach((unlisten) => unlisten())
@@ -574,8 +482,14 @@ export function BrowserSurface({
       }),
     )
     keep(
+      listenPageRepaints((key) => {
+        if (live && key === owner.current) readSoon.current?.()
+      }),
+    )
+    keep(
       listenBrowserPasskey((notice) => {
-        if (live && notice.key === owner.current) setPasskeyNotice(true)
+        if (live && notice.key === owner.current)
+          noticeStep({ kind: "passkeyAsked", asks: notice.asks })
       }),
     )
     return () => {
@@ -591,6 +505,19 @@ export function BrowserSurface({
     },
     [onFailure],
   )
+  const siteChanged = useCallback((from: string, to: string) => {
+    answersFor.current = null
+    if (originOf(from) === originOf(to)) return
+    setPermission(null)
+    setRemembered((rows) => (rows.length ? [] : rows))
+  }, [])
+  const readAnswers = useCallback((key: string, to: string) => {
+    if (answersFor.current === to) return
+    answersFor.current = to
+    void loadPermissions(key).then((rows) => {
+      if (owner.current === key && answersFor.current === to) setRemembered(rows)
+    })
+  }, [])
   const visit = useCallback(
     async (text: string) => {
       const key = owner.current
@@ -603,16 +530,18 @@ export function BrowserSurface({
           () => owner.current === key,
         )
       } catch (cause) {
-        if (owner.current === key) setError(browserFailureMessage(cause))
+        if (owner.current === key)
+          noticeStep({ kind: "said", message: browserFailureMessage(cause) })
         opening.current = false
         return
       }
       try {
         if (owner.current !== key) return
         navigation.current++
-        setError("")
-        setPasskeyNotice(false)
+        closeSwipe()
+        noticeStep({ kind: "left" })
         const creating = !native.current
+        if (creating) noticeStep({ kind: "viewMade" })
         const page = !creating
           ? await previewPane(key, { kind: "navigate", url })
           : await previewPane(key, {
@@ -622,13 +551,17 @@ export function BrowserSurface({
               ...(tabId ? { tab: tabId } : {}),
               ...(privateRef.current ? { private: true } : {}),
             })
-        if (owner.current === key && page?.blocked) setError(page.blocked)
+        if (owner.current === key && page?.blocked)
+          noticeStep({ kind: "said", message: page.blocked })
         if (owner.current !== key) {
           await closePage(key)
           return
         }
         native.current = true
+        const from = current.current
         current.current = url
+        ownPiece.current = null
+        siteChanged(from, url)
         favicon.current = browserFavicons.lookup(url)
         title.current = null
         audible.current = false
@@ -647,25 +580,47 @@ export function BrowserSurface({
         opening.current = false
       }
     },
-    [engine, fail, followZoom, onAttach, report, resolveAddress, tabId],
+    [
+      closeSwipe,
+      engine,
+      fail,
+      followZoom,
+      onAttach,
+      report,
+      resolveAddress,
+      siteChanged,
+      tabId,
+    ],
   )
   visitRef.current = visit
   const observe = useCallback(
-    (observed: BrowserPage): boolean => {
-      tintStep({ kind: "read", url: observed.url, color: observed.color ?? null })
+    (observed: BrowserPage, cause: ReadCause): boolean => {
+      tintStep({
+        kind: "read",
+        url: observed.url,
+        color: observed.color ?? null,
+        cause,
+      })
       if (
         !observed.url ||
         observed.url === "about:blank" ||
-        observed.url.startsWith("data:")
-      )
+        observed.url.startsWith("data:") ||
+        observed.url.startsWith("blob:")
+      ) {
+        noticeStep({ kind: "read", moved: false, asks: observed.passkeyAsks })
+        ownPiece.current = observed.url || null
+        siteChanged(current.current, observed.url)
         return false
+      }
+      ownPiece.current = null
       const moved = current.current !== observed.url
+      noticeStep({ kind: "read", moved, asks: observed.passkeyAsks })
       const icon = observed.faviconSettled
         ? observed.favicon
         : moved
           ? browserFavicons.lookup(observed.url)
           : favicon.current
-      const named = observed.title ?? null
+      const named = observed.title ?? (cause === "page" && !moved ? title.current : null)
       if (
         moved ||
         favicon.current !== icon ||
@@ -680,24 +635,25 @@ export function BrowserSurface({
       }
       if (moved) {
         navigation.current++
+        swipeMoved()
         coverStep({ kind: "moved", generation: navigation.current })
-        if (originOf(current.current) !== originOf(observed.url)) setPermission(null)
         const key = owner.current
-        if (key) void loadPermissions(key).then(setRemembered)
+        siteChanged(current.current, observed.url)
         if (key) void followZoom(key, observed.url)
-        setError("")
       }
       current.current = observed.url
+      if (owner.current) readAnswers(owner.current, observed.url)
       setDraft(observed.url)
       return moved
     },
-    [coverStep, followZoom, report],
+    [coverStep, followZoom, readAnswers, report, siteChanged, swipeMoved],
   )
   useLayoutEffect(() => {
     visible.current = active
     const key = owner.current
     if (!key) return
     if (!active) {
+      closeSwipe()
       resetCover()
       if (native.current)
         void previewPane(key, { kind: "place", bounds: null }).catch((cause) => {
@@ -724,8 +680,7 @@ export function BrowserSurface({
             generation === navigation.current &&
             owner.current === key
           ) {
-            if (observe(observed)) setPasskeyNotice(false)
-            else if (observed.passkeyFallback) setPasskeyNotice(true)
+            observe(observed, "clock")
           }
         }
         if (!stopped && owner.current === key) timer = setTimeout(listen, hiddenReadMs)
@@ -751,52 +706,59 @@ export function BrowserSurface({
     let timer: ReturnType<typeof setTimeout>
     let ticksUntilRead = 0
     let ticksUntilPicture = settleTicks
-    placed.current = ""
+    let reads = noReads
+    replacePage()
+    const readPage = async (cause: ReadCause) => {
+      if (stopped || !native.current || !visible.current || owner.current !== key) return
+      const generation = navigation.current
+      try {
+        const observed = await previewPane(key, {
+          kind: cause === "page" ? "glance" : "read",
+        })
+        if (
+          !observed ||
+          stopped ||
+          opening.current ||
+          generation !== navigation.current ||
+          owner.current !== key
+        )
+          return
+        setPage((previous) =>
+          previous?.url === observed.url &&
+          previous.canGoBack === observed.canGoBack &&
+          previous.canGoForward === observed.canGoForward
+            ? previous
+            : observed,
+        )
+        if (observe(observed, cause)) ticksUntilPicture = settleTicks
+      } catch (failure) {
+        if (!stopped && navigation.current === generation) fail(key, failure)
+      }
+    }
+    const askRead = async (cause: ReadCause) => {
+      const waiting = reads.running !== null
+      reads = stepReads(reads, { kind: "asked", cause })
+      if (waiting) return
+      while (reads.running !== null) {
+        await readPage(reads.running)
+        reads = stepReads(reads, { kind: "answered" })
+      }
+    }
+    readSoon.current = () => void askRead("page")
     const tick = async () => {
       if (stopped || owner.current !== key) return
       if (native.current && slot.current) {
         const generation = navigation.current
         try {
           const place = visible.current ? browserPlace(slot.current) : null
-          const bounds = place?.kind === "shown" ? place.bounds : null
-          overlayCheck(place, generation)
-          const following =
-            coverRef.current.kind === "live" || coverRef.current.kind === "asking"
-          if (following && place?.kind !== "overlay") {
-            const geometry = JSON.stringify(bounds)
-            if (geometry !== placed.current) {
-              placed.current = geometry
-              await previewPane(key, { kind: "place", bounds })
-            }
-          }
-          if (bounds && coverRef.current.kind === "live" && ticksUntilPicture-- <= 0) {
+          const bounds = await followSlot(place)
+          if (bounds && uncovered() && ticksUntilPicture-- <= 0) {
             ticksUntilPicture = refreshTicks
             void takePicture()
           }
           if (visible.current && ticksUntilRead-- <= 0 && owner.current === key) {
             ticksUntilRead = 7
-            const observed = await previewPane(key, { kind: "read" })
-            if (
-              observed &&
-              !stopped &&
-              !opening.current &&
-              generation === navigation.current &&
-              owner.current === key
-            ) {
-              setPage((previous) =>
-                previous?.url === observed.url &&
-                previous.canGoBack === observed.canGoBack &&
-                previous.canGoForward === observed.canGoForward &&
-                previous.storeBack === observed.storeBack &&
-                previous.storeForward === observed.storeForward
-                  ? previous
-                  : observed,
-              )
-              if (observe(observed)) {
-                setPasskeyNotice(false)
-                ticksUntilPicture = settleTicks
-              } else if (observed.passkeyFallback) setPasskeyNotice(true)
-            }
+            void askRead("clock")
           }
         } catch (cause) {
           if (!stopped && navigation.current === generation) fail(key, cause)
@@ -807,43 +769,36 @@ export function BrowserSurface({
     void tick()
     return () => {
       stopped = true
+      readSoon.current = null
       clearTimeout(timer)
     }
   }, [
     active,
+    closeSwipe,
     coverStep,
     fail,
+    followSlot,
     ready,
-    now,
     observe,
-    overlayCheck,
+    replacePage,
     resetCover,
     takePicture,
+    uncovered,
     visit,
   ])
-  function command(kind: "back" | "forward" | "reload" | "openInBrowser") {
+  function travel(direction: SwipeDirection) {
+    if (owner.current) void travelHistory(owner.current, direction)
+  }
+  function command(kind: "reload" | "openInBrowser") {
     const key = owner.current
     if (!key) return
-    if (kind === "back" && page && !page.canGoBack && page.storeBack) {
-      void travel("back")
-      return
-    }
-    if (kind === "forward" && page && !page.canGoForward && page.storeForward) {
-      void travel("forward")
-      return
-    }
+    if (kind === "reload") setReloads((times) => times + 1)
     void previewPane(key, { kind }).catch((cause) => {
       if (owner.current !== key) return
-      if (kind === "openInBrowser") setError(browserFailureMessage(cause))
+      if (kind === "openInBrowser")
+        noticeStep({ kind: "said", message: browserFailureMessage(cause) })
       else fail(key, cause)
     })
-  }
-  async function travel(direction: "back" | "forward") {
-    const key = owner.current
-    if (!key) return
-    const url = await travelHistory(key, direction)
-    if (!url || owner.current !== key) return
-    await previewPane(key, { kind: "navigate", url })
   }
   function leavePage() {
     setDownloads([])
@@ -901,6 +856,9 @@ export function BrowserSurface({
   async function refreshPermissions(key: string) {
     setRemembered(await loadPermissions(key))
   }
+  const openPopup = popups.at(-1)
+  const here = draft === "" ? "" : label.url
+  const lasting = cloud && isLoopback(here) ? "" : here
   return (
     <section
       className={["workspace-browser", className].filter(Boolean).join(" ")}
@@ -922,20 +880,20 @@ export function BrowserSurface({
           icon="back"
           label="Back"
           className="workspace-browser-travel"
-          disabled={!page?.canGoBack && !page?.storeBack}
-          onClick={() => command("back")}
+          disabled={!page?.canGoBack}
+          onClick={() => travel("back")}
         />
         <IconButton
           icon="forward"
           label="Forward"
           className="workspace-browser-travel"
-          disabled={!page?.canGoForward && !page?.storeForward}
-          onClick={() => command("forward")}
+          disabled={!page?.canGoForward}
+          onClick={() => travel("forward")}
         />
         <IconButton
           icon={<RotateCw />}
           label="Reload"
-          className="workspace-browser-travel"
+          className="workspace-browser-travel workspace-browser-reload"
           disabled={!ready}
           onClick={() => command("reload")}
         />
@@ -963,19 +921,16 @@ export function BrowserSurface({
           onPrepare={prepareCover}
         >
           <span className="workspace-browser-actions">
-            {popupOpen ? (
-              <IconButton
-                icon="close"
-                label="Close sign-in"
-                className="workspace-browser-kept"
-                onClick={() => {
-                  const key = owner.current
-                  if (key) void previewPane(key, { kind: "closePopup" })
-                }}
-              />
-            ) : null}
             {peek ? null : (
               <>
+                <BookmarkButton
+                  controlRef={bookmark}
+                  url={lasting}
+                  title={label.title}
+                  active={active}
+                  standIn=".workspace-browser-more"
+                  onPrepare={prepareCover}
+                />
                 <IconButton
                   icon="downloads"
                   label="Downloads"
@@ -996,19 +951,26 @@ export function BrowserSurface({
         </AddressBar>
         {peek ? null : (
           <BrowserMenu
+            controlRef={menu}
+            url={here}
+            bookmarkUrl={lasting}
+            title={label.title}
+            onBookmark={() => bookmark.current?.open()}
+            onOpenUrl={(url) => void visit(url)}
             ready={ready}
             zoom={zoom}
             onPrepare={prepareCover}
             onZoom={(factor) => {
-              if (!privateRef.current) rememberZoom(current.current, factor)
+              if (!privateRef.current)
+                browserRuntime.zoom.remember(current.current, factor)
               const key = owner.current
               zoomRef.current = factor
               setZoom(factor)
               if (key && native.current) void previewPane(key, { kind: "zoom", factor })
             }}
             onReload={() => command("reload")}
-            onForward={() => command("forward")}
-            canGoForward={!!(page?.canGoForward || page?.storeForward)}
+            onForward={() => travel("forward")}
+            canGoForward={page?.canGoForward === true}
             onPrint={() => {
               const key = owner.current
               if (key && native.current) void previewPane(key, { kind: "print" })
@@ -1049,41 +1011,48 @@ export function BrowserSurface({
           }}
         />
       ) : null}
-      {permission && permission.key === owner.current ? (
-        <PermissionPrompt
-          origin={permission.origin}
-          prompt={permission.prompt}
-          onAllow={() => {
+      <BrowserNotices tint={tint} active={active}>
+        {permission && permission.key === owner.current ? (
+          <PermissionPrompt
+            key={permission.request}
+            origin={permission.origin}
+            prompt={permission.prompt}
+            onAllow={() => {
+              const key = owner.current
+              const request = permission.request
+              setPermission(null)
+              if (!key) return
+              void answerPermission(key, request, "allow").then(() =>
+                refreshPermissions(key),
+              )
+            }}
+            onDeny={() => {
+              const key = owner.current
+              const request = permission.request
+              setPermission(null)
+              if (!key) return
+              void answerPermission(key, request, "deny").then(() =>
+                refreshPermissions(key),
+              )
+            }}
+          />
+        ) : null}
+        {pageAsk}
+        <NoticeShown
+          notice={notice.shown}
+          onOpenInBrowser={() => command("openInBrowser")}
+          onClose={() => noticeStep({ kind: "closed" })}
+        />
+        <PermissionMemory
+          key={`${originOf(draft)} ${reloads}`}
+          rows={remembered}
+          onReset={() => {
             const key = owner.current
-            const request = permission.request
-            setPermission(null)
             if (!key) return
-            void answerPermission(key, request, "allow").then(() =>
-              refreshPermissions(key),
-            )
-          }}
-          onDeny={() => {
-            const key = owner.current
-            const request = permission.request
-            setPermission(null)
-            if (!key) return
-            void answerPermission(key, request, "deny").then(() =>
-              refreshPermissions(key),
-            )
+            void resetPermissions(key).then(() => refreshPermissions(key))
           }}
         />
-      ) : null}
-      <PermissionMemory
-        rows={remembered}
-        onReset={() => {
-          const key = owner.current
-          if (!key) return
-          void resetPermissions(key).then(() => refreshPermissions(key))
-        }}
-      />
-      {passkeyNotice ? <PasskeyFallback onOpen={() => command("openInBrowser")} /> : null}
-      {pageAsk}
-      {error && <p role="alert">{error}</p>}
+      </BrowserNotices>
       <div
         ref={slot}
         className="workspace-browser-page"
@@ -1093,12 +1062,16 @@ export function BrowserSurface({
           if (key) void showBrowserMenu(key)
         }}
       >
-        <PageCoverImage
-          cover={cover}
-          rect={coverRect}
-          onPainted={(ask) => coverStep({ kind: "painted", ask })}
-          onFailed={(ask) => coverStep({ kind: "failed", ask })}
-        />
+        <PageCoverImage {...pageCover} />
+        {swipe.layer}
+        {openPopup ? (
+          <PopupWindowFrame
+            key={openPopup.id}
+            page={() => owner.current}
+            popup={openPopup}
+            active={active}
+          />
+        ) : null}
       </div>
     </section>
   )

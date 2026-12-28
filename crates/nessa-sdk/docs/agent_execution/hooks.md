@@ -1,24 +1,28 @@
 # Invocation hooks
 
-Register callbacks on `Agent`, independent of its selected provider:
+Implement `InvocationHook` and give it to `AgentParts::hooks`. It is independent of the selected
+provider:
 
 ```rust,ignore
-agent.add_hook(BeforeInvocation, |context: &InvocationContext<'_>| {
-    // Inspect the exact submitted input; return an error to reject this attempt.
-    Ok(())
-});
-agent.add_hook(AfterInvocation, |event: &AfterInvocationEvent<'_>| {
-    // event.context identifies the input; event.result retains its settlement.
-    // event.context.observations is the turn's bounded window.
-    Ok(())
-});
-agent.add_hook(BeforePermissionReview::new(), |call: &ProposedToolCall<'_>, observations: &InvocationObservationWindow<'_>| {
-    // `call` borrows the review under judgement.
-    // `observations` is the invocation prefix already retained, every kind included.
-    let _ = (call.name(), observations.contains_phrase("do not run"));
-    Ok(ToolVerdict::Allow)
-});
+struct NoPushes;
+
+impl InvocationHook for NoPushes {
+    fn before_permission_review(
+        &self,
+        call: &ProposedToolCall<'_>,
+        observations: &InvocationObservationWindow<'_>,
+    ) -> Result<ToolVerdict, HookError> {
+        // `call` borrows the review under judgement; `observations` is what the turn did so far.
+        Ok(match observations.contains_phrase("do not push") {
+            PhrasePresence::Absent => ToolVerdict::Allow,
+            _ => ToolVerdict::refuse("the turn said not to push", RefusalOutcome::Continue),
+        })
+    }
+}
 ```
+
+`before_invocation` sees the exact submitted input and can refuse the attempt with an error.
+`after_invocation` sees how it was settled. Each does nothing unless it is written.
 
 `call.initiation()` says who started the turn the call belongs to: the owner,
 or the share grant and policy revision the turn was submitted under. It is read
@@ -32,14 +36,11 @@ another's turn. A hook that applies a policy per initiator reads it there.
 apart on each event the window yields. Thinking is visible and spends the same
 budget as any other event. A thought does not join neighboring model text.
 
-For a cohesive extension that implements both callbacks, implement
-`InvocationHook` and register it with `agent.add_invocation_hook(Arc::new(hook))`.
-`InvocationHooks` is the immutable registration snapshot used internally for one
-invocation. `Agent` takes that snapshot before dispatch; new registrations apply
-to subsequent invocations. No mutable global registry or untyped event bus exists.
+`InvocationHooks` is the engine's fixed list of them, taken when a message is dispatched. There is no
+global registry and no untyped event bus.
 
 ```text
-Agent::invoke -> capability validation -> save submitted input
+message -> capability validation -> save submitted input
     -> before hooks -> provider preparation/execution
     -> permission-gated review -> permission-review hooks -> retain that review
     -> verdict -> save settlement -> after hooks -> result
@@ -81,8 +82,7 @@ seen after the deadline passed is a timeout, even if the hook had returned. One 
 at most 32 of those threads. A review that arrives while that budget is held,
 or while this agent's earlier hook thread has not returned, is refused
 immediately as `"hook failed: busy"`, without another blocking thread.
-A hook reviews permissions unless its `reviews_permissions` returns `false`,
-as the typed `BeforeInvocation` and `AfterInvocation` registrations do. A hook
+A hook reviews permissions unless its `reviews_permissions` returns `false`. A hook
 that opts out is never called for a review, even beside one that reviews. A
 hook whose `reviews_permissions` panics takes part, and each of its reviews is
 `"hook failed: panic"`. When
@@ -151,8 +151,7 @@ An incomplete window is reported to the hook. It does not by itself reject the t
   before callbacks and runs no after hook. Every
   after callback runs even if an earlier callback fails. `AfterInvocationHooks`
   retains the underlying result plus all callback failures and registration indices.
-  Direct `invoke` returns this wrapper after saving the backend settlement; its
-  final hook error is not automatically saved as the invocation result. Queued
+  Queued
   invocation receipts retain the final hook outcome through scheduling persistence.
   Recovery follows the [submission retry contract](scheduling.md#idempotent-submission-retries).
 - Unwinding callback panics on the permission-review gate become deny-and-continue.
@@ -165,8 +164,7 @@ An incomplete window is reported to the hook. It does not by itself reject the t
   replace validated input, grant permission, or convert failure into success through
   the hook interface. Composition must register trusted callbacks because they can
   inspect sensitive input, including thinking.
-- Dropping an unpolled direct `invoke` runs nothing. Once its first poll acquires
-  the invocation slot, Agent supervises admission, provider execution, observation
+- Once a message was taken, the engine supervises admission, provider execution, observation
   persistence, and after callbacks independently of the waiting caller. Dropping
   that waiter does not cancel the work or skip callbacks. Keep the Tokio runtime
   alive until settlement or awaited close completes. After callbacks are not

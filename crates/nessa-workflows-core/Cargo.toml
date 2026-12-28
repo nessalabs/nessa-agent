@@ -1,0 +1,10 @@
+[package]
+name = "nessa-workflows-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Pure workflow decisions: what a workflow may be, what it still misses, which steps run, and the life of a run; no IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

@@ -1,11 +1,11 @@
 //! Bounded physical catalogue reads; core owns semantic progress and revision rules.
 use super::rows;
 use crate::read_only_sync::application::CacheError;
-use nessa_local_database::rusqlite::types::ValueRef;
-use nessa_local_database::rusqlite::{params, Connection, OptionalExtension};
-use nessa_protocol::conversation::catalogue_metadata::CatalogueMetadata;
-use nessa_protocol::conversation::catalogue_payload;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_data::local::rusqlite::types::ValueRef;
+use nessa_data::local::rusqlite::{params, Connection, OptionalExtension};
+use nessa_session_view::catalogue_metadata::CatalogueMetadata;
+use nessa_session_view::catalogue_payload;
+use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::catalogue::{
     validate_catalogue_progress, validate_manifest_entry, validate_resolved, CataloguePass,
     CatalogueProgress, EntryKey, ManifestEntry, ResolvedEntry, MAX_CATALOGUE_PAYLOAD_BYTES,
@@ -211,7 +211,6 @@ pub(super) fn entry_with_metadata(
     if manifest.deleted && !fenced {
         return Err(CacheError::Corrupt);
     }
-    // The second query acquires only the descriptor and length admitted above.
     let payload = connection
         .query_row(
             "SELECT payload FROM catalogue_entries

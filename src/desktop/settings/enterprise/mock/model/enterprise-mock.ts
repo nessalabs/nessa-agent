@@ -57,7 +57,7 @@ export interface EnterpriseMock {
 }
 
 export type Refusal =
-  | "forbidden"
+  | "not_allowed"
   | "name_empty"
   | "enterprise_last_admin"
   | "enterprise_of_one"
@@ -191,7 +191,7 @@ function refusalFor(
   if (state.kind === "enterprise" && ALONE_ONLY.has(change.kind))
     return "enterprise_has_orgs"
   if (OWN_ORG_ADMIN.has(change.kind) ? !isOrgAdmin(state) : !isAdmin(state))
-    return "forbidden"
+    return "not_allowed"
   if (
     !fresh(state) &&
     state.kind === "enterprise" &&
@@ -245,8 +245,6 @@ function refusalFor(
       return undefined
   }
 }
-
-export const ownOrgChange = (change: EnterpriseChange) => OWN_ORG_ADMIN.has(change.kind)
 
 const JOINED_ORGS: readonly Organization[] = [
   { id: "org-orbit", name: "Orbit", state: "joined", rule: DEFAULT_RULE },

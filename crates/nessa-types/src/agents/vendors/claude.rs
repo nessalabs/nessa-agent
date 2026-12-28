@@ -2,7 +2,7 @@ use super::named;
 use crate::agents::launch::{
     BundledAdapter, LaunchFacts, ShellVariable, ShellVariableRole, TerminalProgram,
 };
-use crate::agents::{AccountKind, AgentCredentialKind, AgentDescriptor, Credential};
+use crate::agents::{AccountKind, AgentCredentialKind, AgentDescriptor, Credential, UsualModel};
 
 /// Claude's facts.
 pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
@@ -143,6 +143,10 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     key_hint: None,
     terminal_apps: &[named("claude"), named("claude-code")],
     composer_default_model: Some(named("claude-opus-5")),
+    usual_model: Some(UsualModel {
+        model: named("claude-opus-5-5"),
+        plans: false,
+    }),
 };
 
 impl crate::agents::AgentId {

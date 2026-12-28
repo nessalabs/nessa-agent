@@ -1,4 +1,3 @@
-/** Voice chat: a realtime call from a conversation's composer. See `docs/design/voice-chat.md`. */
 export {
   VoiceController,
   type VoiceSnapshot,
@@ -12,12 +11,11 @@ export type {
 export {
   voiceGateway,
   voiceKeyGateway,
-  type VoiceClient,
+  type VoiceCalls,
   type VoiceKeyGateway,
 } from "./adapters/voice-gateway"
 export { watchedVoiceKey, type WatchedVoiceKey } from "./adapters/watched-voice-key"
-export { webrtcTransport } from "./adapters/webrtc-transport"
-export { scriptedTransport } from "./adapters/scripted-transport"
+export { lazyTransports } from "./adapters/lazy-transports"
 export { storeConversations } from "./adapters/store-chats"
 export { followCallWithPill, type CallPillHost } from "./application/call-pill"
 export { keepCallChat } from "./application/call-chat"

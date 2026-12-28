@@ -1,10 +1,7 @@
-//! Fetching a held file against a scripted source, a recording pause and an
-//! in-memory part file: assembly, resume, verification, busy retries and
-//! refusals, with no clock and no file system.
 use super::*;
 use crate::read_only_sync::domain::HELD_FILE_RANGE_BYTES;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_session_view::domain::ConversationId;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -27,8 +24,6 @@ fn named_as(bytes: &[u8], digest: [u8; 32]) -> HeldFile {
     .unwrap()
 }
 
-/// What the gateway answers, in order. With no script left, it answers the
-/// range asked from `bytes`.
 struct Source {
     bytes: Vec<u8>,
     script: VecDeque<Result<RangeAnswer, GatewayError>>,
@@ -81,24 +76,18 @@ impl Pauses {
     }
 }
 
-/// The output and part, in memory, and where their lifecycle ended.
 #[derive(Default)]
 struct Part {
     output: Option<Vec<u8>>,
-    /// Something at the output's name that is not a regular file of the size.
     output_is_other: bool,
-    /// Times an unheld part was asked to be removed.
     unheld_removals: usize,
     bytes: Vec<u8>,
     kept: Option<Vec<u8>>,
     discarded: bool,
     restarted: bool,
-    /// Steps that fail.
     fail: Vec<FileStep>,
-    /// Bytes another writer adds to the part after each of ours.
     foreign: Vec<u8>,
     output_appears: bool,
-    /// Set when the part is re-read, so a deadline can arrive during the hash.
     end_during_read: Option<Arc<AtomicBool>>,
 }
 impl Part {
@@ -116,7 +105,6 @@ impl Part {
     }
 }
 fn pieces(bytes: &[u8], visit: &mut dyn FnMut(&[u8])) -> u64 {
-    // In pieces, as a file is read.
     for piece in bytes.chunks(1000) {
         visit(piece);
     }
@@ -193,7 +181,7 @@ impl FetchFiles for Part {
 
 fn busy_answer() -> Result<RangeAnswer, GatewayError> {
     Err(GatewayError::HeldFile(HeldFileRefusal::Conversation(
-        ConversationErrorCode::TemporarilyUnavailable,
+        SessionErrorCode::Busy,
     )))
 }
 
@@ -234,16 +222,12 @@ fn a_kept_part_is_resumed_from_its_length_and_hashed_with_the_rest() {
     let mut part = Part::holding(&bytes[..RANGE + 10]);
     let progress =
         fetch_held_file(&mut source, &Pauses::default(), &mut part, &file, &|| false).unwrap();
-    // What is left is less than one range: the last, short one.
     assert_eq!(source.asked, [(RANGE as u64 + 10, HELD_FILE_RANGE_BYTES)]);
     assert_eq!(progress.resumed_from, RANGE as u64 + 10);
     assert_eq!(progress.ranges, 1);
     assert_eq!(part.kept.as_deref(), Some(&bytes[..]));
 }
 
-/// Review P2 (PR #765): a complete part is never taken in place of the
-/// gateway's answer. Its last range is asked again, and kept only when
-/// answered as that range.
 #[test]
 fn a_complete_part_still_asks_the_gateway_for_its_last_range() {
     let bytes = content(2 * RANGE + 5);
@@ -271,10 +255,10 @@ fn a_complete_part_the_gateway_refuses_or_misanswers_keeps_nothing() {
     for (answer, cause) in [
         (
             Err(GatewayError::HeldFile(HeldFileRefusal::Conversation(
-                ConversationErrorCode::AttachmentNotFound,
+                SessionErrorCode::AttachmentNotFound,
             ))),
             FetchCause::Gateway(GatewayError::HeldFile(HeldFileRefusal::Conversation(
-                ConversationErrorCode::AttachmentNotFound,
+                SessionErrorCode::AttachmentNotFound,
             ))),
         ),
         (
@@ -303,7 +287,6 @@ fn a_complete_part_the_gateway_refuses_or_misanswers_keeps_nothing() {
         assert_eq!(source.asked.len(), 1);
         assert_eq!(failure.progress.ranges, 0);
         assert_eq!(part.kept, None);
-        // The part stays for a run the gateway answers.
         assert!(!part.discarded);
         assert_eq!(part.bytes, bytes);
     }
@@ -347,8 +330,6 @@ fn bytes_that_are_not_the_named_digest_discard_the_part_and_keep_nothing() {
             cleanup: PartCleanup::Removed
         }
     );
-    // Nothing of the file is kept, so nothing counts as reached; the ranges
-    // read are still counted.
     assert_eq!(failure.progress.reached, 0);
     assert_eq!(failure.progress.ranges, 2);
     assert!(part.discarded);
@@ -452,8 +433,6 @@ fn a_deadline_during_a_mismatched_reread_is_not_an_integrity_failure() {
     assert_eq!(part.kept, None);
 }
 
-/// Review P2-1: the check holds for what the part holds on disk, not for the
-/// bytes this run sent it. Another writer's bytes in the part fail it.
 #[test]
 fn bytes_another_writer_added_to_the_part_fail_the_check_and_nothing_is_kept() {
     let bytes = content(RANGE + 3);
@@ -504,7 +483,6 @@ fn an_output_already_there_is_kept_only_when_it_is_the_file() {
     let bytes = content(RANGE + 3);
     let mut absent = Part::default();
     assert_eq!(kept_output(&mut absent, &named(&bytes)), Ok(None));
-    // No output decides nothing, so a part is left for the fetch to resume.
     assert_eq!(absent.unheld_removals, 0);
     let mut same = Part {
         output: Some(bytes.clone()),
@@ -584,7 +562,6 @@ fn each_range_has_its_own_retries() {
         .then(busy_answer())
         .then(busy_answer())
         .then(busy_answer());
-    // The first range used all three retries; the second gets three again.
     source.script.push_back(Ok(RangeAnswer {
         offset: 0,
         bytes: bytes[..RANGE].to_vec(),
@@ -630,10 +607,10 @@ fn a_range_busy_past_the_bound_fails_typed_and_keeps_the_part() {
 fn refusals_other_than_busy_fail_at_once_and_keep_the_part() {
     for cause in [
         GatewayError::HeldFile(HeldFileRefusal::Conversation(
-            ConversationErrorCode::AttachmentNotFound,
+            SessionErrorCode::AttachmentNotFound,
         )),
         GatewayError::HeldFile(HeldFileRefusal::Conversation(
-            ConversationErrorCode::ConversationDeleted,
+            SessionErrorCode::SessionDeleted,
         )),
         GatewayError::HeldFile(HeldFileRefusal::Forbidden),
         GatewayError::Closed(None),

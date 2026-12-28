@@ -1,11 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import {
-  derivePairingValues,
-  pairingArrayOwner,
-  pairingValueSchema,
-} from "./pairing-values.mjs"
+import { derivePairingValues, pairingValueSchema } from "./pairing-values.mjs"
 
 test("owner publication derives every identity/key array and compiled value", () => {
   const values = JSON.parse(
@@ -52,7 +48,6 @@ test("owner publication derives every identity/key array and compiled value", ()
       assert.equal(node.minItems, width)
       assert.equal(node.maxItems, width)
       assert.deepEqual(node.items, { type: "integer", minimum: 0, maximum: 255 })
-      assert.equal(pairingArrayOwner(node), `nessa_auth::domain::pairing::${name}`)
     }
     assert.match(
       derived.rust,
@@ -112,22 +107,6 @@ for (const name of ["identityBytes", "deviceKeyBytes", "manualCodeBytes"]) {
     })
   })
 }
-
-test("pairing array owner refuses inherited names at direct lookup", () => {
-  for (const name of ["toString", "__proto__", "constructor"]) {
-    assert.throws(() => pairingArrayOwner({ "x-pairing-byte-array": name }), {
-      name: "Error",
-      message: `Unknown pairing value owner: ${name}`,
-    })
-  }
-  for (const name of ["InvitationId", "ConsentIntentId", "AttemptId", "DeviceKey"]) {
-    assert.equal(
-      pairingArrayOwner({ "x-pairing-byte-array": name }),
-      `nessa_auth::domain::pairing::${name}`,
-    )
-  }
-  assert.equal(pairingArrayOwner({}), undefined)
-})
 
 test("a manual code node takes the owner's display length and refuses other forms", () => {
   for (const manualCodeBytes of [8, 11]) {

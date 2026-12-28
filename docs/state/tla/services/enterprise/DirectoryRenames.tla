@@ -1,5 +1,5 @@
 ---- MODULE DirectoryRenames --------------------------------------------------
-\* Enterprise layer, E5 (ENT-5): directory.search a page at a time while
+\* Enterprise layer, E5 (ENT-5): enterprise.searchPeople a page at a time while
 \* people are renamed. The sort key is (name, person id), and an enterprise
 \* admin can change a name, which moves the person's key. The authority owns
 \* each person's name and stamps the person's record with the revision of the

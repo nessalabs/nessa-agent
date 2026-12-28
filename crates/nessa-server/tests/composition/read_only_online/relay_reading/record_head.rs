@@ -1,4 +1,3 @@
-//! One enrolled binary Head behind the existing direct and joined relay.
 use super::{completion, Device, Gateway, Time, Wall, REFUSED};
 use crate::composition::read_only_online_tests::fixtures::{Setup, WireClient};
 use nessa_auth::{
@@ -8,16 +7,20 @@ use nessa_auth::{
 use nessa_client_core::{
     pairing::NativeClientError,
     retained::{
-        dial_gateway, JoinedRecordCommitFixture, JoinedRecordDisposition, PhoneStamp, ReadFailure,
+        dial_pinned, JoinedRecordCommitFixture, JoinedRecordDisposition, PhoneStamp, ReadFailure,
         ReadStop, ReaderAccess, ReaderRole, RecordPilotEndpoint, RetainedCache,
         RetainedEnrollmentClient, RetainedProgress, RetainedTranscript,
     },
 };
+use nessa_contract_sessions::{
+    limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS},
+    shapes::SessionsGetRecordsHeadParams,
+};
+use nessa_data::local::rusqlite::{params, Connection, OpenFlags};
 use nessa_device_client::{JoinedRetainedRoute, NativeSession};
-use nessa_local_database::rusqlite::{params, Connection, OpenFlags};
+use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
 use nessa_protocol::{
     clock::Clock,
-    conversation::domain::ConversationId,
     pairing::{
         wire::{
             decode_reply, encode_request, NativePairingReply, NativePairingRequest,
@@ -25,12 +28,9 @@ use nessa_protocol::{
         },
         EnrollmentChannel,
     },
-    product::generated::{
-        product_method, ConversationRecordsHeadParams, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-        MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS,
-    },
     relay::RelayAddress,
 };
+use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::{
     application::{Access, RecordHeadSource, RecordSource, ScopeAuthorizer, SourceError},
     domain::{CapabilitySupport, Page, PageRequest, Scope, SourceHead},
@@ -82,8 +82,6 @@ enum AtCommit {
     Expire,
 }
 
-// The same socket owner provides the physical interrupt, underneath the one
-// verified Nessa TLS stream. No secondary reader or TLS engine is created.
 struct EnrolledIo {
     tls: NativeTransport<TcpSessionIo>,
     interrupt: Arc<dyn SessionInterrupt>,
@@ -134,7 +132,7 @@ impl std::fmt::Display for ProbeRefusal {
 fn dial(device: &Device, relay: Option<&RelayAddress>) -> Result<TcpStream, ProbeRefusal> {
     let socket = match relay {
         None => TcpStream::connect_timeout(&device.address, WAIT),
-        Some(relay) => dial_gateway(&REFUSED.to_string(), Some((relay, &device.pin)), None, WAIT),
+        Some(relay) => dial_pinned(Some(REFUSED), Some((relay, &device.pin)), WAIT),
     }
     .map_err(|_| ProbeRefusal::Dial)?;
     socket.set_read_timeout(Some(WAIT)).unwrap();
@@ -143,8 +141,6 @@ fn dial(device: &Device, relay: Option<&RelayAddress>) -> Result<TcpStream, Prob
 }
 
 fn expect_revoked_status(device: &Device, relay: Option<&RelayAddress>) {
-    // A separate pinned status exchange proves the published registry decision
-    // without letting its local cleanup erase the fixture's saved evidence.
     let tls = NativeTransport::connect(
         dial(device, relay).unwrap(),
         &device.identity,
@@ -316,7 +312,6 @@ fn enrolled_head_matches_the_existing_product_read_on_direct_and_relay() {
     device.wait_registered();
     for route in [None, Some(&relay)] {
         expect_revoked_status(&device, route);
-        // The current registry refusal is terminal for the selected carrier.
         assert!(matches!(
             open_probe(&device, route, before.scope(), false),
             Err(ProbeRefusal::Refused)
@@ -568,7 +563,6 @@ fn assert_warm_native_session_record_pages(joined: bool, issued_owner: bool) {
     let cache_path = root.join(state_directory).join("retained.sqlite3");
     let conversation = ConversationId::new(&setup.conversation).unwrap();
 
-    // Warm the same physical profile via its ordinary authorized read.
     let initial = NativeSession::open(root, state_directory, Some(device.address), None).unwrap();
     let refresh = initial.refresh(ReadStop::new()).unwrap();
     assert!(refresh.read().unwrap().result().as_ref().unwrap().complete);
@@ -581,8 +575,6 @@ fn assert_warm_native_session_record_pages(joined: bool, issued_owner: bool) {
     initial.close().unwrap();
     drop(initial);
 
-    // The normal address is unusable; only the explicit pilot route can connect.
-    // Its ordinary saved read warms the exact same, already-existing cache.
     let native = NativeSession::open(root, state_directory, Some(REFUSED), None).unwrap();
     let stamp = native.bind_saved_receiver().unwrap();
     assert_eq!(
@@ -651,8 +643,6 @@ fn assert_warm_native_session_record_pages(joined: bool, issued_owner: bool) {
             })
         })
     };
-    // One real save emits a SaveUnit and a separate SaveComplete record.
-    // The native pilot admits one physical record per selected Page.
     gateway.commit_record_pilot();
     if !joined && !issued_owner {
         let stop = ReadStop::new();
@@ -709,7 +699,6 @@ fn assert_warm_native_session_record_pages(joined: bool, issued_owner: bool) {
         assert_eq!(reopened.downloaded(), before + step);
         assert_eq!(reopened.generation(), baseline.generation() + step);
         if step == 1 {
-            // The saved unit is durable; it does not publish before its seal.
             assert_eq!(reopened.applied(), baseline.applied());
             assert_eq!(reopened.facts(), baseline.facts());
         } else {
@@ -720,8 +709,6 @@ fn assert_warm_native_session_record_pages(joined: bool, issued_owner: bool) {
     native.close().unwrap();
     drop(native);
 
-    // Read the same database only after its owner drained. Compare the two
-    // suffix rows byte-for-byte with the gateway's independently read Page.
     let expected = expected_joined_rows(&device, &scope, before);
     assert_eq!(scoped_raw_rows_after(&cache_path, &scope, before), expected);
     if issued_owner {
@@ -1018,8 +1005,6 @@ fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
         assert_eq!((expected[0].0, expected[1].0), (1, 2));
 
         if use_relay {
-            // Actual enrolled state and the exact scope just observed through
-            // Product. Prove Bind/Page on that joined transport without a cache.
             let profile: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(device.root.join("profile.json")).unwrap())
                     .unwrap();
@@ -1087,7 +1072,6 @@ fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
             );
             assert_eq!(cache_opens.load(Ordering::SeqCst), 0);
             runtime.block_on(client.shutdown());
-            // The drained client still owns the pairing-state lock.
             drop(client);
             assert_eq!(&page.request.scope, scope);
             assert_eq!(page.request.after, 0);
@@ -1281,8 +1265,6 @@ fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
                 expected[..position as usize]
             );
         }
-        // The original mount spends its one allowance even if the gateway's
-        // host limit rejects an upstream-valid request.
         let relay = device.relay();
         let io = open_probe(&device, use_relay.then_some(&relay), scope, true).unwrap();
         let session = CapabilityRecordSession::connect(
@@ -1312,9 +1294,6 @@ fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
         assert!(matches!(source.page(&request), Err(SourceError::Denied)));
         session.close().unwrap();
 
-        // Repeat the prefix through the real retained client opener, not
-        // the fixture's binary session. The same Product-discovered scope
-        // and existing SQLite driver remain the authorities on both routes.
         let name = "native-adapter-staged.sqlite3";
         let relay = device.relay();
         let access = || ReaderAccess {
@@ -1345,15 +1324,16 @@ fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
         drop(retained);
         assert_eq!(scoped_raw_rows(&device, name, scope), expected[..1]);
 
-        // Keep one separately authenticated Product connection open across
-        // this attempt, rather than dialing again after interruption.
         let mut product = WireClient::connect(&device.root);
-        let params = ConversationRecordsHeadParams {
-            conversation_id: setup.conversation.clone(),
+        let params = SessionsGetRecordsHeadParams {
+            session_id: setup.conversation.clone(),
             receiver_id: device.receiver.clone(),
             access_epoch: device.access_epoch.to_string(),
         };
-        let product_head = product.call(product_method::CONVERSATION_RECORDS_HEAD, &params);
+        let product_head = product.call(
+            nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD,
+            &params,
+        );
         assert_eq!(product_head["ok"], true, "{product_head}");
 
         let stop = ReadStop::new();
@@ -1368,7 +1348,10 @@ fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
         );
         drop(retained);
 
-        let surviving = product.call(product_method::CONVERSATION_RECORDS_HEAD, &params);
+        let surviving = product.call(
+            nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD,
+            &params,
+        );
         assert_eq!(surviving["ok"], true, "{surviving}");
         assert_eq!(surviving["payload"], product_head["payload"]);
 

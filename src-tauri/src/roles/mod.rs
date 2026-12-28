@@ -5,7 +5,7 @@ mod panel_side;
 mod link_tests;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -107,6 +107,7 @@ pub fn nessa_ready(app: &AppHandle, deps: &HostDependencies, settings: &Settings
     });
     let peer = Peer {
         version: app.package_info().version.to_string(),
+        gateway_home: deps.gateway_home.as_deref().map(str::to_owned),
         session,
     };
     app.manage(NessaLink::new(
@@ -154,13 +155,9 @@ pub fn panel_ready(
         }
     };
     app.manage(tray::Present(tray_present));
-    let summon = shortcuts::SummonRegistration(Mutex::new(None));
-    shortcut::reregister_summon(
-        app,
-        &summon,
-        shortcuts::summon_accelerator(&deps.shortcuts.load()),
-    );
-    app.manage(summon);
+    if let Some(accelerator) = shortcuts::summon_accelerator(&deps.shortcuts.load()) {
+        shortcut::register(app, accelerator);
+    }
     if let Some(window) = app.get_webview_window(panel::MAIN_WINDOW) {
         if let Err(error) = panel::apply_configured_size(&window, settings) {
             host_log::warn(format!("could not size the panel: {error}"));
@@ -168,7 +165,11 @@ pub fn panel_ready(
         platform::bind_window(&window, settings);
     }
     if let Some(link) = app.try_state::<PanelLink>() {
-        link.listen(own, app.package_info().version.to_string());
+        link.listen(
+            own,
+            app.package_info().version.to_string(),
+            deps.gateway_home.clone(),
+        );
     }
 }
 

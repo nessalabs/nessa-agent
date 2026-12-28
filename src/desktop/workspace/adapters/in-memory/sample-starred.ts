@@ -1,4 +1,3 @@
-/** Sample sessions in the Starred section: #desktop-app and #release. */
 import {
   edited,
   exchange,
@@ -36,7 +35,7 @@ export const starredSamples: readonly SampleSession[] = [
         version: 1,
         name: "pane-layout-plan.md",
         digest: "sha256:pane-layout-plan",
-        mimeType: "text/markdown",
+        mediaType: "text/markdown",
         size: 4_210,
       },
       {
@@ -45,7 +44,7 @@ export const starredSamples: readonly SampleSession[] = [
         version: 1,
         name: "drop-target.png",
         digest: "sha256:drop-target",
-        mimeType: "image/png",
+        mediaType: "image/png",
         size: 182_400,
       },
     ],
@@ -63,10 +62,6 @@ export const starredSamples: readonly SampleSession[] = [
         "agent",
         18,
         [
-          // Times, so this run is the waterfall the gateway sends: a bar on the
-          // header and each call on a shared axis. A step with no start is the
-          // same trace with the axis left out (`ToolTrace`). Written as steps,
-          // not a spread of `Part`, so the added times stay on that variant.
           {
             kind: "step",
             step: "read",
@@ -135,7 +130,6 @@ export const starredSamples: readonly SampleSession[] = [
     unread: true,
     approval: {
       id: "signing-import",
-      // One long word: a card that may allow it must draw it whole, wrapped.
       command:
         "security import build/certificates/nessa-developer-id-application-2026-10.p12 -k release.keychain",
       reason: "Imports a signing certificate into the release keychain.",

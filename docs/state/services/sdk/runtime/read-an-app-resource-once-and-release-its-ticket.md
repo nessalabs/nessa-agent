@@ -7,10 +7,10 @@ summary: "The gateway reads an app's HTML once and returns metadata with a singl
 parent: "sdk-runtime"
 sources:
   - "crates/nessa-conversation/src/application/mcp_apps.rs"
-  - "crates/nessa-conversation/src/mcp_servers/infrastructure/resource_tickets.rs"
+  - "crates/nessa-conversation-local/src/mcp_servers/infrastructure/resource_tickets.rs"
   - "crates/nessa-gateway/src/mcp_servers/entrypoint/http.rs"
-  - "crates/nessa-sdk/src/domain/mcp_apps/value_objects/ui_resource.rs"
-  - "crates/nessa-conversation/tests/mcp_servers/resource_tickets.rs"
+  - "crates/nessa-agent-domain/src/mcp_apps/value_objects/ui_resource.rs"
+  - "crates/nessa-conversation-local/tests/mcp_servers/resource_tickets.rs"
   - "crates/nessa-gateway/tests/mcp_servers/http.rs"
   - "crates/nessa-conversation/tests/conversation/app_calls.rs"
 diagramLinks:
@@ -45,7 +45,7 @@ stateDiagram-v2
 
 ## Further reading
 
-[Source](../../../../../crates/nessa-conversation/src/application/mcp_apps.rs) · [Related source](../../../../../crates/nessa-conversation/src/mcp_servers/infrastructure/resource_tickets.rs) · [Related tests](../../../../../crates/nessa-conversation/tests/mcp_servers/resource_tickets.rs)
+[Source](../../../../../crates/nessa-conversation/src/application/mcp_apps.rs) · [Related source](../../../../../crates/nessa-conversation-local/src/mcp_servers/infrastructure/resource_tickets.rs) · [Related tests](../../../../../crates/nessa-conversation-local/tests/mcp_servers/resource_tickets.rs)
 
 ## Model coverage
 

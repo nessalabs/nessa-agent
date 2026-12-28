@@ -39,14 +39,14 @@ function decision(askId: string, askedAt: number, outcome: DecisionOutcome): Dec
 const waiting = decision("w", 90, { state: "waiting" })
 const decided = decision("d", 95, {
   state: "decided",
-  settledBy: "chat" as const,
+  settledBy: "session" as const,
   text: "Wait",
   choice: 1,
   atMs: 96 * minute,
 })
 const ownWords = decision("o", 80, {
   state: "decided",
-  settledBy: "chat" as const,
+  settledBy: "session" as const,
   text: "Neither",
   atMs: 81 * minute,
 })
@@ -54,7 +54,6 @@ const replaced = decision("r", 85, { state: "replaced", atMs: 90 * minute })
 
 describe("decisions", () => {
   it("list what waits first, then in the gateway's order, whatever their clocks say", () => {
-    // Newest first as the gateway lists them; the oldest was asked by a clock ahead.
     const clockAhead = decision("c", 99, { state: "replaced", atMs: 99 * minute })
     expect(
       decisionsInOrder([decided, replaced, waiting, ownWords, clockAhead]).map(
@@ -182,14 +181,14 @@ describe("the decisions dialog's list", () => {
     expect(
       by({
         state: "decided",
-        settledBy: "chat" as const,
+        settledBy: "session" as const,
         text: "Wait",
         choice: 1,
         atMs: 0,
       }),
     ).toBe("You chose Wait")
     expect(
-      by({ state: "decided", settledBy: "chat" as const, text: "Later", atMs: 0 }),
+      by({ state: "decided", settledBy: "session" as const, text: "Later", atMs: 0 }),
     ).toBe("You answered in your own words")
     expect(
       by({

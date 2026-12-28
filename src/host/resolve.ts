@@ -5,10 +5,6 @@ import { linux } from "./linux"
 import { macos } from "./macos"
 import { other } from "./other"
 
-/**
- * Picks the host features for this process. The shell calls this once and
- * holds the result; tests call it with a stubbed environment.
- */
 export function resolveHost(
   ua = typeof navigator === "undefined" ? "" : navigator.userAgent,
   tauri = inTauri,
@@ -19,5 +15,4 @@ export function resolveHost(
   return other
 }
 
-/** The injected host for this page. */
 export const host: HostFeatures = resolveHost()

@@ -18,6 +18,7 @@ import type { SshGatewayInput } from "./gateway-registry"
 
 export interface SshHostsPorts {
   readonly registrations: () => Promise<readonly SshRegistration[]>
+  readonly onRegistrationsChanged?: (changed: () => void) => () => void
   readonly credential: (registrationId: string) => Promise<string>
   readonly appVersion: () => Promise<string | undefined>
   readonly forwards: {
@@ -59,10 +60,15 @@ const actionOf: Partial<Record<SshHostButton, SshHostAction>> = {
   remove: "remove",
 }
 
-export function createSshHosts(ports: SshHostsPorts): SshHostsController {
+export interface SshHosts extends SshHostsController {
+  registered(): readonly string[] | undefined
+}
+
+export function createSshHosts(ports: SshHostsPorts): SshHosts {
   const listeners = new Set<(view: SshHostsView) => void>()
   let listing: readonly HostListing[] | undefined
   let registrations: readonly SshRegistration[] = []
+  let registered: readonly string[] | undefined
   let forwards = new Map<string, SshForwardView>()
   let statuses = new Map<string, GatewayConnectionState>()
   const runs = new Map<string, SshHostRun>()
@@ -111,6 +117,10 @@ export function createSshHosts(ports: SshHostsPorts): SshHostsController {
     changed()
   })
 
+  const unsubscribeRegistrations = ports.onRegistrationsChanged?.(() => {
+    if (!disposed) void sync()
+  })
+
   let unlisten: (() => void) | null = null
   void ports.forwards
     .onChanged((report) => {
@@ -135,9 +145,12 @@ export function createSshHosts(ports: SshHostsPorts): SshHostsController {
     ])
     if (disposed) return
     appVersion = version
+    registered = read.map(({ gatewayId }) => gatewayId)
     const kept = handed.filter((host) =>
       read.some(
-        (each) => each.gatewayId === host.gatewayId && each.id === host.registrationId,
+        (each) =>
+          each.gatewayId === host.gatewayId &&
+          each.remoteGatewayId === host.registrationId,
       ),
     )
     if (kept.length !== handed.length) hand(kept)
@@ -156,9 +169,9 @@ export function createSshHosts(ports: SshHostsPorts): SshHostsController {
         .map(async (each): Promise<SshGatewayInput> => ({
           gatewayId: each.gatewayId,
           alias: each.sshAlias,
-          registrationId: each.id,
+          registrationId: each.remoteGatewayId,
           url: `ws://127.0.0.1:${bound.get(each.gatewayId)}`,
-          credential: await ports.credential(each.id),
+          credential: await ports.credential(each.remoteGatewayId),
         })),
     )
     if (disposed) return
@@ -258,6 +271,7 @@ export function createSshHosts(ports: SshHostsPorts): SshHostsController {
   return {
     sync,
     list,
+    registered: () => registered,
     view,
     subscribe(listener) {
       listeners.add(listener)
@@ -271,6 +285,7 @@ export function createSshHosts(ports: SshHostsPorts): SshHostsController {
       disposed = true
       listeners.clear()
       unsubscribeRegistry()
+      unsubscribeRegistrations?.()
       unlisten?.()
     },
   }

@@ -68,20 +68,19 @@ pub(super) struct PaneRect {
     pub height: f64,
 }
 
-pub(super) fn sheet_rect(owner: PaneRect) -> Option<PaneRect> {
-    let numbers = [owner.left, owner.top, owner.width, owner.height];
+pub(super) fn popup_rect(room: PaneRect, asked: Option<(f64, f64)>) -> Option<PaneRect> {
+    let numbers = [room.left, room.top, room.width, room.height];
     if !numbers.iter().copied().all(f64::is_finite) {
         return None;
     }
-    if owner.width < 240.0 || owner.height < 180.0 {
+    if room.width < 240.0 || room.height < 180.0 {
         return None;
     }
-    let margin = 28.0;
+    let (width, height) = asked.unwrap_or((room.width, room.height));
     Some(PaneRect {
-        left: owner.left + margin,
-        top: owner.top + margin,
-        width: owner.width - margin * 2.0,
-        height: owner.height - margin * 2.0,
+        width: width.min(room.width),
+        height: height.min(room.height),
+        ..room
     })
 }
 
@@ -206,27 +205,23 @@ mod tests {
     }
 
     #[test]
-    fn sheet_stays_inside_the_owning_tab() {
-        let owner = PaneRect {
+    fn a_popup_starts_at_its_asked_size_within_the_tab() {
+        let room = PaneRect {
             left: 10.0,
             top: 20.0,
             width: 800.0,
             height: 600.0,
         };
-        let sheet = sheet_rect(owner).expect("sheet");
-        assert!(sheet.left > owner.left);
-        assert!(sheet.top > owner.top);
-        assert!(sheet.left + sheet.width < owner.left + owner.width);
-        assert!(sheet.top + sheet.height < owner.top + owner.height);
-        assert_eq!(
-            sheet_rect(PaneRect {
-                left: 0.0,
-                top: 0.0,
-                width: 200.0,
-                height: 100.0,
-            }),
-            None
-        );
+        let small = popup_rect(room, Some((500.0, 550.0))).expect("room");
+        assert_eq!((small.width, small.height), (500.0, 550.0));
+        assert_eq!(popup_rect(room, Some((5_000.0, 5_000.0))), Some(room));
+        assert_eq!(popup_rect(room, None), Some(room));
+        let tight = PaneRect {
+            width: 200.0,
+            height: 100.0,
+            ..room
+        };
+        assert_eq!(popup_rect(tight, None), None);
     }
 
     struct SsoServer {

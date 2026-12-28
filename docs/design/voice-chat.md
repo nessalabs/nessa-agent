@@ -19,7 +19,7 @@ every agent and the transcript stays what was said.
 | What a call is told and may call (instructions, tools, transcription, voice) | `voice::domain::session` | code; minted into each call's client secret, and Nessa's window keeps to it |
 | Which chat a plugin's call may be about | Cedar's `conversation.act`, asked by `voice.startCall` | the plugin's rights to that chat, and to changing chats at all (`app_call.shape`); the pass goes to the plugin ([APPRIGHT-018](../../design/features/gateway/plugin-rights.md)) |
 | The names of the voice tools | `VoiceToolName` (`protocol/product/v1.json`) | generated for both sides |
-| Where realtime calls are minted and how the window connects | `voice::infrastructure::RealtimeProvider` | OpenAI by default; `NESSA_VOICE_REALTIME` names a file describing a scripted provider (the stress check's fake) |
+| Where realtime calls are minted and how the window connects | `voice::infrastructure::RealtimeProvider` | OpenAI by default; `NESSA_VOICE_REALTIME` names a file describing a scripted provider (the stress check's fake). A window the gateway serves to a browser may connect to that origin too |
 | Each key change and each call started | `DurableVoiceAudit` | `<namespace>/conversations/audit/voice`, one private file per record, never the key or a client secret |
 | The call, what was heard, what is waiting to be sent | `src/desktop/voice` (`VoiceController`) | memory, for the call's life |
 | What is sent to the agent | the workspace's `sendMessage` and `stopTurn` | the conversation, as if typed |
@@ -34,7 +34,7 @@ sequenceDiagram
     participant R as Realtime model
     participant A as Conversation's agent
     P->>W: voice button
-    W->>G: voice.startCall {conversationId}
+    W->>G: voice.startCall {sessionId}
     G->>G: audit call-started
     G->>R: mint client secret (key, session config)
     G-->>W: {transport, clientSecret, expiresAt, model, callUrl}
@@ -95,7 +95,7 @@ call is about the id the window chose for the new chat, which the gateway
 does not know yet: `voice.startCall` admits a call about a chat that is
 not there when Cedar says the caller may start one, asked as `channel.use`
 on the owner's channel (only the owner's own surface is permitted; a phone
-asks its own policy for `conversation.create`).
+asks its own policy for `sessions.create`).
 The voice's first `send_to_agent` sends the person's words as the first
 typed message would, which starts the chat, and the call goes on in the
 conversation that takes the home's place.
@@ -156,14 +156,14 @@ the icon in the Decisions view's top bar or on the chat's decision card.
 `voice.startCall` then names the ask too: the gateway builds the brief from
 its own record of the ask, gives the voice six reads and `pick_choice` in
 place of `send_to_agent` and `stop_agent`, and answers a grant that each
-`voice.read` names. The window hands the voice no chat of its own, refuses
+`voice.callTool` names. The window hands the voice no chat of its own, refuses
 `send_to_agent` and `stop_agent`, fills the Decisions viewer's draft on a
 pick (the viewer refuses it once the answer is decided or going), drops a
 read answered after the call moved on, and ends the call once the voice was
 told the decision was made. Setting up the call pauses the ask's auto-pick
 on the gateway, before the call is handed out, and the window never pauses
 or resumes it. Each person keeps at most 64 live grants, the oldest let go
-first. A read answers its text and, for `read_chat`, `read_file` and
+first. A read answers its text and, for `read_session`, `read_file` and
 `read_change`, the offset the next page starts at. A decision call that drops or fails
 says so on its own toggle, so the window's "call ended" notice is not shown
 for it. Every read, answered or refused, is recorded with the grant, tool,
@@ -237,9 +237,9 @@ be done on a Mac.
 
 ## The gateway's key
 
-`voice.status`, `voice.saveKey {key}`, `voice.forgetKey` are
-`credential.manage`; `voice.startCall {conversationId}` is
-`conversation.write`. Cedar admits each by its manifest grant; a call is
+`voice.getStatus`, `voice.setKey {key}`, `voice.deleteKey` are
+`voice.manage`; `voice.startCall {sessionId}` is
+`voice.change`. Cedar admits each by its manifest grant; a call is
 also admitted to its one conversation (read and act there, and it must
 exist, except for the owner starting a new chat by voice), so no call is
 minted about a chat the caller cannot use.
@@ -248,7 +248,7 @@ Every change is recorded before it is made and its outcome after, under
 one operation id, so a request is never read as its effect. A mint runs on
 its own task: a caller that goes away mid-mint still leaves its outcome on
 record. A change or mint whose outcome cannot be recorded is answered
-`voice_audit_unavailable`, never as a success (a saved key stays saved; a minted
+`audit_unavailable`, never as a success (a saved key stays saved; a minted
 secret is not handed out). A failure whose record cannot be kept is still
 answered as that failure, and said in the log.
 
@@ -260,7 +260,7 @@ to `apiBase`. OpenAI is the default, never named by a file.
 | --- | --- | --- | --- | --- |
 | K1 | vault locked | any | `vault_locked` | — |
 | K2 | no key / key | `saveKey` with a key outside the shape (empty, over 256 bytes, not printable ASCII) | `invalid_request`, nothing changes | — |
-| K3 | no key / key | `saveKey` | record first, then the vault entry written; `audit_unavailable` and nothing changes when the record cannot be kept; `voice_storage_unavailable` when the write fails | requested, then saved or failed |
+| K3 | no key / key | `saveKey` | record first, then the vault entry written; `audit_unavailable` and nothing changes when the record cannot be kept; `unavailable` when the write fails | requested, then saved or failed |
 | K4 | key | `forgetKey` | record first, then the entry deleted | requested, then forgotten or failed |
 | K5 | no key | `forgetKey` | answers no key | — |
 | K6 | no key | `startCall` | `voice_key_missing` | — |
@@ -268,14 +268,16 @@ to `apiBase`. OpenAI is the default, never named by a file.
 | K8 | key | `startCall`, provider refuses the key (401/403) | `voice_key_rejected` | requested, then refused |
 | K9 | key | `startCall`, provider unreachable, times out, or answers malformed | `voice_unreachable` | requested, then refused |
 
-The key is never logged, audited, or returned; `voice.status` says only
+The key is never logged, audited, or returned; `voice.getStatus` says only
 whether one is saved.
 
 ## Checks
 
-- Gateway: `crates/nessa-gateway/tests/voice` — K1–K9 with a scripted provider,
+- Gateway: `crates/nessa-gateway-sessions/src/voice/tests.rs` — K1–K9 with a scripted provider,
   a memory secret and a recording audit, and a caller gone mid-mint; the
-  OpenAI request and answer beside the adapter; the methods at the socket
+  OpenAI request and answer beside the adapter; the handlers over stand-ins
+  (doors, causes, what was recorded) in
+  `crates/nessa-gateway-sessions/tests/voice.rs`; the methods at the socket
   (grants, shapes, no key in any answer) in
   `crates/nessa-gateway/tests/product/socket/voice.rs`.
 - Window: `src/desktop/voice/**/*.test.ts` — V1–V22 on a fake transport and a

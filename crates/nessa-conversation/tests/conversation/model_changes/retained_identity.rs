@@ -1,10 +1,12 @@
-//! Retries and restored model effects use their retained authoritative records.
 use super::*;
+use crate::application::SubmittedMessage;
+use nessa_session_view::domain::ConversationModelId;
+use uuid::Uuid;
 
 #[tokio::test]
 async fn a_model_request_stays_pending_until_usage_limit_invalidation_commits() {
     use crate::infrastructure::LocalScheduledMessages;
-    use nessa_local_database::rusqlite::Connection;
+    use nessa_data::local::rusqlite::Connection;
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
@@ -125,19 +127,13 @@ async fn a_submission_retry_keeps_its_original_budget_after_a_model_change() {
             .unwrap();
         let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
         tokio::time::timeout(Duration::from_secs(5), async {
-            while !live.agent.idle_for_approval_change().await {
+            while !live.agent.state().unfinished().is_empty() {
                 tokio::task::yield_now().await;
             }
         })
         .await
         .unwrap();
-        let before = live
-            .agent
-            .session_manager()
-            .snapshot()
-            .await
-            .unwrap()
-            .invocations[0]
+        let before = live.agent.session().snapshot().await.unwrap().invocations[0]
             .request
             .clone();
         service
@@ -160,13 +156,7 @@ async fn a_submission_retry_keeps_its_original_budget_after_a_model_change() {
             .await
             .unwrap();
         assert_eq!(retried.execution_id, first.execution_id);
-        let after = live
-            .agent
-            .session_manager()
-            .snapshot()
-            .await
-            .unwrap()
-            .invocations[0]
+        let after = live.agent.session().snapshot().await.unwrap().invocations[0]
             .request
             .clone();
         assert_eq!(after, before);
@@ -202,7 +192,7 @@ async fn a_submission_retry_keeps_its_original_budget_after_a_model_change() {
                 service
                     .submit(id.clone(), retry_actor, "saved".into(), retry_message, mode)
                     .await,
-                Err(ConversationError::Agent(AgentError::SubmissionConflict))
+                Err(ConversationError::IdTaken)
             ));
         }
         service
@@ -220,7 +210,7 @@ async fn a_submission_retry_keeps_its_original_budget_after_a_model_change() {
             *provider.output_reservations.lock().unwrap(),
             vec![4096, 2048]
         );
-        let fresh_snapshot = live.agent.session_manager().snapshot().await.unwrap();
+        let fresh_snapshot = live.agent.session().snapshot().await.unwrap();
         let fresh = &fresh_snapshot
             .invocations
             .iter()
@@ -230,7 +220,15 @@ async fn a_submission_retry_keeps_its_original_budget_after_a_model_change() {
         assert_eq!(fresh.reserved_output_tokens, 2048);
         assert_eq!(
             fresh.estimated_input_tokens,
-            u64::from(live.agent.capabilities().limits().max_context_window() - 2048)
+            u64::from(
+                live.agent
+                    .about()
+                    .model_limits()
+                    .clone()
+                    .limits()
+                    .max_context_window()
+                    - 2048
+            )
         );
         service.shutdown().await.unwrap();
     }
@@ -344,7 +342,7 @@ async fn a_model_effect_requires_the_matching_committed_request() {
         .await
         .unwrap();
     service.close(id.clone(), caller()).await.unwrap();
-    let raw = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let raw = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     for mutation in [
         "UPDATE model_requests SET initiator='other-person'",
         "UPDATE model_requests SET surface='other-window'",

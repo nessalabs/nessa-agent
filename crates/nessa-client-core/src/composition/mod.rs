@@ -17,9 +17,8 @@ use crate::read_only_sync::entrypoint::{
 };
 use crate::read_only_sync::infrastructure::cache::ReadOnlyCache;
 use crate::CommandError;
-use nessa_protocol::product::generated::{
-    MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS,
-};
+use nessa_contract_sessions::limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS};
+use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
 use nessa_sync::replication::domain::Limits;
 use std::io::{Read, Write};
 use std::process::ExitCode;

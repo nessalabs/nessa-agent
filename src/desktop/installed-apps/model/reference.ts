@@ -8,11 +8,9 @@ export type ChatListing = "listed" | "unlisted" | "unread"
 
 function chatOf(value: unknown): string | undefined {
   if (value === null || typeof value !== "object") return undefined
-  const { kind, conversationId } = value as Partial<Record<string, unknown>>
-  return kind === "chat" &&
-    typeof conversationId === "string" &&
-    conversationId.length > 0
-    ? conversationId
+  const { kind, sessionId } = value as Partial<Record<string, unknown>>
+  return kind === "session" && typeof sessionId === "string" && sessionId.length > 0
+    ? sessionId
     : undefined
 }
 

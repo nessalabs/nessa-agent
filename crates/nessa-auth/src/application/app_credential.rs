@@ -1,8 +1,3 @@
-//! Structural validation for an app binding supplied by the credential owner.
-//!
-//! An issuance journal entry alone is not app approval. The approved binding
-//! must be read separately from the same committed credential state. This
-//! value does not check Cedar policy, verify a secret, or admit a session.
 use super::{
     origin::CredentialOrigin,
     ports::{AccessError, AccessSnapshot, CredentialEvidence, PortFuture},
@@ -10,14 +5,14 @@ use super::{
 use crate::domain::{
     AudienceId, CredentialId, Initiator, IssuanceCause, OrganizationId, PrincipalId,
 };
-use nessa_types::{app_identity::ExtensionAppId, app_rights::AppRight};
+use nessa_types::{app_identity::ExtensionAppId, app_rights::PluginRight};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AppRights(BTreeSet<AppRight>);
+pub struct AppRights(BTreeSet<PluginRight>);
 
 impl AppRights {
-    pub fn new(first: AppRight, others: &[AppRight]) -> Self {
+    pub fn new(first: PluginRight, others: &[PluginRight]) -> Self {
         Self(
             std::iter::once(first)
                 .chain(others.iter().copied())
@@ -29,17 +24,16 @@ impl AppRights {
         Self(
             names
                 .iter()
-                .filter_map(|name| AppRight::named(name))
+                .filter_map(|name| PluginRight::named(name))
                 .collect(),
         )
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = AppRight> + '_ {
+    pub fn iter(&self) -> impl Iterator<Item = PluginRight> + '_ {
         self.0.iter().copied()
     }
 }
 
-/// One approved owner command. This is not a deserializable Product request.
 pub struct IssueAppCredential {
     pub request_id: String,
     pub credential_id: CredentialId,
@@ -48,8 +42,6 @@ pub struct IssueAppCredential {
     pub expires_at: u64,
 }
 
-/// Secret-free facts retained by the credential owner for one approved issue.
-/// This input is for an authority adapter, not for Product request decoding.
 pub struct ApprovedAppIssue {
     pub app: ExtensionAppId,
     pub rights: AppRights,
@@ -69,8 +61,6 @@ pub struct AppCredentialBinding {
 }
 
 impl AppCredentialBinding {
-    /// Resolve the approval for this app credential in an existing access read.
-    /// Missing app approval has no default: this seam is only for app lookups.
     pub fn lookup(
         snapshot: &AccessSnapshot,
         approval: Option<&ApprovedAppIssue>,
@@ -109,13 +99,11 @@ impl AppCredentialBinding {
     }
 }
 
-/// Current access and approved app scope read from one committed revision.
 pub struct AppCredentialSnapshot {
     pub(crate) access: AccessSnapshot,
     pub(crate) binding: AppCredentialBinding,
 }
 
-/// App proof and revalidation, owned by the existing credential registry.
 pub trait AppCredentials: Send + Sync {
     fn verify_app<'a>(
         &'a self,
@@ -127,6 +115,13 @@ pub trait AppCredentials: Send + Sync {
         &'a self,
         credential: &'a CredentialId,
     ) -> PortFuture<'a, AppCredentialSnapshot>;
+
+    fn live_app<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        principal: &'a PrincipalId,
+        now: u64,
+    ) -> PortFuture<'a, Option<AppCredentialSnapshot>>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -145,11 +140,8 @@ pub trait AppReaches: Send + Sync {
     ) -> Result<Option<AppReach>, AccessError>;
 }
 
-/// The namespace every app principal is minted in.
 pub const APP_PRINCIPAL_PREFIX: &str = "app:";
 
-/// Whether `principal` is named as an app's own: the cheap test for whose
-/// work is governed. Only an app credential held by it proves it is one.
 pub fn is_app_principal(principal: &PrincipalId) -> bool {
     principal.as_str().starts_with(APP_PRINCIPAL_PREFIX)
 }
@@ -221,7 +213,7 @@ mod tests {
         };
         let approval = ApprovedAppIssue {
             app: ExtensionAppId::new(app).unwrap(),
-            rights: AppRights::new(AppRight::ChatsRead, &[AppRight::ChatsChange]),
+            rights: AppRights::new(PluginRight::SessionsRead, &[PluginRight::SessionsChange]),
             organization,
             audience,
             subject,
@@ -259,6 +251,15 @@ mod tests {
                 Ok(copy_snapshot(self.current))
             })
         }
+
+        fn live_app<'a>(
+            &'a self,
+            _: &'a OrganizationId,
+            _: &'a PrincipalId,
+            _: u64,
+        ) -> PortFuture<'a, Option<AppCredentialSnapshot>> {
+            Box::pin(async { Ok(None) })
+        }
     }
 
     struct AppEntry;
@@ -291,16 +292,14 @@ mod tests {
 
     #[test]
     fn current_app_session_refuses_each_change_to_the_admitted_binding() {
-        let snapshot = |receipt: &str, app: &str, operation: AppRight, revision| {
+        let snapshot = |receipt: &str, app: &str, operation: PluginRight, revision| {
             let (mut access, mut approval) = fixture("fixture", Some(receipt), app);
             access.revision = revision;
             approval.rights = AppRights::new(operation, &[]);
-            // Each pair is internally valid at its own revision. Only the
-            // admitted session's original facts distinguish the fresh cases.
             let binding = AppCredentialBinding::lookup(&access, Some(&approval)).unwrap();
             AppCredentialSnapshot { access, binding }
         };
-        let initial = snapshot("approval", "notebook", AppRight::ChatsRead, 2);
+        let initial = snapshot("approval", "notebook", PluginRight::SessionsRead, 2);
         let original = Snapshots {
             entry: &initial,
             current: &initial,
@@ -330,20 +329,20 @@ mod tests {
                 .execute(&session),
             )
         };
-        let unchanged = snapshot("approval", "notebook", AppRight::ChatsRead, 3);
+        let unchanged = snapshot("approval", "notebook", PluginRight::SessionsRead, 3);
         assert_eq!(reread(&unchanged), Ok(initial.binding.clone()));
         for (field, fresh) in [
             (
                 "origin",
-                snapshot("other-approval", "notebook", AppRight::ChatsRead, 3),
+                snapshot("other-approval", "notebook", PluginRight::SessionsRead, 3),
             ),
             (
                 "namespace",
-                snapshot("approval", "calendar", AppRight::ChatsRead, 3),
+                snapshot("approval", "calendar", PluginRight::SessionsRead, 3),
             ),
             (
                 "rights",
-                snapshot("approval", "notebook", AppRight::ChatsChange, 3),
+                snapshot("approval", "notebook", PluginRight::SessionsChange, 3),
             ),
         ] {
             assert_eq!(
@@ -352,7 +351,7 @@ mod tests {
                 "{field}"
             );
         }
-        let stale = snapshot("approval", "calendar", AppRight::ChatsRead, 1);
+        let stale = snapshot("approval", "calendar", PluginRight::SessionsRead, 1);
         assert_eq!(reread(&stale), Err(AccessError::StaleRevision));
     }
 
@@ -363,7 +362,7 @@ mod tests {
         assert_eq!(binding.app().as_str(), "notebook");
         assert_eq!(
             binding.rights().iter().collect::<Vec<_>>(),
-            [AppRight::ChatsRead, AppRight::ChatsChange]
+            [PluginRight::SessionsRead, PluginRight::SessionsChange]
         );
     }
 

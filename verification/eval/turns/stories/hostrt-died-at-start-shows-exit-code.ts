@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, mock, story } from "../../src/index.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 type Config = {
   agents: { runtimes: Record<string, { command: string; args: string[] }> }
@@ -39,15 +40,15 @@ export default story(
     launchThroughDyingProgram(world.gateway.namespace)
     await world.server.restart()
     const client = await people.owner.connect({ app: true })
-    const refused = await client.conversation.create({ agent: "opencode" }).then(
+    const refused = await newChat(client, { agent: "opencode" }).then(
       () => undefined,
-      (error: { code?: string; message?: string }) => error,
+      (error: { code?: string; message?: string; details?: unknown }) => error,
     )
     assert.ok(refused, "an agent that exits at start opened a session")
     assert.equal(refused.code, "agent_exited", JSON.stringify(refused))
-    assert.equal(refused.message, "Agent stopped at start (exit code 3)")
+    assert.deepEqual(refused.details, { code: 3 })
     assert.ok(
-      !String(refused.message).includes("sandbox"),
+      !JSON.stringify([refused.message, refused]).includes("sandbox"),
       "what the agent printed reached the client",
     )
   },

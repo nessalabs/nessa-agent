@@ -1,0 +1,1065 @@
+import {
+  seededSearch,
+  css,
+  keys,
+  selectorFor,
+  teamsPreview,
+  longChatSpec,
+  teams,
+  awsSetup,
+  joinCardSources,
+  libraryActions,
+  githubIssues,
+  openGithubIssue,
+  handoverScreens,
+  ARTIFACTS,
+  openArtifactChat,
+  openDashboardChat,
+  artifactSources,
+  liveDocumentSources,
+  chatImageSources,
+  sketchPicture,
+  terminalSources,
+  openTerminal,
+  appPaneSources,
+  openAppPane,
+  companionScreens,
+  simulatorScreens,
+  reloadedInTheme,
+} from "../shared.mjs"
+
+export const screens = [
+  {
+    name: "side-chat-page",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: (page) => openAppPane(page, "Side chat"),
+    sources: [...appPaneSources, "packages/nessa-client/examples/side-chat/index.html"],
+  },
+  {
+    name: "side-chat-refused",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.locator("[data-session-row]").first().click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Start side chat" }).click()
+      await page
+        .locator(".workspace-app-pane")
+        .frameLocator("iframe[data-mounted-app-frame]")
+        .frameLocator("iframe")
+        .getByRole("button", { name: "Try again" })
+        .waitFor()
+      await page.mouse.move(900, 500)
+      await page.waitForTimeout(400)
+    },
+    sources: [...appPaneSources, "packages/nessa-client/examples/side-chat/index.html"],
+  },
+  {
+    name: "terminal-pane",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: (page) => openTerminal(page, ".workspace-chat"),
+    sources: terminalSources,
+  },
+  {
+    name: "chat-menu-plugin-commands",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.locator("[data-session-row]").first().click({ button: "right" })
+      await page.locator("[data-chat-commands]").first().waitFor()
+    },
+    sources: [
+      "src/desktop/workspace/ui/chat-commands.tsx",
+      "src/desktop/workspace/ui/session-actions.tsx",
+      "src/desktop/workspace/ui/copy-link.tsx",
+    ],
+  },
+  {
+    name: "chat-header-plugin-button",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.evaluate(() =>
+        localStorage.setItem(
+          "nessa.desktop.plugin-commands",
+          JSON.stringify([
+            {
+              appId: "lab-notes",
+              command: "note",
+              button: true,
+              shortcut: { code: "KeyY", command: true, shift: true },
+            },
+          ]),
+        ),
+      )
+      await reloadedInTheme(page)
+      await page.locator("[data-session-row]").first().click()
+      await page.mouse.move(900, 500)
+      await page.locator("[data-chat-command-button]").first().focus()
+    },
+    sources: [
+      "src/desktop/installed-apps/ui/use-chat-commands.ts",
+      "src/desktop/workspace/ui/chat-commands.tsx",
+      "src/desktop/workspace/ui/panes/pane-header.tsx",
+    ],
+  },
+  ...handoverScreens,
+  ...companionScreens,
+  ...simulatorScreens,
+  {
+    name: "chat-image-tile",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await sketchPicture(page).first().scrollIntoViewIfNeeded()
+      await page.waitForTimeout(600)
+    },
+    sources: chatImageSources,
+  },
+  {
+    name: "chat-quote-chip",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      const prose = page.locator('[data-role="agent"] .workspace-message-body p').first()
+      await prose.waitFor()
+      await prose.evaluate((node) => {
+        const text = [...node.childNodes].find(
+          (child) =>
+            child.nodeType === Node.TEXT_NODE && (child.textContent ?? "").length > 24,
+        )
+        if (!text) throw new Error("no reply words to select")
+        const range = node.ownerDocument.createRange()
+        range.setStart(text, 0)
+        range.setEnd(text, Math.min(40, text.textContent.length))
+        const selection = node.ownerDocument.getSelection()
+        selection.removeAllRanges()
+        selection.addRange(range)
+        node.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }))
+      })
+      const pill = page.locator("[data-quote-selection]")
+      await pill.getByRole("button", { name: "Comment", exact: true }).click()
+      await pill
+        .getByRole("textbox", { name: "Comment on the selection" })
+        .fill("Why this order?")
+      await pill.getByRole("button", { name: "Add to message" }).click()
+      await page.locator(".desktop-composer-quote .desktop-quote-chip").first().click()
+      await page.locator("[data-quote-card]").waitFor()
+      await page.waitForTimeout(400)
+    },
+    sources: [
+      "src/desktop/ui/composer-quotes.",
+      "src/desktop/ui/quote-card.",
+      "src/desktop/workspace/ui/transcript/quote-selection.",
+    ],
+  },
+  {
+    name: "chat-image-view",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await sketchPicture(page).first().click()
+      await page
+        .locator('[data-image-view] [data-slot="file-preview-image"] img')
+        .waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: chatImageSources,
+  },
+  {
+    name: "artifact-document",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator("[data-artifact-chip]").first().click()
+      await page.locator(".nessa-document-content").first().waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: artifactSources,
+  },
+  ...["together", "away", "closed"].map((liveDoc) => ({
+    name: `live-document-${liveDoc}`,
+    page: `/desktop.html?cloud=doc-live&liveDoc=${liveDoc}`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-artifact-chip]:has-text("Lisbon notes")').first().click()
+      await page
+        .locator(liveDoc === "closed" ? ".artifact-pane-note" : ".nessa-document-content")
+        .first()
+        .waitFor()
+      await page.waitForTimeout(1500)
+    },
+    sources: liveDocumentSources,
+  })),
+  {
+    name: "artifact-comments",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator("[data-artifact-chip]").first().click()
+      await page.locator(".nessa-document-content").first().waitFor()
+      await page
+        .locator("[data-artifact-view]")
+        .getByRole("button", { name: "Comments", exact: true })
+        .click()
+      await page.locator(".artifact-comments").waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: artifactSources,
+  },
+  {
+    name: "artifact-thread-asks",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator("[data-artifact-chip]").first().click()
+      await page.locator(".nessa-document-content").first().waitFor()
+      await page
+        .locator("[data-artifact-view]")
+        .getByRole("button", { name: "Comments", exact: true })
+        .click()
+      const thread = page.locator(".artifact-thread").first()
+      await thread.getByText("Edited · v2").waitFor()
+      await thread.hover()
+      await page.waitForTimeout(600)
+    },
+    sources: [
+      "src/desktop/workspace/ui/artifacts/artifact-comments.tsx",
+      "src/desktop/workspace/model/artifact-thread-asks.ts",
+    ],
+  },
+  {
+    name: "chat-thread-ask",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      const folded = page.locator("[data-thread-ask]").first()
+      await folded.scrollIntoViewIfNeeded()
+      await folded.getByRole("button", { name: /Comment on/ }).click()
+      await folded.getByRole("button", { name: "Open the thread" }).waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: ["src/desktop/workspace/ui/transcript/thread-ask-row.tsx"],
+  },
+  {
+    name: "chat-linked-words",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      const link = page.locator("[data-chat-link]").first()
+      await link.scrollIntoViewIfNeeded()
+      await link.hover()
+      await page.waitForTimeout(300)
+    },
+    sources: ["src/desktop/workspace/ui/transcript/chat-pill."],
+  },
+  {
+    name: "chat-message-link",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      const link = page
+        .locator('.workspace-message[data-role="agent"] [data-copy-message-link]')
+        .last()
+      await link.hover()
+      await page.waitForTimeout(300)
+    },
+    sources: [
+      "src/desktop/workspace/ui/transcript/message-link.",
+      "src/desktop/ui/use-copy.ts",
+    ],
+  },
+  {
+    name: "artifact-title-selection",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator("[data-artifact-chip]").first().click()
+      const title = page.locator(".nessa-document-content h1").first()
+      await title.waitFor()
+      const box = await title.boundingBox()
+      await page.mouse.move(box.x + 4, box.y + box.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 })
+      await page.mouse.up()
+      await page.locator(".artifact-selection-actions[data-below]").waitFor()
+      await page.waitForTimeout(300)
+    },
+    sources: ["src/desktop/workspace/ui/artifacts/artifact-comments.tsx"],
+  },
+  {
+    name: "artifact-page",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator('[data-artifact-chip="unlock-flow.html"]').first().click()
+      await page
+        .locator("[data-artifact-frame], [data-artifact-page-unavailable]")
+        .first()
+        .waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: artifactSources,
+  },
+  {
+    name: "artifact-dashboard",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openDashboardChat(page)
+      await page.waitForTimeout(600)
+    },
+    sources: [
+      `${ARTIFACTS}dashboard/`,
+      `${ARTIFACTS}artifact-chip.tsx`,
+      `${ARTIFACTS}artifact-glyph.tsx`,
+    ],
+  },
+  {
+    name: "artifact-dashboard-trace",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openDashboardChat(page)
+      await page.locator("[data-dashboard-tile] [data-traced]").first().click()
+      await page.locator("[data-dashboard-trace]").waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: [`${ARTIFACTS}dashboard/`],
+  },
+  {
+    name: "artifact-outputs",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator("[data-artifact-chip]").first().click()
+      await page.locator(".nessa-document-content").first().waitFor()
+      await page.locator('[data-slot="focus-view-actions"] button').first().click()
+      await page.getByRole("menuitem", { name: "Show in Outputs" }).click()
+      await page.locator("[data-output-row]").first().waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: artifactSources,
+  },
+  {
+    name: "workspace",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/main.tsx",
+      "src/desktop/styles.css",
+      "src/desktop/ui/ambient-light.tsx",
+      "src/desktop/ui/column-header.",
+      "src/desktop/ui/composer.tsx",
+      "src/desktop/ui/desktop-window.tsx",
+      "src/desktop/ui/icon-button.",
+      "src/desktop/ui/icons/",
+      "src/desktop/ui/identity.",
+      "src/desktop/ui/list-row.",
+      "src/desktop/ui/pill-ink.css",
+      "src/desktop/ui/resize-edge.",
+      "src/desktop/workspace/ui/chrome/",
+      "src/desktop/workspace/ui/layouts/",
+      "src/desktop/workspace/ui/panes/",
+      "src/desktop/workspace/ui/session-",
+      "src/desktop/workspace/ui/source-list/",
+      "src/desktop/workspace/ui/transcript/",
+      "src/desktop/workspace/ui/tray/",
+      "src/desktop/workspace/ui/workspace-frame.tsx",
+      "src/conversation/ui/",
+      "src/styles.css",
+      "src/main.tsx",
+      "desktop.html",
+      "nessa-ui-revision",
+    ],
+  },
+  {
+    name: "join-organization-dialog",
+    page: "/desktop.html?workspace-preview=switcher",
+    ready: "[data-workspace-switcher]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-workspace-switcher]").click()
+      await page.locator('[data-workspace-action="join-organization"]').click()
+      await page.locator(".organization-card-art svg").waitFor()
+    },
+    sources: joinCardSources,
+  },
+  {
+    name: "join-organization-sign-in",
+    page: "/desktop.html?workspace-preview=switcher",
+    ready: "[data-workspace-switcher]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.route("https://acme.example.test/.well-known/nessa-identity", (route) =>
+        route.fulfill({
+          status: 200,
+          headers: { "access-control-allow-origin": "*" },
+          contentType: "application/json",
+          body: JSON.stringify({
+            issuer: "https://idp.example.test",
+            clientId: "nessa-desktop",
+            audience: "nessa-desktop",
+            scopes: ["openid"],
+          }),
+        }),
+      )
+      await page.locator("[data-workspace-switcher]").click()
+      await page.locator('[data-workspace-action="join-organization"]').click()
+      await page
+        .locator("[data-organization-address]")
+        .fill("https://acme.example.test/invite/abc")
+      await page.locator('[data-organization-action="check"]').click()
+      await page.locator('[data-organization-action="sign-in"]').waitFor()
+    },
+    sources: joinCardSources,
+  },
+  {
+    name: "join-organization-first-launch",
+    page: "/desktop.html?workspace-preview=first-launch",
+    ready: '[data-cover="workspace-first-launch"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-first-launch-choice="organization"]').click()
+      await page.locator(".organization-card-art svg").waitFor()
+    },
+    sources: [...joinCardSources, "src/desktop/workspace/ui/workspace-first-launch."],
+  },
+  {
+    name: "long-chat",
+    page: `/desktop.html${seededSearch(longChatSpec)}`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(selectorFor.sessionListRowFor("load-00000")).click()
+      const scroller = page.locator(css.transcript)
+      await scroller.waitFor()
+      await page.locator(css.message).first().waitFor()
+      await scroller.evaluate((element) => {
+        element.scrollTop = Math.max(0, element.scrollTop - element.clientHeight * 3)
+      })
+      await page.waitForTimeout(300)
+      const box = await scroller.boundingBox()
+      if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    },
+    sources: [
+      "src/desktop/workspace/ui/transcript/",
+      "src/desktop/workspace/adapters/in-memory/seeded-workspace.ts",
+      "nessa-ui-revision",
+    ],
+  },
+  {
+    name: "run-blocks",
+    page: `/desktop.html${seededSearch({ ...longChatSpec, unreadTurns: undefined })}&commands`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(selectorFor.sessionListRowFor("load-00000")).click()
+      const blocks = page.locator("[data-run-block]")
+      await blocks.nth(1).locator("[data-run-button]").click()
+      await blocks.nth(1).locator("[data-run-fold]").click()
+      await blocks.nth(1).locator("[data-run-output]").waitFor()
+      await page.locator(css.transcript).evaluate((element) => {
+        element.scrollTop = element.scrollHeight
+      })
+      await page.waitForTimeout(300)
+    },
+    sources: [
+      "src/desktop/workspace/ui/transcript/run-block.",
+      "src/desktop/workspace/ui/terminals/terminal-view.tsx",
+      "src/desktop/seeded-window.ts",
+    ],
+  },
+  ...[
+    ["plan-in-chat", "top"],
+    ["plan-in-chat-unfolded", "unfold"],
+    ["plan-pill", "end"],
+  ].map(([name, view]) => ({
+    name,
+    page: `/desktop.html${seededSearch({ ...longChatSpec, unreadTurns: undefined })}&plan`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(selectorFor.sessionListRowFor("load-00000")).click()
+      const scroller = page.locator(css.transcript)
+      await scroller.waitFor()
+      await page.locator(css.message).first().waitFor()
+      if (view === "end") {
+        await scroller.evaluate((element) => {
+          element.scrollTop = element.scrollHeight
+        })
+        await page.locator('[data-slot="tray-item"][data-value="plan"]').waitFor()
+      } else {
+        const card = page.locator("[data-plan-in-chat]")
+        await card.scrollIntoViewIfNeeded()
+        if (view === "unfold") await card.locator('[data-slot="plan-steps-more"]').click()
+      }
+      const box = await scroller.boundingBox()
+      if (box) await page.mouse.move(box.x + box.width / 2, box.y + 8)
+      await page.waitForTimeout(300)
+    },
+    check: async (page) => {
+      if (view === "end") return []
+      const glyph = page.locator(
+        '[data-plan-in-chat] [data-slot="plan-step-glyph"][data-status="in_progress"]',
+      )
+      const durations = () =>
+        glyph.evaluate((node) =>
+          node.getAnimations({ subtree: true }).map((a) => a.effect.getTiming().duration),
+        )
+      const active = await durations()
+      await page.emulateMedia({ reducedMotion: "reduce" })
+      const reduced = await durations()
+      return [
+        ...(active.length === 1 && active[0] === 1800
+          ? []
+          : [`Expected one 1800 ms plan rotation, got [${active}]`]),
+        ...(reduced.length ? ["Plan step still moves with reduced motion"] : []),
+      ]
+    },
+    sources: [
+      "src/desktop/seeded-window.ts",
+      "src/desktop/workspace/ui/transcript/plan-in-chat.tsx",
+      "src/desktop/workspace/ui/transcript/plan-in-chat.css",
+      "src/desktop/workspace/ui/transcript/transcript.css",
+      "src/desktop/workspace/ui/transcript/message.tsx",
+      "src/desktop/workspace/ui/tray/chat-tray.tsx",
+      "src/desktop/workspace/ui/tray/chat-tray.css",
+      "nessa-ui-revision",
+    ],
+  })),
+  {
+    name: "named-file-nudge",
+    page: `/desktop.html${seededSearch({ ...longChatSpec, unreadTurns: undefined })}&nudge`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(selectorFor.sessionListRowFor("load-00000")).click()
+      const line = page.locator('[data-role="nudge"]')
+      await line.waitFor()
+      await line.scrollIntoViewIfNeeded()
+      const box = await page.locator(css.transcript).boundingBox()
+      if (box) await page.mouse.move(box.x + box.width / 2, box.y + 8)
+      await page.waitForTimeout(300)
+    },
+    sources: [
+      "src/desktop/seeded-window.ts",
+      "src/desktop/workspace/ui/transcript/message.tsx",
+      "src/desktop/workspace/ui/transcript/chat-pill.css",
+      "src/conversation/model/named-file-nudge.ts",
+      "nessa-ui-revision",
+    ],
+  },
+  {
+    name: "team-chat-profile",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page
+        .locator(`${css.sidebar} nav`)
+        .getByText("brand-site", { exact: true })
+        .first()
+        .click()
+      await page.keyboard.press(keys.newSession)
+      await page.locator("[data-profile-picker]").first().click()
+      await page.locator("[data-profile]").first().waitFor()
+    },
+    sources: [
+      "src/desktop/ui/composer-profile-picker.tsx",
+      "src/desktop/ui/home.tsx",
+      "src/desktop/workspace/adapters/in-memory/",
+    ],
+  },
+  {
+    name: "composer-pills",
+    page: "/desktop.html",
+    ready: ".desktop-composer [data-composer-field][contenteditable=true]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page
+        .locator(".desktop-composer [data-composer-field][contenteditable=true]")
+        .first()
+        .click()
+      await page.keyboard.type(
+        "/code-review @src/composer.tsx against https://github.com/nessalabs/nessa-agent/pull/2430 please",
+      )
+      await page.locator("[data-chip-id]").nth(2).waitFor()
+      await page.waitForTimeout(400)
+    },
+    sources: ["src/desktop/ui/composer-editor", "src/desktop/ui/composer-field."],
+  },
+  {
+    name: "composer-menu",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".desktop-composer-more").first().click()
+      await page.locator('[role="menu"][data-state="open"]').waitFor()
+    },
+    sources: ["src/desktop/ui/menu/"],
+  },
+  {
+    name: "settings",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.keyboard.press(keys.settings)
+      await page.locator(css.settings).waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/appearance-tab.tsx",
+      "src/desktop/settings/ui/settings-controls.tsx",
+      "src/desktop/settings/ui/settings-layout.tsx",
+      "src/desktop/settings/ui/settings-masthead.tsx",
+      "src/desktop/settings/ui/settings-section.tsx",
+      "src/desktop/settings/ui/settings-surface.tsx",
+      "src/desktop/settings/ui/settings-tabs.tsx",
+      "src/desktop/settings/ui/settings-view.tsx",
+      "src/desktop/settings/ui/settings.css",
+    ],
+  },
+  ...[
+    { name: "claude", label: "Claude" },
+    { name: "codex", label: "Codex" },
+    { name: "kiro", label: "Kiro" },
+    { name: "kiro", label: "Kiro", key: true },
+  ].map(({ name, label, key }) => ({
+    name: key ? `agent-setup-${name}-key` : `agent-setup-${name}`,
+    page: `/home-setup-preview.html?agent=${name}`,
+    ready: `[aria-label="${label} setup"]`,
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      if (!key) return
+      await page.getByRole("button", { name: "Use an API key instead" }).click()
+      await page.getByLabel(`${label} setup`).locator("input").first().waitFor()
+    },
+    sources: [
+      "home-setup-preview.html",
+      "src/desktop/fixture/home-setup-preview.tsx",
+      "src/onboarding/ui/selected-agent-setup.tsx",
+      "src/onboarding/ui/agent-api-key-form.tsx",
+      "src/onboarding/model/setup-frame.ts",
+      "src/provider-authentication/ui/agent-action-card.",
+      "src/provider-authentication/ui/agent-mark-card.",
+      "src/provider-authentication/ui/sign-in-light.tsx",
+    ],
+  })),
+  ...[
+    "setup",
+    "setup-long",
+    "setup-code",
+    "unlock",
+    "unlock-code",
+    "waiting",
+    "key-missing",
+    "new-password",
+    "unavailable",
+    "change",
+    "change-code",
+    "change-finished",
+  ].map((view) => ({
+    name: `vault-${view}`,
+    page: `/vault-preview.html?view=${view}`,
+    ready: ".vault-dialog",
+    size: { width: 760, height: 560 },
+    sources: ["vault-preview.html", "src/vault/fixture/", "src/vault/ui/"],
+  })),
+  {
+    name: "permission-guide",
+    page: "/grant-preview.html",
+    ready: "[data-grant-ghost]",
+    size: { width: 440, height: 1100 },
+    sources: [
+      "grant-preview.html",
+      "grant.html",
+      "src/desktop/fixture/grant-preview.tsx",
+      "src/desktop/permissions/ui/grant-guide.tsx",
+      "src/desktop/permissions/ui/grant.css",
+      "src/desktop/permissions/ui/drag-picture.ts",
+      "src/desktop/permissions/page/main.tsx",
+    ],
+  },
+  ...["claude", "codex"].map((name) => ({
+    name: `sign-in-card-${name}`,
+    page: `/sign-in-card-preview.html?agent=${name}`,
+    ready: ".provider-sign-in",
+    size: { width: 760, height: 200 },
+    sources: [
+      "sign-in-card-preview.html",
+      "src/desktop/fixture/sign-in-card-preview.tsx",
+      "src/provider-authentication/ui/provider-sign-in.tsx",
+      "src/provider-authentication/ui/agent-mark-card.",
+      "src/provider-authentication/ui/agent-action-card.",
+      "src/provider-authentication/ui/sign-in-light.tsx",
+    ],
+  })),
+  {
+    name: "composer-tray",
+    page: "/tray-preview.html",
+    ready: "[data-composer-tray-trigger]",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      await page.locator("[data-composer-tray-trigger]").click()
+      const tray = page.locator('.nessa-composer-tray[role="dialog"]')
+      await tray.waitFor()
+      await tray.evaluate(() =>
+        Promise.all(document.getAnimations().map((animation) => animation.finished)),
+      )
+    },
+    sources: [
+      "tray-preview.html",
+      "src/panel/fixture/tray-preview.tsx",
+      "src/panel/ui/composer-tray.tsx",
+      "src/panel/ui/app.tsx",
+    ],
+  },
+  ...[
+    "queue",
+    "folded",
+    "listening",
+    "filled",
+    "held",
+    "transcript",
+    "rethink",
+    "why",
+    "offer",
+    "overview",
+    "overview-filter",
+    "overview-project",
+    "overview-gateway",
+    "overview-own",
+    "helper-change",
+    "folder",
+    "folder-chosen",
+    "folder-typed",
+    "folder-sending",
+  ].map((state) => ({
+    name: `decisions-preview-${state}`,
+    page: `/decisions-preview.html?state=${state}`,
+    ready: "html[data-preview-ready]",
+    size: { width: 1280, height: 820 },
+    sources: [
+      "decisions-preview.html",
+      "src/desktop/workspace/fixture/decisions-preview.tsx",
+      "src/desktop/workspace/ui/decisions/decisions-view.tsx",
+      "src/desktop/workspace/ui/decisions/decisions-view.css",
+      "src/desktop/workspace/ui/decisions/decisions-v2.css",
+      "src/desktop/workspace/ui/decisions/decisions-overview.tsx",
+      "src/desktop/workspace/ui/decisions/decisions-talk.tsx",
+      "src/desktop/workspace/ui/decisions/decision-reason.tsx",
+      "src/desktop/workspace/ui/decisions/decisions-helper.tsx",
+      "src/desktop/workspace/ui/decisions/decision-pill.tsx",
+      "src/desktop/workspace/ui/decisions/decision-doc.tsx",
+      "src/desktop/workspace/ui/decisions/folder-answer.tsx",
+      "src/desktop/workspace/ui/decisions/decision-ports.tsx",
+      "src/desktop/workspace/ui/decisions/show-anyway.tsx",
+    ],
+  })),
+  ...["waiting", "screening"].map((state) => ({
+    name: `panel-ask-${state}`,
+    page: `/tray-preview.html?ask=${state}`,
+    ready: "[data-owner-ask]",
+    size: { width: 420, height: 760 },
+    sources: [
+      "src/panel/fixture/tray-preview.",
+      "src/panel/ui/owner-ask.tsx",
+      "src/conversation/ui/owner-ask-card.",
+    ],
+  })),
+  ...["page", "modal"].map((place) => ({
+    name: `decisions-${place}`,
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      if (place === "modal") {
+        await page
+          .locator(css.sidebar)
+          .getByRole("button", { name: /^release(?!\s+settings\b)/i })
+          .first()
+          .click()
+        await page.locator(selectorFor.sessionListRowFor("tauri-bump")).click()
+        await page.locator("[data-owner-ask-decide]").first().click()
+      } else {
+        await page
+          .locator('.decisions-entry, button.issues-side-row[aria-label^="Needs you"]')
+          .first()
+          .click()
+      }
+      await page
+        .locator(`[data-decisions-view][data-place="${place}"] [data-decision-pill]`)
+        .waitFor()
+    },
+    sources: [
+      "src/desktop/workspace/ui/decisions/decision-doc.tsx",
+      "src/desktop/workspace/ui/decisions/decision-pill.tsx",
+      "src/desktop/workspace/ui/decisions/decisions-opening.tsx",
+      "src/desktop/workspace/ui/decisions/decisions-view.tsx",
+      "src/desktop/workspace/ui/decisions/decisions-view.css",
+      "src/desktop/workspace/ui/decisions/decisions-accent.css",
+      "src/desktop/workspace/ui/source-list/decisions-row.tsx",
+    ],
+  })),
+  ...[
+    ["crashed", "inline"],
+    ["crashed", "overlay"],
+    ["unloaded", "inline"],
+  ].map(([state, place]) => ({
+    name: `surface-failure-${state}-${place}`,
+    page: `/surface-failure-preview.html?state=${state}&place=${place}`,
+    ready: "[data-surface-load]",
+    size: { width: 1100, height: 760 },
+    sources: [
+      "surface-failure-preview.html",
+      "src/desktop/lazy/surface-failure-preview.tsx",
+      "src/desktop/lazy/surface-failure-card.tsx",
+      "src/desktop/lazy/lazy-surface.states.tsx",
+      "src/desktop/lazy/lazy-surface.tsx",
+      "src/desktop/lazy/lazy-surface.css",
+      "src/desktop/ui/copy-error-details.tsx",
+    ],
+  })),
+  ...[
+    { name: "workspace", label: "Workspace", ready: '[data-setting="workspace-layout"]' },
+    { name: "chat", label: "Chat", ready: '[data-setting="reply-style"]' },
+    { name: "security", label: "Security", ready: '[data-setting="vault-passphrase"]' },
+    {
+      name: "security-no-code",
+      label: "Security",
+      ready: '[data-recovery-code-set="false"]',
+    },
+    { name: "about", label: "About", ready: '[data-setting="version"]' },
+  ].map(({ name, label, ready }) => ({
+    name: `settings-${name}`,
+    page: `/settings-preview.html${name === "security-no-code" ? `?view=${name}` : ""}`,
+    ready: ".settings-nav-item",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.getByRole("tab", { name: "General", exact: true }).click()
+      await page
+        .locator(".settings-nav-item")
+        .and(page.getByRole("button", { name: label, exact: true }))
+        .click()
+      await page.locator(ready).waitFor()
+    },
+    sources: [
+      `src/desktop/settings/ui/${label.toLowerCase()}-tab.tsx`,
+      ...(name === "security" ? ["src/desktop/settings/ui/saved-key-rows.tsx"] : []),
+    ],
+  })),
+  ...[1440, 760].map((width) => ({
+    name: `settings-gateways-cloud-boxes-${width}`,
+    page: "/settings-preview.html?view=gateways&boxes=some",
+    ready: "[data-other-machine]",
+    size: { width, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/cloud-box-rows.tsx",
+      "src/desktop/settings/ui/row-actions.tsx",
+    ],
+  })),
+  ...[
+    ["builders", "?cloud=build-builders&view=builders", ".publish-row"],
+    ["draft", "?cloud=build-draft&view=draft", ".building-strip"],
+    ["two-changes", "?cloud=build-merge"],
+    ["two-changes-merged", "?cloud=build-merged"],
+    ["copy", "?cloud=publish-live&view=copy"],
+  ].map(([name, query, ready = '[role="dialog"]']) => ({
+    name: `building-${name}`,
+    page: `/building-preview.html${query}`,
+    ready,
+    size: { width: 760, height: 480 },
+    sources: ["building-preview.html", "src/desktop/publish/ui/"],
+  })),
+  githubIssues("list"),
+  githubIssues("opened", openGithubIssue),
+  githubIssues("diagram", async (page) => {
+    await openGithubIssue(page)
+    await page
+      .getByRole("button", { name: /expand/i })
+      .first()
+      .click()
+    await page.locator("dialog[open]").waitFor()
+  }),
+  {
+    ...libraryActions("folders-over-a-list", async (page) => {
+      await page.getByRole("radio", { name: "List" }).click()
+      await page.locator("[data-library-results='list']").waitFor()
+    }),
+    check: (page) =>
+      page.evaluate(() => {
+        const middle = (selector) => {
+          const box = document.querySelector(selector).getBoundingClientRect()
+          return (box.left + box.right) / 2
+        }
+        const [folder, file] = [".glass-folder", ".library-row-icon"].map(middle)
+        return Math.abs(folder - file) <= 0.5
+          ? []
+          : [`the folder's middle is at ${folder} px and the file icons' at ${file} px`]
+      }),
+  },
+  ...[
+    "served",
+    "admin",
+    "stale",
+    "ofOneStale",
+    "ofOne",
+    "old",
+    "partial",
+    "noView",
+    "notConfigured",
+    "failed",
+  ].map((state) => ({
+    name: `enterprise-${state}`,
+    page: `/enterprise-preview.html?state=${state}`,
+    ready: "[data-settings-enterprise] > *",
+    size: { width: 760, height: 900 },
+    sources: [
+      "enterprise-preview.html",
+      "src/desktop/settings/enterprise/ui/enterprise-page.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise-tab.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise-context.tsx",
+      "src/desktop/settings/enterprise/ui/admin-sections.tsx",
+      "src/desktop/settings/enterprise/ui/dialog-step.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise-admin-context.tsx",
+      "src/desktop/settings/enterprise/ui/join-dialog.tsx",
+      "src/desktop/settings/enterprise/model/admin-refusals.ts",
+      "src/desktop/settings/enterprise/fixture/preview-admin.ts",
+      "src/desktop/settings/enterprise/ui/enterprise.css",
+      "src/desktop/settings/enterprise/fixture/preview.tsx",
+      "src/desktop/settings/enterprise/fixture/states.ts",
+      "src/desktop/teams/ui/read-failure.tsx",
+      "src/desktop/settings/enterprise/model/enterprise-page.ts",
+    ],
+  })),
+  ...["org", "org-leave"].map((view) => ({
+    name: `enterprise-${view}`,
+    page: "/enterprise-preview.html?state=served",
+    ready: "[data-settings-enterprise] > *",
+    size: { width: 760, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-organization] button.teams-item").first().click()
+      await page.locator('[data-enterprise="org"]').waitFor()
+      await page.getByRole("switch").first().waitFor()
+      if (view === "org") return
+      await page.getByRole("button", { name: /actions$/ }).click()
+      await page.getByRole("menuitem", { name: "Leave enterprise…" }).click()
+      await page.getByRole("dialog").waitFor()
+    },
+    sources: [
+      "enterprise-preview.html",
+      "src/desktop/settings/enterprise/ui/enterprise-org-page.tsx",
+      "src/desktop/settings/enterprise/ui/parts.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise-tab.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise.css",
+      "src/desktop/settings/enterprise/fixture/preview.tsx",
+      "src/desktop/settings/enterprise/model/org-edit.ts",
+    ],
+  })),
+  teams("list", ["teams-list.tsx"]),
+  teams(
+    "team",
+    [
+      "team-page.tsx",
+      "people-section.tsx",
+      "profiles-section.tsx",
+      "src/desktop/settings/ui/teams-tab.tsx",
+    ],
+    "&team=design",
+  ),
+  {
+    ...teams(
+      "profile-sheet",
+      ["profiles-section.tsx", "src/desktop/ui/catalogue-model-picker.tsx"],
+      "&team=design",
+    ),
+    page: `${teamsPreview.page}?view=team&team=design`,
+    open: async (page) => {
+      await page.getByRole("button", { name: "Add profile" }).click()
+      await page.getByRole("dialog", { name: "New profile" }).waitFor()
+    },
+  },
+  {
+    ...teams(
+      "profile-model-missing",
+      ["profiles-section.tsx", "src/desktop/teams/model/team-profiles.ts"],
+      "&team=design",
+    ),
+    page: `${teamsPreview.page}?view=team&team=design`,
+    open: async (page) => {
+      await page.getByRole("button", { name: "Actions for Drafter" }).click()
+      await page.getByRole("menuitem", { name: "Edit" }).click()
+      await page.getByRole("dialog", { name: "Edit profile" }).waitFor()
+      await page.waitForTimeout(400)
+    },
+  },
+  {
+    ...teams("invites", ["people-page.tsx", "invites-section.tsx"]),
+    page: `${teamsPreview.page}?view=people&invites=waiting`,
+    open: async (page) => {
+      await page.getByText("Invited", { exact: false }).first().click()
+      await page.locator("[data-invite-row]").first().waitFor()
+    },
+  },
+  {
+    ...teams("invite-dialog", ["invites-section.tsx"]),
+    page: `${teamsPreview.page}?view=people&invites=waiting`,
+    open: async (page) => {
+      await page.getByRole("button", { name: "Invite…" }).click()
+      await page.getByRole("dialog", { name: "Invite someone" }).waitFor()
+    },
+  },
+  teams("access", ["project-access.tsx"]),
+  teams("owner", ["owner-choices.tsx", "radio-list.tsx"]),
+  ...[
+    "cloud",
+    "listed",
+    "not-serving",
+    "profiles",
+    "create",
+    "company",
+    "confirm",
+    "update",
+    "review-update",
+    "working",
+    "undone",
+    "verifying",
+    "stopped",
+    "ready",
+  ].map(awsSetup),
+]

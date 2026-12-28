@@ -1,16 +1,7 @@
-/**
- * Keeps the webview's own right-click menu to where it belongs
- * (`model/webview-menu.ts`): a right-click the window's own menus did not
- * take, anywhere but in editable or selected text, opens nothing.
- *
- * A menu of ours — a session's, a pane's — takes its right-click first and
- * prevents the webview's; this sees only what is left, on the window.
- */
 import { useEffect } from "react"
 import { webviewMenuOpens } from "../model/webview-menu"
 
-/** The input types a person types text into; every other input is a control. */
-const textInputTypes = new Set([
+const textInputTypes: ReadonlySet<string> = new Set([
   "",
   "text",
   "search",
@@ -26,11 +17,9 @@ function inEditableText(target: Element): boolean {
   if (field instanceof HTMLTextAreaElement) return true
   if (field instanceof HTMLInputElement)
     return textInputTypes.has(field.getAttribute("type") ?? "")
-  // `contenteditable="false"` inside editable text is the one way to say "not here".
   return field !== null && field.getAttribute("contenteditable") !== "false"
 }
 
-/** Whether the point is on the page's selected text, not merely near a selection. */
 function onSelectedText(x: number, y: number): boolean {
   const selection = document.getSelection()
   if (!selection || selection.isCollapsed) return false
@@ -43,10 +32,6 @@ function onSelectedText(x: number, y: number): boolean {
   return false
 }
 
-/**
- * Mounted once, by the window. `inspectable` — a development build — keeps
- * the webview's menu, and its Inspect Element, on ⌥-right-click anywhere.
- */
 export function useWebviewMenu({ inspectable }: { inspectable: boolean }): void {
   useEffect(() => {
     const onContextMenu = (event: MouseEvent) => {

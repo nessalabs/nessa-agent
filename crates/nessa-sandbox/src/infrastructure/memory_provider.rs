@@ -35,6 +35,7 @@ struct State {
     created: u64,
     snapshots_taken: u64,
     lose_next_answer: bool,
+    refuse_stops: bool,
 }
 
 struct Instance {
@@ -79,6 +80,10 @@ impl MemoryProvider {
 
     pub fn lose_next_answer(&self) {
         self.state().lose_next_answer = true;
+    }
+
+    pub fn refuse_stops(&self, refuse: bool) {
+        self.state().refuse_stops = refuse;
     }
 
     pub fn write_workspace(
@@ -260,6 +265,9 @@ impl SandboxProvider for MemoryProvider {
 
     async fn stop(&self, key: &InstanceKey) -> Result<Asked, SandboxError> {
         let mut state = self.state();
+        if state.refuse_stops {
+            return Err(SandboxError::Unavailable("stops are refused".to_owned()));
+        }
         if let Some(instance) = state.instances.get_mut(key) {
             if matches!(
                 instance.state,
@@ -329,9 +337,12 @@ impl SandboxProvider for MemoryProvider {
 
     async fn destroy(&self, key: &InstanceKey) -> Result<Destroyed, SandboxError> {
         let mut state = self.state();
-        state.instances.remove(key);
+        let ended = match state.instances.remove(key) {
+            Some(_) => Destroyed::Confirmed,
+            None => Destroyed::NotFound,
+        };
         state.retired.insert(key.name());
-        self.answer(&mut state, Destroyed::Confirmed)
+        self.answer(&mut state, ended)
     }
 
     async fn list(&self, sandbox: &SandboxId) -> Result<Vec<Listed>, SandboxError> {

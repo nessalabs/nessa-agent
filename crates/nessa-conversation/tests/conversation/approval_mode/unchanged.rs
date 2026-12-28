@@ -1,7 +1,9 @@
-//! An unchanged preset is correlated work without a new selection publication.
 use super::*;
+use crate::application::ConversationModeApplication;
+use crate::application::ConversationModeAuditPhase;
 use crate::conversation_test_support::access_policy;
 use crate::infrastructure::LocalConversationStore;
+use uuid::Uuid;
 
 #[tokio::test]
 async fn an_unchanged_preset_pending_read_keeps_its_publication() {
@@ -76,7 +78,7 @@ async fn an_unchanged_preset_recovers_its_exact_request_without_retiring() {
         .unwrap();
     let mode = before.0.selection.as_ref().unwrap().approval_mode;
     let actor = caller();
-    let raw = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let raw = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     raw.execute_batch("CREATE TRIGGER refuse_noop_terminal BEFORE UPDATE OF state ON mode_requests BEGIN SELECT RAISE(ABORT,'controlled terminal refusal'); END;").unwrap();
     assert!(matches!(
         service
@@ -113,11 +115,12 @@ async fn an_unchanged_preset_recovers_its_exact_request_without_retiring() {
         .await
         .unwrap();
     assert!(matches!(
-        service
-            .set_approval_mode(id.clone(), actor.clone(), ConversationApprovalMode::Full)
-            .await,
-        Err(ConversationError::RequestConflict)
-    ));
+           service
+               .set_approval_mode(id.clone(), actor.clone(), ConversationApprovalMode::Full)
+               .await,
+           Err(ConversationError::AfterItBegan(cause))
+    if matches!(*cause, ConversationError::RequestConflict)
+       ));
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
     assert_eq!(provider.close_calls.load(Ordering::SeqCst), 0);
     assert!(provider.mode_updates.lock().unwrap().is_empty());
@@ -157,8 +160,6 @@ async fn an_unchanged_preset_does_not_notify_a_changing_selection() {
     tokio::time::timeout(Duration::from_secs(5), began.notified())
         .await
         .unwrap();
-    // This fixture pauses terminal readback after its durable write. There is
-    // no native operation, and no intent notification should precede settlement.
     assert!(!notices.has_changed().unwrap());
     release.send(()).unwrap();
     changing.await.unwrap().unwrap();

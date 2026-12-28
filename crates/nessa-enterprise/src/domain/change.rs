@@ -754,9 +754,6 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
             .get(&joining.person)
             .copied()
             .unwrap_or(Standing::Active);
-        let display_name = PersonName::new(joining.binding.subject.as_str())
-            .or_else(|_| PersonName::new("Member"))
-            .expect("static fallback display name is valid");
         draft.people.insert(
             joining.person.clone(),
             PersonRecord::from_split_parts(
@@ -765,7 +762,7 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
                 provider_listing,
                 None,
                 None,
-                display_name,
+                PersonName::unnamed(),
                 standing,
                 None,
                 changed_at,
@@ -953,6 +950,10 @@ fn set_admins(mut draft: EnterpriseRecord, admins: &BTreeSet<PersonId>) -> Step 
     write(draft)
 }
 
+fn gives_another_name(record: &PersonRecord, given: &PersonName) -> bool {
+    *given != PersonName::unnamed() && record.provider_name != *given
+}
+
 fn bind(
     mut draft: EnterpriseRecord,
     binding: &Binding,
@@ -980,7 +981,7 @@ fn bind(
                 let email_update = email
                     .as_ref()
                     .is_some_and(|next| record.provider_email.as_ref() != Some(next));
-                let name_update = record.provider_name != *display_name
+                let name_update = gives_another_name(record, display_name)
                     && (email.is_some() || record.provider_email.is_none());
                 if email_update || name_update {
                     if let Some(next_email) = email {
@@ -1012,15 +1013,13 @@ fn bind(
             .insert(minted.clone());
     }
     let new_person = if draft.identity.membership.has_follower() {
-        let fallback_name = PersonName::new(minted.as_str())
-            .unwrap_or_else(|_| PersonName::new("Member").expect("static fallback name is valid"));
         PersonRecord::from_split_parts(
             minted.clone(),
             BTreeSet::from([binding.clone()]),
             ProviderListing::Awaited,
             None,
             None,
-            fallback_name,
+            PersonName::unnamed(),
             Standing::Active,
             None,
             changed_at,
@@ -1097,15 +1096,18 @@ fn upsert_provider_person(
         let mut changed = false;
         if let Some(record) = draft.people.get_mut(&id) {
             let listing = record.provider_listing.observed(listed);
+            let name_update = gives_another_name(record, display_name);
             if record.provider_listing != listing
                 || record.provider_role != provider_role
                 || record.provider_email != *email
-                || record.provider_name != *display_name
+                || name_update
             {
                 record.provider_listing = listing;
                 record.provider_role = provider_role;
                 record.provider_email = email.clone();
-                record.provider_name = display_name.clone();
+                if name_update {
+                    record.provider_name = display_name.clone();
+                }
                 record.changed_at = changed_at;
                 changed = true;
             }
@@ -1325,11 +1327,10 @@ fn publish(mut draft: EnterpriseRecord, publication: &OrgPublication) -> Step {
     if !draft.is_joined(organization) {
         return Err(Refusal::NotJoined);
     }
-    if draft
-        .publications
-        .get(organization)
-        .is_some_and(|kept| kept.revision >= publication.revision)
-    {
+    if draft.publications.get(organization).is_some_and(|kept| {
+        kept.revision > publication.revision
+            || (kept.revision == publication.revision && kept.origin == publication.origin)
+    }) {
         return Ok(None);
     }
     if draft

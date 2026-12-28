@@ -5,7 +5,7 @@
 Answering an MCP App message review with "Always allow this app" records the
 choice on the gateway, lands the app-authored message in the transcript, lists
 the trusted server under Settings › Access › Apps you always allow, and
-revoking it sends `apps.untrust` and clears the list.
+revoking it sends `plugins.revokeTrust` and clears the list.
 
 Sources:
 

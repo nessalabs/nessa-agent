@@ -24,7 +24,6 @@ export interface ViewerLock {
   readonly draft: ViewerDraft
 }
 
-/** One answer this viewer saw arrive, for the All done page. */
 export interface ViewerAnswered {
   readonly item: string
   readonly sessionId: string
@@ -45,22 +44,17 @@ export interface ViewerHold {
 }
 
 export interface ViewerState {
-  /** The decision in front, by `ask.askId`: an ask, or one page of a question. */
   readonly front: string | undefined
   readonly place: number
   readonly moved: boolean
   readonly drafts: Readonly<Record<string, ViewerDraft>>
-  /** The pages decided and kept for their question's answer, by page id. */
   readonly locks: Readonly<Record<string, ViewerLock>>
-  /** What is going to each chat, by session: one item at a time. */
   readonly flights: Readonly<Record<string, string>>
   readonly messages: Readonly<Record<string, SentMessage>>
   readonly failures: Readonly<Record<string, SendOutcomeWord>>
   readonly decided: readonly string[]
   readonly unsure: readonly string[]
-  /** The questions whose answer going (or gone) declines them. */
   readonly skips: readonly string[]
-  /** What each answer going says, kept from its send for the All done page. */
   readonly going: Readonly<Record<string, ViewerAnswered>>
   readonly answered: readonly ViewerAnswered[]
   readonly held: ViewerHold | undefined
@@ -134,7 +128,6 @@ export type ViewerEvent =
       readonly item: string
       readonly message?: SentMessage
       readonly listed: readonly WaitingDecision[]
-      /** Declines the whole question: it goes whatever was decided. */
       readonly skip?: true
     }
   | {
@@ -231,7 +224,6 @@ export function locked(state: ViewerState, decision: WaitingDecision): boolean {
   return decision.page !== undefined && Object.hasOwn(state.locks, decision.ask.askId)
 }
 
-/** The pages of `item` the list shows, in order: none for an ask. */
 export function pagesOf(
   listed: readonly WaitingDecision[],
   item: string,
@@ -242,7 +234,6 @@ export function pagesOf(
   )
 }
 
-/** Every page of `item` is decided and kept: its answer can go whole. */
 export function whole(
   state: ViewerState,
   listed: readonly WaitingDecision[],
@@ -264,7 +255,6 @@ export function canSend(
   )
 }
 
-/** Whether `item` may be answered at all now; declining needs nothing decided. */
 export function canDecline(
   state: ViewerState,
   listed: readonly WaitingDecision[],
@@ -280,7 +270,6 @@ export function canDecline(
   )
 }
 
-/** Whether a page's pick can be kept or taken back now: listed, and nothing going for it. */
 function changeable(
   state: ViewerState,
   listed: readonly WaitingDecision[],
@@ -292,7 +281,6 @@ function changeable(
   return page
 }
 
-/** Whether `draft` says nothing yet: no pick, or own words still blank. */
 export function blankDraft(page: QuestionPage, draft: ViewerDraft | undefined): boolean {
   if (draft === undefined || "none" in draft) return true
   if ("own" in draft) return draft.own.trim() === ""
@@ -301,11 +289,6 @@ export function blankDraft(page: QuestionPage, draft: ViewerDraft | undefined): 
   return page.field.options[draft.choice] === undefined
 }
 
-/**
- * Whether a page can be decided as drafted. What the agent's field takes is
- * the shared question rule's to say; a field it does not require can also
- * be left unanswered, and own words are only offered where it takes them.
- */
 export function pageReady(page: QuestionPage, draft: ViewerDraft | undefined): boolean {
   if (blankDraft(page, draft)) return !page.field.required
   const choice = pageChoice(page, draft as ViewerDraft)
@@ -314,11 +297,6 @@ export function pageReady(page: QuestionPage, draft: ViewerDraft | undefined): b
   return questionFieldReady(page.field, choice.values)
 }
 
-/**
- * Whether the page `askId` can be decided now: listed, nothing going, the
- * draft takes, and, when it is the last page, the whole answer it completes
- * is one the shared question rule takes.
- */
 export function canLock(
   state: ViewerState,
   listed: readonly WaitingDecision[],
@@ -338,7 +316,6 @@ export function canLock(
   return !whole(after, listed, page.item) || answerTakes(after, listed, page.item)
 }
 
-/** Whether the answer `item`'s kept pages make is one the shared question rule takes. */
 function answerTakes(
   state: ViewerState,
   listed: readonly WaitingDecision[],
@@ -350,7 +327,6 @@ function answerTakes(
   )
 }
 
-/** The choice a non-blank draft makes for its page. */
 function pageChoice(page: QuestionPage, draft: ViewerDraft): QuestionChoice | undefined {
   if ("none" in draft) return undefined
   if ("own" in draft)
@@ -363,12 +339,10 @@ function pageChoice(page: QuestionPage, draft: ViewerDraft): QuestionChoice | un
   return { key: page.field.key, values }
 }
 
-/** What a page keeps once it is decided as `draft`. */
 function keptDraft(page: QuestionPage, draft: ViewerDraft | undefined): ViewerDraft {
   return draft === undefined || blankDraft(page, draft) ? { none: true } : draft
 }
 
-/** The one answer a whole question's kept pages make, page by page. */
 export function questionAnswer(
   state: ViewerState,
   listed: readonly WaitingDecision[],
@@ -381,7 +355,6 @@ export function questionAnswer(
   })
 }
 
-/** A kept or drafted pick in words, as the decided card and the All done page say it. */
 export function pickWords(decision: WaitingDecision, draft: ViewerDraft): string {
   if ("none" in draft) return "Left unanswered"
   if ("own" in draft) return draft.own.trim()
@@ -445,10 +418,6 @@ function pinned(state: ViewerState, listed: readonly WaitingDecision[]): ViewerS
     : { ...state, front, place: Math.max(0, index) }
 }
 
-/**
- * What the window's list no longer names is let go: decided items, and the
- * pages kept for a question, unless its answer is going.
- */
 function heldWhileListed(
   state: ViewerState,
   listed: readonly WaitingDecision[],
@@ -492,7 +461,6 @@ function without<T>(record: Readonly<Record<string, T>>, key: string) {
   return rest
 }
 
-/** After deciding the page in front, the next shown one still open, else stay. */
 function onward(state: ViewerState, listed: readonly WaitingDecision[]): ViewerState {
   const shown = shownOf(state, listed)
   const index = frontIndex(state, shown)
@@ -702,11 +670,6 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
   }
 }
 
-/**
- * The item a draft's answer goes to, as far as the viewer knows: a page's
- * question once it was kept, otherwise the ask itself. A draft is never
- * changed while that answer is going.
- */
 function itemOfDraft(state: ViewerState, askId: string): string {
   return entryOf(state.locks, askId)?.item ?? askId
 }
@@ -719,6 +682,7 @@ export function fitsInline(ask: WaitingDecision["ask"]): boolean {
     facts.length === 1 &&
     ask.choices.every(
       (choice) =>
+        choice.picks === undefined &&
         bytes.encode(choice.label).length <= 40 &&
         bytes.encode(choice.consequence).length <= 120,
     )

@@ -6,9 +6,14 @@ import { sandboxMethods } from "../model/sandbox-methods"
 import {
   SandboxedDocumentFrame,
   pageCall,
+  pageForget,
   pageOpen,
+  pagePick,
   pageListening,
+  pageActivated,
   pagePressed,
+  pageTitlebar,
+  titlebarTaken,
   pageFocused,
   pageKey,
   type FrameBridgeLink,
@@ -39,8 +44,14 @@ function recorder() {
   const link: FrameBridgeLink = {
     opened: () => said.push("opened"),
     listening: () => said.push("listening"),
+    pressed: () => said.push("pressed"),
     heard: (call) => heard.push(call),
+    forgotten: (id) => heard.push({ forgotten: id }),
+    followHeard: () => heard.push({ followHeard: true }),
+    live: (said) => heard.push({ live: said }),
+    attended: () => {},
     open: () => said.push("open"),
+    pick: (id, params) => said.push(`pick ${String(id)} ${JSON.stringify(params)}`),
     left: () => said.push("left"),
   }
   return { link, heard, said }
@@ -81,7 +92,7 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
       jsonrpc: "2.0",
       id: 1,
       method: pageCall,
-      params: { method: "issue.create", params: { title: "Help" } },
+      params: { method: "issues.create", params: { title: "Help" } },
     }
     say(call)
     expect(heard).toEqual([])
@@ -90,7 +101,7 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
     say(call, window)
     expect(heard).toEqual([])
     say(call)
-    expect(heard).toEqual([{ id: 1, method: "issue.create", params: { title: "Help" } }])
+    expect(heard).toEqual([{ id: 1, method: "issues.create", params: { title: "Help" } }])
   })
 
   it("says the document left when the proxy says so, and hears nothing after", () => {
@@ -103,7 +114,7 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
       jsonrpc: "2.0",
       id: 2,
       method: pageCall,
-      params: { method: "issue.list", params: {} },
+      params: { method: "issues.list", params: {} },
     })
     expect(heard).toEqual([])
   })
@@ -116,13 +127,13 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
       jsonrpc: "2.0",
       id: 3,
       method: pageCall,
-      params: { method: "issue.list", params: { at: Number.NaN } },
+      params: { method: "issues.list", params: { at: Number.NaN } },
     })
     expect(heard).toEqual([{ id: 3, method: undefined, params: undefined }])
   })
 
   it.each([
-    [240_000, { id: 4, method: "conversation.create", params: {}, atLeastMs: 240_000 }],
+    [240_000, { id: 4, method: "sessions.create", params: {}, atLeastMs: 240_000 }],
     [0, { id: 4 }],
     [1.5, { id: 4 }],
     [2 ** 31, { id: 4 }],
@@ -137,11 +148,23 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
         jsonrpc: "2.0",
         id: 4,
         method: pageCall,
-        params: { method: "conversation.create", params: {}, atLeastMs },
+        params: { method: "sessions.create", params: {}, atLeastMs },
       })
       expect(heard).toEqual([expected])
     },
   )
+
+  it("[PAGECLIENT-009|test|given-up-is-not-sent] hears which call the page gave up", () => {
+    const { link, heard } = recorder()
+    render(link, () => {})
+    const forget = (params?: unknown) =>
+      say({ jsonrpc: "2.0", method: pageForget, params })
+    forget({ id: "early" })
+    say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    forget({ id: "nessa-client-1" })
+    forget()
+    expect(heard).toEqual([{ forgotten: "nessa-client-1" }, { forgotten: undefined }])
+  })
 
   it("[PAGECLIENT-001|test|there-before-the-page] writes the client before the page, and only where it is given", () => {
     const { link } = recorder()
@@ -169,6 +192,43 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
     show()
     expect(posted[0]).toMatch(/theClient\(\)<\/script><p>app<\/p>$/)
     expect(posted[1]).not.toContain("theClient")
+  })
+
+  it("[PLUGIN-025|test|same-font, same-ground] hands the page Nessa's font and the color it stands on", () => {
+    const { link } = recorder()
+    const posted: string[] = []
+    const show = (ground: string, fonts?: string) => {
+      act(() =>
+        root.render(
+          <div style={{ background: "rgb(17, 17, 17)" }}>
+            <div style={{ background: ground }}>
+              <SandboxedDocumentFrame
+                key={ground}
+                html="<p>app</p>"
+                title="App"
+                sandbox={sandbox}
+                bridge={link}
+                injectHostTokens
+                fonts={fonts}
+              />
+            </div>
+          </div>,
+        ),
+      )
+      const inside = container.querySelector("iframe")?.contentWindow as Window
+      vi.spyOn(inside, "postMessage").mockImplementation((message: unknown) => {
+        posted.push((message as { params: { html: string } }).params.html)
+      })
+      say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    }
+    show("rgb(250, 250, 250)", "@font-face{font-family:Nessa}")
+    show("rgba(255, 255, 255, 0.04)")
+    expect(posted[0]).toContain("--background:rgb(250, 250, 250);")
+    expect(posted[0]).toContain("--nessa-page-ground:transparent;")
+    expect(container.querySelector("iframe")?.style.colorScheme).toBe("light")
+    expect(posted[0]).toContain("<style>@font-face{font-family:Nessa}</style>")
+    expect(posted[1]).toContain("--background:rgb(17, 17, 17);")
+    expect(posted[1]).not.toContain("@font-face")
   })
 
   it("says the document left when the frame goes", () => {
@@ -239,6 +299,67 @@ describe("a press in the page (APPPANE-003)", () => {
     expect(presses).toBe(0)
     say(pressed)
     expect(presses).toBe(1)
+  })
+
+  it("[TITLEBAR-003|unit|plugin-page-moves-and-zooms] hands on a titlebar press only on Nessa's own proof, and says it was taken", () => {
+    render(recorder().link)
+    const press = {
+      type: "press",
+      at: { x: 1, y: 4 },
+      clicks: 2,
+      control: false,
+      scrollEnds: [],
+    }
+    const params = { proof: proofGiven(), said: press }
+    const heard: unknown[] = []
+    const take = (event: Event) => {
+      heard.push((event as CustomEvent).detail)
+      event.preventDefault()
+    }
+    window.addEventListener("nessa:frame-titlebar", take)
+    const view = container.querySelector("iframe")?.contentWindow as Window
+    const post = vi.spyOn(view, "postMessage").mockImplementation(() => {})
+    post.mockClear()
+    say({ jsonrpc: "2.0", method: pageTitlebar, params: { ...params, proof: "guessed" } })
+    say({ jsonrpc: "2.0", method: pageTitlebar, params }, window)
+    say({
+      jsonrpc: "2.0",
+      method: pageTitlebar,
+      params: { ...params, said: { ...press, type: "close" } },
+    })
+    say({
+      jsonrpc: "2.0",
+      method: pageTitlebar,
+      params: { ...params, said: { ...press, at: { x: 1, y: -4 } } },
+    })
+    expect(heard).toEqual([])
+    expect(post).not.toHaveBeenCalled()
+    container.setAttribute("data-under-cover", "")
+    say({ jsonrpc: "2.0", method: pageTitlebar, params })
+    container.removeAttribute("data-under-cover")
+    expect(heard).toEqual([])
+    say({ jsonrpc: "2.0", method: pageTitlebar, params })
+    const up = { type: "move", at: { x: 1, y: -4 }, held: true }
+    say({ jsonrpc: "2.0", method: pageTitlebar, params: { ...params, said: up } })
+    window.removeEventListener("nessa:frame-titlebar", take)
+    expect(heard).toEqual([press, up])
+    expect(JSON.stringify(post.mock.calls)).toContain(titlebarTaken)
+  })
+
+  it("[APPTAB-002|unit|one-ask-per-press] tells the bridge of a press or a key only on Nessa's own proof", () => {
+    const { link, said } = recorder()
+    render(link)
+    const params = { proof: proofGiven() }
+    said.length = 0
+    for (const method of [pagePressed, pageActivated]) {
+      say({ jsonrpc: "2.0", method })
+      say({ jsonrpc: "2.0", method, params: { proof: "guessed" } })
+      say({ jsonrpc: "2.0", method, params }, window)
+    }
+    expect(said).toEqual([])
+    say({ jsonrpc: "2.0", method: pagePressed, params })
+    say({ jsonrpc: "2.0", method: pageActivated, params })
+    expect(said).toEqual(["pressed", "pressed"])
   })
 
   it("[APPPANE-003|test|the-windows-key-leaves-the-page] hands the window its one key only while its own frame has the keyboard", () => {
@@ -318,7 +439,11 @@ describe("a press in the page (APPPANE-003)", () => {
       return post.mock.calls.map(([message]) => message)
     }
     const refused = (id: number, code: string) => [
-      { jsonrpc: "2.0", id, error: { code: -32000, message: code, data: { code } } },
+      {
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32000, message: code, data: { code, applied: "no" } },
+      },
     ]
     expect(ask(1)).toEqual(refused(1, "not_focused"))
     frame?.focus()
@@ -346,6 +471,33 @@ describe("a press in the page (APPPANE-003)", () => {
       refused(6, "invalid_request"),
     )
     expect(asked).toHaveLength(1)
+  })
+
+  it("passes on what a page asks the person for only while it has the keyboard", () => {
+    const { link, said } = recorder()
+    act(() =>
+      root.render(
+        <SandboxedDocumentFrame
+          html="<p>hi</p>"
+          title="Page"
+          sandbox={sandbox}
+          bridge={link}
+        />,
+      ),
+    )
+    proofGiven()
+    const frame = container.querySelector("iframe")
+    const post = vi.mocked((frame?.contentWindow as Window).postMessage)
+    post.mockClear()
+    said.length = 0
+    say({ jsonrpc: "2.0", id: 1, method: pagePick, params: { kind: "model" } })
+    expect(said).toEqual([])
+    expect(post.mock.calls.map(([message]) => message)).toMatchObject([
+      { id: 1, error: { data: { code: "not_focused" } } },
+    ])
+    frame?.focus()
+    say({ jsonrpc: "2.0", id: 2, method: pagePick, params: { kind: "model" } })
+    expect(said).toEqual(['pick 2 {"kind":"model"}'])
   })
 
   it("[APPREF-004|test|pick-lets-its-page-open, newer-pick-stops-an-older-ask] lets a page without the keyboard ask while a pick allows it, before and after the gateway answers", () => {

@@ -16,7 +16,7 @@ import {
 const fixture = (name) =>
   readFileSync(new URL(`./fixtures/vendor-placement/${name}`, import.meta.url), "utf8")
 
-const ADAPTERS = ["crates/nessa-local-database"]
+const ADAPTERS = ["crates/nessa-data"]
 const rules = (path, name) =>
   vendorPlacementViolations(path, fixture(name), ADAPTERS).map((v) => v.rule)
 const root = fileURLToPath(new URL("../..", import.meta.url))
@@ -39,12 +39,18 @@ test("a re-export through the adapter crate counts as the vendor crate", () => {
   )
 })
 
+test("nessa-sdk's root may name adapter crates, which it re-exports, and no vendor", () => {
+  const root = "crates/nessa-sdk/src/lib.rs"
+  assert.deepEqual(rules(root, "application-names-adapter-alias.rs"), [])
+  assert.deepEqual(rules(root, "domain-names-rusqlite.rs"), ["vendor"])
+})
+
 test("adapter paths, adapter crates and composition may name vendor crates", () => {
   for (const path of [
     "crates/nessa-x/src/infrastructure/store.rs",
     "crates/nessa-x/src/infrastructure.rs",
     "crates/nessa-x/src/adapters/postgres/pool.rs",
-    "crates/nessa-local-database/src/lib.rs",
+    "crates/nessa-data/src/local/mod.rs",
     "crates/nessa-server/src/composition/stores/mod.rs",
   ]) {
     assert.equal(adapterPath(path, ADAPTERS), true, path)
@@ -155,7 +161,7 @@ test("a vendor crate renamed in a manifest is refused outside adapter crates", (
     [5, 6],
   )
   assert.deepEqual(
-    cargoRenameViolations("crates/nessa-local-database/Cargo.toml", manifest, ADAPTERS),
+    cargoRenameViolations("crates/nessa-data/Cargo.toml", manifest, ADAPTERS),
     [],
   )
   assert.match(
@@ -184,7 +190,7 @@ test("a crate is an adapter crate when its own manifest says so", () => {
 
 test("the repository's adapter crates are declared in their manifests", async () => {
   const { crateManifests } = await import("./logical-gateway.mjs")
-  assert.ok(adapterCrates(crateManifests(root)).includes("crates/nessa-local-database"))
+  assert.ok(adapterCrates(crateManifests(root)).includes("crates/nessa-data"))
 })
 
 test("an allowlist file may only lose entries", () => {
@@ -192,6 +198,21 @@ test("an allowlist file may only lose entries", () => {
   const other = { path: "b.rs", rule: "vendor", count: 1, since: "2026-12-03" }
   assert.deepEqual(addedAllowlistEntries([entry, other], [entry]), [])
   assert.match(addedAllowlistEntries([entry], [entry, other])[0], /only shrinks/)
+})
+
+test("an entry may follow the file that git says was renamed, and no other", () => {
+  const at = (path, rule = "vendor", count = 1) => ({ path, rule, count })
+  const old = at("crates/nessa-x/src/record.rs")
+  const moved = at("crates/nessa-y/src/record.rs")
+  const renames = new Map([[moved.path, old.path]])
+  const added = (after, renamed = renames) =>
+    addedAllowlistEntries([old], after, renamed).length
+  assert.equal(added([moved]), 0)
+  assert.equal(added([moved], new Map()), 1)
+  assert.equal(added([at("crates/nessa-z/src/new.rs")]), 1)
+  assert.equal(added([old, moved]), 1)
+  assert.equal(added([at(moved.path, "event-stream-tables")]), 1)
+  assert.equal(added([at(moved.path, "vendor", 2)]), 1)
 })
 
 test("a crate that says it is an adapter crate may not have a domain or application layer", () => {
@@ -204,5 +225,74 @@ test("a crate that says it is an adapter crate may not have a domain or applicat
   assert.match(
     vendorPlacementFailures(files, [], "2026-12-03", manifests).join("\n"),
     /says it is an adapter crate, and an adapter crate has no domain or application layer/,
+  )
+})
+
+test("test code and test-support modules may name adapter crates, without false exemptions", () => {
+  const manifests = new Map([
+    ["crates/nessa-data/Cargo.toml", fixture("adapter-crate.toml")],
+  ])
+  const roots = ["crates/nessa-x/src/lib.rs"]
+  const allowed = new Map([
+    [
+      "crates/nessa-x/src/lib.rs",
+      '#[cfg(any(test, feature = "test-support"))]\npub mod testing;\nmod foo;\n',
+    ],
+    ["crates/nessa-x/src/testing.rs", "use nessa_data::local::Store;\n"],
+    [
+      "crates/nessa-x/src/foo.rs",
+      '#[cfg(feature = "test-support")]\nmod bar;\n#[cfg(test)]\nmod tests { use nessa_data::local::Store; }\n',
+    ],
+    ["crates/nessa-x/src/foo/bar.rs", "use nessa_data::local::Store;\n"],
+  ])
+  assert.deepEqual(
+    vendorPlacementFailures(allowed, [], "2026-12-03", manifests, roots),
+    [],
+  )
+
+  const commented = new Map([
+    [
+      "crates/nessa-x/src/lib.rs",
+      '// #[cfg(feature = "test-support")] mod prod;\nmod prod;\n',
+    ],
+    ["crates/nessa-x/src/prod.rs", "use nessa_data::local::Store;\n"],
+  ])
+  assert.equal(
+    vendorPlacementFailures(commented, [], "2026-12-03", manifests, roots).length,
+    1,
+  )
+
+  const dual = new Map([
+    [
+      "crates/nessa-x/src/lib.rs",
+      '#[cfg(feature = "test-support")] mod shared;\nmod shared;\n',
+    ],
+    ["crates/nessa-x/src/shared.rs", "use nessa_data::local::Store;\n"],
+  ])
+  assert.equal(
+    vendorPlacementFailures(dual, [], "2026-12-03", manifests, roots).length,
+    1,
+  )
+
+  const nonTestAny = new Map([
+    [
+      "crates/nessa-x/src/lib.rs",
+      '#[cfg(any(unix, feature = "test-support"))] mod unix_prod;\n',
+    ],
+    ["crates/nessa-x/src/unix_prod.rs", "use nessa_data::local::Store;\n"],
+  ])
+  assert.equal(
+    vendorPlacementFailures(nonTestAny, [], "2026-12-03", manifests, roots).length,
+    1,
+  )
+
+  const wrongDir = new Map([
+    ["crates/nessa-x/src/lib.rs", "mod foo;\nmod bar;\n"],
+    ["crates/nessa-x/src/foo.rs", '#[cfg(feature = "test-support")] mod bar;\n'],
+    ["crates/nessa-x/src/bar.rs", "use nessa_data::local::Store;\n"],
+  ])
+  assert.equal(
+    vendorPlacementFailures(wrongDir, [], "2026-12-03", manifests, roots).length,
+    1,
   )
 })

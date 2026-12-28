@@ -3,13 +3,10 @@ import {
   agentChoices,
   type AgentId,
 } from "../../../onboarding/model/onboarding"
-/** Active OSC 7501 program state reported by a terminal program. */
 export type TerminalProgramState = "idle" | "working" | "done" | "blocked" | "error"
 
-/** Reason a terminal program is blocked waiting on the person. */
 export type TerminalBlockedKind = "permission" | "question" | "auth"
 
-/** Most urgent active OSC 7501 program status record for a terminal. */
 export interface TerminalProgramStatus {
   readonly state: TerminalProgramState
   readonly kind?: TerminalBlockedKind
@@ -20,37 +17,23 @@ export interface TerminalProgramStatus {
   readonly updatedAtMs: number
 }
 
-/** A described agent recognized inside a terminal by a name its program reports. */
 export type TerminalAgent = AgentId
 
-/**
- * One of the person's terminals as the window lists it: a chat in its
- * channel's session list that a pane shows as one real grid
- * (`docs/design/terminals.md`). The gateway owns the terminal and its list
- * (`terminal.listed`); the window keeps the last list it was given, whole.
- */
 export interface TerminalEntry {
   readonly id: string
-  /** The shell's name, or the first line of what Run runs. */
   readonly title: string
-  /** shell: ⌘J or the + menu. run: a Run block in a reply. */
   readonly kind: "shell" | "run"
-  /** The channel it belongs to, as the index names it. */
   readonly channelId: string
-  /** The conversation whose Run started it. */
   readonly conversationId?: string
-  /** The open request that started it, so a Run block finds its terminal. */
   readonly requestId: string
   readonly folder: string
   readonly shell: string
-  /** Where it runs: "here", "boat", "agent37", or an SSH host name. */
   readonly runsOn: string
   readonly startedAtMs: number
   readonly state: "running" | "exited"
   readonly exitStatus?: number
   readonly endedAtMs?: number
   readonly programStatus?: TerminalProgramStatus
-  /** Owning gateway ID and display label when populated by a multi-gateway registry. */
   readonly gatewayId?: string
   readonly gatewayLabel?: string
 }
@@ -61,12 +44,10 @@ const runsOnLabels: Readonly<Record<string, string>> = {
   agent37: "Agent37 VM",
 }
 
-/** Human-readable label for where a terminal runs. */
 export function terminalRunsOnLabel(runsOn: string): string {
   return Object.hasOwn(runsOnLabels, runsOn) ? runsOnLabels[runsOn] : runsOn
 }
 
-/** Recognize a described agent from a terminal's OSC 7501 `app` (or fallback title app). */
 export function terminalAgentOf(
   terminal: Pick<TerminalEntry, "programStatus"> | undefined,
 ): TerminalAgent | null {
@@ -78,7 +59,6 @@ export function terminalAgentOf(
   )
 }
 
-/** Display name for a recognized terminal agent. */
 export function terminalAgentName(agent: TerminalAgent): string {
   return agentChoice(agent)?.name ?? agent
 }
@@ -89,7 +69,6 @@ const blockedKindCopy: Readonly<Record<TerminalBlockedKind, string>> = {
   auth: "Needs sign-in",
 }
 
-/** Plain-language one-line description of a terminal's OSC 7501 status. */
 export function terminalStatusLine(status: TerminalProgramStatus): string {
   if (status.msg) return status.msg
   switch (status.state) {
@@ -106,11 +85,6 @@ export function terminalStatusLine(status: TerminalProgramStatus): string {
   }
 }
 
-/**
- * The terminal's effective OSC 7501 status for display and activity rolls:
- * once a terminal has exited, live states (`working`, `blocked`) no longer
- * apply while settled states (`done`, `error`, `idle`) remain visible.
- */
 export function effectiveTerminalStatus(
   terminal: Pick<TerminalEntry, "state" | "programStatus"> | undefined,
 ): TerminalProgramStatus | undefined {
@@ -125,11 +99,6 @@ export function effectiveTerminalStatus(
   return status
 }
 
-/**
- * Whether a terminal should appear in the Agents overview: a recognized AI
- * agent (Claude or Codex) that is running, or has a settled `done`/`error`
- * result waiting for the person.
- */
 export function isOverviewTerminalAgent(terminal: TerminalEntry): boolean {
   if (terminalAgentOf(terminal) === null) return false
   if (terminal.state === "running") return true
@@ -137,7 +106,6 @@ export function isOverviewTerminalAgent(terminal: TerminalEntry): boolean {
   return state === "done" || state === "error"
 }
 
-/** Which Agents overview group a terminal agent belongs in by its OSC 7501 state. */
 export function terminalOverviewGroup(
   terminal: Pick<TerminalEntry, "programStatus">,
 ): "needsYou" | "working" | "finished" | "earlier" {
@@ -154,14 +122,12 @@ export function terminalOverviewGroup(
   }
 }
 
-/** The list as the gateway last sent it, by id, in the order it sent it. */
 export function terminalsById(
   list: readonly TerminalEntry[],
 ): Readonly<Record<string, TerminalEntry>> {
   return Object.fromEntries(list.map((terminal) => [terminal.id, terminal]))
 }
 
-/** A channel's shells, newest first, as its session list shows them. */
 export function channelShells(
   terminals: Readonly<Record<string, TerminalEntry>>,
   channelId: string,
@@ -190,7 +156,12 @@ export function firstShellChannel(
 }
 
 export type TerminalOpenFailure =
-  "unavailable" | "limit" | "elsewhere" | "folder-missing" | "not-found" | "start-failed"
+  | "unavailable"
+  | "limit"
+  | "folder-missing"
+  | "not-found"
+  | "start-failed"
+  | "start-unsure"
 
 export class TerminalOpenError extends Error {
   readonly reason: TerminalOpenFailure
@@ -207,10 +178,11 @@ export const TERMINAL_OPEN_FAILED_TITLE = "Couldn’t open a terminal"
 export const terminalOpenFailureWords: Readonly<Record<TerminalOpenFailure, string>> = {
   unavailable: "Terminals aren't available on this computer.",
   limit: "Too many terminals are open. Close one and try again.",
-  elsewhere: "This chat runs elsewhere, so it can't run here yet.",
   "folder-missing": "The chat's folder is gone.",
   "not-found": "This chat is gone.",
   "start-failed": "The shell didn't start.",
+  "start-unsure":
+    "The shell may have started. Check your terminals before you try again.",
 }
 
 export const terminalOpenFailures = Object.keys(
@@ -224,10 +196,10 @@ export const terminalOpenFailureNextStep: Readonly<
 > = {
   unavailable: null,
   limit: "terminal-list",
-  elsewhere: "channel-settings",
   "folder-missing": "channel-settings",
   "not-found": null,
   "start-failed": "retry",
+  "start-unsure": "terminal-list",
 }
 
 export function terminalOpenFailureReason(error: unknown): TerminalOpenFailure {

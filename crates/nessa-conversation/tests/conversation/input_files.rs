@@ -9,10 +9,8 @@ use crate::conversation_test_support::{
     MemoryListing, MemoryRepository, MemorySummaries, Provider, ProviderFactory,
     RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
-use nessa_sdk::{
-    domain::common::value_objects::{MediaType, Sha256Digest},
-    infrastructure::session_storage::InMemoryStorage,
-};
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_session_store::InMemoryStorage;
 use sha2::{Digest, Sha256};
 
 pub(in crate::application) struct Fixture {
@@ -41,7 +39,6 @@ impl Fixture {
         #[cfg(unix)]
         let directory = {
             use std::os::unix::fs::PermissionsExt;
-            // A chosen workspace is the trust root, not its writable locator.
             std::fs::set_permissions(public_parent.path(), std::fs::Permissions::from_mode(0o777))
                 .unwrap();
             let directory = tempfile::tempdir_in(public_parent.path()).unwrap();
@@ -79,7 +76,7 @@ impl Fixture {
                 provider_sessions: ProviderSessionErasers::default(),
                 deletion_budgets: DELETION_BUDGETS,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 environment: crate::infrastructure::in_process_environment().into(),
                 clock: Arc::new(TestClock),
@@ -151,6 +148,7 @@ impl Fixture {
                 caller(execution),
                 execution.into(),
                 SubmittedMessage {
+                    person_words: Vec::new(),
                     returns_ask: false,
                     follow_up_of: None,
                     expected_ask_id: None,
@@ -176,14 +174,29 @@ impl Fixture {
     pub(in crate::application) async fn ended(
         &self,
         execution: &str,
-    ) -> nessa_protocol::conversation::view::ConversationView {
+    ) -> nessa_session_view::view::ConversationView {
         tokio::time::timeout(std::time::Duration::from_secs(5), async {
             loop {
-                let view = self.service.read(self.id.clone(), caller("read")).await.unwrap();
-                if view.messages.iter().any(|message| message.execution_id == execution && !matches!(message.status, nessa_protocol::conversation::view::ConversationMessageStatus::Running | nessa_protocol::conversation::view::ConversationMessageStatus::Queued)) { return view; }
+                let view = self
+                    .service
+                    .read(self.id.clone(), caller("read"))
+                    .await
+                    .unwrap();
+                if view.messages.iter().any(|message| {
+                    message.execution_id == execution
+                        && !matches!(
+                            message.status,
+                            nessa_session_view::view::ConversationMessageStatus::Running
+                                | nessa_session_view::view::ConversationMessageStatus::Queued
+                        )
+                }) {
+                    return view;
+                }
                 tokio::task::yield_now().await;
             }
-        }).await.expect("uploaded turn settles")
+        })
+        .await
+        .expect("uploaded turn settles")
     }
 }
 
@@ -214,7 +227,7 @@ async fn files_only_are_placed_before_dispatch_and_views_keep_original_reference
             .unwrap();
         assert_eq!(
             turn.status,
-            nessa_protocol::conversation::view::ConversationMessageStatus::Completed
+            nessa_session_view::view::ConversationMessageStatus::Completed
         );
         assert_eq!(turn.uploads.len(), 1);
         assert_eq!(turn.uploads[0].name, name);
@@ -375,8 +388,7 @@ async fn a_fifo_destination_is_refused_without_blocking_placement() {
                 .unwrap();
             if view.messages.iter().any(|message| {
                 message.execution_id == "fifo-input"
-                    && message.status
-                        == nessa_protocol::conversation::view::ConversationMessageStatus::Failed
+                    && message.status == nessa_session_view::view::ConversationMessageStatus::Failed
             }) {
                 break view;
             }
@@ -384,7 +396,6 @@ async fn a_fifo_destination_is_refused_without_blocking_placement() {
         }
     })
     .await;
-    // Unblock a regressed blocking open before reporting a deadline failure.
     if view.is_err() {
         use std::os::unix::fs::OpenOptionsExt;
         let _ = std::fs::OpenOptions::new()

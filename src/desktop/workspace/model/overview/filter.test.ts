@@ -4,16 +4,16 @@ import {
   choiceKey,
   defaultFilter,
   filterLabel,
-  filtered,
   parseFilter,
+  passes,
   rangeStart,
   serializeFilter,
   sessionTags,
   type AgentsFilter,
+  type TagsOf,
 } from "./filter"
 
 const day = 24 * 60 * 60 * 1000
-// Noon, local time, so "today" and the day before are unambiguous.
 const now = new Date(2026, 8, 27, 12).getTime()
 
 function session(
@@ -39,7 +39,14 @@ function session(
 const noTags = () => []
 const ids = (sessions: readonly SessionSummary[]) => sessions.map((each) => each.id)
 
-describe("filtered", () => {
+const filtered = (
+  sessions: readonly SessionSummary[],
+  filter: AgentsFilter,
+  at: number,
+  tags: TagsOf,
+) => sessions.filter((each) => passes(each, filter, at, tags))
+
+describe("passes", () => {
   const sessions = [
     session("ask-old", 40 * day, "needs-you"),
     session("run-today", 1000, "running"),
@@ -89,7 +96,6 @@ describe("filtered", () => {
         filtered(sessions, { ...defaultFilter, scope: "all", tags: ["ui"] }, now, tagsOf),
       ),
     ).toEqual(["run-today"])
-    // With no tags carried, a tag filter lets nothing through: nothing is faked.
     expect(
       ids(filtered(sessions, { ...defaultFilter, tags: ["ui"] }, now, noTags)),
     ).toEqual([])
@@ -120,8 +126,6 @@ describe("parseFilter", () => {
       ...defaultFilter,
       scope: "all",
     })
-    // Only tags a session can carry are kept — none yet — so a kept tag this
-    // build does not know hides nothing.
     expect(sessionTags).toEqual([])
     expect(parseFilter(JSON.stringify({ tags: ["ui", 3, null] })).tags).toEqual([])
   })

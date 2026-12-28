@@ -1,16 +1,3 @@
-/*
- * A list's row (`list-row.tsx`): its parts and how it answers. Where the
- * parts sit — the grid's areas, its padding and the type — are the list's
- * own; a list that has no description or meta names no area for it. The
- * space between the parts is `--list-row-gap`, after the leading part
- * `--list-row-lead-gap` where it differs: a part a row leaves out takes its
- * space with it, which a grid's gap between tracks would not.
- * A list with a resting fill of its own sets `--list-row-rest`, which the
- * pointer's and the chosen row's fills replace (`shared-controls.mjs`, `rows`). The row's
- * defaults are weightless (`:where`), so a list's one class outranks them
- * whatever order the stylesheets load in.
- */
-
 :where(.desktop-list-row) {
   display: grid;
   min-width: 0;
@@ -32,6 +19,14 @@
 
 .desktop-list-row:active {
   background: var(--desktop-press);
+}
+
+.desktop-list-row:disabled {
+  background: var(--list-row-rest, transparent);
+}
+
+.desktop-list-row:disabled:not([aria-busy]) {
+  opacity: 0.5;
 }
 
 .desktop-list-row[data-selected] {

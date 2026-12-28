@@ -1,5 +1,5 @@
-import { deadlinePendingLine } from "@nessa/client"
-import { memo, useEffect, useId, useState } from "react"
+import { deadlinePendingLine } from "@nessa/client/internal"
+import { memo, useId, useState } from "react"
 import { useNow } from "../../../../clock"
 import { IconButton } from "../../../ui/icon-button"
 import { DesktopIcon } from "../../../ui/icons"
@@ -12,7 +12,7 @@ import { answeredElsewhere, answering } from "../../application/workspace-state"
 import { left as timeLeft } from "../../model/decisions"
 import { agentName, agentOf, type ModelRef } from "../../model/workspace-index"
 import { shownWhole, type Approval, type ApprovalDeadline } from "../../model/transcript"
-import { useClipboardWrite } from "../../../../conversation"
+import { copyIcon, useCopy } from "../../../ui/use-copy"
 import { failureCopy } from "../failure-copy"
 import { commandGist, type CommandGist } from "./approval-gist"
 import {
@@ -25,34 +25,14 @@ import { Saying, shownJson, shownName } from "./said"
 import { BrowserApprovalBody, BrowserApprovalHead } from "./browser-approval"
 import { AgentMark } from "../../../../onboarding/ui/agent-mark"
 
-/** The last stretch of a deadline, when its ring says what it will do. */
 const endingSeconds = 10
 
-/** How many sites and programs the gist names before it counts the rest. */
 const shownHosts = 2
 const shownPrograms = 4
 
-/** A script longer than `foldAfter` lines shows its first `foldedLines` until Show All. */
 const foldAfter = 6
 const foldedLines = 4
 
-/**
- * What waits on the person: a command the agent — or an MCP App, which the
- * head then names (`approvalHead`) — waits to run, and its answers,
- * arranged for the card's width (`approval-request.tsx`). Every command is
- * shown as it is: an agent's, one step per line where its quotes allow,
- * under a row naming the sites and programs it names (`approval-gist.ts`),
- * which points at the command and never stands in for it; an app's tool and
- * a message to send as the person, whole. While an answer is on its way the
- * buttons rest; a failed answer says why.
- */
-/**
- * What an approval's command reads as, the one rule for every card that
- * shows it: an agent's tool call, read whole, is read for its script (a
- * shell tool's command, re-lined only where every quote and operator was
- * followed), the tool it calls and its other input (`approval-gist.ts`);
- * anything else is shown as sent.
- */
 export function approvalGist(approval: Approval): CommandGist | undefined {
   return approval.origin.kind === "agent" &&
     approval.ask === "tool" &&
@@ -71,7 +51,6 @@ export const ApprovalCard = memo(function ApprovalCard({
   model: ModelRef
 }) {
   const dispatch = useWorkspaceDispatch()
-  // The source drops the answer with the session. The card stays until the box goes.
   const answerLive = useWorkspaceSelector((state) =>
     selectAnswer(state, sessionId, approval.id),
   )
@@ -118,24 +97,8 @@ export const ApprovalCard = memo(function ApprovalCard({
           <Saying said={approvalReason(approval)} />
         </p>
       )}
-      {/* While the review is read, `command` is only the tool's name: nothing to show yet. */}
-      {approval.loading === "reading" ? (
-        <p className="workspace-approval-loading" role="status">
-          Loading…
-        </p>
-      ) : approval.loading === "failed" ? (
-        <p className="workspace-approval-loading" role="status">
-          Couldn’t load this review
-          <button
-            type="button"
-            className="workspace-button workspace-approval-retry"
-            onClick={() =>
-              void dispatch(retryReview({ sessionId, approvalId: approval.id }))
-            }
-          >
-            Try again
-          </button>
-        </p>
+      {approval.loading ? (
+        <ApprovalLoading sessionId={sessionId} approval={approval} />
       ) : approval.browser ? (
         <BrowserApprovalBody review={approval.id} ask={approval.browser} />
       ) : gist ? (
@@ -154,7 +117,6 @@ export const ApprovalCard = memo(function ApprovalCard({
       <ApprovalActions
         options={approval.options}
         alwaysNamed={approval.browser !== undefined}
-        // Not before all of what it allows is shown (`Approval.loading`).
         disabled={waiting || !shownWhole(approval)}
         onAnswer={(option) =>
           void dispatch(
@@ -179,12 +141,6 @@ export const ApprovalCard = memo(function ApprovalCard({
   )
 })
 
-/**
- * Whether the agent's title for its review only names the tool it calls
- * (`mcp__nessa__shell`, or nothing at all), which the card already shows:
- * then there is no reason line. A title in words of its own ("Runs the
- * tests.") is the summary the person reads first.
- */
 function repeatsCommand(approval: Approval, gist: CommandGist | undefined): boolean {
   if (!gist) return false
   const reason = approval.reason.trim()
@@ -192,7 +148,7 @@ function repeatsCommand(approval: Approval, gist: CommandGist | undefined): bool
   return reason === "" || reason === lead
 }
 
-function DeadlineRing({ deadline }: { deadline: ApprovalDeadline }) {
+export function DeadlineRing({ deadline }: { deadline: ApprovalDeadline }) {
   const now = useNow(1000)
   const left = Math.max(0, Math.ceil((deadline.dueAtMs - now) / 1000))
   const whole = Math.max(1, Math.ceil(deadline.waitMs / 1000))
@@ -238,13 +194,6 @@ function DeadlineRing({ deadline }: { deadline: ApprovalDeadline }) {
   )
 }
 
-/**
- * An agent's command: a row naming the sites it names and the programs it
- * names; then the script itself,
- * the tool it calls and that tool's other input, and a way to copy the
- * command exactly as it came. A long script shows its first lines and says
- * how many there are until Show All; nothing else is ever folded away.
- */
 function ApprovalScript({ command, gist }: { command: string; gist: CommandGist }) {
   const [unfolded, setUnfolded] = useState(false)
   const script = useId()
@@ -253,11 +202,9 @@ function ApprovalScript({ command, gist }: { command: string; gist: CommandGist 
   const moreHosts = gist.hosts.length - hosts.length
   const morePrograms = gist.programs.length - programs.length
   const shown = gist.script ?? command
-  // A newline that only ends the script starts no line of its own.
   const lines = shown.replace(/\n$/, "").split("\n")
   const folds = lines.length > foldAfter
   const folded = folds && !unfolded
-  // One program run once, and no site, is the command's first word: the row would only repeat it.
   const names = hosts.length > 0 || programs.length > 1 || (programs[0]?.count ?? 0) > 1
   return (
     <>
@@ -267,8 +214,6 @@ function ApprovalScript({ command, gist }: { command: string; gist: CommandGist 
             <span className="workspace-approval-fact" aria-label="Sites named">
               {hosts.map((host) => (
                 <span key={host} className="workspace-approval-site">
-                  {/* No site icon: asking the site for it would reach a host the
-                    command names before the person has allowed anything. */}
                   <DesktopIcon name="site" />
                   <bdi>{shownName(host)}</bdi>
                 </span>
@@ -337,20 +282,14 @@ function ApprovalScript({ command, gist }: { command: string; gist: CommandGist 
   )
 }
 
-/** Copies the command exactly as the agent sent it, through the host's clipboard, and says that it did. */
 function CopyCommand({ command }: { command: string }) {
-  const write = useClipboardWrite()
-  const [said, setSaid] = useState<"copied" | "refused">()
-  useEffect(() => {
-    if (!said) return
-    const timer = setTimeout(() => setSaid(undefined), 1400)
-    return () => clearTimeout(timer)
-  }, [said])
-  if (!write) return null
+  const copying = useCopy(command)
+  if (!copying) return null
+  const { said, copy } = copying
   return (
     <>
       <IconButton
-        icon={said === "copied" ? "check" : said === "refused" ? "close" : "copy"}
+        icon={copyIcon(said)}
         label={
           said === "copied"
             ? "Copied"
@@ -361,17 +300,40 @@ function CopyCommand({ command }: { command: string }) {
         className="workspace-approval-copy"
         data-said={said}
         size="sm"
-        onClick={() =>
-          void write(command).then(
-            () => setSaid("copied"),
-            () => setSaid("refused"),
-          )
-        }
+        onClick={copy}
       />
-      {/* Said aloud, and a refusal in words beside the button: the icon alone is not enough. */}
       <span className="workspace-approval-copy-said" role="status">
         {said === "refused" ? "Couldn’t copy" : said === "copied" ? "Copied" : ""}
       </span>
     </>
+  )
+}
+
+export function ApprovalLoading({
+  sessionId,
+  approval: { id, loading },
+}: {
+  sessionId: string
+  approval: Approval
+}) {
+  const dispatch = useWorkspaceDispatch()
+  if (!loading) return null
+  return (
+    <p className="workspace-approval-loading" role="status">
+      {loading === "reading" ? (
+        "Loading…"
+      ) : (
+        <>
+          Couldn’t load this review
+          <button
+            type="button"
+            className="workspace-button workspace-approval-retry"
+            onClick={() => void dispatch(retryReview({ sessionId, approvalId: id }))}
+          >
+            Try again
+          </button>
+        </>
+      )}
+    </p>
   )
 }

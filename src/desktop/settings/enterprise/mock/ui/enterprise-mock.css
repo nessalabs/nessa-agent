@@ -62,18 +62,6 @@
   align-self: flex-start;
 }
 
-.enterprise-offers {
-  margin-top: 8px;
-}
-
-.enterprise-offers .teams-choice:disabled {
-  cursor: default;
-}
-
-.enterprise-offers .teams-choice:disabled .teams-row-name {
-  color: var(--desktop-muted);
-}
-
 .enterprise-link {
   display: flex;
   align-items: center;

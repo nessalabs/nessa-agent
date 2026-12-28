@@ -12,19 +12,23 @@ import { Dialog } from "@nessa-ui/react/dialog"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import {
   NessaCloudHookProvider,
-  type NessaCloudHookCreateParams,
-  type NessaCloudHookCreateResult,
-} from "@nessa/client"
+  type WebhooksCreateParams,
+  type WebhooksCreateResult,
+} from "@nessa/client/internal"
 import { ChoiceMenu, type ChoiceOption } from "../../ui/choice-menu"
 import {
   sampleCurlCommand,
   WEBHOOK_PROVIDER_PRESETS,
+  webhookPreset,
 } from "../adapters/nessa-cloud-webhooks-gateway"
 import "./settings.css"
 import "./webhooks-tab.css"
+import { ErrorCode } from "../../cloud"
+import type { NessaCloudProblem } from "../adapters/nessa-cloud-gateway"
 import { DialogAlert } from "../../ui/dialog-alert"
 
 const MAX_HOOK_LABEL_UTF8_BYTES = 80
+const MIN_SIGNING_SECRET_LENGTH = 8
 const utf8Encoder = new TextEncoder()
 
 const PROVIDER_CHOICE_OPTIONS: readonly ChoiceOption<NessaCloudHookProvider>[] =
@@ -42,6 +46,8 @@ export interface WebhookConversationChoice {
   readonly title: string
 }
 
+export type MadeWebhook = Pick<WebhooksCreateResult, "hook" | "signingSecret">
+
 export function WebhookCreateDialog({
   open,
   initialProvider = NessaCloudHookProvider.Github,
@@ -51,26 +57,32 @@ export function WebhookCreateDialog({
   created,
   onOpenChange,
   onCreate,
+  onSetSecret,
   onCopy,
 }: {
   open: boolean
   initialProvider?: NessaCloudHookProvider
   conversations: readonly WebhookConversationChoice[]
   busy: boolean
-  error: string
-  created: NessaCloudHookCreateResult | undefined
+  error: NessaCloudProblem
+  created: MadeWebhook | undefined
   onOpenChange: (open: boolean) => void
-  onCreate: (params: NessaCloudHookCreateParams) => Promise<void>
+  onCreate: (params: WebhooksCreateParams) => Promise<void>
+  onSetSecret: (hookId: string, signingSecret: string) => Promise<void>
   onCopy: (text: string) => Promise<void>
 }) {
   const nameId = useId()
+  const secretId = useId()
+  const secretInputRef = useRef<HTMLInputElement>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
+  const wasShownRef = useRef(false)
   const wasOpenRef = useRef(false)
   const mountedRef = useRef(true)
   const openSessionRef = useRef(0)
   const copyAttemptRef = useRef(0)
 
   const [label, setLabel] = useState("")
+  const [secret, setSecret] = useState("")
   const [provider, setProvider] = useState<NessaCloudHookProvider>(
     NessaCloudHookProvider.Github,
   )
@@ -88,6 +100,7 @@ export function WebhookCreateDialog({
     if (open && !wasOpenRef.current) {
       openSessionRef.current += 1
       setLabel("")
+      setSecret("")
       setProvider(initialProvider)
       setCopiedField("")
       setConversationId((prev) =>
@@ -119,11 +132,28 @@ export function WebhookCreateDialog({
     [conversations],
   )
 
+  const takesSecretFor =
+    open && !busy && created && webhookPreset(created.hook.provider).secretIsFrom
+      ? created.hook.hookId
+      : undefined
+  useEffect(() => {
+    const isElsewhere = document.activeElement?.matches("button, input")
+    if (takesSecretFor && wasShownRef.current && !isElsewhere) {
+      secretInputRef.current?.focus()
+    }
+    wasShownRef.current = open
+  }, [open, takesSecretFor])
+
   if (!open) return null
 
-  const preset =
-    WEBHOOK_PROVIDER_PRESETS.find((option) => option.id === provider) ??
-    WEBHOOK_PROVIDER_PRESETS[0]
+  const isChangingSecret = created !== undefined && !created.hook.needsSigningSecret
+  const secretIsFrom = created && webhookPreset(created.hook.provider).secretIsFrom
+  const givenSecret = secret.trim()
+  const canSaveSecret = givenSecret.length >= MIN_SIGNING_SECRET_LENGTH && !busy
+
+  const saveSecret = () => {
+    if (created && canSaveSecret) void onSetSecret(created.hook.hookId, givenSecret)
+  }
 
   const trimmedLabel = label.trim()
   const labelUtf8Bytes = utf8Encoder.encode(trimmedLabel).byteLength
@@ -136,7 +166,7 @@ export function WebhookCreateDialog({
     void onCreate({
       label: trimmedLabel,
       provider,
-      conversationId,
+      sessionId: conversationId,
     })
   }
 
@@ -162,8 +192,10 @@ export function WebhookCreateDialog({
     }
   }
 
-  const problemText = labelTooLong
-    ? `Webhook name must be ${MAX_HOOK_LABEL_UTF8_BYTES} UTF-8 bytes or fewer.`
+  const problem: NessaCloudProblem = labelTooLong
+    ? {
+        text: "That name is too long. Use a shorter one.",
+      }
     : error
 
   return (
@@ -172,21 +204,51 @@ export function WebhookCreateDialog({
       size="md"
       className="settings-mcp-dialog"
       data-webhooks="create-dialog"
-      initialFocus={created ? undefined : nameInputRef}
+      initialFocus={secretIsFrom ? secretInputRef : created ? undefined : nameInputRef}
       onKeyDown={keepEscape}
       onOpenChange={(nextOpen) => {
         if (!nextOpen && !busy) onOpenChange(false)
       }}
-      title={created ? "Webhook ready" : "New webhook"}
+      title={
+        secretIsFrom
+          ? isChangingSecret
+            ? "Change signing secret"
+            : `Connect ${secretIsFrom}`
+          : created
+            ? "Webhook ready"
+            : "New webhook"
+      }
       description={
         created
-          ? created.hook.provider === NessaCloudHookProvider.GithubApp
-            ? "Paste this URL in Nessa Cloud → Integrations → GitHub. Nessa Cloud signs deliveries with its issuer key."
-            : "Copy this signing secret now — it won’t be shown again."
-          : "Route incoming events from an external service to a chat."
+          ? created.signingSecret
+            ? "Copy this signing secret now. It won’t be shown again."
+            : secretIsFrom && isChangingSecret
+              ? `Paste the new signing secret from ${secretIsFrom}.`
+              : webhookPreset(created.hook.provider).instructions
+          : "Send what happens in another service to a chat."
       }
       footer={
-        created ? (
+        secretIsFrom ? (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              data-webhooks="secret-later"
+              onClick={() => onOpenChange(false)}
+            >
+              {isChangingSecret ? "Cancel" : "Later"}
+            </Button>
+            <Button
+              type="button"
+              data-webhooks="save-secret"
+              disabled={!canSaveSecret}
+              onClick={saveSecret}
+            >
+              {busy ? "Saving…" : "Save secret"}
+            </Button>
+          </>
+        ) : created ? (
           <Button type="button" data-webhooks="done" onClick={() => onOpenChange(false)}>
             Done
           </Button>
@@ -214,6 +276,10 @@ export function WebhookCreateDialog({
     >
       {created ? (
         <div className="webhooks-dialog" data-webhooks="created-view">
+          {secretIsFrom && error.text ? (
+            <DialogAlert data-webhooks="dialog-error">{error.text}</DialogAlert>
+          ) : null}
+          {secretIsFrom ? <ErrorCode runId={error.runId} /> : null}
           <div className="webhooks-secret-box">
             <div className="webhooks-secret-head">
               <p className="webhooks-secret-title">Webhook URL</p>
@@ -232,18 +298,16 @@ export function WebhookCreateDialog({
             </pre>
           </div>
 
-          {created.hook.provider !== NessaCloudHookProvider.GithubApp ? (
+          {created.signingSecret ? (
             <div className="webhooks-secret-box">
               <div className="webhooks-secret-head">
-                <p className="webhooks-secret-title">
-                  Signing secret ({created.signatureHeader})
-                </p>
+                <p className="webhooks-secret-title">Signing secret</p>
                 <Button
                   type="button"
                   size="sm"
                   variant="secondary"
                   data-webhooks="copy-created-secret"
-                  onClick={() => void copyField("secret", created.signingSecret)}
+                  onClick={() => void copyField("secret", created.signingSecret ?? "")}
                 >
                   {copiedField === "secret" ? "Copied" : "Copy secret"}
                 </Button>
@@ -254,25 +318,57 @@ export function WebhookCreateDialog({
             </div>
           ) : null}
 
-          <p className="webhooks-hint">
-            {WEBHOOK_PROVIDER_PRESETS.find(
-              (option) => option.id === created.hook.provider,
-            )?.instructions ?? preset.instructions}
-          </p>
+          {secretIsFrom ? (
+            <form
+              className="webhooks-dialog"
+              onSubmit={(event) => {
+                event.preventDefault()
+                saveSecret()
+              }}
+            >
+              <fieldset className="settings-form" disabled={busy}>
+                <SettingsGroup surface="flat">
+                  <SettingsRow
+                    label={<label htmlFor={secretId}>Signing secret</label>}
+                    control={
+                      <input
+                        ref={secretInputRef}
+                        id={secretId}
+                        type="password"
+                        className="settings-input settings-form-short"
+                        data-webhooks="secret-input"
+                        placeholder={`From ${secretIsFrom}`}
+                        autoComplete="off"
+                        spellCheck={false}
+                        value={secret}
+                        onChange={(event) => setSecret(event.target.value)}
+                      />
+                    }
+                  />
+                </SettingsGroup>
+              </fieldset>
+            </form>
+          ) : null}
 
-          <pre className="settings-code" data-webhooks="created-sample">
-            {sampleCurlCommand(
-              created.hook.url,
-              created.signingSecret,
-              created.hook.provider,
-            )}
-          </pre>
+          {created.signingSecret ? (
+            <p className="webhooks-hint">
+              {webhookPreset(created.hook.provider).instructions}
+            </p>
+          ) : null}
+
+          {created.signingSecret &&
+          created.hook.provider === NessaCloudHookProvider.Custom ? (
+            <pre className="settings-code" data-webhooks="created-sample">
+              {sampleCurlCommand(created.hook.url, created.signingSecret)}
+            </pre>
+          ) : null}
         </div>
       ) : (
         <form className="webhooks-dialog" onSubmit={handleSubmit}>
-          {problemText ? (
-            <DialogAlert data-webhooks="dialog-error">{problemText}</DialogAlert>
+          {problem.text ? (
+            <DialogAlert data-webhooks="dialog-error">{problem.text}</DialogAlert>
           ) : null}
+          <ErrorCode runId={problem.runId} />
 
           <fieldset className="settings-form" disabled={busy}>
             <SettingsGroup surface="flat">

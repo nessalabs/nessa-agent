@@ -8,7 +8,7 @@ use crate::read_only_sync::application::{
     CacheError,
 };
 use nessa_auth::domain::ResourceId;
-use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 
 impl CachePurges for ReadOnlyCache {
     fn purge_receiver(&mut self, receiver: &ResourceId) -> Result<PurgeReceipt, CacheError> {
@@ -32,8 +32,6 @@ impl CachePurges for ReadOnlyCache {
             catalogue_entries: count("SELECT count(*) FROM catalogue_entries WHERE receiver=?1")?,
             observed_at_ms: self.clock.unix_milliseconds(),
         };
-        // Children before the progress rows their foreign keys name. Deletion
-        // fences and reset receipts are evidence and stay.
         for table in [
             "transcript_records",
             "transcript_checkpoints",
@@ -63,7 +61,6 @@ impl CachePurges for ReadOnlyCache {
             )
             .map_err(rows::database_error)?;
         let committed = transaction.commit();
-        // Whatever the outcome, no loaded fold may outlive rows it came from.
         self.invalidate_loaded();
         committed.map_err(|_| CacheError::Uncertain)?;
         Ok(purged)

@@ -6,7 +6,7 @@ const note = (id: string, afterExecutionId?: string): Note => ({
   text: `Note ${id}`,
   author: { kind: "owner", surface: "desktop" },
   deliveryState: "recorded",
-  ...(afterExecutionId === undefined ? {} : { afterExecutionId }),
+  ...(afterExecutionId === undefined ? {} : { afterTurnId: afterExecutionId }),
 })
 
 describe("placeNotes", () => {
@@ -32,8 +32,6 @@ describe("placeNotes", () => {
   })
 
   it("puts a note whose turn the bounded view left out before the first turn shown, with those left before any turn", () => {
-    // The view keeps the newest notes but drops the oldest turns, so a note
-    // can follow a turn older than every turn shown.
     const placed = placeNotes(
       [note("first"), note("dropped", "zero"), note("kept", "one")],
       ["one"],
@@ -45,7 +43,6 @@ describe("placeNotes", () => {
   })
 
   it("puts each note that followed an input still waiting right after that input, not after every input waiting", () => {
-    // Two inputs waiting and a note left between them: it belongs to the first.
     const placed = placeNotes(
       [note("between", "q1"), note("b", "one"), note("last", "q2")],
       ["one"],
@@ -85,7 +82,6 @@ describe("noteStateLabel", () => {
       { deliveryState: "retired" as const, retiredReason: "permission_lost" as const },
       "Not delivered: sharing changed",
     ],
-    // A reason the view did not give is not guessed at.
     [{ deliveryState: "retired" as const }, "Not delivered"],
   ])("says where %o stands as %s", (state, label) => {
     expect(noteStateLabel(state)).toBe(label)
@@ -108,7 +104,7 @@ describe("noteAuthorLabel", () => {
       noteAuthorLabel({
         kind: "agent",
         surface: "panel",
-        agent: { conversationId: "source-chat", executionId: "source-turn" },
+        agent: { sessionId: "source-chat", turnId: "source-turn" },
       }),
     ).toEqual([
       "Note left by an agent",

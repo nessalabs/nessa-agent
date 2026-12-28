@@ -5,7 +5,7 @@ use nessa_apps_core::setup::SetupStep;
 use nessa_apps_core::source::AppSource;
 use nessa_apps_core::source_request::{HeldRequest, RequestState, SourceAsk};
 use nessa_apps_core::update::VersionTrust;
-use nessa_local_database::{
+use nessa_data::local::{
     rusqlite::{
         self, params,
         types::{FromSqlError, ValueRef},
@@ -266,12 +266,12 @@ PRAGMA user_version = 8;",
 
 CREATE TEMP TABLE right_names (old TEXT NOT NULL, name TEXT);
 INSERT INTO right_names VALUES
-    ('list', 'chats.read'), ('read', 'chats.read'), ('subscribe', 'chats.read'),
-    ('create', 'chats.change'), ('send', 'chats.change'), ('stop', 'chats.change'),
-    ('readOthers', 'chats.read.everywhere'), ('allChats', 'chats.change.everywhere'),
+    ('list', 'sessions.read'), ('read', 'sessions.read'), ('subscribe', 'sessions.read'),
+    ('create', 'sessions.change'), ('send', 'sessions.change'), ('stop', 'sessions.change'),
+    ('readOthers', 'sessions.read.everywhere'), ('allChats', 'sessions.change.everywhere'),
     ('issues', 'issues.change'), ('allIssues', 'issues.change.everywhere'),
     ('artifacts', 'artifacts.change'), ('records', 'records.change'),
-    ('tabs', 'workspace.change'), ('github', NULL);
+    ('tabs', 'window.change'), ('github', NULL);
 
 INSERT INTO team_approvals_dropped (app_id, digest, store_version)
     SELECT app_id, digest, 9 FROM team_approved_packages
@@ -325,7 +325,7 @@ CREATE TEMP TABLE held AS
     SELECT app_id, name, max(EXISTS (SELECT 1 FROM off
                WHERE off.app_id = asked.app_id
                  AND (off.old = asked.old
-                     OR (off.old = 'tabs' AND name = 'chats.change'
+                     OR (off.old = 'tabs' AND name = 'sessions.change'
                          AND NOT EXISTS (SELECT 1 FROM asked a
                              WHERE a.app_id = off.app_id AND a.old = 'allChats'
                                AND NOT EXISTS (SELECT 1 FROM off o
@@ -373,32 +373,139 @@ DROP TABLE right_names;
 
 PRAGMA user_version = 9;",
     ),
+    Upgrade::new(
+        9,
+        "CREATE TEMP TABLE right_names (old TEXT NOT NULL, name TEXT NOT NULL);
+INSERT INTO right_names VALUES
+    ('chats.read', 'sessions.read'),
+    ('chats.read.everywhere', 'sessions.read.everywhere'),
+    ('chats.change', 'sessions.change'),
+    ('chats.change.everywhere', 'sessions.change.everywhere'),
+    ('devices.read.everywhere', 'machines.read.everywhere'),
+    ('devices.change.everywhere', 'machines.change.everywhere'),
+    ('workspace.read.everywhere', 'window.read.everywhere'),
+    ('workspace.change', 'window.change'),
+    ('workspace.change.everywhere', 'window.change.everywhere');
+
+INSERT INTO team_approvals_dropped (app_id, digest, store_version)
+    SELECT app_id, digest, 10 FROM team_approved_packages
+    WHERE CASE WHEN json_valid(CAST(manifest AS TEXT))
+        THEN EXISTS (SELECT 1
+            FROM json_each(CAST(manifest AS TEXT), '$.requestedCapabilities')
+            JOIN right_names ON old = value) ELSE 0 END;
+
+INSERT INTO team_approvals_dropped (app_id, digest, store_version)
+    SELECT app_id, digest, 10 FROM team_approved_packages
+    WHERE CASE WHEN json_valid(CAST(manifest AS TEXT))
+        THEN EXISTS (SELECT 1 FROM json_tree(CAST(manifest AS TEXT), '$.commands')
+            WHERE atom = 'chat' AND path LIKE '$.commands[%].on') ELSE 0 END
+    AND (app_id, digest) NOT IN
+        (SELECT app_id, digest FROM team_approvals_dropped WHERE store_version = 10);
+
+DELETE FROM team_approved_package_assets
+    WHERE (app_id, digest) IN
+        (SELECT app_id, digest FROM team_approvals_dropped WHERE store_version = 10);
+
+DELETE FROM team_approved_packages
+    WHERE (app_id, digest) IN
+        (SELECT app_id, digest FROM team_approvals_dropped WHERE store_version = 10);
+
+CREATE TEMP TABLE renamed AS
+    SELECT a.app_id, CAST(a.manifest AS TEXT) AS was, s.install_id, s.trust,
+           s.turned_off AS off_was,
+           (SELECT json_group_array(one) FROM (SELECT coalesce(name, value) AS one
+               FROM json_each(CAST(a.manifest AS TEXT), '$.requestedCapabilities')
+               LEFT JOIN right_names ON old = value ORDER BY one)) AS named,
+           (SELECT json_group_array(one) FROM (SELECT coalesce(name, value) AS one
+               FROM json_each(s.turned_off)
+               LEFT JOIN right_names ON old = value ORDER BY one)) AS off,
+           (SELECT json_group_array(one) FROM (SELECT coalesce(name, value) AS one
+               FROM json_each(s.chosen_off)
+               LEFT JOIN right_names ON old = value ORDER BY one)) AS chosen
+    FROM installed_apps a JOIN installed_app_setup s ON s.app_id = a.app_id
+    WHERE CASE WHEN json_valid(CAST(a.manifest AS TEXT))
+        THEN EXISTS (SELECT 1
+            FROM json_each(CAST(a.manifest AS TEXT), '$.requestedCapabilities')
+            JOIN right_names ON old = value) ELSE 0 END;
+
+UPDATE renamed SET named = '[]', off = '[]', chosen = '[]'
+    WHERE length(CAST(json_set(was, '$.requestedCapabilities', json(named)) AS BLOB)) > 65536;
+
+INSERT INTO installed_trust_lowered
+        (app_id, install_id, package_version, trust_before, store_version)
+    SELECT app_id, install_id, json_extract(was, '$.packageVersion'), trust, 10
+    FROM renamed WHERE trust = 'team';
+
+UPDATE installed_app_setup SET trust = 'local'
+    WHERE app_id IN
+        (SELECT app_id FROM installed_trust_lowered WHERE store_version = 10);
+
+INSERT INTO installed_permissions_renamed
+    SELECT app_id, install_id, json_extract(was, '$.requestedCapabilities'), named,
+           off_was, off, 10
+    FROM renamed;
+
+UPDATE installed_app_setup SET
+    turned_off = (SELECT off FROM renamed r WHERE r.app_id = installed_app_setup.app_id),
+    chosen_off = (SELECT chosen FROM renamed r WHERE r.app_id = installed_app_setup.app_id)
+    WHERE app_id IN (SELECT app_id FROM renamed);
+
+UPDATE installed_apps SET manifest = (
+        SELECT CAST(json_set(was, '$.requestedCapabilities', json(named)) AS BLOB)
+        FROM renamed r WHERE r.app_id = installed_apps.app_id)
+    WHERE app_id IN (SELECT app_id FROM renamed);
+
+CREATE TEMP TABLE commanded AS
+    SELECT a.app_id, CAST(a.manifest AS TEXT) AS was
+    FROM installed_apps a
+    WHERE CASE WHEN json_valid(CAST(a.manifest AS TEXT))
+        THEN EXISTS (SELECT 1 FROM json_tree(CAST(a.manifest AS TEXT), '$.commands')
+            WHERE atom = 'chat' AND path LIKE '$.commands[%].on') ELSE 0 END;
+
+INSERT INTO installed_trust_lowered
+        (app_id, install_id, package_version, trust_before, store_version)
+    SELECT s.app_id, s.install_id, json_extract(c.was, '$.packageVersion'), s.trust, 10
+    FROM commanded c JOIN installed_app_setup s ON s.app_id = c.app_id
+    WHERE s.trust = 'team';
+
+UPDATE installed_app_setup SET trust = 'local'
+    WHERE trust = 'team' AND app_id IN (SELECT app_id FROM commanded);
+
+UPDATE installed_apps SET manifest = (
+        SELECT CAST(json_set(c.was, '$.commands', json((
+            SELECT json_group_array(json(one)) FROM (
+                SELECT json_set(each.value, '$.on', json((
+                    SELECT json_group_array(CASE spot.value WHEN 'chat' THEN 'session'
+                        ELSE spot.value END)
+                    FROM json_each(each.value, '$.on') spot))) AS one
+                FROM json_each(c.was, '$.commands') each ORDER BY each.key)))) AS BLOB)
+        FROM commanded c WHERE c.app_id = installed_apps.app_id)
+    WHERE app_id IN (SELECT app_id FROM commanded);
+
+DROP TABLE commanded;
+DROP TABLE renamed;
+DROP TABLE right_names;
+
+PRAGMA user_version = 10;",
+    ),
 ];
 
 pub const MAX_APPROVED_VERSIONS: usize = 256;
 pub const MAX_BLOCKED_SOURCES: usize = 256;
 
-/// A private database operation or revalidation failed.
 #[derive(Debug)]
 pub enum StoreError {
-    /// The database could not be opened in its expected schema.
     Open(OpenError),
-    /// The database operation failed before it could report success.
     Database(rusqlite::Error),
-    /// The app identity already has an installed record.
     AlreadyInstalled,
-    /// The exact app identity has no installed record to remove.
     NotInstalled,
     StepOutOfOrder,
     GenerationExhausted,
     Blocked,
     TeamRulesFull,
     InvalidTeamRule,
-    /// The store holds an invalid installed app identity.
     InvalidStoredAppId,
-    /// The stored manifest and asset bytes failed package validation.
     InvalidPackage(PackageError),
-    /// The stored manifest describes a different app than the lookup key.
     AppIdentityMismatch,
     Record(nessa_apps_core::record::RecordRefusal),
     RecordsExhausted,
@@ -410,7 +517,6 @@ impl From<rusqlite::Error> for StoreError {
     }
 }
 
-/// Inventory metadata for one installed app. Asset integrity is checked on load.
 #[derive(Debug, Eq, PartialEq)]
 pub struct InstalledApp {
     app_id: ExtensionAppId,
@@ -419,16 +525,15 @@ pub struct InstalledApp {
     source: Option<AppSource>,
     views: Vec<AppView>,
     commands: Vec<AppCommand>,
+    keeps_sessions: bool,
     mounted_sidebar: bool,
 }
 
 impl InstalledApp {
-    /// The exact app identity under which the package is installed.
     pub fn app_id(&self) -> &ExtensionAppId {
         &self.app_id
     }
 
-    /// The package version from the stored manifest.
     pub fn package_version(&self) -> &str {
         &self.package_version
     }
@@ -449,6 +554,10 @@ impl InstalledApp {
         &self.commands
     }
 
+    pub fn keeps_sessions(&self) -> bool {
+        self.keeps_sessions
+    }
+
     pub fn mounted_sidebar(&self) -> bool {
         self.mounted_sidebar
     }
@@ -461,6 +570,7 @@ impl InstalledApp {
             source: manifest.source().cloned(),
             views: manifest.views().to_vec(),
             commands: manifest.commands().to_vec(),
+            keeps_sessions: manifest.keeps_sessions(),
             mounted_sidebar,
         }
     }
@@ -571,35 +681,21 @@ fn trust_from_code(code: &str) -> Option<VersionTrust> {
     }
 }
 
-/// Private static package storage for a disposable local database.
-///
-/// The caller supplies a database path inside its private
-/// fixture directory. No lifecycle route or authorization is attached here.
 pub struct InstalledAppStore {
     pub(super) connection: Connection,
 }
 
 impl InstalledAppStore {
-    /// Open a disposable store in a private directory.
-    ///
-    /// # Errors
-    ///
-    /// Returns a typed database open failure for an unusable path or schema.
     pub fn open(path: &Path) -> Result<Self, StoreError> {
         let schema = Schema::new(SCHEMA)
             .map_err(StoreError::Open)?
             .with_upgrades(UPGRADES)
             .map_err(StoreError::Open)?
             .with_validation(validate_shape);
-        let connection = nessa_local_database::open(path, &schema).map_err(StoreError::Open)?;
+        let connection = nessa_data::local::open(path, &schema).map_err(StoreError::Open)?;
         Ok(Self { connection })
     }
 
-    /// Atomically retain a verified package under its canonical app identity.
-    ///
-    /// # Errors
-    ///
-    /// Refuses an existing app identity or returns the database failure.
     pub fn install(&mut self, package: &VerifiedPackage) -> Result<(), StoreError> {
         let install_id = format!(
             "{}:{}",
@@ -843,15 +939,7 @@ impl InstalledAppStore {
         Ok(next)
     }
 
-    /// Read installed app metadata in app ID order from one database snapshot.
-    ///
-    /// An empty store returns an empty list. Asset bytes are checked on load.
-    ///
-    /// # Errors
-    ///
-    /// Returns a database or metadata validation error if inventory cannot be read.
     pub fn inventory(&self) -> Result<Vec<InstalledApp>, StoreError> {
-        // SQLite checks lengths before reading the corresponding column payloads.
         let mut query = self.connection.prepare(
             "SELECT CASE WHEN octet_length(a.app_id) <= ?1 THEN a.app_id END,
                         CASE WHEN length(a.manifest) <= ?2 THEN a.manifest END,
@@ -873,11 +961,9 @@ impl InstalledAppStore {
             let id = raw_id
                 .as_str()
                 .map_err(|error| conversion(0, rusqlite::types::Type::Text, error))?;
-            // Bound the borrowed column before handing it to the owned ID constructor.
             if id.len() > MAX_EXTENSION_APP_ID_BYTES {
                 return Err(StoreError::InvalidStoredAppId);
             }
-            // Validate the row key through the canonical identity owner before use.
             let app_id = ExtensionAppId::new(id).map_err(|_| StoreError::InvalidStoredAppId)?;
             let manifest = stored_manifest(row.get_ref(1)?, 1, &app_id)?;
             let sidebar: i64 = row.get(2)?;
@@ -1322,11 +1408,6 @@ impl InstalledAppStore {
         Ok(before)
     }
 
-    /// Remove the exact installed app and its assets in one transaction.
-    ///
-    /// # Errors
-    ///
-    /// Returns a typed missing-app outcome or a database failure.
     pub fn remove(&mut self, app: &ExtensionAppId) -> Result<(), StoreError> {
         let transaction = self.connection.transaction()?;
         let app_id = app.as_str();
@@ -1380,13 +1461,6 @@ impl InstalledAppStore {
             .transpose()
     }
 
-    /// Load a package from one snapshot and rerun the headless verifier.
-    ///
-    /// Returns an empty result when the requested app has no installed record.
-    ///
-    /// # Errors
-    ///
-    /// Returns a typed database failure or a stored-package validation failure.
     pub fn load(&mut self, app: &ExtensionAppId) -> Result<Option<VerifiedPackage>, StoreError> {
         let transaction = self.connection.transaction()?;
         let app_id = app.as_str();
@@ -1401,7 +1475,6 @@ impl InstalledAppStore {
         let Some(manifest) = manifest.transpose()? else {
             return Ok(None);
         };
-        // Validate metadata first, then fetch only from that same snapshot.
         validate_asset_metadata(
             &transaction,
             &manifest,
@@ -1430,8 +1503,6 @@ fn validate_asset_metadata(
     metadata: &str,
     keys: impl rusqlite::Params,
 ) -> Result<(), StoreError> {
-    // For stored BLOB columns SQLite obtains length from the record header.
-    // The query has no asset payload in its result columns.
     let mut query = transaction.prepare(metadata)?;
     let mut rows = query.query(keys)?;
     let mut count = 0;
@@ -1454,7 +1525,6 @@ fn validate_asset_metadata(
             .map_err(StoreError::InvalidPackage)?;
         count += 1;
     }
-    // The composite primary key keeps paths unique for this app.
     if count != manifest.asset_count() {
         return Err(StoreError::InvalidPackage(PackageError::MissingAsset));
     }
@@ -1466,8 +1536,6 @@ fn validate_shape(connection: &Connection) -> Result<(), OpenError> {
         "SELECT sql FROM sqlite_schema
          WHERE name NOT GLOB 'sqlite_*'",
     )?;
-    // The same definition owns creation and validation. SQLite stores each
-    // CREATE statement without its terminating semicolon.
     let mut found = query
         .query_map([], |row| row.get::<_, Option<String>>(0))?
         .map(|sql| sql.map(|sql| sql.map(|sql| sql.replace("\r\n", "\n"))))

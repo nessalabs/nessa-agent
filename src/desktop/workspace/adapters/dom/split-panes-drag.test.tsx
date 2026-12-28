@@ -1,16 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The pointer's drag in the workspace, where jsdom can follow it: the split
- * panes' drag (`useSplitPanesDrag`) wired to the workspace's store
- * (`workspaceSplitPanes`) and page (`workspaceDragOptions`), as the window
- * wires it — the page's side of `split-panes/model/drag.ts`. A compact title
- * card follows the pointer while live chats stay in place; the zone
- * under the pointer is said, a drop commits what was shown, and Escape, a
- * lost pointer or any change lets it all go. What the drag reads of the page
- * it reads as the press begins; after that it only writes, and selects
- * nothing. What the drag asks of any host is held on a fake one beside the
- * drag (`split-panes/adapters/dom/drag.test.tsx`).
- */
 import { act, useMemo, useRef } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -39,12 +27,10 @@ import { dragCard, dragCardSize, workspaceDragOptions } from "./split-panes-drag
 import { ListRow } from "../../../ui/list-row"
 
 let host: HTMLDivElement
-/** Every animation asked for, and of what. */
 const animated: { element: Element; keyframes: Keyframe[]; animation: Animation }[] = []
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  // jsdom neither animates nor lays out: animations end at once, boxes are set by hand.
   const finished = Promise.resolve()
   animated.length = 0
   Element.prototype.animate = function (this: Element, keyframes) {
@@ -59,7 +45,6 @@ beforeEach(() => {
 
 afterEach(() => {
   host.remove()
-  // A test that gave the document a clock takes it away again.
   Reflect.deleteProperty(document, "timeline")
 })
 
@@ -108,7 +93,6 @@ function Grid() {
   )
 }
 
-/** The press's frame painted, and the task after it: when a drag's copy is made. */
 const painted = () =>
   act(
     async () =>
@@ -117,7 +101,6 @@ const painted = () =>
       ),
   )
 
-/** Three frames: the drag's first shows the copy, its second what the zone would do. */
 const frames = () =>
   act(
     async () =>
@@ -127,12 +110,10 @@ const frames = () =>
         ),
       ),
   )
-/** A person's press: down, and its frame painted before the pointer moves on. */
 const press = async (x: number, y: number, target: EventTarget) => {
   pointer("pointerdown", x, y, target)
   await painted()
 }
-/** The primary button's pointer: held from its press to its release. */
 const pointer = (
   type: string,
   x: number,
@@ -152,11 +133,6 @@ const pointer = (
     }),
   )
 
-/**
- * Two panes, a and c, in an 1100 × 800 grid, laid out by hand: the room is
- * the page's own measure of it (`measureWorkspace`) unless a test says
- * otherwise.
- */
 async function mounted(
   measure: () => PaneRoom | undefined = () => measureWorkspace(host),
   source = fakeSource(),
@@ -179,7 +155,6 @@ async function mounted(
   Object.defineProperty(grid, "offsetWidth", { value: 1100 })
   Object.defineProperty(grid, "offsetHeight", { value: 800 })
   grid.getBoundingClientRect = () => new DOMRect(0, 0, 1100, 800)
-  // Opened beside in the room the page has, then drawn.
   store.dispatch(openBeside({ sessionId: "c", side: "right" }))
   await render()
   host.querySelectorAll<HTMLElement>("[data-pane-key]").forEach((pane, index) => {
@@ -195,7 +170,6 @@ const header = (key: number) => {
   if (!found) throw new Error(`no header ${key}`)
   return found
 }
-/** Nothing of a drag is left on the page. */
 const nothingLeft = () => {
   expect(carrier()).toBeNull()
   expect(host.querySelector(`.${classes.placeholder}`)).toBeNull()
@@ -211,9 +185,6 @@ it("carries the copy under the pointer, gliding to its centre, and commits the z
   pointer("pointermove", 90, 40)
   const ghost = host.querySelector<HTMLElement>(`.${classes.ghost}`)
   expect(ghost?.textContent).toContain("a")
-  // The carrier is the pointer; the copy is drawn about its centre (273, 400),
-  // held where it was grabbed, 60, 16 from its corner, and glides until its
-  // centre is under the pointer.
   expect(carrier()?.style.transform).toBe("translate(90px, 40px)")
   expect(ghost?.style.transform).toBe("translate(-140px, -22px)")
   const glider = ghost?.parentElement
@@ -223,7 +194,6 @@ it("carries the copy under the pointer, gliding to its centre, and commits the z
     "translate(0px, 0px)",
     "translate(0px, 0px)",
   ])
-  // The middle of the other pane, where the pointer is: a swap, said, and held by a placeholder.
   pointer("pointermove", 827, 400)
   await frames()
   expect(carrier()?.style.transform).toBe("translate(827px, 400px)")
@@ -246,7 +216,6 @@ it("lets everything go on Escape, the layout untouched", async () => {
   await frames()
   const escape = new KeyboardEvent("keydown", { key: "Escape", cancelable: true })
   window.dispatchEvent(escape)
-  // Escape goes no further than the drag.
   expect(escape.defaultPrevented).toBe(true)
   await frames()
   nothingLeft()
@@ -256,7 +225,6 @@ it("lets everything go on Escape, the layout untouched", async () => {
 })
 
 it("reads the page only as the press begins: beginning, previewing, dropping and letting go only write", async () => {
-  // The page's own measure of the room, counted and not stubbed away.
   let measured = 0
   const { root, store } = await mounted(() => {
     measured++
@@ -293,8 +261,6 @@ it("reads the page only as the press begins: beginning, previewing, dropping and
   }
   try {
     pointer("pointerdown", 60, 16, header(1))
-    // Nothing is read in the press's own frame: what a drag needs is read
-    // once that frame has painted.
     expect(reads).toBe(0)
     await painted()
     const atPress = reads
@@ -310,14 +276,12 @@ it("reads the page only as the press begins: beginning, previewing, dropping and
     measured = 0
     await press(60, 16, header(1))
     const again = reads
-    // The room is measured once, as the press begins…
     expect(measured).toBe(1)
     pointer("pointermove", 830, 400)
     pointer("pointermove", 827, 400)
     await frames()
     pointer("pointerup", 827, 400)
     await frames()
-    // …and the preview and the drop's command are given it: nothing after the press reads.
     expect(reads).toBe(again)
     expect(measured).toBe(1)
     const after = store.getState().workspace.panes
@@ -356,7 +320,6 @@ it("selects nothing while pressed or carrying, and leaves nothing selected", asy
 it("takes away what it made for a press that never becomes a drag", async () => {
   const { root } = await mounted()
   await press(60, 16, header(1))
-  // Made once the press's frame has painted, unseen.
   await painted()
   expect(host.querySelector(`.${classes.ghost}`)?.hasAttribute(marks.waiting)).toBe(true)
   pointer("pointerup", 61, 16)
@@ -369,31 +332,25 @@ it("pictures the pane's header and leaves its conversation out of the copy", asy
   const { root } = await mounted()
   const pane = host.querySelector<HTMLElement>('[data-pane-key="1"]')
   if (!pane) throw new Error("no pane")
-  // The window's drag region and the focused pane's mark are no part of a copy.
-  // The header picture's night scene is tens of thousands of characters; shaping
-  // it is the lift's long layout.
-  header(1).setAttribute("data-tauri-drag-region", "")
   pane.setAttribute("data-pane-focused", "")
   const sliver = document.createElement("div")
   sliver.dataset.sliver = ""
-  sliver.textContent = "night"
+  sliver.textContent = "picture"
   pane.prepend(sliver)
   await press(60, 16, header(1))
   pointer("pointermove", 90, 40)
   const ghost = host.querySelector(`.${classes.ghost}`)
-  expect(ghost?.querySelector("[data-tauri-drag-region], [data-pane-focused]")).toBeNull()
+  expect(ghost?.querySelector("[data-pane-focused]")).toBeNull()
   expect(ghost?.querySelector("[data-sliver]")).toBeNull()
   expect(ghost?.querySelector(".workspace-drag-title")?.textContent).toBe(
     pane.getAttribute("aria-label"),
   )
-  // The conversation is not painted, and building it is the press's long frame.
   expect(ghost?.querySelector(".workspace-pane-body, .workspace-transcript")).toBeNull()
   expect(host.querySelector(`.${classes.ghost}`)?.hasAttribute(marks.waiting)).toBe(false)
   await act(async () => root.unmount())
 })
 
 it("carries only a row's title and icon, never its preview or a composer", () => {
-  // The session list's own row (`ListRow`), with a time and a preview of its own.
   const pressed = document.createElement("div")
   pressed.innerHTML = renderToStaticMarkup(
     <ListRow
@@ -453,13 +410,11 @@ it("lifts only once its copy is made: a move before then reads nothing and lifts
       return rect()
     }
   }
-  // Pressed and moved within the press's own frame.
   pointer("pointerdown", 60, 16, header1)
   pointer("pointermove", 90, 40)
   pointer("pointermove", 827, 400)
   expect(reads).toBe(0)
   expect(carrier()).toBeNull()
-  // Made once the frame has painted, unseen: the next move lifts it where the pointer is.
   await painted()
   expect(reads).toBeGreaterThan(0)
   expect(host.querySelector(`.${classes.ghost}`)?.hasAttribute(marks.waiting)).toBe(true)
@@ -478,7 +433,6 @@ it("lifts only once its copy is made: a move before then reads nothing and lifts
 it("commits only a drop that was previewed: a flick, in any engine's timing, changes nothing", async () => {
   const { store, root } = await mounted()
   const before = store.getState().workspace.panes
-  // Down, across and up in one task: a click, nothing made, nothing dropped.
   pointer("pointerdown", 60, 16, header(1))
   pointer("pointermove", 827, 400)
   pointer("pointerup", 827, 400)
@@ -487,7 +441,6 @@ it("commits only a drop that was previewed: a flick, in any engine's timing, cha
   nothingLeft()
   expect(host.querySelector(`.${classes.ghost}`)).toBeNull()
   expect(store.getState().workspace.panes).toBe(before)
-  // Lifted, and let go over a zone before its preview was shown: home.
   await press(60, 16, header(1))
   pointer("pointermove", 90, 40)
   pointer("pointermove", 827, 400)
@@ -517,8 +470,6 @@ it("commits the zone on the page when let go in another before the frame drew it
 it("carries with the primary button alone: another button ends the press or the drag, and none other presses one", async () => {
   const { store, root } = await mounted()
   const before = store.getState().workspace.panes
-  // A press of another button starts nothing — made nothing, holds nothing:
-  // its release taken by the menu it opens, the next primary press still carries.
   pointer("pointerdown", 60, 16, header(1), { button: 2, buttons: 2 })
   await painted()
   expect(host.querySelector(`.${classes.ghost}`)).toBeNull()
@@ -528,9 +479,6 @@ it("carries with the primary button alone: another button ends the press or the 
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
   pointer("pointerup", 90, 40)
   await frames()
-  // Carrying, a chord — the right button joining the left — ends it: home, nothing dropped.
-  // (A chorded button reaches the page as a move, never a press: the Pointer
-  // Events spec's chorded button interactions.)
   for (const chord of [
     () => pointer("pointermove", 828, 400, window, { button: 2, buttons: 3 }),
   ]) {
@@ -548,7 +496,6 @@ it("carries with the primary button alone: another button ends the press or the 
     expect(carrier()).toBeNull()
     expect(store.getState().workspace.panes).toBe(before)
   }
-  // Pressed, a move with no button held lets the press go.
   await press(60, 16, header(1))
   pointer("pointermove", 90, 40, window, { buttons: 0 })
   pointer("pointermove", 827, 400)
@@ -581,12 +528,10 @@ it("swallows the click its own release makes, and nothing for another pointer's"
   pointer("pointermove", 90, 40)
   pointer("pointermove", 827, 400)
   await frames()
-  // Another pointer lets go: its click is its own.
   pointer("pointerup", 300, 300, window, { pointerId: 7 })
   header(2).dispatchEvent(new MouseEvent("click", { bubbles: true }))
   expect(clicks).toHaveLength(1)
   expect(carrier()).not.toBeNull()
-  // The drag's own release: the click after it is not a click on what it started from.
   pointer("pointerup", 827, 400)
   header(2).dispatchEvent(new MouseEvent("click", { bubbles: true }))
   expect(clicks).toHaveLength(1)
@@ -601,7 +546,6 @@ it("never aims over a side column: the sidebar revealed over the panes is no zon
   const scope = host.querySelector<HTMLElement>("[data-workspace]")
   const sidebar = host.querySelector<HTMLElement>(".workspace-sidebar")
   if (!scope || !sidebar) throw new Error("no sidebar")
-  // Revealed from the edge, over pane 1's left and the gutter's side of pane c? No: 8–264.
   scope.dataset.peek = ""
   sidebar.getBoundingClientRect = () => new DOMRect(8, 8, 256, 784)
   host.querySelectorAll<HTMLElement>("[data-pane-key]").forEach((pane, index) => {
@@ -616,7 +560,6 @@ it("never aims over a side column: the sidebar revealed over the panes is no zon
   await frames()
   expect(said()).toBe("")
   expect(host.querySelector(`.${classes.placeholder}`)).toBeNull()
-  // Past its edge, pane a is a target as ever.
   pointer("pointermove", 300, 400)
   await frames()
   expect(said()).toMatch(/Session a$/)
@@ -636,8 +579,6 @@ it("takes a peek still sliding in as covering where it slides to, not the part o
   const scope = host.querySelector<HTMLElement>("[data-workspace]")
   const sidebar = host.querySelector<HTMLElement>(".workspace-sidebar")
   if (!scope || !sidebar) throw new Error("no sidebar")
-  // Revealed just before the press: drawn 200px short of its place, 8–264,
-  // by the transform it slides on (a browser computes it as a matrix).
   scope.dataset.peek = ""
   sidebar.getBoundingClientRect = () => new DOMRect(-192, 8, 256, 784)
   const computed = window.getComputedStyle
@@ -654,7 +595,6 @@ it("takes a peek still sliding in as covering where it slides to, not the part o
   await press(10, 10, row)
   style.mockRestore()
   pointer("pointermove", 40, 40)
-  // Past where it is drawn now (64), inside where it settles (264): no zone.
   pointer("pointermove", 100, 400)
   await act(async () => new Promise((resolve) => setTimeout(resolve, restAfter + 30)))
   await frames()
@@ -672,7 +612,6 @@ it("never aims over the session list docked beside the panes", async () => {
   const scope = host.querySelector<HTMLElement>("[data-workspace]")
   const list = host.querySelector<HTMLElement>(".workspace-list")
   if (!scope || !list) throw new Error("no list")
-  // Docked over pane c's left, 554–854.
   scope.dataset.list = "open"
   list.getBoundingClientRect = () => new DOMRect(554, 0, 300, 800)
   const row = host.querySelector("[data-drag-item]")
@@ -683,7 +622,6 @@ it("never aims over the session list docked beside the panes", async () => {
   await act(async () => new Promise((resolve) => setTimeout(resolve, restAfter + 30)))
   await frames()
   expect(said()).toBe("")
-  // Past it, pane c is a target as ever.
   pointer("pointermove", 950, 400)
   await frames()
   expect(said()).toMatch(/Session c$/)
@@ -709,7 +647,6 @@ it("ends at once when the carried session is no longer listed", async () => {
   pointer("pointermove", 827, 400)
   await frames()
   expect(carrier()).not.toBeNull()
-  // The session is removed by the source; the panes and the view are untouched.
   await act(async () =>
     source.emit({ kind: "session-removed", sessionId: "d", revision: 9 }),
   )
@@ -729,7 +666,6 @@ it("never takes Settings' Escape: under an inert window the keys are not the dra
   pointer("pointermove", 90, 40)
   pointer("pointermove", 827, 400)
   await frames()
-  // Settings opens over the window, and its Escape comes before anything else runs.
   host.setAttribute("inert", "")
   const escape = new KeyboardEvent("keydown", { key: "Escape", cancelable: true })
   window.dispatchEvent(escape)
@@ -743,7 +679,6 @@ it("never takes Settings' Escape: under an inert window the keys are not the dra
 
 it("takes the zone the pointer heads for: sideways near the top is the side, upward the top", async () => {
   const { root } = await mounted()
-  // The other pane spans 554–1100; 30px down, heading right, 40px from its right edge.
   await press(60, 16, header(1))
   for (const x of [700, 800, 900, 1000, 1060]) {
     pointer("pointermove", x, 30)
@@ -770,14 +705,12 @@ it("takes the zone the pointer heads for: sideways near the top is the side, upw
 it("holds the zone the pointer moved into as it comes to rest", async () => {
   const { root } = await mounted()
   await press(60, 16, header(1))
-  // Heading right fast, 220px from pane c's right edge: its right…
   for (const x of [600, 700, 800, 880]) {
     pointer("pointermove", x, 400)
     await apart()
   }
   await frames()
   expect(said()).toBe("Move right of Session c")
-  // …and at rest there, still its right: the panes do not swing back as the hand stops.
   await act(async () => new Promise((resolve) => setTimeout(resolve, restAfter + 30)))
   await frames()
   expect(said()).toBe("Move right of Session c")
@@ -793,15 +726,12 @@ it("aims at the pointer: off the grid at nothing, a gutter at the pane nearest, 
   pointer("pointermove", 1090, 300)
   await frames()
   expect(said()).toMatch(/Session c$/)
-  // Past the grid's right: nothing.
   pointer("pointermove", 1200, 300)
   await frames()
   expect(said()).toBe("")
-  // The gutter between the panes (546–554), nearer c: c.
   pointer("pointermove", 552, 208)
   await frames()
   expect(said()).toMatch(/Session c$/)
-  // Back over its own place: nothing offered.
   pointer("pointermove", 273, 400)
   await frames()
   expect(said()).toBe("")
@@ -860,7 +790,6 @@ it("lets go of nothing when released off the grid", async () => {
   pointer("pointermove", 827, 400)
   await frames()
   expect(said()).toBe("Swap with Session c")
-  // Out of the window, with no move the frame has read yet: released there, it goes back.
   pointer("pointerup", 1300, 400)
   await frames()
   expect(store.getState().workspace.panes).toBe(before)
@@ -880,14 +809,12 @@ it("ends press and drag when the page loses the pointer: a later move and releas
     ?.dispatchEvent(new PointerEvent("lostpointercapture"))
   await frames()
   nothingLeft()
-  // Lost, then the pointer keeps moving and is released over a zone.
   pointer("pointermove", 800, 410)
   await frames()
   expect(carrier()).toBeNull()
   pointer("pointerup", 827, 400)
   await frames()
   expect(store.getState().workspace.panes).toBe(before)
-  // The same for a press lost before it becomes a drag, and for a blur.
   for (const lose of [
     () => window.dispatchEvent(new PointerEvent("pointercancel")),
     () => window.dispatchEvent(new Event("blur")),
@@ -923,13 +850,10 @@ it("ends at once on a change: a command key, a resize, the store, Settings", asy
     pointer("pointermove", 830, 400)
     pointer("pointermove", 827, 400)
     await frames()
-    // A lone modifier, as a chord begins, changes nothing.
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Meta", metaKey: true }))
     expect(carrier(), name).not.toBeNull()
     change()
-    // Seen as it happens — Settings included — with no move of the pointer.
     await frames()
-    // Gone at once, not flown home: nothing lifted, nothing previewed, no copy.
     expect(carrier(), name).toBeNull()
     nothingLeft()
     pointer("pointerup", 827, 400)
@@ -938,8 +862,6 @@ it("ends at once on a change: a command key, a resize, the store, Settings", asy
       return shownIn(store.getState().workspace.panes)
     }
     const was = shownIn(before.panes)
-    // What the change did, it did; the drop did nothing on top of it: the
-    // panes as they were, or — closed by the change — the one left.
     expect(sessions(), name).toEqual(sessions().length === was.length ? was : ["a"])
     host.removeAttribute("inert")
     store.dispatch(showContent({ content: "panes" }))
@@ -953,7 +875,6 @@ it("keeps carrying when only focus moves: pressing a pane focuses it, and that i
   const { store, root } = await mounted()
   store.dispatch(focusPane({ pane: 2 }))
   await press(60, 16, header(1))
-  // What a press on a pane's header does first.
   store.dispatch(focusPane({ pane: 1 }))
   pointer("pointermove", 830, 400)
   pointer("pointermove", 827, 400)

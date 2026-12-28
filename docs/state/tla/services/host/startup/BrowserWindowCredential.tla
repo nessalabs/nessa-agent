@@ -53,7 +53,7 @@ Init == /\ panel \in BOOLEAN
         /\ ownerGen = 0 /\ panelGen = 0 /\ ownerLive = TRUE /\ panelLive = TRUE
         /\ code = None /\ windows = <<>> /\ offline = 0
 
-\* A session holding credential.manage asks for a code: the owner, the
+\* A session holding organization.manage asks for a code: the owner, the
 \* panel, or a window. A product-issued administrator cannot hold it.
 Mint(c) ==
   /\ code = None /\ Len(windows) < MaxWindows

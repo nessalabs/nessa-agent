@@ -12,12 +12,13 @@ summary: One voice session covers the person's whole Decisions queue. Every tool
   each wait in full when the call ends or the lease expires.
 sources:
   - docs/state/tla/services/desktop/workspace/DecisionVoiceSession.tla
-  - crates/nessa-gateway/src/voice/application.rs
-  - crates/nessa-gateway/src/voice/decision.rs
-  - crates/nessa-gateway/src/product/voice.rs
-  - crates/nessa-conversation/src/application/service/voice_reads.rs
-  - crates/nessa-conversation/src/application/service/settle.rs
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/decisions.cedar
+  - crates/nessa-gateway-sessions/src/voice/application.rs
+  - crates/nessa-gateway-sessions/src/voice/decision.rs
+  - crates/nessa-gateway-sessions/src/voice/calls.rs
+  - crates/nessa-gateway-sessions/src/voice/reads.rs
+  - crates/nessa-conversation/src/application/service/reviewing/voice_reads.rs
+  - crates/nessa-conversation/src/application/service/reviewing/settle.rs
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/decisions.cedar
   - src/desktop/voice/application/voice-controller.ts
   - src/desktop/workspace/model/decisions-viewer.ts
   - src/desktop/workspace/ui/decisions/decisions-talk.tsx
@@ -50,7 +51,7 @@ One voice call covers the whole Decisions section. Pressing "Talk through" or
 `V` starts one call over the person's waiting queue. The screen follows the
 voice as it opens decisions; every tool names its ask explicitly so screen
 focus and voice focus never get crossed. When the person chooses an
-easy-to-undo choice, the voice reads it back and sends it through the window's
+easy-to-undo choice that picks no folder, the voice reads it back and sends it through the window's
 4-second Undo hold into `decision.settle` with actor `voice`. Costly choices,
 own words, access asks, and Rethink notes are only filled on screen for the
 person to send themselves.
@@ -67,7 +68,7 @@ person to send themselves.
 - **Whether an ask still waits, and who may settle it**, belong to the
   conversation service's `decision.settle` path and Cedar (`decisions.cedar`
   policy `decision.voice_only_easy`). Actor `voice` may settle only kind
-  `decided`, a named choice whose `undo` is `easy`, never own words, never an
+  `decided`, a named choice whose `undo` is `easy` and that picks no folder, never own words, never an
   access ask, and only with a live grant for that person.
 - **The draft, the 4-second Undo hold, and every send** belong to the window's
   Decisions viewer reducer (`decisions-viewer.ts`). Voice tools call into it;
@@ -101,7 +102,7 @@ stateDiagram-v2
 3. **Voice never sends irreversible choices** (`VoiceNeverSendsIrreversible`).
    The window checks easy-to-undo as a courtesy; Cedar `decision.voice_only_easy`
    enforces that actor `voice` settles only kind `decided`, an easy-to-undo
-   choice, never own words, never an access ask, and only with a live grant.
+   choice that picks no folder, never own words, never an access ask, and only with a live grant.
 4. **Undo acts on the named ask** (`UndoActsOnTheNamedAsk`). `undo(askId)` only
    cancels a held answer when the hold belongs to `askId`.
 5. **No auto-pick while lease is live** (`NoAutoPickWhileLeaseLive`). While the
@@ -120,4 +121,4 @@ and eligible for auto-pick; `a2` hard to undo), independent screen focus moves,
 answers arriving elsewhere, fill → read-back → decide → 4-second hold → gateway
 settle, voice undo, and a bounded clock with lease expiry and auto-pick due
 time. Its negative controls live in
-[decision-call.mjs](../../../../scripts/state-docs/probes/decision-call.mjs).
+[decision-call.mjs](../../../../../scripts/state-docs/probes/decision-call.mjs).

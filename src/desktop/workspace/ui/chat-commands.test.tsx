@@ -183,7 +183,7 @@ it("[PLUGCMD-003|unit|command-opens-view] says which chat it was picked on, then
   await act(async () => at(items(), 1).click())
   expect(pick).toHaveBeenCalledExactlyOnceWith(
     { appId: "notes", view: "home" },
-    { id: "summary", reference: { kind: "chat", conversationId: first } },
+    { id: "summary", reference: { kind: "session", sessionId: first } },
   )
   await vi.waitFor(() =>
     expect(JSON.stringify(selectPanes(store.getState()))).toContain("a:notes:home"),
@@ -251,7 +251,7 @@ it("[PLUGCMD-005|unit|button-picks-the-command] picks it on the header's chat", 
   await act(async () => button()?.click())
   expect(pick).toHaveBeenCalledExactlyOnceWith(
     { appId: "notes", view: "aside" },
-    { id: "side-chat", reference: { kind: "chat", conversationId: first } },
+    { id: "side-chat", reference: { kind: "session", sessionId: first } },
   )
   await vi.waitFor(() =>
     expect(JSON.stringify(selectPanes(store.getState()))).toContain("a:notes:aside"),
@@ -263,7 +263,7 @@ it("[PLUGCMD-007|unit|shortcut-acts-on-the-chat-in-front] picks it on the focuse
   await press()
   expect(pick).toHaveBeenCalledExactlyOnceWith(
     { appId: "notes", view: "aside" },
-    { id: "side-chat", reference: { kind: "chat", conversationId: first } },
+    { id: "side-chat", reference: { kind: "session", sessionId: first } },
   )
 })
 

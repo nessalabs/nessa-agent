@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { WEEK_HELPER, addWeekHelper, openWeekHelper } from "../week-helper.ts"
 import { motionSettled } from "../pages/motion.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const long = (opening: string) =>
   `${opening}\n\n## How to work\n${"Read each chat and keep what was decided.\n".repeat(60)}That is all.`
@@ -17,11 +18,11 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.app()
-    const { conversationId } = await owner.conversation.create({
+    const { sessionId: conversationId } = await newChat(owner, {
       agent: "codex",
       approvalMode: "full",
     })
-    await owner.conversation.submit(owner.conversation.prepare(conversationId, OWN))
+    await sendText(owner, conversationId, OWN)
     const opened = await people.owner.window("chromium", { host: "desktop" })
     const { page } = opened
     await page.setViewportSize({ width: 1600, height: 900 })
@@ -61,7 +62,7 @@ export default story(
       "LONGMSG-001: the plugin's long message shows its opening",
     )
     await waitFor(
-      () => owner.conversation.read(conversationId),
+      () => owner.sessions.get({ sessionId: conversationId }),
       ({ messages }) =>
         messages.some(
           (message) => message.plugin === WEEK_HELPER && message.status === "completed",

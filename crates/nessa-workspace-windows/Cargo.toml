@@ -1,0 +1,14 @@
+[package]
+name = "nessa-workspace-windows"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "What a desktop window shows, and the changes that may be asked of it: no IO"
+
+[dependencies]
+nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-types = { path = "../nessa-types" }
+
+[lints]
+workspace = true

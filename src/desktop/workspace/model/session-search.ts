@@ -1,9 +1,3 @@
-/**
- * The quick switcher's search: a subsequence match that favours runs and word
- * starts, and the rows it offers — sessions, the person's terminals,
- * channels, and starting a new session (with what was typed) or a terminal. The switcher renders these rows; it decides
- * nothing about them.
- */
 import {
   agentName,
   agentOf,
@@ -12,16 +6,15 @@ import {
   type SessionSummary,
 } from "./workspace-index"
 import type { AppViewEntry } from "./app-view"
+import { isDefaultChannel } from "./gateway-id"
 import { statusLabels } from "./session-groups"
 import type { TerminalEntry } from "./terminal"
 
 export interface FuzzyMatch {
   readonly score: number
-  /** Indexes of the matched characters in the text, for highlighting. */
   readonly hits: readonly number[]
 }
 
-/** Matches `query`'s characters in order anywhere in `text`, or not at all. */
 export function fuzzy(query: string, text: string): FuzzyMatch | null {
   const needle = query.toLowerCase().replace(/\s+/g, "")
   if (!needle) return { score: 0, hits: [] }
@@ -71,11 +64,9 @@ export type SwitcherRow =
       readonly kind: "new"
       readonly group: string
       readonly channelId: string
-      /** The message to start with: what was typed, when anything was. */
       readonly text?: string
     }
   | {
-      /** A new shell in the channel, as ⌘J opens. */
       readonly kind: "newTerminal"
       readonly group: string
       readonly channelId: string
@@ -86,12 +77,6 @@ const sessionMatchCount = 7
 const channelMatchCount = 4
 const appCaption = "Apps"
 
-/**
- * What the switcher offers for `query`. With nothing typed: a new session in
- * the current channel, then whatever waits on the person, then the most
- * recent. With a query: the best sessions and channels, and starting a new
- * session with the query as its first message.
- */
 export function switcherRows({
   query,
   sessions,
@@ -103,18 +88,11 @@ export function switcherRows({
   query: string
   sessions: readonly SessionSummary[]
   channels: readonly Channel[]
-  /** The channel a new session would start in. */
   channelId: string
-  /**
-   * The person's shells, when the window has terminals; a new one is offered
-   * only then. A Run's terminal belongs to its reply and is not listed.
-   */
   terminals?: readonly TerminalEntry[] | null
   appViews?: readonly AppViewEntry[]
 }): SwitcherRow[] {
   const shells = (terminals ?? []).filter((terminal) => terminal.kind === "shell")
-  const channelName = (id: string) =>
-    channels.find((channel) => channel.id === id)?.name ?? ""
   const trimmed = query.trim()
   if (!trimmed) {
     const waiting = sessions.filter((session) => session.status === "needs-you")
@@ -154,13 +132,19 @@ export function switcherRows({
       })),
     ]
   }
+  const channelNames = new Map<string, string>()
+  for (const channel of channels) {
+    if (!channelNames.has(channel.id)) channelNames.set(channel.id, channel.name)
+  }
   const sessionMatches = sessions
     .map((session) => {
       const title = fuzzy(trimmed, session.title)
-      const context = fuzzy(
-        trimmed,
-        `${session.title} ${channelName(session.channelId)} ${agentName(agentOf(session.model))}`,
-      )
+      const context = title
+        ? null
+        : fuzzy(
+            trimmed,
+            `${session.title} ${isDefaultChannel(session.channelId) ? "" : (channelNames.get(session.channelId) ?? "")} ${agentName(agentOf(session.model))}`,
+          )
       if (!title && !context) return null
       return {
         session,
@@ -174,6 +158,7 @@ export function switcherRows({
     .sort((a, b) => b.score - a.score)
     .slice(0, sessionMatchCount)
   const channelMatches = channels
+    .filter((channel) => !isDefaultChannel(channel.id))
     .map((channel) => ({ channel, match: fuzzy(trimmed, channel.name) }))
     .filter((entry) => entry.match !== null)
     .sort((a, b) => (b.match?.score ?? 0) - (a.match?.score ?? 0))

@@ -1,8 +1,3 @@
-//! Win32 handles bind validation and I/O to the same object. Creation supplies a
-//! protected DACL atomically; chmod and post-creation ACL repair are not used.
-//! Validated drive-absolute paths use normalized extended-length Win32 spelling.
-//! Device namespaces, reserved names, and trailing-dot/space ambiguities are
-//! rejected before conversion; long paths retain the same handle/ACL checks.
 use super::*;
 use std::{
     ffi::{c_void, OsStr},
@@ -34,8 +29,8 @@ pub use native_directory::{
     open_relative_directory, open_relative_file, open_session_directory_at,
     open_verified_directory_at, open_verified_file_at, reacquire_exclusive_file,
     relative_entry_kind, relative_names, release_directory_writes, release_file_writes,
-    remove_handle, rename_handle_at, rename_relative_entry_at, seal_directory_writes,
-    seal_file_writes, DirectoryAcl, NativeObjectId, RelativeEntryKind,
+    remove_handle, rename_handle_at, seal_directory_writes, DirectoryAcl, NativeObjectId,
+    RelativeEntryKind,
 };
 pub(crate) use retained_directory::{
     validate_native_name, RetainedDirectory, RetainedDirectoryEntries,
@@ -128,7 +123,6 @@ fn wide(path: &Path) -> io::Result<Vec<u16>> {
         return Err(unsafe_file());
     }
     let wide: Vec<u16> = path.as_os_str().encode_wide().collect();
-    // Reject alternate data streams and device namespaces, as well as NULs.
     if wide.contains(&0)
         || path.components().any(|component| match component {
             Component::ParentDir => true,
@@ -143,11 +137,6 @@ fn wide(path: &Path) -> io::Result<Vec<u16>> {
     {
         return Err(unsafe_file());
     }
-    // Win32's ordinary spelling has a total MAX_PATH limit even when each
-    // component is valid. Normalize separators and dot components before using
-    // the extended namespace, where Win32 no longer performs that normalization.
-    // Only validated drive-absolute paths reach this conversion; callers cannot
-    // supply device/UNC namespaces or alternate data streams through it.
     let normalized: PathBuf = path.components().collect();
     Ok(r"\\?\"
         .encode_utf16()
@@ -161,8 +150,6 @@ fn wide(path: &Path) -> io::Result<Vec<u16>> {
         .chain(Some(0))
         .collect())
 }
-// DOS device names remain reserved with an extension. Verbatim paths must not
-// turn a previously device-resolved spelling into a newly created regular file.
 fn ambiguous_component(name: &OsStr) -> bool {
     if name
         .encode_wide()
@@ -198,7 +185,6 @@ fn information(file: &File) -> io::Result<BY_HANDLE_FILE_INFORMATION> {
         Ok(info)
     }
 }
-/// Refuse traversal through junctions/symlinks, including intermediate components.
 fn check_parents(path: &Path) -> io::Result<()> {
     for parent in path.ancestors().skip(1).filter(|p| p.parent().is_some()) {
         let file = raw_open(
@@ -253,7 +239,6 @@ fn verify_acl(file: &File) -> io::Result<()> {
     let (descriptor, _) = query_stored_dacl(file)?;
     let mut control = 0;
     let mut revision = 0;
-    // The bounded native query returned a complete self-relative descriptor.
     unsafe {
         check(GetSecurityDescriptorControl(
             descriptor.as_ptr().cast_mut().cast(),
@@ -268,8 +253,6 @@ fn verify_acl(file: &File) -> io::Result<()> {
 }
 
 fn query_stored_dacl(file: &File) -> io::Result<(Vec<u32>, usize)> {
-    // NTFS security descriptors are at most 64 KiB. Use one aligned allocation
-    // and one read-only query, with no size-driven retry or ACL repair.
     const CAPACITY: usize = 64 * 1024;
     let mut descriptor = vec![0u32; CAPACITY / size_of::<u32>()];
     let mut needed = 0;
@@ -287,8 +270,6 @@ fn query_stored_dacl(file: &File) -> io::Result<(Vec<u32>, usize)> {
             unsafe { RtlNtStatusToDosError(status) } as i32,
         ));
     }
-    // The self-relative descriptor header occupies 20 bytes. Do not inspect a
-    // truncated header or accept a returned count outside the supplied buffer.
     if !(20..=CAPACITY).contains(&(needed as usize)) {
         return Err(unsafe_file());
     }
@@ -311,7 +292,7 @@ fn verify_provider_acl(file: &File) -> io::Result<()> {
         ))?;
         if flags & 0x8 == 0 {
             return Err(unsafe_file());
-        } // FILE_PERSISTENT_ACLS
+        }
         let user = User::current()?;
         let mut owner = null_mut();
         let mut acl = null_mut();
@@ -349,8 +330,6 @@ fn verify_provider_acl(file: &File) -> io::Result<()> {
             let mut ace = null_mut();
             check(GetAce(acl, index as u32, &mut ace))?;
             let header = &*ace.cast::<ACE_HEADER>();
-            // Only explicit allow entries for this user or LocalSystem. Unknown,
-            // inherited, callback, object-specific and deny ACEs fail closed.
             if header.AceType != 0
                 || (header.AceFlags as u32) & (INHERITED_ACE | INHERIT_ONLY_ACE) != 0
             {
@@ -380,37 +359,12 @@ pub fn verify_file(file: &File) -> io::Result<()> {
     }
     match info.nNumberOfLinks {
         1 => verify_acl(file),
-        // Replaced or removed since it was opened.
         0 => Err(replaced_file()),
         _ => Err(unsafe_file()),
     }
 }
 pub fn open(path: &Path, mode: OpenMode) -> io::Result<File> {
     open_with_additional_access(path, mode, 0)
-}
-
-/// Create `path` and hold it so a second write open fails until this handle closes.
-///
-/// The descriptor is the private one `open` trusts. Share mode is read only, so
-/// a descriptor opened on the name cannot change the bytes this handle wrote.
-pub fn create_no_writers(path: &Path) -> io::Result<File> {
-    check_parents(path)?;
-    let user = User::current()?;
-    let descriptor = user.descriptor(false)?;
-    let attributes = SECURITY_ATTRIBUTES {
-        nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
-        lpSecurityDescriptor: descriptor.0,
-        bInheritHandle: 0,
-    };
-    let file = raw_open_sharing(
-        path,
-        GENERIC_READ | GENERIC_WRITE,
-        CREATE_NEW,
-        &attributes,
-        FILE_SHARE_READ,
-    )?;
-    verify_file(&file)?;
-    Ok(file)
 }
 fn open_with_additional_access(
     path: &Path,
@@ -479,8 +433,6 @@ pub fn create_directory(path: &Path) -> io::Result<()> {
     verify_directory(path)
 }
 
-/// Create one private directory. An existing path is `AlreadyExists` and is
-/// not adopted. The descriptor is what `open_beneath` accepts as its root.
 pub fn create_directory_exclusive(path: &Path) -> io::Result<()> {
     if path.parent().is_none_or(|parent| !parent.exists()) {
         return Err(unsafe_file());
@@ -536,25 +488,15 @@ pub fn open_temporary_beneath(root: &Path, relative: &Path) -> io::Result<File> 
     verify_directory(root)?;
     open_temporary(&root.join(relative))
 }
-/// Windows does not expose Unix directory fsync semantics. Files are flushed
-/// by callers before path-based publication; retained publication also flushes
-/// its payload after handle rename.
 pub fn sync_directory(_: &Path) -> io::Result<()> {
     Ok(())
 }
-/// Remove a file named relative to an already-private root.
-///
-/// Windows has no `unlinkat`, so this verifies the root and the path's parents
-/// the way every other entry point here does and then removes by path.
 pub fn remove_file_beneath(root: &Path, relative: &Path) -> io::Result<()> {
     let path = beneath(root, relative)?;
     check_parents(&path)?;
     fs::remove_file(path)
 }
 
-/// Mark the already-open reservation for deletion instead of resolving its
-/// path again. The handle remains bound to the file even if an ancestor name is
-/// concurrently replaced, so cleanup cannot delete an outside same-name file.
 pub fn remove_reserved_beneath(file: &File, _: &Path, _: &Path) -> io::Result<()> {
     let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
     unsafe {
@@ -567,14 +509,12 @@ pub fn remove_reserved_beneath(file: &File, _: &Path, _: &Path) -> io::Result<()
     }
 }
 
-/// Remove an empty directory named relative to an already-private root.
 pub fn remove_directory_beneath(root: &Path, relative: &Path) -> io::Result<()> {
     let path = beneath(root, relative)?;
     check_parents(&path)?;
     fs::remove_dir(path)
 }
 
-/// The absolute path of `relative`, once it is a name and the root is private.
 fn beneath(root: &Path, relative: &Path) -> io::Result<PathBuf> {
     if relative.components().next().is_none()
         || relative
@@ -613,9 +553,6 @@ fn rename_file(file: &File, to: &Path, replace: bool) -> io::Result<()> {
     let mut buffer = vec![0usize; words];
     let rename = buffer.as_mut_ptr().cast::<FILE_RENAME_INFO>();
     unsafe {
-        // #874's delete-sharing reader regression reproduces OS 5 with legacy
-        // replacement. POSIX rename retains that reader's old object while the
-        // name changes; it does not request an override of read-only attributes.
         (*rename).Anonymous.Flags = if replace {
             FILE_RENAME_FLAG_REPLACE_IF_EXISTS | FILE_RENAME_FLAG_POSIX_SEMANTICS
         } else {
@@ -647,10 +584,6 @@ pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
     let source = open_with_additional_access(from, OpenMode::Read, DELETE)?;
     rename_file(&source, to, true)
 }
-/// Publish `from` under the unused name `to`, never replacing an existing one.
-///
-/// The move omits `MOVEFILE_REPLACE_EXISTING`, so a taken destination fails
-/// with `AlreadyExists` instead of overwriting another owner's record.
 pub fn publish_new(from: &Path, to: &Path) -> io::Result<()> {
     check_parents(from)?;
     check_parents(to)?;
@@ -689,7 +622,6 @@ pub fn replace_beneath(root: &Path, from: &Path, to: &Path) -> io::Result<()> {
     replace(&root.join(from), &root.join(to))
 }
 
-/// Windows repairs nothing; see [`crate::find_shared_read`].
 pub(crate) fn open_shared_read(_: &Path, _: SharedReadKind) -> io::Result<Option<(File, u32)>> {
     Err(unsafe_file())
 }
@@ -762,8 +694,6 @@ mod tests {
             stored_dacl_receipt(&linked) == original,
             "stored security changed before old provider policy"
         );
-        // This is the actual old policy on the same inode and name. Its
-        // successful admission makes the native stored-P refusal non-vacuous.
         verify_provider_acl(&linked).unwrap();
         assert!(
             stored_dacl_receipt(&linked) == original,
@@ -966,8 +896,6 @@ mod tests {
         replace_acl(&handle, "D:P(A;;FA;;;WD)");
         assert!(open(&path, OpenMode::Read).is_err());
         drop(handle);
-        // A regular file inherits even a private parent's ACL; it must still be
-        // explicitly protected so later parent ACL changes cannot broaden it.
         let inherited = directory.join("inherited");
         std::fs::write(&inherited, b"fixture").unwrap();
         assert!(open(&inherited, OpenMode::Read).is_err());
@@ -976,13 +904,9 @@ mod tests {
         let link = directory.join("link");
         match symlink_file(&safe_target, &link) {
             Ok(()) => assert!(open(&link, OpenMode::Read).is_err()),
-            Err(error) if error.raw_os_error() == Some(1314) => {
-                // Standard Windows accounts without Developer Mode cannot create
-                // symbolic links. CI's elevated runner exercises this branch.
-            }
+            Err(error) if error.raw_os_error() == Some(1314) => {}
             Err(error) => panic!("could not create reparse fixture: {error}"),
         }
-        // Existing shared directories are also rejected rather than repaired.
         assert!(verify_directory(root.path()).is_err());
     }
 }

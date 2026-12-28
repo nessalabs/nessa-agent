@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor, type PersonClient } from "../../src/index.ts"
 import { STEP_MS, waitForTurn } from "../turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const FRESH_BURST = 24
 const FRESH_CLIENTS = 3
@@ -11,14 +12,12 @@ async function runBurstConversation(
   index: number,
   abort: AbortSignal,
 ): Promise<void> {
-  const created = await client.conversation.create({ agent: "codex" })
+  const created = await newChat(client, { agent: "codex" })
   const text = `burst conversation ${index}`
-  await client.conversation.submit(
-    client.conversation.prepare(created.conversationId, text),
-  )
+  await sendText(client, created.sessionId, text)
   const { turn } = await waitForTurn(
     client,
-    created.conversationId,
+    created.sessionId,
     new Set(),
     text,
     abort,
@@ -37,11 +36,11 @@ export default story(
   async ({ people, abort }) => {
     const primary = await people.owner.app()
     const catalog = await primary.agents.list()
-    const expectedModel = catalog.agents.find(
+    const expectedModel = catalog.items.find(
       (agent) => agent.agent === "codex",
     )?.defaultModel
     const before = new Set(
-      (await primary.conversation.list()).conversations.map((row) => row.conversationId),
+      (await primary.sessions.list()).items.map((row) => row.sessionId),
     )
 
     const clients: PersonClient[] = []
@@ -64,13 +63,15 @@ export default story(
 
       const listed = await waitFor(
         async () => {
-          const rows = (await primary.conversation.list()).conversations.filter(
-            (row) => !before.has(row.conversationId),
+          const rows = (await primary.sessions.list()).items.filter(
+            (row) => !before.has(row.sessionId),
           )
           for (const row of rows) {
-            const view = await primary.conversation.read(row.conversationId)
+            const view = await primary.sessions.get({
+              sessionId: row.sessionId,
+            })
             if (view.messages.some((each) => each.userText === WINDOW_MESSAGE))
-              return row.conversationId
+              return row.sessionId
           }
           return undefined
         },

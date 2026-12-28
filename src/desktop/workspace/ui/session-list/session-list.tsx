@@ -37,6 +37,7 @@ import { sessionTime } from "../../model/time-labels"
 import { sameWords } from "../../model/transcript"
 import { paneItemKey, sessionItem } from "../../model/pane-item"
 import { AgentTile } from "../chrome/agent-tile"
+import { ChatSign } from "../chrome/chat-sign"
 import { StatusGlyph } from "../chrome/status-glyph"
 import { ColumnHeader } from "../../../ui/column-header"
 import { IconButton } from "../../../ui/icon-button"
@@ -58,13 +59,6 @@ import { knownToSource } from "../../model/revision"
 import { useRowFocusKept } from "../row-focus"
 import { useSessionRowActions, type SessionRowActions } from "../session-row-actions"
 
-/**
- * The middle column: what the sidebar chose — a channel's sessions, or every
- * session in one state — its coordinator first, then its pinned ones, then grouped "Needs you",
- * "Running", "Earlier", with a search over them. A row in Needs you is a row
- * like any other: what it asks is answered in its chat. Arrow keys walk the
- * list and open as they go, like Mail's message list. A new session appears here with its first message.
- */
 export const SessionList = memo(function SessionList() {
   const dispatch = useWorkspaceDispatch()
   const store = useWorkspaceStore()
@@ -72,8 +66,6 @@ export const SessionList = memo(function SessionList() {
   const open = useWorkspaceSelector(selectSessionListOpen)
   const view = useWorkspaceSelector(selectView)
   const channel = useWorkspaceSelector((state) => selectChannel(state, view.channelId))
-  // The search is the view's (`SessionView.query`): what it hides is not
-  // asked about from the list. Choosing another channel starts it afresh.
   const query = view.query ?? ""
   const setQuery = (next: string) => dispatch(searchList({ query: next }))
   const [runningFirst] = useRunningFirstPreference()
@@ -85,25 +77,15 @@ export const SessionList = memo(function SessionList() {
     (state) => !query && selectChannelShells(state, view.channelId).length > 0,
   )
   const listRef = useRef<HTMLDivElement>(null)
-  // The coordinator's row not yet begun is one of the rows: focus goes to it
-  // when the last session beside it leaves.
   useRowFocusKept(listRef, "[data-session-row], [data-coordinator-start]")
   const title = channel?.name ?? ""
   const ordered = groups.flatMap((group) => group.ids)
-  // A coordinator not yet begun is a row of its own: the list is not empty,
-  // and the keys walk it with the sessions, first.
   const start = groups.find((group) => group.start !== undefined)?.start
   const walked = start === undefined ? ordered : [start, ...ordered]
-  // One row takes Tab: the open one, or the first when none here is open.
-  // The frame after the boxes, so the fold does not render this list.
   const focusedId = usePaintedWithPanes(selectFocusedSessionId, listPaintFrame)
   const tabStop = focusedId && walked.includes(focusedId) ? focusedId : walked[0]
 
-  // ↑ and ↓ walk the list, Home and End go to its ends, each opening as it
-  // goes; the context-menu key opens the focused row's menu.
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    // A row's menu is drawn elsewhere and React carries its keys up here
-    // anyway: only keys pressed on a row walk the list.
     if (!event.currentTarget.contains(event.target as Node)) return
     if (event.defaultPrevented) return
     if (
@@ -135,6 +117,8 @@ export const SessionList = memo(function SessionList() {
   return (
     <section
       className="workspace-list"
+      data-flip="region"
+      data-flip-id="list-column"
       aria-label={title}
       inert={!open}
       aria-hidden={!open || undefined}
@@ -163,9 +147,6 @@ export const SessionList = memo(function SessionList() {
             icon={<DesktopIcon name="search" />}
             shortcut={shortcut}
             onKeyDown={(event) => {
-              // With a query, Escape clears it and goes no further: a widget
-              // in the window is left only by the next one (ADR 326). The
-              // field sees this preventDefault and leaves the clear to us.
               if (event.key !== "Escape" || !query) return
               event.preventDefault()
               setQuery("")
@@ -183,11 +164,9 @@ export const SessionList = memo(function SessionList() {
             <EmptyState
               className="workspace-list-empty desktop-pill-ink"
               variant="compact"
-              // The composer beside the list already starts one.
               title={query ? "No chats match" : "No chats yet"}
             />
           ) : null}
-          {/* Each group is a listbox of its sessions. */}
           {groups.map((group, index) => (
             <div
               key={group.id}
@@ -199,9 +178,6 @@ export const SessionList = memo(function SessionList() {
                   : group.label
               }
             >
-              {/* The kit caption is a heading. Hidden here, so the group
-                  exposes its rows; its name keeps the count the heading
-                  would have said. */}
               <GroupHeader
                 aria-hidden="true"
                 className="workspace-group-label"
@@ -242,19 +218,10 @@ const SessionRow = memo(function SessionRow({
   summarized,
 }: {
   sessionId: string
-  /** Whether the row is the list's one Tab stop. */
   tabStop: boolean
-  /**
-   * Whether the row says what was said last, under its title: only where the
-   * person is asked for something (Needs you), and for the channel's
-   * coordinator, whose last word is its one-line status. Every other row is one line,
-   * title and time, so a column holds many sessions at a glance.
-   */
   summarized: boolean
 }) {
   const session = useWorkspaceSelector((state) => selectSession(state, sessionId))
-  // With the list's measure, the frame after the boxes, so the fold does not
-  // restyle the row.
   const open = usePaintedWithPanes(
     (state) => selectShownSessionIds(state).includes(sessionId),
     listPaintFrame,
@@ -265,15 +232,10 @@ const SessionRow = memo(function SessionRow({
   )
   const actions = useOpenFromRow()
   const row = useSessionRowActions(sessionId)
-  // The row's "More" menu: while it is open its buttons stay, as on hover.
   const [more, setMore] = useState(false)
   if (!session) return null
   return (
     <ContextMenu onOpenChange={row.onMenuOpen}>
-      {/* Archive and More show under the pointer; right-click opens the row's
-          menu, which holds Archive and Delete too. A sideways swipe over a
-          row does nothing. */}
-      {/* Not while renaming: right-click in the field is its own editing menu. */}
       <ContextMenuTrigger asChild disabled={row.renaming}>
         <ListRow
           ref={row.ref}
@@ -287,7 +249,6 @@ const SessionRow = memo(function SessionRow({
           data-open={open || undefined}
           data-renaming={row.renaming || undefined}
           data-actions={more || undefined}
-          // Carried by the pointer to a pane (`split-panes/adapters/dom/drag.ts`).
           data-drag-item={paneItemKey(sessionItem(session.id))}
           onClick={(event) => {
             if (!row.renaming) actions.activate(event, session.id)
@@ -302,6 +263,7 @@ const SessionRow = memo(function SessionRow({
           title={row.title(session.title)}
           trailing={
             <>
+              <ChatSign sessionId={session.id} />
               <SessionTime at={session.updatedAt} />
               {row.renaming ? null : (
                 <SessionRowButtons
@@ -318,7 +280,6 @@ const SessionRow = memo(function SessionRow({
               )}
             </>
           }
-          // A short first message is the title too; it is said once.
           description={
             !summarized || sameWords(session.title, session.preview)
               ? null
@@ -333,12 +294,6 @@ const SessionRow = memo(function SessionRow({
   )
 })
 
-/**
- * The channel's coordinator before its chat has begun, where its row will
- * be: always at the top, so the channel has one place to say what it needs.
- * Opening it opens that chat's first message; the row becomes the chat's own
- * with what is said there.
- */
 function CoordinatorStart({
   channelId,
   conversationId,
@@ -346,7 +301,6 @@ function CoordinatorStart({
 }: {
   channelId: string
   conversationId: string
-  /** Whether the row is the list's one Tab stop. */
   tabStop: boolean
 }) {
   const dispatch = useWorkspaceDispatch()
@@ -358,7 +312,6 @@ function CoordinatorStart({
     listPaintFrame,
   )
   const besideKey = useBesideKey()
-  // ⌘ with it opens beside, as it does on every other row.
   const open = (event: { metaKey: boolean; ctrlKey: boolean }) =>
     dispatch(openChannel({ channelId, beside: besideKey.asks(event) }))
   return (
@@ -382,13 +335,6 @@ function CoordinatorStart({
   )
 }
 
-/**
- * What a row shows under the pointer, in its time's place: Archive, and "More",
- * which opens the row's menu less the ways to open it. Pointer conveniences:
- * out of the Tab order, since the context-menu key opens the same menu from
- * the row. Nothing pressed here, the menu's items included (React carries
- * them up through the portal), reaches the row: it would open the session.
- */
 function SessionRowButtons({
   sessionId,
   title,
@@ -413,8 +359,6 @@ function SessionRowButtons({
   return (
     <span
       className="workspace-session-actions"
-      // The row's menu (right-click, the context-menu key) holds the same,
-      // for the keys and assistive technology; these are the pointer's.
       aria-hidden="true"
       onClick={stop}
       onDoubleClick={stop}

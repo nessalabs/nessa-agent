@@ -192,7 +192,6 @@ test("admitted grammar compiles and executes like Ajv on supported values", () =
       invocations.push({ name, input })
     }
   }
-  // Actual admitted reference and nullable shapes must execute as well as compile.
   definitions.Referenced = { $ref: "#/$defs/Case2" }
   for (const input of ["a", "", null]) {
     expected.push(Boolean(ajv.compile(definitions.Case2)(input)))

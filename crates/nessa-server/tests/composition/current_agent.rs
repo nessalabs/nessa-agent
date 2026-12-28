@@ -1,5 +1,3 @@
-//! Current-agent composition over substituted runtime and credential effects.
-
 use std::{
     collections::{HashMap, HashSet},
     ffi::OsString,
@@ -43,18 +41,17 @@ use nessa_catalog::{
     application::{CatalogAdmission, CatalogReader},
     infrastructure::baseline,
 };
-use nessa_gateway::agents::application::{
+use nessa_gateway_machines::agents::application::{
     AdmittedRuntime, CandidateRefusal, CapturedEnvironment, FileIdentity, HostRuntimes,
     RuntimeCommandRefusal,
 };
-use nessa_protocol::conversation::{domain::ConversationId, view::ConversationLifecyclePhase};
 use nessa_sdk::{
-    application::agent_execution::providers::{
-        ExecutableUseError, ExecutableUseSnapshot, UserImageFuture, UserImageSource,
-    },
-    domain::agent_execution::prompts::ImageReference,
-    infrastructure::session_storage::InMemoryStorage,
+    prompts::ImageReference,
+    providers::{ExecutableUseError, ExecutableUseSnapshot, UserImageFuture, UserImageSource},
+    session_storage::InMemoryStorage,
 };
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::view::ConversationLifecyclePhase;
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, RuntimeRefusal, RuntimeState};
 use std::os::unix::fs::PermissionsExt;
 
@@ -267,7 +264,7 @@ fn fixed_agent() -> ConversationAgent {
         execution_audit: Arc::new(AcceptingAudit),
         reserved_output_tokens: 4096,
         readiness: None,
-        sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+        sandbox: nessa_sdk::leases::SandboxProfiles::HARNESS_DEFAULT,
     }
 }
 
@@ -382,7 +379,7 @@ fn resolver_keyed(
             let rules = root.join("permission-rules");
             nessa_local_storage::create_directory(&rules).unwrap();
             Arc::new(
-                crate::conversation::infrastructure::PermissionMemory::open(
+                nessa_conversation_stores::infrastructure::PermissionMemory::open(
                     &rules.join("permission-rules.sqlite3"),
                     Arc::new(SystemClock),
                 )
@@ -395,7 +392,7 @@ fn resolver_keyed(
             Arc::new(SystemClock),
         ),
         telemetry: nessa_telemetry::Telemetry::off(),
-        agent_clock: Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        agent_clock: Arc::new(nessa_sdk::clock::RuntimeClock::new()),
         team_homes: None,
     })
 }
@@ -418,7 +415,7 @@ fn explicit_opencode(
     config.runtimes.insert(
         AgentId::OPENCODE.name().into(),
         AgentRuntime {
-            command: nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot::unmanaged(command),
+            command: nessa_sdk::providers::ExecutableUseSnapshot::unmanaged(command),
             staged_runtime: Vec::new(),
             args,
             model: model.into(),
@@ -710,7 +707,6 @@ fn opencode_is_registered_to_delete_sessions_only_when_configured() {
     let mut erasers = ProviderSessionErasers::default();
     configured.register_session_eraser(&mut erasers);
     assert!(erasers.handles(AgentId::OPENCODE));
-    // Standalone, with no OpenCode launch configured: nothing to register.
     let unconfigured = Arc::new(resolver_from(
         root.path(),
         ResolverTestInput {
@@ -730,7 +726,7 @@ fn opencode_is_registered_to_delete_sessions_only_when_configured() {
 #[tokio::test]
 async fn opencode_is_asked_to_delete_a_session_by_its_current_generation() {
     use crate::conversation::application::{ConversationError, ProviderSessionEraser};
-    use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
+    use nessa_sdk::sessions::ExecutionSessionId;
     let root = tempfile::tempdir().unwrap();
     let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::ApiKey("secret".into())));
@@ -742,18 +738,15 @@ async fn opencode_is_asked_to_delete_a_session_by_its_current_generation() {
     ));
     let eraser = CurrentAgentEraser::new(resolver, AgentId::OPENCODE);
     let session = || ExecutionSessionId::new("provider-session").unwrap();
-    // Not installed now: a known agent not built, so the deletion waits.
     assert!(matches!(
         eraser.erase(session()).await,
         Err(ConversationError::AgentNotConfigured)
     ));
     assert_eq!(runtimes.reads.load(Ordering::SeqCst), 1);
-    // Installed since: observed afresh, and that generation's binding is
-    // launched to ask — here a file that is not a program, so the launch fails.
     runtimes.answer(RuntimeAnswer::Ready(executable(root.path())));
     assert!(matches!(
         eraser.erase(session()).await,
-        Err(ConversationError::Agent(_))
+        Err(ConversationError::Start(_))
     ));
     assert_eq!(runtimes.reads.load(Ordering::SeqCst), 2);
     eraser.settled().await;
@@ -883,9 +876,8 @@ fn configured_set_and_default_share_the_deferred_agent_authority() {
 }
 
 fn fixture_wrapper(root: &Path, name: &str, expected_model: &str) -> PathBuf {
-    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
-        "../nessa-sdk/tests/infrastructure/acp/contracts/fixtures/opencode_acp_test_handler.py",
-    );
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../nessa-acp/tests/acp/contracts/fixtures/opencode_acp_test_handler.py");
     let wrapper = root.join(name);
     let source = format!(
         r#"#!/usr/bin/env python3
@@ -978,10 +970,6 @@ fn observed_launch(
     }
 }
 
-/// The wrapper's persistent launch history is evidence of launch, not successful
-/// initialization. Live callers additionally require a running PID. A thread waits on the
-/// wall clock and wakes this task once; a runtime timer would lose to the
-/// stall that kept the task from being polled.
 async fn launched(
     path: &Path,
     minimum_launches: usize,
@@ -1016,7 +1004,6 @@ async fn launched(
 fn completed_launch_history_is_recorded_but_live_observation_still_requires_a_process() {
     let root = tempfile::tempdir().unwrap();
     let history = root.path().join("launch-fixture-completed.json");
-    // The process has written its evidence and exited before the first scan.
     let mut child = std::process::Command::new("python3")
         .args([
             "-c",
@@ -1083,10 +1070,10 @@ fn service(root: &Path, resolver: Arc<CurrentAgentResolver>) -> ConversationServ
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_sdk::session_storage::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
-            environment: crate::conversation::infrastructure::in_process_environment().into(),
+            environment: nessa_conversation_stores::infrastructure::in_process_environment().into(),
         },
         ConversationLimits::default(),
         Some(root.join("workspace").to_string_lossy().into_owned()),
@@ -1304,8 +1291,6 @@ async fn spec_runupd_005_pin_applies_to_next_spawn() {
 }
 
 fn configured_warm_up_runtime(resolver: &CurrentAgentResolver) -> RuntimeFingerprint {
-    // Observe the actual configured provider without starting preparation.
-    // The completion port owns equality and the successful-preparation fact.
     let agent = AtCapture(resolver.clone())
         .observe_keyed(AgentId::OPENCODE, None)
         .provider
@@ -1331,8 +1316,6 @@ async fn proactive_current_warm_up_opens_and_closes_without_a_conversation_or_pr
 
     let runtime = configured_warm_up_runtime(&resolver);
     resolver.start_warm_up();
-    // ADR 221: from the moment it is scheduled, before any launch, the warm-up
-    // may hold an agent process, so a refused retirement cannot miss it.
     assert!(resolver.warm_up_may_hold_resources());
     let launch = launched(
         &root.path().join("workspace/launch-opencode-startup.json"),
@@ -1358,9 +1341,6 @@ async fn proactive_current_warm_up_opens_and_closes_without_a_conversation_or_pr
         "successful startup warm-up completion must be recorded for its exact runtime"
     );
     assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 2);
-    // No ConversationService or submission exists in this test. The fixture's
-    // launch therefore covers initialize, session/new/configuration and close;
-    // there is no path that can send session/prompt.
 }
 
 #[tokio::test]
@@ -1372,7 +1352,6 @@ async fn proactive_failed_initialization_has_launch_history_but_no_completed_war
         "opencode-failed-startup",
         "opencode/minimax-m3",
     );
-    // Retain the wrapper's real launch history, then fail before ACP initialize.
     let source = std::fs::read_to_string(&path).unwrap();
     assert_eq!(source.matches("os.execv(sys.executable,").count(), 1);
     std::fs::write(
@@ -1743,7 +1722,6 @@ async fn managed_adapter_observes_installation_and_removal_without_restart() {
     assert_eq!(provider.provider.identity().model_id(), "claude-sonnet-5");
     runtimes.answer(RuntimeAnswer::Missing);
     assert!(source.resolve(AgentId::CLAUDE).await.unwrap().is_none());
-    // The already-created provider retains the generation it observed.
     assert_eq!(provider.provider.identity().model_id(), "claude-sonnet-5");
 }
 
@@ -1962,8 +1940,8 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
     use nessa_catalog::application::{Catalog, CatalogInputs, CatalogSources};
     use nessa_catalog::domain::OverrideState;
     use nessa_catalog::infrastructure::CompiledBaseline;
-    use nessa_sdk::application::agent_execution::permissions::ActionContext;
-    use nessa_sdk::application::model_catalog::ModelChoices;
+    use nessa_sdk::acp::vendors::discovery::read_model_choices;
+    use nessa_sdk::permissions::ActionContext;
 
     let agent = AgentId::CODEX;
     let root = tempfile::tempdir().unwrap();
@@ -1984,7 +1962,7 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
         "currentValue":"global.openai.gpt-6-astra","options":[
         {"value":"global.openai.gpt-6-astra","name":"GPT-6-Astra"}
     ]}]});
-    let choices = ModelChoices::read(agent, &session, true, None).unwrap();
+    let choices = read_model_choices(agent, &session, true, None).unwrap();
     let sources = CatalogSources {
         discovery: [(agent, choices)].into(),
         ..Default::default()
@@ -2121,6 +2099,27 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
                 "gpt-5.6-sol",
                 ConversationApprovalMode::Ask,
                 &on_account
+            )
+            .await,
+        Err(ConversationError::ModelNotOfferedByProvider)
+    ));
+    assert_eq!(std::fs::read_dir(&audit).unwrap().count(), 5);
+
+    let of_team = crate::conversation::application::AgentBrief {
+        team: true,
+        ..Default::default()
+    };
+    assert!(source
+        .admit_model(agent, "gpt-5.6-sol", &of_team)
+        .await
+        .is_ok());
+    assert!(!matches!(
+        source
+            .resolve_briefed(
+                agent,
+                "gpt-5.6-sol",
+                ConversationApprovalMode::Ask,
+                &of_team
             )
             .await,
         Err(ConversationError::ModelNotOfferedByProvider)
@@ -2317,7 +2316,7 @@ fn kiro_status(root: &Path, body: &str) -> (PathBuf, PathBuf) {
     std::fs::write(
         &script,
         format!(
-            "#!/bin/sh\n[ \"$1\" = whoami ] || exit 9\ntouch '{}'\n{body}\n",
+            "#!/bin/sh\n[ \"$1\" = whoami ] || exit 9\n[ \"$KIRO_NO_AUTO_UPDATE\" = 1 ] || exit 8\ntouch '{}'\n{body}\n",
             asked.display()
         ),
     )
@@ -2433,8 +2432,6 @@ fn spec_kirosi_002_login_unanswered() {
     assert_eq!(evidence.authenticated, Some(Err(ProbeFailure::Unanswered)));
 }
 
-/// A Kiro probe whose process may still run keeps its owner, and no later
-/// probe of Kiro is admitted: the login is unanswered, not asked again.
 #[cfg(unix)]
 #[test]
 fn spec_kirosi_002_cleanup_pending() {
@@ -2459,8 +2456,6 @@ fn spec_kirosi_002_cleanup_pending() {
     assert_eq!(resolver.probe_cleanup.lock().unwrap().len(), 1);
 }
 
-/// A Kiro whose helper outlives it keeps the probe's owner: that probe's
-/// cleanup is unconfirmed, and Kiro's login is not asked again.
 #[cfg(unix)]
 #[test]
 fn spec_kirosi_002_cleanup_unconfirmed() {
@@ -2491,8 +2486,6 @@ fn spec_kirosi_002_cleanup_unconfirmed() {
     assert!(!asked.exists());
 }
 
-/// An install whose state is unknown leaves the login unasked, and so
-/// unanswered rather than signed out.
 #[cfg(unix)]
 #[test]
 fn spec_kirosi_002_install_unknown() {
@@ -2571,9 +2564,9 @@ fn spec_hostrt_022_unconfirmed_probe_cleanup_never_holds_a_publish() {
     publisher.join().unwrap();
 }
 
-fn verified(version: &str) -> nessa_gateway::agents::application::VerifiedVersion {
+fn verified(version: &str) -> nessa_gateway_machines::agents::application::VerifiedVersion {
     let version = nessa_catalog::domain::CliVersion::parse(version).unwrap();
-    nessa_gateway::agents::application::VerifiedVersion {
+    nessa_gateway_machines::agents::application::VerifiedVersion {
         agent: AgentId::OPENCODE,
         version: version.clone(),
         band: nessa_catalog::domain::Band {
@@ -2646,8 +2639,8 @@ async fn spec_agent_031_only_a_listed_compiled_agent_is_not_configured_every_oth
 #[test]
 fn spec_agent_038_only_an_opened_session_is_signed_in_and_only_authentication_required_signed_out()
 {
-    use nessa_gateway::agents::application::StandardSignIn;
-    use nessa_sdk::application::agent_execution::agents::AgentError;
+    use nessa_gateway_machines::agents::application::StandardSignIn;
+    use nessa_sdk::agents::AgentError;
     assert_eq!(standard_sign_in(None), StandardSignIn::SignedIn);
     assert_eq!(
         standard_sign_in(Some(&AgentError::AuthenticationRequired {

@@ -146,7 +146,7 @@ function act(world: World, random: () => number): void {
       return
     case 7:
       if (random() < 0.05) {
-        world.native = "shown"
+        if (world.cover.kind !== "covered") world.native = "shown"
         world.places = []
         world.snapshots = []
         step(world, { kind: "reset" })
@@ -349,4 +349,13 @@ describe("stepCover, late and failed paints", () => {
     cover = stepCover(cover, { kind: "shown", ask: 1, generation: 0 })
     expect(cover.kind).toBe("live")
   })
+})
+
+it("[POPWIN-001|unit|tab-returns] a covered page keeps its picture while its tab is behind another", () => {
+  const picture = { ask: 1, generation: 0, image: "p1", at: 0 }
+  const covered: PageCover = { kind: "covered", ask: 1, picture }
+  expect(stepCover(covered, { kind: "reset" })).toBe(covered)
+  expect(
+    stepCover({ kind: "hiding", ask: 1, tries: 0, picture }, { kind: "reset" }),
+  ).toEqual({ kind: "live", ask: 2, ready: null })
 })

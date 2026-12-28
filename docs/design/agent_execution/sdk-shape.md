@@ -12,7 +12,7 @@ describe the implemented public contract.
 
 Build `nessa-sdk` as the reusable Rust runtime embedded in the server. Agent
 execution, selection, preflight, and authoritative lifecycle live on the server
-side. NessaClient sends API requests and observes server results/events. The UI
+side. Nessa client sends API requests and observes server results/events. The UI
 chooses whether follow-up input queues, steers, or stops active work.
 
 Nessa should grow into a **superset of supported features across integrations**. A shared lifecycle is the starting point, not a ceiling on functionality. Add typed operations for capabilities such as structured output, approval requests, forks, checkpoints, subagents, and artifacts as real integrations earn them. A capability being part of Nessa's API does not mean every backend can provide it. Unsupported requests must explain what is missing before work starts where possible.
@@ -55,14 +55,14 @@ Backend factories remain selected and injected at server composition. A request 
 ## Our own reusable runtime: nessa-sdk
 
 Build `nessa-sdk` as a Rust agent runtime library embedded in the server.
-NessaClient calls the authenticated server API, whose handlers invoke the SDK. Another authorized Rust host can embed the library
+Nessa client calls the authenticated server API, whose handlers invoke the SDK. Another authorized Rust host can embed the library
 with its own injected adapters. The crate implements model metadata, effective
 capabilities, and local execution. The conversation/server architecture below
 remains proposed.
 
 ```mermaid
 flowchart TD
-    UI["Panel, CLI, or another surface"] --> Client["NessaClient<br/>Server API calls"]
+    UI["Panel, CLI, or another surface"] --> Client["Nessa client<br/>Server API calls"]
     Client --> Gateway["Nessa gateway<br/>Authentication and product authorization"]
     Gateway --> SDK["nessa-sdk<br/>Agent runtime, lifecycle, and commands"]
     Host["Other Rust host<br/>Own application authorization"] --> SDK
@@ -73,7 +73,7 @@ flowchart TD
 | Component | Owns |
 | --- | --- |
 | UI/orchestrator | Pickers, presentation, unsent drafts, and explicit queue/steer/stop commands |
-| NessaClient | Server API calls, request IDs, authentication, connection/reconnection, event observation, and remote command reconciliation |
+| Nessa client | Server API calls, request IDs, authentication, connection/reconnection, event observation, and remote command reconciliation |
 | Nessa gateway | Wire translation, authenticated caller context, and Nessa product authorization before SDK invocation |
 | nessa-sdk | Selection/preflight through bindings, effective run configuration, conversation/turn admission and lifecycle, execution coordination, normalized events/results, durable receipts and recovery semantics |
 | Host composition and adapters | Concrete bindings, credentials, OS facilities, optional isolation implementations, storage backends, and owned resource startup/shutdown |
@@ -92,7 +92,7 @@ and recovery have one owner in nessa-sdk; concrete persistence uses the planned
 external stream dependency. SDK event observers and client projections do not
 become competing sources of truth.
 
-NessaClient shares its existing authenticated connection for API calls and event
+Nessa client shares its existing authenticated connection for API calls and event
 subscriptions. Direct Rust embedding enforces access policy and supplies trusted action context
 through its own application boundary. No TypeScript SDK is planned.
 
@@ -110,7 +110,7 @@ The Rust SDK owns their execution semantics. Wire names follow ADR 0008.
 
 Creation resolves registered agent/model selection and workspace/profile context
 inside the SDK, including preflight and effective configuration. Missing or
-ambiguous context fails explicitly. NessaClient handles request bookkeeping;
+ambiguous context fails explicitly. Nessa client handles request bookkeeping;
 the gateway supplies authenticated context and applies product authorization.
 
 Conversation identity, admitted turn identity, mutation request identity, and
@@ -213,7 +213,7 @@ The concrete Claude ACP binding must pass a compatibility probe before it is adv
 
 ```mermaid
 flowchart LR
-  Surface[Panel, CLI, or application] --> Client[NessaClient]
+  Surface[Panel, CLI, or application] --> Client[Nessa client]
   Client --> Gateway[Authenticated Nessa gateway]
   Gateway --> Coordinator[nessa-sdk conversation and execution application]
   Coordinator --> Binding[Injected agent binding]
@@ -223,7 +223,7 @@ flowchart LR
   Stream --> Gateway
 ```
 
-NessaClient calls nessa-sdk through the authenticated gateway. The gateway owns product authorization and wire translation. The pure conversation aggregate decides transitions and returns domain events. The application commits them, applies committed state, then starts effects; replay applies records without agent or tool calls. The SDK application coordinates conversation/turn identities and admission; NessaClient receives the observed state through the API. Binding adapters feed provider events into Nessa's Rust normalizer, which produces the canonical event payloads defined by the shared schema. The external stream dependency owns committed ordering and replay under [ADR 0009](../../adr/todo/0009-reusable-event-stream-crate.md). Use its real API when available; do not implement a temporary second stream runtime or claim that today's `client.on()` replays missed events.
+Nessa client calls nessa-sdk through the authenticated gateway. The gateway owns product authorization and wire translation. The pure conversation aggregate decides transitions and returns domain events. The application commits them, applies committed state, then starts effects; replay applies records without agent or tool calls. The SDK application coordinates conversation/turn identities and admission; Nessa client receives the observed state through the API. Binding adapters feed provider events into Nessa's Rust normalizer, which produces the canonical event payloads defined by the shared schema. The external stream dependency owns committed ordering and replay under [ADR 0009](../../adr/todo/0009-reusable-event-stream-crate.md). Use its real API when available; do not implement a temporary second stream runtime or claim that today's `client.on()` replays missed events.
 
 Rust cannot directly import a TypeScript or Python agent SDK. A future SDK integration may use a supervised worker with a typed protocol, or call an existing service through an adapter. Composition owns startup/shutdown, bounded calls, crash handling, and credentials. Browser clients do not spawn agent processes or receive model secrets. All local use remains possible without hosted Nessa signup.
 
@@ -253,7 +253,7 @@ Harness settings readers remain proposed.
    execution binding's verified configuration, permission, restoration, and cleanup
    contracts while adding durable coordination.
 2. Deliver one complete conversation through the SDK, authenticated gateway,
-   NessaClient, and panel. Add the required aggregate, injected ports, the existing effective
+   Nessa client, and panel. Add the required aggregate, injected ports, the existing effective
    capability snapshot, saved receipts/events, interactions, Stop, retrieval, and
    origin metadata. Follow ADR 0008 and the generated protocol for wire names;
    retain `requestId` as the mutation identity and add no aliases or version bumps.

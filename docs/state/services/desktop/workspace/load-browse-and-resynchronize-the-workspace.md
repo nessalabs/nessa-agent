@@ -83,8 +83,10 @@ The gateway owns which agent a conversation runs on when nothing names one:
 its config's `agents.selected`, or its one configured agent. `agents.list`
 names it as `defaultAgent`, always one of its `agents`, and the client
 refuses a catalog where it is not. Each read of the channels also reads
-`agents.list`, inside the same live read, and the default channel carries
-that agent's default model as its `defaults`. The window does not guess from
+`agents.list`, inside the same live read. The window keeps an entry of its
+own for chats in no project (`gatewayChannel`): the gateway never lists it, no
+list of projects shows it, and it carries that agent's default model as its
+`defaults`. The window does not guess from
 which agent first-run setup offers while the gateway's answer is known.
 
 - A draft holds a model only once one is picked for it (the person's pick,
@@ -107,8 +109,8 @@ which agent first-run setup offers while the gateway's answer is known.
   one asking. A later `agents.list` that fails keeps the catalog last read;
   the channels are still listed. Rows said before the first answer are said
   again once the default model is known.
-- A channel starts on the model the gateway names for it (for the default
-  channel, its default agent's default model) as the window's catalogue lists
+- A channel starts on the model the gateway names for it (in no
+  project, its default agent's default model) as the window's catalogue lists
   it for that agent, else on the first other model the gateway says that
   agent runs that the catalogue lists (`agentStartsOn`). A model id matched
   under another agent never counts. A gateway channel with no such model has
@@ -120,15 +122,14 @@ which agent first-run setup offers while the gateway's answer is known.
   until the next index.
 - Every gateway channel carries `agents`: each agent its gateway runs, on the
   model a new session on it starts on. A new project on a gateway starts on
-  that gateway's default channel's model (`gatewayStartsOn`), and none opens
-  while the window holds none of that gateway's channels, or holds them but
-  not its default channel.
+  the model of that gateway's entry for no project (`gatewayStartsOn`), and none
+  opens while the window holds none of that gateway's channels.
 - The issue lead choices (New task, Hand it to an agent) are the project's
   `agents`, the agent its channel starts on (`channelStartsOn`) first on that
   model; a source that says no `agents` offers the catalogue's. The New task
   choice follows the project until the person picks an agent or
   "Nobody yet".
-- New projects start on the model the gateway's default channel starts on,
+- New projects start on the model a chat in no project starts on,
   and a row the window has not read yet is labelled with it.
 
 Checked by AGENTSEL-011: the gateway source's tests (every sequence of three

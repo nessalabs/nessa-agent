@@ -16,6 +16,8 @@ export interface ChatsGroup {
   readonly sessions: readonly SessionSummary[]
 }
 
+export const statusWords = { "needs-you": "Needs you", running: "Working" } as const
+
 const newest = (a: SessionSummary, b: SessionSummary) => b.updatedAt - a.updatedAt
 
 const orders: Readonly<
@@ -73,6 +75,15 @@ export function chatsGroups(
   return groups.filter((group) => group.sessions.length > 0)
 }
 
-export function chatsCount(groups: readonly ChatsGroup[]): number {
-  return groups.reduce((sum, group) => sum + group.sessions.length, 0)
+const waiting = ({ status }: SessionSummary) => (status === "needs-you" ? 0 : 1)
+
+export function chatsShown(
+  sessions: readonly SessionSummary[],
+  project: string,
+  most: number,
+): readonly SessionSummary[] {
+  return sessions
+    .filter((session) => session.channelId === project)
+    .sort((a, b) => waiting(a) - waiting(b) || newest(a, b))
+    .slice(0, most)
 }

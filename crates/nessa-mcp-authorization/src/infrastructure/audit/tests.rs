@@ -142,3 +142,52 @@ async fn operation_panic_input_drop_keeps_slot() {
     audit.record(&record()).await.unwrap();
     assert_eq!(watchdog.join().unwrap(), (1, 1, 0));
 }
+
+#[tokio::test]
+async fn spec_devrun_010_a_step_of_a_tools_sign_in_is_told_once_it_is_kept() {
+    let directory = tempfile::tempdir().unwrap();
+    let audit = FileAuthorizationAudit::new(directory.path().join("audit.jsonl"));
+    let mut step = record();
+    let told = nessa_telemetry::testing::told_lines_in(async {
+        audit.record(&step).await.unwrap();
+        step.intent = false;
+        audit.record(&step).await.unwrap();
+        audit.record_team(&team_record()).await.unwrap();
+    })
+    .await;
+    let server = step.server;
+    assert_eq!(
+        told,
+        [
+            format!(
+                "tool_sign_in.step_requested act=authorize server={server} phase=consent_needed"
+            ),
+            format!("tool_sign_in.step_ended act=authorize server={server} phase=consent_needed"),
+            "team_sign_in.step_ended act=connect outcome=connected".to_owned(),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_devrun_010_a_step_whose_record_is_not_kept_is_not_told() {
+    let directory = tempfile::tempdir().unwrap();
+    let audit = FileAuthorizationAudit::new(directory.path());
+    let told = nessa_telemetry::testing::told_lines_in(async {
+        audit.record(&record()).await.unwrap_err();
+        audit.record_team(&team_record()).await.unwrap_err();
+    })
+    .await;
+    assert!(told.is_empty());
+}
+
+fn team_record() -> TeamAuditRecord {
+    TeamAuditRecord {
+        organization: "org".into(),
+        connector: "a-connector".into(),
+        initiator: "owner".into(),
+        action: "connect",
+        intent: false,
+        generation: 1,
+        outcome: "connected",
+    }
+}

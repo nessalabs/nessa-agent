@@ -6,7 +6,7 @@ status: implemented
 summary: Every failure the window reports pops up as a small card in the
   bottom-right corner. The same failure again folds into its card; cards close
   themselves after eight seconds unless the pointer or focus is on them or the
-  window is hidden.
+  window is hidden. A card with something the person has to see stays.
 parent: desktop
 sources:
   - src/desktop/toasts/model/toasts.ts
@@ -26,10 +26,10 @@ model:
   config: tla/services/desktop/DesktopFailureToasts.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-12T11:06:04.056Z
+  date: 2026-12-23T01:59:19.037Z
   config: tla/services/desktop/DesktopFailureToasts.cfg
-  modelDigest: e747e1129eda08d5369db65546b2ac10d18ee78c7384a64d6f4f1fe7bf1d814e
-  states: 906
+  modelDigest: 82205877c091912faa55da246c25a2abedcc463752b6ed280d31ff5af414bd06
+  states: 1120
   held:
     - TypeOK
     - OneToastPerKey
@@ -37,6 +37,7 @@ modelCheck:
     - HeldStandsStill
     - NeverEarly
     - SoonestHasTimer
+    - StaysUntilClosed
     - Witness
   broke: []
   unchecked: []
@@ -53,6 +54,11 @@ closes the card. Otherwise, pointing at or focusing a card shows a copy button
 (the full details) and a close badge. Up to three cards stack; pointing at or
 focusing the stack fans them out.
 
+A failure that comes with `seen` (typing in a document that could not be saved)
+has something the person has to see. Its card has no countdown, is not pushed
+out by later failures, stays such a card when the failure repeats (the store's tests), and tells
+whoever raised it once the person closes it.
+
 ## Who owns what
 
 | Fact | Owner | How others learn it |
@@ -67,7 +73,7 @@ stateDiagram-v2
     [*] --> Empty
     Empty --> Shown: raised / new card in front
     Shown --> Shown: raised, same key / fold, count again, move to front
-    Shown --> Shown: raised, new key / new card in front, oldest past five leaves
+    Shown --> Shown: raised, new key / new card in front, oldest that closes by itself past five leaves
     Shown --> Held: pointer or focus on the stack, or window hidden / every countdown stands still
     Held --> Held: raised / card in front, its countdown waits
     Held --> Shown: last hold ends / every countdown runs from where it stood
@@ -95,19 +101,20 @@ any time.
 
 | Rule | Invariant |
 | --- | --- |
-| One card per failure key, ids never shared, at most five kept | `OneToastPerKey` |
+| One card per failure key, ids never shared, at most five kept that close by themselves | `OneToastPerKey` |
 | The failure raised last is in front until it is closed | `LastRaisedInFront` |
 | While the pointer or focus is on the stack or the window is hidden, no countdown runs; once neither holds, all run | `HeldStandsStill` |
 | A timer never closes a card before its time or while held, however late it lands | `NeverEarly` |
 | Every running card has a timer coming: the soonest has one for its version and deadline | `SoonestHasTimer` |
+| A card with something to see goes only when it is closed | `StaysUntilClosed` |
 
-Bounds: three keys, two kept, a one-tick countdown, three raises, two hold
+Bounds: three keys, one of them for failures that have to be seen, one kept, a one-tick countdown, three raises, two hold
 reasons (the code has three, which the store treats alike); keys and holds
 are checked up to symmetry. `NeverEarly` counts each card's run time in its
 own ghost, from the holds alone, not from the countdown the code keeps. Time is kept as what is
 left on each countdown and each timer, so a pause part-way through a
 countdown is left to the model tests' random-order property test. Probes:
-`scripts/state-docs/probes/desktop-failure-toasts.mjs` (seven controls, each
+`scripts/state-docs/probes/desktop-failure-toasts.mjs` (eight controls, each
 breaking its rule, and two witnesses: a timer for an older version lands
 after a fold, and a card is held while its timer comes due).
 

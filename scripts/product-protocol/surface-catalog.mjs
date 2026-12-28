@@ -1,27 +1,10 @@
-/**
- * The CLI and MCP surface of the product manifest.
- *
- * One list. `nessa call` and `nessa mcp` both expose `methods` and neither
- * exposes `excluded`. A manifest method that is in neither fails the build:
- * it would otherwise be an app-only action with no written reason.
- */
-
-/**
- * @param {unknown} value
- * @returns {value is Record<string, unknown>}
- */
 function record(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value)
 }
 
-/**
- * @param {unknown} exclusions
- * @param {Record<string, unknown>} methods
- */
 function excludedMethods(exclusions, methods) {
   if (!record(exclusions))
     throw new Error("Surface exclusions must be an object of method to reason")
-  /** @type {{ method: string, reason: string }[]} */
   const excluded = []
   for (const [method, reason] of Object.entries(exclusions)) {
     if (!Object.hasOwn(methods, method))
@@ -33,10 +16,6 @@ function excludedMethods(exclusions, methods) {
   return excluded
 }
 
-/**
- * @param {unknown} hints
- * @param {string} method
- */
 function hint(hints, method) {
   if (!record(hints) || !Object.hasOwn(hints, method))
     throw new Error(
@@ -57,17 +36,6 @@ function hint(hints, method) {
   return { readOnly: entry.readOnly, destructive: entry.destructive }
 }
 
-/**
- * Build the surface catalog, or throw when a manifest method is neither
- * exposed nor excluded with a reason.
- *
- * @param {{
- *   manifest: { methods?: unknown },
- *   schema: { $defs?: Record<string, unknown> },
- *   exclusions: unknown,
- *   hints: unknown,
- * }} input
- */
 export function buildSurfaceCatalog(input) {
   const methods = input.manifest?.methods
   if (!record(methods)) throw new Error("Product manifest methods must be an object")

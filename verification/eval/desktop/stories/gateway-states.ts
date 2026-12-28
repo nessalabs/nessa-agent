@@ -79,26 +79,26 @@ function refuseCredential(socket: WebSocketRoute): void {
   socket.send(
     JSON.stringify({
       type: "event",
-      event: "session.challenge",
+      event: "connection.challenged",
       seq: 1,
       stateVersion: 0,
       payload: {
         minVersion: 1,
         maxVersion: 1,
         nonce: "fixture",
-        expiresAt: 2_000_000_000,
+        expiresAtSeconds: 2_000_000_000,
       },
     }),
   )
   socket.onMessage((raw) => {
     const frame = JSON.parse(String(raw)) as { id?: string; method?: string }
-    if (frame.method !== "session.authenticate") return
+    if (frame.method !== "connection.authenticate") return
     socket.send(
       JSON.stringify({
         type: "res",
         id: frame.id,
         ok: false,
-        error: { code: "unauthorized", message: "unauthorized" },
+        error: { code: "not_signed_in", message: "not_signed_in" },
       }),
     )
     socket.close({
@@ -225,7 +225,7 @@ export default story(
           if (message.type() !== "error") return
           if (
             scenario.endpoint === NO_GATEWAY &&
-            /WebSocket connection to '.+\/session' failed|Connecting to '.+\/session' violates the following Content Security Policy/.test(
+            /WebSocket connection to '.+\/connection' failed|Connecting to '.+\/connection' violates the following Content Security Policy/.test(
               message.text(),
             )
           )

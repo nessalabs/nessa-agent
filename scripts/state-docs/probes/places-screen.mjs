@@ -13,6 +13,16 @@ export const probes = [
   },
   {
     document,
+    name: "The chat in front deleted elsewhere turns back to Tasks",
+    expectedRules: ["ColumnsKeepScreen"],
+    mutate: (spec) =>
+      spec.replace(
+        `  /\\ Go("frontWent", view, entryFront)`,
+        `  /\\ Go("frontWent", "tasks", entryFront)`,
+      ),
+  },
+  {
+    document,
     name: "A key that acts on the chats stays on the page",
     expectedRules: ["NothingHiddenUnderPage"],
     mutate: (spec) =>

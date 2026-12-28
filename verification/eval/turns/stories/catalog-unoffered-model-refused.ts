@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, mock, story } from "../../src/index.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 const ALIAS = "global.openai.gpt-6-astra"
 const UNOFFERED = "gpt-5.6-sol"
@@ -41,7 +42,7 @@ export default story(
   async ({ world, people }) => {
     assert.ok(world.gateway)
     const client = await people.owner.app()
-    const codex = (await client.agents.list()).agents.find(
+    const codex = (await client.agents.list()).items.find(
       (agent) => agent.agent === "codex",
     )
     const ids = codex?.models.map((model) => model.modelId) ?? []
@@ -56,10 +57,9 @@ export default story(
     assert.ok(!ids.includes(UNOFFERED), "a model the account does not list is left out")
     assert.deepEqual(records(world.gateway.directory), [])
 
-    await assert.rejects(
-      client.conversation.create({ agent: "codex", model: UNOFFERED }),
-      { code: "model_not_offered_by_provider" },
-    )
+    await assert.rejects(newChat(client, { agent: "codex", model: UNOFFERED }), {
+      code: "model_not_offered_by_provider",
+    })
     const written = records(world.gateway.directory).map(
       (text) => JSON.parse(text) as Record<string, unknown>,
     )

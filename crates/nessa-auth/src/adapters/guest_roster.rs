@@ -347,6 +347,7 @@ impl GroupClosureReader for GuestRoster {
                 .into_iter()
                 .filter_map(|id| GroupId::new(id).ok())
                 .collect(),
+            stands_for: None,
         })
     }
 }
@@ -367,5 +368,5 @@ impl RegistryFence for GuestFence {
 }
 
 #[cfg(test)]
-#[path = "guest_roster_tests.rs"]
+#[path = "../../tests/unit/guest_roster_tests.rs"]
 mod tests;

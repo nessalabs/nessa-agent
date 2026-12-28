@@ -1,38 +1,32 @@
-// Separate gateway and receiver processes exercise the authenticated product
-// route. Receiver files are test data, never a second gateway journal.
-use crate::conversation::domain::Creation;
 use super::*;
 use crate::conversation::application::{
     ConversationRepository, ReceiverAuthority, ReceiverBinding,
 };
 use crate::conversation::domain::Conversation;
-use crate::conversation::infrastructure::{LocalConversationStore, NessaRecordReadSource};
+use crate::conversation::domain::Creation;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use nessa_local_database::rusqlite::{params, Connection};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
-use nessa_protocol::conversation::read_scope::ReadRefusal;
-use nessa_protocol::product::generated::{
-    ConversationRecordsHeadResult, ConversationRecordsPageResult,
-};
-use nessa_protocol::product::passive_read::{decode_scope, wire_scope};
-use nessa_protocol::product::record_read::decode_page_request;
-use nessa_protocol::product_contract::generated::RecordReadErrorCode;
-use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_domain::agent_execution::sessions::{ExecutionSessionId, SessionId};
+use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
+use nessa_agent_ports::agent_execution::sessions::{
     ProviderContext, SessionChange, SessionSaveUnit, SessionStorage,
 };
-use nessa_sdk::domain::agent_execution::sessions::{ExecutionSessionId, SessionId};
-use nessa_sdk::infrastructure::session_storage::{
-    RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-};
+use nessa_contract_sessions::shapes::RecordReadErrorCode;
+use nessa_contract_sessions::shapes::{SessionsGetRecordsHeadResult, SessionsListRecordsResult};
+use nessa_conversation_stores::infrastructure::{LocalConversationStore, NessaRecordReadSource};
+use nessa_data::local::rusqlite::{params, Connection};
+use nessa_product_codecs::record_read::decode_page_request;
+use nessa_protocol::product::passive_read::{decode_scope, wire_scope};
+use nessa_session_records::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
+use nessa_session_store::RecordStorage;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::read_scope::ReadRefusal;
 use nessa_sync::replication::application::{RecordSource, SourceError};
 use nessa_sync::replication::domain::{
     validate_page, Checkpoint, Id, Limits, Page, PageRequest, Record, Scope,
 };
+use nessa_types::agents::AgentId;
 use serde_json::Value;
 use std::future::Future;
 use std::io::{BufRead, BufReader, Write};
@@ -72,9 +66,6 @@ impl ReceiverAuthority for Binding {
     }
 }
 
-/// The child starts the same HTTP router used by gateway composition. Its
-/// credential/access ports are explicit fixture authorities; source and wire
-/// transport are real. The writer lease remains live beside passive reads.
 #[tokio::test]
 async fn gateway_child() {
     let Ok(root) = std::env::var("NESSA_296_GATEWAY_ROOT") else {
@@ -91,10 +82,23 @@ async fn gateway_child() {
     let conversation = ConversationId::new(CONVERSATION).unwrap();
     if conversations.load(&conversation).await.unwrap().is_none() {
         conversations
-            .create(
-                Conversation::new(conversation, Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), "create".into(), 1)
-.unwrap(), AgentId::CLAUDE, ConversationModelId::new("model").unwrap(), ConversationApprovalMode::Ask),
-            )
+            .create(Conversation::new(
+                conversation,
+                Creation::new(
+                    nessa_auth::domain::Owner::person(
+                        OrganizationId::new("organization").unwrap(),
+                        PrincipalId::new("principal").unwrap(),
+                    ),
+                    PrincipalId::new("principal").unwrap(),
+                    "panel".into(),
+                    "create".into(),
+                    1,
+                )
+                .unwrap(),
+                AgentId::CLAUDE,
+                ConversationModelId::new("model").unwrap(),
+                ConversationApprovalMode::Ask,
+            ))
             .await
             .unwrap();
     }
@@ -110,8 +114,6 @@ async fn gateway_child() {
     {
         panic!("opening the writer must establish stream identity");
     }
-    // A seed marker belongs only to fixture setup. Reopening the child must
-    // retain the canonical stream rather than seed it again.
     if !root.join("seeded").exists() {
         let provider = ProviderIdentity::new("fixture", "model", "workspace").unwrap();
         writer
@@ -184,7 +186,7 @@ async fn gateway_child() {
             100,
             200,
             vec![Grant::new(
-                Action::new("conversation.read").unwrap(),
+                Action::new("sessions.history").unwrap(),
                 Resource::new(
                     OrganizationId::new("organization").unwrap(),
                     ResourceId::new("gateway-resource").unwrap(),
@@ -224,11 +226,12 @@ struct ProductSource {
 }
 impl ProductSource {
     fn connect(port: u16) -> Self {
-        let (socket, _) = tungstenite::connect(format!("ws://127.0.0.1:{port}/session")).unwrap();
+        let (socket, _) =
+            tungstenite::connect(format!("ws://127.0.0.1:{port}/connection")).unwrap();
         let mut source = Self { socket, next: 0 };
         let challenge = source.json();
         let nonce = challenge["payload"]["nonce"].as_str().unwrap();
-        let reply = source.call("session.authenticate", json!({"minVersion":1,"maxVersion":1,"nonce":nonce,"credential":"secret","client":{"id":"receiver"},"surface":{"kind":"cli","instance":"receiver"}}));
+        let reply = source.call("connection.authenticate", json!({"minVersion":1,"maxVersion":1,"nonce":nonce,"credential":"secret","client":{"id":"receiver"},"surface":{"kind":"cli","instance":"receiver"}}));
         assert_eq!(reply["ok"], true, "{reply}");
         source
     }
@@ -260,13 +263,13 @@ impl ProductSource {
     }
     fn discover(&mut self) -> Result<(Scope, u64), RecordReadErrorCode> {
         let reply = self.call(
-            "conversation.recordsHead",
-            json!({"conversationId":CONVERSATION,"accessEpoch":"3","receiverId":"receiver"}),
+            "sessions.getRecordsHead",
+            json!({"sessionId":CONVERSATION,"accessEpoch":"3","receiverId":"receiver"}),
         );
         if reply["ok"] != true {
             return Err(serde_json::from_value(reply["error"]["code"].clone()).unwrap());
         }
-        let response: ConversationRecordsHeadResult =
+        let response: SessionsGetRecordsHeadResult =
             serde_json::from_value(reply["payload"].clone()).unwrap();
         Ok((
             decode_scope(&response.scope).unwrap(),
@@ -279,9 +282,9 @@ impl ProductSource {
 
     fn page_reply(&mut self, request: &PageRequest, epoch: &str) -> Value {
         self.call(
-            "conversation.recordsPage",
+            "sessions.listRecords",
             json!({
-                "conversationId": CONVERSATION,
+                "sessionId": CONVERSATION,
                 "accessEpoch": epoch,
                 "request": {
                     "scope": Self::request(&request.scope),
@@ -308,11 +311,11 @@ impl RecordSource for ProductSource {
         if reply["ok"] != true {
             return Err(SourceError::Unavailable);
         }
-        let response: ConversationRecordsPageResult =
+        let response: SessionsListRecordsResult =
             serde_json::from_value(reply["payload"].clone()).unwrap();
         let echoed = decode_page_request(&response.request).unwrap();
         let records = response
-            .records
+            .items
             .into_iter()
             .map(|r| Record {
                 position: r.position.parse().unwrap(),
@@ -397,9 +400,9 @@ fn receiver_child() {
             ("receiver", "2", RecordReadErrorCode::StaleEpoch),
         ] {
             let reply = source.call(
-                "conversation.recordsHead",
+                "sessions.getRecordsHead",
                 json!({
-                    "conversationId": CONVERSATION,
+                    "sessionId": CONVERSATION,
                     "receiverId": receiver,
                     "accessEpoch": epoch,
                 }),
@@ -426,8 +429,6 @@ fn receiver_child() {
         }
     };
     if mode == "lost-page" || mode == "resume" {
-        // Steps per admitted read (S1): this cold multi-frame history fits in
-        // one read's steps, after the first gateway start and after restart.
         assert_eq!(
             preparing, 0,
             "a cold history within one read's steps answers on the first request"
@@ -500,8 +501,6 @@ fn receiver_child() {
         tx.commit().unwrap();
         downloaded = next.position();
         if mode == "partial" {
-            // A prior success on this socket does not grant the same page under
-            // stale authority. Check the raw reply, not the client error mapping.
             let refused = source.page_reply(&request, "2");
             assert_eq!(refused["ok"], false, "{refused}");
             assert_eq!(

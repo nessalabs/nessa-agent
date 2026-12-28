@@ -12,7 +12,7 @@ vi.mock("../../../host", async (original) => ({
   replayOnboarding: host.replayOnboarding,
 }))
 
-import { SetupTab } from "./settings-tabs"
+import { SetupTab } from "./setup-tab"
 
 let container: HTMLDivElement
 let root: Root

@@ -3,27 +3,27 @@ id: gateway-swarm-access
 title: Thread tools across a swarm
 kind: statechart
 status: implemented
-sourceRevision: "5b8b1ce118ef076a841f692d6c6e42ecb167534d"
+sourceRevision: "1e0ab59a71de206d8660638a8810ce68787aa16f"
 summary: "Across many threads, only a turn its owner started uses the thread
-  tools, a child never gets more access than its parent, the thread limit holds,
-  reviews and stops reach the turn they name, and access stays what the owner
-  committed."
+  tools, except that a project's lead also messages its project's chats, a child
+  never gets more access than its parent, the thread limit holds, reviews and
+  stops reach the turn they name, and access stays what the owner committed."
 parent: gateway
 sources:
-  - crates/nessa-conversation/src/application/service/agent_tools.rs
-  - crates/nessa-conversation/src/application/service/parent_stop.rs
-  - crates/nessa-conversation/src/application/service/raised_access.rs
-  - crates/nessa-conversation/src/application/service/resumption.rs
+  - crates/nessa-conversation/src/application/service/tools/agent_tools.rs
+  - crates/nessa-conversation/src/application/service/ending/parent_stop.rs
+  - crates/nessa-conversation/src/application/service/reviewing/raised_access.rs
+  - crates/nessa-conversation/src/application/service/sending/resumption.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SwarmAccess.tla
   config: tla/services/gateway/SwarmAccess.cfg
 modelCheck:
-  sourceRevision: "5b8b1ce118ef076a841f692d6c6e42ecb167534d"
+  sourceRevision: "1e0ab59a71de206d8660638a8810ce68787aa16f"
   checker: tlc-1.7.4
-  date: 2026-12-15T02:05:00.449Z
+  date: 2026-12-26T22:26:39.119Z
   config: tla/services/gateway/SwarmAccess.cfg
-  modelDigest: 3783fadc6f16521141c9e6136198e5b0f6d312328a559e9cbcf63a664bdd3a7b
+  modelDigest: 61def62e2c90a8669632f5a217ce94d969ca77d1cbe3c81ca74a408b31604354
   states: 1669
   held:
     - TypeOK
@@ -35,7 +35,7 @@ modelCheck:
     - NoCallOnAStoppedTurn
     - SpawnNeverRaises
     - SpawnNeedsAnOwnerTurnBelowTheLimit
-    - SendNeedsAnOwnerTurnOfTheSameOwner
+    - SendNeedsAnOwnerTurnOrTheLead
     - CloseOnlyWhatItCreated
   broke: []
   unchecked: []
@@ -51,7 +51,9 @@ many threads, reviews, mode changes, stops and a gateway restart interleave.
 Only a turn its owner started can use `create_thread`, `send_message`,
 `close_thread` and `request_access`. A turn started by an agent's message, or
 woken by a report, cannot, so a working swarm is a coordinator loop inside one
-person-started turn.
+person-started turn. One exception: the chat that leads a project can also
+`send_message` to that project's other chats in a turn another chat's message
+started ([project messages](../../../../design/features/agents/project-messages.md)).
 
 ## One thread's turn
 
@@ -59,7 +61,7 @@ person-started turn.
 stateDiagram-v2
     [*] --> Idle: created by its owner, or by an owner-started turn of its parent
     Idle --> Running: owner sends / may use the thread tools
-    Idle --> Running: an agent's message or a report / may not use the thread tools
+    Idle --> Running: an agent's message or a report / may not use the thread tools, but a lead may message its project
     Running --> Waiting: a call asks for review
     Waiting --> Running: the owner allows or denies this review
     Running --> Idle: turn ends
@@ -82,7 +84,7 @@ which reaches every rule and keeps the model under the checker's state cap.
 | `SpawnNeverRaises` | A new child's access is at most its parent's; with no access asked, Ask outside a channel. |
 | `SpawnNeedsAnOwnerTurnBelowTheLimit` | A child is made only by an owner-started turn, while fewer children than the limit are at work. |
 | `RefusedOnlyAtTheLimit` | `create_thread` is refused only when the limit is reached. |
-| `SendNeedsAnOwnerTurnOfTheSameOwner` | An agent's message starts a turn only from an owner-started running turn, to a thread of the same owner. |
+| `SendNeedsAnOwnerTurnOrTheLead` | An agent's message starts a turn only from a running turn, to a thread of the same owner: an owner-started one, or one of the chat that leads the project both are in. |
 | `CloseOnlyWhatItCreated` | `close_thread` closes only a thread the caller created, from an owner-started turn. |
 | `ReviewedCallsMatchTheirReview` | A call that waited for review runs only on the answer to that review. |
 | `NoCallOnAStoppedTurn` | No call runs on a turn after it was stopped. |
@@ -94,7 +96,7 @@ The rules about one step are kept as names in `slipped` when a step breaks
 them, so the checker reports them as invariants with a path. `slipped` stays
 empty in every correct behavior, so it adds no states.
 
-## Two checks
+## Three checks
 
 The page's own check runs through the state-docs checker, which stops at 2,000
 distinct states and 20 seconds. It uses two children, a limit of one, two
@@ -113,6 +115,13 @@ states, depth 25, with no error, in 20 minutes 41 seconds on two workers
 java -XX:+UseParallelGC -cp tla2tools.jar tlc2.TLC -workers 2 -config SwarmAccessDeep.cfg SwarmAccess.tla
 ```
 
+These numbers are from before the lead could message its project's chats. That
+step comes later than five steps, so the page's own check does not reach it.
+[`SwarmAccessLead.cfg`](../../tla/services/gateway/SwarmAccessLead.cfg) does: it
+is the deep run with one access mode instead of three, exhaustive at 209,751
+distinct states, depth 19, in under a minute, with every rule held. Without the
+`Leads` guard in `LeadSend` it breaks `SendNeedsAnOwnerTurnOrTheLead`.
+
 ## Controls
 
 Each control weakens one guard in the model. All eleven break the rule named
@@ -122,7 +131,7 @@ under the page's own bounded check.
 |---|---|
 | A child outside a channel copies its parent's access | `SpawnNeverRaises` |
 | A child takes an asked access above its parent's | `SpawnNeverRaises` |
-| A turn an agent started uses the thread tools | `SpawnNeedsAnOwnerTurnBelowTheLimit`, `SendNeedsAnOwnerTurnOfTheSameOwner` |
+| A turn an agent started uses the thread tools | `SpawnNeedsAnOwnerTurnBelowTheLimit`, `SendNeedsAnOwnerTurnOrTheLead` |
 | `create_thread` ignores the thread limit | `SpawnNeedsAnOwnerTurnBelowTheLimit` |
 | `create_thread` is refused below the limit | `RefusedOnlyAtTheLimit` |
 | An allow is taken for a review other than the open one | `ReviewedCallsMatchTheirReview` |
@@ -130,7 +139,7 @@ under the page's own bounded check.
 | Parent stop stops only the parent | `ParentStopReachesBusyChildren` |
 | `request_access` raises the chat itself | `AccessIsWhatItsOwnerCommitted` |
 | Restart applies a mode change but forgets who committed it | `AccessIsWhatItsOwnerCommitted` |
-| An agent messages another person's thread | `SendNeedsAnOwnerTurnOfTheSameOwner` |
+| An agent messages another person's thread | `SendNeedsAnOwnerTurnOrTheLead` |
 | `close_thread` closes a thread the caller did not make | `CloseOnlyWhatItCreated` |
 
 The controls are in

@@ -1,12 +1,10 @@
-//! Actual issued-but-uninstalled cleanup; no recipient or product mounting.
 use super::*;
 use crate::application::{
     ObserveRegistrationStop, RegistrationStop, StopFailure, UninstalledCancellation,
 };
 use crate::infrastructure::outbox::{audit, retirement, stop::SavedStop};
 use nessa_auth::application::{
-    credential_admin::{CredentialAdmin, RevokeCredentialOutcome},
-    dto::CredentialMetadataDto,
+    credential_admin::{CredentialAdmin, CredentialListing, RevokeCredentialOutcome},
     ports::{AccessAdmission, AccessHold, AccessReader, AccessSnapshot, PortFuture},
 };
 use nessa_auth::domain::Credential;
@@ -580,7 +578,12 @@ async fn absent_or_other_original_fact_cannot_cancel_a_stopped_reservation() {
         let f = Registered::new();
         let (intent, _) = stopped_reservation(&f, "revoked").await;
         f.auth
-            .recover_owner("replacement-owner".into(), &["credential.manage"], 30, None)
+            .recover_owner(
+                "replacement-owner".into(),
+                &["organization.manage"],
+                30,
+                None,
+            )
             .unwrap();
         let other = f
             .auth
@@ -598,7 +601,7 @@ async fn absent_or_other_original_fact_cannot_cancel_a_stopped_reservation() {
             "other_origin" => snapshot.origin = other.origin,
             _ => unreachable!(),
         }
-        let supplied = SuppliedSnapshot(snapshot); // Deliberately malformed custom adapter.
+        let supplied = SuppliedSnapshot(snapshot);
         let mut command = f.command(&f.store);
         command.admission = &supplied;
         assert_eq!(
@@ -630,8 +633,6 @@ async fn disabled_membership_does_not_restore_install_authority_or_block_canonic
             .unwrap();
         let mut disabled = intent.issue.membership.clone();
         disabled.state = MembershipStateDto::Disabled;
-        // The custom read authority models a membership disabled after the
-        // issue reply. Identity and actual original stop remain unchanged.
         snapshot.membership = nessa_auth::domain::Membership::try_from(disabled).unwrap();
         let supplied = SuppliedSnapshot(snapshot);
         let mut command = f.command(&f.store);
@@ -669,8 +670,6 @@ async fn retained_cancellation_and_drain_owners_reject_duplicate_credentials_wit
                 } else {
                     "distinct-shape-only-key"
                 };
-                // The second row is an isolated retained-shape control. It grants
-                // no Auth authority and is not a claim of a second actual issue.
                 let mut record: Value = serde_json::from_str(&original).unwrap();
                 record["registration"] = json!(other);
                 record["recordId"] = json!(next_audit);
@@ -818,8 +817,6 @@ async fn four_fact_history(live_checks: bool) {
                 let record: Value = serde_json::from_str(text).unwrap();
                 let cause = record["cause"].as_str().unwrap();
                 if ["credential_issue", "credential_expiry_observed"].contains(&cause) {
-                    // Restore actual earlier acknowledged projections. Their
-                    // exact canonical durable files are still present.
                     c.execute(
                         "INSERT INTO audit(id,registration,record,published) VALUES(?1,?2,?3,1)",
                         params![
@@ -853,7 +850,6 @@ async fn four_fact_history(live_checks: bool) {
             .unwrap();
             file.write_all(text.as_bytes()).unwrap();
             file.sync_all().unwrap();
-            // The rejection checks rename the audit directory on Windows too.
             drop(file);
             f.store
                 .owner
@@ -952,8 +948,6 @@ async fn only_a_drained_registration_can_retain_a_published_initial_projection()
         let mut f = Registered::new();
         let (intent, id, original) = retained_terminal(&f, cancelled).await;
         let (initial_id, initial) = if cancelled {
-            // Deliberately fabricated installation evidence: the actual Auth
-            // issue exists, but this destination was never installed.
             let record = audit::Record::registration(
                 &intent.registration().unwrap(),
                 audit::RegistrationChange::Issue,
@@ -1013,7 +1007,7 @@ async fn only_a_drained_registration_can_retain_a_published_initial_projection()
     }
 }
 
-struct RevokeAfterIssue<'a>(&'a LocalCredentialStore);
+struct RevokeAfterIssue<'a>(&'a SignInStore);
 impl CredentialAdmin for RevokeAfterIssue<'_> {
     fn issue<'a>(
         &'a self,
@@ -1036,7 +1030,7 @@ impl CredentialAdmin for RevokeAfterIssue<'_> {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         self.0.list(request)
     }
     fn revoke<'a>(
@@ -1090,7 +1084,7 @@ async fn revocation_between_issue_reply_and_hold_cleans_uninstalled_and_installe
 }
 
 struct ChangedHeldBinding<'a> {
-    auth: &'a LocalCredentialStore,
+    auth: &'a SignInStore,
     audience: bool,
 }
 impl AccessAdmission for ChangedHeldBinding<'_> {

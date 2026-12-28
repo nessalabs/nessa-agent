@@ -153,7 +153,7 @@ test("taking the range with get, or decoding the whole word, is not an index", (
 test("the tree's hex decoders that already prove ASCII stay quiet", () => {
   for (const path of [
     "crates/nessa-auth/src/domain/pairing/value_objects/values.rs",
-    "crates/nessa-gateway/src/product/org_attest.rs",
+    "crates/nessa-gateway-people/src/attest/gateways.rs",
     "crates/nessa-protocol/src/sandbox_runner_cli.rs",
     "crates/nessa-sandbox-runner/src/domain/proxy_request.rs",
     "crates/nessa-sandbox/src/infrastructure/sql_store.rs",

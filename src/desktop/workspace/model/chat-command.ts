@@ -3,8 +3,8 @@ import type { AppViewRef } from "./pane-item"
 import type { AppViewEntry } from "./app-view"
 
 export interface ChatReference {
-  readonly kind: "chat"
-  readonly conversationId: string
+  readonly kind: "session"
+  readonly sessionId: string
 }
 
 export interface PickedCommand {

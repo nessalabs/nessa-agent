@@ -1,7 +1,7 @@
 //! The phone outbox. A draft never claims it was submitted.
 //!
 //! The ordering is `docs/design/phone-outbox.md`. Departure commits before the
-//! writer lease. The lease is held across `conversation.send` and the save of
+//! writer lease. The lease is held across `sessions.send` and the save of
 //! that answer. A lost save after departure reloads the row.
 
 use super::super::domain::{
@@ -60,9 +60,6 @@ where
                     .insert(&record, self.event(Cause::Held, record.outcome(), by))
                 {
                     Ok(()) => Ok(record.view()),
-                    // Another holder saved this command between the load and
-                    // the insert. The same bytes are the saved draft
-                    // (`a_concurrent_hold_of_the_same_bytes_keeps_one_draft`).
                     Err(StoreError::Conflict) => {
                         match self.store.load(record.intent().command())? {
                             Some(existing) if existing.intent().same_bytes(record.intent()) => {
@@ -83,7 +80,7 @@ where
     /// Send a saved draft, or read the receipt of a command that already left.
     ///
     /// A draft is marked departed, and that commit finishes, before the writer
-    /// lease. The lease is then held across `conversation.send` and the save
+    /// lease. The lease is then held across `sessions.send` and the save
     /// of the answer (`departure_is_durable_before_the_gateway_is_asked`).
     /// The caller that committed departure reloads inside the lease and sends
     /// only when that row is still unknown and still inside the foreground
@@ -148,7 +145,7 @@ where
     /// Unresolved, attempted, failed, and finished commands are not sent
     /// (`an_explicit_retry_does_not_send_an_uncertain_or_finished_command`).
     /// A lookup that finds nothing takes the writer lease before
-    /// `conversation.send`, so a second retry, or a retry that overlaps the
+    /// `sessions.send`, so a second retry, or a retry that overlaps the
     /// first send, waits and reloads
     /// (`a_concurrent_retry_sends_the_departure_once`).
     ///
@@ -334,8 +331,6 @@ where
                         self.asked_or_kept(&record, &next, Cause::Bound, by, Evidence::Lookup)?;
                     return Ok(carry(chain, step));
                 }
-                // Lookup failed at the budget writes nothing
-                // (`a_spent_budget_keeps_lookup_failed`).
                 Budget::Stop => return Ok(chain),
                 Budget::Send => {}
             }
@@ -397,10 +392,6 @@ where
                             return Ok(carry(chain, step));
                         }
                         Applied::Resend { record: next } => {
-                            // Not found under the budget writes Lookup only
-                            // when that changes the outcome. The resend is
-                            // recorded with its answer
-                            // (`a_lost_answer_retransmits_the_same_bytes_until_the_bound`).
                             if next.outcome() != bumped.outcome() {
                                 let marked = self.asked_or_kept(
                                     &bumped,
@@ -417,8 +408,6 @@ where
                             record = next;
                             cause = Cause::ForegroundSend;
                         }
-                        // An impossible receipt, or not-found after an
-                        // unreadable answer, leaves the marked row.
                         Applied::Keep => return Ok(chain),
                         Applied::Mark { .. } | Applied::Return { .. } => {
                             return Err(OutboxError::Unsaved)

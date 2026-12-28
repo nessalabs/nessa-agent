@@ -6,12 +6,13 @@ import {
   LONG_TASK_BUDGET_MS,
   measureFrames,
 } from "../pages/frame-budget.ts"
+import { messageText } from "../pages/composer.ts"
 
 const WORKSPACE = "[data-workspace]"
 const PANE = "[data-pane-key]"
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const CALIBRATION_RUNS = 5
-const FIELD = 'textarea[aria-label="Message"]'
+const FIELD = "[data-composer-field]"
 
 async function busyLoop(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -109,7 +110,7 @@ export default story(
       const typingStats = await measureFrames(page, async () => {
         await page.keyboard.type(typingText)
         await waitFor(
-          async () => ((await field.count()) > 0 ? field.inputValue() : ""),
+          async () => ((await field.count()) > 0 ? messageText(field) : ""),
           (val) => val.includes(typingText),
           abort,
           "typed text to reach composer",

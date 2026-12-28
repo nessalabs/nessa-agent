@@ -1,8 +1,5 @@
 import Foundation
 
-/// Dispatch adapter for the synchronous generated API. The lock owns admission;
-/// the supplied serial queue owns physical calls and final native deallocation.
-/// `check-worker.swift` covers cancellation, queued work and close/drain ordering.
 public final class NativeSessionWorker: @unchecked Sendable {
     private enum State {
         case idle
@@ -24,15 +21,6 @@ public final class NativeSessionWorker: @unchecked Sendable {
         self.queue = queue
     }
 
-    /// Compose a session off the caller's executor. Cancellation before this call
-    /// refuses construction; once queued, await its result and close its owner.
-    /// `tunnel` is the origin `server.reach` last named; status and product
-    /// dials fall back on it when the direct one does not connect. `relay` is
-    /// the relay `server.reach` last named (`host:port`); product dials and
-    /// retained reads fall back on it when the direct one does not connect.
-    /// With none, the session dials no relay. Like `tunnel`, one this build
-    /// cannot read is left out rather than refused. `address` is nil for a
-    /// gateway known only through its relay, as an account-introduced one.
     public static func open(
         root: String, directory: String, address: String?, tunnel: String? = nil,
         relay: String? = nil
@@ -41,8 +29,6 @@ public final class NativeSessionWorker: @unchecked Sendable {
                        relay: relay, queue: DispatchQueue(label: "nessa.native.session"))
     }
 
-    // Queue substitution stays inside this adapter/its verification module;
-    // consuming UI cannot target physical native calls at the main queue.
     static func open(
         root: String, directory: String, address: String?, tunnel: String? = nil,
         relay: String? = nil, queue: DispatchQueue
@@ -66,7 +52,6 @@ public final class NativeSessionWorker: @unchecked Sendable {
     }
 
     #if NESSA_JOINED_RECORD_VERIFIER
-    // The Rust verifier constructor consumes the fixture host's launch pipe.
     static func openJoinedRecordVerifier() async throws -> NativeSessionWorker {
         try Task.checkCancellation()
         let queue = DispatchQueue(label: "nessa.native.session.worker")
@@ -81,8 +66,6 @@ public final class NativeSessionWorker: @unchecked Sendable {
     }
     #endif
 
-    // Internal so the verification executable can hold an actual admitted call.
-    // Public methods expose neither a native handle nor mutable authority inputs.
     func perform<Value: Sendable>(
         _ operation: @escaping @Sendable (NativeDeviceSession, NativeReadStop) throws -> Value
     ) async throws -> Value {
@@ -99,8 +82,6 @@ public final class NativeSessionWorker: @unchecked Sendable {
                     continuation.resume(throwing: NativeWorkerError.closed)
                 case .idle:
                     state = .working
-                    // Enqueue under the admission lock, so close cannot overtake
-                    // an admitted call while leaving it queued after the drain.
                     queue.async { [self] in
                         let result = Result {
                             if stop.isStopped() { throw CancellationError() }
@@ -115,20 +96,13 @@ public final class NativeSessionWorker: @unchecked Sendable {
                 }
             }
         } onCancel: {
-            // A canceled waiter still awaits physical completion. Its stop is
-            // private to this admission, including cancellation before enqueue.
             stop.stop()
         }
     }
 
-    // Capture receives only immutable results, never the session or its stop.
-    // Keep bounded passive translation in this admission: close/drain and Busy
-    // cover serialization and decoding as well as the underlying native call.
-    // Captures must not synchronously wait for another operation on this owner.
     public func enroll(code: String) async throws -> NativeEnrollmentReceipt {
         try await enroll(code: code, capture: { $0 })
     }
-    /// Capture a bounded passive value off UI before releasing admission.
     public func enroll<Value: Sendable>(
         code: String, capture: @escaping @Sendable (NativeEnrollmentReceipt) throws -> Value
     ) async throws -> Value {
@@ -136,24 +110,19 @@ public final class NativeSessionWorker: @unchecked Sendable {
             try capture(try session.enroll(code: code))
         }
     }
-    /// Introduce this phone, signed in to `cloud`, to `gateway`, a verified
-    /// gateway of the same account. `deviceName` empty or not a valid name
-    /// becomes "iPhone". The receipt is Claimed; the owner approves at the Mac.
     public func introduce(
-        cloud: NativeNessaCloud, gateway: NativeCloudGateway, deviceName: String
+        cloud: NativeNessaCloud, computer: NativeCloudComputer, deviceName: String
     ) async throws -> NativeEnrollmentReceipt {
-        try await introduce(cloud: cloud, gateway: gateway, deviceName: deviceName, capture: { $0 })
+        try await introduce(cloud: cloud, computer: computer, deviceName: deviceName, capture: { $0 })
     }
-    /// Capture a bounded passive value off UI before releasing admission.
     public func introduce<Value: Sendable>(
-        cloud: NativeNessaCloud, gateway: NativeCloudGateway, deviceName: String,
+        cloud: NativeNessaCloud, computer: NativeCloudComputer, deviceName: String,
         capture: @escaping @Sendable (NativeEnrollmentReceipt) throws -> Value
     ) async throws -> Value {
         try await perform { session, _ in
-            try capture(try session.introduce(cloud: cloud, gateway: gateway, deviceName: deviceName))
+            try capture(try session.introduce(cloud: cloud, computer: computer, deviceName: deviceName))
         }
     }
-    /// The pending device key's short fingerprint, to compare with the Mac's.
     public func enrollmentShortFingerprint() async throws -> String? {
         try await perform { session, _ in
             try session.enrollmentShortFingerprint()
@@ -162,7 +131,6 @@ public final class NativeSessionWorker: @unchecked Sendable {
     public func retry(code: String) async throws -> NativeRetry {
         try await retry(code: code, capture: { $0 })
     }
-    /// Capture a bounded passive value off UI before releasing admission.
     public func retry<Value: Sendable>(
         code: String, capture: @escaping @Sendable (NativeRetry) throws -> Value
     ) async throws -> Value {
@@ -176,7 +144,6 @@ public final class NativeSessionWorker: @unchecked Sendable {
     public func localEnrollment() async throws -> NativeLocalEnrollment? {
         try await localEnrollment(capture: { $0 })
     }
-    /// Capture locally saved public correlation off UI before releasing admission.
     public func localEnrollment<Value: Sendable>(
         capture: @escaping @Sendable (NativeLocalEnrollment?) throws -> Value
     ) async throws -> Value {
@@ -184,7 +151,6 @@ public final class NativeSessionWorker: @unchecked Sendable {
             try capture(try session.localEnrollment())
         }
     }
-    /// Capture a bounded passive value off UI before releasing admission.
     public func status<Value: Sendable>(
         capture: @escaping @Sendable (NativeStatus) throws -> Value
     ) async throws -> Value {
@@ -193,28 +159,24 @@ public final class NativeSessionWorker: @unchecked Sendable {
         }
     }
     public func follow(
-        conversation: String, afterIncarnation: String?, afterPosition: String?
+        conversation: String, shown: ViewPlace?
     ) async throws -> NativeFollow {
         try await follow(
-            conversation: conversation, afterIncarnation: afterIncarnation,
-            afterPosition: afterPosition, capture: { $0 })
+            conversation: conversation, shown: shown, capture: { $0 })
     }
-    /// Capture a bounded passive value off UI before releasing admission.
     public func follow<Value: Sendable>(
-        conversation: String, afterIncarnation: String?, afterPosition: String?,
+        conversation: String, shown: ViewPlace?,
         capture: @escaping @Sendable (NativeFollow) throws -> Value
     ) async throws -> Value {
         try await perform { session, stop in
             try capture(
                 try session.follow(
-                    conversation: conversation, afterIncarnation: afterIncarnation,
-                    afterPosition: afterPosition, stop: stop))
+                    conversation: conversation, shown: shown, stop: stop))
         }
     }
     public func refresh() async throws -> NativeRefresh {
         try await refresh(capture: { $0 })
     }
-    /// Capture a bounded passive value off UI before releasing admission.
     public func refresh<Value: Sendable>(
         capture: @escaping @Sendable (NativeRefresh) throws -> Value
     ) async throws -> Value {
@@ -237,7 +199,6 @@ public final class NativeSessionWorker: @unchecked Sendable {
     public func bindSavedReceiver() async throws -> NativePhoneStamp {
         try await bindSavedReceiver(capture: { $0 })
     }
-    /// Capture the bound stamp off UI before releasing admission.
     public func bindSavedReceiver<Value: Sendable>(
         capture: @escaping @Sendable (NativePhoneStamp) throws -> Value
     ) async throws -> Value {
@@ -248,7 +209,6 @@ public final class NativeSessionWorker: @unchecked Sendable {
     public func publication() async throws -> NativePhoneStamp {
         try await publication(capture: { $0 })
     }
-    /// Capture the current stamp off UI before releasing admission.
     public func publication<Value: Sendable>(
         capture: @escaping @Sendable (NativePhoneStamp) throws -> Value
     ) async throws -> Value {
@@ -262,7 +222,6 @@ public final class NativeSessionWorker: @unchecked Sendable {
         try await publishedTranscript(
             stamp: stamp, conversation: conversation, revision: revision, capture: { $0 })
     }
-    /// Capture a stamped transcript off UI before releasing admission.
     public func publishedTranscript<Value: Sendable>(
         stamp: NativePhoneStamp, conversation: String, revision: String,
         capture: @escaping @Sendable (NativeTranscript) throws -> Value
@@ -279,7 +238,6 @@ public final class NativeSessionWorker: @unchecked Sendable {
         try await publishedCataloguePage(
             stamp: stamp, after: after, maximum: maximum, capture: { $0 })
     }
-    /// Capture a stamped catalogue page off UI before releasing admission.
     public func publishedCataloguePage<Value: Sendable>(
         stamp: NativePhoneStamp, after: NativeEntryKey?, maximum: UInt32,
         capture: @escaping @Sendable (NativeCataloguePage?) throws -> Value
@@ -294,7 +252,6 @@ public final class NativeSessionWorker: @unchecked Sendable {
     ) async throws -> NativeCataloguePresence {
         try await cataloguePresence(stamp: stamp, conversation: conversation, capture: { $0 })
     }
-    /// Capture stored presence off UI before releasing admission.
     public func cataloguePresence<Value: Sendable>(
         stamp: NativePhoneStamp, conversation: String,
         capture: @escaping @Sendable (NativeCataloguePresence) throws -> Value
@@ -308,8 +265,6 @@ public final class NativeSessionWorker: @unchecked Sendable {
     ) async throws -> NativeArtifactAdmission {
         try await fetchArtifact(stamp: stamp, request: request, capture: { $0 })
     }
-    /// Capture one held-file admission off UI before releasing admission.
-    /// The value keeps the initial status and any refusal recheck with the fetch.
     public func fetchArtifact<Value: Sendable>(
         stamp: NativePhoneStamp, request: NativeArtifactRequest,
         capture: @escaping @Sendable (NativeArtifactAdmission) throws -> Value
@@ -322,7 +277,6 @@ public final class NativeSessionWorker: @unchecked Sendable {
     public func purgeReceipt(receiver: String) async throws -> NativePurge? {
         try await purgeReceipt(receiver: receiver, capture: { $0 })
     }
-    /// Capture a bounded passive value off UI before releasing admission.
     public func purgeReceipt<Value: Sendable>(
         receiver: String, capture: @escaping @Sendable (NativePurge?) throws -> Value
     ) async throws -> Value {
@@ -361,9 +315,6 @@ public final class NativeSessionWorker: @unchecked Sendable {
         }
     }
 
-    /// Fence dispatch synchronously and wake native I/O before the serial drain.
-    /// Repeated observations share the actual owner result, including a historical
-    /// failure alongside confirmed private-scope release.
     public func closeObserved<Value: Sendable>(
         capture: @escaping @Sendable (NativeCloseObservation, (any Error)?) throws -> Value
     ) async throws -> Value {
@@ -413,8 +364,6 @@ public final class NativeSessionWorker: @unchecked Sendable {
     }
 
     deinit {
-        // Best-effort fallback for an abandoned owner. The queued capture keeps
-        // native private state alive until its off-UI drain/deallocation finishes.
         let session = session
         try? session.requestClose()
         queue.async { try? session.close() }

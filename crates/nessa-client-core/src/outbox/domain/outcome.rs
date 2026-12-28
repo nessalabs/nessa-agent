@@ -1,9 +1,9 @@
 //! What a phone send is allowed to show, and the gateway answers that become it.
 //!
 //! The five names are the phone send contract's. `Draft` is earlier: the text
-//! is saved and `conversation.send` has not been asked.
+//! is saved and `sessions.send` has not been asked.
 
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 
 /// Who asked for the transition.
 ///
@@ -25,13 +25,13 @@ pub enum Cause {
     Held,
     /// The send was marked departed.
     Departed,
-    /// `conversation.send` answered.
+    /// `sessions.send` answered.
     SendAnswered,
     /// The send answer did not arrive.
     SendLost,
     /// The send answer arrived and was not a receipt or a known refusal.
     Unreadable,
-    /// `conversation.receipt` answered.
+    /// `sessions.getReceipt` answered.
     Lookup,
     /// The same bytes were sent again inside one foreground call.
     ForegroundSend,
@@ -43,7 +43,7 @@ pub enum Cause {
     ReturnedToDraft,
 }
 
-/// `conversation.send`'s disposition, as the contract names it.
+/// `sessions.send`'s disposition, as the contract names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Delivery {
     /// The turn is queued.
@@ -54,7 +54,7 @@ pub enum Delivery {
     Settled,
 }
 
-/// A receipt stage from `conversation.receipt`.
+/// A receipt stage from `sessions.getReceipt`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReceiptStage {
     /// Saved, and the effect has not been authorized.
@@ -90,7 +90,7 @@ pub enum ReceiptEffect {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PhoneFailure {
     /// A conversation code, including `turn_running` and `drive_policy_unenforceable`.
-    Conversation(ConversationErrorCode),
+    Conversation(SessionErrorCode),
     /// The socket refused the credential. A lowered or revoked grant is answered
     /// here, before a conversation code.
     Forbidden,
@@ -114,7 +114,7 @@ pub enum UnknownCause {
 /// What the phone shows for one saved command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PhoneOutcome {
-    /// Saved text. `conversation.send` has not been asked.
+    /// Saved text. `sessions.send` has not been asked.
     Draft,
     /// The contract's `accepted`.
     Accepted,
@@ -136,7 +136,7 @@ impl PhoneOutcome {
     }
 }
 
-/// What `conversation.send` answered.
+/// What `sessions.send` answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SendAnswer {
     /// A disposition receipt.
@@ -149,7 +149,7 @@ pub enum SendAnswer {
     Broken,
 }
 
-/// What `conversation.receipt` answered.
+/// What `sessions.getReceipt` answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LookupAnswer {
     /// A saved receipt. `found` is true.

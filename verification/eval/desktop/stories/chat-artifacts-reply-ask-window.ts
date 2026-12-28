@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, nessaClient, story, waitFor } from "../../src/index.ts"
 import { artifactsNamed, openArtifactInWindow, openChat, runTurn } from "../artifacts.ts"
 import { publish, say, writeFile } from "../steps/artifacts.ts"
+import { stopTurnOf } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -12,7 +13,7 @@ export default story(
       "world.local",
       "world.window.chromium",
       "agent.mock",
-      "artifact.comments",
+      "artifacts.listComments",
       "artifact.agent",
       "artifact.window",
     ],
@@ -33,13 +34,15 @@ export default story(
     )
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
-    const { comment } = await owner.artifacts.comment({
-      conversationId: chat,
-      requestId: randomUUID(),
-      artifactId: plan.artifactId,
-      version: 1,
-      text: "Is this right?",
-    })
+    const { comment } = await owner.artifacts.addComment(
+      {
+        sessionId: chat,
+        artifactId: plan.artifactId,
+        version: 1,
+        text: "Is this right?",
+      },
+      { requestId: randomUUID() },
+    )
     const thread = comment.commentId
     await agent.queueTurn({
       steps: [say("Looking."), { do: "wait-cancel" }],
@@ -65,16 +68,14 @@ export default story(
 
     await row.getByText("is working…").waitFor()
     const { executionTargets } = await nessaClient()
-    const view = await owner.conversation.read(chat)
+    const view = await owner.sessions.get({ sessionId: chat })
     const asked = view.messages.find((message) =>
       message.userText?.includes("@agent check this"),
     )
     assert.equal(asked?.artifact?.commentId, thread, "the reply's ask names the thread")
-    const target = executionTargets(view).find(
-      (each) => each.executionId === asked?.executionId,
-    )
+    const target = executionTargets(view).find((each) => each.turnId === asked?.turnId)
     assert.ok(target, "the ask's turn can be stopped")
-    await owner.conversation.stop(target)
+    await stopTurnOf(owner, target)
     await row.getByText("No reply").waitFor()
     await waitFor(
       () => row.getByText("is working…").count(),

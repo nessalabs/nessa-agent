@@ -1,17 +1,11 @@
-/**
- * Composite `TerminalSource` across 1..N gateways (ADR 1417, #1419).
- *
- * Qualifies terminal, channel, and conversation IDs by `(gatewayId, rawId)`
- * (G10), isolates failures across gateways (G1), routes `open`/`view`/`input`/
- * `close`/`rename` strictly to the owning gateway without fallback (G2, G9),
- * and removes terminals cleanly when a gateway is removed (G11).
- */
 import {
   LOCAL_GATEWAY_ID,
   parseQualifiedId,
   qualifyEntityId,
   type GatewayConnectionState,
+  type QualifiedEntityId,
 } from "../../model/gateway-id"
+import type { ChatIds } from "../../model/chat-place"
 import { TerminalOpenError, type TerminalEntry } from "../../model/terminal"
 import type {
   TerminalFit,
@@ -37,12 +31,12 @@ export interface MultiGatewayTerminalBacking {
 function qualifyTerminal(
   gateway: ManagedTerminalGateway,
   entry: TerminalEntry,
+  { knownAs }: Pick<ChatIds, "knownAs">,
 ): TerminalEntry {
   if (gateway.gatewayId === LOCAL_GATEWAY_ID) {
     return {
       ...entry,
       gatewayId: LOCAL_GATEWAY_ID,
-      gatewayLabel: gateway.label,
     }
   }
   return {
@@ -51,15 +45,13 @@ function qualifyTerminal(
     channelId: qualifyEntityId(gateway.gatewayId, entry.channelId),
     conversationId:
       entry.conversationId !== undefined
-        ? qualifyEntityId(gateway.gatewayId, entry.conversationId)
+        ? knownAs(gateway.gatewayId, entry.conversationId)
         : undefined,
     gatewayId: gateway.gatewayId,
-    gatewayLabel: gateway.label,
     runsOn: entry.runsOn === "here" ? gateway.label : entry.runsOn,
   }
 }
 
-/** Hold the pane's view across changes to its owning gateway's connection. */
 function reconnectingTerminalView(
   backing: MultiGatewayTerminalBacking,
   gatewayId: string,
@@ -160,19 +152,16 @@ function reconnectingTerminalView(
   }
 }
 
-/**
- * Create a composite `TerminalSource` backed by all gateways in `backing`.
- */
 export function multiTerminalGateway(
   backing: MultiGatewayTerminalBacking,
+  chats: ChatIds,
 ): TerminalSource {
   const focusedViews = new Map<string, symbol>()
 
-  function resolveOwner(qualifiedId: string): {
+  function resolveOwner({ gatewayId, rawId }: QualifiedEntityId): {
     gateway: ManagedTerminalGateway
     rawId: string
   } {
-    const { gatewayId, rawId } = parseQualifiedId(qualifiedId)
     const gateway = backing.entry(gatewayId)
     if (!gateway) {
       throw new TerminalOpenError("unavailable")
@@ -204,7 +193,7 @@ export function multiTerminalGateway(
           const raw = rawListsByGateway.get(entry.gatewayId)
           if (raw) {
             for (const terminal of raw) {
-              merged.push(qualifyTerminal(entry, terminal))
+              merged.push(qualifyTerminal(entry, terminal, chats))
             }
           }
         }
@@ -230,7 +219,6 @@ export function multiTerminalGateway(
           if (existing && existing.terminals !== entry.terminals) {
             existing.unsub()
             childUnsubs.delete(entry.gatewayId)
-            // The replacement confirms which terminals it still holds on its first list.
             changed = true
           }
           if (!childUnsubs.has(entry.gatewayId)) {
@@ -247,9 +235,13 @@ export function multiTerminalGateway(
 
       sync()
       const unsubTopology = backing.onTopologyChange(sync)
+      const unsubChats = chats.onMoved(() => {
+        if (rawListsByGateway.size > 0) emit()
+      })
 
       return () => {
         disposed = true
+        unsubChats()
         unsubTopology()
         for (const held of childUnsubs.values()) {
           held.unsub()
@@ -265,27 +257,27 @@ export function multiTerminalGateway(
       fit: TerminalFit,
     ): Promise<TerminalEntry> {
       if (request.kind === "run") {
-        const { gateway, rawId } = resolveOwner(request.conversationId)
+        const { gateway, rawId } = resolveOwner(chats.runsOn(request.conversationId))
         const opened = await gateway.terminals.open(
           { kind: "run", conversationId: rawId, command: request.command },
           requestId,
           fit,
         )
-        return qualifyTerminal(gateway, opened)
+        return qualifyTerminal(gateway, opened, chats)
       }
       if (request.channelId !== undefined) {
-        const { gateway, rawId } = resolveOwner(request.channelId)
+        const { gateway, rawId } = resolveOwner(parseQualifiedId(request.channelId))
         const opened = await gateway.terminals.open(
           { kind: "shell", channelId: rawId },
           requestId,
           fit,
         )
-        return qualifyTerminal(gateway, opened)
+        return qualifyTerminal(gateway, opened, chats)
       }
       const local = backing.entry(LOCAL_GATEWAY_ID)
       if (!local) throw new TerminalOpenError("unavailable")
       const opened = await local.terminals.open({ kind: "shell" }, requestId, fit)
-      return qualifyTerminal(local, opened)
+      return qualifyTerminal(local, opened, chats)
     },
 
     view(terminalId: string): TerminalView {
@@ -313,12 +305,12 @@ export function multiTerminalGateway(
     },
 
     async close(terminalId: string): Promise<void> {
-      const { gateway, rawId } = resolveOwner(terminalId)
+      const { gateway, rawId } = resolveOwner(parseQualifiedId(terminalId))
       await gateway.terminals.close(rawId)
     },
 
     async rename(terminalId: string, title: string): Promise<void> {
-      const { gateway, rawId } = resolveOwner(terminalId)
+      const { gateway, rawId } = resolveOwner(parseQualifiedId(terminalId))
       await gateway.terminals.rename(rawId, title)
     },
   }

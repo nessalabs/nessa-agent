@@ -4,7 +4,8 @@ use async_trait::async_trait;
 use nessa_agent_launch::spec::EgressProvider;
 use nessa_aws::AwsCredentials;
 use nessa_deployment::Epoch;
-use nessa_gateway::env::Environment;
+use nessa_gateway_cloud::live_docs::PersonKeys;
+use nessa_gateway_host::env::Environment;
 use nessa_kms_aws::{Kms, KmsConfig, DEFAULT_CALL_TIMEOUT};
 use nessa_model_egress::application::{
     EgressStoreError, MintError, ModelKeyWriter, ModelKeys, ProviderKey, SignatureCheck,
@@ -30,6 +31,7 @@ pub(crate) const LOCAL: &str = "local";
 const KEY_FOLDER: &str = "secret-keys";
 const ATTEMPTS: usize = 8;
 const CONNECTOR_ROW_KEY: &str = "connector-credentials-key";
+const DOC_PERSON_KEY: &str = "live-document-person-key";
 const SIGNING_KEY: &str = "the signing key did not open; the store was sealed with another key (restore that key, or remove the secrets store to start empty)";
 const RUNNER_TOKENS: SigningDomain = SigningDomain::new(b"nessa-sandbox-runner-token/v1");
 const TURN_TOKENS: SigningDomain = SigningDomain::new(nessa_agent_launch::protocol::SIGNING_DOMAIN);
@@ -112,7 +114,7 @@ pub(crate) fn key_wraps(config: &Environment, auth: &Path) -> Result<KeyWraps, R
 }
 
 pub(crate) async fn checked(wraps: KeyWraps) -> Result<KeyWraps, RunError> {
-    tokio::task::spawn_blocking(move || {
+    nessa_telemetry::blocking(move || {
         wraps
             .check()
             .map(|()| wraps)
@@ -133,8 +135,10 @@ pub(crate) fn reader(config: &Environment) -> Result<SecretReader, RunError> {
         .as_deref()
         .ok_or_else(|| failed("store")(&"no private directory is configured"))?;
     let wraps = key_wraps(config, auth)?;
-    let rows = nessa_sql::SqlReader::sqlite(&auth.join(SECRETS.file()), SQL_SCHEMA)
+    let rows = nessa_data::SqlReader::sqlite(&auth.join(SECRETS.file()), SQL_SCHEMA)
         .map_err(|error| failed("store")(&error))?;
+    #[cfg(feature = "eval")]
+    let rows = rows.with_eval_hooks(super::super::eval_control::data_eval_hooks());
     Ok(SecretReader::new(
         Arc::new(SqlSealedReads::new(rows)),
         wraps,
@@ -166,7 +170,7 @@ impl DeploymentSecrets {
         let config = config.clone();
         let epoch = leader.epoch();
         let held = leader.key_wraps();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let wraps = match held {
                 Some(wraps) => wraps,
                 None => key_wraps(&config, &auth)?,
@@ -182,6 +186,10 @@ impl DeploymentSecrets {
         })
         .await
         .map_err(|error| failed("signing key")(&error))?
+    }
+
+    pub(crate) fn model_keys(&self) -> StoredModelKeys {
+        StoredModelKeys(self.store.reader())
     }
 
     pub(crate) fn sandbox_secrets(&self) -> Arc<dyn SandboxSecrets> {
@@ -270,7 +278,7 @@ impl DeploymentSecrets {
 
     pub(crate) async fn connector_row_key(&self) -> Result<SecretBody, RunError> {
         let secrets = self.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let at = SecretRef::new(SecretScope::Org, CONNECTOR_ROW_KEY)
                 .map_err(|error| failed("connector key")(&error))?;
             secrets
@@ -281,18 +289,31 @@ impl DeploymentSecrets {
         .map_err(|error| failed("connector key")(&error))?
     }
 
+    pub(crate) async fn doc_person_keys(&self) -> Result<PersonKeys, RunError> {
+        let secrets = self.clone();
+        nessa_telemetry::blocking(move || {
+            let at = SecretRef::new(SecretScope::Deployment, DOC_PERSON_KEY)
+                .map_err(|error| failed("document person key")(&error))?;
+            let root = secrets
+                .ensure_key(&at)
+                .map_err(|error| failed("document person key")(&error))?;
+            Ok(PersonKeys::new(root.expose()))
+        })
+        .await
+        .map_err(|error| failed("document person key")(&error))?
+    }
+
     async fn change_model_key(
         &self,
         at: SecretRef,
         key: Option<SecretBody>,
     ) -> Result<Option<ProviderKey>, EgressStoreError> {
         let secrets = self.clone();
-        let previous = tokio::task::spawn_blocking(move || {
-            secrets.swap(&at, key.as_ref(), Previous::Answered)
-        })
-        .await
-        .map_err(|error| EgressStoreError::Unavailable(error.to_string()))?
-        .map_err(egress)?;
+        let previous =
+            nessa_telemetry::blocking(move || secrets.swap(&at, key.as_ref(), Previous::Answered))
+                .await
+                .map_err(|error| EgressStoreError::Unavailable(error.to_string()))?
+                .map_err(egress)?;
         previous.as_ref().map(provider_key).transpose()
     }
 }
@@ -412,7 +433,7 @@ impl ModelKeys for StoredModelKeys {
     ) -> Result<Option<ProviderKey>, EgressStoreError> {
         let at = model_key(org, group, provider)?;
         let reader = self.0.clone();
-        let found = tokio::task::spawn_blocking(move || reader.load(&at))
+        let found = nessa_telemetry::blocking(move || reader.load(&at))
             .await
             .map_err(|error| EgressStoreError::Unavailable(error.to_string()))?
             .map_err(egress)?;
@@ -782,7 +803,7 @@ mod tests {
     #[test]
     fn spec_srca_004_a_shared_deployment_outside_ci_starts_only_with_an_imported_root() {
         use crate::composition::sandboxes::{ensure_root, RootSource};
-        use nessa_gateway::env::Stage;
+        use nessa_gateway_host::env::Stage;
         for (shared, stage, source) in [
             (true, Stage::Prod, RootSource::Imported),
             (true, Stage::Dev, RootSource::Imported),
@@ -877,18 +898,17 @@ struct StoredGithubApp {
 }
 
 #[async_trait]
-impl nessa_gateway::github::application::GithubAppRegistry for DeploymentSecrets {
+impl nessa_github_access::GithubAppRegistry for DeploymentSecrets {
     async fn read(
         &self,
     ) -> Result<
-        Option<nessa_gateway::github::application::GithubAppRegistration>,
-        nessa_gateway::github::application::RegistryFailure,
+        Option<nessa_github_access::GithubAppRegistration>,
+        nessa_github_access::RegistryFailure,
     > {
-        use nessa_gateway::github::application::{
-            AppPrivateKey, GithubAppRegistration, RegistryFailure,
-        };
+        use nessa_github::application::AppPrivateKey;
+        use nessa_github_access::{GithubAppRegistration, RegistryFailure};
         let secrets = self.clone();
-        let found = tokio::task::spawn_blocking(move || {
+        let found = nessa_telemetry::blocking(move || {
             let at = SecretRef::new(SecretScope::Org, GITHUB_APP).map_err(|_| ())?;
             secrets.store.load(&at).map_err(|_| ())
         })
@@ -911,12 +931,9 @@ impl nessa_gateway::github::application::GithubAppRegistry for DeploymentSecrets
 
     async fn create(
         &self,
-        registration: &nessa_gateway::github::application::GithubAppRegistration,
-    ) -> Result<
-        nessa_gateway::github::application::Registered,
-        nessa_gateway::github::application::RegistryFailure,
-    > {
-        use nessa_gateway::github::application::{Registered, RegistryFailure};
+        registration: &nessa_github_access::GithubAppRegistration,
+    ) -> Result<nessa_github_access::Registered, nessa_github_access::RegistryFailure> {
+        use nessa_github_access::{Registered, RegistryFailure};
         let body = Zeroizing::new(
             serde_json::to_vec(&StoredGithubApp {
                 app_id: registration.app_id,
@@ -927,7 +944,7 @@ impl nessa_gateway::github::application::GithubAppRegistry for DeploymentSecrets
             .map_err(|_| RegistryFailure::Unavailable)?,
         );
         let secrets = self.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let at = SecretRef::new(SecretScope::Org, GITHUB_APP).map_err(|_| ())?;
             match secrets.store.apply(
                 secrets.epoch,

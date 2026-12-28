@@ -69,7 +69,6 @@ describe("turnState", () => {
       activity: { label: "Thinking", since: 0 },
     }
     expect(turnState(queued, sent)).toEqual({ kind: "open" })
-    // Held waiting for an agent with nothing at work: still not a finish.
     const held = transcript(turn("user", "go", { id: sent, waiting: true }))
     expect(turnState(held, sent)).toEqual({ kind: "open" })
   })

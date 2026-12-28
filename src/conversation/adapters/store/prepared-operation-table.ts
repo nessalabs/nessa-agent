@@ -1,4 +1,4 @@
-import type { PreparedSubmission } from "@nessa/client"
+import type { PreparedSubmission } from "@nessa/client/internal"
 import type { Receipt, Turn } from "../../model"
 
 export type PreparedOperation = {
@@ -7,7 +7,6 @@ export type PreparedOperation = {
   inflight: boolean
 }
 
-/** Retains exact retry inputs only while their local turn is still retryable. */
 export class PreparedOperationTable {
   private readonly conversations = new Map<string, Map<string, PreparedOperation>>()
 
@@ -32,7 +31,7 @@ export class PreparedOperationTable {
       id: string
       turns: readonly {
         from: Turn["from"]
-        executionId?: string
+        turnId?: string
         receipt?: Receipt
       }[]
     }[],
@@ -43,7 +42,7 @@ export class PreparedOperationTable {
       )
       for (const [executionId, operation] of operations) {
         const turn = current?.turns.find(
-          (turn) => turn.from === "user" && turn.executionId === executionId,
+          (turn) => turn.from === "user" && turn.turnId === executionId,
         )
         if (!turn || (turn.receipt !== "unknown" && !operation.inflight))
           operations.delete(executionId)

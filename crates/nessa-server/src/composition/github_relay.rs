@@ -1,5 +1,3 @@
-//! Optional provider inbox. The host supplies its baked stage through the existing
-//! managed launch contract; absent stage configuration leaves this feature off.
 use crate::timer::clock;
 use crate::{
     core::RunError,
@@ -45,7 +43,7 @@ pub(super) fn store(
         }),
         Arc::new(crate::github_relay::infrastructure::VaultInboxKey::new(
             root.join("github-relay/inbox.sqlite"),
-            Arc::new(crate::secrets::VaultSecret::new(
+            Arc::new(nessa_vault::application::VaultSecret::new(
                 vault.clone(),
                 nessa_vault::domain::EntryName::new("github-inbox-key")
                     .expect("static vault entry"),
@@ -57,8 +55,8 @@ pub(super) fn store(
 fn source(environment: &Environment) -> Result<Arc<HttpRelaySource>, Failure> {
     Ok(Arc::new(HttpRelaySource::new(
         http()?,
-        relay_configuration(environment.stage)?,
-        environment.stage,
+        relay_configuration(environment.stage.as_str())?,
+        environment.stage.as_str(),
     )?))
 }
 pub(super) struct RelayRuntime(JoinHandle<()>);
@@ -171,7 +169,6 @@ async fn credentials(
         .await
         .ok_or(Failure::CredentialsUnavailable)?;
     Ok(github
-        .routes
         .live
         .as_ref()
         .ok_or(Failure::UnconfiguredStage)?
@@ -179,8 +176,6 @@ async fn credentials(
         .clone())
 }
 
-// Agent-backed GitHub sign-in is composed only on Unix in mainline. Other
-// targets retain local inbox reads and refuse connecting without that owner.
 #[cfg(not(unix))]
 async fn credentials(
     _environment: &Environment,
@@ -194,7 +189,7 @@ async fn cli_vault(
     passphrase_stdin: bool,
 ) -> Result<
     (
-        Arc<crate::product::VaultRoutes>,
+        nessa_gateway_machines::local_vault::KeptVault,
         nessa_vault::application::Session,
     ),
     RunError,
@@ -209,7 +204,7 @@ async fn cli_vault(
         .ok_or_else(|| RunError::Runtime("vault namespace unavailable".into()))?;
     let routes = super::vault::compose(root);
     let opened = routes.clone();
-    tokio::task::spawn_blocking(move || {
+    nessa_telemetry::blocking(move || {
         use std::io::{BufRead, Read};
         let mut input = zeroize::Zeroizing::new(Vec::new());
         std::io::stdin()
@@ -242,7 +237,7 @@ async fn cli_vault(
             .migration
             .capture()
             .map_err(|_| "existing data migration unavailable")?;
-        crate::vault::application::verify_and_retire(&opened.vault, snapshot.as_ref())
+        nessa_gateway_machines::local_vault::verify_and_retire(&opened.vault, snapshot.as_ref())
             .map_err(|_| "existing data migration unavailable")?;
         Ok::<_, &'static str>((routes, session))
     })
@@ -251,10 +246,6 @@ async fn cli_vault(
     .map_err(|message| RunError::Runtime(message.into()))
 }
 
-/// The relay's store, which also wakes the issue sync of every project that
-/// takes its issues from a repository once an `issues` event of it is kept
-/// (nessa-agent#1540). The sync reads GitHub itself: the event only says
-/// when.
 struct IssueWake {
     inner: Arc<dyn RelayStore>,
     sources: Option<Arc<nessa_issues::application::IssueSources>>,

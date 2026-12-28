@@ -1,10 +1,14 @@
-//! One vault before any provider is configured. No native store is opened here.
-use crate::product::VaultRoutes;
 use crate::timer::clock;
+use nessa_gateway_machines::local_vault::{
+    KeptVault, LegacyGithubMigration, OnVaultOpened, SecretDeviceKeys, ToldAudit, VaultArea,
+};
+use nessa_github_access::GithubConnections;
+use nessa_keychain::KeychainSecret;
+use nessa_vault::application::SecretStore;
 use nessa_vault::{
-    application::{Caller, Clock, ObservationClock, Session, Vault},
+    application::{Caller, Clock, DeviceKeyStore, ObservationClock, Session, Vault},
     domain::{Failure as VaultFailure, Passphrase, Status as VaultStatus},
-    infrastructure::{EncryptedFileVault, FileAudit, OsEntropy},
+    infrastructure::{EncryptedFileVault, FileAudit, NoDeviceKeys, OsEntropy},
 };
 use std::{
     fmt,
@@ -12,47 +16,70 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     sync::Arc,
-    time::Instant,
 };
 use zeroize::Zeroizing;
 
-/// Upper bound on a headless passphrase file read (larger than any valid
-/// passphrase, bounded so a misconfigured path cannot allocate unbounded RAM).
 const MAX_PASSPHRASE_FILE_BYTES: u64 = 4096;
 
-struct Monotonic(Instant);
+struct Monotonic(clock::Instant);
 impl Clock for Monotonic {
     fn seconds(&self) -> u64 {
-        nessa_timer::clock::os::now()
-            .saturating_duration_since(self.0)
-            .as_secs()
+        clock::now().saturating_duration_since(self.0).as_secs()
     }
 }
-pub(super) fn compose(namespace: &Path) -> Arc<VaultRoutes> {
-    let vault = Vault::new(
-        Arc::new(EncryptedFileVault::new(
-            namespace.join("vault"),
-            Arc::new(OsEntropy),
-        )),
-        Arc::new(FileAudit::new(
-            namespace.join("vault/audit"),
-            Arc::new(WallClock),
-        )),
-        Arc::new(Monotonic(clock::os::now())),
-    );
-    Arc::new(VaultRoutes {
-        vault,
-        migration: Arc::new(crate::vault::infrastructure::LegacyGithubMigration::new(
-            namespace.to_path_buf(),
-            crate::secrets::KeychainSecret::new(namespace, "github-sign-in")
-                .map(|entry| Arc::new(entry) as Arc<dyn crate::secrets::SecretStore>),
-            crate::secrets::KeychainSecret::new(namespace, "github-inbox-key")
-                .map(|entry| Arc::new(entry) as Arc<dyn crate::secrets::SecretStore>),
-        )),
-    })
+pub(super) fn area(
+    kept: KeptVault,
+    github: Option<Arc<GithubConnections>>,
+    waiting: Option<Arc<dyn OnVaultOpened>>,
+) -> Arc<VaultArea> {
+    VaultArea::new(Some(kept), github, waiting)
 }
 
-/// Typed failures when bootstrapping the encrypted vault for headless startup.
+pub(super) fn compose(namespace: &Path) -> KeptVault {
+    compose_with(namespace, device_keys(namespace))
+}
+fn compose_with(namespace: &Path, device_keys: Arc<dyn DeviceKeyStore>) -> KeptVault {
+    let vault = Vault::new(
+        Arc::new(
+            EncryptedFileVault::new(namespace.join("vault"), Arc::new(OsEntropy))
+                .with_recovery(device_keys, Arc::new(WallClock)),
+        ),
+        Arc::new(ToldAudit(FileAudit::new(
+            namespace.join("vault/audit"),
+            Arc::new(WallClock),
+        ))),
+        Arc::new(Monotonic(clock::now())),
+    );
+    KeptVault {
+        vault,
+        migration: Arc::new(LegacyGithubMigration::new(
+            namespace.to_path_buf(),
+            KeychainSecret::new(namespace, "github-sign-in")
+                .map(|entry| Arc::new(entry) as Arc<dyn SecretStore>),
+            KeychainSecret::new(namespace, "github-inbox-key")
+                .map(|entry| Arc::new(entry) as Arc<dyn SecretStore>),
+        )),
+    }
+}
+
+fn device_keys(namespace: &Path) -> Arc<dyn DeviceKeyStore> {
+    match device_key_entry(namespace) {
+        Some(entry) => Arc::new(SecretDeviceKeys::new(entry)),
+        None => Arc::new(NoDeviceKeys),
+    }
+}
+
+#[cfg(feature = "eval")]
+fn device_key_entry(_: &Path) -> Option<Arc<dyn SecretStore>> {
+    super::eval_control::key_store_entry()
+}
+#[cfg(not(feature = "eval"))]
+fn device_key_entry(namespace: &Path) -> Option<Arc<dyn SecretStore>> {
+    KeychainSecret::new(namespace, "vault-device-key")
+        .ok()
+        .map(|entry| Arc::new(entry) as _)
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum HeadlessVaultError {
     NotRegularFile,
@@ -82,13 +109,10 @@ impl fmt::Display for HeadlessVaultError {
     }
 }
 
-/// Seam for reading a headless vault passphrase from outside the process.
 pub(super) trait PassphraseSource {
     fn read(&self) -> Result<Zeroizing<String>, HeadlessVaultError>;
 }
 
-/// Reads a vault passphrase from a private (`0600`/`0400` on Unix), regular,
-/// non-symlink file, trimming at most one trailing line ending (`\r\n` or `\n`).
 pub(super) struct FilePassphraseSource(pub(super) PathBuf);
 
 impl PassphraseSource for FilePassphraseSource {
@@ -132,8 +156,6 @@ impl PassphraseSource for FilePassphraseSource {
         if metadata.len() > MAX_PASSPHRASE_FILE_BYTES {
             return Err(HeadlessVaultError::TooLarge);
         }
-        // Pre-allocate full bounded capacity so `read_to_end` never reallocates
-        // and leaves unzeroized passphrase copies on the heap.
         let mut raw = Zeroizing::new(Vec::with_capacity(MAX_PASSPHRASE_FILE_BYTES as usize + 1));
         file.take(MAX_PASSPHRASE_FILE_BYTES + 1)
             .read_to_end(&mut raw)
@@ -141,8 +163,6 @@ impl PassphraseSource for FilePassphraseSource {
         if raw.len() as u64 > MAX_PASSPHRASE_FILE_BYTES {
             return Err(HeadlessVaultError::TooLarge);
         }
-        // Validate UTF-8 while bytes are still owned by `Zeroizing` so an
-        // invalid-UTF-8 error never drops unzeroized bytes.
         if std::str::from_utf8(&raw).is_err() {
             return Err(HeadlessVaultError::InvalidUtf8);
         }
@@ -161,9 +181,6 @@ impl PassphraseSource for FilePassphraseSource {
     }
 }
 
-/// Initialize (on first boot) or unlock the encrypted vault for a headless
-/// server, returning the owning `Session` that keeps the vault unlocked until
-/// shutdown. Fails closed on any read, policy, or decryption error.
 pub(super) fn bootstrap_headless(
     vault: &Arc<Vault>,
     source: &dyn PassphraseSource,
@@ -186,6 +203,9 @@ pub(super) fn bootstrap_headless(
             let mut raw = source.read()?;
             let passphrase =
                 Passphrase::new(std::mem::take(&mut *raw)).map_err(HeadlessVaultError::Vault)?;
+            if !passphrase.is_long() {
+                return Err(HeadlessVaultError::Vault(VaultFailure::PassphrasePolicy));
+            }
             let after = vault
                 .create(&lease, passphrase, &[])
                 .map_err(HeadlessVaultError::Vault)?;
@@ -243,9 +263,8 @@ mod tests {
     #[test]
     fn bootstrap_headless_initializes_then_unlocks_and_locks_on_close_or_drop() {
         let dir = tempfile::tempdir().unwrap();
-        let routes = compose(dir.path());
+        let routes = compose_with(dir.path(), Arc::new(NoDeviceKeys));
 
-        // Weak passphrase on first boot fails closed with policy error.
         let weak = FixedPassphrase(Ok("short".into()));
         assert!(matches!(
             bootstrap_headless(&routes.vault, &weak).err().unwrap(),
@@ -253,12 +272,10 @@ mod tests {
         ));
         assert!(!routes.vault.is_unlocked());
 
-        // First boot: Unconfigured -> creates and unlocks.
         let good = FixedPassphrase(Ok("correct-horse-battery-staple".into()));
         let mut first = bootstrap_headless(&routes.vault, &good).unwrap();
         assert!(routes.vault.is_unlocked());
 
-        // Already-unlocked vault is a no-op that does not re-read the source.
         let failing = FixedPassphrase(Err(|| HeadlessVaultError::ReadFailed));
         let mut nested = bootstrap_headless(&routes.vault, &failing).unwrap();
         assert!(routes.vault.is_unlocked());
@@ -267,7 +284,6 @@ mod tests {
         first.close().unwrap();
         assert!(!routes.vault.is_unlocked());
 
-        // Wrong passphrase on locked vault fails closed.
         let wrong = FixedPassphrase(Ok("wrong-horse-battery-staple".into()));
         let err = bootstrap_headless(&routes.vault, &wrong).err().unwrap();
         assert!(matches!(
@@ -276,8 +292,6 @@ mod tests {
         ));
         assert!(!routes.vault.is_unlocked());
 
-        // Second boot: Locked -> unlocks existing vault; dropping Session (as
-        // on a subsequent startup failure) locks and wipes key material.
         {
             let _second = bootstrap_headless(&routes.vault, &good).unwrap();
             assert!(routes.vault.is_unlocked());
@@ -368,3 +382,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/composition/vault_opened.rs"]
+mod vault_opened;

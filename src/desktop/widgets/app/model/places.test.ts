@@ -1,4 +1,3 @@
-/** Display modes onto places (#349, Places and display modes; L17). */
 import { describe, expect, it } from "vitest"
 import { modeOf, offeredModes, requestMode } from "./places"
 

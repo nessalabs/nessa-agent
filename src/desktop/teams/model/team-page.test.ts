@@ -11,7 +11,7 @@ import {
 
 const states: readonly TeamPageState[] = [
   { kind: "idle", seq: 3 },
-  { kind: "idle", seq: 3, refusal: { code: "revision_conflict", change: "move" } },
+  { kind: "idle", seq: 3, refusal: { code: "revision_moved", change: "move" } },
   { kind: "renaming", seq: 3, draft: "Design studio" },
   { kind: "renaming", seq: 3, draft: "  " },
   {
@@ -133,11 +133,11 @@ describe("team page", () => {
       currentParent: "labs",
     })
     expect(state).toMatchObject({ kind: "sending", seq: 1 })
-    state = teamPageReducer(state, { type: "refused", seq: 1, code: "revision_conflict" })
+    state = teamPageReducer(state, { type: "refused", seq: 1, code: "revision_moved" })
     expect(state).toEqual({
       kind: "idle",
       seq: 1,
-      refusal: { code: "revision_conflict", change: "rename" },
+      refusal: { code: "revision_moved", change: "rename" },
     })
     const late = teamPageReducer(state, { type: "settled", seq: 1 })
     expect(late).toBe(state)
@@ -251,11 +251,11 @@ describe("adding and removing people", () => {
       change: { kind: "remove", membershipId: "m2" },
     })
     expect(
-      teamPageReducer(sending, { type: "refused", seq: 1, code: "revision_conflict" }),
+      teamPageReducer(sending, { type: "refused", seq: 1, code: "revision_moved" }),
     ).toEqual({
       kind: "idle",
       seq: 1,
-      refusal: { code: "revision_conflict", change: "remove" },
+      refusal: { code: "revision_moved", change: "remove" },
     })
   })
 })
@@ -273,9 +273,9 @@ function registry(outcomes: readonly Outcome[]) {
     named.push(revision)
     sent.push(membershipId)
     const outcome = outcomes[next++] ?? "saved"
-    if (revision !== rev) throw failure("revision_conflict")
-    if (outcome === "refused") throw failure("group_capacity")
-    if (outcome === "done") throw failure("group_already_member")
+    if (revision !== rev) throw failure("revision_moved")
+    if (outcome === "refused") throw failure("group_limit_reached")
+    if (outcome === "done") throw failure("group_member_exists")
     rev += 1
     return rev
   }
@@ -310,7 +310,7 @@ describe("sendTeamChange", () => {
         { kind: "add", membershipIds: people },
         codeOf,
       )
-      if (refusedAt >= 0) await expect(sending).rejects.toThrow("group_capacity")
+      if (refusedAt >= 0) await expect(sending).rejects.toThrow("group_limit_reached")
       else expect(await sending).toBe(rev())
       const reached = refusedAt >= 0 ? refusedAt + 1 : people.length
       expect(sent).toEqual(people.slice(0, reached))
@@ -345,7 +345,7 @@ describe("sendTeamChange", () => {
         { kind: "remove", membershipId: "m1" },
         codeOf,
       ),
-    ).rejects.toThrow("group_already_member")
+    ).rejects.toThrow("group_member_exists")
   })
 
   it("renames a person at the revision the name was read at, not the list's", async () => {

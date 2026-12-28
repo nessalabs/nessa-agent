@@ -1,24 +1,17 @@
-//! One unpaired review selection: checked metadata, fresh recipient facts,
-//! synchronous Cedar decision, then independently owned durable acknowledgement.
-//! Only this transition can construct an `AuditedReviewSelection`. Product owns
-//! whole-candidate source/revision coherence and admission to its UI lifetime.
 use super::{
     AccessAction, AccessAsk, AccessDecision, AccessResource, AccessSubject,
     ConversationAccessPolicyEvaluator, ConversationMetadataReader, RequestShape,
     ReviewNoticeAuditCause, ReviewNoticeAuditFailure, ReviewNoticeAuditRecord, ReviewNoticeAuditor,
     ReviewNoticeClaim,
 };
+use nessa_agent_domain::agent_execution::{executions::ExecutionId, permissions::PermissionId};
 use nessa_auth::application::{
     ports::{AccessReader, Clock},
     session::{AuthenticatedSession, ReadCurrentSession},
 };
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::agent_execution::{executions::ExecutionId, permissions::PermissionId};
+use nessa_conversation_core::ConversationId;
 use std::sync::Arc;
 
-/// A full policy selection whose exact immutable record was acknowledged.
-/// Its constructor stays private to the application transition, so product
-/// cannot substitute a boolean for audit delivery or manufacture a receipt.
 #[must_use]
 pub struct AuditedReviewSelection {
     record: Arc<ReviewNoticeAuditRecord>,
@@ -37,8 +30,6 @@ impl AuditedReviewSelection {
     }
 }
 
-/// Narrow borrowed dependencies for the complete per-review transition.
-/// Constructing it has no effects and creates no independent worker.
 pub struct SelectReviewNotice<'a> {
     metadata: &'a ConversationMetadataReader,
     access: &'a dyn AccessReader,
@@ -64,10 +55,6 @@ impl<'a> SelectReviewNotice<'a> {
         }
     }
 
-    /// Genuine metadata absence produces a hidden selection. Failed metadata
-    /// or current-session reads return Unavailable before any policy answer.
-    /// Every actual Cedar answer, including deny/Unavailable, is acknowledged
-    /// before its sealed selection is returned.
     pub async fn execute(
         &self,
         session: &AuthenticatedSession,
@@ -119,8 +106,6 @@ impl<'a> SelectReviewNotice<'a> {
             cause,
             decision,
         ));
-        // No await separates the policy answer from transfer of its immutable
-        // record to the admitted owner. Caller/UI loss cannot cancel delivery.
         let acknowledgement = admitted.record(record.clone());
         acknowledgement.await?;
         Ok(Some(AuditedReviewSelection { record, metadata }))

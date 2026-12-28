@@ -10,7 +10,7 @@ export default story(
       "world.window.webkit",
       "world.window.host",
       "agent.mock",
-      "artifact.library",
+      "artifacts.list",
     ],
     world: {
       gateway: gateway.local(),

@@ -14,8 +14,8 @@ sources:
   - docs/adr/todo/1705-logical-gateway-per-organization.md
   - crates/nessa-deployment/src/domain/epoch.rs
   - crates/nessa-postgres/src/fence.rs
-  - crates/nessa-sql/src/sqlite.rs
-  - crates/nessa-sql/src/postgres.rs
+  - crates/nessa-data/src/sql/sqlite.rs
+  - crates/nessa-data/src/sql/postgres.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/DeploymentLeader.tla
@@ -203,14 +203,14 @@ and the follower's relay in the one after.
 
 | Model step | Code | Built |
 | --- | --- | --- |
-| `Acquire` | `DeploymentLease::acquire` (`crates/nessa-deployment/src/application/lease.rs`); Postgres: one `UPDATE … WHERE deadline < clock_timestamp()` bumping the epoch (`crates/nessa-postgres/src/lease.rs`); one machine: the namespace lock plus a durable epoch counter (`LocalLease`, `crates/nessa-gateway/src/env/namespace_lock.rs`) | yes |
+| `Acquire` | `DeploymentLease::acquire` (`crates/nessa-deployment/src/application/lease.rs`); Postgres: one `UPDATE … WHERE deadline < clock_timestamp()` bumping the epoch (`crates/nessa-postgres/src/lease.rs`); one machine: the namespace lock plus a durable epoch counter (`LocalLease`, `crates/nessa-gateway-host/src/env/namespace_lock.rs`) | yes |
 | `Expire` | the lease row's deadline, kept by the database's own clock; the core never compares clocks | yes |
-| `Raise(records)` | `RecordStorage::fenced(epoch)`: opening the event-stream store raises its fence before any read (`crates/nessa-sdk/src/infrastructure/session_storage/save_batch.rs`) | yes |
+| `Raise(records)` | `RecordStorage::fenced(epoch)`: opening the event-stream store raises its fence before any read (`crates/nessa-session-store/src/save_batch.rs`) | yes |
 | `Replay(records)` | the record runtime's replay on open, after the raise | yes |
 | `Write` → `Deposed` | every event-stream append checks the fence in its own transaction; `Deposed` refuses the write | yes |
 | `Write` in one commit (`WholeWritesReplayed`) | a chat save's unit and its completion reach the records store as one `append_batch` (`save_batch.rs`); SQLite and Postgres each commit that batch in one transaction (event-stream `SqliteStore::append_batch`, `PostgresStore::append_batch`). Before this, Postgres committed each event alone, so a leader killed between them left a save only it could finish, and its successor refused that chat (`leaderKill`). A save larger than one batch still spans commits, on either engine; the next writer's replay completes the sealed units of a save left open ([save takeover](../sdk/save-takeover.md)) | P2-3 |
 | `Raise`/`Replay` of the registry | `RegistryStore::raise` then `load` (`crates/nessa-deployment/src/application/registry.rs`); Postgres: a fence row raised with `greatest`, and every write checks it and names the document's current revision in one transaction (`crates/nessa-postgres/src/registry.rs`); the credential registry opens on it at the leader's epoch (`LocalCredentialStore::open_shared`) | yes |
-| `Raise`/`Replay`/`Write` of the SQL stores | the leader opens every fenced SQL store while it acquires, before the product reads any store (`SQL_STORES` in `crates/nessa-server/src/composition/leader.rs`): `SqlStore` raises the store's fence on open and checks it inside every write's transaction (`crates/nessa-sql`; Postgres statements once in `crates/nessa-postgres/src/fence.rs`). Each is one more store `s` of the model, which checks three stand-ins for all of them; the model's rule `mine < fence` is `Epoch::against` (`crates/nessa-deployment/src/domain/epoch.rs`). One machine: the leader reads every local SQL store's fence before it takes the lease, so the local epoch starts above them all. First store: browser sessions | P2-3 |
+| `Raise`/`Replay`/`Write` of the SQL stores | the leader opens every fenced SQL store while it acquires, before the product reads any store (`SQL_STORES` in `crates/nessa-server/src/composition/leader.rs`): `SqlStore` raises the store's fence on open and checks it inside every write's transaction (`crates/nessa-data`; Postgres statements once in `crates/nessa-postgres/src/fence.rs`). Each is one more store `s` of the model, which checks three stand-ins for all of them; the model's rule `mine < fence` is `Epoch::against` (`crates/nessa-deployment/src/domain/epoch.rs`). One machine: the leader reads every local SQL store's fence before it takes the lease, so the local epoch starts above them all. First store: browser sessions | P2-3 |
 | `Raise`/`Replay` of audits | `AuditSink` | P2-3 |
 | `Repair` | roll-forward of recorded intents | with the first multi-store decision (next P2-2 PR) |
 | `OnWake`, `Poll`, `DropWake` | `ChangeNotify` (wake-then-read: the Postgres adapter polls revisions, so a lost wake is recovered by the next poll); the follower's registry view comes with the relay | port yes, follower view in the last P2-2 PR |
@@ -383,9 +383,13 @@ replica pair ([deployment leader rules](../../../../design/features/gateway/depl
   the counter durably above a store's existing fence before any grant is
   made. `RecordStorage::stored_fence` reads that fence without raising it or
   creating anything, and a missing store counts as fence 0.
+  `SqlStore::sqlite_fence` does the same for the local SQL stores. It opens
+  them for writing, because a gateway killed part way through a write leaves
+  a journal that SQLite undoes on the next open and a read-only open refuses.
   Beside it, `deployment.incarnation` holds the store incarnation of the
-  local term: written once when absent and again only by an accepted
-  restore, so a restart keeps it and raises the epoch.
+  local term: written once when absent and again only by a restore,
+  when it is accepted and before it replaces the first database, or by a host
+  update that puts its copy back. So a restart keeps it and raises the epoch.
 - **Secrets in the configuration.** The shared deployment's URL can carry a
   password, so it is never printed.
 

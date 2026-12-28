@@ -19,6 +19,8 @@ new RuleTester({
     "// @ts-expect-error: negative compile test\nconst x: string = 1",
     "/* prettier-ignore */\nconst x = [1,   2]",
     "/* @__PURE__ */ make()",
+    "// eslint-disable-next-line no-console\nconsole.log(1)",
+    "void import(/* @vite-ignore */ name)",
     "/** @license MIT */\nconst x = 1",
     "#!/usr/bin/env node\nconsole.log(1)",
   ],

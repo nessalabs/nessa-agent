@@ -1,16 +1,3 @@
-/*
- * Nessa UI is consumed as a linked checkout, so the app compiles the design
- * system's Tailwind *source* rather than its prebuilt stylesheet. The built
- * CSS only carries the utilities the library's own components happen to use,
- * which silently drops any class the app writes for itself; compiling from
- * source gives the app the full utility set and the same tokens. Automatic
- * repository scanning is off: only the explicit UI sources supply utilities
- * (scripts/tailwind-sources.test.mjs checks the watch boundary and UI updates).
- *
- * `@import "@nessa-ui/react/app.css"` is that source file. The path table
- * (`scripts/nessa-ui-paths.mjs`) sends the package's exported stylesheet
- * names to `src/`, not to `dist/` and not to `src/components/`.
- */
 @import "@nessa-ui/react/app.css" source(none);
 @source "./";
 @source "../node_modules/@nessa-ui/react/src/lib/shimmer.ts";
@@ -23,34 +10,14 @@ body,
   height: 100%;
 }
 
-/* The Tauri window is transparent and undecorated: the app paints the only
-   surface, so nothing above the panel may draw a background. */
 body {
   background: transparent;
   font-family: var(--nessa-font-sans);
   overflow: hidden;
-  /* No titlebar, so a stray selection drag reads as a broken drag region.
-     Selection is re-enabled on the transcript. */
   user-select: none;
   -webkit-user-select: none;
 }
 
-/*
- * The stage the panel stands on, which is not the window.
- *
- * The webview is deliberately larger than the window and pinned to its bottom
- * right corner, so that a resize never moves the page's viewport: a `WKWebView`
- * positions the last frame its web process committed from the view's own top
- * left corner, so moving that corner drags everything already drawn along with
- * it — which is what walked the composer 90pt up and down the screen during a
- * resize that holds the window's bottom edge still. See
- * `src-tauri/src/platform/macos/viewport.rs`.
- *
- * So the viewport stays put and the panel is drawn the size of the window
- * against the bottom right of it, from the size the host reports (see
- * `use-panel-frame.ts`). The fallbacks are what a plain browser wants, where
- * the viewport really is the window and nothing reports a size.
- */
 .nessa-stage {
   position: fixed;
   inset: 0;
@@ -60,77 +27,32 @@ body {
 }
 
 .nessa-panel {
-  /* Exactly the window, never flexed towards the stage it sits on. */
   flex: none;
   width: var(--nessa-window-width, 100%);
   height: var(--nessa-window-height, 100%);
 }
 
-/*
- * The size tokens arrive asynchronously from the host. Until they do, `100%`
- * is the stage — the whole webview, which is larger than the window and
- * pinned to its bottom right. A first paint at that width lays the pill
- * across the webview; the window then clips a hard left edge while the
- * right cap still rounds. Tauri hosts fall back to the window's min width
- * so the first layer is already window-sized. A browser preview keeps
- * `100%`: there the viewport *is* the window.
- */
 .nessa-panel[data-host="linux"],
 .nessa-panel[data-host="macos"] {
   width: var(--nessa-window-width, 420px);
 }
 
-/*
- * Two surfaces, switched by the header control. `translucent` tints the native
- * frost the window carries (see `platform/macos/vibrancy.rs`); `clear` removes the
- * panel entirely, so only the bubbles and the pill hang over the desktop.
- *
- * There is deliberately no `backdrop-filter` here. On a transparent,
- * undecorated macOS window it does not sample the behind-window content 1:1 —
- * it stretches it into a bleed running down the panel, and stops updating when
- * the window loses focus, so the surface visibly changed as you clicked away.
- * The native NSVisualEffectView does both correctly.
- */
 .nessa-panel[data-surface="translucent"] {
-  /* A tint over the native frost, not the frost itself. */
   background: color-mix(in oklab, var(--background) 30%, transparent);
   border-color: color-mix(in oklab, var(--border) 55%, transparent);
 }
 
-/*
- * CSS frost is injected on hosts without a native effect view (Linux, a
- * browser preview, Windows). macOS sets `data-frost="native"` and keeps this
- * filter off: on a transparent undecorated NSWindow it smears the
- * behind-window content and freezes when unfocused.
- */
 .nessa-panel[data-surface="translucent"][data-frost="css"] {
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
 }
 
-/*
- * Clear removes the panel. Only the tabs, the bubbles, and the pill hang
- * over the desktop. Nothing in this tree may promote a compositing layer:
- * WebKitGTK paints those as opaque rectangles, which showed up as a white
- * box behind the rounded pill and as stacked bars overlapping the transcript.
- */
 .nessa-panel[data-surface="clear"] {
   background: none;
   border-color: transparent;
   overflow: visible;
 }
 
-/*
- * Flattening the clear panel is a WebKitGTK repair, not part of the surface.
- * A positioned panel is the layer origin it fills with opaque white around the
- * rounded pill, so on a layout compositor the panel gives up its containing
- * block and the edge reveal goes with it — the reveal needs that block.
- *
- * It is scoped, because a layer compositor has neither the bug nor a reason to
- * pay for the fix. Clear is the surface with no frame at all, which makes the
- * lit edge the only thing that says where the window can be grabbed; losing it
- * there costs more than anywhere else.
- */
 .nessa-panel[data-compositor="layout"][data-surface="clear"] {
   position: static;
 }
@@ -149,11 +71,6 @@ body {
   background: none;
 }
 
-/*
- * A layout compositor (WebKitGTK in a transparent window) promotes
- * `translate` / `scale` / `filter` to layers that paint from the panel
- * origin. Vacated tiles stay on screen. Keep the transcript in layout.
- */
 .nessa-panel[data-compositor="layout"] [data-slot="chat-message"],
 .nessa-panel[data-compositor="layout"] [data-slot="chat-bubble"],
 .nessa-panel[data-compositor="layout"] [data-slot="chat-typing-indicator"],
@@ -170,8 +87,6 @@ body {
 }
 
 .nessa-panel[data-compositor="layout"][data-surface="clear"] [data-slot="chat-message"] {
-  /* `relative` is a containing block for hover actions; on a layout
-     compositor it is also the layer origin that fills. Actions stay in flow. */
   position: static;
 }
 
@@ -179,12 +94,6 @@ body {
   position: static;
 }
 
-/*
- * The tabs are page dots after the selected tab's name. The selected dot
- * widens to a bar and the busy glow is a box-shadow layer; a layout
- * compositor leaves both behind, so two dots sit in one place. No
- * transitions there, and busy is the dot drawn in the ink instead of a glow.
- */
 .nessa-panel[data-compositor="layout"] [data-slot="chat-tab"],
 .nessa-panel[data-compositor="layout"] [data-slot="chat-tab-dot"],
 .nessa-panel[data-compositor="layout"] [data-slot="chat-tabs-new"],
@@ -217,13 +126,10 @@ body {
   height: 1.25rem;
 }
 
-/* Square, so it is never drawn into a slot of another shape. */
 .nessa-messages-icon {
   flex: none;
 }
 
-/* The undo card rises in over a blur and a shadow, each its own layer; a
-   layout compositor would leave their frames behind. A border keeps its edge. */
 .nessa-panel[data-compositor="layout"] .nessa-undo-card {
   animation: none;
   backdrop-filter: none;
@@ -231,19 +137,6 @@ body {
   border: 1px solid var(--hairline);
 }
 
-/*
- * Composer gutter is real CSS padding. The wrapper must not paint:
- * `transparent` on a WebKitGTK layer becomes opaque white. `none` omits
- * paint. The form is unwrapped so its radius cannot own a layer at the
- * panel origin; the row is the capsule.
- *
- * This box does not flex: the pill is the point of the panel and it keeps its
- * height whatever else is happening. That is only safe because everything
- * above the pill is bounded — the notices by the ceiling below, the queue badge
- * and the delivery row by being a single 28px row each. Anything added here
- * that can grow without a bound puts the pill back off the bottom of a short
- * window, which is what `.nessa-composer-notices` exists to prevent.
- */
 .nessa-composer {
   flex-shrink: 0;
   padding: 0 16px 12px;
@@ -254,104 +147,31 @@ body {
   contain: none;
 }
 
-/*
- * The room the composer's notices may have, and what happens when they want
- * more.
- *
- * Five producers write here and none excludes the others, so the worst case is
- * five cards — well over 400px at the shipped 420px width, against a window
- * whose configured minimum height is 320px (`src-tauri/tauri.conf.json`). The
- * composer above does not shrink and the transcript's `flex-1` has already
- * given up everything it has, so without a ceiling that column simply pushed
- * the pill out of the window.
- *
- * A third of the panel, because the cap has to hold at the window's minimum
- * height and still leave the transcript something at every size above it: at
- * 320px that is ~106px, about one card and the top of the next, and the
- * unfinished card is the only honest way a box with no resting scrollbar says
- * there is more. The panel's height arrives from the host as a custom property
- * (see `panel-frame.ts`), which is why the ceiling is written against it rather
- * than as one number that is right at 900px and useless at 320px.
- *
- * Scrolling rather than dropping or collapsing: nothing here is redundant, and
- * a cap that decided which notice to silence would be deciding it without
- * knowing what any of them say. `overscroll-behavior` keeps a flick in this
- * box from scrolling the transcript behind it.
- *
- * The box spans the composer's gutter and hands it straight back as padding, so
- * the cards sit exactly where they did. What that buys is room on the right: a
- * dismissed notice leaves by sliding towards it, and a clipping box whose edge
- * is the card's own edge clips every pixel of that slide — the notice would
- * fade on the spot. With the gutter inside the box the slide has the same 16px
- * to cross that the panel's own frame used to give it.
- */
 .nessa-composer-notices {
   max-height: calc(var(--nessa-window-height, 100vh) / 3);
   margin-inline: -16px;
   padding-inline: 16px;
-  /* `hidden`, not the `auto` a scrolling y-axis would otherwise force on this
-     axis. The design system shortens a card's exit slide to fit the nearest
-     ancestor that scrolls horizontally, and this box is not one, so the slide
-     is measured against the window as before and clipped by the gutter above. */
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-/*
- * Before the host has said how big its window is.
- *
- * `100vh` is the right answer in a browser preview, where the viewport is the
- * window. It is the wrong one in the app: the webview is sized to the display's
- * work area and never smaller than the window, so on a 320px panel `100vh` is
- * the screen and a third of the screen is taller than the whole panel — no cap
- * at all for the frames before `windowSize()` resolves. The window's configured
- * minimum is the honest floor to guess with, and the same repair the panel's
- * own width already makes a few rules above.
- */
 .nessa-panel[data-host="linux"] .nessa-composer-notices,
 .nessa-panel[data-host="macos"] .nessa-composer-notices {
   max-height: calc(var(--nessa-window-height, 320px) / 3);
 }
 
-/* Nothing to say, no box: an empty strip must not leave a tab stop or an
-   announced group. The 8px between cards is each card's own margin, so an
-   empty box is already 0px tall; what this removes is the stop and the group. */
 .nessa-composer-notices:empty {
   display: none;
 }
 
-/* The pill draws its own outline in the design system (`border-border` on
-   pill-composer), which is what the browser path renders. The panel draws the
-   capsule on the row instead (see the `layout` compositor rules below), so the
-   edge has to be dropped in both places. Over the panel's translucent surface
-   it read as a hard rectangle around a shape meant to float. Transparent
-   rather than `none`, so the 1px box stays and nothing reflows. */
 .nessa-composer [data-slot="pill-composer"] {
   border-color: transparent;
 }
-/* The update tab stands in for the transcript, and the composer goes with it.
-   Stated rather than left to the preflight rule, because this element has
-   layout rules of its own above. */
 .nessa-composer[hidden] {
   display: none;
 }
 
-/*
- * The update tab: where the update is going, what the release said about it,
- * and how far the download has got.
- *
- * It stands in for the transcript while it is the selected tab, so it takes the
- * transcript's room and scrolls the same way. Text is selectable here for the
- * same reason it is in a transcript — the version numbers are the first thing
- * anybody reporting a problem is asked for.
- *
- * The tab is the room; the card below is the content. `auto` block margins
- * centre that card rather than `justify-content`, because this box scrolls:
- * centred flex content that outgrows its scroller has its top cut off and made
- * unreachable, and auto margins simply collapse to nothing once the card is
- * taller than the room.
- */
 .nessa-update-tab {
   display: flex;
   flex: 1;
@@ -363,31 +183,11 @@ body {
   -webkit-user-select: text;
 }
 
-/*
- * The card the update is written on.
- *
- * The panel has a surface mode that is a 30% tint of `--background` over
- * whatever is behind the window, and over a light desktop `--foreground` is a
- * near-white on near-white — the screenshot that prompted this had everything
- * but the one `--muted-foreground` line disappear. The answer is the one the
- * rest of the panel already uses rather than a quieter colour: everything that
- * must stay readable through that surface stands on its own opaque `--card` —
- * the notice above the composer, the detail sheet, the composer row, the active
- * tab pill. Muting the text instead would have cost the headline, which is the
- * line the tab exists to show.
- *
- * Deliberately unpositioned and unpromoted: a `relative` card with a background
- * and a radius is exactly what WebKitGTK fills with opaque white from the panel
- * origin (see the composer above).
- */
 .nessa-update-pane {
   display: flex;
   flex: none;
   flex-direction: column;
-  /* Centred in the tab, and out of the way when the notes are long. */
   margin-block: auto;
-  /* A floor, so a release with no notes is the same object as one with three
-     rather than a strip. The foot falls to the bottom of whichever it is. */
   min-height: 176px;
   padding: 16px 16px 18px;
   border: 1px solid var(--hairline);
@@ -396,19 +196,11 @@ body {
   color: var(--card-foreground);
 }
 
-/* The download's own state, at the foot of the card: the bar and its line, or
-   the refusal and the way back in. Always in the same place, so the four things
-   this tab can say do not each rearrange it. */
 .nessa-update-foot {
   margin-top: auto;
   padding-top: 16px;
 }
 
-/*
- * The Messages tab: the conversation list laid straight into the tab, as the
- * transcript is — the search field where the first message would sit, the rows
- * below it, and no frame of its own. The list scrolls inside.
- */
 .nessa-messages-tab {
   display: flex;
   flex: 1;
@@ -424,13 +216,6 @@ body {
   flex-direction: column;
 }
 
-/*
- * Except on clear, where there is no panel behind the list, only somebody's
- * wallpaper, and rows of `--foreground` over it are not text. There the list
- * stands on `--card` for the reason the update pane does (see above): a fill,
- * not a frame, so it still reads as the tab's content rather than a box in it.
- * Unpositioned and unpromoted for WebKitGTK, like the update pane.
- */
 .nessa-panel[data-surface="clear"] .nessa-messages-pane {
   margin-bottom: 12px;
   padding: 8px 4px 4px;
@@ -439,12 +224,6 @@ body {
   color: var(--card-foreground);
 }
 
-/*
- * The Messages search field is a quiet well rather than a bordered input: an
- * outline at the top of the tab read as a form rather than as the list's own
- * search. Focus changes the fill instead of drawing a ring, so the field
- * still says it is taking keys without an outline appearing on click.
- */
 .nessa-messages-pane [data-slot="conversation-history"] input[type="search"] {
   border-color: transparent;
   box-shadow: none;
@@ -461,12 +240,6 @@ body {
   background-color: var(--muted);
 }
 
-/*
- * Opens the Messages tab from the end of the strip, with the Messages icon —
- * the tab it opens wears the same one. Drawn as the strip's own new-tab
- * control is, but without its transition, which a layout compositor
- * would leave behind (see the tab rules above).
- */
 .nessa-messages-open {
   display: inline-flex;
   width: 28px;
@@ -499,8 +272,6 @@ body {
   border-radius: 9999px;
 }
 
-/* The tab's own glyph, where a conversation has its agent's avatar. A plain
-   mark: the update is not an agent and should not be given a face. */
 .nessa-update-tab-dot {
   display: block;
   width: 7px;
@@ -523,9 +294,6 @@ body {
   letter-spacing: -0.01em;
 }
 
-/* What the release calls itself, under the line that says what is happening.
-   Quieter than the headline on purpose: somebody watching this tab is watching
-   the download, and the release's own title is the context around it. */
 .nessa-update-release-title {
   margin: 6px 0 0;
   font-size: 12.5px;
@@ -560,8 +328,6 @@ body {
   background: var(--nessa-chat-rim-3);
 }
 
-/* Drawn, not omitted. Nothing fills the manifest's notes field yet, so this is
-   the state that ships first and a gap where the notes go reads as a bug. */
 .nessa-update-empty {
   margin: 13px 0 0;
   font-size: 12.5px;
@@ -597,8 +363,6 @@ body {
   }
 }
 
-/* No declared length, so there is no position to draw. A short band travelling
-   the track says "working" without claiming a fraction nobody has. */
 .nessa-update-fill[data-unmeasured] {
   width: 38%;
   animation:
@@ -629,8 +393,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* A refused download. The bar is gone rather than stopped: a bar that has
-   halted is a bar somebody keeps watching. */
 .nessa-update-refused {
   display: flex;
   flex-direction: column;
@@ -668,12 +430,6 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /*
-   * The bar keeps its position and loses its travel. A measured download still
-   * says where it is — that is the information, not the movement — and an
-   * unmeasured one is left as a short static band rather than a full one,
-   * which would read as finished.
-   */
   .nessa-update-fill {
     animation: none;
     transition: none;
@@ -685,12 +441,6 @@ body {
   }
 }
 
-/*
- * Unwrap the form so `relative` + `bg-card` + radius cannot allocate a
- * layer at the panel origin. The row is the capsule. Submit still reaches
- * the form node (`requestSubmit`). While generating, the form owns a box
- * again so the traveling rim has a containing block the size of the pill.
- */
 .nessa-panel[data-compositor="layout"] [data-slot="pill-composer"] {
   display: contents;
 }
@@ -746,9 +496,6 @@ body {
 
 .nessa-west-handle {
   position: absolute;
-  /* Stage is the webview; its bottom-right is the window. Pin to the
-     panel's left edge without becoming a positioned descendant of the
-     panel — that stacking context is the boxed left cap on Linux. */
   top: auto;
   left: auto;
   bottom: 4.75rem;
@@ -767,39 +514,15 @@ body {
   right: calc(var(--nessa-window-width, 100%) - 12px);
 }
 
-/*
- * The border's proximity reveal: a radial gradient centred on the pointer,
- * masked down to the border ring so only the stretch of outline nearest the
- * pointer lights — the whole border glowing at once reads as a state change
- * rather than as the panel noticing you.
- *
- * The mask is the same two-layer exclude the design system's PillComposer rim
- * uses: an inner box clipped to content, composited away from the outer border
- * box, leaving a band exactly `padding` thick. Colours are the Nessa rim
- * spectrum, so the edge and the composer's working rim are lit by the same
- * light source.
- *
- * Nothing animates on a loop. The gradient moves because the pointer moves;
- * the transition only smooths the strength writes, and the motion duration
- * token collapses to 0ms under prefers-reduced-motion (see the design
- * system's theme.css), which turns the smoothing into a snap with no media
- * query here.
- */
 .nessa-edge-reveal {
   position: absolute;
   inset: 0;
   z-index: 20;
   border-radius: inherit;
-  /* The band thickness: the ring left after the mask excludes the content box.
-     Thicker than the panel's own hairline, so the lit stretch reads as a
-     deliberate band of light rather than as the border changing colour. */
   padding: 2.5px;
   opacity: 0;
   transition: opacity var(--nessa-motion-duration-normal)
     var(--nessa-motion-easing-standard);
-  /* Tight, and with no white head: the reach is a short arc around the
-     pointer, and the spectrum alone carries it. A wider radius or a specular
-     core reads as the whole edge lighting rather than a spot of light on it. */
   background: radial-gradient(
     4rem circle at var(--edge-x, 50%) var(--edge-y, 50%),
     var(--nessa-chat-rim-4) 0%,
@@ -815,14 +538,10 @@ body {
   -webkit-mask-composite: xor;
 }
 
-/* A browser has no native desktop frost behind this transparent window.
-   Paint its canvas with the active theme instead of compositing dark tint
-   over the browser's default white canvas. Native hosts stay transparent. */
 .nessa-stage[data-host="browser"] {
   background: var(--background);
 }
 
-/* A multiline editor is a rounded panel, not a tall ellipse. */
 .nessa-panel[data-compositor="layout"]
   [data-slot="pill-composer"][data-multiline]
   [data-slot="pill-composer-row"],
@@ -831,8 +550,6 @@ body {
   border-radius: var(--radius-3xl);
 }
 
-/* Keep the existing clear-window layout-compositor contract: the viewer
-   replaces the transcript in flow instead of adding a positioned layer. */
 .nessa-panel[data-compositor="layout"][data-surface="clear"] .nessa-transcript-region,
 .nessa-panel[data-compositor="layout"][data-surface="clear"] [data-slot="sheet"],
 .nessa-panel[data-compositor="layout"][data-surface="clear"] [data-slot="sheet-panel"] {
@@ -865,9 +582,6 @@ body {
   position: static;
   align-self: flex-end;
 }
-/* `:not([hidden])` throughout: the composer is hidden while the update tab is
-   up, and an expanded composer left behind must not then claim the room the
-   update tab is drawn in — or un-hide itself by raising its own display. */
 .nessa-panel[data-compositor="layout"]:has(
     .nessa-composer:not([hidden]) [data-slot="pill-composer"][data-expanded]
   )
@@ -884,14 +598,11 @@ body {
   position: static;
   flex: 1;
 }
-/* Anchor the empty hint to the exact same content origin as the first line. */
 [data-slot="chat-composer-markdown-editor"] [data-empty="true"]::before {
   top: var(--spacing);
   left: var(--spacing);
 }
 
-/* Expanded composer covers these controls; hide them from pointer and keyboard
-   access until the built-in Minimize/Escape action restores the compact form. */
 .nessa-panel:has(.nessa-composer:not([hidden]) [data-slot="pill-composer"][data-expanded])
   .nessa-transcript-region,
 .nessa-panel:has(.nessa-composer:not([hidden]) [data-slot="pill-composer"][data-expanded])
@@ -899,13 +610,9 @@ body {
   visibility: hidden;
 }
 
-/* Detail sheets share the pasted-text viewer surface and float instead of ending in a
-   full-width square edge. Never use foreground as a scrim: it is white
-   in dark mode and turns the entire transcript into a gray wash. */
 .nessa-detail-sheet {
   padding: calc(var(--spacing) * 3);
 }
-/* Keep click-to-dismiss without tinting the area outside the viewer. */
 .nessa-detail-sheet [data-slot="sheet-backdrop"] {
   background: transparent;
 }
@@ -914,14 +621,9 @@ body {
   background: var(--card);
   box-shadow: none;
 }
-/* A sheet holding one tool call is still a sheet. Without a floor it rises
-   barely past its own handle and reads as a torn strip rather than a surface
-   that was opened; the cap keeps a short panel from being swallowed by it. */
 .nessa-detail-sheet [data-slot="sheet-panel"][data-expanded="false"] {
   min-height: min(18rem, 45%);
 }
-/* Detail content must cover the transcript in both clear and frosted windows.
-   Native vibrancy belongs behind the window, not between two layers of text. */
 .nessa-pasted-pill:hover,
 .nessa-pasted-pill:active {
   color: inherit;
@@ -929,8 +631,6 @@ body {
   text-decoration: underline;
 }
 
-/* File-drop feedback uses the same spectrum as the composer rim. The inset
-   ring stays inside the panel and never intercepts the dropped files. */
 .nessa-panel[data-dragging="true"],
 .nessa-panel[data-content-dragging="true"] {
   position: relative;
@@ -958,17 +658,12 @@ body {
   -webkit-mask-composite: xor;
 }
 
-/* Composer controls use the same soft fill for keyboard focus as hover,
-   avoiding persistent outer rings after a menu or native picker closes. */
 .nessa-composer .nessa-composer-control:focus-visible {
   outline: none;
   background-color: var(--accent);
   color: var(--accent-foreground);
 }
 
-/* The composer's model picker: its provider tabs take the same soft fill for
-   keyboard focus as the composer's controls, instead of an outer ring that
-   stays after a click. */
 .nessa-composer-model-content [role="tab"]:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
@@ -976,11 +671,6 @@ body {
   color: var(--accent-foreground);
 }
 
-/* The picker is portalled to the page, which on a desktop host is larger than
-   the window, so its collision checks cannot keep it inside the panel. Its
-   size is held to the window instead: narrow enough to open leftwards from the
-   trigger near the panel's right edge without passing the panel's left, and
-   its list short enough to fit above the composer in a short window. */
 .nessa-composer-model-content {
   width: min(24rem, calc(var(--nessa-window-width, 100vw) - 6rem));
 }
@@ -1001,12 +691,9 @@ body {
   pointer-events: none;
 }
 
-/* The model's name above its mark, after resting on it (hover or keyboard
-   focus), and not while the picker it opens is showing or once it was pressed. */
 .nessa-model-hint-label {
   position: absolute;
   right: 0;
-  /* Clear of the composer's edge, so it reads as its own label. */
   bottom: calc(100% + 16px);
   z-index: 40;
   display: flex;
@@ -1025,10 +712,6 @@ body {
     opacity 120ms ease-out,
     transform 120ms ease-out;
 }
-/* Hover only where there is a pointer that hovers: a touch screen's sticky
-   :hover would leave the label up after a tap. */
-/* The model's name waits two seconds of resting on the button before it
-   shows, so passing over the composer never flashes it; it goes at once. */
 @media (hover: hover) {
   .nessa-model-hint:hover .nessa-model-hint-label {
     opacity: 1;
@@ -1046,18 +729,12 @@ body {
   opacity: 0;
   transition-delay: 0s;
 }
-/* No movement for reduced motion, but the same wait: a duration of 0 keeps
-   the delay, where `transition: none` would drop it and show the name at once. */
 @media (prefers-reduced-motion: reduce) {
   .nessa-model-hint-label {
     transition-duration: 0s;
   }
 }
 
-/* The + tray grows out of the + that opened it (composer-tray.tsx sets its
-   transform origin to the button's centre) and shrinks back into it, faster,
-   when it closes; a page it switches to settles in from the side it came
-   from. Reduced motion skips the movement: the tray appears and goes. */
 @keyframes nessa-composer-tray-rise {
   from {
     opacity: 0;
@@ -1080,7 +757,6 @@ body {
   transform-origin: bottom left;
   animation: nessa-composer-tray-rise 200ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-/* TRAY_EXIT_MS in composer-tray.tsx is this length. */
 .nessa-composer-tray[data-leaving] {
   pointer-events: none;
   animation: nessa-composer-tray-leave 120ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
@@ -1104,10 +780,6 @@ body {
   }
 }
 
-/* WebKitGTK's layout compositor paints transformed layers from the panel
-   origin (see the compositor rules above), so there the tray, its pages, the
-   + and the hover label appear and disappear without moving. The picker is
-   portalled outside the panel, so it is reached through the document. */
 .nessa-panel[data-compositor="layout"] .nessa-composer-tray,
 .nessa-panel[data-compositor="layout"] .nessa-composer-tray-page,
 html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
@@ -1119,7 +791,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
 .nessa-panel[data-compositor="layout"] .nessa-model-hint-label,
 .nessa-panel[data-compositor="layout"] [data-slot="composer-tray-plus"] {
   transform: none;
-  /* The property alone, so the label keeps its wait before showing. */
   transition-property: opacity;
 }
 
@@ -1178,24 +849,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   opacity: 0.6;
 }
 
-/*
- * First-run setup is dark, as the app is.
- *
- * Its pane and its failure card carry the design system's `dark` class
- * themselves rather than trusting the document: setup opens on the panel's
- * page, which follows the OS appearance, and setup must not turn light with it.
- * The class brings both the dark tokens and the `dark:` variants, from the one
- * place the design system defines them.
- */
-
-/*
- * Setup's display type.
- *
- * The design system's scale tops out at 20px because it sizes UI chrome; a
- * first-run heading is not chrome, so it gets an explicit display size here
- * rather than a level that was never meant to carry it. It still uses the
- * system's own sans family.
- */
 .nessa-setup-display {
   font-family: var(--nessa-font-sans);
   font-size: 1.875rem;
@@ -1204,12 +857,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   text-wrap: balance;
 }
 
-/*
- * Setup's content arrival.
- *
- * Content rises into place once when a step appears. Under a reduced-motion
- * preference it simply is in place, like the rest of the window.
- */
 @keyframes nessa-setup-arrive {
   from {
     opacity: 0;
@@ -1226,7 +873,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
     var(--nessa-motion-easing-arrival) both;
 }
 
-/* Each child lands just after the one above it. */
 .nessa-setup-arrive:nth-child(2) {
   animation-delay: 70ms;
 }
@@ -1242,21 +888,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   }
 }
 
-/*
- * Setup's chrome: the way back and the way out.
- *
- * It arrives once the light has filled the window, not before. Shown over the
- * floating glow, buttons hanging in empty space gave away the shape before
- * the light did and read as a window waiting to load. The opening is short
- * enough to wait out, Escape leaves it from the first frame, and under a
- * reduced-motion preference there is no opening and these are simply there.
- *
- * It belongs to the window rather than to the pane, so it keeps its own timing
- * and is not re-mounted by every step. It spans the window's top edge, inset,
- * with Back in the top-left corner and Close in the top-right, and takes no
- * pointer itself: only the buttons in it do, so the space between them never
- * covers the step underneath.
- */
 .nessa-setup-chrome {
   position: absolute;
   inset: 0 0 auto;
@@ -1275,15 +906,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   gap: 0.5rem;
 }
 
-/*
- * A round pane of glass with a white glyph in it.
- *
- * The backing is dark and translucent rather than white: at 55% white over a
- * wash whose lighter stops are near-white the mark measured about 1.1:1, so
- * the dark tint is what keeps it legible whichever pigment is travelling
- * underneath, and the blur is what makes it read as glass over the wash
- * rather than a hole in it. A hairline rim catches the light at its edge.
- */
 .nessa-setup-control {
   pointer-events: auto;
   display: flex;
@@ -1312,7 +934,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   stroke-width: 2.25;
 }
 
-/* The chevron's point sits left of its box; a nudge puts its weight in the middle. */
 .nessa-setup-back .nessa-setup-glyph {
   transform: translateX(-1px);
 }
@@ -1326,11 +947,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   transform: scale(0.94);
 }
 
-/*
- * Two rings, dark inside light. One ring in one colour is only ever visible
- * over the half of this wash it happens to contrast with; a pair is visible
- * over either.
- */
 .nessa-setup-control:focus-visible {
   color: #fff;
   box-shadow:
@@ -1338,7 +954,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
     0 0 0 4px rgb(255 255 255 / 0.95);
 }
 
-/* Back comes and goes with the step; it fades in rather than popping. */
 .nessa-setup-back {
   animation: nessa-setup-back-in 160ms var(--nessa-motion-easing-standard) both;
 }
@@ -1352,20 +967,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   }
 }
 
-/*
- * A shortcut drawn as the keys themselves.
- *
- * Written as text a shortcut is a string to decode; drawn as caps it is a
- * thing to press, which is the point of the step that teaches it. The cap is
- * line art rather than a rendered key: two concentric rounded outlines — the
- * shell and the moulded top face — with a heavier bottom edge standing in for
- * the front wall seen edge on. Nothing here is opaque, so the pane shows
- * through the keys and they belong to the surface rather than sitting on it.
- *
- * Ink on setup's dark pane, in one colour, so the caps read as the pane's
- * own drawing rather than a second surface laid on it. The face is the same
- * ink, faint: a key lights up by holding more of it.
- */
 .nessa-keycap {
   position: relative;
   --nessa-keycap-ink: 242 242 245;
@@ -1376,8 +977,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   color: rgb(var(--nessa-keycap-ink));
 }
 
-/* The top face, inset from the shell — what makes it a cap and not a chip. It
-   sits higher than it is deep, which is where the front wall comes from. */
 .nessa-keycap::before {
   content: "";
   position: absolute;
@@ -1387,17 +986,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   pointer-events: none;
 }
 
-/*
- * A cap with its own key down.
- *
- * This answers someone pressing the chord one key at a time, which is most
- * people the first time: holding Command and hunting for Shift is told
- * nothing by a surface that only reacts to the finished accelerator, and what
- * they need to know at that moment is that they have started correctly.
- *
- * It is a transition rather than an animation, because it has to be able to
- * go back — a key is let go as often as it is pressed.
- */
 .nessa-keycap {
   transition:
     background-color 90ms ease-out,
@@ -1408,36 +996,19 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
 .nessa-keycap[data-held] {
   border-color: rgb(var(--nessa-keycap-ink) / 0.95);
   background: rgb(var(--nessa-keycap-ink) / 0.16);
-  /* Down by the depth of its own front wall, as a real one would be. */
   translate: 0 2px;
 }
 
-/*
- * A cap being pressed.
- *
- * The press is a flash, not a state. A cap that stays lit after the fact is
- * claiming a key is down when it is not, and with three of them lit at once
- * the panel reads as a diagram of the shortcut rather than as keys answering
- * a person — which also leaves nothing for an actual press to say. What the
- * lesson has advanced is told by the line above them, which changes.
- */
 .nessa-keycap[data-pressed="shown"] {
   animation: nessa-keycap-press 280ms var(--nessa-motion-easing-arrival);
 }
 
-/*
- * The second press runs the same motion under a second name. An animation
- * restarts when its *name* changes and not when some other attribute does, so
- * one rule would play once and leave the second press — half the lesson —
- * with no acknowledgement at all.
- */
 .nessa-keycap[data-pressed="hidden"] {
   animation: nessa-keycap-press-again 280ms var(--nessa-motion-easing-arrival);
 }
 
 @keyframes nessa-keycap-press {
   40% {
-    /* Bottomed out: the front wall is gone and the cap is flat on the board. */
     translate: 0 3px;
     border-bottom-width: 1.5px;
     border-color: rgb(var(--nessa-keycap-ink) / 0.95);
@@ -1460,25 +1031,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   }
 }
 
-/*
- * The setup window, and the way it arrives.
- *
- * The page is a transparent sheet over the whole screen, menu bar included, so
- * the opening can happen on the desktop itself. Nothing dims it. A glow gathers
- * there, fills the window's own box, then draws itself in until it is the
- * window, and only then does the pane come in. The beats are the model's
- * (`model/opening.ts`), carried here as `data-beat` on the window: the light
- * inside it is told where to go by the same beats, so the shape and the light
- * cannot drift apart.
- *
- * While it is still a glow the window keeps its own size, with no shadow and a
- * slightly see-through light, so all that shows is colour on the desktop. It is
- * not scaled past itself: the window is small and draggable, and a glow drawn
- * past its box showed its square edges. Forming gives it its shadow.
- *
- * Under a reduced-motion preference the window is simply open: no glow, no
- * flight, the same end state with none of the movement.
- */
 .nessa-setup-sheet {
   position: fixed;
   inset: 0;
@@ -1490,16 +1042,9 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
 .nessa-setup-window {
   position: relative;
   width: min(860px, 100vw);
-  /*
-   * A floor and a ceiling rather than a fixed height. At a large text size or
-   * a high UI scale the picker is taller than this, and its Continue button has
-   * to stay reachable, so the pane scrolls and the window keeps its shape until
-   * there is more content than screen.
-   */
   height: min(600px, 100vh);
   display: grid;
   grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
-  /* Clips the light to the window's own corners. */
   overflow: hidden;
   border-radius: 22px;
   box-shadow:
@@ -1517,20 +1062,12 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   transition: opacity 500ms var(--nessa-motion-easing-standard);
 }
 
-/* The light behind everything: the whole window, under the pane's glass. */
 .nessa-setup-field {
   position: absolute;
   inset: 0;
   z-index: 0;
 }
 
-/*
- * The pane: dark glass over the left of the light, in the app's own graphite.
- *
- * It scrolls rather than clips: at a large text size the picker and its
- * Continue button are taller than the window, and a pane that hid the button
- * made setup impossible to finish.
- */
 .nessa-setup-pane {
   position: relative;
   z-index: 1;
@@ -1546,8 +1083,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   outline: none;
 }
 
-/* The step dots, in the pane's top right corner, clear of Back on the left
- * and of Close, which is over the picture. */
 .nessa-setup-dots {
   position: absolute;
   top: 1.6rem;
@@ -1566,11 +1101,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   pointer-events: none;
 }
 
-/*
- * On the picker the picture wears one agent's card background, edge to edge:
- * every agent's is drawn and the shown one is opaque, so a change of agent
- * crossfades. Off the picker they all fade, back to the light.
- */
 .nessa-setup-backdrop {
   position: absolute;
   inset: 0;
@@ -1582,8 +1112,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   opacity: 1;
 }
 
-/* The shown agent's figure, standing on its background. A new agent's figure
- * fades in fresh; off the picker it steps back out of sight. */
 .nessa-setup-figure {
   position: absolute;
   top: 52%;
@@ -1611,17 +1139,11 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   opacity: 0;
 }
 
-/*
- * The window's contents wait for the window. Hidden, not just transparent, so
- * nothing in it can be clicked or tabbed to while it is still a glow; Escape
- * leaves from the first frame.
- */
 .nessa-setup-window:not([data-beat="open"]) :is(.nessa-setup-pane, .nessa-setup-chrome) {
   visibility: hidden;
   opacity: 0;
 }
 
-/* The pane slides in from the left edge as the window opens. */
 .nessa-setup-window[data-beat="open"] .nessa-setup-pane {
   animation: nessa-setup-pane-in 300ms var(--nessa-motion-easing-arrival) both;
 }
@@ -1650,10 +1172,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   }
 }
 
-/*
- * Leaving: the pane lets go before the window gathers into a small light and
- * flies into the menu bar (`use-setup-flight.ts` moves the window itself).
- */
 .nessa-setup-window[data-leaving]
   :is(.nessa-setup-pane, .nessa-setup-chrome, .nessa-setup-art) {
   opacity: 0;
@@ -1673,7 +1191,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   }
 }
 
-/* A narrow screen keeps the pane and lets the picture go. */
 @media (max-width: 640px) {
   .nessa-setup-window {
     grid-template-columns: minmax(0, 1fr);
@@ -1681,19 +1198,12 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   .nessa-setup-art {
     display: none;
   }
-  /* The pane is the whole window now, and Close is in its top right corner:
-   * the dots move to the middle, between Back and Close. */
   .nessa-setup-dots {
     right: 50%;
     translate: 50% 0;
   }
 }
 
-/*
- * What is on screen when setup's handoff failed: a plain card, one column,
- * scrolling when the text is large, so its way out is always reachable. Its
- * own box rather than the setup window's, which is a fixed two-column grid.
- */
 .nessa-setup-alert {
   width: min(560px, 92vw);
   max-height: 86vh;
@@ -1703,26 +1213,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
     0 30px 80px -20px rgb(0 0 0 / 0.55);
 }
 
-/*
- * An upload, drawn on the edge of the tile it belongs to.
- *
- * The file is the thing being looked at, so the file stays visible: the
- * progress goes around it rather than over it. A spinner in the middle covered
- * the very thumbnail somebody attached to check they had picked the right one,
- * and said no more than the edge says.
- *
- * The band is the same two-layer mask the panel's edge reveal uses — an inner
- * box clipped to content, composited away from the border box, leaving a ring
- * exactly `padding` thick — so the light sits on the tile's own outline
- * whatever radius the design system gives it.
- *
- * While it uploads the band carries the Nessa rim spectrum and turns, the same
- * light the composer's rim works by. When the gateway has it, the band becomes
- * one calm green and goes: it is an answer, not a state to live in, and the
- * tile it leaves behind is the plain tile of a file that is ready. Removing it
- * is `animationend`'s to say, so what is on screen and what React holds cannot
- * disagree.
- */
 .nessa-upload-ring {
   position: absolute;
   inset: 0;
@@ -1737,8 +1227,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   -webkit-mask-composite: xor;
 }
 
-/* Wider than the tile and square, so the sweep's centre is the tile's centre
-   and no corner of the band is ever left unlit as it comes round. */
 .nessa-upload-ring[data-state="uploading"]::before {
   content: "";
   position: absolute;
@@ -1777,12 +1265,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /*
-   * The band stops travelling and stays lit: that it is uploading is the
-   * information, and the movement only carried it. The green keeps its
-   * animation — shorter, and with nothing to watch — because leaving is what
-   * that animation is for, and `animationend` is what takes the band away.
-   */
   .nessa-upload-ring[data-state="uploading"]::before {
     animation: none;
     background: var(--nessa-chat-rim-3);

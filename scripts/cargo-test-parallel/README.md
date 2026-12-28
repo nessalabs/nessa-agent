@@ -11,17 +11,18 @@ built: the build and the doctests keep the full package arguments, so Cargo
 unifies features exactly as a full run does. The Linux leg passes the crates
 `scripts/ci-plan.mjs` says a pull request can reach; an empty value runs all.
 
-The Windows jobs build the full `RUST_TEST_PACKAGES` selection declared in
-`scripts/ci-plan.mjs`, with the same flags. The
+The Windows jobs build the full `tested` group of `scripts/rust-packages.mjs`,
+with the same flags. The
 `server-conversation` and `server-other` partitions resolve `nessa-gateway` and
 its library target from `cargo metadata`, match the artifact's package ID,
 target name and kind, and require exactly one library executable. The four seeded paired-catalogue
 cases run together in the existing `remaining` job, alongside the other
 executables and all doctests. The two server jobs run complementary cases
 on separate Windows runners: names containing `conversation::`, and all other
-ordinary names. The `nessa-conversation` library's tests, once those
-conversation cases, run in `server-conversation` too, matched by package ID
-and kind. The `nessa-server` library's tests, now composition only, run in
+ordinary names. The `nessa-conversation`, `nessa-conversation-local` and
+`nessa-conversation-stores` libraries'
+tests, once those conversation cases, run in `server-conversation` too, matched
+by package ID and kind. The `nessa-server` library's tests, now composition only, run in
 `server-other` the same way. All three jobs discover the complete server registry and validate all three actual
 libtest filters before executing anything. Coverage is disjoint by artifact
 identity and case name, not executable: the same server executable is invoked
@@ -124,3 +125,16 @@ five-second readiness fixture expire under load; the other selection was still
 running when the 45-minute step deadline fired. The separate runners and the
 shared creation hang ceiling address those observed failures;
 current-head Windows CI must establish the actual reduction before it is claimed.
+
+## Threads and doctests
+
+libtest's thread count is left alone. The ACP process-contract tests share a
+process-local two-slot semaphore (`PROCESS_TEST_SLOTS` in
+`crates/nessa-acp/tests/acp/contracts/support.rs`). That bound
+holds only while those tests share a process. cargo-nextest runs each test in
+its own process, so the semaphore would admit every contract test at once,
+and doctests would need a second mechanism. Doctests are not part of
+`--no-run`'s executable list; they run here with `cargo test --doc` after the
+binaries, once cargo is no longer writing the target directory. Windows may
+select server-conversation, server-other or remaining after the same full build; remaining owns
+doctests.

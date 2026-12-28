@@ -2,7 +2,7 @@ import { useState } from "react"
 import { ReadFailure } from "../../teams"
 import type { SharedWork, ShareSubject } from "../model/shares"
 import { subjectKey } from "../model/shares"
-import { shareRefusalText } from "./refusal-text"
+import { shareRefusalText } from "../model/share-refusal"
 import { ShareDialog } from "./share-dialog"
 import { ShareRow, type RowChange } from "./share-row"
 import {
@@ -12,12 +12,6 @@ import {
 } from "./shares-context"
 import "./shares.css"
 
-/**
- * A project's Access page › Shared with: who else the project is shared with,
- * each row changeable in place, and Share… to share it with someone new.
- * Every row is the gateway's last answer; a change names the revision it
- * read and the list is read again after it, landed or refused.
- */
 export function SharedWithSection({
   work,
   workName,
@@ -65,7 +59,7 @@ export function SharedWithSection({
           Share…
         </button>
       </div>
-      <div className="teams-card" data-flat>
+      <div className="teams-card">
         {read.kind === "failed" ? (
           <ReadFailure text="Who it’s shared with couldn’t be read." retry={read.retry} />
         ) : read.kind === "reading" ? null : read.value.shares.length === 0 ? (

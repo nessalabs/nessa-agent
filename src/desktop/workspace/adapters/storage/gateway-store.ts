@@ -1,8 +1,3 @@
-/**
- * Persists non-secret remote gateway metadata between desktop launches, and
- * defines the credential store seam (`RemoteGatewayCredentialStore`) so remote
- * tokens are never written in plaintext to `window.localStorage` (B4, Gate 9).
- */
 import {
   LOCAL_GATEWAY_ID,
   normalizeGatewayUrl,
@@ -21,12 +16,6 @@ export interface RemoteGatewayStore {
   write(gateways: readonly PersistedRemoteGateway[]): void
 }
 
-/**
- * Process-boundary seam for remote gateway credentials.
- * Default implementation keeps credentials strictly in memory for the window's
- * lifetime so `localStorage` never holds plaintext secrets; a native host or
- * vault-backed implementation can be injected in composition.
- */
 export interface RemoteGatewayCredentialStore {
   read(gatewayId: string): string | null
   write(gatewayId: string, credential: string): void
@@ -109,10 +98,6 @@ function parseEntry(raw: unknown): PersistedRemoteGateway | null {
   }
 }
 
-/**
- * Storage-backed store for persisted non-secret remote gateway metadata.
- * Deduplicates by `gatewayId` and rejects `LOCAL_GATEWAY_ID` on read (M6).
- */
 export function remoteGatewayStore(
   storage: GatewayStorage | null = browserStorage(),
 ): RemoteGatewayStore {
@@ -154,8 +139,8 @@ export function remoteGatewayStore(
             addedAtMs,
           }))
         storage.setItem(storageKey, JSON.stringify(sanitized))
-      } catch {
-        // Storage refusal (e.g. private mode / quota) is survivable.
+      } catch (ignored) {
+        void ignored
       }
     },
   }

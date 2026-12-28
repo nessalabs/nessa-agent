@@ -1,8 +1,3 @@
-//! Quarantine directories, sealed inventory files, and deferred session copies.
-//!
-//! The application decides what may be kept. This module reads JSON records,
-//! writes the partial tree, and streams one oversized conversation.
-
 #[cfg(windows)]
 #[path = "quarantine_closed_windows.rs"]
 mod closed_windows;
@@ -53,7 +48,6 @@ use super::snapshot::{
     without_fenced_conversations, MaterializeError,
 };
 
-/// Reads a later inventory that carries its own mac line.
 pub struct KeyedInventory {
     key: MacKey,
 }
@@ -70,7 +64,6 @@ impl SealedInventoryReader for KeyedInventory {
     }
 }
 
-/// Prepares quarantine files from a bundle the caller has already verified.
 pub struct DirectoryMaterializer;
 
 impl CutMaterializer for DirectoryMaterializer {
@@ -111,9 +104,6 @@ impl CutMaterializer for DirectoryMaterializer {
                     Some(filtered) => filtered,
                     None => body,
                 };
-                // A remote worker's lease ledger, which an older gateway cut
-                // (ADR 1417): checked with the rest, and not placed, since
-                // nothing reads it and no worker runs for it any more.
                 if store.store() == StoreKind::LeaseRecords {
                     continue;
                 }
@@ -151,19 +141,23 @@ fn write_missing_conversation_fences(
 ) -> Result<(), RestoreFault> {
     let directory = format!("records/{}/", StoreKind::ConversationMetadata.as_str());
     for fence in fences {
-        let FenceKind::Conversation { id } = fence.kind() else {
+        let FenceKind::Conversation {
+            id,
+            deleted_at_ms,
+            with_artifacts,
+        } = fence.kind()
+        else {
             continue;
         };
         let path = format!("{directory}{}", encode_identity(&format!("tombstone-{id}")));
         if files.iter().any(|(existing, _)| existing == &path) {
             continue;
         }
-        // A later inventory can name a deleted conversation the older cut
-        // never stored as a tombstone. The staged tree has to carry that
-        // fence, or the serving catalogue has nothing to refuse a recreate with.
         let body = serde_json::to_vec(&json!({
             "conversationId": id,
             "erased": true,
+            "deletedAtMs": deleted_at_ms,
+            "withArtifacts": with_artifacts,
         }))
         .map_err(|_| RestoreFault::Unreadable)?;
         files.push((path, body));
@@ -182,12 +176,10 @@ fn session_without_fenced(
     let fenced = fences
         .iter()
         .filter_map(|fence| match fence.kind() {
-            FenceKind::Conversation { id } => Some(id.clone()),
+            FenceKind::Conversation { id, .. } => Some(id.clone()),
             _ => None,
         })
         .collect::<Vec<_>>();
-    // A notes row that is not a database is a note. A canonical body is the
-    // session image, so an unreadable one cannot be sealed while a fence applies.
     if fenced.is_empty() || (store == StoreKind::Notes && !body.starts_with(b"SQLite format 3")) {
         return Ok(None);
     }
@@ -280,8 +272,6 @@ struct GrantFields {
     conversation_id: String,
     receiver_id: String,
     credential_id: String,
-    /// Absent when the exported row does not name an epoch. A fence then
-    /// still matches, because a newer re-grant cannot be proved.
     policy_revision: Option<u64>,
 }
 
@@ -382,7 +372,6 @@ fn read_limited(reader: &mut dyn Read, limit: u64) -> Result<Vec<u8>, RestoreFau
     }
 }
 
-/// The real quarantine directory. A partial tree is removed if it is not finished.
 pub struct DirectoryQuarantine;
 
 impl QuarantineLayout for DirectoryQuarantine {
@@ -480,7 +469,6 @@ impl QuarantineLayout for DirectoryQuarantine {
             }
             let mut temporary = name.clone();
             temporary.push(".partial");
-            // An existing partial is not this attempt's inode.
             if name_exists_at(&directory, &temporary)? {
                 return Err(RestoreFault::Retained);
             }
@@ -701,7 +689,6 @@ fn begin_session_directory(
     windows_backend::SessionDirectory::begin(&held, name)
 }
 
-/// Inspect the retained inode, even if its former name or ancestor is replaced.
 fn held_session_cut(file: &mut File, conversation_id: &str) -> Result<SessionCut, RestoreFault> {
     let stream = inspect_open_file(file, conversation_id).map_err(|_| RestoreFault::Tamper)?;
     Ok(SessionCut {
@@ -776,8 +763,6 @@ impl SessionAttempt for DirectorySessionAttempt {
         output.publish_in(RestoreFault::SessionDiffers)?;
         self.expected = Some((conversation_id.to_owned(), *digest));
         sync_dir(&self.directory)?;
-        // Source bytes are retired by inode. On macOS its named scratch is
-        // outside the restore root and remains empty; it is not a session helper.
         empty_owned_file(self.temp.file.as_ref().ok_or(RestoreFault::Retained)?)?;
         Ok(())
     }
@@ -856,7 +841,6 @@ impl SessionAttempt for DirectorySessionAttempt {
     }
 
     fn retire(&mut self) -> Result<(), RestoreFault> {
-        // Give each retained object a cleanup attempt even when another fails.
         let temp = self.temp.retire();
         let output = self.output.as_mut().map(Unpublished::retire).transpose();
         let sidecar = self.sidecar.as_mut().map(Unpublished::retire).transpose();
@@ -951,10 +935,6 @@ fn promote_tree(
     if read_marker_bytes(&marker_bytes_read)?.as_deref() != Some(generation) {
         return Err(RestoreFault::Tamper);
     }
-    // The live tree is a directory this attempt creates under the parent
-    // this anchor holds, and writes from those sealed bytes. The identity
-    // is that directory's open. An open descriptor on the quarantine file
-    // keeps the old inode.
     let (live_parent, live_name) = parent_of_root(live)?;
     let SealedDir {
         name: sealed_name,
@@ -962,9 +942,6 @@ fn promote_tree(
         identity: created_id,
         ..
     } = sealed_beside(&live_parent, &live_name)?;
-    // Copied bytes stay on the handles that wrote them. On Unix those
-    // inodes have no names yet, so a writer cannot open them. On Windows
-    // the names exist and the handles do not share write access.
     let mut held = Vec::new();
     let mut owned_directories = Vec::new();
     let copied = match copy_at(&opened, &created, &mut held, &mut owned_directories) {
@@ -1016,9 +993,6 @@ fn promote_tree(
     if marker.is_err() {
         return Err(abandon_sealed(&mut held, Some(&mut journal)));
     }
-    // The link is the publication of each inode. The directory rename
-    // then makes those names live. A descriptor opened on a predictable
-    // copy name is not one of these inodes.
     if let Err(_error) = publish_held(&created, &mut held, &mut journal, sync_tree_at) {
         return Err(abandon_sealed(&mut held, Some(&mut journal)));
     }
@@ -1044,8 +1018,6 @@ fn promote_tree(
     if publication.prepare_rename(&created).is_err() {
         return Err(publication.retire(&created));
     }
-    // Native Windows rename requires every descendant handle closed. Unix
-    // retains them; the same owner preserves identity and cleanup in both cases.
     if rename_owned_at(
         &created,
         &live_parent,
@@ -1065,11 +1037,6 @@ fn promote_tree(
     if live_id.as_ref() != Some(&published) || opened_id.as_ref() != Some(&published) {
         return Err(publication.retire(&created));
     }
-    // The copy is live. Retire the source the open handle still names,
-    // even when the original path is gone.
-    // The rename already made the tree live. A parent that cannot be
-    // synced does not put it back, and does not make the promotion a
-    // refusal.
     let publication_restricted = !publication.release(&created);
     let mut promoted = finish_promotion(
         || retire(&opened, &loaded.identity, &source_marker),
@@ -1206,8 +1173,6 @@ pub fn promote_with_failed_source_retirement(
     Ok(promoted)
 }
 
-/// A child directory created and retained by this copy, never rediscovered for
-/// metadata changes through a mutable namespace.
 struct OwnedDirectory {
     relative: String,
     parent: File,
@@ -1225,7 +1190,6 @@ impl OwnedDirectory {
     }
 }
 
-/// Protect only explicitly retained directories while final bindings are checked.
 struct ProtectedDirectories {
     directories: Vec<(File, u32)>,
     armed: bool,
@@ -1246,8 +1210,6 @@ impl ProtectedDirectories {
         for child in children {
             guard.protect(&child.directory)?;
         }
-        // Every containing directory is now sealed. A substituted child cannot
-        // be adopted, chmodded, or accepted even when its content is identical.
         for child in children {
             child.check_binding()?;
         }
@@ -1319,8 +1281,6 @@ struct RootHold {
 
 impl RestoreHold for RootHold {}
 
-/// The live rename already happened. Retirement and durability are separate
-/// facts about that live copy, rather than pre-rename refusal errors.
 fn finish_promotion(
     retire: impl FnOnce() -> Result<(), RestoreFault>,
     sync_parents: impl FnOnce() -> bool,
@@ -1333,17 +1293,12 @@ fn finish_promotion(
     }
 }
 
-/// Beside the session file, so the publication names this copy and not an
-/// earlier fetch of the same conversation.
 fn publication_file(session: &Path) -> PathBuf {
     let mut name = session.as_os_str().to_owned();
     name.push(".publication");
     PathBuf::from(name)
 }
 
-/// `canonicalize` on Windows returns `\\?\C:\...`. The storage opener accepts
-/// only a drive prefix, so the verbatim prefix is removed after the ancestor
-/// is resolved.
 fn plain_absolute(path: PathBuf) -> PathBuf {
     let Some(text) = path.to_str() else {
         return path;
@@ -1401,9 +1356,6 @@ impl StagedTreeOwner for OwnedStagedTree {
     }
 
     fn retire(&mut self) -> Result<(), RestoreFault> {
-        // A directory cannot be unlinked conditionally by inode on POSIX.
-        // Keep its namespace, retire only handles created by this stage, and
-        // report that named directory honestly rather than touching a lookup.
         if let Some(marker) = self.marker.as_mut() {
             let _ = marker.retire();
         }
@@ -1429,7 +1381,6 @@ impl OwnedStagedTree {
             false,
             RestoreFault::Retained,
         )?);
-        // Own the inode before any write, link, sync, or binding check can fail.
         let marker = self.marker.as_mut().ok_or(RestoreFault::Retained)?;
         marker.store(&bytes)?;
         marker.sync_file()?;
@@ -1495,8 +1446,6 @@ impl Staging for PartialTree {
         }
         let directory = owned_directory_under(&self.directory, relative, &mut self.directories)?;
         let leaf = relative_leaf(relative)?;
-        // The partial directory is the anchor. A symlink planted at a parent
-        // inside it is not a directory this attempt owns.
         let mut file = open_file_at(&directory, &leaf, OpenMode::CreateNew)?;
         self.files.push(OwnedStageFile {
             relative: relative.to_owned(),
@@ -1625,7 +1574,6 @@ fn marker_bytes(staging_id: &str) -> Result<Vec<u8>, RestoreFault> {
     Ok(body)
 }
 
-/// Rename `from` onto `to` only when `to` does not exist.
 #[cfg(all(test, unix))]
 fn rename_new(from: &Path, to: &Path, occupied: RestoreFault) -> Result<(), RestoreFault> {
     match publish_new(from, to) {
@@ -1635,8 +1583,6 @@ fn rename_new(from: &Path, to: &Path, occupied: RestoreFault) -> Result<(), Rest
     }
 }
 
-/// Where the open directory is now. A replacement at the caller's path is a
-/// different object and is not this path.
 fn path_of_handle(file: &File) -> Result<PathBuf, RestoreFault> {
     #[cfg(target_os = "linux")]
     {
@@ -1684,7 +1630,6 @@ fn path_of_handle_windows(file: &File) -> Result<PathBuf, RestoreFault> {
         ) -> u32;
     }
     let mut buffer = vec![0u16; 1024];
-    // The handle is the directory. The call writes its current path.
     let written = unsafe {
         GetFinalPathNameByHandleW(
             file.as_raw_handle(),
@@ -1701,8 +1646,6 @@ fn path_of_handle_windows(file: &File) -> Result<PathBuf, RestoreFault> {
     Ok(plain_absolute(PathBuf::from(text)))
 }
 
-/// Namespace removal of a source is unsupported without an exact native
-/// directory capability. The captured marker is enough to make it unready.
 fn retire_source_marker(
     directory: &File,
     identity: &TreeId,
@@ -1733,7 +1676,6 @@ fn retire_source_marker_with(
     }
 }
 
-/// The directory this attempt created, and the open that names it.
 struct SealedDir {
     #[cfg(test)]
     path: PathBuf,
@@ -1762,8 +1704,6 @@ fn sealed_dest(live: &Path) -> Result<SealedDir, RestoreFault> {
     Err(RestoreFault::Unreadable)
 }
 
-/// Open the directory `mkdir` just created. A different object at that path
-/// is not this attempt, and it is not removed.
 #[cfg(test)]
 fn adopt_created(path: &Path) -> Result<SealedDir, RestoreFault> {
     let file = open_directory(path, false).map_err(|_| RestoreFault::Unreadable)?;
@@ -1779,8 +1719,6 @@ fn adopt_created(path: &Path) -> Result<SealedDir, RestoreFault> {
     })
 }
 
-/// `created` is still `created_id`, that directory is still at `dest`, and
-/// the bytes there are still the seal. A replacement path is not adopted.
 #[cfg(test)]
 fn copy_still_sealed(
     dest: &Path,
@@ -1826,8 +1764,6 @@ fn hash_file(path: &Path) -> Result<Fingerprint, RestoreFault> {
     Ok(Fingerprint::from_digest(hasher.finalize().into()))
 }
 
-/// Every file except the journal and the readiness marker. Promotion refuses
-/// when this changes after the tree was read.
 #[cfg(test)]
 fn content_token(root: &Path) -> Result<Fingerprint, RestoreFault> {
     let mut lines = Vec::new();
@@ -1886,8 +1822,6 @@ fn relative_to(root: &Path, path: &Path) -> Result<String, RestoreFault> {
 static PARTIAL_GATE: Mutex<()> = Mutex::new(());
 static ATTEMPT: AtomicU64 = AtomicU64::new(1);
 
-/// Create a partial directory this attempt owns, under `parent`. An existing
-/// name is left alone.
 fn claim_partial_locked(
     parent: &File,
     quarantine_name: &OsStr,
@@ -1925,12 +1859,6 @@ fn tree_id(path: &Path) -> Result<TreeId, RestoreFault> {
     tree_id_of(&file)
 }
 
-/// Open `path` as a directory.
-///
-/// `follow` is the Windows reparse choice. Unix `open` already follows, and a
-/// directory open needs no extra flag. Windows `CreateFileW` refuses a
-/// directory unless `FILE_FLAG_BACKUP_SEMANTICS` is set. `follow` false also
-/// sets `FILE_FLAG_OPEN_REPARSE_POINT`, so the handle is the link itself.
 #[cfg(any(test, windows))]
 fn open_directory(path: &Path, follow: bool) -> std::io::Result<File> {
     let mut options = std::fs::OpenOptions::new();
@@ -2021,7 +1949,6 @@ fn relative_leaf(relative: &str) -> Result<OsString, RestoreFault> {
         .to_os_string())
 }
 
-/// Parents of `relative`, created when they are missing. The leaf is not opened.
 #[cfg(not(windows))]
 fn directory_under(root: &File, relative: &str) -> Result<File, RestoreFault> {
     descend(root, relative, true)
@@ -2104,8 +2031,6 @@ fn owned_directory_under(
     Ok(directory)
 }
 
-/// Directory authority starts at descriptor capture, not at a claim of atomic
-/// inode birth. Refuse a substituted nonempty or nonprivate object untouched.
 #[cfg(not(windows))]
 fn capture_created_directory(parent: &File, name: &OsStr) -> Result<File, RestoreFault> {
     let file = open_dir_at(parent, name).map_err(|_| RestoreFault::Retained)?;
@@ -2377,16 +2302,9 @@ fn copy_bytes_at(
     Ok(fingerprint)
 }
 
-/// A file this attempt wrote and still holds.
-///
-/// Linux keeps the inode unnamed until [`Unpublished::publish_in`]. Other
-/// Unix systems create its final name with mode0400 and retain the only trusted
-/// writer. Windows retains a handle that does not share write access.
 #[derive(Clone, Copy)]
 enum RetirementScope {
     PublicationCandidate,
-    /// Named scratch is outside the restored root (or unnamed on Linux).
-    /// Exact zero+sync retires its source bytes; an empty scratch name may remain.
     ExternalSourceScratch,
 }
 
@@ -2396,16 +2314,13 @@ struct Unpublished {
     relative: String,
     file: Option<File>,
     fingerprint: Fingerprint,
-    /// Creation already installed `name` (all platforms except Linux).
     named: bool,
-    /// The name is the one publication keeps. Drop must not remove it.
     published: bool,
     protected: bool,
     retirement_scope: RetirementScope,
 }
 
 impl Unpublished {
-    /// Check whether the final name still denotes this retained inode.
     fn name_is_owned(&self) -> Result<bool, RestoreFault> {
         let held = self.file.as_ref().ok_or(RestoreFault::Unreadable)?;
         match kind_at(&self.parent, &self.name)? {
@@ -2431,10 +2346,6 @@ impl Unpublished {
             return Ok(());
         };
         let emptied = retire(file).is_ok();
-        // Name removal cannot be made conditional on an inode atomically on
-        // Unix. Leave the namespace alone; the retained bytes are now empty.
-        // A replacement name is not this inode; emptying still retires any
-        // descriptor retained by the source, even when it was renamed aside.
         if !emptied
             || self.published
             || (self.named
@@ -2539,7 +2450,6 @@ impl Unpublished {
         Ok(bytes)
     }
 
-    /// Give `name` to this inode. On Windows the name already exists.
     fn publish_in(&mut self, occupied: RestoreFault) -> Result<(), RestoreFault> {
         self.protect()?;
         #[cfg(target_os = "linux")]
@@ -2569,8 +2479,6 @@ fn unpublished_matches(
     ))
 }
 
-/// Reserved source bytes never create an entry in the restored namespace.
-/// macOS/Windows use an external sibling scratch; Linux keeps it unnamed.
 fn create_source_scratch(
     parent: &File,
     name: &OsStr,
@@ -2582,8 +2490,6 @@ fn create_source_scratch(
     Ok(scratch)
 }
 
-/// Fetch leaves retain their initial write/delete exclusion through the final audit.
-/// Stage/copy descendants use their separate close-before-directory-rename lifecycle.
 fn create_session_unpublished(
     parent: &File,
     name: &OsStr,
@@ -2632,9 +2538,6 @@ fn create_unpublished(
     };
     #[cfg(all(unix, not(target_os = "linux")))]
     let file = {
-        // The inode is read-only to every fresh namespace open from birth.
-        // This private writable descriptor is never delegated to the source
-        // when constructing a publication; publication always copies it.
         let created = open_at(
             &parent,
             name,
@@ -2724,9 +2627,6 @@ fn publish_held(
         file.publish_in(RestoreFault::Tamper)?;
     }
     journal.publish_in(RestoreFault::Tamper)?;
-    // File sync happened while these inodes were unnamed on Unix. Persist
-    // their directory entries after linking, including entries below the root,
-    // before the directory rename can make the tree live.
     sync(directory)
 }
 
@@ -2755,9 +2655,6 @@ fn held_still_sealed(
     if Fingerprint::of(lines.join("\n").as_bytes()) != loaded.content {
         return Err(RestoreFault::Tamper);
     }
-    // Linux O_TMPFILE inodes have no names before publication. Other
-    // supported platforms create protected final names from birth, so validate
-    // those exact bindings and reject foreign entries instead of requiring absence.
     #[cfg(target_os = "linux")]
     if contains_file(directory)? {
         return Err(RestoreFault::Tamper);
@@ -2842,10 +2739,6 @@ fn sync_tree_at(directory: &File) -> Result<(), RestoreFault> {
     sync_dir(directory)
 }
 
-/// Directory durability. Windows has no directory fsync; a read-only handle
-/// fails `FlushFileBuffers`, so this is the same no-op as `sync_directory`.
-/// A lifecycle acknowledgement is not proof of directory-entry durability.
-/// Windows has no qualified directory-sync primitive in this adapter.
 fn directory_publication_is_durable(directory: &File) -> bool {
     #[cfg(windows)]
     {
@@ -3004,8 +2897,6 @@ fn open_ancestor(path: &Path) -> Result<File, RestoreFault> {
         const FILE_SHARE_READ: u32 = 0x0000_0001;
         const FILE_SHARE_WRITE: u32 = 0x0000_0002;
         const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
-        // Follow the one legitimate directory, then hold it without delete
-        // share so it cannot be renamed for the rest of this anchor.
         let file = fs::OpenOptions::new()
             .read(true)
             .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
@@ -3167,8 +3058,6 @@ fn list_names(directory: &File) -> Result<Vec<OsString>, RestoreFault> {
     {
         use std::os::unix::ffi::OsStrExt;
         use std::os::unix::io::AsRawFd;
-        // A new file description. `dup` shares the directory offset, so a
-        // second listing of the same handle would see an empty directory.
         let fd = unsafe {
             libc::openat(
                 directory.as_raw_fd(),
@@ -3349,7 +3238,6 @@ fn case_of_file(file: &File) -> Result<VolumeCase, RestoreFault> {
     }
 }
 
-/// Decode a `/proc/self/mountinfo` field. Octal escapes are three digits.
 #[cfg(any(test, target_os = "linux"))]
 fn decode_mount_field(field: &str) -> String {
     let bytes = field.as_bytes();
@@ -3371,8 +3259,6 @@ fn decode_mount_field(field: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Filesystem type of `target` in a mountinfo table. The longest decoded
-/// mount point wins.
 #[cfg(any(test, target_os = "linux"))]
 fn fstype_at_mount(text: &str, target: &str) -> Option<String> {
     let mut best: Option<(usize, String)> = None;
@@ -3442,10 +3328,6 @@ fn device_of(dir: &Path) -> Result<u64, RestoreFault> {
     }
 }
 
-/// Volume serial and file index from the open handle.
-///
-/// `MetadataExt::file_index` is the unstable `windows_by_handle` feature, so
-/// this reads `BY_HANDLE_FILE_INFORMATION` directly.
 #[cfg(windows)]
 fn windows_file_id(file: &File) -> Result<(u64, u64), RestoreFault> {
     use std::os::windows::io::AsRawHandle;
@@ -3473,7 +3355,6 @@ fn windows_file_id(file: &File) -> Result<(u64, u64), RestoreFault> {
         ) -> i32;
     }
     let mut info = unsafe { std::mem::zeroed::<ByHandleFileInformation>() };
-    // The handle is the still-open file. The call writes one information struct.
     let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) };
     if ok == 0 {
         return Err(RestoreFault::Unreadable);
@@ -3519,8 +3400,6 @@ fn case_of(dir: &Path) -> Result<VolumeCase, RestoreFault> {
     }
 }
 
-/// Case rule for a reported filesystem. `casefold` is the ext4 directory flag.
-/// Linux calls this from `statfs`. Other hosts keep it for the same table.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn case_for_reported_fs(fstype: &str, casefold: bool) -> VolumeCase {
     match fstype {
@@ -3581,8 +3460,6 @@ fn linux_case_file(file: &File) -> Result<VolumeCase, RestoreFault> {
 }
 
 #[cfg(target_os = "linux")]
-/// `Some(false)` is a readable ext directory that is not casefolded.
-/// `None` means the flag could not be read, so the caller folds.
 fn ext_casefold_file(file: &File) -> Option<bool> {
     use std::os::fd::AsRawFd;
     const FS_IOC_GETFLAGS: libc::Ioctl = 0x8008_6601;
@@ -3617,8 +3494,6 @@ fn macos_case(dir: &Path) -> Result<VolumeCase, RestoreFault> {
 
 #[cfg(test)]
 fn mkdir_exclusive(path: &Path) -> std::io::Result<()> {
-    // Private, and new. `open_beneath` accepts this directory as its root and
-    // refuses one that already existed.
     create_directory_exclusive(path)
 }
 
@@ -3630,7 +3505,6 @@ fn symlink_exists(path: &Path) -> Result<bool, RestoreFault> {
     }
 }
 
-/// Append-only restore audit. The clock and the record id belong to this file.
 pub struct FileRestoreAudit<C> {
     directory: PathBuf,
     path: PathBuf,
@@ -3807,7 +3681,6 @@ fn restore_seal_fields(value: &Value) -> SealFields<'_> {
     }
 }
 
-/// Sixteen bytes from the operating system, written `pub-` plus lowercase hex.
 pub struct OsPublicationIds;
 
 impl PublicationIds for OsPublicationIds {
@@ -3816,7 +3689,6 @@ impl PublicationIds for OsPublicationIds {
     }
 }
 
-/// Sixteen bytes from the operating system, written `stage-` plus lowercase hex.
 pub struct OsStagingIds;
 
 impl StagingIds for OsStagingIds {
@@ -3843,7 +3715,6 @@ fn next_sequence(path: &Path) -> std::io::Result<u64> {
     Ok(text.lines().filter(|line| !line.is_empty()).count() as u64 + 1)
 }
 
-/// Streams one conversation out of a session database the caller still has.
 pub struct SqliteDeferredSource {
     source: PathBuf,
 }
@@ -4113,7 +3984,6 @@ fn a_source_that_remains_loses_its_readiness_marker() {
         assert_eq!(fs::read(q.join("note")).unwrap(), b"one");
         drop(marker);
         drop(directory);
-        // Closing the descendant permits the ordinary full-ACL root rename.
         fs::rename(&q, &saved).unwrap();
         fs::create_dir(&q).unwrap();
         fs::write(q.join("accept-ready"), b"replacement\n").unwrap();
@@ -4579,7 +4449,7 @@ fn a_renamed_ancestor_is_not_where_later_effects_land() {
 fn one_conversation(id: &str, payload: &[u8]) -> (Vec<u8>, Fingerprint) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("s.sqlite3");
-    let database = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let database = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     database
         .execute_batch(
             "CREATE TABLE event_streams(
@@ -4611,21 +4481,21 @@ fn one_conversation(id: &str, payload: &[u8]) -> (Vec<u8>, Fingerprint) {
         .execute(
             "INSERT INTO event_streams(stream_key, public_id, incarnation, floor, tail)
              VALUES (1, ?1, ?2, ?3, ?3)",
-            nessa_local_database::rusqlite::params![id, incarnation.as_slice(), tail.as_slice()],
+            nessa_data::local::rusqlite::params![id, incarnation.as_slice(), tail.as_slice()],
         )
         .unwrap();
     database
         .execute(
             "INSERT INTO event_stream_names(public_id, latest_incarnation, active_stream_key)
              VALUES (?1, ?2, 1)",
-            nessa_local_database::rusqlite::params![id, incarnation.as_slice()],
+            nessa_data::local::rusqlite::params![id, incarnation.as_slice()],
         )
         .unwrap();
     database
         .execute(
             "INSERT INTO event_records(stream_key, offset, event_id, schema_id, schema_version, payload)
              VALUES (1, ?1, 'event', 'nessa.record', 1, ?2)",
-            nessa_local_database::rusqlite::params![tail.as_slice(), payload],
+            nessa_data::local::rusqlite::params![tail.as_slice(), payload],
         )
         .unwrap();
     drop(database);
@@ -4759,7 +4629,6 @@ fn linked_files_and_their_directory_refuse_writes_until_live() {
     let sealed = root.path().join("sealed");
     mkdir_exclusive(&sealed).unwrap();
     let directory = open_directory(&sealed, false).unwrap();
-    // This is the attacker's directory descriptor, acquired before sealing.
     let previous_directory = open_directory(&sealed, false).unwrap();
     let mut file = create_unpublished(
         &directory,
@@ -5064,8 +4933,6 @@ fn a_different_byte_is_not_published() {
     attempt.destination().unwrap().write_all(&bytes).unwrap();
     let error = attempt.publish("conv", &digest).unwrap_err();
     assert_eq!(error, RestoreFault::SourceChanged);
-    // The logical publication never gains a marker. Named protected outputs
-    // are retired through their exact inode, rather than deleted by pathname.
     assert!(!live.join(format!("{relative}.publication")).exists());
     #[cfg(target_os = "linux")]
     {
@@ -5299,8 +5166,6 @@ fn namespace_sealing_never_adopts_a_substituted_directory() {
         fs::metadata(&aside).unwrap().permissions().mode() & 0o777,
         0o700
     );
-    // Positive control: the same retained directory is accepted once its
-    // expected name is restored; an unrelated inserted subtree stays untouched.
     fs::rename(&original, &foreign).unwrap();
     fs::rename(&aside, &original).unwrap();
     let unexpected = dest.join("unexpected");
@@ -5463,7 +5328,6 @@ fn a_held_session_cut_survives_unlink_and_ancestor_replacement() {
     fs::rename(&ancestor, root.path().join("aside")).unwrap();
     mkdir_exclusive(&ancestor).unwrap();
     fs::write(&original_path, &replacement).unwrap();
-    // The pathname is a valid different session, rather than an invalid fixture.
     assert_eq!(
         DirectoryQuarantine
             .session_cut(&original_path, "conv")
@@ -5512,7 +5376,6 @@ fn closed_stage_tokens_reacquire_the_exact_files_after_root_rename() {
     .unwrap();
     let files = closed.reacquire_stage(&root).unwrap();
     assert_eq!(files.len(), 1);
-    // Audit failure after finish must still retire the originally staged inode.
     empty_owned_file(&files[0].file).unwrap();
     assert!(closed.release(&root));
     assert!(fs::read(temp.path().join("staged/nested/note"))
@@ -5650,9 +5513,6 @@ fn reacquired_stage_content_is_rechecked_before_permissions_are_released() {
     staged_tree_matches(&root, &files, &[]).unwrap();
     verify_reacquired_stage(&root, &files).unwrap();
     let closed = closed_windows::ClosedTree::capture_stage(&root, &files, &[]).unwrap();
-    // Model changed bytes between capture and exclusive reacquisition. Native
-    // storage separately proves an ordinary writer can write and close during
-    // its temporary FRFW permission window before trusted reacquisition wins.
     files[0].file.seek(SeekFrom::Start(0)).unwrap();
     files[0].file.write_all(b"changed!").unwrap();
     files[0].file.sync_all().unwrap();
@@ -5675,7 +5535,6 @@ fn reacquired_stage_content_is_rechecked_before_permissions_are_released() {
     assert!(fs::read(temp.path().join("staged/note"))
         .unwrap()
         .is_empty());
-    // Explicit fixture cleanup happens only after the retained/zero assertions.
     assert!(closed.release(&root));
 }
 
@@ -5855,8 +5714,6 @@ fn external_source_retirement_requires_exact_zero_and_sync_but_not_name_removal(
     scratch.sync_file().unwrap();
     #[cfg(target_os = "linux")]
     {
-        // Give the actual anonymous Linux source an external name so this same
-        // production retirement method also exercises the named scratch case.
         link_unpublished(
             scratch.file.as_ref().unwrap(),
             &parent,
@@ -5985,8 +5842,6 @@ fn windows_session_leaf_pins_survive_release_and_preserve_foreign_entries() {
         }
         drop(source);
         drop(attempt);
-        // The ordinary SQLite consumer may reopen only after initial DELETE
-        // authority and its write/delete sharing exclusions have been dropped.
         fs::OpenOptions::new().write(true).open(&output).unwrap();
         if !retire {
             assert_eq!(
@@ -6078,7 +5933,7 @@ fn failed_foreign_content_validation_drops_namespace_guard_without_changing_fore
         }
         let name: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
         let mut needed = 0;
-        let information = 1 | 2 | 4; // Owner, group, DACL, including descriptor controls.
+        let information = 1 | 2 | 4;
         let first = unsafe {
             GetFileSecurityW(
                 name.as_ptr(),
@@ -6094,8 +5949,6 @@ fn failed_foreign_content_validation_drops_namespace_guard_without_changing_fore
         assert!(needed > 0);
         let mut descriptor = vec![0u32; (needed as usize).div_ceil(4)];
         let capacity = (descriptor.len() * 4) as u32;
-        // The UTF-16 path and aligned writable descriptor remain alive for the
-        // native call, and its returned count bounds the copied raw bytes.
         let read = unsafe {
             GetFileSecurityW(
                 name.as_ptr(),
@@ -6124,8 +5977,6 @@ fn failed_foreign_content_validation_drops_namespace_guard_without_changing_fore
         }
         let mut descriptor = vec![0usize; 65536 / std::mem::size_of::<usize>()];
         let mut needed = 0;
-        // Query the retained object directly, with aligned output storage and
-        // a bounded NTFS security descriptor buffer. No pathname is reopened.
         let status = unsafe {
             NtQuerySecurityObject(
                 file.as_raw_handle(),
@@ -6165,7 +6016,6 @@ fn failed_foreign_content_validation_drops_namespace_guard_without_changing_fore
             }
             offset += size;
         }
-        // Only structural ACL fields are logged: never owner/group/SID bytes.
         eprintln!("guard-cleanup-security phase={phase} owner={owner} group={group} control={control:#06x} count={count} first16_type_flags_masks={entries:?} sd_length={}", bytes.len());
     }
 
@@ -6174,7 +6024,7 @@ fn failed_foreign_content_validation_drops_namespace_guard_without_changing_fore
     let legacy_parent = fs::OpenOptions::new()
         .read(true)
         .share_mode(7)
-        .custom_flags(0x02000000 | 0x00200000) // BACKUP_SEMANTICS | OPEN_REPARSE_POINT.
+        .custom_flags(0x02000000 | 0x00200000)
         .open(temp.path().join("legacy"))
         .unwrap();
     let parent_security = native_security_bytes(&legacy_parent);
@@ -6194,7 +6044,7 @@ fn failed_foreign_content_validation_drops_namespace_guard_without_changing_fore
         assert!(size >= 8 && offset + size <= parent_security.len());
         let mask = u32::from_le_bytes(parent_security[offset + 4..offset + 8].try_into().unwrap());
         inheritable_full_access |= parent_security[offset] == 0
-            && parent_security[offset + 1] & 3 == 3 // OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE.
+            && parent_security[offset + 1] & 3 == 3
             && mask & 0x001f01ff == 0x001f01ff;
         offset += size;
     }
@@ -6204,17 +6054,12 @@ fn failed_foreign_content_validation_drops_namespace_guard_without_changing_fore
     );
     let external_path = temp.path().join("legacy/external");
     let bytes = b"foreign legacy inode remains writable";
-    // Ordinary creation supplies no explicit security descriptor. Native 907
-    // established that its stored ACE flags are zero even when a provider
-    // synthesizes INHERITED_ACE in a name-associated descriptor copy.
     fs::write(&external_path, bytes).unwrap();
     let external = fs::OpenOptions::new()
         .read(true)
         .share_mode(7)
         .open(&external_path)
         .unwrap();
-    // This baseline is immutable and predates every child provider query,
-    // hard-link operation and namespace-protection effect.
     let before = native_security_bytes(&external);
     log_security_shape("native-held-immutable-baseline", &before);
     let control = u16::from_le_bytes(before[2..4].try_into().unwrap());
@@ -6277,10 +6122,6 @@ fn failed_foreign_content_validation_drops_namespace_guard_without_changing_fore
     unchanged("after-link-and-open");
     let guard = ProtectedDirectories::seal(&directory).unwrap();
     unchanged("after-real-guard-seal");
-    // Ordinary authenticated archive reads permit linked regular files. The
-    // publication validator instead requires the exact owned manifest, so this
-    // unowned foreign entry must fail before promotion. Drop then takes the
-    // production guard cleanup path on the owned root.
     assert_eq!(
         content_of(&directory).unwrap(),
         Fingerprint::of(format!("foreign-link {}", Fingerprint::of(bytes).hex()).as_bytes())

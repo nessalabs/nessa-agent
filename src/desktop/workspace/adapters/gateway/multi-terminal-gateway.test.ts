@@ -1,3 +1,4 @@
+import { chatIds, chatRoutes, chatsStay } from "../../model/chat-place"
 import { describe, expect, it, vi } from "vitest"
 import { LOCAL_GATEWAY_ID, qualifyEntityId } from "../../model/gateway-id"
 import type { TerminalEntry } from "../../model/terminal"
@@ -113,7 +114,7 @@ describe("multiTerminalGateway (ADR 1417 G1, G2, G10, G11)", () => {
       },
     }
 
-    const multi = multiTerminalGateway(backing)
+    const multi = multiTerminalGateway(backing, chatsStay)
     let latest: readonly TerminalEntry[] = []
     const unsub = multi.follow((list) => {
       latest = list
@@ -139,7 +140,6 @@ describe("multiTerminalGateway (ADR 1417 G1, G2, G10, G11)", () => {
     expect(latest[1].id).toBe(qualifyEntityId("cloud-1", RAW_TERM_ID))
     expect(latest[1].runsOn).toBe("Cloud Box")
 
-    // Open shell in remote channel routes only to cloud-1 (G2).
     const opened = await multi.open(
       { kind: "shell", channelId: qualifyEntityId("cloud-1", "default") },
       "req-2",
@@ -149,13 +149,11 @@ describe("multiTerminalGateway (ADR 1417 G1, G2, G10, G11)", () => {
     expect(cloud.opened).toEqual([{ kind: "shell", channelId: "default" }])
     expect(local.opened).toHaveLength(0)
 
-    // Remove cloud-1 -> its terminals disappear, local stays intact (G11).
     entries = [entries[0]]
     for (const l of topo) l()
     expect(latest).toHaveLength(1)
     expect(latest[0].id).toBe(RAW_TERM_ID)
 
-    // Closing a terminal on the removed gateway fails closed (never falls back to local).
     await expect(
       multi.close(qualifyEntityId("cloud-1", RAW_TERM_ID)),
     ).rejects.toMatchObject({
@@ -163,6 +161,43 @@ describe("multiTerminalGateway (ADR 1417 G1, G2, G10, G11)", () => {
     })
     expect(local.closed).toHaveLength(0)
     unsub()
+  })
+
+  it("[CHATMOVE-009] names a terminal's chat again once the chat's place is known", () => {
+    const cloud = fakeTerminalSource()
+    const entry: ManagedTerminalGateway = {
+      gatewayId: "cloud-1",
+      label: "Cloud Box",
+      status: "connected",
+      terminals: cloud.source,
+    }
+    const boxes = new Map([["box-1", "cloud-1"]])
+    let routes = chatRoutes([], boxes)
+    let moved = () => {}
+    const stopped = vi.fn()
+    const chats = chatIds(
+      () => routes,
+      (listener) => {
+        moved = listener
+        return stopped
+      },
+    )
+    const listed = vi.fn<(entries: readonly TerminalEntry[]) => void>()
+    const stop = multiTerminalGateway(
+      { entries: () => [entry], entry: () => entry, onTopologyChange: () => () => {} },
+      chats,
+    ).follow(listed)
+    cloud.pushList([
+      { id: RAW_TERM_ID, channelId: "default", conversationId: "c1" } as TerminalEntry,
+    ])
+    const chat = () => listed.mock.lastCall?.[0][0]?.conversationId
+    expect(chat()).toBe(qualifyEntityId("cloud-1", "c1"))
+    const place = { sessionId: "c1", work: "there", boxId: "box-1" } as const
+    routes = chatRoutes([{ ...place, trouble: null, told: null }], boxes)
+    moved()
+    expect(chat()).toBe("c1")
+    stop()
+    expect(stopped).toHaveBeenCalledOnce()
   })
 
   it("attaches a mounted offline pane to its owner on recovery and outlives a source replacement", async () => {
@@ -190,7 +225,7 @@ describe("multiTerminalGateway (ADR 1417 G1, G2, G10, G11)", () => {
         return () => topology.delete(listener)
       },
     }
-    const terminals = multiTerminalGateway(backing)
+    const terminals = multiTerminalGateway(backing, chatsStay)
     const terminalId = qualifyEntityId("cloud-1", RAW_TERM_ID)
     const listed = vi.fn<(entries: readonly TerminalEntry[]) => void>()
     const stopFollowing = terminals.follow(listed)

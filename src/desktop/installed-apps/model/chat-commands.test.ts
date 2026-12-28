@@ -17,7 +17,7 @@ const home: DeclaredView = {
 const command = (id: string, view = "aside"): DeclaredCommand => ({
   id,
   title: `Do ${id}`,
-  on: ["chat"],
+  on: ["session"],
   view,
 })
 
@@ -26,11 +26,11 @@ describe("the commands plugins add to a chat", () => {
     expect(
       chatCommandGroups([
         {
-          appId: "semester-notes",
+          pluginId: "semester-notes",
           views: [aside],
           commands: [command("b"), command("a")],
         },
-        { appId: "quiet", views: [aside], commands: [] },
+        { pluginId: "quiet", views: [aside], commands: [] },
       ]),
     ).toEqual([
       {
@@ -50,7 +50,7 @@ describe("the commands plugins add to a chat", () => {
     expect(
       chatCommandGroups([
         {
-          appId: "notes",
+          pluginId: "notes",
           views: [aside, home],
           commands: [command("b", "home"), command("c", "gone")],
         },

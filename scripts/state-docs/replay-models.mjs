@@ -228,6 +228,21 @@ export async function verifyNegativeControls(adapter, simulation, baselineOutcom
   return results
 }
 
+export function tracesFor(adapter, asked) {
+  return asked ?? adapter.defaultTraces ?? DEFAULT_TRACES
+}
+
+export function judgeReplay(adapter, { failure, controls, replayed }) {
+  const neverReplayed = (adapter.mustReplay ?? []).filter((name) => !replayed.has(name))
+  return {
+    ok:
+      failure === null &&
+      controls.every((entry) => entry.caught) &&
+      neverReplayed.length === 0,
+    ...(neverReplayed.length > 0 ? { neverReplayed } : {}),
+  }
+}
+
 export async function verifyModel(
   adapter,
   {
@@ -235,12 +250,13 @@ export async function verifyModel(
     runtime,
     seed,
     depth = DEFAULT_DEPTH,
-    traces = DEFAULT_TRACES,
+    traces: askedTraces,
     runControls = true,
     signal,
   },
 ) {
   const effectiveSeed = seed ?? adapter.defaultSeed
+  const traces = tracesFor(adapter, askedTraces)
   const simulation = await simulateTraces({
     specPath: join(root, adapter.spec),
     configPath: join(root, adapter.config),
@@ -252,11 +268,13 @@ export async function verifyModel(
   })
   let stepsReplayed = 0
   let failure = null
+  const replayed = new Set()
   const baselineOutcomes = new Map()
   for (const trace of simulation.traces) {
     const outcome = replayTrace(adapter, trace)
     baselineOutcomes.set(trace.index, outcome)
     stepsReplayed += outcome.stepsReplayed
+    for (const action of outcome.actions) replayed.add(action)
     if (!outcome.ok) {
       const shrunk = await shrinkFailedTrace(adapter, trace, outcome)
       failure = {
@@ -275,7 +293,6 @@ export async function verifyModel(
   const controls = runControls
     ? await verifyNegativeControls(adapter, simulation, baselineOutcomes)
     : []
-  const controlsOk = controls.every((entry) => entry.caught)
   return {
     id: adapter.id,
     name: adapter.name,
@@ -286,7 +303,7 @@ export async function verifyModel(
     depth,
     traces: simulation.traces.length,
     stepsReplayed,
-    ok: failure === null && controlsOk,
+    ...judgeReplay(adapter, { failure, controls, replayed }),
     ...(failure ? { failure } : {}),
     controls,
   }
@@ -297,7 +314,7 @@ function parseCliArgs(argv) {
     help: false,
     install: false,
     runControls: true,
-    traces: DEFAULT_TRACES,
+    traces: undefined,
     depth: DEFAULT_DEPTH,
     seed: undefined,
     models: new Set(),
@@ -354,7 +371,7 @@ async function main() {
     }
   }
   if (args.help) return { ok: true, usage: USAGE }
-  if (args.traces < 1 || args.depth < 1) {
+  if ((args.traces !== undefined && args.traces < 1) || args.depth < 1) {
     process.exitCode = 2
     return { ok: false, error: "invalid-arguments", usage: USAGE }
   }
@@ -385,7 +402,7 @@ async function main() {
     const results = []
     for (const adapter of selected) {
       process.stderr.write(
-        `Replaying ${adapter.name} (seed=${args.seed ?? adapter.defaultSeed}, traces=${args.traces}, depth=${args.depth})...\n`,
+        `Replaying ${adapter.name} (seed=${args.seed ?? adapter.defaultSeed}, traces=${tracesFor(adapter, args.traces)}, depth=${args.depth})...\n`,
       )
       const outcome = await verifyModel(adapter, {
         root,
@@ -403,7 +420,6 @@ async function main() {
     process.exitCode = ok ? 0 : 1
     return {
       ok,
-      tracesPerModel: args.traces,
       depth: args.depth,
       models: results,
     }

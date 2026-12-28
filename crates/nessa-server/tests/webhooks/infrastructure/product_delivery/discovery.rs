@@ -1,4 +1,3 @@
-//! Bounded discovery, shared command availability and corruption refusal.
 use super::*;
 use crate::conversation::domain::Creation;
 
@@ -14,8 +13,6 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
     let f = Harness::with_configured(None, None, configured.to_vec()).await;
     let (mut client, _) = Client::open(f.address, &f.owner).await;
     let first = issue_share(&f, &mut client).await;
-    // Actual conversation metadata and public, authorized shares: no synthetic
-    // duplicate SQL rows and no altered runtime discovery cap.
     let mut extra = Vec::new();
     for n in 0..nessa_webhooks::application::MAX_CURSORS {
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
@@ -41,9 +38,9 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
             .unwrap();
         let shared = client
             .call(
-                "conversation.share",
+                "grants.set",
                 json!({
-                    "requestId":format!("overflow-share-{n}"), "conversationId":id.to_string(),
+                    "requestId":format!("overflow-share-{n}"), "sessionId":id.to_string(),
                     "credentialId":first, "capabilities":["read"]
                 }),
             )
@@ -56,14 +53,14 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
     params["principal"]["id"] = json!("healthy");
     params["membership"]["principalId"] = json!("healthy");
     params["membership"]["id"] = json!("healthy-member");
-    let issued = client.call("credential.issue", params).await;
+    let issued = client.call("credentials.issue", params).await;
     assert_eq!(issued["ok"], true, "{issued}");
     let second = issued["payload"]["credential"]["id"].as_str().unwrap();
     let shared = client
         .call(
-            "conversation.share",
+            "grants.set",
             json!({"requestId":"overflow-healthy-share",
-        "conversationId":f.b.to_string(), "credentialId":second, "capabilities":["read"]}),
+        "sessionId":f.b.to_string(), "credentialId":second, "capabilities":["read"]}),
         )
         .await;
     assert_eq!(shared["ok"], true, "{shared}");
@@ -74,28 +71,28 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
     if healthy.is_err() {
         let removed = client
             .call(
-                "conversation.unshare",
+                "grants.revoke",
                 json!({"requestId":"overflow-remove",
-            "conversationId":extra.last().unwrap().to_string(), "credentialId":first}),
+            "sessionId":extra.last().unwrap().to_string(), "credentialId":first}),
             )
             .await;
         let revoked = client
             .call(
-                "credential.revoke",
+                "credentials.revoke",
                 json!({"requestId":"overflow-revoke",
             "credentialId":first}),
             )
             .await;
         drop(client);
         let closed = f.close().await;
-        panic!("healthy sibling blocked; status={status:?}; unshare={removed}; revoke={revoked}; cleanup={closed:?}");
+        panic!("healthy sibling blocked; status={}; unshare={removed}; revoke={revoked}; cleanup={closed:?}", json!(status));
     }
     checked_request(&healthy.unwrap().unwrap(), &f.b);
     checked_request(&recipient.next().await, &f.b);
     two_fresh_cycles(&f).await;
     assert_eq!(
         f.runtime.status().last_refusal,
-        Some(nessa_protocol::protocol::WebhookRefusal::SourceUnavailable)
+        Some(nessa_contract_desk::shapes::WebhookRefusal::SourceUnavailable)
     );
     let connection = Connection::open(f._root.path().join("private/outbox.db")).unwrap();
     let registration = f
@@ -135,13 +132,11 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
             .await,
         Err(ConversationError::Capacity)
     ));
-    // Removing one legitimate excess grant restores exactly the original cap.
-    // The same live runtime must freshly discover and deliver the original chat.
     let removed = client
         .call(
-            "conversation.unshare",
+            "grants.revoke",
             json!({"requestId":"overflow-remove",
-        "conversationId":extra.last().unwrap().to_string(), "credentialId":first}),
+        "sessionId":extra.last().unwrap().to_string(), "credentialId":first}),
         )
         .await;
     assert_eq!(removed["ok"], true, "{removed}");
@@ -163,7 +158,7 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
     two_fresh_cycles(&f).await;
     let revoked = client
         .call(
-            "credential.revoke",
+            "credentials.revoke",
             json!({"requestId":"overflow-revoke",
         "credentialId":first}),
         )
@@ -171,7 +166,6 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
     assert_eq!(revoked["ok"], true, "{revoked}");
     f.clock.0.store(4000, Ordering::SeqCst);
     two_fresh_cycles(&f).await;
-    // Only the healthy sibling's retry can cross this fresh due boundary.
     checked_request(&recipient.next().await, &f.b);
     drop(client);
     let closed = f.close().await;
@@ -205,7 +199,7 @@ async fn malformed_discovery_metadata_still_seals_the_supervisor_without_post() 
     mount(&f, recipient.transport.clone()).await;
     tokio::time::timeout(WAIT, async {
         while f.runtime.status().native_mutations
-            != nessa_protocol::protocol::WebhookNativeMutations::Stopped
+            != nessa_contract_desk::shapes::WebhookNativeMutations::Stopped
         {
             tokio::task::yield_now().await;
         }

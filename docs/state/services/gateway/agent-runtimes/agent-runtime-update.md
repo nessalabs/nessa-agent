@@ -9,8 +9,8 @@ summary: "Kept as the design for a later phase that would run only the vendor's
   maintenance fence is built."
 parent: gateway-agent-runtime-status
 sources:
-  - crates/nessa-gateway/src/agents/application/launch_sources.rs
-  - crates/nessa-gateway/src/agents/application/accounts/admission.rs
+  - crates/nessa-gateway-machines/src/agents/application/launch_sources.rs
+  - crates/nessa-gateway-machines/src/agents/application/accounts/admission.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AgentRuntimeUpdate.tla
@@ -38,7 +38,7 @@ modelCheck:
 # Update an agent's CLI from Nessa (deferred)
 
 If a later phase builds it: `agents.updateRuntime { agent, requestId }` under
-`runtime.manage`; a per-agent maintenance slot shared with
+`agents.manage`; a per-agent maintenance slot shared with
 `setExecutablePath`; a fence in the AccountGate that refuses every opening of
 the agent; parking of idle chats only; refusal `agent_runtime_in_use` while a
 turn runs; one typed updater as an admitted opening; the answer only after

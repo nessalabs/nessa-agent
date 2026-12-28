@@ -34,6 +34,7 @@ import {
   type HostedSession,
 } from "../hosted-window.ts"
 import { lookAgain } from "../share-window.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const ORGANIZATION = "Acme Robotics"
 const OWNER_MAC = "Saurav's Mac"
@@ -49,19 +50,21 @@ async function holdImage(client: PersonClient, conversationId: string) {
   const { asImageAttachment } = await nessaClient()
   const file = {
     digest: `sha256:${createHash("sha256").update(TINY_PNG).digest("hex")}`,
-    mimeType: "image/png",
+    mediaType: "image/png",
     size: TINY_PNG.length,
   }
-  const began = await client.attachments.begin(conversationId, file)
-  const stored =
-    began.state === "stored"
-      ? began.stored
-      : await client.attachments.upload(began.ticket, {
-          mimeType: "image/png",
-          bytes: new Blob([TINY_PNG], { type: "image/png" }),
-        })
+  const { ticket } = await client.sessions.beginAttachmentUpload({
+    sessionId: conversationId,
+    ...file,
+  })
+  assert.ok(ticket, "a chat that holds nothing yet asks for the bytes")
+  const stored = await client.files.upload({
+    ticket,
+    mediaType: "image/png",
+    bytes: new Blob([TINY_PNG], { type: "image/png" }),
+  })
   const image = asImageAttachment(stored)
-  assert.ok(image, `gateway stored image attachment as ${stored.mimeType}`)
+  assert.ok(image, `gateway stored image attachment as ${stored.mediaType}`)
   return image
 }
 
@@ -130,7 +133,7 @@ export default story(
           wallNow,
           "eval-tr",
         )
-        const keys = await ownerSession.client.org.keys()
+        const keys = await ownerSession.client.organization.listKeys()
         relay = await startOrgRelay(
           gatewayBin,
           { PATH: process.env.PATH ?? "" },
@@ -174,8 +177,8 @@ export default story(
 
         const chatId = randomUUID()
         const said = `teammate-reach hello ${seed}`
-        await personal.client.conversation.create({
-          conversationId: chatId,
+        await newChat(personal.client, {
+          sessionId: chatId,
           agent: agents.claude.kind,
         })
         const image = await holdImage(personal.client, chatId)
@@ -185,12 +188,11 @@ export default story(
             { do: "end" },
           ],
         })
-        await personal.client.conversation.submit(
-          personal.client.conversation.prepare(chatId, said, [image]),
-        )
+        await sendText(personal.client, chatId, said, { attachments: [image] })
         await waitFor(
           async () =>
-            (await personal!.client.conversation.read(chatId)).messages.length > 0,
+            (await personal!.client.sessions.get({ sessionId: chatId })).messages.length >
+            0,
           (answered) => answered,
           AbortSignal.any([abort, AbortSignal.timeout(60_000)]),
           "colleague chat to answer",
@@ -202,23 +204,19 @@ export default story(
           organizationId: keys.organizationId,
         }
         const requestId = (what: string) => `tr-${seed}-${what}`
-        await personal.client.shares.grant({
-          requestId: requestId("comment"),
-          resource: { kind: "conversation", id: chatId },
-          subject,
-          access: "comment",
-        })
-        await ownerSession.client.shares.offer({
-          requestId: requestId("offer"),
-          gatewayKey,
-          subject: { kind: "person", id: teammateId },
-          title: OWNER_MAC,
-        })
+        await personal.client.sharing.setShare(
+          { resource: { kind: "session", id: chatId }, subject, access: "comment" },
+          { requestId: requestId("comment") },
+        )
+        await ownerSession.client.sharing.createShareOffer(
+          { gatewayKey, subject: { kind: "person", id: teammateId }, title: OWNER_MAC },
+          { requestId: requestId("offer") },
+        )
 
         const entry = page.locator(".shared-with-you-entry")
         const list = page.locator("[data-shared-with-you]")
         const row = page.locator(
-          `[data-shared-gateway][data-shared-row="conversation:${chatId}"]`,
+          `[data-shared-gateway][data-shared-row="session:${chatId}"]`,
         )
         let lastLookAt = 0
         const showList = async () => {
@@ -273,13 +271,15 @@ export default story(
         )
 
         const remark = `teammate remark ${seed}`
-        await chat.locator("textarea").fill(remark)
+        await chat.locator("[data-composer-field]").fill(remark)
         await chat.getByRole("button", { name: "Send", exact: true }).click({
           timeout: 10_000,
         })
         await waitFor(
           async () => {
-            const view = await personal!.client.conversation.read(chatId)
+            const view = await personal!.client.sessions.get({
+              sessionId: chatId,
+            })
             return view.notes.some((note) => note.text === remark)
           },
           (kept) => kept,
@@ -300,72 +300,73 @@ export default story(
         }, abort)
         await waitFor(
           async () =>
-            (await away.count()) === 0 && (await chat.locator("textarea").count()) > 0,
+            (await away.count()) === 0 &&
+            (await chat.locator("[data-composer-field]").count()) > 0,
           (back) => back,
           AbortSignal.any([abort, AbortSignal.timeout(REACH_MS)]),
           "chat to recover when colleague gateway returns",
         )
 
         const model = await defaultModelOf(localClient, agents.claude)
-        const madeProject = await personal.client.channels.create({
-          requestId: requestId("project"),
-          name: `Reached project ${seed}`,
-          agent: agents.claude.kind,
-          model,
-          coordinator: false,
-        })
-        const channelId = madeProject.channelId
+        const madeProject = (
+          await personal.client.projects.create(
+            {
+              name: `Reached project ${seed}`,
+              agent: agents.claude.kind,
+              model,
+              coordinator: false,
+            },
+            { requestId: requestId("project") },
+          )
+        ).project
+        const channelId = madeProject.projectId
 
         const projectSaid: string[] = []
         const chatIn = async (label: string, inProject: boolean) => {
           const conversationId = randomUUID()
-          await personal!.client.conversation.create({
-            conversationId,
+          await newChat(personal!.client, {
+            sessionId: conversationId,
             agent: agents.claude.kind,
-            ...(inProject ? { channelId } : {}),
+            ...(inProject ? { projectId: channelId } : {}),
           })
           const text = `teammate-reach ${label} ${seed}`
           await agents.claude.queueTurn({
             steps: [{ do: "text", chunks: [`reply ${label} ${seed}`] }, { do: "end" }],
           })
-          await personal!.client.conversation.submit(
-            personal!.client.conversation.prepare(conversationId, text),
-          )
+          await sendText(personal!.client, conversationId, text)
           await waitFor(
             async () =>
-              (await personal!.client.conversation.read(conversationId)).messages.length >
-              0,
+              (await personal!.client.sessions.get({ sessionId: conversationId }))
+                .messages.length > 0,
             (done) => done,
             AbortSignal.any([abort, AbortSignal.timeout(60_000)]),
             `colleague ${label} chat to answer`,
           )
-          return { conversationId, text }
+          return { sessionId: conversationId, text }
         }
         for (const label of ["first", "second"]) {
           const created = await chatIn(label, true)
           projectSaid.push(created.text)
         }
         const outside = await chatIn("outside", false)
-        const { issueId } = await personal.client.issues.create({
-          projectId: channelId,
-          title: `Reached task ${seed}`,
-          description: "What should be true: a teammate reads it over the bridge.",
-        })
-        await personal.client.shares.grant({
-          requestId: requestId("project-read"),
-          resource: { kind: "channel", id: channelId },
-          subject,
-          access: "read",
-        })
-        await personal.client.shares.grant({
-          requestId: requestId("issue-comment"),
-          resource: { kind: "issue", id: issueId },
-          subject,
-          access: "comment",
-        })
+        const { issueId } = (
+          await personal.client.issues.create({
+            projectId: channelId,
+            title: `Reached task ${seed}`,
+            description: "What should be true: a teammate reads it over the bridge.",
+          })
+        ).issue
+        await personal.client.sharing.setShare(
+          { resource: { kind: "project", id: channelId }, subject, access: "read" },
+          { requestId: requestId("project-read") },
+        )
+        await personal.client.sharing.setShare(
+          { resource: { kind: "issue", id: issueId }, subject, access: "comment" },
+          { requestId: requestId("issue-comment") },
+        )
 
         const projectRow = page.locator(
-          `[data-shared-gateway][data-shared-row="channel:${channelId}"]`,
+          `[data-shared-gateway][data-shared-row="project:${channelId}"]`,
         )
         const issueRow = page.locator(
           `[data-shared-gateway][data-shared-row="issue:${issueId}"]`,
@@ -396,7 +397,7 @@ export default story(
         })
         await waitFor(
           async () => {
-            const read = await personal!.client.issues.read(issueId)
+            const read = await personal!.client.issues.get({ issueId: issueId })
             return read.entries.some((entry) => entry.body === issueRemark)
           },
           (landed) => landed,
@@ -420,7 +421,7 @@ export default story(
           nodes.map((node) => (node as HTMLElement).dataset.chat ?? ""),
         )
         assert.equal(
-          chatIds.some((id) => id.includes(outside.conversationId)),
+          chatIds.some((id) => id.includes(outside.sessionId)),
           false,
           "outside chat is not listed in shared project",
         )
@@ -451,7 +452,7 @@ export default story(
         await showList()
         await projectRow.click()
 
-        await personal.client.org.unlink()
+        await personal.client.organization.unlink()
         await waitFor(
           async () =>
             (await page.locator(".shared-ended[data-shared-ended]").count()) > 0 ||
@@ -472,7 +473,7 @@ export default story(
         await showTasksView(page)
       } finally {
         try {
-          await localClient.org.unlink().catch(() => {})
+          await localClient.organization.unlink().catch(() => {})
           await forgetOrganizationGateway(ownerWindow.page, org.url, abort)
         } finally {
           await ownerWindow.close()

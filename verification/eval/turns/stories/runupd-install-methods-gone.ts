@@ -38,7 +38,6 @@ export default story(
       "protocol/product/manifest.json",
       "protocol/product/surface-hints.json",
       "packages/nessa-client/src/generated/product.ts",
-      "packages/nessa-client/src/generated/catalog.ts",
     ])
       assert.doesNotMatch(
         readFileSync(join(repoRoot, file), "utf8"),

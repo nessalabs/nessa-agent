@@ -1,7 +1,3 @@
-//! GTK places browser children in the desktop window's coordinate system on
-//! both Wayland and X11. The primary webview stays two levels below GtkWindow
-//! because Tauri's undecorated resize handler depends on that hierarchy.
-
 use gtk::{glib::Cast, prelude::*, OverlaySignals};
 use std::{cell::Cell, ops::Deref, rc::Rc};
 use tauri::WebviewWindow;

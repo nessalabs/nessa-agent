@@ -6,6 +6,7 @@ import { STARTING, gatewayHost } from "../../src/desktop-host.mjs"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 import { sendAndExpectReply } from "../pages/workspace.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const CONNECTING_SPLASH = "[data-nessa-connecting]"
 const STARTUP_SCREEN = "[data-nessa-startup-screen]"
@@ -79,13 +80,11 @@ export default story(
     await agent.queueTurn({
       steps: [{ do: "text", chunks: [initialReply] }, { do: "end" }],
     })
-    await client.conversation.create({ conversationId, agent: agent.kind })
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, "launch seed prompt"),
-    )
+    await newChat(client, { sessionId: conversationId, agent: agent.kind })
+    await sendText(client, conversationId, "launch seed prompt")
     await waitFor(
       async () => {
-        const view = await client.conversation.read(conversationId)
+        const view = await client.sessions.get({ sessionId: conversationId })
         return view.messages.some((message) => message.status === "completed")
       },
       (done) => done,

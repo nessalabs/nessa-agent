@@ -1,8 +1,7 @@
 import assert from "node:assert/strict"
-import type { ConversationView } from "@nessa/client"
+import type { SessionView } from "@nessa/client/internal"
 import type { Page } from "playwright"
 import {
-  NotReachedError,
   waitFor,
   type AgentHandle,
   type AgentKind,
@@ -30,10 +29,10 @@ export async function seedSelection(
     mode,
   )
   assert.equal(firstTurn.status, "completed")
-  const before = await client.conversation.read(conversationId)
+  const before = await client.sessions.get({ sessionId: conversationId })
   assert.equal(before.approvalMode, mode)
   assert.equal(before.runtime?.agent, from)
-  const { agents } = await client.agents.list()
+  const { items: agents } = await client.agents.list()
   const current = agents
     .find((entry) => entry.agent === from)
     ?.models.find((model) => model.modelId === before.model)
@@ -43,15 +42,10 @@ export async function seedSelection(
   const target = next.models.find((model) =>
     from === to ? model.modelId !== current.modelId : model.modelId === next.defaultModel,
   )
-  if (!target && from === "opencode" && to === "opencode" && next.models.length === 1)
-    throw new NotReachedError(
-      ["agent.mock.opencode"],
-      "The gateway lists only the configured OpenCode model. A handoff needs a second model.",
-    )
   assert.ok(target, `No selectable target for ${from} to ${to}`)
   return {
     client,
-    conversationId,
+    sessionId: conversationId,
     firstTurn,
     current,
     target,
@@ -80,7 +74,7 @@ export async function completedSelection(
   seen: ReadonlySet<string>,
   modelId = selection.target.modelId,
 ) {
-  const { client, conversationId, abort } = selection
+  const { client, sessionId: conversationId, abort } = selection
   const pane = page.locator(chat.focusedPane)
   const reply = `Running on ${modelId}`
   const messages = pane.locator('.workspace-message[data-role="agent"]')
@@ -112,7 +106,7 @@ export async function completedSelection(
 }
 
 export async function sendSelection(selection: Selection, page: Page) {
-  const { client, conversationId, target, destination } = selection
+  const { client, sessionId: conversationId, target, destination } = selection
   const dock = page.locator(chat.dock)
   await pickModel(page, dock, target.displayName)
   await queueModelReply(destination)
@@ -159,14 +153,14 @@ export async function assertClaudeControl(selection: Selection) {
 export async function assertHandoff(
   selection: Selection,
   page: Page,
-  view: ConversationView,
+  view: SessionView,
   priorPrompts = 0,
 ) {
   const { firstTurn, current, target, source, destination, seed, abort } = selection
   assert.equal(view.handoffs.length, 1)
   const [handoff] = view.handoffs
   assert.equal(handoff.kind, "switch")
-  assert.equal(handoff.afterExecutionId, firstTurn.executionId)
+  assert.equal(handoff.afterTurnId, firstTurn.turnId)
   assert.deepEqual(handoff.from, { agent: source.kind, model: current.modelId })
   assert.deepEqual(handoff.to, { agent: destination.kind, model: target.modelId })
   const prompts = (await promptFrames(destination)).slice(priorPrompts)

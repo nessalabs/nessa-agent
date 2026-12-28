@@ -1,5 +1,3 @@
-//! The attachment service over doubles: tickets, uploads, normalization,
-//! release, and what reaches the audit port when each of them fails.
 use super::*;
 use crate::application::{
     ReleaseEvidence, ReleaseReport, RemovedBlob, RetiredHold, RetirementEvidence,
@@ -16,7 +14,7 @@ use crate::test_support::{
     RecordingAudit, StubNormalizer, CONVERSATION, NOW_MS, OTHER_CONVERSATION,
 };
 use futures_util::FutureExt;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use serde_json::Value;
 use std::{
     io::Write,
@@ -32,7 +30,6 @@ use tokio::sync::{Notify, Semaphore};
 const PDF: &str = "application/pdf";
 const BYTES: &[u8] = b"twenty bytes of file";
 
-/// Bounded only in total, for tests that are not about the narrower bounds.
 fn tickets(total: usize) -> TicketLimits {
     TicketLimits {
         total,
@@ -59,8 +56,6 @@ fn rejected(reason: UploadRejection) -> UploadError {
         evidence: AuditDelivery::Recorded,
     }
 }
-/// Nothing was kept, nothing is pending, nothing is still staged, and the one
-/// record says why, of the file and caller the ticket named.
 fn assert_refused(fixture: &Fixture, media_type: &str, reason: UploadRejection) {
     assert_eq!(fixture.store.blob_count(), 0);
     assert!(fixture.store.held().is_empty());
@@ -111,7 +106,6 @@ async fn an_upload_becomes_a_hold_attributed_to_the_ticket_and_begin_then_needs_
         .receive(&ticket.expose(), None, ChannelBody::of(BYTES, 3))
         .await
         .unwrap();
-    // Not an image, so it is kept exactly as it arrived.
     assert_eq!(stored, attachment(BYTES, PDF));
     assert_eq!(fixture.store.blob(digest_of(BYTES)).unwrap(), BYTES);
     assert!(fixture.normalizer.seen.lock().unwrap().is_empty());
@@ -128,7 +122,6 @@ async fn an_upload_becomes_a_hold_attributed_to_the_ticket_and_begin_then_needs_
     assert_eq!(hold.ticket_issued_at_ms(), NOW_MS);
     assert_eq!(hold.uploaded_at_ms(), NOW_MS + 5);
 
-    // The same file again needs nothing; a different description of it does.
     assert_eq!(
         fixture
             .service
@@ -193,7 +186,6 @@ async fn beginning_in_a_conversation_the_caller_does_not_own_is_not_found_and_is
             .await,
         Err(BeginError::Unavailable)
     );
-    // No ticket was made for any of them: the first secret is still unissued.
     fixture.ownership.unavailable.store(false, Ordering::SeqCst);
     assert_eq!(
         fixture.ticket(CONVERSATION, BYTES, PDF).await,
@@ -250,7 +242,6 @@ async fn a_ticket_works_once_even_when_its_upload_failed() {
         Err(UploadError::TicketInvalid)
     );
 
-    // A failed upload spends the ticket just the same: the caller begins again.
     let failed = fixture.ticket(OTHER_CONVERSATION, BYTES, PDF).await;
     assert_eq!(
         fixture
@@ -294,7 +285,6 @@ async fn an_expired_ticket_is_refused_and_recorded_as_nobodys_doing() {
             evidence: AuditDelivery::Recorded
         })
     );
-    // The next begin accounts for the one nobody came back for.
     assert!(matches!(
         fixture
             .service
@@ -351,7 +341,6 @@ async fn an_expiry_that_cannot_be_recorded_fails_the_begin_but_the_tickets_are_s
         Err(BeginError::Audit)
     );
     fixture.audit.refusing.store(false, Ordering::SeqCst);
-    // The expired ticket no longer occupies the book's only place, or works.
     let fresh = fixture.ticket(CONVERSATION, BYTES, PDF).await;
     assert!(fresh != stale);
     assert_eq!(
@@ -368,7 +357,6 @@ async fn an_expiry_that_cannot_be_recorded_fails_the_begin_but_the_tickets_are_s
         .await
         .unwrap();
 
-    // Presented rather than swept, the refusal itself says its evidence was lost.
     let late = fixture.ticket(OTHER_CONVERSATION, b"late", PDF).await;
     fixture.clock.set(NOW_MS + 3 * TICKET_LIFETIME_MS);
     fixture.audit.refusing.store(true, Ordering::SeqCst);
@@ -401,7 +389,6 @@ async fn outstanding_tickets_are_bounded_across_every_caller() {
             .await,
         Err(BeginError::Capacity)
     );
-    // Using a ticket frees its place.
     fixture
         .service
         .receive(&first, None, ChannelBody::of(b"one", 64))
@@ -412,10 +399,6 @@ async fn outstanding_tickets_are_bounded_across_every_caller() {
 
 #[tokio::test]
 async fn bytes_that_are_not_the_described_file_are_never_kept() {
-    // Too short, right length but other bytes, and a declared length that
-    // already disagrees before a byte is read. The last is declared an image,
-    // which the normalizer must never be shown: nothing is prepared from bytes
-    // that have not proved to be the file the ticket described.
     for (media_type, sent, declared, reason) in [
         (PDF, &BYTES[..19], None, UploadRejection::SizeMismatch),
         (PDF, BYTES, Some(21), UploadRejection::SizeMismatch),
@@ -450,8 +433,6 @@ async fn a_body_that_runs_long_is_abandoned_at_the_first_byte_too_many() {
     let fixture = fixture();
     let ticket = fixture.ticket(CONVERSATION, BYTES, PDF).await;
     let (sender, body) = ChannelBody::open();
-    // Twenty bytes were promised. The sender stays open with far more behind
-    // it: only reading on would reach the end, and the service must not.
     for _ in 0..3 {
         sender.send(Ok(vec![b'x'; 8])).unwrap();
     }
@@ -487,16 +468,13 @@ async fn a_caller_that_goes_away_mid_upload_does_not_take_the_evidence_with_it()
     let ticket = fixture.ticket(CONVERSATION, BYTES, PDF).await;
     let (sender, body) = ChannelBody::open();
     sender.send(Ok(BYTES[..10].to_vec())).unwrap();
-    // Issuing the ticket was itself recorded; wait for the record after that one.
     fixture.audit.recorded.notified().await;
     let service = fixture.service.clone();
     let presented = ticket.clone();
     let request = tokio::spawn(async move { service.receive(&presented, None, body).await });
-    // The handler is dropped while the transfer waits for more bytes...
     fixture.store.wrote(10).await;
     request.abort();
     assert!(request.await.unwrap_err().is_cancelled());
-    // ...and then the connection it was reading from closes.
     sender.send(Err(UploadInterrupted)).unwrap();
     fixture.audit.recorded.notified().await;
     assert_refused(&fixture, PDF, UploadRejection::UploadInterrupted);
@@ -555,7 +533,6 @@ async fn uploads_in_progress_are_bounded_and_a_refused_one_keeps_its_ticket() {
     sender.send(Ok(BYTES[10..].to_vec())).unwrap();
     drop(sender);
     upload.await.unwrap().unwrap();
-    // Busy refused the request, not the ticket.
     fixture
         .service
         .receive(&waiting, None, ChannelBody::of(BYTES, 64))
@@ -604,9 +581,6 @@ async fn storage_that_fails_is_a_refusal_with_evidence_not_a_hold() {
 
 #[tokio::test(start_paused = true)]
 async fn a_hold_that_cannot_be_recorded_is_taken_back() {
-    // The sink refuses the creation record, and the sink takes it and never
-    // answers, which may yet commit it: the same failure either way, and the
-    // trail never ends on "held" for a hold that is gone.
     for never_answers in [false, true] {
         let fixture = fixture();
         let ticket = fixture.ticket(CONVERSATION, BYTES, PDF).await;
@@ -637,8 +611,6 @@ async fn a_hold_that_cannot_be_recorded_is_taken_back() {
         );
     }
 
-    // Bytes another conversation already holds survive the taking back, and a
-    // hold that could not be taken back is left pending, which nothing sees.
     let fixture = fixture();
     fixture.upload(OTHER_CONVERSATION, BYTES, PDF).await;
     let again = fixture.ticket(CONVERSATION, BYTES, PDF).await;
@@ -694,12 +666,10 @@ async fn an_image_is_held_as_its_normalized_self_and_recognized_by_what_was_uplo
     let stored = fixture.upload(CONVERSATION, original, "image/heic").await;
 
     assert_eq!(stored, attachment(normalized, "image/jpeg"));
-    // The normalizer was shown the bytes that arrived, once.
     assert_eq!(
         *fixture.normalizer.seen.lock().unwrap(),
         [original.to_vec()]
     );
-    // Only the normalized bytes are kept, under their own digest.
     assert_eq!(fixture.store.blob(stored.digest()).unwrap(), normalized);
     assert!(fixture.store.blob(digest_of(original)).is_none());
     assert_eq!(fixture.store.blob_count(), 1);
@@ -718,7 +688,6 @@ async fn an_image_is_held_as_its_normalized_self_and_recognized_by_what_was_uplo
         .holds(&organization_id, &conversation_id, &stored)
         .await
         .unwrap());
-    // A message cannot refer to the file that was sent, only the one kept.
     assert!(!fixture
         .service
         .holds(
@@ -728,7 +697,6 @@ async fn an_image_is_held_as_its_normalized_self_and_recognized_by_what_was_uplo
         )
         .await
         .unwrap());
-    // Beginning the same upload again answers with what to refer to.
     assert_eq!(
         fixture
             .service
@@ -740,7 +708,6 @@ async fn an_image_is_held_as_its_normalized_self_and_recognized_by_what_was_uplo
             .unwrap(),
         BeginOutcome::Stored(stored.clone())
     );
-    // The stored file was never uploaded, so describing it starts an upload.
     assert!(matches!(
         fixture
             .service
@@ -756,9 +723,6 @@ async fn an_image_is_held_as_its_normalized_self_and_recognized_by_what_was_uplo
 
 #[tokio::test]
 async fn an_image_that_cannot_be_normalized_is_refused_for_its_own_reason() {
-    // Every way preparing an image can fail, in one table: what the normalizer
-    // refuses, and what it answers that no message could ever name. It is
-    // outside code, so what it hands back is checked as hard as what it reads.
     for (answer, reason) in [
         (
             StubNormalizer::failing(NormalizeError::Unsupported),
@@ -772,8 +736,6 @@ async fn an_image_that_cannot_be_normalized_is_refused_for_its_own_reason() {
             StubNormalizer::failing(NormalizeError::Failed),
             UploadRejection::NormalizationFailed,
         ),
-        // A ticket for an image only exists where images are offered, so a
-        // normalizer that then says it prepares none is a broken normalizer.
         (
             StubNormalizer::failing(NormalizeError::NotOffered),
             UploadRejection::ImageInputUnsupported,
@@ -790,8 +752,6 @@ async fn an_image_that_cannot_be_normalized_is_refused_for_its_own_reason() {
             StubNormalizer::producing(b"%PDF", "application/pdf"),
             UploadRejection::NormalizationFailed,
         ),
-        // Not an encoding a message may name, and over a message's per-image
-        // size: the hold's own rule refuses both.
         (
             StubNormalizer::producing(b"small", "image/bmp"),
             UploadRejection::NormalizationFailed,
@@ -813,7 +773,6 @@ async fn an_image_that_cannot_be_normalized_is_refused_for_its_own_reason() {
         assert_refused(&fixture, "image/png", reason);
     }
 
-    // The largest image a message can name is kept.
     let largest = vec![7_u8; 5 * 1024 * 1024];
     let fixture = Fixture::with_normalizer(
         AttachmentLimits::default(),
@@ -841,15 +800,11 @@ async fn a_gateway_offered_no_images_issues_no_ticket_for_one() {
                     begin_request(CONVERSATION, BYTES, media_type)
                 )
                 .await,
-            // Not a bad file: a perfectly good one, for a model offered none.
             Err(BeginError::ImagesUnsupported),
             "{media_type}"
         );
     }
-    // Nothing was permitted, so nothing was recorded and no secret was spent.
     assert!(fixture.audit.taken_all().is_empty());
-    // Anything else is stored as ever: the gateway takes files, the model
-    // takes images, and only the second of those is missing here.
     let stored = fixture.upload(CONVERSATION, BYTES, PDF).await;
     assert_eq!(stored, attachment(BYTES, PDF));
     assert!(fixture.normalizer.seen.lock().unwrap().is_empty());
@@ -861,7 +816,7 @@ async fn spec_catalog_010_an_image_is_fitted_to_its_own_conversations_model() {
     normalizer.only = Some(nessa_types::agents::AgentId::CLAUDE);
     let fixture = Fixture::with_normalizer(AttachmentLimits::default(), normalizer);
     fixture.ownership.models.lock().unwrap().insert(
-        nessa_protocol::conversation::domain::ConversationId::new(OTHER_CONVERSATION).unwrap(),
+        nessa_conversation_core::ConversationId::new(OTHER_CONVERSATION).unwrap(),
         ImageModel::new(
             nessa_types::agents::AgentId::OPENCODE,
             "opencode/minimax-m3",
@@ -899,8 +854,6 @@ async fn a_release_withdraws_the_conversations_unused_tickets_in_the_closers_nam
         .await
         .unwrap();
 
-    // Only this conversation's ticket, and the caller it was issued to is
-    // part of what was withdrawn rather than who withdrew it.
     let records = fixture.audit.taken();
     let [AttachmentAuditRecord::TicketWithdrawn { ticket, release }] = records.as_slice() else {
         panic!("one withdrawal expected, got {records:?}")
@@ -908,7 +861,6 @@ async fn a_release_withdraws_the_conversations_unused_tickets_in_the_closers_nam
     assert_eq!(ticket.conversation_id(), &conversation(CONVERSATION));
     assert_eq!(ticket.caller().principal_id(), &principal("owner"));
     assert_eq!(release.caller.principal_id(), &principal("closer"));
-    // Nothing can arrive in the closed conversation; the other is unaffected.
     assert_eq!(
         fixture
             .service
@@ -923,7 +875,6 @@ async fn a_release_withdraws_the_conversations_unused_tickets_in_the_closers_nam
         .unwrap();
     assert_eq!(fixture.store.held().len(), 1);
 
-    // Withdrawn even when the store cannot be asked, and the evidence still kept.
     let stranded = fixture.ticket(CONVERSATION, b"again", PDF).await;
     fixture.audit.taken();
     fixture.store.unavailable.store(true, Ordering::SeqCst);
@@ -955,7 +906,7 @@ async fn releasing_one_file_lets_go_of_its_hold_alone() {
     fixture.upload(CONVERSATION, b"second", PDF).await;
     fixture.audit.taken();
     let request = ReleaseRequest {
-        cause: ReleaseCause::FileUnpublished,
+        cause: ReleaseCause::RevisionSettled,
         ..release_request(CONVERSATION)
     };
 
@@ -999,7 +950,6 @@ async fn one_hold_that_will_not_release_does_not_stop_the_others() {
     assert_eq!(held.len(), 1);
     assert_eq!(held[0].stored().digest(), digest_of(b"stuck"));
     assert_eq!(fixture.store.blob_count(), 1);
-    // Both that did release are on record, bytes and all.
     assert_eq!(fixture.audit.taken().len(), 4);
 
     fixture.store.unavailable.store(true, Ordering::SeqCst);
@@ -1024,7 +974,6 @@ async fn a_release_that_cannot_be_recorded_still_releases_and_says_so() {
         fixture.service.release(release_request(CONVERSATION)).await,
         Err(ReleaseError::Incomplete {
             storage_failures: 0,
-            // Two holds and two removals: every record was still attempted.
             audit_failures: 4
         })
     );
@@ -1085,9 +1034,6 @@ async fn a_refusing_sink_is_attempted_for_every_record_without_spending_the_budg
 
 #[tokio::test(start_paused = true)]
 async fn a_stalled_release_still_attempts_every_record_for_its_own_deadline() {
-    // Two holds and their two removals. The budget pays for two deadlines and
-    // a bit of a third; it must not shorten that third, and it must not skip
-    // the fourth. The caller is what the budget bounds.
     let fixture = Fixture::new(AttachmentLimits {
         audit_deadline: Duration::from_secs(5),
         audit_budget: Duration::from_secs(12),
@@ -1109,8 +1055,6 @@ async fn a_stalled_release_still_attempts_every_record_for_its_own_deadline() {
         })
     );
     assert_eq!(started.elapsed(), Duration::from_secs(12));
-    // Two attempts have used a full deadline. The third is in flight and was
-    // not cut off when the caller returned.
     assert_eq!(fixture.audit.attempts.load(Ordering::SeqCst), attempts + 3);
     assert_eq!(
         fixture.audit.durations(),
@@ -1123,8 +1067,6 @@ async fn a_stalled_release_still_attempts_every_record_for_its_own_deadline() {
     assert_eq!(fixture.audit.attempts.load(Ordering::SeqCst), attempts + 3);
     assert_eq!(fixture.audit.durations().len(), 2);
 
-    // Past the fourth deadline. A sleep that lands on it can be polled before
-    // the attempt's own timer, and then the drop has not been timed yet.
     tokio::time::sleep(Duration::from_secs(7)).await;
     assert_eq!(fixture.audit.attempts.load(Ordering::SeqCst), attempts + 4);
     assert_eq!(fixture.audit.durations(), vec![Duration::from_secs(5); 4]);
@@ -1200,8 +1142,6 @@ async fn expired_tickets_free_their_places_before_the_sweep_is_acknowledged() {
             .await,
         Err(BeginError::Audit)
     );
-    // One expiry attempt is still inside its own deadline. The tickets are
-    // already gone, so the book can issue again.
     fixture.audit.stalled.store(false, Ordering::SeqCst);
     for request_id in ["four", "five", "six", "seven"] {
         fixture
@@ -1297,7 +1237,6 @@ async fn a_late_accept_after_the_caller_stops_does_not_change_the_count() {
     let service = fixture.service.clone();
     let release = tokio::spawn(async move { service.release(release_request(CONVERSATION)).await });
     fixture.audit.entered.notified().await;
-    // The pre-wait reap has returned. The next one is after the count freezes.
     let resume_reap = fixture.service.hold_the_next_reap_for_test();
     let reached = fixture.service.reap_reached().notified();
     tokio::time::sleep(Duration::from_secs(1)).await;
@@ -1406,8 +1345,6 @@ async fn a_second_phase_enters_when_the_permit_is_released() {
     tokio::time::sleep(Duration::from_secs(1)).await;
     let seen = fixture.audit.conversations();
     assert_eq!(&seen[before..], &[conversation(CONVERSATION)]);
-    // One second past the deadline. The permit has been released, and the
-    // other phase was already waiting on it.
     tokio::time::sleep(Duration::from_secs(5)).await;
     let seen = fixture.audit.conversations();
     let bulk = &seen[before..];
@@ -1513,9 +1450,6 @@ async fn a_panicked_delivery_does_not_drop_the_next_phase_s_records() {
     }
     fixture.audit.panic_in_record.store(false, Ordering::SeqCst);
 
-    // The other conversation still has its hold. Its release must own those
-    // records before the parked panic is resumed. Beginning again would sweep,
-    // and an empty sweep would resume that panic before any new records existed.
     let before = fixture.audit.attempts.load(Ordering::SeqCst);
     let caught = AssertUnwindSafe(fixture.service.release(release_request(OTHER_CONVERSATION)))
         .catch_unwind()
@@ -1557,8 +1491,6 @@ async fn an_empty_phase_surfaces_a_panicked_delivery() {
 #[tokio::test]
 async fn a_parked_bulk_panic_does_not_reject_a_later_upload() {
     let fixture = fixture();
-    // Issued first. begin is a phase caller, so issuing after the panic is
-    // parked would resume it here instead of inside the upload.
     let ticket = fixture.ticket(OTHER_CONVERSATION, BYTES, PDF).await;
     fixture.upload(CONVERSATION, BYTES, PDF).await;
     fixture.audit.taken_all();
@@ -1593,8 +1525,6 @@ async fn a_parked_bulk_panic_does_not_reject_a_later_upload() {
     assert_eq!(hold.stored(), &attachment(BYTES, PDF));
     assert_eq!(hold.conversation_id(), &conversation(OTHER_CONVERSATION));
 
-    // The upload did not await the parked task, so a later release still
-    // surfaces that panic.
     let caught = AssertUnwindSafe(fixture.service.release(release_request(CONVERSATION)))
         .catch_unwind()
         .await;
@@ -1620,8 +1550,6 @@ async fn a_second_parked_panic_is_resumed_by_a_later_release() {
             .release(release_request(OTHER_CONVERSATION))
             .await
     });
-    // Let the second phase reach the semaphore before its caller is dropped.
-    // Aborting sooner cancels release before it parks a delivery task.
     for _ in 0..16 {
         tokio::task::yield_now().await;
     }
@@ -1690,7 +1618,6 @@ async fn a_sweep_panic_parked_beside_an_older_one_is_still_surfaced() {
         tokio::task::yield_now().await;
     }
     fixture.audit.panic_in_record.store(false, Ordering::SeqCst);
-    // The sweep's expiry record panics. The upload's own record does not.
     fixture.audit.panic_next.store(1, Ordering::SeqCst);
 
     let stored = fixture
@@ -1778,8 +1705,6 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogCapture {
     }
 }
 
-/// Wait until `ready`. The waiter is registered before the check, and a
-/// permit from an earlier attempt is consumed so the check runs again.
 async fn after_signal(signal: &Notify, ready: impl Fn() -> bool) {
     let notified = signal.notified();
     tokio::pin!(notified);
@@ -1850,10 +1775,6 @@ async fn a_lost_caller_still_logs_a_deadline() {
     .await;
     caller.abort();
     let _ = caller.await;
-    // Land on the deadline, then wait until the attempt is dropped. A turn
-    // that lands on it can be polled before the attempt's own timer, and
-    // `yield_now` can resume this task without polling that timer
-    // (`a_stalled_release_still_attempts_every_record_for_its_own_deadline`).
     tokio::time::sleep(Duration::from_secs(5)).await;
     after_signal(&fixture.audit.dropped, || {
         !fixture.audit.durations().is_empty()
@@ -1911,14 +1832,10 @@ async fn an_upload_proceeds_while_an_expiry_sweep_is_still_unacknowledged() {
         .any(|record| matches!(record, AttachmentAuditRecord::TicketExpired { .. })));
 }
 
-/// A bulk sink whose write keeps running after the service's deadline. The
-/// service holds admission; this sink never sees that permit. Single-record
-/// calls return at once until measuring is turned on.
 struct DetachedAudit {
     in_flight: Arc<AtomicUsize>,
     max_in_flight: Arc<AtomicUsize>,
     measured_attempts: Arc<AtomicUsize>,
-    /// Set once the uploads are done, so only the bulk release is measured.
     measure: Arc<AtomicBool>,
 }
 impl AttachmentAudit for DetachedAudit {
@@ -1973,7 +1890,6 @@ async fn a_bulk_write_that_outlives_its_deadline_releases_the_admission_slot() {
         },
     );
     let fixture_service = service.clone();
-    // Two held files, so release hands over four records.
     for bytes in [b"first".as_slice(), b"second".as_slice()] {
         let ticket = match fixture_service
             .begin(caller("org", "owner"), {
@@ -2017,7 +1933,6 @@ async fn a_bulk_write_that_outlives_its_deadline_releases_the_admission_slot() {
     );
 }
 
-/// Both uploads were released in the closer's name, for the close that asked.
 fn assert_release_records(records: &[AttachmentAuditRecord]) {
     assert_eq!(records.len(), 4, "{records:?}");
     for record in records {
@@ -2061,8 +1976,6 @@ async fn a_release_nobody_can_be_named_for_changes_nothing() {
             Err(ReleaseError::Unattributable)
         );
     }
-    // Refused before the first effect: the hold, its bytes, and the unused
-    // ticket are all as they were, and the sink was never asked.
     assert_eq!(fixture.store.held().len(), 1);
     assert_eq!(fixture.store.blob_count(), 1);
     assert_eq!(fixture.audit.attempts.load(Ordering::SeqCst), attempts);
@@ -2075,8 +1988,6 @@ async fn a_release_nobody_can_be_named_for_changes_nothing() {
 
 #[tokio::test]
 async fn a_caller_the_conversation_context_accepts_is_one_this_context_can_record() {
-    // The two rules agree, so a close the conversation context admits can
-    // never reach a release that has nobody to name.
     for identity in [
         "close-1",
         "close\u{7}1",
@@ -2108,8 +2019,6 @@ async fn a_caller_the_conversation_context_accepts_is_one_this_context_can_recor
 
     assert!(fixture.store.held().is_empty());
     assert_eq!(fixture.store.blob_count(), 0);
-    // Everything that was let go is on record, under the identifier as given,
-    // and in the closer's name rather than the uploader's.
     let records = fixture.audit.taken_all();
     assert_eq!(records.len(), 3, "{records:?}");
     for record in &records {
@@ -2138,9 +2047,6 @@ async fn a_caller_the_conversation_context_accepts_is_one_this_context_can_recor
         assert_eq!(release.requested_at_ms, NOW_MS + 9);
     }
 
-    // This MemoryStore removes completed records and returns an empty report.
-    // The real store retains retirement metadata; its retry evidence is covered
-    // by the actual durable-audit fixtures in artifacts.rs.
     fixture
         .service
         .release(release_request(CONVERSATION))
@@ -2166,7 +2072,6 @@ async fn issuing_a_ticket_is_recorded_before_the_ticket_is_handed_out() {
             .await,
         Err(BeginError::Audit)
     );
-    // The unrecorded ticket is not left outstanding: the book's one place is free.
     fixture.audit.refusing.store(false, Ordering::SeqCst);
     fixture.clock.set(NOW_MS + 3);
     fixture.ticket(OTHER_CONVERSATION, BYTES, PDF).await;
@@ -2195,7 +2100,6 @@ async fn a_begin_made_again_replaces_its_ticket_and_takes_nobody_elses_place() {
         .give(OTHER_CONVERSATION, "other-org", "victim");
     let first = fixture.ticket(CONVERSATION, BYTES, PDF).await;
     let mut latest = first.clone();
-    // Far more repeats than there are tickets in all: each one replaces the last.
     for _ in 0..100 {
         latest = fixture.ticket(CONVERSATION, BYTES, PDF).await;
     }
@@ -2217,7 +2121,6 @@ async fn a_begin_made_again_replaces_its_ticket_and_takes_nobody_elses_place() {
             .await,
         Ok(BeginOutcome::UploadRequired { .. })
     ));
-    // Only the latest works.
     assert_eq!(
         fixture
             .service
@@ -2250,7 +2153,6 @@ async fn one_conversation_and_one_organization_are_bounded_below_the_whole_gatew
         "other-org",
         "victim",
     );
-    // Different action identifiers: different requests, each with a ticket.
     fixture.ticket_as("one", CONVERSATION, BYTES, PDF).await;
     fixture.ticket_as("two", CONVERSATION, BYTES, PDF).await;
     let begin_as = |request_id: &'static str, conversation_id: &'static str| {
@@ -2267,7 +2169,6 @@ async fn one_conversation_and_one_organization_are_bounded_below_the_whole_gatew
         begin_as("four", "00000000-0000-4000-8000-0000000000a3").await,
         Err(BeginError::Capacity)
     );
-    // The organization that filled its share has not filled anyone else's.
     assert!(fixture
         .service
         .begin(
@@ -2292,7 +2193,6 @@ async fn stale_tickets_are_swept_by_every_begin_even_one_refused_for_its_own_rea
         .await;
     fixture.clock.set(NOW_MS + TICKET_LIFETIME_MS + 1);
     fixture.audit.taken_all();
-    // A begin that is refused for its own reasons still clears them out.
     assert_eq!(
         fixture
             .service
@@ -2336,9 +2236,6 @@ async fn an_upload_sweeps_the_tickets_nobody_came_back_for() {
 
 #[tokio::test]
 async fn a_conversation_that_let_go_can_hold_again_until_its_next_close() {
-    // Closing is not final: a conversation can be reopened, and nothing in its
-    // ownership record says it was closed. So uploads after a close are held
-    // like any others, and the next close lets them go.
     let fixture = fixture();
     fixture.upload(CONVERSATION, BYTES, PDF).await;
     fixture
@@ -2370,8 +2267,6 @@ async fn a_hold_that_cannot_be_made_usable_is_taken_back_and_said_to_be() {
             .await,
         Err(rejected(UploadRejection::StorageUnavailable))
     );
-    // Nothing usable, nothing pending, no bytes; and the trail, which said a
-    // hold was created, says next that it did not last.
     assert!(fixture.store.held().is_empty());
     assert_eq!(fixture.store.pending(), 0);
     assert_eq!(fixture.store.blob_count(), 0);
@@ -2394,7 +2289,6 @@ async fn a_hold_that_cannot_be_made_usable_is_taken_back_and_said_to_be() {
 async fn a_release_takes_a_pending_hold_with_it_and_the_upload_is_told_it_was_not_kept() {
     let fixture = fixture();
     let ticket = fixture.ticket(CONVERSATION, BYTES, PDF).await;
-    // The creation record waits at the sink, and will be accepted.
     let open = fixture.audit.hold_after(0, false);
     let service = fixture.service.clone();
     let entered = fixture.audit.entered.notified();
@@ -2411,7 +2305,6 @@ async fn a_release_takes_a_pending_hold_with_it_and_the_upload_is_told_it_was_no
         .unwrap();
     open.send(()).unwrap();
     assert_eq!(upload.await.unwrap(), Err(UploadError::NotKept));
-    // Nothing is left in the released conversation, usable or pending.
     assert!(fixture.store.held().is_empty());
     assert_eq!(fixture.store.pending(), 0);
     assert_eq!(fixture.store.blob_count(), 0);
@@ -2441,8 +2334,6 @@ async fn an_upload_whose_own_work_stops_still_accounts_for_the_ticket_and_the_ho
     let fixture = fixture();
     let ticket = fixture.ticket(CONVERSATION, BYTES, PDF).await;
     fixture.audit.taken_all();
-    // The ticket is spent, the bytes are published, the hold is written and
-    // recorded, and then the work stops with nothing to answer with.
     fixture.store.confirm_panics.store(true, Ordering::SeqCst);
     assert_eq!(
         fixture
@@ -2454,14 +2345,10 @@ async fn an_upload_whose_own_work_stops_still_accounts_for_the_ticket_and_the_ho
             evidence: AuditDelivery::Recorded,
         })
     );
-    // Nothing is left of it: not a usable hold, not a pending one, not bytes.
     assert!(fixture.store.held().is_empty());
     assert_eq!(fixture.store.pending(), 0);
     assert_eq!(fixture.store.blob_count(), 0);
     assert_eq!(fixture.store.staged.load(Ordering::SeqCst), 0);
-    // And the trail says what happened rather than naming some other failure:
-    // the hold was taken back because its upload never came back, and the
-    // ticket was used without producing one.
     let records = fixture.audit.taken_all();
     assert!(
         matches!(
@@ -2480,7 +2367,6 @@ async fn an_upload_whose_own_work_stops_still_accounts_for_the_ticket_and_the_ho
         ),
         "{records:?}"
     );
-    // The ticket was spent by that attempt, whatever it did or did not do.
     fixture.store.confirm_panics.store(false, Ordering::SeqCst);
     assert_eq!(
         fixture
@@ -2493,7 +2379,6 @@ async fn an_upload_whose_own_work_stops_still_accounts_for_the_ticket_and_the_ho
 
 #[tokio::test]
 async fn a_file_the_conversation_already_keeps_is_said_to_be_already_kept() {
-    // Two different photographs that normalize to the same image.
     let fixture = Fixture::with_normalizer(
         AttachmentLimits::default(),
         StubNormalizer::producing(b"same result", "image/png"),
@@ -2515,8 +2400,6 @@ async fn a_file_the_conversation_already_keeps_is_said_to_be_already_kept() {
             .unwrap(),
         kept
     );
-    // The hold is exactly the one that was there, first upload's facts and all,
-    // and the record says nothing was created.
     assert_eq!(fixture.store.held(), before);
     assert_eq!(fixture.store.pending(), 0);
     let records = fixture.audit.taken();
@@ -2534,9 +2417,6 @@ async fn a_file_the_conversation_already_keeps_is_said_to_be_already_kept() {
         &attachment(b"first photograph", "image/heic")
     );
 
-    // Unrecorded, arriving at a file the conversation already keeps is still a
-    // refusal, and nothing was created to take back: the hold that was there
-    // stays exactly as it was, and the upload is not told anything was undone.
     let again = fixture
         .ticket_as("begin-3", CONVERSATION, b"third photograph", "image/heic")
         .await;
@@ -2557,16 +2437,11 @@ async fn a_file_the_conversation_already_keeps_is_said_to_be_already_kept() {
         .holds(&organization("org"), &conversation(CONVERSATION), &kept)
         .await
         .unwrap());
-    // Nothing claims a hold was reverted, because none was made.
     assert!(fixture.audit.taken_all().is_empty());
 }
 
 #[tokio::test]
 async fn a_hold_another_upload_took_over_is_not_this_uploads_to_keep_or_to_undo() {
-    // The hold this upload wrote is confirmed by the upload of the same file
-    // that overtook it, and then this one's own confirmation fails. It has
-    // nothing left to take back and nothing of its own missing from the trail,
-    // so it is told the file was not kept rather than that evidence was lost.
     let fixture = fixture();
     let first = fixture.ticket_as("begin-1", CONVERSATION, BYTES, PDF).await;
     let second = fixture.ticket_as("begin-2", CONVERSATION, BYTES, PDF).await;
@@ -2579,7 +2454,6 @@ async fn a_hold_another_upload_took_over_is_not_this_uploads_to_keep_or_to_undo(
             .await
     });
     entered.await;
-    // The second upload takes the pending hold over and makes it usable.
     fixture
         .service
         .receive(&second, None, ChannelBody::of(BYTES, 7))
@@ -2608,8 +2482,6 @@ async fn a_hold_another_upload_took_over_is_not_this_uploads_to_keep_or_to_undo(
     assert_eq!(reverted, 0, "nothing of the first upload was left to undo");
 }
 
-/// Counts how many images are being normalized at once, and holds each until
-/// the test lets it through.
 struct GatedNormalizer {
     active: AtomicUsize,
     peak: AtomicUsize,
@@ -2625,8 +2497,6 @@ impl ImageNormalizer for GatedNormalizer {
             let active = self.active.fetch_add(1, Ordering::SeqCst) + 1;
             self.peak.fetch_max(active, Ordering::SeqCst);
             self.entered.notify_one();
-            // Each permit lets exactly one image through, so the test decides
-            // how many are let through and when.
             self.gate
                 .acquire()
                 .await
@@ -2685,8 +2555,6 @@ async fn images_are_normalized_fewer_at_a_time_than_they_are_transferred() {
                 .await
         }));
     }
-    // One image is in memory. The other cannot reach the normalizer at all
-    // while it is, so its turn comes only when the first one's is over.
     normalizer.entered.notified().await;
     assert_eq!(normalizer.active.load(Ordering::SeqCst), 1);
     let entered = normalizer.entered.notified();
@@ -2720,7 +2588,6 @@ async fn a_deleted_conversation_begins_no_upload() {
             .await,
         Err(BeginError::ConversationDeleted)
     );
-    // Somebody else is told only that there is no such conversation.
     assert_eq!(
         fixture
             .service
@@ -2731,7 +2598,6 @@ async fn a_deleted_conversation_begins_no_upload() {
             .await,
         Err(BeginError::ConversationNotFound)
     );
-    // No ticket was issued, so none was recorded.
     assert!(fixture.audit.taken_all().is_empty());
 }
 
@@ -2745,8 +2611,6 @@ async fn an_upload_whose_conversation_is_no_longer_found_is_reverted_as_not_foun
     let receiving = tokio::spawn(async move { service.receive(&ticket, None, body).await });
     fixture.store.wrote(10).await;
 
-    // While it transfers, ownership stops saying the conversation is the
-    // uploader's — and nothing says it was deleted.
     fixture.audit.taken_all();
     fixture
         .ownership
@@ -2759,7 +2623,6 @@ async fn an_upload_whose_conversation_is_no_longer_found_is_reverted_as_not_foun
     assert_eq!(receiving.await.unwrap(), Err(UploadError::NotKept));
     assert!(fixture.store.held().is_empty());
     assert_eq!(fixture.store.pending(), 0);
-    // The trail says what was found, not a deletion nobody made.
     let records = fixture.audit.taken_all();
     assert!(
         matches!(
@@ -2786,8 +2649,6 @@ async fn an_upload_finishing_after_its_conversation_was_deleted_keeps_nothing() 
     let receiving = tokio::spawn(async move { service.receive(&ticket, None, body).await });
     fixture.store.wrote(10).await;
 
-    // The conversation is deleted while its upload is still transferring: the
-    // tombstone first, then the release, which finds no hold yet to let go of.
     fixture
         .ownership
         .deleted
@@ -2804,14 +2665,12 @@ async fn an_upload_finishing_after_its_conversation_was_deleted_keeps_nothing() 
         .unwrap();
     fixture.audit.taken_all();
 
-    // The rest arrives, and the hold it would have written is taken back.
     sender.send(Ok(BYTES[10..].to_vec())).unwrap();
     drop(sender);
     assert_eq!(receiving.await.unwrap(), Err(UploadError::NotKept));
     assert!(fixture.store.held().is_empty());
     assert_eq!(fixture.store.pending(), 0);
     assert_eq!(fixture.store.blob_count(), 0);
-    // The trail says the hold was created and then that it did not last, and why.
     let records = fixture.audit.taken_all();
     assert!(
         matches!(
@@ -3165,8 +3024,6 @@ async fn release_report_stored_lengths_agree_before_actual_durable_audit() {
                 "false content must not become durable audit"
             );
         }
-        // Same stored content with different image declarations and uploaded
-        // lengths is legitimate normalization, not a content contradiction.
         let first = retired("image/png", 5, true);
         let second = retired("image/jpeg", 5, true);
         assert_ne!(first.hold().uploaded().size(), first.hold().stored().size());
@@ -3220,276 +3077,4 @@ async fn release_report_stored_lengths_agree_before_actual_durable_audit() {
             }
         }
     }
-}
-
-const LEASE: &str = "0b7d3a1e-0000-4000-8000-000000000001";
-
-/// What an environment offered under `LEASE`, as the conversation context
-/// builds it: who asked for the lease's work, and which lease it is.
-fn published(bytes: &[u8]) -> PublishedFile {
-    PublishedFile::new(
-        organization("org"),
-        conversation(CONVERSATION),
-        attachment(bytes, PDF),
-        Caller::new(principal("owner"), "phone", "request-1").unwrap(),
-        LEASE,
-    )
-    .unwrap()
-}
-
-/// The conversation's answer that it recorded the file.
-fn recorded() -> PublishRecord {
-    Box::new(|| Box::pin(async { true }))
-}
-
-/// The conversation's answer that it did not record the file, and whether
-/// it was ever asked.
-fn unrecorded(asked: Arc<AtomicBool>) -> PublishRecord {
-    Box::new(move || {
-        Box::pin(async move {
-            asked.store(true, Ordering::SeqCst);
-            false
-        })
-    })
-}
-
-/// A body that says whether it was ever read, and gives nothing if it is.
-struct UntouchedBody(Arc<AtomicBool>);
-impl UploadBody for UntouchedBody {
-    fn next(&mut self) -> PortFuture<'_, Option<Vec<u8>>, UploadInterrupted> {
-        self.0.store(true, Ordering::SeqCst);
-        Box::pin(async { Err(UploadInterrupted) })
-    }
-}
-
-/// A published file is held under the lease that published it, and its
-/// creation is recorded with that lease before the hold is usable.
-#[tokio::test]
-async fn a_published_file_is_held_under_its_lease() {
-    let fixture = Fixture::new(AttachmentLimits::default());
-    assert_eq!(
-        fixture
-            .service
-            .keep_published(published(BYTES), ChannelBody::of(BYTES, 7), recorded())
-            .await,
-        Ok(PublishKept::Held(attachment(BYTES, PDF)))
-    );
-    let held = fixture.store.held();
-    let [hold] = held.as_slice() else {
-        panic!("one hold expected, got {held:?}")
-    };
-    assert_eq!(hold.lease(), Some(LEASE));
-    assert_eq!(hold.uploaded(), hold.stored());
-    assert_eq!(hold.uploaded_by().action_id(), "request-1");
-    assert_eq!(hold.ticket_issued_at_ms(), NOW_MS);
-    assert_eq!(fixture.store.pending(), 0);
-    assert_eq!(
-        fixture.audit.taken(),
-        [AttachmentAuditRecord::HoldCreated { hold: hold.clone() }]
-    );
-}
-
-/// Bytes that are not the file offered, by digest or by length, or that
-/// stop before their end, are refused and recorded, and leave nothing held
-/// and nothing pending.
-#[tokio::test]
-async fn a_published_file_whose_bytes_differ_or_stop_is_refused_with_nothing_held() {
-    let longer = [BYTES, b"!"].concat();
-    for (body, expected) in [
-        (
-            ChannelBody::of(b"twenty bytes of fil!", 7),
-            UploadRejection::DigestMismatch,
-        ),
-        (ChannelBody::of(&longer, 7), UploadRejection::SizeMismatch),
-        (
-            ChannelBody::of(&BYTES[..10], 7),
-            UploadRejection::SizeMismatch,
-        ),
-        (
-            {
-                let (sender, body) = ChannelBody::open();
-                sender.send(Ok(BYTES[..10].to_vec())).unwrap();
-                sender.send(Err(UploadInterrupted)).unwrap();
-                body
-            },
-            UploadRejection::UploadInterrupted,
-        ),
-    ] {
-        let fixture = Fixture::new(AttachmentLimits::default());
-        assert_eq!(
-            fixture
-                .service
-                .keep_published(published(BYTES), body, recorded())
-                .await,
-            Err(UploadError::Rejected {
-                reason: expected,
-                evidence: AuditDelivery::Recorded,
-            }),
-            "{expected:?}"
-        );
-        assert_eq!(
-            fixture.audit.taken(),
-            [AttachmentAuditRecord::PublishRejected {
-                published: published(BYTES).offered_at(NOW_MS),
-                reason: expected,
-            }],
-            "{expected:?}"
-        );
-        assert!(fixture.store.held().is_empty(), "{expected:?}");
-        assert_eq!(fixture.store.pending(), 0, "{expected:?}");
-        assert_eq!(
-            fixture.store.staged.load(Ordering::SeqCst),
-            0,
-            "{expected:?}"
-        );
-    }
-}
-
-/// A file the conversation already holds is answered as held without one
-/// byte of it being read, and the publish is recorded against that hold.
-#[tokio::test]
-async fn a_published_file_already_held_is_never_read() {
-    let fixture = Fixture::new(AttachmentLimits::default());
-    let kept = fixture.upload(CONVERSATION, BYTES, PDF).await;
-    let before = fixture.store.held();
-    fixture.audit.taken_all();
-    fixture.clock.set(NOW_MS + 50);
-    let pulled = Arc::new(AtomicBool::new(false));
-    assert_eq!(
-        fixture
-            .service
-            .keep_published(
-                published(BYTES),
-                Box::new(UntouchedBody(pulled.clone())),
-                recorded(),
-            )
-            .await,
-        Ok(PublishKept::AlreadyHeld(kept))
-    );
-    assert!(!pulled.load(Ordering::SeqCst), "the body was read");
-    assert_eq!(fixture.store.held(), before);
-    assert_eq!(fixture.store.staged.load(Ordering::SeqCst), 0);
-    assert_eq!(
-        fixture.audit.taken(),
-        [AttachmentAuditRecord::AlreadyPublished {
-            published: published(BYTES).offered_at(NOW_MS + 50),
-            hold: before[0].clone(),
-        }]
-    );
-}
-
-/// A file whose bytes are right but that its conversation did not record
-/// is not kept: its hold, created, audited and made usable, is taken back
-/// as not recorded, and nothing is held.
-#[tokio::test]
-async fn a_published_file_its_conversation_did_not_record_is_taken_back() {
-    let fixture = Fixture::new(AttachmentLimits::default());
-    let asked = Arc::new(AtomicBool::new(false));
-    assert_eq!(
-        fixture
-            .service
-            .keep_published(
-                published(BYTES),
-                ChannelBody::of(BYTES, 7),
-                unrecorded(asked.clone())
-            )
-            .await,
-        Err(UploadError::NotKept)
-    );
-    assert!(asked.load(Ordering::SeqCst));
-    assert!(fixture.store.held().is_empty());
-    assert_eq!(fixture.store.pending(), 0);
-    let records = fixture.audit.taken();
-    let [AttachmentAuditRecord::HoldCreated { hold }, AttachmentAuditRecord::HoldReverted {
-        hold: reverted,
-        cause: RevertCause::NotRecorded,
-        was: RetiredFrom::Held,
-    }] = records.as_slice()
-    else {
-        panic!("a creation and its reversal expected, got {records:?}")
-    };
-    assert_eq!(hold, reverted);
-    assert_eq!(hold.lease(), Some(LEASE));
-}
-
-/// A file the conversation already holds, but did not record under this
-/// lease, is not answered as held, and the existing hold is left as it is;
-/// the finding was audited before the conversation was asked.
-#[tokio::test]
-async fn a_published_file_already_held_but_not_recorded_is_not_kept() {
-    let fixture = Fixture::new(AttachmentLimits::default());
-    fixture.upload(CONVERSATION, BYTES, PDF).await;
-    let before = fixture.store.held();
-    fixture.audit.taken_all();
-    let asked = Arc::new(AtomicBool::new(false));
-    let pulled = Arc::new(AtomicBool::new(false));
-    assert_eq!(
-        fixture
-            .service
-            .keep_published(
-                published(BYTES),
-                Box::new(UntouchedBody(pulled.clone())),
-                unrecorded(asked.clone()),
-            )
-            .await,
-        Err(UploadError::NotKept)
-    );
-    assert!(asked.load(Ordering::SeqCst));
-    assert!(!pulled.load(Ordering::SeqCst), "the body was read");
-    assert_eq!(fixture.store.held(), before);
-    let records = fixture.audit.taken();
-    assert!(
-        matches!(
-            records.as_slice(),
-            [AttachmentAuditRecord::AlreadyPublished { .. }]
-        ),
-        "{records:?}"
-    );
-}
-
-/// An upload kept normalized does not hold the file it came from: the
-/// same original published under a lease is read and kept as it is, and
-/// a later upload of that original is still normalized, never answered by
-/// the published hold.
-#[tokio::test]
-async fn a_normalized_upload_and_a_published_original_never_stand_for_each_other() {
-    let original = b"a very large heic photograph";
-    let fixture = Fixture::with_normalizer(
-        AttachmentLimits::default(),
-        StubNormalizer::producing(b"small jpeg", "image/jpeg"),
-    );
-    let normalized = fixture.upload(CONVERSATION, original, "image/heic").await;
-    let raw = attachment(original, "image/heic");
-    let published = PublishedFile::new(
-        organization("org"),
-        conversation(CONVERSATION),
-        raw.clone(),
-        Caller::new(principal("owner"), "phone", "request-1").unwrap(),
-        LEASE,
-    )
-    .unwrap();
-    assert_eq!(
-        fixture
-            .service
-            .keep_published(published, ChannelBody::of(original, 7), recorded())
-            .await,
-        Ok(PublishKept::Held(raw.clone()))
-    );
-    assert_eq!(fixture.store.blob(raw.digest()).unwrap(), original);
-    // An upload of the same original is normalized as any upload is.
-    let mut request = begin_request(CONVERSATION, original, "image/heic");
-    request.request_id = "begin-2".into();
-    let outcome = fixture
-        .service
-        .begin(caller("org", "owner"), request)
-        .await
-        .unwrap();
-    assert!(
-        matches!(
-            outcome,
-            BeginOutcome::Stored(ref stored) if *stored == normalized
-        ) || matches!(outcome, BeginOutcome::UploadRequired { .. }),
-        "{outcome:?}"
-    );
-    assert!(!matches!(outcome, BeginOutcome::Stored(ref stored) if *stored == raw));
 }

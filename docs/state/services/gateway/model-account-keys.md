@@ -4,15 +4,15 @@ title: "A model key change is in force once it is answered"
 kind: statechart
 status: proposed
 parent: gateway
-summary: "modelAccount.setKey and clearKey change two stores, the key row the
+summary: "modelKeys.set and clearKey change two stores, the key row the
   egress reads and the account flags the leader reads at turn admission. One
   change of an organization runs at a time, and each writes or deletes the key
   before it records its request, so an answered change is the key in use and a
   retry never answers for a key that was not written."
 sources:
   - crates/nessa-conversation/src/application/model_accounts.rs
-  - crates/nessa-conversation/src/infrastructure/agent_profiles/mod.rs
-  - crates/nessa-gateway/src/product/model_accounts.rs
+  - crates/nessa-conversation-stores/src/infrastructure/agent_profiles/mod.rs
+  - crates/nessa-gateway-machines/src/model_accounts/command.rs
   - crates/nessa-server/src/composition/stores/secrets.rs
   - docs/design/logical-gateway/enterprise-contracts.md
 sourceRevision: "ab4d0dbb4a99e0084706af6ce08d0386ff0bee96"
@@ -21,10 +21,10 @@ model:
   spec: tla/services/gateway/ModelAccountKeys.tla
   config: tla/services/gateway/ModelAccountKeys.cfg
   steps:
-    Begin: "An admin's change reads the account revision (modelAccount.get); a set
+    Begin: "An admin's change reads the account revision (modelKeys.list); a set
       probes the provider with the key."
     Replay: "A retry of a request already recorded answers its first result."
-    Stale: "The revision moved since the change read it: revision_conflict."
+    Stale: "The revision moved since the change read it: revision_moved."
     Go: "The change takes the leader's key lock (one for every key change) at the
       revision it read."
     Write: "The change writes the key (set) or deletes it (clear)."

@@ -2,6 +2,8 @@ export const previewStates = [
   "ofOne",
   "served",
   "admin",
+  "confirming",
+  "join",
   "stale",
   "ofOneStale",
   "old",

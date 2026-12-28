@@ -1,52 +1,28 @@
 #!/usr/bin/env node
-/**
- * Run the local checks that own the paths in a change, or the full local check.
- *
- * The pre-push hook is not this script either: `scripts/push-plan.mjs` owns
- * what a push runs, and never falls back to `pnpm check`.
- *
- * Required CI is not this script. `local-auth.yml` still runs every job unless
- * `scripts/documentation-only.mjs` says the change is Markdown. A narrow plan
- * here is only for a person or an agent waiting on a checkout. An empty list,
- * an unknown path, or a path this table does not own runs `pnpm check`.
- *
- * Markdown is inert only by asking `inertPath` in `documentation-only.mjs`.
- * That function is the owner of the extension rule.
- *
- *   git diff --name-only --no-renames base...head | node scripts/check-changed.mjs --plan
- *   node scripts/check-changed.mjs --plan src/panel/ui/app.tsx
- *   node scripts/check-changed.mjs --plan --git
- *   pnpm check:changed
- *
- * `--plan` prints one JSON object on stdout and runs nothing. Without it, the
- * plan is a line on stderr and the selected scripts inherit stdout. An empty
- * pipe is an empty list, which runs `pnpm check`. Paths are the arguments,
- * with or without `--`. A terminal with no arguments reads the git diff.
- * `--git` explicitly discovers changes even with non-interactive stdin; it
- * cannot be combined with paths. An empty pipe without it still runs the full check.
- */
-import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 
+import {
+  changedPaths,
+  gitOutput,
+  PNPM_SCRIPT_TOKEN,
+  readStdin,
+  runScripts,
+} from "./diff-plan-support.mjs"
 import { inertPath } from "./documentation-only.mjs"
+import { productAreas } from "./product-protocol/areas.mjs"
+import { SDK_CRATES } from "./sdk-crates.mjs"
 
-/** One `pnpm <script>` token. The Windows command line is built from this alphabet. */
-const PNPM_SCRIPT = /^pnpm ([A-Za-z0-9:_-]+)$/
-
-/**
- * The `pnpm check` chain, in its order. `package.json` owns that sequence.
- * A union of groups keeps it. A crate-only change does not run the scripts
- * ahead of it.
- */
 export function parseCheckScript(script) {
   if (typeof script !== "string" || script.length === 0) return null
   const commands = []
   for (const part of script.split("&&")) {
-    const match = part.trim().match(PNPM_SCRIPT)
-    if (!match) return null
-    commands.push(match[1])
+    const trimmed = part.trim()
+    if (!trimmed.startsWith("pnpm ")) return null
+    const name = trimmed.slice("pnpm ".length)
+    if (!PNPM_SCRIPT_TOKEN.test(name)) return null
+    commands.push(name)
   }
   return commands.length > 0 ? commands : null
 }
@@ -79,8 +55,30 @@ const GROUPS = [
     prefixes: [
       "crates/nessa-server/",
       "crates/nessa-gateway/",
+      "crates/nessa-gateway-frame-core/",
+      "crates/nessa-gateway-frame/",
+      "crates/nessa-gateway-cloud/",
+      "crates/nessa-gateway-people/",
+      "crates/nessa-gateway-live/",
+      "crates/nessa-gateway-simulators/",
+      "crates/nessa-gateway-machines/",
+      "crates/nessa-gateway-sessions/",
+      "crates/nessa-gateway-work/",
+      "crates/nessa-gateway-desk/",
+      "crates/nessa-gateway-follows/",
+      "crates/nessa-github/",
+      "crates/nessa-github-access/",
+      "crates/nessa-github-https/",
+      "crates/nessa-github-provider/",
+      "crates/nessa-keychain/",
       "crates/nessa-conversation/",
+      "crates/nessa-conversation-local/",
+      "crates/nessa-conversation-stores/",
       "crates/nessa-protocol/",
+      "crates/nessa-product-values/",
+      "crates/nessa-product-codecs/",
+      ...productAreas.map((area) => `crates/nessa-contract-${area}/`),
+      "crates/nessa-session-view/",
       "crates/nessa-projection/",
       "crates/nessa-types/",
       "crates/nessa-client-core/",
@@ -89,12 +87,19 @@ const GROUPS = [
     commands: ["server:fmt:check", "server:clippy", "server:test"],
   },
   {
-    prefixes: ["crates/nessa-local-storage/", "crates/nessa-auth/"],
+    prefixes: [
+      "crates/nessa-local-storage/",
+      "crates/nessa-auth/",
+      "crates/nessa-auth-adapters/",
+    ],
     commands: ["auth:fmt:check", "auth:clippy", "auth:test"],
   },
-  { prefixes: ["crates/nessa-sdk/"], commands: ["sdk:check"] },
+  {
+    prefixes: SDK_CRATES.map((name) => `crates/${name}/`),
+    commands: ["sdk:check"],
+  },
   { prefixes: ["crates/nessa-mcp/"], commands: ["mcp:check"] },
-  { prefixes: ["crates/nessa-local-database/"], commands: ["database:check"] },
+  { prefixes: ["crates/nessa-data/"], commands: ["database:check"] },
   { prefixes: ["crates/nessa-images/"], commands: ["images:check"] },
 ]
 
@@ -109,11 +114,6 @@ function owns(changed, group) {
   )
 }
 
-/**
- * Git paths are slash-separated. A `--` argument is not, so collapse `.` and
- * `..` before the prefix table sees them. A path that still leaves the
- * repository is unowned.
- */
 function normalizeCliPath(input) {
   if (input.includes("\n") || input.includes("\r") || input.includes("\0")) return null
   const normalized = path.posix.normalize(input.replaceAll("\\", "/"))
@@ -128,17 +128,12 @@ function normalizeCliPath(input) {
   return normalized
 }
 
-/** Selected scripts in `order`, or null when one of them is not in that list. */
 export function orderCommands(selected, order = ORDER) {
   const commands = order.filter((command) => selected.has(command))
   if (commands.length !== selected.size) return null
   return commands
 }
 
-/**
- * @param {string[]} paths
- * @returns {{ tier: "docs" | "narrow" | "full", commands: string[], reason: string }}
- */
 export function plan(paths, { git = false } = {}) {
   const changed = []
   let unknown
@@ -181,71 +176,6 @@ export function plan(paths, { git = false } = {}) {
   }
 }
 
-export function gitBase(git) {
-  const bases = ["origin/main", "main"]
-  for (const candidate of bases) {
-    const found = git(["merge-base", "HEAD", candidate])?.trim()
-    if (found) return found
-  }
-  return null
-}
-
-/** Working tree against merge-base with origin/main, plus untracked files. */
-export function changedPaths(git, base = gitBase(git)) {
-  if (!base) return []
-  const diff = git(["diff", "--name-only", "--no-renames", "-z", base])
-  const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"])
-  if (diff === null || untracked === null) return []
-  return [...new Set([...diff.split("\0"), ...untracked.split("\0")].filter(Boolean))]
-}
-
-export function gitOutput(args) {
-  const result = spawnSync("git", args, { encoding: "utf8" })
-  if (result.status !== 0) return null
-  return result.stdout
-}
-
-async function readStdin(stream) {
-  let text = ""
-  stream.setEncoding("utf8")
-  for await (const chunk of stream) text += chunk
-  return text.split("\n")
-}
-
-/**
- * How to start one package script.
- *
- * On Windows, pnpm is a `.cmd` shim. `spawnSync` without a command interpreter
- * does not launch that file, so this path uses `cmd.exe` the way Node's
- * `shell` option does: `/d /s /c` and one quoted command. Other platforms
- * spawn `pnpm` directly. The script name has to match `PNPM_SCRIPT`, which is
- * the same token `parseCheckScript` accepts, so the command line has no shell
- * metacharacters.
- */
-export function pnpmInvocation(command, platform = process.platform) {
-  if (!PNPM_SCRIPT.test(`pnpm ${command}`)) {
-    throw new Error(`pnpm script name is not one token: ${command}`)
-  }
-  if (platform === "win32") {
-    return {
-      file: process.env.comspec || process.env.ComSpec || "cmd.exe",
-      args: ["/d", "/s", "/c", `"pnpm ${command}"`],
-      options: { stdio: "inherit", windowsVerbatimArguments: true },
-    }
-  }
-  return { file: "pnpm", args: [command], options: { stdio: "inherit" } }
-}
-
-export function runScripts(commands, spawn = spawnSync, platform = process.platform) {
-  for (const command of commands) {
-    const launch = pnpmInvocation(command, platform)
-    const result = spawn(launch.file, launch.args, launch.options)
-    if (result.error) throw result.error
-    if ((result.status ?? 1) !== 0) return result.status ?? 1
-  }
-  return 0
-}
-
 const invoked = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
 if (invoked) {
   const argv = process.argv.slice(2)
@@ -264,7 +194,7 @@ if (invoked) {
   } else if (rest.length > 0) {
     paths = rest
   } else if (!process.stdin.isTTY) {
-    paths = await readStdin(process.stdin)
+    paths = (await readStdin(process.stdin)).split("\n")
   } else {
     paths = changedPaths(gitOutput)
     git = true

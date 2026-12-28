@@ -1,0 +1,14 @@
+[package]
+name = "nessa-hpke"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.88"
+publish = false
+description = "RFC 9180 base-mode sealing to an X25519 public key; no IO, the caller supplies the entropy"
+
+[dependencies]
+hpke = { version = "=0.15.3", default-features = false, features = ["alloc", "chacha", "x25519"] }
+zeroize = "=1.9.0"
+
+[lints]
+workspace = true

@@ -1,9 +1,9 @@
-use nessa_gateway::github::domain::{AccessToken, GithubAccount, GithubSignIn};
-use nessa_gateway::secrets::{SecretStore, SecretUnavailable};
+use nessa_github::domain::{AccessToken, GithubAccount, GithubSignIn};
 use nessa_github_provider::application::sign_in::{
     Generation, SignInState, SignInStore, StoreFailed,
 };
 use nessa_github_provider::infrastructure::sign_in_store::KeychainSignIns;
+use nessa_vault::application::{SecretStore, SecretUnavailable};
 use std::sync::{Arc, Mutex};
 use tempfile::TempDir;
 use zeroize::Zeroizing;

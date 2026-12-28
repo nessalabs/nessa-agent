@@ -1,6 +1,6 @@
 [package]
 name = "nessa-app"
-version = "0.2.2"
+version = "0.2.3"
 description = "Nessa — a floating agent composer"
 authors = ["Nessa Labs"]
 edition = "2021"
@@ -64,7 +64,7 @@ tauri-plugin-clipboard-manager = "2"
 wry = { version = "0.55", default-features = false, features = ["os-webview"] }
 nessa-browser-policy = { path = "../crates/nessa-browser-policy" }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
-rustls = { version = "=0.23.45", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 url = "2"
 
 # The frosted surface is a native NSVisualEffectView rather than a CSS
@@ -119,6 +119,12 @@ objc2-app-kit = { version = "0.3", features = [
   # download callback already runs on. NSPanel is what that class is.
   "NSSavePanel",
   "NSPanel",
+  # A swipe over a browser page is read from its scroll events, and the
+  # trackpad taps back.
+  "NSEvent",
+  "NSHapticFeedback",
+  "block2",
+  "objc2-core-foundation",
 ] }
 # `NSURL`, `NSString` and `NSError` are the added features: `attachments`
 # asks the filesystem for a path's content type through `NSURLContentTypeKey`,
@@ -161,6 +167,12 @@ objc2-web-kit = { version = "0.3", default-features = false, features = [
   "objc2-app-kit",
   "WKWebView",
   "WKSnapshotConfiguration",
+  "WKBackForwardList",
+  "WKBackForwardListItem",
+  "WKNavigation",
+  # A site's pop-up gets its own scripts instead of its opener's.
+  "WKUserContentController",
+  "WKWebViewConfiguration",
 ] }
 # The vault's Touch ID unlock (`vault/infrastructure/biometrics`) asks
 # `LAContext` whether this Mac can check a fingerprint, shows its prompt, and
@@ -170,21 +182,6 @@ objc2-local-authentication = { version = "0.3", default-features = false, featur
   "block2",
   "LAContext",
   "LAError",
-] }
-# Already in the tree under the same objc2 crates. `review_notices` posts and
-# takes back the notice for a waiting permission review through it: WKWebView
-# has no web notifications to do it from the page.
-objc2-user-notifications = { version = "0.3", default-features = false, features = [
-  "std",
-  "block2",
-  "UNNotification",
-  "UNNotificationContent",
-  "UNNotificationRequest",
-  "UNNotificationResponse",
-  "UNNotificationSettings",
-  "UNNotificationSound",
-  "UNNotificationTrigger",
-  "UNUserNotificationCenter",
 ] }
 # Already in the tree under objc2-app-kit. `CFRunLoop` is how
 # `traffic_lights.rs` puts the buttons back each time the main run loop is about
@@ -216,6 +213,7 @@ futures-lite = "2"
 # a hand-rolled decoder beside a cryptographic check is not worth the risk.
 [dev-dependencies]
 tempfile = "3"
+tokio = { version = "1", features = ["test-util"] }
 rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }
 minisign-verify = "0.2"
 base64 = "0.22"

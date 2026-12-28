@@ -3,9 +3,10 @@ id: desktop-workspace-usage-limits
 title: See usage and set cost limits
 kind: statechart
 status: implemented
+sourceRevision: "8fdac35e690cf63bc83772c8fbde3631352d3a63"
 parent: desktop-workspace
-summary: Settings › Teams › Usage & limits and a team's Cost limit section read
-  budget.list and usage.summary and show what they answer. A limit change is
+summary: Settings › Usage & limits and a team's Cost limit section read
+  budgets.list and usage.getSummary and show what they answer. A limit change is
   sent one at a time, naming the revision the window read and a request id
   minted once; the gateway alone decides whether it is saved and who may read.
   An answer to an older read or an older change moves nothing, and a refusal
@@ -28,11 +29,11 @@ diagramLinks: {}
 
 # See usage and set cost limits
 
-An organization admin opens Settings › Teams › Usage & limits. The tab shows
+An organization admin opens Settings › Usage & limits. The tab shows
 what the organization spent in a period, the cost of each UTC day as bars,
 and a table by team or by person with only cost and limit. A team row opens that team's people. The organization, a team and
 a person can each hold a cost limit for a day and for a month. A team's page
-has a Cost limit section, and a person's ⋯ menu there has Set cost limit….
+has a Cost limit section, and a person's ⋯ menu there and in People has Set cost limit….
 
 The gateway's side is [cost limits](../../gateway/cost-limits.md). The
 requirements are in `design/features/desktop/usage-and-limits.md`.
@@ -41,10 +42,10 @@ requirements are in `design/features/desktop/usage-and-limits.md`.
 
 | Fact | Owner | The window |
 | --- | --- | --- |
-| Which limits exist, their amounts, what was spent and when they reset | the gateway's budget store | shows `budget.list` at its revision |
-| Whether a change is saved | the gateway (`budget.set`, `budget.remove`) | sends it at the revision it read and shows the refusal |
-| Cost per team, person and day | the gateway (`usage.summary`) | shows the rows and totals as answered, sorted by cost |
-| Who may read usage and limits | the gateway | shows "Only an admin of this organization sees usage." on `forbidden`, and no Cost limit section |
+| Which limits exist, their amounts, what was spent and when they reset | the gateway's budget store | shows `budgets.list` at its revision |
+| Whether a change is saved | the gateway (`budgets.set`, `budgets.delete`) | sends it at the revision it read and shows the refusal |
+| Cost per team, person and day | the gateway (`usage.getSummary`) | shows the rows and totals as answered, sorted by cost |
+| Who may read usage and limits | the gateway | shows "Only an admin of this organization sees usage." on `not_allowed`, and no Cost limit section |
 | Which period and grouping are shown | the tab | one button each, naming the choice |
 | What is typed in the editor | the limit editor | kept through a refusal |
 | The revision a change names | `useLimits` | the larger of the last read and the last change's answer |
@@ -72,7 +73,7 @@ stateDiagram-v2
 While a change is in flight nothing else moves the editor: typing, opening
 another scope, cancelling and an answer to an older change are all dropped.
 Save does nothing for a draft that is not dollars and cents. A
-`revision_conflict` reads "Limits changed just now. Try again.", and the next
+`revision_moved` reads "Limits changed just now. Try again.", and the next
 Save names the revision read after the refusal.
 
 ## A read and what it shows
@@ -116,11 +117,10 @@ stateDiagram-v2
     Closed --> Open: asked again when Settings opens / answered
 ```
 
-The gateway owns who may see usage and limits (`budget.manage`,
-`usage.read`); the window has no fact of its own about who is an admin.
+The gateway owns who may see usage and limits (`usage.manage`); the window has no fact of its own about who is an admin.
 The window asks the limits when it connects and again each time Settings
 opens, showing the last answer while it asks so the tab strip is settled
-before a person reaches Teams. That read is the one limits read of the window
+before a person reaches the organization's tab. That read is the one limits read of the window
 (`useLimits`, held by `TeamsProvider`): the tab strip, the Usage & limits tab
 and the team page all show it, so a Try again on a page and the tab's gate
 cannot disagree. The

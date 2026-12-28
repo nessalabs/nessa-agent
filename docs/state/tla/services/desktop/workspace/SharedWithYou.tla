@@ -1,6 +1,6 @@
 ----------------------------- MODULE SharedWithYou -----------------------------
 \* The side of the person work is shared with (phase 8D). Their window reads
-\* share.received and offers what the newest answer it shows says: Read
+\* shares.listReceived and offers what the newest answer it shows says: Read
 \* only, a Comment field, or the full composer. The gateway admits each read,
 \* comment and send by the share it holds at that moment, which the owner
 \* may change, stop, or let end at any time. Only an answer that no longer
@@ -33,7 +33,7 @@ Healthy == acted
 Owner(r) == ~owns /\ changes < MaxChanges /\ r # role /\ role' = r /\ changes' = changes + 1
   /\ UNCHANGED <<owns, asked, reads, shownSeq, top, offered, ended>> /\ UNCHANGED flags
 
-\* The window reads share.received: every page of it, or only the first ones,
+\* The window reads shares.listReceived: every page of it, or only the first ones,
 \* which may leave the share that reaches them unlisted.
 Read == ~owns /\ asked < MaxSeq /\ asked' = asked + 1
   /\ \E complete \in BOOLEAN, listed \in {role, "none"} :

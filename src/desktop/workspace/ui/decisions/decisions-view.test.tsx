@@ -131,7 +131,7 @@ async function open(
               }
             : {
                 state: "decided" as const,
-                settledBy: "chat" as const,
+                settledBy: "session" as const,
                 atMs: 2,
                 text: sent.text.trim().slice(0, 1024),
               },
@@ -168,7 +168,6 @@ async function open(
   return Object.assign(source, { store })
 }
 
-/** The one element `selector` names under `from`, or a failure saying which. */
 function find<T extends Element = HTMLElement>(
   selector: string,
   from: ParentNode = document,
@@ -193,7 +192,6 @@ it("opens on the named chat's decision, with its brief beside it", async () => {
   const brief = find("[data-decisions-brief]", view())
   expect(brief.textContent).toContain("What two is about.")
   expect(brief.textContent).toContain("Why yes on two.")
-  // Its suggestion can't be undone, so that choice says so.
   expect(brief.querySelector("[data-decisions-facts]")?.textContent).toBeTruthy()
 })
 
@@ -327,7 +325,7 @@ it.each(["waiting", "replaced", "missing", "auto", "different", "withdrawn"] as 
           askedAtMs: 2,
           outcome: {
             state: "decided",
-            settledBy: "chat" as const,
+            settledBy: "session" as const,
             atMs: 3,
             text: "No one",
           },
@@ -343,7 +341,9 @@ it.each(["waiting", "replaced", "missing", "auto", "different", "withdrawn"] as 
                     ? {
                         state: "decided" as const,
                         settledBy:
-                          state === "auto" ? ("auto_pick" as const) : ("chat" as const),
+                          state === "auto"
+                            ? ("auto_pick" as const)
+                            : ("session" as const),
                         atMs: 2,
                         text: state === "auto" ? "No one" : "Yes one",
                       }
@@ -605,7 +605,7 @@ function manualDecision() {
               askedAtMs: 1,
               outcome: {
                 state: "decided" as const,
-                settledBy: "chat" as const,
+                settledBy: "session" as const,
                 atMs: 2,
                 text: "No one",
               },
@@ -755,7 +755,8 @@ it.each([
               askedAtMs: 1,
               outcome: {
                 state: "decided" as const,
-                settledBy: path === "auto" ? ("auto_pick" as const) : ("chat" as const),
+                settledBy:
+                  path === "auto" ? ("auto_pick" as const) : ("session" as const),
                 atMs: 2,
                 text: path === "different words" ? "Yes one" : "No one",
               },
@@ -950,8 +951,6 @@ it("leaves a replaced ask unticked in Accept all, so nothing unseen is sent", as
   await act(async () =>
     find<HTMLButtonElement>("[data-decisions-accept-all]", view()).click(),
   )
-  // Chat a's agent asks something new while the list is open: its
-  // suggestion can't be undone, and the person never ticked it.
   act(() =>
     source.emit({
       kind: "session",

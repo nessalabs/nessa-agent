@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
+import { NessaRpcError } from "@nessa/client/internal"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { TeamPerson } from "../model/owner"
+import type { TeamChange } from "../model/team-page"
 import type { Invited, WaitingInvite } from "../model/team-invites"
 import { useInvites, type InviteSent } from "./invites-section"
 import { PeoplePage } from "./people-page"
@@ -48,11 +50,13 @@ function Harness({
   people,
   read,
   send = () => Promise.resolve(),
+  onChange = () => Promise.resolve(),
   onPersonLimit,
 }: {
   people: readonly TeamPerson[]
   read: (after?: string) => Promise<Invited>
   send?: (sent: InviteSent) => Promise<void>
+  onChange?: (change: TeamChange) => Promise<void>
   onPersonLimit?: (person: TeamPerson, anchor: HTMLElement) => void
 }) {
   const invites = useInvites({ read, send, now: NOW })
@@ -60,6 +64,8 @@ function Harness({
     <PeoplePage
       people={{ kind: "read", value: people }}
       invites={invites}
+      onChange={onChange}
+      placeAction={(action) => action}
       {...(onPersonLimit ? { onPersonLimit } : {})}
     />
   )
@@ -91,12 +97,82 @@ const openInvitedTab = () => {
   act(() => tab.click())
 }
 
+const menuItem = (label: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (each) => each.textContent?.trim() === label,
+  )
+
+const typeName = (value: string) => {
+  const field = document.querySelector<HTMLInputElement>(
+    'input[aria-label="Person\'s name"]',
+  )
+  if (!field) throw new Error("no name field")
+  act(() => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    set?.call(field, value)
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  act(() => {
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  })
+}
+
+const everyoneRead = () =>
+  Promise.resolve<Invited>({ managed: true, invites: [], whole: true })
+
+const startRenaming = async (name: string) => {
+  const trigger = button(`Actions for ${name}`)
+  act(() => {
+    trigger?.focus()
+    trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  })
+  act(() => menuItem("Rename")?.click())
+  await flush()
+}
+
 describe("PeoplePage", () => {
+  it("[GROUP-011|test|people-shows-admins] marks the admins and nobody else", async () => {
+    act(() => root.render(<Harness people={makePeople(3)} read={everyoneRead} />))
+    await flush()
+    expect(
+      [...document.querySelectorAll(".teams-item")].map((row) => row.textContent),
+    ).toEqual(["Person 1 (you)Admin", "Person 2", "Person 3"])
+  })
+
+  it("[GROUP-011|test|people-renames] renames a person at the revision they were read at, and says why when it is refused", async () => {
+    const people = makePeople(2).map((person) => ({
+      ...person,
+      displayName: person.name,
+      revision: 7,
+    }))
+    const onChange = vi
+      .fn<(change: TeamChange) => Promise<void>>()
+      .mockResolvedValueOnce()
+      .mockRejectedValueOnce(new NessaRpcError("person_not_found", "gone"))
+    act(() =>
+      root.render(<Harness people={people} read={everyoneRead} onChange={onChange} />),
+    )
+    await flush()
+    await startRenaming("Person 2")
+    typeName("Mira")
+    await flush()
+    await startRenaming("Person 2")
+    typeName("Noor")
+    await flush()
+    expect(onChange.mock.calls).toEqual(
+      ["Mira", "Noor"].map((name) => [
+        { kind: "name", principalId: "p_2", name, revision: 7 },
+      ]),
+    )
+    expect(document.querySelector(".teams-refusal")?.textContent).toBe(
+      "That person isn't in this organization any more.",
+    )
+  })
+
   it("paginates large people lists and supports search-to-invite", async () => {
     const read = vi.fn(() =>
       Promise.resolve<Invited>({
         managed: true,
-        keeper: "gateway",
         invites: [],
         whole: true,
       }),
@@ -126,14 +202,12 @@ describe("PeoplePage", () => {
         after === undefined
           ? {
               managed: true,
-              keeper: "gateway",
               invites: [makeInvite(1), makeInvite(2)],
               whole: false,
               next: "inv_2",
             }
           : {
               managed: true,
-              keeper: "gateway",
               invites: [makeInvite(3)],
               whole: true,
             },
@@ -174,7 +248,6 @@ describe("PeoplePage", () => {
       }
       return Promise.resolve<Invited>({
         managed: true,
-        keeper: "gateway",
         invites: [makeInvite(1)],
         whole: true,
       })
@@ -192,7 +265,6 @@ describe("PeoplePage", () => {
   it("clears extra loaded pages when a withdraw is refused and restores focus to Invite… on success", async () => {
     let page1: Invited = {
       managed: true,
-      keeper: "gateway",
       invites: [makeInvite(1)],
       whole: false,
       next: "inv_1",
@@ -203,7 +275,6 @@ describe("PeoplePage", () => {
           ? page1
           : {
               managed: true,
-              keeper: "gateway",
               invites: [makeInvite(2)],
               whole: true,
             },
@@ -215,13 +286,12 @@ describe("PeoplePage", () => {
         shouldFail = false
         page1 = {
           managed: true,
-          keeper: "gateway",
           invites: [makeInvite(1)],
           whole: true,
         }
         return Promise.reject(new Error("gone"))
       }
-      page1 = { managed: true, keeper: "gateway", invites: [], whole: true }
+      page1 = { managed: true, invites: [], whole: true }
       return Promise.resolve()
     })
 

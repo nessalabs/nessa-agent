@@ -33,11 +33,22 @@ impl fmt::Debug for SecretValue {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CredentialsError(pub String);
+pub enum CredentialsError {
+    SignedOut(String),
+    Unavailable(String),
+}
+
+impl CredentialsError {
+    pub fn reason(&self) -> &str {
+        match self {
+            Self::SignedOut(reason) | Self::Unavailable(reason) => reason,
+        }
+    }
+}
 
 impl fmt::Display for CredentialsError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "no AWS keys to sign with: {}", self.0)
+        write!(formatter, "no AWS keys to sign with: {}", self.reason())
     }
 }
 

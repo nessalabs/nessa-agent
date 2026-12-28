@@ -1,3 +1,3 @@
 const SCHEMA: &str = include_str!(
-    "../../../nessa-conversation/src/infrastructure/schema.sql"
+    "../../../nessa-conversation-stores/src/infrastructure/schema.sql"
 );

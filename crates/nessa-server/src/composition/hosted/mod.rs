@@ -13,10 +13,7 @@ use nessa_aws::{
     s3::{S3Bucket, S3Error},
     AwsCredentials, AwsKeys, InstanceRoleKeys, StaticKeys, METADATA_SERVICE,
 };
-use nessa_gateway::{
-    env::{Environment, HostedSandboxes, SandboxCompute},
-    sandbox_runner::{RunnerHub, SANDBOX_RUNNER_PATH},
-};
+use nessa_gateway_host::env::{Environment, HostedSandboxes, SandboxCompute};
 use nessa_sandbox::{
     application::{
         ControllerError, PresignedDownload, PresignedUpload, RunnerArchives, RunnerSnapshot,
@@ -26,6 +23,7 @@ use nessa_sandbox::{
     infrastructure::{snapshot_id, StoredSecrets},
     EgressRule, HostName, InstanceKey, SandboxSize, SnapshotRef,
 };
+use nessa_sandbox_host::sandbox_runner::{RunnerHub, SANDBOX_RUNNER_PATH};
 
 use crate::core::RunError;
 
@@ -246,7 +244,7 @@ pub(crate) struct Hosted {
 
 impl Hosted {
     pub(crate) fn attach(&self, hub: Arc<RunnerHub>) {
-        let _ = self.runners.set(hub);
+        assert!(self.runners.set(hub).is_ok(), "runners wired once");
     }
 }
 
@@ -300,7 +298,7 @@ fn credentials_with(
     }
     InstanceRoleKeys::new(METADATA_SERVICE, AWS_CALL)
         .map(|keys| Arc::new(keys) as Arc<dyn AwsCredentials>)
-        .map_err(|error| error.0)
+        .map_err(|error| error.reason().to_owned())
 }
 
 fn reached(address: &str, default_port: u16) -> Result<EgressRule, String> {
@@ -409,7 +407,7 @@ mod tests {
     use super::super::{identity::cognito_config, stores::secrets::kms_config};
     use super::*;
     use nessa_aws::SecretValue;
-    use nessa_gateway::env::{HostedMembership, MockEnv, SandboxProviderConfig};
+    use nessa_gateway_host::env::{HostedMembership, MockEnv, SandboxProviderConfig};
     use nessa_sandbox::{application::SecretError, domain::SecretRef, Generation, SandboxId};
     use zeroize::Zeroizing;
 
@@ -479,15 +477,20 @@ mod tests {
         expires_at_ms: u64,
     ) -> Result<RunnerSnapshot, SandboxError> {
         let runners: Arc<OnceLock<Arc<dyn Uploaded>>> = Arc::default();
-        let _ = runners.set(Arc::new(Runners(reported.map(|(id, bytes)| {
-            (
-                id.to_owned(),
-                RunnerSnapshot {
-                    bytes,
-                    sha256: [7; 32],
-                },
-            )
-        }))));
+        assert!(
+            runners
+                .set(Arc::new(Runners(reported.map(|(id, bytes)| {
+                    (
+                        id.to_owned(),
+                        RunnerSnapshot {
+                            bytes,
+                            sha256: [7; 32],
+                        },
+                    )
+                }))))
+                .is_ok(),
+            "runners wired once"
+        );
         let archives = RunnerUploads {
             runners,
             stored: Arc::new(Bucket(stored)),

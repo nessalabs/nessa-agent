@@ -1,0 +1,114 @@
+import { useContext, useState } from "react"
+import { Button } from "@nessa-ui/react/button"
+import { EmptyState } from "@nessa-ui/react/empty-state"
+import { FocusView } from "@nessa-ui/react/focus-view"
+import { useWorkspaceSelector } from "../../adapters/store/hooks"
+import { selectSession, selectTranscript } from "../../adapters/store/selectors"
+import { companionNamed, simulatorView, type CompanionRef } from "../../model/companion"
+import { SimulatorsContext } from "../../../simulators/ui/simulators-context"
+import { useAppContent } from "../app-content"
+import { sharedHere } from "../share-people"
+import { ChatSimulator } from "./chat-simulator"
+import "../artifacts/artifacts.css"
+import "./chat-companion.css"
+import { RemoveFromChat } from "./remove-from-chat"
+import { useRemoveCompanion } from "./use-remove-companion"
+import type { ViewFrame } from "./view-frame"
+
+export function ChatCompanion(props: {
+  sessionId: string
+  companion: CompanionRef
+  frame: ViewFrame
+}) {
+  const simulators = useContext(SimulatorsContext)
+  const { appId, view } = props.companion
+  return simulators && appId === null && view === simulatorView ? (
+    <ChatSimulator {...props} here={simulators} />
+  ) : (
+    <CompanionPage {...props} />
+  )
+}
+
+function CompanionPage({
+  sessionId,
+  companion,
+  frame,
+}: {
+  sessionId: string
+  companion: CompanionRef
+  frame: ViewFrame
+}) {
+  const content = useAppContent()
+  const chat = useWorkspaceSelector((state) => selectSession(state, sessionId)?.title)
+  const standing = useWorkspaceSelector((state) =>
+    companionNamed(selectTranscript(state, sessionId)?.companions, companion),
+  )
+  const [last, setLast] = useState(standing)
+  if (standing && standing !== last) setLast(standing)
+  const title = standing?.title ?? last?.title ?? "Closed"
+  const { refused, remove, onCloseAutoFocus } = useRemoveCompanion({
+    sessionId,
+    companion,
+    onClose: frame.onClose,
+  })
+  return (
+    <FocusView
+      container={frame.container}
+      open
+      onCloseAutoFocus={onCloseAutoFocus}
+      onOpenChange={(next) => {
+        if (!next) frame.onClose()
+      }}
+      title={title}
+      description={chat}
+      className="artifact-view"
+      data-companion-view={companion.view}
+      sideChat={frame.sideChat}
+      toolbar={
+        <div className="artifact-toolbar">
+          <span className="artifact-toolbar-title">{title}</span>
+          {standing?.status ? (
+            <span className="artifact-toolbar-note chat-companion-status" role="status">
+              {standing.status}
+            </span>
+          ) : null}
+          <span className="artifact-toolbar-spacer" />
+          <RemoveFromChat
+            standing={standing !== undefined}
+            refused={refused}
+            onRemove={remove}
+          />
+        </div>
+      }
+    >
+      {standing && companion.appId !== null ? (
+        <div className="chat-companion-page">
+          {content?.({
+            appId: companion.appId,
+            view: companion.view,
+            place: "focus",
+            at: standing.at,
+            sessionId: sharedHere(sessionId),
+            onOpened: frame.onClose,
+          })}
+        </div>
+      ) : (
+        <div className="chat-companion-page chat-companion-closed" role="status">
+          <EmptyState
+            title={standing ? `Can’t show ${title}` : `${title} was closed`}
+            description={
+              standing
+                ? "Update Nessa to open it here."
+                : "It’s no longer beside this chat."
+            }
+            action={
+              <Button type="button" variant="outline" size="sm" onClick={frame.onClose}>
+                Back to the chat
+              </Button>
+            }
+          />
+        </div>
+      )}
+    </FocusView>
+  )
+}

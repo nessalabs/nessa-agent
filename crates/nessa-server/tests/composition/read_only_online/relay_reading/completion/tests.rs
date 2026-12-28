@@ -1,4 +1,3 @@
-//! Deterministic controls of the fixture driver, never the product's clock.
 use super::*;
 use std::cell::Cell;
 

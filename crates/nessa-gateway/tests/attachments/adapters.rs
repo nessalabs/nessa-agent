@@ -1,5 +1,3 @@
-//! The adapters other contexts reach attachments through, each against the
-//! port it implements.
 use super::*;
 use crate::conversation::domain::Creation;
 use crate::{
@@ -13,6 +11,10 @@ use crate::{
     },
     conversation_test_support::MemoryRepository,
 };
+use nessa_agent_domain::{
+    agent_execution::prompts::ImageReference, common::value_objects::ImageMediaType,
+};
+use nessa_agent_ports::agent_execution::providers::{UserImageError, UserImageSource};
 use nessa_attachments::application::{
     AttachmentLimits, AttachmentStore, ConversationOwnership, Ownership, OwnershipUnavailable,
 };
@@ -21,12 +23,8 @@ use nessa_attachments::test_support::{
     conversation, digest_of, organization, principal, Fixture, StubNormalizer, CONVERSATION,
     OTHER_CONVERSATION,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_sdk::{
-    application::agent_execution::providers::{UserImageError, UserImageSource},
-    domain::{agent_execution::prompts::ImageReference, common::value_objects::ImageMediaType},
-};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::sync::{atomic::Ordering, Arc};
 
 fn image(bytes: &[u8], media_type: ImageMediaType) -> ImageReference {
@@ -61,8 +59,6 @@ async fn a_conversation_holds_the_normalized_image_and_only_in_the_shape_it_was_
         }
     };
     assert!(asks(CONVERSATION, image(b"kept", ImageMediaType::Jpeg)).await);
-    // The right bytes under the wrong type, the uploaded file, another
-    // conversation: each is a reference this conversation cannot use.
     assert!(!asks(CONVERSATION, image(b"kept", ImageMediaType::Png)).await);
     assert!(!asks(CONVERSATION, image(b"sent", ImageMediaType::Png)).await);
     assert!(!asks(OTHER_CONVERSATION, image(b"kept", ImageMediaType::Jpeg)).await);
@@ -82,17 +78,14 @@ async fn a_conversation_holds_the_normalized_image_and_only_in_the_shape_it_was_
 
 #[tokio::test]
 async fn a_close_releases_through_the_service_and_reports_what_did_not_complete() {
-    // Released and recorded.
     let fixture = Fixture::new(AttachmentLimits::default());
     fixture.upload(CONVERSATION, b"first", "text/plain").await;
     let holds = ConversationHolds::new(fixture.service.clone(), fixture.reads());
     assert!(holds.release(release(CONVERSATION)).await.is_ok());
     assert!(fixture.store.held().is_empty());
 
-    // Released, but the evidence was lost: an audit failure, and still released.
     fixture.upload(CONVERSATION, b"second", "text/plain").await;
     fixture.audit.refusing.store(true, Ordering::SeqCst);
-    // One hold released and its bytes removed: two records, neither delivered.
     assert!(matches!(
         holds.release(release(CONVERSATION)).await,
         Err(ConversationError::AttachmentCleanup {
@@ -102,8 +95,6 @@ async fn a_close_releases_through_the_service_and_reports_what_did_not_complete(
     ));
     assert!(fixture.store.held().is_empty());
 
-    // A file still in place and evidence that was lost are different failures.
-    // Both cross the boundary; neither stands in for the other.
     for refusing in [false, true] {
         fixture.audit.refusing.store(false, Ordering::SeqCst);
         let stuck = format!("stuck {refusing}").into_bytes();
@@ -111,7 +102,6 @@ async fn a_close_releases_through_the_service_and_reports_what_did_not_complete(
         fixture.upload(CONVERSATION, b"free", "text/plain").await;
         fixture.store.stick(digest_of(&stuck));
         fixture.audit.refusing.store(refusing, Ordering::SeqCst);
-        // The first round's stuck hold is still stuck in the second.
         let (expected_storage_failures, expected_audit_failures) =
             if refusing { (2, 2) } else { (1, 0) };
         assert!(matches!(
@@ -122,7 +112,6 @@ async fn a_close_releases_through_the_service_and_reports_what_did_not_complete(
             }) if storage_failures == expected_storage_failures
                 && audit_failures == expected_audit_failures
         ));
-        // Everything that could go went; only what is stuck is still held.
         assert!(fixture
             .store
             .held()
@@ -143,8 +132,6 @@ async fn ownership_is_the_conversation_contexts_own_rule_read_without_opening_an
     }
 }
 
-/// Uploading acts on the conversation and reading a held file back is
-/// `artifact.read`; the policy answers both alike today.
 async fn ownership_by_its_access_policy(action: AccessAction) {
     let repository = Arc::new(MemoryRepository::default());
     repository
@@ -199,7 +186,6 @@ async fn ownership_by_its_access_policy(action: AccessAction) {
         owns("org", "owner", OTHER_CONVERSATION).await,
         Ok(Ownership::NotFound)
     );
-    // Deleted: its owner is told so, and anybody else is told nothing.
     repository
         .record_deletion(
             &conversation(CONVERSATION),
@@ -224,8 +210,6 @@ async fn ownership_by_its_access_policy(action: AccessAction) {
     );
 }
 
-/// A policy that cannot decide is an ownership that cannot be read, never
-/// a conversation that is not there.
 #[tokio::test]
 async fn ownership_the_policy_cannot_decide_is_unavailable() {
     struct Undecided;
@@ -282,14 +266,10 @@ async fn image_bytes_are_missing_unavailable_or_the_bytes_and_never_more_than_as
             .unwrap(),
         b"kept image"
     );
-    // By content alone: the uploaded bytes were never stored.
     assert_eq!(
         images.read(image(b"sent", ImageMediaType::Png)).await,
         Err(UserImageError::Missing)
     );
-    // A reference that claims fewer bytes gets one more than it claimed and no
-    // more, which is all the adapter needs to refuse it. This never decides
-    // `Mismatch` itself.
     let short = ImageReference::new(digest_of(b"kept image"), ImageMediaType::Png, 4).unwrap();
     assert_eq!(images.read(short).await.unwrap(), b"kept ");
 
@@ -314,15 +294,12 @@ async fn a_release_in_nobodys_name_is_refused_as_invalid_and_lets_go_of_nothing(
     assert_eq!(fixture.store.held().len(), 1);
 }
 
-/// A fetch reads a held file back through the conversation's own port, as
-/// a surface reads it: only for the conversation's owner, only while it is
-/// held as exactly that file, and never more than one range.
 #[tokio::test]
 async fn a_held_file_reads_back_for_a_fetch_only_as_its_owner_and_while_held() {
     use crate::conversation::application::{HeldRange, HeldRangeError};
+    use nessa_agent_domain::common::value_objects::MediaType as Declared;
+    use nessa_agent_ports::agent_execution::sessions::PublishedFile;
     use nessa_attachments::application::HeldReads;
-    use nessa_sdk::application::agent_execution::sessions::PublishedFile;
-    use nessa_sdk::domain::common::value_objects::MediaType as Declared;
     let fixture = Fixture::new(AttachmentLimits::default());
     let bytes: Vec<u8> = (0..HeldReads::MAX_RANGE_BYTES * 2 + 5)
         .map(|i| (i % 7) as u8)
@@ -359,7 +336,6 @@ async fn a_held_file_reads_back_for_a_fetch_only_as_its_owner_and_while_held() {
         .await
         .unwrap();
     assert_eq!(last, bytes[HeldReads::MAX_RANGE_BYTES * 2..]);
-    // Someone else's read, or the same bytes declared otherwise: not held.
     for refused in [
         range("stranger", "application/octet-stream", 0, 10),
         range("owner", "image/png", 0, 10),

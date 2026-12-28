@@ -1,18 +1,3 @@
-//! The paths a new channel names, chosen in the system's own pickers: the
-//! folder its agents work in, and the files and folders attached to it.
-//!
-//! The page only learns paths here; it never reads what is at them. The
-//! gateway checks every path again when the channel is made (it must exist,
-//! and a folder must be one agents may work in), so a path chosen here is a
-//! choice, not a grant. Linux has no picker of its own yet, so the page does
-//! not offer these there (`main.tsx`).
-//!
-//! Files and folders dragged onto the desktop window arrive the same way: the
-//! window's drag and drop belongs to the host (a DOM `File` names no path), so
-//! the host tells the page while a drag is over it and which paths it let go
-//! of, each marked a file or a folder. They are a choice too, checked again
-//! by the gateway.
-
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -27,9 +12,6 @@ use crate::attachments::{answered_within, ChosenFiles, Kind};
 use crate::desktop_window::DESKTOP_WINDOW;
 use crate::host::{PATHS_DRAGGING, PATHS_DROPPED, PATHS_DROP_BEGAN};
 
-/// Paths the picker answered with, as text. A path that is not text, or an
-/// answer that is not a path on this machine, refuses the whole choice rather
-/// than arriving one short.
 fn texts(chosen: Vec<FilePath>) -> Result<Vec<String>, String> {
     chosen
         .into_iter()
@@ -44,8 +26,6 @@ fn texts(chosen: Vec<FilePath>) -> Result<Vec<String>, String> {
         .collect()
 }
 
-/// Waits for the one answer a picker's callback sends. `None` when the person
-/// cancelled; an error when the picker never asked anybody.
 async fn answered<T: Send + 'static>(
     ask: impl FnOnce(Box<dyn FnOnce(Option<T>) + Send>),
 ) -> Result<Option<T>, String> {
@@ -59,25 +39,23 @@ async fn answered<T: Send + 'static>(
         .ok_or_else(|| "the picker did not open".to_string())
 }
 
-/// The folder the person chose for a channel; `None` when they cancelled.
 #[tauri::command]
 pub async fn choose_channel_folder(app: AppHandle) -> Result<Option<String>, String> {
-    let chosen = answered(|done| {
-        app.dialog()
-            .file()
-            .set_title("Where the channel's agents work")
-            .pick_folder(done)
-    })
-    .await?;
-    Ok(match chosen {
-        Some(folder) => texts(vec![folder])?.pop(),
-        None => None,
-    })
+    choose_folder(&app, "Where the channel's agents work")
+        .await?
+        .map(|folder| folder.into_os_string().into_string())
+        .transpose()
+        .map_err(|_| "the picker answered with a path that is not text".to_string())
 }
 
-/// Files, or folders, the person chose to attach to a channel; empty when
-/// they cancelled. One picker cannot choose both on every system, so the
-/// page asks for one kind at a time.
+pub(crate) async fn choose_folder(app: &AppHandle, title: &str) -> Result<Option<PathBuf>, String> {
+    answered(|done| app.dialog().file().set_title(title).pick_folder(done))
+        .await?
+        .map(FilePath::into_path)
+        .transpose()
+        .map_err(|error| format!("the picker answered with no path: {error}"))
+}
+
 #[tauri::command]
 pub async fn choose_channel_resources(
     app: AppHandle,
@@ -110,7 +88,6 @@ pub async fn choose_agent_program(app: AppHandle) -> Result<Option<String>, Stri
     })
 }
 
-/// The person's home folder, so the page can write paths under it from `~`.
 #[tauri::command]
 pub fn home_folder(app: AppHandle) -> Option<String> {
     app.path()
@@ -119,7 +96,6 @@ pub fn home_folder(app: AppHandle) -> Option<String> {
         .and_then(|home| home.into_os_string().into_string().ok())
 }
 
-/// One path dropped on the desktop window, as the page is told it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct DroppedPath {
     pub path: String,
@@ -133,19 +109,10 @@ pub enum DroppedKind {
     Folder,
 }
 
-/// How long one dropped path may take to say whether it is a folder. A path
-/// on a stalled network share must not hold the rest; past this it is taken
-/// as a file, which only decides its icon.
 const KIND_WAIT: Duration = Duration::from_secs(2);
 
-/// The product protocol, whose `x-channelRules` say what a channel holds.
 const PRODUCT_PROTOCOL: &str = include_str!("../../protocol/product/v1.json");
 
-/// Most paths of one drop the host looks at: what a channel holds at most,
-/// read from the published `x-channelRules.maxResources`, never retyped.
-/// Each look is a thread of its own that a stalled share can keep, so a drop
-/// of thousands looks at no more than could ever be kept; the rest are
-/// counted and the page says they did not fit.
 fn most_dropped() -> usize {
     static MOST: std::sync::LazyLock<usize> = std::sync::LazyLock::new(|| {
         let rules: serde_json::Value =
@@ -158,8 +125,6 @@ fn most_dropped() -> usize {
     *MOST
 }
 
-/// Whether a drag is over the window after `event`, when it changes that: a
-/// drag naming no paths (text, say) is nothing the page can take.
 fn dragging_after(event: &DragDropEvent) -> Option<bool> {
     match event {
         DragDropEvent::Enter { paths, .. } => Some(!paths.is_empty()),
@@ -168,12 +133,6 @@ fn dragging_after(event: &DragDropEvent) -> Option<bool> {
     }
 }
 
-/// What the page is told of `paths`: each one there, in order, with its kind.
-/// A path that is not text, or that the filesystem says is not there, is left
-/// out; the rest still go. The filesystem is the host's own port
-/// ([`ChosenFiles`], the one the panel's drops look through), asked through
-/// [`answered_within`] for every path at once, so one on a stalled share holds
-/// the drop for at most `wait`, not that once per path.
 async fn described(
     paths: Vec<PathBuf>,
     files: Arc<dyn ChosenFiles>,
@@ -193,9 +152,7 @@ async fn described(
         let kind = match look.await {
             Ok(Ok(Ok(found))) if found.kind == Kind::Directory => DroppedKind::Folder,
             Ok(Ok(Ok(_))) => DroppedKind::File,
-            // The filesystem said it is not there, or not to be read.
             Ok(Ok(Err(_))) => continue,
-            // No answer in time: kept, as a file.
             Ok(Err(_)) | Err(_) => DroppedKind::File,
         };
         described.push(DroppedPath { path, kind });
@@ -203,14 +160,11 @@ async fn described(
     described
 }
 
-/// A fresh name for one drop: what [`PATHS_DROP_BEGAN`] announces and its
-/// [`PATHS_DROPPED`] answer carries.
 fn next_drop() -> String {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     format!("d{}", NEXT.fetch_add(1, Ordering::Relaxed))
 }
 
-/// The paths of a drop the host will look at, and how many it will not.
 fn within_bound(mut paths: Vec<PathBuf>) -> (Vec<PathBuf>, usize) {
     let most = most_dropped();
     let unread = paths.len().saturating_sub(most);
@@ -218,12 +172,6 @@ fn within_bound(mut paths: Vec<PathBuf>) -> (Vec<PathBuf>, usize) {
     (paths, unread)
 }
 
-/// Handles one drag-drop event on the desktop window: tells the page while a
-/// drag carrying paths is over it, that a drop landed (at once, named), and
-/// later what it dropped under the same name. Looking at the paths happens on
-/// a spawned task, off the thread that draws, and can take up to
-/// [`KIND_WAIT`]: by then the page may be asking something else, which is why
-/// the answer is bound by name to the moment of the gesture.
 pub fn dropped_on_desktop(app: &AppHandle, event: &DragDropEvent) {
     if let Some(over) = dragging_after(event) {
         let _ = app.emit_to(
@@ -252,7 +200,6 @@ pub fn dropped_on_desktop(app: &AppHandle, event: &DragDropEvent) {
     tauri::async_runtime::spawn(async move {
         let (looked, unread) = within_bound(paths);
         let paths = described(looked, deps.files.clone(), KIND_WAIT).await;
-        // Said even when nothing is left, so the page lets go of the name.
         let _ = app.emit_to(
             DESKTOP_WINDOW,
             PATHS_DROPPED,
@@ -291,8 +238,6 @@ mod tests {
         assert_eq!(dragging_after(&over), None);
     }
 
-    /// A filesystem that answers from a list: a folder, a file, nothing
-    /// there, or a stall that never answers.
     struct Answers(Vec<(&'static str, Answer)>);
 
     #[derive(Clone, Copy)]
@@ -402,7 +347,6 @@ mod tests {
             files,
             Duration::from_millis(200),
         ));
-        // Three stalls looked at together wait one 200 ms, not three.
         assert!(
             started.elapsed() < Duration::from_millis(550),
             "the drop waited {:?}",

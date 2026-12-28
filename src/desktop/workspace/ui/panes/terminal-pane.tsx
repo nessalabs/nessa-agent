@@ -1,12 +1,3 @@
-/**
- * A pane showing one of the person's terminals: a slim header (the terminal
- * glyph, its title, a details button and ×) over one real grid. The details
- * popover says where it runs, its folder, its shell and when it started; the
- * session list shows no path, so this is where the path is.
- *
- * A terminal the gateway no longer lists keeps its pane until the person
- * closes it, saying it ended rather than vanishing under the cursor.
- */
 import { memo, useCallback, useEffect, useId, useRef, useState } from "react"
 import { PopoverSurface } from "@nessa-ui/react/popover-surface"
 import { closeTerminal } from "../../adapters/store/commands"
@@ -47,7 +38,6 @@ export const TerminalPane = memo(function TerminalPane({
   const focusHandlers = usePaneFocus(key)
   const listed = useWorkspaceSelector((state) => selectTerminal(state, terminalId))
   const overviewOpen = useWorkspaceSelector(selectOverviewOpen)
-  // The entry last listed, so a terminal that ended keeps its name here.
   const known = useRef(listed)
   if (listed) known.current = listed
   const terminal = known.current
@@ -130,7 +120,6 @@ const started = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
 })
 
-/** Where the terminal runs, its folder, its shell and when it started. */
 function TerminalDetails({ terminal }: { terminal: TerminalEntry }) {
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)

@@ -7,7 +7,6 @@ import {
   type PaletteColor,
 } from "./image-palette"
 
-/** RGBA bytes for `count` pixels of each colour. */
 function pixels(...runs: [r: number, g: number, b: number, count: number][]) {
   const out: number[] = []
   for (const [r, g, b, count] of runs) {
@@ -36,8 +35,8 @@ describe("extractPalette", () => {
     expect(palette).toHaveLength(2)
     expect(palette[0].weight).toBeCloseTo(0.75)
     expect(palette[1].weight).toBeCloseTo(0.25)
-    expect(hueDistance(palette[0].color.h, 29)).toBeLessThan(15) // red
-    expect(hueDistance(palette[1].color.h, 264)).toBeLessThan(15) // blue
+    expect(hueDistance(palette[0].color.h, 29)).toBeLessThan(15)
+    expect(hueDistance(palette[1].color.h, 264)).toBeLessThan(15)
   })
 
   it("gives the same palette for the same picture", () => {
@@ -63,8 +62,8 @@ describe("themeFromPalette", () => {
 
   it("leads with the colour that is both vivid and plentiful", () => {
     const theme = themeFromPalette([
-      entry(0.2, 0.01, 250, 0.7), // a large grey
-      entry(0.7, 0.15, 60, 0.3), // warm light
+      entry(0.2, 0.01, 250, 0.7),
+      entry(0.7, 0.15, 60, 0.3),
     ])
     expect(hue(theme.edge)).toBeCloseTo(60)
     expect(hue(theme.high)).toBeCloseTo(60)

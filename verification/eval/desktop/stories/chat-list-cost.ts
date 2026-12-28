@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs"
 import { gatewayHost } from "../../src/desktop-host.mjs"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const SESSION_LIST_ROW = ".workspace-list [data-session-row]"
 const SEEDED_COUNT = 10
@@ -29,21 +30,14 @@ export default story(
     }
     await Promise.all(
       ids.map(async (conversationId, index) => {
-        await client.conversation.create({ conversationId, agent: agent.kind })
-        await client.conversation.submit(
-          client.conversation.prepare(
-            conversationId,
-            `chat list cost session ${index + 1}`,
-          ),
-        )
+        await newChat(client, { sessionId: conversationId, agent: agent.kind })
+        await sendText(client, conversationId, `chat list cost session ${index + 1}`)
       }),
     )
     await waitFor(
       async () => {
-        const listed = await client.conversation.list({})
-        return ids.every((id) =>
-          listed.conversations.some((each) => each.conversationId === id),
-        )
+        const listed = await client.sessions.list()
+        return ids.every((id) => listed.items.some((each) => each.sessionId === id))
       },
       (ready) => ready,
       abort,
@@ -89,7 +83,7 @@ export default story(
         "seeded list rows to render",
       )
 
-      const listRequestsBefore = sentMethods.get("conversation.list") ?? 0
+      const listRequestsBefore = sentMethods.get("sessions.list") ?? 0
       for (let i = 0; i < OPEN_CYCLES; i += 1) {
         const targetId = ids[i]
         const row = chatRow(page, targetId).first()
@@ -101,10 +95,10 @@ export default story(
           `opened conversation ${i + 1} to display its prompt`,
         )
       }
-      const listRequestsAfter = sentMethods.get("conversation.list") ?? 0
+      const listRequestsAfter = sentMethods.get("sessions.list") ?? 0
       assert.ok(
         listRequestsAfter - listRequestsBefore <= 2,
-        `switching between ${OPEN_CYCLES} chats triggered ${listRequestsAfter - listRequestsBefore} extra conversation.list requests`,
+        `switching between ${OPEN_CYCLES} chats triggered ${listRequestsAfter - listRequestsBefore} extra sessions.list requests`,
       )
       assert.deepEqual(
         pageErrors,

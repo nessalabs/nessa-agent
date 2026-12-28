@@ -1,7 +1,7 @@
-use nessa_gateway::github::application::{
+use nessa_github::application::{
     account_step, poll_step, AccountStep, DeviceAuthorization, GithubApi, PollStep,
 };
-use nessa_gateway::github::domain::{ConnectEnd, GithubAccount, GithubSignIn};
+use nessa_github::domain::{ConnectEnd, GithubAccount, GithubSignIn};
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,8 +100,8 @@ pub async fn sign_in(
 mod tests {
     use super::*;
     use async_trait::async_trait;
-    use nessa_gateway::github::application::{ApiFailure, DeviceCode, GithubResponse, PollAnswer};
-    use nessa_gateway::github::domain::{AccessToken, GithubReadKind, GithubRepository};
+    use nessa_github::application::{ApiFailure, DeviceCode, GithubResponse, PollAnswer};
+    use nessa_github::domain::{AccessToken, GithubReadKind, GithubRepository};
     use std::sync::{Arc, Mutex};
 
     #[derive(Default)]

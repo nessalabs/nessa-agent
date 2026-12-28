@@ -52,6 +52,14 @@ export function publishAs(path: string, name: string, saved?: Saved) {
   return tool("publish_file", { path, name }, saved)
 }
 
+export function publishPage(
+  artifactId: string,
+  first: { readonly access: "public" | "private"; readonly name?: string } | undefined,
+  saved?: Saved,
+) {
+  return tool("publish_page", { artifactId, ...first }, saved)
+}
+
 export function readArtifact(
   artifactId: string,
   at: { readonly version?: number; readonly offset?: number } = {},

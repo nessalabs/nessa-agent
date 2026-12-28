@@ -1,8 +1,6 @@
 import type { SqlDatabase } from "../../webhooks/infrastructure/d1.js"
 import type { RelayReadBudget } from "../application/ports.js"
 
-/** A single row per verified GitHub user, bounded even under identity churn.
- * Admission and counters share one atomic statement; failed reads still count. */
 export class D1RelayReadBudget implements RelayReadBudget {
   constructor(
     private readonly database: SqlDatabase,

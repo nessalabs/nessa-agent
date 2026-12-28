@@ -142,11 +142,6 @@ start stage="":
     app_pid=$!
     wait "${app_pid}"
 
-# Demo gateway on scripted agents with seeded projects and chats: `just demo --size large`.
-[positional-arguments]
-demo *args:
-    pnpm demo "$@"
-
 # UI in a browser only; window controls no-op.
 web:
     pnpm dev
@@ -222,14 +217,54 @@ worktree +args:
 aws-mock:
     node --test verification/eval/enterprise/aws-emulator/suite.e2e.ts
 
-# Run diff-scoped tests: changed (default), plan, unit, ci, kani, models, or all.
+# Run diff-scoped tests: changed (default), plan, unit, spec, ci, kani, models, or all.
 [unix]
 [positional-arguments]
 test *args:
     node scripts/just-test.mjs "$@"
 
-# Run diff-scoped tests: changed (default), plan, unit, ci, kani, models, or all.
+# Run diff-scoped tests: changed (default), plan, unit, spec, ci, kani, models, or all.
 [windows]
 [positional-arguments]
 test *args:
     node scripts/just-test.mjs %*
+
+# Lines of our Rust compiled again after an edit to a crate, beside the limits: rebuild-cost [crate...].
+[unix]
+[positional-arguments]
+rebuild-cost *crates:
+    node scripts/architecture/rebuild-cost.mjs "$@"
+
+# Lines of our Rust compiled again after an edit to a crate, beside the limits: rebuild-cost [crate...].
+[windows]
+[positional-arguments]
+rebuild-cost *crates:
+    node scripts/architecture/rebuild-cost.mjs %*
+
+# Build and run the examples that use nessa-sdk from outside the workspace, and count the first one's crates.
+outside-example:
+    node scripts/outside-example.mjs
+
+# Edit a crate or file, time `cargo check` and `cargo build` of nessa-server, and take the edit back.
+[unix]
+[positional-arguments]
+rebuild-time +targets:
+    node scripts/architecture/rebuild-time.mjs "$@"
+
+# Edit a crate or file, time `cargo check` and `cargo build` of nessa-server, and take the edit back.
+[windows]
+[positional-arguments]
+rebuild-time +targets:
+    node scripts/architecture/rebuild-time.mjs %*
+
+# Print the codebase health scorecard (hotspots, rebuild blast radius, explicit state).
+[unix]
+[positional-arguments]
+health-metrics *args:
+    node scripts/architecture/health-metrics.mjs "$@"
+
+# Print the codebase health scorecard (hotspots, rebuild blast radius, explicit state).
+[windows]
+[positional-arguments]
+health-metrics *args:
+    node scripts/architecture/health-metrics.mjs %*

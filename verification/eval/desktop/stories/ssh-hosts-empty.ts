@@ -24,23 +24,23 @@ export default story(
       now,
       desktopHost: true,
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.subscribeList",
-        "conversation.unsubscribe",
-        "channel.list",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
+        "follows.stop",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
-        "remote.list",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
+        "remoteGateways.list",
       ],
       beforeGoto: async (page) => {
         await page.exposeFunction(
@@ -60,7 +60,7 @@ export default story(
         )
       },
       handle: (method) => {
-        if (method === "remote.list") {
+        if (method === "remoteGateways.list") {
           return { ok: true, payload: { items: [] } }
         }
         return undefined

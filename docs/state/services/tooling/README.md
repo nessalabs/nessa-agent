@@ -12,7 +12,6 @@ diagramLinks:
   Owner0: "tooling-runtime"
   HostBundle: "tooling-host-bundle"
   Verification: "tooling-verification"
-  DemoRun: "tooling-demo-run"
   EvalWorld: "tooling-eval-world"
   SimClock: "tooling-sim-clock"
   SimClockControl: "tooling-sim-clock-control"
@@ -40,7 +39,6 @@ flowchart TB
     Owner0["Runtime and release assembly"]
     HostBundle["Headless host bundle"]
     Verification["Verification commands and model evidence"]
-    DemoRun["Demo gateway"]
     EvalWorld["Eval world"]
     SimClock["Sim clock"]
     SimClockControl["Sim clock control"]
@@ -58,7 +56,6 @@ flowchart TB
 - [Runtime and release assembly](tooling-runtime.md)
 - [Headless host bundle](host-bundle.md)
 - [Verification commands and model evidence](verification.md)
-- [Demo gateway](demo-run.md)
 - [Eval world](eval-world.md)
 - [Sim clock](sim-clock.md)
 - [Sim clock control](sim-clock-control.md)

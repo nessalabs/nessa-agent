@@ -151,7 +151,7 @@ pub fn fits_page(page: &Value) -> bool {
 
 pub fn fits_call(params: &Value) -> bool {
     static CALL: std::sync::LazyLock<Option<Validator>> =
-        std::sync::LazyLock::new(|| product_shape("IssueSlotCallParams"));
+        std::sync::LazyLock::new(|| product_shape("IssuesCallSlotParams"));
     CALL.as_ref().is_some_and(|shape| shape.is_valid(params))
 }
 
@@ -159,7 +159,7 @@ fn product_shape(name: &str) -> Option<Validator> {
     let product: Value =
         serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).ok()?;
     let selected = json!({"$defs": product["$defs"], "$ref": format!("#/$defs/{name}")});
-    crate::cli::application::compile(&selected).ok()
+    nessa_product_codecs::schema::compile(&selected).ok()
 }
 
 #[cfg(test)]

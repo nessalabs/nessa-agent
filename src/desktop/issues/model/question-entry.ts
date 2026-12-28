@@ -103,9 +103,9 @@ export type ActivityItem<Entry> =
   | { readonly kind: "decided"; readonly row: DecidedRow }
 
 export function withDecidedRows<
-  Entry extends { readonly entryId: string; readonly at: number },
+  Entry extends { readonly entryId: string; readonly atMs: number },
 >(entries: readonly Entry[], rows: readonly DecidedRow[]): ActivityItem<Entry>[] {
-  const asked = new Map(entries.map((entry) => [entry.entryId, entry.at]))
+  const asked = new Map(entries.map((entry) => [entry.entryId, entry.atMs]))
   const placed = rows
     .filter((row) => asked.has(row.entryId))
     .map((row) => ({
@@ -116,7 +116,7 @@ export function withDecidedRows<
   const items: ActivityItem<Entry>[] = []
   let next = 0
   for (const entry of entries) {
-    while (next < placed.length && (placed[next]?.at ?? 0) < entry.at) {
+    while (next < placed.length && (placed[next]?.at ?? 0) < entry.atMs) {
       const each = placed[next++]
       if (each) items.push({ kind: "decided", row: each.row })
     }

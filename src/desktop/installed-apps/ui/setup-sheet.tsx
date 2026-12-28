@@ -141,6 +141,18 @@ export function SetupSheet({
                 )}
               </SettingsGroup>
             )}
+        {state.tools.length > 0 && (
+          <SettingsGroup title="A chat’s agent can" disabled={!settable}>
+            {state.tools.map((tool) => (
+              <SettingsRow
+                key={tool.name}
+                label={tool.description}
+                detail={<code>{tool.name}</code>}
+                data-setup-tool={tool.name}
+              />
+            ))}
+          </SettingsGroup>
+        )}
       </div>
     </Dialog>
   )

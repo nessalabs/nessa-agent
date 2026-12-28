@@ -5,9 +5,9 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import {
   productBounds,
-  type TerminalResumeSettings,
+  type TerminalsSetResumeSettingsParams,
   type TerminalResumeState,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
 import { RuleRefused } from "../model/terminal-resume"
 import { TerminalResumeRows } from "./terminal-resume-rows"
@@ -29,13 +29,11 @@ afterEach(() => {
   container.remove()
 })
 
-/** A gateway that keeps what it is given, as the real one does. */
 function keeping(start: TerminalResumeState) {
   let kept = start
   const gateway = {
     read: vi.fn(async () => kept),
-    set: vi.fn(async (settings: TerminalResumeSettings) => {
-      // As the gateway refuses a path that does not start with /.
+    set: vi.fn(async (settings: TerminalsSetResumeSettingsParams) => {
       if (
         settings.rules.some(
           (rule) => rule.program.includes("/") && !rule.program.startsWith("/"),

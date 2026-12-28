@@ -20,6 +20,7 @@ export type ModelProviderHandle = {
   readonly openaiUrl: string
   readonly reportAccountsPath: string
   key(account: string): string
+  lists(account: string, models: readonly string[]): void
   revoke(key: string): void
   seen(): readonly ModelCallRecord[]
   reportCosts(
@@ -53,6 +54,7 @@ function readBody(req: IncomingMessage): Promise<string> {
 
 export async function startModelProvider(): Promise<ModelProviderHandle> {
   const keys = new Map<string, { readonly account: string; revoked: boolean }>()
+  const listed = new Map<string, readonly string[]>()
   const reportedCosts = new Map<string, Map<string, Record<string, string>>>()
   const records: ModelCallRecord[] = []
   let sequence = 0
@@ -160,7 +162,8 @@ export async function startModelProvider(): Promise<ModelProviderHandle> {
             ? "anthropic"
             : "openai"
         const presented = credentialOf(api, req.headers)
-        if (presented !== null && keys.get(presented)?.revoked) {
+        const holder = presented !== null ? keys.get(presented) : undefined
+        if (holder?.revoked) {
           res.writeHead(401, { "content-type": "application/json" })
           res.end(
             JSON.stringify({
@@ -170,7 +173,8 @@ export async function startModelProvider(): Promise<ModelProviderHandle> {
           return
         }
         res.writeHead(200, { "content-type": "application/json" })
-        res.end(JSON.stringify({ data: [] }))
+        const models = (holder && listed.get(holder.account)) ?? []
+        res.end(JSON.stringify({ data: models.map((id) => ({ id })), has_more: false }))
         return
       }
       if (
@@ -253,6 +257,9 @@ export async function startModelProvider(): Promise<ModelProviderHandle> {
       keys.set(created, { account, revoked: false })
       return created
     },
+    lists(account, models) {
+      listed.set(account, models)
+    },
     revoke(key) {
       const entry = keys.get(key)
       if (entry) entry.revoked = true
@@ -309,15 +316,17 @@ export async function setOrgOpenAiKey(
   rootId: string,
   requestId: string,
 ): Promise<void> {
-  const account = await admin.modelAccounts.get(rootId)
-  if (account.keys.includes("openai")) return
-  await admin.modelAccounts.setKey(
-    requestId,
-    account.revision,
-    rootId,
-    "openai",
-    "sk-eval-team-payer",
+  const account = await admin.account.listModelKeys({ groupId: rootId })
+  if (account.items.includes("openai")) return
+  await admin.account.setModelKey(
+    {
+      ifRevision: account.revision,
+      groupId: rootId,
+      provider: "openai",
+      apiKey: "sk-eval-team-payer",
+    },
+    { requestId },
   )
-  const after = await admin.modelAccounts.get(rootId)
-  assert.ok(after.keys.includes("openai"), "the organization holds an openai payer key")
+  const after = await admin.account.listModelKeys({ groupId: rootId })
+  assert.ok(after.items.includes("openai"), "the organization holds an openai payer key")
 }

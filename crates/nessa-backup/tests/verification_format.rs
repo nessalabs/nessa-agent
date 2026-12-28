@@ -1,5 +1,3 @@
-//! Canonical bundle listings and the shared live inventory decoder.
-
 use crate::application::{DeletionReadError, ManifestReadError, VerificationFormat};
 use crate::infrastructure::ExportFormat;
 
@@ -264,8 +262,8 @@ fn malformed_listing_grammar_is_refused() {
 
 #[test]
 fn deletion_decoder_reuses_live_grammar_without_tightening_it() {
-    let (log, _) =
-        DeletionLog::default().append(DeletionFence::conversation("conversation/name").unwrap());
+    let (log, _) = DeletionLog::default()
+        .append(DeletionFence::conversation("conversation/name", 7, false).unwrap());
     let (log, _) = log.append(
         DeletionFence::credential(CredentialKind::Device, "old", Fingerprint::of(b"synthetic"))
             .unwrap(),
@@ -287,7 +285,7 @@ fn deletion_decoder_reuses_live_grammar_without_tightening_it() {
         Err(DeletionReadError::Malformed)
     );
     assert_eq!(
-        ExportFormat.inventory("nessa-deletion-inventory/1\n2 conversation gap\n"),
+        ExportFormat.inventory("nessa-deletion-inventory/1\n2 conversation gap 7\n"),
         Err(DeletionReadError::Malformed)
     );
     assert!(Fingerprint::from_hex(&format!("é{}", "a".repeat(62))).is_err());
@@ -325,8 +323,6 @@ fn duplicate_public_names_are_refused_before_a_later_entry_limit() {
         .lines()
         .find(|line| line.starts_with("record "))
         .unwrap();
-    // Two entries are allowed: the second is already invalid. A later third
-    // line must not change that refusal to EntryLimit.
     let repeated = raw.replacen(line, &format!("{line}\n{line}"), 1);
     assert_eq!(
         ExportFormat.manifest(&repeated, 2),

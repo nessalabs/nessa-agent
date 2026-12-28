@@ -36,6 +36,7 @@ export {
   selectChatsSort,
   selectCreating,
   selectIssuesShown,
+  selectLibraryOpening,
   selectProjectTabs,
   shownTab,
   type IssuesShown,

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react"
-import type { ProviderBoard } from "@nessa/client"
+import type { ProviderBoard } from "@nessa/client/internal"
 import { watchProviderReview } from "../application/usecases/watch-provider-review"
 import { useStore } from "react-redux"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
@@ -134,7 +134,6 @@ export function createIssuesController(
             copy: copy(project),
             events,
             feed: shared === undefined || shared.project !== undefined,
-            readsSource: shared === undefined,
             reopensEnded: shared !== undefined,
             ...(refused ? { refused } : {}),
           }),

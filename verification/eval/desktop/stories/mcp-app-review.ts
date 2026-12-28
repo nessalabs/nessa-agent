@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
+import { tellView } from "../pages/view-follow.ts"
 
 const CONVERSATION_ID = "0b9a3c1e-5d2f-4a7b-8c6d-1e2f3a4b5c6d"
 const SERVER_NAME = "mcptest"
@@ -21,14 +22,14 @@ function makeConversationView(
   },
 ) {
   return {
-    conversationId: CONVERSATION_ID,
+    sessionId: CONVERSATION_ID,
     revision: String(revision),
     serverNowMs: nowMs,
     messages: options.messages,
     pending: [],
     tools: [
       {
-        executionId: "run-1",
+        turnId: "run-1",
         toolId: "call-1",
         title: APP_TOOL,
         kind: "other",
@@ -67,7 +68,7 @@ function makeConversationView(
         elicitationForwarding: "unknown",
         preToolPolicy: "unknown",
         policyEndTurn: "unknown",
-        policyCloseSession: "unknown",
+        policyCloseAgentSession: "unknown",
         incomingElicitation: "unknown",
       },
     },
@@ -79,6 +80,7 @@ function makeConversationView(
     title: "Clean up the stale rows",
     approvalMode: "ask",
     approvalModes: [{ id: "ask", name: "Ask", description: "Ask before tools." }],
+    agent: "claude",
     model: "unselected",
   }
 }
@@ -95,7 +97,7 @@ export default story(
     const now = () => world.clock.wallNow()
 
     const initialMessage = {
-      executionId: "run-1",
+      turnId: "run-1",
       turn: 0,
       userText: "Show me the stale rows.",
       attachments: [],
@@ -111,14 +113,14 @@ export default story(
     const messageReviewKey = "22222222222242228222222222222222"
     const reviews: Record<string, Record<string, unknown>> = {
       [toolReviewKey]: {
-        review: toolReviewKey,
-        executionId: "run-1",
+        reviewId: toolReviewKey,
+        turnId: "run-1",
         permissionId: "perm-tool-1",
         toolId: "call-1",
         title: `An app asks to run ${DESTRUCTIVE_TOOL} on ${SERVER_NAME}`,
         toolName: DESTRUCTIVE_TOOL,
         argumentsJson: "{}",
-        origin: { kind: "app", server: SERVER_NAME, tool: DESTRUCTIVE_TOOL },
+        origin: { kind: "mcpApp", server: SERVER_NAME, tool: DESTRUCTIVE_TOOL },
         ask: "tool",
         options: [
           { id: "allow", label: "Allow", effect: "allow", remembers: false },
@@ -126,14 +128,14 @@ export default story(
         ],
       },
       [messageReviewKey]: {
-        review: messageReviewKey,
-        executionId: "run-1",
+        reviewId: messageReviewKey,
+        turnId: "run-1",
         permissionId: "perm-msg-1",
         toolId: "call-1",
         title: `The ${APP_TOOL} app on ${SERVER_NAME} asks to send a message as you`,
         toolName: APP_TOOL,
         argumentsJson: JSON.stringify({ text: "Archive rows older than 30 days." }),
-        origin: { kind: "app", server: SERVER_NAME, tool: APP_TOOL },
+        origin: { kind: "mcpApp", server: SERVER_NAME, tool: APP_TOOL },
         ask: "message",
         options: [
           { id: "allow", label: "Allow", effect: "allow", remembers: false },
@@ -151,28 +153,30 @@ export default story(
         return makeConversationView(now(), revision, {
           messages: [initialMessage],
           permissions: [
-            { review: toolReviewKey, origin: "app", toolName: DESTRUCTIVE_TOOL },
+            { reviewId: toolReviewKey, origin: "mcpApp", toolName: DESTRUCTIVE_TOOL },
           ],
         })
       }
       if (phase === "message") {
         return makeConversationView(now(), revision, {
           messages: [initialMessage],
-          permissions: [{ review: messageReviewKey, origin: "app", toolName: APP_TOOL }],
+          permissions: [
+            { reviewId: messageReviewKey, origin: "mcpApp", toolName: APP_TOOL },
+          ],
         })
       }
       return makeConversationView(now(), revision, {
         messages: [
           initialMessage,
           {
-            executionId: "run-2",
+            turnId: "run-2",
             turn: 1,
             userText: "Archive rows older than 30 days.",
             attachments: [],
             files: [],
             status: "completed",
-            app: {
-              executionId: "run-1",
+            mcpApp: {
+              turnId: "run-1",
               toolId: "call-1",
               server: SERVER_NAME,
               tool: APP_TOOL,
@@ -192,33 +196,34 @@ export default story(
       })
     }
 
+    let followId: unknown
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.subscribeList",
-        "conversation.unsubscribe",
-        "conversation.read",
-        "conversation.subscribe",
-        "conversation.permissionReview",
-        "conversation.answer",
-        "channel.list",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
+        "follows.stop",
+        "sessions.get",
+        "sessions.followView",
+        "reviews.read",
+        "reviews.answer",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
       ],
       conversations: [
         {
-          conversationId: CONVERSATION_ID,
+          sessionId: CONVERSATION_ID,
           title: "Clean up the stale rows",
           preview: "Here they are.",
           createdAtMs: now() - 10_000,
@@ -228,22 +233,16 @@ export default story(
         },
       ],
       handle: (method, params, _socket, emitEvent) => {
-        if (method === "conversation.read") {
+        if (method === "sessions.get") {
           return { ok: true, payload: currentView() }
         }
-        if (method === "conversation.subscribe") {
-          const subscriptionId = "100"
-          queueMicrotask(() => {
-            emitEvent("conversation.view", {
-              subscriptionId,
-              cursor: { incarnation: "inc-1", position: String(revision) },
-              view: currentView(),
-            })
-          })
-          return { ok: true, payload: { subscriptionId } }
+        if (method === "sessions.followView") {
+          followId = params.followId
+          queueMicrotask(() => tellView(emitEvent, followId, currentView(), revision))
+          return { ok: true, payload: {} }
         }
-        if (method === "conversation.permissionReview") {
-          const key = String(params.review ?? "")
+        if (method === "reviews.read") {
+          const key = String(params.reviewId ?? "")
           const found = Object.hasOwn(reviews, key) ? reviews[key] : undefined
           if (!found)
             return { ok: false, error: { code: "not_found", message: "unknown review" } }
@@ -259,7 +258,7 @@ export default story(
             },
           }
         }
-        if (method === "conversation.answer") {
+        if (method === "reviews.answer") {
           const permissionId = String(params.permissionId ?? "")
           const optionId = String(params.optionId ?? "")
           answers.push({ permissionId, optionId })
@@ -268,11 +267,7 @@ export default story(
           revision += 1
           const next = currentView()
           queueMicrotask(() => {
-            emitEvent("conversation.view", {
-              subscriptionId: "100",
-              cursor: { incarnation: "inc-1", position: String(revision) },
-              view: next,
-            })
+            tellView(emitEvent, followId, next, revision)
           })
           return {
             ok: true,

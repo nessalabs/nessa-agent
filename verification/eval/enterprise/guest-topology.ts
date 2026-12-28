@@ -28,10 +28,17 @@ import { waitFor } from "../src/wait.ts"
 
 const STOP_KILL_MS = 5_000
 
+async function healthyInTime(url: string, abort: AbortSignal): Promise<void> {
+  const late = AbortSignal.timeout(60_000)
+  await waitHealthy(url, AbortSignal.any([abort, late]))
+  abort.throwIfAborted()
+  if (late.aborted) throw new Error(`the gateway at ${url} did not start within 60 s`)
+}
+
 export type OrgKeys = {
   readonly organizationId: string
   readonly organizationName: string
-  readonly keys: readonly string[]
+  readonly items: readonly string[]
 }
 
 export type PersonalGateway = {
@@ -101,19 +108,21 @@ export async function linkGatewayToOrg(
   keys: OrgKeys,
   relay: string,
 ): Promise<{ readonly gatewayKey: string }> {
-  const { gatewayKey, proof, provedAtMs } = await gatewayClient.org.gatewayProof({
-    organizationId: keys.organizationId,
-    person: principalId,
-  })
-  const registration = await personClient.org.attestGateway({
+  const { gatewayKey, proof, provedAtMs } = await gatewayClient.organization.proveGateway(
+    {
+      organizationId: keys.organizationId,
+      person: principalId,
+    },
+  )
+  const registration = await personClient.organization.attestGateway({
     gatewayKey,
     proof,
     provedAtMs,
   })
-  await gatewayClient.org.link({
+  await gatewayClient.organization.link({
     organizationId: keys.organizationId,
     organizationName: keys.organizationName,
-    keys: [...keys.keys],
+    keys: [...keys.items],
     registration: registration.statement,
     relay,
   })
@@ -140,7 +149,7 @@ export async function startOrgRelay(
       "--org",
       keys.organizationId,
       "--org-keys",
-      keys.keys.join(","),
+      keys.items.join(","),
     ],
     env,
     tag: `eval-org-relay-${port}`,
@@ -250,14 +259,14 @@ export async function startPersonalGateway(
         tag: `eval-personal-${options.instance}-${port}`,
       })
       child = started
-      await waitHealthy(url, AbortSignal.any([signal, AbortSignal.timeout(60_000)]))
+      await healthyInTime(url, signal)
     }
 
     const connectOwner = async (): Promise<PersonClient> => {
-      const { NessaClient } = await loadClient()
-      return NessaClient.connect({
+      const { connectWindow } = await loadClient()
+      return connectWindow({
         stage: "ci",
-        url: `${url.replace(/^http/, "ws")}/session`,
+        url: `${url.replace(/^http/, "ws")}/connection`,
         role: "surface",
         surface: { kind: "panel", instance: options.instance },
         client: { id: options.instance, version: "0.1.0", platform: "node" },
@@ -278,7 +287,7 @@ export async function startPersonalGateway(
       client,
       connectConfig: () => ({
         stage: "ci",
-        url: `${url.replace(/^http/, "ws")}/session`,
+        url: `${url.replace(/^http/, "ws")}/connection`,
         role: "surface",
         surface: { kind: "panel", instance: `${options.instance}-window` },
         client: {
@@ -344,6 +353,7 @@ export async function startHostedOrgGateway(
     readonly instance: string
     readonly environment?: Readonly<Record<string, string>>
     readonly oidc?: HostedOidcOptions
+    readonly configPath?: string
   },
   abort: AbortSignal,
 ): Promise<HostedOrgGateway> {
@@ -375,7 +385,7 @@ export async function startHostedOrgGateway(
       processes.run(command, args, runEnv, `eval-init-${options.instance}`),
     )
     const namespace = join(directory, env.NESSA_STAGE, "instances", env.NESSA_INSTANCE)
-    writeNativeConfig(namespace, `127.0.0.1:${listenPort}`)
+    writeNativeConfig(namespace, `127.0.0.1:${listenPort}`, options.configPath)
 
     const url = `http://127.0.0.1:${port}`
     child = processes.spawn({
@@ -384,7 +394,7 @@ export async function startHostedOrgGateway(
       env,
       tag: `eval-hosted-org-${options.instance}-${port}`,
     })
-    await waitHealthy(url, AbortSignal.any([abort, AbortSignal.timeout(60_000)]))
+    await healthyInTime(url, abort)
 
     const heldIdp = idp
     const heldChild = child

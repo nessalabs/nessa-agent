@@ -8,6 +8,8 @@ export interface Failure {
   readonly title: string
   readonly body?: string
   readonly details?: string
+  readonly copyLabel?: string
+  readonly seen?: () => void
   readonly action?: ToastAction
 }
 
@@ -55,8 +57,16 @@ function paused(toast: Toast, at: number): Toast {
   return { ...toast, leftMs: Math.max(0, toast.leftMs - (at - toast.since)), since: null }
 }
 
+function keptOf(toasts: readonly Toast[]): readonly Toast[] {
+  const passing = toasts.filter(({ seen }) => seen === undefined)
+  const dropped = new Set(passing.slice(0, Math.max(0, passing.length - KEPT)))
+  return toasts.filter((toast) => !dropped.has(toast))
+}
+
 export function deadlineOf(toast: Toast): number | null {
-  return toast.since === null ? null : toast.since + toast.leftMs
+  return toast.since === null || toast.seen !== undefined
+    ? null
+    : toast.since + toast.leftMs
 }
 
 export function toastsReducer(state: ToastsState, event: ToastsEvent): ToastsState {
@@ -68,6 +78,7 @@ export function toastsReducer(state: ToastsState, event: ToastsEvent): ToastsSta
       const raised: Toast = same
         ? {
             ...event.failure,
+            ...(same.seen && !event.failure.seen ? { seen: same.seen } : {}),
             id: same.id,
             repeats: same.repeats + 1,
             version: same.version + 1,
@@ -82,10 +93,9 @@ export function toastsReducer(state: ToastsState, event: ToastsEvent): ToastsSta
             leftMs: SHOWN_MS,
             since,
           }
-      const toasts = [...rest, raised]
       return {
         ...state,
-        toasts: toasts.slice(Math.max(0, toasts.length - KEPT)),
+        toasts: keptOf([...rest, raised]),
         nextId: same ? state.nextId : state.nextId + 1,
       }
     }

@@ -23,8 +23,18 @@ import { AgentTile, agentTileSide } from "../chrome/agent-tile"
 
 const requestTile = 24
 import { failureCopy, readFailureCopy } from "../failure-copy"
-import { offersChoice, optionOf, shownWhole } from "../../model/transcript"
-import { approvalReason, approvalRequest } from "../transcript/approval-request"
+import {
+  offersChoice,
+  optionOf,
+  shownWhole,
+  type ApprovalOption,
+} from "../../model/transcript"
+import {
+  answerNamesOf,
+  approvalReason,
+  publishAskLine,
+  approvalRequest,
+} from "../transcript/approval-request"
 import { Saying, shownCommand, spoken } from "../transcript/said"
 import { overviewKeys } from "./overview-keys"
 import { SessionPeek } from "./session-peek"
@@ -44,20 +54,15 @@ export const RequestRow = memo(function RequestRow({
   takesKey,
 }: {
   sessionId: string
-  /** The one the keyboard is on, or lands on when the list is entered. */
   current: boolean
-  /** The one the peek beside the list shows. */
   selected: boolean
-  /** Showing its peek beneath it, where there is no room beside the list. */
   expanded: boolean
   settling: Settling | undefined
   onFocus: (sessionId: string) => void
-  /** Clicked, or Space: to peek at it. */
   onChoose: (sessionId: string) => void
   onOpen: (sessionId: string) => void
   onAnswer: OnAnswer
   onLeaveReply: () => void
-  /** Whether a key press may answer or open (`takesAnswerKey`). */
   takesKey: (event: KeyboardEvent) => boolean
 }) {
   const live = useWorkspaceSelector((state) => selectSession(state, sessionId))
@@ -70,7 +75,6 @@ export const RequestRow = memo(function RequestRow({
     ? { kind: "approval", approval: settling.approval }
     : requestOf(transcript, readFailure)
   const approval = request.kind === "approval" ? request.approval : null
-  // The workspace's answer to it: on its way (from here or a pane), or refused with why.
   const answer = useWorkspaceSelector((state) =>
     approval ? selectAnswer(state, sessionId, approval.id) : undefined,
   )
@@ -78,8 +82,9 @@ export const RequestRow = memo(function RequestRow({
   if (!summary) return null
   const agent = agentName(agentOf(summary.model))
   const agentCommand =
-    approval && approval.origin.kind !== "app" ? shownCommand(approval.command) : ""
-  // Not before all of what it allows is shown (`Approval.loading`).
+    approval && approval.origin.kind !== "app" && !approval.publish
+      ? shownCommand(approval.command)
+      : ""
   const answerable =
     approval !== null &&
     shownWhole(approval) &&
@@ -91,9 +96,10 @@ export const RequestRow = memo(function RequestRow({
       ? undefined
       : answer?.failure
   const unreadable = request.kind === "unreadable" ? request.reason : null
+  const labelOf = (option: ApprovalOption) =>
+    approval?.publish ? answerNamesOf(approval)[option.choice] : option.label
   const denies = approval?.options.filter((option) => option.choice === "deny") ?? []
   const onceOptions = approval?.options.filter((option) => option.choice === "once") ?? []
-  // Always folds into the first once button, where the review offers both.
   const foldedAlways =
     onceOptions.length > 0
       ? approval?.options.find((option) => option.choice === "always")
@@ -121,19 +127,12 @@ export const RequestRow = memo(function RequestRow({
       command === "always" ||
       command === "deny"
     ) {
-      // Only a fresh press, made after the keyboard came here, answers or opens.
       if (!takesKey(event.nativeEvent)) {
         event.preventDefault()
         event.stopPropagation()
         return
       }
     }
-    // On a button, ↩ presses it. On the row itself, ↩ presses the row's
-    // default: Allow once, where the review offers it, so a run of requests
-    // is unblocked with ↩ alone. While a listed approval's answer cannot be
-    // given yet (its content still loading, an answer on its way, settling)
-    // ↩ does nothing rather than open the session under the person's finger.
-    // A row with no Allow once — a question, or a request not read — opens.
     if (command === "open" && event.target !== event.currentTarget) return
     const answers =
       command === "open"
@@ -149,12 +148,10 @@ export const RequestRow = memo(function RequestRow({
     if (answers !== "once" && answers !== "always" && answers !== "deny") return
     event.preventDefault()
     event.stopPropagation()
-    // A chord names a choice, so it answers the first option of that choice.
     const chosen = approval ? optionOf(approval, answers) : undefined
     if (answerable && chosen) onAnswer(summary, approval, chosen, event.timeStamp)
   }
 
-  // A click peeks at the session, a double-click opens it; the buttons answer.
   const onButton = (event: ReactMouseEvent<HTMLElement>) =>
     event.target instanceof Element && event.target.closest("button") !== null
 
@@ -190,11 +187,7 @@ export const RequestRow = memo(function RequestRow({
         <AgentTile model={summary.model} size={requestTile} />
         <span className="agents-row-text">
           <span className="agents-row-title agents-truncate">{summary.title}</span>
-          {refused ||
-          unreadable ||
-          !approval ||
-          approval.origin.kind === "app" ||
-          approval.why !== undefined ? (
+          {refused || unreadable || agentCommand === "" || approval?.why !== undefined ? (
             <span
               className="agents-request-why agents-truncate"
               title={approval?.why === undefined ? undefined : agentCommand}
@@ -208,16 +201,20 @@ export const RequestRow = memo(function RequestRow({
                   {readFailureCopy(unreadable, "conversation")}
                 </span>
               ) : approval ? (
-                // An app's tool name alone says little; its line says who asks for what.
-                <Saying said={approvalReason(approval)} />
+                <Saying
+                  said={
+                    approval.publish
+                      ? publishAskLine(approval.publish)
+                      : approvalReason(approval)
+                  }
+                />
               ) : (
                 summary.preview
               )}
             </span>
           ) : null}
-          {approval &&
-          approval.origin.kind !== "app" &&
-          approval.why === undefined &&
+          {agentCommand !== "" &&
+          approval?.why === undefined &&
           !refused &&
           !unreadable ? (
             <code className="agents-request-command agents-truncate" title={agentCommand}>
@@ -248,7 +245,7 @@ export const RequestRow = memo(function RequestRow({
                     if (answerable) onAnswer(summary, approval, option, event.timeStamp)
                   }}
                 >
-                  {option.label}
+                  {labelOf(option)}
                 </button>
               ))}
               {onceOptions.map((option) => (
@@ -258,14 +255,12 @@ export const RequestRow = memo(function RequestRow({
                   className="workspace-button agents-request-button"
                   data-answer={option.choice}
                   data-option={option.id}
-                  // An Option-click answers the always folded into it.
                   data-options={
                     foldedAlways && option === onceOptions[0]
                       ? foldedAlways.id
                       : undefined
                   }
                   data-primary
-                  // The row's default: ↩ on the row presses it.
                   data-default={option === onceOptions[0] || undefined}
                   tabIndex={current && answerable ? 0 : -1}
                   disabled={!answerable}
@@ -285,7 +280,7 @@ export const RequestRow = memo(function RequestRow({
                     onAnswer(summary, approval, chosen, event.timeStamp)
                   }}
                 >
-                  <span className="agents-request-once">{option.label}</span>
+                  <span className="agents-request-once">{labelOf(option)}</span>
                   {foldedAlways && option === onceOptions[0] ? (
                     <span className="agents-request-always" aria-hidden="true">
                       {foldedAlways.label}

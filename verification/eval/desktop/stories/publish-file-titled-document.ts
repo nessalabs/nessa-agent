@@ -34,7 +34,7 @@ export default story(
     const [published] = await artifactsNamed(owner, chat, TITLE)
     assert.ok(published, `${TITLE} is listed`)
     assert.equal(
-      published.mimeType,
+      published.mediaType,
       "text/markdown",
       "a title without an extension keeps the media type of the file it names",
     )

@@ -1,16 +1,10 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react"
-import type { PermissionRule } from "@nessa/client"
+import type { PermissionRule } from "@nessa/client/internal"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { setting } from "../model/settings-catalogue"
 import { Group, ItemRow } from "./settings-controls"
 import { PermissionRulesContext } from "./settings-wiring"
 
-/**
- * Settings › Privacy & Permissions › Access: the owner's remembered rules,
- * each one tool in one project, and a way to revoke one. With no gateway the
- * row rests. Another client can revoke a rule, so the list is read again
- * when the window regains focus or becomes visible.
- */
 function revokeFailureDetail(retained: boolean | undefined): string {
   if (retained === true) return "It is still remembered."
   if (retained === false) return "It is no longer listed."
@@ -39,8 +33,6 @@ export function PermissionRuleRows() {
     if (!gateway) return
     let current = true
     const read = () => {
-      // A revoke retains ownership through its own fresh read. Background
-      // refreshes defer to that read rather than replacing its pending state.
       if (latest.current.kind === "revoke") return
       const request: Request = { kind: "read" }
       latest.current = request
@@ -78,7 +70,7 @@ export function PermissionRuleRows() {
       latest.current = { kind: "read" }
       if (!outcome.ok) {
         const retained = again.ok
-          ? again.rules.some((rule) => rule.id === ruleId)
+          ? again.rules.some((rule) => rule.ruleId === ruleId)
           : undefined
         setPhase({
           kind: "ready",
@@ -92,12 +84,11 @@ export function PermissionRuleRows() {
       else
         setPhase({
           kind: "ready",
-          rules: phase.rules.filter((rule) => rule.id !== ruleId || !outcome.applied),
+          rules: phase.rules.filter((rule) => rule.ruleId !== ruleId || !outcome.applied),
         })
     })
   }
   const entry = setting("remembered-rules")
-  // The group's title names the list, so a row says only its state.
   const resting =
     phase.kind === "absent"
       ? "Connect to Nessa to see these"
@@ -135,13 +126,10 @@ export function PermissionRuleRows() {
   )
 }
 
-/** Past this many rules the list can be searched. */
 const SEARCHABLE_AFTER = 6
 
-/** The rules of one project, as the list folds them. */
 type Project = { readonly workspace: string; readonly rules: readonly PermissionRule[] }
 
-/** The last part of a folder's path: what a person calls the project. */
 function projectName(workspace: string): string {
   const parts = workspace.split(/[\\/]/).filter((part) => part !== "")
   return parts.at(-1) ?? workspace
@@ -161,7 +149,6 @@ function ruleLabel(rule: PermissionRule): string {
   return `${verb} ${rule.tool}`
 }
 
-/** Whether `rule` is one `query` asks for: its tool, agent, effect or project. */
 function matches(rule: PermissionRule, query: string): boolean {
   const asked = query.trim().toLowerCase()
   if (asked === "") return true
@@ -170,7 +157,6 @@ function matches(rule: PermissionRule, query: string): boolean {
   )
 }
 
-/** The rules grouped by project, projects by name, rules by tool. */
 function projectsOf(rules: readonly PermissionRule[]): Project[] {
   const byWorkspace = new Map<string, PermissionRule[]>()
   for (const rule of rules) {
@@ -190,11 +176,6 @@ function projectsOf(rules: readonly PermissionRule[]): Project[] {
     )
 }
 
-/**
- * The remembered rules, one folded row per project that says how many it
- * holds. With one project there is nothing to fold, and past a handful of
- * rules a search narrows every project at once, opening the ones it finds.
- */
 function RuleList({
   rules,
   revoking,
@@ -313,18 +294,18 @@ function RuleProject({
       {shown
         ? project.rules.map((rule, index) => (
             <ItemRow
-              key={rule.id}
+              key={rule.ruleId}
               setting={!folds && first && index === 0 ? "remembered-rules" : undefined}
               className={folds ? "settings-rule-in-project" : undefined}
               label={ruleLabel(rule)}
               detail={folds ? rule.source : `${rule.source} · ${rule.workspace}`}
-              data-rule={rule.id}
+              data-rule={rule.ruleId}
               control={
                 <button
                   type="button"
                   className="settings-button"
                   disabled={revoking}
-                  onClick={() => onRevoke(rule.id)}
+                  onClick={() => onRevoke(rule.ruleId)}
                 >
                   Revoke
                 </button>
@@ -346,19 +327,10 @@ type AppsPhase =
       readonly failed?: boolean
     }
 
-/**
- * Settings › Privacy & Permissions › Access: the apps answered "Always allow
- * this app", whose messages go as the person without a review. Revoke one
- * and its next message is asked about again. Trust is kept by the gateway
- * for every chat, so the list is read again when the window comes back.
- */
 export function TrustedAppRows() {
   const apps = useContext(PermissionRulesContext)?.trustedApps
   const [phase, setPhase] = useState<AppsPhase>({ kind: "reading" })
   const busy = useRef(false)
-  // Every read and every revoke takes the next number; an answer is applied
-  // only while its number is still the latest, so a read that set out before
-  // a revoke, or lands after this group left the page, is dropped.
   const generation = useRef(0)
   useEffect(() => {
     if (!apps) return

@@ -20,12 +20,6 @@ import type { AgentId } from "../../../onboarding/model/onboarding"
 
 const boatRecoverySurface = lazySurface("Boat sign-in", () => import("./boat-recovery"))
 
-/**
- * What a chat's dock offers for its refused message: only a way to fix
- * where it was refused (the agent's setup, Boat's connection). The message
- * itself says it did not go, and offers Send again and Dismiss, right under
- * it in the transcript (`UnsentRow`).
- */
 export function WorkspaceSendRecovery({ sessionId }: { sessionId: string }) {
   const live = useWorkspaceSelector((state) => selectFailedMessage(state, sessionId))
   const message = useRememberedValue(sessionId, live)
@@ -42,10 +36,6 @@ export function WorkspaceSendRecovery({ sessionId }: { sessionId: string }) {
   )
 }
 
-/**
- * The overview's reply pill, which shows no transcript, acts on the refused
- * message from a card above it.
- */
 export function WorkspaceSendFailure({ sessionId }: { sessionId: string }) {
   const dispatch = useWorkspaceDispatch()
   const retry = useRetryMessage(sessionId)
@@ -82,7 +72,6 @@ export function WorkspaceSendFailure({ sessionId }: { sessionId: string }) {
   )
 }
 
-/** The refused message's setup card, for the agent of the chat's next model. */
 function RefusedSetup({
   sessionId,
   messageId,

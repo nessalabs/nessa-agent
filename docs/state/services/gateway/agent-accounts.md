@@ -15,10 +15,13 @@ summary: "The gateway's account registry is the one owner of every process that
   it. The default account always exists."
 sources:
   - docs/design/agent-accounts.md
-  - crates/nessa-gateway/src/agents/application/ports.rs
-  - crates/nessa-conversation/src/application/service/parking.rs
-  - crates/nessa-sdk/src/infrastructure/process.rs
-  - crates/nessa-sdk/src/application/agent_execution/providers/executable_use.rs
+  - crates/nessa-gateway-machines/src/agents/application/ports.rs
+  - crates/nessa-conversation/src/application/service/ending/parking.rs
+  - crates/nessa-acp/src/process.rs
+  - crates/nessa-processes/src/groups.rs
+  - crates/nessa-processes/src/hold.rs
+  - crates/nessa-processes/src/jobs.rs
+  - crates/nessa-agent-ports/src/agent_execution/providers/executable_use.rs
 sourceRevision: "cf177f7e809decf513ef09754bfcb1931671c3d2"
 diagramLinks: {}
 diagramDetails:
@@ -230,7 +233,7 @@ state and a chat's choice of account have their own pages.
 
 | Fact | Owner | Others |
 | --- | --- | --- |
-| Which accounts exist, their labels and revisions | The account registry's rows in the gateway store | Read through `agentAccount.list` |
+| Which accounts exist, their labels and revisions | The account registry's rows in the gateway store | Read through `agentAccounts.list` |
 | An account's folder on disk | The account registry (made on add, deleted on remove, by the sweep after a removal, or by the start sweep) | The agent writes its own login inside it; a sign-in the person runs in a terminal may write there too |
 | The login inside a folder | The agent's own login and logout | Nessa never reads or copies it |
 | Whether an opening may use an account | The one admission, in the step that grants the lease | No opening keeps its own copy of the answer, and none goes around the admission: not a turn, the eraser, a status check or a logout |
@@ -244,15 +247,15 @@ The plan these rules come from is [Several accounts per agent](../../../design/a
 rule 1 of its model: the account registry owns every process that touches an
 account folder.
 The lease follows the shape of the existing launch lease in
-[`ports.rs`](../../../../crates/nessa-gateway/src/agents/application/ports.rs):
+[`ports.rs`](../../../../crates/nessa-gateway-machines/src/agents/application/ports.rs):
 a value the launcher holds while the process runs, dropped when it ends. A
 harness stays alive between turns, and
-[parking](../../../../crates/nessa-conversation/src/application/service/parking.rs)
+[parking](../../../../crates/nessa-conversation/src/application/service/ending/parking.rs)
 does not stop it while someone follows the chat. A harness runs in its own
 process group
-([`process.rs`](../../../../crates/nessa-sdk/src/infrastructure/process.rs)), so
+([`process.rs`](../../../../crates/nessa-acp/src/process.rs)), so
 a gateway killed outright can leave it running. Today
-[`executable_use.rs`](../../../../crates/nessa-sdk/src/application/agent_execution/providers/executable_use.rs)
+[`executable_use.rs`](../../../../crates/nessa-agent-ports/src/agent_execution/providers/executable_use.rs)
 keeps a record per process generation but not per account; the per-account
 process record is new work in this plan.
 
@@ -440,6 +443,28 @@ step is the only way it ends. If the start served first, a removal could run
 its logout and delete the folder while an old harness still reads it. If the
 start trusted old harnesses to exit and a removal waited for their records, a
 followed chat's old harness could keep the removal waiting for good.
+
+### Process groups on Windows
+
+Windows has no process groups that outlive their leader, so every agent process
+and every sign-out runs in a job object of its own
+(`nessa_processes::jobs`; `nessa_processes::groups` asks and ends on every
+system). Everything the process starts stays in
+the job, and a job can be counted and ended as a whole, also when the process
+itself has gone.
+
+| Step | macOS and Linux | Windows |
+|---|---|---|
+| Held until the record names it | forked, waits on a pipe before it runs its program | started suspended, put in its job, then let run |
+| Does it still run? | the leader, or a member started after it | the job counts at least one process |
+| End it | a kill signal to the group | the job is terminated |
+| The gateway is killed | the group keeps running; the next start ends it | Windows ends the job with the gateway that held it |
+
+So on Windows the next start finds nothing to end and only deletes the records.
+Killed while a new process is still outside its job, the gateway leaves that
+process suspended: it has run nothing and never will. A program an agent put in
+the background on purpose is ended too, also one that would have left its group
+on macOS or Linux.
 
 ### A sign-in left open during a removal
 

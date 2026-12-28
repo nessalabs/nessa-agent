@@ -51,9 +51,6 @@ pub struct ResourceShareReceipt {
     pub revision: Option<u64>,
 }
 
-/// What a share change answered: the receipt of the change (a stored one
-/// for a request already made), or, for a new grant, that its subject is
-/// not someone a share can name now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[must_use]
 pub enum ShareAnswer {
@@ -92,7 +89,6 @@ pub trait ResourceShares: Send + Sync {
         change: ResourceShareChange,
     ) -> ConversationFuture<'_, ResourceShareReceipt>;
 
-    /// The receipt `initiator`'s `request` on `target` already answered.
     fn replayed<'a>(
         &'a self,
         target: &'a SharedTarget,
@@ -121,9 +117,6 @@ pub trait ResourceShares: Send + Sync {
 }
 
 pub trait IssueShareAdmission: Send + Sync {
-    /// # Errors
-    /// `NotFound` when there is no such issue in the organization or the
-    /// person may not share it; `Unavailable` when it could not be decided.
     fn admit_issue_share<'a>(
         &'a self,
         organization: &'a OrganizationId,
@@ -132,10 +125,6 @@ pub trait IssueShareAdmission: Send + Sync {
         grantee: Option<&'a nessa_auth::domain::OwnerRef>,
     ) -> ConversationFuture<'a, ()>;
 
-    /// Who owns `issue` and its title now.
-    ///
-    /// # Errors
-    /// `Unavailable` when the store could not be read.
     fn shared_issue<'a>(
         &'a self,
         organization: &'a OrganizationId,
@@ -143,10 +132,6 @@ pub trait IssueShareAdmission: Send + Sync {
     ) -> ConversationFuture<'a, Option<(nessa_auth::domain::Owner, String)>>;
 }
 
-/// What an agent runs on, as the gateway would launch it now: a provider API
-/// key, or a sign-in of the gateway's owner (a personal subscription). A
-/// share's use is asked with it, so a teammate never drives a chat on its
-/// owner's subscription.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AgentBilling {
     ApiKey,
@@ -165,9 +150,9 @@ impl AgentBilling {
 pub trait AgentBillings: Send + Sync {
     fn billing(
         &self,
-        conversation: Option<&nessa_protocol::conversation::domain::ConversationId>,
+        conversation: Option<&nessa_conversation_core::ConversationId>,
         owner: &Owner,
-        agent: nessa_protocol::agents::AgentId,
+        agent: nessa_types::agents::AgentId,
     ) -> Result<AgentBilling, nessa_auth::application::ports::AccessError>;
 }
 
@@ -177,8 +162,6 @@ pub struct HeldOrgLink {
     pub linked_by: PrincipalId,
 }
 
-/// The link and, read with it, the linked organization's people and teams
-/// that hold a live share here, each once, at most `most`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OrgLinkShares {
     pub link: OrgLink,

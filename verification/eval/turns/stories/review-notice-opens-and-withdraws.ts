@@ -11,6 +11,7 @@ import {
   type HostNotice,
 } from "../pages/chat.ts"
 import { STEP_MS, seedConversation, waitForTurn } from "../turns.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -20,7 +21,7 @@ export default story(
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
-    const { permissionTargets } = await import("@nessa/client")
+    const { permissionTargets } = await import("@nessa/client/internal")
     const client = await people.owner.app()
     const codex = world.agent("codex")
 
@@ -39,8 +40,8 @@ export default story(
       abort,
       "ask",
     )
-    const listed = (await client.conversation.list({})).conversations.find(
-      (each) => each.conversationId === otherId,
+    const listed = (await client.sessions.list()).items.find(
+      (each) => each.sessionId === otherId,
     )
     const title = listed?.title
     assert.ok(title, "seeded conversation must have a title")
@@ -52,18 +53,20 @@ export default story(
       const waitForNotice = async (exclude?: HostNotice) => {
         const found = await waitFor(
           async () => {
-            const view = await client.conversation.read(otherId).catch(() => null)
+            const view = await client.sessions
+              .get({ sessionId: otherId })
+              .catch(() => null)
             const review = view?.permissions?.[0]
             if (review === undefined) return undefined
-            const detail = await client.conversation
-              .permissionReview(otherId, review.review)
+            const detail = await client.chat
+              .readReview({ sessionId: otherId, reviewId: review.reviewId })
               .catch(() => undefined)
             if (detail === undefined) return undefined
             const notices = await hostNotices(window.page)
             const notice = notices?.up.find(
               (each) =>
                 each.conversationId === otherId &&
-                each.executionId === detail.executionId &&
+                each.executionId === detail.turnId &&
                 each.permissionId === detail.permissionId,
             )
             if (
@@ -96,12 +99,12 @@ export default story(
         ],
       })
       const firstSeen = new Set(
-        (await client.conversation.read(otherId)).messages.map(
-          (each) => each.executionId,
+        (await client.sessions.get({ sessionId: otherId })).messages.map(
+          (each) => each.turnId,
         ),
       )
       const firstPrompt = "trigger review notice in hidden chat"
-      await client.conversation.submit(client.conversation.prepare(otherId, firstPrompt))
+      await sendText(client, otherId, firstPrompt)
 
       const posted = await waitForNotice()
       assert.equal(posted.notice.body, title)
@@ -147,9 +150,9 @@ export default story(
           },
         ],
       })
-      const secondSeen = new Set(afterFirst.messages.map((each) => each.executionId))
+      const secondSeen = new Set(afterFirst.messages.map((each) => each.turnId))
       const secondPrompt = "trigger second review notice before reload"
-      await client.conversation.submit(client.conversation.prepare(otherId, secondPrompt))
+      await sendText(client, otherId, secondPrompt)
 
       const again = await waitForNotice(posted.notice)
       await window.page.reload()
@@ -172,25 +175,25 @@ export default story(
         "reloaded window to re-sync waiting review notice to host",
       )
 
-      const detail = await client.conversation.permissionReview(
-        otherId,
-        again.review.review,
-      )
+      const detail = await client.chat.readReview({
+        sessionId: otherId,
+        reviewId: again.review.reviewId,
+      })
       const deny = detail.options.find((each) => each.effect === "deny")
       assert.ok(deny, "waiting review must offer a deny option")
       const [target] = permissionTargets({
-        conversationId: otherId,
+        sessionId: otherId,
         permissions: [
           {
-            review: again.review.review,
-            executionId: detail.executionId,
+            reviewId: again.review.reviewId,
+            turnId: detail.turnId,
             permissionId: detail.permissionId,
             options: detail.options,
           },
         ],
       })
       assert.ok(target)
-      await client.conversation.answer(target, deny.id)
+      await client.chat.answerReview(target, deny.id)
 
       await waitForNoticeTakenBack(
         window.page,

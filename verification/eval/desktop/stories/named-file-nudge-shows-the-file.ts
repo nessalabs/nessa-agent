@@ -5,6 +5,7 @@ import { waitForTurn } from "../../turns/turns.ts"
 import { auditRecords, TURN_ORIGIN_AUDIT, type AuditRecord } from "../records/audit.ts"
 import { send, decisionFor, queueNext, roomToQueue } from "../nudge.ts"
 import { end, publish, say, writeFile } from "../steps/artifacts.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -20,7 +21,7 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const codex = world.agent("codex")
-    const { conversationId } = await client.conversation.create({ agent: "codex" })
+    const { sessionId: conversationId } = await newChat(client, { agent: "codex" })
 
     await codex.queueTurn({
       steps: [
@@ -47,28 +48,23 @@ export default story(
     )
     assert.equal(turn.status, "completed")
 
-    const decision = await decisionFor(
-      world.records,
-      conversationId,
-      turn.executionId,
-      abort,
-    )
+    const decision = await decisionFor(world.records, conversationId, turn.turnId, abort)
     assert.equal(decision.decision, "queued")
     assert.deepEqual(decision.names, ["report.md"])
     assert.deepEqual(decision.found, ["named"])
 
-    const nudgeId = `nudge-${turn.executionId}`
+    const nudgeId = `nudge-${turn.turnId}`
     const view = await waitFor(
-      () => client.conversation.read(conversationId),
+      () => client.sessions.get({ sessionId: conversationId }),
       (read) =>
         read.messages.some(
-          (each) => each.executionId === nudgeId && each.status === "completed",
+          (each) => each.turnId === nudgeId && each.status === "completed",
         ) && (read.artifacts ?? []).some((each) => each.name === "report.md"),
       abort,
       "the nudge turn to complete and report.md to be published",
     )
     assert.equal(
-      view.messages.filter((each) => each.executionId.startsWith("nudge-")).length,
+      view.messages.filter((each) => each.turnId.startsWith("nudge-")).length,
       1,
       "one nudge for the one chain",
     )
@@ -81,7 +77,7 @@ export default story(
     assert.ok(origin, "the nudge turn has a turn-origin record")
     assert.deepEqual(origin.origin, {
       kind: "nudge",
-      from: { conversationId, executionId: turn.executionId },
+      from: { conversationId, executionId: turn.turnId },
       cause: "named_file",
     })
 

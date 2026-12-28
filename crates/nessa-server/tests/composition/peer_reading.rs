@@ -1,14 +1,3 @@
-//! Two composed gateways in one process: B enrolls into A as a peer, through
-//! a relay the test controls, A's owner approves, and B's poller reads what A
-//! grants it into B's retained cache, follows A's shares, unshares and
-//! deletions, empties a cache that cannot continue, keeps to its read budget,
-//! gives way to the owner's commands, and stops at A's revocation or denial.
-//! Each change the poller makes is audited; with an audit that refuses those
-//! records, every change still lands. With the durable audit, every record
-//! lands in the order the turn was held, a stalled store holds an owner
-//! command no longer than its own audit deadline, and a full queue refuses
-//! at once. Rows R1–R14, R18 and R21 in
-//! `docs/design/auth/peer-gateways.md` ("Reading a peer").
 use crate::app::dependencies::RuntimeDependencies;
 use crate::composition::local_auth::SystemClock;
 use crate::composition::native_pairing::{bind, prepare, start, NativeInputs, RunningNative};
@@ -18,14 +7,8 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::Creation;
 use crate::conversation::domain::{Conversation, ConversationDeletion, ShareAccess};
-use crate::conversation::infrastructure::{
-    LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
-    NessaRecordReadSource, TestReadGate,
-};
 use crate::product::shared_chat::SharedChats;
 use crate::product::{ProductDependencies, ProductRouteState};
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
 use nessa_auth::adapters::pairing::{ManualCode, OsEntropy};
 use nessa_auth::application::credential_admin::RevokeCredentialRequest;
 use nessa_auth::application::dto::{
@@ -39,8 +22,14 @@ use nessa_auth::domain::pairing::{ConsentClass, DeviceKey};
 use nessa_auth::domain::{
     AudienceId, CredentialId, OrganizationId, PrincipalId, Resource, ResourceId,
 };
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_adapters::local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore};
 use nessa_client_core::retained::{
     FollowRule, RetainedCache, FOLLOW_KEEP_MAX, FOLLOW_KEEP_MIN, HANDSHAKE,
+};
+use nessa_conversation_stores::infrastructure::{
+    LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
+    NessaRecordReadSource, TestReadGate,
 };
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
 use nessa_peer_gateways::application::{
@@ -52,13 +41,12 @@ use nessa_peer_gateways::infrastructure::{
     PeerEntry, PeerError, PeerPhase, PeerPoller, PeerRecord, PeerSync, PollInputs, PollPolicy,
     SyncState, TcpPeerConnector, AUDIT_DEADLINE, READS_AT_ONCE,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
-use nessa_sdk::application::agent_execution::sessions::SessionStorage;
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_sdk::session_storage::RecordStorage;
+use nessa_sdk::sessions::SessionStorage;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_sync::replication::domain::Id;
+use nessa_types::agents::AgentId;
 use serde_json::Value;
 use std::future::pending;
 use std::net::SocketAddr;
@@ -70,47 +58,34 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Handle;
 use uuid::Uuid;
 
-/// The longest any one wait below may take.
 pub(super) const WAIT: Duration = Duration::from_secs(30);
-/// B reads A this often, so each step settles in well under a second.
 const POLICY: PollPolicy = PollPolicy {
     interval: Duration::from_millis(100),
     backoff_cap: Duration::from_millis(400),
     read_budget: Duration::from_secs(60),
     reads_at_once: READS_AT_ONCE,
 };
-/// Well under the handshake deadline a held read would otherwise reach (5 s),
-/// so the silent-handshake cases cannot spend their whole deadline inside it.
-/// The manual-clock audit cases also check the captured cycle's stop flag.
 const PROMPT: Duration = Duration::from_secs(2);
 
 pub(super) fn uuid() -> String {
     Uuid::new_v4().to_string()
 }
 
-pub(super) struct NoAgents;
-impl crate::agents::application::AgentProbe for NoAgents {
-    fn evidence(&self, _: AgentId) -> Option<crate::agents::application::AgentProbeEvidence> {
-        None
-    }
-}
-
-/// A registry with one owner who may manage credentials and read and write
-/// conversations on `gateway`, and that owner's authenticated session.
 pub(super) async fn owned(
     root: &Path,
     gateway: &str,
     organization: &str,
-) -> (Arc<LocalCredentialStore>, AuthenticatedSession, String) {
+) -> (Arc<RegistryFile>, AuthenticatedSession, String) {
     nessa_local_storage::create_directory(root).unwrap();
-    let auth = Arc::new(
-        LocalCredentialStore::open(
+    let file = Arc::new(
+        RegistryFile::open(
             root,
             "credentials.json",
-            std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+            std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
         )
         .unwrap(),
     );
+    let auth = Arc::new(SignInStore::new(Arc::clone(&file)));
     let owner = uuid();
     let grant = |action: &str| CredentialGrantDto {
         action: action.into(),
@@ -140,18 +115,17 @@ pub(super) async fn owned(
             credential_id: uuid(),
             issued_at: SystemClock.unix_seconds(),
             expires_at: None,
-            grants: [
-                "conversation.read",
-                "conversation.write",
-                "credential.manage",
-            ]
+            grants: nessa_types::permissions::work_and(&nessa_types::permissions::manage_and(&[
+                "sessions.history",
+                "artifacts.read",
+            ]))
             .into_iter()
             .map(grant)
             .collect(),
         })
         .unwrap();
     let session = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: auth.as_ref(),
         access: auth.as_ref(),
         clock: &SystemClock,
@@ -159,19 +133,20 @@ pub(super) async fn owned(
     .execute(&boot.evidence, &AudienceId::new(gateway).unwrap())
     .await
     .unwrap();
-    (auth, session, owner)
+    (file, session, owner)
 }
 
 pub(super) fn inputs(
     root: &Path,
-    auth: &Arc<LocalCredentialStore>,
+    auth: &Arc<RegistryFile>,
     receivers: Arc<LocalReceiverAuthority>,
     gateway: &str,
     organization: &str,
 ) -> NativeInputs {
     NativeInputs {
         namespace: root.to_path_buf(),
-        registry: auth.clone(),
+        devices: Arc::new(DeviceStore::new(Arc::clone(auth))),
+        registry: Arc::new(SignInStore::new(Arc::clone(auth))),
         policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
         receivers,
         clock: Arc::new(SystemClock),
@@ -185,10 +160,8 @@ pub(super) fn inputs(
     }
 }
 
-/// Gateway A, composed as `local_auth` composes it: native pairing, passive
-/// reads over its conversation metadata and record storage.
 struct Peer {
-    auth: Arc<LocalCredentialStore>,
+    auth: Arc<RegistryFile>,
     session: AuthenticatedSession,
     owner: String,
     organization: String,
@@ -204,7 +177,6 @@ impl Peer {
     async fn start(root: &Path) -> Self {
         Self::start_with(root, None).await
     }
-    /// A, serving through `relay` too when one is given.
     async fn start_with(root: &Path, relay: Option<RelayAddress>) -> Self {
         Self::prepare(root, relay, false).await
     }
@@ -268,26 +240,33 @@ impl Peer {
             OrganizationId::new(organization.clone()).unwrap(),
             AudienceId::new(gateway.clone()).unwrap(),
             ProductDependencies {
-                owner_phone_purpose: auth.clone(),
+                owner_phone_purpose: Arc::new(DeviceStore::new(Arc::clone(&auth))),
                 owner_phone_policy: Arc::new(
-                    crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
-                        .unwrap(),
+                    nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new(
+                    )
+                    .unwrap(),
                 ),
                 owner_phone_receivers: None,
-                verifier: auth.clone(),
-                access: auth.clone(),
+                verifier: Arc::new(SignInStore::new(Arc::clone(&auth))),
+                access: Arc::new(SignInStore::new(Arc::clone(&auth))),
                 clock: Arc::new(SystemClock),
                 policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
                 uptime_clock: RuntimeDependencies::default().clock,
-                agent_probe: Arc::new(NoAgents),
+                agents: Arc::new(
+                    nessa_gateway::product::shown_agents::stand_in::ListedAgents::default(),
+                ),
             },
         )
+        .with_build_version(nessa_gateway_host::env::VERSION)
         .with_passive_read(
-            receivers,
+            receivers.clone(),
             metadata.clone(),
             metadata.clone(),
             crate::conversation_test_support::access_policy(),
         )
+        .with_follow_openers(nessa_gateway_frame::FollowOpeners::new().and(Arc::new(
+            nessa_gateway_people::GrantsFollow::new(Some((receivers, metadata.clone()))),
+        )))
         .with_record_source(record_source.clone())
         .with_catalogue_source(Arc::new(NessaCatalogueReadSource::new(
             metadata.clone(),
@@ -314,11 +293,9 @@ impl Peer {
             record_source,
         }
     }
-    /// A conversation of the owner's, with an opened, empty transcript.
     async fn conversation(&self) -> ConversationId {
         self.conversation_for(AgentId::CLAUDE).await
     }
-    /// A conversation run by `agent`, with an opened, empty transcript.
     async fn conversation_for(&self, agent: AgentId) -> ConversationId {
         let id = ConversationId::new(&uuid()).unwrap();
         self.metadata
@@ -341,12 +318,10 @@ impl Peer {
             ))
             .await
             .unwrap();
-        let session =
-            nessa_sdk::domain::agent_execution::sessions::SessionId::new(id.to_string()).unwrap();
+        let session = nessa_sdk::sessions::SessionId::new(id.to_string()).unwrap();
         drop(self.storage.open(session).await.unwrap());
         id
     }
-    /// The owner shares, or unshares, `id` with the paired reader.
     async fn grant(
         &self,
         transition: ShareGrantTransition,
@@ -378,9 +353,6 @@ impl Peer {
     }
 }
 
-/// A TCP relay in front of A. It lets every new connection through, or a
-/// number of them and then holds each later one open and silent: the status
-/// of a cycle goes through, and its read is held.
 struct Relay {
     address: SocketAddr,
     state: Arc<RelayState>,
@@ -388,7 +360,6 @@ struct Relay {
 }
 #[derive(Default)]
 struct RelayState {
-    /// New connections still let through; `None` lets every one through.
     through: Mutex<Option<usize>>,
     accepted: AtomicUsize,
     held: Mutex<Vec<TcpStream>>,
@@ -432,11 +403,9 @@ impl Relay {
             task,
         }
     }
-    /// From now, let `count` new connections through and hold the rest.
     fn hold_after(&self, count: usize) {
         *self.state.through.lock().unwrap() = Some(count);
     }
-    /// Let every new connection through, and close the held ones.
     fn pass_all(&self) {
         *self.state.through.lock().unwrap() = None;
         self.state.held.lock().unwrap().clear();
@@ -447,7 +416,6 @@ impl Relay {
     fn held(&self) -> usize {
         self.state.held.lock().unwrap().len()
     }
-    /// Wait until more than `count` connections are held.
     async fn until_held(&self, count: usize) {
         tokio::time::timeout(WAIT, async {
             while self.held() <= count {
@@ -468,8 +436,6 @@ impl Drop for Relay {
     }
 }
 
-/// B's peer audit: owner command records are taken as kept; each poller
-/// change is kept, or refused when `refuse`.
 struct Changes {
     refuse: bool,
     kept: Mutex<Vec<PeerAuditRecord>>,
@@ -503,7 +469,6 @@ impl PeerAudit for Changes {
     }
 }
 
-/// A monotonic clock that moves only when the test moves it.
 struct Manual(AtomicU64);
 impl nessa_protocol::clock::Clock for Manual {
     fn elapsed_ms(&self) -> u64 {
@@ -511,8 +476,6 @@ impl nessa_protocol::clock::Clock for Manual {
     }
 }
 
-/// Holds B's durable audit writer before it writes record `at`, until
-/// opened: a store that stalls.
 struct Stall {
     at: u64,
     reached: AtomicBool,
@@ -556,7 +519,6 @@ impl Stall {
     }
 }
 
-/// A synthetic stalled write must be released on assertion failure too.
 struct ReleaseStall(Arc<Stall>);
 impl Drop for ReleaseStall {
     fn drop(&mut self) {
@@ -564,7 +526,6 @@ impl Drop for ReleaseStall {
     }
 }
 
-/// A failed test still releases the grantor's physical record-read worker.
 struct ReleaseRecord(Arc<TestReadGate>);
 impl Drop for ReleaseRecord {
     fn drop(&mut self) {
@@ -586,7 +547,6 @@ async fn a_cancelled_late_write_controller_releases_the_writer() {
     controller.abort();
     assert!(controller.await.unwrap_err().is_cancelled());
     let completed = tokio::time::timeout(PROMPT, &mut writer).await;
-    // Release even a deliberately broken guard before reporting a failure.
     stall.release();
     match completed {
         Ok(joined) => joined.unwrap(),
@@ -602,7 +562,6 @@ async fn a_cancelled_record_hold_controller_releases_the_worker() {
     let directory = tempfile::tempdir().unwrap();
     let a = Peer::with_held_record(&directory.path().join("a")).await;
     let gate = a.record_hold.as_ref().unwrap().clone();
-    // Retain fallback cleanup outside the controller tested below.
     let _fallback = ReleaseRecord(gate.clone());
     let release = ReleaseRecord(gate.clone());
     let controller = tokio::spawn(async move {
@@ -628,7 +587,6 @@ async fn a_cancelled_record_hold_controller_releases_the_worker() {
     let source = a.record_source.clone();
     let mut joined = Box::pin(source.shutdown());
     let completed = tokio::time::timeout(PROMPT, &mut joined).await;
-    // Even the missing-guard control must release and join physical work.
     gate.release();
     let timely = match completed {
         Ok(result) => {
@@ -646,7 +604,6 @@ async fn a_cancelled_record_hold_controller_releases_the_worker() {
     assert!(timely, "cancelled controller left its record worker held");
 }
 
-/// A private directory for B's durable audit beneath `root`.
 fn audit_directory(root: &Path) -> PathBuf {
     nessa_local_storage::create_directory(root).unwrap();
     #[cfg(unix)]
@@ -656,7 +613,6 @@ fn audit_directory(root: &Path) -> PathBuf {
     directory
 }
 
-/// The durable audit's records, in sequence order.
 fn audit_files(directory: &Path) -> Vec<Value> {
     let mut records: Vec<Value> = std::fs::read_dir(directory)
         .unwrap()
@@ -668,8 +624,6 @@ fn audit_files(directory: &Path) -> Vec<Value> {
     records
 }
 
-/// The sequences of the records written, in order. A gap is a record the
-/// audit refused, which its log names.
 fn audit_sequences(directory: &Path) -> Vec<u64> {
     audit_files(directory)
         .iter()
@@ -677,8 +631,6 @@ fn audit_sequences(directory: &Path) -> Vec<u64> {
         .collect()
 }
 
-/// Each record's kind, with the poller's cause, in sequence order; their
-/// observation times in that order too.
 fn audit_kinds(directory: &Path) -> Vec<String> {
     let records = audit_files(directory);
     let observed: Vec<u64> = records
@@ -700,8 +652,6 @@ fn audit_kinds(directory: &Path) -> Vec<String> {
         .collect()
 }
 
-/// One kept poller change, as the table below names it: its cause, and the
-/// record and cache before and after.
 fn change(record: &PeerAuditRecord) -> Option<String> {
     let PeerAuditRecord::PollerChanged {
         cause,
@@ -740,9 +690,6 @@ fn change(record: &PeerAuditRecord) -> Option<String> {
     Some(format!("{cause}: {} -> {}", held(before), held(after)))
 }
 
-/// Gateway B: native pairing prepared, for its key and its peer records;
-/// its peer commands audited by `Changes`; its poller started and stopped by
-/// each step.
 struct Reader {
     peers: Arc<PeerCommands>,
     changes: Arc<Changes>,
@@ -760,9 +707,6 @@ impl Reader {
         )
         .await
     }
-    /// B with `audit` as its peer audit (`changes` when that is the one the
-    /// test reads) and `clock` for its peer commands: every deadline, wait
-    /// and read budget of theirs and its poller's.
     async fn prepare_with(
         root: &Path,
         changes: Arc<Changes>,
@@ -792,8 +736,6 @@ impl Reader {
         )
         .await
         .unwrap();
-        // Composition's peer commands, over the same records, with this
-        // audit in place of the durable one.
         let peers = Arc::new(PeerCommands::new(
             prepared.records().clone(),
             clock,
@@ -807,7 +749,6 @@ impl Reader {
             peers,
             changes,
             owner: PrincipalId::new(owner).unwrap(),
-            // Where composition keeps peer records and their caches.
             directory: root.join("peer-gateways"),
         }
     }
@@ -822,14 +763,11 @@ impl Reader {
             },
         )
     }
-    /// The one peer's listing.
     async fn peer(&self) -> (PeerEntry, Option<PeerSync>) {
         let mut listed = self.peers.list().await.unwrap();
         assert_eq!(listed.len(), 1);
         listed.pop().unwrap()
     }
-    /// Run the poller until `done` holds of the peer's listing, then stop it
-    /// and wait until nothing it started is running.
     async fn poll_until(&self, done: impl Fn(&PeerEntry, Option<&PeerSync>) -> bool) {
         self.poll_until_with(POLICY, done).await;
     }
@@ -866,7 +804,6 @@ impl Reader {
             .collect();
         self.directory.join(format!("{hex}.sqlite3"))
     }
-    /// The conversations B's cache of `key` holds for `receiver`.
     fn cached(&self, key: &DeviceKey, receiver: &str) -> Vec<String> {
         let mut cache = RetainedCache::open(
             &self.cache_path(key),
@@ -878,14 +815,12 @@ impl Reader {
         ids.sort();
         ids
     }
-    /// Change B's cache of `key` by hand, as damage or a restore would.
     fn tamper(&self, key: &DeviceKey, statement: &str) {
-        nessa_local_database::rusqlite::Connection::open(self.cache_path(key))
+        nessa_data::local::rusqlite::Connection::open(self.cache_path(key))
             .unwrap()
             .execute_batch(statement)
             .unwrap();
     }
-    /// The poller changes kept so far, as `change` names them.
     fn kept(&self) -> Vec<String> {
         self.changes
             .kept
@@ -901,7 +836,6 @@ fn entropy() -> EnrollmentEntropySource {
     Arc::new(|| Box::new(OsEntropy) as Box<dyn EnrollmentEntropy>)
 }
 
-/// A read that finished at or after `since`, complete.
 fn synced_since(since: u64) -> impl Fn(&PeerEntry, Option<&PeerSync>) -> bool {
     move |_, sync| {
         sync.is_some_and(|sync| {
@@ -910,7 +844,6 @@ fn synced_since(since: u64) -> impl Fn(&PeerEntry, Option<&PeerSync>) -> bool {
     }
 }
 
-/// Synced since now, holding `count` conversations.
 async fn follow_granted(b: &Reader, key: DeviceKey, ids: &[ConversationId]) {
     let rule = FollowRule::new(
         ids.iter().map(|id| id.to_string()).collect(),
@@ -929,14 +862,11 @@ async fn synced_with(b: &Reader, count: u64) {
     .await;
 }
 
-/// The peer's listing says the enrollment ended: revoked, no sync.
 fn revoked(entry: &PeerEntry, sync: Option<&PeerSync>) -> bool {
     sync.is_none()
         && matches!(entry, PeerEntry::Readable(record) if record.phase() == &PeerPhase::Revoked)
 }
 
-/// B enrolls through `relay` into a new invitation of A's. `approve` or
-/// deny it; the reader's receiver and credential once approved.
 async fn enroll(
     a: &Peer,
     b: &Reader,
@@ -981,31 +911,22 @@ async fn enroll(
     )
 }
 
-/// Rows R1–R14 with an audit that keeps every poller change: the effects,
-/// and the table of what was kept.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_peer_reads_only_what_it_is_granted_and_stops_at_revocation() {
     reads(false).await;
 }
 
-/// The same rows with an audit that refuses every poller change: each change
-/// still lands, and each refusal is the poller's own record, never an owner
-/// command's.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn every_poller_change_lands_when_its_audit_is_refused() {
     reads(true).await;
 }
 
-/// The two-gateway read, end to end.
 async fn reads(refuse: bool) {
     let directory = tempfile::tempdir().unwrap();
     let mut a = Peer::start(&directory.path().join("a")).await;
     let b = Reader::prepare(&directory.path().join("b"), refuse).await;
     let relay = Relay::start(a.native).await;
 
-    // R1: B enrolls into A's peer invitation and A's owner approves; B's
-    // poller reads the Active status, saves the credential, and reads an
-    // empty grant.
     let (key, reader) = enroll(&a, &b, &relay, true).await;
     let reader = reader.unwrap();
     let (x, y, z) = (
@@ -1020,10 +941,7 @@ async fn reads(refuse: bool) {
         PeerEntry::Readable(record) if matches!(record.phase(), PeerPhase::Active { .. })
     ));
     assert!(b.cached(&key, &reader.0).is_empty());
-    // These rows are about what A grants. B follows every chat the test
-    // creates; a chat with no follow rule is not replicated.
     follow_granted(&b, key, &[x.clone(), y.clone(), z.clone()]).await;
-    // R2: A shares X and not Y; B's cache gets X only.
     a.grant(
         ShareGrantTransition::Grant(ShareAccess::read()),
         &x,
@@ -1033,7 +951,6 @@ async fn reads(refuse: bool) {
     synced_with(&b, 1).await;
     assert_eq!(b.cached(&key, &reader.0), vec![x.to_string()]);
 
-    // R3: A shares Y and unshares X; the next read takes both.
     a.grant(
         ShareGrantTransition::Grant(ShareAccess::read()),
         &y,
@@ -1044,8 +961,6 @@ async fn reads(refuse: bool) {
     synced_with(&b, 1).await;
     assert_eq!(b.cached(&key, &reader.0), vec![y.to_string()]);
 
-    // R4: A unshares Y and shares nothing else; B's cache empties. Shared
-    // again, it comes back.
     a.grant(ShareGrantTransition::Revoke, &y, &reader).await;
     synced_with(&b, 0).await;
     assert!(b.cached(&key, &reader.0).is_empty());
@@ -1057,9 +972,6 @@ async fn reads(refuse: bool) {
     .await;
     synced_with(&b, 1).await;
 
-    // R5: A shares Z, then deletes the conversation. The grant row on A
-    // remains, but the record read is no longer the owner's. B drops Z and
-    // audits that withdrawal. Revoking the leftover grant does not bring it back.
     a.grant(
         ShareGrantTransition::Grant(ShareAccess::read()),
         &z,
@@ -1087,15 +999,10 @@ async fn reads(refuse: bool) {
     synced_with(&b, 1).await;
     assert_eq!(b.cached(&key, &reader.0), vec![y.to_string()]);
 
-    // R8: B's cache has a shape this build does not read. Derived from A, it
-    // is emptied and read again.
     b.tamper(&key, "PRAGMA user_version = 1");
     synced_with(&b, 1).await;
     assert_eq!(b.cached(&key, &reader.0), vec![y.to_string()]);
 
-    // R9: a read that runs out of its budget having saved nothing made no
-    // headway: it is a failure, backed off, and the cache keeps what it
-    // held. The last finished read stays the last one: nothing refreshed it.
     let (_, synced) = b.peer().await;
     let last = synced.and_then(|sync| sync.last_synced_ms);
     assert!(last.is_some());
@@ -1117,7 +1024,6 @@ async fn reads(refuse: bool) {
     relay.pass_all();
     assert_eq!(b.cached(&key, &reader.0), vec![y.to_string()]);
 
-    // R10: stopping the poller while a read is held shuts that read at once.
     relay.hold_after(1);
     let held = relay.held();
     let poller = b.poller(POLICY);
@@ -1127,10 +1033,7 @@ async fn reads(refuse: bool) {
         .expect("a stop shuts the read in progress");
     relay.pass_all();
 
-    // R11: A's owner revokes B's credential. B's next read is refused, its
-    // pinned status says the enrollment ended, and B removes the cache,
-    // marks the record revoked, and reads A no more.
-    a.auth
+    SignInStore::new(Arc::clone(&a.auth))
         .revoke_sync(RevokeCredentialRequest {
             request_id: uuid(),
             issuer_principal_id: a.owner.clone(),
@@ -1140,18 +1043,13 @@ async fn reads(refuse: bool) {
         .unwrap();
     b.poll_until(revoked).await;
     assert!(!b.cache_path(&key).exists(), "the cache is removed");
-    // No connection reaches A over several intervals: not read again.
     let accepted = relay.accepted();
     let poller = b.poller(POLICY);
     tokio::time::sleep(POLICY.interval * 6).await;
     tokio::time::timeout(WAIT, poller.join()).await.unwrap();
     assert_eq!(relay.accepted(), accepted, "a revoked peer is not read");
 
-    // R12: forgetting a peer removes its cache with its record. A cache left
-    // by an earlier failed removal goes too.
     let cache = b.cache_path(&key);
-    // Made private by the storage owner, as the cache's own file is, on
-    // every system: a file anyone can read is refused.
     let mut left =
         nessa_local_storage::open(&cache, nessa_local_storage::OpenMode::CreateNew).unwrap();
     std::io::Write::write_all(&mut left, b"left behind").unwrap();
@@ -1160,16 +1058,11 @@ async fn reads(refuse: bool) {
     assert!(b.peers.list().await.unwrap().is_empty());
     assert!(!cache.exists(), "forget removes the cache");
 
-    // R13: B enrolls again and A's owner denies it: B's status says the
-    // enrollment ended, and its record lists revoked.
     let (denied, _) = enroll(&a, &b, &relay, false).await;
     assert_eq!(denied, key);
     b.poll_until(revoked).await;
     b.peers.forget(key, &b.owner).await.unwrap();
 
-    // R14: B enrolls once more and is approved. Forgetting A while a read of
-    // it is held stops that read and goes ahead, rather than answering
-    // `peer_busy`: the record and the cache are gone.
     let (_, reader) = enroll(&a, &b, &relay, true).await;
     let reader = reader.unwrap();
     follow_granted(&b, key, std::slice::from_ref(&y)).await;
@@ -1194,8 +1087,6 @@ async fn reads(refuse: bool) {
     tokio::time::timeout(WAIT, poller.join()).await.unwrap();
     relay.pass_all();
 
-    // Every change the poller made, in order: kept, or each refused and
-    // still made.
     let expected = [
         "approved: pending+none -> active+none".to_owned(),
         format!("withdrew {x}: active+cache -> active+cache"),
@@ -1217,7 +1108,6 @@ async fn reads(refuse: bool) {
         assert_eq!(b.kept(), expected);
     }
 
-    // Nothing left running: A's listener drains; B's pollers were joined.
     drop(relay);
     let mut running = a.running.take().unwrap();
     running.signal_stop();
@@ -1227,7 +1117,6 @@ async fn reads(refuse: bool) {
         .unwrap();
 }
 
-/// Stop A's listener and wait for it.
 async fn stop(mut a: Peer) {
     let mut running = a.running.take().unwrap();
     running.signal_stop();
@@ -1237,10 +1126,6 @@ async fn stop(mut a: Peer) {
         .unwrap();
 }
 
-/// Issue #266, slice R2b-2: once the address B enrolled at stops answering,
-/// B's poller reaches A through the relay kept for it, A registered there:
-/// its status dial and its read both go through the relay, and it reads
-/// what A grants as it would directly.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_peer_whose_address_stops_answering_is_read_through_its_relay() {
     use crate::relay::{
@@ -1265,7 +1150,6 @@ async fn a_peer_whose_address_stops_answering_is_read_through_its_relay() {
     let directory = tempfile::tempdir().unwrap();
     let a = Peer::start_with(&directory.path().join("a"), Some(relay_address.clone())).await;
     let b = Reader::prepare(&directory.path().join("b"), false).await;
-    // B enrolls at an address in front of A, which then goes away.
     let front = Relay::start(a.native).await;
     let (key, reader) = enroll(&a, &b, &front, true).await;
     let reader = reader.unwrap();
@@ -1294,10 +1178,6 @@ async fn a_peer_whose_address_stops_answering_is_read_through_its_relay() {
     relay_task.await.unwrap();
 }
 
-/// R18: with the durable audit, records land in the order the turn was
-/// held. A cycle's change is handed over while it holds the turn, so the
-/// forget that stops it comes after it, though the forget's intent is kept
-/// before it asks for the turn.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn records_land_in_turn_order() {
     let directory = tempfile::tempdir().unwrap();
@@ -1318,8 +1198,6 @@ async fn records_land_in_turn_order() {
     let relay = Relay::start(a.native).await;
     let (key, _) = enroll(&a, &b, &relay, true).await;
 
-    // The cycle reads the Active status, saves the credential, and holds its
-    // read; the forget stops it.
     relay.hold_after(1);
     let held = relay.held();
     let poller = b.poller(POLICY);
@@ -1346,12 +1224,6 @@ async fn records_land_in_turn_order() {
     stop(a).await;
 }
 
-/// R18: a store that stalls holds an owner command no longer than its own
-/// audit deadline. The cycle's record is queued under the turn and the
-/// writer stalls on it; the forget's intent waits behind it, in order, and is
-/// answered `peer_audit_unavailable` once B's clock passes the deadline, with
-/// nothing removed. Once the store answers, every record lands in sequence
-/// and the forget goes ahead.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stalled_audit_never_holds_an_owner_command() {
     stalled_audit(None, false, None).await;
@@ -1424,8 +1296,6 @@ async fn stalled_audit(
     let (key, reader) = enroll(&a, &b, &relay, true).await;
     let reader = reader.unwrap();
     let conversation = a.conversation().await;
-    // Store the rule directly. `peer.follow` would take the stalled audit's
-    // next sequence and never return.
     b.peers
         .records()
         .apply_follow(
@@ -1440,8 +1310,6 @@ async fn stalled_audit(
     )
     .await;
 
-    // Hold after authentication. Advancing the audit's five-second clock
-    // must not also expire the read's five-second handshake.
     let poller = b.poller(POLICY);
     tokio::time::timeout(WAIT, record_hold.entered())
         .await
@@ -1478,8 +1346,6 @@ async fn stalled_audit(
         }
         drop(release_late);
     });
-    // Releasing the hook is not the writer's completion. The first forget
-    // already timed out; its queued intent still precedes the next command.
     tokio::time::timeout(AUDIT_DEADLINE, async {
         while audit.handled_sequence() < 4 {
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -1489,9 +1355,6 @@ async fn stalled_audit(
     .expect("the old audit prefix finishes before timing the next forget");
     assert_eq!(audit_sequences(&audits), [1, 2, 3, 4]);
     if end_read_before_forget {
-        // The grant subscription stays up after the record copy finishes.
-        // Releasing the source hold is not an ended read, and it does not
-        // set the stop flag a later forget would set.
         record_hold.release();
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert!(
@@ -1514,8 +1377,6 @@ async fn stalled_audit(
         let (peers, owner) = (b.peers.clone(), b.owner.clone());
         async move { peers.forget(key, &owner).await }
     });
-    // The current intent must be durable before the owner may stop the
-    // read. Its writer delay, like the old prefix's, is not preemption.
     let intent_kept = tokio::time::timeout(AUDIT_DEADLINE, async {
         while audit.handled_sequence() < 5 {
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -1533,8 +1394,6 @@ async fn stalled_audit(
     } else {
         false
     };
-    // Joining the poller also stops cycles; retain the owner's fact first,
-    // including when preemption failed. Release and join before asserting.
     let stopped_captured_read = read_stop.is_stopped();
     record_hold.release();
     let forgotten = tokio::time::timeout(WAIT, forget).await;
@@ -1551,8 +1410,6 @@ async fn stalled_audit(
             "peer_enroll_requested",
             "peer_enroll_finished",
             "peer_poller_changed peer_approved",
-            // The first forget's intent, kept late; its call had already
-            // been refused, so it has no outcome and changed nothing.
             "peer_forget_requested",
             "peer_forget_requested",
             "peer_forget_finished",
@@ -1587,10 +1444,6 @@ fn filler() -> PeerAuditRecord {
     }
 }
 
-/// R21: a full audit queue answers at once, on a clock that never moves. An
-/// owner command is refused `peer_audit_unavailable` before it dials or
-/// removes anything; a poller change still lands, and its record, refused,
-/// is logged and never written.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_full_queue_refuses_the_owner_and_drops_the_poller_record() {
     let directory = tempfile::tempdir().unwrap();
@@ -1614,12 +1467,10 @@ async fn a_full_queue_refuses_the_owner_and_drops_the_poller_record() {
     let relay = Relay::start(a.native).await;
     let (key, _) = enroll(&a, &b, &relay, true).await;
 
-    // The writer stalls on one record, and one more fills the queue.
     drop(audit.record(filler()));
     stall.until_reached().await;
     let queued = audit.record(filler());
 
-    // The poller's change lands; its record has no room.
     synced_with(&b, 0).await;
     let (entry, _) = b.peer().await;
     assert!(matches!(
@@ -1627,7 +1478,6 @@ async fn a_full_queue_refuses_the_owner_and_drops_the_poller_record() {
         PeerEntry::Readable(record) if matches!(record.phase(), PeerPhase::Active { .. })
     ));
 
-    // The owner is refused at once, before anything is dialed or removed.
     let accepted = relay.accepted();
     let created = a
         .commands
@@ -1647,8 +1497,6 @@ async fn a_full_queue_refuses_the_owner_and_drops_the_poller_record() {
     assert_eq!(relay.accepted(), accepted, "nothing dialed");
     assert_eq!(b.peers.list().await.unwrap().len(), 1, "nothing removed");
 
-    // The store catches up; the next record is kept, and the refused ones
-    // are the gap before it: the poller's change, the enroll, the forget.
     stall.release();
     assert_eq!(queued.await, Ok(()));
     assert_eq!(audit.record(filler()).await, Ok(()));
@@ -1670,7 +1518,6 @@ async fn a_full_queue_refuses_the_owner_and_drops_the_poller_record() {
     stop(a).await;
 }
 
-/// The sync last reported for `key`, if it is still listed.
 async fn sync_of(b: &Reader, key: &DeviceKey) -> Option<PeerSync> {
     b.peers
         .list()
@@ -1685,8 +1532,6 @@ async fn sync_of(b: &Reader, key: &DeviceKey) -> Option<PeerSync> {
         })
 }
 
-/// Two grantors and one reader, each grantor behind its own relay. Neither
-/// peer is enrolled until the test says so.
 struct TwoPeers {
     a: Peer,
     c: Peer,
@@ -1732,7 +1577,6 @@ impl TwoPeers {
         self.key_c = key_c;
     }
 
-    /// A caller can resume after the new peer already completed its first sync.
     async fn enroll_a(&mut self, completed_before_return: bool) {
         let (key, _) = enroll(&self.a, &self.b, &self.relay_a, true).await;
         self.key_a = key;
@@ -1843,7 +1687,6 @@ enum FirstSyncStart {
     LateA,
 }
 
-/// Release held source workers before joining their owners, on every phase outcome.
 async fn finish_first_sync(mut peers: TwoPeers, poller: PeerPoller) -> (bool, String) {
     peers.a.record_hold.as_ref().unwrap().release();
     peers.c.record_hold.as_ref().unwrap().release();
@@ -1852,8 +1695,6 @@ async fn finish_first_sync(mut peers: TwoPeers, poller: PeerPoller) -> (bool, St
     let mut c = peers.c.running.take().unwrap();
     a.signal_stop();
     c.signal_stop();
-    // Native join ends the listeners, not these externally composed source
-    // workers. Join both owners before their storage or TempDir can go away.
     let (a, c, source_a, source_c) = tokio::join!(
         tokio::time::timeout(WAIT, a.join()),
         tokio::time::timeout(WAIT, c.join()),
@@ -1872,8 +1713,6 @@ async fn finish_first_sync(mut peers: TwoPeers, poller: PeerPoller) -> (bool, St
     )
 }
 
-/// Prepare enrollment outside C's server source deadline, then force A's
-/// first completion to happen beside C's actual live read, before observation.
 async fn first_sync_before_observation(
     end_c_before_observation: bool,
     release_a: bool,
@@ -1908,9 +1747,9 @@ async fn first_sync_before_observation(
         ..POLICY
     };
     let observation = HANDSHAKE.saturating_sub(Duration::from_secs(2));
-    let source = Duration::from_millis(nessa_protocol::product::generated::PASSIVE_READ_TIMEOUT_MS);
+    let source = Duration::from_millis(nessa_product_values::limits::PASSIVE_READ_TIMEOUT_MS);
     let request =
-        Duration::from_millis(nessa_protocol::product::generated::PASSIVE_MIN_REQUEST_TIMEOUT_MS);
+        Duration::from_millis(nessa_product_values::limits::PASSIVE_MIN_REQUEST_TIMEOUT_MS);
     let critical = source.checked_sub(observation + PROMPT).unwrap().min(WAIT);
     assert!(critical + observation < source.min(request).min(policy.read_budget));
     let (startup, bootstrap) = match start {
@@ -1922,7 +1761,6 @@ async fn first_sync_before_observation(
     };
     let started = tokio::time::Instant::now();
     let bootstrap_deadline = started + bootstrap;
-    // Test-only startup control: no production read clock exists yet.
     tokio::time::sleep(startup).await;
     let before = (peers.relay_a.accepted(), peers.relay_c.accepted());
     let poller = peers.b.poller(policy);
@@ -1946,8 +1784,6 @@ async fn first_sync_before_observation(
         .await
         .ok()
     };
-    // Consume the old source event, end its cycle, and wait for another
-    // active token. This deliberately supplies the stale-notification case.
     let replacement_ready = if matches!(start, FirstSyncStart::ReplacedC) {
         if let Some(first) = peers.b.peers.first_read_stop(&key_c) {
             first.stop();
@@ -1972,8 +1808,6 @@ async fn first_sync_before_observation(
     } else {
         true
     };
-    // A stored gate notification is not a cycle identity. Retain the first
-    // registered C token even if a later cycle has replaced its removed turn.
     let first = peers.b.peers.first_read_stop(&key_c);
     let active = peers.b.peers.active_read_stop(&key_c);
     let admitted = c_entered.is_some()
@@ -1986,7 +1820,6 @@ async fn first_sync_before_observation(
     let critical_started = tokio::time::Instant::now();
     let deadline = critical_started + critical;
     if admitted && matches!(start, FirstSyncStart::LateA) {
-        // Delay observing the notification, not the production source or clock.
         tokio::time::sleep(critical.saturating_sub(Duration::from_secs(1))).await;
     }
     if admitted && a_entered.is_none() {
@@ -2019,9 +1852,6 @@ async fn first_sync_before_observation(
         .await
         .is_none_or(|sync| sync.state != SyncState::Synced);
     let negative_c_ended = if end_c_before_observation {
-        // Releasing C's record hold lets the held copy finish and open its
-        // chat. That accept is this follow, not a restart caused by reading
-        // A. Count connections once that settles.
         hold_c.release();
         let mut seen = connections;
         if let Ok(settled) = tokio::time::timeout(Duration::from_secs(2), async {
@@ -2107,8 +1937,6 @@ async fn first_sync_before_observation(
         policy.read_budget,
     );
     eprintln!("peer first-sync evidence: {evidence}");
-    // Shutdown itself stops cycles. Save both results first, then release and
-    // join all physical work before positive or negative assertions.
     let (clean, cleanup) = finish_first_sync(peers, poller).await;
     assert!(clean, "{evidence}; {cleanup}");
     if matches!(start, FirstSyncStart::LateA) {
@@ -2138,9 +1966,6 @@ async fn first_sync_before_observation(
         "C's captured read remained active while A completed; {evidence}"
     );
     if !end_c_before_observation {
-        // Releasing the hold lets the follow open its chat, which is another
-        // accept and can land after the count is sampled. The cycle identity
-        // above is what shows A did not restart C.
         assert_eq!(
             after, connections,
             "reading A restarted C's held read; {evidence}"
@@ -2148,19 +1973,12 @@ async fn first_sync_before_observation(
     }
 }
 
-/// A slow peer's read stays open while another peer, enrolled after that
-/// read has already started, is read through to `synced`. Forgetting the
-/// finished peer does not stop the slow one, and a forget that cannot take
-/// the record set does not either.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_slow_peer_does_not_hold_up_the_others() {
     let directory = tempfile::tempdir().unwrap();
     let mut peers = TwoPeers::start(directory.path()).await;
-    // C's status goes through and its read is held. A is not enrolled yet,
-    // so the only read that can start is C's.
     let (poller, held) = peers.add_a_beside_held_c(POLICY, false).await;
 
-    // Forgetting A stops A's cycle only. C's held read is the same one.
     peers
         .b
         .peers
@@ -2174,9 +1992,6 @@ async fn a_slow_peer_does_not_hold_up_the_others() {
         "forgetting A stopped C's read, and it started another"
     );
 
-    // An enrollment holds the record set. Forgetting C is busy, and that
-    // refusal does not stop C's read: the record set is taken before, and
-    // instead of, C's turn.
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let (sent, accepted) = tokio::sync::oneshot::channel();
@@ -2227,8 +2042,6 @@ async fn a_slow_peer_does_not_hold_up_the_others() {
     stop(peers.c).await;
 }
 
-/// One peer's listener is gone. That peer is reported unreachable and the
-/// other is still read through to synced. The failure is not the pass's.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_failing_peer_is_reported_and_the_other_is_read() {
     let directory = tempfile::tempdir().unwrap();
@@ -2262,9 +2075,6 @@ async fn a_failing_peer_is_reported_and_the_other_is_read() {
     stop(peers.a).await;
 }
 
-/// One read slot. Both peers are caught up, and both follows are still up:
-/// the first freed the slot when its snapshot was stored, so the second
-/// could be read. A follow that kept the slot would leave the second due.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_caught_up_follow_frees_the_read_slot() {
     let directory = tempfile::tempdir().unwrap();
@@ -2324,9 +2134,6 @@ async fn a_caught_up_follow_frees_the_read_slot() {
     stop(peers.c).await;
 }
 
-/// One read slot is held by C's unfinished read. A's caught-up follow then
-/// has a grant revoked and waits to record that withdrawal. Forgetting A
-/// must not sit in that wait until it is told `Busy`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stopped_follow_does_not_wait_out_a_taken_read_slot() {
     let directory = tempfile::tempdir().unwrap();
@@ -2401,14 +2208,10 @@ async fn a_stopped_follow_does_not_wait_out_a_taken_read_slot() {
     stop(peers.c).await;
 }
 
-/// With one read slot, a second peer's read does not start until the first
-/// gives the slot back.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_read_past_the_cap_waits_for_a_slot() {
     let directory = tempfile::tempdir().unwrap();
     let mut peers = TwoPeers::start(directory.path()).await;
-    // These slots must contain actual reads: default-none legitimately stops
-    // after status and would never reach the relay's second-connection gate.
     for (peer, relay, key) in [
         (&peers.a, &peers.relay_a, &mut peers.key_a),
         (&peers.c, &peers.relay_c, &mut peers.key_c),
@@ -2463,11 +2266,6 @@ async fn a_read_past_the_cap_waits_for_a_slot() {
     stop(peers.c).await;
 }
 
-/// A held read wakes every tick. It scans the peer records when they change,
-/// not on each of those ticks, and an enrollment during the hold is still
-/// read. The new record is saved pending before its owner approves it, and
-/// that approval does not change the record, so the first pending status is
-/// read again soon (`a_peer_seen_pending_is_read_again_soon_and_then_waits_the_interval`).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_held_read_lists_when_the_records_change_not_on_every_tick() {
     let directory = tempfile::tempdir().unwrap();
@@ -2530,8 +2328,7 @@ async fn a_held_read_lists_when_the_records_change_not_on_every_tick() {
 
 fn receiver_epoch(directory: &Path, receiver: &str) -> u64 {
     let connection =
-        nessa_local_database::rusqlite::Connection::open(directory.join("receivers.sqlite3"))
-            .unwrap();
+        nessa_data::local::rusqlite::Connection::open(directory.join("receivers.sqlite3")).unwrap();
     let epoch: i64 = connection
         .query_row(
             "SELECT access_epoch FROM receivers WHERE receiver_id = ?1",
@@ -2544,7 +2341,7 @@ fn receiver_epoch(directory: &Path, receiver: &str) -> u64 {
 
 fn grant_rows(directory: &Path) -> Vec<String> {
     let path = directory.join("metadata.grants.sqlite3");
-    let connection = nessa_local_database::rusqlite::Connection::open(path).unwrap();
+    let connection = nessa_data::local::rusqlite::Connection::open(path).unwrap();
     let mut statement = connection
         .prepare("SELECT resource_id FROM share_grants ORDER BY resource_id")
         .unwrap();
@@ -2555,14 +2352,10 @@ fn grant_rows(directory: &Path) -> Vec<String> {
         .collect()
 }
 
-/// More than one retained-driver slice (16 pages of 16 records). A single
-/// explicit open must resume its transient checkpoint rather than start over.
 async fn long_follow_transcript(peer: &Peer, conversation: &ConversationId) {
-    use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
-    use nessa_sdk::application::agent_execution::sessions::{SessionChange, SessionSaveUnit};
-    use nessa_sdk::domain::agent_execution::sessions::{
-        ExecutionSessionId, ProviderContext, SessionId,
-    };
+    use nessa_sdk::providers::ProviderIdentity;
+    use nessa_sdk::sessions::{ExecutionSessionId, ProviderContext, SessionId};
+    use nessa_sdk::sessions::{SessionChange, SessionSaveUnit};
     let id = SessionId::new(conversation.to_string()).unwrap();
     let lease = peer.storage.open(id.clone()).await.unwrap();
     let mut units = vec![SessionSaveUnit::new(vec![SessionChange::Opened {
@@ -2596,10 +2389,6 @@ async fn long_follow_transcript(peer: &Peer, conversation: &ConversationId) {
     );
 }
 
-/// Following one granted chat leaves the other out of the replica. Opening
-/// the other does not start replication. Shrinking the rule drops what it
-/// no longer names. The grantor's catalogue is unchanged, and the peer is
-/// not dialed to store the rule.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_follow_rule_replicates_only_the_chats_the_person_chose() {
     let directory = tempfile::tempdir().unwrap();
@@ -2670,7 +2459,6 @@ async fn a_follow_rule_replicates_only_the_chats_the_person_chose() {
         )
         .await
         .unwrap();
-    // A corrupt retained cache is unrelated to explicit one-shot reads.
     drop(
         RetainedCache::open(
             &b.cache_path(&key),
@@ -2706,7 +2494,6 @@ async fn a_follow_rule_replicates_only_the_chats_the_person_chose() {
             &clocks,
         )
         .unwrap();
-        // Even an explicitly opened followed chat must not modify retention.
         open_granted(
             &records,
             &record,
@@ -2730,7 +2517,6 @@ async fn a_follow_rule_replicates_only_the_chats_the_person_chose() {
             .reset_pending
     );
 
-    // Nor may an explicit open take over the poller's pending-reset recovery.
     let follow_path = b.cache_path(&key).with_extension("follow.json");
     let mut stored: Value = serde_json::from_slice(&std::fs::read(&follow_path).unwrap()).unwrap();
     stored["resetDone"] = Value::Bool(false);
@@ -2760,7 +2546,6 @@ async fn a_follow_rule_replicates_only_the_chats_the_person_chose() {
             &clocks,
         )
         .unwrap();
-        // Even an explicitly opened followed chat must not modify retention.
         open_granted(
             &records,
             &record,
@@ -2786,7 +2571,6 @@ async fn a_follow_rule_replicates_only_the_chats_the_person_chose() {
     synced_with(&b, 1).await;
     assert_eq!(b.cached(&key, &reader.0), vec![x.to_string()]);
 
-    // Populated retention must survive explicit opens too.
     let (entry, _) = b.peer().await;
     let PeerEntry::Readable(record) = entry else {
         panic!("the peer record is readable");
@@ -2812,7 +2596,6 @@ async fn a_follow_rule_replicates_only_the_chats_the_person_chose() {
             &clocks,
         )
         .unwrap();
-        // Even an explicitly opened followed chat must not modify retention.
         open_granted(
             &records,
             &record,
@@ -2902,8 +2685,6 @@ async fn a_follow_rule_replicates_only_the_chats_the_person_chose() {
                 .is_some_and(|ids| ids == &vec![x.to_string()])
     }));
 
-    // Restore an old replicate-all cache with no local rule while the grantor
-    // is offline. Local default-none must win before any network admission.
     assert_eq!(b.cached(&key, &reader.0), vec![y.to_string()]);
     stop(a).await;
     std::fs::remove_file(&follow_path).unwrap();
@@ -2926,9 +2707,6 @@ async fn a_follow_rule_replicates_only_the_chats_the_person_chose() {
     );
 }
 
-/// Issue #890: a granted chat the follower chose to follow opens from B's
-/// peer cache. An id with no grant is absent. Unshare takes it off the list.
-/// Opening writes nothing on A, and B's files gain no conversation metadata row.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_granted_chat_opens_from_the_peer_cache() {
     let directory = tempfile::tempdir().unwrap();
@@ -2998,7 +2776,7 @@ async fn a_granted_chat_opens_from_the_peer_cache() {
     let ids: Vec<_> = listed
         .rows
         .iter()
-        .map(|row| row.conversation_id.clone())
+        .map(|row| row.session_id.clone())
         .collect();
     assert!(ids.contains(&claude.to_string()));
     assert!(ids.contains(&codex.to_string()));
@@ -3020,7 +2798,7 @@ async fn a_granted_chat_opens_from_the_peer_cache() {
     let ids: Vec<_> = listed
         .rows
         .iter()
-        .map(|row| row.conversation_id.clone())
+        .map(|row| row.session_id.clone())
         .collect();
     assert!(!ids.contains(&claude.to_string()));
     assert!(ids.contains(&codex.to_string()));
@@ -3083,7 +2861,7 @@ fn conversation_rows(root: &Path, id: &str) -> usize {
             if path.extension().and_then(|ext| ext.to_str()) != Some("sqlite3") {
                 continue;
             }
-            let Ok(connection) = nessa_local_database::rusqlite::Connection::open(&path) else {
+            let Ok(connection) = nessa_data::local::rusqlite::Connection::open(&path) else {
                 continue;
             };
             let rows: i64 = connection
@@ -3100,7 +2878,7 @@ fn conversation_rows(root: &Path, id: &str) -> usize {
 }
 
 fn metadata_rows(path: &Path, id: &str) -> i64 {
-    let connection = nessa_local_database::rusqlite::Connection::open(path).unwrap();
+    let connection = nessa_data::local::rusqlite::Connection::open(path).unwrap();
     connection
         .query_row(
             "SELECT COUNT(*) FROM conversations WHERE id=?1",
@@ -3110,8 +2888,6 @@ fn metadata_rows(path: &Path, id: &str) -> i64 {
         .unwrap()
 }
 
-/// Real pinned TLS, actual OpenDiscovery dispatch, both persistence adapters,
-/// and a post-install revocation observed only through discovery (not poller).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn native_discovery_agrees_keys_retries_installed_and_observes_revocation() {
     use crate::composition::peer_discovery::discovery_cycle_for_test;
@@ -3122,7 +2898,7 @@ async fn native_discovery_agrees_keys_retries_installed_and_observes_revocation(
     let relay = Relay::start(a.native).await;
     let (key, reader) = enroll(&a, &b, &relay, true).await;
     let reader = reader.unwrap();
-    synced_with(&b, 0).await; // Saves the issued credential; joins the poller.
+    synced_with(&b, 0).await;
     assert!(!discovery_cycle_for_test(&b.peers).await);
     let (entry, _) = b.peer().await;
     let PeerEntry::Readable(installed) = entry else {
@@ -3143,8 +2919,7 @@ async fn native_discovery_agrees_keys_retries_installed_and_observes_revocation(
     let (_, dialer_key) = claim.claim_binding().unwrap();
     tokio::time::timeout(WAIT, async {
         loop {
-            let granted = a
-                .auth
+            let granted = DeviceStore::new(Arc::clone(&a.auth))
                 .peer_discovery(
                     &dialer_key,
                     &intent,
@@ -3166,7 +2941,6 @@ async fn native_discovery_agrees_keys_retries_installed_and_observes_revocation(
     })
     .await
     .unwrap();
-    // The installed native reconnect still reads the grantor, without minting.
     assert!(!discovery_cycle_for_test(&b.peers).await);
     let (entry, _) = b.peer().await;
     let PeerEntry::Readable(retried) = entry else {
@@ -3174,7 +2948,7 @@ async fn native_discovery_agrees_keys_retries_installed_and_observes_revocation(
     };
     assert_eq!(retried.discovery().installed_mac(), Some(&mac));
     assert!(retried.credential_current());
-    a.auth
+    SignInStore::new(Arc::clone(&a.auth))
         .revoke_sync(RevokeCredentialRequest {
             request_id: uuid(),
             issuer_principal_id: a.owner.clone(),
@@ -3182,7 +2956,6 @@ async fn native_discovery_agrees_keys_retries_installed_and_observes_revocation(
             revoked_at: SystemClock.unix_seconds(),
         })
         .unwrap();
-    // No poller runs here: only actual discovery can change this observation.
     assert!(
         !discovery_cycle_for_test(&b.peers).await,
         "durable evidence does not require fail-closed task shutdown"

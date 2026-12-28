@@ -9,101 +9,53 @@ import {
 import { Button } from "@nessa-ui/react/button"
 import { FailureState } from "@nessa-ui/react/failure-art"
 import { CopyErrorDetails } from "../ui/copy-error-details"
-import {
-  idleSurface,
-  surfaceLoadStep,
-  type SurfaceLoad,
-  type SurfaceLoadEvent,
-} from "./surface-load"
+import { createPortal } from "react-dom"
+import type { SurfaceLoad } from "./surface-load"
 import { reloadWindow } from "../../host/window"
-import { registerSurface } from "./surface-registry"
+import { lazyCode, SurfaceLoadFailure } from "./lazy-code"
 import "./lazy-surface.css"
 
 export type SurfaceModule<P> = Promise<{ readonly default: ComponentType<P> }>
 
 export interface LazySurface<P> {
+  readonly name: string
   readonly Surface: ComponentType<P>
   readonly preload: () => Promise<void>
   readonly load: () => SurfaceLoad
+  readonly subscribe: (changed: () => void) => () => void
 }
 
 export function lazySurface<P extends object>(
   name: string,
   importModule: () => SurfaceModule<P>,
 ): LazySurface<P> {
-  let state = idleSurface
-  let loaded: ComponentType<P> | undefined
-  let pending: Promise<ComponentType<P>> = Promise.reject(
-    new Error(`${name} was never asked for`),
-  )
-  pending.catch(() => {})
-  const apply = (event: SurfaceLoadEvent) => {
-    const step = surfaceLoadStep(state, event)
-    state = step.state
-    return step.start
-  }
-  const request = () => {
-    if (!apply({ type: "request" })) return pending
-    pending = importModule().then(
-      (module) => {
-        apply({ type: "resolved" })
-        loaded = module.default
-        return module.default
-      },
-      (cause: unknown) => {
-        apply({ type: "rejected" })
-        throw new SurfaceLoadFailure(name, cause)
-      },
-    )
-    pending.catch(() => {})
-    return pending
-  }
-  const Waiting: ComponentType<P> = lazy(() =>
-    request().then((component) => ({ default: component })),
-  )
+  const code = lazyCode(name, importModule)
+  const Waiting: ComponentType<P> = lazy(code.request)
   function Surface(props: P) {
-    const Drawn = state.kind === "ready" && loaded ? loaded : Waiting
+    const Drawn = code.loaded()?.default ?? Waiting
     return <Drawn {...props} />
   }
   Surface.displayName = `LazySurface(${name})`
-  const surface: LazySurface<P> = {
+  return {
+    name,
     Surface,
-    preload: () =>
-      request().then(
-        () => {},
-        () => {},
-      ),
-    load: () => state,
+    preload: code.preload,
+    load: code.load,
+    subscribe: code.subscribe,
   }
-  registerSurface(surface)
-  return surface
 }
 
-export class SurfaceLoadFailure extends Error {
-  constructor(
-    readonly surface: string,
-    cause: unknown,
-  ) {
-    super(`${surface} did not load`, { cause })
-  }
-}
+export { SurfaceLoadFailure }
 
 export const WindowReload = createContext<() => void>(reloadWindow)
 
 export type SurfaceBoundaryProps = { readonly children: ReactNode } & (
-  | { readonly place: "overlay"; readonly onClose: () => void }
-  | { readonly place: "inline"; readonly onClose?: never }
-)
-
-export interface WindowFailure {
-  readonly message: string
-  readonly details: string
-}
-
-export type RecordWindowFailure = (failure: WindowFailure) => Promise<void>
-
-export const WindowFailureLog = createContext<RecordWindowFailure>(() =>
-  Promise.resolve(),
+  | {
+      readonly place: "overlay"
+      readonly onClose: () => void
+      readonly container?: HTMLElement | null
+    }
+  | { readonly place: "inline"; readonly onClose?: never; readonly container?: never }
 )
 
 type Failure = { readonly error: unknown; readonly details: string }
@@ -126,16 +78,7 @@ function written(value: unknown): string[] {
   return stack.startsWith(first) ? [stack] : [first, stack]
 }
 
-export function windowFailure(
-  error: unknown,
-  componentStack?: string | null,
-): WindowFailure {
-  let message: string
-  try {
-    message = String(error instanceof Error ? error.message : error)
-  } catch {
-    message = said(error)
-  }
+export function failureDetails(error: unknown, componentStack?: string | null): string {
   const lines = written(error)
   if (componentStack) lines.push(`Drawn in:${componentStack}`)
   const seen = new Set<unknown>([error])
@@ -146,31 +89,24 @@ export function windowFailure(
     lines.push(`Caused by: ${written(cause).join("\n")}`)
     cause = cause instanceof Error ? cause.cause : undefined
   }
-  return { message, details: lines.join("\n") }
+  return lines.join("\n")
 }
 
 export class SurfaceBoundary extends Component<
   SurfaceBoundaryProps,
   { failure: Failure | null }
 > {
-  static contextType = WindowFailureLog
-  declare context: RecordWindowFailure
   state = { failure: null as Failure | null }
 
   static getDerivedStateFromError(error: unknown) {
-    return { failure: { error, details: windowFailure(error).details } }
+    return { failure: { error, details: failureDetails(error) } }
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
-    const failure = windowFailure(error, info.componentStack)
-    console.error(`[nessa] ${failure.message}`, error)
+    const details = failureDetails(error, info.componentStack)
+    console.error("[nessa] a part of the window stopped working", error)
     this.setState((state) =>
-      state.failure?.error === error
-        ? { failure: { error, details: failure.details } }
-        : state,
-    )
-    void this.context(failure).catch((cause: unknown) =>
-      console.error("[nessa] the host did not keep the window failure", cause),
+      state.failure?.error === error ? { failure: { error, details } } : state,
     )
   }
 
@@ -208,8 +144,8 @@ export class SurfaceBoundary extends Component<
     const { failure } = this.state
     if (!failure) return this.props.children
     const loading = failure.error instanceof SurfaceLoadFailure
-    const { onClose } = this.props
-    return (
+    const { onClose, container } = this.props
+    const drawn = (
       <div
         className={
           this.props.place === "overlay"
@@ -249,5 +185,6 @@ export class SurfaceBoundary extends Component<
         />
       </div>
     )
+    return container ? createPortal(drawn, container) : drawn
   }
 }

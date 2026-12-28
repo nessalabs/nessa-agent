@@ -1,13 +1,5 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { registry } from "../../verification/eval/src/capabilities.ts"
-import {
-  CHAOS_RUNNERS,
-  PAIR_RUNNER,
-  SCRIPTED_RUNNER,
-  STRESS_RUNNER,
-} from "../../verification/eval/src/layout.ts"
-import { SEAM_COMMIT } from "./eval-old-places.mjs"
 import {
   baseLists,
   baseRef,
@@ -18,23 +10,14 @@ import {
   isPointer,
   lastAreaFailures,
   lineFeeds,
-  mockAgentsPin,
   namedPaths,
   oldPlaceFailures,
   PACKAGE,
   packageScripts,
-  pinnedAtSeam,
   POINTER_FILES,
   readsReferences,
   relativeImports,
-  resolvedCommand,
-  runPaths,
-  scriptedChecks,
-  shippedByRepo,
   SOURCE_COMMENTS,
-  STRESS_PLAN,
-  stepsStillOpen,
-  stressRunners,
 } from "./eval-old-places.mjs"
 
 const CENSUS = "verification/eval/census/old-places.json"
@@ -51,9 +34,6 @@ const place = (path, area = "turns", phase = "A1", extra = {}) => ({
   replacement: "story in eval/turns",
   ...extra,
 })
-
-const shipped = () => true
-const notShipped = () => false
 
 const base = {
   lists: [
@@ -101,20 +81,7 @@ const base = {
     "verification/eval/src/api.ts",
     "verification/state-models/README.md",
   ],
-  legacyLists: [
-    {
-      path: "verification/eval/turns/legacy.json",
-      list: {
-        area: "turns",
-        stress: ["reply"],
-        checks: ["verification/desktop/scripts/example-check.mjs"],
-      },
-    },
-    { path: "verification/eval/issues/legacy.json", list: { area: "issues" } },
-  ],
-  bridgeExists: true,
   base: null,
-  present: notShipped,
 }
 
 const withFile = (...files) => ({ ...base, files: [...base.files, ...files] })
@@ -205,7 +172,7 @@ test("the engine imports no old place, whatever its phase", () => {
   )
 })
 
-test("listed old files, files outside old places and a bridge with work pass", () => {
+test("listed old files, and files outside old places pass", () => {
   assert.deepEqual(oldPlaceFailures(base), [])
 })
 
@@ -372,163 +339,6 @@ test("moving an entry between lists is not an addition", () => {
     },
   ]
   assert.deepEqual(oldPlaceFailures({ ...base, lists, base: atBase() }), [])
-})
-
-const newStep = (present) =>
-  oldPlaceFailures({
-    ...withFile(`${STEPS}/newKind.mjs`),
-    lists: [
-      { path: TURNS, places: [...base.lists[0].places, place(`${STEPS}/newKind.mjs`)] },
-      base.lists[1],
-      base.lists[2],
-    ],
-    legacyLists: [
-      {
-        path: "verification/eval/turns/legacy.json",
-        list: { ...base.legacyLists[0].list, stress: ["reply", "newKind"] },
-      },
-    ],
-    base: atBase(),
-    present,
-  })
-
-test("a new stress step is allowed while the eval world cannot run a window with mock agents", () => {
-  assert.equal(stepsStillOpen(notShipped), true)
-  assert.equal(
-    stepsStillOpen((name) => name === "agent.mock"),
-    true,
-  )
-  assert.deepEqual(newStep(notShipped), [])
-  assert.deepEqual(
-    newStep((name) => name === "world.window.chromium"),
-    [],
-  )
-})
-
-test("a new enterprise chaos action follows the same transition as a stress step", () => {
-  const action = "verification/desktop/scripts/chaos-actions/newFault.mjs"
-  const added = (present) =>
-    oldPlaceFailures({
-      ...withFile(action),
-      lists: [
-        { path: TURNS, places: base.lists[0].places },
-        base.lists[1],
-        base.lists[2],
-        {
-          path: "verification/eval/enterprise/old-places.json",
-          places: [place(action, "enterprise", "A2")],
-        },
-      ],
-      base: atBase(),
-      present,
-    })
-  assert.deepEqual(added(notShipped), [])
-  assert.equal(added(shipped).length, 1)
-  assert.match(
-    added(shipped)[0],
-    /chaos-actions\/newFault\.mjs is added to the old places/,
-  )
-})
-
-test("a new stress step is refused once mock agents and a window are both present", () => {
-  assert.equal(stepsStillOpen(shipped), false)
-  const failures = newStep(shipped)
-  assert.equal(failures.length, 1)
-  assert.match(failures[0], /stress-steps\/newKind\.mjs is added to the old places/)
-})
-
-test("an unlisted stress step is refused in either state", () => {
-  for (const present of [shipped, notShipped]) {
-    const failures = oldPlaceFailures({ ...withFile(`${STEPS}/newKind.mjs`), present })
-    assert.ok(
-      failures.some((each) => /newKind\.mjs: is new in an old test place/.test(each)),
-    )
-    assert.ok(
-      failures.some((each) =>
-        /newKind\.mjs: must be named by exactly one legacy/.test(each),
-      ),
-    )
-  }
-})
-
-test("a legacy entry must be an existing old place of the same area", () => {
-  const failures = oldPlaceFailures({
-    ...base,
-    legacyLists: [
-      {
-        path: "verification/eval/desktop/legacy.json",
-        list: {
-          area: "desktop",
-          stress: ["reply"],
-          checks: ["verification/desktop/scripts/gone.mjs"],
-        },
-      },
-    ],
-  })
-  assert.deepEqual(failures, [
-    `verification/eval/desktop/legacy.json: stress names ${STEPS}/reply.mjs, which is not an old place of desktop`,
-    "verification/eval/desktop/legacy.json: checks names verification/desktop/scripts/gone.mjs, which does not exist",
-    "verification/eval/desktop/legacy.json: checks names verification/desktop/scripts/gone.mjs, which is not an old place of desktop",
-  ])
-})
-
-test("every stress step is named by exactly one legacy step field", () => {
-  const twice = oldPlaceFailures({
-    ...base,
-    legacyLists: [
-      {
-        path: "verification/eval/turns/legacy.json",
-        list: { ...base.legacyLists[0].list, placeholders: ["reply"] },
-      },
-    ],
-  })
-  assert.deepEqual(twice, [
-    `${STEPS}/reply.mjs: must be named by exactly one legacy.json step field, found verification/eval/turns/legacy.json stress, verification/eval/turns/legacy.json placeholders`,
-  ])
-  const none = oldPlaceFailures({
-    ...base,
-    legacyLists: [
-      {
-        path: "verification/eval/turns/legacy.json",
-        list: {
-          area: "turns",
-          checks: ["verification/desktop/scripts/example-check.mjs"],
-        },
-      },
-    ],
-  })
-  assert.deepEqual(none, [
-    `${STEPS}/reply.mjs: must be named by exactly one legacy.json step field, found none`,
-  ])
-})
-
-test("empty legacy lists with the bridge still present pass", () => {
-  assert.deepEqual(
-    oldPlaceFailures({
-      ...base,
-      lists: [
-        {
-          path: TURNS,
-          places: base.lists[0].places.filter(
-            (each) => !each.path.includes("stress-steps"),
-          ),
-        },
-        base.lists[1],
-        base.lists[2],
-      ],
-      files: base.files.filter((file) => !file.includes("stress-steps")),
-      legacyLists: [
-        { path: "verification/eval/turns/legacy.json", list: { area: "turns" } },
-      ],
-    }),
-    [],
-  )
-})
-
-test("a legacy list without the bridge must be empty", () => {
-  assert.deepEqual(oldPlaceFailures({ ...base, bridgeExists: false }), [
-    "verification/eval/turns/legacy.json: lists old steps or checks, but verification/eval/legacy that runs them is gone",
-  ])
 })
 
 test("the base is the pull request's target in CI and main otherwise", () => {
@@ -806,13 +616,6 @@ test("an area deleting a file that names a final place leaves the census list al
     sources: Object.fromEntries(
       Object.entries(P9_NAMERS).filter(([file]) => file !== deleted),
     ),
-    legacyLists: [
-      {
-        path: "verification/eval/turns/legacy.json",
-        list: { area: "turns", stress: ["reply"], checks: [] },
-      },
-      before.legacyLists[1],
-    ],
   }
   assert.deepEqual(oldPlaceFailures(after), [])
   assert.equal(after.lists[2], base.lists[2])
@@ -926,7 +729,6 @@ test("a folder named as a pointer passes while it exists and fails once it is go
     oldPlaceFailures({
       ...base,
       lists: [],
-      legacyLists: [],
       files: ["scripts/check-desktop.mjs"],
       sources: { "scripts/check-desktop.mjs": walkers["scripts/check-desktop.mjs"] },
     }),
@@ -946,7 +748,6 @@ test("records, binaries, built output and the lists themselves are not read for 
     "crates/x/target/debug/build.rs",
     "verification/desktop/fixtures/a.png",
     TURNS,
-    "verification/eval/turns/legacy.json",
     "package.json",
   ])
     assert.equal(readsReferences(file), false, file)
@@ -1071,31 +872,6 @@ test("a Rust path joined after CARGO_MANIFEST_DIR resolves against the crate roo
   )
 })
 
-test("package.json scripts are referrers by name, and a workflow's pnpm script is resolved", () => {
-  const scripts = packageScripts(
-    JSON.stringify({
-      scripts: {
-        "test:e2e:stress": `node ${STRESS_RUNNER}`,
-        "stress:all": "pnpm test:e2e:stress -- --rounds 2",
-        pair: `node ${PAIR_RUNNER}`,
-        other: "node scripts/ci-plan.mjs",
-      },
-    }),
-  )
-  assert.deepEqual(stressRunners(scripts), [
-    STRESS_RUNNER,
-    PAIR_RUNNER,
-    "test:e2e:stress",
-    "stress:all",
-    "pair",
-  ])
-  assert.equal(
-    resolvedCommand("pnpm run stress:all --only reply", scripts),
-    `pnpm run stress:all --only reply\npnpm test:e2e:stress -- --rounds 2\nnode ${STRESS_RUNNER}`,
-  )
-  assert.deepEqual(packageScripts("{}"), {})
-})
-
 test("product test fixtures and review evidence are kept outside the old places", () => {
   assert.deepEqual(
     oldPlaceFailures(
@@ -1124,41 +900,14 @@ test("product test fixtures and review evidence are kept outside the old places"
   )
 })
 
-const STRESS_PLAN_TEXT = [
-  "const RUN_KNOBS = {",
-  "  seed: { default: 1 },",
-  "  rounds: { default: 16 },",
-  "}",
-].join("\n")
-
-const RUNNERS = [PAIR_RUNNER, STRESS_RUNNER]
-
 const withWorkflow = (text, scripts = {}) =>
   oldPlaceFailures({
-    ...withFile(...RUNNERS),
-    lists: [
-      base.lists[0],
-      base.lists[1],
-      {
-        path: CENSUS,
-        places: [
-          ...base.lists[2].places,
-          ...RUNNERS.map((runner) => place(runner, "core", "final")),
-        ],
-      },
-    ],
-    sources: {
-      [STRESS_PLAN]: STRESS_PLAN_TEXT,
-      [`${STEPS}/reply.mjs`]: 'export const plan = { knob: "replies", shuffled: 1 }',
-    },
-    scripts: {
-      "test:e2e:stress": `node ${STRESS_RUNNER}`,
-      ...scripts,
-    },
+    ...base,
+    scripts,
     workflows: [{ path: ".github/workflows/ci.yml", text }],
   })
 
-test("a workflow may name listed old places, folders, globs, other scripts and listed steps", () => {
+test("a workflow may name listed old places, folders, globs and other scripts", () => {
   assert.deepEqual(
     withWorkflow(
       [
@@ -1168,23 +917,18 @@ test("a workflow may name listed old places, folders, globs, other scripts and l
         "      - run: pnpm exec tsc --noEmit -p verification/eval",
         "      - run: node scripts/ci-plan.mjs",
         "      # node verification/desktop/scripts/gone.mjs",
-        '          only="$(jq -r .pair verification/eval/enterprise/legacy.json)"',
-        `          node ${PAIR_RUNNER} --only "$only" --rounds 3`,
-        "          pnpm test:e2e:stress -- --only reply --seed 1 --rounds 3 --replies 2",
       ].join("\n"),
     ),
     [],
   )
 })
 
-test("a workflow naming a deleted old script, an unlisted step or a gone knob is refused", () => {
+test("a workflow naming a deleted old script is refused", () => {
   const failures = withWorkflow(
     [
       "      - run: node verification/desktop/scripts/example-gone.mjs --out x",
       "      - run: node scripts/smoke-gone.mjs",
-      `          node ${STRESS_RUNNER} --only reply,peer --webhooks 1`,
       "      - run: pnpm run smoke:gone",
-      "      - run: pnpm test:e2e:stress -- --only peer --replies 2",
     ].join("\n"),
     { "smoke:gone": "tsx scripts/smoke-gone.mjs" },
   )
@@ -1192,144 +936,7 @@ test("a workflow naming a deleted old script, an unlisted step or a gone knob is
     "package.json#scripts.smoke:gone names scripts/smoke-gone.mjs, which no longer exists; the pull request that deleted it removes this line",
     ".github/workflows/ci.yml:1: names verification/desktop/scripts/example-gone.mjs, an old place that does not exist; the change that deletes it also deletes this line",
     ".github/workflows/ci.yml:2: names scripts/smoke-gone.mjs, an old place that does not exist; the change that deletes it also deletes this line",
-    ".github/workflows/ci.yml:3: --only peer is not a stress or pair step of any legacy.json; the change that deletes it also deletes this line",
-    ".github/workflows/ci.yml:3: --webhooks is not a number the stress plan or a listed stress step takes; the change that deletes its step also deletes this line",
-    ".github/workflows/ci.yml:5: --only peer is not a stress or pair step of any legacy.json; the change that deletes it also deletes this line",
   ])
-})
-
-test("every old check, runner or scripted check a workflow runs is listed in some legacy.json", () => {
-  const chaosRunner = CHAOS_RUNNERS.enterprise.path
-  const failures = oldPlaceFailures({
-    ...withFile(
-      chaosRunner,
-      SCRIPTED_RUNNER,
-      "verification/desktop/scripts/lib/new.test.mjs",
-    ),
-    lists: [
-      {
-        path: TURNS,
-        places: [
-          ...base.lists[0].places,
-          place("verification/desktop/scripts/lib/new.test.mjs"),
-        ],
-      },
-      base.lists[1],
-      {
-        path: CENSUS,
-        places: [
-          ...base.lists[2].places,
-          place(chaosRunner, "core", "final"),
-          place(SCRIPTED_RUNNER, "core", "final"),
-        ],
-      },
-    ],
-    sources: {
-      [SCRIPTED_RUNNER]: [
-        "const checks = [",
-        '  { name: "example-check", args: [] },',
-        '  { name: "example-gone-check", args: [] },',
-        "]",
-        'const other = [{ name: "x" }]',
-      ].join("\n"),
-    },
-    scripts: {
-      "example:smoke": "tsx scripts/e2e-example.mjs",
-      "example:scripted": `node ${SCRIPTED_RUNNER}`,
-      lint: "node scripts/ci-plan.mjs",
-    },
-    workflows: [
-      {
-        path: ".github/workflows/ci.yml",
-        text: [
-          "      # node scripts/smoke-example.mjs",
-          "      - run: node verification/desktop/scripts/example-check.mjs",
-          "      - run: node scripts/smoke-example.mjs",
-          "      - run: node --test verification/desktop/scripts/lib/new.test.mjs",
-          `      - run: node ${chaosRunner} --waves 1`,
-          "      - run: xvfb-run pnpm example:smoke && pnpm lint",
-          "      - run: pnpm example:scripted -- --channel bundled",
-        ].join("\n"),
-      },
-    ],
-  })
-  const fix = "list it in its area's legacy.json, or delete this line with it"
-  assert.deepEqual(failures, [
-    `.github/workflows/ci.yml:3: runs scripts/smoke-example.mjs, an old check no legacy.json checks lists; ${fix}`,
-    `.github/workflows/ci.yml:4: runs verification/desktop/scripts/lib/new.test.mjs, an old check no legacy.json checks lists; ${fix}`,
-    `.github/workflows/ci.yml:5: runs ${chaosRunner}, a chaos runner no legacy.json chaos lists; ${fix}`,
-    `.github/workflows/ci.yml:6: runs scripts/e2e-example.mjs, an old check no legacy.json checks lists; ${fix}`,
-    `.github/workflows/ci.yml:7: runs ${SCRIPTED_RUNNER}, which runs verification/desktop/scripts/example-gone-check.mjs, which no legacy.json checks lists; ${fix}`,
-  ])
-  assert.deepEqual(scriptedChecks('const checks = [\n  { name: "a", args: [] },\n]'), [
-    "verification/desktop/scripts/a.mjs",
-  ])
-  assert.deepEqual(runPaths("node --test ./scripts/a.test.mjs scripts/*.test.mjs"), [
-    "scripts/a.test.mjs",
-  ])
-})
-
-const PRE_SEAM =
-  "git+https://github.com/nessalabs/mock-agents.git#baed514b353d6bee9d51bb9a51a82e065ad76eb9"
-const AT_SEAM = `git+https://github.com/nessalabs/mock-agents.git#${SEAM_COMMIT}`
-const PAST_SEAM = `git+https://github.com/nessalabs/mock-agents.git#${"a".repeat(40)}`
-
-test("the mock-agents pin is at the seam when it names the seam or a commit after it", () => {
-  assert.equal(pinnedAtSeam(PRE_SEAM), false)
-  assert.equal(pinnedAtSeam(AT_SEAM), true)
-  assert.equal(pinnedAtSeam(PAST_SEAM), true)
-  assert.equal(
-    pinnedAtSeam("git+https://github.com/nessalabs/mock-agents.git#main"),
-    false,
-  )
-  assert.equal(pinnedAtSeam(undefined), false)
-  assert.equal(
-    mockAgentsPin(
-      JSON.stringify({ devDependencies: { "@nessalabs/mock-agents": AT_SEAM } }),
-    ),
-    AT_SEAM,
-  )
-  assert.equal(mockAgentsPin(JSON.stringify({ devDependencies: {} })), undefined)
-  assert.equal(mockAgentsPin(JSON.stringify({})), undefined)
-})
-
-test("new stress steps stay open until the repo ships mock agents that handle turns and a Chromium window", () => {
-  const marked = { absence: () => undefined }
-  const entries = (overrides) => ({ ...registry, ...overrides })
-  const unshipped = registry["agent.mock.native"]
-  const window = entries({
-    "world.window.chromium": marked,
-    "world.window.webkit": unshipped,
-  })
-  const noWindow = entries({ "world.window.chromium": unshipped })
-  assert.equal(stepsStillOpen(shippedByRepo()), true)
-  assert.equal(
-    stepsStillOpen(shippedByRepo({ entries: window, handles: false, pin: AT_SEAM })),
-    true,
-  )
-  assert.equal(
-    stepsStillOpen(shippedByRepo({ entries: noWindow, handles: true, pin: AT_SEAM })),
-    true,
-  )
-  assert.equal(
-    stepsStillOpen(shippedByRepo({ entries: window, handles: true, pin: AT_SEAM })),
-    false,
-  )
-  assert.equal(
-    shippedByRepo({ entries: window, handles: true, pin: AT_SEAM })(
-      "world.window.webkit",
-    ),
-    false,
-  )
-})
-
-test("E4's flag before the pin bump keeps steps open; the bump then closes them, in either order", () => {
-  const window = { ...registry, "world.window.chromium": { absence: () => undefined } }
-  const open = (handles, pin) =>
-    stepsStillOpen(shippedByRepo({ entries: window, handles, pin }))
-  assert.equal(open(true, PRE_SEAM), true)
-  assert.equal(open(false, AT_SEAM), true)
-  assert.equal(open(true, AT_SEAM), false)
 })
 
 const AREA = "verification/eval/turns/old-places.json"
@@ -1343,26 +950,22 @@ test("the pull request that empties the last area list also deletes the shared p
     { path: AREA, places: [] },
     { path: OTHER, places: [] },
   ]
-  assert.deepEqual(lastAreaFailures(emptied, true), [
+  assert.deepEqual(lastAreaFailures(emptied), [
     `${CENSUS}: every area list is empty, so the pull request that emptied the last one also deletes these 1 final entries and their files`,
-    "verification/eval/legacy: every area list is empty, so the pull request that emptied the last one also deletes the bridge",
   ])
   assert.deepEqual(
-    lastAreaFailures([{ path: CENSUS, places: [] }, ...emptied.slice(1)], false),
+    lastAreaFailures([{ path: CENSUS, places: [] }, ...emptied.slice(1)]),
     [],
   )
 })
 
-test("shared pieces and the bridge stay while any area list has entries", () => {
+test("shared pieces stay while any area list has entries", () => {
   assert.deepEqual(
-    lastAreaFailures(
-      [
-        { path: CENSUS, places: [shared] },
-        { path: AREA, places: [own] },
-        { path: OTHER, places: [] },
-      ],
-      true,
-    ),
+    lastAreaFailures([
+      { path: CENSUS, places: [shared] },
+      { path: AREA, places: [own] },
+      { path: OTHER, places: [] },
+    ]),
     [],
   )
 })

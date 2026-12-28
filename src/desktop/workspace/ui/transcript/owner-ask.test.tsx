@@ -16,7 +16,7 @@ import {
   type FakeSource,
 } from "../../testing"
 import { OwnerAsk } from "./owner-ask"
-import { forgetChatApprovals } from "../../../../conversation"
+import { AccessApprovalsProvider, createChatApprovals } from "../../../../conversation"
 
 let root: Root
 let host: HTMLDivElement
@@ -25,12 +25,22 @@ beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   host = document.createElement("div")
   document.body.append(host)
-  root = createRoot(host)
+  const raw = createRoot(host)
+  const approvals = createChatApprovals()
+  root = {
+    render(node) {
+      raw.render(
+        <AccessApprovalsProvider approvals={approvals}>{node}</AccessApprovalsProvider>,
+      )
+    },
+    unmount() {
+      raw.unmount()
+    },
+  }
 })
 
 afterEach(async () => {
   await act(async () => root.unmount())
-  forgetChatApprovals()
   host.remove()
 })
 
@@ -53,7 +63,6 @@ const ask: Ask = {
   },
 }
 
-/** The source says c's conversation anew, at its next revision: at work, or not. */
 function sayConversation(
   source: FakeSource,
   working: boolean,
@@ -70,7 +79,6 @@ function sayConversation(
     revision: held.revision + 1,
   }
   source.transcripts.set("c", next)
-  // Drawn inside act, so the card's updates from it are all applied.
   act(() => source.emit({ kind: "transcript", transcript: next }))
 }
 
@@ -90,7 +98,6 @@ it("sends Approve only once the session's conversation says it runs at the acces
       session.id === "c" ? summary("c", "desktop", 100, "needs-you", { ask }) : session,
     ),
   })
-  // The gateway takes the change, but its conversation has not said so yet.
   source.setAccess = (...args) => {
     source.calls.push(["setAccess", ...args])
     return Promise.resolve()
@@ -113,7 +120,6 @@ it("sends Approve only once the session's conversation says it runs at the acces
   expect(source.calls.filter((call) => call[0] === "setAccess")).toHaveLength(1)
   expect(sends()).toEqual([])
   expect(host.querySelector("[aria-busy='true']")).not.toBeNull()
-  // A change still on its way is not in effect either.
   sayConversation(source, false, {
     mode: "ask",
     modes: ["ask", "auto", "full"],
@@ -153,7 +159,6 @@ it("sends no Approve when the ask leaves before the access arrives", async () =>
   )
   await act(async () => button("Approve").click())
   await act(async () => settle(10))
-  // The person answered in words; the list lets the ask go.
   act(() =>
     source.emit({
       kind: "session",

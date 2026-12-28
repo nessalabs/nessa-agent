@@ -1,5 +1,3 @@
-//! The hosted link carries one product message per frame each way, and ends
-//! on anything that is not one.
 use super::dial;
 use crate::local_product::HostedAddress;
 use futures_util::{SinkExt, StreamExt};
@@ -10,18 +8,13 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::protocol::Message;
 
-/// What the fake gateway does with the first message the phone sends.
 #[derive(Clone, Copy)]
 enum Answer {
-    /// Send it back as text, then wait for the phone to close.
     Echo,
-    /// Answer with a binary message, which a product session never carries.
     Binary,
-    /// Report whether the WebSocket ended without another message.
     Ends,
 }
 
-/// The gateway serves product sessions at `/session` and nowhere else.
 #[allow(clippy::result_large_err)]
 fn session_path(
     request: &tokio_tungstenite::tungstenite::handshake::server::Request,
@@ -30,12 +23,10 @@ fn session_path(
     tokio_tungstenite::tungstenite::handshake::server::Response,
     tokio_tungstenite::tungstenite::handshake::server::ErrorResponse,
 > {
-    assert_eq!(request.uri().path(), "/session");
+    assert_eq!(request.uri().path(), "/connection");
     Ok(response)
 }
 
-/// A hosted gateway on loopback serving `/session`. The receiver hears
-/// `true` once its WebSocket has ended.
 async fn gateway(answer: Answer) -> (HostedAddress, tokio::sync::mpsc::Receiver<bool>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();

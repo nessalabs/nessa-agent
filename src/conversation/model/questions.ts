@@ -1,20 +1,8 @@
-/**
- * Whether an ask can be sent, and the choices that send carries.
- *
- * The agent's question is the owner of what an answer must contain: a
- * required field needs one of its options, and words of the answerer's own
- * do not stand in for that option. Skipping the whole ask is a separate
- * answer (`choices` null) and is always possible. Both surfaces that draw
- * the ask use this, so one of them cannot accept an answer the other holds
- * back.
- */
-
 export interface QuestionField {
   readonly key: string
   readonly required: boolean
 }
 
-/** True when `field` can be answered with `values`: a required field needs one of its options. */
 export function questionFieldReady(
   field: QuestionField,
   values: readonly string[],
@@ -22,7 +10,6 @@ export function questionFieldReady(
   return !field.required || values.length > 0
 }
 
-/** True when every required field has an option and at least one field was answered. */
 export function questionAnswerReady(
   questions: readonly QuestionField[],
   chosen: ReadonlyMap<string, readonly string[]>,
@@ -38,7 +25,6 @@ export function questionAnswerReady(
   )
 }
 
-/** `questionAnswerReady` for an answer already made as choices. */
 export function questionChoicesReady(
   questions: readonly QuestionField[],
   choices: readonly {
@@ -54,7 +40,6 @@ export function questionChoicesReady(
   )
 }
 
-/** The fields somebody touched, omitting one left blank. */
 export function questionChoices<Field extends { readonly key: string }>(
   questions: readonly Field[],
   chosen: ReadonlyMap<string, readonly string[]>,

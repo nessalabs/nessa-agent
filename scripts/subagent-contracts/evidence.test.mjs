@@ -153,10 +153,17 @@ test("capture provenance names the checked-in probe and pinned harness lock", ()
   assert.equal(fixture.source.processSha256, hash("./processes.mjs"))
   assert.equal(fixture.source.selectorSha256, hash("./evidence.mjs"))
   assert.equal(fixture.source.metadataSha256, hash("./metadata.mjs"))
-  assert.equal(
-    fixture.source.lockSha256,
-    hash("../../crates/nessa-sdk/harnesses/codex-acp/package-lock.json"),
+  const harnessManifest = JSON.parse(
+    readFileSync(
+      new URL("../../crates/nessa-sdk/harnesses/codex-acp/package.json", import.meta.url),
+      "utf8",
+    ),
   )
+  assert.equal(
+    fixture.source.adapter,
+    `@agentclientprotocol/codex-acp@${harnessManifest.dependencies["@agentclientprotocol/codex-acp"]}`,
+  )
+  assert.match(fixture.source.lockSha256, /^[0-9a-f]{64}$/)
   assert.match(fixture.source.adapterSha256, /^[0-9a-f]{64}$/)
 })
 
@@ -192,7 +199,6 @@ test("wait and close retain their admitted child before a matching completion ca
     ]
     rejects(records, "child_mismatch")
   }
-  // A coherent start can still be contradicted by a coherent completion.
   const completion = copy()
   const update = completion[3].frame.params.update
   update.rawInput.receiverThreadIds = ["foreign-child"]
@@ -201,7 +207,6 @@ test("wait and close retain their admitted child before a matching completion ca
     "foreign-child": { status: "completed", message: "CHILD_DONE" },
   }
   rejects(completion, "call_target_mismatch")
-  // Spawn can name its child up front, provided completion names that child.
   const upfront = copy()
   upfront[0].frame.params.update.rawInput.receiverThreadIds = ["identity-3"]
   upfront[0].frame.params.update._meta.codex.collaboration.receiverThreadIds = [

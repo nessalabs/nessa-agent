@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from "react"
 import { hasNativeHost } from "../../../host"
 import {
   loadAddOrganization,
-  loadHostedReturn,
+  windowHostedReturn,
   type HostedReturnPort,
 } from "../../devices"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
@@ -18,12 +18,6 @@ import "./workspace-first-launch.css"
 const LazyAddOrganization = lazy(() =>
   loadAddOrganization().then((m) => ({ default: m.AddOrganization })),
 )
-const defaultHostedReturn: HostedReturnPort = async () => {
-  const { browserHostedReturn, nativeHostedReturn } = await loadHostedReturn()
-  return (
-    hasNativeHost() ? nativeHostedReturn() : browserHostedReturn(window.location.origin)
-  )()
-}
 const defaultOpenInBrowser = (url: string) => openInBrowser(hasNativeHost())(url)
 
 export interface WorkspaceFirstLaunchProps {
@@ -34,7 +28,7 @@ export interface WorkspaceFirstLaunchProps {
 
 export function WorkspaceFirstLaunch({
   registry: givenRegistry,
-  hostedReturn = defaultHostedReturn,
+  hostedReturn = windowHostedReturn,
   openInBrowser: openUrl = defaultOpenInBrowser,
 }: WorkspaceFirstLaunchProps = {}) {
   const activeWorkspace = useActiveWorkspace()
@@ -50,7 +44,6 @@ export function WorkspaceFirstLaunch({
       className="workspace-first-launch"
       data-cover="workspace-first-launch"
       data-workspace-first-launch={step}
-      data-tauri-drag-region
       aria-label="Choose your workspace"
     >
       <div className="workspace-first-launch-body">

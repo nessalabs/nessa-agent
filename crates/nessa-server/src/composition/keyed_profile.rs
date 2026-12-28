@@ -1,16 +1,7 @@
-//! Static policy for the agents that sign in with an API key Nessa keeps
-//! (OpenCode and Kiro), shared by selection, readiness, and provider creation.
-//!
-//! ```text
-//! desktop/standalone inputs ─▶ EffectiveKeyedProfile (one per keyed agent)
-//!                                  ├─▶ configured/default + image limits
-//!                                  └─▶ fresh launch/credential observation
-//! ```
-
 use std::os::unix::ffi::OsStrExt;
 use std::{ffi::OsString, path::PathBuf};
 
-use nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot;
+use nessa_sdk::providers::ExecutableUseSnapshot;
 
 use super::{
     agent::{self, AgentRuntime, AgentsConfig, ValidatedKeyedPolicy},
@@ -18,12 +9,10 @@ use super::{
 };
 use crate::agents::application::{AgentCredential, AgentCredentialKind, ProbeFailure};
 use nessa_catalog::application::CatalogSnapshot;
-use nessa_protocol::agents::AgentId;
 use nessa_types::agents::launch::ApiKeyLaunch;
+use nessa_types::agents::AgentId;
 use nessa_types::agents::{vendors, AgentDescriptor};
 
-/// A keyed agent: one whose descriptor says how it runs on a kept API key.
-/// Everything else about the keyed agents is the same path.
 #[derive(Clone, Copy)]
 pub(super) struct KeyedAgent {
     pub(super) agent: AgentId,
@@ -44,14 +33,10 @@ pub(super) fn is_keyed(agent: AgentId) -> bool {
     keyed(agent).is_some()
 }
 
-/// Whether `agent`'s current keyed profile is warmed up when the gateway
-/// starts.
 pub(super) fn warms_up_at_start(agent: AgentId) -> bool {
     keyed(agent).is_some_and(|spec| spec.launch.warm_up_at_start)
 }
 
-/// The one static answer composition uses for every decision about one keyed
-/// agent.
 pub(super) enum EffectiveKeyedProfile {
     Configured(Box<KeyedProfile>),
     InvalidPolicy(String),
@@ -97,7 +82,6 @@ pub(super) enum CapturedKeyedCredential {
 }
 
 impl EffectiveKeyedProfile {
-    /// Every keyed agent's profile, decided once at composition.
     pub(super) fn decide_all(
         config: &AgentsConfig,
         catalog: &CatalogSnapshot,
@@ -256,10 +240,6 @@ impl KeyedProfile {
         }
     }
 
-    /// The runtime of a profile that runs the agent's mock: it needs no
-    /// installation and no credential, and its command is the mock's, which
-    /// the provider builder finds on the agent's search path. Whether it runs
-    /// is the agent's started launch source, never the profile's own flag.
     pub(super) fn mock_runtime(
         &self,
         started: crate::agents::application::StartedSource,

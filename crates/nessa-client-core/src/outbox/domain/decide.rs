@@ -4,7 +4,7 @@ use super::{
     Cause, Delivery, LookupAnswer, PhoneFailure, PhoneOutcome, PhoneRecord, ReceiptEffect,
     ReceiptStage, SendAnswer, UnknownCause,
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 
 /// Sends one foreground call may make, the first included.
 ///
@@ -26,7 +26,7 @@ pub(crate) enum Step {
     ReturnToDraft(PhoneRecord),
 }
 
-/// Apply one `conversation.send` answer. A lost or unreadable answer looks
+/// Apply one `sessions.send` answer. A lost or unreadable answer looks
 /// the receipt up; it does not by itself send again.
 pub(crate) fn after_send(record: PhoneRecord, answer: SendAnswer) -> Step {
     let sends = record.sends().saturating_add(1);
@@ -41,12 +41,12 @@ pub(crate) fn after_send(record: PhoneRecord, answer: SendAnswer) -> Step {
         SendAnswer::Receipt(Delivery::Settled) => {
             Step::Done(record.with_outcome(PhoneOutcome::Done))
         }
-        SendAnswer::Refused(PhoneFailure::Conversation(
-            ConversationErrorCode::SubmissionUnresolved,
-        )) => Step::Done(record.with_outcome(PhoneOutcome::Unknown(UnknownCause::Unresolved))),
-        SendAnswer::Refused(PhoneFailure::Conversation(ConversationErrorCode::TurnRunning)) => {
+        SendAnswer::Refused(PhoneFailure::Conversation(SessionErrorCode::SubmissionUnresolved)) => {
+            Step::Done(record.with_outcome(PhoneOutcome::Unknown(UnknownCause::Unresolved)))
+        }
+        SendAnswer::Refused(PhoneFailure::Conversation(SessionErrorCode::TurnRunning)) => {
             Step::ReturnToDraft(record.with_outcome(PhoneOutcome::Failed(
-                PhoneFailure::Conversation(ConversationErrorCode::TurnRunning),
+                PhoneFailure::Conversation(SessionErrorCode::TurnRunning),
             )))
         }
         SendAnswer::Refused(failure) => {
@@ -63,15 +63,12 @@ pub(crate) fn after_send(record: PhoneRecord, answer: SendAnswer) -> Step {
     }
 }
 
-/// Apply one `conversation.receipt` answer.
+/// Apply one `sessions.getReceipt` answer.
 ///
 /// `allow_send` is true only inside the foreground call that already sent
 /// and found nothing. A restart passes false, so an absent receipt stays
 /// unknown (`recovery_does_not_send_when_the_receipt_is_absent`).
 pub(crate) fn after_lookup(record: PhoneRecord, answer: LookupAnswer, allow_send: bool) -> Step {
-    // An attempted receipt is already evidence of a submit. A restart that
-    // cannot see a newer receipt leaves it attempted, so a later recovery
-    // can still adopt a settled one. It is not downgraded to not-admitted.
     if !allow_send
         && matches!(
             record.outcome(),
@@ -97,14 +94,14 @@ pub(crate) fn after_lookup(record: PhoneRecord, answer: LookupAnswer, allow_send
             }
         }
         LookupAnswer::Conflict => Step::Done(record.with_outcome(PhoneOutcome::Failed(
-            PhoneFailure::Conversation(ConversationErrorCode::SubmissionConflict),
+            PhoneFailure::Conversation(SessionErrorCode::RequestReused),
         ))),
         LookupAnswer::Refused(PhoneFailure::Conversation(
-            ConversationErrorCode::SubmissionUnresolved,
+            SessionErrorCode::SubmissionUnresolved,
         )) => Step::Done(record.with_outcome(PhoneOutcome::Unknown(UnknownCause::Unresolved))),
-        LookupAnswer::Refused(PhoneFailure::Conversation(ConversationErrorCode::TurnRunning)) => {
+        LookupAnswer::Refused(PhoneFailure::Conversation(SessionErrorCode::TurnRunning)) => {
             Step::ReturnToDraft(record.with_outcome(PhoneOutcome::Failed(
-                PhoneFailure::Conversation(ConversationErrorCode::TurnRunning),
+                PhoneFailure::Conversation(SessionErrorCode::TurnRunning),
             )))
         }
         LookupAnswer::Refused(failure) => {
@@ -134,12 +131,12 @@ pub(crate) fn submit_outcome(
         }
         ReceiptStage::Settled => match effect {
             Some(ReceiptEffect::Dispatched) => Some(PhoneOutcome::Done),
-            Some(ReceiptEffect::NoEffect) => Some(failed(ConversationErrorCode::Revoked)),
+            Some(ReceiptEffect::NoEffect) => Some(failed(SessionErrorCode::Revoked)),
             Some(ReceiptEffect::RefusedAfterSave) => {
-                Some(failed(ConversationErrorCode::RevokedAfterSave))
+                Some(failed(SessionErrorCode::RevokedAfterSave))
             }
             Some(ReceiptEffect::UnavailableAfterSave) => {
-                Some(failed(ConversationErrorCode::UnavailableAfterSave))
+                Some(failed(SessionErrorCode::UnavailableAfterSave))
             }
             _ => None,
         },
@@ -147,14 +144,14 @@ pub(crate) fn submit_outcome(
     }
 }
 
-fn failed(code: ConversationErrorCode) -> PhoneOutcome {
+fn failed(code: SessionErrorCode) -> PhoneOutcome {
     PhoneOutcome::Failed(PhoneFailure::Conversation(code))
 }
 
 /// Where an outcome came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Evidence {
-    /// `conversation.send` returned this outcome.
+    /// `sessions.send` returned this outcome.
     Direct,
     /// A lookup, a departure, or another row that has not stored a direct answer.
     Lookup,
@@ -197,7 +194,7 @@ pub(crate) enum Applied {
     Keep,
 }
 
-/// Whether foreground may call `conversation.send`.
+/// Whether foreground may call `sessions.send`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Budget {
     /// The send count is under the budget and the outcome may still be sent.
@@ -225,7 +222,7 @@ pub(crate) fn retryable(record: &PhoneRecord) -> bool {
     )
 }
 
-/// What foreground does before it asks `conversation.send`.
+/// What foreground does before it asks `sessions.send`.
 pub(crate) fn budget(record: PhoneRecord) -> Budget {
     if record.sends() < FOREGROUND_SENDS {
         if retryable(&record) {
@@ -243,7 +240,7 @@ pub(crate) fn budget(record: PhoneRecord) -> Budget {
     }
 }
 
-/// The event `conversation.send` persists, including the lost and unreadable marks.
+/// The event `sessions.send` persists, including the lost and unreadable marks.
 ///
 /// At the budget this persists nothing: the caller asked [`budget`] first
 /// (`a_spent_budget_keeps_lookup_failed`).
@@ -278,7 +275,7 @@ pub(crate) fn apply_send(record: PhoneRecord, answer: SendAnswer, cause: Cause) 
     }
 }
 
-/// The event `conversation.receipt` persists.
+/// The event `sessions.getReceipt` persists.
 ///
 /// `resend` is true only after SendLost in that same foreground call.
 /// Not found on attempted leaves the row

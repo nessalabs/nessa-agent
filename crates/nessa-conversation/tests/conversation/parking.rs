@@ -1,40 +1,44 @@
-//! Idle agents nobody watches are parked, and the next message resumes their
-//! provider session (#998). Each test is a row of the table in
-//! docs/design/agent-parking.md, "Orderings". A sweep is run by hand
-//! (`park_idle`) so each test decides when one looks, and the service's clock
-//! is moved by hand so each test decides how long the agent sat idle.
 use super::*;
+use crate::application::session_key::conversation_session;
 use crate::application::SubmittedMessage;
 use crate::conversation_test_support::{
     access_policy, claude_erasers, only, AcceptingCreationAudit, AcceptingDeletionAudit,
     MemoryAttachments, MemoryListing, MemoryRepository, MemorySummaries, Provider, ProviderFactory,
     RecordingFileLinkAudit, RecordingTurnOriginAudit, DELETION_BUDGETS,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::view::{
-    ConversationLeaseCause, ConversationLeaseState, ConversationMessageStatus,
-};
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_domain::agent_execution::{executions::ExecutionOutcome, sessions::SessionId};
+use nessa_agent_engine::handles::{Phase, Review};
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::permissions::PermissionSelectionState;
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionStorage, SessionStorageLease, StorageFuture,
 };
-use nessa_sdk::domain::agent_execution::{executions::ExecutionOutcome, sessions::SessionId};
-use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_store::InMemoryStorage;
+use nessa_session_view::view::SubmissionReceipt;
+use nessa_session_view::view::{
+    ConversationLeaseCause, ConversationLeaseState, ConversationLifecyclePhase,
+    ConversationMessageStatus,
+};
 use std::sync::atomic::AtomicU64;
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 use tokio::sync::oneshot;
+use uuid::Uuid;
 
-/// Long enough for anything here that is not waiting on purpose.
+mod leaving;
+
+fn in_this_process() -> Environments {
+    crate::infrastructure::in_process_environment().into()
+}
+
 const BOUND: Duration = Duration::from_secs(5);
 
-/// The idle limit most tests park under.
 const LIMIT: Duration = Duration::from_millis(100);
 
-/// A limit nothing here reaches: a sweep under it shows what it touched.
 const NEVER: Duration = Duration::from_secs(600);
 
-/// The service's clock, moved only by the test.
 struct ManualClock(AtomicU64);
 impl ManualClock {
     fn now(&self) -> u64 {
@@ -55,7 +59,6 @@ struct HeldSave {
     release: oneshot::Receiver<()>,
 }
 
-/// Publish the first completed result, retaining the SDK's save acknowledgement.
 struct CompletionSaveGate {
     held: StdMutex<Option<HeldSave>>,
     idle_waiting: StdMutex<Option<oneshot::Sender<()>>>,
@@ -132,7 +135,6 @@ impl SessionStorageLease for HeldCompletionLease {
                     entered
                         .send(())
                         .expect("the test observes the committed result");
-                    // Dropping the test's sender also releases this synthetic save.
                     let _ = release.await;
                 }
             }
@@ -156,7 +158,6 @@ struct Fixture {
 }
 
 impl Fixture {
-    /// A created conversation whose agent is open, under `park_after`.
     async fn new(park_after: Option<Duration>) -> Self {
         Self::build(
             park_after,
@@ -166,12 +167,10 @@ impl Fixture {
         .await
     }
 
-    /// The same, with parking off and room for `live` agents at once.
     async fn bounded(live: usize) -> Self {
         Self::build(None, false, live).await
     }
 
-    /// The same, with an agent and a model that take images.
     async fn with_images(park_after: Option<Duration>) -> Self {
         Self::build(
             park_after,
@@ -191,14 +190,7 @@ impl Fixture {
         live: usize,
         save_gate: Option<Arc<CompletionSaveGate>>,
     ) -> Self {
-        Self::build_in(
-            park_after,
-            images,
-            live,
-            save_gate,
-            crate::infrastructure::in_process_environment().into(),
-        )
-        .await
+        Self::build_in(park_after, images, live, save_gate, in_this_process()).await
     }
 
     async fn build_in(
@@ -244,7 +236,7 @@ impl Fixture {
                 provider_sessions: claude_erasers(),
                 deletion_budgets: DELETION_BUDGETS,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: clock.clone(),
                 environment,
@@ -257,6 +249,7 @@ impl Fixture {
             None,
         )
         .unwrap();
+        service.disable_artifacts();
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         service
             .create(
@@ -279,12 +272,10 @@ impl Fixture {
         fixture
     }
 
-    /// The conversation's slot, once its agent is attached.
     async fn attached(&self) {
         self.attach(&self.id).await;
     }
 
-    /// Wait for `id`'s agent to attach: one still attaching is not parked.
     async fn attach(&self, id: &ConversationId) {
         let slot = self
             .service
@@ -299,19 +290,16 @@ impl Fixture {
         let _ = live.join_attachment_owner().await;
     }
 
-    /// The conversation was touched at the clock's current time.
     async fn touched_now(&self) -> bool {
         let slot = self.slot().await.expect("a live conversation");
         slot.untouched_for(self.clock.now()).is_zero()
     }
 
-    /// Let `by` pass on the service's clock.
     fn wait(&self, by: Duration) {
         self.clock.advance(by);
     }
 
-    /// The view a window following the conversation gets, which opens nothing.
-    async fn followed_view(&self) -> nessa_protocol::conversation::view::ConversationView {
+    async fn followed_view(&self) -> nessa_session_view::view::ConversationView {
         let (view, _) = self
             .service
             .read_at(self.id.clone(), caller("follow"), ReadOpening::LiveOnly)
@@ -320,7 +308,6 @@ impl Fixture {
         view
     }
 
-    /// Create one more conversation, and wait for its agent to attach.
     async fn create_another(&self) -> Result<ConversationId, ConversationError> {
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         tokio::time::timeout(
@@ -368,7 +355,6 @@ impl Fixture {
         })
     }
 
-    /// Send `action` and wait until it completed.
     async fn turn(&self, action: &str) {
         let sent = tokio::time::timeout(BOUND, self.send(action))
             .await
@@ -379,7 +365,6 @@ impl Fixture {
         self.wait_until_idle().await;
     }
 
-    /// Observe the committed view, independently of SDK settlement.
     async fn completed(&self, action: &str) {
         tokio::time::timeout(BOUND, async {
             loop {
@@ -405,7 +390,7 @@ impl Fixture {
         let slot = self.slot().await.expect("a live conversation");
         let live = self.service.wait_for_slot(&self.id, slot).await.unwrap();
         tokio::time::timeout(BOUND, async {
-            while !live.agent.is_idle().await {
+            while !live.agent.state().unfinished().is_empty() {
                 if let Some(gate) = &self.save_gate {
                     if let Some(waiting) = gate.idle_waiting.lock().unwrap().take() {
                         waiting.send(()).expect("the test observes the idle wait");
@@ -418,7 +403,6 @@ impl Fixture {
         .expect("the SDK retires the completed turn");
     }
 
-    /// The committed lease's state and cause.
     async fn lease(&self) -> (ConversationLeaseState, Option<ConversationLeaseCause>) {
         let committed = self
             .storage
@@ -436,7 +420,6 @@ impl Fixture {
         (view.state, view.cause)
     }
 
-    /// The provider sessions opened, each with the one it restored.
     fn opens(&self) -> Vec<(String, Option<String>)> {
         self.provider
             .provider_opens
@@ -452,7 +435,6 @@ impl Fixture {
             .collect()
     }
 
-    /// The second open resumed the first's provider session.
     fn resumed_the_first_session(&self) {
         let opens = self.opens();
         assert_eq!(opens.len(), 2, "opened again: {opens:?}");
@@ -503,8 +485,56 @@ async fn an_idle_unwatched_agent_is_parked_and_its_lease_ends_idle() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// A running turn keeps its agent, and the wait starts again from when the
-/// sweep last saw it busy.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_idle_agent_that_waits_for_its_close_is_parked() {
+    let fixture = Fixture::new(Some(LIMIT)).await;
+    fixture
+        .provider
+        .request_permission
+        .store(1, Ordering::SeqCst);
+    fixture
+        .provider
+        .answer_failure_needs_close
+        .store(true, Ordering::SeqCst);
+    *fixture.provider.answer_failure.lock().unwrap() = Some((
+        AgentError::CleanupUncertain,
+        PermissionSelectionState::Consumed,
+    ));
+    let (finish, gate) = oneshot::channel();
+    *fixture.provider.permission_gate.lock().unwrap() = Some(gate);
+    let sent = fixture.send("asks").await.unwrap();
+    assert!(sent.is_ok(), "{sent:?}");
+    let slot = fixture.slot().await.unwrap();
+    let live = fixture.service.wait_for_slot(&fixture.id, slot);
+    let agent = live.await.unwrap().agent.clone();
+    let reviews = agent.reviews();
+    let asked = tokio::time::timeout(BOUND, async {
+        loop {
+            if let [Review::Permission(asked)] = reviews.list().unwrap().as_slice() {
+                return asked.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the turn asks");
+    reviews.allow_once(&asked).await.unwrap_err();
+    assert_ne!(agent.state().phase(), Phase::Ready);
+    let shown = fixture.followed_view().await.lifecycle.phase;
+    assert_eq!(shown, ConversationLifecyclePhase::Attached);
+    fixture.wait(LIMIT * 2);
+    assert_eq!(fixture.service.park_idle(LIMIT).await, 0, "a turn runs");
+    let _ = finish.send(());
+    fixture.wait_until_idle().await;
+    assert_eq!(agent.state().phase(), Phase::NeedsClose);
+    assert!(agent.state().may_hold_program());
+    fixture.wait(LIMIT * 2);
+    assert_eq!(fixture.service.park_idle(LIMIT).await, 1);
+    assert!(fixture.slot().await.is_none());
+    assert!(!agent.state().may_hold_program());
+    fixture.service.shutdown().await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_running_turn_is_not_parked() {
     let fixture = Fixture::new(Some(LIMIT)).await;
@@ -527,8 +557,6 @@ async fn a_running_turn_is_not_parked() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// A window showing the conversation keeps its agent; once the last one
-/// goes, the wait starts again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_followed_conversation_is_not_parked() {
     let fixture = Fixture::new(Some(LIMIT)).await;
@@ -543,6 +571,17 @@ async fn a_followed_conversation_is_not_parked() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_answer_004_waiting_for_an_answer_keeps_no_agent_running() {
+    let fixture = Fixture::new(Some(LIMIT)).await;
+    let waiting = fixture.service.live_changes_unseen(&fixture.id);
+    fixture.wait(LIMIT * 2);
+    assert_eq!(fixture.service.park_idle(LIMIT).await, 1);
+    fixture.turn("again").await;
+    assert!(waiting.has_changed().unwrap());
+    fixture.service.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_zero_limit_parks_nothing() {
     let fixture = Fixture::new(None).await;
     let sweeping = {
@@ -553,15 +592,12 @@ async fn a_zero_limit_parks_nothing() {
     tokio::time::sleep(LIMIT * 4).await;
     assert!(fixture.slot().await.is_some());
     fixture.service.shutdown().await.unwrap();
-    // The sweep ends with the gateway.
     tokio::time::timeout(BOUND, sweeping)
         .await
         .unwrap()
         .unwrap();
 }
 
-/// An agent that closed its thread is parked once its turn ends, watched
-/// or not, with no idle limit at all; the next message opens it again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_agent_that_closed_its_thread_is_parked_once_idle() {
     let fixture = Fixture::new(None).await;
@@ -570,15 +606,12 @@ async fn an_agent_that_closed_its_thread_is_parked_once_idle() {
     assert_eq!(fixture.service.sweep(None).await, 1);
     assert!(fixture.slot().await.is_none());
     fixture.turn("again").await;
-    // Opened again, it starts unmarked.
     assert_eq!(fixture.service.sweep(None).await, 0);
     assert!(fixture.slot().await.is_some());
     drop(follower);
     fixture.service.shutdown().await.unwrap();
 }
 
-/// A message that arrives after the agent closed its thread, before the
-/// sweep, is new work: the thread is open again and not parked under it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_message_after_close_thread_keeps_the_thread_open() {
     let fixture = Fixture::new(None).await;
@@ -589,15 +622,11 @@ async fn a_message_after_close_thread_keeps_the_thread_open() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// A message that clears a close after the sweep picked the thread, but
-/// before it took the lock, keeps it: its limit is asked again under the
-/// lock, and with no idle limit configured nothing else parks it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_close_cleared_before_the_park_takes_the_lock_keeps_the_thread() {
     let fixture = Fixture::new(None).await;
     fixture.service.close_after_turn(&fixture.id).await.unwrap();
     let slot = fixture.slot().await.unwrap();
-    // What a message does on its way in.
     fixture
         .service
         .inner
@@ -623,8 +652,8 @@ async fn a_close_cleared_before_the_park_takes_the_lock_keeps_the_thread() {
             .park_held(
                 &fixture.id,
                 slot,
-                super::ParkWhen::IdleFor(None),
-                submissions
+                crate::application::service::ending::parking::ParkWhen::IdleFor(None),
+                crate::application::service::records::SelectionHeld::of_guard(&submissions)
             )
             .await
     );
@@ -632,9 +661,6 @@ async fn a_close_cleared_before_the_park_takes_the_lock_keeps_the_thread() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// A close from a running turn that lands while a new message opens the
-/// thread waits for that opening, so the store and the agent's mark say the
-/// same: closed, as the later close left it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_close_during_a_messages_opening_leaves_store_and_mark_agreeing() {
     let fixture = Fixture::new(None).await;
@@ -676,9 +702,6 @@ async fn a_close_during_a_messages_opening_leaves_store_and_mark_agreeing() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// A thread its agent closed stays closed whatever opens it before a new
-/// message: a read opens it, as a read does, and its agent is parked again
-/// once idle, watched or not. Only the next message opens the thread.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_closed_thread_opened_by_a_read_is_parked_again() {
     let fixture = Fixture::new(None).await;
@@ -696,13 +719,11 @@ async fn a_closed_thread_opened_by_a_read_is_parked_again() {
         opened.closing.load(Ordering::SeqCst),
         "it opened still closed"
     );
-    // The read publishes the slot before its agent finishes attaching.
     drop(opened);
     fixture.attached().await;
     fixture.wait_until_idle().await;
     assert_eq!(fixture.service.sweep(None).await, 1);
     assert!(fixture.slot().await.is_none());
-    // A message is new work: the thread is open again, and stays so.
     fixture.turn("again").await;
     assert!(!fixture
         .service
@@ -717,8 +738,6 @@ async fn a_closed_thread_opened_by_a_read_is_parked_again() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// A retry of the message whose turn closed the thread is not new work: the
-/// agent answers it from what it has, and the thread stays closed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_retry_of_the_message_that_closed_the_thread_keeps_it_closed() {
     let fixture = Fixture::new(None).await;
@@ -744,8 +763,6 @@ async fn a_retry_of_the_message_that_closed_the_thread_keeps_it_closed() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// `close_thread` is refused, not answered as closing, for a thread that is
-/// not open or whose agent could never be parked.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn close_thread_is_refused_where_it_would_do_nothing() {
     let fixture = Fixture::new(None).await;
@@ -767,8 +784,6 @@ async fn close_thread_is_refused_where_it_would_do_nothing() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// A message that arrives while the park holds the submission lock waits for
-/// it, then opens the conversation again on the recorded provider session.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_message_during_parking_waits_and_opens_the_conversation_again() {
     let fixture = Fixture::new(Some(LIMIT)).await;
@@ -883,7 +898,7 @@ async fn a_completed_view_does_not_finish_a_turn_before_sdk_settlement() {
         .await
         .unwrap();
     assert!(
-        !live.agent.is_idle().await,
+        !live.agent.state().unfinished().is_empty(),
         "the save acknowledgement is held"
     );
     let before = fixture.clock.now();
@@ -901,7 +916,7 @@ async fn a_completed_view_does_not_finish_a_turn_before_sdk_settlement() {
             .unwrap();
     }
     fixture.wait_until_idle().await;
-    assert!(live.agent.is_idle().await);
+    assert!(live.agent.state().unfinished().is_empty());
     assert_eq!(fixture.clock.now(), before + (LIMIT * 2).as_millis() as u64);
     drop(live);
     fixture.wait(LIMIT * 2);
@@ -942,10 +957,6 @@ async fn parking_stops_when_the_gateway_retires() {
         .unwrap();
 }
 
-/// A window opened on a parked conversation may send images when this
-/// gateway takes them: a send starts an agent again, and one that does not
-/// take them is refused at submission. The answer comes from what the
-/// gateway offers, so it holds after a restart too.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_parked_conversations_view_takes_images_when_the_gateway_does() {
     let fixture = Fixture::with_images(Some(LIMIT)).await;
@@ -976,8 +987,6 @@ async fn a_parked_conversations_view_refuses_images_the_gateway_does_not_take() 
     fixture.service.shutdown().await.unwrap();
 }
 
-/// An agent that cannot resume its provider session would lose what it was
-/// told, so it is kept however long it sits idle.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_agent_that_cannot_resume_is_not_parked() {
     let fixture = Fixture::new(Some(LIMIT)).await;
@@ -1023,9 +1032,6 @@ async fn spec_agent_031_a_harness_whose_launch_is_no_longer_offered_is_ended_onc
     fixture.service.shutdown().await.unwrap();
 }
 
-/// Past the bound on live agents, an opening parks the idle agent used
-/// longest ago rather than being refused, and a message to that conversation
-/// opens it again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn past_the_bound_an_opening_parks_the_idle_agent_used_longest_ago() {
     let fixture = Fixture::bounded(1).await;
@@ -1054,8 +1060,6 @@ async fn past_the_bound_an_opening_parks_the_idle_agent_used_longest_ago() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// An agent at work is never parked to make room: past the bound, the
-/// opening is refused and the turn runs on.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn past_the_bound_an_agent_at_work_is_not_parked() {
     let fixture = Fixture::bounded(1).await;
@@ -1076,10 +1080,6 @@ async fn past_the_bound_an_agent_at_work_is_not_parked() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// Past the bound, the agent used longest ago is the one parked, and a read
-/// is use. One whose submission lock is held (a read or message using it
-/// now) is passed over for the next, and so is one a window follows; with
-/// none left, the opening is refused.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn past_the_bound_the_one_used_longest_ago_is_parked_and_one_in_use_is_passed_over() {
     let fixture = Fixture::bounded(2).await;
@@ -1090,7 +1090,6 @@ async fn past_the_bound_the_one_used_longest_ago_is_parked_and_one_in_use_is_pas
     fixture.wait(Duration::from_secs(1));
     let second = fixture.create_another().await.expect("room for two");
     fixture.wait(Duration::from_secs(1));
-    // Read after the second opened: the first is now the more recently used.
     fixture
         .service
         .read(fixture.id.clone(), caller("read"))
@@ -1104,7 +1103,6 @@ async fn past_the_bound_the_one_used_longest_ago_is_parked_and_one_in_use_is_pas
     );
     assert!(live(fixture.id.clone()).await, "the one read since stays");
     fixture.wait(Duration::from_secs(1));
-    // The first is now the one used longest ago, but in use: the third goes.
     let held = fixture
         .service
         .inner
@@ -1119,7 +1117,6 @@ async fn past_the_bound_the_one_used_longest_ago_is_parked_and_one_in_use_is_pas
         "the one in use was passed over"
     );
     assert!(!live(third).await, "the next was parked");
-    // A window follows the first, and the fourth is in use: nothing can go.
     let follower = fixture.service.live_changes(&fixture.id);
     let held = fixture
         .service

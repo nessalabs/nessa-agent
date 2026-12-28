@@ -215,14 +215,17 @@ impl Ec2QueryApi {
         )))
     }
 
-    pub async fn images(&self, tag: &str, value: &str) -> Result<Vec<Image>, CallError> {
-        let pairs = vec![
+    pub async fn images(&self, tags: &[(&str, &str)]) -> Result<Vec<Image>, CallError> {
+        let mut pairs = vec![
             ("Owner.1".to_owned(), "self".to_owned()),
-            ("Filter.1.Name".to_owned(), format!("tag:{tag}")),
-            ("Filter.1.Value.1".to_owned(), value.to_owned()),
-            ("Filter.2.Name".to_owned(), "state".to_owned()),
-            ("Filter.2.Value.1".to_owned(), "available".to_owned()),
+            ("Filter.1.Name".to_owned(), "state".to_owned()),
+            ("Filter.1.Value.1".to_owned(), "available".to_owned()),
         ];
+        for (index, (tag, value)) in tags.iter().enumerate() {
+            let filter = format!("Filter.{}", index + 2);
+            pairs.push((format!("{filter}.Name"), format!("tag:{tag}")));
+            pairs.push((format!("{filter}.Value.1"), (*value).to_owned()));
+        }
         let root = self.call("DescribeImages", pairs).await?;
         let mut images = Vec::new();
         for element in root.items("imagesSet") {

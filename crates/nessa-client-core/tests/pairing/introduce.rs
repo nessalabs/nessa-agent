@@ -1,5 +1,4 @@
-use super::{IntroducingAccount, NativeClientError, NativeEnrollmentClient, PhoneIntroduction};
-use crate::nessa_cloud::PhoneKey;
+use super::{IntroducingKey, NativeClientError, NativeEnrollmentClient, PhoneIntroduction};
 use nessa_auth::adapters::pairing::{spki_of, NativeIdentity, NativeTransport, OsEntropy};
 use nessa_auth::application::pairing::{
     ClientPendingStore, DeviceCredential, PendingEnrollment, PrivateKeyMaterial, PrivateStateError,
@@ -11,8 +10,12 @@ use nessa_auth::domain::pairing::{
 use nessa_auth::domain::{
     AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
 };
+use nessa_cloud_sealing::{
+    introduction_statement, sign_as_device, signed_by, signing_half, IntroductionStatement,
+    SigningSecret,
+};
 use nessa_protocol::clock::Clock;
-use nessa_protocol::nessa_cloud::devices::{IntroductionMessage, PHONE_PLATFORM};
+use nessa_protocol::nessa_cloud::device_name::PHONE_PLATFORM;
 use nessa_protocol::pairing::wire::{
     decode_request, encode_introduction_refused, encode_refused, encode_status,
     NativePairingRequest, NativePairingStatus,
@@ -80,26 +83,29 @@ impl ClientPendingStore for Store {
     }
 }
 
-struct Phone(PhoneKey);
-impl IntroducingAccount for Phone {
-    fn phone_token(&self) -> &str {
-        "header.payload"
-    }
-    fn phone_key(&self) -> [u8; 32] {
-        self.0.public_key()
-    }
+const ACCOUNT: &str = "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
+const DEVICE: &str = "device_d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1";
+const SIGN_IN: &str = "sign_in_1";
+
+struct Phone(SigningSecret);
+impl IntroducingKey for Phone {
     fn sign(&self, message: &[u8]) -> [u8; 64] {
-        self.0.sign(message)
+        sign_as_device(&self.0, message)
     }
+}
+
+fn phone_secret() -> SigningSecret {
+    SigningSecret::from_bytes(Zeroizing::new([0x33; 32]))
 }
 
 fn introduction() -> PhoneIntroduction {
     PhoneIntroduction {
+        account: ACCOUNT.to_owned(),
+        device: DEVICE.to_owned(),
+        sign_in: SIGN_IN.to_owned(),
         device_name: "Saurav’s iPhone".to_owned(),
         issued_at_ms: 1_765_400_000_001,
-        account: Box::new(Phone(
-            PhoneKey::from_seed(Zeroizing::new([0x33; 32])).unwrap(),
-        )),
+        key: Box::new(Phone(phone_secret())),
     }
 }
 
@@ -162,28 +168,27 @@ fn gateway(answer: Answer) -> (TcpStream, JoinHandle<Option<DeviceKey>>) {
         let transport = NativeTransport::accept(socket, &gateway_identity()).unwrap();
         let device = transport.device_proof().key();
         let mut channel = EnrollmentChannel::new(transport);
-        let NativePairingRequest::Introduce(request) =
+        let NativePairingRequest::IntroduceDevice(request) =
             decode_request(&channel.receive_envelope().unwrap()).unwrap()
         else {
             panic!("expected an introduction");
         };
-        let message = IntroductionMessage {
-            native_key: gateway_identity().public_key(),
-            device_key: *device.bytes(),
-            attempt: *request.attempt.bytes(),
+        let statement = introduction_statement(IntroductionStatement {
+            account: &request.account,
+            device: &request.device,
+            sign_in: &request.sign_in,
+            native_key: &gateway_identity().public_key(),
+            pairing_key: device.bytes(),
+            attempt: request.attempt.bytes(),
             issued_at_ms: request.issued_at_ms,
-            phone_token: &request.phone_token,
-            device_name: &request.device_name,
+            name: &request.device_name,
             platform: &request.platform,
-        };
-        assert!(message.verify(&request.phone_key, &request.signature));
-        assert_eq!(
-            request.phone_key,
-            PhoneKey::from_seed(Zeroizing::new([0x33; 32]))
-                .unwrap()
-                .public_key()
-        );
-        assert_eq!(request.phone_token, "header.payload");
+        });
+        let signing = signing_half(&phone_secret());
+        assert!(signed_by(&signing, &statement, &request.signature));
+        assert_eq!(request.account, ACCOUNT);
+        assert_eq!(request.device, DEVICE);
+        assert_eq!(request.sign_in, SIGN_IN);
         assert_eq!(request.device_name, "Saurav’s iPhone");
         assert_eq!(request.platform, PHONE_PLATFORM);
         assert_eq!(request.issued_at_ms, 1_765_400_000_001);

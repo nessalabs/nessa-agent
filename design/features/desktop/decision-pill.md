@@ -31,7 +31,7 @@ Sources:
 
 - The gateway owns whether an ask still waits: the window's list follows it
   and lags it. The gateway takes an answer only for the exact ask it names
-  (`expectedAskId`).
+  (`ifAskId`).
 - The Decisions viewer reducer (`decisions-viewer.ts`) owns drafts, locks,
   flights and, with this feature, the one held answer. The provider in
   `decision-answers.tsx` owns only the hold's timer.

@@ -10,7 +10,7 @@ it.each([
   "‘’“”\u2028\u2029'",
 ])("keeps an opaque code inside one quoted JSON argument: %j", (code) => {
   const command = gatewayEnrollmentCommand(47651, code)
-  const prefix = "nessa call peer.enroll --params '"
+  const prefix = "nessa call peerGateways.add --params '"
   expect(command.startsWith(prefix)).toBe(true)
   expect(command.endsWith("'")).toBe(true)
   const argument = command.slice(prefix.length, -1)

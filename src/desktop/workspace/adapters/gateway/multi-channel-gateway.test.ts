@@ -23,14 +23,6 @@ function fakeChannelSource(prefix: string): {
       }
       return channel
     }),
-    setCoordinator: vi.fn(async (channelId, on) => ({
-      id: channelId,
-      name: "general",
-      sectionId: "gateway",
-      private: false,
-      topic: "",
-      coordinatorOn: on,
-    })),
   }
   return { source, created }
 }

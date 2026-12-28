@@ -430,6 +430,21 @@ function runCommand(command, args, { cwd, signal }) {
   })
 }
 
+const CONFIG_KEYWORD =
+  /^\s*(?:SPECIFICATION|INIT|NEXT|CONSTANTS?|INVARIANTS?|PROPERT(?:Y|IES)|(?:ACTION_)?CONSTRAINTS?|SYMMETRY|VIEW|ALIAS|POSTCONDITION|CHECK_DEADLOCK)\b/
+const PROPERTY_KEYWORD = /^\s*PROPERT(?:Y|IES)\b/
+
+export function withoutProperties(config) {
+  let inProperties = false
+  return config
+    .split("\n")
+    .filter((line) => {
+      if (CONFIG_KEYWORD.test(line)) inProperties = PROPERTY_KEYWORD.test(line)
+      return !inProperties
+    })
+    .join("\n")
+}
+
 export async function simulateTraces({
   specPath,
   configPath,
@@ -452,18 +467,14 @@ export async function simulateTraces({
   const metaDir = join(workDir, "meta")
 
   try {
-    let tlcSpec = resolvedSpec
-    let tlcConfig = resolvedConfig
-    let tlcCwd = dirname(resolvedSpec)
     const specText = await readFile(resolvedSpec, "utf8")
     const moduleMatch = /^----+\s+MODULE\s+([A-Za-z0-9_]+)\s+----+/m.exec(specText)
-    if (moduleMatch && moduleMatch[1] !== basename(resolvedSpec, ".tla")) {
-      tlcSpec = join(workDir, `${moduleMatch[1]}.tla`)
-      tlcConfig = join(workDir, `${moduleMatch[1]}.cfg`)
-      tlcCwd = workDir
-      await writeFile(tlcSpec, specText, "utf8")
-      await writeFile(tlcConfig, await readFile(resolvedConfig, "utf8"), "utf8")
-    }
+    const moduleName = moduleMatch?.[1] ?? basename(resolvedSpec, ".tla")
+    const tlcSpec = join(workDir, `${moduleName}.tla`)
+    const tlcConfig = join(workDir, `${moduleName}.cfg`)
+    const config = withoutProperties(await readFile(resolvedConfig, "utf8"))
+    await writeFile(tlcSpec, specText, "utf8")
+    await writeFile(tlcConfig, config, "utf8")
     const args = [
       "-XX:+UseParallelGC",
       `-DTLA-Library=${dirname(resolvedSpec)}`,
@@ -487,7 +498,7 @@ export async function simulateTraces({
       tlcSpec,
     ]
     const result = await runCommand(resolvedRuntime.javaBin, args, {
-      cwd: tlcCwd,
+      cwd: workDir,
       signal,
     })
     if (result.code !== 0) {

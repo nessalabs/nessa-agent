@@ -1,17 +1,72 @@
 # Nessa SDK
 
-The first implemented slice of [ADR 0008](../../docs/adr/todo/0008-agent-client-api.md)
-includes the public Agent entry point, session storage, hooks, queueing/steering,
-idempotent retries, model metadata, and effective capability snapshots. Three local
-ACP adapters implement the execution provider port, one each for Claude, Codex
-and Opencode, over one shared runtime. See the [execution guides](docs/agent_execution/README.md) for lifecycle, permissions,
-prompts, and transport; the [Claude guide](docs/claude-acp.md) covers provider setup
-and verified native limits, and the [Codex guide](docs/codex-acp.md) and
-[Opencode guide](docs/opencode-acp.md) cover what is each of those providers'
-own.
-Shared conversation coordination and its durable event stream, harness settings
-readers, and gateway/UI integration remain future work; local session snapshots
-are already implemented.
+nessa-sdk runs a coding agent inside a Rust program: it starts the agent's own program in a folder,
+passes messages on, brings back what the agent says and asks, and keeps the session.
+
+- [Embed an agent](../../docs/guides/embed-an-agent.md) is where to begin. Its code is compiled by this
+  crate's tests.
+- `cargo doc -p nessa-sdk --no-deps --open` describes every public name, and
+  [src/lib.rs](src/lib.rs) is the list of them.
+- [The execution guides](docs/agent_execution/README.md) say how it works inside, for people who change
+  it, and [the plan of the API](../../design/features/agents/agent-api.md) has the rules it keeps.
+- What is one agent's own: [Claude](docs/claude-acp.md), [Codex](docs/codex-acp.md) and
+  [Opencode](docs/opencode-acp.md).
+
+## Outside examples
+
+[examples/outside](examples/outside) and [examples/outside-server](examples/outside-server)
+are Cargo projects of their own, outside the workspace. They use nessa-sdk the way
+somebody else would: by path, with none of our other crates and the features a plain
+dependency turns on. `just outside-example` builds and runs both, and prints how many
+crates the first one built from nothing and how long that took. CI does the same for
+every change that reaches nessa-sdk. They take their versions from the workspace's
+`Cargo.lock`, so they keep no lock file.
+
+The first starts an agent through `AgentBuilder`, asks it two things, allows the file
+it wants to write, and closes it. In CI the agent is a scripted one, so it costs
+nothing. With Claude's own program it is a real conversation:
+
+```sh
+cargo run --manifest-path crates/nessa-sdk/examples/outside/Cargo.toml -- claude-agent-acp ./records
+```
+
+The second is a small HTTP server that keeps many sessions, lets another request
+answer a review, and continues its sessions after a restart. Its requests and limits
+are in [its plan](../../design/features/agents/outside-server.md):
+
+```sh
+export OUTSIDE_SERVER_KEY=$(openssl rand -hex 16)
+cargo run --manifest-path crates/nessa-sdk/examples/outside-server/Cargo.toml -- claude-agent-acp ./records 8080
+curl -N -X PUT -H "Authorization: Bearer $OUTSIDE_SERVER_KEY" \
+  --data "Say hello" http://127.0.0.1:8080/sessions/main/messages/first
+```
+
+## Names
+
+What a program needs to run an agent is at the root: `AgentBuilder`, `Claude`,
+`Agent`, `Turn`, `Reviews`, `Close` and their errors. The topics, such as
+`nessa_sdk::sessions` and `nessa_sdk::permissions`, are for a host that brings parts
+of its own, like our server. Each joins what the crates behind nessa-sdk say about
+it, so you never need to know which of them holds a name. Everything our own crates
+use from those crates is offered here, and each name is written out, so nothing becomes public by
+accident: `node scripts/check-architecture.mjs` refuses a `*` in [src/lib.rs](src/lib.rs) and a whole module other than the three under `acp`, and a name that
+our crates use and it lacks. A public name without a description does not compile.
+
+## Cargo features
+
+The rules and the engine are always there. Each adapter is a feature of its own.
+All three are on unless you say `default-features = false`.
+
+| Feature | Brings |
+| --- | --- |
+| `acp` | Agent programs over the Agent Client Protocol: `acp`, `harness_process` and `workspace_paths`. |
+| `mcp` | The MCP client: `mcp`. |
+| `sessions` | Saved sessions in SQLite files or in memory: `session_storage`. |
+| `postgres` | Saved sessions in Postgres. Turns on `sessions`. |
+
+`test-support` is for our own tests. A store of your own implements the
+traits in `nessa_sdk::sessions` and needs none of these. `pnpm sdk:features:check` compiles the crate with
+none, with each alone, and the examples that need none.
 
 ## Model data
 
@@ -93,7 +148,7 @@ From the repository root:
 ```sh
 cargo run -p nessa-sdk --example models -- catalog/models.json
 cargo run -p nessa-sdk --example models -- catalog/models.json openai gpt-6-astra
-cargo test -p nessa-sdk
+pnpm sdk:test
 ```
 
 The example writes JSON to standard output, either the catalog or one exact
@@ -102,8 +157,9 @@ piped directly to a JSON reader.
 It needs no credentials and performs no provider requests.
 
 Host composition opens its selected file and calls
-`infrastructure::model_metadata_json::load_catalog(reader)` once at startup. Pass the
-resulting `application::model_catalog::ModelCatalog` by ownership or `Arc` to
+`models::load_catalog(reader, agents)` once at startup, where `agents` is the `AgentRegistry`
+of the `nessa-types` crate beside this one. Pass the
+resulting `models::ModelCatalog` by ownership or `Arc` to
 consumers. Applications can import typed DTOs with `ModelCatalog::from_metadata`, or inject
 a validated domain `model_metadata::aggregates::Catalog` into `ModelCatalog::new`. All construction paths
 pass through the same domain invariants. The SDK neither
@@ -119,7 +175,7 @@ consumer to update data; there is no watcher, resolver service, or discovery.
 
 ## Effective capabilities
 
-`domain::effective_capabilities::value_objects::EffectiveCapabilities::new`
+`models::EffectiveCapabilities::new`
 accepts a selected `ModelMetadata`, typed `BindingRestrictions` (declared features
 and token ceilings), and configured `TokenLimits`. Reuse the validated model from
 the domain catalog; a selected application metadata DTO can also be mapped through
@@ -138,12 +194,11 @@ features, and limits independently of other selections.
 For a model already selected from the catalog:
 
 ```rust
-use nessa_sdk::application::dto::EffectiveCapabilitiesDto;
-use nessa_sdk::domain::effective_capabilities::value_objects::{
-    BindingRestrictions, CapabilityRequirement, EffectiveCapabilities, Modality,
+use nessa_sdk::models::{
+    BindingRestrictions, CapabilityRequirement, EffectiveCapabilities, EffectiveCapabilitiesDto,
+    Modalities, Modality, ModelFeatures,
 };
-use nessa_sdk::domain::common::value_objects::TokenLimits;
-use nessa_sdk::domain::model_metadata::value_objects::{Modalities, ModelFeatures};
+use nessa_sdk::values::TokenLimits;
 
 // `model` is a borrowed ModelMetadata. These limits must fit that model.
 let text = Modalities::new(true, false, false)?;
@@ -168,7 +223,7 @@ reasoning in the applicable output budget. This is local budget validation, not
 a tokenizer or provider-exact accounting. An empty requirements slice means no
 feature requirement; it does not validate message structure.
 
-`application::dto::EffectiveCapabilitiesDto::from(&snapshot)` projects the same
+`models::EffectiveCapabilitiesDto::from(&snapshot)` projects the same
 snapshot for future UI consumers. Changing that DTO cannot change validation.
 This model-capability value performs no resolver, discovery, global-state, or
 provider I/O work. Agent separately exposes negotiated
@@ -179,20 +234,38 @@ lifecycle rules; the host remains responsible for authorization.
 Native steering, context restoration, binding availability, and provider-specific
 settings are not inferred from model facts.
 
-See [the Agent entry point](docs/agent_execution/agent.md) for provider selection,
-automatic session storage, hooks, invocation, and UI integration.
-
 ## DDD layers
 
-- `domain/model_metadata/`: one feature boundary, organized by DDD role:
+Each layer is its own crate, and `nessa-sdk` is the front they are used through:
+it re-exports them under one set of paths and holds no code of its own.
+
+```text
+nessa-sdk ──▶ nessa-agent-engine ────┐
+    ├───────▶ nessa-acp ─────────────┤
+    ├───────▶ nessa-mcp-client ──────┼──▶ nessa-agent-ports ──▶ nessa-agent-domain
+    ├───────▶ nessa-session-store ───┤
+    └───────▶ nessa-session-records ─┘
+nessa-session-store ──▶ nessa-session-records
+nessa-mcp-client ──▶ nessa-mcp-protocol ──▶ nessa-agent-domain
+```
+
+Arrows mean "depends on". `nessa-agent-ports` holds the traits an agent needs
+from outside, and the records and errors that cross them. The engine calls those
+traits and the adapters implement them, so neither depends on the other, and no
+adapter depends on another. `nessa-session-records` is no adapter: it says what a
+saved record means, and the store keeps such records. What two of them need sits
+with the ports: the clock, MCP server settings, forwarded results, and the
+bounded JSON and provider field checks.
+
+- `nessa-agent-domain/src/model_metadata/`: one feature boundary, organized by DDD role:
   `value_objects/` groups immutable identity, capability, and description values;
   `entities/` contains the model entity; `aggregates/` contains `Catalog`, which
   protects unique identities across its model entities. Private fields and
   constructors protect valid state. These types have no serde, application, or
   infrastructure dependencies.
-- `domain/effective_capabilities/value_objects/`: immutable binding restrictions,
+- `nessa-agent-domain/src/effective_capabilities/value_objects/`: immutable binding restrictions,
   capability snapshot, typed requirements, and local validation errors.
-- `domain/agent_execution/`: feature modules `sessions`, `executions`, `tools`,
+- `nessa-agent-domain/src/agent_execution/`: feature modules `sessions`, `executions`, `tools`,
   `permissions`, `prompts`, and `subagents`, with DDD roles beneath each feature.
   Sessions own live aggregate state; tools own immutable patches/snapshots and
   identity-bearing observations; permissions own once-only decisions/cancellations;
@@ -202,7 +275,7 @@ automatic session storage, hooks, invocation, and UI integration.
   Observation acknowledgement and Completion are separate domain decisions.
   It does not run a model loop. Public imports name the feature
   explicitly.
-- `application/agent_execution/`: `agents` exposes `Agent` and its errors,
+- `nessa-agent-engine/src/agent_execution/`: `agents` exposes `Agent`,
   `subagents` the ownership coordinator that reserves, prepares, and closes
   ordinary child agents. Its private `publication` module projects audit-eligible
   identities/progress plus live safety facts; `root` owns admissions through
@@ -236,54 +309,57 @@ automatic session storage, hooks, invocation, and UI integration.
   evidence; restored identity alone does not prove never-bound absence.
   Outcome-scoped cleanup debt and panic supervision are implemented by the
   [owned-settlement table](../../docs/adr/todo/329-subagents.md#owned-settlement-and-supervision-625-646-649).
-  Production gateway child composition remains separate work. `providers`
-  injected execution ports, `sessions`
-  automatic snapshot management and the streaming commit clock port,
-  `hooks` typed callbacks registered on Agent,
+  Production gateway child composition remains separate work. `sessions` has
+  automatic snapshot management and `hooks` the port a host implements to watch a turn.
+- `nessa-agent-ports/src/agent_execution/`: `agents` has the errors, `providers`
+  injected execution ports, `sessions` the storage and streaming commit clock ports
+  and the rules saved history keeps,
   `executions` the request/controller/event projections and mandatory execution audit port,
   `permissions` attribution and answer/cancellation evidence, and `tools` the original review input.
   The `caller_wake` module contains caller `Waker` wake and destruction faults inside the
   waits listed in [Caller wakers](docs/agent_execution/lifecycle.md#caller-wakers).
-  It is visible inside this crate and is not a public export. Agent waits and
+  Its export is hidden, for the adapters that wait. Agent waits and
   the infrastructure waits in that table — MCP sessions, process cleanup,
   record-storage open and shutdown, and committed-change watches — call this
   one function. The controller
   pairs input with accepted requests, bounds retention, and projects domain state.
   No provider JSON or process handles enter this layer. See the
   [execution guides](docs/agent_execution/README.md) for the current contracts.
-- `application/`: catalog import/list/select use cases, capability projections, DTOs, and explicit
+- `nessa-agent-ports/src/`: catalog import/list/select use cases, capability projections, DTOs, and explicit
   mappings to/from domain types. Import calls domain constructors; query results
   are projections. Application errors add entry context and setup guidance.
-- `infrastructure/acp/vendors/claude/`: Claude settings, model limits, system-prompt extension, and tool schemas.
-- `infrastructure/acp/vendors/codex/`: Codex's harness identity, its approval preset, and the
+- `nessa-acp/src/vendors/claude/`: Claude settings, model limits, system-prompt extension, and tool schemas.
+- `nessa-acp/src/vendors/codex/`: Codex's harness identity, its approval preset, and the
   content normalization that keeps its terminal and resource-link updates inside the
   shared vocabulary.
-- `infrastructure/acp/vendors/opencode/`: Opencode's recorded profile, the permission policy
+- `nessa-acp/src/vendors/opencode/`: Opencode's recorded profile, the permission policy
   its launch pins, and the kind-only naming its tool wire records a review under.
   A fourth agent gets a fourth sibling here, not a branch inside one of these three.
   Shared ACP exchange, JSON-RPC framing, and process supervision live in
-  `infrastructure/acp`, `infrastructure/json_rpc`, and `infrastructure/process.rs`,
+  `nessa-acp/src`, `nessa-acp/src/json_rpc`, and `nessa-acp/src/process.rs`,
   and so does verification more than one provider needs — ordered session
   configuration moved up from `codex_acp/` to `acp/sessions/configuration.rs` when
   Opencode turned out to need the same two options.
-- `infrastructure/session_storage/`: in-memory test snapshots, private SQLite semantic records,
+- `nessa-session-records/src/`: what a saved record says, without a database. The
+  record schema and size limit are in `physical_record.rs`, the shared physical
+  framing validator in `stream_fact.rs`, unpublished units and save completion
+  lineage in `save_group.rs`, the explicit JSON evidence mapping in `snapshot/`,
+  and the public physical transcript receiver with its chunked checkpoints in
+  `transcript.rs`.
+- `nessa-session-store/src/`: in-memory test snapshots, private SQLite semantic records,
   and one ownership snapshot file (`ownership.sqlite3`) for the subagent graph,
-  exclusive leases, bounded physical framing, unpublished units and save completion
-  lineage in `save_group.rs`, explicit JSON evidence mapping,
-  and the Tokio streaming commit clock adapter. `terminal_discovery.rs` owns the
+  exclusive leases, and the Tokio streaming commit clock adapter. `terminal_discovery.rs` owns the
   sixteen-entry process framing/hash cache used by `NessaRecordSource::bounded_head`
   and `bounded_page`; [`RecordReadStatus::Preparing`](../../docs/design/bounded-terminal-discovery.md)
   reports unfinished bounded validation. Its real SQLite tests live in
-  `tests/infrastructure/session_storage/terminal_discovery.rs`. The shared physical
-  framing validator lives in `stream_fact.rs`; request admissibility is asked of
+  `nessa-session-store/tests/session_storage/terminal_discovery.rs`. Request admissibility is asked of
   sync-engine before stream metadata I/O, while the SDK owns physical identity,
   retention and terminal relationships. Sync identifiers are constructed from
   borrowed text by their core owner, including its compact retained storage.
-  the public physical transcript receiver and chunked checkpoints, shared
-  read/write admission and full shutdown, and the Tokio streaming commit clock adapter.
+  The crate also owns shared read/write admission and full shutdown.
   Semantic committed state and lifecycle validation live inward in
-  `application/agent_execution/sessions/`.
-- `infrastructure/`: JSON parsing into application input DTOs, including required
+  `nessa-agent-ports/src/agent_execution/sessions/`.
+- `nessa-agent-ports/src/model_metadata_json.rs`: JSON parsing into application input DTOs, including required
   fields, unknown fields, and read errors. The host owns filesystem selection and
   injects the loaded catalog at composition.
 
@@ -300,7 +376,7 @@ boundary. Domain session, shared transport, and provider substitution tests run 
 a live provider; live checks are recorded separately in the binding guide.
 
 ```text
-domain/
+nessa-agent-domain/src/
   common/
     value_objects/
       date.rs           Date, DateError
@@ -342,8 +418,8 @@ domain/
 ```
 
 Consumers import execution concepts through feature exports, such as
-`domain::agent_execution::tools::ToolCall`. Shared primitives keep their own boundary,
-for example `domain::common::value_objects::TokenLimits`. Related value objects share
+`tools::ToolCall`. Shared primitives keep their own boundary,
+for example `values::TokenLimits`. Related value objects share
 files; domain features do not accumulate in a flat namespace.
 
 Each `mod.rs` is a module guide with plain-English context and ASCII diagrams,
@@ -402,14 +478,14 @@ Tests cover all 2,401 independent nonempty model/binding input/output modality
 combinations, boolean feature restrictions, configuration and input budget
 boundaries, error diagnostics, and snapshot isolation.
 
-Shared ACP execution infrastructure lives in `infrastructure/acp`, with provider
-profiles injected by `infrastructure::acp::vendors::claude::sessions::AcpBinding<Claude>`,
-`infrastructure::acp::vendors::codex::sessions::AcpBinding<Codex>` and
-`infrastructure::acp::vendors::opencode::sessions::AcpBinding<Opencode>`.
-`infrastructure::acp::sessions::AcpConfig` supplies
-common launch and runtime limits, and the `infrastructure::clock::Clock` they
+Shared ACP execution infrastructure lives in `nessa-acp/src`, with provider
+profiles injected by `acp::vendors::claude::sessions::AcpBinding<Claude>`,
+`acp::vendors::codex::sessions::AcpBinding<Codex>` and
+`acp::vendors::opencode::sessions::AcpBinding<Opencode>`.
+`acp::sessions::AcpConfig` supplies
+common launch and runtime limits, and the `clock::Clock` they
 are measured on. JSON-RPC framing reuses the pinned event-stream
-codec; process ownership lives in `infrastructure/process.rs`. See the
+codec; process ownership lives in `nessa-acp/src/process.rs`. See the
 [session and boundary guide](docs/agent_execution/lifecycle.md).
 
 Every provider's `new` requires an injected `ExecutionAudit`. The
@@ -417,16 +493,15 @@ host chooses its storage and durability contract. Answer records retain exact
 decisions and attribution before wire effects, then their delivery observation.
 Cancellation records retain the
 original request, review input, reason, and client/provider/runtime origin.
-Explicit `Agent::close` calls require an `ActionContext`. Audit delivery is
+`Agent::close` is recorded with who asked. Audit delivery is
 independent of the UI event reader, so dropping that reader does not discard
-cancellation evidence. The smoke example supplies an explicitly non-durable
-tracing sink and omits raw tool arguments from its output.
+cancellation evidence.
 
 The same `Session` client automatically restores a closed context before its next
 execution, using `session/resume` after verified cleanup. It never replaces missing
 history with a new conversation. Each restored connection gets fresh domain and
 wire state; permission IDs remain unique across those connections.
-`Agent::cancel_permission` supports attributed guard withdrawals with validated
+`reviews().withdraw` supports attributed guard withdrawals with validated
 custom reason codes and explanations. See the guide's lifecycle and audit tables.
 
 Tool values have separate roles: `ToolCallUpdate` is immutable sparse input
@@ -449,14 +524,6 @@ Cancellation causes likewise expose immutable payloads through
 `PermissionRequest::state` returns a borrowed `PermissionStateView` that keeps the
 selected option and decision tied to that request.
 
-Queue follow-ups with `Agent::enqueue`, prioritize a later correction with
-`enqueue_steering`, or use advertised native injection with `steer`. Pending
-inputs can be withdrawn through `remove_queued` without deleting their evidence.
-Read `queued_ids` and use `reorder_queued` to change their complete order within
-each priority class while keeping their IDs, receipts and audit history.
-See [queueing and steering](docs/agent_execution/scheduling.md) for lifecycle,
-audit, and provider capability guarantees. Gateway wiring remains separate.
-
 ## Startup metrics
 
 The `nessa_sdk::timing` tracing target reports process start, protocol startup,
@@ -476,7 +543,7 @@ first frame event. A deadline or close while awaiting a frame retains the
 successful write result and finishes the phase with an error. These orderings and
 payload exclusion are checked by
 `startup_timing_logs_success_error_and_deadline_without_request_payloads` in
-`tests/infrastructure/acp/executions/worker/timing.rs`. The same module checks
+`nessa-acp/tests/acp/executions/worker/timing.rs`. The same module checks
 nonzero write duration with a full pipe in
 `startup_write_duration_reports_blocked_pipe_until_deadline`, and separate
 first-frame and complete-exchange durations in

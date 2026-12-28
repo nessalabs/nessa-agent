@@ -59,7 +59,7 @@ fn single_pin_catalogue_coverage_is_an_unverifiable_v1_read_not_a_reset() {
     }
     assert_eq!(
         error_code(CatalogueReadError::Admission(ReadRefusal::Forbidden)),
-        CatalogueReadErrorCode::Forbidden
+        CatalogueReadErrorCode::NotAllowed
     );
     assert_eq!(
         error_code(CatalogueReadError::Admission(ReadRefusal::StaleEpoch)),

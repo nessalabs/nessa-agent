@@ -5,7 +5,6 @@ import {
   type ApprovalSnapshot,
 } from "./access-approval"
 
-/** One row of the table in `access-approval.ts` each. */
 const ask = { askId: "a" }
 type Approval = AccessApproval<typeof ask>
 const look = (facts: Partial<ApprovalSnapshot> = {}): ApprovalSnapshot => ({
@@ -44,7 +43,6 @@ describe("raising", () => {
         snapshot: look({ runsAt: "full", revision: 2 }),
       }),
     ).toEqual(due)
-    // Held for a turn's end: waits through it.
     expect(
       stepApproval(raising, {
         kind: "raised",

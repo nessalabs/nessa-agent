@@ -3,6 +3,7 @@ import { useRaiseFailure, useResolveFailure, type ToastAction } from "../../../t
 import { newTerminal, terminalTargetChannel } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceStore } from "../../adapters/store/hooks"
 import { selectChannel } from "../../adapters/store/selectors"
+import { isDefaultChannel } from "../../application/workspace-state"
 import {
   terminalOpenFailureKey,
   terminalOpenFailureNextStep,
@@ -34,7 +35,8 @@ function nextStepAction(
       const targetChannelId = context.channelId
       return {
         label: "Project settings",
-        run: () => context.frame.openChannelSettings(targetChannelId, { page: "where" }),
+        run: () =>
+          context.frame.openChannelSettings(targetChannelId, { page: "general" }),
       }
     }
     case "terminal-list":
@@ -110,6 +112,7 @@ function useTerminalOpener(
             const note = terminalOpenFailureNote(error)
             const hasChannel =
               channelId !== undefined &&
+              !isDefaultChannel(channelId) &&
               selectChannel(store.getState(), channelId) !== undefined
             const action = nextStepAction(note.reason, {
               channelId,

@@ -11,11 +11,11 @@ summary: "One drain task reads a local agent's stderr for the life of the
   masked; at the start deadline it logs at once; other failures log nothing."
 parent: sdk
 sources:
-  - crates/nessa-sdk/src/infrastructure/process.rs
-  - crates/nessa-sdk/src/infrastructure/start_stderr.rs
-  - crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs
-  - crates/nessa-sdk/src/infrastructure/acp/sessions/deletion.rs
-  - crates/nessa-sdk/src/infrastructure/harness_process.rs
+  - crates/nessa-acp/src/process.rs
+  - crates/nessa-acp/src/start_stderr.rs
+  - crates/nessa-acp/src/executions/worker.rs
+  - crates/nessa-acp/src/sessions/deletion.rs
+  - crates/nessa-acp/src/harness_process.rs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/AgentStartStderr.tla

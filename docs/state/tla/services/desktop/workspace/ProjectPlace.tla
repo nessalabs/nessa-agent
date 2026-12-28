@@ -62,7 +62,7 @@ Pick(s, t) ==
           /\ jobs' = jobs \cup {FirstJob(s, t, pick[s].v + 1)}
   /\ UNCHANGED <<home, ver, boxes, twins, started, view, moved, seeded>>
 
-\* The local gateway answers `cloud.boxes.ensure` under one lock per cloud:
+\* The local gateway answers `boxes.ensure` under one lock per cloud:
 \* the person's box if there is one, else a new one.
 ServeEnsure(j) ==
   /\ j.kind = "ensure" /\ j.ans = "none"
@@ -70,7 +70,7 @@ ServeEnsure(j) ==
   /\ jobs' = (jobs \ {j}) \cup {[j EXCEPT !.ans = "ok"]}
   /\ UNCHANGED <<home, ver, twins, started, view, pick, moved, seeded>>
 
-\* The box gateway answers `channel.create` with the twin's request id:
+\* The box gateway answers `projects.create` with the twin's request id:
 \* asked again, it is the same channel. The same step then carries the copy
 \* of the root's folder from the Mac's gateway into the twin's folder, which
 \* the box takes once (asked again, it keeps the copy it has); the step
@@ -82,7 +82,7 @@ ServeTwin(j) ==
   /\ jobs' = (jobs \ {j}) \cup {[j EXCEPT !.ans = "ok"]}
   /\ UNCHANGED <<home, ver, boxes, started, view, pick, moved>>
 
-\* The Mac gateway answers `channel.setHome`: taken only from the version the
+\* The Mac gateway answers `projects.setHome`: taken only from the version the
 \* surface read when it sent it, and only to a box twin that exists. It
 \* cannot see the box's folder: that the twin holds the copy is the twin
 \* step's to make true before any commit names it.

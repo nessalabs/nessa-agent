@@ -21,7 +21,7 @@ const store = {
 }
 
 function conversation(
-  unreadable: { id: string; afterExecutionId?: string }[],
+  unreadable: { id: string; afterTurnId?: string }[],
   turns: Turn[],
   unreadableTruncated = false,
 ): Conversation {
@@ -37,6 +37,8 @@ function conversation(
       notes: [],
       unreadable,
       unreadableTruncated,
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [{ id: "ask", name: "Ask", description: "Asks." }],
       questions: [],
@@ -78,14 +80,14 @@ const turn = (executionId: string, asked: string, said: string): Turn[] => [
   {
     id: `${executionId}:user`,
     from: "user",
-    executionId,
+    turnId: executionId,
     receipt: "delivered",
     content: textContent(asked),
   },
   {
     id: `${executionId}:assistant`,
     from: "assistant",
-    executionId,
+    turnId: executionId,
     text: said,
     status: "completed",
     parts: [{ offset: 0, kind: "text", text: said, toolId: "", noticeId: "" }],
@@ -152,7 +154,7 @@ afterEach(async () => {
 it("shows a record it could not read as a line, and the rest of the conversation around it", async () => {
   await render(
     conversation(
-      [{ id: "3" }, { id: "9", afterExecutionId: "one" }],
+      [{ id: "3" }, { id: "9", afterTurnId: "one" }],
       turn("one", "Plan the release.", "Here is the plan."),
     ),
   )
@@ -171,7 +173,7 @@ it("shows a record it could not read as a line, and the rest of the conversation
 it("ends with one line when more records could not be read than the transcript lists", async () => {
   await render(
     conversation(
-      [{ id: "3" }, { id: "9", afterExecutionId: "one" }],
+      [{ id: "3" }, { id: "9", afterTurnId: "one" }],
       turn("one", "Plan the release.", "Here is the plan."),
       true,
     ),

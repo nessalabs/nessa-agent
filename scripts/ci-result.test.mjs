@@ -3,12 +3,7 @@ import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import {
-  RUST_TEST_PACKAGES,
-  githubOutput,
-  packageArguments,
-  planChange,
-} from "./ci-plan.mjs"
+import { githubOutput, planChange } from "./ci-plan.mjs"
 import { ALWAYS_RUN, PLANNED_SKIPS, evaluateChecks } from "./ci-result.mjs"
 
 function needs(code, jobs, plan = {}) {
@@ -35,7 +30,7 @@ const REQUIRED = [
   "windows-compile",
   "workflows",
 ]
-const AGGREGATES = ["required-checks", "every-check"]
+const AGGREGATES = ["pr-fast-checks", "required-checks", "every-check"]
 
 const compileJobs = {
   workflows: "success",
@@ -314,15 +309,13 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
       .text.replace(/\r\n/g, "\n")
     const server = blocks.find((block) => block.id === "windows-server-tests").text
     const command =
-      /run: node scripts\/cargo-test-parallel\.mjs --concurrency (\d+) --partition (\$\{\{ matrix\.partition \}\}|\S+)(?: --run-packages "(.*)")? -- (.+)\r?$/m
+      /run: node scripts\/rust-packages\.mjs tested node scripts\/cargo-test-parallel\.mjs --concurrency (\d+) --partition (\$\{\{ matrix\.partition \}\}|\S+)(?: --run-packages "(.*)")? -- (.+)\r?$/m
     const localCommand = local.match(command)
     const serverCommand = server.match(command)
     assert.ok(localCommand)
     assert.ok(serverCommand)
     assert.equal(localCommand[1], "2")
     assert.equal(serverCommand[1], "2")
-    // The process pool and libtest each own a separate concurrency bound.
-    // Keep every case and its internal stress/deadline contract unchanged.
     assert.match(
       server,
       /env:\r?\n(?:[ \t]+#[^\r\n]*\r?\n)*[ \t]+RUST_TEST_THREADS: "2"\r?\n/,
@@ -337,29 +330,19 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
       server,
       /name: Windows server library tests \(\$\{\{ matrix\.partition \}\}\)/,
     )
-    // Every leg builds the whole list, so features unify as on `main`. Only
-    // the Linux leg narrows, and only which binaries run; elsewhere the
-    // selection is empty, which runs all of them.
-    const full = packageArguments(RUST_TEST_PACKAGES)
-    assert.equal(
-      full,
-      "-p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-https-archives -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-auth-core -p nessa-catalog-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core",
-    )
     assert.equal(serverCommand[3], undefined)
-    assert.equal(serverCommand[4], full)
+    assert.equal(serverCommand[4], "CRATES")
     assert.equal(
       localCommand[3],
       "${{ runner.os == 'Linux' && needs.changes.outputs.rust_packages || '' }}",
     )
-    assert.equal(localCommand[4], full)
-    assert.ok(local.includes(`cargo clippy ${full} --all-targets -- -D warnings`))
-    // One list: every place the workflow spells the crates spells all of them.
-    const lists = checkout.match(/-p nessa-local-storage(?: -p [\w-]+)+/g)
-    assert.ok(lists.length >= 4)
-    for (const list of lists) assert.equal(list, full)
+    assert.equal(localCommand[4], "CRATES")
+    assert.ok(
+      local.includes(
+        "node scripts/rust-packages.mjs tested cargo clippy CRATES --all-targets -- -D warnings",
+      ),
+    )
     assert.match(local, /fail-fast: false/)
-    // The desktop CI harness owns the Linux release-baseline agreement. This
-    // check owns partition coverage for every runner the matrix declares.
     const matrix = local.match(/matrix:\s+os: \[([^\]]+)\]/)
     assert.ok(matrix)
     const runners = matrix[1].split(",").map((runner) => runner.trim())
@@ -380,8 +363,6 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
     }
     assert.match(server, /runs-on: windows-latest/)
     for (const block of [local, server]) {
-      // Neither waits for another compile job: the Windows legs are the
-      // longest in a run, so a job in front of them is added to all of it.
       assert.match(block, /needs: changes\r?\n/)
       assert.match(
         block,
@@ -404,13 +385,11 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
       checkout,
       /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/,
     )
-    // The release-profile compile uses the Mac the matrix already has.
     assert.match(
       local,
       /if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' \}\}\n\s+run: pnpm build\n(?:\s+#.*\n)*\s+- name: [^\n]+\n\s+if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' \}\}\n\s+run: cargo check -p nessa-app --release --all-targets\n/,
     )
     assert.equal(checkout.match(/runs-on: macos-latest/g), null)
-    // Windows test files go to the workspace drive in every Windows job.
     for (const block of [local, server])
       assert.match(
         block,
@@ -425,7 +404,7 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
       /--doc|clippy -p|check-desktop|smoke-auth|check-windows-task-scheduler/,
     )
     for (const check of [
-      `cargo clippy ${full}`,
+      "rust-packages.mjs tested cargo clippy CRATES",
       "node scripts/check-desktop.mjs",
       "check-windows-task-scheduler.ps1",
       "pnpm eval --only AUTHSMOKE-001",

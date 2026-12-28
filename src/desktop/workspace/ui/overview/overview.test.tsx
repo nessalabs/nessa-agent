@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The Agents overview in a real desktop store over a fake source: each
- * waiting approval shown with its command and answered in place from the
- * keyboard, as the person, through the workspace's own `approve` and `deny`
- * — the keyboard moving on to the next; a refused answer said, and
- * answerable again; the keyboard landing on it as it opens and going back to
- * the focused pane's composer as it leaves; and opening a session putting the
- * overview away.
- */
 import { act, StrictMode, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import { createRoot, type Root } from "react-dom/client"
@@ -47,7 +38,6 @@ import { answerPause } from "../../model/overview/walk"
 import { peekParts } from "../../model/overview/peek"
 import { OverviewLayer } from "./overview-layer"
 
-/** The answers the sample's reviews offer, so the overview's always chord has one to give. */
 const sampleAnswers: readonly ApprovalOption[] = [
   { id: "deny", label: "Deny", choice: "deny" },
   { id: "always", label: "Always Allow", choice: "always" },
@@ -58,11 +48,6 @@ let root: Root
 let host: HTMLDivElement
 let animation: AnimationFrames
 
-// jsdom stamps a key's `timeStamp` with `Date.now()` as the event is built.
-// The overview times a later answer from that instant (`takesAnswerKey`).
-// `stamp` is the instant a pause test means, and a later `elapse` — the page
-// reaching the key — does not move it (#464). `press` stamps the controlled
-// `now`. A browser stamps the same instant on `performance.now()`.
 let now = 1_000_000
 const elapse = (ms: number) => {
   now += ms
@@ -88,7 +73,6 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-/** Two approvals waiting, one session running, one resting. */
 function sampleIndex(): WorkspaceIndex {
   return {
     sections: [{ id: "starred", name: "Starred" }],
@@ -120,13 +104,9 @@ async function mount({
   strict?: boolean
   wrap?: (tree: ReactNode) => ReactNode
   index?: WorkspaceIndex
-  /** Who asks the second session's approval. */
   secondAsker?: ApprovalOrigin
-  /** The answers each review offers. */
   options?: readonly ApprovalOption[]
-  /** Runs after the source is built, before the workspace reads it. */
   beforeLoad?: (source: FakeSource) => void
-  /** What the second session's approval asks. */
   secondAsks?: ApprovalAsk
   listClosed?: boolean
 } = {}) {
@@ -142,7 +122,6 @@ async function mount({
         approvals: [
           {
             id: `${sessionId}-ask`,
-            // An app's review runs the tool it named, as the gateway says it.
             command:
               sessionId === "second" && secondAsker.kind === "app"
                 ? `${secondAsker.tool} {}`
@@ -170,7 +149,6 @@ async function mount({
           id: "run-1",
           role: "agent",
           at: 900,
-          // Its turn is still at work, so each step is its own line.
           working: true,
           parts: [
             { kind: "step", step: "read", label: "Read", detail: "panes.tsx" },
@@ -193,7 +171,6 @@ async function mount({
           <nav>
             <OverviewRow />
           </nav>
-          {/* The focused pane, as the shell draws it: its composer is where the caret goes back. */}
           <div className="workspace-content">
             {listClosed !== undefined ? (
               <section
@@ -204,7 +181,7 @@ async function mount({
             ) : null}
             <main className="workspace-chat" {...{ [focusedPaneAttribute]: "" }}>
               <div className="desktop-composer">
-                <textarea aria-label="Message" />
+                <textarea data-composer-field aria-label="Message" />
               </div>
             </main>
           </div>
@@ -224,7 +201,6 @@ const cards = () => [...host.querySelectorAll<HTMLElement>(".agents-request")]
 const card = (sessionId: string) =>
   host.querySelector<HTMLElement>(`.agents-request[data-overview-item="${sessionId}"]`)
 
-/** A button in `scope` by the words it shows. */
 const button = (scope: Element | null, words: string) =>
   [...(scope?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((each) =>
     each.textContent?.trim().startsWith(words),
@@ -233,32 +209,23 @@ const button = (scope: Element | null, words: string) =>
 const row = (sessionId: string) =>
   host.querySelector<HTMLElement>(`.agents-row[data-overview-item="${sessionId}"]`)
 
-/** Runs one frame, and the render it asked for. The next frame waits its own turn. */
 const nextFrame = () =>
   act(async () => {
     animation.runFrame()
     await settle(10)
   })
 
-/**
- * Opens the overview, and waits out its first frames, after which the keyboard
- * is on it. The commit opens, then the glass, the cover, the title, the
- * counts, the card, one row at a time, the peek and the caret
- * (`overview-layer.tsx`, `overview.tsx`).
- */
 async function open() {
   await act(async () => entry()?.click())
   await act(async () => settle(10))
   for (let frame = 0; frame < 14; frame++) await nextFrame()
 }
 
-/** The instant the overview will read, whatever clock built the event. */
 function stamp<T extends Event>(event: T, at: number): T {
   Object.defineProperty(event, "timeStamp", { configurable: true, get: () => at })
   return event
 }
 
-/** ⌘↩ and the like, as a keyboard off the Mac sends them: Control stands for ⌘. */
 async function press(
   target: HTMLElement,
   code: string,
@@ -283,7 +250,6 @@ async function press(
   })
 }
 
-/** A key whose `timeStamp` is `at`, not the instant it was constructed. */
 function keyAt(at: number) {
   return stamp(
     new KeyboardEvent("keydown", {
@@ -297,7 +263,6 @@ function keyAt(at: number) {
   )
 }
 
-/** The source moves a session on, as after an answer given elsewhere; a frame on. */
 const moveOn = async (
   source: Awaited<ReturnType<typeof mount>>["source"],
   sessionId: string,
@@ -356,8 +321,6 @@ describe("the agents overview", () => {
     await mount()
     await act(async () => entry()?.click())
     await act(async () => settle(10))
-    // The open commit: the layer takes the pointer, and nothing under it is
-    // covered or drawn yet.
     expect(
       host.querySelector(".workspace-overview-layer")?.hasAttribute("data-open"),
     ).toBe(true)
@@ -367,8 +330,6 @@ describe("the agents overview", () => {
     ).toBe(false)
     expect(host.querySelector(".agents-overview")).toBeNull()
     await nextFrame()
-    // Glass only. Covering on this frame, or dropping the blur on the key,
-    // restyles more than the budget allows (`overview-layer.tsx`).
     expect(host.hasAttribute("data-overview-glass")).toBe(true)
     expect(host.hasAttribute("data-overview-covered")).toBe(false)
     expect(host.querySelector(".agents-overview")).toBeNull()
@@ -387,7 +348,6 @@ describe("the agents overview", () => {
     expect(host.querySelector(".agents-filter")).toBeNull()
     expect(host.querySelector(".agents-request, .agents-row")).toBeNull()
     await nextFrame()
-    // The card fills, still with no row and no filter.
     expect(
       host.querySelector(".agents-overview-surface")?.hasAttribute("data-bare"),
     ).toBe(false)
@@ -396,7 +356,6 @@ describe("the agents overview", () => {
     await nextFrame()
     expect(host.querySelector(".agents-filter")).not.toBeNull()
     expect(cards().map((each) => each.dataset.overviewItem)).toEqual(["first"])
-    // The peek takes the next frame, so the second row does not share it.
     await nextFrame()
     expect(cards().map((each) => each.dataset.overviewItem)).toEqual(["first"])
     await nextFrame()
@@ -414,7 +373,6 @@ describe("the agents overview", () => {
     )
     expect(host.querySelector(".agents-row")?.textContent).toContain("Split panes")
     expect(headingWords()).toEqual(["Needs you 2", "Working 1"])
-    // The panes are kept, laid out, under the overview.
     expect(host.querySelector('textarea[aria-label="Message"]')).not.toBeNull()
   })
 
@@ -428,7 +386,6 @@ describe("the agents overview", () => {
       label("first"),
     )?.[1]
     expect(agent).toBeTruthy()
-    // The app's server isolated from the words around it, as on the card.
     expect(label("second")).toMatch(
       /\. The \u2068mcptest\u2069 app wants to run \u2068app_delete_row \{\}\u2069\.$/,
     )
@@ -436,7 +393,6 @@ describe("the agents overview", () => {
   })
 
   it("E2-1 (#390): a row shows the bidi controls an app's names carry as U+FFFD, in its words and its accessible name, each name and the app's command isolated", async () => {
-    // The reviewer's strings: a stray PDI then an embedding; an override.
     const server = "a\u2069\u202Eb"
     const tool = "c\u2069\u2069\u202Bd"
     await mount({ secondAsker: { kind: "app", server, tool } })
@@ -444,9 +400,6 @@ describe("the agents overview", () => {
     expect(card("second")?.getAttribute("aria-label")).toMatch(
       /\. The \u2068a\uFFFD\uFFFDb\u2069 app wants to run \u2068c\uFFFD\uFFFD\uFFFDd \{\}\u2069\.$/,
     )
-    // An app's row says who asks for what on its second line (the gateway's
-    // title, which names the tool and the server); the tool name alone would
-    // say less, so there is no command line under it.
     expect(card("second")?.querySelector(".agents-request-command")).toBeNull()
     expect(card("second")?.querySelector(".agents-request-why")?.textContent).toBe(
       "Why second.",
@@ -462,6 +415,37 @@ describe("the agents overview", () => {
       "security import build.p12",
     )
     expect(row?.querySelector(".agents-request-why")).toBeNull()
+  })
+
+  it("[PAGEUI-009|test|ask-in-agents] a row that asks to publish says for whom before anything else", async () => {
+    await mount({
+      beforeLoad: (source) => {
+        const held = source.transcripts.get("first")
+        if (!held?.approvals[0]) throw new Error("no approval")
+        const publish = {
+          artifactId: "trip",
+          version: 1,
+          title: "Trip planner",
+          kind: "app",
+          access: "public",
+          together: true,
+          url: "https://trip-planner-sam.nessa.page",
+        } as const
+        source.transcripts.set("first", {
+          ...held,
+          approvals: [{ ...held.approvals[0], publish }],
+        })
+      },
+    })
+    await open()
+    const line = "Publish for everyone: Trip planner at trip-planner-sam.nessa.page"
+    expect(card("first")?.querySelector(".agents-request-why")?.textContent).toBe(line)
+    expect(card("first")?.querySelector(".agents-request-command")).toBeNull()
+    expect(card("first")?.getAttribute("aria-label")).toContain("everyone")
+    const answers = card("first")?.querySelectorAll("[data-option]") ?? []
+    const words = [...answers].map((each) => each.textContent)
+    expect(words).toContain("Not now")
+    expect(words.some((each) => each?.startsWith("Publish"))).toBe(true)
   })
 
   it("E2-1 (#390): a row for an app's message shows an override in its server's name as U+FFFD", async () => {
@@ -484,7 +468,6 @@ describe("the agents overview", () => {
     expect(card("second")?.getAttribute("aria-label")).toMatch(
       /\. The \u2068evil\uFFFDgnp\.exe\u2069 app wants to send a message as you\.$/,
     )
-    // The gateway's title repeats the server. Nothing in the row carries a control it brought.
     expect(card("second")?.querySelector(".agents-request-why")?.textContent).toBe(
       "The show_rows app on evil\uFFFDgnp.exe asks to send a message as you",
     )
@@ -524,7 +507,6 @@ describe("the agents overview", () => {
       [...(scope?.querySelectorAll<HTMLElement>("button[data-tooltip]") ?? [])]
         .map((each) => each.dataset.tooltip ?? "")
         .filter((tip) => / it/.test(tip))
-    // The row's answers carry no tooltip: they say what they do.
     expect(card("second")?.querySelectorAll("button[data-tooltip]")).toHaveLength(0)
     expect(card("first")?.querySelectorAll("button[data-tooltip]")).toHaveLength(0)
     await act(async () => card("second")?.click())
@@ -559,14 +541,11 @@ describe("the agents overview", () => {
       "once",
     ])
     expect(document.activeElement).toBe(card("second"))
-    // Taken, it leaves at once — no label dwells on the row — and what
-    // became of it is said to a screen reader.
     expect(card("first")?.dataset.phase).toBe("leaving")
     expect(card("first")?.textContent).not.toContain("Allowed")
     expect(host.querySelector(".agents-overview-said")?.textContent).toBe(
       "Allowed: Sign the build",
     )
-    // A new press, once the person can see where the keyboard went.
     elapse(answerPause)
     await press(card("second") as HTMLElement, "Backspace", { command: true })
     expect(source.calls).toContainEqual([
@@ -583,7 +562,6 @@ describe("the agents overview", () => {
     store.dispatch(followWorkspace())
     await open()
     await press(card("first") as HTMLElement, "Enter", { command: true })
-    // Sent, but the source has not said so yet: the row stays leaving, never asking again.
     await act(async () => settle(10))
     expect(card("first")?.dataset.phase).toBe("leaving")
     await moveOn(source, "first", "Sign the build", "running")
@@ -644,16 +622,13 @@ describe("the agents overview", () => {
     await open()
     await press(card("first") as HTMLElement, "Enter", { command: true })
     expect(document.activeElement).toBe(card("second"))
-    // The same key held: its repeats land on the next request and answer nothing.
     for (let repeat = 0; repeat < 4; repeat++)
       await press(document.activeElement as HTMLElement, "Enter", {
         command: true,
         repeat: true,
       })
-    // A second press 80ms after the first: before the person could see where the keyboard went.
     elapse(80)
     await press(document.activeElement as HTMLElement, "Enter", { command: true })
-    // Nor does Return open it.
     await press(document.activeElement as HTMLElement, "Enter")
     const answers = source.calls.filter(
       (call) => call[0] === "approve" || call[0] === "deny",
@@ -668,8 +643,6 @@ describe("the agents overview", () => {
     await open()
     const pressedAt = now
     await press(card("first") as HTMLElement, "Enter", { command: true })
-    // Pressed just inside the pause, and handled only after a long wait —
-    // the page busy meanwhile. The wait is not the press.
     const early = keyAt(pressedAt + answerPause - 1)
     elapse(5_000)
     expect(early.timeStamp).toBe(pressedAt + answerPause - 1)
@@ -687,8 +660,6 @@ describe("the agents overview", () => {
     const { source } = await mount()
     await open()
     const base = now
-    // The answer is pressed; the page gets to it only long after, and a
-    // second press was made one pause after the first: a choice, and taken.
     const answer = keyAt(base)
     const next = keyAt(base + answerPause)
     elapse(10_000)
@@ -727,7 +698,6 @@ describe("the agents overview", () => {
     const { source, store } = await mount()
     await open()
     source.hold("approve")
-    // As the pane's card would, or an agent.
     let fromPane: Promise<unknown> = Promise.resolve()
     await act(async () => {
       fromPane = store.dispatch(
@@ -742,8 +712,6 @@ describe("the agents overview", () => {
     })
     expect(button(card("first"), "Allow")?.disabled).toBe(true)
     await press(card("first") as HTMLElement, "Enter", { command: true })
-    // ↩ alone, the row's Allow once, waits too: it neither answers again nor
-    // opens the session under the person's finger.
     await press(card("first") as HTMLElement, "Enter")
     expect(source.calls.filter((call) => call[0] === "approve")).toHaveLength(1)
     expect(host.querySelector(".agents-overview")).not.toBeNull()
@@ -816,8 +784,6 @@ describe("the agents overview", () => {
     expect(focused).not.toBeNull()
     expect(host.querySelector("[data-overview-listed]")).toBeNull()
     const before = mounted()
-    // Two rows drawn, and the list not finished: End has a mounted row to
-    // reach and a later one it must not name.
     expect(before.length).toBeGreaterThanOrEqual(2)
     const lastMounted = before[before.length - 1]
     await act(async () => {
@@ -887,7 +853,6 @@ describe("the agents overview", () => {
       "person",
       "once",
     ])
-    // It answers; it does not open the session.
     expect(host.querySelector(".agents-overview")).not.toBeNull()
     expect(document.activeElement).toBe(card("second"))
   })
@@ -897,13 +862,10 @@ describe("the agents overview", () => {
     await open()
     await press(card("first") as HTMLElement, "Escape")
     expect(host.querySelector(".agents-overview")).toBeNull()
-    // Inert lifts a frame after the leave, so that key does not lay the panes out.
     expect(host.querySelector(".workspace-content")?.hasAttribute("inert")).toBe(true)
-    // The leave paints, then the caret follows (`overview-layer.tsx`).
     await nextFrame()
     expect(host.querySelector(".workspace-content")?.hasAttribute("inert")).toBe(false)
     await nextFrame()
-    // Finding the composer gives its layout this paint before focus lands.
     expect(document.activeElement).not.toBe(
       host.querySelector('textarea[aria-label="Message"]'),
     )
@@ -930,7 +892,6 @@ describe("the agents overview", () => {
 
   it("lands on the current row when that row arrives after the first chunk", async () => {
     const index = sampleIndex()
-    // Newer than "first", so it leads Needs you and is the first row drawn.
     const earlier = [summary("a", "desktop", 400, "needs-you", { title: "a" })]
     const { store } = await mount({
       index: { ...index, sessions: [...earlier, ...index.sessions] },
@@ -944,7 +905,6 @@ describe("the agents overview", () => {
     expect(card("first")).toBeNull()
     expect(host.querySelector("[data-overview-listed]")).toBeNull()
     expect(document.activeElement).not.toBe(card("first"))
-    // The peek's frame, then the row. Focus waits until the frame after the row.
     await nextFrame()
     expect(card("first")).toBeNull()
     await nextFrame()
@@ -959,7 +919,6 @@ describe("the agents overview", () => {
 
   it("lands later when the current row moves past the drawn rows before the opening frame", async () => {
     const index = sampleIndex()
-    // Newer than "first", so it leads and "first" is not the first row drawn.
     const earlier = [summary("a", "desktop", 400, "needs-you", { title: "a" })]
     const { store } = await mount({
       index: { ...index, sessions: [...earlier, ...index.sessions] },
@@ -978,11 +937,9 @@ describe("the agents overview", () => {
         break
       await nextFrame()
     }
-    // The row is committed and the opening frame is still waiting.
     expect(shown("first")).not.toBeNull()
     expect(document.activeElement).not.toBe(shown("first"))
     expect(animation.pending()).toBeGreaterThan(0)
-    // "rest" is last. The frame already waiting cannot draw it.
     expect(shown("rest")).toBeNull()
     await act(async () => store.dispatch(selectInOverview({ sessionId: "rest" })))
     for (let frame = 0; frame < 16 && document.activeElement !== shown("rest"); frame++)
@@ -1077,7 +1034,6 @@ describe("the agents overview", () => {
     expect(peek?.textContent).toContain("grid.tsx")
     expect(peek?.textContent).toContain("Laying the panes out as fractions.")
     expect(host.querySelector(".agents-overview")).not.toBeNull()
-    // Chosen again, it closes.
     await act(async () => row("run")?.click())
     expect(host.querySelector(".agents-inline-peek")).toBeNull()
   })
@@ -1137,12 +1093,10 @@ describe("the agents overview", () => {
     expect(row?.querySelector("[data-answer='always']")).toBeNull()
     expect(row?.textContent).not.toContain("Always Allow")
     expect(row?.hasAttribute("data-offers-always")).toBe(false)
-    // ⌥⌘↩ is always, which this review does not offer: it answers nothing.
     await press(row as HTMLElement, "Enter", { command: true, alt: true })
     expect(
       source.calls.filter((call) => call[0] === "approve" || call[0] === "deny"),
     ).toEqual([])
-    // ⌥ on Allow does not invent an always answer either: it allows this request.
     await act(async () => {
       button(row, "Allow")?.dispatchEvent(
         new MouseEvent("click", { bubbles: true, altKey: true }),
@@ -1217,7 +1171,6 @@ describe("the agents overview", () => {
       store.dispatch(filterOverview({ filter: { scope: "all", range: "any", tags: [] } }))
     })
     expect(filter.writes.at(-1)).toEqual({ scope: "all", range: "any", tags: [] })
-    // The sessions the wider filter adds arrive on the next frame, with the open list.
     await nextFrame()
     expect(row("rest")).not.toBeNull()
     expect(headingWords()).toEqual(["Needs you 2", "Working 1", "Earlier 1"])
@@ -1246,11 +1199,9 @@ describe("the agents overview", () => {
       text: "Use the beta profile.",
       initiator: "person",
     })
-    // Emptied by the workspace's send, and still where the person is writing.
     expect(store.getState().workspace.composerText).not.toHaveProperty("second")
     expect(field?.value).toBe("")
     expect(document.activeElement).toBe(field)
-    // Escape gives the keyboard back to the list, on the row it replied to.
     await press(field as HTMLElement, "Escape")
     expect(document.activeElement).toBe(card("second"))
     expect(host.querySelector(".agents-overview")).not.toBeNull()
@@ -1358,7 +1309,6 @@ describe("a heading shows its group alone", () => {
     store.dispatch(followWorkspace())
     await open()
     await act(async () => row("run")?.click())
-    // Ongoing keeps out what is idle and seen: "run" finishes, looked at.
     await moveOn(source, "run", "Split panes", "idle")
     expect(row("run")).not.toBeNull()
     expect(headings()).toContain("Earlier")
@@ -1377,7 +1327,6 @@ describe("a heading shows its group alone", () => {
     await nextFrame()
     expect(count("Working 0")).toBeUndefined()
     expect(inList()).toBe(true)
-    // And the arrows walk the list from there.
     const from = document.activeElement as HTMLElement
     await press(from, "ArrowUp")
     expect(inList()).toBe(true)
@@ -1408,7 +1357,6 @@ describe("a heading shows its group alone", () => {
   it("says nothing is kept out of a group the filter keeps nothing out of", async () => {
     await mount()
     await open()
-    // Ongoing keeps out the idle session, which is not working.
     expect(host.querySelector(".agents-overview-footnote")).not.toBeNull()
     await act(async () => count("Working 1")?.click())
     expect(host.querySelector(".agents-overview-footnote")).toBeNull()
@@ -1429,7 +1377,6 @@ describe("the peek tells the turn's story", () => {
     )
     expect(told).toEqual(["user: Lay the pane", "agent: Ran 2 toolsR", "live"])
     const work = story?.querySelector('[data-role="agent"]')
-    // The run the agent wrote past is over: one line, its calls behind it.
     expect(
       [
         ...(work?.querySelectorAll(
@@ -1452,7 +1399,6 @@ describe("the peek tells the turn's story", () => {
     const state = () =>
       host.querySelector(".agents-peek-state > .agents-truncate")?.textContent
     expect(state()).toBe("Running the pane tests after laying them out as fractions")
-    // One status line, with no second line under it.
     expect(host.querySelectorAll(".agents-peek-now > p")).toHaveLength(1)
     await act(async () => row("run")?.click())
     await act(async () => card("first")?.click())
@@ -1517,8 +1463,6 @@ describe("the peek's story is bounded, and scrolls from the keyboard beneath its
     await act(async () => row("run")?.click())
     await act(async () => settle(10))
     const story = host.querySelector(".agents-inline-peek .agents-peek-story")
-    // Every part the peek keeps is a call in one of its runs, drawn as a row
-    // or counted in a run's earlier fold.
     const steps = [...(story?.querySelectorAll("[data-slot=tool-trace-step]") ?? [])]
     const folded = [
       ...(story?.querySelectorAll("[data-slot=tool-trace-earlier]") ?? []),
@@ -1526,7 +1470,6 @@ describe("the peek's story is bounded, and scrolls from the keyboard beneath its
     expect(steps.length + folded.reduce((sum, count) => sum + count, 0)).toBe(peekParts)
     expect(steps.at(-1)?.textContent).toContain("Readfile-3-9.ts")
     expect(story?.children[0].getAttribute("data-role")).toBe("user")
-    // The header's Open opens the whole session; the story says nothing more.
     expect(story?.textContent).not.toContain("Earlier in this turn")
   })
 
@@ -1548,15 +1491,12 @@ describe("the peek's story is bounded, and scrolls from the keyboard beneath its
 })
 
 describe("a row keeps the keyboard as its session changes group", () => {
-  // The window has focus, as the person's does; jsdom says it has only while
-  // an element does. A test that sends it away says so.
   let windowFocused = true
   beforeEach(() => {
     windowFocused = true
     vi.spyOn(document, "hasFocus").mockImplementation(() => windowFocused)
   })
   afterEach(() => vi.restoreAllMocks())
-  /** A click on plain text: a press, then focus to the page's body. */
   const clickAway = (from: HTMLElement) => {
     document.body.dispatchEvent(new Event("mousedown", { bubbles: true }))
     from.blur()
@@ -1571,7 +1511,6 @@ describe("a row keeps the keyboard as its session changes group", () => {
     const before = row("run") as HTMLElement
     await act(async () => before.focus())
     expect(heading("run")).toBe("Working")
-    // Its turn over, looked at: the session rests under Earlier, its row drawn anew.
     await moveOn(source, "run", "Split panes", "idle")
     const after = row("run")
     expect(heading("run")).toBe("Earlier")
@@ -1587,7 +1526,6 @@ describe("a row keeps the keyboard as its session changes group", () => {
     await open()
     const first = card("first") as HTMLElement
     await act(async () => first.focus())
-    // Not looked at, it leaves Working (the filter may keep it out altogether).
     await moveOn(source, "run", "Split panes", "idle")
     expect(heading("run")).not.toBe("Working")
     expect(document.activeElement).toBe(first)
@@ -1604,7 +1542,6 @@ describe("a row keeps the keyboard as its session changes group", () => {
     })
     await nextFrame()
     expect(row("run")).toBeNull()
-    // The list keeps the first it lists chosen (`keepOverviewChoice`): its row, not the bare list.
     expect(document.activeElement).toBe(card("first"))
     await press(card("first") as HTMLElement, "ArrowDown")
     expect(document.activeElement).toBe(card("second"))
@@ -1636,7 +1573,6 @@ describe("a row keeps the keyboard as its session changes group", () => {
       await settle(1)
     })
     expect(document.activeElement).toBe(document.body)
-    // Another session moves on, and the row's own session changes group: neither takes it back.
     await moveOn(source, "second", "Notarize", "running")
     expect(document.activeElement).toBe(document.body)
     await moveOn(source, "run", "Split panes", "idle")
@@ -1649,7 +1585,6 @@ describe("a row keeps the keyboard as its session changes group", () => {
     store.dispatch(followWorkspace())
     await open()
     await act(async () => row("run")?.focus())
-    // The titlebar's drag strip, a scrollbar: pressed, and focus stays put.
     await act(async () => {
       document.body.dispatchEvent(new Event("mousedown", { bubbles: true }))
       await settle(1)
@@ -1665,12 +1600,10 @@ describe("a row keeps the keyboard as its session changes group", () => {
     store.dispatch(followWorkspace())
     await open()
     await act(async () => row("run")?.focus())
-    // Pressed and held on the drag strip; the press's own task ends.
     await act(async () => {
       document.body.dispatchEvent(new Event("mousedown", { bubbles: true }))
       await new Promise((done) => setTimeout(done, 1))
     })
-    // Taken away as Chromium does: told it loses focus, then removed.
     await act(async () => {
       row("run")?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))
     })
@@ -1685,12 +1618,10 @@ describe("a row keeps the keyboard as its session changes group", () => {
     await open()
     const before = row("run") as HTMLElement
     await act(async () => before.focus())
-    // Contact: a pointer press, in its own task, and nothing moves yet.
     await act(async () => {
       document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }))
       await new Promise((done) => setTimeout(done, 1))
     })
-    // Lift: the mouse events a touch sends, and focus moves with them.
     await act(async () => clickAway(before))
     await moveOn(source, "run", "Split panes", "idle")
     expect(heading("run")).toBe("Earlier")
@@ -1723,7 +1654,6 @@ describe("a row keeps the keyboard as its session changes group", () => {
     store.dispatch(followWorkspace())
     await open()
     await act(async () => row("run")?.focus())
-    // Its row drawn anew, then its session removed, within one frame.
     await act(async () => {
       source.emit({
         kind: "session",
@@ -1746,14 +1676,11 @@ describe("a row keeps the keyboard as its session changes group", () => {
     store.dispatch(followWorkspace())
     await moveOn(source, "second", "Notarize", "running")
     await open()
-    // Beneath its row (no room beside the list): ⌘R, and a reply being typed.
     await press(row("run") as HTMLElement, "KeyR", { command: true })
     const field = host.querySelector<HTMLTextAreaElement>(
       '[data-reply-for="run"] textarea',
     )
     expect(document.activeElement).toBe(field)
-    // The row is moved within its list — the element kept — and, as an engine
-    // does, focus falls to the page as it goes.
     await act(async () => {
       const item = row("run")?.closest("li") as HTMLElement
       item.parentElement?.insertBefore(item, item.parentElement.firstElementChild)
@@ -1774,9 +1701,6 @@ describe("a row keeps the keyboard as its session changes group", () => {
     )
     await act(async () => story?.focus())
     expect(document.activeElement).toBe(story)
-    // No longer focusable as it acts — a button disabled, which a browser
-    // will not focus (jsdom would) — and focus falls to the page; the list
-    // changes.
     await act(async () => {
       if (!story) return
       story.focus = () => {}
@@ -1796,7 +1720,6 @@ describe("a row keeps the keyboard as its session changes group", () => {
     windowFocused = false
     await moveOn(source, "run", "Split panes", "idle")
     windowFocused = true
-    // The window returns, and the press that brought it back lands on text.
     await act(async () => {
       window.dispatchEvent(new Event("focus"))
       document.body.dispatchEvent(new Event("mousedown", { bubbles: true }))
@@ -1820,7 +1743,6 @@ describe("a row keeps the keyboard as its session changes group", () => {
         }),
       })
       await settle(10)
-      // Before the frame the give-back waits for, the keyboard goes elsewhere.
       card("first")?.focus()
     })
     await nextFrame()
@@ -1845,7 +1767,6 @@ describe("a row keeps the keyboard as its session changes group", () => {
   it("keeps it on a row moved within its group", async () => {
     const { source, store } = await mount()
     store.dispatch(followWorkspace())
-    // Two working sessions: "second", the later, listed above "run".
     await moveOn(source, "second", "Notarize", "running")
     await open()
     const orderIn = () =>
@@ -1855,8 +1776,6 @@ describe("a row keeps the keyboard as its session changes group", () => {
     expect(orderIn()).toEqual(["second", "run"])
     const focused = row("second") as HTMLElement
     await act(async () => focused.focus())
-    // "run" streams on and is now the latest: the rows swap, and the page
-    // moves "second" — the focused row, the same element — below it.
     await act(async () => {
       source.emit({
         kind: "session",
@@ -1892,12 +1811,10 @@ describe("a row keeps the keyboard as its session changes group", () => {
   it("follows the peek's own session from beneath its row, when the keyboard chose another", async () => {
     const { source, store } = await mount()
     store.dispatch(followWorkspace())
-    // Every session listed, so "run" stays listed once it rests.
     store.dispatch(filterOverview({ filter: { scope: "all", range: "any", tags: [] } }))
     await open()
     await act(async () => row("run")?.click())
     await act(async () => settle(10))
-    // The keyboard moves on to another row; the peek stays open beneath "run".
     await press(row("run") as HTMLElement, "ArrowUp")
     expect(document.activeElement).toBe(card("second"))
     const story = host.querySelector<HTMLElement>(
@@ -1919,7 +1836,6 @@ describe("a row keeps the keyboard as its session changes group", () => {
       ".agents-inline-peek .agents-peek-story",
     )
     await act(async () => story?.focus())
-    // Taken off the page by something other than the overview rendering.
     await act(async () => {
       story?.remove()
       await settle(1)
@@ -1988,11 +1904,9 @@ describe("a row keeps the keyboard as its session changes group", () => {
       const inPeek = host.querySelector<HTMLElement>(".agents-overview-peek button")
       await act(async () => inPeek?.focus())
       expect(document.activeElement).toBe(inPeek)
-      // Narrowed: the peek beside the list goes.
       await act(async () => observed.forEach((report) => report(600)))
       await nextFrame()
       expect(host.querySelector(".agents-overview-peek")).toBeNull()
-      // Width commits outside observer delivery; focus follows that commit.
       await nextFrame()
       expect(document.activeElement).toBe(row("run"))
     } finally {
@@ -2006,7 +1920,6 @@ describe("the reply pill keeps the caret", () => {
     const { source, store } = await mount()
     store.dispatch(followWorkspace())
     await open()
-    // Beneath the row (no room beside the list here): ⌘R, then a reply.
     await press(card("second") as HTMLElement, "KeyR", { command: true })
     const before = host.querySelector<HTMLTextAreaElement>(
       '[data-reply-for="second"] textarea',
@@ -2019,8 +1932,6 @@ describe("the reply pill keeps the caret", () => {
       before.dispatchEvent(new Event("input", { bubbles: true }))
     })
     await press(before as HTMLElement, "Enter")
-    // The source takes it, lets the approval go, and says the session works
-    // on: its row moves from Needs you to Working, its pill drawn anew.
     await act(async () => {
       const held = source.transcripts.get("second")
       if (held) {
@@ -2056,8 +1967,6 @@ describe("the reply pill keeps the caret", () => {
       '[data-reply-for="second"] textarea',
     )
     expect(document.activeElement).toBe(field)
-    // Escape: back to the row; then the row is clicked twice, closing and
-    // opening its peek again.
     await press(field as HTMLElement, "Escape")
     expect(document.activeElement).toBe(card("second"))
     await act(async () => card("second")?.click())
@@ -2084,12 +1993,7 @@ describe("Escape in the overview", () => {
 })
 
 describe("the frame the overview opens on", () => {
-  // Frames come when the test says (`nextFrame`), so the opening frame is one frame.
-
   it("draws nothing on the commit that opens it, and the header after the glass and the cover", async () => {
-    // The opening commit paints the layer. The next frame quiets the sidebar's
-    // rows, the one after covers, and the header follows the mount, so that
-    // commit does not also lay the list out (`overview-layer.tsx`).
     const { store } = await mount()
     let headerOnCommit: Element | null = null
     let openOnCommit = false
@@ -2127,7 +2031,6 @@ describe("the frame the overview opens on", () => {
     )
     expect(composer).not.toBeNull()
     composer?.focus()
-    // The opening frames stay in this fixture's queue. Escape is this turn.
     act(() => {
       store.dispatch(showContent({ content: "agents" }))
     })
@@ -2180,7 +2083,6 @@ describe("the frame the overview opens on", () => {
     } finally {
       HTMLElement.prototype.focus = focus
     }
-    // Focusing in the opening frame would make it lay the page out early.
     expect(early).toEqual([])
     for (let frame = 0; frame < 14; frame++) await nextFrame()
     expect(document.activeElement).toBe(card("first"))
@@ -2208,7 +2110,6 @@ describe("the frame the overview opens on", () => {
       await act(async () => observed.forEach((report) => report(1200)))
       await open()
       expect(host.querySelector(".agents-clear")).not.toBeNull()
-      // No peek can open beside an empty list, so none is made room for.
       expect(host.querySelector(".agents-overview")?.hasAttribute("data-split")).toBe(
         false,
       )
@@ -2218,7 +2119,6 @@ describe("the frame the overview opens on", () => {
   })
 
   it("opens in the arrangement its layer measured before it opened, and draws the peek beside the list a frame on", async () => {
-    // The layer is on the page, 1,200px wide, before the overview opens: wide enough for the peek beside it.
     const observed: ((width: number) => void)[] = []
     class Observer {
       constructor(private readonly callback: ResizeObserverCallback) {}
@@ -2246,10 +2146,7 @@ describe("the frame the overview opens on", () => {
       expect(host.querySelector(".agents-overview")?.hasAttribute("data-split")).toBe(
         true,
       )
-      // The title's frame is one column. The peek's column arrives with its
-      // content, so that frame does not also lay a second column out.
       expect(host.querySelector(".agents-overview-peek")).toBeNull()
-      // A frame on, the peek is drawn.
       for (let wait = 0; wait < 5 && !host.querySelector(".agents-peek"); wait++)
         await nextFrame()
       expect(host.querySelector(".agents-overview-peek .agents-peek")).not.toBeNull()

@@ -4,15 +4,13 @@ import { modelName } from "../../model/workspace-index"
 import { useState } from "react"
 import { useClipboardWrite } from "../../../../conversation"
 import { DesktopIcon } from "../../../ui/icons"
-import { openSettings } from "../../../settings"
-import { useFeature } from "../../../app-mode"
+import { openSettings, useOffersTeams } from "../../../settings"
 import { useRetryMessage } from "../decisions/decision-answers"
 import { discardUnsent } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { entry } from "../../application/workspace-state"
+import { entry, chatGateway } from "../../application/workspace-state"
 import { setupFailedFor } from "../../model/machine-setup"
 import { type TurnMessage } from "../../model/transcript"
-import { parseQualifiedId } from "../../model/gateway-id"
 import {
   answerUnconfirmed,
   commentOnlyShareSentence,
@@ -24,11 +22,6 @@ import {
 } from "../failure-copy"
 import { useOwnerName } from "../panes/use-viewer"
 
-/**
- * Why the person's message did not go, right under it, in two or three
- * words, then Send again and Dismiss, and a copy button that holds the whole
- * reason for a report. The composer below says nothing of it.
- */
 export function UnsentRow({
   sessionId,
   message,
@@ -41,11 +34,12 @@ export function UnsentRow({
   const models = useSessionModels(sessionId)
   const team = useWorkspaceSelector((state) => teamChat(state.workspace, sessionId))
   const write = useClipboardWrite()
+  const gatewayId = useWorkspaceSelector((state) =>
+    chatGateway(state.workspace, sessionId),
+  )
   const setups = useWorkspaceSelector(
     (state) => entry(state.workspace.transcripts, sessionId)?.setups,
   )
-  // Whether the gateway took any message of this chat's: until it has, the
-  // chat's own creation is what its first message waited on.
   const answered = useWorkspaceSelector(
     (state) =>
       entry(state.workspace.transcripts, sessionId)?.messages.some(
@@ -53,7 +47,7 @@ export function UnsentRow({
       ) ?? false,
   )
   const ownerName = useOwnerName(sessionId)
-  const teams = useFeature("teams")
+  const teams = useOffersTeams()
   const [copied, setCopied] = useState<"done" | "failed" | null>(null)
   if (message.delivery?.state === "waiting")
     return (
@@ -88,12 +82,12 @@ export function UnsentRow({
   return (
     <div className="workspace-unsent" role="status" data-unsent="">
       <span className="workspace-unsent-why">{label}</span>
-      {offersModelKeys(diagnostic?.code, parseQualifiedId(sessionId).gatewayId, teams) ? (
+      {offersModelKeys(diagnostic?.code, gatewayId, teams) ? (
         <button
           type="button"
           className="workspace-unsent-action"
           data-unsent-model-keys=""
-          onClick={() => openSettings("teams")}
+          onClick={() => openSettings("organization")}
         >
           Add a key
         </button>

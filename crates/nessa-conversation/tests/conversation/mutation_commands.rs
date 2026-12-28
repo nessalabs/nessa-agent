@@ -1,4 +1,3 @@
-//! Submit and exact-turn Stop use the same record runtime as creation.
 use super::*;
 use crate::app_call_test_support::{ExecutionRecords, Fixture as AppFixture, INSTANCE};
 use crate::conversation_test_support::{
@@ -14,27 +13,29 @@ use crate::{
     domain::ConversationDeletion,
     infrastructure::LocalConversationStore,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationSummary;
-use nessa_protocol::conversation::view::{
-    AskUndo, AutoPick, DecisionActor, OwnerDecisionOutcome, RaisedAccess,
-};
-use nessa_sdk::application::agent_execution::permissions::{
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiation, InvocationStage};
+use nessa_agent_engine::handles::{Applied, EvidenceFault, StopError};
+use nessa_agent_engine::handles::{HostTurn, NewTurn, SendError};
+use nessa_agent_ports::agent_execution::permissions::{
     PermissionRules, RememberError, RememberRequest, SettledRule,
 };
-use nessa_sdk::application::agent_execution::{
-    agents::{AgentError, AttachmentPhase},
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::sessions::SessionStorage;
+use nessa_agent_ports::agent_execution::{
+    agents::AgentError,
     commands::CreationFailure,
-    executions::{AfterSaveCheck, AfterSaveRefusal, ExecutionRequest, Submitter},
+    executions::{AfterSaveCheck, AfterSaveRefusal},
     sessions::{
         CommittedCompleteness, CommittedFreshness, MessageCommitClock, MessageCommitSleep,
-        SessionSnapshot, SessionStorage, SubmissionEffect,
+        SessionSnapshot, SubmissionEffect,
     },
 };
-use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Initiation, InvocationStage};
-use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
-use nessa_sdk::infrastructure::session_storage::{
-    RecordStorage, RuntimeMessageCommitClock, UNMARKED_SESSION_BATCH,
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_records::UNMARKED_SESSION_BATCH;
+use nessa_session_store::RecordStorage;
+use nessa_session_view::domain::ConversationSummary;
+use nessa_session_view::view::{
+    AskUndo, AutoPick, DecisionActor, OwnerDecisionOutcome, RaisedAccess,
 };
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -93,7 +94,6 @@ fn fixture(
     )
 }
 
-/// [`fixture`], with every environment its conversations may run in.
 fn fixture_in(
     root: &Path,
     provider: Arc<ProviderFactory>,
@@ -111,7 +111,6 @@ fn fixture_in(
     )
 }
 
-/// [`fixture_in`], its service admitted by `policy`.
 fn fixture_admitted_by(
     root: &Path,
     provider: Arc<ProviderFactory>,
@@ -142,6 +141,28 @@ fn fixture_with_sessions(
     Arc<RecordStorage>,
     Arc<LocalConversationStore>,
 ) {
+    fixture_saving_through(
+        root,
+        provider,
+        environment,
+        policy,
+        provider_sessions,
+        |storage| storage,
+    )
+}
+
+fn fixture_saving_through(
+    root: &Path,
+    provider: Arc<ProviderFactory>,
+    environment: crate::application::Environments,
+    policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+    provider_sessions: ProviderSessionErasers,
+    sessions: impl FnOnce(Arc<RecordStorage>) -> Arc<dyn SessionStorage>,
+) -> (
+    ConversationService,
+    Arc<RecordStorage>,
+    Arc<LocalConversationStore>,
+) {
     nessa_local_storage::create_directory(root).unwrap();
     let storage = Arc::new(RecordStorage::new(root.join("records")).unwrap());
     let metadata = Arc::new(
@@ -154,7 +175,7 @@ fn fixture_with_sessions(
             input_files: None,
             access_policy: policy,
             agents: only(Arc::new(Provider::new(provider))),
-            storage: storage.clone(),
+            storage: sessions(storage.clone()),
             metadata: metadata.clone(),
             mode_audit: Arc::new(AcceptingModeAudit),
             creation_audit: Arc::new(AcceptingCreationAudit),
@@ -174,6 +195,7 @@ fn fixture_with_sessions(
         None,
     )
     .unwrap();
+    service.disable_artifacts();
     (service, storage, metadata)
 }
 async fn retire(
@@ -192,7 +214,7 @@ fn command_rows(root: &Path) -> i64 {
     if !path.exists() {
         return 0;
     }
-    let db = nessa_local_database::rusqlite::Connection::open(path).unwrap();
+    let db = nessa_data::local::rusqlite::Connection::open(path).unwrap();
     db.busy_timeout(Duration::from_secs(5)).unwrap();
     db.query_row(
         "SELECT COUNT(*) FROM event_records WHERE schema_id = 'nessa.command'",
@@ -218,7 +240,7 @@ async fn opened(
         loop {
             if provider.open_calls.load(Ordering::SeqCst) >= 1 {
                 let live = service.resolve(target, &caller("create")).await.unwrap();
-                if live.agent.attachment_status().phase() == AttachmentPhase::Attached {
+                if live.agent.state().phase() == Phase::Ready {
                     break;
                 }
             }
@@ -235,7 +257,8 @@ async fn finish_turn(
     execution: &str,
 ) {
     send(service, target, execution, "finished").await;
-    let turn = nessa_sdk::domain::agent_execution::executions::ExecutionId::new(execution).unwrap();
+    let turn =
+        nessa_agent_domain::agent_execution::executions::ExecutionId::new(execution).unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let started = provider
@@ -246,12 +269,9 @@ async fn finish_turn(
                 .any(|id| id == execution);
             if started {
                 let live = service.resolve(target, &caller("create")).await.unwrap();
-                // Settled is recorded after the after-hook returns. The result
-                // alone is earlier, and a report saved in that gap is not part
-                // of the look armed when the result was saved.
                 let settled = live
                     .agent
-                    .session_manager()
+                    .session()
                     .snapshot()
                     .await
                     .and_then(|snapshot| {
@@ -288,10 +308,6 @@ async fn send(service: &ConversationService, target: &ConversationId, execution:
         .await
         .unwrap();
 }
-/// Hang ceiling while a held turn is still reaching the provider.
-///
-/// The wait is `execution_started`, armed before submit. Five seconds expired
-/// on a loaded Windows runner before that notify (#558).
 const TURN_HOLD_HANG: Duration = Duration::from_secs(60);
 async fn hold_turn(
     service: &ConversationService,
@@ -341,9 +357,138 @@ async fn tombstone(metadata: &LocalConversationStore, target: &ConversationId) {
         .unwrap();
 }
 
-/// Two granted peers that reuse one request id each keep their own send and
-/// their own stop. Opening the conversation uses the owner. The command
-/// history is the peer's.
+struct DeletedAsItIsTaken {
+    metadata: Arc<LocalConversationStore>,
+    target: ConversationId,
+}
+
+impl nessa_agent_ports::agent_execution::executions::AdmissionNotice for DeletedAsItIsTaken {
+    fn admitted(&self) {
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap()
+                    .block_on(tombstone(&self.metadata, &self.target))
+            });
+        });
+    }
+}
+
+#[tokio::test]
+async fn spec_sessarea_016_a_send_whose_chat_is_deleted_as_it_is_taken_may_have_happened() {
+    let directory = tempfile::tempdir().unwrap();
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture(&directory.path().join("data"), provider.clone());
+    let target = id();
+    opened(&service, &provider, &target).await;
+    let sent = service
+        .submit_command_for(
+            storage.clone(),
+            target.clone(),
+            caller("send"),
+            caller("send"),
+            Initiation::owner(),
+            false,
+            "turn".into(),
+            message("hello"),
+            SubmissionMode::Queue,
+            Some(Arc::new(DeletedAsItIsTaken { metadata, target })),
+        )
+        .await;
+    assert!(matches!(
+        sent.err().expect("the chat is gone"),
+        MutationFailure::Target(ConversationError::AfterItBegan(cause))
+            if matches!(*cause, ConversationError::Deleted)
+    ));
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_sessarea_016_a_repeat_refused_by_a_deleted_chat_speaks_of_itself_only() {
+    let directory = tempfile::tempdir().unwrap();
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture(&directory.path().join("data"), provider.clone());
+    let target = id();
+    opened(&service, &provider, &target).await;
+    let finish = hold_turn(&service, &provider, &target, "running").await;
+    let send = |request: &'static str| {
+        service.submit_command_for(
+            storage.clone(),
+            target.clone(),
+            caller(request),
+            caller(request),
+            Initiation::owner(),
+            false,
+            request.into(),
+            message("hello"),
+            SubmissionMode::Queue,
+            None,
+        )
+    };
+    let stop = |request: &'static str| {
+        service.stop_command(
+            storage.clone(),
+            target.clone(),
+            caller(request),
+            "sent".into(),
+        )
+    };
+    send("sent").await.unwrap();
+    stop("stopped").await.unwrap();
+    tombstone(&metadata, &target).await;
+    for command in ["sent", "never-sent"] {
+        assert!(matches!(
+            send(command).await,
+            Err(MutationFailure::Target(ConversationError::Deleted))
+        ));
+    }
+    for command in ["stopped", "never-stopped"] {
+        assert!(matches!(
+            stop(command).await,
+            Err(MutationFailure::Target(ConversationError::Deleted))
+        ));
+    }
+    let _ = finish.send(());
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_sessarea_016_a_steer_that_fails_after_it_was_saved_may_have_happened() {
+    let directory = tempfile::tempdir().unwrap();
+    let provider = Arc::new(ProviderFactory::default());
+    provider.native_steering.store(true, Ordering::SeqCst);
+    provider.steers_find_no_agent.store(true, Ordering::SeqCst);
+    let (service, storage, _metadata) = fixture(&directory.path().join("data"), provider.clone());
+    let target = id();
+    opened(&service, &provider, &target).await;
+    let finish = hold_turn(&service, &provider, &target, "running").await;
+    let steered = service
+        .submit_command_for(
+            storage.clone(),
+            target.clone(),
+            caller("steer"),
+            caller("steer"),
+            Initiation::owner(),
+            false,
+            "steer".into(),
+            message("hello"),
+            SubmissionMode::Steer,
+            None,
+        )
+        .await;
+    match steered.err().expect("the agent is gone") {
+        MutationFailure::Target(error) => {
+            assert!(matches!(&error, ConversationError::Send(send)
+                if send.applied() == Applied::Unknown));
+        }
+        other => panic!("{other:?}"),
+    }
+    let _ = finish.send(());
+    service.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn two_peers_keep_separate_sends_and_stops_under_one_request_id() {
     let directory = tempfile::tempdir().unwrap();
@@ -412,7 +557,7 @@ async fn two_peers_keep_separate_sends_and_stops_under_one_request_id() {
         )
         .await
         .unwrap();
-    use nessa_sdk::application::agent_execution::commands::MutationOperation;
+    use nessa_agent_ports::agent_execution::commands::MutationOperation;
     service.bind_commands(storage.clone());
     let found = service.ordered_mutations(&stop_access).await.unwrap();
     let principals: Vec<_> = found
@@ -486,22 +631,21 @@ async fn submit_commits_the_attempt_before_enqueue() {
     retire(service, storage, metadata).await;
 }
 
-/// Holds the first command opened here until `release`, telling `opening`.
 struct HoldFirstOpen {
     storage: Arc<RecordStorage>,
     held: AtomicBool,
     opening: Arc<tokio::sync::Notify>,
     release: Arc<tokio::sync::Notify>,
 }
-impl nessa_sdk::application::agent_execution::commands::CreationStorage for HoldFirstOpen {
+impl nessa_agent_ports::agent_execution::commands::CreationStorage for HoldFirstOpen {
     fn open_creation(
         &self,
         principal: String,
         request: String,
         create: bool,
-    ) -> nessa_sdk::application::agent_execution::commands::CreationFuture<
+    ) -> nessa_agent_ports::agent_execution::commands::CreationFuture<
         '_,
-        Option<Arc<dyn nessa_sdk::application::agent_execution::commands::CreationStorageLease>>,
+        Option<Arc<dyn nessa_agent_ports::agent_execution::commands::CreationStorageLease>>,
     > {
         Box::pin(async move {
             if !self.held.swap(true, Ordering::SeqCst) {
@@ -513,9 +657,6 @@ impl nessa_sdk::application::agent_execution::commands::CreationStorage for Hold
     }
 }
 
-/// A submit holds admission through its effect. Asking for it again there
-/// queues the second read behind a retirement that waits on the first, so
-/// shutdown stalled until it gave up waiting, and a running turn with it.
 #[tokio::test]
 async fn a_submit_admitted_before_retirement_does_not_hold_it_back() {
     let directory = tempfile::tempdir().unwrap();
@@ -550,7 +691,6 @@ async fn a_submit_admitted_before_retirement_does_not_hold_it_back() {
                 .await
         })
     };
-    // Admitted, and held before its effect.
     tokio::time::timeout(Duration::from_secs(5), opening.notified())
         .await
         .unwrap();
@@ -558,7 +698,6 @@ async fn a_submit_admitted_before_retirement_does_not_hold_it_back() {
         let service = service.clone();
         tokio::spawn(async move { service.shutdown().await })
     };
-    // Retirement is fenced and waiting on the submit's admission.
     tokio::time::timeout(Duration::from_secs(5), async {
         while service.inner.retirement.get().is_none() || service.inner.admission.try_read().is_ok()
         {
@@ -573,7 +712,6 @@ async fn a_submit_admitted_before_retirement_does_not_hold_it_back() {
         .expect("retirement is not held back by a submit it already admitted")
         .unwrap()
         .unwrap();
-    // Fenced before its effect ran, the submit is refused with nothing taken.
     match task.await.unwrap() {
         Err(MutationFailure::Target(ConversationError::Unavailable)) => {}
         Err(other) => panic!("refused with {other:?}"),
@@ -901,7 +1039,7 @@ async fn an_interrupted_submit_does_not_enqueue_again() {
         Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "application::service::mutation::tests::submit_crash_child",
+                "application::service::sending::mutation::tests::submit_crash_child",
                 "--ignored",
                 "--nocapture",
             ])
@@ -1012,10 +1150,6 @@ async fn deletion_refuses_submit_lookup_after_reopen() {
     retire(service, storage, metadata).await;
 }
 
-/// A submit or a stop whose target the policy cannot decide is refused as
-/// storage trouble before any stage: nothing is recorded or sent, rather
-/// than a deleted conversation being let through as one it could not tell
-/// about.
 #[tokio::test]
 async fn a_command_the_policy_cannot_decide_is_refused_before_any_stage() {
     let directory = tempfile::tempdir().unwrap();
@@ -1071,7 +1205,8 @@ async fn stop_withdraws_only_the_named_queued_turn() {
     let live = service.resolve(&target, &caller("create")).await.unwrap();
     assert!(live
         .agent
-        .queued_ids()
+        .queue()
+        .list()
         .await
         .iter()
         .any(|queued| queued.as_str() == "queued"));
@@ -1087,15 +1222,13 @@ async fn stop_withdraws_only_the_named_queued_turn() {
     assert_eq!(receipt.outcome(), Some(MutationOutcome::Withdrawn));
     assert!(live
         .agent
-        .queued_ids()
+        .queue()
+        .list()
         .await
         .iter()
         .all(|queued| queued.as_str() != "queued"));
     assert_eq!(
-        live.agent
-            .active_execution_id()
-            .as_ref()
-            .map(|id| id.as_str()),
+        live.agent.state().running().map(|id| id.as_str()),
         Some("active")
     );
     assert_eq!(provider.cancel_calls.load(Ordering::SeqCst), 0);
@@ -1285,9 +1418,6 @@ fn stop_crash_child() {
         let marker = root.join("stop-attempted.pending");
         std::fs::write(&marker, b"1").unwrap();
         std::fs::rename(marker, root.join("stop-attempted")).unwrap();
-        // Hold the cancel until this process is killed. Releasing the gate
-        // lets the attempt settle before the signal arrives, and the parent
-        // then sees a finished stop.
         let _held_cancel = release_cancel;
         std::future::pending::<()>().await;
     });
@@ -1304,7 +1434,7 @@ async fn an_interrupted_stop_does_not_cancel_again() {
         Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "application::service::mutation::tests::stop_crash_child",
+                "application::service::sending::mutation::tests::stop_crash_child",
                 "--ignored",
                 "--nocapture",
             ])
@@ -1374,8 +1504,8 @@ async fn stop_refuses_an_unsupported_active_turn_before_attempting() {
                 "active".into(),
             )
             .await,
-        Err(MutationFailure::Target(ConversationError::Agent(
-            AgentError::Unsupported(_)
+        Err(MutationFailure::Target(ConversationError::Stop(
+            StopError::Unsupported
         )))
     ));
     assert_eq!(command_rows(&root), 1);
@@ -1522,9 +1652,6 @@ async fn wait_marker(root: &Path, name: &str, child: &mut ChildOwner, log: &Path
     .unwrap();
 }
 
-/// A conversation an earlier build placed on another computer is never run
-/// here (ADR 1417): its history stays readable, while a message to it and a
-/// fork of it are refused `EnvironmentNotConfigured` and no agent opens.
 #[tokio::test]
 async fn a_conversation_placed_elsewhere_by_an_earlier_build_is_refused_never_run_here() {
     let directory = tempfile::tempdir().unwrap();
@@ -1543,7 +1670,6 @@ async fn a_conversation_placed_elsewhere_by_an_earlier_build_is_refused_never_ru
         opened(&service, &provider, &source).await;
         retire(service, storage, metadata).await;
     }
-    // What an earlier build kept for a conversation it placed on `devbox`.
     {
         use std::io::Write;
         let folder = root.join("places");
@@ -1595,8 +1721,6 @@ async fn a_conversation_placed_elsewhere_by_an_earlier_build_is_refused_never_ru
         format!("{forked:?}").contains("EnvironmentNotConfigured"),
         "{forked:?}"
     );
-    // Run on one of its replies' commands would run them against this
-    // machine's files: refused, the same as a send.
     let terminal = service
         .terminal_place(
             &caller("terminal"),
@@ -1611,9 +1735,6 @@ async fn a_conversation_placed_elsewhere_by_an_earlier_build_is_refused_never_ru
     retire(service, storage, metadata).await;
 }
 
-/// An owner initiation is not enough. The membership flag is what arms the
-/// remember offer, so a member whose turn is still saved as the owner's is
-/// not offered a choice they cannot use.
 #[tokio::test]
 async fn an_owner_turn_offers_remember_only_when_the_membership_may() {
     let directory = tempfile::tempdir().unwrap();
@@ -1664,7 +1785,7 @@ struct RecordingRules {
 impl PermissionRules for RecordingRules {
     fn settle(
         &self,
-        _: nessa_sdk::application::agent_execution::permissions::PermissionCaller,
+        _: nessa_agent_ports::agent_execution::permissions::PermissionCaller,
         _: &str,
         _: &str,
         _: &str,
@@ -1694,16 +1815,13 @@ impl PermissionRules for RecordingRules {
     }
 }
 
-#[path = "agent_tools.rs"]
-mod agent_tool_tests;
+#[path = "stopped_source_report.rs"]
+mod stopped_source_report_tests;
 #[path = "window_control.rs"]
 mod window_control;
-/// The display can evict the Running parent after many Injected children.
-/// Activity selection belongs to the live lifecycle even in that state.
 #[tokio::test]
 async fn active_execution_ignores_truncated_display_and_opens_no_provider() {
     let directory = tempfile::tempdir().unwrap();
-    // The temporary locator's mode follows umask. Storage owns a private child.
     let root = directory.path().join("conversations");
     nessa_local_storage::create_directory(&root).unwrap();
     let provider = Arc::new(ProviderFactory::default());
@@ -1749,10 +1867,6 @@ async fn active_execution_ignores_truncated_display_and_opens_no_provider() {
 
 #[path = "parent_stop.rs"]
 mod parent_stop;
-/// A turn leaving the queue is for a moment neither queued nor running: it
-/// was selected and is being prepared. A stop that meets it then waits for it
-/// to start, and stops it, instead of answering that the conversation was
-/// not found. Found by the conversation chaos check.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stop_that_meets_a_turn_leaving_the_queue_stops_it() {
     let directory = tempfile::tempdir().unwrap();
@@ -1775,7 +1889,8 @@ async fn a_stop_that_meets_a_turn_leaving_the_queue_stops_it() {
     let live = service.resolve(&target, &caller("create")).await.unwrap();
     assert!(live
         .agent
-        .queued_ids()
+        .queue()
+        .list()
         .await
         .iter()
         .all(|queued| queued.as_str() != "moving"));
@@ -1809,9 +1924,6 @@ async fn a_stop_that_meets_a_turn_leaving_the_queue_stops_it() {
     retire(service, storage, metadata).await;
 }
 
-/// A stop whose cancel finds the agent ending (a close tearing it down) while
-/// its turn is still listed as running is answered by how the turn ends, not
-/// by the cancel's refusal.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stop_whose_cancel_meets_the_agent_ending_is_answered_by_the_turns_end() {
     let directory = tempfile::tempdir().unwrap();
@@ -1844,7 +1956,6 @@ async fn a_stop_whose_cancel_meets_the_agent_ending_is_answered_by_the_turns_end
     tokio::time::timeout(Duration::from_secs(5), cancelling)
         .await
         .expect("the cancel reaches the agent");
-    // The cancel has failed with the turn still running; then it ends.
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert!(!stopping.is_finished(), "the stop waits for the turn's end");
     release.send(()).unwrap();
@@ -1861,9 +1972,6 @@ async fn a_stop_whose_cancel_meets_the_agent_ending_is_answered_by_the_turns_end
     retire(service, storage, metadata).await;
 }
 
-/// A stop whose cancel the provider refuses because the turn has not reached
-/// it yet (the agent lists it running; the provider has not started it) asks
-/// again and stops it, rather than answering with the refusal.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stop_whose_cancel_meets_the_turn_not_yet_in_the_provider_stops_it() {
     let directory = tempfile::tempdir().unwrap();
@@ -1875,8 +1983,6 @@ async fn a_stop_whose_cancel_meets_the_turn_not_yet_in_the_provider_stops_it() {
     opened(&service, &provider, &target).await;
     let (release, execution_gate) = oneshot::channel::<()>();
     *provider.execution_gate.lock().unwrap() = Some(execution_gate);
-    // Refused once with the session usable, as the ACP worker refuses a
-    // turn it has not started.
     *provider.cancel_failure.lock().unwrap() =
         Some(AgentError::Unsupported("turn is not active".into()));
     let started = provider.execution_started.notified();
@@ -1906,13 +2012,8 @@ async fn a_stop_whose_cancel_meets_the_turn_not_yet_in_the_provider_stops_it() {
     retire(service, storage, metadata).await;
 }
 
-/// A stop that meets a close of its conversation, the turn still listed
-/// running while the close takes its attachment away, is answered by how the
-/// turn ends rather than refused as a provider that cannot cancel one turn.
-/// Found by the conversation chaos check.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stop_that_meets_a_close_is_answered_by_the_turns_end() {
-    use nessa_sdk::application::agent_execution::agents::AttachmentPhase;
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
@@ -1928,11 +2029,7 @@ async fn a_stop_that_meets_a_close_is_answered_by_the_turns_end() {
         tokio::spawn(async move { service.close(target, caller("close")).await })
     };
     tokio::time::timeout(Duration::from_secs(5), async {
-        while matches!(
-            live.agent.attachment_status().phase(),
-            AttachmentPhase::Attached
-        ) || live.agent.active_execution_id().is_none()
-        {
+        while live.agent.state().phase() == Phase::Ready || live.agent.state().running().is_none() {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
     })
@@ -1961,9 +2058,7 @@ async fn a_stop_that_meets_a_close_is_answered_by_the_turns_end() {
             Some(MutationOutcome::Cancelled | MutationOutcome::AlreadyFinal)
         ) || matches!(
             receipt,
-            Err(MutationFailure::Target(ConversationError::Agent(
-                AgentError::Closed
-            )))
+            Err(MutationFailure::Target(ConversationError::Closed))
         ),
         "{:?}",
         receipt.map(|receipt| receipt.outcome())
@@ -1973,8 +2068,6 @@ async fn a_stop_that_meets_a_close_is_answered_by_the_turns_end() {
     retire(service, storage, metadata).await;
 }
 
-/// A stop whose cancel reaches the turn as it ends is answered by how the
-/// turn ended, not by the cancel's refusal of a turn no longer running.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stop_whose_cancel_meets_the_turn_ending_is_answered_by_its_end() {
     let directory = tempfile::tempdir().unwrap();
@@ -2011,7 +2104,7 @@ async fn a_stop_whose_cancel_meets_the_turn_ending_is_answered_by_its_end() {
     release.send(()).unwrap();
     let live = service.resolve(&target, &caller("create")).await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while live.agent.active_execution_id().is_some() {
+        while live.agent.state().running().is_some() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
@@ -2037,32 +2130,6 @@ async fn a_stop_whose_cancel_meets_the_turn_ending_is_answered_by_its_end() {
 
 #[path = "background_tasks.rs"]
 mod background_tasks;
-
-#[tokio::test]
-async fn unpublish_waits_for_a_message_being_sent() {
-    let directory = tempfile::tempdir().unwrap();
-    let root = directory.path().join("data");
-    let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    let target = id();
-    opened(&service, &provider, &target).await;
-    let submission = service.inner.records.mode_changes().lock(&target).await;
-    let artifact =
-        nessa_sdk::application::agent_execution::sessions::ArtifactId::from_bytes([7; 16]);
-    let task = {
-        let service = service.clone();
-        let target = target.clone();
-        tokio::spawn(async move { service.unpublish(target, caller("delete"), artifact).await })
-    };
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(!task.is_finished());
-    drop(submission);
-    let _ = tokio::time::timeout(Duration::from_secs(5), task)
-        .await
-        .unwrap()
-        .unwrap();
-    retire(service, storage, metadata).await;
-}
 
 #[tokio::test]
 async fn a_replacement_during_preparation_refuses_the_answer() {
@@ -2129,7 +2196,7 @@ async fn a_replacement_during_preparation_refuses_the_answer() {
     let pending = AnswerAttempt {
         execution: record.request.execution_id.clone(),
         actor: record.actor.clone(),
-        settlement: nessa_protocol::conversation::view::Settlement::decided(DecisionActor::Chat),
+        settlement: nessa_session_view::view::Settlement::decided(DecisionActor::Chat),
     };
     service
         .inner
@@ -2375,7 +2442,7 @@ async fn spec_dset_007_a_return_whose_write_failed_is_repaired_as_returned() {
 #[tokio::test]
 async fn spec_dset_003_a_retried_auto_pick_settles_the_answer_it_already_admitted() {
     use crate::application::{ConversationSummaries, WaitingAutoPick};
-    use nessa_protocol::conversation::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
+    use nessa_session_view::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
     let app = AppFixture::new().await;
     let service = &app.service;
     let target = &app.id;
@@ -2388,6 +2455,7 @@ async fn spec_dset_003_a_retried_auto_pick_settles_the_answer_it_already_admitte
         pros: Vec::new(),
         cons: Vec::new(),
         detail: None,
+        picks: None,
     };
     let ask = OwnerAsk {
         assumptions: Vec::new(),
@@ -2405,7 +2473,7 @@ async fn spec_dset_003_a_retried_auto_pick_settles_the_answer_it_already_admitte
         background: None,
         steps: Vec::new(),
         asked_of: Some(owner.principal_id.as_str().to_owned()),
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -2735,7 +2803,7 @@ async fn a_cold_history_gap_cannot_clear_a_bound_answer() {
     let attempt = AnswerAttempt {
         execution: ExecutionId::new("original").unwrap(),
         actor: caller("original").actor().unwrap(),
-        settlement: nessa_protocol::conversation::view::Settlement::decided(DecisionActor::Chat),
+        settlement: nessa_session_view::view::Settlement::decided(DecisionActor::Chat),
     };
     service
         .inner
@@ -2804,9 +2872,7 @@ async fn a_bound_answer_requires_matching_saved_evidence() {
         let attempt = AnswerAttempt {
             execution: ExecutionId::new("refused").unwrap(),
             actor: caller("original").actor().unwrap(),
-            settlement: nessa_protocol::conversation::view::Settlement::decided(
-                DecisionActor::Chat,
-            ),
+            settlement: nessa_session_view::view::Settlement::decided(DecisionActor::Chat),
         };
         let ask_id = "a".repeat(32);
         service
@@ -2819,18 +2885,17 @@ async fn a_bound_answer_requires_matching_saved_evidence() {
             let live = service.resolve(&target, &caller("original")).await.unwrap();
             let steer = live
                 .agent
+                .acting_as(attempt.actor.clone().into())
                 .steer(
-                    ExecutionRequest {
-                        execution_id: attempt.execution.clone(),
-                        user_message: UserMessage::text_only(PromptText::new("Wait").unwrap()),
-                        estimated_input_tokens: 1,
-                        reserved_output_tokens: 100,
-                    },
-                    Submitter::owner(attempt.actor.clone())
-                        .with_after_save(Arc::new(RefuseBoundAnswer)),
+                    NewTurn::new("Wait")
+                        .id(attempt.execution.as_str())
+                        .host(HostTurn {
+                            check: Some(Arc::new(RefuseBoundAnswer)),
+                            ..HostTurn::new(Initiation::owner())
+                        }),
                 )
                 .await;
-            assert!(matches!(steer, Err(AgentError::RefusedAfterSave)));
+            assert!(matches!(steer, Err(SendError::HostRefused)));
         }
         retire(service, storage, metadata).await;
         let (service, storage, metadata) = fixture(&root, provider.clone());
@@ -2907,7 +2972,7 @@ async fn an_injected_answer_recovers_its_record_time_despite_a_failed_audit() {
         at: AtomicU64::new(1_700_000_000_300),
     });
     let inner = Arc::get_mut(&mut service.inner).unwrap();
-    inner.message_commit_clock = clock.clone();
+    inner.creating.replace_commit_clock(clock.clone());
     inner.agents = mode_agents(provider.clone(), audit.clone());
     let target = id();
     opened(&service, &provider, &target).await;
@@ -2946,10 +3011,7 @@ async fn an_injected_answer_recovers_its_record_time_despite_a_failed_audit() {
     assert!(matches!(
         result,
         Err(MutationFailure::Target(
-            ConversationError::AdmissionEvidence {
-                audit: Some(AgentError::AuditFailure),
-                storage: None
-            }
+            ConversationError::AdmissionEvidence(EvidenceFault::Audit)
         ))
     ));
     audit.failing.store(false, Ordering::SeqCst);
@@ -3022,9 +3084,8 @@ async fn an_unconfirmed_steer_blocks_card_replies_and_auto_pick() {
             SubmissionMode::Steer
         )
         .await,
-        Err(MutationFailure::Target(ConversationError::Agent(
-            AgentError::Unsupported(_)
-        )))
+        Err(MutationFailure::Target(ConversationError::Send(ref error)))
+            if error.applied() == Applied::Unknown
     ));
     finish.send(()).unwrap();
     retire(service, storage, metadata).await;

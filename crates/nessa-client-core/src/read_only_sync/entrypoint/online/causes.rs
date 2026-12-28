@@ -1,10 +1,9 @@
 //! Stable sanitized JSON values preserve each typed refusal owner.
-use crate::read_only_sync::application::follow::SubscriptionEnd;
 use crate::read_only_sync::application::{
-    CacheError, GatewayError, HeldFileRefusal, SubscriptionRefusal,
+    CacheError, FollowRefusal, GatewayError, HeldFileRefusal,
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::sessions::StorageError;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
+use nessa_product_values::shapes::{FollowErrorCode, SessionErrorCode};
 use nessa_sync::replication::{
     application::{SourceError, StoreError, SyncError},
     catalogue::{
@@ -39,27 +38,24 @@ pub(crate) fn gateway_failure(error: GatewayError) -> Value {
         GatewayError::HeldFile(refusal) => (
             "heldFile",
             Some(match refusal {
-                HeldFileRefusal::UnknownMethod => ConversationErrorCode::UnknownMethod.as_str(),
+                HeldFileRefusal::UnknownMethod => SessionErrorCode::NotSupported.as_str(),
                 HeldFileRefusal::Conversation(code) => code.as_str(),
-                HeldFileRefusal::Forbidden => "forbidden",
-                HeldFileRefusal::Unauthorized => "unauthorized",
+                HeldFileRefusal::Forbidden => "not_allowed",
+                HeldFileRefusal::Unauthorized => "not_signed_in",
             }),
         ),
-        GatewayError::Subscription(refusal) => (
-            "subscription",
+        GatewayError::Follow(refusal) => (
+            "follow",
             Some(match refusal {
-                SubscriptionRefusal::Forbidden => "forbidden",
-                SubscriptionRefusal::Unauthorized => "unauthorized",
-                SubscriptionRefusal::Subscription(code) => code.as_str(),
-                SubscriptionRefusal::Conversation(code) => code.as_str(),
+                FollowRefusal::Forbidden => "not_allowed",
+                FollowRefusal::Unauthorized => "not_signed_in",
+                FollowRefusal::LimitReached => FollowErrorCode::FollowLimitReached.as_str(),
+                FollowRefusal::TooLarge => "too_large",
+                FollowRefusal::Conversation(code) => code.as_str(),
             }),
         ),
     };
     json!({"code":code,"productCode":product})
-}
-/// The gateway's end of a subscription, with its product reason.
-pub(crate) fn subscription_ended(reason: SubscriptionEnd) -> Value {
-    json!({"code":"subscriptionEnded","productCode":reason.as_str()})
 }
 fn storage_failure(error: &StorageError) -> Value {
     let code = match error {

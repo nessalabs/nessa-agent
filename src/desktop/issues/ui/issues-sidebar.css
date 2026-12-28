@@ -281,11 +281,21 @@
 }
 
 .issues-side-space-count {
+  display: grid;
   min-width: 16px;
+  justify-items: center;
   color: var(--muted-foreground);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   text-align: center;
+}
+
+.issues-side-space-count[data-signs] {
+  width: 16px;
+  grid-auto-columns: 16px;
+  grid-auto-flow: column;
+  justify-content: end;
+  gap: 2px;
 }
 
 [data-slot="sidebar-menu-item-row"]:not(:hover, :has(:focus-visible))

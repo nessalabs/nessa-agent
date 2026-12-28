@@ -1,5 +1,5 @@
 {
-  "conversationId": "00000000-0000-4000-8000-000000000010",
+  "sessionId": "00000000-0000-4000-8000-000000000010",
   "revision": "00000000-0000-4000-8000-000000000000:1",
   "serverNowMs": 100000,
   "messages": [],
@@ -22,7 +22,7 @@
       "elicitationForwarding": "unknown",
       "preToolPolicy": "unsupported_not_implemented",
       "policyEndTurn": "unknown",
-      "policyCloseSession": "unknown",
+      "policyCloseAgentSession": "unknown",
       "incomingElicitation": "unsupported"
     }
   },
@@ -66,5 +66,6 @@
     }
   ],
   "usageLimitAutoContinue": false,
+  "agent": "claude",
   "model": "test"
 }

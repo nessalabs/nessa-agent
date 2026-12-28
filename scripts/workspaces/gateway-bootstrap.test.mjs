@@ -18,13 +18,11 @@ const bootstrap = fileURLToPath(
   new URL("../../docs/guides/headless-gateway/nessa-gateway-bootstrap", import.meta.url),
 )
 
-/** A box directory and a bin directory of stand-ins, removed after `t`. */
 function sandbox(t) {
   const root = mkdtempSync(join(tmpdir(), "nessa-box-"))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const bin = join(root, "bin")
   mkdirSync(bin)
-  // The helper runs ~/.nessa-box/runtime/nessa and ~/.nessa-box/bin/cloudflared.
   const box = join(root, "box")
   mkdirSync(box)
   symlinkSync(bin, join(box, "runtime"))
@@ -32,7 +30,7 @@ function sandbox(t) {
   const program = (name, body) =>
     writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
   const run = (command, env = {}) =>
-    spawnSync("bash", [bootstrap, command], {
+    spawnSync("bash", [bootstrap, ...[command].flat()], {
       encoding: "utf8",
       env: {
         ...process.env,
@@ -59,9 +57,7 @@ test("a gateway that is not answering is drained only when no process of it runs
   t.after(() => {
     try {
       process.kill(Number(pid))
-    } catch {
-      // Already ended.
-    }
+    } catch {}
   })
   writeFileSync(join(box, "gateway.pid"), pid + "\n")
   assert.deepEqual(
@@ -74,12 +70,12 @@ test("a gateway that is not answering is drained only when no process of it runs
   assert.deepEqual(JSON.parse(run("drain").stdout), { drained: true }, "unreadable pid")
 })
 
-test("a healthy gateway is drained only when server.drain says plainly that it is", (t) => {
+test("a healthy gateway is drained only when gateway.drain says plainly that it is", (t) => {
   const { program, run } = sandbox(t)
   program("curl", "exit 0")
   program(
     "nessa",
-    `[ "$1 $2" = "call server.drain" ] || exit 9
+    `[ "$1 $2" = "call gateway.drain" ] || exit 9
 [ -n "$FAIL" ] && exit 1
 echo "$ANSWER"`,
   )
@@ -116,7 +112,7 @@ test("reopen asks a healthy gateway to admit work again, and has nothing to do o
   const { root, program, run } = sandbox(t)
   program(
     "nessa",
-    `[ "$1 $2" = "call server.reopen" ] || exit 9
+    `[ "$1 $2" = "call gateway.reopen" ] || exit 9
 touch "${root}/reopened"
 echo '{}'`,
   )
@@ -132,14 +128,30 @@ echo '{}'`,
   assert.ok(statSync(join(root, "reopened")).isFile())
 })
 
+test("a call is the owner's, and one as the window is the desktop surface's", (t) => {
+  const { box, program, run } = sandbox(t)
+  program("curl", "exit 0")
+  program("nessa", `printf '{"asked":"%s"}\\n' "$*"`)
+  const surfaces = join(box, "gateway", "auth", "surfaces")
+  for (const [command, token] of [
+    ["call", "nessa-cli.token"],
+    ["call-as-window", "nessa-panel.token"],
+  ]) {
+    const result = run([command, "sessions.get"])
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(
+      JSON.parse(result.stdout).asked,
+      `call sessions.get --params - --credential-file ${join(surfaces, token)}`,
+    )
+  }
+})
+
 test("create starts both processes and prints the app tunnel and the desktop credential", (t) => {
   const { root, box, program, run } = sandbox(t)
   const data = join(box, "gateway")
-  // The stand-in server provisions its desktop surface credential on start,
-  // as `nessa server --provision-local` does, and records how it was started.
   program(
     "nessa",
-    `if [ "$1 $2" = "call server.reopen" ]; then
+    `if [ "$1 $2" = "call gateway.reopen" ]; then
   [ "$5" = --credential-file ] && [ "$6" = "$NESSA_DATA_DIR/auth/surfaces/nessa-cli.token" ] && [ -s "$6" ] || exit 22
   touch "${root}/reopened"
   exit 0
@@ -185,7 +197,6 @@ esac`,
   const status = run("status")
   assert.equal(status.status, 0, status.stderr)
   assert.deepEqual(JSON.parse(status.stdout), { url: "wss://box-1.trycloudflare.com" })
-  // A running gateway may be one a sleep drained and left running.
   assert.ok(statSync(join(root, "reopened")).isFile())
 })
 

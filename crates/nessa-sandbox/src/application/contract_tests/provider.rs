@@ -331,6 +331,7 @@ pub async fn provider_contract(
 
     match provider.destroy(&a1).await.unwrap() {
         Destroyed::Confirmed => {}
+        Destroyed::NotFound => panic!("case 10: the machine was listed"),
         Destroyed::Uncertain => assert_eq!(
             settled(provider, &a1).await,
             InstanceState::Gone,
@@ -341,6 +342,11 @@ pub async fn provider_contract(
         provider.state(&a1).await.unwrap(),
         InstanceState::Gone | InstanceState::Absent
     ));
+    assert_eq!(
+        provider.destroy(&a1).await.unwrap(),
+        Destroyed::NotFound,
+        "case 10: a machine that is gone is not destroyed again"
+    );
     assert_eq!(
         provider.create(&a1, &spec(&a1)).await,
         Err(SandboxError::Refused(SandboxRefusal::KeyRetired)),
@@ -383,6 +389,15 @@ pub async fn provider_contract(
         provider.restore(&a3, &spec(&a3), &snapshot).await,
         Err(SandboxError::NotFound),
         "case 10: a deleted snapshot restores nothing"
+    );
+
+    assert_eq!(
+        provider
+            .destroy(&a3.next_generation().unwrap())
+            .await
+            .unwrap(),
+        Destroyed::NotFound,
+        "case 10: a machine that never was is not found"
     );
 
     for key in [a2, b1, c1, renewed] {

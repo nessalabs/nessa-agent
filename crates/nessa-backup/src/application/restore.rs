@@ -1,23 +1,3 @@
-//! Stage a verified cut into quarantine, accept it onto an empty live path,
-//! and open one deferred conversation.
-//!
-//! ```text
-//! stage ──▶ policy ──▶ decision audit ──▶ verify_bundle
-//!             ──▶ prepare files ──▶ seal ──▶ rename partial to quarantine
-//!             ──▶ outcome audit stores the journal digest
-//! accept ──▶ policy ──▶ decision audit ──▶ that digest still names the journal
-//!             ──▶ seal and receipts ──▶ rename quarantine to live
-//!             (a parent sync that fails after the rename is still live)
-//! open ──▶ anchor the root ──▶ decision audit on that path
-//!             ──▶ fingerprint ──▶ match audit ──▶ rename into sessions/
-//!             ──▶ publication id from the port ──▶ available audit
-//!             (failure retires the temp name and the final name;
-//!              a partial name that remains is retained, not unchanged)
-//! ```
-//!
-//! Arrows are the order one call runs. The live path is not written before
-//! accept's rename. This module has no harness, command, or lease issuer.
-
 use std::fs::File;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
@@ -40,13 +20,8 @@ use crate::domain::{
     ManifestListing, Posture, RestoreFault, SealedFile, VolumeCase, VolumeProbe,
 };
 
-/// Drop releases the restore-root lock.
 pub trait RestoreHold: Send {}
 
-/// A restore root bound to the directory that existed when it was anchored.
-///
-/// The handle is that directory. Later lock, staging, fetch, and promotion
-/// use it. The spelling is the audit label, captured from the handle.
 pub struct AnchoredRoot {
     pub ancestor: File,
     pub tail: Vec<std::ffi::OsString>,
@@ -92,48 +67,27 @@ impl AsRef<Path> for AnchoredRoot {
     }
 }
 
-/// The rename onto the live path has happened.
-///
-/// `durable` is false when a parent directory could not be synced. The live
-/// path owns the tree either way; the rename is not undone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Promoted {
     pub durable: bool,
-    /// The source could neither be removed nor confirmed unready. False also
-    /// covers a source whose bytes remain after its marker was retired.
     pub source_retirement_failed: bool,
-    /// At least one live file could not have its temporary protection released.
     pub publication_restricted: bool,
 }
 
-/// The session sidecar name was committed. A failed parent-directory sync is
-/// a durability fact after that commit, rather than a publication refusal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PublishedSession {
     pub durable: bool,
 }
 
-/// One deferred fetch's retained directory and exact reserved/published files.
-/// All writes, validation, publication and retirement stay with this owner even
-/// when an ancestor or a file name is replaced during the operation.
 pub trait SessionAttempt {
-    /// A writable handle to the empty inode reserved for this source write.
     fn destination(&mut self) -> Result<File, RestoreFault>;
-    /// Read the reserved inode, rather than reopening the source's pathname.
     fn inspect(&self, conversation_id: &str) -> Result<SessionCut, RestoreFault>;
-    /// Publish a distinct file only after its copied stream still matches.
     fn publish(&mut self, conversation_id: &str, digest: &Fingerprint) -> Result<(), RestoreFault>;
-    /// Store the id beside this owned session, refusing a replaced session.
     fn note_publication(&mut self, publication: &str) -> Result<PublishedSession, RestoreFault>;
-    /// Release protection after both names have been bound and checked, before
-    /// the final availability audit acknowledges this publication.
     fn release(&mut self) -> Result<(), RestoreFault>;
-    /// Retire this attempt's exact bytes and sidecar, leaving replacement
-    /// objects alone. Unconfirmed retirement returns [`RestoreFault::Retained`].
     fn retire(&mut self) -> Result<(), RestoreFault>;
 }
 
-/// Filesystem effects of a quarantine. Tests substitute a layout that fails.
 pub trait QuarantineLayout {
     fn begin(
         &self,
@@ -141,9 +95,6 @@ pub trait QuarantineLayout {
         live: &AnchoredRoot,
     ) -> Result<Box<dyn Staging>, RestoreFault>;
     fn load(&self, root: &AnchoredRoot) -> Result<LoadedTree, RestoreFault>;
-    /// [`Promoted`] means the live path owns the tree. An ordinary error is a
-    /// refusal before publication; [`RestoreFault::Retained`] also covers an
-    /// uncertain post-rename identity and must not be recorded as unchanged.
     fn promote(
         &self,
         quarantine: &AnchoredRoot,
@@ -152,17 +103,14 @@ pub trait QuarantineLayout {
         generation: &str,
     ) -> Result<Promoted, RestoreFault>;
     fn read_bytes(&self, path: &Path) -> Result<Vec<u8>, RestoreFault>;
-    /// Read `relative` through the directory `root` holds.
     fn read_relative(&self, root: &AnchoredRoot, relative: &str) -> Result<Vec<u8>, RestoreFault> {
         self.read_bytes(&join_relative(root.path(), relative)?)
     }
-    /// Reserve one fetch beneath the directory retained by this attempt.
     fn begin_session(
         &self,
         root: &AnchoredRoot,
         relative: &str,
     ) -> Result<Box<dyn SessionAttempt + '_>, RestoreFault>;
-    /// The publication stored beside `session`. `None` means this file has none.
     fn publication(&self, session: &Path) -> Result<Option<String>, RestoreFault>;
     fn publication_relative(
         &self,
@@ -172,7 +120,6 @@ pub trait QuarantineLayout {
         self.publication(&join_relative(root.path(), relative)?)
     }
     fn exists(&self, path: &Path) -> Result<bool, RestoreFault>;
-    /// Whether the root name exists under the directory this anchor holds.
     fn occupied(&self, root: &AnchoredRoot) -> Result<bool, RestoreFault> {
         self.exists(root.path())
     }
@@ -180,12 +127,7 @@ pub trait QuarantineLayout {
         self.exists(&join_relative(root.path(), relative)?)
     }
     fn canonicalize(&self, path: &Path) -> Result<PathBuf, RestoreFault>;
-    /// The directory that existed, held open, plus the names under it.
     fn anchor(&self, path: &Path) -> Result<AnchoredRoot, RestoreFault>;
-    /// How the volume that will hold `path`'s final component compares names.
-    ///
-    /// The default is the host rule and one shared device. The directory adapter
-    /// reads the volume that actually contains the parent.
     fn volume(&self, path: &Path) -> Result<VolumeProbe, RestoreFault> {
         let _ = path;
         Ok(VolumeProbe {
@@ -193,11 +135,8 @@ pub trait QuarantineLayout {
             case: host_volume(),
         })
     }
-    /// One lock for this root, held across publication and the audit that records it.
     fn hold(&self, root: &AnchoredRoot) -> Result<Box<dyn RestoreHold>, RestoreFault>;
-    /// The staging id stored by [`StagedTreeOwner::mark_ready`], when the marker is intact.
     fn ready(&self, root: &AnchoredRoot) -> Result<Option<String>, RestoreFault>;
-    /// Stream size and fingerprint of one session file.
     fn session_cut(&self, path: &Path, conversation_id: &str) -> Result<SessionCut, RestoreFault>;
     fn session_cut_relative(
         &self,
@@ -209,33 +148,18 @@ pub trait QuarantineLayout {
     }
 }
 
-/// A partial directory.
-///
-/// [`Staging::discard`] removes it and reports when the directory remains.
-/// Dropping it without discard or [`Staging::finish`] removes it on a best-effort basis.
 pub trait Staging {
     fn write(&mut self, relative: &str, bytes: &[u8]) -> Result<(), RestoreFault>;
-    /// Publish the partial directory and retain ownership through readiness or cleanup.
     fn finish(self: Box<Self>, journal: &str) -> Result<Box<dyn StagedTreeOwner>, RestoreFault>;
-    /// Remove the partial directory. [`RestoreFault::Retained`] means it is still there.
     fn discard(self: Box<Self>) -> Result<(), RestoreFault>;
 }
 
-/// The exact directory and files published by one staging attempt.
-/// Readiness and retirement use those retained objects rather than a later
-/// lookup of the quarantine path. A named directory left behind is retained.
 pub trait StagedTreeOwner {
-    /// Confirm the intended quarantine name still identifies the owned directory.
     fn check_binding(&self) -> Result<(), RestoreFault>;
-    /// Publish readiness inside the owned directory and verify its final binding.
     fn mark_ready(&mut self, staging_id: &str) -> Result<(), RestoreFault>;
-    /// Retire all owned bytes and readiness, leaving substituted objects alone.
     fn retire(&mut self) -> Result<(), RestoreFault>;
 }
 
-/// What [`QuarantineLayout::load`] observed. `files` are the sealed set.
-/// The directory that was read. Promotion renames this object, not whatever later
-/// sits at the same path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TreeId {
     pub volume: u64,
@@ -246,14 +170,11 @@ pub struct LoadedTree {
     pub journal: String,
     pub files: Vec<SealedFile>,
     pub extras: Vec<String>,
-    /// Sidecars of a session file. Anything else with a helper suffix is in `files`.
     pub helpers: Vec<String>,
     pub identity: TreeId,
-    /// Hash of every sealed file, so a later byte change is not this tree.
     pub content: Fingerprint,
 }
 
-/// Turns a verified bundle into the files quarantine will seal.
 pub trait CutMaterializer {
     fn prepare(
         &self,
@@ -265,7 +186,6 @@ pub trait CutMaterializer {
     ) -> Result<PreparedCut, RestoreFault>;
 }
 
-/// An authenticated later inventory. The bundle's own inventory is not this.
 pub trait SealedInventoryReader {
     fn read_later(&self, text: &str) -> Result<DeletionLog, RestoreFault>;
 }
@@ -286,8 +206,6 @@ pub struct OpenReport {
     pub size: u64,
     pub digest: Fingerprint,
     pub already_present: bool,
-    /// Sidecar directory-sync result of this publication: `Some(true)` was
-    /// confirmed, `Some(false)` failed after commit. Cached opens return `None`.
     pub durable: Option<bool>,
 }
 
@@ -302,11 +220,6 @@ pub struct StageRequest<'a> {
     pub live: &'a Path,
 }
 
-/// Verify `request` and seal it under the quarantine path.
-///
-/// # Errors
-/// A denied policy, a failed audit, a bundle the verifier refuses, a fence
-/// rollback, or a tree that could not be sealed. The live path is not created.
 pub fn stage_quarantine(
     request: &StageRequest<'_>,
     policy: &dyn RestorePolicyEvaluator,
@@ -404,8 +317,6 @@ pub fn stage_quarantine(
     }
     let mut published = match staging.finish(&journal) {
         Ok(owner) => owner,
-        // A rename whose cleanup could not delete the tree left it unready.
-        // Any other finish error means this attempt did not leave a tree.
         Err(RestoreFault::Retained) => {
             return Err(retained_stage(&recorded, RestoreFault::Retained));
         }
@@ -498,13 +409,6 @@ pub struct AcceptRequest<'a> {
     pub live: &'a Path,
 }
 
-/// Rename a verified quarantine onto an empty live path.
-///
-/// # Errors
-/// The seal does not match, the live path exists, or
-/// the rename fails. An audit failure after a successful rename returns
-/// [`RestoreFault::Audit`] and leaves the tree at the live path. Once source
-/// consumption is stored, any later failure requires a fresh stage before retry.
 pub fn accept_quarantine(
     request: &AcceptRequest<'_>,
     policy: &dyn RestorePolicyEvaluator,
@@ -588,8 +492,6 @@ pub fn accept_quarantine(
         Ok(false) => {}
         Err(error) => return Err(recorded.stop(error)),
     }
-    // Consume this source generation before publication. Once stored, even a
-    // failed live intent or retained source requires a fresh stage to retry.
     recorded.record("verified", "spent", "spent", "effect", &staging_id)?;
     recorded
         .at(&live_label)
@@ -628,12 +530,6 @@ pub struct OpenRequest<'a> {
     pub conversation_id: &'a str,
 }
 
-/// Fetch one deferred conversation into `request.root` when its stream matches.
-///
-/// # Errors
-/// The conversation is not deferred, the source is missing or changed, the
-/// read is interrupted, or publishing the temp file fails. Another
-/// conversation's session file is not written.
 pub fn open_deferred_conversation(
     request: &OpenRequest<'_>,
     policy: &dyn RestorePolicyEvaluator,
@@ -732,7 +628,6 @@ pub fn open_deferred_conversation(
                 Err(error) => Err(recorded.stop(error)),
             };
         }
-        // An unaudited existing file is not owned by this attempt.
         return Err(RestoreFault::Retained);
     }
     let mut attempt = match layout.begin_session(&root, &relative) {
@@ -809,7 +704,6 @@ pub fn open_deferred_conversation(
     })
 }
 
-/// Quarantined until the tree sits on the live path. Replay stays a sealed file.
 pub fn root_posture(
     root: &Path,
     live: &Path,
@@ -857,12 +751,6 @@ fn seal_matches(
     Ok(())
 }
 
-/// The live tree still matches the journal that was accepted.
-///
-/// Acceptance and a deferred open both refuse a file whose bytes no longer
-/// match that seal. Startup has to do the same before it copies anything into
-/// the serving catalogue: a later repair of the backup does not rewrite a
-/// catalogue that was already installed.
 pub fn accepted_tree_matches(
     live: &Path,
     layout: &dyn QuarantineLayout,
@@ -874,12 +762,6 @@ pub fn accepted_tree_matches(
     seal_matches(&journal, &loaded, &deferred)
 }
 
-/// Deferred sessions whose publication may be copied, after one read of the tree.
-///
-/// The seal is checked once. A session is included only when the audit recorded
-/// its publication as available and the stream size and digest match the
-/// deferred line. A filename is not that check, and a publication that was
-/// interrupted stays out. A later call does not hash the restored tree again.
 pub fn servable_deferred_sessions(
     live: &Path,
     audit: &dyn RestoreAudit,
@@ -954,12 +836,10 @@ fn join_relative(root: &Path, relative: &str) -> Result<PathBuf, RestoreFault> {
     Ok(path)
 }
 
-/// A fetched session stays available for its publication after the root is renamed.
 fn fetch_target(root_label: &str, conversation_id: &str) -> String {
     format!("{conversation_id}\n{root_label}")
 }
 
-/// An extra session is promotable only when its publication was recorded available.
 fn publications_are_available(
     layout: &dyn QuarantineLayout,
     audit: &dyn RestoreAudit,
@@ -1020,7 +900,6 @@ struct HeldRoots {
     _later: Box<dyn RestoreHold>,
 }
 
-/// The two roots, and each root's lock file, are different identities.
 fn roots_are_distinct(quarantine: &AnchoredRoot, live: &AnchoredRoot) -> Result<(), RestoreFault> {
     let left = quarantine.probe();
     let right = live.probe();
@@ -1040,8 +919,6 @@ fn roots_are_distinct(quarantine: &AnchoredRoot, live: &AnchoredRoot) -> Result<
     Ok(())
 }
 
-/// Keep cleanup with the published objects. An uncertain retirement remains
-/// retained even when its audit also fails; no stale path is an authority here.
 fn retire_staged(
     owner: &mut dyn StagedTreeOwner,
     recorded: &Recorded<'_>,
@@ -1090,8 +967,6 @@ fn hold_roots(
     })
 }
 
-/// One order for every spelling of the same directories. Raw byte order
-/// deadlocks when `a`/`B` and `A`/`b` are one pair on a folding volume.
 pub fn ordered_roots(
     first: &Path,
     first_case: VolumeCase,
@@ -1119,8 +994,6 @@ fn resolve_root(
     before: &str,
     after: &str,
 ) -> Result<(AnchoredRoot, String), RestoreFault> {
-    // A lossy display of a non-Unicode path can collide with another root.
-    // Refuse it before any audit line is stored.
     if audit_path(path).is_err() {
         return Err(RestoreFault::Paths);
     }
@@ -1145,14 +1018,11 @@ fn resolve_root(
     }
 }
 
-/// Outcome shared by retained construction, finish, and discard failures.
-/// A rejected audit cannot hide the partial tree that still needs recovery.
 fn retained_stage(recorded: &Recorded<'_>, cause: RestoreFault) -> RestoreFault {
     let _ = recorded.write("absent", "unready", cause.cause(), "effect");
     RestoreFault::Retained
 }
 
-/// The partial directory is gone, or it is still there and the caller is told retained.
 fn abandon(
     staging: Box<dyn Staging>,
     recorded: &Recorded<'_>,
@@ -1164,7 +1034,6 @@ fn abandon(
     }
 }
 
-/// A refusal can claim unchanged only after the exact attempt was retired.
 fn refuse_attempt(
     attempt: &mut dyn SessionAttempt,
     recorded: &Recorded<'_>,

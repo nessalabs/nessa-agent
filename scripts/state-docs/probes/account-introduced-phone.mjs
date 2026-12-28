@@ -16,6 +16,25 @@ export const probes = [
       replaceOnce(spec, "\nMatchAfterAudit == TRUE", "\nMatchAfterAudit == FALSE"),
   },
   {
+    document: "gateway-introduced-phone-sign-out",
+    name: "Record an introduction without looking whether the sign-in ended",
+    expectedRules: ["NothingWaitsSignedOut"],
+    mutate: (spec) =>
+      replaceOnce(spec, "\nRereadCount == TRUE", "\nRereadCount == FALSE"),
+  },
+  {
+    document: "gateway-introduced-phone-sign-out",
+    name: "Count the ended sign-in after ending what waits",
+    expectedRules: ["NothingWaitsSignedOut"],
+    mutate: (spec) => replaceOnce(spec, "\nCountFirst == TRUE", "\nCountFirst == FALSE"),
+  },
+  {
+    document: "gateway-introduced-phone-sign-out",
+    name: "Read the count only after the phone was checked",
+    expectedRules: ["NothingWaitsSignedOut"],
+    mutate: (spec) => replaceOnce(spec, "\nReadFirst == TRUE", "\nReadFirst == FALSE"),
+  },
+  {
     document: "gateway-pairing-waiting",
     name: "Stop the stream when a policy store cannot answer",
     expectedRules: ["StopsOnlyWhenRefused"],

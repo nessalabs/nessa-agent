@@ -41,6 +41,7 @@ export function SidebarFrame({
       className="workspace-sidebar"
       data-variant={variant}
       data-flip="slide"
+      data-flip-docked="left"
       data-flip-id="sidebar"
       aria-label="Sidebar"
       inert={parked}

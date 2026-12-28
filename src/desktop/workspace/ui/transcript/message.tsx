@@ -17,6 +17,7 @@ import {
   UnreadablePartLine,
   type MessageContent,
   type OpenedImage,
+  nudgeList,
 } from "../../../../conversation"
 import { openView, sendMessage } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
@@ -25,12 +26,12 @@ import { useInlineWidgetHost } from "../../adapters/store/widget-hosts"
 import { InlineWidget, type WidgetRef } from "../../../widgets"
 import { AgentMark } from "../../../../onboarding/ui/agent-mark"
 import { agentName } from "../../model/workspace-index"
-import { viewSelection } from "../../application/workspace-state"
+import { viewSelection, chatGateway } from "../../application/workspace-state"
 import { sameSelection, type ModelSelection } from "../../model/model-choice"
 import { handoffLine, modelLabel } from "../../model/handoff"
 import { type Handoff, refusedOpening } from "../../model/transcript"
 import { useSessionModels } from "../../adapters/store/remembered-session"
-import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
+import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { paneItemKey, widgetItem } from "../../model/pane-item"
 import {
   visibleGroups,
@@ -45,15 +46,17 @@ import {
 import { reportVerb, threadReportOf } from "../../model/thread-report"
 import { appName } from "../../../installed-apps/model/app-name"
 import { openingOf } from "../../model/long-message"
-import { nudgeList } from "../../model/named-file-nudge"
-import { retryCaptionText, type RetryCaption } from "../../model/retry"
-import { ChatPill } from "./chat-pill"
+import { retryCaptionText, saidUnderMessage, type RetryCaption } from "../../model/retry"
+import { turnOf } from "../../model/message-turn"
+import { ChatPill, WrittenIn } from "./chat-pill"
+import { MessageLink } from "./message-link"
 import {
   CaptionDisclosure,
   MessageCaption,
   useRetryEntry,
   type CaptionEntry,
 } from "./message-caption"
+import { withoutTheTellingLine } from "../../../secrets"
 import { AgentProse, RichText } from "./rich-text"
 import { named, Saying, type Said } from "./said"
 import { SetupTrace } from "./setup-trace"
@@ -64,10 +67,6 @@ import { UnsentRow } from "./unsent-row"
 import type { DraftImage } from "../../model/draft-images"
 import type { TranscriptView } from "../../model/transcript-view"
 
-/**
- * Who wrote a message of the person's on their behalf: the app's tool, from
- * its server, each name isolated from the words around it (`said.tsx`).
- */
 export function messageAuthor(app: MessageApp): Said {
   return ["Sent by ", named(app.tool), ", from ", named(app.server)]
 }
@@ -134,35 +133,23 @@ const ownWords = (words: ReactNode) => (
   </div>
 )
 
-/**
- * One message. The person's is a bubble, saying so when it has not reached
- * the agent, and saying above it which MCP App wrote it when one did
- * (`messageAuthor`, #390); the agent's is prose, steps, code, lists,
- * widgets, each a card its plugin draws (`InlineWidget`), and the files it
- * published, each a card the conversation vertical draws and reads back
- * (`PublishedFiles`). A note somebody left is a row of its own, neither
- * (`TranscriptNote`). A record this read could not apply is one line
- * (`UnreadablePartLine`), and so is the point where the agent ran on in a
- * new session, a switch or a fork (`handoffLine`). In the compact view
- * (`transcript-view.ts`) the agent's tool runs are left out, and a reply that
- * was only tool runs draws nothing. Memoised on the message itself, so a
- * reply streaming in renders only the message it grows.
- */
-export const Message = memo(function Message({
+function MessageRow({
   sessionId,
   message,
   isNew,
   view = "detailed",
   refusalCard = false,
+  linkable = false,
 }: {
   sessionId: string
   message: MessageValue
-  /** Arrived while the conversation was open, so it rises into place. */
   isNew: boolean
-  /** How much of the agent's work to show; detailed where not said. */
   view?: TranscriptView
   refusalCard?: boolean
+  linkable?: boolean
 }) {
+  const place = linkable ? turnOf(message) : undefined
+  const link = place ? <MessageLink sessionId={sessionId} place={place} /> : null
   if (message.role === "note")
     return (
       <div className="workspace-message" data-role="note" data-new={isNew || undefined}>
@@ -197,7 +184,7 @@ export const Message = memo(function Message({
         <p className="workspace-thread-report workspace-nudge">
           Asked to show {nudgeList(message.nudge)}
         </p>
-        {message.retry?.phase === "failed" ? (
+        {message.retry && saidUnderMessage(message.retry) ? (
           <FailedRow sessionId={sessionId} failed={message.retry} />
         ) : null}
         {message.terminal && !message.terminal.onMessage ? (
@@ -206,20 +193,18 @@ export const Message = memo(function Message({
       </div>
     )
   if (message.role === "user") {
-    // A thread's report reaches the agent whole; here it is one line: the
-    // thread, and what it did (`model/thread-report.ts`).
     const first = message.parts[0]
     const report = first?.kind === "text" ? threadReportOf(first.text) : null
     if (
       report &&
-      message.agent?.conversationId === report.thread &&
-      message.agent.executionId === report.execution
+      message.agent?.sessionId === report.thread &&
+      message.agent.turnId === report.execution
     )
       return (
         <div
           className="workspace-message"
           data-role="thread-report"
-          data-message-agent={message.agent.conversationId}
+          data-message-agent={message.agent.sessionId}
           data-new={isNew || undefined}
         >
           <p className="workspace-thread-report" data-outcome={report.outcome}>
@@ -229,7 +214,7 @@ export const Message = memo(function Message({
               <span> {reportVerb(report.outcome)}</span>
             </span>
           </p>
-          {message.retry?.phase === "failed" ? (
+          {message.retry && saidUnderMessage(message.retry) ? (
             <FailedRow sessionId={sessionId} failed={message.retry} />
           ) : null}
           {message.terminal && !message.terminal.onMessage ? (
@@ -264,14 +249,14 @@ export const Message = memo(function Message({
             />
           </>
         ) : (
-          <SentWords sessionId={sessionId} message={message} />
+          <SentWords sessionId={sessionId} message={message} link={link} />
         )}
         {(message.delivery?.state === "failed" ||
           message.delivery?.state === "waiting") &&
         !(refusalCard && refusedOpening(message.delivery)) ? (
           <UnsentRow sessionId={sessionId} message={message} />
         ) : null}
-        {message.retry?.phase === "failed" ? (
+        {message.retry && saidUnderMessage(message.retry) ? (
           <FailedRow sessionId={sessionId} failed={message.retry} />
         ) : null}
         {message.terminal && !message.terminal.onMessage ? (
@@ -282,9 +267,6 @@ export const Message = memo(function Message({
   }
   const groups = visibleGroups(message.parts, view)
   const widgetOccurrences = new Map<string, number>()
-  // A reply that has only just begun streaming has nothing to show yet, nor
-  // has one of only tool runs in the compact view. A turn that ended still
-  // shows how it ended, even when it said nothing.
   if (
     groups.every(
       (group) => !Array.isArray(group) && group.kind === "text" && !group.text,
@@ -296,8 +278,6 @@ export const Message = memo(function Message({
   return (
     <div className="workspace-message" data-role="agent" data-new={isNew || undefined}>
       <div className="workspace-message-body">
-        {/* How long its machine took, drawn as a tool run is: so the compact
-            view, which draws none, leaves it out too. */}
         {message.setup && view === "detailed" ? (
           <SetupTrace sessionId={sessionId} setup={message.setup} />
         ) : null}
@@ -318,9 +298,6 @@ export const Message = memo(function Message({
                 ) : null}
               </KeptState>
             )
-          // What the agent said is Markdown, whitespace and all: its line
-          // breaks and blank lines are structure, so it is parsed, not set in
-          // one paragraph (`AgentProse`).
           if (group.kind === "text")
             return group.text.trim() ? (
               <AgentProse
@@ -342,7 +319,6 @@ export const Message = memo(function Message({
             const occurrence = widgetOccurrences.get(identity) ?? 0
             widgetOccurrences.set(identity, occurrence + 1)
             return (
-              // Each occurrence keeps its view when surrounding message parts change.
               <MessageWidget
                 key={JSON.stringify([identity, occurrence])}
                 sessionId={sessionId}
@@ -383,30 +359,31 @@ export const Message = memo(function Message({
       {message.terminal && !message.terminal.onMessage ? (
         <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
       ) : null}
+      {message.working ? null : link}
     </div>
+  )
+}
+
+export const Message = memo(function Message(
+  props: React.ComponentProps<typeof MessageRow>,
+) {
+  return (
+    <WrittenIn value={props.sessionId}>
+      <MessageRow {...props} />
+    </WrittenIn>
   )
 })
 
-/**
- * How a turn ended, in the gateway's words: the status, and its diagnostic
- * when it sent one. Separate from a message this window could not deliver.
- */
-/**
- * The line above the person's message (`MessageCaption`): which agent or app
- * sent it, when not the person, and where the gateway's retries of it stand.
- */
 function UserCaption({ message, fold }: { message: TurnMessage; fold?: CaptionEntry }) {
-  const retry = useRetryEntry(
-    message.retry?.phase === "failed" ? undefined : message.retry,
-  )
+  const retry = useRetryEntry(saidUnderMessage(message.retry) ? undefined : message.retry)
   const entries: CaptionEntry[] = []
   if (message.agent)
     entries.push({
       key: "agent",
-      data: { "data-message-agent": message.agent.conversationId },
+      data: { "data-message-agent": message.agent.sessionId },
       node: (
         <>
-          Sent by an agent in <ChatPill sessionId={message.agent.conversationId} />
+          Sent by an agent in <ChatPill sessionId={message.agent.sessionId} />
         </>
       ),
     })
@@ -439,8 +416,10 @@ function TurnTerminalMark({
   terminal: TurnTerminal
 }) {
   const usage = useUsageAccess()
-  const changes =
-    usage === "open" && parseQualifiedId(sessionId).gatewayId === LOCAL_GATEWAY_ID
+  const isHere = useWorkspaceSelector(
+    (state) => chatGateway(state.workspace, sessionId) === LOCAL_GATEWAY_ID,
+  )
+  const changes = usage === "open" && isHere
   if (terminal.costLimit)
     return (
       <div
@@ -486,7 +465,9 @@ function FailedRow({ sessionId, failed }: { sessionId: string; failed: RetryCapt
     <div
       className="workspace-unsent workspace-message-failed"
       role="status"
-      data-message-failed={failed.tries}
+      {...(failed.phase === "unsent"
+        ? { "data-message-not-sent": "" }
+        : { "data-message-failed": failed.tries })}
       {...(failed.errors.length === 0 ? {} : { title: failed.errors.join("\n") })}
     >
       <span className="workspace-message-failed-word">{retryCaptionText(failed, 0)}</span>
@@ -512,7 +493,6 @@ function FailedRow({ sessionId, failed }: { sessionId: string; failed: RetryCapt
   )
 }
 
-/** A widget in a message: its card, whose pane opens beside this conversation. */
 function MessageWidget({ sessionId, widget }: { sessionId: string; widget: WidgetRef }) {
   const host = useInlineWidgetHost(widget, sessionId)
   const openElsewhere = useWorkspaceSelector((state) =>
@@ -549,11 +529,6 @@ function Published({
   return <PublishedFiles conversationId={sessionId} files={files} onOpen={onOpen} />
 }
 
-/**
- * The images and files on a message this window sent and its conversation does not hold
- * yet, drawn from the bytes the window holds, as the tiles the conversation's
- * own reference will draw once it does (`MessageImages`).
- */
 function LocalImages({
   sessionId,
   images,
@@ -565,7 +540,6 @@ function LocalImages({
   return (
     <ul
       aria-label={images.length === 1 ? "1 attachment" : `${images.length} attachments`}
-      // The pasted copy, drawn until the conversation holds the message.
       data-local-images=""
       className="nessa-message-images m-0 flex list-none flex-wrap gap-1.5 p-0 [&:not(:first-child)]:mt-2"
     >
@@ -602,7 +576,15 @@ function LocalImages({
   )
 }
 
-function SentWords({ sessionId, message }: { sessionId: string; message: TurnMessage }) {
+function SentWords({
+  sessionId,
+  message,
+  link,
+}: {
+  sessionId: string
+  message: TurnMessage
+  link: ReactNode
+}) {
   const [open, setOpen] = useKeptState("long:open", false)
   const id = useId()
   const written = message.agent ?? message.plugin ?? message.app
@@ -635,7 +617,13 @@ function SentWords({ sessionId, message }: { sessionId: string; message: TurnMes
             : undefined
         }
       />
-      <SentBody sessionId={sessionId} message={message} id={id} folded={long && !open} />
+      <SentBody
+        sessionId={sessionId}
+        message={message}
+        id={id}
+        folded={long && !open}
+        link={link}
+      />
     </>
   )
 }
@@ -645,18 +633,23 @@ function SentBody({
   message,
   id,
   folded,
+  link,
 }: {
   sessionId: string
   message: TurnMessage
   id: string
   folded: boolean
+  link: ReactNode
 }) {
   const parts = message.parts.map((part) =>
     part.kind === "text"
       ? { part, quoted: quotedMessageOf(part.text) }
       : { part, quoted: null },
   )
-  const passages = parts.flatMap(({ quoted }) => quoted?.passages ?? [])
+  const passages = [
+    ...(message.personWords ?? []).map(({ text }) => ({ quote: text, comment: "" })),
+    ...parts.flatMap(({ quoted }) => quoted?.passages ?? []),
+  ]
   const shown = parts.some(({ part, quoted }) =>
     part.kind === "text"
       ? (quoted ? quoted.text : part.text) !== ""
@@ -673,17 +666,19 @@ function SentBody({
                 <SentImages key={index} sessionId={sessionId} content={part.content} />
               )
             if (part.kind !== "text") return null
-            const whole = quoted ? quoted.text : part.text
+            const sent = withoutTheTellingLine(quoted ? quoted.text : part.text)
+            const whole = sent.text
             const text = folded ? (openingOf(whole) ?? whole) : whole
             return text ? (
               <p key={index}>
-                <RichText text={text} />
+                <RichText text={text} keys={sent.names} />
               </p>
             ) : null
           })}
           {message.localImages?.length ? (
             <LocalImages sessionId={sessionId} images={message.localImages} />
           ) : null}
+          {link}
         </div>
       ) : null}
     </>

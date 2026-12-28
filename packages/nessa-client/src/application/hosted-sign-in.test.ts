@@ -93,6 +93,27 @@ describe("hosted sign-in", () => {
     ).toBeUndefined()
   })
 
+  it("[ENTORG-033|test|proof-carries-the-nonce] proves one change without touching the held sign-in", async () => {
+    const { calls, fetcher } = provider({ presented: "access_token" })
+    const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher, now }))!
+    const held = { token: jwt(9_000), expiresAt: 9_000 }
+    await signIn.hold(held)
+    const back = "http://127.0.0.1:9999/callback"
+    const { url, request } = await signIn.proofAuthorization(back, "intent-1")
+    const query = new URL(url).searchParams
+    expect(query.get("nonce")).toBe("intent-1")
+    expect(query.get("scope")).toBe("openid")
+    expect(query.get("code_challenge_method")).toBe("S256")
+    await expect(signIn.proof(request, `${back}?state=other&code=c1`)).rejects.toThrow(
+      expect.objectContaining({ code: "state_mismatch" }),
+    )
+    const token = await signIn.proof(request, `${back}?state=${request.state}&code=c1`)
+    expect(token).toBe(jwt(5_300))
+    const form = new URLSearchParams(String(calls.at(-1)?.init?.body))
+    expect(form.get("code_verifier")).toBe(request.verifier)
+    expect(await signIn.tokens()).toEqual(held)
+  })
+
   it("signs in with PKCE and the provider's extra parameters, and checks state", async () => {
     const { calls, fetcher } = provider({ presented: "access_token" })
     const signIn = (await HostedSignIn.forGateway(`ws://127.0.0.1:7777/session`, {
@@ -341,7 +362,7 @@ describe("hosted sign-in", () => {
     expect(await first.tokens()).toBeUndefined()
   })
 
-  it("keeps a session fresh: refresh at the provider, then session.refresh", async () => {
+  it("keeps a session fresh: refresh at the provider, then connection.refresh", async () => {
     const { fetcher } = provider()
     const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher, now }))!
     await signIn.hold({ token: jwt(1_000), refreshToken: "r", expiresAt: 1_000 })
@@ -349,7 +370,7 @@ describe("hosted sign-in", () => {
     const sent: string[] = []
     clock = 900_000
     const stop = signIn.keepFresh(
-      { refresh: async (token) => void sent.push(token) },
+      { refresh: async ({ identityToken }) => void sent.push(identityToken) },
       {
         setTimer: (ms, run) => {
           timers.push({ ms, run })
@@ -376,7 +397,7 @@ describe("hosted sign-in", () => {
     const sent: string[] = []
     clock = 900_000
     const stop = signIn.keepFresh(
-      { refresh: async (token) => void sent.push(token) },
+      { refresh: async ({ identityToken }) => void sent.push(identityToken) },
       {
         setTimer: (ms, run) => {
           timers.push({ ms, run })

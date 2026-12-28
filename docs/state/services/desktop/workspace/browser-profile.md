@@ -115,8 +115,9 @@ view open, then the tabs reopen on the same store.
 ## The pop-up
 
 A pop-up uses `NewWindowResponse::Create` and shares the opener's
-configuration, so `window.opener` keeps working. It shows as a sheet over its
-tab. Linux needs its own overlay slot and `related_view`. The tab owns it: the
+configuration, so `window.opener` keeps working. It shows over its
+tab, in [a frame the window draws](../../../../../design/features/desktop/browser-popup-window.md),
+and is hidden until that frame places it. Linux needs its own overlay slot and `related_view`. The tab owns it: the
 pop-up closes when the tab closes or parks. `window.close()` uses the pinned
 wry close hook and drops that pop-up.
 

@@ -1,5 +1,5 @@
 import { createContext } from "react"
-import type { AgentRuntimeStatus } from "@nessa/client"
+import type { AgentRuntimeStatus } from "@nessa/client/internal"
 import type { RuntimeCommandProblem } from "../adapters/agent-runtimes-gateway"
 import type { CatalogLaunch } from "../model/catalog-enable"
 

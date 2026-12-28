@@ -11,15 +11,15 @@ export async function loseFirstSwitchAnswer(
   const attempts: string[] = []
   const answers: unknown[] = []
   let reconnected = false
-  await page.routeWebSocket(/\/session(?:\?|$)/, (socket) => {
+  await page.routeWebSocket(/\/(?:browser\/session|connection)(?:\?|$)/, (socket) => {
     const server = socket.connectToServer()
     const pending = new Set<string>()
     const reconnect = answers.length > 0
     socket.onMessage((raw) => {
       const frame = JSON.parse(String(raw))
       if (
-        frame.method === "conversation.switchAgent" &&
-        frame.params.conversationId === conversationId
+        frame.method === "sessions.setAgent" &&
+        frame.params.sessionId === conversationId
       ) {
         pending.add(frame.id)
         attempts.push(frame.params.requestId)
@@ -30,8 +30,8 @@ export async function loseFirstSwitchAnswer(
       const frame = JSON.parse(String(raw))
       if (
         reconnect &&
-        frame.event === "conversation.view" &&
-        frame.payload.view.conversationId === conversationId
+        frame.event === "follows.changed" &&
+        frame.payload.change?.view?.sessionId === conversationId
       )
         reconnected = true
       if (frame.type === "res" && pending.delete(frame.id)) {

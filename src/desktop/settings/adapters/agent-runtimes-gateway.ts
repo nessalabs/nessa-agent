@@ -1,20 +1,19 @@
 import {
   AgentRuntimeCommandErrorCode,
   AgentRuntimeInvalidReason,
-  NessaRpcError,
+  refusalCode,
+  refusalDetails,
   type AgentRuntimeStatus,
-  type AgentsApi,
-} from "@nessa/client"
+  type ClientGroups,
+} from "@nessa/client/internal"
 
-export interface AgentRuntimesClient {
-  readonly agents: Pick<AgentsApi, "recheckRuntimes" | "setExecutablePath" | "setEnabled">
-}
+export type AgentRuntimesCalls = Pick<ClientGroups, "agents">
 
 export type RuntimeCommandProblem =
   | { readonly kind: "rate-limited"; readonly retryAfterMs: number }
   | { readonly kind: "invalid"; readonly reason: AgentRuntimeInvalidReason }
   | { readonly kind: "managed" }
-  | { readonly kind: "forbidden" }
+  | { readonly kind: "not_allowed" }
   | { readonly kind: "not-saved" }
   | { readonly kind: "busy" }
   | { readonly kind: "in-progress" }
@@ -70,10 +69,12 @@ const commandCodes: ReadonlySet<string> = new Set(
   Object.values(AgentRuntimeCommandErrorCode),
 )
 
-type Refusal = AgentRuntimeCommandErrorCode | "forbidden" | "invalid_request"
+type Refusal =
+  AgentRuntimeCommandErrorCode | "not_allowed" | "invalid_request" | "unavailable"
 
 function refusalOf(code: string): Refusal | undefined {
-  return commandCodes.has(code) || code === "forbidden" || code === "invalid_request"
+  return commandCodes.has(code) ||
+    ["not_allowed", "invalid_request", "unavailable"].includes(code)
     ? (code as Refusal)
     : undefined
 }
@@ -106,12 +107,13 @@ function problemFor(
     }
     case "agent_runtime_managed":
       return { kind: "managed" }
-    case "forbidden":
-      return { kind: "forbidden" }
+    case "not_allowed":
+      return { kind: "not_allowed" }
     case "agent_runtime_storage_failed":
     case "agent_runtime_audit_failed":
       return { kind: "not-saved" }
-    case "temporarily_unavailable":
+    case "busy":
+    case "unavailable":
     case "request_reused":
       return { kind: "busy" }
     case "invalid_request":
@@ -119,8 +121,9 @@ function problemFor(
     case "launch_changed":
       return { kind: "launch-changed" }
     case "not_a_catalog_agent":
+    case "gateway_cannot_restart":
       return { kind: "refused" }
-    case "conversations_not_configured":
+    case "not_supported":
       return { kind: "no-agents" }
   }
 }
@@ -129,19 +132,24 @@ export function runtimeProblemOf(
   command: RuntimeCommand,
   error: unknown,
 ): RuntimeCommandProblem {
-  if (!(error instanceof NessaRpcError)) return { kind: "unanswered" }
-  const refusal = refusalOf(error.code)
-  return refusal ? problemFor(command, refusal, error.details) : { kind: "refused" }
+  const code = refusalCode(error)
+  if (code === undefined) return { kind: "unanswered" }
+  const refusal = refusalOf(code)
+  return refusal
+    ? problemFor(command, refusal, refusalDetails(error))
+    : { kind: "refused" }
 }
 
 export function agentRuntimesGateway(options: {
-  connected: () => Promise<AgentRuntimesClient>
+  connected: () => Promise<AgentRuntimesCalls>
 }): AgentRuntimesGateway {
   return {
     recheck: async (agent, requestId) => {
       try {
-        const client = await options.connected()
-        const answer = await client.agents.recheckRuntimes(requestId, agent)
+        const { agents } = await options.connected()
+        const answer = await agents.checkRuntimes(agent === undefined ? {} : { agent }, {
+          requestId,
+        })
         return {
           ok: true,
           gatewayEpoch: answer.gatewayEpoch,
@@ -153,8 +161,8 @@ export function agentRuntimesGateway(options: {
     },
     setPath: async (agent, path, requestId) => {
       try {
-        const client = await options.connected()
-        const answer = await client.agents.setExecutablePath(agent, path, requestId)
+        const { agents } = await options.connected()
+        const answer = await agents.setExecutablePath({ agent, path }, { requestId })
         return { ok: true, gatewayEpoch: answer.gatewayEpoch, status: answer.status }
       } catch (error) {
         return { ok: false, problem: runtimeProblemOf("pin", error) }
@@ -162,13 +170,15 @@ export function agentRuntimesGateway(options: {
     },
     setEnabled: async (agent, launchDigest, requestId) => {
       try {
-        const client = await options.connected()
-        const answer = await client.agents.setEnabled(
-          agent,
-          launchDigest === undefined
-            ? { enabled: false }
-            : { enabled: true, launchDigest },
-          requestId,
+        const { agents } = await options.connected()
+        const answer = await agents.setEnabled(
+          {
+            agent,
+            ...(launchDigest === undefined
+              ? { enabled: false }
+              : { enabled: true, ifLaunchDigest: launchDigest }),
+          },
+          { requestId },
         )
         return {
           ok: true,

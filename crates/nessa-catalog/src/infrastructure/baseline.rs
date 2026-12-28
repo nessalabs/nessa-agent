@@ -6,9 +6,9 @@ use crate::domain::{
     RuntimeRulesError, RuntimeTightening,
 };
 use nessa_agent_launch::spec::EgressProvider;
+use nessa_agent_ports::dto::ModelMetadataDto;
+use nessa_agent_ports::model_metadata_json::CatalogDocument;
 use nessa_model_egress::infrastructure::price_book;
-use nessa_sdk::application::dto::ModelMetadataDto;
-use nessa_sdk::infrastructure::model_metadata_json::CatalogDocument;
 use nessa_types::agents::runtimes::CatalogRevision;
 use nessa_types::agents::StandardAcpFacts;
 use nessa_types::agents::{AgentId, AgentRegistry, RegistryEntry};

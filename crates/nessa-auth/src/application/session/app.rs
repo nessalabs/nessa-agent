@@ -1,6 +1,3 @@
-//! Scoped app authentication reuses the credential owner and current-session
-//! checks without creating an ordinary Product or browser session.
-
 use super::{validate_current, AuthenticatedSession};
 use crate::{
     application::{
@@ -9,14 +6,12 @@ use crate::{
         ports::{AccessError, Clock, CredentialEvidence, Decision, PolicyEvaluator},
     },
     domain::{
-        Action, AppCall, AppCallUsage, AudienceId, AuthContext, CredentialId, PrincipalId,
-        Resource, ResourceId,
+        Action, AppCall, AppCallUsage, AudienceId, AuthContext, CredentialId, OrganizationId,
+        PrincipalId, Resource, ResourceId,
     },
 };
 use nessa_types::app_rights::{AppMethodRight, AppRightReach};
 
-/// Authenticated app identity. This is not an ordinary session and grants
-/// no request or conversation operation.
 #[derive(Clone, Debug)]
 pub struct ScopedAppSession {
     identity: AuthenticatedSession,
@@ -25,17 +20,14 @@ pub struct ScopedAppSession {
 }
 
 impl ScopedAppSession {
-    /// Identity selectors stamped with the registry-proven app namespace.
     pub fn context(&self) -> &AuthContext {
         self.identity.context()
     }
 
-    /// Exclusive expiry reported by the credential owner.
     pub fn expires_at(&self) -> Option<u64> {
         self.identity.expires_at()
     }
 
-    /// Auth revision at entry, not proof of a current permission.
     pub fn auth_revision(&self) -> u64 {
         self.identity.auth_revision()
     }
@@ -49,7 +41,6 @@ impl ScopedAppSession {
     }
 }
 
-/// Authenticate app proof for a trusted app composition, not a mounted route.
 pub struct AuthenticateAppSession<'a> {
     pub credentials: &'a dyn AppCredentials,
     pub clock: &'a dyn Clock,
@@ -62,8 +53,27 @@ impl AuthenticateAppSession<'_> {
         evidence: &CredentialEvidence,
         audience: &AudienceId,
     ) -> Result<ScopedAppSession, AccessError> {
-        let AppCredentialSnapshot { access, binding } =
-            self.credentials.verify_app(evidence, audience).await?;
+        let snapshot = self.credentials.verify_app(evidence, audience).await?;
+        self.enter(snapshot, audience)
+    }
+
+    pub async fn of_principal(
+        &self,
+        organization: &OrganizationId,
+        principal: &PrincipalId,
+        audience: &AudienceId,
+    ) -> Result<ScopedAppSession, AccessError> {
+        let now = self.clock.unix_seconds();
+        let live = self.credentials.live_app(organization, principal, now);
+        self.enter(live.await?.ok_or(AccessError::Denied)?, audience)
+    }
+
+    fn enter(
+        &self,
+        snapshot: AppCredentialSnapshot,
+        audience: &AudienceId,
+    ) -> Result<ScopedAppSession, AccessError> {
+        let AppCredentialSnapshot { access, binding } = snapshot;
         let credential = &access.credential;
         if credential.audience_id() != audience {
             return Err(AccessError::IdentityMismatch);
@@ -127,27 +137,31 @@ impl ReadCurrentAppSession<'_> {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AppCallAsk {
-    /// A new conversation in `full` approval mode.
     FullAccess,
     StartLead,
+    NamedChat,
     StartChat,
     StartCall,
-    /// A new conversation in a named environment.
+    DecisionsCall,
     Environment,
-    /// A message linking files or uploads from this computer.
     LinkedFiles,
+    WebPage,
+    OtherChat,
 }
 
 impl AppCallAsk {
-    /// The ask as policy spells it.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::FullAccess => "fullAccess",
             Self::StartLead => "startLead",
+            Self::NamedChat => "namedChat",
             Self::StartChat => "startChat",
             Self::StartCall => "startCall",
+            Self::DecisionsCall => "decisionsCall",
             Self::Environment => "environment",
             Self::LinkedFiles => "linkedFiles",
+            Self::WebPage => "webPage",
+            Self::OtherChat => "otherChat",
         }
     }
 }
@@ -155,21 +169,17 @@ impl AppCallAsk {
 #[derive(Clone, Copy, Debug)]
 pub struct AppCallFacts<'a> {
     pub method: &'a str,
+    pub grant: &'a str,
     pub right: AppMethodRight,
     pub reach: AppRightReach,
     pub asks: &'a [AppCallAsk],
 }
 
-/// What an app already has, as the conversation service finds it where a
-/// create or a send takes effect: how many conversations it keeps, how many
-/// of them have work not yet settled, and what this call would add.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AppUsage {
     pub kept: u64,
     pub busy: u64,
-    /// The call makes a new conversation.
     pub creates: bool,
-    /// The call starts work in a conversation that has none.
     pub starts_work: bool,
 }
 
@@ -194,6 +204,7 @@ impl AdmitAppCall<'_> {
             return Err(AccessError::IdentityMismatch);
         }
         let action = Action::new("appCredential.call").map_err(|_| AccessError::Unavailable)?;
+        let grant_action = Action::new(call.grant).map_err(|_| AccessError::Denied)?;
         let resource = Resource::new(
             session.context().organization_id().clone(),
             ResourceId::new(session.context().audience_id().as_str())
@@ -210,9 +221,16 @@ impl AdmitAppCall<'_> {
                 .collect(),
             usage: None,
         });
-        match self
+        if self
             .policy
             .evaluate(session.context(), &action, &resource, &access)?
+            != Decision::Allow
+        {
+            return Err(AccessError::Denied);
+        }
+        match self
+            .policy
+            .evaluate(session.context(), &grant_action, &resource, &access)?
         {
             Decision::Allow => Ok(binding),
             _ => Err(AccessError::Denied),
@@ -220,13 +238,6 @@ impl AdmitAppCall<'_> {
     }
 }
 
-/// Whether the app `principal`, signed in with `credential`, may have one more
-/// conversation, or start work in one more, given its `usage`
-/// (`appCredential.use`, policy `app_use.limits`). Asked by the conversation
-/// service where the create or the send takes effect, after a replay of a
-/// request that already did was answered from its receipt. `Ok(false)` is
-/// over a limit; an error is that it could not be decided, or the
-/// credential is no longer current.
 pub struct AdmitAppUsage<'a> {
     pub credentials: &'a dyn AppCredentials,
     pub clock: &'a dyn Clock,
@@ -243,8 +254,6 @@ impl AdmitAppUsage<'_> {
         let AppCredentialSnapshot { access, binding } =
             self.credentials.read_app(credential).await?;
         let held = &access.credential;
-        // The work is counted as `principal`'s: only its own credential
-        // speaks for it.
         if held.principal_id() != principal {
             return Err(AccessError::IdentityMismatch);
         }
@@ -270,9 +279,9 @@ impl AdmitAppUsage<'_> {
         )
         .with_app_call(AppCall {
             method: if usage.creates {
-                "conversation.create"
+                AppCall::CREATES
             } else {
-                "conversation.send"
+                AppCall::SENDS
             }
             .to_owned(),
             rights: binding.rights().iter().collect(),

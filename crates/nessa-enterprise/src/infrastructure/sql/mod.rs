@@ -15,7 +15,7 @@ use crate::domain::{
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::OrganizationId;
-use nessa_sql::{params, Dialect, SqlError, SqlSchema, SqlStore, Tx};
+use nessa_data::{params, Dialect, SqlError, SqlSchema, SqlStore, Tx};
 use std::sync::Arc;
 
 pub const SCHEMA: SqlSchema = SqlSchema {
@@ -79,6 +79,7 @@ CREATE INDEX enterprise_audit_by_enterprise ON enterprise_audit(enterprise, entr
 CREATE TABLE authority_audit(
     entry bigint PRIMARY KEY CHECK(entry > 0),
     body bytea NOT NULL);",
+    steps: &[],
 };
 
 #[derive(Clone)]
@@ -86,6 +87,7 @@ pub struct SqlEnterpriseStore {
     store: SqlStore,
     max_age_ms: u64,
     clock: Arc<dyn Clock>,
+    unavailable_probe: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
 }
 
 fn corrupt(error: CodecError) -> SqlError {
@@ -103,7 +105,7 @@ fn encode_checked(record: &EnterpriseRecord) -> Result<Vec<u8>, SqlError> {
     Ok(body)
 }
 
-fn decoded(rows: &[nessa_sql::Row]) -> Result<Vec<EnterpriseRecord>, SqlError> {
+fn decoded(rows: &[nessa_data::Row]) -> Result<Vec<EnterpriseRecord>, SqlError> {
     rows.iter()
         .map(|row| decode_record(&row.get::<Vec<u8>>(0)?).map_err(corrupt))
         .collect()
@@ -330,7 +332,17 @@ impl SqlEnterpriseStore {
             store,
             max_age_ms,
             clock,
+            unavailable_probe: None,
         }
+    }
+
+    pub fn with_unavailable_probe(mut self, probe: Arc<dyn Fn() -> bool + Send + Sync>) -> Self {
+        self.unavailable_probe = Some(probe);
+        self
+    }
+
+    fn is_unavailable(&self) -> bool {
+        self.unavailable_probe.as_ref().is_some_and(|probe| probe())
     }
 
     async fn blocking<T: Send + 'static>(
@@ -374,7 +386,7 @@ impl SqlEnterpriseStore {
 #[async_trait]
 impl EnterpriseStore for SqlEnterpriseStore {
     async fn found(&self, record: EnterpriseRecord, actor: &Actor) -> StoreAnswer {
-        if nessa_eval_control::flag(nessa_eval_control::Flag::EnterpriseStoreUnavailable) {
+        if self.is_unavailable() {
             return StoreAnswer::Unavailable;
         }
         let actor = actor.clone();
@@ -409,7 +421,7 @@ impl EnterpriseStore for SqlEnterpriseStore {
         change: &Change,
         facts: StoreFacts<'_>,
     ) -> StoreAnswer {
-        if nessa_eval_control::flag(nessa_eval_control::Flag::EnterpriseStoreUnavailable) {
+        if self.is_unavailable() {
             return StoreAnswer::Unavailable;
         }
         let enterprise = enterprise.clone();
@@ -512,7 +524,7 @@ impl EnterpriseFeed for SqlEnterpriseStore {
         let max_age_ms = self.max_age_ms;
         self.blocking(move |store| {
             let dialect = store.dialect();
-            store.read(|tx| {
+            store.read_locking(|tx| {
                 hold_write_row(tx, dialect)?;
                 view_in(
                     &mut Writer(tx),
@@ -557,7 +569,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("enterprise").join("authority.sqlite");
         nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
-        let store = SqlStore::sqlite(&path, SCHEMA, nessa_sql::Epoch::FIRST).unwrap();
+        let store = SqlStore::sqlite(&path, SCHEMA, nessa_data::Epoch::FIRST).unwrap();
         let record = solo();
         let founded = store
             .write(|tx| {

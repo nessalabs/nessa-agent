@@ -1,9 +1,11 @@
 import assert from "node:assert/strict"
-import type { ConversationExpectedSelection, ConversationView } from "@nessa/client"
+import type { SessionExpectedSelection, SessionView } from "@nessa/client/internal"
 import type { Locator } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { answerReviewCard, chat, openChat, pickModel } from "../../turns/pages/chat.ts"
 import { seedConversation, STEP_MS } from "../../turns/turns.ts"
+import { sendText } from "../../src/client-steps.ts"
+import { messageText } from "../pages/composer.ts"
 
 async function visibleRow(row: Locator) {
   await row.waitFor({ state: "visible", timeout: STEP_MS })
@@ -71,7 +73,7 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const codex = world.agent("codex")
-    const catalog = (await client.agents.list()).agents.find(
+    const catalog = (await client.agents.list()).items.find(
       (agent) => agent.agent === "codex",
     )
     assert.ok(catalog)
@@ -84,7 +86,7 @@ export default story(
         abort,
         "ask",
       )
-      const view: ConversationView = await client.conversation.read(conversationId)
+      const view: SessionView = await client.sessions.get({ sessionId: conversationId })
       type ListedModel = { modelId: string; displayName: string }
       const current: ListedModel | undefined = catalog.models.find(
         (model) => model.modelId === view.model,
@@ -93,117 +95,131 @@ export default story(
         (model) => model.modelId !== view.model,
       )
       assert.ok(current && target)
-      const to: ConversationExpectedSelection = { agent: "codex", model: current.modelId }
-      const afterExecutionId = firstTurn.executionId
+      const to: SessionExpectedSelection = { agent: "codex", model: current.modelId }
+      const afterExecutionId = firstTurn.turnId
       const atMs = view.serverNowMs
-      const handoffs: ConversationView["handoffs"] = [
+      const handoffs: SessionView["handoffs"] = [
         { handoffId: "fork", kind: "fork", atMs, omittedTurns: 1 },
         {
           handoffId: "switch",
           kind: "switch",
           atMs,
-          afterExecutionId,
+          afterTurnId: afterExecutionId,
           from: { agent: "codex", model: target.modelId },
           to,
         },
-        { handoffId: "restart", kind: "restart", atMs, afterExecutionId, to },
+        {
+          handoffId: "restart",
+          kind: "restart",
+          atMs,
+          afterTurnId: afterExecutionId,
+          to,
+        },
       ]
       const window = await people.owner.window(engine)
       const page = window.page
       try {
         const sent: unknown[] = []
-        const messages: { executionId: string; text: string }[] = []
-        const answers: { executionId: string; expectedAskId: string; text: string }[] = []
+        const messages: { turnId: string; text: string }[] = []
+        const answers: { turnId: string; ifAskId: string; text: string }[] = []
         let loseAnswer: (() => void) | undefined
         let teamModel: string | undefined
         const teamId = "group-rows"
         let frames = 0
         const sentAfter: number[] = []
-        await page.routeWebSocket(/\/session(?:\?|$)/, (socket) => {
-          const server = socket.connectToServer()
-          socket.onMessage((raw) => {
-            const frame = JSON.parse(String(raw))
-            if (
-              teamModel &&
-              frame.method === "profile.list" &&
-              frame.params.conversationId === conversationId
-            ) {
-              const profileId = "pf_aaaaaaaaaa"
-              socket.send(
-                JSON.stringify({
-                  type: "res",
-                  id: frame.id,
-                  ok: true,
-                  payload: {
-                    revision: teamModel === current.modelId ? 1 : 2,
-                    conversationProfileId: profileId,
-                    profiles: [
-                      {
-                        profileId,
-                        ownerId: teamId,
-                        name: "Review",
-                        agent: "codex",
-                        model: teamModel,
-                        approvalMode: "ask",
-                        connectorIds: [],
-                        boundConversations: 1,
-                      },
-                    ],
-                  },
-                }),
-              )
-              return
-            }
-            if (
-              frame.method === "conversation.send" ||
-              frame.method === "conversation.steer"
-            ) {
-              const { executionId, text, expectedAskId } = frame.params
-              if (expectedAskId) {
-                answers.push({ executionId, expectedAskId, text })
-                const refuse = (code: string) =>
-                  socket.send(
-                    JSON.stringify({
-                      type: "res",
-                      id: frame.id,
-                      ok: false,
-                      error: { code, message: code },
-                    }),
-                  )
-                if (answers.length === 1) refuse("invalid_request")
-                else loseAnswer = () => refuse("submission_unresolved")
+        await page.routeWebSocket(
+          /\/(?:browser\/session|connection)(?:\?|$)/,
+          (socket) => {
+            const server = socket.connectToServer()
+            socket.onMessage((raw) => {
+              const frame = JSON.parse(String(raw))
+              if (
+                teamModel &&
+                frame.method === "agentProfiles.list" &&
+                frame.params.sessionId === conversationId
+              ) {
+                const profileId = "pf_aaaaaaaaaa"
+                socket.send(
+                  JSON.stringify({
+                    type: "res",
+                    id: frame.id,
+                    ok: true,
+                    payload: {
+                      revision: teamModel === current.modelId ? 1 : 2,
+                      sessionProfileId: profileId,
+                      items: [
+                        {
+                          profileId,
+                          ownerId: teamId,
+                          name: "Review",
+                          agent: "codex",
+                          model: teamModel,
+                          approvalMode: "ask",
+                          connectorIds: [],
+                          boundSessions: 1,
+                        },
+                      ],
+                    },
+                  }),
+                )
                 return
               }
-              sent.push(frame.params.expectedSelection)
-              messages.push({ executionId, text })
-              sentAfter.push(frames)
-              socket.send(
-                JSON.stringify({
-                  type: "res",
-                  id: frame.id,
-                  ok: false,
-                  error: { code: "selection_changed", message: "Selection changed" },
-                }),
-              )
-            } else server.send(raw)
-          })
-          server.onMessage((raw) => {
-            const frame = JSON.parse(String(raw))
-            if (teamModel && frame.payload?.channels?.length) {
-              frame.payload.channels[0].owner = { kind: "group", id: teamId }
-              socket.send(JSON.stringify(frame))
-              return
-            }
-            if (
-              frame.event === "conversation.view" &&
-              frame.payload.view.conversationId === conversationId
-            ) {
-              frames++
-              frame.payload.view.handoffs = handoffs
-              socket.send(JSON.stringify(frame))
-            } else socket.send(raw)
-          })
-        })
+              if (frame.method === "sessions.send" || frame.method === "sessions.steer") {
+                const { turnId, text, ifAskId } = frame.params
+                if (ifAskId) {
+                  answers.push({ turnId, ifAskId, text })
+                  const refuse = (code: string, applied: "no" | "unknown") =>
+                    socket.send(
+                      JSON.stringify({
+                        type: "res",
+                        id: frame.id,
+                        ok: false,
+                        error: { code, message: code, applied },
+                      }),
+                    )
+                  if (answers.length === 1) refuse("invalid_request", "no")
+                  else loseAnswer = () => refuse("submission_unresolved", "unknown")
+                  return
+                }
+                sent.push(frame.params.ifSelection)
+                messages.push({ turnId, text })
+                sentAfter.push(frames)
+                socket.send(
+                  JSON.stringify({
+                    type: "res",
+                    id: frame.id,
+                    ok: false,
+                    error: {
+                      code: "selection_changed",
+                      message: "Selection changed",
+                      applied: "no",
+                    },
+                  }),
+                )
+              } else server.send(raw)
+            })
+            server.onMessage((raw) => {
+              const frame = JSON.parse(String(raw))
+              if (
+                teamModel &&
+                frame.payload?.items?.[0]?.projectId &&
+                !frame.payload.items[0].sessionId
+              ) {
+                frame.payload.items[0].owner = { kind: "group", id: teamId }
+                socket.send(JSON.stringify(frame))
+                return
+              }
+              if (
+                frame.event === "follows.changed" &&
+                frame.payload.change?.view?.sessionId === conversationId
+              ) {
+                frames++
+                frame.payload.change.view.handoffs = handoffs
+                socket.send(JSON.stringify(frame))
+              } else socket.send(raw)
+            })
+          },
+        )
         await page.reload({ waitUntil: "domcontentloaded" })
         const dock = await openChat(page, conversationId)
         const pane = page.locator(chat.focusedPane)
@@ -245,7 +261,7 @@ export default story(
         assert.ok(sentAfter[1] > beforeRetry)
         assert.deepEqual(sent, [to, to])
         assert.equal(messages[0].text, "Send on the original model")
-        assert.ok(messages[0].executionId)
+        assert.ok(messages[0].turnId)
         assert.deepEqual(messages[1], messages[0])
         await changed.locator("[data-unsent-dismiss]").click()
         await codex.queueTurn({
@@ -296,9 +312,7 @@ export default story(
             { do: "wait-cancel" },
           ],
         })
-        await client.conversation.submit(
-          client.conversation.prepare(conversationId, "Keep working"),
-        )
+        await sendText(client, conversationId, "Keep working")
         await pane
           .getByText("Working until stopped.")
           .first()
@@ -363,8 +377,8 @@ export default story(
           "Review the format",
         )
         const replaced = await waitFor(
-          () => client.conversation.decisions(conversationId),
-          ({ decisions }) =>
+          () => client.sessions.listDecisions({ sessionId: conversationId }),
+          ({ items: decisions }) =>
             decisions.some(
               ({ ask, outcome }) =>
                 ask.askId === original && outcome?.state === "replaced",
@@ -372,7 +386,7 @@ export default story(
           abort,
           "the new question to replace the queued answer’s original ask",
         )
-        const replacement = replaced.decisions.find(({ ask }) => ask.askId === original)
+        const replacement = replaced.items.find(({ ask }) => ask.askId === original)
           ?.outcome?.by
         assert.ok(replacement)
         await pane
@@ -385,9 +399,11 @@ export default story(
         assert.equal(await changed.locator("[data-unsent-retry]").count(), 0)
         await changed.locator("[data-unsent-dismiss]").click()
         await dock.getByRole("button", { name: "Stop", exact: true }).click()
-        const afterStop = await client.conversation.decisions(conversationId)
+        const afterStop = await client.sessions.listDecisions({
+          sessionId: conversationId,
+        })
         assert.ok(
-          afterStop.decisions.some(
+          afterStop.items.some(
             ({ ask, outcome }) => ask.askId === replacement && !outcome,
           ),
         )
@@ -437,9 +453,7 @@ export default story(
         assert.ok((await dialog.innerText()).includes("Not known if it was sent"))
         await page.keyboard.press("Escape")
         await dialog.waitFor({ state: "detached", timeout: STEP_MS })
-        await client.conversation.submit(
-          client.conversation.prepare(conversationId, "Change it"),
-        )
+        await sendText(client, conversationId, "Change it")
         await pane.locator(`[data-owner-ask="${replacement}"]`).waitFor({
           state: "detached",
           timeout: STEP_MS,
@@ -448,8 +462,8 @@ export default story(
         assert.ok((await changed.innerText()).includes("Answer unconfirmed"))
         assert.equal(await changed.locator("[data-unsent-retry]").count(), 0)
         assert.equal(answers.length, 2)
-        assert.ok(answers[0].executionId)
-        assert.equal(answers[0].expectedAskId, replacement)
+        assert.ok(answers[0].turnId)
+        assert.equal(answers[0].ifAskId, replacement)
         assert.equal(answers[0].text, "Keep it")
         assert.deepEqual(answers[1], answers[0])
         await changed.locator("[data-unsent-dismiss]").click()
@@ -471,9 +485,9 @@ export default story(
         )
         assert.deepEqual(sent.slice(2), [to, { agent: "codex", model: target.modelId }])
         assert.equal(messages[2].text, "Review the original words")
-        assert.ok(messages[2].executionId)
+        assert.ok(messages[2].turnId)
         assert.deepEqual(messages[3], messages[2])
-        assert.equal(await teamField.inputValue(), "Keep this draft")
+        assert.equal(await messageText(teamField), "Keep this draft")
         assert.deepEqual(window.errors(), [])
         console.error(
           JSON.stringify({

@@ -1,7 +1,5 @@
 export type InviteRole = "member" | "admin"
 
-export const inviteRoles: readonly InviteRole[] = ["member", "admin"]
-
 export interface WaitingInvite {
   readonly id: string
   readonly email: string
@@ -10,15 +8,12 @@ export interface WaitingInvite {
   readonly expiresAt?: number
 }
 
-export type InviteKeeper = "gateway" | "provider"
-
 export type UnmanagedReason = "provider" | "local"
 
 export type Invited =
   | { readonly managed: false; readonly reason?: UnmanagedReason }
   | ({
       readonly managed: true
-      readonly keeper: InviteKeeper
       readonly invites: readonly WaitingInvite[]
     } & (
       | { readonly whole: true; readonly next?: undefined }

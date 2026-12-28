@@ -23,15 +23,14 @@ import { projectMockOn } from "./model/project-mock"
 import { VaultProvider, nativeVault } from "../vault"
 import { hasNativeHost } from "../host"
 import { nativeAgentApiKeys } from "../onboarding/adapters/agent-api-key"
-import { AgentSetupProvider } from "../onboarding"
+import { AgentSetupProvider } from "../onboarding/ui/selected-agent-setup"
 import {
   assignedAgentReadiness,
   refreshedAgentReadiness,
 } from "../onboarding/adapters/agents"
-import type { NessaClient } from "@nessa/client"
+import type { WindowClient } from "@nessa/client/internal"
 import type { SignInAgent } from "../provider-authentication/model/recovery"
 import * as React from "react"
-import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 import { TooltipProvider } from "@nessa-ui/react/tooltip"
 import { tooltipRestMs, tooltipWarmMs } from "./adapters/use-window-tooltips"
@@ -40,6 +39,7 @@ import { startHighlightWorkers } from "@nessa-ui/react/lib/start-highlight-worke
 import {
   askReviewNoticeAccess,
   chooseAgentProgram,
+  chooseAppFolder,
   chooseChannelFolder,
   chooseChannelResources,
   homeFolder,
@@ -56,6 +56,8 @@ import {
   sandboxSchemeRegistered,
   setDesktopColorScheme,
   setDesktopZoom,
+  moveWindow,
+  toggleWindowZoom,
   signInToProvider,
   providerLoginAvailable,
   saveFile,
@@ -68,7 +70,7 @@ import {
   recordWindowFailure,
 } from "../host"
 import { ClipboardProvider, HeldFilesProvider, monotonicWallClock } from "../conversation"
-import { WindowFailureLog } from "./lazy/lazy-surface"
+import { recordedWindow } from "../diagnostics/recorded-window"
 import { ClockProvider } from "../clock"
 import { environmentFromVite } from "../env/vite"
 import {
@@ -81,14 +83,15 @@ import {
   takeLoginCode,
 } from "../session"
 import { StartupMounted } from "../startup/ui/mounted-signal"
+import { BrowserRuntimeProvider } from "./browser/browser-runtime"
 import { createDesktopDependencies } from "./dependencies"
 import type { SampleWorkspace } from "./sample-workspace"
 import type { SeededWindow } from "./seeded-window"
 import { faviconSiteIcon } from "./workspace/adapters/favicon-site-icon"
 import { SiteIconProvider } from "./workspace/ui/transcript/site-icon"
 import { hostAppGateway, hostGateway } from "./adapters/host-gateway"
-import { reportWithComponents } from "../startup/ui/render-error"
 import { RootBoundary } from "../startup/ui/root-boundary"
+import { followTitlebar } from "./adapters/titlebar"
 import { followColorScheme } from "./adapters/color-scheme-preference"
 import { ColorSchemeCodeBlocks } from "./ui/color-scheme-code-blocks"
 import { WindowZoomProvider, type WindowZoomHost } from "./adapters/window-zoom"
@@ -105,7 +108,7 @@ import {
   NativeHooksProvider,
   NessaCloudProvider,
   NessaCloudWebhooksProvider,
-  DecisionSettingsProvider,
+  EnvironmentsProvider,
   TerminalResumeProvider,
   PermissionRulesProvider,
   VoiceKeyProvider,
@@ -119,18 +122,18 @@ import { createCaptureArbiter } from "./capture"
 import {
   followCallWithPill,
   keepCallChat,
-  scriptedTransport,
+  lazyTransports,
   storeConversations,
   useVoiceStartDecisions,
   VoiceController,
   voiceDecisionsCallAdapter,
   VoiceProvider,
-  webrtcTransport,
 } from "./voice"
+import { SecretsProvider } from "./secrets"
 import {
   bindConversationTitles,
   bindNoticeAccess,
-  openReviewEvent,
+  openReview,
   showWaitingReviews,
 } from "./workspace/adapters/gateway/review-notices"
 import { followFeature } from "./app-mode"
@@ -154,6 +157,12 @@ import {
   type GatewaySnapshot,
   type PathPicker,
 } from "./workspace"
+import { AccountKeyApprovals } from "./account-key"
+import { WindowVaultDialog } from "./ui/vault-dialog"
+import { CloudProvider } from "./cloud"
+import { LibraryProvider } from "./library"
+import { SimulatorsContext } from "./simulators/ui/simulators-context"
+import { MachineFoldersContext } from "./folder-picker/ui/machine-folders-context"
 
 import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
@@ -161,14 +170,8 @@ import "./styles.css"
 
 document.documentElement.dataset.nessaModule = "started"
 
-// Composition: the window's outside things and its widget plugins, then the
-// store over them, then the tree. The store follows the workspace source for
-// the window's life. Where the workspace comes from is `workspaceBackend`'s
-// to say: the desktop app's own gateway, over the credential its host hands
-// the panel (`adapters/host-gateway.ts`); a browser preview opened
-// with `?gateway`, over the session this origin signed in to; a browser
-// page whose query names a seeded run, on that in-memory workspace
-// (`seeded-window.ts`); otherwise the sample (`model/workspace-backend.ts`).
+const recorded = recordedWindow(recordWindowFailure)
+
 const environment = environmentFromVite()
 const permissionGrants: PermissionGrants | undefined =
   host.kind === "macos"
@@ -190,8 +193,8 @@ if (backend === "seeded")
     startWindow(seededWindow(window.location.search), undefined),
   )
 else if (backend === "sample")
-  void import("./sample-workspace").then(({ sampleWorkspace }) =>
-    startWindow(undefined, sampleWorkspace),
+  void import("./sample-workspace").then(({ sampleWorkspaceFor }) =>
+    startWindow(undefined, sampleWorkspaceFor(window.location.search)),
   )
 else startWindow(undefined, undefined)
 
@@ -203,15 +206,11 @@ function startWindow(
 
   function windowGateway(
     backend: WorkspaceBackend,
-  ): (() => Promise<NessaClient>) | undefined {
+  ): (() => Promise<WindowClient>) | undefined {
     switch (backend) {
       case "host":
         return hostGateway(environment)
       case "browser": {
-        // This origin's sign-in, as the panel's browser surface keeps it.
-        // Storage is reached at each use, so storage the browser blocks is
-        // `createBrowserAuth`'s to survive rather than a throw before the
-        // window renders.
         const auth = createBrowserAuth(window.fetch.bind(window), {
           getItem: (key) => window.sessionStorage.getItem(key),
           setItem: (key, value) => window.sessionStorage.setItem(key, value),
@@ -279,17 +278,11 @@ function startWindow(
   }
   followColorScheme(setDesktopColorScheme)
   void installMenuShortcuts()
-  // The app zooms its own page with ⌘=, ⌘- and ⌘0. A
-  // browser's zoom is the browser's, so there the window binds none of it.
+  if (hasNativeHost())
+    followTitlebar(document, { move: moveWindow, zoom: toggleWindowZoom })
   const windowZoom: WindowZoomHost | null = hasNativeHost()
     ? { apply: setDesktopZoom }
     : null
-  // In the app on macOS and Linux, a waiting review is the system's notice,
-  // which the host shows and takes back: the webview has no notifications of
-  // its own there. Opening one brings this window forward on its conversation.
-  // Coming back to the window sends the waiting set again, so a notice the
-  // system refused before notifications were allowed (in System Settings, say)
-  // is shown.
   const nativeNotices = host.kind === "macos" || host.kind === "linux"
   if (nativeNotices) {
     bindNoticeAccess({
@@ -299,7 +292,7 @@ function startWindow(
         "Blocked in System Settings › Notifications. Allow Nessa there to turn them on.",
     })
     void onReviewNoticeOpened((conversationId) => {
-      window.dispatchEvent(openReviewEvent(conversationId))
+      openReview(conversationId)
     })
     window.addEventListener("focus", showWaitingReviews)
   }
@@ -309,9 +302,6 @@ function startWindow(
       : { kind: "remote", name: "the server" }
   const pickers = backend === "host" && host.filePicker
   const agentProgramPicker = pickers ? chooseAgentProgram : undefined
-  // The system's pickers for a new channel's paths, in the app on macOS and
-  // Windows. Linux has no picker of its own yet, and a browser none at all, so
-  // there a channel's folder is made for it and it takes no resources.
   const channelPaths: PathPicker | undefined = pickers
     ? {
         home: homeFolder,
@@ -347,22 +337,21 @@ function startWindow(
     terminalSignIn: { open: signInToProvider, available: providerLoginAvailable },
     paths: channelPaths,
     openInBrowser: openInBrowser(hasNativeHost()),
-    // The window's navigation policy hands an http(s) address to the person's
-    // browser and keeps the window where it is (src-tauri/src/links.rs).
     gateway,
+    ownGatewayUrl: backend === "browser" ? window.location.origin : undefined,
     bridged: bridgedConnect(gateway !== undefined && backend === "host"),
     connectApp:
       gateway !== undefined && backend === "host"
         ? hostAppGateway(environment)
         : undefined,
     stage: environment.stage,
-    permissionGrants,
     reviewNotices: nativeNotices ? { sync: syncReviewNotices } : undefined,
     workspace: seeded?.workspace,
     sample,
     initialWorkspaceChosen: backend === "host" ? undefined : true,
     now: seeded?.now,
     issues: seeded?.issues,
+    terminals: seeded?.terminals,
     sshHostOps:
       backend === "host" && hasNativeHost()
         ? {
@@ -403,8 +392,6 @@ function startWindow(
       : undefined
   const store = makeDesktopStore(dependencies)
   void dependencies.sshHosts?.sync()
-  // A simplified composer shows no access shield, so a chat started from it
-  // begins at Auto approval rather than asking before every tool.
   followFeature("simplified-composer", (simplified) =>
     store.dispatch(
       workspaceActions.startingAccessSet({ mode: simplified ? "auto" : "ask" }),
@@ -416,15 +403,10 @@ function startWindow(
     const title = sessions[conversationId].title.trim()
     return title.length > 0 ? title : null
   })
-  // The window's voice call: the gateway mints it and names how to connect,
-  // from every transport it may name; the conversation is the store's.
   const voice = dependencies.voice
     ? new VoiceController({
         gateway: dependencies.voice,
-        transports: {
-          webrtc: webrtcTransport(createCaptureArbiter()),
-          scripted: scriptedTransport(),
-        },
+        transports: lazyTransports(createCaptureArbiter()),
         conversations: storeConversations(store),
         timers: {
           setTimeout: (run, ms) => window.setTimeout(run, ms),
@@ -432,12 +414,7 @@ function startWindow(
         },
       })
     : undefined
-  // While a call is open and its composer is not in view (this window is not
-  // the one in front, or shows other chats), its switches float on a pill, the
-  // host's second window. A browser has none, and there nothing is shown.
   if (voice) {
-    // A call goes on while no pane shows its chat: the window keeps following
-    // that chat, and a call whose chat is gone is ended.
     keepCallChat({
       call: voice,
       hold: (sessionId) => void store.dispatch(holdSession({ sessionId })),
@@ -452,8 +429,6 @@ function startWindow(
       pill: {
         set: setCallPill,
         onPress: (handler) => {
-          // Listening is asked for, and answers later: a follow stopped before
-          // then stops the listener as soon as it is there.
           let stop: (() => void) | null = null
           let stopped = false
           void onCallPillPress(handler).then(
@@ -471,8 +446,6 @@ function startWindow(
         return Object.hasOwn(sessions, sessionId) ? sessions[sessionId].title : null
       },
       onTitles: (listener) => store.subscribe(listener),
-      // Focuses the pane that shows the chat, or opens it when none does. Not
-      // the notice's path, which opens a chat only while a review waits in it.
       showChat: (sessionId) => void store.dispatch(openSession({ sessionId })),
     })
   }
@@ -490,16 +463,9 @@ function startWindow(
   const container = document.getElementById("root")
   if (!container) throw new Error("missing #root")
 
-  // Agent replies are drawn by Words, which compiles its WebAssembly as it
-  // loads; loading it now means the first reply never shows as plain text.
   void preloadReplyMarkdown()
-  // Code and diffs take their colours in workers, so a long chat scrolled
-  // quickly never waits on a highlighter.
   startHighlightWorkers()
 
-  /** Whether the workspace has read its index once: its gateway answers. Vault
-   * auto-unlock waits for it, so the dialog never asks a gateway that is not
-   * there yet and shows "Secure storage is unavailable" for it. */
   const readWorkspace = () => store.getState().workspace.status === "ready"
   function useWorkspaceRead(): boolean {
     return React.useSyncExternalStore(store.subscribe, readWorkspace)
@@ -510,49 +476,42 @@ function startWindow(
     return (
       <React.StrictMode>
         <StartupMounted />
-        <VaultProvider
-          source={dependencies.vault}
-          autoUnlock={hasNativeHost() && workspaceRead}
-        >
-          <AgentSetupProvider source={agentSetup}>
-            <Provider store={store}>
-              <WidgetRegistryProvider registry={dependencies.widgets}>
-                {/* A seeded page freezes `now`. A duration, such as the light's
-                  repaint, reads `elapsed` so that freeze cannot hold it open. */}
-                <ClockProvider now={dependencies.now} elapsed={dependencies.elapsed}>
-                  <SubagentsProvider source={dependencies.subagents}>
-                    {/* Every icon in the window resolves through the family chosen in Settings. */}
-                    <DesktopIconFamilyProvider>
-                      <McpServersProvider
-                        gateway={dependencies.mcpServers}
-                        // The app's own gateway is on this computer: its config
-                        // file can be opened here, where the host has an opener
-                        // (macOS, Linux). A browser's may be anywhere.
-                        openConfig={
-                          backend === "host" &&
-                          (host.kind === "macos" || host.kind === "linux")
-                            ? openGatewayConfig
-                            : undefined
-                        }
-                      >
-                        <GatewayRegistryProvider
-                          registry={dependencies.gatewayRegistry}
-                          sshHosts={dependencies.sshHosts}
+        <BrowserRuntimeProvider runtime={dependencies.browserRuntime}>
+          <VaultProvider
+            source={dependencies.vault}
+            dialog={WindowVaultDialog}
+            autoUnlock={hasNativeHost() && workspaceRead}
+          >
+            <AgentSetupProvider source={agentSetup}>
+              <Provider store={store}>
+                <WidgetRegistryProvider registry={dependencies.widgets}>
+                  <ClockProvider now={dependencies.now} elapsed={dependencies.elapsed}>
+                    <SubagentsProvider source={dependencies.subagents}>
+                      <DesktopIconFamilyProvider>
+                        <McpServersProvider
+                          gateway={dependencies.mcpServers}
+                          openConfig={
+                            backend === "host" &&
+                            (host.kind === "macos" || host.kind === "linux")
+                              ? openGatewayConfig
+                              : undefined
+                          }
                         >
-                          <ActiveWorkspaceProvider controller={activeWorkspace}>
-                            <LinkedDevicesProvider gateway={dependencies.linkedDevices}>
-                              <DevicesProvider gateway={dependencies.devices}>
-                                <OrgLinkProvider orgLink={dependencies.orgLink}>
-                                  <IssuesProvider
-                                    source={dependencies.issues}
-                                    timers={dependencies.issueTimers}
-                                    newId={dependencies.newId}
-                                  >
-                                    <ClipboardProvider write={writeClipboardText}>
-                                      <ToastsProvider toasts={dependencies.toasts}>
-                                        <WindowFailureLog.Provider
-                                          value={recordWindowFailure}
-                                        >
+                          <GatewayRegistryProvider
+                            registry={dependencies.gatewayRegistry}
+                            sshHosts={dependencies.sshHosts}
+                          >
+                            <ActiveWorkspaceProvider controller={activeWorkspace}>
+                              <LinkedDevicesProvider gateway={dependencies.linkedDevices}>
+                                <DevicesProvider gateway={dependencies.devices}>
+                                  <OrgLinkProvider orgLink={dependencies.orgLink}>
+                                    <IssuesProvider
+                                      source={dependencies.issues}
+                                      timers={dependencies.issueTimers}
+                                      newId={dependencies.newId}
+                                    >
+                                      <ClipboardProvider write={writeClipboardText}>
+                                        <ToastsProvider toasts={dependencies.toasts}>
                                           <SiteIconProvider render={faviconSiteIcon}>
                                             <HeldFilesProvider
                                               read={dependencies.heldFiles}
@@ -580,6 +539,9 @@ function startWindow(
                                                         available={environment.mockAgents}
                                                       >
                                                         <AgentRuntimesProvider
+                                                          descriptionsOf={
+                                                            dependencies.agentDescriptionsOf
+                                                          }
                                                           gateway={
                                                             dependencies.agentRuntimes
                                                           }
@@ -587,10 +549,16 @@ function startWindow(
                                                           pickFile={agentProgramPicker}
                                                           newId={dependencies.newId}
                                                         >
-                                                          <DecisionSettingsProvider
-                                                            gateway={
+                                                          <EnvironmentsProvider
+                                                            source={
+                                                              dependencies.settingsEnvironments
+                                                            }
+                                                            decisions={
                                                               dependencies.decisionSettings
                                                             }
+                                                            host={runtimeHost}
+                                                            pickFile={agentProgramPicker}
+                                                            newId={dependencies.newId}
                                                           >
                                                             <TerminalResumeProvider
                                                               gateway={
@@ -635,6 +603,9 @@ function startWindow(
                                                                             enterprise={
                                                                               dependencies.enterprise
                                                                             }
+                                                                            enterpriseAdmin={
+                                                                              dependencies.enterpriseAdmin
+                                                                            }
                                                                           >
                                                                             <SharesProvider
                                                                               gateway={
@@ -645,6 +616,11 @@ function startWindow(
                                                                               }
                                                                             >
                                                                               <InstalledAppsProvider
+                                                                                chooseAppFolder={
+                                                                                  pickers
+                                                                                    ? chooseAppFolder
+                                                                                    : undefined
+                                                                                }
                                                                                 gateway={
                                                                                   dependencies.installedApps
                                                                                 }
@@ -748,26 +724,68 @@ function startWindow(
                                                                                                     windowZoom
                                                                                                   }
                                                                                                 >
-                                                                                                  <RentedMachinesProvider
-                                                                                                    gateway={
-                                                                                                      dependencies.rentedMachines
+                                                                                                  <CloudProvider
+                                                                                                    sources={
+                                                                                                      dependencies.cloud
+                                                                                                    }
+                                                                                                    newId={
+                                                                                                      dependencies.newId
                                                                                                     }
                                                                                                   >
-                                                                                                    <DesktopWindow
-                                                                                                      hostKind={
-                                                                                                        host.kind
+                                                                                                    <AccountKeyApprovals
+                                                                                                      sources={
+                                                                                                        dependencies.ownCloud
                                                                                                       }
-                                                                                                      browserSurface={
-                                                                                                        host.kind ===
-                                                                                                        "browser"
-                                                                                                      }
-                                                                                                      inspectable={
-                                                                                                        import.meta
-                                                                                                          .env
-                                                                                                          .DEV
-                                                                                                      }
-                                                                                                    />
-                                                                                                  </RentedMachinesProvider>
+                                                                                                    >
+                                                                                                      <RentedMachinesProvider
+                                                                                                        gateway={
+                                                                                                          dependencies.rentedMachines
+                                                                                                        }
+                                                                                                        awayKeys={
+                                                                                                          dependencies.awayKeys
+                                                                                                        }
+                                                                                                      >
+                                                                                                        <SimulatorsContext.Provider
+                                                                                                          value={
+                                                                                                            dependencies.simulators
+                                                                                                          }
+                                                                                                        >
+                                                                                                          <MachineFoldersContext.Provider
+                                                                                                            value={
+                                                                                                              dependencies.machineFolders
+                                                                                                            }
+                                                                                                          >
+                                                                                                            <LibraryProvider
+                                                                                                              folders={
+                                                                                                                dependencies.libraryFolders
+                                                                                                              }
+                                                                                                            >
+                                                                                                              <SecretsProvider
+                                                                                                                value={
+                                                                                                                  dependencies.secrets
+                                                                                                                }
+                                                                                                              >
+                                                                                                                <DesktopWindow
+                                                                                                                  hostKind={
+                                                                                                                    host.kind
+                                                                                                                  }
+                                                                                                                  browserSurface={
+                                                                                                                    host.kind ===
+                                                                                                                    "browser"
+                                                                                                                  }
+                                                                                                                  inspectable={
+                                                                                                                    import.meta
+                                                                                                                      .env
+                                                                                                                      .DEV
+                                                                                                                  }
+                                                                                                                />
+                                                                                                              </SecretsProvider>
+                                                                                                            </LibraryProvider>
+                                                                                                          </MachineFoldersContext.Provider>
+                                                                                                        </SimulatorsContext.Provider>
+                                                                                                      </RentedMachinesProvider>
+                                                                                                    </AccountKeyApprovals>
+                                                                                                  </CloudProvider>
                                                                                                 </WindowZoomProvider>
                                                                                               </ColorSchemeCodeBlocks>
                                                                                             </TooltipProvider>
@@ -787,7 +805,7 @@ function startWindow(
                                                                 </PermissionGrantsProvider>
                                                               </PermissionRulesProvider>
                                                             </TerminalResumeProvider>
-                                                          </DecisionSettingsProvider>
+                                                          </EnvironmentsProvider>
                                                         </AgentRuntimesProvider>
                                                       </LaunchSourcesProvider>
                                                     </NativeHooksProvider>
@@ -796,31 +814,28 @@ function startWindow(
                                               </TerminalSourceProvider>
                                             </HeldFilesProvider>
                                           </SiteIconProvider>
-                                        </WindowFailureLog.Provider>
-                                      </ToastsProvider>
-                                    </ClipboardProvider>
-                                  </IssuesProvider>
-                                </OrgLinkProvider>
-                              </DevicesProvider>
-                            </LinkedDevicesProvider>
-                          </ActiveWorkspaceProvider>
-                        </GatewayRegistryProvider>
-                      </McpServersProvider>
-                    </DesktopIconFamilyProvider>
-                  </SubagentsProvider>
-                </ClockProvider>
-              </WidgetRegistryProvider>
-            </Provider>
-          </AgentSetupProvider>
-        </VaultProvider>
+                                        </ToastsProvider>
+                                      </ClipboardProvider>
+                                    </IssuesProvider>
+                                  </OrgLinkProvider>
+                                </DevicesProvider>
+                              </LinkedDevicesProvider>
+                            </ActiveWorkspaceProvider>
+                          </GatewayRegistryProvider>
+                        </McpServersProvider>
+                      </DesktopIconFamilyProvider>
+                    </SubagentsProvider>
+                  </ClockProvider>
+                </WidgetRegistryProvider>
+              </Provider>
+            </AgentSetupProvider>
+          </VaultProvider>
+        </BrowserRuntimeProvider>
       </React.StrictMode>
     )
   }
 
-  createRoot(container, {
-    onUncaughtError: reportWithComponents,
-    onCaughtError: reportWithComponents,
-  }).render(
+  recorded.rootIn(container).render(
     <RootBoundary>
       <DesktopRoot />
     </RootBoundary>,

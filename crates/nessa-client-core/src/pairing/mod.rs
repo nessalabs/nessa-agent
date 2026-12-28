@@ -23,6 +23,6 @@ pub use owner_recovery::{
 };
 mod client;
 pub use client::{
-    IntroducingAccount, NativeClientError, NativeEnrollmentClient, NativeRetryOutcome,
+    IntroducingKey, NativeClientError, NativeEnrollmentClient, NativeRetryOutcome,
     PhoneIntroduction,
 };

@@ -5,7 +5,6 @@ import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { StatusLabel, type StatusLabelTone } from "@nessa-ui/react/status-label"
 import { noteAuthorLabel, noteStateLabel, personName, type Note } from "../model"
 
-/** How a note's state reads at a glance; the words say what it is. */
 const stateTones: Record<Note["deliveryState"], StatusLabelTone> = {
   recorded: "neutral",
   pending: "active",
@@ -13,16 +12,6 @@ const stateTones: Record<Note["deliveryState"], StatusLabelTone> = {
   retired: "bad",
 }
 
-/**
- * What it says is shown as it was left, as plain text and not as markdown
- * (`transcript-note.test.tsx`), and a long word wraps rather than widening the
- * transcript (`transcript-notes.mjs`). The surface it was
- * left from is a name the window did not choose, so it is isolated from the
- * words around it.
- *
- * The one row for every transcript that shows notes: the panel's and the
- * desktop window's.
- */
 export function TranscriptNote({
   note,
   bubble = kitBubble,
@@ -115,10 +104,6 @@ function OwnerNote({
   )
 }
 
-/**
- * A comment someone the chat is shared with left: one quiet line under the
- * turn it follows, their mark and name, then what they said.
- */
 function CommentRow({
   note,
   person,
@@ -160,7 +145,6 @@ function CommentRow({
   )
 }
 
-/** The notes placed at one point of a transcript, in the order they were left; nothing for none. */
 export function TranscriptNotes({ notes }: { notes: readonly Note[] }) {
   return notes.map((note) => <TranscriptNote key={note.id} note={note} />)
 }

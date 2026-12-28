@@ -3,8 +3,9 @@ id: desktop-workspace-enterprise-settings
 title: See the enterprise in Settings
 kind: statechart
 status: implemented
+sourceRevision: "9603be0070d0fdd079ec78b1308c8a05880b3f3b"
 parent: desktop-workspace
-summary: Settings › Teams › Enterprise reads enterprise.status from the active
+summary: Settings › Enterprise reads enterprise.get from the active
   gateway when it opens and again a minute after each read settles, and shows
   what the gateway answered. An answer to an older ask, or to another gateway,
   moves nothing; a failed read again keeps what was shown and says so.
@@ -27,14 +28,14 @@ diagramLinks: {}
 
 # See the enterprise in Settings
 
-A person opens Settings › Teams › Enterprise. The page shows the enterprise
+A person opens Settings › Enterprise. The page shows the enterprise
 the active gateway's organization is in, from the signed view that gateway
 holds: its name, the caller's role where the gateway names one, how old the
 view is, and the organizations it lists. An organization alone in its
 enterprise of one shows its name and "Just this organization".
 
-The gateway's side is the organization link (`enterprise.status`,
-`crates/nessa-gateway/src/enterprise/`); the contract is section 7 of
+The gateway's side is the organization link (`enterprise.get`,
+`crates/nessa-enterprise/src/link/`); the contract is section 7 of
 `docs/design/enterprise-layer/contracts.md`, and the rule is ENTORG-015 in
 `design/features/enterprise/enterprise-membership.md`.
 
@@ -42,17 +43,17 @@ The gateway's side is the organization link (`enterprise.status`,
 
 | Fact | Owner | The window |
 | --- | --- | --- |
-| Which enterprise, its name, its organizations and their state | the gateway's view cache | shows `enterprise.status` as answered, in its order |
+| Which enterprise, its name, its organizations and their state | the gateway's view cache | shows `enterprise.get` as answered, in its order |
 | Whether the view is too old for work across organizations | the gateway (`view.fresh`) | says "Sharing paused" only when the gateway says so |
 | How old the view is | the gateway (`view.ageMs`) | whole minutes of the last answer |
-| The caller's role | the gateway (`role`, null in a served enterprise until E3) | shown only when named |
+| The caller's role | the gateway (`role`, from the held view's enterprise admins) | shown only when named |
 | Which answer is shown | `teamReadReducer` | the newest answered ask for the gateway asked about now |
 | When to read | `useVisibilityPoll` (after settle, immediate) | every read, the first and each Try again included: on open, then a minute after each read settles, while the page is open and visible |
 
 The window never ages the view itself and never decides whether it is fresh.
-Your own organization's page changes only what the gateway offers today, the
-organization rule and the leave (below); joining, people and sharing across
-organizations wait for their gateway methods (ENT-2d, ENT-3, ENT-4, ENT-5).
+Your own organization's page changes the organization rule and leaves (below).
+Joining, invites, admins and people are in
+[Join an enterprise and run its people](enterprise-admin-screens.md).
 
 ## A read and what it shows
 
@@ -62,8 +63,8 @@ stateDiagram-v2
     Reading --> OfOne: answer for this key, newer than the one shown, ofOne
     Reading --> Served: answer for this key, newer than the one shown, not ofOne
     Reading --> Reading: answer for another key or an older ask / dropped
-    Reading --> NotConfigured: refused enterprise_not_configured
-    Reading --> NoView: refused enterprise_unavailable / Try again
+    Reading --> NotConfigured: refused not_supported
+    Reading --> NoView: refused unavailable / Try again
     Reading --> Failed: any other failure / Try again
     NoView --> Reading: Try again, or the next poll
     Failed --> Reading: Try again, or the next poll
@@ -93,8 +94,9 @@ and compares each page with an oracle written from this chart.
 a shown enterprise answers an ask about the gateway asked about now. Both fail
 when the reducer stops dropping older answers or answers for another key.
 `enterprise-tab.test.tsx` covers each page, the minute poll and that it leaves
-no timer behind. The eval story `enterprise-settings-window` opens the page in
-a real window on a gateway alone in its enterprise of one.
+no timer behind. The eval story `enterprise-settings-window` checks in a real
+window that a gateway alone in its enterprise of one lists no Enterprise page
+(WORKSP-005).
 
 ## Your organization's rule and leaving
 
@@ -103,8 +105,8 @@ view carries no other organization's rule.
 
 | Fact | Owner | The page |
 | --- | --- | --- |
-| The rule and the registry revision | `org.policy.get` (the organization's registry) | shows it as read |
-| Whether a change is allowed | the gateway (Cedar `org.policy.set`, grant `credential.manage` for the leave) | offers it to everyone, shows the refusal |
+| The rule and the registry revision | `organization.getPolicy` (the organization's registry) | shows it as read |
+| Whether a change is allowed | the gateway (Cedar `organization.manage`) | offers it to everyone, shows the refusal |
 | Which save or leave is in flight | `orgEditReducer` | one save and one leave, each under its own number; an answer to any other number changes nothing |
 | The state after a leave | the held view | reads the status again once the leave is answered |
 

@@ -16,7 +16,7 @@ in Rust (`turn_running`), not by Cedar.
 ## Observations and assumptions
 
 - The policy is
-  `crates/nessa-conversation/src/infrastructure/access_policy/cedar/sandboxes.cedar`,
+  `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/sandboxes.cedar`,
   in the conversation access bundle. Which hosts are listed and with which
   origin is the egress allow list's to read; Cedar is handed the origin.
 - These rules hold for a person-owned chat in the table; a team-owned chat is
@@ -38,5 +38,5 @@ in Rust (`turn_running`), not by Cedar.
 
 ## Verification
 
-- `crates/nessa-conversation/tests/conversation/sandboxes_policy.rs`
+- `crates/nessa-conversation-stores/tests/conversation/sandboxes_policy.rs`
 - `verification/eval/enterprise/stories/sandbox-egress-isolation.ts`

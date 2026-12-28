@@ -1,7 +1,6 @@
-//! The one current private outbox schema.
 use super::{codec::check_row_bytes, cursor::row_error, unavailable};
 use crate::application::OutboxError;
-use nessa_local_database::rusqlite::{Connection, Result as SqlResult, Row};
+use nessa_data::local::rusqlite::{Connection, Result as SqlResult, Row};
 
 pub(super) const SCHEMA: &str = include_str!("schema.sql");
 
@@ -32,8 +31,6 @@ fn definitions(connection: &Connection, limit: i64) -> Result<Vec<SchemaEntry>, 
     rows.collect::<Result<Vec<_>, _>>().map_err(row_error)
 }
 
-/// SQLite's normalized definitions enforce the one current owned schema,
-/// including immutable facts, intent references and transactional cleanup.
 pub(super) fn validate(connection: &Connection) -> Result<(), OutboxError> {
     let expected = Connection::open_in_memory().map_err(unavailable)?;
     expected.execute_batch(SCHEMA).map_err(unavailable)?;

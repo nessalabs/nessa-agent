@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, nessaClient, person, story } from "../../src/index.ts"
 import { refused } from "../refusal.ts"
 import { teamChannel, teamWith } from "../team-work.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -19,32 +20,31 @@ export default story(
     const owner = await people.owner.client()
     const ada = await people.ada.client()
     const { groupId, rootId } = await teamWith(owner, people.ada.membershipId)
-    const other = await owner.groups.create(
-      (await owner.groups.list()).revision,
-      rootId,
-      "other",
-    )
+    const other = await owner.organization.createGroup({
+      ifRevision: (await owner.organization.listGroups()).revision,
+      parentId: rootId,
+      name: "other",
+    })
     const made = await teamChannel(ada, agents.codex, groupId, `within-${seed}`)
-    const { principalId: ownerId } = await owner.auth.session()
+    const { principalId: ownerId } = await owner.connection.get()
     const moveTo = (to: { kind: "person" | "group"; id: string }, tag: string) =>
-      ada.channels.transfer({
-        requestId: `${tag}-${seed}`,
-        channelId: made.channelId,
-        to,
-      })
+      ada.organization.setOwner(
+        { projectId: made.projectId, to },
+        { requestId: `${tag}-${seed}` },
+      )
     assert.equal(
       await refused(moveTo({ kind: "person", id: ownerId }, "person"), channelRefusal),
-      "forbidden",
+      "not_allowed",
     )
     assert.equal(
       await refused(
         moveTo({ kind: "group", id: other.groupId }, "group"),
         channelRefusal,
       ),
-      "forbidden",
+      "not_allowed",
     )
-    const still = (await ada.channels.list()).channels.find(
-      (channel) => channel.channelId === made.channelId,
+    const still = (await everyProject(ada)).channels.find(
+      (channel) => channel.projectId === made.projectId,
     )
     assert.deepEqual(still?.owner, { kind: "group", id: groupId })
     const adaId = people.ada.principalId

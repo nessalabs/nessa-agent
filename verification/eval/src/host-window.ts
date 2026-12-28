@@ -1,7 +1,7 @@
 import { resolve } from "node:path"
 import type { Page } from "playwright"
 import zoom from "../../../src/host/window-zoom.json" with { type: "json" }
-import type { DesktopHost, HostAsks } from "./api.ts"
+import type { AppFolderPick, DesktopHost, HostAsks } from "./api.ts"
 import { repoRoot } from "./capabilities.ts"
 import { gatewayHost } from "./desktop-host.mjs"
 
@@ -74,12 +74,14 @@ type HostGlobals = {
   __fakeHostAppGrantChanges: HostAsks["appGrantChanges"]
   __fakeHostPicked: HostAsks["picked"]
   __fakeHostZooms: HostAsks["zooms"]
+  __fakeHostWindowActs: HostAsks["windowActs"]
   __fakeHostReplays: number
   __fakeHostAppAnswers: boolean[]
   __fakeHostPicks: {
     folders: (string | null)[]
     resources: (readonly string[])[]
     programs: (string | null)[]
+    appFolders: (AppFolderPick | null)[]
   }
   __fakeHostEmit(event: string, payload: unknown): number
   __TAURI_INTERNALS__: { invoke(command: string, args: unknown): Promise<unknown> }
@@ -99,6 +101,7 @@ export function desktopHost(page: Page): DesktopHost {
           appGrantChanges: host.__fakeHostAppGrantChanges,
           picked: host.__fakeHostPicked,
           zooms: host.__fakeHostZooms,
+          windowActs: host.__fakeHostWindowActs,
           replays: host.__fakeHostReplays,
         })
       }),
@@ -108,16 +111,18 @@ export function desktopHost(page: Page): DesktopHost {
       }, answers),
     queuePicks: (picks) =>
       page.evaluate(
-        ({ folders, resources, programs }) => {
+        ({ folders, resources, programs, appFolders }) => {
           const queue = (window as unknown as HostGlobals).__fakeHostPicks
           queue.folders.push(...folders)
           queue.resources.push(...resources)
           queue.programs.push(...programs)
+          queue.appFolders.push(...appFolders)
         },
         {
           folders: [...(picks.folders ?? [])],
           resources: [...(picks.resources ?? [])],
           programs: [...(picks.programs ?? [])],
+          appFolders: [...(picks.appFolders ?? [])],
         },
       ),
     appGrants: (appId) =>

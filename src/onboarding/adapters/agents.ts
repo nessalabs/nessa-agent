@@ -1,24 +1,21 @@
-import { agentsDescribe, type AgentsDescribeResult } from "@nessa/client"
+import { agentsDescribe, type ClientGroups } from "@nessa/client/internal"
 import {
   agentChoice,
   agentChoices,
-  describedAtOrAfter,
   learnAgents,
   supersedes,
+  windowAgents,
+  type AgentDescriptions,
   type DescribedStamp,
 } from "../model/onboarding"
 import type { AgentId, AgentReadiness, AgentReadinessReport } from "../model/onboarding"
 import type { AgentReadinessAnswer, AgentReadinessSource } from "../application/ports"
 
-/**
- * Learn every agent a connected gateway describes, each time a client is
- * adopted. Every composition root feeds the registry through this one call,
- * so a window that never opens setup still knows its agents.
- */
 export function learnAgentsFrom(
   follow: (listener: (client: DescribingClient) => void) => () => void,
   listed: (listener: (stamp: DescribedStamp) => void) => () => void,
   after: (ms: number, run: () => void) => () => void,
+  agents: AgentDescriptions = windowAgents,
 ): () => void {
   let stopped = false
   let current: DescribingClient | undefined
@@ -31,20 +28,20 @@ export function learnAgentsFrom(
   const owed = () =>
     current !== undefined &&
     (learnedFrom !== current ||
-      (wanted !== undefined && wanted !== answeredFor && !describedAtOrAfter(wanted)))
+      (wanted !== undefined && wanted !== answeredFor && !agents.atOrAfter(wanted)))
   const read = () => {
     const client = current
     if (stopped || !client || reading || cancelRetry || !owed()) return
     reading = true
     const askedFor = wanted
     void Promise.resolve()
-      .then(() => client.agents.describe())
+      .then(() => client.agents.listDetails())
       .then(
         (answer) => {
           reading = false
           if (stopped || client !== current) return read()
           failures = 0
-          learnAgents(answer)
+          agents.learn(answer)
           learnedFrom = client
           answeredFor = askedFor
           read()
@@ -93,21 +90,14 @@ function retryDelay(failures: number): number {
 const DESCRIBE_RETRY_MS = 1000
 const DESCRIBE_RETRY_MAX_MS = 30_000
 
-interface DescribingClient {
-  readonly agents: { describe(): Promise<AgentsDescribeResult> }
+export interface DescribingClient {
+  readonly agents: Pick<ClientGroups["agents"], "listDetails">
 }
 
-/** The gateway's pre-authentication surface, relative to wherever it answers. */
 const AGENTS_PATH = "/onboarding/agents"
 
-/** Where the same gateway describes every agent its build knows. */
 const DESCRIBED_PATH = "/onboarding/described"
 
-/** What the gateway says about one agent. Unknown states are not trusted.
- *
- * `not-supported` and `unknown` are deliberately not accepted here: the first
- * is a fact about Nessa's own listing and the second is the absence of an
- * answer. Neither is something a runtime gets to assert. */
 const REPORTABLE = [
   "ready",
   "needs-authentication",
@@ -121,14 +111,6 @@ function known(value: unknown): AgentReadiness | undefined {
     : undefined
 }
 
-/** Which agent the gateway is talking about, if it is one the gateway described.
- *
- * Read off the description rather than written out again, so adding an agent
- * there is what adds it here. The report is keyed by agent, and a key is a name only
- * if it is one of ours: left as any string the gateway sent, `id: "constructor"`
- * wrote a property onto the report that shadowed the one every object already
- * has, and `id: "__proto__"` was swallowed by the prototype setter instead of
- * being stored — so the report neither held what arrived nor said it had not. */
 function listed(value: unknown): AgentId | undefined {
   return typeof value === "string" ? agentChoice(value)?.id : undefined
 }
@@ -145,40 +127,18 @@ function readReport(body: unknown): AgentReadinessReport | undefined {
   return report
 }
 
-// The server bounds its machine probe at five seconds; allow the same budget
-// again for transport and JSON delivery. One timer covers the entire request.
 function scheduleReadinessDeadline(elapsed: () => void): () => void {
   const timer = setTimeout(elapsed, 10_000)
   return () => clearTimeout(timer)
 }
-
-/**
- * Ask the gateway which agents could actually start here, over HTTP.
- *
- * This is the one thing setup asks before authenticating, because it is asked
- * *while* setting up — there is no session yet and nothing to authenticate
- * with. The gateway answers it unauthenticated for that reason.
- *
- * Where it answers is configuration, not a constant: `baseUrl` comes from the
- * environment seam so this file never reads `import.meta.env` and never has to
- * know a port number. An empty base means this page's own origin, which is how
- * a browser preview reaches the gateway through the dev server's proxy.
- *
- * Not getting an answer is reported as not getting an answer. A gateway that is
- * not running is a thing the person can fix, and saying "not available" about
- * the agent instead hid that from them.
- */
 
 export function httpAgentReadiness({
   baseUrl,
   fetch = globalThis.fetch,
   scheduleDeadline = scheduleReadinessDeadline,
 }: {
-  /** Where the gateway answers, with no trailing slash. "" is this origin. */
   baseUrl: string | (() => Promise<string>)
-  /** Injected for tests; the page's own `fetch` otherwise. */
   fetch?: typeof globalThis.fetch
-  /** Timer seam: schedule the request deadline and return its cancellation. */
   scheduleDeadline?: (elapsed: () => void) => () => void
 }): AgentReadinessSource {
   return {
@@ -189,8 +149,6 @@ export function httpAgentReadiness({
       const timedOut = new Promise<AgentReadinessAnswer>((resolve) => {
         cancelDeadline = scheduleDeadline(() => {
           if (settled) return
-          // Publish timeout before abort: body rejection is an unreadable
-          // answer, whereas an expired request has no current answer to give.
           resolve({ ok: false, reason: "unreachable" })
           controller.abort()
         })
@@ -229,8 +187,6 @@ export function httpAgentReadiness({
         return { ok: true, agents }
       })()
       try {
-        // Abort asks a cooperative transport to stop. The race also bounds a
-        // transport or body implementation that fails to settle after abort.
         return await Promise.race([reading, timedOut])
       } finally {
         settled = true
@@ -241,7 +197,7 @@ export function httpAgentReadiness({
 }
 
 export interface ReadinessRefreshClient {
-  readonly agents: { runtimeStatus(): Promise<unknown> }
+  readonly agents: { listRuntimes(): Promise<unknown> }
 }
 
 export function refreshedAgentReadiness(
@@ -255,7 +211,7 @@ export function refreshedAgentReadiness(
       if (held) {
         let cancel: () => void = () => undefined
         await Promise.race([
-          held.agents.runtimeStatus().catch(() => undefined),
+          held.agents.listRuntimes().catch(() => undefined),
           new Promise<void>((resolve) => {
             cancel = scheduleDeadline(resolve)
           }),
@@ -267,7 +223,6 @@ export function refreshedAgentReadiness(
   }
 }
 
-/** Read the verified host-assigned endpoint; an absent publication is not a stage port. */
 export function assignedAgentReadiness({
   endpoint,
   ...dependencies

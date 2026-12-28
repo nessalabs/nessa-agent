@@ -1,15 +1,3 @@
-/**
- * An MCP App's view in a place (ADR 344, #349): the sandbox proxy's frame,
- * spoken to through the bridge, and what the host says around it — the
- * plugin's name while it loads, one line when it cannot be shown, and notices
- * above it while it runs (`model/app-view.ts`).
- *
- * One bridge per view, for the life of the view — one mount of the app, with
- * its own `instanceId`: a call or a context that changes is handed to it; a
- * call of another view (`callView`) is drawn by a new one; a place that goes
- * takes the frame, the bridge and its listener with it (`remove`), and nothing
- * is posted after.
- */
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { HostContext, WidgetPlace } from "../../model/widget-state"
 import type { AppWidgetPlugin, WidgetHost } from "../../ui/plugin"
@@ -22,10 +10,8 @@ import { callView, type AppCall } from "../model/tool-call"
 import { useAppCall } from "./use-app-call"
 import "./app-view.css"
 
-/** The attribute on an app's proxy frame; its value is the place it is drawn in. */
 export const appFrameAttribute = "data-app-frame"
 
-/** The height an inline app is drawn at until it says how tall it is. */
 const inlineHeight = 160
 
 export function AppView({
@@ -42,7 +28,6 @@ export function AppView({
   context: HostContext
 }) {
   const read = useAppCall(plugin, id)
-  // The answer said ready, so the call is known; it can go between the two reads.
   if (read.kind !== "known") return null
   return (
     <AppFrame
@@ -69,12 +54,9 @@ function AppFrame({
   context: HostContext
 }) {
   const [view, setView] = useState(firstView)
-  // The bridge is one call's: another call is another view (`callView`).
   const drawnAs = callView(call)
   const bridge = useRef<AppBridge | undefined>(undefined)
   const transport = useRef<FrameTransport | undefined>(undefined)
-  // What this render was given, for a bridge that outlives it: kept first,
-  // before the effects below read it (effects run in the order written).
   const latest = useRef({ host, call, context })
   useEffect(() => {
     latest.current = { host, call, context }

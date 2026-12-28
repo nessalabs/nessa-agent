@@ -24,7 +24,6 @@ use zeroize::Zeroizing;
 pub(super) const ORIGINAL_FILE: &str = "owner-phone-original";
 const RESERVED: &[u8; 4] = b"NSOR";
 const PREPARED: &[u8; 4] = b"NSOK";
-// Six bounded identifiers, UUID, pin, largest numeric endpoint and optional seed.
 const MAX_BYTES: usize = 4
     + 16
     + 6 * (2 + MAX_IDENTIFIER_BYTES)
@@ -120,14 +119,11 @@ impl OwnerPhoneOriginalStore for FilePairingState {
             .operation
             .lock()
             .map_err(|_| PrivateStateError::Unavailable)?;
-        // The existing enrollment owner also rejects mixed original/enrollment files.
         self.load_client()?;
         let Some(bytes) = self.read_bounded(ORIGINAL_FILE, MAX_BYTES)? else {
             return Ok(None);
         };
         let saved = decode(&bytes)?;
-        // Current file bytes alone are not a durable acknowledgement. The existing
-        // owner verifies its named handle, fsyncs the file/directory and retains typed refusal.
         self.reconcile(ORIGINAL_FILE, &bytes)?;
         Ok(Some(saved))
     }
@@ -187,7 +183,6 @@ fn encode(
     Ok(bytes)
 }
 fn public_key(key: &PrivateKeyMaterial) -> Result<[u8; DeviceKey::LENGTH], PrivateStateError> {
-    // Existing crypto owns derivation; the temporary native seed copy is erased.
     NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new(*key.expose_bytes())))
         .map(|identity| identity.public_key())
         .map_err(|_| PrivateStateError::Corrupt)

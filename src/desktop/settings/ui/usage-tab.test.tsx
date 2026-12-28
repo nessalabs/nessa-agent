@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { configureStore } from "@reduxjs/toolkit"
 import { afterEach, beforeEach, expect, it } from "vitest"
-import { NessaRpcError } from "@nessa/client"
+import { NessaRpcError } from "@nessa/client/internal"
 import { ClockProvider } from "../../../clock"
 import { changeFeatures } from "../../app-mode"
 import type { LimitChange, Limits, UsageSummary } from "../../usage"
@@ -43,14 +43,15 @@ const teams = {
   list: async () => ({
     revision: 1,
     teams: [
-      { id: "org", parentId: null, name: "Nessa Labs", memberCount: 2 },
-      { id: "design", parentId: "org", name: "Design", memberCount: 1 },
+      { groupId: "org", parentId: null, name: "Nessa Labs", memberCount: 2 },
+      { groupId: "design", parentId: "org", name: "Design", memberCount: 1 },
     ],
   }),
   people: async () => [
     { principalId: "mira", membershipId: "m-mira", name: "Mira", revision: 1 },
   ],
-  profiles: async () => ({ revision: 1, profiles: [] }),
+  membership: async () => "gateway" as const,
+  profiles: async () => ({ revision: 1, profiles: [], models: [] }),
   modelKeys: async () => ({ revision: 1, keys: [], fallsBackToOrganization: false }),
 } as unknown as TeamsGateway
 
@@ -84,12 +85,12 @@ const store = configureStore({
   reducer: () => ({ workspace: { channels: [], sessions: {}, catalogs: {} } }),
 })
 
-async function show(usage: UsageGateway, Tab = UsageTab) {
+async function show(usage: UsageGateway, Tab = UsageTab, from: TeamsGateway = teams) {
   await act(async () =>
     root.render(
       <Provider store={store}>
         <ClockProvider now={now} elapsed={elapsed}>
-          <TeamsProvider gateway={teams} usage={usage}>
+          <TeamsProvider gateway={from} usage={usage}>
             <Tab />
           </TeamsProvider>
         </ClockProvider>
@@ -145,7 +146,7 @@ it("[USAGE-002|test|rereads-after-refusal] a refused change shows the reason and
       limits: async () => (reads++ === 0 ? first : second),
       change: async (revision, change) => {
         sent.push([revision, change])
-        if (sent.length === 1) throw new NessaRpcError("revision_conflict", "moved")
+        if (sent.length === 1) throw new NessaRpcError("revision_moved", "moved")
         return revision + 1
       },
     }),
@@ -177,7 +178,7 @@ it("[USAGE-002|test|rereads-after-refusal] a refused change shows the reason and
 
 it("[USAGE-006|test|member-sees-no-amounts] a member is told only an admin sees usage, and a team page has no cost limit", async () => {
   const refuse = async (): Promise<never> => {
-    throw new NessaRpcError("forbidden", "admins only")
+    throw new NessaRpcError("not_allowed", "admins only")
   }
   const member = gateway({ limits: refuse, summary: refuse, days: refuse })
   await show(member)
@@ -292,4 +293,36 @@ it("[USAGE-008|test|limits-reread-retried] limits that cannot be read again afte
   await act(async () => {})
   expect(again()).toBeUndefined()
   expect(cell()?.textContent).toBe("Set limit")
+})
+
+it("[USAGE-009|test|rows-wait-for-names] rows wait for the names, and a team that is gone is named in words", async () => {
+  const id = "b5a84251-d989-49d7-a22a-cab54da343a5"
+  let answer: () => void = () => {}
+  const read = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  const slow = {
+    ...teams,
+    people: async (group: string) => {
+      await read
+      return teams.people(group)
+    },
+  } as TeamsGateway
+  const [row] = summaryOf(10).rows
+  if (!row) throw new Error("no row")
+  await show(
+    gateway({
+      summary: async () => ({
+        ...summaryOf(10),
+        rows: [{ ...row, subject: { kind: "team", id } }],
+      }),
+    }),
+    UsageTab,
+    slow,
+  )
+  expect(host.textContent).not.toContain("Deleted team")
+  await act(async () => answer())
+  expect(host.textContent).toContain("Deleted team")
+  expect(host.textContent).not.toContain(id)
+  expect(host.querySelectorAll("[data-usage-row] button")).toHaveLength(0)
 })

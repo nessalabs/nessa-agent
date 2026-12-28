@@ -3,14 +3,21 @@ import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
 import type { PublishedOutputs, RememberedPins } from "../../application/ports"
 import type { OutputPin } from "../../model/output-pins"
-import { fakeSource, keptFilter, roomyGrid, settle, type FakeSource } from "../../testing"
 import {
+  artifactIn,
+  fakeSource,
+  keptFilter,
+  roomyGrid,
+  settle,
+  type FakeSource,
+} from "../../testing"
+import {
+  deleteOutput,
   followWorkspace,
   loadWorkspace,
   openSession,
   pinOutput,
   refreshOutputs,
-  unpublishOutput,
 } from "./commands"
 
 const file = {
@@ -19,7 +26,7 @@ const file = {
   version: 1,
   name: "report.html",
   digest: "sha256:" + "a".repeat(64),
-  mimeType: "text/html",
+  mediaType: "text/html",
   size: 12,
 }
 
@@ -90,19 +97,19 @@ it("reads the session's outputs again on Refresh, whatever read is on its way", 
 })
 
 it("deletes through the window's outputs and reads the view again, answered or not", async () => {
-  const unpublish = vi
-    .fn<PublishedOutputs["unpublish"]>()
+  const remove = vi
+    .fn<PublishedOutputs["delete"]>()
     .mockResolvedValueOnce(undefined)
     .mockRejectedValueOnce(new Error("attachment_cleanup_unavailable"))
-  const { store, fake } = await shown({ outputs: { unpublish } })
+  const { store, fake } = await shown({ outputs: { delete: remove } })
   expect(store.getState().workspace.outputsDeletable).toBe(true)
   const before = reads(fake)
-  await store.dispatch(unpublishOutput({ sessionId: "a", file }))
+  await store.dispatch(deleteOutput(artifactIn("a", file.artifactId)))
   await settle()
-  expect(unpublish).toHaveBeenLastCalledWith("a", file.artifactId)
+  expect(remove).toHaveBeenLastCalledWith(artifactIn("a", file.artifactId))
   expect(reads(fake)).toBe(before + 1)
   await expect(
-    store.dispatch(unpublishOutput({ sessionId: "a", file })),
+    store.dispatch(deleteOutput(artifactIn("a", file.artifactId))),
   ).rejects.toThrow()
   await settle()
   expect(reads(fake)).toBe(before + 2)
@@ -112,7 +119,7 @@ it("offers no Delete where the window cannot delete", async () => {
   const { store } = await shown()
   expect(store.getState().workspace.outputsDeletable).toBe(false)
   await expect(
-    store.dispatch(unpublishOutput({ sessionId: "a", file })),
+    store.dispatch(deleteOutput(artifactIn("a", file.artifactId))),
   ).rejects.toThrow()
 })
 
@@ -138,9 +145,38 @@ it("reads pins kept from the last launch into the first state", async () => {
     sessionId: "a",
     artifactId: file.artifactId,
     name: file.name,
-    mimeType: file.mimeType,
+    mimeType: file.mediaType,
     size: file.size,
   }
   const { store } = await shown({ outputPins: keptPins([pin]) })
   expect(store.getState().workspace.outputPins).toEqual([pin])
+})
+
+it("CHATMOVE-009: keeps a pin with its file when the chat moves, and pins the copy it comes back to", async () => {
+  const { store, fake } = await shown()
+  publish(fake, [file])
+  store.dispatch(pinOutput({ sessionId: "a", file }))
+  await settle()
+  const pins = store.getState().workspace.outputPins
+  const held = store.getState().workspace.transcripts["a"]!
+  const words = (gatewayId: string, published: (typeof file)[], later: number) =>
+    fake.emit({
+      kind: "transcript",
+      transcript: {
+        ...held,
+        gatewayId,
+        published,
+        publishedTotal: published.length,
+        revision: held.revision + later,
+      },
+    })
+  words("gw-box", [], 1)
+  await settle()
+  expect(store.getState().workspace.outputPins).toBe(pins)
+  words("gw-box", [file], 2)
+  await settle()
+  expect(store.getState().workspace.outputPins).toMatchObject([{ gatewayId: "gw-box" }])
+  words("local", [], 3)
+  await settle()
+  expect(store.getState().workspace.outputPins).toMatchObject([{ gatewayId: "gw-box" }])
 })

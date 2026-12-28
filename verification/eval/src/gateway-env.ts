@@ -69,6 +69,8 @@ const KEPT_FROM_HOST = [
   "XDG_RUNTIME_DIR",
 ]
 
+export const SIGNED_OUT_KEY = "signed-out-gateway-placeholder"
+
 export function signedOutEnvironment(
   directory: string,
   host: HostEnvironment,
@@ -81,9 +83,9 @@ export function signedOutEnvironment(
   return {
     ...kept,
     HOME: join(directory, "home"),
-    ANTHROPIC_API_KEY: "signed-out-gateway-placeholder",
-    OPENCODE_API_KEY: "signed-out-gateway-placeholder",
-    KIRO_API_KEY: "signed-out-gateway-placeholder",
+    ANTHROPIC_API_KEY: SIGNED_OUT_KEY,
+    OPENCODE_API_KEY: SIGNED_OUT_KEY,
+    KIRO_API_KEY: SIGNED_OUT_KEY,
   }
 }
 
@@ -178,6 +180,7 @@ export function writeAgentConfig(
   path: string,
   workspace: string,
   agents: readonly AgentLaunch[],
+  mcpServers: readonly unknown[] = [],
 ) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   const existing: unknown = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {}
@@ -189,7 +192,7 @@ export function writeAgentConfig(
       agents: {
         workspace,
         selected: agents[0].kind,
-        mcpServers: [],
+        mcpServers,
         runtimes: Object.fromEntries(
           agents.map((agent) => [
             agent.kind,

@@ -165,12 +165,6 @@ describe("gateway entry reducer (#1531)", () => {
   })
 })
 
-/**
- * Random-order check of the reducer against the rules of the two models
- * (`GatewayEntry.tla`, `CloudBoxFind.tla`): a small world answers every job
- * from the box as it is when answered, delivers answers in any order,
- * lets every mount the entry ever made speak, and lets the cloud end the box.
- */
 describe("gateway entry reducer against the models' rules", () => {
   type Box = "running" | "sleeping" | "gone"
   interface Job {
@@ -179,7 +173,6 @@ describe("gateway entry reducer against the models' rules", () => {
     answer?: GatewayEntryEvent
   }
 
-  /** mulberry32: a small seeded generator whose low bits are usable. */
   function random(seed: number) {
     let value = seed >>> 0
     return (n: number) => {
@@ -198,8 +191,6 @@ describe("gateway entry reducer against the models' rules", () => {
     let nowMs = 0
     let mounts = 1
     const jobs: Job[] = []
-    // Ghosts for the rules.
-    // In some worlds the box runs but its gateway never answers.
     const silent = pick(3) === 0
     let shownMount = -1
     let authRefused = false
@@ -209,15 +200,10 @@ describe("gateway entry reducer against the models' rules", () => {
       const before = state
       const step = stepGatewayEntry(state, event, cloudBox, nowMs)
       state = step.state
-      // The connection the row may show: the last one the current mount
-      // opened and has not since dropped. The world knows every mount's
-      // words; the reducer is not asked which it took.
       if (from === before.mount) {
         if (event.kind === "connected") shownMount = from
         else if ("mount" in event) shownMount = -1
       }
-      // Refused credentials from the current mount, in any phase the mount
-      // still speaks in, are final.
       if (
         event.kind === "authRefused" &&
         from === before.mount &&
@@ -268,7 +254,6 @@ describe("gateway entry reducer against the models' rules", () => {
         }
         case "wake":
           if (box === "gone") return { kind: "wakeFailed", detail: "gone" }
-          // A reply can be lost: the box may wake even when the answer says no.
           if (pick(2) === 0) box = "running"
           return box === "running" && pick(3) > 0
             ? { kind: "wakeAnswered" }
@@ -310,7 +295,7 @@ describe("gateway entry reducer against the models' rules", () => {
                   "lost",
                   "lost",
                   "authRefused",
-                  "wrongGateway",
+                  "wrong_gateway",
                 ] as const
               )[pick(pick(20) === 0 ? 6 : 4)]!
             : "lost"

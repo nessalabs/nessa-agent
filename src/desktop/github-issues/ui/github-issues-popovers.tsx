@@ -29,13 +29,13 @@ import {
   UserCheck,
 } from "lucide-react"
 import {
+  CHECKS_LABELS,
   DEFAULT_BUCKET_ORDER,
   ISSUE_GROUP_LABELS,
   PR_BUCKETS,
   PR_GROUP_LABELS,
   SORT_LABELS,
   formatDuration,
-  safeHttpsUrl,
   type FeedItem,
   type FeedKind,
   type FilterFieldIcon,
@@ -49,6 +49,8 @@ import {
   type PrShowFlags,
   type SortKey,
 } from "../model/github-issues-model"
+import { safeHttpsUrl } from "../model/safe-https-url"
+import { composing } from "../../ui/composing"
 
 export interface PopoverPos {
   readonly top: number
@@ -173,6 +175,7 @@ export function FilterPopover<T extends FeedItem>({
           placeholder={activeField ? `${activeField.label}…` : "Filter by…"}
           onChange={(e) => setTerm(e.target.value)}
           onKeyDown={(e) => {
+            if (composing(e)) return
             if (e.key === "Backspace" && activeField && !term) {
               setSelectedFieldId(null)
             } else if (e.key === "Enter") {
@@ -484,11 +487,15 @@ export function StatusPopover({
           )
         })
       ) : (
-        <div className="gh-run ok">
-          <CircleCheck />
+        <div className={`gh-run ${pull.checks === "fail" ? "bad" : "ok"}`}>
+          {pull.checks === "fail" ? <CircleX /> : <CircleCheck />}
           <span className="nm">
             <b>
-              {ok.length > 0 ? `All ${ok.length} checks passed` : "No failing checks"}
+              {ok.length > 0
+                ? `All ${ok.length} checks passed`
+                : pull.checks === "fail"
+                  ? CHECKS_LABELS.fail
+                  : "No failing checks"}
             </b>
           </span>
         </div>

@@ -1,15 +1,9 @@
 // @vitest-environment jsdom
-/**
- * The preference every reader in the window shares: remembered where storage
- * allows, applied at once everywhere, and falling back rather than trusting a
- * stored value this build does not know.
- */
 import { act, StrictMode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { storedPreference } from "./stored-preference"
 
-/** Storage the test controls: a map, which can be made to refuse reads or writes. */
 const stored = new Map<string, string>()
 const refuse = { read: false, write: false }
 const storage = {
@@ -25,7 +19,6 @@ const storage = {
 
 const colour = storedPreference({
   key: "test.colour",
-  event: "test:colour",
   parse: (value) => (value === "red" || value === "blue" ? value : "grey"),
   storage: () => storage,
 })
@@ -47,7 +40,6 @@ beforeEach(() => {
   stored.clear()
   refuse.read = false
   refuse.write = false
-  // Storage cleared, as another window would: no refused choice carries over.
   window.dispatchEvent(new StorageEvent("storage", { key: null }))
   seen[0] = []
   seen[1] = []
@@ -147,7 +139,6 @@ describe("a stored preference", () => {
     act(() => colour.choose("red"))
     expect(colour.current()).toBe("red")
     expect(seen[1].at(-1)).toBe("red")
-    // Another window's change to the key is what is in force after it.
     refuse.write = false
     stored.set("test.colour", "blue")
     act(() => {

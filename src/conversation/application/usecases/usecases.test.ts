@@ -35,19 +35,20 @@ describe("local submission evidence", () => {
       content: textContent("Ship"),
     })
     expect(answered.conversations[0]!.draft).toEqual(textContent("half a thought"))
+    expect(answered.conversations[0]!.draftReset).toBeUndefined()
     const sent = beginSend(writing, { ...identity, content: textContent("Ship") })
     expect(sent.conversations[0]!.draft).toEqual([])
+    expect(sent.conversations[0]!.draftReset).toBe(1)
   })
   it("preserves exact content and permits a second queued draft", () => {
     const content = textContent("  code\n ")
     const pending = beginSend(emptyLocalTabs(), { ...identity, content })
-    // Named by the gateway, not here: the view carries its title.
     expect(pending.conversations[0]!.title).toBe("New chat")
     expect(pending.conversations[0]!.turns[0]).toMatchObject({
       from: "user",
       content,
       receipt: "sending",
-      executionId: "execution",
+      turnId: "execution",
       actionId: "action",
     })
     const second = beginSend(pending, {
@@ -70,7 +71,6 @@ describe("local submission evidence", () => {
       error: "offline",
     })
   })
-  /** A send refused before admission: the message was not taken, so the draft is back. */
   const refused = { kind: "refused", reupload: false } as const
 
   it("returns to idle after confirmed rejection without offering unknown-delivery retry", () => {
@@ -219,7 +219,6 @@ describe("openListed", () => {
       serverConversationId: listed.serverConversationId,
       serverReady: true,
     })
-    // Already open somewhere: nothing changes, not even which tab is in front.
     expect(openListed(asked, listed, { activate: false })).toBe(asked)
   })
 })

@@ -1,8 +1,3 @@
-//! Retained-relative filesystem mechanics for authenticated archive readers.
-//! These operations validate object kinds without imposing private-file DACLs
-//! on already authenticated public archive bytes. Publication uses the protected
-//! constructors in the parent module instead.
-
 use super::{relative, NativeObjectId, FILE_OPEN, FILE_OPEN_REPARSE_POINT};
 use crate::{unsafe_file, OpenMode};
 use std::{
@@ -28,7 +23,6 @@ use windows_sys::Win32::{
     System::IO::{IO_STATUS_BLOCK, IO_STATUS_BLOCK_0},
 };
 
-/// Type of a no-follow child entry observed through a retained parent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RelativeEntryKind {
     File,
@@ -37,8 +31,6 @@ pub enum RelativeEntryKind {
     Other,
 }
 
-/// Open one existing directory without following a final reparse point.
-/// Its caller owns the trust boundary for existing archive directory contents.
 pub fn open_relative_directory(parent: &File, name: &OsStr) -> io::Result<File> {
     let file = relative(
         parent,
@@ -55,8 +47,6 @@ pub fn open_relative_directory(parent: &File, name: &OsStr) -> io::Result<File> 
     Ok(file)
 }
 
-/// Open a regular archive or staging file relative to retained directory authority.
-/// Creation installs ordinary private permissions; this is not protected publish.
 pub fn open_relative_file(parent: &File, name: &OsStr, mode: OpenMode) -> io::Result<File> {
     if matches!(mode, OpenMode::CreateNew) {
         return super::create_protected_file_at(parent, name);
@@ -81,7 +71,6 @@ pub fn open_relative_file(parent: &File, name: &OsStr, mode: OpenMode) -> io::Re
         FILE_SHARE_READ
             | FILE_SHARE_WRITE
             | if matches!(mode, OpenMode::OpenOrCreate) {
-                // Restore lock files keep their name while their handle is held.
                 0
             } else {
                 FILE_SHARE_DELETE
@@ -94,28 +83,6 @@ pub fn open_relative_file(parent: &File, name: &OsStr, mode: OpenMode) -> io::Re
     Ok(file)
 }
 
-/// Rename an ordinary existing entry using native relative source authority.
-/// Protected publication roots must instead use their initial retained DELETE handle.
-pub fn rename_relative_entry_at(
-    from_parent: &File,
-    from: &OsStr,
-    to_parent: &File,
-    to: &OsStr,
-) -> io::Result<()> {
-    let source = relative(
-        from_parent,
-        from,
-        DELETE | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
-        FILE_OPEN,
-        FILE_OPEN_REPARSE_POINT,
-        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-        None,
-    )?;
-    super::super::information(&source)?;
-    super::rename_handle_at(&source, to_parent, to)
-}
-
-/// Observe an entry without following its reparse point; absent entries are None.
 pub fn relative_entry_kind(parent: &File, name: &OsStr) -> io::Result<Option<RelativeEntryKind>> {
     let file = match relative(
         parent,
@@ -147,8 +114,6 @@ pub fn relative_entry_kind(parent: &File, name: &OsStr) -> io::Result<Option<Rel
     ))
 }
 
-/// Enumerate the retained directory with a fresh cursor, without resolving a path.
-/// The snapshot is non-atomic; publication validates it after namespace sealing.
 pub fn relative_names(directory: &File) -> io::Result<Vec<OsString>> {
     let cursor = open_directory_cursor(directory)?;
     names_from_cursor(&cursor)
@@ -156,10 +121,6 @@ pub fn relative_names(directory: &File) -> io::Result<Vec<OsString>> {
 
 fn open_directory_cursor(directory: &File) -> io::Result<File> {
     let expected = NativeObjectId::capture(directory)?;
-    // A native relative empty-name open selects the related file object itself,
-    // with a new file object and enumeration position. A dot is a literal NT
-    // path component, not Win32's self-directory normalization. No pathname or
-    // caller-controlled component enters this reopen after an ancestor rename.
     let mut name = UNICODE_STRING {
         Length: 0,
         MaximumLength: 0,
@@ -178,7 +139,6 @@ fn open_directory_cursor(directory: &File) -> io::Result<File> {
         Information: 0,
     };
     let mut handle = null_mut();
-    // The counted name and attributes remain live for this synchronous open.
     let result = unsafe {
         NtOpenFile(
             &mut handle,
@@ -359,8 +319,6 @@ mod tests {
         fs::rename(root.path().join("original"), root.path().join("moved")).unwrap();
         fs::create_dir(root.path().join("original")).unwrap();
         fs::write(root.path().join("original/unrelated"), b"keep").unwrap();
-        // The tempting pathname reopen actually selects the replacement. Keep
-        // this wrong-object control beside the retained authority assertions.
         let replacement = locator(&root.path().join("original"));
         let replacement_cursor = open_directory_cursor(&replacement).unwrap();
         assert_ne!(
@@ -371,9 +329,6 @@ mod tests {
             names_from_cursor(&replacement_cursor).unwrap(),
             [OsString::from("unrelated")]
         );
-        // Force a cursor interleaving without sleeps: the first query cannot
-        // contain all 80 entry headers. Draining a second cursor must not drain
-        // the first cursor's continuation (a duplicated handle would share it).
         let cursor_a = open_directory_cursor(&directory).unwrap();
         let cursor_b = open_directory_cursor(&directory).unwrap();
         assert_eq!(NativeObjectId::capture(&cursor_a).unwrap(), original_id);
@@ -402,9 +357,6 @@ mod tests {
             )
         })
         .expect("draining another cursor preserves the first cursor's continuation");
-        // Exercise the bad primitive itself: DuplicateHandle (try_clone) keeps
-        // the same file object's enumeration state. Draining B consumes A's
-        // continuation, unlike the independent native self-opens above.
         let shared_a = open_directory_cursor(&directory).unwrap();
         let shared_b = shared_a.try_clone().unwrap();
         super::super::super::check(unsafe {

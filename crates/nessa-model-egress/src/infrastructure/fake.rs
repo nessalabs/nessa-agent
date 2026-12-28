@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -9,8 +10,8 @@ use nessa_agent_launch::spec::EgressProvider;
 use tokio::sync::oneshot;
 
 use crate::application::{
-    KeyProbe, ModelGateway, ProviderKey, UpstreamExchange, UpstreamFailure, UpstreamRequest,
-    UpstreamUsage,
+    KeyModels, KeyProbe, ModelGateway, ProviderKey, UpstreamExchange, UpstreamFailure,
+    UpstreamRequest, UpstreamUsage,
 };
 use crate::domain::{Reported, RequestId, UsageReport};
 
@@ -40,6 +41,8 @@ pub struct FakeGateway {
     script: Mutex<VecDeque<FakeAnswer>>,
     seen: Mutex<Vec<FakeSeen>>,
     probes: Mutex<Vec<(String, KeyProbe)>>,
+    models: Mutex<KeyModels>,
+    listings: AtomicUsize,
 }
 
 pub fn plain_usage(input: u64, output: u64) -> UsageReport {
@@ -61,6 +64,8 @@ impl FakeGateway {
             script: Mutex::new(VecDeque::new()),
             seen: Mutex::new(Vec::new()),
             probes: Mutex::new(Vec::new()),
+            models: Mutex::new(KeyModels::Unknown),
+            listings: AtomicUsize::new(0),
         }
     }
 
@@ -73,6 +78,17 @@ impl FakeGateway {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .push((key.to_owned(), answer));
+    }
+
+    pub fn list_models(&self, models: KeyModels) {
+        *self
+            .models
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = models;
+    }
+
+    pub fn listings(&self) -> usize {
+        self.listings.load(Ordering::SeqCst)
     }
 
     pub fn then(&self, answer: FakeAnswer) {
@@ -104,6 +120,15 @@ impl ModelGateway for FakeGateway {
             .rev()
             .find(|(each, _)| each == key.expose())
             .map_or(KeyProbe::Accepted, |(_, answer)| *answer)
+    }
+
+    async fn models(&self, _: &ProviderKey) -> KeyModels {
+        self.listings.fetch_add(1, Ordering::SeqCst);
+        tokio::task::yield_now().await;
+        self.models
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     async fn forward(

@@ -30,7 +30,8 @@ import {
 } from "lucide-react"
 import { useNow } from "../../../clock"
 import { useVaultSettled } from "../../../vault"
-import { openSettings, settingsClosedEvent } from "../../settings"
+import { desktopEventBus } from "../../adapters/desktop-event-bus"
+import { openSettings } from "../../settings"
 import {
   CHECKS_LABELS,
   DEFAULT_BUCKET_ORDER,
@@ -63,7 +64,8 @@ import {
   type PrShowFlags,
   type SortKey,
 } from "../model/github-issues-model"
-import { useGithubFeedGateway, useGithubOpenUrl } from "./github-issues-context"
+import { useGithubOpenUrl } from "./github-issues-context"
+import { useGithubFeedGateway } from "./use-github-feed-gateway"
 import { ChecksGlyph, GithubDetailModal, StateGlyph } from "./github-issues-modal"
 import {
   DisplayPopover,
@@ -277,11 +279,11 @@ export default function GithubIssuesView({
       if (document.visibilityState === "visible") retry()
     }
     window.addEventListener("focus", retry)
-    window.addEventListener(settingsClosedEvent, retry)
+    const stopSettingsClosed = desktopEventBus.on("close-settings", retry)
     document.addEventListener("visibilitychange", onVisible)
     return () => {
       window.removeEventListener("focus", retry)
-      window.removeEventListener(settingsClosedEvent, retry)
+      stopSettingsClosed()
       document.removeEventListener("visibilitychange", onVisible)
     }
   }, [initialData, loadState, loadFeed])
@@ -290,6 +292,7 @@ export default function GithubIssuesView({
   const issues = useMemo(() => data?.issues ?? [], [data])
   const pulls = useMemo(() => data?.pulls ?? [], [data])
   const viewerLogin = data?.viewerLogin ?? ""
+  const leftOutIn = (kind === "issue" ? data?.moreIssuesIn : data?.morePullsIn) ?? []
 
   const iFields = useMemo(() => issueFilterFields(issues), [issues])
   const pFields = useMemo(
@@ -749,9 +752,6 @@ export default function GithubIssuesView({
       }
     : undefined
 
-  const modalIndex = modalItem
-    ? visibleList.findIndex((i) => i.key === modalItem.key)
-    : -1
   const modalLinkedItem = modalItem
     ? modalItem.kind === "issue"
       ? findLinkedPull(modalItem, pulls)
@@ -778,10 +778,9 @@ export default function GithubIssuesView({
         if (popover) setPopover(null)
       }}
     >
-      <div className="gh-titlebar-drag" data-tauri-drag-region />
       <div className="gh-inner">
-        <div className="gh-head" data-tauri-drag-region>
-          <h1 data-tauri-drag-region>{kind === "issue" ? "Issues" : "Pull requests"}</h1>
+        <div className="gh-head">
+          <h1>{kind === "issue" ? "Issues" : "Pull requests"}</h1>
           <div className="gh-head-actions">
             {gateway ? (
               <button
@@ -1022,6 +1021,26 @@ export default function GithubIssuesView({
             </div>
           )}
 
+          {leftOutIn.length > 0 ? (
+            <div className="gh-md-note center">
+              More open {kind === "issue" ? "issues" : "pull requests"} are on GitHub:
+              {leftOutIn.map((repository) => (
+                <button
+                  key={repository}
+                  type="button"
+                  className="gh-inline"
+                  onClick={() =>
+                    openUrl(
+                      `https://github.com/${repository}/${kind === "issue" ? "issues" : "pulls"}`,
+                    )
+                  }
+                >
+                  {repository}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
           {loadState.phase === "ready" && closedItems.length > 0 ? (
             <>
               {showClosed
@@ -1123,9 +1142,6 @@ export default function GithubIssuesView({
           key={modalItem.key}
           item={modalItem}
           viewerLogin={viewerLogin}
-          positionText={
-            modalIndex >= 0 ? `${modalIndex + 1} / ${visibleList.length}` : ""
-          }
           nowMs={nowMs}
           linkedItem={modalLinkedItem}
           onClose={() => setModalRef(null)}

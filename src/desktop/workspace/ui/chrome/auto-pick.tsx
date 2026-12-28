@@ -1,20 +1,14 @@
-/**
- * Auto-pick on a waiting decision: when the gateway sends its recommended
- * choice for the person, with a button that holds it ("Wait for me") and one
- * that lets it go again; and, once it picked, "Change my answer". The
- * gateway owns the deadline and the pick (`conversation.decisions`,
- * `conversation.pauseAutoPick`); this only says it and asks for a pause.
- */
 import { useEffect, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { useNow } from "../../../../clock"
 import { left, type Decision } from "../../model/decisions"
 import { DesktopIcon } from "../../../ui/icons"
 import { useDecisionSource, useDecisions } from "./decisions-source"
+import type { OwnerAskChoice } from "../../model/workspace-index"
+import { useFolderAnswer } from "../decisions/folder-answer"
 import { useFollowUp } from "./follow-up"
 import "../chat-views/chat-decisions.css"
 
-/** The line under a waiting ask's choices, when auto-pick will pick it or is paused. */
 export function AutoPickLine({ sessionId, askId }: { sessionId: string; askId: string }) {
   const read = useDecisions(sessionId)
   const source = useDecisionSource()
@@ -77,14 +71,8 @@ export function AutoPickLine({ sessionId, askId }: { sessionId: string; askId: s
   )
 }
 
-/**
- * How long a due pick may stay unsent on screen before the decisions are
- * read again: the gateway may have picked, or the person's settings or a
- * pause from elsewhere moved it.
- */
 const LATE_MS = 5000
 
-/** Ticks each second only while there is a pick to count down to. */
 function Countdown({
   label,
   atMs,
@@ -110,11 +98,6 @@ function Countdown({
   )
 }
 
-/**
- * Under an auto-picked decision: "Change my answer" opens the other choices,
- * and a tapped one goes as the person's own message, which the agent reads
- * after the pick.
- */
 export function ChangeAnswer({
   sessionId,
   decision,
@@ -125,6 +108,7 @@ export function ChangeAnswer({
   const followUp = useFollowUp(sessionId, decision.ask.askId)
   const [open, setOpen] = useState(false)
   const [sent, setSent] = useState<string | null>(null)
+  const folder = useFolderAnswer(() => true)
   const outcome = decision.outcome
   if (outcome.state !== "decided" || outcome.settledBy !== "auto_pick") return null
   if (sent !== null && (followUp.busy || followUp.delivered))
@@ -145,8 +129,16 @@ export function ChangeAnswer({
         Change my answer
       </Button>
     )
-  const choose = (label: string) => {
-    const text = `${label}. Changed from the auto-pick on “${decision.ask.question}”`
+  const choose = (choice: OwnerAskChoice, words?: string) => {
+    const { label } = choice
+    if (choice.picks && words === undefined && folder.ask)
+      return folder.ask({
+        askId: decision.ask.askId,
+        sessionId,
+        question: decision.ask.question,
+        onChosen: (chosen) => choose(choice, chosen),
+      })
+    const text = `${words === undefined ? label : `${label}. ${words}`}. Changed from the auto-pick on “${decision.ask.question}”`
     void followUp.send(text).then((taken) => {
       if (taken) setSent(label)
     })
@@ -159,9 +151,9 @@ export function ChangeAnswer({
             key={choice.label}
             variant="secondary"
             size="sm"
-            disabled={followUp.busy}
+            disabled={followUp.busy || (choice.picks !== undefined && !folder.ask)}
             data-change-answer-choice={choice.label}
-            onClick={() => choose(choice.label)}
+            onClick={() => choose(choice)}
           >
             {choice.label}
           </Button>
@@ -182,6 +174,7 @@ export function ChangeAnswer({
             : "Not sent. Pick again, or write your answer."}
         </span>
       ) : null}
+      {folder.surface}
     </div>
   )
 }

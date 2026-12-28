@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { seedConversation, waitForTurn } from "../turns.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 type Readiness = { readonly id: string; readonly readiness: string }
 
@@ -63,10 +64,10 @@ export default story(
       abort,
     )
     await codex.queueTurn({ steps: [{ do: "sign-in-expired" }] })
-    const before = await client.conversation.read(conversationId)
-    const seen = new Set(before.messages.map((each) => each.executionId))
+    const before = await client.sessions.get({ sessionId: conversationId })
+    const seen = new Set(before.messages.map((each) => each.turnId))
     const refused = "turn refused for an expired sign-in"
-    await client.conversation.submit(client.conversation.prepare(conversationId, refused))
+    await sendText(client, conversationId, refused)
     const { turn } = await waitForTurn(
       client,
       conversationId,
@@ -84,7 +85,7 @@ export default story(
     )
 
     signIn("second sign-in")
-    await client.agents.runtimeStatus()
+    await client.agents.listRuntimes()
     assert.equal(
       await codexOnRoute(),
       "ready",

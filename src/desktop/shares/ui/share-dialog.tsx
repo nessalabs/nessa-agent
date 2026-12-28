@@ -11,6 +11,7 @@ import {
   MenuSeparator,
 } from "../../ui/menu"
 import { useClock } from "../../../clock"
+import { composing } from "../../ui/composing"
 import { DesktopIcon } from "../../ui/icons"
 import { OwnerMark, ReadFailure, type Shown } from "../../teams"
 import type { SharesGateway } from "../adapters/shares-gateway"
@@ -30,12 +31,11 @@ import {
   type SharesRead,
   type ShareSubject,
 } from "../model/shares"
-import { shareChanged, shareRefusalText } from "./refusal-text"
+import { shareChanged, shareRefusalText } from "../model/share-refusal"
 import { PickDateDialog, ShareRow, type RowChange } from "./share-row"
 import { useFreshShareCandidates, useWorkShares } from "./shares-context"
 import "./shares.css"
 
-/** One person or team the picker offers. */
 interface Offer {
   readonly subject: ShareSubject
   readonly name: string
@@ -46,7 +46,7 @@ function offers(candidates: Candidates | undefined): readonly Offer[] {
   if (!candidates) return []
   const where = (organization: CandidateOrganization | undefined) =>
     organization ? `In ${organization.name}` : undefined
-  return [
+  return byTurns([
     ...candidates.people
       .filter((person) => !person.you)
       .map((person) => ({
@@ -55,22 +55,38 @@ function offers(candidates: Candidates | undefined): readonly Offer[] {
         detail: where(person.organization),
       })),
     ...candidates.teams.map((team) => {
-      const people = team.people === 1 ? "1 person" : `${team.people} people`
-      const organization = where(team.organization)
+      const people =
+        team.people === undefined
+          ? undefined
+          : team.people === 1
+            ? "1 person"
+            : `${team.people} people`
       return {
         subject: candidateSubject("group", team),
         name: team.name,
-        detail: organization ? `${people} · ${organization}` : people,
+        detail:
+          [people, where(team.organization)].filter(Boolean).join(" · ") || undefined,
       }
     }),
-  ]
+  ])
 }
 
-/**
- * Whether an offer answers what the person typed: its name or its id, the
- * same rule `share.candidates` searches by, so a match the gateway found is
- * never hidden here.
- */
+function byTurns(all: readonly Offer[]): readonly Offer[] {
+  const organizations = new Map<string | undefined, Offer[]>([[undefined, []]])
+  for (const offer of all) {
+    const { organizationId } = offer.subject
+    organizations.set(organizationId, [
+      ...(organizations.get(organizationId) ?? []),
+      offer,
+    ])
+  }
+  const lists = [...organizations.values()]
+  const longest = Math.max(...lists.map((list) => list.length))
+  return Array.from({ length: longest }, (_, at) =>
+    lists.flatMap((list) => list[at] ?? []),
+  ).flat()
+}
+
 function matches(offer: Offer, needle: string): boolean {
   return (
     needle === "" ||
@@ -81,12 +97,6 @@ function matches(offer: Offer, needle: string): boolean {
 
 const SEARCH_AFTER_MS = 200
 
-/**
- * The gateway's own matches for `needle`, for an organization too big for
- * one read of its people and teams; undefined while there is nothing to ask
- * or the answer for this needle has not come. An answer for an older needle
- * is dropped.
- */
 function useSearch(
   needle: string,
   search: (query: string) => Promise<Candidates>,
@@ -111,13 +121,6 @@ function useSearch(
   return found && found.needle === needle ? found.value : undefined
 }
 
-/**
- * Share… for a project, a chat or an issue: pick people or teams of the
- * organization, how much they may do and until when, then Share. A chat's or
- * an issue's dialog also lists who it is shared with now, each changeable in
- * place; a project's are on its Access page. The gateway decides whether
- * each share lands; a refusal is shown and the shares are read again.
- */
 export function ShareDialog({
   gateway,
   work,
@@ -128,7 +131,6 @@ export function ShareDialog({
   gateway: SharesGateway
   work: SharedWork
   workName: string
-  /** Whether the dialog lists the work's current shares (a chat's or an issue's). */
   listShares: boolean
   onDone: (shared: boolean) => void
 }) {
@@ -351,11 +353,6 @@ function CurrentShares({
   )
 }
 
-/**
- * Who to share with: chips for the picked, and a field that finds people and
- * teams of the organization as the person types. Someone the work is already
- * shared with is listed as Has access and cannot be picked again here.
- */
 function Picker({
   candidates,
   held,
@@ -422,6 +419,7 @@ function Picker({
             setOpen(true)
           }}
           onKeyDown={(event) => {
+            if (composing(event)) return
             if (event.key === "Backspace" && text === "" && picked.length > 0)
               onUnpick(picked[picked.length - 1] as ShareSubject)
             if (event.key === "Enter") {

@@ -1,14 +1,3 @@
-//! The product session over a protected native connection.
-//!
-//! ```text
-//! ProtectedConnection (frames) --> NativeSocket (product messages)
-//!     --> socket::serve_session(proof = device credentials + TLS key proof)
-//! ```
-//! Arrows are wrapping and calls. Only the credential verifier differs from the
-//! browser socket: the credential id presented in `session.authenticate` is
-//! checked against the key this connection's TLS handshake proved. Every read
-//! after ready is admitted by the same socket loop and passive-read owners
-//! (design rows PR1, PR3, PR4).
 use super::socket::{serve_session, SessionProof};
 use super::state::ProductRouteState;
 use axum::extract::ws::Message;
@@ -25,7 +14,7 @@ use nessa_device_pairing::infrastructure::{
     RecordCarrier,
 };
 use nessa_protocol::pairing::wire::RecordCarrierOpen;
-use nessa_protocol::product::generated::product_event;
+
 use nessa_protocol::product::handshake::accepted_termination;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use std::{
@@ -37,20 +26,13 @@ use std::{
 };
 use tokio::runtime::Handle;
 
-/// Verifies a device credential id against the key a live native connection
-/// proved. The registry implements it; the product asks it.
 pub trait DeviceCredentials: Send + Sync {
-    /// The credential `evidence` names, if it is an active device credential
-    /// for `audience` bound to exactly the key in `proof`.
     fn verify<'a>(
         &'a self,
         proof: &'a DeviceConnectionProof,
         evidence: &'a CredentialEvidence,
         audience: &'a AudienceId,
     ) -> PortFuture<'a, VerifiedCredential>;
-    /// Whether the key in `proof` holds any active device credential for
-    /// `audience`; the same binding rule `verify` applies, asked without a
-    /// named credential.
     fn holds_credential(
         &self,
         proof: &DeviceConnectionProof,
@@ -75,7 +57,6 @@ impl MountedRecordCarrier {
     }
 }
 
-/// Product sessions for protected native connections, composed once.
 pub struct NativeSessions {
     state: ProductRouteState,
     proof: Arc<DeviceProof>,
@@ -83,8 +64,6 @@ pub struct NativeSessions {
     record_page_pair: bool,
 }
 impl NativeSessions {
-    /// Serve native product sessions with the composed product state and the
-    /// registry's device credential verifier.
     pub fn new(state: ProductRouteState, credentials: Arc<dyn DeviceCredentials>) -> Self {
         Self {
             state,
@@ -113,7 +92,6 @@ impl NativeSessions {
 }
 #[cfg(feature = "test-support")]
 impl NativeSessions {
-    /// Let the private pair fixture spend two Page reads on one connection.
     #[doc(hidden)]
     pub fn with_record_page_pair_for_test(mut self) -> Self {
         self.record_page_pair = true;
@@ -187,15 +165,10 @@ impl CredentialVerifier for ProvedKey<'_> {
     }
 }
 
-/// Product messages over protected frames: one UTF-8 text message per frame.
-/// A close ends the connection after the frames before it are written. When
-/// its payload is a session termination, that payload is written as
-/// `session.terminated` and then the socket closes.
 struct NativeSocket {
     connection: ProtectedConnection,
     phase: Phase,
 }
-/// Open, flushing the termination frame, or shutting the socket down.
 enum Phase {
     Open,
     Deliver,
@@ -247,11 +220,9 @@ impl Sink<Message> for NativeSocket {
                     .as_ref()
                     .and_then(|frame| termination_frame(frame.reason.as_ref()))
                     .is_some_and(|bytes| Pin::new(&mut this.connection).start_send(bytes).is_ok());
-                // A failed or absent termination still closes the socket.
                 this.phase = if queued { Phase::Deliver } else { Phase::Shut };
                 Ok(())
             }
-            // The product writes text and close only; nothing else has a frame.
             Message::Binary(_) | Message::Ping(_) | Message::Pong(_) => Ok(()),
         }
     }
@@ -260,8 +231,6 @@ impl Sink<Message> for NativeSocket {
         if matches!(this.phase, Phase::Deliver) {
             match Pin::new(&mut this.connection).poll_flush(context) {
                 Poll::Pending => return Poll::Pending,
-                // Delivery failed: close anyway. The peer then sees EOF
-                // without a termination, which stays an untyped disconnect.
                 Poll::Ready(_) => this.phase = Phase::Shut,
             }
         }
@@ -281,13 +250,17 @@ impl Sink<Message> for NativeSocket {
     }
 }
 
-/// The text frame a native close carries when its reason is a termination.
-/// Sequence zero: termination is not a conversation state change.
 fn termination_frame(reason: &str) -> Option<Vec<u8>> {
     let payload = serde_json::from_str(reason).ok()?;
     let termination = accepted_termination(&payload)?;
     let text = OutgoingMessage::Event(
-        EventFrame::push(product_event::SESSION_TERMINATED, &termination, 0, 0).ok()?,
+        EventFrame::push(
+            nessa_product_values::events::CONNECTION_ENDED,
+            &termination,
+            0,
+            0,
+        )
+        .ok()?,
     )
     .to_wire_text()
     .ok()?;
@@ -297,14 +270,14 @@ fn termination_frame(reason: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::termination_frame;
-    use nessa_protocol::product::generated::SessionTermination;
-    use nessa_protocol::product_contract::generated::SessionCloseReason;
+    use nessa_product_values::shapes::ConnectionCloseReason;
+    use nessa_product_values::shapes::ConnectionEnded;
     use nessa_protocol::protocol::OutgoingMessage;
 
     #[test]
     fn a_close_reason_becomes_session_terminated_and_a_blank_close_does_not() {
-        let termination = SessionTermination {
-            code: SessionCloseReason::CredentialRevoked,
+        let termination = ConnectionEnded {
+            code: ConnectionCloseReason::CredentialRevoked,
             retryable: false,
             retry_after_ms: None,
         };
@@ -314,7 +287,7 @@ mod tests {
         else {
             panic!("termination is an event");
         };
-        assert_eq!(event.event, "session.terminated");
+        assert_eq!(event.event, "connection.ended");
         assert_eq!(event.payload["code"], "credential_revoked");
         assert_eq!(event.payload["retryable"], false);
         assert!(termination_frame("").is_none());

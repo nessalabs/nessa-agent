@@ -13,48 +13,27 @@ import {
   type SharesRead,
 } from "./shares"
 
-/**
- * The personal gateways of other people that the window reaches through its
- * own gateway, as the window holds them
- * (`docs/state/services/desktop/workspace/teammate-reach.md`). The
- * organization's offers say which gateways have something for the person;
- * each reach says whether its gateway is live; each gateway answers, over its
- * live session, what it shares with the person. The window keeps, per
- * gateway, the newest of those answers in the reach's generation and the
- * chats it reaches, and nothing once the reach ended or its offer went.
- */
-
-/** What a reach shows, as `guestReaches` in `@nessa/client` says it. */
 export type ReachShown = "opening" | "live" | "away" | "ended"
 
-/** A personal gateway the organization offers, by the key it is reached under. */
 export interface OfferedGateway {
   readonly gatewayKey: string
-  /** What its owner calls it: the offer's title. */
   readonly title: string
-  /** Who offered it: the organization's principal id of its owner. */
   readonly from?: ShareSubject
+  readonly through?: string
 }
 
-/** One reached gateway, as the window holds it. */
 export interface ReachedGateway {
   readonly gatewayKey: string
   readonly title: string
   readonly from?: ShareSubject
-  /** Which reach of this gateway this is, counted by the window: a later one is newer. */
+  readonly through?: string
   readonly generation: number
-  /** The route its chats were given when it was first held, kept while it is held. */
   readonly route: number
-  /** Its reach has shown something other than opening at least once. */
   readonly settled?: true
-  /** A read asked in this generation failed, and none has been taken since. */
   readonly unread?: true
   readonly shown: ReachShown
-  /** The newest `share.received` answer taken in this generation, and its number. */
   readonly read?: { readonly seq: number; readonly value: SharesRead }
-  /** The chats that read reaches, with the chats of the projects it shares. */
   readonly chats: readonly GuestChatEntry[]
-  /** Each shared project's chats, as `share.chats` answered over this reach. */
   readonly projects: ProjectChats
 }
 
@@ -62,7 +41,6 @@ export type Reached = ReadonlyMap<string, ReachedGateway>
 
 export const UNTITLED_GATEWAY = "A teammate’s gateway"
 
-/** The gateways an offers read names, each once, under the first title any of its offers gives. */
 export function offeredGateways(
   organizationId: string,
   offers: readonly {
@@ -91,21 +69,39 @@ export function offeredGateways(
   }))
 }
 
-/**
- * The gateways after an offers read: each newly offered one starts a new
- * generation, opening, holding nothing; one no longer offered is let go with
- * all the window held for it. One still offered keeps everything, its title
- * as the newest offer gives it.
- */
+export function offersToReach(
+  held: Reached,
+  read: readonly OfferedGateway[],
+  unread: readonly string[],
+): readonly OfferedGateway[] {
+  const chosen = new Map<string, OfferedGateway>()
+  for (const offer of read) {
+    const { gatewayKey, through } = offer
+    if (!chosen.has(gatewayKey) || held.get(gatewayKey)?.through === through)
+      chosen.set(gatewayKey, offer)
+  }
+  for (const each of held.values()) {
+    const { gatewayKey, through, shown } = each
+    if (shown === "ended" || through === undefined || !unread.includes(through)) continue
+    if (chosen.get(gatewayKey)?.through !== through) chosen.set(gatewayKey, each)
+  }
+  return [...chosen.values()]
+}
+
 export function reachedOffers(
   held: Reached,
   offered: readonly OfferedGateway[],
   generation: () => number,
 ): Reached {
   const next = new Map<string, ReachedGateway>()
-  for (const { gatewayKey, title, from } of offered) {
-    const was = held.get(gatewayKey)
-    const names = { title, ...(from === undefined ? {} : { from }) }
+  for (const { gatewayKey, title, from, through } of offered) {
+    const before = held.get(gatewayKey)
+    const was = before?.through === through ? before : undefined
+    const names = {
+      title,
+      ...(from === undefined ? {} : { from }),
+      ...(through === undefined ? {} : { through }),
+    }
     next.set(
       gatewayKey,
       was
@@ -124,7 +120,7 @@ export function reachedOffers(
 
 function newGateway(
   gatewayKey: string,
-  names: { readonly title: string; readonly from?: ShareSubject },
+  names: Omit<OfferedGateway, "gatewayKey">,
   generation: number,
 ): ReachedGateway {
   return {
@@ -138,11 +134,6 @@ function newGateway(
   }
 }
 
-/**
- * The reaches start again over replaced clients: each gateway is opening in
- * a new generation, keeps its route and its chats (which say it is away),
- * and takes no read asked in an earlier generation.
- */
 export function reachedRestarted(held: Reached, generation: () => number): Reached {
   if (held.size === 0) return held
   return new Map(
@@ -163,7 +154,6 @@ function withoutFrom(gateway: ReachedGateway): ReachedGateway {
   return rest
 }
 
-/** A gateway's reach shows `shown`: one that ended holds nothing more. */
 export function reachedShown(
   held: Reached,
   gatewayKey: string,
@@ -178,6 +168,7 @@ export function reachedShown(
           gatewayKey,
           title: was.title,
           ...(was.from === undefined ? {} : { from: was.from }),
+          ...(was.through === undefined ? {} : { through: was.through }),
           generation: was.generation,
           route: was.route,
           ...settled,
@@ -191,11 +182,6 @@ export function reachedShown(
   return new Map(held).set(gatewayKey, next)
 }
 
-/**
- * A `share.received` answer, numbered `seq`, asked in `generation`. Taken
- * only while that generation is held and live, and only when newer than the
- * read held; the chats move as `guestChats` says.
- */
 export function reachedAnswered(
   held: Reached,
   gatewayKey: string,
@@ -221,12 +207,6 @@ export function reachedAnswered(
   })
 }
 
-/**
- * One shared project's `share.chats` answer (or its failure), numbered
- * `seq`, asked over the reach of `generation`: taken only while that reach is
- * held and has not ended, and as `projectChatsSettled` says against the
- * gateway's newest read; the chats move with it.
- */
 export function reachedProjectChats(
   held: Reached,
   gatewayKey: string,
@@ -245,14 +225,12 @@ export function reachedProjectChats(
   })
 }
 
-/** The projects a reached gateway's newest read shares, whose chats are asked of it. */
 export function reachedProjects(gateway: ReachedGateway): readonly string[] {
   return gateway.read
     ? sharedProjects(gateway.read.value).map((share) => share.work.id)
     : []
 }
 
-/** A read asked in `generation` failed: the gateway is no longer still reading. */
 export function reachedUnread(
   held: Reached,
   gatewayKey: string,
@@ -263,30 +241,21 @@ export function reachedUnread(
   return new Map(held).set(gatewayKey, { ...was, unread: true })
 }
 
-/** Whether a gateway whose shares or chats the window holds is away: held, and not live now. */
 export function reachedAway(gateway: ReachedGateway): boolean {
   return (
     gateway.shown !== "live" && (gateway.read !== undefined || gateway.chats.length > 0)
   )
 }
 
-/** Work shared with the person from a gateway the window reaches, as Shared with you lists it. */
 export interface ReachedWork {
   readonly gatewayKey: string
-  /** The route its gateway's chats are opened under. */
   readonly route: number
-  /** The gateway's name, as its offer gives it. */
   readonly title: string
-  /** Who offered the gateway. */
   readonly from?: ShareSubject
   readonly away: boolean
   readonly share: Share
 }
 
-/**
- * The chats, projects and issues shared with the person on the gateways the
- * window reaches, one row each by the newest read of each gateway.
- */
 export function reachedWork(reached: Reached): readonly ReachedWork[] {
   return [...reached.values()].flatMap((gateway) =>
     gateway.read
@@ -302,7 +271,6 @@ export function reachedWork(reached: Reached): readonly ReachedWork[] {
   )
 }
 
-/** Whether some reached gateway has not answered while live, or is still opening for the first time: its shares may yet come. */
 export function reachedReading(reached: Reached): boolean {
   return [...reached.values()].some(
     (gateway) =>
@@ -312,7 +280,6 @@ export function reachedReading(reached: Reached): boolean {
   )
 }
 
-/** Whether a reached gateway's newest read left shares out: Show more reads further. */
 export function reachedMore(reached: Reached): boolean {
   return [...reached.values()].some((gateway) => gateway.read?.value.more === true)
 }

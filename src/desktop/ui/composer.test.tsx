@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The composer shows the model its owner gives it. Its Return: a press sends
- * what is typed; a held Return sends it once. Its repeats — carried in from an approval answered by the same press,
- * whose card went and left the caret here — send nothing.
- */
 import { listedModels } from "../../test/listed-models"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
@@ -17,7 +12,6 @@ const advanced = JSON.stringify({ mode: "advanced", picks: {} })
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  // The full row, as Advanced shows it; Simple's + is tested on its own below.
   localStorage.setItem(appModeKey, advanced)
   host = document.createElement("div")
   document.body.append(host)
@@ -118,6 +112,35 @@ it("sends on a press of Return, and nothing on its repeats", async () => {
   await act(async () => root.unmount())
 })
 
+it("[COMPPILL-003|unit|word-confirmed] does not send on the Return that confirms an input method's word", async () => {
+  const sent: string[] = []
+  const root = createRoot(host)
+  await act(async () =>
+    root.render(
+      <Composer
+        page={false}
+        onSend={(text) => sent.push(text)}
+        text="日本"
+        onTextChange={() => {}}
+        model={undefined}
+        models={listedModels()}
+      />,
+    ),
+  )
+  const field = host.querySelector("textarea")
+  const press = (keyCode: number) =>
+    act(async () => {
+      field?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", keyCode, bubbles: true }),
+      )
+    })
+  await press(229)
+  expect(sent).toEqual([])
+  await press(13)
+  expect(sent).toEqual(["日本"])
+  await act(async () => root.unmount())
+})
+
 it("offers a paste of images to its owner, shows each as a tile it can take off, and sends images alone", async () => {
   const pasted: File[][] = []
   const removed: string[] = []
@@ -157,7 +180,6 @@ it("offers a paste of images to its owner, shows each as a tile it can take off,
     field.dispatchEvent(paste)
   })
   expect(pasted).toEqual([[shot]])
-  // The field inserts nothing of its own for it.
   expect(paste.defaultPrevented).toBe(true)
   await render([
     {
@@ -312,12 +334,41 @@ it("shows Stop in place of Send while given one, and holds it while a stop is as
   const button = () => host.querySelector<HTMLButtonElement>(".desktop-send")
   expect(host.querySelector('[aria-label="Send"]')).toBeNull()
   expect(button()?.getAttribute("aria-label")).toBe("Stop")
-  // A Stop is a button of its own, not the form's submit.
   expect(button()?.type).toBe("button")
   await act(async () => button()?.click())
   expect(stops).toBe(1)
   await render(true)
   expect(button()?.disabled).toBe(true)
+  await act(async () => root.unmount())
+})
+
+it("[SENDFAIL-003|unit|too-long-kept] says on Stop why the draft cannot be sent, and Return leaves it", async () => {
+  const sent: string[] = []
+  const root = createRoot(host)
+  await act(async () =>
+    root.render(
+      <Composer
+        page={false}
+        onSend={(text) => sent.push(text)}
+        unsendable={{ tone: "warning", text: "Too long" }}
+        onStop={{ stop: () => {} }}
+        text="ship it"
+        onTextChange={() => {}}
+        model={undefined}
+        models={listedModels()}
+      />,
+    ),
+  )
+  const stop = host.querySelector<HTMLButtonElement>("[aria-label='Stop']")
+  expect(stop?.disabled).toBe(false)
+  expect(stop?.dataset.tooltip).toBe("Too long")
+  expect(stop?.dataset.attention).toBe("warning")
+  await act(async () => {
+    host
+      .querySelector("textarea")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  })
+  expect(sent).toEqual([])
   await act(async () => root.unmount())
 })
 
@@ -343,7 +394,6 @@ it("shows the model it is given, and only that", async () => {
   expect(shown()).toContain("Claude Opus 5")
   await render({ provider: "openai", modelId: "gpt-6-astra" })
   expect(shown()).toContain("GPT-6 Astra")
-  // A model the catalogue does not have is shown as none chosen, never as another.
   await render({ provider: "openai", modelId: "not-in-the-catalogue" })
   expect(host.querySelector(".desktop-chip-model")?.textContent).toContain("Choose model")
   await act(async () => root.unmount())
@@ -381,7 +431,6 @@ it("offers Fast and the levels only where the catalogue records them for the mod
   expect(level()).toBe("Medium")
   await render("claude-haiku-4-5-20251001")
   expect(level()).toBeNull()
-  // Fast is remembered for the next model that has it.
   await render("claude-opus-5")
   expect(fast()?.getAttribute("aria-pressed")).toBe("true")
   await act(async () => root.unmount())
@@ -424,12 +473,10 @@ it("chooses a model and its level with one press of a bar, which keeps the picke
     )
     await render()
     expect(picks).toEqual([{ provider: "anthropic", modelId: "claude-sonnet-5" }])
-    // A bar leaves the picker open, so another level can be tried.
     expect(dialog()).not.toBeNull()
     expect(chip()?.getAttribute("aria-label")).toBe(
       "Change model, currently Claude Sonnet 5, High",
     )
-    // GPT-5.6 Sol lists the same High, so choosing it by name keeps it.
     await act(async () =>
       document
         .querySelector<HTMLElement>(
@@ -442,8 +489,6 @@ it("chooses a model and its level with one press of a bar, which keeps the picke
     expect(chip()?.getAttribute("aria-label")).toBe(
       "Change model, currently GPT-5.6 Sol, High",
     )
-    // Choosing the model shown is passed on too: it keeps that model while
-    // another client's change is still arriving.
     await act(async () => chip()?.click())
     await act(async () =>
       document.querySelector<HTMLButtonElement>('[aria-label="All models"]')?.click(),
@@ -511,12 +556,9 @@ it("marks itself empty until anything is typed or attached, and its circle takes
     expect(form?.hasAttribute("data-empty")).toBe(true)
     const wake = host.querySelector<HTMLButtonElement>(".desktop-composer-wake")
     expect(wake?.getAttribute("aria-label")).toBe("Write a message")
-    // The circle shows the model's provider mark, not the fallback.
     expect(wake?.querySelector(".desktop-provider-mark")).not.toBeNull()
-    // A press puts focus on the circle: the pane takes it from there.
     await act(async () => wake?.click())
     expect(document.activeElement).toBe(wake)
-    // Spaces are typed: they keep the line.
     await render("  ")
     expect(form?.hasAttribute("data-empty")).toBe(false)
     await render("draft")
@@ -568,8 +610,6 @@ it("says nothing of its own: every note is its control's tooltip, and the form h
   )
   const form = host.querySelector(".desktop-composer")
   if (!form) throw new Error("no composer")
-  // Whatever a control has to say, the form itself has three children: the
-  // draft, its row of controls, and the circle a quiet pane folds it to.
   expect([...form.children].map((child) => child.className)).toEqual([
     "desktop-composer-body",
     "desktop-composer-row",
@@ -591,7 +631,6 @@ it("says nothing of its own: every note is its control's tooltip, and the form h
     "This model doesn’t offer that access.",
     "warning",
   ])
-  // Folded, the controls are hidden: the circle says the first warning.
   expect(said(".desktop-composer-wake")).toEqual([
     "Model didn’t change. Choose again to try.",
     "warning",
@@ -632,7 +671,6 @@ it("keeps the model and access under + in Simple, where + opens the same picker"
   )
   try {
     const row = host.querySelector(".desktop-composer-row")
-    // Simple: + alone at the row's start, the model, Fast and the shield not shown there.
     expect(row?.querySelector(".desktop-composer-attach")).toBeNull()
     expect(row?.querySelector(".desktop-composer-fast")).toBeNull()
     expect(row?.querySelector('[data-slot="composer-access-mode"]')).toBeNull()
@@ -654,7 +692,6 @@ it("keeps the model and access under + in Simple, where + opens the same picker"
     await act(async () => items[1]?.click())
     expect(document.querySelector('[data-slot="model-level-picker"]')).not.toBeNull()
 
-    // Advanced mode, from Settings in this window: the row is the full row again.
     await act(async () => {
       localStorage.setItem(appModeKey, advanced)
       window.dispatchEvent(new StorageEvent("storage", { key: appModeKey }))
@@ -802,7 +839,6 @@ it("never opens the picker on its own when the mode changes while it is open", a
     )
     await act(async () => model?.click())
     expect(picker()).not.toBeNull()
-    // Advanced while it is open: the same picker, still open, now on the chip.
     await switchTo("advanced")
     expect(picker()).not.toBeNull()
     await act(async () =>
@@ -811,7 +847,6 @@ it("never opens the picker on its own when the mode changes while it is open", a
       ),
     )
     expect(picker()).toBeNull()
-    // Simple again: it stays closed until asked for.
     await switchTo("simple")
     expect(picker()).toBeNull()
   } finally {

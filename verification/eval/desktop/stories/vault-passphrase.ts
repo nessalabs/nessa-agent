@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
-import { putOffLaunchUnlock, UNLOCK_DIALOG } from "../pages/vault.ts"
+import { putOffLaunchUnlock, UNLOCK_DIALOG, vaultStatus } from "../pages/vault.ts"
 
 const CHANGE_DIALOG = "[data-vault-change]"
 
@@ -32,39 +32,39 @@ export default story(
       now,
       desktopHost: true,
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.subscribeList",
-        "conversation.unsubscribe",
-        "channel.list",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
+        "follows.stop",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
-        "vault.status",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
+        "vault.getStatus",
       ],
       beforeGoto: async (page) => {
         await page.exposeFunction("__NESSA_VAULT_COMMAND", (request: VaultRequest) => {
           if (request.operation === "status") {
-            return { ok: true, status: { state: vaultState } }
+            return { ok: true, status: vaultStatus(vaultState) }
           }
           if (request.operation === "lock") {
             vaultState = "locked"
-            return { ok: true, status: { state: "locked" } }
+            return { ok: true, status: vaultStatus("locked") }
           }
           if (request.operation === "unlock") {
             if (request.passphrase !== currentPhrase) {
               return { ok: false, code: "vault_wrong_passphrase" }
             }
             vaultState = "unlocked"
-            return { ok: true, status: { state: "unlocked" } }
+            return { ok: true, status: vaultStatus("unlocked") }
           }
           if (request.operation === "changePassphrase") {
             if (vaultState !== "unlocked") {
@@ -75,12 +75,12 @@ export default story(
             changeCount += 1
             return { ok: true, status: { state: "locked" } }
           }
-          return { ok: false, code: "vault_unavailable" }
+          return { ok: false, code: "unavailable" }
         })
       },
       handle: (method) => {
-        if (method === "vault.status") {
-          return { ok: true, payload: { state: vaultState } }
+        if (method === "vault.getStatus") {
+          return { ok: true, payload: vaultStatus(vaultState) }
         }
         return undefined
       },
@@ -96,14 +96,14 @@ export default story(
       )
       await putOffLaunchUnlock(page, abort)
       await openSettings(page, abort, "Security")
-      await page.getByRole("button", { name: "Change passphrase", exact: true }).click()
+      await page.getByRole("button", { name: "Change password", exact: true }).click()
 
       const unlockDialog = page.locator(UNLOCK_DIALOG)
       await waitFor(
         () => unlockDialog.count(),
         (count) => count === 1,
         abort,
-        "vault unlock dialog to appear when Change passphrase meets a locked vault",
+        "vault unlock dialog to appear when Change password meets a locked vault",
       )
       const insideSettings = await unlockDialog.evaluate((node) =>
         Boolean(node.closest("[data-settings-layers]")),
@@ -114,7 +114,7 @@ export default story(
         "unlock dialog must render inside Settings layers",
       )
 
-      await unlockDialog.getByLabel("Passphrase", { exact: true }).fill(INITIAL_PHRASE)
+      await unlockDialog.getByLabel("Password", { exact: true }).fill(INITIAL_PHRASE)
       await unlockDialog.getByRole("button", { name: "Unlock", exact: true }).click()
       await waitFor(
         () => unlockDialog.count(),
@@ -129,16 +129,14 @@ export default story(
         () => changeDialog.count(),
         (count) => count === 1,
         abort,
-        "Change passphrase dialog to open",
+        "Change password dialog to open",
       )
+      await changeDialog.getByLabel("New password", { exact: true }).fill(UPDATED_PHRASE)
       await changeDialog
-        .getByLabel("New passphrase", { exact: true })
+        .getByLabel("New password again", { exact: true })
         .fill(UPDATED_PHRASE)
       await changeDialog
-        .getByLabel("Confirm new passphrase", { exact: true })
-        .fill(UPDATED_PHRASE)
-      await changeDialog
-        .getByRole("button", { name: "Change passphrase", exact: true })
+        .getByRole("button", { name: "Change password", exact: true })
         .click()
 
       await waitFor(
@@ -148,7 +146,7 @@ export default story(
             : null,
         (kind) => kind === "finished",
         abort,
-        "Change passphrase dialog to report finished state",
+        "Change password dialog to report finished state",
       )
       assert.equal(changeCount, 1)
       assert.equal(vaultState, "locked", "passphrase change must seal the vault")
@@ -163,7 +161,7 @@ export default story(
         "Unlock dialog to appear after clicking Unlock vault",
       )
 
-      await unlockDialog.getByLabel("Passphrase", { exact: true }).fill(INITIAL_PHRASE)
+      await unlockDialog.getByLabel("Password", { exact: true }).fill(INITIAL_PHRASE)
       await unlockDialog.getByRole("button", { name: "Unlock", exact: true }).click()
       await waitFor(
         () => unlockDialog.getByRole("alert").count(),
@@ -173,7 +171,7 @@ export default story(
       )
       assert.equal(vaultState, "locked")
 
-      await unlockDialog.getByLabel("Passphrase", { exact: true }).fill(UPDATED_PHRASE)
+      await unlockDialog.getByLabel("Password", { exact: true }).fill(UPDATED_PHRASE)
       await unlockDialog.getByRole("button", { name: "Unlock", exact: true }).click()
       await waitFor(
         () => unlockDialog.count(),

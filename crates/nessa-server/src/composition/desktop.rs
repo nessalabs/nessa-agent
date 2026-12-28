@@ -1,8 +1,3 @@
-//! Desktop composition: relocatable application resources plus private user data.
-//!
-//! The credentials this app needs are created by
-//! [`super::provisioning::ensure_local_credentials`], which the developer loop
-//! asks for by the same name; nothing here provisions separately.
 use super::{
     agent::{AgentRuntime, AgentsConfig},
     runtime_config::RuntimeConfig,
@@ -11,9 +6,9 @@ use crate::mcp_servers::domain::{
     ConfiguredMcpServer, StdioServer, StoredMcpServer, MANAGED_SERVER_NAME,
 };
 use crate::{core::RunError, desktop_runtime::domain::RunningRuntime};
-use nessa_protocol::agents::AgentId;
-use nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot;
-use nessa_sdk::infrastructure::acp::vendors::{BUNDLED_CONTEXT_TOKENS, BUNDLED_OUTPUT_TOKENS};
+use nessa_sdk::acp::vendors::{BUNDLED_CONTEXT_TOKENS, BUNDLED_OUTPUT_TOKENS};
+use nessa_sdk::providers::ExecutableUseSnapshot;
+use nessa_types::agents::AgentId;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs::File;
@@ -22,18 +17,12 @@ use std::io::Read;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-/// The agent the desktop starts with when nothing else has been chosen: the
-/// first agent listed.
 fn default_agent() -> AgentId {
     nessa_types::agents::vendors::ids()
         .next()
         .expect("a build compiles at least one agent")
 }
 
-/// How the desktop launches a bundled adapter, relative to the resource
-/// root: the descriptor's bundled adapter, which the desktop ships. `None`
-/// means only that the desktop does not ship the agent. Composition resolves
-/// a managed launch separately from the installed-runtime store.
 pub(super) fn bundled_launch(
     agent: AgentId,
 ) -> Option<&'static nessa_types::agents::launch::BundledAdapter> {
@@ -52,11 +41,6 @@ pub(super) fn configure(
         return Err(unusable_runtime("runtime directory must be absolute"));
     }
     let mcp = bundle.join("nessa-mcp");
-    // Only the adapters this desktop ships. A bundle checked for files it was
-    // never meant to contain would refuse to start, so an agent with no bundled
-    // launch is skipped here rather than looked for. Current-agent composition
-    // independently decides whether that agent has a verified launch on this
-    // host.
     let launches: Vec<(AgentId, PathBuf, PathBuf, &str)> = nessa_types::agents::vendors::ids()
         .filter_map(|agent| {
             let adapter = bundled_launch(agent)?;
@@ -80,12 +64,6 @@ pub(super) fn configure(
             )));
         }
     }
-    // The default workspace is made whenever it is the one configured, not
-    // only when nothing is: the first `mcpServers` write on a fresh install
-    // stores the `agents` block from these running values, and the next
-    // start must not depend on that block being absent
-    // (`the_default_workspace_is_made_whenever_it_is_the_one_configured`).
-    // Making it again is a no-op; a workspace chosen elsewhere is left alone.
     let relative_workspace = Path::new("workspaces/default");
     let default_workspace = data.join(relative_workspace);
     if settings
@@ -97,6 +75,7 @@ pub(super) fn configure(
     }
     if settings.agents.is_none() {
         settings.agents = Some(AgentsConfig {
+            team: false,
             workspace: default_workspace,
             mcp_servers: vec![],
             #[cfg(unix)]
@@ -109,22 +88,13 @@ pub(super) fn configure(
             channel_instructions: None,
             reply_style: None,
             role_job: None,
+            who_does_what: None,
+            effort: None,
             account: None,
             review_deadlines: super::agent::review_deadlines(),
         });
     }
     let agents = settings.agents.as_mut().expect("agents configured above");
-    // Whichever agent the existing configuration already answered for stays the
-    // default. Filling in the agent it did not mention must not silently move a
-    // running installation onto a different agent, so the one agent an existing
-    // configuration named becomes the stated choice before the rest are added.
-    //
-    // Nessa's own default is written only into a configuration that names no
-    // agent at all — a first run. Where someone has configured several agents
-    // and left `selected` out, that is the same unanswered question the gateway
-    // refuses to guess at, and it is refused here too: picking for them would
-    // send every conversation to a vendor they never chose, and the desktop is
-    // where almost nobody would ever be told.
     let selected =
         agents
             .selected
@@ -140,10 +110,6 @@ pub(super) fn configure(
         agents
             .runtimes
             .entry(id.name().into())
-            // Only the bundled launch is replaced. A configured model and its
-            // budgets are the user's and survive every upgrade. The adapter
-            // entry is staged-runtime provenance, not an argument, and this
-            // desktop launch's arguments are empty.
             .and_modify(|runtime| {
                 runtime.command = ExecutableUseSnapshot::unmanaged(command.clone());
                 runtime.staged_runtime = staged.clone();
@@ -160,9 +126,6 @@ pub(super) fn configure(
                 output_tokens: BUNDLED_OUTPUT_TOKENS,
             });
     }
-    // Only the Nessa-owned server is replaced, in memory: `config.json` never
-    // gains it (`composed_settings_publish_privately_under_the_lock_and_audit_without_values`).
-    // User-configured MCP servers retain their settings.
     agents.mcp_servers.retain(|server| !server.managed());
     let managed = StdioServer::new(
         MANAGED_SERVER_NAME,
@@ -174,7 +137,6 @@ pub(super) fn configure(
             data.join("process-audit").to_string_lossy().into_owned(),
         ],
     );
-    // No variables of its own, so none is named twice.
     agents.mcp_servers.push(StoredMcpServer::Stdio(
         ConfiguredMcpServer::new(managed, true, [])
             .expect("a server with no variables names none twice"),
@@ -186,9 +148,6 @@ fn failure(error: impl std::fmt::Display) -> RunError {
     RunError::Agent(error.to_string())
 }
 
-/// A prepared runtime tree that is not there, cannot be read, or is not the one
-/// this registration was fingerprinted against. Typed apart from the agent's
-/// own setup failures because no number of restarts changes what is on disk.
 fn unusable_runtime(error: impl std::fmt::Display) -> RunError {
     RunError::Runtime(error.to_string())
 }
@@ -197,12 +156,6 @@ fn unusable_runtime(error: impl std::fmt::Display) -> RunError {
 #[path = "../../tests/conversation/desktop.rs"]
 mod tests;
 
-/// Match process configuration to the actual bundle before publishing desktop health.
-///
-/// The manifest field and `NESSA_RUNTIME_FINGERPRINT` can still name the
-/// fingerprint the host recorded while the tree underneath has been replaced.
-/// Health is that fingerprint only when the packaging digest of this tree is
-/// the same value.
 pub(super) fn runtime_identity(
     bundle: &Path,
     configured: String,
@@ -230,13 +183,6 @@ pub(super) fn runtime_identity(
     RunningRuntime::new(configured, instance, process_id, generation).map_err(unusable_runtime)
 }
 
-/// Packaging digest of a prepared runtime.
-///
-/// The byte sequence is the one `scripts/desktop/runtime-fingerprint.mjs`
-/// writes into `manifest.json`: framed names, kinds, executable bits, and
-/// lengths, then file bytes, in UTF-16 entry order. The root manifest is not
-/// part of the digest. Absolute link targets and links that resolve outside
-/// the tree are refused.
 pub(super) fn installed_tree_fingerprint(directory: &Path) -> Result<String, String> {
     let root = directory
         .canonicalize()

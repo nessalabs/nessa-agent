@@ -63,7 +63,7 @@ fn consent_generation_floor_and_read_class_are_owned_at_construction() {
     assert_eq!(
         accepted.grant(),
         &Grant::new(
-            Action::new("conversation.read").unwrap(),
+            Action::new("sessions.history").unwrap(),
             intent.resource().clone(),
         )
     );
@@ -105,7 +105,7 @@ fn disclosure_correlates_whole_canonical_intent() {
     expected.verify_intent(&intent).unwrap();
     expected.correlate(public(), None).unwrap();
     for foreign in [
-        DisclosedConsent::new(
+        DisclosedConsent::with_grants(
             PublicIntent::new(
                 public().invitation(),
                 public().attempt(),
@@ -116,10 +116,10 @@ fn disclosure_correlates_whole_canonical_intent() {
             )
             .unwrap(),
             intent.audience().clone(),
-            intent.grant().clone(),
+            intent.grants().cloned().collect(),
         )
         .unwrap(),
-        DisclosedConsent::new(
+        DisclosedConsent::with_grants(
             PublicIntent::new(
                 public().invitation(),
                 public().attempt(),
@@ -130,28 +130,28 @@ fn disclosure_correlates_whole_canonical_intent() {
             )
             .unwrap(),
             intent.audience().clone(),
-            intent.grant().clone(),
+            intent.grants().cloned().collect(),
         )
         .unwrap(),
-        DisclosedConsent::new(
+        DisclosedConsent::with_grants(
             public(),
             AudienceId::new("gateway-2").unwrap(),
-            intent.grant().clone(),
+            intent.grants().cloned().collect(),
         )
         .unwrap(),
-        DisclosedConsent::new(
+        DisclosedConsent::with_grants(
             public(),
             intent.audience().clone(),
             ConsentClass::DeviceRead
-                .grant(resource("org-2", "gateway-1"))
+                .grants(resource("org-2", "gateway-1"))
                 .unwrap(),
         )
         .unwrap(),
-        DisclosedConsent::new(
+        DisclosedConsent::with_grants(
             public(),
             intent.audience().clone(),
             ConsentClass::DeviceRead
-                .grant(resource("org-1", "gateway-2"))
+                .grants(resource("org-1", "gateway-2"))
                 .unwrap(),
         )
         .unwrap(),
@@ -163,7 +163,7 @@ fn disclosure_correlates_whole_canonical_intent() {
             public(),
             intent.audience().clone(),
             Grant::new(
-                Action::new("conversation.write").unwrap(),
+                Action::new("artifacts.change").unwrap(),
                 intent.resource().clone()
             )
         ),
@@ -190,15 +190,14 @@ fn disclosure_retains_received_scope_on_retry() {
     let intent = canonical();
     let received = DisclosedConsent::from_intent(public(), &intent).unwrap();
     received.correlate(public(), Some(&received)).unwrap();
-    let foreign_private = DisclosedConsent::new(
+    let foreign_private = DisclosedConsent::with_grants(
         public(),
         AudienceId::new("gateway-2").unwrap(),
         ConsentClass::DeviceRead
-            .grant(resource("org-2", "gateway-2"))
+            .grants(resource("org-2", "gateway-2"))
             .unwrap(),
     )
     .unwrap();
-    // The first client disclosure cannot infer undisclosed selectors from opaque IDs.
     foreign_private.correlate(public(), None).unwrap();
     assert_eq!(
         foreign_private.correlate(public(), Some(&received)),
@@ -261,10 +260,6 @@ fn disclosure_retains_received_scope_on_retry() {
         );
     }
 }
-/// Each class discloses the one grant it asks for and no other: an
-/// environment consent carries `environment.serve` and never the read, and a
-/// reading consent never `environment.serve`, so a relabelled grant does not
-/// decode.
 #[test]
 fn each_class_discloses_only_its_own_grant() {
     let gateway = resource("org-1", "gateway-1");
@@ -290,8 +285,12 @@ fn each_class_discloses_only_its_own_grant() {
         .unwrap();
         assert_eq!(intent.grant().action().as_str(), class.grant_action());
         DisclosedConsent::from_intent(public, &intent).unwrap();
-        for other in ["conversation.read", "environment.serve"] {
-            if other == class.grant_action() {
+        let actions: Vec<_> = intent
+            .grants()
+            .map(|grant| grant.action().as_str())
+            .collect();
+        for other in ["sessions.history", "environment.serve"] {
+            if [other] == actions[..] {
                 continue;
             }
             assert_eq!(
@@ -309,8 +308,8 @@ fn each_class_discloses_only_its_own_grant() {
         ConsentClass::PeerEnvironment.grant_action(),
         "environment.serve"
     );
-    assert_eq!(ConsentClass::PeerRead.grant_action(), "conversation.read");
-    assert_eq!(ConsentClass::DeviceRead.grant_action(), "conversation.read");
+    assert_eq!(ConsentClass::PeerRead.grant_action(), "sessions.history");
+    assert_eq!(ConsentClass::DeviceRead.grant_action(), "sessions.history");
 }
 
 #[test]
@@ -333,7 +332,7 @@ fn owner_phone_disclosure_requires_full_same_resource_ordered_capabilities() {
             .iter()
             .map(|g| g.action().as_str())
             .collect::<Vec<_>>(),
-        ["conversation.read", "conversation.write", "server.read"]
+        nessa_types::permissions::OWNER_PHONE
     );
     assert!(DisclosedConsent::with_grants(public, audience.clone(), grants.clone()).is_ok());
     for omitted in 0..grants.len() {
@@ -345,15 +344,12 @@ fn owner_phone_disclosure_requires_full_same_resource_ordered_capabilities() {
         );
     }
     let mut extra = grants.clone();
-    extra.push(Grant::new(
-        Action::new("credential.manage").unwrap(),
-        gateway,
-    ));
+    extra.push(Grant::new(Action::new("machines.manage").unwrap(), gateway));
     let mut reordered = grants.clone();
     reordered.swap(1, 2);
     let mut foreign = grants.clone();
     foreign[1] = Grant::new(
-        Action::new("conversation.write").unwrap(),
+        Action::new("artifacts.change").unwrap(),
         resource("org-1", "gateway-2"),
     );
     for input in [extra, reordered, foreign] {
@@ -366,20 +362,19 @@ fn owner_phone_disclosure_requires_full_same_resource_ordered_capabilities() {
         DisclosedConsent::new(public, audience, grants[0].clone()),
         Err(PairingError::Invalid)
     );
-    // A device client takes an owner-phone invitation; a peer client does not.
     assert!(ConsentClass::DeviceRead.accepts(class));
     assert!(!ConsentClass::PeerRead.accepts(class));
     assert!(!ConsentClass::PeerEnvironment.accepts(class));
     assert!(!class.accepts(ConsentClass::DeviceRead));
-    for legacy in [
-        ConsentClass::DeviceRead,
-        ConsentClass::PeerRead,
-        ConsentClass::PeerEnvironment,
+    for (legacy, expected) in [
+        (ConsentClass::DeviceRead, 2),
+        (ConsentClass::PeerRead, 2),
+        (ConsentClass::PeerEnvironment, 1),
     ] {
         assert!(legacy.accepts(legacy));
         assert_eq!(
             legacy.grants(resource("org-1", "gateway-1")).unwrap().len(),
-            1
+            expected
         );
     }
 }

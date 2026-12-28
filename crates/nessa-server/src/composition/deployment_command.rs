@@ -2,12 +2,13 @@ use super::operator_secret::{
     record, refused, settle_owed, OperatorSecret, Owed, Settled, Written,
 };
 use crate::{core::RunError, env::DeploymentDatabase};
+use nessa_aws_setup::infrastructure::GATEWAY_SETUP;
 use nessa_deployment::application::{
     AdminError, AuditEvent, AuditSink, DeploymentAdministration, Initiator, SchemaVersion,
     DEPLOYMENT_BOAT_KEY_SET, DEPLOYMENT_RECREATED, DEPLOYMENT_SANDBOX_CA_IMPORTED,
 };
 use nessa_deployment::DeploymentId;
-use nessa_gateway::cli::entrypoint::{DeploymentCommand, DEPLOYMENT_HELP};
+use nessa_gateway_host::cli::entrypoint::{DeploymentCommand, DEPLOYMENT_HELP};
 use nessa_sandbox::application::SandboxSecrets;
 use std::io::Write;
 
@@ -424,7 +425,7 @@ async fn set_key(key_file: &str, if_absent: bool, out: &mut dyn Write) -> Result
     .await
 }
 
-struct SharedAudit<'a>(&'a nessa_gateway::env::DeploymentDatabase);
+struct SharedAudit<'a>(&'a nessa_gateway_host::env::DeploymentDatabase);
 
 #[async_trait::async_trait]
 impl AuditSink for SharedAudit<'_> {
@@ -443,8 +444,8 @@ struct StoredSessions(super::leader::OpenedStore);
 impl super::deployment_restore::RestoredSessions for StoredSessions {
     async fn end_all(&self) -> Result<usize, String> {
         use nessa_auth::application::ports::Clock;
-        use nessa_gateway::browser_session::adapters::PersistentSessions;
-        use nessa_gateway::browser_session::domain::value_objects::RemovalReason;
+        use nessa_browser_session_store::PersistentSessions;
+        use nessa_browser_sessions::domain::value_objects::RemovalReason;
         let now = super::local_auth::SystemClock.unix_seconds();
         let sessions = PersistentSessions::open(self.0.store.clone(), now)
             .map_err(|error| format!("{}: {error:?}", self.0.place.display()))?;
@@ -516,6 +517,12 @@ pub(super) async fn execute(command: DeploymentCommand) -> Result<(), RunError> 
         let _ = out.write_all(DEPLOYMENT_HELP.as_bytes());
         return Ok(());
     }
+    if command == DeploymentCommand::AwsGatewaySetup {
+        return out
+            .write_all(GATEWAY_SETUP.as_bytes())
+            .and_then(|()| out.flush())
+            .map_err(|error| refused(&error));
+    }
     if let DeploymentCommand::AdoptRestore {
         source_url,
         confirm,
@@ -545,6 +552,7 @@ pub(super) async fn execute(command: DeploymentCommand) -> Result<(), RunError> 
     let administration = super::leader::administration(shared)?;
     match command {
         DeploymentCommand::Help
+        | DeploymentCommand::AwsGatewaySetup
         | DeploymentCommand::AdoptRestore { .. }
         | DeploymentCommand::ImportSandboxCa { .. }
         | DeploymentCommand::SetBoatKey { .. } => Ok(()),

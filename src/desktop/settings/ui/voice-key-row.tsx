@@ -1,16 +1,11 @@
-/**
- * Settings › Connections › Accounts › Voice: the OpenAI key voice calls are
- * minted with. The gateway keeps it in its vault and never gives it back;
- * the row says only whether one is saved, and offers to add it (in a
- * dialog) or remove it.
- */
 import { useContext, useEffect, useRef, useState } from "react"
 import type { VoiceKeyOutcome } from "../../voice/adapters/voice-gateway"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import { setting } from "../model/settings-catalogue"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
+import { ServiceMark } from "./service-mark"
 import { VoiceKeyContext } from "./settings-wiring"
-import { VoiceKeyDialog } from "./voice-key-dialog"
+import { VoiceKeyDialog } from "./voice-key-button"
 
 export function VoiceKeyRow() {
   const gateway = useContext(VoiceKeyContext)
@@ -62,19 +57,19 @@ export function VoiceKeyRow() {
     }
   }
 
-  // One word of state, and one button: the key is typed in a dialog.
   return (
     <>
       <ItemRow
         unavailable={!gateway}
         setting="voice"
         found={found}
+        leading={<ServiceMark service="openai" />}
         label={entry.label}
         detail={
           locked
             ? "Locked"
             : (error ??
-              (saved === undefined ? undefined : saved ? "Connected" : "Not connected"))
+              (saved === undefined ? undefined : saved ? "Connected" : entry.detail))
         }
         data-voice-key={saved ? "saved" : undefined}
         control={

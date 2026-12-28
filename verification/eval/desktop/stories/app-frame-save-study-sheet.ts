@@ -14,12 +14,12 @@ export default story(
   async (context) => {
     const { owner, opened, sheet } = await saveStudySheetInWindow(context)
     const read = await owner.artifacts.get({
-      conversationId: sheet.conversationId,
+      sessionId: sheet.sessionId,
       artifactId: sheet.artifactId,
     })
     assert.deepEqual(
       read.artifact.source,
-      { kind: "app", app: "student-workspace" },
+      { kind: "plugin", plugin: "student-workspace" },
       "PLUGIN-010: the artifact names the app",
     )
     assert.equal(read.artifact.actor.kind, "person")
@@ -30,7 +30,7 @@ export default story(
     )
     assert.equal(read.artifact.version, 1)
     assert.equal(
-      sheet.app,
+      sheet.plugin,
       "student-workspace",
       "PLUGIN-010: the Library row names the app",
     )
@@ -40,7 +40,10 @@ export default story(
       .click()
     await opened.page
       .locator("[data-artifact-view]")
-      .getByRole("heading", { name: "CS 220 Systems & Algorithms: study sheet" })
+      .getByRole("heading", {
+        level: 1,
+        name: "CS 220 Systems & Algorithms: study sheet",
+      })
       .waitFor({ timeout: 15_000 })
     assert.deepEqual(opened.errors(), [])
   },

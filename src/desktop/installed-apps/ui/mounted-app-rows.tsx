@@ -12,17 +12,18 @@ export function MountedAppRows() {
   return (
     <>
       {mountedApps.map((app) => {
-        const active = sidebar?.state.view === "app" && sidebar.state.appId === app.appId
+        const active =
+          sidebar?.state.view === "app" && sidebar.state.appId === app.pluginId
         return (
           <SidebarRow
-            key={app.appId}
+            key={app.pluginId}
             className="sidebar-mounted-app"
             icon="installApp"
-            label={appName(app.appId)}
+            label={appName(app.pluginId)}
             active={active}
             current={active}
-            onClick={() => sidebar?.dispatch({ type: "showApp", appId: app.appId })}
-            actions={<MountedAppMenu appId={app.appId} />}
+            onClick={() => sidebar?.dispatch({ type: "showApp", appId: app.pluginId })}
+            actions={<MountedAppMenu appId={app.pluginId} />}
           />
         )
       })}

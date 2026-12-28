@@ -244,7 +244,7 @@ export function GithubSheetView({
           <>
             <h3 className="issue-git-heading">Pull requests</h3>
             {read.pullRequests.map((pull) => (
-              <Pull key={pull.reference} pull={pull} readAt={read.readAt} now={now} />
+              <Pull key={pull.reference} pull={pull} readAt={read.readAtMs} now={now} />
             ))}
           </>
         ) : null}

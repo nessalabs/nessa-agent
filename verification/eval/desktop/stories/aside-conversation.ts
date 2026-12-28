@@ -42,7 +42,7 @@ export default story(
       abort,
     )
 
-    const asideView = await client.conversation.read(asideId)
+    const asideView = await client.sessions.get({ sessionId: asideId })
     assert.ok(
       JSON.stringify(asideView.messages).includes("aside follow up answered"),
       "aside conversation stored its follow-up reply",

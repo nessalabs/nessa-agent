@@ -1,18 +1,3 @@
-//! What a dev window shows when its document never arrives.
-//!
-//! `tauri dev` opens the window, then waits on Vite. When Vite is not
-//! listening, the webview stays on `about:blank` and a transparent panel
-//! shows the desktop through it. This module names that: if a window's own
-//! page has not started loading, the host navigates it to a document that
-//! says which page was not served, in the log. The window shows the same
-//! calm screen as every other startup failure.
-//!
-//! The scheme is registered in every build. [`crate::links`] allows the
-//! navigation only while the dev server is the app's origin, so a packaged
-//! window cannot be sent here. The page URL stays in the query and the log;
-//! the document does not echo it. Its policy allows the inline style and
-//! the inline actions, and nothing else.
-
 use std::borrow::Cow;
 use std::time::Duration;
 
@@ -33,9 +18,6 @@ pub fn load_failure_url(page: &str) -> Url {
     url
 }
 
-/// After a few seconds, any dev window that has not started loading its page
-/// is sent to the explanation. A packaged build returns immediately: its
-/// pages come from the app, and a missing asset is not a dev server.
 pub fn watch(app: AppHandle, loads: Loads, windows: &'static [&'static str]) {
     if !cfg!(dev) {
         return;
@@ -83,8 +65,6 @@ pub fn respond(method: &Method, path: &str, query: Option<&str>) -> Response<Cow
     if method != Method::GET || path != FAILURE_PATH {
         return plain(StatusCode::NOT_FOUND, "Not found");
     }
-    // The page URL is the log's and the query's (`load_failure_url`). The
-    // document does not read it back.
     let _ = query;
     let body = document();
     let mut response = Response::new(Cow::Owned(body.into_bytes()));

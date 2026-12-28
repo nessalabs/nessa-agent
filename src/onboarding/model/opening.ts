@@ -1,23 +1,5 @@
-/**
- * The opening of the setup window, as beats on one clock.
- *
- * A glow gathers on the desktop, spreads past every edge of the screen, then
- * draws itself in until it is the window, and only then does the window open
- * its pane. Each beat is a moment the light is handed a new target; how it
- * travels there is the light's own business, so the timing lives here once and
- * nothing else keeps a copy of it.
- */
-export type OpeningBeat =
-  /** A small light gathers on the desktop. No window yet. */
-  | "glow"
-  /** The light spreads past every edge of the screen. */
-  | "fill"
-  /** The light draws itself in, sharpens into the window and gains its shadow. */
-  | "form"
-  /** The window is there: its pane and controls come in. */
-  | "open"
+export type OpeningBeat = "glow" | "fill" | "form" | "open"
 
-/** When each beat starts, in milliseconds from the first frame, in order. */
 export const OPENING_BEATS: readonly { beat: OpeningBeat; at: number }[] = Object.freeze([
   Object.freeze({ beat: "glow" as const, at: 0 }),
   Object.freeze({ beat: "fill" as const, at: 1000 }),
@@ -25,30 +7,17 @@ export const OPENING_BEATS: readonly { beat: OpeningBeat; at: number }[] = Objec
   Object.freeze({ beat: "open" as const, at: 2900 }),
 ])
 
-/** The beat the opening is on `elapsed` ms after it started. */
-export function openingBeat(elapsed: number): OpeningBeat {
-  let current: OpeningBeat = "glow"
-  for (const { beat, at } of OPENING_BEATS) if (elapsed >= at) current = beat
-  return current
-}
-
-/** The beat after this one, or the same beat when it is the last. */
 export function nextBeat(beat: OpeningBeat): OpeningBeat {
   const index = OPENING_BEATS.findIndex((entry) => entry.beat === beat)
   return (OPENING_BEATS[index + 1] ?? OPENING_BEATS[index]).beat
 }
 
-/** How long a beat lasts before the next one, or undefined for the last. */
 export function beatLength(beat: OpeningBeat): number | undefined {
   const index = OPENING_BEATS.findIndex((entry) => entry.beat === beat)
   const next = OPENING_BEATS[index + 1]
   return next ? next.at - OPENING_BEATS[index].at : undefined
 }
 
-/**
- * A value the light travels to, in the shape the field takes: a number is
- * where it is at once, a tween says where it goes and how.
- */
 export type FieldValue =
   | number
   | {
@@ -59,25 +28,12 @@ export type FieldValue =
       easing?: "out" | "in-out"
     }
 
-/** What the window's light is told to do. */
 export interface SetupField {
   spread: FieldValue
-  /** How much of the ground is see-through: 1 while it is a glow on the desktop. */
   clear: FieldValue
-  /** Where the colour is centred across the window. */
   x: FieldValue
 }
 
-/**
- * Setup wears the app's own look: graphite, with no hue. The window it hands
- * over to is monochrome dark, so a coloured setup was a second product.
- *
- * The ground is what shows where no light reaches, and the lights are greys
- * from near the ground up to a soft silver, the same light the app's Graphite
- * theme casts (`--desktop-light-high`, `--desktop-light-low`). An agent's own
- * colour is still its picture on the picker (`AgentBackdrop`): that is the
- * agent's, not setup's.
- */
 export const FIELD_GROUND = "#121214"
 export const FIELD_COLORS = [
   "#6e6e74",
@@ -87,15 +43,6 @@ export const FIELD_COLORS = [
   "#55555b",
 ] as const
 
-/**
- * What the light does for where setup is.
- *
- * Through the opening it is a glow on a see-through ground that floods and
- * then comes in to the window's shape; once the window is open its colour sits
- * to the right, behind the picture, with the pane over the rest. It is the
- * same on every step: the picker's agent stands on its own card, not on the
- * light.
- */
 export function setupField(beat: OpeningBeat): SetupField {
   if (beat === "glow") {
     return {
@@ -115,14 +62,6 @@ export function setupField(beat: OpeningBeat): SetupField {
   return { spread: 1, clear: 0, x: { to: 0.72, duration: 300, easing: "out" } }
 }
 
-/**
- * Where the finished window flies to, in the window's own coordinates.
- *
- * `tray` is the menu bar icon's centre as the host reports it, already in the
- * page's CSS pixels. A host that cannot say (no tray, or a system that does not
- * report where it is) gets the top right corner, which is where a menu bar's
- * status icons are on every desktop this runs on.
- */
 export function flightTarget(
   tray: { x: number; y: number } | undefined,
   screen: { width: number; height: number },
@@ -131,21 +70,10 @@ export function flightTarget(
   return { x: Math.max(0, screen.width - 120), y: 12 }
 }
 
-/** How long the finished window takes to gather and fly into the menu bar. */
 export const FLIGHT_MS = 900
 
-/** The size of the light the window gathers into before it flies: about the
- * size of a menu bar icon, so what lands is the icon's size. */
 export const FLIGHT_LIGHT_PX = 22
 
-/**
- * The finished window's last movement, as keyframes for the window itself.
- *
- * It gathers in place into a small circle first, then flies to `target` and
- * fades as it lands. The circle is the window's own box with fully rounded
- * corners scaled to a square, which is a circle; scaling a rectangle evenly
- * would land an ellipse.
- */
 export function flightFrames(
   window: { left: number; top: number; width: number; height: number },
   target: { x: number; y: number },

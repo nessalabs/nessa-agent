@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-/** A run of steps as the kit's waterfall: open while its turn runs, folded to one line once it ended. */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
@@ -12,7 +11,6 @@ let host: HTMLDivElement
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  // The kit asks whether motion is reduced; jsdom has no media queries.
   window.matchMedia ??= ((query: string) => ({
     matches: false,
     media: query,
@@ -82,7 +80,6 @@ it("folds once its turn ends, and then opens and closes as the person chooses", 
   expect(line()?.textContent).toContain("Ran 3 tools")
   expect(line()?.getAttribute("aria-expanded")).toBe("false")
   expect(body()?.hasAttribute("inert")).toBe(true)
-  // A call the turn ended under is finished, not still at work.
   expect(rows().map((row) => row.dataset.status)).toEqual([
     "completed",
     "completed",
@@ -92,7 +89,6 @@ it("folds once its turn ends, and then opens and closes as the person chooses", 
   await act(async () => line()?.click())
   expect(line()?.getAttribute("aria-expanded")).toBe("true")
   expect(body()?.hasAttribute("inert")).toBe(false)
-  // Settling again does not fold it under the person.
   await act(async () => root.render(<ToolSteps steps={[...steps]} settled />))
   expect(line()?.getAttribute("aria-expanded")).toBe("true")
 
@@ -123,7 +119,6 @@ it("opens a call's card to what it printed, and keeps a gateway status it was gi
   expect(row?.getAttribute("aria-expanded")).toBe("true")
   const card = host.querySelector(`[id="${row?.getAttribute("aria-controls")}"]`)
   expect(card?.textContent).toContain("1 test failed")
-  // No diff, so its tabs are Input and Output, and Output is the one open.
   expect(card?.querySelectorAll("[role=tab]")).toHaveLength(2)
   expect(card?.querySelector("[role=tab][aria-selected=true]")?.textContent).toContain(
     "Output",

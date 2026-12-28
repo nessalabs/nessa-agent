@@ -1,7 +1,7 @@
 ------------------------------ MODULE TeamOwners ------------------------------
 \* The desktop's teams wiring: a window reads which owners it may give a
-\* project to (owner.choices) and the Teams list (group.list), each at a
-\* registry revision, and sends a give (channel.create or owner.transfer) or
+\* project to (owners.list) and the Teams list (groups.list), each at a
+\* registry revision, and sends a give (projects.create or owners.set) or
 \* a team change naming what it read. The gateway alone decides: a give lands
 \* only when the person reaches both owners now, a team change only from the
 \* revision now, and a team that owns work is never deleted. An answer to an
@@ -65,7 +65,7 @@ Give(to) == (to = "you" \/ shownTeam) /\ to # owner
   /\ UNCHANGED <<rev, member, live, saved>> /\ UNCHANGED window
 
 \* A rename from the Teams page names the revision it read; any other is
-\* refused revision_conflict and the page reads again.
+\* refused revision_moved and the page reads again.
 Rename == live /\ rev < MaxRev
   /\ (IF shownRev = rev
        THEN rev' = rev + 1 /\ saved' = (saved /\ shownRev = rev)

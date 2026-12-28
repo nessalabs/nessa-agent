@@ -4,7 +4,7 @@ use crate::application::{
 };
 use crate::domain::{AssignmentId, CommentBody, EntryId, IssueId, IssueNumber, ThreadId};
 use nessa_auth::domain::PrincipalId;
-use nessa_local_database::rusqlite::{params, OptionalExtension, Row};
+use nessa_data::local::rusqlite::{params, OptionalExtension, Row};
 use serde_json::Value;
 
 const ROW: &str =
@@ -34,7 +34,7 @@ type Raw = (
     i64,
 );
 
-fn raw(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<Raw> {
+fn raw(row: &Row<'_>) -> nessa_data::local::rusqlite::Result<Raw> {
     Ok((
         row.get(0)?,
         row.get(1)?,

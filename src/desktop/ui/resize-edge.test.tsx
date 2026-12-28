@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A resize edge the keyboard can reach says where it stands, and between
- * what bounds, as a separator does.
- */
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, it, vi } from "vitest"

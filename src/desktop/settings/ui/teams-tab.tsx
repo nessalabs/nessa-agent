@@ -1,16 +1,7 @@
-/**
- * Settings › Teams (Advanced): the organization's teams as a tree, and one
- * team's page. Lists, people and every change are the gateway's: a change
- * names the revision last read, a refusal shows the gateway's reason and the
- * list is read again (TeamOwners.tla). The projects a team owns are the
- * index's, as the gateway listed them; moving one is `owner.transfer`.
- */
 import { useCallback, useContext, useMemo, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import {
-  ModelKeysSection,
   MoveOwnerDialog,
-  ProfilesSection,
   ReadFailure,
   TeamPage,
   TeamsList,
@@ -21,16 +12,12 @@ import {
   useInvites,
   useTeamRead,
   type InviteSent,
-  type KeyChange,
-  type OwnedWork,
   type OwnerChoice,
   type PeopleList,
-  type ProfileChange,
   type Shown,
   type TeamPerson,
 } from "../../teams"
 import {
-  JOIN_ORGANIZATION_EVENT,
   LOCAL_GATEWAY_ID,
   readOwnerChoices,
   transferChannelOwner,
@@ -38,31 +25,24 @@ import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
 } from "../../workspace"
-import { gatewayModels } from "../../workspace/application/workspace-state"
 import { moveRefusal } from "../../workspace/ui/move-refusal"
-import { groupRefusal, modelAccountRefusal, NessaRpcError } from "@nessa/client"
+import { groupRefusal } from "@nessa/client/internal"
 import { useNow } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { CostLimitSection, useLimitEditor, type LimitScope } from "../../usage"
+import { SettingsHeaderAction } from "./settings-controls"
 import { LimitsContext, TeamsContext } from "./teams-context"
+import { useOwnedWork } from "./use-owned-work"
+import { useTeamAccounts } from "./use-team-accounts"
 import type { TeamsGateway } from "../adapters/teams-gateway"
+import { scopeName } from "../model/scope-name"
 
-const keyRefusalCode = (error: unknown): string | undefined =>
-  modelAccountRefusal(error) ??
-  (error instanceof NessaRpcError && error.code === "forbidden" ? "forbidden" : undefined)
-
-/** What a just-made team is called until it is renamed. */
 const newTeamName = "New team"
-
-function dispatchJoinOrganization() {
-  window.dispatchEvent(new CustomEvent(JOIN_ORGANIZATION_EVENT))
-}
 
 export function TeamsTab() {
   const gateway = useContext(TeamsContext)
   const activeWorkspace = useActiveWorkspace()
   const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
-  const activeLabel = activeWorkspace?.activeLabel ?? "This Mac"
   if (!gateway)
     return (
       <div className="settings-empty">
@@ -75,7 +55,6 @@ export function TeamsTab() {
       key={activeWorkspaceId}
       gateway={gateway}
       activeWorkspaceId={activeWorkspaceId}
-      activeLabel={activeLabel}
     />
   )
 }
@@ -83,11 +62,9 @@ export function TeamsTab() {
 function Teams({
   gateway,
   activeWorkspaceId,
-  activeLabel,
 }: {
   gateway: TeamsGateway
   activeWorkspaceId: string
-  activeLabel: string
 }) {
   const [list, reread] = useTeamRead(
     useCallback(() => gateway.list(), [gateway]),
@@ -119,23 +96,7 @@ function Teams({
   const listed = list.kind === "read" ? list.value : undefined
   const tree = useMemo(() => (listed ? teamTree(listed.teams) : undefined), [listed])
   const channels = useWorkspaceSelector((state) => state.workspace.channels)
-  const sessions = useWorkspaceSelector((state) => state.workspace.sessions)
-  const models = useWorkspaceSelector((state) =>
-    gatewayModels(state.workspace, activeWorkspaceId),
-  )
-  const owned = useMemo(() => {
-    const byTeam = new Map<string, OwnedWork[]>()
-    for (const channel of channels) {
-      if ((channel.gatewayId ?? LOCAL_GATEWAY_ID) !== activeWorkspaceId) continue
-      if (channel.owner?.kind !== "group") continue
-      const chats = Object.values(sessions).filter(
-        (session) => session.channelId === channel.id,
-      ).length
-      const work = { id: channel.id, name: channel.name, chats, issues: 0 }
-      byTeam.set(channel.owner.id, [...(byTeam.get(channel.owner.id) ?? []), work])
-    }
-    return byTeam
-  }, [channels, sessions, activeWorkspaceId])
+  const owned = useOwnedWork(activeWorkspaceId)
   const [people, rereadPeople] = useTeamRead(
     useCallback(
       () => (open ? gateway.people(open.id) : Promise.resolve([])),
@@ -143,7 +104,7 @@ function Teams({
     ),
     open?.id ?? "",
   )
-  const rootId = tree?.root.id
+  const rootId = tree?.root.groupId
   const [everyone, rereadEveryone] = useTeamRead(
     useCallback(
       () => (open && rootId ? gateway.people(rootId) : Promise.resolve([])),
@@ -151,72 +112,21 @@ function Teams({
     ),
     open && rootId ? rootId : "",
   )
-  const [profiles, rereadProfiles] = useTeamRead(
-    useCallback(
-      () =>
-        open ? gateway.profiles(open.id) : Promise.resolve({ revision: 0, profiles: [] }),
-      [gateway, open],
-    ),
-    open?.id ?? "",
-  )
-  const [learnedProfiles, setLearnedProfiles] = useState(0)
-  const profilesRevision = Math.max(
-    profiles.kind === "read" ? profiles.value.revision : 0,
-    learnedProfiles,
-  )
-  const changeProfile = useCallback(
-    async (change: ProfileChange) => {
-      if (!open) return
-      try {
-        const left =
-          change.kind === "save"
-            ? await gateway.saveProfile(profilesRevision, open.id, change.draft)
-            : await gateway.removeProfile(profilesRevision, change.id)
-        setLearnedProfiles((was) => Math.max(was, left))
-      } finally {
-        rereadProfiles()
-      }
-    },
-    [gateway, open, profilesRevision, rereadProfiles],
-  )
-  const [modelKeys, rereadModelKeys] = useTeamRead(
-    useCallback(
-      () =>
-        open
-          ? gateway.modelKeys(open.id)
-          : Promise.resolve({ revision: 0, keys: [], fallsBackToOrganization: false }),
-      [gateway, open],
-    ),
-    open?.id ?? "",
-  )
-  const [learnedKeys, setLearnedKeys] = useState(0)
-  const keysRevision = Math.max(
-    modelKeys.kind === "read" ? modelKeys.value.revision : 0,
-    learnedKeys,
-  )
-  const keysRead = modelKeys.kind === "read"
-  const changeKey = useCallback(
-    async (change: KeyChange) => {
-      if (!open || !keysRead) throw new Error("Model keys were not read")
-      try {
-        const left = await gateway.changeKey(keysRevision, open.id, change)
-        setLearnedKeys((was) => Math.max(was, left))
-      } finally {
-        rereadModelKeys()
-      }
-    },
-    [gateway, open, keysRead, keysRevision, rereadModelKeys],
-  )
-  const atRoot = open !== undefined && open.id === rootId
+  const accounts = useTeamAccounts(gateway, activeWorkspaceId, open?.id)
   const limits = useContext(LimitsContext)
   const limitNameOf = useCallback(
     (scope: LimitScope): string => {
-      if (scope.kind === "organization") return tree?.root.name ?? ""
-      if (scope.kind === "team") return tree?.byId.get(scope.id)?.name ?? scope.id
-      const listed = [people, everyone].flatMap((read) =>
-        read.kind === "read" ? read.value : [],
+      const here =
+        scope.kind === "person" && people.kind === "read"
+          ? people.value.find((each) => each.principalId === scope.id)
+          : undefined
+      return (
+        here?.name ??
+        scopeName(scope, {
+          tree,
+          people: everyone.kind === "read" ? everyone.value : undefined,
+        })
       )
-      return listed.find((each) => each.principalId === scope.id)?.name ?? scope.id
     },
     [tree, people, everyone],
   )
@@ -241,42 +151,41 @@ function Teams({
   const movingWork = moving
     ? channels.find((channel) => channel.id === moving)
     : undefined
-  const isLocalUnmanaged = invites.status === "unmanaged" && invites.reason === "local"
+  const createTeam = () => {
+    setCreateRefused(undefined)
+    void gateway.create(revision, tree.root.groupId, newTeamName).then(
+      (made) => {
+        setOpen({ id: made.id, made: true })
+        changed(made.revision)
+      },
+      (error: unknown) => {
+        setCreateRefused(refusalText({ code: groupRefusal(error), change: "create" }))
+        changed()
+      },
+    )
+  }
   const page =
     team && open ? (
       <TeamPage
         tree={tree}
-        teamId={team.id}
+        teamId={team.groupId}
         people={listedPeople(people)}
         everyone={everyone}
-        owned={owned.get(team.id) ?? []}
+        owned={owned.get(team.groupId) ?? []}
         startRenaming={open.made}
-        profiles={
-          <ProfilesSection profiles={profiles} models={models} onChange={changeProfile} />
-        }
-        modelKeys={
-          <ModelKeysSection
-            keys={modelKeys}
-            refusalCode={keyRefusalCode}
-            onChange={changeKey}
-          />
-        }
-        {...(atRoot ? { inviteAction: invites.action, invites: invites.section } : {})}
-        {...(!atRoot && invites.status === "managed"
+        {...accounts}
+        {...(invites.status === "managed"
           ? {
               addPeopleInvite: {
                 status: "managed" as const,
                 onInvite: invites.openInvite,
               },
             }
-          : !atRoot && invites.status === "unmanaged" && invites.reason
+          : invites.status === "unmanaged" && invites.reason
             ? {
                 addPeopleInvite: {
                   status: "unmanaged" as const,
                   reason: invites.reason,
-                  ...(invites.reason === "local"
-                    ? { onJoinOrganization: dispatchJoinOrganization }
-                    : {}),
                 },
               }
             : {})}
@@ -286,11 +195,11 @@ function Teams({
                 limitEditor.open({ kind: "person", id: person.principalId }, anchor),
             }
           : {})}
-        {...((limitsShown || limits.failure) && team.parentId !== null
+        {...(limitsShown || limits.failure
           ? {
               costLimit: (
                 <CostLimitSection
-                  scope={{ kind: "team", id: team.id }}
+                  scope={{ kind: "team", id: team.groupId }}
                   name={team.name}
                   limits={limits.limits}
                   busy={limitEditor.sending}
@@ -307,7 +216,7 @@ function Teams({
         onChange={async (change) => {
           let left: number | undefined
           try {
-            left = await gateway.change(revision, team.id, change)
+            left = await gateway.change(revision, team.groupId, change)
             if (change.kind === "delete") {
               setOpen(undefined)
             }
@@ -319,48 +228,27 @@ function Teams({
     ) : null
   return (
     <div className="settings-teams" data-settings-teams="">
-      {isLocalUnmanaged ? (
-        <div className="settings-local-workspace" data-local-workspace-teams="">
-          <p>{activeLabel} is just for you. Join an organization to share teams.</p>
-          <Button
-            variant="inverse"
-            size="30"
-            data-join-organization=""
-            onClick={dispatchJoinOrganization}
-          >
-            Join an organization
-          </Button>
-        </div>
-      ) : null}
       {page ? (
         <>
           {page}
-          {!atRoot ? invites.dialog : null}
+          {invites.dialog}
         </>
       ) : (
-        <TeamsList
-          tree={tree}
-          ownedCounts={new Map([...owned].map(([id, work]) => [id, work.length]))}
-          onOpen={(id) => {
-            setOpen({ id })
-          }}
-          refusal={createRefused}
-          onNewTeam={() => {
-            setCreateRefused(undefined)
-            void gateway.create(revision, tree.root.id, newTeamName).then(
-              (made) => {
-                setOpen({ id: made.id, made: true })
-                changed(made.revision)
-              },
-              (error: unknown) => {
-                setCreateRefused(
-                  refusalText({ code: groupRefusal(error), change: "create" }),
-                )
-                changed()
-              },
-            )
-          }}
-        />
+        <>
+          <SettingsHeaderAction>
+            <Button variant="inverse" size="30" onClick={createTeam}>
+              New team…
+            </Button>
+          </SettingsHeaderAction>
+          <TeamsList
+            tree={tree}
+            ownedCounts={new Map([...owned].map(([id, work]) => [id, work.length]))}
+            onOpen={(id) => {
+              setOpen({ id })
+            }}
+            refusal={createRefused}
+          />
+        </>
       )}
       {limitEditor.element}
       {movingWork ? (
@@ -378,7 +266,6 @@ function Teams({
   )
 }
 
-/** Moving a team's project to another owner, from the delete dialog's Move…. */
 function MoveWork({
   channelId,
   name,

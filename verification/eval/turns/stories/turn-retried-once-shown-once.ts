@@ -32,10 +32,10 @@ export default story(
 
     await waitFor(
       async () => {
-        const view = await client.conversation.read(conversationId)
+        const view = await client.sessions.get({ sessionId: conversationId })
         return view.messages.find(
           (each) =>
-            !seen.has(each.executionId) &&
+            !seen.has(each.turnId) &&
             each.userText === prompt &&
             each.retryOwed === true &&
             each.retryAtMs !== undefined,
@@ -52,9 +52,9 @@ export default story(
 
     const tries = await waitFor(
       async () => {
-        const view = await client.conversation.read(conversationId)
+        const view = await client.sessions.get({ sessionId: conversationId })
         const matching = view.messages.filter(
-          (each) => !seen.has(each.executionId) && each.userText === prompt,
+          (each) => !seen.has(each.turnId) && each.userText === prompt,
         )
         return matching.length >= 2 &&
           matching[matching.length - 1]?.status === "completed"
@@ -67,7 +67,7 @@ export default story(
     )
     assert.ok(tries)
     assert.equal(tries.length, 2)
-    assert.equal(tries[1].resumedFrom, tries[0].executionId)
+    assert.equal(tries[1].resumedFrom, tries[0].turnId)
     assert.equal(
       tries.some((each) => each.retryOwed),
       false,

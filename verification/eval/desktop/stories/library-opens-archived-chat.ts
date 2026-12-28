@@ -13,7 +13,7 @@ export default story(
       "world.window.chromium",
       "world.window.host",
       "agent.mock",
-      "artifact.library",
+      "artifacts.list",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -37,7 +37,7 @@ export default story(
       await waitForCards(page, ["plan.md"], abort, `the archived chat's artifact ${when}`)
       await page.locator('[data-library-card="plan.md"] .library-card-open').click()
       await view
-        .getByRole("heading", { name: "The plan", exact: true })
+        .getByRole("heading", { name: "The plan", exact: true, level: 1 })
         .waitFor({ timeout: 15_000 })
       assert.equal(
         await view.getByRole("button", { name: /^(Show|Hide) chat$/ }).count(),
@@ -66,7 +66,7 @@ export default story(
 
     const row = page.locator(`[data-session-row="${chat}"]`).first()
     await row.waitFor()
-    await owner.conversation.archive(chat)
+    await owner.sessions.archive({ sessionId: chat })
     await row.waitFor({ state: "detached" })
     await openPlan("while the window runs")
 

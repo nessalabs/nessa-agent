@@ -361,5 +361,5 @@ fn sweep(held: &mut HashMap<DeviceKey, Dial>, now_ms: u64) {
 }
 
 #[cfg(test)]
-#[path = "application_tests.rs"]
+#[path = "../../tests/guest_bridge/application_tests.rs"]
 mod tests;

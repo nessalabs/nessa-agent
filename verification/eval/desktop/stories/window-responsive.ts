@@ -3,6 +3,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings, openSettings } from "../../src/window-settings.ts"
 import { motionSettled } from "../pages/motion.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
+import { messageText } from "../pages/composer.ts"
 
 const WORKSPACE = "[data-workspace]"
 const PANE = "[data-pane-key]"
@@ -54,7 +55,7 @@ export default story(
       "new session home to open",
     )
     const homeDraft = "draft survives home shape crossing"
-    const homeField = page.locator(`${FOCUSED_PANE} textarea`).first()
+    const homeField = page.locator(`${FOCUSED_PANE} [data-composer-field]`).first()
     await homeField.fill(homeDraft)
 
     for (const viewport of [
@@ -63,10 +64,7 @@ export default story(
     ]) {
       await page.setViewportSize(viewport)
       await motionSettled(page, abort, "responsive layout animations to settle")
-      const kept = await page.evaluate((sel) => {
-        const field = document.querySelector(sel) as HTMLTextAreaElement | null
-        return field?.value ?? ""
-      }, `${FOCUSED_PANE} textarea`)
+      const kept = await messageText(homeField)
       assert.equal(
         kept,
         homeDraft,

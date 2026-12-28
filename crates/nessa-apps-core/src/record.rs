@@ -72,6 +72,13 @@ impl Expected {
 }
 
 impl Shelf {
+    pub fn begun(deletions: u64) -> Self {
+        Self {
+            deletions,
+            ..Self::default()
+        }
+    }
+
     pub fn write(
         self,
         held: Option<HeldRecord>,
@@ -126,6 +133,7 @@ impl Shelf {
     pub fn resume(self, cursor: Option<Cursor>) -> Resume {
         match cursor {
             None => Resume::After(0),
+            Some(cursor) if cursor.revision == 0 => Resume::After(0),
             Some(cursor)
                 if cursor.deletions == self.deletions && cursor.revision <= self.revision =>
             {

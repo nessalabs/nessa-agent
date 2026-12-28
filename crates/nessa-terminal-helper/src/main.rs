@@ -2,7 +2,7 @@
 
 fn main() {
     #[cfg(feature = "engine")]
-    nessa_gateway::terminal::engine_main();
+    nessa_gateway_desk::terminal::engine_main();
     #[cfg(not(feature = "engine"))]
     {
         eprintln!("nessa-terminal-helper requires its engine feature");

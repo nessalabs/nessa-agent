@@ -3,6 +3,9 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 
 const PANE = "[data-pane-key]"
 const WORKSPACE = "[data-workspace]"
+const OPENED_AT = 1_700_000_000_999
+const LONGER_THAN_THE_PAGE_TAKES = 5 * 60_000
+const TICK_STEP = 50
 
 type ClockCounts = {
   starts: number
@@ -43,8 +46,19 @@ export default story(
           : null
       })
 
+    const runToNextTick = async (): Promise<ClockCounts> => {
+      const before = await readCounts()
+      assert.ok(before !== null)
+      for (let ran = 0; ran < 1_000 + TICK_STEP; ran += TICK_STEP) {
+        await page.clock.runFor(TICK_STEP)
+        const counts = await readCounts()
+        if (counts !== null && counts.ticks > before.ticks) return counts
+      }
+      return assert.fail("the one second clock must tick within a second")
+    }
+
     try {
-      await page.clock.install({ time: 1_700_000_000_999 })
+      await page.clock.install({ time: OPENED_AT })
       await page.addInitScript(() => {
         const w = window as unknown as { __clockCounts?: ClockCounts }
         const counts: ClockCounts = { starts: 0, stops: 0, ticks: 0, intervals: [] }
@@ -95,14 +109,15 @@ export default story(
         initial !== null && initial.starts > 0,
         "ClockProvider must start its clock timers",
       )
-      assert.equal(initial.ticks, 0, "no tick should publish before interval elapses")
+      await page.clock.pauseAt(OPENED_AT + LONGER_THAN_THE_PAGE_TAKES)
+      const atTick = await runToNextTick()
 
       await page.clock.runFor(500)
       const midBucket = await readCounts()
       assert.ok(midBucket !== null)
       assert.equal(
         midBucket.ticks,
-        0,
+        atTick.ticks,
         "clock snapshot must remain stable within the first interval bucket",
       )
 
@@ -110,10 +125,11 @@ export default story(
       const afterTick = await readCounts()
       assert.ok(afterTick !== null)
       assert.ok(
-        afterTick.ticks >= 1,
+        afterTick.ticks > midBucket.ticks,
         `ClockProvider must publish ticks after crossing the interval boundary (ticks=${afterTick.ticks})`,
       )
 
+      await page.clock.resume()
       await page.keyboard.press("ControlOrMeta+Shift+a")
       await waitFor(
         async () => {

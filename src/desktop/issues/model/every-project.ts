@@ -60,7 +60,7 @@ export function everyCards<C extends CardShape & { readonly projectId: string },
   return cards
 }
 
-const phaseOrder: readonly FeedPhase[] = ["down", "replacing", "loading", "idle", "live"]
+const phaseOrder: readonly FeedPhase[] = ["down", "catchingUp", "loading", "idle", "live"]
 
 export function everyPhase<C extends CardShape & { readonly projectId: string }, D>(
   copies: readonly GatewayCopy<C, D>[],

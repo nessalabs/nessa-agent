@@ -3,7 +3,7 @@
 use super::PortFuture;
 use crate::domain::{ArtifactId, Attachment};
 use nessa_auth::domain::OrganizationId;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::time::Duration;
 
 /// Current content state; revision is derived from this state by the source adapter.

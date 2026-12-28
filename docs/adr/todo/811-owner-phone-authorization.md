@@ -46,10 +46,10 @@ single use with charged attempts.
 
 Amended 2026-12-10 by [ADR 2111](2111-account-introduced-phone-pairing.md).
 A phone signed in to the owner's Nessa Cloud account can also start an owner
-phone enrollment without a code. It presents an issuer-signed phone token and
-an introduction signed by the token's phone key, binding the gateway's native
-key and the TLS key it proves on the connection. The gateway checks the
-account against its own stored connection and creates an
+phone enrollment without a code. It presents a statement signed by its own
+device key, binding the gateway's native key and the TLS key it proves on the
+connection. The gateway checks the phone against the device list of the account
+it is signed in to and creates an
 `OwnerPhoneReadWrite` record that starts Claimed by that key
 (`PairingRecord::new_account_introduced`). From there it is code pairing's
 record: the owner compares the fingerprint and approves the exact key with

@@ -148,8 +148,8 @@ probes.push(
     expectedRules: ["DraftNeverDroppedSilently"],
     mutate: (spec) =>
       spec.replace(
-        '       [] ans.kind = "version_cap" ->\n            dst\' = "cap" /\\ UNCHANGED <<mem, disk, unsaved>>',
-        '       [] ans.kind = "version_cap" ->\n            Clear',
+        '       [] ans.kind = "version_limit_reached" ->\n            dst\' = "cap" /\\ UNCHANGED <<mem, disk, unsaved>>',
+        '       [] ans.kind = "version_limit_reached" ->\n            Clear',
       ),
   },
 )

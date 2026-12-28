@@ -1,0 +1,3 @@
+pub const APPROVAL_LASTS_MS: u64 = 10 * 60 * 1000;
+pub const MOST_VERSIONS_BEHIND: u32 = 256;
+pub const LONGEST_CHAIN_MS: u64 = 60 * 1000;

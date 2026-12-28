@@ -1,34 +1,19 @@
-import { HostedSignIn, type HostedAuthorizationRequest } from "@nessa/client"
+import { HostedSignIn, type HostedAuthorizationRequest } from "@nessa/client/internal"
 import { returnedFromProvider } from "./hosted-browser-return"
 
 type StoragePort = Pick<Storage, "getItem" | "setItem" | "removeItem">
 
 const pendingKey = "nessa.hosted.pending"
 const triedKey = "nessa.hosted.tried"
-/** A sign-in sent to the provider this recently is not sent again on its own. */
 const RETRY_AFTER_MS = 30_000
 
-/**
- * Sign a page in to the hosted organization gateway that serves it
- * (`docs/state/services/auth/auth-hosted-sign-in.md`): send the person to
- * the gateway's identity provider, and when they come back exchange the
- * code and hand the ID token to `/browser/login`, which sets this origin's
- * cookie. The cookie's session ends with the token; while the page is open
- * the tokens stay in memory and a fresh ID token signs the page in again
- * before then. Storage holds only the request the person is away on (its
- * state and PKCE verifier), never a token.
- */
 export function createHostedBrowserSignIn(deps: {
   fetch: typeof fetch
   now: () => number
   storage: StoragePort
-  /** The page's own URL now. */
   pageUrl: () => string
-  /** Change the address without loading a page. */
   replace: (url: string) => void
-  /** Go to another page. */
   navigate: (url: string) => void
-  /** `/browser/login` with an ID token. */
   login: (token: string) => Promise<void>
 }) {
   let signIn: Promise<HostedSignIn | undefined> | undefined
@@ -66,15 +51,12 @@ export function createHostedBrowserSignIn(deps: {
 
   const keepFresh = (gateway: HostedSignIn) => {
     stopFresh?.()
-    stopFresh = gateway.keepFresh({ refresh: deps.login })
+    stopFresh = gateway.keepFresh({
+      refresh: ({ identityToken }) => deps.login(identityToken),
+    })
   }
 
   return {
-    /**
-     * When the page is the provider's redirect back, finish the sign-in:
-     * exchange the code, sign this origin in with the ID token and keep it
-     * signed in. Answers whether the page came back from the provider.
-     */
     async finish(): Promise<boolean> {
       if (!returnedFromProvider(deps.pageUrl())) return false
       const page = new URL(deps.pageUrl())
@@ -97,12 +79,6 @@ export function createHostedBrowserSignIn(deps: {
       keepFresh(gateway)
       return true
     },
-    /**
-     * Send the person to the provider when this gateway is hosted. Answers
-     * false (and goes nowhere) for a gateway that is not, or when a sign-in
-     * was sent there moments ago, so a provider that keeps refusing does not
-     * loop the page.
-     */
     async start(): Promise<boolean> {
       const gateway = await hosted()
       if (!gateway) return false

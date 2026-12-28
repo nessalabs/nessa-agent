@@ -1,4 +1,3 @@
-//! Immutable, validated values of the gateway context.
 mod lifecycle_journal;
 #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
 pub use lifecycle_journal::LifecycleJournalError;
@@ -28,9 +27,9 @@ mod retirement_refusal;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use retirement_refusal::RetirementRefusal;
 mod service_configuration;
-pub use service_configuration::ServiceConfiguration;
 #[cfg(any(target_os = "linux", all(test, target_os = "macos")))]
 pub use service_configuration::{agent_directory_variable, AgentDirectories};
+pub use service_configuration::{ServiceConfiguration, ServiceConfigurationError};
 mod systemd;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use systemd::SystemdInvocationId;

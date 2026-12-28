@@ -1,5 +1,5 @@
-use nessa_sdk::application::agent_execution::permissions::{PermissionCaller, PermissionRules};
-use nessa_sdk::domain::agent_execution::permissions::PermissionEffect;
+use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
+use nessa_agent_ports::agent_execution::permissions::{PermissionCaller, PermissionRules};
 
 use crate::domain::{
     AgentAccess, BrowserBridgeGrant, BrowserTool, ChatAccess, GrantBasis, GrantInitiator, Site,

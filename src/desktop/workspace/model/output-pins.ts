@@ -1,9 +1,12 @@
+import { parseQualifiedId } from "./gateway-id"
 import type { FilePart } from "./transcript"
 
 export interface OutputPin {
   readonly sessionId: string
+  readonly gatewayId?: string
   readonly artifactId: string
   readonly name: string
+  readonly title?: string
   readonly mimeType: string
   readonly size: number
 }
@@ -11,10 +14,12 @@ export interface OutputPin {
 export const MAX_OUTPUT_PINS = 24
 
 type PinnedFile = Pick<FilePart, "artifactId">
+type ListedFile = Pick<FilePart, "artifactId" | "name" | "title">
 
 export interface PublishedListing {
-  readonly published?: readonly PinnedFile[]
+  readonly published?: readonly ListedFile[]
   readonly publishedTotal?: number
+  readonly gatewayId: string
 }
 
 export function samePin(pin: OutputPin, sessionId: string, file: PinnedFile): boolean {
@@ -32,14 +37,17 @@ export function isPinned(
 export function pinOutput(
   pins: readonly OutputPin[],
   sessionId: string,
-  file: Pick<FilePart, "artifactId" | "name" | "mimeType" | "size">,
+  gatewayId: string,
+  file: Pick<FilePart, "artifactId" | "name" | "title" | "mediaType" | "size">,
 ): readonly OutputPin[] {
   if (isPinned(pins, sessionId, file)) return pins
   const pin: OutputPin = {
     sessionId,
+    gatewayId,
     artifactId: file.artifactId,
     name: file.name,
-    mimeType: file.mimeType,
+    ...(file.title === undefined ? {} : { title: file.title }),
+    mimeType: file.mediaType,
     size: file.size,
   }
   return [...pins, pin].slice(-MAX_OUTPUT_PINS)
@@ -55,27 +63,37 @@ export function unpinOutput(
     : pins
 }
 
-export type PinListing = "shown" | "unlisted"
-
-export function pinListing(pin: OutputPin, published: readonly PinnedFile[]): PinListing {
-  return published.some((file) => file.artifactId === pin.artifactId)
-    ? "shown"
-    : "unlisted"
-}
-
 export function keptPins(
   pins: readonly OutputPin[],
   removed: (sessionId: string) => boolean,
   listing: (sessionId: string) => PublishedListing | undefined,
 ): readonly OutputPin[] {
-  const kept = pins.filter((pin) => {
-    if (removed(pin.sessionId)) return false
+  const kept = pins.flatMap((pin) => {
+    if (removed(pin.sessionId)) return []
     const listed = listing(pin.sessionId)
-    if (!listed?.published) return true
-    if (pinListing(pin, listed.published) === "shown") return true
-    return listed.published.length < (listed.publishedTotal ?? 0)
+    if (!listed?.published) return [pin]
+    const file = listed.published.find((each) => each.artifactId === pin.artifactId)
+    if (file) return [calledAs(heldAt(pin, listed.gatewayId), file)]
+    if (pinGateway(pin) !== listed.gatewayId) return [pin]
+    return listed.published.length < (listed.publishedTotal ?? 0) ? [pin] : []
   })
-  return kept.length === pins.length ? pins : kept
+  return kept.length === pins.length && kept.every((pin, at) => pin === pins[at])
+    ? pins
+    : kept
+}
+
+export function pinGateway({ sessionId, gatewayId }: OutputPin): string {
+  return gatewayId ?? parseQualifiedId(sessionId).gatewayId
+}
+
+function heldAt(pin: OutputPin, gatewayId: string): OutputPin {
+  return pinGateway(pin) === gatewayId ? pin : { ...pin, gatewayId }
+}
+
+function calledAs(pin: OutputPin, { name, title }: ListedFile): OutputPin {
+  if (pin.name === name && pin.title === title) return pin
+  const { title: _, ...rest } = pin
+  return { ...rest, name, ...(title === undefined ? {} : { title }) }
 }
 
 export function parsePins(text: string | null): readonly OutputPin[] {
@@ -93,8 +111,10 @@ export function parsePins(text: string | null): readonly OutputPin[] {
     if (pins.some((pin) => samePin(pin, item.sessionId, item))) continue
     pins.push({
       sessionId: item.sessionId,
+      ...(item.gatewayId === undefined ? {} : { gatewayId: item.gatewayId }),
       artifactId: item.artifactId,
       name: item.name,
+      ...(item.title === undefined ? {} : { title: item.title }),
       mimeType: item.mimeType,
       size: item.size,
     })
@@ -112,10 +132,13 @@ function isPin(value: unknown): value is OutputPin {
   return (
     typeof pin.sessionId === "string" &&
     pin.sessionId !== "" &&
+    (pin.gatewayId === undefined ||
+      (typeof pin.gatewayId === "string" && pin.gatewayId !== "")) &&
     typeof pin.artifactId === "string" &&
     pin.artifactId !== "" &&
     typeof pin.name === "string" &&
     pin.name !== "" &&
+    (pin.title === undefined || typeof pin.title === "string") &&
     typeof pin.mimeType === "string" &&
     typeof pin.size === "number" &&
     Number.isSafeInteger(pin.size) &&

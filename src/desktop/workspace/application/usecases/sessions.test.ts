@@ -292,18 +292,15 @@ describe("what the person changes", () => {
     expect(modelForNextTurn(draftChosen, "new")).toEqual(astra)
     const state = loaded()
     const chosen = chooseModel(state, { sessionId: "a", model: astra })
-    // Staged only: the summary stays the source's.
     expect(chosen.sessions.a).toBe(state.sessions.a)
     expect(chosen.stagedModels.a).toEqual(astra)
     expect(modelForNextTurn(chosen, "a")).toEqual(astra)
     expect(modelForNextTurn(state, "a")).toEqual(state.sessions.a.model)
     expect(modelForNextTurn(state, "missing")).toBeUndefined()
     expect(chooseModel(state, { sessionId: "missing", model: astra })).toBe(state)
-    // Its own model again stays staged: the send then asks nothing.
     const back = chooseModel(chosen, { sessionId: "a", model: state.sessions.a.model })
     expect(back.stagedModels.a).toEqual(state.sessions.a.model)
     expect(modelForNextTurn(back, "a")).toEqual(state.sessions.a.model)
-    // A newer summary that runs another model leaves the pick waiting for a send.
     const other = updateReceived(chosen, {
       update: {
         kind: "session",
@@ -311,7 +308,6 @@ describe("what the person changes", () => {
       },
     })
     expect(other.stagedModels.a).toEqual(astra)
-    // Even one saying the conversation runs it does not: only a send settles it.
     const same = updateReceived(other, {
       update: {
         kind: "session",
@@ -352,7 +348,6 @@ describe("what the person changes", () => {
       token: "t1",
       failure: "not-waiting",
     })
-    // An earlier answer's late refusal says nothing of the one on its way.
     expect(
       approvalFailed(answering, {
         sessionId: "b",
@@ -408,7 +403,6 @@ describe("what the person changes", () => {
       },
     })
     expect(answered.answers.b).toBeUndefined()
-    // Its pane showing another session meanwhile: the answer on its way stays.
     expect(openSession(still, { sessionId: "a" }).answers.b).toEqual(still.answers.b)
   })
 
@@ -443,7 +437,6 @@ describe("what the person changes", () => {
       { approvalId: "one", token: "t1" },
       { approvalId: "two", token: "t2" },
     ])
-    // One refused: the other's answer is still on its way.
     const refused = approvalFailed(second, {
       sessionId: "b",
       approvalId: "one",

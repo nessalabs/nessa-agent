@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Settings › MCP servers as drawn: the rows of the design's table the
- * reducer cannot see (#391 PR 3) — the pending row with no gateway (U1), nothing
- * offered when the list is refused forbidden (U2), skeletons (U3), the rows (U5, U6, U27),
- * stored values (U10), and no variable value left in the DOM (U31) — the
- * argument rows, a value's line breaks, a changed launch (U33), a list too
- * large to show (U44–U46), a save too large (U48), the secret field
- * (S1–S6), rows sharing a name (G1–G6), and the form's focus (F11, F12) — and one
- * request for each the reducer names, under StrictMode too.
- */
 import { act, StrictMode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -54,7 +44,6 @@ const nessa = {
   managed: true,
 }
 
-/** A gateway the test answers by hand: each request waits until it says. */
 function fakeGateway() {
   const requests: {
     method: string
@@ -116,7 +105,6 @@ async function answer(
   await act(async () => open.answer(outcome))
 }
 
-// Dialogs and menus are drawn on the body, outside the tab.
 const button = (text: string, within: ParentNode = document.body) =>
   [...within.querySelectorAll("button")].find((each) => each.textContent === text)
 
@@ -131,7 +119,6 @@ const form = () => document.querySelector("[data-mcp-form]") ?? document.body
 const more = (name: string) =>
   row(name).querySelector<HTMLButtonElement>('[data-mcp-action="more"]')
 
-/** A primary-button press, as a menu trigger opens on. */
 async function pointerDown(element: Element | null) {
   if (!element) throw new Error("nothing to press")
   await act(async () => {
@@ -148,20 +135,12 @@ async function press(element: Element | null, key: string) {
   })
 }
 
-/**
- * Lets a closed menu's or dialog's focus return run: Radix moves focus back
- * a timer after the surface goes, which must not land in the next test.
- */
 async function settle() {
   await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
 }
 
-/** Opens a row's ⋯ menu and returns its item for `action`, if drawn. */
 async function menuItem(name: string, action: string) {
   const trigger = more(name)
-  // Focused first, as a click does. Once a focused element is removed, jsdom
-  // blurs the window on the next focus, and Radix closes an open menu on
-  // that blur; a browser does neither.
   await act(async () => trigger?.focus())
   await pointerDown(trigger)
   return (
@@ -171,14 +150,12 @@ async function menuItem(name: string, action: string) {
   )
 }
 
-/** Chooses `action` from a row's ⋯ menu. */
 async function choose(name: string, action: string) {
   const item = await menuItem(name, action)
   if (!item) throw new Error(`no ${action} in ${name}'s menu`)
   await click(item)
 }
 
-/** Whether `action` in a row's menu can be chosen; the menu is closed again. */
 async function offered(name: string, action: string) {
   const item = await menuItem(name, action)
   const enabled = item !== undefined && !item.hasAttribute("data-disabled")
@@ -187,7 +164,6 @@ async function offered(name: string, action: string) {
   return enabled
 }
 
-/** A stored variable's Replace, which opens its value field. */
 async function replace(name: string) {
   await click(
     document.querySelector(
@@ -230,9 +206,8 @@ describe("Integrations", () => {
   it("U2: a list refused forbidden is the notice, no controls, and nothing more asked", async () => {
     const fake = fakeGateway()
     await mount(fake.gateway)
-    // The gateway decides who may manage: the window asks, and goes by the answer.
     expect(fake.requests.map((each) => each.method)).toEqual(["list"])
-    await answer(fake, "list", { ok: false, failure: { kind: "forbidden" } })
+    await answer(fake, "list", { ok: false, failure: { kind: "not_allowed" } })
     expect(
       host.querySelector("[data-mcp-servers]")?.getAttribute("data-mcp-servers"),
     ).toBe("not-admin")
@@ -273,7 +248,6 @@ describe("Integrations", () => {
       "nessa",
     ])
     const [row, managed] = rows
-    // A closed row: its name, a short line, a switch and its ⋯ menu.
     expect(row.textContent).toContain("Local · 1 variable")
     expect(row.querySelector("code")).toBeNull()
     expect(row.textContent).not.toContain(charts.command)
@@ -297,7 +271,6 @@ describe("Integrations", () => {
     await mount(fake.gateway)
     await answer(fake, "list", list(charts, nessa))
     await choose("charts", "edit")
-    // A stored value rests as stored until Replace opens its field.
     expect(
       document.querySelector('[data-mcp-variable="TOKEN"] [data-mcp-secret]'),
     ).toBeNull()
@@ -314,7 +287,6 @@ describe("Integrations", () => {
     expect(value.placeholder).toBe("Stored")
     await type(value, "very-secret-value")
     await click(button("Save"))
-    // U21: in flight, the form rests.
     expect(
       (document.querySelector("fieldset.settings-form") as HTMLFieldSetElement).disabled,
     ).toBe(true)
@@ -338,17 +310,14 @@ describe("Integrations", () => {
     await mount(fake.gateway)
     await answer(fake, "list", list(charts, nessa))
     await choose("charts", "edit")
-    // Editing, the command is named, not edited: it is changed in the config file.
     expect(document.querySelector("[data-mcp-field=command]")).toBeNull()
     expect(document.querySelector("[data-mcp-command]")?.textContent).toBe(
       "node server.mjs",
     )
-    // The program by its name, the arguments as they are; the whole path on hover.
     expect(document.querySelector("[data-mcp-command]")?.getAttribute("title")).toBe(
       "/usr/bin/node server.mjs",
     )
     const problem = document.querySelector('[data-mcp-problem="command"]')
-    // Drawn, empty, before any refusal: what arrives in it is read out.
     expect(problem?.getAttribute("role")).toBe("alert")
     expect(problem?.textContent).toBe("")
     await replace("TOKEN")
@@ -361,10 +330,8 @@ describe("Integrations", () => {
       ok: false,
       failure: { kind: "invalid", problem: "command" },
     })
-    // The same element, now holding the problem.
     expect(document.querySelector('[data-mcp-problem="command"]')).toBe(problem)
     expect(problem?.textContent).toBe("This command can't be used.")
-    // The form is kept, the value in its field, and nowhere in the markup.
     expect(document.querySelector("[data-mcp-form]")).not.toBeNull()
     expect(value.value).toBe("kept-after-refusal")
     expect(document.body.innerHTML).not.toContain("kept-after-refusal")
@@ -385,7 +352,6 @@ describe("Integrations", () => {
     })
     expect(document.querySelector('[data-mcp-problem="args"]')).toBe(args)
     expect(args?.textContent).toBe("One of the arguments can't be used.")
-    // Another server stored by hand is refused: not this one's problem.
     await click(button("Save"))
     await answer(fake, "save", {
       ok: false,
@@ -415,7 +381,6 @@ describe("Integrations", () => {
     expect(document.querySelector('[data-mcp-problem="command"]')?.textContent).toBe(
       "The gateway's config.json isn't there.",
     )
-    // Nothing was asked of the gateway: the file is the host's to open.
     expect(fake.requests.map((each) => each.method)).toEqual(["list"])
   })
 
@@ -451,7 +416,6 @@ describe("Integrations", () => {
     expect(button("Remove", panel)?.disabled).toBe(true)
     await type(field, "bigg")
     await click(button("Remove", panel))
-    // Asked as a row's Remove is, focus on the confirm's Cancel.
     expect(panel?.querySelector("[data-mcp-confirm]")?.textContent).toBe(
       "Remove “bigg”? This removes the first server stored under that name. New chats stop getting it. Open ones keep it until they close.",
     )
@@ -672,7 +636,6 @@ describe("Integrations", () => {
       expect(button("Keep stored value", variable())).toBeDefined()
       await type(field(), "")
       expect(field()?.placeholder).toBe("Enter a value, or keep the stored one")
-      // Said as what holds Save, not as a changed launch: nothing else changed.
       expect(document.querySelector("[data-mcp-values-needed]")?.textContent).toBe(
         "Enter a value, or keep the stored one.",
       )
@@ -712,7 +675,6 @@ describe("Integrations", () => {
     const added = form().querySelectorAll("[data-mcp-variable-key]")[1]
     await type(added.querySelector("input"), "C")
     await type(added.querySelector("[data-mcp-secret]"), "c")
-    // Relaunched: the stored one opens its field and asks again.
     const value = document.querySelector(
       '[data-mcp-variable="TOKEN"] [data-mcp-secret]',
     ) as HTMLInputElement
@@ -725,15 +687,12 @@ describe("Integrations", () => {
     await type(value, "again")
     expect(note?.textContent).toBe("")
     expect(button("Save")?.disabled).toBe(false)
-    // Emptied, it is not a value entered (S7): Save waits for one, and with C
-    // added it cannot be kept, so it is asked for again.
     await type(value, "")
     expect(value.placeholder).toBe("Enter the value again")
     expect(note?.textContent).toBe(
       "Changing the command, arguments or variables needs every stored value entered again.",
     )
     expect(button("Save")?.disabled).toBe(true)
-    // C removed and kept: kept again, back at rest.
     await click(form().querySelector('[aria-label="Remove C"]') ?? undefined)
     await click(button("Keep stored value"))
     expect(
@@ -769,7 +728,6 @@ describe("Integrations", () => {
       await act(async () => fake.tell({ type: "unreachable" }))
       await act(async () => fake.tell({ type: "connected" }))
       await answer(fake, "list", list(charts, { ...charts, name: "c" }, nessa))
-      // The same element: kept, not drawn again in another's place.
       expect(row("c")).toBe(before)
       expect(JSON.stringify(warnings)).not.toMatch(/same key/)
       await choose("c", "inspect")
@@ -887,20 +845,15 @@ describe("Integrations", () => {
       const added = form().querySelectorAll("[data-mcp-variable-key]")[2]
       await type(added.querySelector("input"), "C")
       await type(added.querySelector("[data-mcp-secret]"), "c")
-      // Relaunched: each stored value opens its field and asks again.
       expect(value("A").placeholder).toBe("Enter the value again")
       expect(value("B").placeholder).toBe("Enter the value again")
       expect(note()).toBe(again)
       expect(button("Save")?.disabled).toBe(true)
-      // A value entered for A is no keeping: Keep is not offered (V9).
       await type(value("A"), "a")
       expect(button("Keep stored value", variable("A"))).toBeUndefined()
       await type(value("A"), "")
       await click(form().querySelector('[aria-label="Remove C"]') ?? undefined)
-      // A is still edited (empty), and nothing else changed: what holds Save
-      // is A's empty value, said so, and Keep comes back for A.
       expect(note()).toBe("Enter a value, or keep the stored one.")
-      // B is not asked for: Keep on A is all that holds Save.
       expect(variable("B").querySelector("[data-mcp-secret-stored]")).not.toBeNull()
       expect(button("Keep stored value", variable("A"))).toBeDefined()
       await click(button("Keep stored value", variable("A")))
@@ -923,7 +876,6 @@ describe("Integrations", () => {
       await type(value("A"), "a")
       await type(value("A"), "")
       await click(form().querySelector('[aria-label="Remove B"]') ?? undefined)
-      // Another set of names: no stored value can be kept, so none is offered.
       expect(note()).toBe(again)
       expect(value("A").placeholder).toBe("Enter the value again")
       expect(button("Keep stored value", variable("A"))).toBeUndefined()
@@ -1011,7 +963,6 @@ describe("Integrations", () => {
         "/usr/bin/node second.mjs1 variable · Not offered",
         "/usr/bin/node third.mjs1 variable",
       ])
-      // No switch, and one ⋯ menu holding one action.
       expect(group().querySelectorAll("button").length).toBe(1)
       expect(group().querySelector('[role="switch"]')).toBeNull()
       const item = await menuItem("charts", "removeFirst")
@@ -1021,7 +972,6 @@ describe("Integrations", () => {
       ).toBe(1)
       await press(document.activeElement, "Escape")
       await settle()
-      // Groups keep the first one's place: docs, then charts, then Add.
       expect(
         [...host.querySelectorAll("[data-mcp-server], [data-mcp-group]")].map(
           (each) =>
@@ -1228,7 +1178,6 @@ describe("Integrations", () => {
       await type(document.querySelector("[data-mcp-form] textarea"), "/bin/maps")
       await click(button("Save"))
       await answer(fake, "save", { ok: true, value: { live: true } })
-      // Resting while the list is read, then focused once it is answered.
       await answer(fake, "list", list(charts, { ...charts, name: "maps" }, nessa))
       await settle()
       expect(active()).toBe(button("Add Server…"))

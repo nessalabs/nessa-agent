@@ -6,7 +6,6 @@ import { fetchMcpResource, type ResourceFetch } from "./mcp-resource-fetch.js"
 const ticket = "Tk_-".repeat(10) + "abc"
 const url = "http://gateway/mcp-resources"
 
-/** A body that arrives in the given chunks, recording whether it was cancelled. */
 function body(chunks: number[][]) {
   const state = { cancelled: false, pulled: 0 }
   const stream = new ReadableStream<Uint8Array>({
@@ -57,7 +56,6 @@ it("stops reading one byte past what was described", async () => {
     status: 200,
     body: stream,
   })).get({ ticket, maxBytes: 3 })
-  // Enough to know it is too long, and no more held.
   expect(reply.bytes).toEqual(new Uint8Array([1, 2, 3, 4]))
   expect(state.cancelled).toBe(true)
   expect(state.pulled).toBeLessThan(4)

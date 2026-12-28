@@ -1,5 +1,3 @@
-//! Closed historical evidence. Writers and restoration use the same validator;
-//! a retired registration's original actor is never read from current authority.
 use super::codec::{self, SavedDelivery, SavedScope, SourceStop};
 use super::cursor;
 use super::registry;
@@ -12,7 +10,7 @@ use crate::application::{
 use crate::domain::StopObservation;
 use crate::domain::{Delivery, LifecycleChange, Phase, RegistrationPhase};
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sync::replication::domain::Scope;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -41,7 +39,6 @@ pub(super) enum Cause {
     OwnerReset,
 }
 
-/// No open JSON fields or secret-bearing registration DTO can enter evidence.
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", deny_unknown_fields, rename_all_fields = "camelCase")]
 pub(super) enum Record {

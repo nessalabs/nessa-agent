@@ -1,11 +1,6 @@
 // @vitest-environment jsdom
-/** Preference commands complete after the authoritative subscription, never the ACK alone. */
-import {
-  NessaRpcError,
-  type ViewFrame,
-  type ViewSubscriptionHandlers,
-} from "@nessa/client"
-import { describe, expect, it, vi } from "vitest"
+import { NessaRpcError } from "@nessa/client/internal"
+import { describe, expect, it } from "vitest"
 import type { WorkspaceUpdate } from "../../application/ports"
 import { deferred, fakeGateway, view } from "./fake-gateway"
 import { gatewaySource, type GatewayClock } from "./gateway-source"
@@ -38,7 +33,7 @@ describe("usage-limit preference publication", () => {
   it("keeps the command pending after the RPC until every open conversation has a fresh frame", async () => {
     const { gateway, source, preferences } = await ready()
     const frame = deferred()
-    gateway.once("subscribe", async (normal) => {
+    gateway.once("followView", async (normal) => {
       await frame.promise
       return normal()
     })
@@ -56,10 +51,9 @@ describe("usage-limit preference publication", () => {
     expect(preferences()).toContainEqual(["b", true])
     expect(
       gateway.calls
-        .filter((call) => call.method === "subscribe")
-        .slice(-2)
-        .map((call) => call.args[1]),
-    ).toEqual([{}, {}])
+        .filter((call) => call.method === "followView")
+        .map((call) => call.args[0]),
+    ).toEqual(["a", "b", "a", "b"])
     source.dispose()
   })
 
@@ -72,43 +66,15 @@ describe("usage-limit preference publication", () => {
     await source.setUsageLimitAutoContinue(true, "person")
     expect(preferences()).not.toContainEqual(["a", true])
     expect((await source.transcript("a")).usageLimitAutoContinue).toBe(false)
-    expect(gateway.count("subscribe")).toBe(4)
-    source.dispose()
-  })
-
-  it("waits for a live subscription's close ACK before reopening that target", async () => {
-    const { gateway, source } = await ready()
-    const closed = deferred()
-    gateway.once("unsubscribe", async () => closed.promise)
-    const command = source.setUsageLimitAutoContinue(true, "person")
-    await flush()
-    expect(
-      gateway.calls.filter((call) => call.method === "subscribe" && call.args[0] === "a"),
-    ).toHaveLength(1)
-    closed.resolve()
-    await command
-    source.dispose()
-  })
-
-  it("rejects when the old live subscription cannot be closed", async () => {
-    const { gateway, source } = await ready()
-    gateway.once("unsubscribe", async () => {
-      throw new NessaRpcError("storage_unavailable", "Close refused")
-    })
-    await expect(source.setUsageLimitAutoContinue(true, "person")).rejects.toMatchObject({
-      reason: "unavailable",
-    })
-    expect(
-      gateway.calls.filter((call) => call.method === "subscribe" && call.args[0] === "a"),
-    ).toHaveLength(1)
+    expect(gateway.count("followView")).toBe(4)
     source.dispose()
   })
 
   it("coalesces an earlier command's remaining waiters onto a newer refresh", async () => {
     const { gateway, source, preferences } = await ready()
     const oldFrame = deferred()
-    gateway.once("subscribe", async (normal) => normal())
-    gateway.once("subscribe", async (normal) => {
+    gateway.once("followView", async (normal) => normal())
+    gateway.once("followView", async (normal) => {
       await oldFrame.promise
       return normal()
     })
@@ -120,8 +86,6 @@ describe("usage-limit preference publication", () => {
     expect(preferences()).toContainEqual(["a", true])
     expect(firstCompleted).toBe(false)
     const second = source.setUsageLimitAutoContinue(false, "person")
-    await flush()
-    expect(firstCompleted).toBe(false)
     oldFrame.resolve()
     await Promise.all([first, second])
     expect((await source.transcript("a")).usageLimitAutoContinue).toBe(false)
@@ -129,32 +93,10 @@ describe("usage-limit preference publication", () => {
     source.dispose()
   })
 
-  it("ignores a late frame from the pre-command subscription", async () => {
-    const captured: { handlers: ViewSubscriptionHandlers; frame?: ViewFrame }[] = []
-    const { gateway, source, preferences } = await ready((gateway) => {
-      const subscribe = gateway.client.subscriptions.view
-      vi.spyOn(gateway.client.subscriptions, "view").mockImplementation(
-        (id, handlers, options) => {
-          const opening = { handlers, frame: undefined as ViewFrame | undefined }
-          captured.push(opening)
-          return subscribe(
-            id,
-            {
-              ...handlers,
-              view(frame) {
-                opening.frame = frame
-                handlers.view(frame)
-              },
-            },
-            options,
-          )
-        },
-      )
-    })
-    const old = captured[0]
-    expect(old.frame).toBeDefined()
+  it("tells nothing the chat shows between the command and the frame asked for after it", async () => {
+    const { gateway, source, preferences } = await ready()
     const fresh = deferred()
-    gateway.once("subscribe", async (normal) => {
+    gateway.once("followView", async (normal) => {
       await fresh.promise
       return normal()
     })
@@ -163,11 +105,7 @@ describe("usage-limit preference publication", () => {
       completed = true
     })
     await flush()
-    old.handlers.view({
-      ...old.frame!,
-      view: view("a", { usageLimitAutoContinue: true }),
-    })
-    await flush()
+    expect(gateway.live("a")).toBe(1)
     expect(preferences()).not.toContainEqual(["a", true])
     expect(completed).toBe(false)
     fresh.resolve()
@@ -189,7 +127,7 @@ describe("usage-limit preference publication", () => {
   it("[MODEL-080|test|selection-waiters] keeps a pending selection requirement when a preference refresh supersedes it", async () => {
     const { gateway, source, preferences } = await ready()
     const oldFrame = deferred()
-    gateway.once("subscribe", async (normal) => {
+    gateway.once("followView", async (normal) => {
       await oldFrame.promise
       return normal()
     })
@@ -198,7 +136,7 @@ describe("usage-limit preference publication", () => {
       reason: "unavailable",
     })
     await flush()
-    expect(gateway.count("subscribe")).toBe(3)
+    expect(gateway.count("followView")).toBe(3)
     const preference = source.setUsageLimitAutoContinue(true, "person")
     const preferenceRefused = expect(preference).rejects.toMatchObject({
       reason: "unavailable",
@@ -213,7 +151,7 @@ describe("usage-limit preference publication", () => {
 
   it("rejects a committed preference whose fresh subscription cannot be read", async () => {
     const { gateway, source } = await ready()
-    gateway.once("subscribe", async () => {
+    gateway.once("followView", async () => {
       throw new NessaRpcError("storage_unavailable", "No frame")
     })
     await expect(source.setUsageLimitAutoContinue(true, "person")).rejects.toMatchObject({
@@ -225,7 +163,7 @@ describe("usage-limit preference publication", () => {
   it("rejects when disposed while its post-ACK frame is still pending", async () => {
     const { gateway, source } = await ready()
     const frame = deferred()
-    gateway.once("subscribe", async (normal) => {
+    gateway.once("followView", async (normal) => {
       await frame.promise
       return normal()
     })

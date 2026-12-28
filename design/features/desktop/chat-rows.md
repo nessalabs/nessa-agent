@@ -14,8 +14,8 @@ Sources, each quoted where a rule below rests on it:
 - [Find, archive, or delete a conversation](../../../docs/state/services/desktop/chat/find-archive-or-delete-a-conversation.md):
   "Delete asks for confirmation, blocks further work under that identity, and
   starts cleanup. Tabs are removed after confirmed deletion."
-- `conversation.rename` in the product schema (`packages/nessa-client/src/generated/product.ts`):
-  "Rename a conversation: the title conversation.list and a read show from
+- `sessions.rename` in the product schema (`packages/nessa-client/src/generated/product.ts`):
+  "Rename a conversation: the title sessions.list and a read show from
   now on. A later message does not rename it back."
 
 ## Observations and assumptions
@@ -24,7 +24,7 @@ Sources, each quoted where a rule below rests on it:
   owner. Each chat gets one message first, because the list holds only chats
   something was said in.
 - The gateway's view is read through `@nessa/client`: a deleted chat's read
-  is refused `conversation_deleted`.
+  is refused `session_deleted`.
 - [Rename a tab and inspect conversation details](../../../docs/state/services/desktop/chat/rename-a-tab-and-inspect-conversation-details.md)
   still says renaming "does not rename the server conversation"; the
   product schema above and the old stress step both say it does, and the
@@ -32,7 +32,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **CHATROW-001**: Delete from a chat's row asks first and changes nothing until confirmed; once confirmed the gateway refuses the chat `conversation_deleted`, its list and the window's rows drop it, and every other chat stays.
+- **CHATROW-001**: Delete from a chat's row asks first and changes nothing until confirmed; once confirmed the gateway refuses the chat `session_deleted`, its list and the window's rows drop it, and every other chat stays.
   Required scenarios: delete-asked-once
 - **CHATROW-002**: Rename from a chat's row is the title the gateway's list and the window's row show, and a message sent afterwards from that chat's composer in the window keeps it.
   Required scenarios: rename-kept

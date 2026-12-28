@@ -1,4 +1,3 @@
-//! Public generated-object boundary over actual private preparation and restoration.
 use super::*;
 use crate::{
     test_support::PrivateFixture, NativeCallError, NativeDeviceSession, NativePrivateStateKind,
@@ -12,8 +11,8 @@ use nessa_auth::{
         AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
     },
 };
+use nessa_contract_machines::shapes::{PhoneDiscovery, PhoneOriginal};
 use nessa_local_storage::create_directory_beneath;
-use nessa_protocol::product::generated::{PhoneDiscovery, PhoneOriginal};
 use serde_json::{json, Value};
 use std::{fs, path::Path};
 use zeroize::Zeroizing;
@@ -100,7 +99,6 @@ fn public_original_proof_cold_restore_and_raw_parent_drop_preserve_exact_facts_w
         matches!(no_credential, NativeCallError::Session { failure } if failure.kind() == NativeSessionFailureKind::NoCredential)
     );
     drop(parent);
-    // The escaped proof owns no parent: raw last drop released the actual FS lease.
     let private = FilePairingState::open(root.path(), Path::new("private")).unwrap();
     assert!(private.load_credential().unwrap().is_none());
     assert!(private.load_pending().unwrap().is_none());
@@ -343,9 +341,7 @@ fn foreign_close_observation_preserves_actual_tls_child_failure_after_release_an
     .unwrap();
     let child = parent.open_product("phone-instance".into()).unwrap();
     child.wait_ready().unwrap();
-    let ticket = child
-        .request("conversation.list".into(), "{}".into())
-        .unwrap();
+    let ticket = child.request("sessions.list".into(), "{}".into()).unwrap();
     assert_eq!(ticket.wait().kind(), NativeProductCompletionKind::Uncertain);
     let observation = parent.close_observed();
     assert!(observation.released());

@@ -2,7 +2,13 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor, type World } from "../../src/index.ts"
 import { connectApp, installPackage } from "../apps.ts"
-import { grantSwitches, hostWindow, settledApps, switchedOn } from "../pages/apps.ts"
+import {
+  grantSwitches,
+  hostWindow,
+  openAppPage,
+  settledApps,
+  switchedOn,
+} from "../pages/apps.ts"
 import { APPS_AUDIT, auditRecords, type AuditRecord } from "../records/audit.ts"
 
 async function credentialRecords(world: World, appId: string, phase: string) {
@@ -35,6 +41,7 @@ export default story(
     await installPackage(owner, appId, (manifest) => manifest, "node")
     const { window, host } = await hostWindow(people.owner, abort)
     const page = window.page
+    await openAppPage(page, abort, appId)
     const program = grantSwitches(page, appId)
     const changes = async () =>
       (await host.asked()).appGrantChanges

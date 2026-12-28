@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, story } from "../../src/index.ts"
 import { metadataFile } from "../namespace.ts"
 import { channelRows, channelsFile, makeChannel, ownerRows } from "../stores.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -13,14 +14,14 @@ export default story(
   },
   async ({ world, people }) => {
     const owner = await people.owner.client()
-    const { organizationId } = await owner.auth.session()
+    const { organizationId } = await owner.connection.get()
     const expected = {
       organization_id: organizationId,
       owner_kind: "person",
       owner_id: owner.productSession.principalId,
     }
     for (let index = 0; index < 3; index += 1)
-      await owner.conversation.create({ conversationId: randomUUID(), agent: "codex" })
+      await newChat(owner, { sessionId: randomUUID(), agent: "codex" })
     assert.deepEqual(
       ownerRows(metadataFile(world.server.directory), "conversations"),
       [expected],

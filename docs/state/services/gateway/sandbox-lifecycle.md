@@ -15,7 +15,7 @@ sources:
   - docs/adr/todo/1705-logical-gateway-per-organization.md
   - crates/nessa-sandbox/src/application/controller.rs
   - crates/nessa-sandbox-runner/src/application/session.rs
-  - crates/nessa-conversation/src/infrastructure/sandbox_environment.rs
+  - crates/nessa-conversation-stores/src/infrastructure/sandbox_environment.rs
   - verification/eval/enterprise/stories/pair-sandbox-leader-adopt.ts
   - verification/eval/enterprise/stories/sandbox-lifecycle-provider-and-gateway.ts
   - verification/eval/enterprise/stories/enterprise-sandbox-wake-costs.ts

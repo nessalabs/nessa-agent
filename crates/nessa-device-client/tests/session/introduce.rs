@@ -7,8 +7,7 @@ use nessa_auth::domain::pairing::{
     PairingEvent, PairingInitiator, PairingPolicy, PairingRecord,
 };
 use nessa_auth::domain::{AudienceId, MembershipId, OrganizationId, PrincipalId, Resource};
-use nessa_client_core::nessa_cloud::PhoneKey;
-use nessa_client_core::pairing::IntroducingAccount;
+use nessa_client_core::pairing::IntroducingKey;
 use nessa_local_storage::create_directory_beneath;
 use nessa_protocol::pairing::wire::{
     decode_request, encode_introduction_refused, encode_status, NativePairingRequest,
@@ -19,26 +18,21 @@ use std::net::TcpListener;
 use std::thread::{self, JoinHandle};
 use zeroize::Zeroizing;
 
-struct Phone(PhoneKey);
-impl IntroducingAccount for Phone {
-    fn phone_token(&self) -> &str {
-        "header.payload"
-    }
-    fn phone_key(&self) -> [u8; 32] {
-        self.0.public_key()
-    }
-    fn sign(&self, message: &[u8]) -> [u8; 64] {
-        self.0.sign(message)
+struct Phone;
+impl IntroducingKey for Phone {
+    fn sign(&self, _: &[u8]) -> [u8; 64] {
+        [0x33; 64]
     }
 }
 
 fn introduction() -> PhoneIntroduction {
     PhoneIntroduction {
+        account: "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1".to_owned(),
+        device: "device_d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1".to_owned(),
+        sign_in: "sign_in_1".to_owned(),
         device_name: "iPhone".to_owned(),
         issued_at_ms: 1_765_400_000_001,
-        account: Box::new(Phone(
-            PhoneKey::from_seed(Zeroizing::new([0x33; 32])).unwrap(),
-        )),
+        key: Box::new(Phone),
     }
 }
 
@@ -107,7 +101,7 @@ fn relay_and_gateway(answer: Answer) -> (RelayAddress, JoinHandle<()>) {
             (EnrollmentChannel::new(transport), device)
         };
         let (mut channel, device) = joined();
-        let NativePairingRequest::Introduce(request) =
+        let NativePairingRequest::IntroduceDevice(request) =
             decode_request(&channel.receive_envelope().unwrap()).unwrap()
         else {
             panic!("expected an introduction");

@@ -58,7 +58,7 @@ Disable ==
   /\ Registry /\ active /\ active' = FALSE /\ inG1' = FALSE /\ inG2' = FALSE
   /\ UNCHANGED <<g2Live, owner, held, Work, Flags>>
 
-\* group.delete: refused while G2 owns the channel, asked under the fence.
+\* groups.delete: refused while G2 owns the channel, asked under the fence.
 DeleteG2 ==
   /\ Registry
   /\ g2Live
@@ -66,7 +66,7 @@ DeleteG2 ==
   /\ g2Live' = FALSE /\ inG2' = FALSE
   /\ UNCHANGED <<inG1, active, owner, held, Work, Flags>>
 
-\* owner.transfer, first step: the admission hold reads P's closure and
+\* owners.set, first step: the admission hold reads P's closure and
 \* admits only an owner P is in, on both sides.
 TransferHold(o) ==
   /\ held = None
@@ -76,7 +76,7 @@ TransferHold(o) ==
   /\ held' = o
   /\ UNCHANGED <<inG1, inG2, active, g2Live, owner, Work, Flags>>
 
-\* owner.transfer, second step: the store writes the owner the hold admitted,
+\* owners.set, second step: the store writes the owner the hold admitted,
 \* then the hold ends.
 TransferWrite ==
   /\ held # None

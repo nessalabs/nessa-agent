@@ -1,6 +1,9 @@
 use super::*;
+use crate::application::SubmittedMessage;
 use crate::conversation_test_support::mode_fixture;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_view::nudge;
+use uuid::Uuid;
 
 fn caller() -> ConversationCaller {
     ConversationCaller {
@@ -39,4 +42,12 @@ async fn a_person_cannot_send_an_input_under_a_nudge_id() {
     );
     let view = service.read(id, caller()).await.unwrap();
     assert!(view.messages.is_empty() && view.pending.is_empty());
+}
+
+#[test]
+#[should_panic(expected = "wired once")]
+fn binding_a_service_slot_twice_panics() {
+    let (service, _, _, _, _) = mode_fixture();
+    service.bind_telemetry(nessa_telemetry::Telemetry::default());
+    service.bind_telemetry(nessa_telemetry::Telemetry::default());
 }

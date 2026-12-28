@@ -2,8 +2,8 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openChat, runTurn } from "../artifacts.ts"
 import {
+  artifactStoreFile,
   libraryRows,
-  listingFile,
   plantUnreadableChats,
   type LibraryRow,
 } from "../library.ts"
@@ -16,7 +16,7 @@ export default story(
   {
     rule: "LIBRARY-007",
     scenario: "bounded-over-many-chats",
-    needs: ["world.local", "agent.mock", "artifact.library"],
+    needs: ["world.local", "agent.mock", "artifacts.list"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -45,10 +45,13 @@ export default story(
     const one = listed.rows.find((row) => row.name === "one.md")
     assert.ok(one, "one.md is listed")
     assert.deepEqual(
-      await owner.artifacts.opened({ conversationId: chat, artifactId: one.artifactId }),
+      await owner.artifacts.markOpened({
+        sessionId: chat,
+        artifactId: one.artifactId,
+      }),
       { marked: true },
     )
-    plantUnreadableChats(listingFile(world.server.directory), UNREADABLE_CHATS)
+    plantUnreadableChats(artifactStoreFile(world.server.directory), UNREADABLE_CHATS)
 
     const expected = {
       newest: ["two.md", "one.md"],
@@ -56,17 +59,17 @@ export default story(
     } as const
     for (const sort of ["newest", "recent"] as const) {
       const walked: LibraryRow[] = []
-      let cursor: Parameters<typeof owner.artifacts.library>[0]["cursor"]
+      let cursor: Parameters<typeof owner.artifacts.list>[0]["after"]
       let pages = 0
       do {
         const started = world.clock.wallNow()
-        const page = await owner.artifacts.library({ sort, limit: 50, cursor })
+        const page = await owner.artifacts.list({ sort, limit: 50, after: cursor })
         const took = world.clock.wallNow() - started
         assert.ok(
           took < PAGE_BUDGET_MS,
           `a ${sort} page over ${UNREADABLE_CHATS} chats the owner may not read took ${took} ms`,
         )
-        walked.push(...page.rows)
+        walked.push(...page.items)
         cursor = page.next
         pages += 1
       } while (cursor)
@@ -75,7 +78,7 @@ export default story(
         `a ${sort} page stops at its scan budget and names where to go on`,
       )
       assert.deepEqual(
-        walked.map((row) => [row.conversationId, row.name]),
+        walked.map((row) => [row.sessionId, row.name]),
         expected[sort].map((name) => [chat, name]),
         `${sort}: every row of the owner's chat, once, and nothing of the others`,
       )

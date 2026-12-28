@@ -1,6 +1,7 @@
 import type { Feature, State } from "@nessalabs/lightbox"
 import { useEffect, useState, type ReactNode } from "react"
 import { Provider } from "react-redux"
+import { ClockProvider } from "../../../../clock"
 import { approve, loadWorkspace, openSession } from "../../adapters/store/commands"
 import { workspaceActions } from "../../adapters/store/slice"
 import { emptyTranscript, type Approval, type StepPart } from "../../model/transcript"
@@ -8,9 +9,12 @@ import { fakeSource, settle, testIndex, testStore } from "../../testing"
 import { BrowserFoldedLines, BrowserTabAsks } from "./browser-approval"
 import { ToolSteps } from "./tool-steps"
 import { IconButton } from "../../../ui/icon-button"
+import { BrowserNotices } from "../../../browser/browser-notices"
+import { noTint, stepTint } from "../../../browser/model/page-tint"
 import "../../../browser/browser-view.css"
 
 const sessionId = "b"
+let looks = 0
 
 const actAsk: Approval = {
   id: "review-9",
@@ -102,7 +106,11 @@ function WithStore({
     }
   }, [approvals, refused])
   if (!store) return null
-  return <Provider store={store}>{children}</Provider>
+  return (
+    <ClockProvider now={() => 1_700_000_000_000} elapsed={() => (looks += 1_000)}>
+      <Provider store={store}>{children}</Provider>
+    </ClockProvider>
+  )
 }
 
 export default {
@@ -119,7 +127,9 @@ export const TabBar: State = {
           <IconButton icon="back" label="Back" disabled />
           <IconButton icon="forward" label="Forward" disabled />
         </div>
-        <BrowserTabAsks tabId="tab-1" />
+        <BrowserNotices tint={noTint}>
+          <BrowserTabAsks tabId="tab-1" />
+        </BrowserNotices>
       </div>
     </WithStore>
   ),
@@ -158,7 +168,9 @@ export const TabBarAnswerRefused: State = {
           <IconButton icon="back" label="Back" disabled />
           <IconButton icon="forward" label="Forward" disabled />
         </div>
-        <BrowserTabAsks tabId="tab-1" />
+        <BrowserNotices tint={noTint}>
+          <BrowserTabAsks tabId="tab-1" />
+        </BrowserNotices>
       </div>
     </WithStore>
   ),
@@ -170,6 +182,27 @@ export const TabBarAnswerRefused: State = {
     const failure = canvas.querySelector(".workspace-browser-ask-failure")
     check("Says why the answer was refused", (failure?.textContent ?? "").length > 0)
   },
+}
+
+export const BarOnColoredPages: State = {
+  render: () => (
+    <WithStore approvals={[actAsk]}>
+      {["#751a0c", "#ffffff", "#1a73e8", "#0d1117"].map((color) => (
+        <div key={color} className="workspace-browser" style={{ height: 90 }}>
+          <BrowserNotices
+            tint={stepTint(noTint, {
+              kind: "read",
+              cause: "clock",
+              url: "https://expenses.test/",
+              color,
+            })}
+          >
+            <BrowserTabAsks tabId="tab-1" />
+          </BrowserNotices>
+        </div>
+      ))}
+    </WithStore>
+  ),
 }
 
 export const FoldedAfterAnswers: State = {

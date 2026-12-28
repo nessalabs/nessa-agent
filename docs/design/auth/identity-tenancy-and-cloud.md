@@ -80,7 +80,7 @@ never uploads, transfers ownership of, or merges local conversations automatical
 The planned frontend integration loads the hosted provider only after explicit account access. Missing
 configuration or provider failure must leave local functionality usable. The exploratory
 Clerk UI integration was removed after feasibility checks; it did not implement
-product `/session` authentication, local bootstrap, or cloud synchronization.
+product `/connection` authentication, local bootstrap, or cloud synchronization.
 
 ## Recommended model
 
@@ -140,7 +140,7 @@ designate one authority per field; do not create competing membership databases.
 
 A login can enumerate authorized organizations. Selecting one produces an
 org-bound product session after current membership verification. Use one org per
-NessaClient instance; a multi-org UI may own several explicit instances. Credential
+Nessa client instance; a multi-org UI may own several explicit instances. Credential
 rotation and org switching establish new authenticated contexts. Never accept a
 caller-supplied organization ID as sufficient authority.
 
@@ -207,7 +207,7 @@ should be a configuration change and restart/redeployment. A provider adapter ma
 need several cohesive files for verification, API calls, and event translation;
 “one adapter” means one isolated module, not forcing unrelated responsibilities
 into one file. New providers may add their module and one factory registration,
-without changing domain objects, application DTOs, ordinary handlers, or NessaClient.
+without changing domain objects, application DTOs, ordinary handlers, or Nessa client.
 
 Supported capabilities are explicit. Composition validates required capabilities
 at startup; optional operations expose a typed unavailable/unsupported result.
@@ -276,7 +276,7 @@ separately instead of claiming global provider revocation succeeded.
 ### Client boundary and replacement test
 
 The hosted UI may use Clerk's login components inside a small authentication
-integration module. NessaClient depends on an application-owned credential source
+integration module. Nessa client depends on an application-owned credential source
 that obtains/refreshes opaque credential evidence; it does not import Clerk or
 assume JWT fields. The mandatory server verifier selects only configured trusted
 providers and validates issuer/audience. A client provider hint cannot select test
@@ -337,7 +337,7 @@ sharing model. Do not introduce it through generic messaging grants.
 
 ## Delivery order and launch gates
 
-1. **Local foundation and auth slice:** implement mandatory `/session` middleware, embedded Cedar, stable org
+1. **Local foundation and auth slice:** implement mandatory `/connection` middleware, embedded Cedar, stable org
    and membership IDs, personal bootstrap, restricted credentials, and local
    invalidation. Keep the spike path unchanged. No dependency on the stream crate.
 2. **Hosted individuals and teams:** a managed identity adapter when needed, transactional

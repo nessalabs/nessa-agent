@@ -123,7 +123,6 @@ describe("which areas a change reaches", () => {
     assert.deepEqual(areas(["verification/eval/issues/stories/a.ts"]), ["issues"])
     for (const core of [
       "verification/eval/src/run.ts",
-      "verification/eval/legacy/run.ts",
       "verification/eval/package.json",
       "Cargo.lock",
       "crates/nessa-issues/Cargo.toml",

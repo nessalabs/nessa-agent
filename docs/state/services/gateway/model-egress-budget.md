@@ -11,7 +11,7 @@ summary: "The egress model's ledger and budget: each upstream request gets
 sources:
   - docs/state/tla/services/gateway/ModelEgress.tla
   - docs/adr/todo/1705-logical-gateway-per-organization.md
-  - crates/nessa-conversation/src/application/service/turn_origins.rs
+  - crates/nessa-conversation/src/application/service/sending/turn_origins.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ModelEgressBudget.tla

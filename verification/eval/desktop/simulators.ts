@@ -1,0 +1,47 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { repoRoot } from "../src/capabilities.ts"
+
+const STAND_IN = join(repoRoot, "crates/nessa-simulators-apple/tests/stand-in")
+export const PHONE = "4F2E1B6A-0000-4000-8000-000000000001"
+
+const quoted = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
+
+export function standInPhone() {
+  const folder = mkdtempSync(join(tmpdir(), "nessa-phones-"))
+  const phone = {
+    udid: PHONE,
+    name: "iPhone 17",
+    state: "Shutdown",
+    isAvailable: true,
+  }
+  const devices = { "com.apple.CoreSimulator.SimRuntime.iOS-26-2": [phone] }
+  writeFileSync(join(folder, "devices.json"), JSON.stringify({ devices }))
+  const program = (name: string, runs: readonly string[]) => {
+    const path = join(folder, name)
+    const world = `NESSA_STAND_IN_PHONES=${quoted(folder)}`
+    const line = `${world} exec ${runs.map(quoted).join(" ")} "$@"`
+    writeFileSync(path, `#!/bin/sh\n${line}\n`, { mode: 0o700 })
+    return path
+  }
+  return {
+    env: {
+      NESSA_SIMULATORS_XCRUN: program("xcrun", [
+        process.execPath,
+        join(STAND_IN, "xcrun.mjs"),
+      ]),
+      NESSA_SIMULATORS_XCODE: join(STAND_IN, "Xcode"),
+      NESSA_SIMULATORS_NODE: program("node", [process.execPath]),
+      NESSA_SIMULATORS_SERVE_SIM: join(STAND_IN, "serve-sim"),
+    },
+    shows: (picture: Uint8Array) => writeFileSync(join(folder, "picture.jpg"), picture),
+    did: () =>
+      readFileSync(join(folder, `${PHONE}.log`), "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as Readonly<Record<string, unknown>>)
+        .filter((line) => !("opened" in line)),
+    remove: () => rmSync(folder, { recursive: true, force: true }),
+  }
+}

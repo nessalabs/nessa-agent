@@ -1,7 +1,3 @@
-/** PeerRead invitations. Choice precedes code creation; every later label comes
- * from the saved owner status. The separate Human session is owned by this page,
- * with scheduled teardown and no automatic mutation replay. See gateway pairing
- * orderings in docs/design/access-grants.md and add-gateway.test.tsx. */
 import { Button } from "@nessa-ui/react/button"
 import { PageHeader } from "@nessa-ui/react/page-header"
 import { useEffect, useReducer, useRef, useState } from "react"
@@ -33,13 +29,8 @@ const phaseText: Record<PairingOwnerStatus["phase"], string> = {
   terminal: "Ended",
 }
 
-/** The port a gateway listens on when it says none. */
 export const NATIVE_PORT = 47650
 
-/**
- * The port in the hub's `listening` address (`host:port`, `[v6]:port`);
- * [`NATIVE_PORT`] when it says none.
- */
 export function listeningPort(listening: string | undefined): number {
   const port = Number(/:(\d{1,5})$/.exec(listening ?? "")?.[1])
   return Number.isInteger(port) && port > 0 && port < 65_536 ? port : NATIVE_PORT
@@ -91,12 +82,8 @@ export function AddGateway({
   useEffect(() => {
     if (canCreate) createButton.current?.focus()
     else page.current?.focus()
-    // Selection/receipt changes hand focus to the new view. Repeated reads of
-    // the same invitation leave the person's current control alone.
   }, [canCreate, invitation, signedIn, recovering, permanentStop])
   useEffect(() => {
-    // Reload and back/forward-cache entry need teardown even when React does
-    // not unmount. pagehide also retires an unresolved connection attempt.
     const hide = () => {
       retire()
       setToken("")
@@ -113,7 +100,6 @@ export function AddGateway({
     }
   }, [])
 
-  // No polling response can race an approve/cancel and replace its newer answer.
   async function run(action: () => Promise<void>) {
     if (operation.current) return
     const ticket = {}
@@ -184,8 +170,6 @@ export function AddGateway({
     select(receipt)
     setMessage("")
     if (next.phase === "terminal") {
-      // Only a fresh, explicitly resumed unfinished receipt keeps a scope
-      // for Finish removal. Polling an ended invitation retires its old one.
       if (receipt.type !== "resume" || !next.cleanupPending) finishReceipt()
     }
   }
@@ -211,7 +195,6 @@ export function AddGateway({
     return () => {
       live = false
     }
-    // The public key's contents, not each poll's fresh array, own this calculation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invitation, fingerprintKey, status?.phase === "terminal"])
 
@@ -238,7 +221,6 @@ export function AddGateway({
       live = false
       cancel?.()
     }
-    // The id is the durable selection; polling cannot choose a different record.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signedIn, invitation])
 
@@ -494,7 +476,6 @@ export function AddGateway({
                       : "Retry activation"}
                   </Button>
                 )}
-              {/* A status read holds activation without natively blurring focus. */}
               <Button
                 variant="tinted"
                 size="30"

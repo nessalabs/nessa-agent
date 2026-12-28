@@ -5,6 +5,7 @@ import { waitForTurn } from "../../turns/turns.ts"
 import { auditRecords } from "../records/audit.ts"
 import { send, decisionFor, queueNext, roomToQueue } from "../nudge.ts"
 import { editFile, end, publish, say, writeFile } from "../steps/artifacts.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -20,7 +21,7 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const codex = world.agent("codex")
-    const { conversationId } = await client.conversation.create({ agent: "codex" })
+    const { sessionId: conversationId } = await newChat(client, { agent: "codex" })
 
     await codex.queueTurn({
       steps: [
@@ -41,12 +42,7 @@ export default story(
       abort,
       "the notes turn",
     )
-    const shown = await decisionFor(
-      world.records,
-      conversationId,
-      first.executionId,
-      abort,
-    )
+    const shown = await decisionFor(world.records, conversationId, first.turnId, abort)
     assert.equal(shown.decision, "already_shown")
 
     await codex.queueTurn({
@@ -77,28 +73,23 @@ export default story(
     )
     assert.equal(turn.status, "completed")
 
-    const decision = await decisionFor(
-      world.records,
-      conversationId,
-      turn.executionId,
-      abort,
-    )
+    const decision = await decisionFor(world.records, conversationId, turn.turnId, abort)
     assert.equal(decision.decision, "queued")
     assert.deepEqual(decision.names, ["brief.md"])
     assert.deepEqual(decision.found, ["created"])
 
-    const nudgeId = `nudge-${turn.executionId}`
+    const nudgeId = `nudge-${turn.turnId}`
     const view = await waitFor(
-      () => client.conversation.read(conversationId),
+      () => client.sessions.get({ sessionId: conversationId }),
       (read) =>
         read.messages.some(
-          (each) => each.executionId === nudgeId && each.status === "completed",
+          (each) => each.turnId === nudgeId && each.status === "completed",
         ) && (read.artifacts ?? []).some((each) => each.name === "brief.md"),
       abort,
       "the nudge turn to complete and brief.md to be published",
     )
     const brief = (view.artifacts ?? []).find((each) => each.name === "brief.md")
-    assert.equal(brief?.mimeType, "text/markdown")
+    assert.equal(brief?.mediaType, "text/markdown")
 
     const window = await people.owner.window("chromium")
     await openChat(window.page, conversationId)

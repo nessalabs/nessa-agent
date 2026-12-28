@@ -10,7 +10,7 @@ sources:
   - crates/nessa-auth/src/application/session.rs
   - crates/nessa-auth/src/application/ports.rs
   - crates/nessa-auth/src/application/credential_admin.rs
-  - crates/nessa-auth/src/adapters/local/registry.rs
+  - crates/nessa-auth-adapters/src/local/registry.rs
 diagramLinks: {}
 diagramDetails:
   - diagram: 0

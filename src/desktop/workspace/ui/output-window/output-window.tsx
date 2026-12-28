@@ -1,6 +1,7 @@
 import { useMemo } from "react"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { FilePreview } from "@nessa-ui/react/file-preview"
+import { agentFileRenderers } from "../../../../conversation"
 import type { OutputWindowFile } from "../../../../host"
 import "./output-window.css"
 
@@ -15,7 +16,11 @@ export function OutputWindow({ file }: { file: OutputWindowFile | null | undefin
       data-output-window={file ? "shown" : file === null ? "gone" : "waiting"}
     >
       {blob ? (
-        <FilePreview blob={blob} className="output-window-preview" />
+        <FilePreview
+          blob={blob}
+          renderers={agentFileRenderers}
+          className="output-window-preview"
+        />
       ) : file === null ? (
         <EmptyState
           title="This file isn’t here any more"

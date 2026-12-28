@@ -1,7 +1,7 @@
 use super::*;
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_issues::domain::{AssignmentId, Description, IssueId, IssueNumber, ThreadId, Title};
-use nessa_protocol::conversation::domain::ConversationTitle;
+use nessa_session_view::domain::ConversationTitle;
 
 fn row(description: &str, assignment: i64) -> BriefRow {
     BriefRow {

@@ -1,9 +1,3 @@
-/**
- * The window's voice call, for whichever pane shows it: the controller
- * composition made (`main.tsx`), and its snapshot as React state. Without a
- * provider — the sample preview, a test — there is no call to start, and
- * the composer offers no voice button.
- */
 import {
   createContext,
   useCallback,
@@ -17,7 +11,7 @@ import {
 } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
-import { VoiceKeyDialog } from "../../settings/ui/voice-key-dialog"
+import { VoiceKeyDialog } from "../../settings/ui/voice-key-button"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import type { WatchedVoiceKey } from "../adapters/watched-voice-key"
 import type { VoiceDecisionsSession } from "../application/ports"
@@ -49,22 +43,6 @@ const noSubscription = () => () => {}
 const noCall = () => undefined
 const notShown = () => false
 
-/**
- * The window has one call. Talk in a chat while a call talks to another
- * would end that call, so the person is asked first, once for the window:
- * the question names the chat whose call ends (`title`, by its session).
- *
- * A call needs an OpenAI key, so the window asks the gateway whether one is
- * saved before Talk is pressed (`keys`). With none saved Talk asks for the
- * key at once and shows no call at all until it is saved, rather than a call
- * that connects and is then refused. A call the gateway refuses all the same
- * (the key was removed meanwhile, or the answer is not in yet) says so in
- * the chat as before.
- *
- * A call goes on while no pane shows its chat, so one that fails or drops
- * then has no pane to say so in. The window says it instead, with the way
- * back to the chat (`showChat`), where the chat's own notice offers the fix.
- */
 export function VoiceProvider({
   controller,
   keys,
@@ -331,7 +309,6 @@ export function useVoiceStartDecisions():
   return useContext(VoiceContext)?.startDecisions
 }
 
-/** The call as it stands; undefined without a controller. */
 export function useVoiceSnapshot(): VoiceSnapshot | undefined {
   const controller = useVoiceController()
   return useSyncExternalStore(

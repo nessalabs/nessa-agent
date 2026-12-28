@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import {
   COORDINATOR_JOB,
+  COORDINATOR_RULES,
   NEW_SESSION_KEY,
   assertCoordinatorPinned,
   makeChannel,
@@ -24,7 +25,7 @@ export default story(
     const page = window.page
 
     const made = await makeChannel(page, client, { name: "eval-coord-channel" }, abort)
-    const coordinatorId = made.coordinatorConversationId
+    const coordinatorId = made.coordinatorSessionId
     assert.ok(typeof coordinatorId === "string")
 
     const startRow = page.locator(
@@ -82,9 +83,11 @@ export default story(
       replyText(firstTurn.turn).includes(COORDINATOR_JOB),
       "the coordinator was not told its job",
     )
+    for (const rule of COORDINATOR_RULES)
+      assert.ok(replyText(firstTurn.turn).includes(rule), `it was not told: ${rule}`)
     assert.equal(await startRow.count(), 0)
 
-    await switchCoordinator(page, client, made, false, abort)
+    await switchCoordinator(client, made, false, abort)
 
     await world.agent("claude").queueTurn({
       steps: [{ do: "text", chunks: ["SYS=", "${session.systemPrompt}"] }, { do: "end" }],
@@ -102,19 +105,21 @@ export default story(
       "the ordinary thread turn to complete",
     )
     assert.equal(threadTurn.turn.status, "completed")
-    const summary = (await client.conversation.list({})).conversations.find(
-      (each) => each.conversationId === threadId,
+    const summary = (await client.sessions.list()).items.find(
+      (each) => each.sessionId === threadId,
     )
-    assert.equal(summary?.channelId, made.channelId)
+    assert.equal(summary?.projectId, made.projectId)
     assert.equal(
       replyText(threadTurn.turn).includes(COORDINATOR_JOB),
       false,
       "an ordinary thread started while coordinator is off was told the coordinator job",
     )
 
+    await page.reload()
     await assertCoordinatorPinned(page, made, false, abort)
 
-    await switchCoordinator(page, client, made, true, abort)
+    await switchCoordinator(client, made, true, abort)
+    await page.reload()
     await assertCoordinatorPinned(page, made, true, abort)
 
     const dock = await openChat(page, coordinatorId)

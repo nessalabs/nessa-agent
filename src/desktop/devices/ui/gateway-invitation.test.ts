@@ -11,7 +11,7 @@ const claimed: GatewayInvitationStatus = {
   class: "peer-gateway-conversation-read",
   samePerson: true,
   grant: {
-    action: "conversation.read",
+    action: "sessions.history",
     resource: { organizationId: "org", id: "gateway" },
   },
   createdAtMs: 1,

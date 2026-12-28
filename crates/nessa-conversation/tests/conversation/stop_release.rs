@@ -1,6 +1,3 @@
-//! A stop that runs past its budget while admission is open, and the first
-//! read or send after a stop (#541, #542). Rows of the tables in
-//! docs/design/conversation-admission.md.
 use super::*;
 use crate::application::lease_tests::{FailingRecords, RecordsLease};
 use crate::application::{AttachmentReleaseCause, SubmittedMessage};
@@ -9,33 +6,32 @@ use crate::conversation_test_support::{
     MemoryAttachments, MemoryListing, MemoryRepository, MemorySummaries, ProviderFactory,
     TestClock, DELETION_BUDGETS,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationApprovalMode;
-use nessa_protocol::conversation::view::ConversationMessageStatus;
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_domain::agent_execution::prompts::ImageReference;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedSession, LeaseRecord, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
 };
-use nessa_sdk::domain::agent_execution::prompts::ImageReference;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
-use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_store::InMemoryStorage;
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_session_view::view::ConversationMessageStatus;
+use nessa_session_view::view::SubmissionReceipt;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 use tokio::sync::oneshot;
+use uuid::Uuid;
 
-/// Long enough for anything here that is not waiting on purpose.
 const BOUND: Duration = Duration::from_secs(5);
 
-/// Counts writer opens and can time them, so a test can see that an opening
-/// has hit the history and how long it then waited.
 pub(super) struct OpeningLog {
     inner: InMemoryStorage,
     opens: AtomicUsize,
     opened: Notify,
     measure: AtomicBool,
     measured_from: StdMutex<Option<std::time::Instant>>,
-    /// Lease records whose saves are refused while it is set.
     pub(super) failing: FailingRecords,
     pub(super) panic_after_issue: Arc<AtomicBool>,
 }
@@ -56,7 +52,6 @@ impl OpeningLog {
         self.opens.load(Ordering::SeqCst)
     }
 
-    /// The next `open` starts the clock. Later ones keep that instant.
     fn arm(&self) {
         *self.measured_from.lock().unwrap() = None;
         self.measure.store(true, Ordering::SeqCst);
@@ -162,7 +157,7 @@ impl Fixture {
                 provider_sessions: ProviderSessionErasers::default(),
                 deletion_budgets: budgets,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: Arc::new(TestClock),
                 environment: crate::infrastructure::in_process_environment().into(),
@@ -223,8 +218,6 @@ impl Fixture {
         }
     }
 
-    /// A mode change left pending, so `close` retires the agent instead of
-    /// closing it directly.
     async fn leave_mode_pending(&self) {
         self.repository
             .begin_mode_change(crate::application::ConversationModeRequest {
@@ -255,6 +248,7 @@ impl Fixture {
                     caller,
                     action,
                     SubmittedMessage {
+                        person_words: Vec::new(),
                         returns_ask: false,
                         follow_up_of: None,
                         expected_ask_id: None,
@@ -273,8 +267,6 @@ impl Fixture {
         })
     }
 
-    /// The next open has been asked for. Polled, not slept, so a paused clock
-    /// still reaches it.
     async fn open_attempted(&self, before: usize) {
         tokio::time::timeout(BOUND, async {
             loop {
@@ -316,7 +308,6 @@ fn short_stop() -> ConversationDeletionBudgets {
     }
 }
 
-/// Hold the provider's close until `release` is sent.
 fn hold_close(provider: &ProviderFactory) -> oneshot::Sender<()> {
     let (release, gate) = oneshot::channel();
     *provider.close_gate.lock().unwrap() = Some(gate);
@@ -354,10 +345,6 @@ async fn message_ran(fixture: &Fixture, action: &str) {
     .expect("the message after the release runs");
 }
 
-/// The close is slower than the budget. The operation answers over budget
-/// with the slot still owned and the provider asked once. A send meanwhile
-/// is not admitted. Once the close is confirmed the slot is gone without
-/// another close, and the next send runs on a new opening.
 async fn over_budget_then_a_send(
     fixture: &Fixture,
     release: oneshot::Sender<()>,
@@ -395,8 +382,6 @@ async fn over_budget_then_a_send(
     fixture.service.shutdown().await.unwrap();
 }
 
-/// Row: a close with a pending mode change runs past the budget. Paused
-/// time, so the budget is the clock's and not a race.
 #[tokio::test(start_paused = true)]
 async fn a_pending_mode_close_past_its_budget_lets_the_agent_go() {
     let fixture = Fixture::new(short_stop()).await;
@@ -410,8 +395,6 @@ async fn a_pending_mode_close_past_its_budget_lets_the_agent_go() {
     over_budget_then_a_send(&fixture, release, stopped).await;
 }
 
-/// Row: mode recovery retires the session, and that close runs past the
-/// budget. Paused time, as the close row.
 #[tokio::test(start_paused = true)]
 async fn a_mode_retirement_past_its_budget_lets_the_agent_go() {
     let fixture = Fixture::new(short_stop()).await;
@@ -431,9 +414,6 @@ async fn a_mode_retirement_past_its_budget_lets_the_agent_go() {
     over_budget_then_a_send(&fixture, release, stopped).await;
 }
 
-/// `live` is the stopped agent's own handle: it keeps the history leased
-/// after the slot is gone. The read or send must still be waiting, then
-/// answer once that handle lets go.
 async fn still_waiting_then_answers<T: std::fmt::Debug>(
     fixture: &Fixture,
     live: Arc<LiveConversation>,
@@ -505,8 +485,6 @@ async fn a_read_right_after_a_desktop_stop_is_not_busy() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// The wait is the lease bound, not an open that never returns. The clock
-/// starts at the opening's first try, so setup before that try is not the wait.
 #[tokio::test]
 async fn an_opening_stops_waiting_for_a_history_lease_at_its_bound() {
     let lease = Duration::from_millis(200);
@@ -587,8 +565,6 @@ fn assert_closer(fixture: &Fixture, action: &str, release: &crate::application::
     assert!(fixture.attachments.held.lock().unwrap().is_empty());
 }
 
-/// Within the budget the caller lets the uploads go, and the carry-on does not
-/// do it again.
 #[tokio::test(start_paused = true)]
 async fn a_pending_mode_close_within_its_budget_releases_uploads_once() {
     let fixture = Fixture::new(short_stop()).await;
@@ -605,9 +581,6 @@ async fn a_pending_mode_close_within_its_budget_releases_uploads_once() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// A close that let its agent go but could not save the record of that
-/// answers the failure, and lets go as a confirmed close does: the carry-on
-/// lets the uploads go once, in the caller's name, then the slot.
 #[tokio::test(start_paused = true)]
 async fn a_pending_mode_close_whose_cleanup_record_cannot_be_saved_lets_the_uploads_go_once() {
     let fixture = Fixture::new(short_stop()).await;
@@ -627,8 +600,7 @@ async fn a_pending_mode_close_whose_cleanup_record_cannot_be_saved_lets_the_uplo
     assert!(
         matches!(
             &stopped,
-            Err(ConversationError::Agent(AgentError::StorageDuringClose { cleanup_result, .. }))
-                if cleanup_result.is_ok()
+            Err(ConversationError::AgentKept(fault)) if fault.is_only_unsaved_records()
         ),
         "{stopped:?}"
     );
@@ -645,8 +617,6 @@ async fn a_pending_mode_close_whose_cleanup_record_cannot_be_saved_lets_the_uplo
     fixture.service.shutdown().await.unwrap();
 }
 
-/// Past the budget the caller has answered and kept the uploads. Once the
-/// close confirms, the same task lets them go in that caller's name.
 #[tokio::test(start_paused = true)]
 async fn a_pending_mode_close_past_its_budget_lets_the_uploads_go() {
     let fixture = Fixture::new(short_stop()).await;
@@ -672,7 +642,6 @@ async fn a_pending_mode_close_past_its_budget_lets_the_uploads_go() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// The release is still asked when it fails, so the failure is not skipped.
 #[tokio::test(start_paused = true)]
 async fn a_pending_mode_close_past_its_budget_still_asks_to_let_the_uploads_go_when_that_fails() {
     let fixture = Fixture::new(short_stop()).await;
@@ -698,8 +667,6 @@ async fn a_pending_mode_close_past_its_budget_still_asks_to_let_the_uploads_go_w
     fixture.service.shutdown().await.unwrap();
 }
 
-/// The slot stays until the uploads are let go. A release that runs after the
-/// slot is gone would retire a conversation that has already opened again.
 #[tokio::test(start_paused = true)]
 async fn a_pending_mode_close_past_its_budget_lets_the_uploads_go_before_the_slot() {
     let fixture = Fixture::new(short_stop()).await;
@@ -741,8 +708,6 @@ async fn a_pending_mode_close_past_its_budget_lets_the_uploads_go_before_the_slo
     fixture.service.shutdown().await.unwrap();
 }
 
-/// A stop signaled while an opening is waiting out a held history lease ends
-/// that wait. The opening answers unavailable instead of sitting out the lease.
 #[tokio::test]
 async fn an_opening_waiting_on_a_history_lease_stops_with_the_service() {
     let fixture = Fixture::new(ConversationDeletionBudgets {

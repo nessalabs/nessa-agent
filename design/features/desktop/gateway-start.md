@@ -34,7 +34,7 @@ Sources, each quoted where a rule below rests on it:
 - The stories make an older or newer store by changing `metadata.sqlite3`'s
   `user_version` while the gateway is stopped, with one chat row in it; the
   current version is the last `PRAGMA user_version` of
-  `crates/nessa-conversation/src/infrastructure/schema.sql`.
+  `crates/nessa-conversation-stores/src/infrastructure/schema.sql`.
 - A refused start is read from `nessa server` run once with the world's own
   environment: its exit status and what it printed.
 - What a reset starts again is the conversations folder: every file in it
@@ -70,7 +70,7 @@ Sources, each quoted where a rule below rests on it:
 
 - **GWSTART-001**: A gateway started on a namespace another gateway holds exits `namespace_in_use` (status 29), and the running gateway keeps its `listen.json` and keeps answering on the socket it names.
   Required scenarios: second-gateway-refused, running-gateway-kept
-- **GWSTART-002**: A gateway starting on chat stores from an older build starts with an empty chat folder at this build's version, its session records gone, and the chats made after it are kept; on stores from a newer build it refuses to start and the file keeps its version and rows.
+- **GWSTART-002**: A gateway starting on chat stores from before the first version it keeps ([saved data](../gateway/saved-data.md)) starts with an empty chat folder at this build's version, its session records gone, and the chats made after it are kept; on stores from a newer build it refuses to start and the file keeps its version and rows.
   Required scenarios: older-store-reset, newer-store-refused
 - **GWSTART-003**: Every chat and every channel a person makes is kept under their organization and owned by them as a person.
   Required scenarios: chats-keyed-by-owner

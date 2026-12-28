@@ -1,4 +1,4 @@
-import type { AgentRuntimeStatus } from "@nessa/client"
+import type { AgentRuntimeStatus } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { heldStamp, holdRuntimes, type HeldRuntimes } from "./agent-runtimes"
 

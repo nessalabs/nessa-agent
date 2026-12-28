@@ -20,11 +20,11 @@ Sources:
 
 - **SBXLIFE-001**: On the local-process provider, creating the same generation twice returns the same instance, stop/start preserves disk, snapshot/restore carries workspace files to the next generation, crashing a runner is observable and recoverable, destroying retires the key (`refused:KeyRetired`), and through the gateway a settled or stopped turn parks its slot with zero agent processes while a gateway SIGKILL + restart resumes the same runner and agent session with workspace files intact.
   Required scenarios: sandbox-provider-and-gateway-lifecycle
-- **SBXLIFE-002**: A sandbox chat wakes on its first turn, reuses the same generation on subsequent turns, refuses `conversation.resetSandbox` with a stale `expectedLease` (`conversation_configuration_changed`), sleeps and stops its runner on a valid reset, and wakes the next generation on the next turn.
+- **SBXLIFE-002**: A sandbox chat wakes on its first turn, reuses the same generation on subsequent turns, refuses `sessions.resetSandbox` with a stale `ifLease` (`session_setup_changed`), sleeps and stops its runner on a valid reset, and wakes the next generation on the next turn.
   Required scenarios: sandbox-turn-and-reset-generation
 - **SBXLIFE-003**: A sandbox left idle past `NESSA_SANDBOX_IDLE_SLEEP_MS` sleeps to a snapshot with its runner stopped, restores workspace files on the next generation's wake, and logs coherent `nessa.sandbox.*` wake, snapshot, and awake-time measures.
   Required scenarios: sandbox-idle-sleep-and-wake-measures
-- **SBXLIFE-004**: Killing a sandbox runner mid-turn refuses reads as `conversation_closed` until the lost generation sleeps, settles the interrupted turn once as non-completed with zero leftover processes, and wakes the next generation with the preserved workspace on the following turn.
+- **SBXLIFE-004**: Killing a sandbox runner mid-turn refuses reads as `session_closed` until the lost generation sleeps, settles the interrupted turn once as non-completed with zero leftover processes, and wakes the next generation with the preserved workspace on the following turn.
   Required scenarios: sandbox-runner-crash-and-reopen
 - **SBXLIFE-005**: When a sandbox wake exceeds `NESSA_SANDBOX_WAKE_MS`, the window surfaces `"Machine unreachable"` and marks generation 1 `unavailable`, clicking `"Send again"` wakes generation 2 and completes the turn, and the abandoned generation 1 runner is refused (`runner credential refused`) when it dials late.
   Required scenarios: sandbox-lost-wake-refusal-and-retry

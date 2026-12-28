@@ -3,19 +3,27 @@ import {
   type PageCommand,
   type PageContext,
   type PageHostContext,
+  type PagePick,
+  type PagePicked,
   type PageReference,
   type PageTheme,
 } from "../protocol/page-messages.js"
 import { refusalCode } from "../application/refusal-code.js"
-import type { PageLink } from "../transport/page-link.js"
-import type { NessaClient } from "./nessa-client.js"
+import type { PageLink } from "../application/page-link.js"
+import type { ChatFiles } from "../application/client-files.js"
+import type { LiveFeeds } from "../ports/live-feeds.js"
+import type { PluginFollows } from "./client-follows.js"
+import type { PluginGroups } from "./client-groups.js"
 
 export interface PageOpenOptions {
   readonly opens?: "here" | "beside"
 }
 
+export type PageClient = PluginGroups &
+  PluginFollows & { readonly files: ChatFiles; readonly live: LiveFeeds }
+
 export interface NessaPage {
-  readonly client: NessaClient
+  readonly client: PageClient
   refusal(error: unknown): string | undefined
   readonly context: PageContext | undefined
   readonly theme: PageTheme
@@ -23,6 +31,9 @@ export interface NessaPage {
   onCommand(handler: (command: PageCommand) => void): () => void
   onTheme(handler: (theme: PageTheme) => void): () => void
   open(reference: PageReference, options?: PageOpenOptions): Promise<void>
+  pick<Kind extends PagePick["kind"]>(
+    ask: Extract<PagePick, { kind: Kind }>,
+  ): Promise<PagePicked[Kind] | null>
 }
 
 function audience<T>() {
@@ -52,7 +63,7 @@ function audience<T>() {
 
 export function createNessaPage(
   link: PageLink,
-  client: NessaClient,
+  client: PageClient,
   first: PageTheme,
   wear: (context: PageHostContext) => void,
 ): NessaPage {
@@ -112,6 +123,14 @@ export function createNessaPage(
     onTheme: (handler) => themes.join(handler),
     open: async (reference, options = {}) => {
       await link.ask(pageMessages.open, { ...reference, ...options })
+    },
+    pick: async <Kind extends PagePick["kind"]>(
+      ask: Extract<PagePick, { kind: Kind }>,
+    ) => {
+      const { picked } = (await link.ask(pageMessages.pick, ask)) as {
+        picked: PagePicked[Kind] | null
+      }
+      return picked
     },
   }
 }

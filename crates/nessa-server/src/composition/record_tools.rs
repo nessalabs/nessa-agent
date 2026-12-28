@@ -3,35 +3,35 @@ use crate::conversation::application::{
     ConversationFuture, ConversationService, LIST_RECORDS_TOOL, READ_RECORD_TOOL,
     WRITE_RECORD_TOOL,
 };
-use crate::installed_apps::application::{reason, AppsError, InstalledApps};
-use crate::installed_apps::records::RecordsError;
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
 use nessa_app_package::{
     read_record_value, AppRecord, RecordKey, RecordPrefix, RecordValue, RecordWriter,
     MAX_RECORD_KEY_BYTES,
 };
 use nessa_apps_core::record::{Cursor, Expected};
-use nessa_auth::adapters::local::LocalCredentialStore;
 use nessa_auth::domain::{AudienceId, OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
+use nessa_auth_adapters::local::AppStore;
+use nessa_conversation::domain::ChannelId;
+use nessa_installed_apps::application::{reason, AppsError, InstalledApps};
+use nessa_installed_apps::records::RecordsError;
+use nessa_sdk::sessions::SessionId;
+use nessa_session_view::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::{Arc, OnceLock};
 use tokio::sync::watch;
 
 const SERVER_NAME: &str = "nessa-records";
-const MAX_RESULT_BYTES: usize =
-    nessa_sdk::domain::agent_execution::tools::MAX_STRUCTURED_RESULT_BYTES;
+const MAX_RESULT_BYTES: usize = nessa_sdk::tools::MAX_STRUCTURED_RESULT_BYTES;
 const LIST: &str = "list_records";
 const READ: &str = "read_record";
 const WRITE: &str = "write_record";
 
 pub(super) struct AppsByPrincipal {
     pub(super) apps: Arc<InstalledApps>,
-    pub(super) store: Arc<LocalCredentialStore>,
+    pub(super) store: Arc<AppStore>,
     pub(super) organization: OrganizationId,
     pub(super) audience: AudienceId,
 }
@@ -67,18 +67,40 @@ impl AppsByPrincipal {
         })
     }
 
-    async fn holds_now(&self, principal: &PrincipalId) -> Result<Vec<AppRight>, AppsError> {
+    async fn holds_now(&self, principal: &PrincipalId) -> Result<Vec<PluginRight>, AppsError> {
         match self.app(principal).await? {
             Some(app) => self.apps.holds(&app).await,
             None => Ok(Vec::new()),
         }
     }
+
+    async fn project_now(&self, principal: &PrincipalId) -> Result<Option<ChannelId>, AppsError> {
+        let Some(app) = self.app(principal).await? else {
+            return Ok(None);
+        };
+        let setup = match self.apps.read_setup(&app).await {
+            Ok(setup) => setup,
+            Err(AppsError::NotInstalled) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let project = setup.project_id.map(|id| ChannelId::new(&id));
+        project
+            .transpose()
+            .map_err(|_| AppsError::StorageUnavailable)
+    }
 }
 
 impl AppHoldings for AppsByPrincipal {
-    fn holds<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Vec<AppRight>> {
+    fn holds<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Vec<PluginRight>> {
         Box::pin(async move {
             self.holds_now(app)
+                .await
+                .map_err(|_| ConversationError::Unavailable)
+        })
+    }
+    fn project_of<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Option<ChannelId>> {
+        Box::pin(async move {
+            self.project_now(app)
                 .await
                 .map_err(|_| ConversationError::Unavailable)
         })
@@ -99,8 +121,11 @@ impl RecordTools {
     }
 
     pub(super) fn attach(&self, service: ConversationService, apps: Arc<AppsByPrincipal>) {
-        let _ = self.conversations.set(service);
-        let _ = self.apps.set(apps);
+        assert!(
+            self.conversations.set(service).is_ok(),
+            "conversations wired once"
+        );
+        assert!(self.apps.set(apps).is_ok(), "apps wired once");
     }
 }
 

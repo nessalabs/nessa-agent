@@ -1,4 +1,3 @@
-//! Real conversation/store/provider orchestration with a controlled process port.
 use super::*;
 use crate::{
     application::{
@@ -11,13 +10,11 @@ use crate::{
     domain::{BackgroundCommand, BackgroundTaskId, TaskCause, TaskDelivery, TaskOutcome, TaskStop},
     infrastructure::LocalBackgroundTasks,
 };
-use nessa_sdk::{
-    application::agent_execution::executions::ExecutionUpdate,
-    domain::agent_execution::{
-        prompts::MessageSender,
-        tools::{McpTool, ToolCallId, ToolCallInput, ToolCallUpdate, ToolStatus},
-    },
+use nessa_agent_domain::agent_execution::{
+    prompts::MessageSender,
+    tools::{McpTool, ToolCallId, ToolCallInput, ToolCallUpdate, ToolStatus},
 };
+use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
     Arc, Mutex as StdMutex,
@@ -242,7 +239,7 @@ async fn background_task_keeps_original_call_and_delivers_one_hidden_continuatio
     release.send(()).unwrap();
     let live = service.live(&target).await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while live.agent.active_execution_id().is_some() {
+        while live.agent.state().running().is_some() {
             tokio::task::yield_now().await;
         }
     })
@@ -256,7 +253,6 @@ async fn background_task_keeps_original_call_and_delivers_one_hidden_continuatio
         .unwrap();
     assert_eq!(original.status, "running");
     assert_eq!(original.background_task_id.as_deref(), Some("build"));
-    // Retrying during a later turn cannot steal the original waterfall row.
     let later = turn(
         &service,
         &provider,
@@ -271,7 +267,6 @@ async fn background_task_keeps_original_call_and_delivers_one_hidden_continuatio
     let record = wait_delivery(&tasks, &target, "build").await;
     assert_eq!(record.lifecycle.delivery(), TaskDelivery::Delivered);
     assert_eq!(runner.runs.load(Ordering::SeqCst), 1);
-    // The continuation queues behind a busy turn instead of interrupting it.
     assert!(!provider
         .executions
         .lock()
@@ -345,8 +340,6 @@ async fn ambiguous_calls_and_pre_admission_cancellation_launch_nothing() {
         ],
     )
     .await;
-    // `updates_sent` means both events were queued, not that the session has
-    // recorded both. One visible call is a real start; ambiguity is two.
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let view = service.read(target.clone(), caller("both")).await.unwrap();
@@ -511,7 +504,6 @@ async fn background_deletion_stops_process_without_resuming_deleted_conversation
     )
     .await
     .expect("deletion must not wait on its own continuation");
-    // The fixture has no provider-session eraser; background cleanup still happens first.
     assert!(matches!(
         answer,
         Ok(_) | Err(ConversationError::DeletionIncomplete(_))
@@ -570,8 +562,6 @@ async fn background_restart_records_unknown_cleanup_without_reexecuting_command(
     assert_eq!(outcome.cause, TaskCause::Interrupted);
     assert!(!outcome.cleanup_verified);
     assert!(recovered.lifecycle.retains_capacity());
-    // Deleting the conversation would forget a record whose cleanup nobody
-    // confirmed, so it is still refused, and the record stays.
     assert!(service
         .delete(target.clone(), caller("delete-recovered"))
         .await
@@ -581,8 +571,6 @@ async fn background_restart_records_unknown_cleanup_without_reexecuting_command(
         .await
         .unwrap()
         .is_some());
-    // Retiring this gateway is not: no stop can confirm an end settled before
-    // it, so refusing would hold the older gateway in place for good.
     service.shutdown().await.unwrap();
     assert!(tasks
         .read(&target, &BackgroundTaskId::new("recovered").unwrap())
@@ -615,7 +603,7 @@ async fn background_delivery_save_retries_without_repeating_model_continuation()
     let record = start(&service, &target, "delivery", "make").await.unwrap();
     runner.started.notified().await;
     let connection =
-        nessa_local_database::rusqlite::Connection::open(root.join("tasks.sqlite3")).unwrap();
+        nessa_data::local::rusqlite::Connection::open(root.join("tasks.sqlite3")).unwrap();
     connection.execute_batch("CREATE TRIGGER fail_delivery BEFORE INSERT ON transitions WHEN NEW.revision = 2 BEGIN SELECT RAISE(ABORT, 'injected delivery save failure'); END;").unwrap();
     release.send(()).unwrap();
     runner.released.notify_one();
@@ -687,7 +675,7 @@ async fn background_failed_stop_audit_still_cleans_every_owner_and_supervisor() 
         runner.started.notified().await;
     }
     let connection =
-        nessa_local_database::rusqlite::Connection::open(root.join("tasks.sqlite3")).unwrap();
+        nessa_data::local::rusqlite::Connection::open(root.join("tasks.sqlite3")).unwrap();
     connection.execute_batch("CREATE TRIGGER fail_stop BEFORE INSERT ON transitions WHEN NEW.task = 'first' AND NEW.revision = 1 BEGIN SELECT RAISE(ABORT, 'injected stop audit failure'); END;").unwrap();
     release.send(()).unwrap();
     assert!(service.shutdown().await.is_err());
@@ -759,7 +747,7 @@ async fn background_failed_cancel_save_preserves_first_initiator_on_retry() {
         .await
         .unwrap();
     let connection =
-        nessa_local_database::rusqlite::Connection::open(root.join("tasks.sqlite3")).unwrap();
+        nessa_data::local::rusqlite::Connection::open(root.join("tasks.sqlite3")).unwrap();
     connection.execute_batch("CREATE TRIGGER fail_stop BEFORE INSERT ON transitions WHEN NEW.revision = 1 BEGIN SELECT RAISE(ABORT, 'injected stop audit failure'); END;").unwrap();
     assert_eq!(
         service.cancel_background_task(&first, &task.id).await,
@@ -899,15 +887,11 @@ async fn background_deletion_does_not_join_admission_blocked_delivery() {
     retire(service, storage, metadata).await;
 }
 
-/// Parking asks the task owner whether a background command of a
-/// conversation still runs: yes from its start until its end is settled, and
-/// while it does, a thread its agent closed is not parked.
 #[tokio::test]
 async fn a_running_background_command_is_reported_until_its_end_is_settled() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    // An agent that resumes its session, so closing its thread is taken.
     provider
         .session_resume
         .store(true, std::sync::atomic::Ordering::SeqCst);
@@ -917,6 +901,7 @@ async fn a_running_background_command_is_reported_until_its_end_is_settled() {
     let running = || {
         service
             .inner
+            .sending
             .background_tasks
             .get()
             .unwrap()
@@ -936,13 +921,12 @@ async fn a_running_background_command_is_reported_until_its_end_is_settled() {
     assert!(running(), "the command runs");
     assert!(!service
         .inner
+        .sending
         .background_tasks
         .get()
         .unwrap()
         .running_for(&id()));
     release.send(()).unwrap();
-    // Its turn ends while the command runs: a thread its agent closed is
-    // still in use, so no sweep parks it.
     service.close_after_turn(&target).await.unwrap();
     for _ in 0..20 {
         assert_eq!(
@@ -964,8 +948,6 @@ async fn a_running_background_command_is_reported_until_its_end_is_settled() {
     .expect("its end is settled");
 }
 
-/// Governs every principal and admits all its work: the gate counts and
-/// stops, and decides nothing.
 struct GovernAll;
 impl crate::application::PrincipalAdmission for GovernAll {
     fn governs(&self, _: &nessa_auth::domain::PrincipalId) -> bool {
@@ -985,7 +967,6 @@ async fn a_principals_stop_ends_the_command_its_settled_turn_left_running() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    // An agent that resumes its session, so closing its thread is taken.
     provider
         .session_resume
         .store(true, std::sync::atomic::Ordering::SeqCst);
@@ -1004,7 +985,6 @@ async fn a_principals_stop_ends_the_command_its_settled_turn_left_running() {
     start(&service, &target, "build", "make").await.unwrap();
     runner.started.notified().await;
     release.send(()).unwrap();
-    // Its turn settles while the command runs: still at work.
     service.close_after_turn(&target).await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
@@ -1013,7 +993,7 @@ async fn a_principals_stop_ends_the_command_its_settled_turn_left_running() {
                 None => true,
                 Some(live) => live
                     .agent
-                    .session_manager()
+                    .session()
                     .snapshot()
                     .await
                     .is_none_or(|s| s.invocations.iter().all(|i| i.result.is_some())),
@@ -1034,7 +1014,6 @@ async fn a_principals_stop_ends_the_command_its_settled_turn_left_running() {
             .busy,
         1
     );
-    // The principal's stop ends the command and withdraws its result.
     assert_eq!(service.stop_principal(&caller("stop")).await.unwrap(), 1);
     assert_eq!(runner.stopped.load(Ordering::SeqCst), 1);
     let record = wait_delivery(&tasks, &target, "build").await;
@@ -1078,8 +1057,6 @@ async fn a_principals_stop_ends_commands_without_waiting_for_a_held_up_close() {
     .await;
     start(&service, &target, "build", "make").await.unwrap();
     runner.started.notified().await;
-    // The turn is still running, and its agent does not stop it when asked:
-    // the close is held up until the turn ends.
     *provider.cancel_failure.lock().unwrap() = Some(AgentError::Deadline);
     let stopping = {
         let service = service.clone();
@@ -1093,7 +1070,6 @@ async fn a_principals_stop_ends_commands_without_waiting_for_a_held_up_close() {
     .await
     .expect("the command is stopped whatever the agent's close answered");
     drop(release);
-    // Whatever the close answers once the turn ends, the stop answers.
     tokio::time::timeout(Duration::from_secs(20), stopping)
         .await
         .expect("the stop answers")
@@ -1123,8 +1099,6 @@ async fn a_principals_stop_ends_a_command_its_turn_starts_while_the_close_is_hel
     .await;
     start(&service, &target, "build", "make").await.unwrap();
     runner.started.notified().await;
-    // A submission on its way holds the close back, so the turn keeps
-    // running after the first pass over its commands.
     let submission = service.inner.records.mode_changes().lock(&target).await;
     let stopping = {
         let service = service.clone();
@@ -1137,8 +1111,6 @@ async fn a_principals_stop_ends_a_command_its_turn_starts_while_the_close_is_hel
     })
     .await
     .expect("the first pass stops the command already running");
-    // The turn is still running while its close is held up, and starts
-    // another command after the first pass.
     start(&service, &target, "test", "make test").await.unwrap();
     runner.started.notified().await;
     drop(submission);

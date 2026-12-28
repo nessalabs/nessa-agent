@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 
-import type { ShortcutsDocument } from "@nessa/client"
+import type { ShortcutsDocument } from "@nessa/client/internal"
 
 import defaults from "../../../protocol/defaults/shortcuts.v1.json"
 import { loadShortcuts } from "../../host/window"
@@ -12,10 +12,6 @@ import {
 
 const bundledDefaults = defaults as ShortcutsDocument
 
-/**
- * Hydrate shortcuts from the host cache (or bundled defaults in the browser),
- * and dispatch focused tab actions.
- */
 export function useTabShortcuts(actions: {
   openTab: () => void
   closeActiveTab: () => void

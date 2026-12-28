@@ -1,25 +1,16 @@
-/**
- * Launch sources, for Settings › Advanced › Mock agents: the window's client
- * (`client.agents`) read into one switch per agent. The stored choice is the
- * gateway's; the source each agent started from is what this run of the
- * gateway read at its start, so the two differ until Nessa restarts.
- */
 import {
   AgentLaunchSource,
   AgentStartedSource,
-  type AgentsApi,
+  type AgentsListResult,
+  type ClientGroups,
   type ConnectionState,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { agentChoices, type AgentId } from "../../../onboarding/model/onboarding"
 
-/** What Settings asks of the window's gateway client. */
-export interface LaunchSourcesClient {
-  readonly agents: Pick<AgentsApi, "list" | "setLaunchSource" | "applyLaunchSources">
+export interface LaunchSourcesClient extends Pick<ClientGroups, "agents"> {
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
 }
 
-/** One agent's stored choice beside what this run started from. `started`
- * is absent for an agent this gateway does not run. */
 export interface LaunchSourceRow {
   readonly agent: AgentId
   readonly name: string
@@ -39,40 +30,28 @@ export type LaunchSourcesApply =
 
 export interface LaunchSourcesGateway {
   read(): Promise<LaunchSourcesRead>
-  /** Store one agent's choice. `requestId` names this attempt; a retry of
-   * the same attempt passes the same id. */
   set(
     agent: AgentId,
     source: AgentLaunchSource,
     requestId: string,
   ): Promise<LaunchSourceWrite>
-  /** Restart the gateway onto the stored choices, when one is owed. */
   apply(requestId: string): Promise<LaunchSourcesApply>
-  /** Calls `listener` each time the connection a read, set or apply used
-   * comes back, as it does after a restart, so the caller can read again.
-   * Returns a function that stops it. */
   onReconnected(listener: () => void): () => void
 }
 
-/** Whether this agent's processes run the mock on this run. */
 export function runsMock(row: LaunchSourceRow): boolean {
   return row.started === AgentStartedSource.Mock
 }
 
-/** Whether the stored choice waits for a restart to apply. */
 export function waitsForRestart(row: LaunchSourceRow): boolean {
   if (row.started === undefined) return false
   const startedMock = row.started !== AgentStartedSource.Default
   return startedMock !== (row.stored === AgentLaunchSource.Mock)
 }
 
-/** The rows, in the gateway's order. `list()` has already checked the result
- * against the protocol, so this only reads it. */
-export function launchSourceRows(
-  listed: Awaited<ReturnType<AgentsApi["list"]>>,
-): readonly LaunchSourceRow[] {
+export function launchSourceRows(listed: AgentsListResult): readonly LaunchSourceRow[] {
   const names = new Map(agentChoices().map((choice) => [choice.id, choice.name]))
-  const started = new Map(listed.agents.map((agent) => [agent.agent, agent.launchSource]))
+  const started = new Map(listed.items.map((agent) => [agent.agent, agent.launchSource]))
   return listed.launchSources.map((choice) => ({
     agent: choice.agent,
     name: names.get(choice.agent) ?? choice.agent,
@@ -111,7 +90,7 @@ export function launchSourcesGateway(options: {
     },
     read: async () => {
       try {
-        const listed = await agents().then((api) => api.list())
+        const listed = await agents().then((calls) => calls.list())
         return { ok: true, rows: launchSourceRows(listed) }
       } catch {
         return { ok: false }
@@ -119,8 +98,8 @@ export function launchSourcesGateway(options: {
     },
     set: async (agent, source, requestId) => {
       try {
-        const result = await agents().then((api) =>
-          api.setLaunchSource(agent, source, requestId),
+        const result = await agents().then((calls) =>
+          calls.setLaunchSource({ agent, source }, { requestId }),
         )
         return { ok: true, applied: result.applied }
       } catch {
@@ -129,7 +108,9 @@ export function launchSourcesGateway(options: {
     },
     apply: async (requestId) => {
       try {
-        const result = await agents().then((api) => api.applyLaunchSources(requestId))
+        const result = await agents().then((calls) =>
+          calls.applyLaunchSources({}, { requestId }),
+        )
         return { ok: true, restarting: result.restarting }
       } catch {
         return { ok: false }

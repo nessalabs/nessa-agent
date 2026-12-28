@@ -31,7 +31,7 @@ model:
     Refuse: "The admission transaction finds no room on some limited account and
       writes a refusal row; no permit."
     SetLimit: "An admin sets a first limit on a person who had none, mid-period
-      (budget.set)."
+      (budgets.set)."
     Tick: "The store's clock rolls the period."
     Settle: "Usage arrives, possibly after the period rolled: one ledger row, the
       permit freed on its period, the cost added to a settled counter."
@@ -56,7 +56,7 @@ limits add accounts: the org (every model request of the org, whoever pays),
 the owning team (chats that team owns directly) and the person (turns that
 person started, whoever pays). Which accounts apply is fixed at turn start in
 `TeamTurnFacts.accounts` and carried by the turn token. Limits live only in
-the egress store (`cost_limits`), written by `budget.set` and read inside
+the egress store (`cost_limits`), written by `budgets.set` and read inside
 the admission transaction; nothing caches them.
 
 ## One request

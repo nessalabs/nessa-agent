@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import type { IssueCard } from "@nessa/client"
+import type { IssueCard } from "@nessa/client/internal"
 import { useWorkspaceSelector } from "../../../workspace/adapters/store/hooks"
 import { selectGithubSheet } from "../../adapters/store/issues-store"
 import type { GithubSheet } from "../../model/github-sheet"

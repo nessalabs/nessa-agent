@@ -3,7 +3,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it } from "vitest"
-import { NessaRpcError } from "@nessa/client"
+import { NessaRpcError } from "@nessa/client/internal"
 import { changeFeatures } from "../../app-mode"
 import { ClockProvider } from "../../../clock"
 import { testStore } from "../../workspace/testing"
@@ -52,7 +52,8 @@ const teams = {
     teams: [{ id: "org", parentId: null, name: "Nessa Labs", memberCount: 1 }],
   }),
   people: async () => [],
-  profiles: async () => ({ revision: 1, profiles: [] }),
+  membership: async () => "gateway" as const,
+  profiles: async () => ({ revision: 1, profiles: [], models: [] }),
   invited: async () => ({ managed: false, reason: "local" as const }),
 } as unknown as TeamsGateway
 
@@ -82,8 +83,8 @@ async function openTeams(gateway: UsageGateway) {
     ),
   )
   await act(async () => {})
-  const scope = [...document.querySelectorAll<HTMLButtonElement>(".settings-scope")].find(
-    (each) => each.textContent?.trim() === "Teams",
+  const scope = document.querySelector<HTMLButtonElement>(
+    '.settings-scope[data-scope="teams"]',
   )
   await act(async () => scope?.click())
   await act(async () => {})
@@ -107,10 +108,10 @@ async function search(query: string) {
 it("[USAGE-006|test|member-sees-no-tab] a person the gateway refuses sees no Usage & limits page and cannot search for it", async () => {
   await openTeams(
     usage(async () => {
-      throw new NessaRpcError("forbidden", "admins only")
+      throw new NessaRpcError("not_allowed", "admins only")
     }),
   )
-  expect(navNames()).toEqual(["People", "Teams", "Enterprise"])
+  expect(navNames()).toEqual(["People", "Teams", "Organization"])
   expect(await search("usage")).not.toContain("Usage & limits")
 })
 
@@ -124,9 +125,9 @@ it("[USAGE-006|test|admin-sees-tab] an admin sees the page once the gateway answ
         }),
     ),
   )
-  expect(navNames()).toEqual(["People", "Teams", "Enterprise"])
+  expect(navNames()).toEqual(["People", "Teams", "Organization"])
   await act(async () => waiting.forEach((answer) => answer({ revision: 1, limits: [] })))
-  expect(navNames()).toEqual(["People", "Teams", "Enterprise", "Usage & limits"])
+  expect(navNames()).toEqual(["People", "Teams", "Organization", "Usage & limits"])
   expect(await search("usage")).toContain("Usage & limits")
   await act(async () => root.render(null))
   await openTeams(
@@ -134,21 +135,21 @@ it("[USAGE-006|test|admin-sees-tab] an admin sees the page once the gateway answ
       throw new Error("store unavailable")
     }),
   )
-  expect(navNames()).toEqual(["People", "Teams", "Enterprise", "Usage & limits"])
+  expect(navNames()).toEqual(["People", "Teams", "Organization", "Usage & limits"])
 })
 
 it("[USAGE-006|test|asked-again-on-open] Settings asks again each time it opens, so a person who stopped being an admin loses the page", async () => {
   let admin = true
   const gateway = usage(async () => {
-    if (!admin) throw new NessaRpcError("forbidden", "admins only")
+    if (!admin) throw new NessaRpcError("not_allowed", "admins only")
     return { revision: 1, limits: [] }
   })
   await openTeams(gateway)
-  expect(navNames()).toEqual(["People", "Teams", "Enterprise", "Usage & limits"])
+  expect(navNames()).toEqual(["People", "Teams", "Organization", "Usage & limits"])
   admin = false
   await act(async () => root.render(null))
   await openTeams(gateway)
-  expect(navNames()).toEqual(["People", "Teams", "Enterprise"])
+  expect(navNames()).toEqual(["People", "Teams", "Organization"])
 })
 
 it("[USAGE-006|test|one-limits-read] a Try again on the page that the gateway then refuses takes the page away at once", async () => {
@@ -156,10 +157,10 @@ it("[USAGE-006|test|one-limits-read] a Try again on the page that the gateway th
   await openTeams(
     usage(async () => {
       if (answer === "down") throw new Error("store unavailable")
-      throw new NessaRpcError("forbidden", "admins only")
+      throw new NessaRpcError("not_allowed", "admins only")
     }),
   )
-  expect(navNames()).toEqual(["People", "Teams", "Enterprise", "Usage & limits"])
+  expect(navNames()).toEqual(["People", "Teams", "Organization", "Usage & limits"])
   const item = [...document.querySelectorAll<HTMLElement>(".settings-nav-item")].find(
     (each) => each.textContent?.trim() === "Usage & limits",
   )

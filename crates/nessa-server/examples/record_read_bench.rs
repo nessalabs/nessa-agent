@@ -1,49 +1,24 @@
-//! Time cold and warm record reads through the gateway's record read adapter,
-//! and the SDK saves that wrote them. Not run in CI.
-//!
-//! ```text
-//! cargo run --release -p nessa-server --example record_read_bench -- \
-//!     [--sizes 20,200,2000] [--turns-per-save 1] [--assistant-bytes N]
-//! ```
-//!
-//! For each conversation size N (messages; half user, half assistant, with
-//! realistic lengths, or every answer `--assistant-bytes` long) it writes one
-//! session through the public SDK `RecordStorage` lease, one save per
-//! `--turns-per-save` turns, timing each save. It then shuts that storage down
-//! and opens a fresh one on the same files, as a gateway restart does, and reads
-//! through `NessaRecordReadSource`, the adapter behind `conversation.recordsHead`
-//! and `conversation.recordsPage`, without the socket or admission in front of
-//! it. Reads repeat immediately while the answer is `source_preparing`; the
-//! example never sleeps between them, so the cold numbers are gateway work, not
-//! a client's poll interval. A first page at that head follows, then warm head
-//! and page repeats.
-//!
-//! The report is one JSON document on stdout; diagnostics go to stderr.
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::{domain::ConversationId, read_scope::ReceiverReadScope};
+use nessa_conversation_stores::infrastructure::NessaRecordReadSource;
+use nessa_sdk::session_storage::queued_turn;
 use nessa_sdk::{
-    application::agent_execution::{
-        executions::{ExecutionEvent, ExecutionRequest, ExecutionUpdate},
-        permissions::ActionContext,
-        providers::ProviderIdentity,
-        sessions::{
-            InvocationRecord, SessionChange, SessionSaveUnit, SessionStorage,
-            SubmissionAcknowledgement,
-        },
+    executions::{
+        ExecutionEvent, ExecutionId, ExecutionOutcome, ExecutionRequest, ExecutionUpdate,
+        Initiation, MessageChunk, SubmissionMode,
     },
-    domain::agent_execution::{
-        executions::{ExecutionId, ExecutionOutcome, Initiation, MessageChunk, SubmissionMode},
-        prompts::{PromptText, UserMessage},
-        sessions::{ExecutionSessionId, ProviderContext, SessionId},
+    permissions::ActionContext,
+    prompts::{PromptText, UserMessage},
+    providers::ProviderIdentity,
+    session_storage::{RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES},
+    sessions::{
+        ExecutionSessionId, InvocationRecord, ProviderContext, SessionChange, SessionId,
+        SessionSaveUnit, SessionStorage, SubmissionAcknowledgement,
     },
-    infrastructure::session_storage::{RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES},
 };
-use nessa_server::conversation::{
-    application::{
-        RecordReadError, RecordReadLease, RecordReadOperation, RecordReadSource, RecordReadValue,
-    },
-    infrastructure::NessaRecordReadSource,
+use nessa_server::conversation::application::{
+    RecordReadError, RecordReadLease, RecordReadOperation, RecordReadSource, RecordReadValue,
 };
+use nessa_session_view::{domain::ConversationId, read_scope::ReceiverReadScope};
 use nessa_sync::replication::domain::{Id, PageRequest, Scope};
 use serde_json::{json, Value};
 use std::{
@@ -88,7 +63,6 @@ fn arguments() -> Result<Arguments, Box<dyn Error>> {
         match flag.as_str() {
             "--sizes" => {
                 parsed.sizes = value.split(',').map(str::parse).collect::<Result<_, _>>()?;
-                // Each turn is one user and one assistant message.
                 if parsed.sizes.iter().any(|size| *size == 0 || size % 2 != 0) {
                     return Err("--sizes takes positive even message counts".into());
                 }
@@ -148,7 +122,6 @@ async fn measure(size: usize, arguments: &Arguments) -> Result<Value, Box<dyn Er
     let saves = seed(&root, &id, size, arguments).await?;
     let disk = directory_bytes(&root)?;
 
-    // A gateway restart: nothing of the writer's storage survives in memory.
     let storage = Arc::new(RecordStorage::new(&root)?);
     let source =
         NessaRecordReadSource::new(storage.clone(), sid("gateway-origin"), Handle::current());
@@ -219,8 +192,6 @@ async fn measure(size: usize, arguments: &Arguments) -> Result<Value, Box<dyn Er
     }))
 }
 
-/// Write `size` messages, one save per `turns_per_save` turns, as the gateway
-/// would: an open save, then each turn's input, observations and settlement.
 async fn seed(
     root: &Path,
     id: &SessionId,
@@ -268,8 +239,6 @@ struct Ready {
     value: RecordReadValue,
 }
 
-/// Repeat one adapter read until it is not `source_preparing`, as a client
-/// retries, but without any interval between reads.
 async fn read_until_ready(
     source: &NessaRecordReadSource,
     admitted: &ReceiverReadScope,
@@ -319,12 +288,12 @@ fn turn_record(
     let user = filler(turn, 80 + (turn * 37) % 320, "Question");
     let length = assistant_bytes.unwrap_or(400 + (turn * 211) % 2000);
     let assistant = filler(turn, length, "Answer");
-    Ok(InvocationRecord {
+    Ok(queued_turn::dispatched(InvocationRecord {
         decline: None,
         cancellation_delivery: None,
         resumed_from: None,
         target_event_offset: None,
-        submission: SubmissionMode::Immediate,
+        submission: SubmissionMode::Queued,
         request: ExecutionRequest {
             execution_id: id.clone(),
             user_message: UserMessage::text_only(PromptText::new(user)?),
@@ -347,19 +316,20 @@ fn turn_record(
         scheduling: Vec::new(),
         provider_report: None,
         local_cancellation: None,
+        stop_asked: None,
         local_outcome: Some(ExecutionOutcome::Completed),
-        cancellation: None,
         result: Some(Ok(ExecutionOutcome::Completed)),
-    })
+    }))
 }
 
-/// The decisions that saved `record`, in the order the SDK writes them.
 fn turn_unit(record: &InvocationRecord) -> Result<SessionSaveUnit, Box<dyn Error>> {
-    let mut input = record.clone();
+    let mut input = queued_turn::waiting(record.clone());
     input.events.clear();
     input.result = None;
     input.local_outcome = None;
+    let dispatch = queued_turn::dispatch(&input);
     let mut changes = vec![SessionChange::InputAccepted(Box::new(input))];
+    changes.extend(dispatch);
     changes.extend(
         record
             .events

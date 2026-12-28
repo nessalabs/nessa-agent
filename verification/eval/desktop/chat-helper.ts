@@ -5,6 +5,7 @@ import type { PersonClient } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
 import { AGENT } from "./apps.ts"
 import { settled } from "./conversations.ts"
+import { newChat, sendText, sentPackage } from "../src/client-steps.ts"
 
 export const CHAT_HELPER = "chat-helper"
 
@@ -23,10 +24,10 @@ addEventListener("message", function (event) {
   var line = document.createElement("li"), told = message.params
   line.textContent = message.method === "nessa/app-context"
     ? "context " + told.view
-    : told.id + " " + told.reference.kind + " " + told.reference.conversationId
+    : told.id + " " + told.reference.kind + " " + told.reference.sessionId
   document.getElementById("told").append(line)
   if (message.method === "nessa/command")
-    parent.postMessage({ jsonrpc: "2.0", id: "read", method: "nessa/call", params: { method: "conversation.read", params: { conversationId: told.reference.conversationId } } }, "*")
+    parent.postMessage({ jsonrpc: "2.0", id: "read", method: "nessa/call", params: { method: "sessions.get", params: { sessionId: told.reference.sessionId } } }, "*")
 })
 parent.postMessage({ jsonrpc: "2.0", method: "nessa/ready" }, "*")
 </script></body></html>`
@@ -38,12 +39,12 @@ function chatHelperPackage() {
     packageVersion: "1.0.0",
     entrypoint: "index.html",
     icon: null,
-    requestedCapabilities: ["chats.read"],
+    requestedCapabilities: ["sessions.read"],
     views: [
       { id: "home", title: "Chat helper", places: ["pane"] },
       { id: "aside", title: "Side notes", places: ["pane"], opens: "beside" },
     ],
-    commands: [{ id: "note", title: "Take side notes", on: ["chat"], view: "aside" }],
+    commands: [{ id: "note", title: "Take side notes", on: ["session"], view: "aside" }],
     assets: [
       {
         path: "index.html",
@@ -65,14 +66,23 @@ export async function chatsAndHelper(
   const chats: string[] = []
   for (const text of ["The first chat.", "The second chat."]) {
     const chat = randomUUID()
-    await owner.conversation.create({ conversationId: chat, agent: AGENT })
-    await owner.conversation.submit(owner.conversation.prepare(chat, text))
+    await newChat(owner, { sessionId: chat, agent: AGENT })
+    await sendText(owner, chat, text)
     assert.equal(await settled(owner, chat, text, abort), "completed")
     chats.push(chat)
   }
   const pkg = chatHelperPackage()
-  const review = await owner.apps.review(pkg)
-  await owner.apps.install(pkg, review.digest, randomUUID(), { turnedOff: [] })
+  const review = await owner.plugins.review({
+    transfer: await sentPackage(owner, pkg),
+  })
+  await owner.plugins.install(
+    {
+      transfer: await sentPackage(owner, pkg),
+      reviewedDigest: review.digest,
+      turnedOff: [],
+    },
+    { requestId: randomUUID() },
+  )
   const [first, second] = chats
   return [first, second]
 }

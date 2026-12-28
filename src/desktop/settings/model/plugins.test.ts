@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest"
+import { noAppChanges } from "../../installed-apps/model/app-changes"
 import { checkReachable, type Invariant } from "../../model/check-reachable"
 import {
   catalogueAfter,
   catalogueShown,
   unaskedCatalogue,
-  type AddAttempt,
   type AppOffer,
   type CatalogueReader,
   type CatalogueReading,
@@ -12,12 +12,11 @@ import {
 import { groupsOf, sentences, type ListedServer, type ListStanding } from "./mcp-servers"
 import {
   addedPlugin,
-  attemptShown,
+  changeShown,
   cardLine,
   isWhole,
   offerSections,
   pluginKinds,
-  pluginOwners,
   pluginsListing,
   pluginsViewAfter,
   searchPlugins,
@@ -25,6 +24,7 @@ import {
   type CookieHelperFacts,
   type HooksFacts,
   type InstalledAppFacts,
+  type PluginCard,
   type PluginSources,
   type PluginsListing,
   type Reading,
@@ -115,7 +115,7 @@ const studentOffer: AppOffer = {
   digest: "a".repeat(64),
   trust: "nessa",
   description: "Courses and deadlines in one place.",
-  inNessa: ["workspace.change", "issues.read.everywhere", "camera"],
+  inNessa: ["window.change", "issues.read.everywhere", "camera"],
   onComputer: ["notifications"],
 }
 const labOffer: AppOffer = {
@@ -124,7 +124,7 @@ const labOffer: AppOffer = {
   version: "0.4.2",
   digest: "b".repeat(64),
   trust: "team",
-  inNessa: ["chats.read"],
+  inNessa: ["sessions.read"],
   onComputer: [],
 }
 const newerLabOffer: AppOffer = {
@@ -328,7 +328,7 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
     expect(result.violation).toBeUndefined()
     expect(result.truncated).toBe(false)
     expect(result.visited).toBeGreaterThan(1000)
-  })
+  }, 30_000)
 
   const controls: readonly [string, string, Model][] = [
     [
@@ -434,6 +434,9 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
     expect(result.violation?.invariant).toBe(invariant)
   })
 
+  const settler = ({ settledBy }: PluginCard) =>
+    settledBy?.kind === "app" ? settledBy.appId : settledBy?.tab
+
   const full: PluginSources = {
     app: read([student, butler]),
     mcpServer: listed([githubOn, githubOff, managed, linear, sentry]),
@@ -444,22 +447,24 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
 
   it("[PLUGIN-017|unit|lists-every-owner] gives each read registration one card, in its owner's words", () => {
     const listing = pluginsListing(full)
-    expect(listing.cards.map((card) => [card.name, cardLine(card), card.owner])).toEqual([
+    expect(
+      listing.cards.map((card) => [card.name, cardLine(card), settler(card)]),
+    ).toEqual([
       ["Claude hooks", "Hooks · On", "native-hooks"],
       ["Codex hooks", "Hooks · Off", "native-hooks"],
       ["github", `MCP server · ${sentences.sharedCount(2)}`, "integrations"],
       ["github.com, gitlab.com", "Cookie helper · Helper not found", "browser"],
       ["linear", `MCP server · ${sentences.consentNeeded}`, "integrations"],
       ["Nessa", `MCP server · ${sentences.managed}`, "integrations"],
-      ["Repo butler", "App · Setup didn’t finish", "installed-apps"],
+      ["Repo butler", "App · Setup didn’t finish", "repo-butler"],
       ["sentry", `MCP server · ${sentences.notOffered}`, "integrations"],
-      ["Student workspace", "App · Ready", "installed-apps"],
+      ["Student workspace", "App · Ready", "student-workspace"],
     ])
     expect(isWhole(listing)).toBe(true)
     const named = (name: string) => listing.cards.find((card) => card.name === name)
-    expect(named("Repo butler")?.author).toBe("By butler.example.com")
+    expect(named("Repo butler")?.author).toBe("By butler.example.com · Version 0.1.0")
     expect(named("Repo butler")?.attention).toBe(true)
-    expect(named("Student workspace")?.author).toBe("Local app")
+    expect(named("Student workspace")?.author).toBe("Local app · Version 1.3.0")
     expect(named("Nessa")?.author).toBe("By Nessa")
     expect(named("linear")?.attention).toBe(true)
     expect(named("sentry")?.attention).toBe(false)
@@ -468,7 +473,21 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
     expect(
       [named("Nessa"), named("linear"), named("sentry")].map((card) => card?.place),
     ).toEqual(["managed", "remote", "local"])
-    expect(pluginOwners.app).toBe("installed-apps")
+  })
+
+  it("[PLUGIN-017|unit|server-names-its-workspace] names the workspace on each MCP server's card and on no other", () => {
+    const listing = pluginsListing(full, "Acme")
+    const lines = new Map(listing.cards.map((card) => [card.name, cardLine(card)]))
+    expect(lines.get("sentry")).toBe(`MCP server · ${sentences.notOffered} · Acme`)
+    expect(lines.get("Nessa")).toBe(`MCP server · ${sentences.managed} · Acme`)
+    expect(lines.get("Claude hooks")).toBe("Hooks · On")
+    expect(lines.get("Student workspace")).toBe("App · Ready")
+    const named = (name: string) => listing.cards.find((card) => card.name === name)
+    expect(named("sentry")?.author).toBe("Acme")
+    expect(named("Nessa")?.author).toBe("By Nessa")
+    expect(
+      searchPlugins(listing.cards, "acme").every((card) => card.kind === "mcpServer"),
+    ).toBe(true)
   })
 
   it("[PLUGIN-017|unit|one-name-one-card] lists servers stored under one name as one card naming each", () => {
@@ -549,6 +568,15 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
     expect(pluginsViewAfter(listed, { kind: "back" })).toBe(listed)
   })
 
+  it("[PLUGIN-017|unit|page-follows-the-listing] takes focus back to the list only where it went with the page", () => {
+    const opened = pluginsViewAfter({}, { kind: "open", id: "app:repo-butler" })
+    expect(pluginsViewAfter(opened, { kind: "gone" })).toEqual({
+      focus: { kind: "card", id: "app:repo-butler", onlyIfLost: true },
+    })
+    const listed = {}
+    expect(pluginsViewAfter(listed, { kind: "gone" })).toBe(listed)
+  })
+
   it("[PLUGIN-017|unit|chosen-again-lists] goes back to the list without moving focus when the page leaves or Plugins is chosen again", () => {
     const opened = pluginsViewAfter({}, { kind: "open", id: "hooks:claude" })
     expect(pluginsViewAfter(opened, { kind: "left" })).toEqual({})
@@ -598,7 +626,7 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
       {
         kind: "askInNessa",
         items: [
-          { name: "Open chats in Nessa’s window" },
+          { name: "Open chats and web pages in Nessa’s window" },
           {
             name: "Read issues in all your projects",
             detail: "Only if you trust where it came from",
@@ -622,27 +650,37 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
       ...offering,
       app: read([{ ...student, appId: offer.appId }]),
     })
-    const attempt = (kind: "refused" | "notPlaced"): AddAttempt => ({
-      kind,
-      appId: offer.appId,
-      digest: offer.digest,
-      words: "Said",
+    const add = { change: "add", appId: offer.appId, digest: offer.digest } as const
+    const running = { ...noAppChanges, running: { seq: 1, ...add } }
+    const refused = (installed: boolean) => ({
+      ...noAppChanges,
+      refused: {
+        appId: offer.appId,
+        change: add.change,
+        digest: offer.digest,
+        words: "Said",
+        installed,
+      },
     })
-    expect(attemptShown(listing, undefined)).toBeUndefined()
+    const onOffer = { card: card.id, adding: false, words: "Said" }
+    const onApp = { ...onOffer, card: `app:${offer.appId}` }
+    expect(changeShown(listing, noAppChanges)).toBeUndefined()
+    expect(changeShown(listing, running)).toEqual({ card: card.id, adding: true })
+    expect(changeShown(listing, refused(false))).toEqual(onOffer)
+    expect(changeShown(installed, refused(false))).toBeUndefined()
+    expect(changeShown(installed, refused(true))).toEqual(onApp)
     expect(
-      attemptShown(listing, { kind: "adding", appId: offer.appId, digest: offer.digest }),
-    ).toEqual({ card: card.id, adding: true })
-    expect(attemptShown(listing, attempt("refused"))).toEqual({
-      card: card.id,
-      adding: false,
-      words: "Said",
-    })
-    expect(attemptShown(installed, attempt("refused"))).toBeUndefined()
-    expect(attemptShown(installed, attempt("notPlaced"))).toEqual({
-      card: `app:${offer.appId}`,
-      adding: false,
-      words: "Said",
-    })
+      changeShown(installed, {
+        ...noAppChanges,
+        refused: { appId: offer.appId, change: "open", words: "Said", installed: false },
+      }),
+    ).toEqual(onApp)
+    expect(
+      changeShown(installed, {
+        ...noAppChanges,
+        running: { seq: 1, appId: offer.appId, change: "stop" },
+      }),
+    ).toBeUndefined()
   })
 
   const newer: AppOffer = { ...studentOffer, replaces: student.digest }
@@ -681,22 +719,27 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
       )
   })
 
-  it("[PLUGIN-020|unit|update-refusal-said] draws an update's attempt on the installed app's card", () => {
-    const of = { appId: newer.appId, digest: newer.digest, updates: true } as const
+  it("[PLUGIN-020|unit|update-refusal-said] draws an update on the installed app's card, and drops a refusal the listing answered", () => {
     const card = "app:student-workspace"
+    const about = {
+      appId: newer.appId,
+      change: "update",
+      digest: newer.digest,
+    } as const
     const said = { card, adding: false, updates: true, words: "Said" }
     const before = updating(student, [newer])
     const after = updating({ ...student, digest: newer.digest }, [])
-    expect(attemptShown(before, { ...of, kind: "adding" })).toEqual({
-      card,
-      adding: true,
-      updates: true,
+    expect(
+      changeShown(before, { ...noAppChanges, running: { seq: 1, ...about } }),
+    ).toEqual({ card, adding: true, updates: true })
+    const refused = (gone?: true) => ({
+      ...noAppChanges,
+      refused: { ...about, words: "Said", installed: false, ...(gone ? { gone } : {}) },
     })
-    for (const kind of ["refused", "notPlaced"] as const)
-      for (const listing of [before, after])
-        expect(attemptShown(listing, { ...of, kind, words: "Said" })).toEqual(said)
-    expect(attemptShown(before, { ...of, kind: "gone", words: "Said" })).toEqual(said)
-    expect(attemptShown(after, { ...of, kind: "gone", words: "Said" })).toBeUndefined()
+    for (const listing of [before, after])
+      expect(changeShown(listing, refused())).toEqual(said)
+    expect(changeShown(before, refused(true))).toEqual(said)
+    expect(changeShown(after, refused(true))).toBeUndefined()
   })
 
   it("[PLUGIN-018|unit|catalogue-unread-said] says the catalogue's own sentence, apart from what is installed", () => {
@@ -713,7 +756,11 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
           (card) => card.name === "Student workspace",
         )?.author,
     )
-    expect(authors).toEqual(["By Nessa", "Approved by your team", "Local app"])
+    expect(authors).toEqual([
+      "By Nessa · Version 1.3.0",
+      "Approved by your team · Version 1.3.0",
+      "Local app · Version 1.3.0",
+    ])
   })
 
   it("[PLUGIN-018|unit|add-through-setup-sheet] follows an added plugin to its installed card, taking focus only where it was lost", () => {

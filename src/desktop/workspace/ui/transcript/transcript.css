@@ -1,9 +1,3 @@
-/*
- * A conversation: heading, messages, the agent's steps, what it is doing and
- * what it waits on. The transcript fades out under the pane's header and into
- * the composer, and keeps its scrollbar's room whether or not it needs one,
- * so text never shifts sideways as a reply grows past the fold.
- */
 .workspace-transcript {
   position: relative;
   flex: 1;
@@ -23,11 +17,6 @@
   );
 }
 
-/*
- * A tool the reader opens or closes. Anchoring would keep the text below the
- * tool and slide the clicked header up; the hold turns it off for that motion
- * (`tool-disclosure.ts`).
- */
 [data-disclosure-hold] {
   overflow-anchor: none;
 }
@@ -39,12 +28,11 @@
   flex-direction: column;
   gap: 24px;
   margin: 0 auto;
-  padding: 8px 0 32px;
+  padding: 8px 0 42px;
   overflow-wrap: anywhere;
   animation: workspace-fade-in var(--desktop-base) ease both;
 }
 
-/* Messages that arrive while the conversation is open rise into place. */
 .workspace-transcript-inner [data-virtual-row] > [data-new] {
   animation: workspace-message-in var(--desktop-slow) var(--desktop-out) both;
 }
@@ -66,7 +54,41 @@
   }
 }
 
-/* ——— Heading ——— */
+.workspace-transcript-inner [data-linked]:not(:has(> [data-role="user"]))::before {
+  position: absolute;
+  inset: -8px -12px;
+  border-radius: var(--desktop-radius-md);
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+  content: "";
+  pointer-events: none;
+  animation: workspace-linked-out 1600ms var(--desktop-out) both;
+}
+
+.workspace-transcript-inner [data-linked] {
+  position: relative;
+}
+
+.workspace-transcript-inner [data-linked] > [data-role="user"] .workspace-bubble {
+  animation: workspace-linked-bubble 1600ms var(--desktop-out);
+}
+
+@keyframes workspace-linked-bubble {
+  0%,
+  50% {
+    background: color-mix(in oklab, var(--foreground) 15%, transparent);
+  }
+}
+
+@keyframes workspace-linked-out {
+  0%,
+  50% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
 
 .workspace-heading {
   display: flex;
@@ -92,12 +114,6 @@
   user-select: text;
 }
 
-/*
- * A title's type in a pane: a conversation's heading, and the greeting of a
- * new session's home docked in a small pane (`conversation.css`), which asks
- * for the same `workspace-docked` container the dock does. A short, stacked
- * pane keeps its room for the conversation: the title steps down a size.
- */
 @container workspace-docked (width >= 0) {
   .workspace-heading h2,
   .workspace-pane-home .desktop-greeting {
@@ -158,8 +174,6 @@
   min-height: 28px;
 }
 
-/* ——— Messages ——— */
-
 .workspace-message {
   display: flex;
   flex-direction: column;
@@ -186,11 +200,6 @@
   margin: 0;
 }
 
-/* The line above the person's message (`MessageCaption`): which agent or app
-   wrote it, and where the gateway's retries of it stand. Said over the
-   bubble's right edge, as wide as the bubble may be, and wrapped rather than
-   cut, so every name is always whole on the page (#390). A name with no
-   break in it breaks anywhere rather than overflow the pane. */
 .workspace-message-caption {
   display: flex;
   flex-wrap: wrap;
@@ -212,8 +221,6 @@
   gap: 0 6px;
 }
 
-/* The tries' last one failed and none is left: said as the reply's own
-   failure is, once. */
 .workspace-message-caption-entry[data-retry="failed"] {
   color: var(--desktop-needs);
 }
@@ -261,7 +268,6 @@
   transform: rotate(90deg);
 }
 
-/* Why the tries failed: each different reason once, in the gateway's words. */
 .workspace-message-retry-errors {
   display: grid;
   gap: 2px;
@@ -276,8 +282,6 @@
   overflow-wrap: anywhere;
 }
 
-/* A message that did not go: the bubble rests dimmer, and right under it,
-   at its edge, two or three words why and the ways on. */
 .workspace-message[data-unsent] .workspace-bubble {
   opacity: 0.55;
 }
@@ -351,8 +355,6 @@
   background: color-mix(in oklab, var(--foreground) 12%, transparent);
 }
 
-/* A turn that failed, said once, under the person's message, in the same
-   row as Send again. */
 .workspace-message-failed-word {
   color: var(--desktop-needs);
 }
@@ -362,7 +364,6 @@
   color: var(--desktop-faint);
 }
 
-/* How the gateway said a turn ended. The diagnostic is its own words. */
 .workspace-turn-terminal {
   display: flex;
   flex-wrap: wrap;
@@ -410,7 +411,6 @@
   outline-offset: 2px;
 }
 
-/* A review or question the gateway left out of the view, in its own words. */
 .workspace-transcript-notice {
   margin: 0;
   color: var(--desktop-muted);
@@ -430,26 +430,6 @@
   gap: 8px;
 }
 
-.workspace-link-button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--desktop-muted);
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.workspace-link-button:hover {
-  color: var(--desktop-ink-2);
-}
-
-.workspace-link-button:focus-visible {
-  outline: var(--desktop-focus-outline);
-  outline-offset: 2px;
-  border-radius: 3px;
-}
-
 .workspace-message-body {
   display: flex;
   flex-direction: column;
@@ -460,15 +440,14 @@
   letter-spacing: -0.003em;
 }
 
-/* The message's own paragraphs; a rendered reply's (`.workspace-prose`) keep the kit's rhythm. */
 .workspace-message-body > p {
   margin: 0;
   text-wrap: pretty;
 }
 
-/* Inline code only: a code block, maths or a diagram draws its own. */
 .workspace-message
   code:not(
+    .workspace-code *,
     [data-slot="code-block"] *,
     [data-slot="math-block"] *,
     [data-slot="mermaid-diagram"] *
@@ -478,8 +457,6 @@
   background: color-mix(in oklab, var(--foreground) 7%, transparent);
   font-family: var(--nessa-font-mono);
   font-size: 0.86em;
-  /* Wrapped, each line keeps the chip's padding and corners, and a long
-     command breaks where it must rather than running past its column. */
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
   overflow-wrap: anywhere;
@@ -522,20 +499,14 @@
 }
 
 .workspace-code code {
-  padding: 0;
-  background: none;
+  font-family: var(--nessa-font-mono);
   font-size: inherit;
 }
 
-/* ——— Steps: what the agent did, as the kit's waterfall (`ToolTrace`) ——— */
-
-/* A web step's site icon sits where the kind's icon would (`tool-steps.tsx`). */
 .workspace-step-favicon {
   width: 14px;
   height: 14px;
 }
-
-/* ——— What the agent is doing now ——— */
 
 .workspace-live {
   display: flex;
@@ -548,7 +519,6 @@
     var(--desktop-fast) both;
 }
 
-/* Said to a screen reader where a live tool run already shows it. */
 .workspace-live-spoken {
   position: absolute;
   width: 1px;
@@ -558,7 +528,6 @@
   white-space: nowrap;
 }
 
-/* The time holds together at any width ("50 s", never "50" over "s"); the label gives way. */
 .workspace-live-time {
   flex-shrink: 0;
   color: var(--desktop-fainter);
@@ -571,10 +540,6 @@
   min-width: 0;
 }
 
-/*
- * A short, stacked pane keeps its room for the conversation: the heading
- * tightens, and its title steps down (above).
- */
 @container workspace-pane (max-height: 520px) {
   .workspace-heading {
     gap: 4px;
@@ -582,7 +547,6 @@
   }
 }
 
-/* Less motion, as Settings › Appearance › Motion or the system asks (`data-motion`). */
 :root[data-motion="reduced"] .workspace-transcript-inner,
 :root[data-motion="reduced"] .workspace-transcript-inner [data-virtual-row] > [data-new],
 :root[data-motion="reduced"] .workspace-live {
@@ -592,9 +556,6 @@
   color: var(--desktop-muted);
 }
 
-/* ——— Back to the latest ——— */
-
-/* The scroller, and the way back to the latest that sits on its foot. */
 .workspace-transcript-frame {
   position: relative;
   display: flex;
@@ -605,15 +566,12 @@
 
 .desktop-icon-button.workspace-jump {
   position: absolute;
-  /* Centred on the scroller's foot, which is the composer's top edge: half
-     of it over the composer, so it never sits on a line of the reply. */
   bottom: calc(var(--icon-button-size) / -2);
   left: 50%;
   z-index: 2;
   translate: -50% 0;
   border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
   background: var(--popover);
-  /* A shade under it, not a light around it: it floats over words. */
   box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
   color: var(--foreground);
   transition:
@@ -621,7 +579,6 @@
     translate var(--desktop-base) var(--desktop-out);
 }
 
-/* It floats over words, so its hover and press tint the solid face rather than replace it. */
 .desktop-icon-button.workspace-jump:hover:not(:disabled) {
   background: color-mix(in oklab, var(--foreground) 8%, var(--popover));
 }
@@ -636,7 +593,6 @@
   translate: -50% 4px;
 }
 
-/* A carried pane's copy shows one screen of words, not the controls over them. */
 .split-panes-ghost .workspace-jump {
   display: none;
 }
@@ -676,4 +632,21 @@
 .workspace-message [data-published-file]:has(> button[data-held-file]:focus-visible) {
   outline: var(--desktop-focus-outline);
   outline-offset: 2px;
+}
+
+.workspace-conversation [data-slot="code-block"] {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
+.workspace-conversation [data-slot="code-block"] diffs-container {
+  --diffs-bg: transparent;
+}
+
+.workspace-conversation .workspace-run-block [data-slot="code-block"] {
+  background: transparent;
+}
+
+.workspace-conversation .workspace-code {
+  box-shadow: none;
 }

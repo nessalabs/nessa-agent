@@ -3,7 +3,7 @@ id: gateway-github-reads
 title: GitHub reads
 kind: statechart
 status: implemented
-sourceRevision: "25f1e3526bd9dda8668c299bf7e40e5bdf22e28f"
+sourceRevision: "ee51008bb84a0d41bfb67b92d1a4cf2ea990b413"
 summary: An admitted agent turn can read GitHub metadata without receiving
   Nessa's sign-in.
 parent: gateway
@@ -11,12 +11,13 @@ sources:
   - crates/nessa-server/src/composition/github_tools.rs
   - crates/nessa-server/src/composition/github.rs
   - crates/nessa-server/src/composition/local_auth.rs
-  - crates/nessa-gateway/src/github/application/connections.rs
-  - crates/nessa-gateway/src/github/application/ports.rs
-  - crates/nessa-gateway/src/github/domain/repository.rs
-  - crates/nessa-gateway/src/github/infrastructure/api.rs
-  - crates/nessa-gateway/tests/github/reads.rs
-  - crates/nessa-gateway/tests/github/read_http.rs
+  - crates/nessa-github-access/src/connections.rs
+  - crates/nessa-github-access/src/ports.rs
+  - crates/nessa-github/src/application/ports.rs
+  - crates/nessa-github/src/domain/repository.rs
+  - crates/nessa-github-https/src/api.rs
+  - crates/nessa-github-access/tests/sign_in/reads.rs
+  - crates/nessa-github-access/tests/sign_in/read_http.rs
 diagramLinks: {}
 diagramDetails: []
 model:
@@ -46,8 +47,15 @@ credentials. Separately configured machine credentials have their own boundary.
 The same broker answers one more fixed read, for a project that takes its issues
 from a repository ([issue lifecycle](issue-lifecycle.md)): a page of that
 repository's open issues, oldest first, at most ten pages of fifty. A person's
-`issue.sync` asks for it, not an agent. It is a GET like the others and follows
+`issues.syncSource` asks for it, not an agent. It is a GET like the others and follows
 the chart below; only its answer may be larger.
+
+The desktop's GitHub issues page asks for fixed reads of its own: each
+repository's open and closed issues and pull requests for the feed, the rest of
+a repository's issues a page of fifty at a time (`github.listIssues`), and what
+one issue or pull request says (`github.getDescription`). They are GETs for the
+person, with no source turn to admit, and share the sign-in's budget and answers
+([GitHub budget](github-read-budget.md)).
 
 This chart follows one brokered read. It starts after parsing the fixed operation
 and repository arguments; invalid input is refused before source admission.
@@ -112,4 +120,4 @@ remaining environment limits are recorded in [the credential evidence](../../../
 
 ## Bounded rule model
 
-Owns one brokered read's captured vault generation, stop-priority gates and stale response refusal. Replacement after an already returned answer does not retract it. Cedar source admission, response schema bounds and GitHub sign-in mutation lifecycle are separate obligations. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. Existing source checkpoints and historical test receipts retain their earlier scope. The scoped model review inspected `crates/nessa-gateway/src/github/application/connections.rs`.
+Owns one brokered read's captured vault generation, stop-priority gates and stale response refusal. Replacement after an already returned answer does not retract it. Cedar source admission, response schema bounds and GitHub sign-in mutation lifecycle are separate obligations. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. Existing source checkpoints and historical test receipts retain their earlier scope. The scoped model review inspected `crates/nessa-github-access/src/connections.rs`.

@@ -1,0 +1,10 @@
+[package]
+name = "nessa-shared-docs-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Pure decisions for documents shared outside: carrying changes to and from a page's live room, switching public and private, and who gets the key; no IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

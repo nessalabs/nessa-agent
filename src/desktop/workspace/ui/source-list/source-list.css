@@ -1,30 +1,9 @@
-/*
- * The source list: the sidebar's gradient wash behind sections and channels. Two
- * variants share it — `channels`, where a channel is chosen for the session
- * list beside it, and `tree`, where a channel discloses its sessions inline.
- */
-
-/*
- * Folding the sidebar is transform only. A closed sidebar leaves the flow,
- * so what is beside it takes its new place in one layout and travels there
- * by transform (FLIP, `split-panes/adapters/dom/flip.tsx`); the sidebar
- * itself slides out on its own without fading, and hides once it is
- * off-screen. A pane change that folds it waits (`data-spare-held`, below):
- * the sidebar stays in the row until the new boxes paint, and the two
- * changes share that one layout.
- */
 .workspace-sidebar {
   position: relative;
   display: flex;
-  /* The gutter it used to stand in is now inside it: the material reaches the
-     window's edge, as a macOS sidebar does, with the same room for its rows. */
   width: calc(var(--workspace-sidebar-width) + var(--desktop-gutter));
   flex: none;
   flex-direction: column;
-  /* A material, not a card: one tone lighter (dark) or darker (light) than the
-     window, full height and up behind the traffic lights, with the window's
-     light washing its top. Its edge is a hairline that fades in below the
-     titlebar, so nothing rules across the window's top row. */
   --sidebar-wash: radial-gradient(
     ellipse 90% 60% at 30% 0%,
     color-mix(in oklab, var(--desktop-light-high) 26%, transparent),
@@ -54,32 +33,14 @@
   top: 0;
   bottom: 0;
   left: 0;
-  /* Exactly as far as the column beside it travels — its own width and the
-     resize edge's gutter — so the two move as one, with no gap opening
-     between them; the workspace clips what passes its edge. */
   transform: translateX(calc(-100% - var(--desktop-gutter)));
 }
 
-/*
- * Once it has slid away, it is parked (`adapters/dom/parked.ts`): out of
- * reach, unpainted, and skipped by style and layout. The three land in one
- * style change, so its rows are skipped rather than restyled; hiding it on
- * the fold's key, or at the end of the slide on its own, restyled every row
- * in one frame (#1177).
- */
 .workspace-sidebar[data-parked] {
   visibility: hidden;
   content-visibility: hidden;
 }
 
-/*
- * A pane change folds the sidebar a frame before the grid paints the new
- * boxes (`data-spare-held`, `split-panes.tsx`). Leaving the row on that
- * frame widens the one pane. It stays in the row, hidden, until the boxes
- * paint, and the two changes share one layout. It never parks while held
- * (`parked.ts` waits the hold out), so this rule never meets
- * `[data-parked]`'s `content-visibility: hidden`.
- */
 .workspace[data-spare-held][data-folding][data-sidebar="closed"] .workspace-sidebar {
   position: relative;
   top: auto;
@@ -90,12 +51,6 @@
   visibility: visible;
 }
 
-/*
- * Revealed from the window's edge while folded (`useEdgePeek`, the same
- * reveal as Settings'): it slides in over the panes,
- * more opaque than when docked since there is content under it, and lifted
- * with a deeper shadow. Its opaque fill keeps text underneath out of the peek.
- */
 .workspace[data-sidebar="closed"][data-peek] .workspace-sidebar {
   z-index: 30;
   visibility: visible;
@@ -128,17 +83,6 @@
   list-style: none;
 }
 
-/* ——— Rows: the kit's `SidebarMenuItem`, dense, in the window's inks ——— */
-
-/*
- * The sidebar's channels, its Agents entry and "Show all" are the kit's
- * rows (`sidebar-row.tsx`, `channel-branch.tsx`): one height, one radius and
- * one set of states, given here once; its sessions are `ListRow`s
- * (`thread-row.tsx`). `shared-controls.mjs` (`rows`) measures both. The
- * kit's control is found by the `data-size` it writes on it (a context
- * menu's trigger would put its own `data-slot` there). The control's selector is weightless, so a
- * row's own class (a thread, "Show all") outranks the base and its states.
- */
 .workspace-sidebar :where([data-slot="sidebar-menu-item-row"] > [data-size]) {
   height: var(--desktop-row-height);
   gap: var(--desktop-row-gap);
@@ -155,11 +99,6 @@
     opacity var(--desktop-base) ease;
 }
 
-/* The open commit restyles these rows. A colour transition would keep
-   repainting them inside the sidebar for `--desktop-fast` (`styles.test.ts`).
-   The chosen channel and the focused session keep their attributes; the
-   overview's glass mark paints them quiet so the open commit does not
-   re-render the list. Its selectors outrank the rows' own states by weight. */
 .workspace[data-overview-glass]
   .workspace-sidebar
   :is([data-slot="sidebar-menu-item-row"] > [data-size], .workspace-thread-row) {
@@ -173,8 +112,6 @@
 .workspace[data-overview-glass] .workspace-sidebar .workspace-thread-row[data-selected] {
   background: transparent;
   color: var(--desktop-ink-2);
-  /* Weight stays. Changing it reflows the label on the glass frame
-     (`styles.test.ts`). */
 }
 
 .workspace[data-overview-glass]
@@ -185,8 +122,6 @@
   color: var(--desktop-faint);
 }
 
-/* The frame owns hover while a sibling action takes the trailing cell
-   (`shared-controls.mjs`, rows). The control keeps its pressed/selected states. */
 .workspace-sidebar
   :where([data-slot="sidebar-menu-item-row"]):hover
   > :where([data-size]) {
@@ -202,10 +137,6 @@
   background: var(--desktop-selected);
 }
 
-/*
- * Unread and current take one weight: a weight change between them would
- * reflow the label, and the ellipsis with it, as a channel is chosen.
- */
 .workspace-sidebar
   :where([data-slot="sidebar-menu-item-row"] > [data-size]):is(
     [data-active="true"],
@@ -215,33 +146,17 @@
   font-weight: var(--desktop-unread-weight);
 }
 
-/*
- * What sits at a row's end, which the kit lays over the row, stands where the
- * row's padding ends; the label leaves it room by what it is (`trailingRoom`).
- */
 .workspace-sidebar [data-slot="sidebar-menu-item-trailing"] {
   right: var(--desktop-row-pad);
-  /* The kit's band is its own row's height; the count is centred on ours. */
   height: var(--desktop-row-height);
 }
 
-/*
- * A count or a running glyph at a row's end is the row's, as it was inside the
- * row's button: the kit lays it in a slot beside the control, so the slot lets
- * the pointer through, and pointed at, the row keeps its fill, its click and
- * its tooltip. (`data-trailing` is written by `sidebar-row.tsx` only; the tree's
- * + is a control of its own.)
- */
 .workspace-sidebar
   :is([data-trailing], [data-row-actions])
   + [data-slot="sidebar-menu-item-trailing"] {
   pointer-events: none;
 }
 
-/*
- * A row's actions take clicks only while shown: under the pointer or keyboard
- * focus, or always under a coarse pointer, where the kit keeps them shown.
- */
 .workspace-sidebar .workspace-row-actions {
   display: inline-flex;
 }
@@ -258,13 +173,6 @@
   }
 }
 
-/*
- * A row's label is cut where it runs out of room, and the box that cuts it
- * starts exactly at the first letter. A letter that leans left of its own
- * origin (an "A") then loses that edge wherever the box lands between two
- * device pixels, as it does in a zoomed window. So the boxes that cut reach a
- * little past the words on both sides, and the words stay where they were.
- */
 .workspace-sidebar [data-slot="sidebar-menu-item-content"],
 .workspace-sidebar [data-slot="sidebar-menu-item-label"],
 .workspace-sidebar [data-slot="sidebar-menu-item-description"] {
@@ -312,11 +220,6 @@
   );
 }
 
-/*
- * A row's actions show under the pointer or keyboard focus, in the cell of
- * its count or running glyph (the kit swaps one for the other), so the label leaves room for the
- * wider of the two, and does not move as they swap.
- */
 .workspace-sidebar
   :where([data-slot="sidebar-menu-item-row"] > [data-size])[data-row-actions] {
   padding-right: calc(
@@ -325,7 +228,6 @@
   );
 }
 
-/* A coarse pointer has nothing to reveal on: the kit lays both side by side. */
 @media not ((hover: hover) and (pointer: fine)) {
   .workspace-sidebar
     :where([data-slot="sidebar-menu-item-row"] > [data-size])[data-row-actions] {
@@ -358,7 +260,6 @@
   justify-self: end;
 }
 
-/* A row's count: the kit's `Badge`, as small as the row's caption, in the window's fills. */
 .workspace-badge {
   display: inline-flex;
   height: 16px;
@@ -385,8 +286,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 1px;
 }
-
-/* ——— Sections: the label is the toggle; its chevron and add button wait for hover ——— */
 
 .workspace-section {
   margin-top: 16px;
@@ -443,7 +342,6 @@
   transform: rotate(0deg);
 }
 
-/* Shown with its row's hover; its box, tone and glyph are `IconButton`'s. */
 .workspace-section-add {
   opacity: 0;
 }
@@ -464,11 +362,6 @@
   opacity: 0.5 !important;
 }
 
-/*
- * A section folds at once, its chevron turning; what it holds rises into
- * place when it opens. Animating the height would lay out the whole sidebar
- * on every frame.
- */
 .workspace-section-body > ul {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -491,9 +384,6 @@
   }
 }
 
-/* ——— Channels, and the sessions hanging beneath one ——— */
-
-/* A channel's sessions hang beneath it on a faint thread (outranking the sidebar's list reset). */
 .workspace-sidebar .workspace-thread {
   position: relative;
   display: grid;
@@ -513,10 +403,6 @@
   background: color-mix(in oklab, var(--foreground) 10%, transparent);
 }
 
-/*
- * The sidebar's sessions (`thread-row.tsx`): a `ListRow`, which owns its
- * states, in a sidebar row's box.
- */
 .workspace-thread-row {
   --list-row-gap: var(--desktop-row-gap);
   width: 100%;
@@ -535,7 +421,6 @@
   color: var(--foreground);
 }
 
-/* The row stays in place, quieter, while its pill is carried. */
 .workspace-sidebar [data-drag-carrying] {
   opacity: 0.45;
 }
@@ -548,16 +433,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Less motion, as Settings › Appearance › Motion or the system asks (`data-motion`). */
 :root[data-motion="reduced"] .workspace-rise {
   animation: none;
 }
 
-/*
- * A session or channel at work: its name shimmers (`WorkingWords`), resting
- * in the sidebar's quieter ink so the sweep to full ink shows on a chosen
- * row too.
- */
 .workspace-sidebar .workspace-shimmer {
   --shimmer-rest: var(--desktop-muted);
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story } from "../../src/index.ts"
 import { runTurn } from "../artifacts.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -11,7 +12,7 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const owner = await people.owner.app()
-    const { conversationId } = await owner.conversation.create({ agent: "claude" })
+    const { sessionId: conversationId } = await newChat(owner, { agent: "claude" })
     const told = await runTurn(
       owner,
       world.agent("claude"),

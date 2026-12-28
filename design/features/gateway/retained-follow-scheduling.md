@@ -26,8 +26,8 @@ fetches its one page. Its socket counts against the same pool when LivePage is a
 the pool with the grant socket and seven Product views before sharing the new chat.
 The standalone reader services ready views between its record pages. The grant cursor marks the last
 complete frame whose copies reached their heads. The record checkpoint marks
-the prefix already copied for each conversation. The Product grant subscription
-sends its frames from the opening cursor, or sends a replacement snapshot.
+the prefix already copied for each conversation. The follow of
+grants goes on from the place that was kept, or sends a fresh start.
 The origin identifies a grant revision with its journal sequence. A matching
 nonzero revision, capabilities and stream incarnation can carry a copy forward
 when successive frames repeat that grant.

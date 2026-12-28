@@ -1,35 +1,23 @@
-//! What composition actually injects, read back from the configuration it
-//! builds.
-//!
-//! The client derives its own deadline from the same table on the assumption
-//! that these are the gateway's real budgets. Checking the table against itself
-//! cannot catch a literal written here instead, which is the drift that puts
-//! the client back under the gateway and loses the typed answer again.
 use super::{build::launch_configuration, AgentRuntime, AgentsConfig};
 use crate::composition::agent_budgets;
 use crate::composition::desktop::{bundled_launch, configure};
 use crate::composition::runtime_config::RuntimeConfig;
-use nessa_protocol::agents::AgentId;
-use nessa_sdk::application::agent_execution::providers::{
-    ApprovalMode, ExecutableUseSnapshot, UserImageSource,
+use nessa_sdk::acp::{
+    binding::AcpBinding,
+    sessions::{McpServerList, StandInSessions},
+    vendors::claude::Claude,
 };
-use nessa_sdk::application::agent_execution::{
+use nessa_sdk::models::{ModalitiesDto, ModelMetadataDto};
+use nessa_sdk::providers::{ApprovalMode, ExecutableUseSnapshot, UserImageSource};
+use nessa_sdk::{
     agents::AgentFuture,
     executions::{ExecutionAudit, ExecutionAuditRecord},
     providers::{
         AgentProvider, ProviderOpenRequest, ProviderSessionDeleter, ProviderSessionDeletion,
     },
 };
-use nessa_sdk::application::dto::{ModalitiesDto, ModelMetadataDto};
-use nessa_sdk::domain::{
-    agent_execution::sessions::ExecutionSessionId, common::value_objects::TokenLimits,
-    model_metadata::entities::ModelMetadata,
-};
-use nessa_sdk::infrastructure::{
-    acp::binding::AcpBinding,
-    acp::sessions::{McpServerList, StandInSessions},
-    acp::vendors::claude::Claude,
-};
+use nessa_sdk::{models::ModelMetadata, sessions::ExecutionSessionId, values::TokenLimits};
+use nessa_types::agents::AgentId;
 use std::{
     collections::{BTreeMap, HashMap},
     ffi::{OsStr, OsString},
@@ -42,6 +30,7 @@ const BUDGETS_JSON: &str = include_str!("../../../../protocol/defaults/agent-sta
 
 fn agents_config() -> AgentsConfig {
     AgentsConfig {
+        team: false,
         workspace: PathBuf::from("/workspace"),
         mcp_servers: Vec::new(),
         stand_ins: Default::default(),
@@ -49,6 +38,8 @@ fn agents_config() -> AgentsConfig {
         channel_instructions: None,
         reply_style: None,
         role_job: None,
+        who_does_what: None,
+        effort: None,
         account: None,
         review_deadlines: crate::composition::agent::review_deadlines(),
         selected: None,
@@ -89,16 +80,12 @@ fn the_budgets_injected_are_the_ones_the_shared_table_states() {
         BTreeMap::new(),
         None,
     );
-    // The largest of the four, and the one the warm-up turns on: 120 s of the
-    // 170 s one-launch worst case the client's deadline is derived from.
     assert_eq!(injected.launch_timeout, millis(&table, "launchMs"));
     assert_eq!(injected.startup_timeout, millis(&table, "startupMs"));
     assert_eq!(injected.shutdown_grace, millis(&table, "shutdownGraceMs"));
     assert_eq!(injected.kill_timeout, millis(&table, "killTimeoutMs"));
 }
 
-/// The client waits for the gateway's worst case, which is the sum of these.
-/// A zero anywhere makes that sum describe something the gateway never does.
 #[test]
 fn every_injected_budget_is_a_positive_interval() {
     let injected = launch_configuration(
@@ -122,14 +109,6 @@ fn every_injected_budget_is_a_positive_interval() {
     }
 }
 
-/// Everything an agent is launched with that differs per agent now arrives as
-/// an argument, so this is where it is checked to arrive unchanged.
-///
-/// It used to be two calls, one per agent, asserting the budgets matched; the
-/// budgets cannot differ per agent any more, because nothing here knows which
-/// agent it is building for. What can still be got wrong is dropping one of
-/// these on the way into `AcpConfig`, which is what the launch would then be
-/// missing: the vendor directory, the sign-in keys, or the images.
 #[test]
 fn what_the_launch_is_given_is_what_it_carries() {
     let environment = BTreeMap::from([(OsString::from("CODEX_HOME"), OsString::from("/home/x"))]);
@@ -147,7 +126,6 @@ fn what_the_launch_is_given_is_what_it_carries() {
     assert!(injected.runtime_environment.is_empty());
     assert_eq!(injected.credential_environment, credentials);
     assert!(injected.images.is_some());
-    // And a binding given no source offers no image input at all.
     assert!(launch_configuration(
         &agents_config(),
         &runtime(),
@@ -160,11 +138,9 @@ fn what_the_launch_is_given_is_what_it_carries() {
     .is_none());
 }
 
-/// A review waits long enough to be answered from the phone, and the
-/// configuration file can say how long: what it says is what the launch arms.
 #[test]
 fn a_review_waits_the_configured_time_and_five_minutes_by_default() {
-    use nessa_sdk::domain::agent_execution::permissions::PermissionToolClass;
+    use nessa_sdk::permissions::PermissionToolClass;
     let wait = |config: &AgentsConfig| {
         launch_configuration(
             config,
@@ -194,8 +170,6 @@ fn a_review_waits_the_configured_time_and_five_minutes_by_default() {
     }
 }
 
-/// Process plumbing and the native executable locator are the runtime, not
-/// the account the saved conversation resumes.
 #[test]
 fn plumbing_keys_are_the_runtime_and_the_vendor_directory_stays() {
     let mut environment = BTreeMap::from([
@@ -281,21 +255,16 @@ fn plumbing_keys_are_the_runtime_and_the_vendor_directory_stays() {
     );
 }
 
-/// A source nothing in this test reads: what is asserted is that it arrives,
-/// not what it answers.
 struct NoImages;
 impl UserImageSource for NoImages {
     fn read(
         &self,
-        _: nessa_sdk::domain::agent_execution::prompts::ImageReference,
-    ) -> nessa_sdk::application::agent_execution::providers::UserImageFuture<'_> {
+        _: nessa_sdk::prompts::ImageReference,
+    ) -> nessa_sdk::providers::UserImageFuture<'_> {
         unreachable!("the launch configuration never reads its image source")
     }
 }
 
-/// What composition gives the conversation service to spend on a delete
-/// before the agent is asked: the table's `deletion` entries, read from the
-/// same bytes the client derives its delete wait from.
 #[test]
 fn the_deletion_budgets_are_the_ones_the_shared_table_states() {
     let table: serde_json::Value =
@@ -313,11 +282,6 @@ fn the_deletion_budgets_are_the_ones_the_shared_table_states() {
     assert!(!injected.stop.is_zero() && !injected.history_lease.is_zero());
 }
 
-/// The one published bound on a delete is exactly what composition configures
-/// it to spend: its own stop and lease waits, and the agent exchange as the
-/// SDK states it for the launch configuration the gateway builds. The client
-/// waits for `deletion.worstCaseMs`, so a change on either side that is not
-/// made on the other fails here.
 #[test]
 fn the_published_delete_bound_is_what_a_delete_can_spend() {
     let table: serde_json::Value =
@@ -340,14 +304,10 @@ fn the_published_delete_bound_is_what_a_delete_can_spend() {
     assert_eq!(deletion.stop + deletion.history_lease + exchange, published);
 }
 
-/// Grants that give every open one variable.
 struct OneVariable;
-impl nessa_sdk::infrastructure::acp::sessions::StandInGrants for OneVariable {
-    fn grant(
-        &self,
-        _: &nessa_sdk::domain::agent_execution::sessions::SessionId,
-    ) -> nessa_sdk::infrastructure::acp::sessions::StandInGrant {
-        nessa_sdk::infrastructure::acp::sessions::StandInGrant::new(
+impl nessa_sdk::acp::sessions::StandInGrants for OneVariable {
+    fn grant(&self, _: &nessa_sdk::sessions::SessionId) -> nessa_sdk::acp::sessions::StandInGrant {
+        nessa_sdk::acp::sessions::StandInGrant::new(
             vec![("NESSA_MCP_SESSION".into(), "token".into())],
             Box::new(()),
         )
@@ -357,9 +317,8 @@ impl nessa_sdk::infrastructure::acp::sessions::StandInGrants for OneVariable {
 #[test]
 fn the_launch_configuration_carries_the_agents_grants() {
     let mut config = agents_config();
-    config.stand_ins = nessa_sdk::infrastructure::acp::sessions::StandInSessions::granted_by(
-        std::sync::Arc::new(OneVariable),
-    );
+    config.stand_ins =
+        nessa_sdk::acp::sessions::StandInSessions::granted_by(std::sync::Arc::new(OneVariable));
     let injected = launch_configuration(
         &config,
         &runtime(),
@@ -368,7 +327,7 @@ fn the_launch_configuration_carries_the_agents_grants() {
         BTreeMap::new(),
         None,
     );
-    let session = nessa_sdk::domain::agent_execution::sessions::SessionId::new("c").unwrap();
+    let session = nessa_sdk::sessions::SessionId::new("c").unwrap();
     let (opened, _grant) = injected.stand_ins.opened(Some(&session));
     assert_eq!(
         opened.environment(),
@@ -376,11 +335,10 @@ fn the_launch_configuration_carries_the_agents_grants() {
     );
 }
 
-/// What the live set holds now: empty until a test saves a server into it.
 #[derive(Default)]
-struct LiveSet(std::sync::Mutex<Vec<nessa_sdk::infrastructure::acp::sessions::StdioMcpServer>>);
-impl nessa_sdk::infrastructure::acp::sessions::McpServerSource for LiveSet {
-    fn servers(&self) -> Vec<nessa_sdk::infrastructure::acp::sessions::StdioMcpServer> {
+struct LiveSet(std::sync::Mutex<Vec<nessa_sdk::acp::sessions::StdioMcpServer>>);
+impl nessa_sdk::acp::sessions::McpServerSource for LiveSet {
+    fn servers(&self) -> Vec<nessa_sdk::acp::sessions::StdioMcpServer> {
         self.0.lock().unwrap().clone()
     }
 }
@@ -398,7 +356,7 @@ fn anthropic_model() -> ModelMetadata {
         image: false,
         audio: false,
     };
-    ModelMetadata::from_dto(
+    ModelMetadataDto::into_metadata(
         ModelMetadataDto {
             provider: "anthropic".into(),
             model_id: "exact-fixture-model".into(),
@@ -420,12 +378,6 @@ fn anthropic_model() -> ModelMetadata {
     .unwrap()
 }
 
-/// MCP servers are tools: a runtime with tools off is given none — and no
-/// grants for them — whatever the live set holds, where one with tools on is
-/// given the live set's stand-ins. So a server saved after the agent was
-/// composed cannot break its opens or its deletes, which the SDK refuses
-/// with servers and no tools: both go ahead against real ACP fixtures (the
-/// SDK's), the open's harness asserting it was handed no server.
 #[tokio::test]
 async fn a_tools_disabled_agent_opens_and_deletes_with_a_server_saved() {
     let live = Arc::new(LiveSet::default());
@@ -437,9 +389,8 @@ async fn a_tools_disabled_agent_opens_and_deletes_with_a_server_saved() {
         ..runtime()
     };
     let workspace = tempfile::tempdir().unwrap();
-    let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../nessa-sdk/tests/infrastructure/acp/contracts/fixtures");
-    // Composed before anything is saved, as the gateway composes it.
+    let fixtures =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../nessa-acp/tests/acp/contracts/fixtures");
     let composed = |handler: &str, arguments: &[&str]| {
         let mut acp = launch_configuration(
             &config,
@@ -468,11 +419,10 @@ async fn a_tools_disabled_agent_opens_and_deletes_with_a_server_saved() {
         "session_delete_test_handler.py",
         &["advertised", "claude", session.as_str(), "1"],
     );
-    // Then a server is saved into the live set.
     live.0
         .lock()
         .unwrap()
-        .push(nessa_sdk::infrastructure::acp::sessions::StdioMcpServer {
+        .push(nessa_sdk::acp::sessions::StdioMcpServer {
             name: "saved".into(),
             command: PathBuf::from("/usr/bin/python3"),
             args: vec!["/saved.py".into()],
@@ -490,8 +440,6 @@ async fn a_tools_disabled_agent_opens_and_deletes_with_a_server_saved() {
         .open(ProviderOpenRequest::without_startup_control(None))
         .await
         .expect("opened with a server saved");
-    // Its harness was handed no server: the fixture refuses a `session/new`
-    // that carries one. Dropped, the binding stops its process.
     assert!(!opened.session.id().as_str().is_empty());
     drop(opened);
     assert_eq!(
@@ -505,7 +453,7 @@ struct NoCredentials;
 impl crate::agents::application::AgentCredentialSource for NoCredentials {
     fn read(
         &self,
-        _: nessa_protocol::agents::AgentId,
+        _: nessa_types::agents::AgentId,
     ) -> Result<
         Option<crate::agents::application::AgentCredential>,
         crate::agents::application::AgentCredentialFailure,
@@ -514,12 +462,6 @@ impl crate::agents::application::AgentCredentialSource for NoCredentials {
     }
 }
 
-/// Composition used to build Claude and Codex with a switch that ignored the
-/// stored choice: replacing `.with_native_hooks(...)` with
-/// `NativeHooksSwitch::off()` still passed every test. The provider this
-/// module's `build::provider` returns is the one a launch reads, so turning
-/// the stored choice on has to show up on that provider, and OpenCode, which
-/// is given no switch, stays off.
 #[tokio::test]
 async fn the_first_start_and_each_switch_reach_the_next_claude_and_codex_provider() {
     let root = tempfile::tempdir().unwrap();
@@ -531,21 +473,21 @@ async fn the_first_start_and_each_switch_reach_the_next_claude_and_codex_provide
     let preferences = dependencies.native_hooks.clone();
     let claude = composed_provider(
         &dependencies,
-        nessa_protocol::agents::AgentId::CLAUDE,
+        nessa_types::agents::AgentId::CLAUDE,
         "claude-sonnet-5",
         &workspace,
         &executable,
     );
     let codex = composed_provider(
         &dependencies,
-        nessa_protocol::agents::AgentId::CODEX,
+        nessa_types::agents::AgentId::CODEX,
         "gpt-6-astra",
         &workspace,
         &executable,
     );
     let opencode = composed_provider(
         &dependencies,
-        nessa_protocol::agents::AgentId::OPENCODE,
+        nessa_types::agents::AgentId::OPENCODE,
         "opencode/minimax-m3",
         &workspace,
         &executable,
@@ -575,20 +517,12 @@ async fn the_first_start_and_each_switch_reach_the_next_claude_and_codex_provide
     }
 }
 
-/// The desktop app writes the launch of its bundled adapters (`configure`), and
-/// an update stages that bundle under a new directory. A conversation saved
-/// before the update resumes only if its restoration identity is the same, so
-/// the identity the desktop's own launch leads to must not follow the bundle's
-/// directory (#1071). The conversation stress step that moves the runtime
-/// writes its gateway's launch itself, so it never reaches `configure`.
 #[test]
 fn a_bundle_staged_under_a_new_directory_keeps_the_desktop_launch_identity() {
     let root = tempfile::tempdir().unwrap();
     let data = root.path().join("data");
     nessa_local_storage::create_directory(&data).unwrap();
     let dependencies = provider_dependencies(root.path());
-    // One configuration staged twice, as an upgrade does: the second bundle
-    // updates the entries the first one inserted.
     let mut settings = RuntimeConfig::default();
     let mut identity = |release: &str| {
         let bundle = root.path().join(release).join("runtime");
@@ -641,14 +575,10 @@ fn provider_dependencies(root: &Path) -> super::ProviderDependencies {
         images: Arc::new(NoImages),
         credentials: Arc::new(NoCredentials),
         native_hooks,
-        permission_rules: Arc::new(
-            nessa_sdk::application::agent_execution::permissions::IdlePermissionRules,
-        ),
-        review_notices: Arc::new(
-            nessa_sdk::application::agent_execution::permissions::IdleReviewNotices,
-        ),
+        permission_rules: Arc::new(nessa_sdk::permissions::IdlePermissionRules),
+        review_notices: Arc::new(nessa_sdk::permissions::IdleReviewNotices),
         telemetry: nessa_telemetry::Telemetry::off(),
-        agent_clock: Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        agent_clock: Arc::new(nessa_sdk::clock::RuntimeClock::new()),
         team_homes: None,
         gate: Arc::new(nessa_types::agents::launch::AdmitAll),
         started_sources: Arc::default(),
@@ -661,12 +591,13 @@ fn provider_dependencies(root: &Path) -> super::ProviderDependencies {
 
 fn composed_provider(
     dependencies: &super::ProviderDependencies,
-    agent: nessa_protocol::agents::AgentId,
+    agent: nessa_types::agents::AgentId,
     model: &str,
     workspace: &std::path::Path,
     executable: &std::path::Path,
 ) -> Arc<dyn AgentProvider> {
     let config = AgentsConfig {
+        team: false,
         workspace: workspace.to_owned(),
         mcp_servers: Vec::new(),
         stand_ins: Default::default(),
@@ -674,6 +605,8 @@ fn composed_provider(
         channel_instructions: None,
         reply_style: None,
         role_job: None,
+        who_does_what: None,
+        effort: None,
         account: None,
         review_deadlines: crate::composition::agent::review_deadlines(),
         selected: None,
@@ -693,7 +626,7 @@ fn composed_provider(
         agent,
         &config,
         &runtime,
-        nessa_sdk::application::agent_execution::providers::ApprovalMode::Ask,
+        nessa_sdk::providers::ApprovalMode::Ask,
         dependencies,
         super::build::environment(agent, &uncaptured(), BTreeMap::new()),
         None,
@@ -709,6 +642,7 @@ fn a_reply_style_is_told_after_the_channel_and_only_when_one_was_started_with() 
         .contributions()
         .all(|part| part.source().name() != "nessa/reply-style"));
     let styled = super::build::system_prompt(&AgentsConfig {
+        team: false,
         channel_instructions: Some("This conversation is in the person's channel \"x\".".into()),
         reply_style: Some("Answer in one line.".into()),
         ..agents_config()
@@ -724,6 +658,31 @@ fn a_reply_style_is_told_after_the_channel_and_only_when_one_was_started_with() 
     );
     let last = styled.contributions().last().unwrap();
     assert_eq!(last.text(), "\n\nAnswer in one line.");
+}
+
+#[test]
+fn spec_whodoes_005_told_after_the_job() {
+    let prompt = super::build::system_prompt(&AgentsConfig {
+        team: false,
+        role_job: Some("You are this channel's coordinator.".into()),
+        who_does_what: Some("Who does what.".into()),
+        reply_style: Some("Answer in one line.".into()),
+        ..agents_config()
+    })
+    .unwrap();
+    let parts: Vec<_> = prompt
+        .contributions()
+        .skip(1)
+        .map(|part| (part.source().name(), part.text()))
+        .collect();
+    assert_eq!(
+        parts,
+        [
+            ("nessa/role", "\n\nYou are this channel's coordinator."),
+            ("nessa/who-does-what", "\n\nWho does what."),
+            ("nessa/reply-style", "\n\nAnswer in one line."),
+        ]
+    );
 }
 
 #[test]
@@ -751,6 +710,7 @@ fn spec_thread_012_agent_told_to_name_threads_by_full_id() {
 #[test]
 fn a_coordinators_job_is_told_after_the_channel_and_before_its_style() {
     let thread = super::build::system_prompt(&AgentsConfig {
+        team: false,
         channel_instructions: Some("This conversation is in the person's channel \"x\".".into()),
         reply_style: Some("Answer in one line.".into()),
         ..agents_config()
@@ -760,6 +720,7 @@ fn a_coordinators_job_is_told_after_the_channel_and_before_its_style() {
         .contributions()
         .all(|part| part.source().name() != "nessa/role"));
     let coordinator = super::build::system_prompt(&AgentsConfig {
+        team: false,
         channel_instructions: Some("This conversation is in the person's channel \"x\".".into()),
         role_job: Some("You are this channel's coordinator.".into()),
         reply_style: Some("Answer in one line.".into()),
@@ -800,9 +761,6 @@ fn a_team_launch_removes_every_credential_a_personal_launch_passes_on() {
     }
 }
 
-/// The environment a launch of `agent` starts from with a sign-in of the
-/// gateway's own in it: an ambient login variable in the process, and a
-/// kept credential in the sign-in it is handed.
 fn handed(agent: AgentId) -> super::build::LaunchEnvironment {
     let facts = &nessa_types::agents::vendors::compiled(agent)
         .expect("compiled")
@@ -827,10 +785,6 @@ fn handed(agent: AgentId) -> super::build::LaunchEnvironment {
     environment
 }
 
-/// A chat on a folder account starts the agent with its home pointed at
-/// that account's folder, and hands it none of the gateway's own sign-ins,
-/// which a launch on `default` is handed. The stress step `accountLaunch`
-/// runs this test and reads the evidence line it prints.
 #[tokio::test]
 async fn a_launch_on_a_folder_account_runs_in_that_accounts_folder() {
     let root = tempfile::tempdir().unwrap();
@@ -883,8 +837,6 @@ async fn a_launch_on_a_folder_account_runs_in_that_accounts_folder() {
     assert!(!leaked(&on_default).is_empty(), "the control: {on_default}");
 }
 
-/// The one key an API key account keeps, which the test changes between
-/// starts.
 struct OneKey(std::sync::Mutex<Option<Vec<u8>>>);
 
 impl crate::agents::application::AccountKeys for OneKey {
@@ -914,10 +866,6 @@ impl crate::agents::application::AccountKeys for OneKey {
     }
 }
 
-/// A chat on an API key account runs its agent in the account's folder with
-/// that account's key as its one sign-in, read at each start: a key set
-/// between two starts is the second start's key. The stress step
-/// `accountLaunch` runs this test and reads the evidence line it prints.
 #[tokio::test]
 async fn a_launch_on_a_key_account_is_handed_its_own_key_read_at_each_start() {
     use crate::agents::application::{AccountKey, AccountKeys, AccountLaunch};
@@ -984,18 +932,12 @@ async fn fixture_turn(
     scenario: &Path,
     account: impl FnOnce(AgentId) -> Option<crate::agents::application::AccountLaunch>,
 ) -> String {
-    use nessa_sdk::application::agent_execution::{
-        agents::{Agent, AttachmentRequest},
-        executions::{ExecutionRequest, Submitter},
+    use nessa_sdk::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+    use nessa_sdk::{
         permissions::ActionContext,
-        sessions::{SessionManager, SessionStorage},
+        sessions::{SessionId, SessionManager, SessionStorage},
+        Agent, AgentParts, Close, ExecutionOutcome,
     };
-    use nessa_sdk::domain::agent_execution::{
-        executions::value_objects::{ExecutionId, ExecutionOutcome},
-        prompts::value_objects::{PromptText, UserMessage},
-        sessions::SessionId,
-    };
-    use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
 
     use nessa_types::agents::vendors::named_back;
     let agent = AgentId::CLAUDE;
@@ -1060,39 +1002,24 @@ async fn fixture_turn(
     )
     .await
     .unwrap();
-    let session = Agent::prepare(provider, manager, Arc::new(AcceptingAudit))
-        .await
-        .unwrap();
-    let attachment = session
-        .authorize_attachment(AttachmentRequest::CallerRequested(actor("attach")))
-        .unwrap();
-    session
-        .start_attachment(attachment)
-        .unwrap()
-        .wait()
-        .await
-        .unwrap();
-    let outcome = session
-        .invoke(
-            ExecutionRequest {
-                execution_id: ExecutionId::new("fixture-turn").unwrap(),
-                user_message: UserMessage::text_only(PromptText::new("hello").unwrap()),
-                estimated_input_tokens: 1,
-                reserved_output_tokens: runtime.output_tokens,
-            },
-            Submitter::owner(actor("turn")),
-        )
-        .await;
+    let session = Agent::open(AgentParts {
+        provider,
+        session: manager,
+        audit: Arc::new(AcceptingAudit),
+        actor: actor("fixture").into(),
+        models: None,
+        hooks: Vec::new(),
+        lifetime: None,
+    })
+    .await
+    .unwrap();
+    session.start().await.unwrap();
+    let outcome = session.send("hello").await.unwrap().result().await;
     assert_eq!(outcome, Ok(ExecutionOutcome::Completed));
-    let invocations = session
-        .session_manager()
-        .snapshot()
-        .await
-        .unwrap()
-        .invocations;
+    let invocations = session.session().snapshot().await.unwrap().invocations;
     assert_eq!(invocations.len(), 1);
     let events = format!("{:?}", invocations[0].events);
-    session.close(actor("close")).await.unwrap();
+    session.close(Close::Now).await.unwrap();
     drop(session);
     storage.shutdown().await.unwrap();
     events

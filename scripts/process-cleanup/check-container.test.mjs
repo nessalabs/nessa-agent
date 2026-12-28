@@ -112,7 +112,7 @@ test("positive failures, zombies, retention and timeout cannot pass", () => {
 const options = {
   binary: "/binary",
   manifest: "/compiled/crate",
-  fixture: "/compiled/crate/tests/infrastructure/acp/contracts/fixtures",
+  fixture: "/compiled/crate/tests/acp/contracts/fixtures",
   image: "acceptance",
 }
 
@@ -131,7 +131,7 @@ test("four scenarios use distinct containers, same inputs and readonly mounts", 
   for (const args of creates) {
     assert.ok(args.includes("--network=none"))
     assert.ok(args.includes("--read-only"))
-    assert.ok(args.includes("type=bind,src=/binary,dst=/probe/nessa-sdk-tests,readonly"))
+    assert.ok(args.includes("type=bind,src=/binary,dst=/probe/nessa-acp-tests,readonly"))
     assert.ok(
       args.includes(`type=bind,src=${options.fixture},dst=${options.fixture},readonly`),
     )
@@ -400,7 +400,7 @@ test("the complete harness pins the inspected image and records four removed acc
   try {
     const binary = join(root, "explicit-test-binary")
     const manifest = join(root, "compiled-sdk")
-    const fixture = join(manifest, "tests/infrastructure/acp/contracts/fixtures")
+    const fixture = join(manifest, "tests/acp/contracts/fixtures")
     const evidence = join(root, "evidence")
     await writeFile(binary, "explicit library test")
     await mkdir(fixture, { recursive: true })
@@ -447,7 +447,7 @@ test("repeated interrupts keep cancellation installed until removal finishes", a
   const initialListeners = process.listenerCount("SIGINT")
   try {
     const binary = join(root, "binary")
-    const fixture = join(root, "tests/infrastructure/acp/contracts/fixtures")
+    const fixture = join(root, "tests/acp/contracts/fixtures")
     await writeFile(binary, "library test")
     await mkdir(fixture, { recursive: true })
     await writeFile(join(fixture, "claude_acp_test_handler.py"), "fixture")
@@ -598,7 +598,7 @@ test("image inspection receives interrupt cancellation before any container is c
   const initialListeners = process.listenerCount("SIGINT")
   try {
     const binary = join(root, "binary")
-    const fixture = join(root, "tests/infrastructure/acp/contracts/fixtures")
+    const fixture = join(root, "tests/acp/contracts/fixtures")
     await writeFile(binary, "library test")
     await mkdir(fixture, { recursive: true })
     await writeFile(join(fixture, "claude_acp_test_handler.py"), "fixture")
@@ -722,7 +722,7 @@ for (const interruptAt of ["last-removal", "final-write"]) {
     const root = await mkdtemp(join(tmpdir(), "nessa-cleanup-publication-"))
     try {
       const binary = join(root, "binary")
-      const fixture = join(root, "tests/infrastructure/acp/contracts/fixtures")
+      const fixture = join(root, "tests/acp/contracts/fixtures")
       const evidence = join(root, "evidence")
       await writeFile(binary, "library test")
       await mkdir(fixture, { recursive: true })

@@ -1,6 +1,6 @@
 use crate::application::{OutboxError, QueueInitiator};
 use crate::domain::{Delivery, Outcome, Phase};
-use nessa_local_database::rusqlite::{
+use nessa_data::local::rusqlite::{
     types::{Type, ValueRef},
     Error, Result as SqlResult, Row,
 };
@@ -11,7 +11,6 @@ use uuid::Uuid;
 
 pub(super) const STATE_BYTES: usize = 512;
 
-/// Borrow SQLite values before allocating their owned representation.
 pub(super) fn check_row_bytes(
     row: &Row<'_>,
     columns: Range<usize>,
@@ -167,7 +166,6 @@ pub(super) fn scope(value: &str) -> Result<Scope, OutboxError> {
     ))
 }
 
-/// Causal source fact retained by an admitted row across cursor replacement.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SourceStop {

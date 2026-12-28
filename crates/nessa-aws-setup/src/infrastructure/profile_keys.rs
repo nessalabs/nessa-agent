@@ -14,7 +14,8 @@ pub trait KeyExport: Send + Sync + 'static {
 }
 
 fn exported(text: &str) -> Result<AwsKeys, CredentialsError> {
-    let unreadable = || CredentialsError("the profile's credentials are unreadable".to_owned());
+    let unreadable =
+        || CredentialsError::Unavailable("the profile's credentials are unreadable".to_owned());
     let json: serde_json::Value = serde_json::from_str(text).map_err(|_| unreadable())?;
     let field = |name: &str| {
         json.get(name)
@@ -96,7 +97,7 @@ impl ProfileKeys {
         credentials_file: PathBuf,
     ) -> Result<Self, CredentialsError> {
         if !is_profile_name(profile) || profile.starts_with('-') {
-            return Err(CredentialsError(format!(
+            return Err(CredentialsError::Unavailable(format!(
                 "{profile:?} is not a profile name"
             )));
         }
@@ -116,13 +117,13 @@ impl ProfileKeys {
                     .await
                     .unwrap_or_default();
                 filed(&text, &self.profile).ok_or_else(|| {
-                    CredentialsError(format!(
+                    CredentialsError::Unavailable(format!(
                         "the profile {} needs the AWS CLI: it keeps no access key in the credentials file",
                         self.profile
                     ))
                 })
             }
-            Err(reason) => Err(CredentialsError(reason)),
+            Err(reason) => Err(CredentialsError::Unavailable(reason)),
         }
     }
 }
@@ -138,8 +139,9 @@ impl AwsCredentials for ProfileKeys {
         if !good {
             *held = Some(self.fresh().await?);
         }
-        held.clone()
-            .ok_or_else(|| CredentialsError("the profile gave no credentials".to_owned()))
+        held.clone().ok_or_else(|| {
+            CredentialsError::Unavailable("the profile gave no credentials".to_owned())
+        })
     }
 }
 

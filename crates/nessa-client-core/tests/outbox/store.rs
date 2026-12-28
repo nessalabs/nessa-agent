@@ -1,4 +1,3 @@
-//! The phone outbox against a real SQLite file and a scripted gateway.
 use super::sqlite::{open, SqliteIntents};
 use crate::outbox::application::{CommandIds, IntentStore, PhoneOutbox, StoreError};
 use crate::outbox::domain::{
@@ -7,11 +6,11 @@ use crate::outbox::domain::{
     ReceiptEffect, ReceiptStage, SendAnswer, UnknownCause, FOREGROUND_SENDS,
 };
 use crate::outbox::{OutboxError, PhoneGateway, PhoneView};
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
 use nessa_auth::application::ports::Clock;
-use nessa_local_database::rusqlite::{params, Connection};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
-use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
+use nessa_data::local::rusqlite::{params, Connection};
+use nessa_product_values::shapes::SessionErrorCode;
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -36,7 +35,6 @@ impl CommandIds for FailMint {
     }
 }
 
-/// The first mint succeeds. The replay's mint fails.
 #[derive(Default)]
 struct MintOnce {
     minted: bool,
@@ -96,9 +94,7 @@ impl PhoneGateway for Scripted {
         let mut body = self.body();
         body.order.push("send");
         body.sent.push(intent.canonical().to_vec());
-        body.sends
-            .pop_front()
-            .expect("unexpected conversation.send")
+        body.sends.pop_front().expect("unexpected sessions.send")
     }
     fn lookup(&mut self, intent: &PhoneIntent) -> LookupAnswer {
         let mut body = self.body();
@@ -106,7 +102,7 @@ impl PhoneGateway for Scripted {
         body.looked.push(intent.canonical().to_vec());
         body.lookups
             .pop_front()
-            .expect("unexpected conversation.receipt")
+            .expect("unexpected sessions.getReceipt")
     }
 }
 
@@ -260,11 +256,11 @@ fn depart(path: &Path, intent: PhoneIntent) {
         .unwrap();
 }
 
-fn failure(code: ConversationErrorCode) -> SendAnswer {
+fn failure(code: SessionErrorCode) -> SendAnswer {
     SendAnswer::Refused(PhoneFailure::Conversation(code))
 }
 
-fn failure_lookup(code: ConversationErrorCode) -> LookupAnswer {
+fn failure_lookup(code: SessionErrorCode) -> LookupAnswer {
     LookupAnswer::Refused(PhoneFailure::Conversation(code))
 }
 
@@ -555,8 +551,6 @@ fn audit(cause: Cause, outcome: PhoneOutcome) -> IntentEvent {
     }
 }
 
-/// The first replace that would store `when` instead leaves `planted` committed
-/// and reports a conflict, as another connection's save would.
 struct PlantOn {
     rows: BTreeMap<String, PhoneRecord>,
     events: BTreeMap<String, Vec<IntentEvent>>,
@@ -665,19 +659,14 @@ fn a_settled_send_is_done() {
 #[test]
 fn a_refusal_is_failed_and_not_sent_again() {
     let dir = directory();
-    let gateway = Scripted::new(
-        vec![failure(ConversationErrorCode::TemporarilyUnavailable)],
-        Vec::new(),
-    );
+    let gateway = Scripted::new(vec![failure(SessionErrorCode::Busy)], Vec::new());
     let seen = gateway.clone();
     let mut outbox = opened(&path_in(&dir), gateway);
     person_hold(&mut outbox, text_intent("command-1", "hello"));
     let view = outbox.send(&command("command-1")).unwrap();
     assert_eq!(
         view.outcome(),
-        PhoneOutcome::Failed(PhoneFailure::Conversation(
-            ConversationErrorCode::TemporarilyUnavailable
-        ))
+        PhoneOutcome::Failed(PhoneFailure::Conversation(SessionErrorCode::Busy))
     );
     assert!(!view.claims_submission());
     assert_eq!(view.intent().text(), "hello");
@@ -691,19 +680,14 @@ fn a_refusal_is_failed_and_not_sent_again() {
 #[test]
 fn turn_running_returns_the_text_to_a_new_draft() {
     let dir = directory();
-    let gateway = Scripted::new(
-        vec![failure(ConversationErrorCode::TurnRunning)],
-        Vec::new(),
-    );
+    let gateway = Scripted::new(vec![failure(SessionErrorCode::TurnRunning)], Vec::new());
     let seen = gateway.clone();
     let mut outbox = opened(&path_in(&dir), gateway);
     person_hold(&mut outbox, text_intent("command-1", "keep this"));
     let view = outbox.send(&command("command-1")).unwrap();
     assert_eq!(
         view.outcome(),
-        PhoneOutcome::Failed(PhoneFailure::Conversation(
-            ConversationErrorCode::TurnRunning
-        ))
+        PhoneOutcome::Failed(PhoneFailure::Conversation(SessionErrorCode::TurnRunning))
     );
     let successor = view.successor().unwrap().as_str().to_owned();
     assert_ne!(successor, "command-1");
@@ -740,15 +724,13 @@ fn a_lookup_turn_running_stays_a_lookup_result() {
     depart(&path, text_intent("command-1", "keep this"));
     let gateway = Scripted::new(
         Vec::new(),
-        vec![failure_lookup(ConversationErrorCode::TurnRunning)],
+        vec![failure_lookup(SessionErrorCode::TurnRunning)],
     );
     let mut outbox = opened(&path, gateway);
     let recovered = outbox.recover().unwrap();
     assert_eq!(
         recovered[0].outcome(),
-        PhoneOutcome::Failed(PhoneFailure::Conversation(
-            ConversationErrorCode::TurnRunning
-        ))
+        PhoneOutcome::Failed(PhoneFailure::Conversation(SessionErrorCode::TurnRunning))
     );
     let successor = recovered[0].successor().unwrap().as_str().to_owned();
     drop(outbox);
@@ -787,11 +769,44 @@ fn a_lowered_grant_stays_failed() {
 #[test]
 fn an_unenforceable_drive_policy_stays_failed() {
     refused_and_kept(
-        failure(ConversationErrorCode::DrivePolicyUnenforceable),
+        failure(SessionErrorCode::DrivePolicyUnenforceable),
         PhoneOutcome::Failed(PhoneFailure::Conversation(
-            ConversationErrorCode::DrivePolicyUnenforceable,
+            SessionErrorCode::DrivePolicyUnenforceable,
         )),
     );
+}
+
+#[test]
+fn a_refusal_kept_under_a_code_s_old_name_reads_as_the_new_one() {
+    let dir = directory();
+    let path = path_in(&dir);
+    depart(&path, text_intent("command-1", "keep this"));
+    let gateway = Scripted::new(
+        Vec::new(),
+        vec![failure_lookup(SessionErrorCode::SessionDeleted)],
+    );
+    opened(&path, gateway).recover().unwrap();
+    let connection = Connection::open(&path).unwrap();
+    for table in ["phone_intent", "phone_intent_event"] {
+        let changed = connection
+            .execute(
+                &format!(
+                    "UPDATE {table} SET failure = 'conversation_deleted'
+                     WHERE failure = 'session_deleted'"
+                ),
+                [],
+            )
+            .unwrap();
+        assert!(changed > 0, "{table}");
+    }
+    connection
+        .execute_batch("PRAGMA user_version = 1;")
+        .unwrap();
+    drop(connection);
+    let mut outbox = opened(&path, Scripted::new(Vec::new(), Vec::new()));
+    let kept = outbox.list().unwrap();
+    assert!(kept.iter().any(|record| record.outcome()
+        == PhoneOutcome::Failed(PhoneFailure::Conversation(SessionErrorCode::SessionDeleted))));
 }
 
 fn refused_and_kept(answer: SendAnswer, outcome: PhoneOutcome) {
@@ -811,10 +826,8 @@ fn refused_and_kept(answer: SendAnswer, outcome: PhoneOutcome) {
 #[test]
 fn a_deleted_conversation_keeps_the_typed_text() {
     refused_and_kept(
-        failure(ConversationErrorCode::ConversationDeleted),
-        PhoneOutcome::Failed(PhoneFailure::Conversation(
-            ConversationErrorCode::ConversationDeleted,
-        )),
+        failure(SessionErrorCode::SessionDeleted),
+        PhoneOutcome::Failed(PhoneFailure::Conversation(SessionErrorCode::SessionDeleted)),
     );
 }
 
@@ -822,7 +835,7 @@ fn a_deleted_conversation_keeps_the_typed_text() {
 fn submission_unresolved_is_not_sent_again() {
     let dir = directory();
     let gateway = Scripted::new(
-        vec![failure(ConversationErrorCode::SubmissionUnresolved)],
+        vec![failure(SessionErrorCode::SubmissionUnresolved)],
         Vec::new(),
     );
     let seen = gateway.clone();
@@ -902,14 +915,14 @@ fn a_dispatched_receipt_is_done() {
 #[test]
 fn a_settled_refusal_is_failed() {
     let cases = [
-        (ReceiptEffect::NoEffect, ConversationErrorCode::Revoked),
+        (ReceiptEffect::NoEffect, SessionErrorCode::Revoked),
         (
             ReceiptEffect::RefusedAfterSave,
-            ConversationErrorCode::RevokedAfterSave,
+            SessionErrorCode::RevokedAfterSave,
         ),
         (
             ReceiptEffect::UnavailableAfterSave,
-            ConversationErrorCode::UnavailableAfterSave,
+            SessionErrorCode::UnavailableAfterSave,
         ),
     ];
     for (effect, code) in cases {
@@ -1039,9 +1052,7 @@ fn a_conflicting_lookup_is_failed() {
     let view = outbox.send(&command("command-1")).unwrap();
     assert_eq!(
         view.outcome(),
-        PhoneOutcome::Failed(PhoneFailure::Conversation(
-            ConversationErrorCode::SubmissionConflict
-        ))
+        PhoneOutcome::Failed(PhoneFailure::Conversation(SessionErrorCode::RequestReused))
     );
     outbox.retry(&command("command-1")).unwrap();
     assert_eq!(seen.body().sent.len(), 1);
@@ -1312,7 +1323,6 @@ fn the_departure_winner_reloads_before_it_sends() {
     let right = spawn(path.clone(), gate.clone(), sends.clone());
     assert_eq!(left.join().unwrap(), PhoneOutcome::Accepted);
     assert_eq!(right.join().unwrap(), PhoneOutcome::Accepted);
-    // The departure winner reloads the direct receipt rather than sending again.
     assert_eq!(sends.load(Ordering::SeqCst), 1);
     assert_eq!(gate.0.lock().expect("gate").leases, 2);
     let mut check = opened(&path, Scripted::new(Vec::new(), Vec::new()));
@@ -1336,7 +1346,6 @@ fn the_departure_winner_reloads_before_it_sends() {
     );
 }
 
-/// Select which draft contender takes the physical lease first.
 #[derive(Clone, Copy, Debug)]
 enum DepartureOrder {
     LoserCommitted,
@@ -1344,7 +1353,6 @@ enum DepartureOrder {
     LoserFirst,
 }
 
-/// Records actual departure/lease results; gates only the fixture's ordering.
 #[derive(Debug)]
 struct DepartureGate {
     drafts: HashSet<ThreadId>,
@@ -1435,8 +1443,6 @@ impl IntentStore for YieldingLease {
             }
             gate.departures.push((thread::current().id(), result));
             cv.notify_all();
-            // Finish both CAS attempts before either can hold the writer lock.
-            // Otherwise the loser can be blocked in replace rather than lease.
             let _gate = wait_for(cv, gate, |gate| gate.departures.len() >= gate.readers);
         }
         result
@@ -1481,8 +1487,6 @@ impl IntentStore for YieldingLease {
         gate.attempts.insert(me);
         cv.notify_all();
         drop(gate);
-        // This is a substituted store failure, separate from the real SQLite
-        // busy-timeout boundary test. No production timing is changed.
         let result = if fail {
             Err(StoreError::Unavailable)
         } else {
@@ -1736,9 +1740,9 @@ fn an_explicit_retry_does_not_send_an_uncertain_or_finished_command() {
     let dir = directory();
     let gateway = Scripted::new(
         vec![
-            failure(ConversationErrorCode::SubmissionUnresolved),
+            failure(SessionErrorCode::SubmissionUnresolved),
             SendAnswer::Lost,
-            failure(ConversationErrorCode::TemporarilyUnavailable),
+            failure(SessionErrorCode::Busy),
             SendAnswer::Receipt(Delivery::Settled),
         ],
         vec![LookupAnswer::Found {
@@ -1925,7 +1929,7 @@ fn a_recovery_draft_requires_its_turn_running_predecessor() {
         depart(&path, text_intent("command-1", "keep this"));
         let gateway = Scripted::new(
             Vec::new(),
-            vec![failure_lookup(ConversationErrorCode::TurnRunning)],
+            vec![failure_lookup(SessionErrorCode::TurnRunning)],
         );
         let mut outbox = opened(&path, gateway);
         let recovered = outbox.recover().unwrap();
@@ -2156,7 +2160,7 @@ fn an_event_column_contradiction_is_corrupt() {
         let gateway = Scripted::new(
             vec![
                 SendAnswer::Receipt(Delivery::Queued),
-                failure(ConversationErrorCode::TemporarilyUnavailable),
+                failure(SessionErrorCode::Busy),
             ],
             Vec::new(),
         );
@@ -2170,7 +2174,7 @@ fn an_event_column_contradiction_is_corrupt() {
     let connection = Connection::open(&path).unwrap();
     let accepted = connection
         .execute(
-            "UPDATE phone_intent_event SET failure = 'forbidden'
+            "UPDATE phone_intent_event SET failure = 'not_allowed'
              WHERE request_id = 'command-1' AND cause = 'send_answered'",
             [],
         )
@@ -2197,7 +2201,7 @@ fn an_event_column_contradiction_is_corrupt() {
             |row| row.get(0),
         )
         .unwrap();
-    assert_eq!(failure, "forbidden");
+    assert_eq!(failure, "not_allowed");
 }
 
 #[test]
@@ -2315,10 +2319,6 @@ fn a_transition_keeps_its_cause_and_initiator() {
     assert_eq!(events[2].outcome, PhoneOutcome::Accepted);
 }
 
-/// The second sender's lease writes SendLost, a lookup that changes the
-/// outcome, and ForegroundSend. That commit rolls back. Those three events
-/// are written again, and `list` still loads the row
-/// (`docs/design/phone-outbox.md` S15).
 #[test]
 fn an_uncertain_lease_rewrites_every_transition() {
     let mut store = RollbackLease::new();
@@ -2503,10 +2503,7 @@ fn a_self_successor_is_corrupt() {
     {
         let mut outbox = opened(
             &path,
-            Scripted::new(
-                vec![failure(ConversationErrorCode::TurnRunning)],
-                Vec::new(),
-            ),
+            Scripted::new(vec![failure(SessionErrorCode::TurnRunning)], Vec::new()),
         );
         person_hold(&mut outbox, text_intent("command-1", "keep this"));
         let view = outbox.send(&command("command-1")).unwrap();
@@ -2693,10 +2690,7 @@ fn a_replay_counts_the_lost_send_before_turn_running() {
     let mut outbox = PhoneOutbox::new(
         PlantLookup::open(&path, PlantedAnswer::WeakerUnresolved),
         Scripted::new(
-            vec![
-                SendAnswer::Lost,
-                failure(ConversationErrorCode::TurnRunning),
-            ],
+            vec![SendAnswer::Lost, failure(SessionErrorCode::TurnRunning)],
             vec![LookupAnswer::NotFound],
         ),
         SeqIds::default(),
@@ -2704,9 +2698,7 @@ fn a_replay_counts_the_lost_send_before_turn_running() {
     );
     person_hold(&mut outbox, text_intent("command-1", "hello"));
     let view = outbox.send(&command("command-1")).unwrap();
-    let running = PhoneOutcome::Failed(PhoneFailure::Conversation(
-        ConversationErrorCode::TurnRunning,
-    ));
+    let running = PhoneOutcome::Failed(PhoneFailure::Conversation(SessionErrorCode::TurnRunning));
     assert_eq!(view.outcome(), running);
     assert!(view.successor().is_some());
     let listed = outbox.list().unwrap();
@@ -2743,10 +2735,7 @@ fn a_replay_counts_the_lost_send_before_turn_running() {
 fn a_turn_running_refusal_is_saved_when_the_draft_id_fails() {
     let dir = directory();
     let path = path_in(&dir);
-    let gateway = Scripted::new(
-        vec![failure(ConversationErrorCode::TurnRunning)],
-        Vec::new(),
-    );
+    let gateway = Scripted::new(vec![failure(SessionErrorCode::TurnRunning)], Vec::new());
     let seen = gateway.clone();
     let mut outbox = open(&path, gateway, FailMint, clock()).unwrap();
     person_hold(&mut outbox, text_intent("command-1", "keep this"));
@@ -2754,9 +2743,7 @@ fn a_turn_running_refusal_is_saved_when_the_draft_id_fails() {
         outbox.send(&command("command-1")).unwrap_err(),
         OutboxError::Id(IntentError::EmptyId)
     );
-    let running = PhoneOutcome::Failed(PhoneFailure::Conversation(
-        ConversationErrorCode::TurnRunning,
-    ));
+    let running = PhoneOutcome::Failed(PhoneFailure::Conversation(SessionErrorCode::TurnRunning));
     let again = outbox.send(&command("command-1")).unwrap();
     assert_eq!(again.outcome(), running);
     assert!(again.successor().is_none());
@@ -2786,7 +2773,7 @@ fn a_lookup_turn_running_is_saved_when_the_draft_id_fails() {
     let path = path_in(&dir);
     let gateway = Scripted::new(
         vec![SendAnswer::Lost],
-        vec![failure_lookup(ConversationErrorCode::TurnRunning)],
+        vec![failure_lookup(SessionErrorCode::TurnRunning)],
     );
     let seen = gateway.clone();
     let mut outbox = open(&path, gateway, FailMint, clock()).unwrap();
@@ -2795,9 +2782,7 @@ fn a_lookup_turn_running_is_saved_when_the_draft_id_fails() {
         outbox.send(&command("command-1")).unwrap_err(),
         OutboxError::Id(IntentError::EmptyId)
     );
-    let running = PhoneOutcome::Failed(PhoneFailure::Conversation(
-        ConversationErrorCode::TurnRunning,
-    ));
+    let running = PhoneOutcome::Failed(PhoneFailure::Conversation(SessionErrorCode::TurnRunning));
     let again = outbox.send(&command("command-1")).unwrap();
     assert_eq!(again.outcome(), running);
     assert_eq!(seen.body().order, ["send", "lookup"]);
@@ -2822,10 +2807,7 @@ fn a_lookup_turn_running_is_saved_when_the_draft_id_fails() {
 #[test]
 fn a_replayed_foreground_send_keeps_its_cause_when_the_draft_id_fails() {
     let gateway = Scripted::new(
-        vec![
-            SendAnswer::Lost,
-            failure(ConversationErrorCode::TurnRunning),
-        ],
+        vec![SendAnswer::Lost, failure(SessionErrorCode::TurnRunning)],
         vec![LookupAnswer::NotFound],
     );
     let seen = gateway.clone();
@@ -2866,10 +2848,7 @@ fn a_replayed_turn_running_keeps_its_cause_when_a_weaker_answer_landed_first() {
     let dir = directory();
     let path = path_in(&dir);
     let gateway = Scripted::new(
-        vec![
-            SendAnswer::Lost,
-            failure(ConversationErrorCode::TurnRunning),
-        ],
+        vec![SendAnswer::Lost, failure(SessionErrorCode::TurnRunning)],
         vec![LookupAnswer::NotFound],
     );
     let seen = gateway.clone();
@@ -2919,7 +2898,7 @@ fn a_replayed_turn_running_keeps_its_cause_when_a_weaker_answer_landed_first() {
 #[test]
 fn a_replayed_explicit_retry_keeps_its_cause_when_the_draft_id_fails() {
     let gateway = Scripted::new(
-        vec![failure(ConversationErrorCode::TurnRunning)],
+        vec![failure(SessionErrorCode::TurnRunning)],
         vec![LookupAnswer::NotFound],
     );
     let seen = gateway.clone();
@@ -2971,13 +2950,12 @@ fn a_replayed_explicit_retry_keeps_its_prefix_after_a_competing_answer() {
     ] {
         for answer in [
             SendAnswer::Receipt(Delivery::Settled),
-            failure(ConversationErrorCode::TurnRunning),
+            failure(SessionErrorCode::TurnRunning),
         ] {
-            // A direct accepted answer outranks a direct turn_running refusal.
             let kept = matches!(
                 contender,
                 PlantedAnswer::WeakerDirect | PlantedAnswer::TwoSendAccepted
-            ) && answer == failure(ConversationErrorCode::TurnRunning);
+            ) && answer == failure(SessionErrorCode::TurnRunning);
             let outcome = if kept {
                 PhoneOutcome::Accepted
             } else if answer == SendAnswer::Receipt(Delivery::Settled) {
@@ -3119,7 +3097,7 @@ impl PhoneGateway for CompetingLookup {
     fn lookup(&mut self, _: &PhoneIntent) -> LookupAnswer {
         let mut store = SqliteIntents::open(&self.path).unwrap();
         plant_committed_answer(&mut store, self.contender).unwrap();
-        failure_lookup(ConversationErrorCode::TurnRunning)
+        failure_lookup(SessionErrorCode::TurnRunning)
     }
 }
 
@@ -3194,7 +3172,7 @@ impl PhoneGateway for RetryingLookup {
             competitor.retry(&command("command-1")).unwrap().outcome(),
             PhoneOutcome::Unknown(UnknownCause::LookupFailed)
         );
-        failure_lookup(ConversationErrorCode::TurnRunning)
+        failure_lookup(SessionErrorCode::TurnRunning)
     }
 }
 
@@ -3211,7 +3189,7 @@ fn a_direct_replay_rebases_after_a_concurrent_retry_reset() {
 fn a_returned_replay_rebases_after_a_concurrent_retry_reset() {
     direct_replay_after_reset(
         SeqIds::default(),
-        failure(ConversationErrorCode::TurnRunning),
+        failure(SessionErrorCode::TurnRunning),
         false,
     );
 }
@@ -3220,7 +3198,7 @@ fn a_returned_replay_rebases_after_a_concurrent_retry_reset() {
 fn a_refusal_replay_rebases_after_a_concurrent_retry_reset() {
     direct_replay_after_reset(
         MintOnce::default(),
-        failure(ConversationErrorCode::TurnRunning),
+        failure(SessionErrorCode::TurnRunning),
         true,
     );
 }
@@ -3228,9 +3206,9 @@ fn a_refusal_replay_rebases_after_a_concurrent_retry_reset() {
 fn direct_replay_after_reset(ids: impl CommandIds, answer: SendAnswer, mint_fails: bool) {
     let dir = directory();
     let path = path_in(&dir);
-    let returned = answer == failure(ConversationErrorCode::TurnRunning);
+    let returned = answer == failure(SessionErrorCode::TurnRunning);
     let competing = if returned {
-        failure(ConversationErrorCode::SubmissionUnresolved)
+        failure(SessionErrorCode::SubmissionUnresolved)
     } else {
         SendAnswer::Receipt(Delivery::Queued)
     };
@@ -3285,7 +3263,7 @@ fn direct_replay_after_reset(ids: impl CommandIds, answer: SendAnswer, mint_fail
 fn a_failed_lease_commit_after_turn_running_is_unsaved() {
     let gateway = Scripted::new(
         vec![
-            failure(ConversationErrorCode::TurnRunning),
+            failure(SessionErrorCode::TurnRunning),
             SendAnswer::Receipt(Delivery::Queued),
         ],
         vec![LookupAnswer::NotFound],
@@ -3322,7 +3300,7 @@ fn a_recovery_turn_running_is_saved_when_the_draft_id_fails() {
     depart(&path, text_intent("command-1", "keep this"));
     let gateway = Scripted::new(
         Vec::new(),
-        vec![failure_lookup(ConversationErrorCode::TurnRunning)],
+        vec![failure_lookup(SessionErrorCode::TurnRunning)],
     );
     let seen = gateway.clone();
     let mut outbox = open(&path, gateway, FailMint, clock()).unwrap();
@@ -3353,17 +3331,12 @@ fn a_recovery_turn_running_is_saved_when_the_draft_id_fails() {
 }
 
 fn turn_running_outcome() -> PhoneOutcome {
-    PhoneOutcome::Failed(PhoneFailure::Conversation(
-        ConversationErrorCode::TurnRunning,
-    ))
+    PhoneOutcome::Failed(PhoneFailure::Conversation(SessionErrorCode::TurnRunning))
 }
 
-/// How the answer lease's commit ends.
 #[derive(Clone, Copy)]
 enum LeaseCommit {
-    /// The first finished lease rolls back. A later commit lands.
     UncertainOnce,
-    /// The finish reports [`StoreError::Unavailable`] and publishes nothing.
     Unavailable,
 }
 
@@ -3381,7 +3354,6 @@ struct ScriptedLease {
     commit: LeaseCommit,
 }
 
-/// A writer lease whose commit outcome the test chooses.
 #[derive(Clone)]
 struct LeaseScript {
     state: Arc<Mutex<ScriptedLease>>,
@@ -3701,8 +3673,8 @@ fn a_successor_cycle_is_corrupt() {
             &path,
             Scripted::new(
                 vec![
-                    failure(ConversationErrorCode::TurnRunning),
-                    failure(ConversationErrorCode::TurnRunning),
+                    failure(SessionErrorCode::TurnRunning),
+                    failure(SessionErrorCode::TurnRunning),
                 ],
                 Vec::new(),
             ),
@@ -3771,7 +3743,7 @@ fn a_successor_names_the_draft_the_return_minted() {
             &path,
             Scripted::new(
                 vec![
-                    failure(ConversationErrorCode::TurnRunning),
+                    failure(SessionErrorCode::TurnRunning),
                     SendAnswer::Receipt(Delivery::Queued),
                 ],
                 Vec::new(),
@@ -3884,21 +3856,15 @@ fn planted_outbox(path: &Path, kind: PlantedAnswer) -> PhoneOutbox<PlantLookup, 
     )
 }
 
-/// The answer lease rolls back, then a committed answer lands before replay.
 #[derive(Clone, Copy)]
 enum PlantedAnswer {
     LookupFailed,
-    /// Normal retries reset the count before the first lease and after rollback.
     RetryReset(SendAnswer),
     Done,
     TurnRunning,
-    /// The replacement draft departed before the direct answer was saved.
     DepartedDraft,
-    /// A lower-ranked direct answer is committed before the stronger one is replayed.
     WeakerDirect,
-    /// That direct answer is itself the second send.
     TwoSendAccepted,
-    /// A direct unresolved answer, which `turn_running` outranks.
     WeakerUnresolved,
 }
 
@@ -4123,9 +4089,7 @@ fn direct_answer(
 fn plant_turn_running(store: &mut SqliteIntents) -> Result<PhoneCommandId, StoreError> {
     let id = PhoneCommandId::new("command-1").map_err(|_| StoreError::Corrupt)?;
     let saved = store.load(&id)?.ok_or(StoreError::Corrupt)?;
-    let outcome = PhoneOutcome::Failed(PhoneFailure::Conversation(
-        ConversationErrorCode::TurnRunning,
-    ));
+    let outcome = PhoneOutcome::Failed(PhoneFailure::Conversation(SessionErrorCode::TurnRunning));
     let successor = PhoneCommandId::new("planted-draft").map_err(|_| StoreError::Corrupt)?;
     let turn = ExecutionId::new("planted-turn").map_err(|_| StoreError::Corrupt)?;
     let draft = PhoneRecord::held(
@@ -4188,8 +4152,6 @@ impl PhoneGateway for CountingGateway {
     }
 }
 
-/// Compare-and-swap rows. The second lease commit discards its writes and
-/// returns [`StoreError::Uncertain`]. `list` asks the same replay as SQLite.
 struct RollbackLease {
     state: Arc<Mutex<LeaseState>>,
     cv: Arc<Condvar>,

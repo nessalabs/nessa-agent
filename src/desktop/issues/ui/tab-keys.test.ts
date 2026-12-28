@@ -6,6 +6,7 @@ import {
   keysFor,
   pageKeys,
   tabKeys,
+  tabNumberOf,
   takesOver,
   type TabCommand,
   type TabKind,
@@ -60,7 +61,11 @@ describe("each tab type's keys", () => {
             )
             if (takesOver.includes(binding.command))
               expect(window.map((each) => each.command)).toEqual(
-                surface === "window" ? ["closePane"] : [],
+                binding.command !== "closeTab"
+                  ? [`focusPane${tabNumberOf(binding.command)}`]
+                  : surface === "window"
+                    ? ["closePane"]
+                    : [],
               )
             else expect(window).toEqual([])
           }
@@ -95,6 +100,16 @@ describe("each tab type's keys", () => {
         }
         const shiftT = chordEvent({ code: "KeyT", command: true, shift: true }, mac)
         for (const kind of kinds) expect(answer(kind, surface, shiftT, mac)).toEqual([])
+      })
+
+      it(`names one tab by each of ⌘1 to ⌘9 on every tab, and none by ⌘0 (${where})`, () => {
+        for (const kind of kinds)
+          for (let digit = 0; digit <= 9; digit += 1) {
+            const pressed = chordEvent({ code: `Digit${digit}`, command: true }, mac)
+            expect(answer(kind, surface, pressed, mac).map(tabNumberOf)).toEqual(
+              digit === 0 ? [] : [digit],
+            )
+          }
       })
     }
 })

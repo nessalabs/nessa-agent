@@ -1,6 +1,3 @@
-//! Where each send came from, through the real SDK Agent: the origin record
-//! written before admission (and the send refused when it cannot be), and the
-//! turn's span the same send starts.
 use super::{
     ConversationCaller, ConversationDependencies, ConversationError, ConversationLimits,
     ConversationService, ProviderSessionErasers, SentFrom, SubmissionMode, SubmittedMessage,
@@ -15,10 +12,12 @@ use crate::conversation_test_support::{
 };
 use crate::infrastructure::ObservedExecutionAudit;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::{domain::ConversationId, view::AUTO_PICK_SURFACE};
-use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_conversation_core::ConversationId;
+use nessa_session_store::InMemoryStorage;
+use nessa_session_view::view::AUTO_PICK_SURFACE;
+use nessa_telemetry::testing::Told;
 use nessa_telemetry::{Event, Shape, Sink, Telemetry, Value};
+use nessa_types::agents::AgentId;
 use std::collections::HashMap;
 use std::sync::{atomic::Ordering, Arc, Mutex};
 use std::time::Duration;
@@ -55,9 +54,7 @@ async fn conversation() -> Fixture {
     let origins = Arc::new(RecordingTurnOriginAudit::default());
     let told = Recording::default();
     let telemetry = Telemetry::new(vec![Box::new(told.clone())], 64).unwrap();
-    // The agent's execution audit is told as the turn's span, as the
-    // gateway composes it, and the provider audits through it too.
-    let audit: Arc<dyn nessa_sdk::application::agent_execution::executions::ExecutionAudit> =
+    let audit: Arc<dyn nessa_agent_ports::agent_execution::executions::ExecutionAudit> =
         Arc::new(ObservedExecutionAudit::new(
             Arc::new(AcceptingAudit),
             telemetry.clone(),
@@ -74,7 +71,7 @@ async fn conversation() -> Fixture {
                 reserved_output_tokens: 4096,
                 readiness: None,
                 sandbox:
-                    nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                    nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )]),
         AgentId::CLAUDE,
@@ -98,7 +95,7 @@ async fn conversation() -> Fixture {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -128,6 +125,7 @@ async fn conversation() -> Fixture {
 
 fn message(text: &str, sent_from: Option<SentFrom>) -> SubmittedMessage {
     SubmittedMessage {
+        person_words: Vec::new(),
         returns_ask: false,
         follow_up_of: None,
         voice_grant_id: None,
@@ -177,6 +175,26 @@ fn attribute<'a>(event: &'a Event, key: &str) -> Option<&'a Value> {
 }
 
 #[tokio::test]
+async fn spec_devrun_010_the_start_of_an_agent_is_told_in_the_run_of_the_request_that_needed_it() {
+    let told = Told::new();
+    let run = told.begin();
+    let fixture = run.carry(conversation()).await;
+    run.carry(fixture.send("panel", "request-1", "e1", None))
+        .await
+        .unwrap();
+    let starting = |line: &String| line.starts_with("conversation.agent_start");
+    let in_run: Vec<_> = told.in_run(&run).into_iter().filter(starting).collect();
+    assert_eq!(
+        in_run
+            .iter()
+            .map(|line| line.split(' ').next().unwrap())
+            .collect::<Vec<_>>(),
+        ["conversation.agent_starting", "conversation.agent_started"],
+        "{in_run:?}"
+    );
+}
+
+#[tokio::test]
 async fn a_fresh_send_records_where_it_came_from_before_its_span_starts() {
     let fixture = conversation().await;
     let browser = SentFrom {
@@ -204,7 +222,6 @@ async fn a_fresh_send_records_where_it_came_from_before_its_span_starts() {
     assert_eq!(record.initiator_principal_id.as_str(), "person");
     assert_eq!(record.initiator_surface_id, "panel");
 
-    // The turn's span started, said so, and was not ended as refused.
     let told = fixture.told();
     let started = told
         .iter()
@@ -228,7 +245,6 @@ async fn a_fresh_send_records_where_it_came_from_before_its_span_starts() {
         .all(|event| attribute(event, "nessa.turn.outcome") != Some(&"refused".into())));
     assert!(!format!("{told:?}").contains("a private message"));
 
-    // The same attempt sent again once the agent has it records nothing new.
     fixture
         .send("panel", "request-1", "e1", None)
         .await
@@ -243,9 +259,6 @@ async fn a_turn_that_runs_is_one_span_from_its_send_to_the_agent_finishing_it() 
         .send("panel", "request-1", "e1", None)
         .await
         .unwrap();
-    // The SDK's own `Finished` record ends it. It names the provider's
-    // session, not the conversation, which the audit found from the turn's
-    // admission.
     let span = turn_span(&fixture.id.to_string(), "e1");
     let mut told = Vec::new();
     for _ in 0..100 {
@@ -342,40 +355,27 @@ async fn an_origin_that_cannot_be_recorded_refuses_the_send_before_anything_is_t
         .all(|event| attribute(event, "nessa.turn.execution_id") != Some(&"e1".into())));
 }
 
-/// A span stays open for whatever may still run the turn, waits for the next
-/// offer when the agent is refusing for now, and ends as refused only when
-/// nothing was taken.
 #[test]
 fn a_span_ends_as_refused_only_when_nothing_was_taken() {
     use super::service::{span_after, SpanAfter};
-    use nessa_sdk::application::agent_execution::agents::AgentError;
     assert_eq!(span_after(Ok(()), false), SpanAfter::Open);
-    let closed = ConversationError::Agent(AgentError::Closed);
+    let closed = ConversationError::Closed;
     assert_eq!(span_after(Err(&closed), true), SpanAfter::OfferedAgain);
     assert_eq!(span_after(Err(&closed), false), SpanAfter::Refused);
     for saved in [
         ConversationError::RevokedAfterSave,
         ConversationError::UnavailableAfterSave,
-        ConversationError::Agent(AgentError::SubmissionUnresolved),
+        ConversationError::Unresolved,
     ] {
         assert_eq!(span_after(Err(&saved), false), SpanAfter::Open, "{saved:?}");
     }
 }
 
-/// One send's offers, each as what became of it, and what the turn's span
-/// is told across them: the guard each offer opens, the hand-off between
-/// offers, and the end the supervisor tells once they are done.
 #[derive(Clone, Copy, Debug)]
 enum Offer {
-    /// Its span was told and the agent answered: taken (`Ok`), refused for
-    /// now and offered again, refused with nothing taken, or refused after
-    /// it may have been taken.
     Answered(Result<(), Refusal>, bool),
-    /// It failed before its span was told (say, the origin read refused).
     FailedBeforeItsSpan,
-    /// Its span was told, then it failed before the agent answered.
     OpenedThenFailed,
-    /// It found the agent already has the turn: the agent's audit answers.
     Known,
 }
 #[derive(Clone, Copy, Debug)]
@@ -386,7 +386,6 @@ enum Refusal {
 
 fn refused_ends(offers: &[Offer]) -> usize {
     use super::service::{SpanHandOff, Unadmitted};
-    use nessa_sdk::application::agent_execution::agents::AgentError;
     let told = Recording::default();
     let telemetry = Telemetry::new(vec![Box::new(told.clone())], 64).unwrap();
     let clock: Arc<dyn nessa_auth::application::ports::Clock> = Arc::new(TestClock);
@@ -403,12 +402,8 @@ fn refused_ends(offers: &[Offer]) -> usize {
                 );
                 let error = match answer {
                     Ok(()) => None,
-                    Err(Refusal::NothingTaken) => {
-                        Some(ConversationError::Agent(AgentError::Closed))
-                    }
-                    Err(Refusal::MayBeTaken) => {
-                        Some(ConversationError::Agent(AgentError::SubmissionUnresolved))
-                    }
+                    Err(Refusal::NothingTaken) => Some(ConversationError::Closed),
+                    Err(Refusal::MayBeTaken) => Some(ConversationError::Unresolved),
                 };
                 guard.answered(error.as_ref().map_or(Ok(()), Err), again);
             }
@@ -432,34 +427,22 @@ fn refused_ends(offers: &[Offer]) -> usize {
         .count()
 }
 
-/// Across the offers of one send, the span ends as refused exactly when no
-/// offer was taken, and once (`SpanHandOff`).
 #[test]
 fn a_span_offered_again_ends_as_refused_once_and_only_when_no_offer_was_taken() {
     use Offer::*;
     let again = Answered(Err(Refusal::NothingTaken), true);
     let cases: &[(&[Offer], usize)] = &[
-        // Taken at once, or on a later offer: the audit ends it.
         (&[Answered(Ok(()), false)], 0),
         (&[again, again, Answered(Ok(()), false)], 0),
-        // Refused with nothing taken: its own guard ends it, once.
         (&[Answered(Err(Refusal::NothingTaken), false)], 1),
         (&[again, Answered(Err(Refusal::NothingTaken), false)], 1),
-        // Refused for now until the deadline: the supervisor ends it.
         (&[again], 1),
         (&[again, again, again], 1),
-        // A later offer failed before it told the span: still ended.
         (&[again, FailedBeforeItsSpan], 1),
-        // Refused after it may have been taken: left to the audit.
         (&[again, Answered(Err(Refusal::MayBeTaken), false)], 0),
-        // A later offer found the agent already has it (another
-        // submission of the same message took the shared span): running,
-        // never ended as refused.
         (&[again, Known], 0),
         (&[again, Known, FailedBeforeItsSpan], 0),
-        // Failed before any span: nothing to end.
         (&[FailedBeforeItsSpan], 0),
-        // Told its span, then failed before an answer: its guard ends it.
         (&[OpenedThenFailed], 1),
         (&[again, OpenedThenFailed], 1),
     ];

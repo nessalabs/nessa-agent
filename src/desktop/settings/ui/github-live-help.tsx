@@ -5,8 +5,6 @@ import { placeTooltip } from "../../model/tooltip-placement"
 import { RowAction } from "./settings-controls"
 import "./github-live-help.css"
 
-/** A non-modal, light-dismiss help surface. The browser owns outside-click
- * dismissal; Escape is stopped here so it does not also close Settings. */
 export function GithubLiveHelp({
   refresh,
   disabled,

@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use async_trait::async_trait;
 use bytes::Bytes;
 use futures_util::stream::BoxStream;
@@ -44,10 +46,17 @@ pub enum KeyProbe {
     Unanswered,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum KeyModels {
+    Listed(BTreeSet<String>),
+    Unknown,
+}
+
 #[async_trait]
 pub trait ModelGateway: Send + Sync + 'static {
     fn provider(&self) -> EgressProvider;
     async fn probe(&self, key: &ProviderKey) -> KeyProbe;
+    async fn models(&self, key: &ProviderKey) -> KeyModels;
     async fn forward(
         &self,
         request: UpstreamRequest,

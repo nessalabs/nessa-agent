@@ -28,12 +28,12 @@
 //! composition supplies; nothing here reads a clock or a file itself.
 use super::{GatewayError, HeldFileRefusal};
 use crate::read_only_sync::domain::{HeldFile, HeldRange};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use sha2::{Digest, Sha256};
 use std::time::Duration;
 
 /// How long to wait before asking for the same range again after the
-/// gateway answered `temporarily_unavailable` (its read slots were taken):
+/// gateway answered `busy` (its read slots were taken):
 /// one wait per retry, so a range is asked at most once more than this has
 /// entries. A range that is answered starts the count again for the next.
 pub(crate) const BUSY_RETRY_DELAYS_MS: [u64; 3] = [250, 500, 1000];
@@ -45,7 +45,7 @@ pub(crate) struct RangeAnswer {
     pub(crate) bytes: Vec<u8>,
 }
 
-/// Where ranges come from: one `artifact.read` per call.
+/// Where ranges come from: one `artifacts.read` per call.
 pub(crate) trait HeldFileSource {
     fn read(&mut self, file: &HeldFile, range: HeldRange) -> Result<RangeAnswer, GatewayError>;
 }
@@ -204,7 +204,7 @@ pub(crate) enum PartCleanup {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FetchCause {
     /// The gateway refused a range, or no answer came. A busy range past
-    /// [`BUSY_RETRY_DELAYS_MS`] is the gateway's `temporarily_unavailable`.
+    /// [`BUSY_RETRY_DELAYS_MS`] is the gateway's `busy`.
     Gateway(GatewayError),
     /// An answer was not the range asked: another offset or another length.
     WrongRange,
@@ -299,9 +299,6 @@ pub(crate) fn fetch_held_file(
         progress.reached = kept;
     }
     if progress.reached == file.size() {
-        // A complete part is the bytes an earlier run was given, not this
-        // run's authority to have them: the gateway is asked for the last
-        // range again, and anything but that range keeps nothing.
         let range = file.last_range();
         let answer = match read_range(
             source,
@@ -340,19 +337,14 @@ pub(crate) fn fetch_held_file(
         progress.reached += range.length();
         progress.ranges += 1;
     }
-    // The last range can land as the budget expires. Verification has not
-    // started, and nothing is linked.
     if ended() {
         return fail(FetchCause::Gateway(GatewayError::Cancelled), progress);
     }
-    // What is kept is what is on disk, so that is what is checked.
     let mut hash = Sha256::new();
     let length = match files.read_part(&mut |bytes| hash.update(bytes)) {
         Ok(length) => length,
         Err(step) => return fail(FetchCause::File(step), progress),
     };
-    // The re-read can cross the deadline while it hashes a part that will
-    // not match. That is a cancellation. Integrity cleanup has not started.
     if ended() {
         return fail(FetchCause::Gateway(GatewayError::Cancelled), progress);
     }
@@ -367,8 +359,6 @@ pub(crate) fn fetch_held_file(
         progress.reached = 0;
         return fail(FetchCause::Integrity { cleanup }, progress);
     }
-    // The digest compare can cross the deadline. A match is not
-    // publication; the link is. Do not start that link.
     if ended() {
         return fail(FetchCause::Gateway(GatewayError::Cancelled), progress);
     }
@@ -415,13 +405,15 @@ fn read_range(
     }
 }
 
-/// The gateway's answer that its read slots were taken: the same range may
-/// be asked again.
+/// The gateway's answer that it could not serve the range now: the same
+/// range may be asked again.
 pub(crate) fn busy(cause: GatewayError) -> bool {
-    cause
-        == GatewayError::HeldFile(HeldFileRefusal::Conversation(
-            ConversationErrorCode::TemporarilyUnavailable,
+    matches!(
+        cause,
+        GatewayError::HeldFile(HeldFileRefusal::Conversation(
+            SessionErrorCode::Busy | SessionErrorCode::Unavailable
         ))
+    )
 }
 
 #[cfg(test)]

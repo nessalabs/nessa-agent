@@ -1,4 +1,3 @@
-//! Exact binding refusal fixtures; gateway authentication is tested by paired integration.
 use super::*;
 use nessa_auth::{
     application::pairing::{PendingEnrollment, PrivateKeyMaterial},
@@ -24,11 +23,11 @@ fn intent(attempt: u8) -> PublicIntent {
 }
 fn consent(attempt: u8) -> Box<DisclosedConsent> {
     Box::new(
-        DisclosedConsent::new(
+        DisclosedConsent::with_grants(
             intent(attempt),
             AudienceId::new("gateway").unwrap(),
             ConsentClass::DeviceRead
-                .grant(Resource::new(
+                .grants(Resource::new(
                     OrganizationId::new("org").unwrap(),
                     ResourceId::new("owner").unwrap(),
                 ))

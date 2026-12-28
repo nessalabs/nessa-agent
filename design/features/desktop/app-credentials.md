@@ -15,14 +15,14 @@ Sources, each quoted where a rule below rests on it:
   signs in as a principal of its own, `app:<hash of owner, organization,
   audience, app>`"; "One live credential per app, holding exactly the
   capabilities its package requested and the owner approved at install";
-  "`conversation.create` from the app's session makes one owned by its
+  "`sessions.create` from the app's session makes one owned by its
   principal. The owner's list never shows it, and another app cannot find
   it"; "An app's conversation starts in `auto`. It may never ask for
-  `full`"; "Everything else is `forbidden`"; "**Stop** (`apps.stop`) closes
+  `full`"; "Everything else is `not_allowed`"; "**Stop** (`plugins.stopSessions`) closes
   every conversation the app has at work [...] The app keeps its
-  credential"; "**Revoke** (`apps.revokeCredentials`) ends its credential, so
+  credential"; "**Revoke** (`plugins.revokeCredentials`) ends its credential, so
   its session is closed at its next request. Then it fences the app [...]
-  and stops what it left running"; "**Uninstall** (`apps.uninstall`) revokes
+  and stops what it left running"; "**Uninstall** (`plugins.uninstall`) revokes
   and fences, then deletes every conversation the app kept [...] The same
   app installed again starts with nothing"; "Each is recorded in the apps
   audit (`conversations/audit/apps`) as done (`stopped` or `erased`)".
@@ -55,7 +55,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: exact-capabilities
 - **APPCRED-002**: An app lists, reads and acts on only its own chats: the owner's chat is refused to it as a read is, its own chat starts in `auto` and never `full` and the owner's list does not show it, and one app neither lists another's chats nor creates without the capability.
   Required scenarios: owners-chats-refused, own-chat-in-auto, apps-isolated
-- **APPCRED-003**: A method outside an app's capabilities is refused `forbidden` and recorded as denied in the session journal.
+- **APPCRED-003**: A method outside an app's capabilities is refused `not_allowed` and recorded as denied in the session journal.
   Required scenarios: outside-capabilities-forbidden
 - **APPCRED-004**: The owner sees how many chats an app keeps and runs; Stop ends its runs and keeps its chats; Revoke closes its session and stops its runs, on record; Uninstall also ends its sign-in and erases its chats, on record, so the app installed again starts with none.
   Required scenarios: stop-ends-runs, revoke-stops-runs, uninstall-erases

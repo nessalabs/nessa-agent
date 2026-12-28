@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useReducer, useRef, type ReactNode } from "react"
-import { budgetRefusal } from "@nessa/client"
+import { budgetRefusal } from "@nessa/client/internal"
 import { Button } from "@nessa-ui/react/button"
 import { Input } from "@nessa-ui/react/input"
 import { PopoverSurface } from "@nessa-ui/react/popover-surface"

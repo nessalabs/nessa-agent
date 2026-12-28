@@ -1,9 +1,3 @@
-/**
- * A conversation's subagents in its pane header (ADR 329, #332): an
- * `AvatarStack`, the busiest first, given the session's id and `openWidget`
- * alone. A click opens the list in the conversation's right panel. Nothing
- * is drawn when the hook has nothing to show.
- */
 import { AvatarStack, type AvatarStackItem } from "@nessa-ui/react/avatar-stack"
 import { Button } from "@nessa-ui/react/button"
 import type { SessionAccessoryProps } from "../../widgets/ui/plugin"
@@ -36,7 +30,6 @@ export function SubagentStack({
   )
 }
 
-/** The plugin's header accessory. The workspace draws it through the slot. */
 export function SubagentStackAccessory({ sessionId, openWidget }: SessionAccessoryProps) {
   const stack = useSubagentStack(sessionId)
   if (!stack) return null

@@ -66,7 +66,6 @@ where
                         break;
                     }
                 }
-                // Pongs are answered by the WebSocket itself as it reads.
                 Message::Ping(_) | Message::Pong(_) => {}
                 Message::Text(_) | Message::Close(_) | Message::Frame(_) => break,
             }
@@ -93,12 +92,9 @@ where
                 }
             }
         }
-        // Tell the other end the stream is over, as a TCP close would.
         let _ = sink.send(Message::Close(None)).await;
         let _ = sink.close().await;
     };
-    // Whichever direction ends first ends the bridge; dropping the other
-    // half closes the socket and the WebSocket's transport.
     tokio::select! {
         () = inbound => {}
         () = outbound => {}
@@ -120,7 +116,6 @@ pub async fn loopback_pair(timeout: Duration) -> IoResult<(TcpStream, std::net::
             if from == ours {
                 connected.set_nodelay(true)?;
                 accepted.set_nodelay(true)?;
-                // Handed out blocking, as a dialed socket is.
                 let theirs = connected.into_std()?;
                 theirs.set_nonblocking(false)?;
                 return Ok((accepted, theirs));
@@ -177,7 +172,6 @@ pub fn dial(
                         return;
                     }
                 };
-                // A caller that gave up drops the socket, which ends the bridge.
                 if sender.send(Ok(theirs)).is_ok() {
                     bridge(websocket, ours).await;
                 }

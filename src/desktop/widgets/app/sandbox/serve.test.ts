@@ -1,8 +1,5 @@
-/**
- * The browser build's sandbox listener (#349, Sandbox): it serves the proxy
- * and nothing else, and the page it names the proxy in can find it.
- */
 import { readFileSync } from "node:fs"
+import { pageMessages } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { frameTokenSlot, sandboxMethods, sandboxPrefix } from "../model/sandbox-methods"
 import { sandboxMetaName } from "../adapters/dom/sandbox-origin"
@@ -46,8 +43,6 @@ describe("the listener", () => {
 })
 
 describe("the proxy", () => {
-  // The proxy's script is plain JavaScript, served as it is written, so the
-  // methods it speaks are checked against the host's own here.
   const text = proxy.toString("utf8")
 
   it("binds each name the host states to the variable of that name", () => {
@@ -55,10 +50,10 @@ describe("the proxy", () => {
       ...Object.entries(sandboxMethods),
       ["reserved", sandboxPrefix],
       ["tokenSlot", frameTokenSlot],
+      ["hostContext", pageMessages.hostContext],
     ]
     for (const [name, value] of names) {
       expect(text, name).toContain(`var ${name} = "${value}"\n`)
-      // Spelled once: everything else in the proxy says it by its variable.
       expect(text.split(`"${value}"`).length - 1, value).toBe(1)
     }
   })

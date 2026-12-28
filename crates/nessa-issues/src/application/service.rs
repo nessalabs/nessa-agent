@@ -2,21 +2,21 @@ use super::linked_work::{LinkedError, LinkedRead, LinkedWorkReads, Refresh};
 use super::ports::{
     Appender, BoardFacts, CommitRefusal, Decided, DecisionRecord, GithubReadFacts, GithubReader,
     IssueCursor, IssueFilter, IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage,
-    Opening, PolicyAnswer, PolicyUnavailable, ProjectCount, SharedFacts, StoreError, ThreadAction,
-    ThreadFacts, WallClock,
+    OldClosed, Opening, PolicyAnswer, PolicyUnavailable, ProjectCount, SharedFacts, StoreError,
+    ThreadAction, ThreadFacts, WallClock,
 };
 use super::sync::IssueSources;
 use crate::domain::{
     Actor, AgentMove, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
     Description, Entry, EntryId, EntryKind, ExternalIssue, GithubIssueRef, Intent, Issue,
-    IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Labels, LinkedWork, PersonMove,
-    Priority, ProjectId, Role, Status, Tally, ThreadId, Title,
+    IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Labels, LinkedWork, Named,
+    PersonMove, Priority, ProjectId, Role, Status, Tally, ThreadId, Title,
 };
 use nessa_auth::application::owner_moves::OwnersSteady;
 use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError, Weak};
-use tokio::sync::Notify;
+use std::sync::{Arc, Mutex, PoisonError};
+use tokio::sync::watch;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommentFrom {
@@ -36,6 +36,7 @@ pub enum IssueError {
     ParentCycle,
     ParentTooDeep,
     ParentOtherProject,
+    Reused,
 }
 
 impl From<StoreError> for IssueError {
@@ -62,6 +63,7 @@ impl From<CommitRefusal> for IssueError {
             CommitRefusal::ParentCycle => Self::ParentCycle,
             CommitRefusal::ParentTooDeep => Self::ParentTooDeep,
             CommitRefusal::ParentOtherProject => Self::ParentOtherProject,
+            CommitRefusal::Reused => Self::Reused,
         }
     }
 }
@@ -73,7 +75,15 @@ pub enum IssueRef {
 }
 
 #[derive(Debug, Clone)]
+pub struct NewComment {
+    pub named: Option<Named<EntryId>>,
+    pub body: CommentBody,
+    pub intent: Intent,
+}
+
+#[derive(Debug, Clone)]
 pub struct CreateIssue {
+    pub named: Option<Named<IssueId>>,
     pub project: ProjectId,
     pub title: Title,
     pub description: Description,
@@ -118,7 +128,7 @@ type WakeKey = (Owner, Option<ProjectId>);
 
 #[derive(Default)]
 struct Wakes {
-    projects: Mutex<HashMap<WakeKey, Weak<Notify>>>,
+    projects: Mutex<HashMap<WakeKey, watch::Sender<u64>>>,
 }
 
 impl Wakes {
@@ -126,23 +136,18 @@ impl Wakes {
         (owner.clone(), project.cloned())
     }
 
-    fn watch(&self, owner: &Owner, project: Option<&ProjectId>) -> Arc<Notify> {
+    fn watch(&self, owner: &Owner, project: Option<&ProjectId>) -> watch::Receiver<u64> {
         let mut projects = self.projects.lock().unwrap_or_else(PoisonError::into_inner);
-        projects.retain(|_, wake| wake.strong_count() > 0);
-        let key = Self::key(owner, project);
-        if let Some(wake) = projects.get(&key).and_then(Weak::upgrade) {
-            return wake;
-        }
-        let wake = Arc::new(Notify::new());
-        projects.insert(key, Arc::downgrade(&wake));
-        wake
+        projects.retain(|_, wake| wake.receiver_count() > 0);
+        let wake = projects.entry(Self::key(owner, project)).or_default();
+        wake.subscribe()
     }
 
     fn wake(&self, owner: &Owner, project: &ProjectId) {
         let projects = self.projects.lock().unwrap_or_else(PoisonError::into_inner);
         for key in [Self::key(owner, Some(project)), Self::key(owner, None)] {
-            if let Some(wake) = projects.get(&key).and_then(Weak::upgrade) {
-                wake.notify_waiters();
+            if let Some(wake) = projects.get(&key) {
+                wake.send_modify(|wakes| *wakes = wakes.wrapping_add(1));
             }
         }
     }
@@ -182,7 +187,7 @@ impl IssuesService {
         }
     }
 
-    pub fn watch(&self, owner: &Owner, project: Option<&ProjectId>) -> Arc<Notify> {
+    pub fn watch(&self, owner: &Owner, project: Option<&ProjectId>) -> watch::Receiver<u64> {
         self.wakes.watch(owner, project)
     }
 
@@ -396,6 +401,15 @@ impl IssuesService {
             .await
     }
 
+    pub async fn made_before(
+        &self,
+        owner: Owner,
+        named: Named<IssueId>,
+    ) -> Result<Option<Issue>, IssueError> {
+        let before = self.store.made_before(owner, named.id, named.asked).await?;
+        Ok(before.transpose()?)
+    }
+
     async fn open(
         &self,
         owner: Owner,
@@ -418,7 +432,10 @@ impl IssuesService {
         source_bytes: Option<u64>,
     ) -> Result<Issue, IssueError> {
         let now = self.clock.now_millis();
-        let id = IssueId::mint();
+        let (id, asked) = match create.named {
+            Some(named) => (named.id, Some(named.asked)),
+            None => (IssueId::mint(), None),
+        };
         let mut external: Vec<ExternalIssue> = Vec::new();
         for link in create.external {
             if !external.contains(&link) {
@@ -475,6 +492,7 @@ impl IssuesService {
                     issue,
                     opened,
                     only_if,
+                    asked,
                 },
             )
             .await;
@@ -529,24 +547,12 @@ impl IssuesService {
         owner: Owner,
         project: Option<ProjectId>,
         after: u64,
+        closed: OldClosed,
         limit: usize,
     ) -> Result<Vec<Issue>, IssueError> {
         Ok(self
             .store
-            .changed_since(owner, project, after, limit)
-            .await?)
-    }
-
-    pub async fn by_number(
-        &self,
-        owner: Owner,
-        project: Option<ProjectId>,
-        above: u32,
-        closed_since: Option<i64>,
-    ) -> Result<NumberPage, IssueError> {
-        Ok(self
-            .store
-            .by_number(owner, project, above, closed_since, MAX_LIST)
+            .changed_since(owner, project, after, closed, limit)
             .await?)
     }
 
@@ -643,34 +649,37 @@ impl IssuesService {
         owner: Owner,
         author: Actor,
         issue: IssueRef,
-        body: CommentBody,
-        intent: Intent,
+        comment: NewComment,
         from: CommentFrom,
     ) -> Result<Entry, IssueError> {
         let issue = self.resolve(&owner, issue).await?;
-        let entry = self.entry(
+        let mut entry = self.entry(
             &issue.id,
             &author,
             self.clock.now_millis(),
             EntryKind::Comment {
-                body,
-                intent,
+                body: comment.body,
+                intent: comment.intent,
                 decision: None,
             },
         );
+        let asked = comment.named.map(|named| {
+            entry.id = named.id;
+            named.asked
+        });
         let appended = self
             .store
             .append(
                 owner.clone(),
-                entry.clone(),
+                entry,
                 match from {
                     CommentFrom::Owner { surface } => Appender::Person { surface },
                     CommentFrom::Share => Appender::Shared,
                 },
+                asked,
             )
             .await;
-        self.woke(&owner, &issue.project, appended)??;
-        Ok(entry)
+        Ok(self.woke(&owner, &issue.project, appended)??)
     }
 
     pub async fn lead_assignment_open(
@@ -820,10 +829,9 @@ impl IssuesService {
         );
         let appended = self
             .store
-            .append(owner.clone(), entry.clone(), Appender::Thread(decided))
+            .append(owner.clone(), entry, Appender::Thread(decided), None)
             .await;
-        self.woke(&owner, &issue.project, appended)??;
-        Ok(entry)
+        Ok(self.woke(&owner, &issue.project, appended)??)
     }
 
     pub async fn thread_read(
@@ -896,6 +904,7 @@ impl IssuesService {
             owner,
             Actor::Thread(thread),
             CreateIssue {
+                named: None,
                 project: parent.project.clone(),
                 title,
                 description,

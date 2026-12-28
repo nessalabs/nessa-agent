@@ -1,6 +1,3 @@
-//! A channel holds only values it can keep: an id the gateway made, a name a
-//! sidebar can show, absolute paths, and notes and resources within bounds.
-//! What its agents are told about it is one text, the same for every agent.
 use super::*;
 use crate::conversation_test_support::absolute;
 
@@ -180,10 +177,8 @@ fn a_retry_is_the_same_channel_only_when_it_asks_for_the_same_folder() {
     assert!(twin.made_of(&asked));
     asked.twin_of = asked.twin_of.map(|root| {
         root.sharing(Some(
-            nessa_protocol::conversation::domain::ConversationId::new(
-                "00000000-0000-4000-8000-000000000002",
-            )
-            .unwrap(),
+            nessa_conversation_core::ConversationId::new("00000000-0000-4000-8000-000000000002")
+                .unwrap(),
         ))
     });
     assert!(

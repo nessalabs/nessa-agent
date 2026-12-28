@@ -163,7 +163,9 @@ fn answered(status: u16, code: &str, message: &str) -> String {
 
 fn read_error(error: CallError) -> SandboxError {
     match error {
-        CallError::NotSent(detail) | CallError::Lost(detail) => SandboxError::Unavailable(detail),
+        CallError::SignedOut(detail) | CallError::NotSent(detail) | CallError::Lost(detail) => {
+            SandboxError::Unavailable(detail)
+        }
         CallError::Api { code, .. } if code == NO_INSTANCE => SandboxError::NotFound,
         CallError::Api {
             status,
@@ -175,7 +177,9 @@ fn read_error(error: CallError) -> SandboxError {
 
 fn write_error(error: CallError) -> SandboxError {
     match error {
-        CallError::NotSent(detail) => SandboxError::Unavailable(detail),
+        CallError::SignedOut(detail) | CallError::NotSent(detail) => {
+            SandboxError::Unavailable(detail)
+        }
         CallError::Lost(detail) => SandboxError::Uncertain(detail),
         CallError::Api {
             status,
@@ -302,7 +306,10 @@ impl Ec2SandboxProvider {
         let instance_type = self.admitted(key, spec)?.to_owned();
         let image = self
             .api
-            .images(IMAGE_TAG, &image_tag(&spec.image))
+            .images(&[
+                (IMAGE_TAG, &image_tag(&spec.image)),
+                (DEPLOYMENT, spec.labels.deployment.as_str()),
+            ])
             .await
             .map_err(read_error)?
             .pop()
@@ -508,8 +515,8 @@ impl SandboxProvider for Ec2SandboxProvider {
 
     async fn destroy(&self, key: &InstanceKey) -> Result<Destroyed, SandboxError> {
         let instances = self.lookup(key).await?;
-        if instances.is_empty() {
-            return Ok(Destroyed::Uncertain);
+        if instances.iter().all(gone) {
+            return Ok(Destroyed::NotFound);
         }
         let mut answer = Destroyed::Confirmed;
         let mut changed = false;

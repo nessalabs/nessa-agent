@@ -3,7 +3,7 @@ id: desktop-workspace-project-tab-places
 title: Keep each tab, parked tab and split in one place
 kind: statechart
 status: implemented
-sourceRevision: "72600c72121828c6288d33cf3fef951d12c46401"
+sourceRevision: "e48dc5821e51f89b6c4f1475faa1bda02b150506"
 parent: desktop-workspace
 summary: A project's tabs sit in its strip, or parked on the pill at the strip's
   right end. One function says which tab is shown, scoped to the shown project,
@@ -16,6 +16,8 @@ sources:
   - src/desktop/issues/model/project-tabs.ts
   - src/desktop/issues/adapters/store/project-tabs-root.ts
   - src/desktop/issues/ui/project-page.tsx
+  - src/desktop/issues/ui/parked-dock.tsx
+  - src/desktop/issues/ui/tab-strip.tsx
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ProjectTabPlaces.tla
@@ -112,10 +114,17 @@ tab parks or moves ([pages in a split](project-tabs-split.md#browser-pages-in-a-
 
 The same moves run against the real reducers in `places-parking.test.ts`, and
 the layout swap in `project-tabs-root.test.ts` and `tab-layouts.test.ts`.
+`project-places-random.test.ts` runs random moves on the whole window's
+store, with terminals, loose tab groups and artifacts, which the model leaves out.
+
+A chat that has not started is renamed when its project moves to another
+gateway. Every tab that names it follows, also an artifact tab whose chat is
+hidden (`sessionsRenamed`).
 
 In the code a place is keyed `project/tab`. The places slice owns which tab
 is shown (`shownTab`) and adding a tab to a project unparks any parked tab
-with the same key, so a tab has one home. The workspace owns the stashed
+with the same key. Adding a chat or a terminal takes it out of every other
+place, so a tab has one home. The workspace owns the stashed
 layouts (`tabLayouts`): the root moves a stashed layout only when its tab
 left its old key for exactly one new key, drops it when its place is gone,
 and counts its panes as kept so their drafts survive. When the focused chat

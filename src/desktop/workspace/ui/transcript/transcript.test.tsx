@@ -1,9 +1,5 @@
 import { WorkspaceSendFailure } from "../send-failure"
 // @vitest-environment jsdom
-/**
- * A conversation as drawn: each kind of part, a message the source refused,
- * and an approval that asks once and says why an answer did not arrive.
- */
 import { act, StrictMode, createRef } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -22,6 +18,7 @@ import { GATEWAY_NOW_MS, view } from "../../adapters/gateway/fake-gateway"
 import { workspaceActions } from "../../adapters/store/slice"
 import { ClockProvider } from "../../../../clock"
 import { ClipboardProvider } from "../../../../conversation"
+import { desktopEventBus } from "../../../adapters/desktop-event-bus"
 import {
   emptyTranscript,
   type Transcript as TranscriptValue,
@@ -133,11 +130,8 @@ const conversation: TranscriptValue = {
   ],
 }
 
-/** The host's clipboard, as every test's window supplies it. */
 const clipboardWrite = vi.fn((_text: string) => Promise.resolve())
 
-// Replies parse with a module loaded on first draw; on a loaded machine the
-// first test's assertions can run before it lands, so it loads up front.
 beforeAll(() => preloadReplyMarkdown())
 
 async function shown(
@@ -204,6 +198,32 @@ async function failedRead(reason: "unavailable" | "signed-out") {
 }
 
 describe("a conversation that cannot be read", () => {
+  it("[CHATMOVE-009] says so under the older words of a chat that moved", async () => {
+    const here = { ...conversation, gatewayId: "local" }
+    const { store, source } = await shown(fakeSource(), here)
+    source.refuse("transcript", "unavailable")
+    const held = store.getState().workspace.sessions["b"]
+    if (!held) throw new Error("The chat is not listed")
+    const session = { ...held, gatewayId: "gw-box", revision: held.revision + 1 }
+    await act(async () => {
+      store.dispatch(
+        workspaceActions.updateReceived({ update: { kind: "session", session } }),
+      )
+      await settle()
+    })
+    const note = host.querySelector(".workspace-transcript-note[role=status]")
+    expect(note?.querySelector("p")?.textContent).toBe(unreadConversation)
+    expect(host.querySelector("[data-message-id], [data-role]")).not.toBeNull()
+    const reads = () => source.calls.filter(([call]) => call === "transcript").length
+    const before = reads()
+    source.transcripts.set("b", { ...conversation, gatewayId: "gw-box", revision: 90 })
+    await act(async () => {
+      note?.querySelector("button")?.click()
+      await settle()
+    })
+    expect(reads()).toBe(before + 1)
+  })
+
   it("says what it could not read, not that a call is unconfirmed, and reads it again", async () => {
     const source = await failedRead("unavailable")
     const note = host.querySelector(".workspace-transcript-note")
@@ -306,7 +326,6 @@ describe("a transcript", () => {
     })
     expect(host.querySelector(".workspace-heading h2")?.textContent).toBe("Session b")
     expect(host.querySelector(".workspace-bubble code")?.textContent).toBe("cargo")
-    // The turn has ended, so its steps are one line until opened.
     const work = host.querySelector<HTMLButtonElement>(
       ".workspace-work [data-slot=tool-trace-line]",
     )
@@ -433,9 +452,8 @@ describe("a transcript", () => {
       ],
       approvals: [],
     }
-    const opened: (string | undefined)[] = []
-    const onOpen = (event: Event) => opened.push((event as CustomEvent<string>).detail)
-    window.addEventListener("nessa:open-settings", onOpen)
+    const opened: unknown[] = []
+    const stop = desktopEventBus.on("open-settings", (at) => opened.push(at.tab))
     await shown(fakeSource(), stopped)
     const line = host.querySelector<HTMLElement>("[data-usage-stop]")
     expect(line?.dataset.usageStop).toBe("team")
@@ -444,7 +462,7 @@ describe("a transcript", () => {
     )
     expect(host.querySelector("[data-turn-terminal]")).toBeNull()
     await act(async () => line?.querySelector("button")?.click())
-    window.removeEventListener("nessa:open-settings", onOpen)
+    stop()
     expect(opened).toEqual(["usage"])
 
     act(() => root.unmount())
@@ -454,6 +472,34 @@ describe("a transcript", () => {
       "This team reached its cost limit.",
     )
     expect(host.querySelector("[data-usage-stop] button")).toBeNull()
+  })
+
+  it("[WORDS-004|test|quotes-above-the-message] shows the person's words an agent passed on as quotes", async () => {
+    await shown(fakeSource(), {
+      ...conversation,
+      messages: [
+        {
+          id: "m1",
+          role: "user",
+          at: 1,
+          parts: [{ kind: "text", text: "Rename the pay button." }],
+          agent: { sessionId: "lead", turnId: "x1" },
+          personWords: [
+            { turnId: "x1", text: "Keep the old id" },
+            { turnId: "x0", text: "Pay now, please" },
+          ],
+        },
+      ],
+      approvals: [],
+    })
+    const quotes = [...host.querySelectorAll('[aria-label="Quoted in this message"] li')]
+    expect(quotes.map((quote) => quote.textContent)).toEqual([
+      expect.stringContaining("Keep the old id"),
+      expect.stringContaining("Pay now, please"),
+    ])
+    expect(host.querySelector(".workspace-bubble")?.textContent).toBe(
+      "Rename the pay button.",
+    )
   })
 
   it("[USAGE-007|test|chat-line-in-transcript] a thread report whose turn stopped at a cost limit shows the line", async () => {
@@ -470,7 +516,7 @@ describe("a transcript", () => {
               text: "[Thread report] Thread t1 finished the turn you sent it (execution x1): completed.\n\nIts reply:\nDone.",
             },
           ],
-          agent: { conversationId: "t1", executionId: "x1" },
+          agent: { sessionId: "t1", turnId: "x1" },
           terminal: {
             status: "failed",
             costLimit: { scope: "organization", period: "day" },
@@ -490,22 +536,25 @@ describe("a transcript", () => {
   it("[USAGE-007|test|chat-line-in-transcript] a chat on another gateway shows the line without Change limit", async () => {
     await act(async () =>
       root.render(
-        <LimitsContext.Provider value={noLimits}>
-          <Message
-            sessionId={qualifyEntityId("box-1", "b")}
-            isNew={false}
-            message={{
-              id: "m2",
-              role: "agent",
-              at: 2,
-              parts: [],
-              terminal: {
-                status: "failed",
-                costLimit: { scope: "team", period: "month" },
-              },
-            }}
-          />
-        </LimitsContext.Provider>,
+        <Provider store={testStore()}>
+          {" "}
+          <LimitsContext.Provider value={noLimits}>
+            <Message
+              sessionId={qualifyEntityId("box-1", "b")}
+              isNew={false}
+              message={{
+                id: "m2",
+                role: "agent",
+                at: 2,
+                parts: [],
+                terminal: {
+                  status: "failed",
+                  costLimit: { scope: "team", period: "month" },
+                },
+              }}
+            />
+          </LimitsContext.Provider>
+        </Provider>,
       ),
     )
     expect(host.querySelector("[data-usage-stop] span")?.textContent).toBe(
@@ -538,12 +587,11 @@ describe("a transcript", () => {
     expect(card()?.querySelectorAll("[data-question-list] li")).toHaveLength(2)
     expect(card()?.querySelector('input[type="radio"]')).toBeNull()
     const opened: unknown[] = []
-    const listen = (event: Event) => opened.push((event as CustomEvent).detail)
-    window.addEventListener("nessa:open-decisions", listen)
+    const stop = desktopEventBus.on("open-decisions", (target) => opened.push(target))
     await act(async () =>
       card()?.querySelector<HTMLButtonElement>("[data-question-answer]")?.click(),
     )
-    window.removeEventListener("nessa:open-decisions", listen)
+    stop()
     expect(opened).toEqual([{ sessionId: "b", askId: "k-place" }])
     expect(source.calls.filter((call) => call[0] === "answerQuestion")).toHaveLength(0)
   })
@@ -793,32 +841,25 @@ describe("a transcript", () => {
         ".workspace-message-caption-entry[data-message-app]",
       ),
     ]
-    // Named as the app's own view names it: its tool, from its server; once.
     expect(authors.map((author) => author.textContent)).toEqual([
       "Sent by show, from charts",
     ])
     const [author] = authors
-    // Whole on the page, wrapped where it must be: nothing repeats it in a title.
     expect(author?.hasAttribute("title")).toBe(false)
     expect(author?.dataset.messageApp).toBe("charts/show")
-    // One sentence, one item of the caption's flex line: its words and names
-    // are not each spaced apart by the entry's gap.
     expect(author?.children).toHaveLength(1)
     expect(author?.children[0]?.textContent).toBe("Sent by show, from charts")
-    // Each name isolated from the words around it, and from the other.
     expect(
       [...(author?.querySelectorAll("bdi") ?? [])].map((name) => name.textContent),
     ).toEqual(["show", "charts"])
     const message = author?.closest<HTMLElement>(".workspace-message")
     expect(message?.dataset.role).toBe("user")
-    // Plain text in reading order: the label, then the bubble it names.
     expect(
       author
         ?.closest(".workspace-message-caption")
         ?.nextElementSibling?.classList.contains("workspace-bubble"),
     ).toBe(true)
     expect(message?.querySelector(".workspace-bubble")?.textContent).toBe("Plot May")
-    // The person's own messages carry none.
     expect(host.querySelectorAll('.workspace-message[data-role="user"]').length).toBe(
       conversation.messages.filter((each) => each.role === "user").length + 1,
     )
@@ -849,7 +890,6 @@ describe("a transcript", () => {
   })
 
   it("E2-1 (#390): shows the bidi controls an app's names carry as U+FFFD, so none ends its isolation or turns its letters round", async () => {
-    // The reviewer's strings: a stray PDI then an embedding; an override.
     const server = "a\u2069\u202Eb"
     const tool = "c\u2069\u2069\u202Bd"
     await shown(fakeSource(), {
@@ -902,7 +942,6 @@ describe("a transcript", () => {
       ["c\uFFFD\uFFFD\uFFFDd", "a\uFFFD\uFFFDb"],
       ["show", "evil\uFFFDgnp.exe"],
     ])
-    // What the names are is kept as they came, for anything that reads it.
     expect(authors[0]?.dataset.messageApp).toBe(`${server}/${tool}`)
     const head = host.querySelector(".workspace-approval-head")
     expect(head?.textContent).toBe(
@@ -911,7 +950,6 @@ describe("a transcript", () => {
     expect(
       [...(head?.querySelectorAll("bdi") ?? [])].map((name) => name.textContent),
     ).toEqual(["evil\uFFFDgnp.exe", "c\uFFFD\uFFFD\uFFFDd"])
-    // In plain text, each name stays between its own FSI and PDI.
     expect(
       spoken(
         approvalHead({ origin: { kind: "app", server, tool }, ask: "tool" }, "Claude"),
@@ -919,8 +957,6 @@ describe("a transcript", () => {
     ).toBe(
       "The \u2068a\uFFFD\uFFFDb\u2069 app wants to run \u2068c\uFFFD\uFFFD\uFFFDd\u2069",
     )
-    // The gateway's title repeats both names; the card isolates them, and
-    // the message's own words keep the control they were sent with.
     const reason = host.querySelector(".workspace-approval-reason")
     expect(reason?.textContent).toBe(
       "An app asks to run c\uFFFD\uFFFD\uFFFDd on evil\uFFFDgnp.exe",
@@ -980,12 +1016,9 @@ describe("a transcript", () => {
     const rising = [...host.querySelectorAll(".workspace-message[data-new]")].map(
       (message) => message.textContent,
     )
-    // The first snapshot and what was already shown stay put.
     expect(rising).not.toContain("one")
     expect(rising).not.toContain("two")
-    // Later additions rise; the initial snapshot is held still.
     expect(rising).toHaveLength(0)
-    // A reply the source places before a message still pending rises all the same.
     const [one] = store.getState().workspace.outbox.b ?? []
     const reply = {
       id: "reply",
@@ -1067,14 +1100,12 @@ describe("a transcript", () => {
     })
     const deadline = host.querySelector<HTMLElement>("[data-deadline]")
     expect(deadline?.dataset.deadline).toBe("deny")
-    // Quiet until its last seconds: the seconds left, the sentence its name.
     expect(
       deadline?.querySelector(".workspace-approval-deadline-long")?.textContent,
     ).toBe("30s")
     expect(deadline?.getAttribute("aria-label")).toBe(
       "If nobody answers within 30 seconds, this is denied automatically.",
     )
-    // The agent's own title says again what the command says: not drawn.
     expect(host.querySelector(".workspace-approval-reason")).toBeNull()
   })
 
@@ -1128,7 +1159,6 @@ describe("a transcript", () => {
       ],
     })
     const card = host.querySelector<HTMLElement>(".workspace-approval")
-    // A title that only names the tool is not repeated as a reason.
     expect(card?.querySelector(".workspace-approval-reason")).toBeNull()
     expect(card?.querySelector('[aria-label="Sites named"]')?.textContent).toBe(
       "tad2026.eventive.org",
@@ -1136,7 +1166,6 @@ describe("a transcript", () => {
     expect(card?.querySelector('[aria-label="Programs named"]')?.textContent).toBe(
       "curl×2head",
     )
-    // The last seconds say what will happen.
     const deadline = card?.querySelector<HTMLElement>("[data-deadline]")
     expect(
       deadline?.querySelector(".workspace-approval-deadline-long")?.textContent,
@@ -1145,13 +1174,10 @@ describe("a transcript", () => {
       deadline?.querySelector(".workspace-approval-deadline-short")?.textContent,
     ).toBe("6s")
     expect(deadline?.hasAttribute("data-ending")).toBe(true)
-    // The command is always shown, a step per line, with the tool it calls.
     expect(card?.querySelector(".workspace-approval-command")?.textContent).toBe(
       '$ curl -s "https://tad2026.eventive.org/api" |\n  head -c 1000;\ncurl -I https://tad2026.eventive.org/',
     )
-    // The tool is in the command's words; the card does not name it again.
     expect(card?.querySelector(".workspace-approval-meta")).toBeNull()
-    // Short enough to show whole: nothing to unfold.
     expect(card?.querySelector(".workspace-approval-disclose")).toBeNull()
   })
 
@@ -1180,11 +1206,8 @@ describe("a transcript", () => {
     expect(unfold?.textContent).toBe("Show All 8 Lines")
     expect(unfold?.getAttribute("aria-expanded")).toBe("false")
     expect(command()).toBe("$ echo 0;\necho 1;\necho 2;\necho 3;")
-    // It unfolds the block it names.
     const block = document.getElementById(unfold?.getAttribute("aria-controls") ?? "")
     expect(block?.contains(host.querySelector(".workspace-approval-command"))).toBe(true)
-    // Folded or not, Copy Command copies the command as the agent sent it,
-    // through the host's clipboard.
     const copy = host.querySelector<HTMLButtonElement>(".workspace-approval-copy")
     expect(copy?.closest(".workspace-approval-command-block")?.contains(block)).toBe(true)
     expect(copy?.getAttribute("aria-label")).toBe("Copy Command")
@@ -1196,7 +1219,6 @@ describe("a transcript", () => {
     await act(async () => copy?.click())
     expect(clipboardWrite).toHaveBeenCalledWith(steps.join("; "))
     expect(said()?.textContent).toBe("Copied")
-    // A refusal is said in words and shown by another icon, not only named.
     clipboardWrite.mockRejectedValueOnce(new Error("denied"))
     await act(async () => copy?.click())
     expect(said()?.textContent).toBe("Couldn’t copy")
@@ -1214,12 +1236,10 @@ describe("a transcript", () => {
       ...conversation,
       approvals: [{ ...approval, command: `${lines.join("\n")}\n` }],
     })
-    // Six lines and the newline that ends them: short enough to show whole.
     expect(host.querySelector(".workspace-approval-disclose")).toBeNull()
     expect(host.querySelector(".workspace-approval-command")?.textContent).toBe(
       `$ ${lines.join("\n")}\n`,
     )
-    // Its words are not read as programs.
     expect(host.querySelector('[aria-label="Programs named"]')).toBeNull()
   })
 
@@ -1248,7 +1268,6 @@ describe("a transcript", () => {
     const source = fakeSource()
     source.hold("approve")
     await shown(source)
-    // Every answer, whichever of them the card's width shows (`approval-request.tsx`).
     expect(buttons()).toEqual([
       ["Deny", false],
       ["Always allow", false],
@@ -1274,7 +1293,6 @@ describe("a transcript", () => {
     expect(host.querySelector(".workspace-approval-loading")?.textContent).toBe(
       "Loading…",
     )
-    // Its command is only the tool's name until it is read: not shown as the command.
     expect(host.querySelector(".workspace-approval-command")).toBeNull()
     expect(buttons().every(([, disabled]) => disabled)).toBe(true)
     await act(async () => {
@@ -1301,8 +1319,6 @@ describe("a transcript", () => {
     source.hold("approve")
     const approval = conversation.approvals[0]
     if (!approval) throw new Error("the sample asks for nothing")
-    // Three reviews at once: the first could not be loaded, and holds back
-    // neither of the others.
     await shown(source, {
       ...conversation,
       approvals: [
@@ -1320,7 +1336,6 @@ describe("a transcript", () => {
       card.querySelector<HTMLButtonElement>("[data-primary]")
     expect(allow(cards()[0])?.disabled).toBe(true)
     await act(async () => allow(cards()[1])?.click())
-    // The second's answer on its way rests only its own card.
     expect(allow(cards()[1])?.disabled).toBe(true)
     expect(allow(cards()[2])?.disabled).toBe(false)
     await act(async () => allow(cards()[2])?.click())
@@ -1393,7 +1408,6 @@ describe("a transcript", () => {
     })
     expect(head()).toBe("The mcptest app wants to run app_delete_row")
     expect(head()).not.toContain(agent)
-    // The names an app chose are isolated from the words around them (E1-8).
     expect(
       [...(host.querySelectorAll(".workspace-approval-head bdi") ?? [])].map(
         (name) => name.textContent,
@@ -1420,7 +1434,6 @@ describe("a transcript", () => {
         },
       ],
     })
-    // Deny stays at the left; the review's allow is the primary button, in the review's words.
     expect(buttons()).toEqual([
       ["Deny", false],
       ["Allow once", false],
@@ -1472,7 +1485,6 @@ describe("a transcript", () => {
     )
     expect(card?.dataset.origin).toBe("app")
     expect(card?.dataset.ask).toBe("message")
-    // What is sent is shown whole: the app's tool and the message's words.
     expect(card?.querySelector(".workspace-approval-command")?.textContent).toContain(
       '{"text":"Plot May next to April"}',
     )
@@ -1572,7 +1584,6 @@ describe("a transcript", () => {
         )
       })
     await update(2, false)
-    // Before any call, the row is all that says the agent is at work.
     expect(host.querySelector(".workspace-live")?.textContent).toContain("Thinking")
     const status = host.querySelector(".workspace-live")
     await update(3, true)
@@ -1580,11 +1591,9 @@ describe("a transcript", () => {
     const trace = [...host.querySelectorAll(".workspace-work")].at(-1)
     expect(trace?.getAttribute("data-status")).toBe("running")
     expect(trace?.textContent?.split("sleep 5").length).toBe(2)
-    // A screen reader still hears what the agent is on: the trace has no status.
     expect(host.querySelector('.workspace-live-spoken[role="status"]')?.textContent).toBe(
       "sleep 5",
     )
-    // The same status, so the new label is announced as it changes.
     expect(host.querySelector(".workspace-live-spoken")).toBe(status)
   })
 })
@@ -1609,7 +1618,7 @@ describe("provider recovery ownership", () => {
         messages: [
           {
             turn: 0,
-            executionId: "m1",
+            turnId: "m1",
             userText: "Hello",
             attachments: [],
             files: [],
@@ -1658,7 +1667,7 @@ describe("provider recovery ownership", () => {
         messages: [
           {
             turn: 0,
-            executionId: "m1",
+            turnId: "m1",
             userText: "Hello",
             attachments: [],
             files: [],
@@ -1734,7 +1743,7 @@ describe("provider recovery ownership", () => {
       messages: [
         {
           turn: 0,
-          executionId: "m1",
+          turnId: "m1",
           userText: "Why cargo fails?",
           attachments: [],
           files: [],
@@ -1745,7 +1754,7 @@ describe("provider recovery ownership", () => {
       ],
       pending: [
         {
-          executionId: retry.id,
+          turnId: retry.id,
           text: "Try again",
           attachments: [],
           files: [],
@@ -1757,7 +1766,7 @@ describe("provider recovery ownership", () => {
       if (phase !== "queued") {
         accepted.pending = []
         accepted.messages[1] = {
-          executionId: retry.id,
+          turnId: retry.id,
           turn: 1,
           userText: "Try again",
           attachments: [],
@@ -1844,7 +1853,7 @@ it("keeps an older failed outbox message from hiding a later observed refusal", 
         messages: [
           {
             turn: 0,
-            executionId,
+            turnId: executionId,
             userText: "Later wire input",
             attachments: [],
             files: [],
@@ -2105,7 +2114,6 @@ it("pins after observed layout, respects scrolling away, and rejects late delive
     Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 100 })
     const observed = notify as ResizeObserverCallback | null
     expect(observed).not.toBeNull()
-    // The stack runs its pass in the frame after the observer delivers.
     const deliver = async () => {
       observed?.([], {} as ResizeObserver)
       await new Promise((resolve) => requestAnimationFrame(resolve))
@@ -2123,8 +2131,6 @@ it("pins after observed layout, respects scrolling away, and rejects late delive
     height = 900
     await act(deliver)
     expect(scroller.scrollTop).toBe(800)
-    // The scroll position moves before its listener. Growth in that gap stays
-    // where the reader went.
     scroller.scrollTop = 0
     height = 1100
     await act(deliver)
@@ -2173,7 +2179,6 @@ it("brings the chat back to its newest turn when the person sends, and only then
     }
     await act(deliver)
     expect(scroller.scrollTop).toBe(800)
-    // Read back up the chat, away from the end.
     scroller.scrollTop = 100
     await act(async () => scroller.dispatchEvent(new Event("scroll")))
     await act(deliver)
@@ -2188,7 +2193,6 @@ it("brings the chat back to its newest turn when the person sends, and only then
     expect(scroller.scrollTop).toBe(800)
     await act(async () => scroller.dispatchEvent(new Event("scroll")))
     expect(host.querySelector(".workspace-jump")?.hasAttribute("data-hidden")).toBe(true)
-    // The message leaving the outbox is no new send: a reader who went back up stays.
     scroller.scrollTop = 100
     await act(async () => scroller.dispatchEvent(new Event("scroll")))
     await act(async () => {
@@ -2221,7 +2225,6 @@ it("offers the way back to the latest only half a screen from the end, and retur
     .mockImplementation(function (this: HTMLElement) {
       return this.classList.contains("workspace-transcript") ? 1000 : 0
     })
-  // Frames the test turns by hand, so nothing is left running after it.
   const frames = new Map<number, FrameRequestCallback>()
   let nextFrame = 0
   const request = vi
@@ -2253,7 +2256,6 @@ it("offers the way back to the latest only half a screen from the end, and retur
     expect(jump.hasAttribute("data-hidden")).toBe(true)
     expect(jump.tabIndex).toBe(-1)
 
-    // A nudge up is not away.
     scroller.scrollTop = 750
     await act(async () => scroller.dispatchEvent(new Event("scroll")))
     expect(jump.hasAttribute("data-hidden")).toBe(true)
@@ -2263,7 +2265,6 @@ it("offers the way back to the latest only half a screen from the end, and retur
     expect(jump.hasAttribute("data-hidden")).toBe(false)
     expect(jump.getAttribute("aria-label")).toBe("Jump to Latest")
 
-    // The stylesheet's duration (`--desktop-slow`), which reduced motion makes 0.
     scroller.style.setProperty("--desktop-slow", "240ms")
     await act(async () => jump.click())
     await turn(120)
@@ -2281,7 +2282,6 @@ it("offers the way back to the latest only half a screen from the end, and retur
       scroller.dispatchEvent(event)
       return event
     }
-    // The reader taking the scroll back mid-return keeps where they are.
     scroller.scrollTop = 100
     await act(async () => scroller.dispatchEvent(new Event("scroll")))
     await act(async () => jump.click())
@@ -2311,7 +2311,6 @@ it("offers the way back to the latest only half a screen from the end, and retur
     expect(wheel(1400, true).defaultPrevented).toBe(true)
     expect(wheel(1650, true).defaultPrevented).toBe(false)
 
-    // Reduced motion: straight there, no frames.
     scroller.style.setProperty("--desktop-slow", "0ms")
     clock.mockReturnValue(2000)
     await act(async () => jump.click())
@@ -2384,7 +2383,6 @@ it("keeps a clicked tool header's top and still follows a later growth at the en
       for (const frame of due) frame(0)
     })
   }
-  // The stack runs its pass in the frame after the observer delivers.
   const deliver = async () => {
     await act(async () =>
       (notify as ResizeObserverCallback | null)?.([], {} as ResizeObserver),
@@ -2453,7 +2451,7 @@ describe("usage limit card", () => {
         messages: [
           {
             turn: 0,
-            executionId: "m1",
+            turnId: "m1",
             userText: "Hello",
             attachments: [],
             files: [],

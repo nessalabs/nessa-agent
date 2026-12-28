@@ -17,9 +17,12 @@ sources:
   - deploy/aws/cdk/lib/nessa-stack.ts
   - crates/nessa-aws-setup/src/domain/setup.rs
   - crates/nessa-aws-setup/src/domain/desk.rs
+  - crates/nessa-aws-setup/src/domain/progress.rs
+  - crates/nessa-aws-setup/src/domain/sign_in.rs
   - crates/nessa-aws-setup/src/infrastructure/cloudformation.rs
   - crates/nessa-aws-setup/src/infrastructure/gateway_release.rs
   - deploy/aws/cdk/lib/boot/gateway-boot.sh
+  - deploy/aws/cdk/lib/boot/gateway-setup.sh
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AwsTeamGatewaySetup.tla
@@ -116,7 +119,7 @@ stateDiagram-v2
 ## The open setup
 
 The gateway on the admin's computer holds at most one flow at a time, and the
-window drives it through `cloud.aws.*`. That holder is its own small machine
+window drives it through `awsSetup.*`. That holder is its own small machine
 (`crates/nessa-aws-setup/src/domain/desk.rs`), outside the model above:
 
 | Event | What happens |
@@ -167,6 +170,65 @@ attempt ends no record. In the same way an apply is followed only when the
 flow takes its answer for the current attempt; one answered after the admin
 started over is recorded as not followed.
 
+## The file and the progress
+
+A setup also gives the stack the address and sha256 of its release's signed
+sandbox archive, from which the stack builds the sandbox image
+([rules](../../../../design/features/gateway/aws-sandbox-image.md)).
+
+A first setup sends the released CloudFormation file with the sizes the admin
+picked written in as defaults. One function makes that text for the window and
+for the upload, so the page describes the file AWS gets
+([AWSDEP-020](../../../../design/features/gateway/aws-team-gateway.md)). The
+sizes travel with the form, so a change set is always planned for the sizes on
+screen (`ShownMatchesForm`).
+
+In Follow, the app also reads the stack's events and keeps, for each resource,
+where it stands and since when (`crates/nessa-aws-setup/src/domain/progress.rs`).
+Why one could not be made stays with it while AWS takes it back, apart from why
+it could not be taken back.
+Only events of the change being followed count. They are for the page alone:
+no step of the flow waits for them, and one that cannot be read changes
+nothing. A change the app finds under way was planned by an earlier run, so the
+app reads what it changes from the change set the stack names.
+
+Each step from Offer to its end carries whether it creates or updates. Follow
+of a change found under way takes that from the stack's status, and carries
+nothing when the status does not say.
+
+## Signing in first
+
+An admin without a usable profile signs in with the browser before the flow
+begins ([the rules](../../../../design/features/gateway/aws-browser-sign-in.md)).
+The gateway holds one sign-in at a time, outside the model above
+(`crates/nessa-aws-setup/src/domain/sign_in.rs`). It leaves a profile, and the
+flow then starts from that profile like from any other.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Opening: sign in, or sign in again
+    Opening --> Waiting: a port is open on this machine and AWS's page is known
+    Waiting --> Finishing: the browser came back
+    Finishing --> Account: a company sign-in reaches more than one account
+    Account --> Finishing: an account is chosen
+    Finishing --> Role: the account has more than one role
+    Role --> Finishing: a role is chosen
+    Finishing --> Saving: recorded, nothing left to choose
+    Saving --> Done: saved as a profile
+    Opening --> Failed: AWS refused or did not answer
+    Waiting --> Failed: refused, left, replaced, or ten minutes passed
+    Account --> Failed: left, replaced, or ten minutes passed
+    Role --> Failed: left, replaced, or ten minutes passed
+    Finishing --> Failed: left, replaced, no key, or no account or role to use
+    Saving --> Failed: not recorded, or not saved
+    Done --> [*]
+    Failed --> [*]
+```
+
+Every press names the attempt the window saw. A press for another attempt, or
+for one that is over, is refused. Saving cannot be left; another sign-in may
+begin meanwhile, and how the save ended is still recorded.
+
 ## Why each step is there
 
 - **A stack named Nessa is ours only with the deployment tag.** The app finds
@@ -213,7 +275,7 @@ started over is recorded as not followed.
 
 ## What the model leaves out
 
-- **Progress.** The model makes no claim that a flow ends. CloudFormation may
+- **A flow that ends.** The model makes no claim that a flow ends. CloudFormation may
   take as long as it takes, and the admin may leave.
 - **The contents of a change.** A change set is one opaque thing. Which
   resources it replaces is CloudFormation's answer, shown to the admin as

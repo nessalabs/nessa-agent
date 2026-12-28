@@ -1,8 +1,3 @@
-/**
- * A terminal's leading icon: when Claude or Codex is running inside the
- * terminal (reported via OSC 7501 `app` or title fallback), shows its
- * rounded-square app badge; otherwise shows the standard terminal glyph.
- */
 import { memo } from "react"
 import { AppFace, listFaceSize } from "../../../ui/app-face/app-face"
 import { tooltip } from "../../../ui/tooltip"
@@ -30,11 +25,6 @@ export const TerminalIcon = memo(function TerminalIcon({
   )
 })
 
-/**
- * Compact status indicator for a terminal's active OSC 7501 state.
- * Matches Nessa's `StatusGlyph` vocabulary for blocked, working, and done,
- * and adds a red status point for `error`.
- */
 export const TerminalStatusIndicator = memo(function TerminalStatusIndicator({
   status,
   decorative = false,
@@ -72,7 +62,6 @@ export const TerminalStatusIndicator = memo(function TerminalStatusIndicator({
   }
 })
 
-/** Accessible label suffix when a recognized agent or OSC 7501 status is active. */
 export function terminalStatusSummary(
   agent: TerminalAgent | null,
   status: TerminalProgramStatus | undefined,

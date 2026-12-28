@@ -1,5 +1,5 @@
 ---- MODULE DirectoryPaging ----------------------------------------------------
-\* Enterprise layer, E5 (ENT-5): directory.search reads the view its
+\* Enterprise layer, E5 (ENT-5): enterprise.searchPeople reads the view its
 \* organization's gateway holds, a page at a time, while new views keep
 \* arriving.
 \*

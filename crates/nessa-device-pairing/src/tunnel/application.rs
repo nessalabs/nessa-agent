@@ -1,45 +1,23 @@
-//! What the gateway knows about its web tunnel, whichever provider carries
-//! it (`docs/design/auth/tunnel.md`): the saved setting, and the status its
-//! service publishes. A provider is a shepherd service that reports the
-//! tunnel's public address once it is ready; the bridge, the ingress, the
-//! listener's edge and every reader know nothing of which provider it is.
-//!
-//! ```text
-//! config.json native.tunnel + the token file ──▶ TunnelSetting ──▶ composition picks the provider's service
-//! shepherd ServiceSupervisor (failure kind) + LaunchRefusal ──▶ composition::tunnel ──▶ watch<TunnelStatus>
-//!   ──▶ pairing.tunnel, server.reach
-//! ```
 use nessa_protocol::tunnel::TunnelAddress;
 use sha2::{Digest, Sha256};
 use std::{fmt, net::SocketAddr};
 use tokio::sync::watch;
 
-/// Where the tunnel stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TunnelStatus {
-    /// Not ready yet (or starting again).
     Starting,
-    /// Ready, at this public address.
     Ready(TunnelAddress),
-    /// The last attempt failed for this reason. It is tried again.
     Failed(TunnelFailure),
 }
 
-/// Why the tunnel is not up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TunnelFailure {
-    /// Its program could not be made ready, or nothing can run: the wire's
-    /// word for why (`unsupported`, `download`, `unverified`, `storage`,
-    /// `token`, `ingress`).
     Unavailable(&'static str),
-    /// The program could not be started, or it ended.
     Start,
-    /// It started but was not ready in time, or said it never would be.
     NotReady,
 }
 
 impl TunnelFailure {
-    /// The wire's word for it.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Unavailable(reason) => reason,
@@ -49,30 +27,18 @@ impl TunnelFailure {
     }
 }
 
-/// Why the provider's last launch was refused, when it was: the provider
-/// decides it, and the status reads it from here, never from a failure's
-/// wording. Emptied by a launch that goes ahead.
 pub type LaunchRefusal = std::sync::Arc<std::sync::Mutex<Option<TunnelFailure>>>;
 
-/// Where the tunnel's provider forwards each connection to, when
-/// `config.json` names nowhere else: a loopback port beside the native
-/// listener's. A named Cloudflare tunnel is pointed at it in Cloudflare's
-/// dashboard, so it stays the same across starts.
 pub const DEFAULT_TUNNEL_INGRESS: SocketAddr =
     SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 47651);
 
-/// How the tunnel is carried, as Settings names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TunnelMode {
-    /// A free quick tunnel, at a new random address each time its program
-    /// starts.
     Quick,
-    /// One the person made with their provider, at their own hostname.
     Named,
 }
 
 impl TunnelMode {
-    /// The mode's wire word.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Quick => "quick",
@@ -81,22 +47,17 @@ impl TunnelMode {
     }
 }
 
-/// The tunnel as saved and turned on.
 #[derive(Clone, PartialEq, Eq)]
 pub struct TunnelSetting {
-    /// The loopback address the provider forwards to.
     pub ingress: SocketAddr,
     pub provider: TunnelProvider,
 }
 
-/// Which provider carries the tunnel, and how.
 #[derive(Clone, PartialEq, Eq)]
 pub enum TunnelProvider {
     Cloudflare(CloudflareTunnel),
 }
 
-/// A Cloudflare tunnel: a quick one with a new random address each start, or
-/// one the person made in Cloudflare's dashboard, at their own hostname.
 #[derive(Clone, PartialEq, Eq)]
 pub enum CloudflareTunnel {
     Quick,
@@ -106,16 +67,12 @@ pub enum CloudflareTunnel {
     },
 }
 
-/// A named tunnel's token: what lets `cloudflared` run it. Never shown,
-/// logged or sent back.
 #[derive(Clone, PartialEq, Eq)]
 pub struct TunnelToken(String);
 
 impl TunnelToken {
-    /// The longest token kept. Cloudflare's are a few hundred bytes.
     pub const MAX_BYTES: usize = 4096;
 
-    /// A token: printable ASCII with no spaces, within [`Self::MAX_BYTES`].
     pub fn new(token: String) -> Option<Self> {
         (!token.is_empty()
             && token.len() <= Self::MAX_BYTES
@@ -123,9 +80,6 @@ impl TunnelToken {
         .then_some(Self(token))
     }
 
-    /// Which token this is, for audit evidence: the first 8 bytes of its
-    /// SHA-256, in hex. Telling two tokens apart needs no more, and it
-    /// cannot be used in the token's place.
     pub fn fingerprint(&self) -> String {
         use sha2::{Digest, Sha256};
         Sha256::digest(self.0.as_bytes())[..8]
@@ -134,13 +88,10 @@ impl TunnelToken {
             .collect()
     }
 
-    /// The token itself, for the file `cloudflared` reads it from.
     pub fn expose(&self) -> &str {
         &self.0
     }
 
-    /// Its SHA-256, as lowercase hex: enough to tell two tokens apart
-    /// without keeping either.
     pub fn digest(&self) -> String {
         Sha256::digest(self.0.as_bytes())
             .iter()
@@ -166,16 +117,12 @@ impl fmt::Debug for TunnelSetting {
 }
 
 impl TunnelSetting {
-    /// Its mode.
     pub fn mode(&self) -> TunnelMode {
         match &self.provider {
             TunnelProvider::Cloudflare(CloudflareTunnel::Quick) => TunnelMode::Quick,
             TunnelProvider::Cloudflare(CloudflareTunnel::Named { .. }) => TunnelMode::Named,
         }
     }
-    /// What tells two settings apart, the token only by its digest: a run
-    /// compares the one it serves with the one just saved to know whether
-    /// to start again.
     pub fn identity(&self) -> String {
         let provider = match &self.provider {
             TunnelProvider::Cloudflare(CloudflareTunnel::Quick) => "cloudflare quick".to_owned(),
@@ -187,31 +134,19 @@ impl TunnelSetting {
     }
 }
 
-/// Why a device tunnel secret was revoked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SecretRevocation {
-    /// The device was unpaired (`pairing.cancel` of an active enrollment).
     Unpaired,
-    /// Its credential was revoked (`credential.revoke`).
     CredentialRevoked,
 }
 
-/// A tunnel secret could not be issued or revoked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SecretError {
-    /// The audit record was not stored. The secret was not handed out, or
-    /// on revoke the credential is already ended and a retry records the audit.
     Audit,
-    /// The secret file could not be read or written.
     Storage,
 }
 
-/// The paired devices' tunnel secrets. Issuing and revoking are audited.
-/// `accepts` and `authorize_lookup` consider only secrets whose credentials
-/// are still active.
 pub trait DeviceTunnelSecrets: Send + Sync {
-    /// The secret for `credential_id`, creating it on the first call.
-    /// A later call returns the same secret and writes no second audit.
     fn issue(
         &self,
         credential_id: &str,
@@ -219,8 +154,6 @@ pub trait DeviceTunnelSecrets: Send + Sync {
         initiator: &str,
     ) -> Result<[u8; 32], SecretError>;
 
-    /// Forget `credential_id`'s secret and record the revocation.
-    /// A credential that was never issued is already done.
     fn revoke(
         &self,
         credential_id: &str,
@@ -228,11 +161,8 @@ pub trait DeviceTunnelSecrets: Send + Sync {
         initiator: &str,
     ) -> Result<(), SecretError>;
 
-    /// Whether `presented` is an active paired device's secret.
-    /// The compare does not stop at the first match.
     fn accepts(&self, presented: &[u8]) -> bool;
 
-    /// Whether `mac` is `tunnel_lookup_mac` for an active secret, `gateway` and `nonce`.
     fn authorize_lookup(
         &self,
         gateway: &nessa_protocol::relay::GatewayKey,
@@ -241,7 +171,6 @@ pub trait DeviceTunnelSecrets: Send + Sync {
     ) -> bool;
 }
 
-/// Secrets kept in memory. Pairing tests use it; the gateway uses the file store.
 #[derive(Default)]
 pub struct MemoryDeviceSecrets {
     rows: std::sync::Mutex<Vec<MemorySecret>>,
@@ -253,7 +182,6 @@ struct MemorySecret {
 }
 
 impl MemoryDeviceSecrets {
-    /// Nothing issued.
     pub fn new() -> Self {
         Self::default()
     }
@@ -314,8 +242,6 @@ impl DeviceTunnelSecrets for MemoryDeviceSecrets {
     }
 }
 
-/// True when `presented` equals some secret. Every secret is compared, and
-/// a wrong length matches none. An empty list still runs one compare.
 pub fn any_match(presented: &[u8], secrets: &[[u8; 32]]) -> bool {
     use subtle::{Choice, ConstantTimeEq};
     let mut candidate = [0; 32];
@@ -334,7 +260,6 @@ pub fn any_match(presented: &[u8], secrets: &[[u8; 32]]) -> bool {
     bool::from(matched & length_ok)
 }
 
-/// True when `mac` is the lookup mac of some secret. Every secret is checked.
 pub fn any_mac(
     secrets: &[[u8; 32]],
     gateway: &nessa_protocol::relay::GatewayKey,
@@ -356,14 +281,12 @@ pub fn any_mac(
     bool::from(matched & Choice::from(u8::from(!secrets.is_empty())))
 }
 
-/// The running tunnel as the product reads it: its live status.
 #[derive(Clone)]
 pub struct TunnelView {
     pub status: watch::Receiver<TunnelStatus>,
 }
 
 impl TunnelView {
-    /// The address a reader can open now, when the tunnel is ready.
     pub fn address(&self) -> Option<TunnelAddress> {
         match &*self.status.borrow() {
             TunnelStatus::Ready(address) => Some(address.clone()),

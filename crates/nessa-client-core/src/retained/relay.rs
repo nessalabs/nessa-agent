@@ -198,7 +198,6 @@ fn spawn<T: Send + 'static>(
     thread::Builder::new()
         .name("nessa-reader-dial".into())
         .spawn(move || {
-            // A race already decided drops what this leg connected.
             let _ = results.send((leg, dial(timeout)));
         })
         .map(drop)
@@ -219,7 +218,6 @@ pub(crate) fn relay_leg(route: &RelayRoute, timeout: Duration) -> IoResult<TcpSt
             .ok_or_else(|| Error::from(ErrorKind::TimedOut))
     };
     let mut stream = connect_any(route.address.as_str(), deadline)?;
-    // Small preamble frames go out at once.
     stream.set_nodelay(true)?;
     let left = left()?;
     stream.set_write_timeout(Some(left))?;
@@ -234,7 +232,7 @@ pub(crate) fn relay_leg(route: &RelayRoute, timeout: Duration) -> IoResult<TcpSt
 /// resolves to that answers before `deadline`, trying each in turn, as a
 /// TCP connect by name does. The lookup itself waits as long as the system
 /// resolver does.
-pub(super) fn connect_any(address: &str, deadline: Instant) -> IoResult<TcpStream> {
+fn connect_any(address: &str, deadline: Instant) -> IoResult<TcpStream> {
     let mut refused = None;
     for address in address.to_socket_addrs()? {
         let left = deadline
@@ -249,8 +247,6 @@ pub(super) fn connect_any(address: &str, deadline: Instant) -> IoResult<TcpStrea
     Err(refused.unwrap_or_else(|| Error::from(ErrorKind::NotFound)))
 }
 
-// Transport adapter for the explicit enrolled record route. Its future
-// owns just one numeric connection and moves the connected socket out once.
 #[cfg(feature = "joined-record-pilot")]
 pub(crate) struct TokioJoinedDial;
 #[cfg(feature = "joined-record-pilot")]

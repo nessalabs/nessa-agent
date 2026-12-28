@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story } from "../../src/index.ts"
 import { replyText, seedConversation, waitForTurn } from "../turns.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 const WATCH_CALLS = 12
 const WATCHED_PREFIX = "Watched: "
@@ -62,11 +63,11 @@ export default story(
     })
 
     const prompt = "subscribe past per-conversation capacity"
-    await client.conversation.submit(client.conversation.prepare(conversationId, prompt))
+    await sendText(client, conversationId, prompt)
     const { turn } = await waitForTurn(
       client,
       conversationId,
-      new Set([firstTurn.executionId]),
+      new Set([firstTurn.turnId]),
       prompt,
       abort,
       "watch capacity turn to complete",

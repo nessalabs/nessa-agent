@@ -8,6 +8,7 @@ import { repoRoot } from "../src/capabilities.ts"
 import { systemProcesses } from "../src/process.ts"
 import {
   collectCrumbs,
+  collectFilledCode,
   collectRows,
   collectTiles,
   screenFindings,
@@ -159,10 +160,12 @@ async function measureRows(
   readonly hovered: readonly MeasuredRow[]
   readonly tiles: readonly MeasuredRow[]
   readonly crumbs: readonly MeasuredCrumb[]
+  readonly code: readonly string[]
 }> {
   const rest = await page.evaluate(collectRows, { scope: scope ?? null })
   const tiles = await page.evaluate(collectTiles, { scope: scope ?? null })
   const crumbs = await page.evaluate(collectCrumbs, { scope: scope ?? null })
+  const code = await page.evaluate(collectFilledCode)
   const hovered: MeasuredRow[] = []
   for (const row of rest.slice(0, HOVERED)) {
     await page
@@ -174,7 +177,7 @@ async function measureRows(
     const same = now.find((each) => each.key === row.key)
     if (same) hovered.push(same)
   }
-  return { rest, hovered, tiles, crumbs }
+  return { rest, hovered, tiles, crumbs, code }
 }
 
 async function launchBrowser(engine: string, channel?: string): Promise<Browser> {

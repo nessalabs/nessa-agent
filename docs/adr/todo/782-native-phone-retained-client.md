@@ -202,7 +202,7 @@ flowchart LR
 - `GatewayConfirmed` means this run's ranges were answered and the part, read back from disk, matched the digest. A partial part, a wrong range, or a digest mismatch is a fault. `reached` on that fault is not freshness.
 - The fetch reports the monotonic elapsed time of that fetch, including a local match that never dials and, when the file is not local, the status read that selects the gateway. That duration is the session clock, not model-generation latency. Busy-range retries wait on the injected pause; production composition uses `ThreadPause`. A stop during that wait returns within one stop slice and asks no later range. A spent fetch budget ends that same wait within one stop slice, asks no later range, and is unreachable.
 - Publication of a fetched part is one state. Waiting is the busy pause, and it ends when the caller stops or the fetch budget is spent. Fetching is a range read or the part re-read; the next source read is cancelled. Linking is the part sync and then the hard link, and `stop` shares one gate with that link: the call that takes the gate first wins. Linked means the output exists; a later failure to remove the part or to sync the directory keeps that fact and names the step. Stopped means cancellation won before the link, so this keep created no output. A stop after the link does not unpublish and does not replace a cleanup failure. An integrity or file failure that settled before the link keeps its cause.
-- `conversation.subscribe` remains the live view. It still does not advance the checkpoint. Command recovery stays in the outbox.
+- `conversation.followView` remains the live view. It still does not advance the checkpoint. Command recovery stays in the outbox.
 
 ### State
 

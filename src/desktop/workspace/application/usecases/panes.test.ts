@@ -42,7 +42,6 @@ const loaded = () =>
     read: "r",
   })
 
-/** Session ids per column, as drawn. */
 const drawn = (state: WorkspaceState) =>
   state.panes?.columns.map((column) => column.panes.map(shownBy))
 
@@ -107,7 +106,6 @@ describe("opening beside", () => {
       room: { width: 500, height: 800, spare: 240 },
     })
     expect(drawn(state)).toEqual([["a"], ["c"]])
-    // Folded for room, not by the person: their choice stands, and the fold lifts with room.
     expect(state.chrome.sidebar.folded).toBe(true)
     expect(state.chrome.sidebar.open).toBe(true)
   })
@@ -406,7 +404,6 @@ describe("what a split promises", () => {
       state,
     )
     expect(canOpenBeside(state, { side: "right", room: narrow })).toBe(false)
-    // Asked for no side, "beside" may stack: a row fits.
     expect(canOpenBeside(state, { room: narrow })).toBe(true)
   })
 

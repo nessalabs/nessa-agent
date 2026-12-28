@@ -1,6 +1,7 @@
 use super::ledger::Audited;
 use super::ports::{
-    GatewayOrigin, Release, Releases, Served, SetupAudit, StackError, Stacks, Subject,
+    GatewayOrigin, Release, Releases, Served, SetupAudit, Sizes, StackError, StackFile, Stacks,
+    Subject,
 };
 use super::session::{Press, SetupSession, View};
 use crate::domain::{is_region, Admission, Lifetime, OpenSetup, Profile};
@@ -44,19 +45,6 @@ pub enum DeskError {
     Unrecorded(String),
 }
 
-impl DeskError {
-    pub fn code(&self) -> &'static str {
-        match self {
-            Self::NoSetup => "aws_setup_not_open",
-            Self::Stale => "aws_setup_moved_on",
-            Self::UnknownProfile => "aws_profile_unknown",
-            Self::NoRegion => "aws_region_needed",
-            Self::Trouble(error) => error.code(),
-            Self::Unrecorded(_) => "aws_audit_unavailable",
-        }
-    }
-}
-
 type Session = SetupSession<Arc<dyn Stacks>, Arc<dyn Releases>>;
 
 struct Open {
@@ -88,6 +76,7 @@ struct Held {
 pub struct Desk {
     accounts: Arc<dyn Accounts>,
     source: Arc<dyn ReleaseSource>,
+    file: Arc<dyn StackFile>,
     audit: Arc<dyn SetupAudit>,
     poll: Duration,
     held: Mutex<Held>,
@@ -97,6 +86,7 @@ impl Desk {
     pub fn new(
         accounts: Arc<dyn Accounts>,
         source: Arc<dyn ReleaseSource>,
+        file: Arc<dyn StackFile>,
         audit: Arc<dyn SetupAudit>,
         poll: Duration,
         life: Lifetime,
@@ -104,6 +94,7 @@ impl Desk {
         Self {
             accounts,
             source,
+            file,
             audit,
             poll,
             held: Mutex::new(Held {
@@ -121,6 +112,10 @@ impl Desk {
 
     pub async fn profiles(&self) -> Vec<Profile> {
         self.accounts.profiles().await
+    }
+
+    pub fn template(&self, sizes: Option<&Sizes>) -> Result<String, StackError> {
+        self.file.text(sizes)
     }
 
     pub async fn begin(
@@ -185,7 +180,7 @@ impl Desk {
             held.open = Some(open);
             (view, session, work)
         };
-        tokio::spawn(async move { session.finish(work).await });
+        nessa_telemetry::spawn(async move { session.finish(work).await });
         Ok(view)
     }
 
@@ -228,7 +223,7 @@ impl Desk {
             let work = open.session.take(run, press, by).ok_or(DeskError::Stale)?;
             (open.view(), Arc::clone(&open.session), work)
         };
-        tokio::spawn(async move { session.finish(work).await });
+        nessa_telemetry::spawn(async move { session.finish(work).await });
         Ok(view)
     }
 

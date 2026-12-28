@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat, openChat } from "../pages/chat.ts"
 import { STEP_MS, replyText, seedConversation, waitForTurn } from "../turns.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 const THREE_PAGE_QUESTION = {
   message: "Three things before publishing the release notes",
@@ -60,12 +61,11 @@ export default story(
       ],
     })
     const prompt = "ask three release-notes questions"
-    await client.conversation.submit(client.conversation.prepare(conversationId, prompt))
+    await sendText(client, conversationId, prompt)
 
     const rowQuestions = async () => {
-      const { conversations } = await client.conversation.list({})
-      return conversations.find((each) => each.conversationId === conversationId)
-        ?.questions
+      const { items: conversations } = await client.sessions.list()
+      return conversations.find((each) => each.sessionId === conversationId)?.questions
     }
     const waiting = await waitFor(
       rowQuestions,
@@ -73,7 +73,7 @@ export default story(
       abort,
       "three-page question to appear on conversation row",
     )
-    const questionId = waiting?.[0]?.question
+    const questionId = waiting?.[0]?.questionSetId
     assert.ok(questionId)
 
     const window = await people.owner.window("chromium")
@@ -175,7 +175,7 @@ export default story(
       const { turn } = await waitForTurn(
         client,
         conversationId,
-        new Set([firstTurn.executionId]),
+        new Set([firstTurn.turnId]),
         prompt,
         abort,
         "three-page question turn to complete after last page",

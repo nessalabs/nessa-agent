@@ -445,6 +445,10 @@ export async function startWorld(
       if (!prepared) throw new NotReachedError(["world.local"])
       return prepared.gateway.directory
     },
+    get namespace() {
+      if (!prepared) throw new NotReachedError(["world.local"])
+      return prepared.gateway.namespace
+    },
     async restart(change = {}) {
       const command = prepared?.command
       if (!command) throw new NotReachedError(["world.local"])

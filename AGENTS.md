@@ -22,7 +22,8 @@ examples.
 ## Before you edit
 
 - [Gates](CODING_STANDARDS.md#gates) — the nineteen conditions a change is merged
-  on. Read them first; most review findings are one of these.
+  on. Read them first; most review findings are one of these. A compact generated
+  summary lives at [docs/gates.generated.md](docs/gates.generated.md).
 - [Source comments](CODING_STANDARDS.md#source-comments) — follow this rule in
   every source and test change.
 - [Organization across the repository](CODING_STANDARDS.md#organization-across-the-repository)
@@ -102,7 +103,7 @@ examples.
   [gate 19](CODING_STANDARDS.md#gates): where its check goes and how it is
   written.
 - [Adding a check to CI](CODING_STANDARDS.md#adding-a-check-to-ci) — CI rules,
-  new `nessa-*-core` crate registration, and diff-scoped local checks
+  how a new crate joins the shared steps, and diff-scoped local checks
   (`just test plan|unit|ci|kani|models`).
 
 A desktop pull request puts its verification on the PR as text: no

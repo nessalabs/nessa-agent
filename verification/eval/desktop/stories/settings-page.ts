@@ -243,7 +243,7 @@ export default story(
 
     for (const size of [SIZES[1], SIZES[3]]) {
       await page.setViewportSize(size)
-      await showCategory(page, "Workspace", abort)
+      await showCategory(page, "Appearance", abort)
       const { safe } = await readSafeCorner(page)
       await page.evaluate(
         (sel) => document.querySelector(sel)?.scrollTo({ top: 0 }),
@@ -293,7 +293,7 @@ export default story(
           headingSel: SETTINGS_HEADING,
         },
       )
-      assert.equal(after.text, "Workspace")
+      assert.equal(after.text, "Appearance")
       if (after.sidebar === "closed") {
         assert.ok(
           after.left >= safe,

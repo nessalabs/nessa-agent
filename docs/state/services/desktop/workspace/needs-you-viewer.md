@@ -67,7 +67,8 @@ is a modal over the chat, without the list.
 One floating pill answers the decision in front: Go sends the picked option,
 or the recommended one when nothing is picked; the letters pick (keys A to D,
 or 1 to 4); the chat icon opens a field for the person's own words; the voice
-icon is the decision call; Later moves on. An answer to an agent's ask is held
+icon is the decision call; Later moves on. A choice that picks a folder opens
+the folder window first, and Accept all leaves such a question to the person. An answer to an agent's ask is held
 for a few seconds with Undo before it leaves; that hold is
 [its own page](decision-answer-hold.md). When the asking thread leads or
 helps on an issue, "Open issue #n" closes the viewer and opens that issue's
@@ -164,7 +165,7 @@ waiting and confirmation as part of the flight. It does not check the wire guard
 2. **One answer at a time to a chat.** Send is disabled while an answer to the
    same chat is going, whatever ask it was for.
 3. **An answered ask is never offered again.** After delivery, the holder
-   reads `conversation.decisions`. It counts the answer only if that ask
+   reads `sessions.listDecisions`. It counts the answer only if that ask
    records a manual decision matching the submitted words. A missing read,
    a different or shortened answer, auto-pick or any other state leaves the
    answer unconfirmed. The person can check the chat.
@@ -186,7 +187,7 @@ is going and what is unsure, so opening it again only chooses what is in
 front. Whether a send may go is decided in one place, the reducer. The view asks it
 to start the send and sends the message only when the reducer took it.
 
-The outbox keeps the original `expectedAskId` through
+The outbox keeps the original `ifAskId` through
 [model selection and Retry](../../../../design/conversation-handoffs.md).
 The window checks the listed ask before selection and dispatch. The
 [gateway checks the exact ask](../../../../design/agent-thread-tools.md)

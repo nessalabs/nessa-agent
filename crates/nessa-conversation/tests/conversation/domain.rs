@@ -1,16 +1,13 @@
-//! Who a deleted conversation answers, tested without storage, a runtime, or
-//! an agent. The summary rules are tested where they live, in
-//! `nessa-protocol/tests/conversation/summary.rs`.
 use super::{
     Conversation, ConversationDeletion, DeletionContradiction, ProviderSessionErasure,
     ProviderSessionLink,
 };
 use crate::domain::Creation;
+use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 
 fn deletion(request: &str) -> ConversationDeletion {
     ConversationDeletion::new(
@@ -49,26 +46,19 @@ fn a_tombstone_keeps_the_first_decision_and_reads_its_history_once() {
     assert_eq!(first.provider_erasure(), None);
     let session = ExecutionSessionId::new("provider-session").unwrap();
 
-    // The same decision completes it with what its history named.
     let read = first.followed_by(&first.after_reading(Some(session.clone())));
     assert_eq!(read.request(), "delete-1");
     assert_eq!(
         read.provider_session(),
         &ProviderSessionLink::Recorded(session.clone())
     );
-    // Read once: an erased history read later names nothing, and that is not
-    // allowed to overwrite what was read before it was erased.
     assert_eq!(read.after_reading(None), read);
     assert_eq!(read.followed_by(&first.after_reading(None)), read);
-    // A later delete by another request changes nothing about who decided,
-    // and cannot carry the first's progress anywhere.
     assert_eq!(first.followed_by(&deletion("delete-2")), first);
     assert_eq!(
         first.followed_by(&deletion("delete-2").after_reading(Some(session.clone()))),
         first
     );
-    // A history that named no provider session is read too, and settles the
-    // provider session at once: there is nothing to ask the agent.
     let absent = first.followed_by(&first.after_reading(None));
     assert_eq!(absent.provider_session(), &ProviderSessionLink::Absent);
     assert_eq!(
@@ -76,8 +66,6 @@ fn a_tombstone_keeps_the_first_decision_and_reads_its_history_once() {
         Some(ProviderSessionErasure::NoProviderSession)
     );
 
-    // What became of the agent's record is settled once, only for a session
-    // that was read, and never as "no provider session" for one that was.
     assert_eq!(
         first.after_provider_erasure(ProviderSessionErasure::Deleted),
         first
@@ -95,14 +83,12 @@ fn a_tombstone_keeps_the_first_decision_and_reads_its_history_once() {
         settled.after_provider_erasure(ProviderSessionErasure::Deleted),
         settled
     );
-    // Erased only once that is settled, and for good.
     assert_eq!(read.after_erasure(), None);
     let finished = settled.followed_by(&settled.after_erasure().unwrap());
     assert!(finished.erased());
     assert_eq!(finished.followed_by(&settled), finished);
     assert!(finished.followed_by(&deletion("delete-2")).erased());
 
-    // What gets written down is held to the creator's rule.
     for (surface, request) in [("", "delete"), ("panel", "line\nbreak")] {
         assert!(ConversationDeletion::new(
             OrganizationId::new("org").unwrap(),
@@ -117,8 +103,6 @@ fn a_tombstone_keeps_the_first_decision_and_reads_its_history_once() {
 
 #[test]
 fn the_first_decision_stands_whatever_the_repository_does() {
-    // A repository that only persists what `deleted` returns, handed every
-    // later delete as it comes.
     let decided = owned().deleted(deletion("delete-1")).unwrap();
     let from_phone = ConversationDeletion::new(
         OrganizationId::new("org").unwrap(),
@@ -131,7 +115,6 @@ fn the_first_decision_stands_whatever_the_repository_does() {
     let still = decided.clone().deleted(from_phone).unwrap();
     assert_eq!(still.deletion(), decided.deletion());
     assert_eq!(still.deletion().unwrap().surface(), "panel");
-    // The same decision carries it further, and only further.
     let read = deletion("delete-1").after_reading(None);
     let further = still.deleted(read.clone()).unwrap();
     assert_eq!(further.deletion(), Some(&read));
@@ -142,7 +125,6 @@ fn the_first_decision_stands_whatever_the_repository_does() {
 #[test]
 fn the_deciding_request_is_the_same_caller_on_the_same_surface_asking_again() {
     let decided = deletion("delete-1");
-    // A repeat of the request, later, is the same decision.
     let repeat = ConversationDeletion::new(
         OrganizationId::new("org").unwrap(),
         PrincipalId::new("person").unwrap(),
@@ -152,8 +134,6 @@ fn the_deciding_request_is_the_same_caller_on_the_same_surface_asking_again() {
     )
     .unwrap();
     assert!(decided.is_same_decision(&repeat));
-    // The same request identifier from another surface, principal or
-    // organization, or another request, is not.
     for other in [
         ConversationDeletion::new(
             OrganizationId::new("org").unwrap(),
@@ -180,7 +160,6 @@ fn the_deciding_request_is_the_same_caller_on_the_same_surface_asking_again() {
     ] {
         let other = other.unwrap();
         assert!(!decided.is_same_decision(&other));
-        // Nor can it carry the decision's progress.
         assert_eq!(
             decided.followed_by(&other.after_reading(None)),
             decided,
@@ -192,7 +171,6 @@ fn the_deciding_request_is_the_same_caller_on_the_same_surface_asking_again() {
 #[test]
 fn a_restored_tombstone_that_contradicts_itself_or_its_conversation_is_refused() {
     let session = || ProviderSessionLink::Recorded(ExecutionSessionId::new("provider").unwrap());
-    // Progress no deletion reaches.
     for (link, erasure, erased) in [
         (
             ProviderSessionLink::Unread,
@@ -211,8 +189,6 @@ fn a_restored_tombstone_that_contradicts_itself_or_its_conversation_is_refused()
         ),
         (ProviderSessionLink::Unread, None, true),
         (session(), None, true),
-        // Read as naming none, or as unreadable, and left unsettled: reading
-        // settles both at once, so no deletion stands there.
         (ProviderSessionLink::Absent, None, false),
         (ProviderSessionLink::Unknown, None, false),
         (
@@ -231,7 +207,6 @@ fn a_restored_tombstone_that_contradicts_itself_or_its_conversation_is_refused()
             Err(DeletionContradiction::ImpossibleProgress)
         );
     }
-    // And every state a deletion does reach is accepted.
     for (link, erasure, erased) in [
         (ProviderSessionLink::Unread, None, false),
         (session(), None, false),
@@ -250,8 +225,6 @@ fn a_restored_tombstone_that_contradicts_itself_or_its_conversation_is_refused()
         assert!(ConversationDeletion::restore(deletion("delete-1"), link, erasure, erased).is_ok());
     }
 
-    // A tombstone naming anybody but the owner, in its organization, or dated
-    // before the conversation, cannot stand beside it.
     let stranger = ConversationDeletion::new(
         OrganizationId::new("org").unwrap(),
         PrincipalId::new("stranger").unwrap(),
@@ -291,10 +264,6 @@ fn a_restored_tombstone_that_contradicts_itself_or_its_conversation_is_refused()
     assert!(owned().deleted(deletion("delete-1")).is_ok());
 }
 
-/// Ownership is a record fact that deletion does not change: the deleted
-/// conversation is still its owner's, to finish deleting, and nobody
-/// else's. Who is told it was deleted is the access policy's
-/// (`tests/conversation/access_policy.rs`).
 #[test]
 fn a_deleted_conversation_is_still_only_its_owners() {
     let conversation = owned();
@@ -349,10 +318,6 @@ fn every_restored_tombstone_state_is_accepted_or_refused_by_the_rule() {
         Some(E::NotSupported),
         Some(E::NoHandler),
     ];
-    // The rule, stated from what a deletion does: reading a history that
-    // named nothing, or finding none to read, settles it in the same step;
-    // a session that was read is settled only by asking about it; and only a
-    // settled deletion can be finished.
     let reachable = |link: &ProviderSessionLink, erasure: Option<E>, erased: bool| {
         let settled = match link {
             ProviderSessionLink::Unread => erasure.is_none(),
@@ -392,7 +357,7 @@ fn every_restored_tombstone_state_is_accepted_or_refused_by_the_rule() {
 
 #[test]
 fn a_record_created_past_the_latest_time_is_refused() {
-    use nessa_protocol::conversation::domain::LATEST_TIME_MS;
+    use nessa_session_view::domain::LATEST_TIME_MS;
     let created = |at: u64| {
         Creation::new(
             nessa_auth::domain::Owner::person(

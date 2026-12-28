@@ -13,6 +13,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { fillNewProject, openNewProject } from "../../desktop/pages/new-project.ts"
 import { chat, chooseRowAction } from "../pages/chat.ts"
 import { STEP_MS, replyText, waitForTurn } from "../turns.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -100,15 +101,15 @@ export default story(
         }
 
         await flow.waitFor({ state: "detached", timeout: STEP_MS })
-        const { channels } = await client.channels.list()
+        const { channels } = await everyProject(client)
         const listed = channels.find((each) => each.name === options.name)
         assert.ok(listed, `gateway must list channel ${options.name}`)
         assert.equal(listed.coordinatorOn, true)
-        const coordinatorConversationId = listed.coordinatorConversationId
+        const coordinatorConversationId = listed.coordinatorSessionId
         assert.ok(coordinatorConversationId)
         assert.equal("coordinatorPlacement" in listed, false)
         assert.equal("threadPlacement" in listed, false)
-        return { ...listed, coordinatorConversationId }
+        return { ...listed, coordinatorSessionId: coordinatorConversationId }
       }
 
       const made = await makeChannel({
@@ -118,7 +119,7 @@ export default story(
         resource,
       })
       assert.equal(made.folderMade, true)
-      assert.ok(made.folder.includes(`/channels/${made.channelId}`))
+      assert.ok(made.folder.includes(`/channels/${made.projectId}`))
       assert.equal(existsSync(made.folder), true)
 
       await codex.queueTurn({
@@ -170,7 +171,7 @@ export default story(
 
       const { turn: madeTurn } = await waitForTurn(
         client,
-        made.coordinatorConversationId,
+        made.coordinatorSessionId,
         new Set(),
         madePrompt,
         abort,
@@ -182,27 +183,25 @@ export default story(
       const childMatch = /child=([0-9a-f-]{36})/.exec(madeReply)
       assert.ok(childMatch, `expected child thread id in ${madeReply}`)
       const childId = childMatch[1]
-      const listedChild = (await client.conversation.list({})).conversations.find(
-        (each) => each.conversationId === childId,
+      const listedChild = (await client.sessions.list()).items.find(
+        (each) => each.sessionId === childId,
       )
-      assert.equal(listedChild?.channelId, made.channelId)
+      assert.equal(listedChild?.projectId, made.projectId)
 
       const beforeFork = new Set(
-        (await client.conversation.list({})).conversations.map(
-          (each) => each.conversationId,
-        ),
+        (await client.sessions.list()).items.map((each) => each.sessionId),
       )
-      await chooseRowAction(window.page, made.coordinatorConversationId, "Fork", abort)
+      await chooseRowAction(window.page, made.coordinatorSessionId, "Fork", abort)
       const fork = await waitFor(
         async () => {
-          const { conversations } = await client.conversation.list({})
-          return conversations.find((each) => !beforeFork.has(each.conversationId))
+          const { items: conversations } = await client.sessions.list()
+          return conversations.find((each) => !beforeFork.has(each.sessionId))
         },
         (found) => found !== undefined,
         abort,
         "fork of channel chat to appear in conversation list",
       )
-      assert.equal(fork?.channelId, made.channelId)
+      assert.equal(fork?.projectId, made.projectId)
 
       const there = await makeChannel({
         name: `eval-chosen-${world.id}`,
@@ -222,7 +221,7 @@ export default story(
         .click({ timeout: STEP_MS })
       const { turn: chosenTurn } = await waitForTurn(
         client,
-        there.coordinatorConversationId,
+        there.coordinatorSessionId,
         new Set(),
         chosenPrompt,
         abort,

@@ -4,6 +4,7 @@ import { gatewayHost } from "../../src/desktop-host.mjs"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 const MESSAGE = ".workspace-message[data-role]"
 
@@ -38,7 +39,7 @@ export default story(
 
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
     const pageErrors: string[] = []
-    let subscribeCalls = 0
+    let viewFollows = 0
     try {
       await context.addInitScript(gatewayHost, { endpoint, credential })
       const page = await context.newPage()
@@ -52,7 +53,7 @@ export default story(
           try {
             const raw = typeof payload === "string" ? payload : payload.toString("utf8")
             const frame = JSON.parse(raw) as { method?: string }
-            if (frame.method === "conversation.subscribe") subscribeCalls += 1
+            if (frame.method === "sessions.followView") viewFollows += 1
           } catch {
             return
           }
@@ -75,15 +76,13 @@ export default story(
         "initial answer to render in transcript",
       )
 
-      const subscribesBefore = subscribeCalls
+      const followsBefore = viewFollows
       for (let i = 1; i <= 3; i += 1) {
         const marker = `message-sync-live-${i}`
         await agent.queueTurn({
           steps: [{ do: "text", chunks: [marker] }, { do: "end" }],
         })
-        await client.conversation.submit(
-          client.conversation.prepare(chatId, `external live prompt ${i}`),
-        )
+        await sendText(client, chatId, `external live prompt ${i}`)
         await waitFor(
           () =>
             page.evaluate(
@@ -99,7 +98,7 @@ export default story(
         )
         await waitFor(
           async () => {
-            const view = await client.conversation.read(chatId)
+            const view = await client.sessions.get({ sessionId: chatId })
             return (
               view.messages.at(-1)?.status === "completed" &&
               JSON.stringify(view.messages).includes(marker)
@@ -112,9 +111,9 @@ export default story(
       }
 
       assert.equal(
-        subscribeCalls,
-        subscribesBefore,
-        "active live message delivery must not open additional conversation.subscribe streams",
+        viewFollows,
+        followsBefore,
+        "active live message delivery must not open additional follows",
       )
       assert.deepEqual(
         pageErrors,

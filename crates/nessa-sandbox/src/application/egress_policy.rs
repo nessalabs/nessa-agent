@@ -189,12 +189,3 @@ impl EgressAllowSet {
         Ok(allowed)
     }
 }
-
-pub struct NoProfileConnectors;
-
-#[async_trait]
-impl ProfileGitHosts for NoProfileConnectors {
-    async fn github_hosts(&self, _conversation: &str) -> Result<Vec<HostName>, EgressError> {
-        Ok(Vec::new())
-    }
-}

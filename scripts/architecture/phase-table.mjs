@@ -130,7 +130,11 @@ export function untitledViolations(table, changed) {
   const named = new Set()
   for (const path of changed)
     for (const row of Object.values(table.phases))
-      if (row.repository === HOME && row.creates.some((entry) => covers(entry, path)))
+      if (
+        row.repository === HOME &&
+        row.done !== true &&
+        row.creates.some((entry) => covers(entry, path))
+      )
         named.add(ownerOf(table, path))
   return [...named].map(
     (phase) =>
@@ -140,14 +144,14 @@ export function untitledViolations(table, changed) {
 
 const inventoryPatterns = {
   store: [
-    /\bnessa_local_database::open\w*\b/,
+    /\bnessa_data::local::open\w*\b/,
     /\bopen_encrypted\b/,
-    /\buse\s+(?:::)?nessa_local_database::\{[^}]*\bopen\w*\b/,
+    /\buse\s+(?:::)?nessa_data::local::\{[^}]*\bopen\w*\b/,
     /\b(?:PgPool|PgPoolOptions|PgConnection)\b/,
     /\b(?:tokio_postgres|deadpool_postgres)::/,
   ],
   connection: /\bConnection::open\w*\b/,
-  sqlite: /\b(?:rusqlite|nessa_local_database)\b/,
+  sqlite: /\b(?:rusqlite|nessa_data::local)\b/,
   loop: /\b(?:tokio::spawn|task::spawn|thread::spawn|JoinSet)\b/,
   map: /\b(?:Mutex|RwLock)<\s*(?:std::collections::)?(?:Hash|BTree)(?:Map|Set)\b/,
 }
@@ -171,7 +175,7 @@ export function withoutTestModules(masked) {
 export function inventoryHits(path, source) {
   path = normalizedPath(path)
   if (/(?:^|\/)tests?(?:\/|\.rs$)/.test(path)) return []
-  if (path.startsWith("crates/nessa-local-database/")) return []
+  if (path.startsWith("crates/nessa-data/src/local/")) return []
   const code = withoutTestModules(maskRustNonCode(source))
   const kinds = []
   if (
@@ -407,10 +411,17 @@ const git = (root, args) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
 
 function diffOf(root, base) {
-  const files = changedFiles(git(root, ["diff", "--name-status", "-M", base, "HEAD"]))
+  const files = changedFiles(
+    git(root, ["diff", "--name-status", "-M", "-l0", base, "HEAD"]),
+  )
   return {
     changed: files.flatMap((file) => file.paths),
     added: newPaths(files),
+    renamedFrom: new Map(
+      files
+        .filter(({ status }) => status === "R")
+        .map(({ paths: [from, to] }) => [to, from]),
+    ),
   }
 }
 
@@ -464,11 +475,15 @@ export function phaseChecks(root, phase, base) {
 
 export function pullRequestChecks(root, title, base) {
   const phase = titlePhase(title)
+  const { changed, added, renamedFrom } = diffOf(root, base)
   const shrinks = hasTable(root, base)
-    ? addedAllowlistEntries(allowlistAt(root, base), allowlistAt(root, "HEAD"))
+    ? addedAllowlistEntries(
+        allowlistAt(root, base),
+        allowlistAt(root, "HEAD"),
+        renamedFrom,
+      )
     : []
   if (phase) return { phase, failures: [...phaseChecks(root, phase, base), ...shrinks] }
-  const { changed, added } = diffOf(root, base)
   return {
     phase,
     failures: [

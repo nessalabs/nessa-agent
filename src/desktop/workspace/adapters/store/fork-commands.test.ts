@@ -1,4 +1,3 @@
-/** Forking a session: the source's fork, then the new session opened in place. */
 import { expect, it } from "vitest"
 import { fakeSource, settle, testStore } from "../../testing"
 import { paneShowingSession } from "../../application/workspace-state"

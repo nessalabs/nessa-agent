@@ -100,9 +100,6 @@ pub enum WireRead {
     },
 }
 
-/// Alias kept for the gateway's read path.
-pub type AcceptedRead = WireRead;
-
 /// A screenshot response that is safe to hand to an agent.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ShotWire {
@@ -126,9 +123,6 @@ pub enum ShotWire {
         request: RequestId,
     },
 }
-
-/// Alias kept for the gateway's screenshot path.
-pub type AcceptedShot = ShotWire;
 
 /// What the host was asked to do.
 #[derive(Clone, Debug, Eq, PartialEq)]

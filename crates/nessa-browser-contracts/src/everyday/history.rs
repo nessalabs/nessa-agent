@@ -52,10 +52,12 @@ impl History {
     pub fn restore(entries: Vec<PageUrl>, index: Option<usize>, omitted: usize) -> Self {
         let mut omitted = omitted;
         let mut entries = entries;
+        let mut index = index;
         if entries.len() > MAX_HISTORY_ENTRIES {
             let drop = entries.len() - MAX_HISTORY_ENTRIES;
             entries.drain(0..drop);
             omitted = omitted.saturating_add(drop);
+            index = index.map(|index| index.saturating_sub(drop));
         }
         let index = if entries.is_empty() {
             None

@@ -13,7 +13,6 @@ import {
   setDraft,
 } from "../../application/usecases"
 
-/** Local drafts and tabs; remote operations use ConversationEffects. */
 export const localConversationGateway: ConversationGateway = {
   openConversation,
   chooseModel,

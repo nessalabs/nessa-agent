@@ -11,12 +11,25 @@ summary: A project in the Tasks layout opens on its lead's chat and keeps a row
 sources:
   - docs/state/tla/services/desktop/workspace/ProjectTabs.tla
   - src/desktop/issues/model/project-tabs.ts
+  - src/desktop/issues/model/space.ts
+  - src/desktop/issues/model/app-places.ts
+  - src/desktop/issues/adapters/store/app-tabs-commands.ts
+  - src/desktop/issues/ui/app-homes.tsx
   - src/desktop/issues/adapters/store/places-slice.ts
   - src/desktop/issues/adapters/store/project-tabs-root.ts
   - src/desktop/issues/adapters/store/project-tabs-commands.ts
   - src/desktop/issues/ui/project-page.tsx
+  - src/desktop/issues/ui/tab-strip.tsx
+  - src/desktop/issues/ui/tab-list.tsx
+  - src/desktop/issues/ui/tab-button.tsx
   - src/desktop/issues/ui/tab-keys.ts
+  - src/desktop/issues/ui/keep-focus.ts
+  - src/desktop/browser/page-keyboard.ts
   - src/desktop/issues/ui/new-tab.tsx
+  - src/desktop/issues/ui/library-new-tab.tsx
+  - src/desktop/issues/ui/home-tab.tsx
+  - src/desktop/issues/ui/artifact-tab.tsx
+  - src/desktop/issues/ui/chat-bubble.tsx
   - src/desktop/issues/model/new-tab.ts
   - src/desktop/issues/model/tab-width.ts
 diagramLinks: {}
@@ -68,11 +81,75 @@ front there. A double click always goes to the lead with the caret in its
 composer. Closing the front tab hands the front to its right neighbour, else
 its left, else the lead.
 
+## Spaces
+
+A project is one kind of **Space**: a home with tabs beside it. The others are
+the loose tabs under Recents (no home), the Library and an app. All four keep
+their tabs in the same slice and change them with the same functions.
+`model/space.ts` is the one table of what each Space's home is and which kinds
+of tab may open in it, and the slice asks it on every step that adds a tab. A
+step it refuses changes nothing. The one exception is a page a person puts in
+a split, which follows its pane. An app opens nothing until it
+has an answer, which the slice keeps in `apps`.
+
+Projects, loose tabs, the Library and apps show this way. An app's home is its own page,
+drawn by `ui/app-homes.tsx` over the project page and kept mounted while a tab
+is in front, so the app is never loaded again. An app asks for a tab through
+its page's bridge, and `appTabOpened` puts it in the app's Space once
+`appOpeningsAnswered` has kept the gateway's answer ([an app's tabs](../../../../../design/features/desktop/app-tabs.md)).
+`appClosed` takes the Space away when the app is removed, or is unpinned with
+no tabs left.
+
+An app's page can be a tab as well (`kind: "view"`): one the app asked for in its
+own Space, or one the person added to a project from its New tab. `AppHomes`
+draws those over the project page too, one frame for each tab's id, for as long
+as a tab with that id is open or parked (`selectAppTabs`).
+
+An app that keeps chats is shown in place of the project made for it. The
+installed list says which project that is, `appsListed` keeps it in
+`appProjects`, and `adapters/store/project-tabs-root.ts` turns every step that
+names that project into the same step in the app's Space. Its tabs and parked
+tabs move there once, when the window first learns it. The rules are in
+[Spaces](../../../../../design/features/issues/spaces.md).
+
+## The Library's tabs
+
+The Library's home is its page. An artifact opened there is a tab, one for each
+artifact, and web pages and chats stand beside it. An artifact's chat is drawn
+by the workspace's panes in a column beside the artifact, so while it shows,
+the focused pane holds it. The rules are LIBTAB-001 to LIBTAB-012 in
+[Library tabs](../../../../../design/features/desktop/library-tabs.md).
+
+```mermaid
+stateDiagram-v2
+    [*] --> Alone: opened from the Library
+    Alone --> Beside: Show chat, its chat exists
+    Alone --> Fresh: Show chat, its chat was deleted
+    Beside --> Alone: Hide chat
+    Fresh --> Alone: Hide chat
+    Beside --> Alone: that chat is deleted
+    Fresh --> Alone: that chat is deleted
+    Alone --> Gone: the artifact is deleted
+    Beside --> Gone: the artifact is deleted
+    Fresh --> Gone: the artifact is deleted
+    Gone --> [*]: close
+```
+
+- **Fresh** is a new chat whose first message carries the artifact. The draft
+  holds that artifact until the message is sent.
+- When the window does not list the chat, it asks the chat's computer whether
+  the chat was deleted. Until it says so the bubble is off and no new chat
+  starts, since the chat may only be archived.
+- A chat leaving the list makes the open tab read its artifact again, because
+  the gateway sends no change for a chat it no longer has.
+
 ## Who owns what
 
 | Fact | Owner | How the page reads it |
 | --- | --- | --- |
 | Which place shows (all tasks, a task page, a project, the panes) | Issues places slice (`shown`) | `selectIssuesShown` |
+| What a Space's home is, and what may open in it | `model/space.ts`; for an app, the last answer in the places slice (`apps`) | `homeOf`, `mayOpen` |
+| Which project is an app's own | the gateway's installed list, held in the places slice (`appProjects`) | `selectAppProjects`, `placeOfProject` |
 | Each project's tabs and its front tab | Issues places slice (`projects`), changed only by `model/project-tabs.ts` | `selectProjectTabs` |
 | Whether the New task dialog is open | Issues places slice (`creating`) | `selectCreating` |
 | Which conversation is drawn in the panes | the workspace's focused pane | `selectInFront` |
@@ -192,6 +269,7 @@ that is no longer in front.
 | Chord | Lead | Tasks, a task, Chats, a chat | Browser | New tab |
 | --- | --- | --- | --- | --- |
 | Command-T | New tab (page) | New tab (page) | New tab (page) | New tab (page) |
+| Command-1 to Command-9 | the tab in that place (page) | the tab in that place (page) | the tab in that place (page) | the tab in that place (page) |
 | Command-L | left alone | left alone | address bar, selected | its field, selected |
 | Command-W (app window) | the window's: close the pane | close the tab | close the tab | close the tab |
 | Option-Command-W, Shift-Command-W (browser) | nothing | close the tab | close the tab | close the tab |
@@ -213,7 +291,18 @@ installed app window, which hands it Shift-Command-W. So there the page
 closes a tab with Option-Command-W, and takes Shift-Command-W for an
 installed app window; the × tooltip names the first.
 
-Command-W is the one chord a tab takes over from the window (`takesOver`).
+Command-1 to Command-9 count the row as it is drawn (`stripIds`): the home tab
+first, then each tab, without the parked ones. Nine is the ninth tab, not the
+last, and a number past the last tab does nothing. When no row is drawn (a
+project with only its lead, or a single tab in Recents), the page leaves the
+chord alone and Command-1 to Command-4 stay the window's pane keys. The caret
+goes to the chat or terminal that comes forward; if any other tab takes the
+focused element away, focus goes to that tab. The number of the chat or
+terminal already in front brings the caret back to it. A shared project's row
+(`shared-project.tsx`) answers the same keys.
+
+Command-W and Command-1 to Command-4 are the chords a tab takes over from the
+window (`takesOver`).
 The page's keys listen as the event comes down (`useKeyBindings`' `over`),
 so they hear it before the window's whatever the mounting order; a key the
 page acts on is marked taken and the window's keys leave it. While the page
@@ -226,17 +315,25 @@ default is still prevented, the same rule as the window's own keys
 (`docs/design/workspace-shortcuts.md`). Apart from what `takesOver` names, no
 tab chord may be one the window already binds. `tab-keys.test.ts` checks every
 tab type against every chord on a Mac and elsewhere, in the app window and a
-browser: one answer at most, the front tab's own first, and only Command-W
-overlaps `workspaceShortcuts` (its `closePane`). `key-bindings.test.ts`
+browser: one answer at most, the front tab's own first, and only Command-W and
+Command-1 to Command-4 overlap `workspaceShortcuts` (its `closePane` and
+`focusPane1` to `focusPane4`). `key-bindings.test.ts`
 checks that a page that takes a chord hides it from the window's keys, a page
 that answers nothing does not, and a page key that throws still keeps it. The stress step
 `projectTabs` presses the surface's close chords on New tabs: the tab goes,
 its neighbour comes forward with focus on its tab, nothing opens in its place,
 no pane under the page closes, and a repeat closes nothing, on the lead too.
 
-Keys reach the page only while the caret is in Nessa's own page. When the
-caret is inside the web page a browser tab draws, that native view gets the
-key first, as it does for every window key.
+When the caret is inside the web page a browser tab draws, that native view
+gets the key first, as it does for every window key. On a Mac the app menu
+(`src-tauri/src/app_menu.rs`) holds Command-T, Command-L, Command-W and
+Command-1 to Command-9 and passes the key on, because the default menu would
+close the whole window on Command-W and the page would swallow the rest. The
+first three give the keyboard back to Nessa's page at once. A number leaves it
+in the web page until something else is in front or the caret goes to a chat
+(`src/desktop/browser/page-keyboard.ts`), so a number with no tab, or the
+page's own, never interrupts typing there. Windows and Linux have no such menu, so there these keys work once
+Nessa's own page has the keyboard.
 
 ## Tab widths
 

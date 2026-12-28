@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react"
 import type { OwnerChoice, TeamOwner } from "../model/owner"
 import type { Shown } from "../model/team-reads"
+import { DesktopIcon } from "../../ui/icons"
 import { MoveOwnerDialog } from "./move-owner-dialog"
 import { PeopleSection, type PeopleList } from "./people-section"
 import { OwnerMark } from "./team-marks"
@@ -26,22 +27,21 @@ export function ProjectAccess({
   if (!owner) return null
   return (
     <div className="teams-access">
-      <div className="teams-card" data-flat>
+      <div className="teams-card">
         <div className="teams-item">
           <span className="teams-row-text">
-            <span className="teams-row-name">Owner</span>
+            <span className="teams-row-name teams-owner-label">Owner</span>
           </span>
-          <span className="teams-row-side teams-owner">
+          <button
+            type="button"
+            className="teams-owner-button"
+            aria-label={`Owner: ${owner.name}. Change owner`}
+            onClick={() => setPicking(true)}
+          >
             <OwnerMark owner={owner.owner} name={owner.name} />
             <span className="teams-owner-name">{owner.name}</span>
-            <button
-              type="button"
-              className="teams-text-button"
-              onClick={() => setPicking(true)}
-            >
-              Change…
-            </button>
-          </span>
+            <DesktopIcon name="chevronRight" size={12} />
+          </button>
         </div>
       </div>
       <PeopleSection
@@ -50,14 +50,13 @@ export function ProjectAccess({
         people={people}
         total={owner.people}
         empty="Nobody yet"
-        flat
       />
       {shared ?? (
         <div className="teams-section">
           <div className="teams-section-head">
             <h3>Shared with</h3>
           </div>
-          <div className="teams-card" data-flat>
+          <div className="teams-card">
             <p className="teams-empty">No one else</p>
           </div>
         </div>

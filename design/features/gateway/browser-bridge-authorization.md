@@ -84,32 +84,11 @@ A refused send leaves the stamp and its record as they were.
 
 ## Requirements
 
-- **BRIDGE-001**: A `browser_*` rule with no site is not a grant. A rule is
-  one tool on one site: a read rule does not answer opening or acting, and a
-  rule for one site does not answer another site. Reading a site is one rule,
-  stored under `browser_read`; a rule under `browser_tabs` or
-  `browser_screenshot` is refused (BREAD-011). Opening pages is
-  `browser_navigate`, clicking and typing is `browser_act`. In Ask nothing
-  skips the card; in Auto only reading and opening do; in Full access every
-  tool does. Below Full access an action is never sent on the access level
-  alone.
+- **BRIDGE-001**: A `browser_*` rule with no site is not a grant. A rule is one tool on one site: a read rule does not answer opening or acting, and a rule for one site does not answer another site. Reading a site is one rule, stored under `browser_read`; a rule under `browser_tabs` or `browser_screenshot` is refused (BREAD-011). Opening pages is `browser_navigate`, clicking and typing is `browser_act`. In Ask nothing skips the card; in Auto only reading and opening do; in Full access every tool does. Below Full access an action is never sent on the access level alone.
   Required scenarios: acts-follow-the-access-level, rules-scoped-to-tool-and-site
-- **BRIDGE-002**: `browser.use` allows only the person's own chat, only when
-  agent access is on, or local-gateway-only and this gateway is local, and
-  only for a site on the allowlist. The grant keeps the policy revision from
-  when it was stamped. A send at another revision is refused. A call that
-  skipped the card is refused on send once the chat's access level no longer
-  skips that tool.
+- **BRIDGE-002**: `browser.use` allows only the person's own chat, only when agent access is on, or local-gateway-only and this gateway is local, and only for a site on the allowlist. The grant keeps the policy revision from when it was stamped. A send at another revision is refused. A call that skipped the card is refused on send once the chat's access level no longer skips that tool.
   Required scenarios: host-follows-policy, mode-still-skips
-- **BRIDGE-003**: Remembering, listing, and removing a site rule record the
-  site, the effect change, and who did it. A refused grant writes no rule. A
-  refused send keeps the stamp's record. Every browser call, reading or
-  acting, writes one audit trail: the card and who answered it, or why it was
-  not shown, whether a rule was kept or why not, and the basis the call runs
-  on (the card, the access level, or the rule id). An open or act whose basis
-  cannot be written does not run. The stop, the access level and the rule are
-  checked again after that row is written, right before the page is touched.
-  A repeated request id is recorded as a replay of the stored answer.
+- **BRIDGE-003**: Remembering, listing, and removing a site rule record the site, the effect change, and who did it. A refused grant writes no rule. A refused send keeps the stamp's record. Every browser call, reading or acting, writes one audit trail: the card and who answered it, or why it was not shown, whether a rule was kept or why not, and the basis the call runs on (the card, the access level, or the rule id). An open or act whose basis cannot be written does not run. The stop, the access level and the rule are checked again after that row is written, right before the page is touched. A repeated request id is recorded as a replay of the stored answer.
   Required scenarios: audit-history, call-basis-recorded
 
 ## Plan
@@ -180,8 +159,8 @@ held, nine negative controls caught.
 ## Verification
 
 - `crates/nessa-conversation/tests/conversation/browser_bridge_grant.rs`
-- `crates/nessa-conversation/tests/conversation/browser_policy_table.rs`
-- `crates/nessa-conversation/tests/conversation/permission_rule_site.rs`
+- `crates/nessa-conversation-stores/tests/conversation/browser_policy_table.rs`
+- `crates/nessa-conversation-stores/tests/conversation/permission_rule_site.rs`
 - `crates/nessa-conversation/tests/conversation/browser_site.rs`
 - The `rule.grant` rows in `permission_rules/cedar/evaluator.rs`.
 

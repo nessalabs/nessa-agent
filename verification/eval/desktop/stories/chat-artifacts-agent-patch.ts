@@ -7,7 +7,7 @@ export default story(
   {
     rule: "ARTIFACT-003",
     scenario: "agent-patch-keeps-person-edit",
-    needs: ["world.local", "agent.mock", "artifact.versions"],
+    needs: ["world.local", "agent.mock", "artifacts.listVersions"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {

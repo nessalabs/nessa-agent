@@ -1,7 +1,7 @@
 import { useState, type MouseEvent } from "react"
 import { inNewTab, type OpenIssue } from "../open-issue"
 import { Meter } from "@nessa-ui/react/meter"
-import type { IssueCard } from "@nessa/client"
+import type { IssueCard } from "@nessa/client/internal"
 import { useWorkspaceSelector } from "../../../workspace/adapters/store/hooks"
 import { selectProjectCopy } from "../../adapters/store/issues-store"
 import {

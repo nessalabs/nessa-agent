@@ -1,5 +1,5 @@
-import type { IssueGithubRefresh, IssueReadGithubResult } from "@nessa/client"
-import { NessaRpcError } from "@nessa/client"
+import type { IssueGithubRefresh, IssuesGetGithubResult } from "@nessa/client/internal"
+import { Refusal } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import {
   closedSheet,
@@ -11,12 +11,15 @@ import {
 import type { IssuesGateway } from "../ports"
 import { githubSheetReader } from "./read-github"
 
+const refused = (code: string) =>
+  new Refusal("issues.getGithub", code, "no", { message: code, listed: true })
+
 const target = { project: "gw:default", issueId: "iss_1" }
 
-function answer(readAt: number): IssueReadGithubResult {
+function answer(readAt: number): IssuesGetGithubResult {
   return {
     issueId: "iss_1",
-    readAt,
+    readAtMs: readAt,
     fresh: true,
     pullRequests: [],
     issues: [],
@@ -28,13 +31,13 @@ function harness() {
   let sheet: GithubSheet = closedSheet
   const asks: {
     refresh: IssueGithubRefresh
-    resolve: (read: IssueReadGithubResult) => void
+    resolve: (read: IssuesGetGithubResult) => void
     reject: (error: unknown) => void
   }[] = []
   const waits: { ms: number; run: () => void; cancelled: boolean }[] = []
   const gateway = {
     readGithub: (_issue: string, refresh: IssueGithubRefresh) =>
-      new Promise<IssueReadGithubResult>((resolve, reject) =>
+      new Promise<IssuesGetGithubResult>((resolve, reject) =>
         asks.push({ refresh, resolve, reject }),
       ),
   } as unknown as IssuesGateway
@@ -90,14 +93,14 @@ describe("reading an issue's GitHub work", () => {
     expect(h.asks).toHaveLength(2)
     h.asks[1]?.resolve(answer(6))
     await h.settle()
-    expect(h.sheet().read?.readAt).toBe(6)
+    expect(h.sheet().read?.readAtMs).toBe(6)
     expect(h.asks).toHaveLength(2)
   })
 
   it("keeps a refusal's code and stops polling when closed", async () => {
     const h = harness()
     h.reader.open(target)
-    h.asks[0]?.reject(new NessaRpcError("issue_source_not_connected", "no"))
+    h.asks[0]?.reject(refused("issue_source_not_connected"))
     await h.settle()
     expect(h.sheet()).toMatchObject({
       phase: "refused",
@@ -111,7 +114,7 @@ describe("reading an issue's GitHub work", () => {
   it("asks again once GitHub's pause is over when nothing was held", async () => {
     const h = harness()
     h.reader.open(target)
-    h.asks[0]?.reject(new NessaRpcError("issue_source_rate_limited", "wait"))
+    h.asks[0]?.reject(refused("issue_source_rate_limited"))
     await h.settle()
     expect(h.sheet().phase).toBe("rateLimited")
     expect(h.live().map((wait) => wait.ms)).toEqual([pollAfterLimitMs])
@@ -125,6 +128,6 @@ describe("reading an issue's GitHub work", () => {
     h.asks[1]?.resolve(answer(9))
     h.asks[0]?.resolve(answer(3))
     await h.settle()
-    expect(h.sheet().read?.readAt).toBe(9)
+    expect(h.sheet().read?.readAtMs).toBe(9)
   })
 })

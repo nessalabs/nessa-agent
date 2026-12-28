@@ -1,12 +1,7 @@
-//! Fresh owner admission followed by one bounded current catalogue operation.
-//!
-//! Admission owns credential, receiver, owner, and epoch. The injected source
-//! owns physical catalogue identity and I/O; sync-engine owns pass validation.
-
 use crate::application::{AdmitPassiveRead, AdmittedCatalogueRead, PassiveRead, RecordReadLease};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::PrincipalId;
-use nessa_protocol::conversation::read_scope::{
+use nessa_session_view::read_scope::{
     passive_read_selector, validate_catalogue_selector, ReadRefusal,
 };
 use nessa_sync::replication::{
@@ -71,10 +66,6 @@ pub struct CatalogueReadResponse {
 pub type CatalogueReadFuture<'a> =
     Pin<Box<dyn Future<Output = Result<CatalogueReadResponse, CatalogueReadError>> + Send + 'a>>;
 
-/// Source reads consume trusted admitted owner facts. Its worker owns the lease
-/// across caller cancellation and returns it after joining source work.
-/// `signed_in_as` is the principal the reader's session signed in as: the
-/// access policy admits each entry a read returns to that reader.
 pub trait CatalogueReadSource: Send + Sync {
     fn read(
         &self,

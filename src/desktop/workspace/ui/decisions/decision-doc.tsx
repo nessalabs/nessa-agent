@@ -1,8 +1,8 @@
+import { isDefaultChannel } from "../../model/gateway-id"
 import { useState } from "react"
 import { Button } from "@nessa-ui/react/button"
-import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import { useNow } from "../../../../clock"
-import { undoLabels } from "../../../../conversation"
+import { AgentMarkdown, undoLabels } from "../../../../conversation"
 import { DesktopIcon } from "../../../ui/icons"
 import {
   DropdownMenu,
@@ -36,12 +36,14 @@ export function optionId(askId: string, index: number): string {
 export function DecisionDoc({
   decision,
   picked,
+  note,
   fromCall,
   onNotTrue,
   onOpenChat,
 }: {
   decision: WaitingDecision
   picked: readonly number[]
+  note?: string
   fromCall: number | undefined
   onNotTrue?: (assumption: string) => void
   onOpenChat?: () => void
@@ -111,7 +113,7 @@ export function DecisionDoc({
         >
           <h4>Context</h4>
           <div className="decision-doc-prose">
-            <ReplyMarkdown>{ask.background}</ReplyMarkdown>
+            <AgentMarkdown>{ask.background}</AgentMarkdown>
           </div>
         </section>
       ) : null}
@@ -134,6 +136,7 @@ export function DecisionDoc({
                   : undefined
               }
               picked={picked.includes(at)}
+              note={picked.includes(at) ? note : undefined}
               fromCall={fromCall === at}
             />
           ))}
@@ -165,6 +168,7 @@ function Option({
   recommended,
   reason,
   picked,
+  note,
   fromCall,
 }: {
   askId: string
@@ -173,6 +177,7 @@ function Option({
   recommended: boolean
   reason: string | undefined
   picked: boolean
+  note: string | undefined
   fromCall: boolean
 }) {
   const gains = choice.pros ?? []
@@ -205,6 +210,11 @@ function Option({
         ) : null}
       </div>
       <p className="decision-doc-then">{choice.consequence}</p>
+      {note ? (
+        <p className="decision-doc-then decision-doc-note" data-decisions-note="">
+          {note}
+        </p>
+      ) : null}
       {reason ? (
         <p className="decision-doc-why" data-decisions-reason="">
           {reason}
@@ -212,7 +222,7 @@ function Option({
       ) : null}
       {choice.detail ? (
         <div className="decision-doc-prose">
-          <ReplyMarkdown>{choice.detail}</ReplyMarkdown>
+          <AgentMarkdown>{choice.detail}</AgentMarkdown>
         </div>
       ) : null}
       {gains.length || costs.length || notes.length ? (
@@ -312,8 +322,10 @@ function Assumptions({
   onNotTrue: ((assumption: string) => void) | undefined
 }) {
   const assumptions = decision.ask.assumptions ?? []
-  const project = useWorkspaceSelector(
-    (state) => selectChannel(state, decision.channelId)?.name ?? decision.channelId,
+  const project = useWorkspaceSelector((state) =>
+    isDefaultChannel(decision.channelId)
+      ? ""
+      : `${selectChannel(state, decision.channelId)?.name ?? decision.channelId} `,
   )
   const insights = useInsightsSource()
   const ruleList = useProjectRules(
@@ -393,10 +405,10 @@ function Assumptions({
                       : assumption.basis === "fact"
                         ? "Found by the agent"
                         : state === "current" && rule
-                          ? `From the ${project} rule “${rule.text}”`
+                          ? `From the ${project}rule “${rule.text}”`
                           : state === "changed" || state === "retired"
                             ? "Rule changed since this was asked"
-                            : `From a ${project} rule`}
+                            : `From a ${project}rule`}
                 </span>
                 {failed.has(rowKey(at)) ? (
                   <span className="decision-doc-basis" role="status">

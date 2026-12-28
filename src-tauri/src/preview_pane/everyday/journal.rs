@@ -84,6 +84,14 @@ impl Journal {
         }
     }
 
+    pub(in crate::preview_pane) fn title(&self, url: &str) -> Option<&str> {
+        self.visits
+            .iter()
+            .rev()
+            .find(|visit| visit.url == url)
+            .map(|visit| visit.title.as_str())
+    }
+
     pub(in crate::preview_pane) fn search(&self, query: &str, limit: usize) -> Found {
         let needle = query.trim().to_lowercase();
         let mut seen: Vec<&str> = Vec::new();

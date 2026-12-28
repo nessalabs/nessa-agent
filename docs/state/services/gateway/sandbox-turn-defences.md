@@ -10,7 +10,7 @@ summary: "The sandbox-turn model in two smaller worlds, one where a person's own
 sources:
   - docs/state/tla/services/gateway/SandboxTurn.tla
   - docs/adr/todo/1705-logical-gateway-per-organization.md
-  - crates/nessa-conversation/src/application/service/turn_origins.rs
+  - crates/nessa-conversation/src/application/service/sending/turn_origins.rs
   - verification/eval/enterprise/stories/sandbox-teammate-plants-config.ts
 diagramLinks: {}
 model:

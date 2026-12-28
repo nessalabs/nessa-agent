@@ -1,8 +1,10 @@
-import type { ConversationSummary } from "@nessa/client"
+import type { SessionSummary } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import type { GuestChat } from "../../workspace"
 import type { Share, SharesRead } from "../model/shares"
+import { offeredGateways } from "../model/reached"
 import {
+  lastingGatewayId,
   reachedGatewayId,
   reachedGateways,
   type GuestSource,
@@ -11,7 +13,7 @@ import {
 } from "./reached-gateways"
 
 const chat: Share = {
-  work: { kind: "conversation", id: "c1" },
+  work: { kind: "session", id: "c1" },
   subject: { kind: "person", id: "kai", organizationId: "acme" },
   access: "comment",
   ended: false,
@@ -55,12 +57,14 @@ function setup() {
   const chatAsks: {
     session: Session
     channelId: string
-    resolve: (value: { rows: readonly ConversationSummary[]; complete: boolean }) => void
+    resolve: (value: { rows: readonly SessionSummary[]; complete: boolean }) => void
     reject: (error: unknown) => void
   }[] = []
   let organizationId = "org"
+  let unread: readonly string[] = []
   let link: "linked" | "unlinked" | "unreachable" = "linked"
   const sources: FakeSource[] = []
+  const sourceIds: string[] = []
   const log: string[] = []
   let ending: Promise<void> = Promise.resolve()
   const stop = vi.fn(async () => {
@@ -74,22 +78,19 @@ function setup() {
         ? link
         : {
             id: organizationId,
-            organizationId,
             offers: async () => ({
-              offers: offered.map((offer, at) => ({
-                offerId: `o${at}`,
-                from: "saurav",
-                subject: { kind: "person" as const, id: "kai" },
-                offeredAtMs: 1,
-                ...offer,
-              })),
+              items: offeredGateways(
+                organizationId,
+                offered.map((offer) => ({ from: "saurav", ...offer })),
+              ).map((offer) => ({ ...offer, through: `home-${offer.gatewayKey}` })),
+              unread,
             }),
             reaches: (told) => {
               log.push("start")
               changed = told
               return {
                 read: (offers) =>
-                  read.push(offers.offers.map((offer) => offer.gatewayKey).join()),
+                  read.push(offers.items.map((offer) => offer.gatewayKey).join()),
                 stop,
               }
             },
@@ -103,7 +104,8 @@ function setup() {
       new Promise((resolve, reject) =>
         chatAsks.push({ session, channelId, resolve, reject }),
       ),
-    source: (_key, connect) => {
+    source: (gatewayId, connect) => {
+      sourceIds.push(gatewayId)
       const source = new FakeSource(connect)
       sources.push(source)
       return source
@@ -117,10 +119,14 @@ function setup() {
     answers,
     chatAsks,
     sources,
+    sourceIds,
     stop,
     settle,
     offer: (...keys: string[]) => {
       offered = keys.map((gatewayKey) => ({ gatewayKey, title: `${gatewayKey}'s Mac` }))
+    },
+    leaveUnread: (...homes: string[]) => {
+      unread = homes
     },
     show: (key: string, view: ReachView<Session> | undefined) => changed?.(key, view),
     log,
@@ -147,6 +153,7 @@ describe("the window's reaches", () => {
     run.reached.read()
     await run.settle()
     expect(run.read).toEqual(["k"])
+    expect(run.sourceIds).toEqual(run.reached.entries().map((each) => each.gatewayId))
     expect(run.reached.entries()).toMatchObject([
       {
         gatewayKey: "k",
@@ -172,14 +179,14 @@ describe("the window's reaches", () => {
     run.show("k", { shown: "live", session: { id: "s1" } })
     const project: Share = {
       ...chat,
-      work: { kind: "channel", id: "ch_aaaaaaaaaa" },
+      work: { kind: "project", id: "ch_aaaaaaaaaa" },
       title: "Design",
       lead: "lead",
     }
     run.answers[0]?.resolve({ shares: [project], nowMs: 1 })
     await run.settle()
     expect(run.chatAsks.map((ask) => ask.channelId)).toEqual(["ch_aaaaaaaaaa"])
-    const row = { conversationId: "c9", title: "Tokens" } as ConversationSummary
+    const row = { sessionId: "c9", title: "Tokens" } as SessionSummary
     run.chatAsks[0]?.resolve({ rows: [row], complete: true })
     await run.settle()
     const held = run.reached.reached().get("k")
@@ -235,6 +242,23 @@ describe("the window's reaches", () => {
     expect(run.sources[0]?.disposed).toBe(true)
     expect(run.sources[1]?.disposed).toBe(true)
     expect(run.reached.entries()).toEqual([])
+  })
+
+  it("[VISIT-017|test|unread-home-ends-nothing] keeps what an organization it could not read had offered", async () => {
+    const run = setup()
+    run.offer("k", "m")
+    run.reached.read()
+    await run.settle()
+    run.offer("m")
+    run.leaveUnread("home-k")
+    run.reached.read()
+    await run.settle()
+    expect(run.read.at(-1)).toBe("m,k")
+    expect([...run.reached.reached().keys()].sort()).toEqual(["k", "m"])
+    run.leaveUnread("home-m")
+    run.reached.read()
+    await run.settle()
+    expect([...run.reached.reached().keys()]).toEqual(["m"])
   })
 
   it("waits for the next session while the one it holds has closed, and makes one wait for every connect", async () => {
@@ -422,4 +446,10 @@ describe("the window's reaches", () => {
     })
     expect(run.sources[0]?.told.at(-1)?.[0]?.ownerName).toBe("Saurav")
   })
+})
+
+it("names a gateway the same whichever route it has, and leaves other ids alone", () => {
+  const names = [1, 12].map((route) => lastingGatewayId(reachedGatewayId("mac.3", route)))
+  expect(names).toEqual(["guest:mac.3", "guest:mac.3"])
+  expect(lastingGatewayId("gateway.7")).toBe("gateway.7")
 })

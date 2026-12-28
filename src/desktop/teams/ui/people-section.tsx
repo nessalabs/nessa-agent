@@ -16,7 +16,6 @@ export function PeopleSection({
   total,
   empty,
   action,
-  flat,
   side,
   nameOf,
 }: {
@@ -25,7 +24,6 @@ export function PeopleSection({
   total?: number
   empty: string
   action?: ReactNode
-  flat?: boolean
   side?: (person: TeamPerson) => ReactNode
   nameOf?: (person: TeamPerson) => ReactNode
 }) {
@@ -46,7 +44,7 @@ export function PeopleSection({
             <span className="teams-quiet">{peopleCount(reach)}</span>
           ))}
       </div>
-      <div className="teams-card" {...(flat ? { "data-flat": "" } : {})}>
+      <div className="teams-card">
         {people.kind === "failed" ? (
           <p className="teams-empty" role="status">
             {title} couldn’t be read.{" "}

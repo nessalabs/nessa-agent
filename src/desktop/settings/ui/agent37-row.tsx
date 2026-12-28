@@ -1,24 +1,13 @@
-import { useContext, useEffect, useId, useRef, useState } from "react"
-import { NessaAgent37Error, type Agent37Status } from "@nessa/client"
-import { Dialog } from "@nessa-ui/react/dialog"
-import type { Agent37Gateway } from "../adapters/agent37-gateway"
+import { useContext, useEffect, useRef, useState } from "react"
+import type { Agent37Status } from "@nessa/client/internal"
+import { agent37Failure, type Agent37Gateway } from "../adapters/agent37-gateway"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import { setting } from "../model/settings-catalogue"
+import { ConnectDialog } from "./connect-dialog"
+import { ServiceMark } from "./service-mark"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
 import { useAgent37Gateway } from "./settings-wiring"
 
-function failure(cause: unknown): string {
-  const refusal = cause instanceof NessaAgent37Error ? cause.refusal : undefined
-  return refusal === "agent37_unavailable"
-    ? "Agent37 refused this key, or its runtime template is not published in this workspace."
-    : "Agent37 could not be connected. Check your key and connection, then try again."
-}
-
-/**
- * Agent37's connection, read and changed in one place. Every page that shows
- * it uses this hook, so a status read that a save, removal or unlock has
- * overtaken is dropped here, once, for all of them.
- */
 export function useAgent37Connection() {
   const gateway = useAgent37Gateway()
   const ensure = useVaultUnlock()
@@ -48,7 +37,6 @@ export function useAgent37Connection() {
       current = false
     }
   }, [gateway, round, settled])
-  /** Runs one change; a read still out when it starts can no longer land. */
   const act = async (
     action: (gateway: Agent37Gateway) => Promise<Agent37Status>,
     fallback: (cause: unknown) => string,
@@ -76,14 +64,14 @@ export function useAgent37Connection() {
     readFailed,
     busy,
     error,
-    save: (key: string) => act((gateway) => gateway.save(key.trim()), failure),
+    save: (key: string) => act((gateway) => gateway.save(key.trim()), agent37Failure),
     disconnect: () =>
       act(
         (gateway) => gateway.disconnect(),
         () => "Agent37 could not be disconnected. Try again.",
       ),
-    /** Opens the vault, then reads again through the one read above. */
     unlock: () => void ensure().then((open) => open && setRound((n) => n + 1)),
+    forgetError: () => setError(""),
     retry: () => {
       setError("")
       setRound((n) => n + 1)
@@ -91,15 +79,9 @@ export function useAgent37Connection() {
   }
 }
 
-/**
- * Settings › Accounts › Agent37: where it stands and one button. The key is
- * pasted in a dialog that Connect… opens. Which cloud a thread uses is its
- * channel's choice, or the default cloud's (`DefaultCloudRow`).
- */
 export function Agent37Row({
   onChange,
 }: {
-  /** Hears each state the row comes to read, so a page around it can follow. */
   onChange?: (state: Agent37Status["state"]) => void
 } = {}) {
   const {
@@ -112,12 +94,11 @@ export function Agent37Row({
     save,
     disconnect,
     unlock,
+    forgetError,
     retry,
   } = useAgent37Connection()
   const found = useContext(FoundSetting) === "agent37"
   const entry = setting("agent37")
-  const keyId = useId()
-  const [key, setKey] = useState("")
   const [asking, setAsking] = useState(false)
   useEffect(() => {
     if (state !== undefined) onChange?.(state)
@@ -128,6 +109,7 @@ export function Agent37Row({
         unavailable={!gateway}
         setting="agent37"
         found={found}
+        leading={<ServiceMark service="agent37" />}
         label={entry.label}
         data-agent37-state={state ?? (unread ? "unread" : "reading")}
         detail={
@@ -141,7 +123,7 @@ export function Agent37Row({
                   ? "Locked"
                   : state === undefined
                     ? "Loading…"
-                    : "Not connected"
+                    : entry.detail
         }
         control={
           state === "connected" ? (
@@ -153,8 +135,6 @@ export function Agent37Row({
               Disconnect
             </RowAction>
           ) : readFailed && state === undefined ? (
-            // Whether Agent37 is connected is unknown: never offer to
-            // replace a key that may be saved.
             <RowAction data-agent37-action="retry" onClick={retry}>
               Try again
             </RowAction>
@@ -163,69 +143,68 @@ export function Agent37Row({
               Unlock
             </RowAction>
           ) : (
-            <RowAction data-agent37-action="connect" onClick={() => setAsking(true)}>
+            <RowAction
+              data-agent37-action="connect"
+              onClick={() => {
+                forgetError()
+                setAsking(true)
+              }}
+            >
               Connect…
             </RowAction>
           )
         }
       />
       {asking ? (
-        <Dialog
-          open
-          size="sm"
-          title="Connect Agent37"
-          data-agent37-dialog=""
-          onOpenChange={(open) => {
-            if (!open) setAsking(false)
-          }}
-        >
-          <form
-            className="settings-surface settings-boat"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void save(key).then((saved) => {
-                if (!saved) return
-                setKey("")
-                setAsking(false)
-              })
-            }}
-          >
-            <label htmlFor={keyId}>API key</label>
-            <div className="settings-boat-fields">
-              <input
-                id={keyId}
-                className="settings-input"
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="Paste your sk_live_ key"
-                value={key}
-                onChange={(event) => setKey(event.target.value)}
-                disabled={busy || !gateway}
-              />
-              <button
-                className="settings-button"
-                type="submit"
-                disabled={!key.trim() || busy || !gateway}
-              >
-                {busy ? "Connecting…" : "Connect Agent37"}
-              </button>
-            </div>
-            <p className="settings-boat-note">
-              Make one in{" "}
-              <a
-                href="https://www.agent37.com/dashboard/cloud/api-keys"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Agent37
-              </a>
-              .
-            </p>
-            {error && <p role="alert">{error}</p>}
-          </form>
-        </Dialog>
+        <Agent37KeyDialog
+          busy={busy}
+          resting={!gateway}
+          problem={error || undefined}
+          onConnect={(key) =>
+            void save(key).then((saved) => {
+              if (saved) setAsking(false)
+            })
+          }
+          onClose={() => setAsking(false)}
+        />
       ) : null}
     </>
+  )
+}
+
+function Agent37KeyDialog({
+  busy,
+  resting,
+  problem,
+  onConnect,
+  onClose,
+}: {
+  busy: boolean
+  resting: boolean
+  problem?: string
+  onConnect: (key: string) => void
+  onClose: () => void
+}) {
+  const [key, setKey] = useState("")
+  return (
+    <ConnectDialog
+      service="agent37"
+      title="Connect Agent37"
+      description={setting("agent37").detail}
+      facts={[
+        { icon: "privacy", says: "Your key is kept in your vault." },
+        { icon: "tag", says: "Agent37 bills you for the workspaces." },
+      ]}
+      data-agent37-dialog=""
+      keysPage="https://www.agent37.com/dashboard/cloud/api-keys"
+      keysFrom="Agent37"
+      fields={[{ label: "API key", hint: "sk_live_…", value: key, onChange: setKey }]}
+      confirm="Connect Agent37"
+      busy={busy}
+      resting={resting}
+      problem={problem}
+      onConnect={() => onConnect(key)}
+      onClose={onClose}
+    />
   )
 }

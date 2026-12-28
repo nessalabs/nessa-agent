@@ -254,6 +254,7 @@ function BrowserTabAsk({
   return (
     <div
       className="workspace-browser-ask"
+      data-asks
       role="group"
       aria-label="Agent asks about this tab"
       data-review={approval.id}

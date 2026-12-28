@@ -1,6 +1,6 @@
 use super::*;
 use nessa_auth::application::{
-    credential_admin::{CredentialAdmin, RevokeCredentialOutcome},
+    credential_admin::{CredentialAdmin, CredentialListing, RevokeCredentialOutcome},
     dto::{CredentialMetadataDto, CredentialTransitionDto, IssuanceCauseDto, TransitionCauseDto},
     ports::{AccessAdmission, AccessError, AccessHold, PortFuture},
 };
@@ -8,7 +8,7 @@ use nessa_auth::domain::{Membership, MembershipId, MembershipStatus};
 
 type Alter = fn(&mut CredentialMetadataDto, &mut Vec<CredentialTransitionDto>);
 struct ChangedIssue<'a> {
-    auth: &'a LocalCredentialStore,
+    auth: &'a SignInStore,
     alter: Alter,
     rewrite: Option<fn(&mut IssueCredentialRequest)>,
 }
@@ -39,7 +39,7 @@ impl CredentialAdmin for ChangedIssue<'_> {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         self.auth.list(request)
     }
     fn revoke<'a>(
@@ -65,7 +65,7 @@ async fn contradictory_auth_reply_installs_nothing_and_preserves_original_retry(
         }),
         ("issued_at", |m, _| m.issued_at += 1),
         ("expiry", |m, _| m.expires_at = Some(99)),
-        ("grants", |m, _| m.grants.push(grant("conversation.write"))),
+        ("grants", |m, _| m.grants.push(grant("sessions.change"))),
         ("journal_sequence", |_, t| t[0].sequence += 1),
         ("journal_revision", |_, t| t[0].revision += 1),
         ("transition_target", |_, t| {
@@ -167,7 +167,7 @@ async fn contradictory_existing_receipt_does_not_discard_the_known_issued_intent
 }
 
 struct FailedIssue<'a> {
-    auth: &'a LocalCredentialStore,
+    auth: &'a SignInStore,
     error: CredentialAdminError,
     commit: bool,
 }
@@ -186,7 +186,7 @@ impl CredentialAdmin for FailedIssue<'_> {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         self.auth.list(request)
     }
     fn revoke<'a>(
@@ -251,7 +251,7 @@ impl AccessAdmission for FailedHold {
         Box::pin(async move { Err(self.0) })
     }
 }
-struct ChangedMembership<'a>(&'a LocalCredentialStore, bool);
+struct ChangedMembership<'a>(&'a SignInStore, bool);
 impl AccessAdmission for ChangedMembership<'_> {
     fn hold<'a>(&'a self, id: &'a CredentialId) -> PortFuture<'a, AccessHold> {
         Box::pin(async move {
@@ -414,17 +414,13 @@ async fn substituted_reservation_is_rejected_before_auth_and_installation() {
             i.issue.audience_id = "different-gateway".into()
         }),
         ("expiry", |i| i.issue.expires_at = Some(99)),
-        ("grants", |i| {
-            i.issue.grants.push(grant("conversation.write"))
-        }),
+        ("grants", |i| i.issue.grants.push(grant("sessions.change"))),
         ("purpose", |i| {
             i.issue.purpose = CredentialIssuePurpose::Product
         }),
     ];
     for (field, alter) in cases {
         for before in [false, true] {
-            // The real reserve owner refuses these malformed proposals. Test
-            // their substitution after its valid returned selection instead.
             if before && matches!(field, "purpose" | "malformed_selection" | "time_projection") {
                 continue;
             }
@@ -450,7 +446,8 @@ async fn substituted_reservation_is_rejected_before_auth_and_installation() {
                     organization_id: "org".into(),
                 })
                 .await
-                .unwrap();
+                .unwrap()
+                .credentials;
             assert_eq!(current.len(), 1, "no auth issuance for {field}");
             assert_eq!(current[0].id, "owner-key");
         }
@@ -475,7 +472,7 @@ async fn transient_intent_scan_interruption_is_unavailable_and_unchanged_state_r
     for stop in 1..=150 {
         let mut counter = Counter { steps: 0, stop };
         unsafe {
-            nessa_local_database::rusqlite::ffi::sqlite3_progress_handler(
+            nessa_data::local::rusqlite::ffi::sqlite3_progress_handler(
                 connection.handle(),
                 1,
                 Some(interrupt),
@@ -484,7 +481,7 @@ async fn transient_intent_scan_interruption_is_unavailable_and_unchanged_state_r
         }
         let result = intents::validate(&connection);
         unsafe {
-            nessa_local_database::rusqlite::ffi::sqlite3_progress_handler(
+            nessa_data::local::rusqlite::ffi::sqlite3_progress_handler(
                 connection.handle(),
                 0,
                 None,
@@ -580,7 +577,7 @@ async fn actual_original_actor_cannot_be_replaced_by_a_claimed_reply_actor() {
     assert_eq!(f.count("registration_intents"), 1);
 }
 
-struct FutureOrigin<'a>(&'a LocalCredentialStore);
+struct FutureOrigin<'a>(&'a SignInStore);
 impl AccessAdmission for FutureOrigin<'_> {
     fn hold<'a>(&'a self, id: &'a CredentialId) -> PortFuture<'a, AccessHold> {
         Box::pin(async move {
@@ -619,6 +616,5 @@ async fn matching_reply_cannot_turn_a_future_origin_into_current_committed_autho
     );
     assert_eq!(f.count("registrations"), 0);
     assert_eq!(f.count("registration_intents"), 1);
-    // The genuine committed proof is still recoverable without another issue.
     assert!(f.command(&f.store).execute(f.proposed()).await.is_ok());
 }

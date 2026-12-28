@@ -23,7 +23,7 @@ import {
   useWorkspaceSelector,
   useWorkspaceStore,
 } from "../../adapters/store/hooks"
-import { decisionWordsKept } from "@nessa/client"
+import { decisionWordsKept } from "@nessa/client/internal"
 import { messageText } from "../../model/transcript"
 import { selectOutbox, selectWaitingDecisions } from "../../adapters/store/selectors"
 import {
@@ -63,10 +63,6 @@ export interface DecisionAnswers {
     text: string,
     options?: AnswerOptions,
   ) => Promise<boolean>
-  /**
-   * Sends the one answer to the question `decision` is a page of, once every
-   * page is decided; or declines it (`skip`), whatever was decided.
-   */
   readonly answer: (decision: WaitingDecision, skip?: boolean) => Promise<boolean>
   readonly hold: (
     decision: WaitingDecision,
@@ -90,6 +86,7 @@ const outcomeWords: Record<AnswerDelivery, SendOutcomeWord | "awaiting-transcrip
   sent: "sent",
   stale: "not-asked",
   "not-asked": "failed",
+  "too-long": "failed",
   unknown: "unknown",
   "awaiting-transcript": "awaiting-transcript",
   refused: "failed",
@@ -103,8 +100,6 @@ function questionWord(outcome: QuestionOutcome): SendOutcomeWord {
       return "not-asked"
     case "refused":
       return "failed"
-    // Another answer to it is on its way from this window, or this one may
-    // have arrived: either way it is not sent again from here.
     case "different":
     case "unknown":
       return "unknown"
@@ -395,7 +390,6 @@ export function DecisionAnswersProvider({
   return <AnswersContext.Provider value={answers}>{children}</AnswersContext.Provider>
 }
 
-/** The window's answers, or null where no provider holds them (a test, a lone panel). */
 export function useDecisionAnswersIfAny(): DecisionAnswers | null {
   return useContext(AnswersContext)
 }

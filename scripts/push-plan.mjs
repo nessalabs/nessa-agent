@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url"
 
-import { changedPaths, gitBase, gitOutput } from "./check-changed.mjs"
+import { changedPaths, gitBase, gitOutput } from "./diff-plan-support.mjs"
 import { filesystemTestsFor } from "./check-frontend-inputs.mjs"
 import { inertPath } from "./documentation-only.mjs"
-import { productOutputs, protocolOutputs } from "./product-protocol/outputs.mjs"
+import {
+  clientAreaOutputs,
+  productOutputs,
+  protocolOutputs,
+} from "./product-protocol/outputs.mjs"
 
 const startsWith =
   (...prefixes) =>
@@ -30,7 +34,13 @@ const TYPESCRIPT_CONFIG = oneOf(
   "pnpm-lock.yaml",
 )
 const PROTOCOL = either(
-  startsWith("protocol/", "crates/nessa-protocol/", "scripts/product-protocol/"),
+  startsWith(
+    "protocol/",
+    "crates/nessa-protocol/",
+    "crates/nessa-contract-",
+    "crates/nessa-product-values/",
+    "scripts/product-protocol/",
+  ),
   oneOf(
     "scripts/check-protocol.mjs",
     "scripts/check-product-protocol.mjs",
@@ -38,6 +48,7 @@ const PROTOCOL = either(
     "scripts/generate-product-protocol.mjs",
     ...Object.values(protocolOutputs).map(({ path }) => path),
     ...Object.values(productOutputs),
+    ...clientAreaOutputs,
   ),
 )
 
@@ -112,7 +123,7 @@ if (invoked) {
   const base = argv[0] === "--" ? null : gitBase(gitOutput)
   if (argv[0] !== "--" && base === null) {
     process.stderr.write(
-      "pre-push: no merge base with origin/main or main, so the changed paths are unknown. " +
+      "pre-push: no merge base with main or a build branch, so the changed paths are unknown. " +
         "Fetch main (`git fetch origin main`) and push again.\n",
     )
     process.exit(1)

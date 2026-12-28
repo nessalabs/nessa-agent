@@ -1,8 +1,6 @@
 use super::contract::{Contract, TOOLS};
 use crate::application::provider::{Answer, Failure, GithubProvider, ISSUE_DETAILS};
-use nessa_sdk::infrastructure::mcp::{
-    answered_protocol_version, NEWEST_INITIALIZE_VERSION, PROTOCOL_VERSIONS,
-};
+use nessa_mcp_protocol::{answered_protocol_version, NEWEST_INITIALIZE_VERSION, PROTOCOL_VERSIONS};
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 

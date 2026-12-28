@@ -33,25 +33,28 @@ export default story(
       try {
         let releaseSwitch: (() => void) | undefined
         let releaseSend: (() => void) | undefined
-        await page.routeWebSocket(/\/session(?:\?|$)/, (socket) => {
-          const server = socket.connectToServer()
-          socket.onMessage((raw) => {
-            const frame = JSON.parse(String(raw))
-            if (frame.params?.conversationId === selection.conversationId) {
-              if (frame.method === "conversation.switchAgent") {
-                releaseSwitch = () => server.send(raw)
-                return
+        await page.routeWebSocket(
+          /\/(?:browser\/session|connection)(?:\?|$)/,
+          (socket) => {
+            const server = socket.connectToServer()
+            socket.onMessage((raw) => {
+              const frame = JSON.parse(String(raw))
+              if (frame.params?.sessionId === selection.sessionId) {
+                if (frame.method === "sessions.setAgent") {
+                  releaseSwitch = () => server.send(raw)
+                  return
+                }
+                if (frame.method === "sessions.send") {
+                  releaseSend = () => server.send(raw)
+                  return
+                }
               }
-              if (frame.method === "conversation.send") {
-                releaseSend = () => server.send(raw)
-                return
-              }
-            }
-            server.send(raw)
-          })
-        })
+              server.send(raw)
+            })
+          },
+        )
         await page.reload({ waitUntil: "domcontentloaded" })
-        const dock = await openChat(page, selection.conversationId)
+        const dock = await openChat(page, selection.sessionId)
         const preview = dock.locator(chat.pendingModelSwitch)
         await pickModel(page, dock, selection.target.displayName)
         await preview.waitFor({ state: "visible" })
@@ -63,7 +66,9 @@ export default story(
           await preview.evaluate((row) => row.scrollWidth - row.clientWidth),
           0,
         )
-        const before = await selection.client.conversation.read(selection.conversationId)
+        const before = await selection.client.sessions.get({
+          sessionId: selection.sessionId,
+        })
         assert.equal(before.model, selection.current.modelId)
         assert.equal(before.handoffs.length, 0)
         assert.equal(releaseSwitch, undefined)
@@ -73,11 +78,13 @@ export default story(
         void pending.catch(() => {})
         const pane = page.locator(chat.focusedPane)
         const message = pane.getByText("What did I ask you to remember?", { exact: true })
-        const switchNow = await waitFor(
-          () => releaseSwitch,
-          Boolean,
-          context.abort,
-          "held switch",
+        const orRefused = <Held>(held: Promise<Held>) =>
+          Promise.race([
+            held,
+            pending.then(() => assert.fail("the message completed before it was sent")),
+          ])
+        const switchNow = await orRefused(
+          waitFor(() => releaseSwitch, Boolean, context.abort, "held switch"),
         )
         await message.waitFor({ state: "visible", timeout: 1000 })
         const switching = pane.locator(chat.switchingModel)
@@ -93,11 +100,8 @@ export default story(
         )
         assert.ok(switchNow)
         switchNow()
-        const sendNow = await waitFor(
-          () => releaseSend,
-          Boolean,
-          context.abort,
-          "held send after switch",
+        const sendNow = await orRefused(
+          waitFor(() => releaseSend, Boolean, context.abort, "held send after switch"),
         )
         assert.equal(await message.count(), 1)
         const dividerLine = pane.locator(chat.handoffLine)

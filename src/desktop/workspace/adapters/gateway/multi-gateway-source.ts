@@ -1,12 +1,16 @@
-/**
- * Composite `WorkspaceSource` across 1..N gateways (ADR 1417, #1419).
- *
- * Qualifies every remote gateway's section, channel, session, and coordinator
- * IDs with `(gatewayId, rawId)` at this adapter boundary (G10), isolates
- * failures so an offline gateway never disturbs live gateways (G1), and routes
- * every mutation strictly to its owning gateway without cross-gateway fallback
- * (G2, G9).
- */
+import type { Companion, CompanionToRemove } from "../../model/companion"
+import type { ChatFate } from "../../model/session-lifecycle"
+import { chatRoutes, knownAs, runsOn, type ChatRoutes } from "../../model/chat-place"
+import {
+  chatsMoved,
+  conversationHeard,
+  listAsked,
+  listHeard,
+  movedBetween,
+  noChatRows,
+  rowHeard,
+  type RowStep,
+} from "../../model/chat-rows"
 import { joinProjects, type JoinContext } from "../../model/project-join"
 import {
   LOCAL_GATEWAY_ID,
@@ -14,6 +18,7 @@ import {
   qualifyEntityId,
   readsFrom,
   type GatewayConnectionState,
+  type QualifiedEntityId,
 } from "../../model/gateway-id"
 import type { AccessMode } from "../../model/access"
 import type { ModelReceipt, ModelSelection, ModelAttempt } from "../../model/model-choice"
@@ -27,6 +32,8 @@ import type {
 import {
   WorkspaceSourceError,
   type ApprovalScope,
+  type ChatPlaces,
+  type Handovers,
   type Initiator,
   type OutgoingMessage,
   type WorkspaceSource,
@@ -38,32 +45,36 @@ export interface ManagedWorkspaceGateway {
   readonly label: string
   readonly status: GatewayConnectionState
   readonly workspace: WorkspaceSource
-  /** The Cloud Box this gateway runs on, when it is one. */
   readonly boxId?: string
-  /**
-   * `false` for a gateway the window reaches only for chats shared with the
-   * person: routed to, never listed in the index.
-   */
   readonly listed?: false
 }
 
 export interface MultiGatewayWorkspaceBacking {
-  /** Current gateways in display order (local first, then remotes). */
   entries(): readonly ManagedWorkspaceGateway[]
-  /** Lookup one gateway by `gatewayId`. */
   entry(gatewayId: string): ManagedWorkspaceGateway | undefined
-  /** Notified whenever the set of gateways, labels, or connection states changes. */
   onTopologyChange(listener: () => void): () => void
-  /** The Mac gateway's own identity, once its handshake said it. */
   localIdentity?(): Promise<string | undefined>
-  /** Wakes a sleeping Cloud Box gateway; resolves once it answers. */
   wake?(gatewayId: string): Promise<void>
 }
 
-async function joinContext(backing: MultiGatewayWorkspaceBacking): Promise<JoinContext> {
+function boxGatewaysOf(
+  backing: Pick<MultiGatewayWorkspaceBacking, "entries">,
+): ReadonlyMap<string, string> {
   const boxGateways = new Map<string, string>()
   for (const entry of backing.entries())
     if (entry.boxId !== undefined) boxGateways.set(entry.boxId, entry.gatewayId)
+  return boxGateways
+}
+
+export function routesOf(
+  backing: Pick<MultiGatewayWorkspaceBacking, "entries">,
+  chatPlaces: Pick<ChatPlaces, "current"> | undefined,
+): () => ChatRoutes {
+  return () => chatRoutes(chatPlaces?.current() ?? [], boxGatewaysOf(backing))
+}
+
+async function joinContext(backing: MultiGatewayWorkspaceBacking): Promise<JoinContext> {
+  const boxGateways = boxGatewaysOf(backing)
   const localIdentity = await backing.localIdentity?.().catch(() => undefined)
   return { localIdentity, boxGateways }
 }
@@ -115,37 +126,6 @@ function qualifySession(gatewayId: string, session: SessionSummary): SessionSumm
   }
 }
 
-function qualifyTranscript(gatewayId: string, transcript: Transcript): Transcript {
-  if (gatewayId === LOCAL_GATEWAY_ID) return transcript
-  return {
-    ...transcript,
-    sessionId: qualifyEntityId(gatewayId, transcript.sessionId),
-  }
-}
-
-function qualifyUpdate(gatewayId: string, update: WorkspaceUpdate): WorkspaceUpdate {
-  switch (update.kind) {
-    case "session":
-      return { kind: "session", session: qualifySession(gatewayId, update.session) }
-    case "session-removed":
-      return {
-        kind: "session-removed",
-        sessionId: qualifyEntityId(gatewayId, update.sessionId),
-        revision: update.revision,
-      }
-    case "transcript":
-      return {
-        kind: "transcript",
-        transcript: qualifyTranscript(gatewayId, update.transcript),
-      }
-    case "resync":
-      return update
-    case "catalog":
-    case "runtimes":
-      return { ...update, gatewayId }
-  }
-}
-
 function offlineError(status: GatewayConnectionState): WorkspaceSourceError {
   if (status === "auth-refused") {
     return new WorkspaceSourceError("signed-out")
@@ -153,22 +133,74 @@ function offlineError(status: GatewayConnectionState): WorkspaceSourceError {
   return new WorkspaceSourceError("unavailable")
 }
 
-/**
- * Create a composite `WorkspaceSource` backed by all gateways in `backing`.
- */
 export function multiGatewaySource(
   backing: MultiGatewayWorkspaceBacking,
+  chatPlaces?: ChatPlaces,
+  handovers?: Pick<Handovers, "read">,
 ): WorkspaceSource {
-  // Preserve each gateway's last known index across transient disconnects and
-  // reconnects so `indexLoaded` never treats an unavailable partition as
-  // authoritative session deletions (`removedSince` tombstones).
   const lastKnownIndexByGateway = new Map<string, WorkspaceIndex>()
+  let rows = noChatRows
+  const keep = <T>([next, said]: RowStep<T>): T => {
+    rows = next
+    return said
+  }
+  const routes = routesOf(backing, chatPlaces)
 
-  function resolveOwner(qualifiedId: string): {
+  async function readPlaces(): Promise<void> {
+    await Promise.allSettled([chatPlaces?.read(), handovers?.read()])
+  }
+
+  function heardFrom(gatewayId: string, update: WorkspaceUpdate): WorkspaceUpdate | null {
+    switch (update.kind) {
+      case "session": {
+        const session = qualifySession(gatewayId, update.session)
+        return keep(rowHeard(rows, routes(), { kind: "session", session }))
+      }
+      case "sessions": {
+        const currentRoutes = routes()
+        const sessions: SessionSummary[] = []
+        for (const incoming of update.sessions) {
+          const session = qualifySession(gatewayId, incoming)
+          const heard = keep(rowHeard(rows, currentRoutes, { kind: "session", session }))
+          if (heard?.kind === "session") sessions.push(heard.session)
+        }
+        if (sessions.length === 0) return null
+        return sessions.length === 1
+          ? { kind: "session", session: sessions[0] }
+          : { kind: "sessions", sessions }
+      }
+      case "session-removed": {
+        const sessionId = qualifyEntityId(gatewayId, update.sessionId)
+        return keep(rowHeard(rows, routes(), { ...update, sessionId }))
+      }
+      case "transcript": {
+        const transcript = keep(
+          conversationHeard(rows, routes(), gatewayId, update.transcript),
+        )
+        return transcript && { kind: "transcript", transcript }
+      }
+      case "resync":
+      case "chat-places":
+        return update
+      case "catalog":
+      case "runtimes":
+        return { ...update, gatewayId }
+    }
+  }
+
+  let kept: string | null = null
+  function followKept(): void {
+    const at = kept === null ? null : runsOn(routes(), kept)
+    for (const entry of backing.entries())
+      entry.workspace.keepFollowing(entry.gatewayId === at?.gatewayId ? at.rawId : null)
+  }
+
+  const ownerNow = (sessionId: string) => ownerAt(runsOn(routes(), sessionId))
+  const keeper = (sessionId: string) => ownerAt(parseQualifiedId(sessionId))
+  function ownerAt({ gatewayId, rawId }: QualifiedEntityId): {
     gateway: ManagedWorkspaceGateway
     rawId: string
   } {
-    const { gatewayId, rawId } = parseQualifiedId(qualifiedId)
     const gateway = backing.entry(gatewayId)
     if (!gateway) {
       throw new WorkspaceSourceError("unavailable")
@@ -184,17 +216,14 @@ export function multiGatewaySource(
     return { gateway, rawId }
   }
 
-  // A box asleep is woken for a message to it, once, rather than refused:
-  // a project's new sessions start there and never fall back to the Mac.
-  async function reachable(qualifiedId: string) {
+  async function reachable(at: QualifiedEntityId) {
     try {
-      return resolveOwner(qualifiedId)
+      return ownerAt(at)
     } catch (error) {
-      const { gatewayId } = parseQualifiedId(qualifiedId)
-      const entry = backing.entry(gatewayId)
+      const entry = backing.entry(at.gatewayId)
       if (!entry?.boxId || !backing.wake || entry.status === "auth-refused") throw error
-      await backing.wake(gatewayId)
-      return resolveOwner(qualifiedId)
+      await backing.wake(at.gatewayId)
+      return ownerAt(at)
     }
   }
 
@@ -211,10 +240,10 @@ export function multiGatewaySource(
         return { sections: [], channels: [], sessions: [] }
       }
       const multi = entries.length > 1
+      const listing = keep(listAsked(rows))
+      const asked = readPlaces()
       const settled = await Promise.allSettled(
         entries.map(async (gateway) => {
-          // M4 / G1: never block local startup waiting on a remote gateway that
-          // is not yet connected; once it connects, topology change emits resync.
           if (!readsFrom(gateway)) {
             throw offlineError(gateway.status)
           }
@@ -222,6 +251,12 @@ export function multiGatewaySource(
           return { gateway, idx }
         }),
       )
+
+      const isHomeRead = settled.some(
+        ({ status }, at) =>
+          status === "fulfilled" && entries[at].gatewayId === LOCAL_GATEWAY_ID,
+      )
+      if (isHomeRead) await asked
 
       const sections: Section[] = []
       const channels: Channel[] = []
@@ -259,8 +294,6 @@ export function multiGatewaySource(
               sessions.push(qualifySession(gateway.gatewayId, session))
             }
           } else {
-            // G1: keep a never-loaded offline/connecting gateway visible as a
-            // section in the sidebar so its status badge remains visible.
             sections.push({
               id: qualifyEntityId(gateway.gatewayId, "gateway"),
               name: gateway.label,
@@ -273,14 +306,40 @@ export function multiGatewaySource(
       if (succeeded === 0 && firstError !== null) {
         throw firstError
       }
-      const joined = joinProjects(channels, sessions, await joinContext(backing))
-      return { sections, channels: [...joined.channels], sessions: [...joined.sessions] }
+      const context = await joinContext(backing)
+      const places = chatPlaces?.current() ?? []
+      const joined = joinProjects(channels, sessions, context)
+      return {
+        sections,
+        channels: [...joined.channels],
+        sessions: [
+          ...keep(
+            listHeard(rows, routes(), {
+              asked: listing,
+              sessions: joined.sessions,
+              folded: joined.copies,
+              channels: new Map(channels.map(({ id }) => [id, joined.chatIn.get(id)])),
+            }),
+          ),
+        ],
+        chatPlaces: places,
+      }
     },
 
     async transcript(sessionId: string, freshness?: "fresh"): Promise<Transcript> {
-      const { gateway, rawId } = resolveOwner(sessionId)
-      const transcript = await gateway.workspace.transcript(rawId, freshness)
-      return qualifyTranscript(gateway.gatewayId, transcript)
+      for (;;) {
+        const { gateway, rawId } = ownerNow(sessionId)
+        const isStillThere = () =>
+          runsOn(routes(), sessionId).gatewayId === gateway.gatewayId
+        try {
+          const read = await gateway.workspace.transcript(rawId, freshness)
+          const heard = keep(conversationHeard(rows, routes(), gateway.gatewayId, read))
+          if (heard) return heard
+          if (isStillThere()) throw new WorkspaceSourceError("unavailable")
+        } catch (error) {
+          if (isStillThere()) throw error
+        }
+      }
     },
 
     subscribe(listener: (update: WorkspaceUpdate) => void): () => void {
@@ -303,33 +362,50 @@ export function multiGatewaySource(
         }
         for (const entry of current) {
           const existing = childUnsubs.get(entry.gatewayId)
-          // B2: re-pairing replaces the underlying WorkspaceSource instance under
-          // the same gatewayId — unsubscribe the old one and bind the new one.
           if (existing && existing.source !== entry.workspace) {
             existing.unsub()
             childUnsubs.delete(entry.gatewayId)
           }
           if (!childUnsubs.has(entry.gatewayId)) {
             const unsub = entry.workspace.subscribe((update) => {
-              if (!disposed) {
-                listener(qualifyUpdate(entry.gatewayId, update))
-              }
+              if (disposed) return
+              const heard = heardFrom(entry.gatewayId, update)
+              if (heard) listener(heard)
             })
             childUnsubs.set(entry.gatewayId, { source: entry.workspace, unsub })
           }
         }
       }
 
+      let followed = routes()
+      const follow = () => {
+        const before = followed
+        followed = routes()
+        const movedSessions = keep(chatsMoved(rows, before, followed))
+        if (movedSessions.length === 1)
+          listener({ kind: "session", session: movedSessions[0] })
+        else if (movedSessions.length > 1)
+          listener({ kind: "sessions", sessions: movedSessions })
+        const moved = movedBetween(before, followed)
+        if (kept !== null && moved.includes(kept)) followKept()
+        return moved.length > 0
+      }
       syncSubscriptions()
       const unsubTopology = backing.onTopologyChange(() => {
         if (disposed) return
         syncSubscriptions()
+        follow()
         listener({ kind: "resync" })
+      })
+      const unsubPlaces = chatPlaces?.subscribe((places) => {
+        listener({ kind: "chat-places", places })
+        if (follow()) listener({ kind: "resync" })
       })
 
       return () => {
         disposed = true
         unsubTopology()
+        unsubPlaces?.()
         for (const held of childUnsubs.values()) {
           held.unsub()
         }
@@ -338,10 +414,11 @@ export function multiGatewaySource(
     },
 
     async send(message: OutgoingMessage): Promise<void> {
-      // A brand-new draft uses a local UUID for `sessionId`, so route by
-      // `start.channelId` when starting a session in a remote channel.
-      const routingId = message.start ? message.start.channelId : message.sessionId
-      const { gateway } = await reachable(routingId).catch((error: unknown) =>
+      const { gateway } = await reachable(
+        message.start
+          ? parseQualifiedId(message.start.channelId)
+          : runsOn(routes(), message.sessionId),
+      ).catch((error: unknown) =>
         WorkspaceSourceError.beforeAnswerSubmission(error, message.expectedAskId),
       )
       const parsedSession = parseQualifiedId(message.sessionId)
@@ -363,7 +440,11 @@ export function multiGatewaySource(
     },
 
     async profiles(sessionId: string, channelId?: string) {
-      const { gateway } = await reachable(channelId ?? sessionId)
+      const { gateway } = await reachable(
+        channelId === undefined
+          ? runsOn(routes(), sessionId)
+          : parseQualifiedId(channelId),
+      )
       const raw = (id: string) => {
         const parsed = parseQualifiedId(id)
         return parsed.gatewayId === gateway.gatewayId ? parsed.rawId : id
@@ -382,7 +463,7 @@ export function multiGatewaySource(
       initiator: Initiator,
       optionId: string,
     ): Promise<void> {
-      const { gateway, rawId } = resolveOwner(sessionId)
+      const { gateway, rawId } = ownerNow(sessionId)
       await gateway.workspace.approve(rawId, approvalId, scope, initiator, optionId)
     },
 
@@ -392,17 +473,23 @@ export function multiGatewaySource(
       initiator: Initiator,
       optionId: string,
     ): Promise<void> {
-      const { gateway, rawId } = resolveOwner(sessionId)
+      const { gateway, rawId } = ownerNow(sessionId)
       await gateway.workspace.deny(rawId, approvalId, initiator, optionId)
     },
 
     retryReview(sessionId: string, approvalId: string): void {
-      const { gatewayId, rawId } = parseQualifiedId(sessionId)
+      const { gatewayId, rawId } = runsOn(routes(), sessionId)
       backing.entry(gatewayId)?.workspace.retryReview?.(rawId, approvalId)
     },
 
+    async chatFate(sessionId: string): Promise<ChatFate> {
+      const { gateway, rawId } = ownerNow(sessionId)
+      if (!gateway.workspace.chatFate) throw new WorkspaceSourceError("not-supported")
+      return gateway.workspace.chatFate(rawId)
+    },
+
     async loadEarlier(sessionId: string, wanted: readonly number[]): Promise<boolean> {
-      const { gateway, rawId } = resolveOwner(sessionId)
+      const { gateway, rawId } = ownerNow(sessionId)
       return gateway.workspace.loadEarlier
         ? gateway.workspace.loadEarlier(rawId, wanted)
         : false
@@ -416,7 +503,7 @@ export function multiGatewaySource(
       initiator: Initiator,
       key?: string,
     ): Promise<void> {
-      const { gateway, rawId } = resolveOwner(sessionId)
+      const { gateway, rawId } = ownerNow(sessionId)
       await gateway.workspace.answerQuestion(
         rawId,
         executionId,
@@ -428,19 +515,19 @@ export function multiGatewaySource(
     },
 
     async comment(sessionId: string, text: string): Promise<void> {
-      const { gateway, rawId } = resolveOwner(sessionId)
+      const { gateway, rawId } = ownerNow(sessionId)
       if (!gateway.workspace.comment) throw new WorkspaceSourceError("unavailable")
       await gateway.workspace.comment(rawId, text)
     },
 
     async startFresh(sessionId: string): Promise<boolean> {
-      const { gateway, rawId } = resolveOwner(sessionId)
+      const { gateway, rawId } = ownerNow(sessionId)
       if (!gateway.workspace.startFresh) throw new WorkspaceSourceError("unavailable")
       return gateway.workspace.startFresh(rawId)
     },
 
     async stop(sessionId: string, initiator: Initiator): Promise<void> {
-      const { gateway, rawId } = resolveOwner(sessionId)
+      const { gateway, rawId } = ownerNow(sessionId)
       await gateway.workspace.stop(rawId, initiator)
     },
 
@@ -450,7 +537,7 @@ export function multiGatewaySource(
       attempt: ModelAttempt,
       initiator: Initiator,
     ): Promise<ModelReceipt> {
-      const { gateway, rawId } = resolveOwner(sessionId)
+      const { gateway, rawId } = ownerNow(sessionId)
       return gateway.workspace.setModel(rawId, selection, attempt, initiator)
     },
 
@@ -459,7 +546,7 @@ export function multiGatewaySource(
       mode: AccessMode,
       initiator: Initiator,
     ): Promise<void> {
-      const { gateway, rawId } = resolveOwner(sessionId)
+      const { gateway, rawId } = ownerNow(sessionId)
       await gateway.workspace.setAccess(rawId, mode, initiator)
     },
 
@@ -477,47 +564,57 @@ export function multiGatewaySource(
       pinned: boolean,
       initiator: Initiator,
     ): Promise<void> {
-      const { gateway, rawId } = resolveOwner(sessionId)
+      const { gateway, rawId } = keeper(sessionId)
       await gateway.workspace.setPinned(rawId, pinned, initiator)
     },
 
     async archive(sessionId: string, initiator: Initiator): Promise<void> {
-      const { gateway, rawId } = resolveOwner(sessionId)
+      const { gateway, rawId } = keeper(sessionId)
       await gateway.workspace.archive(rawId, initiator)
     },
 
     async rename(sessionId: string, title: string, initiator: Initiator): Promise<void> {
-      const { gateway, rawId } = resolveOwner(sessionId)
+      const { gateway, rawId } = keeper(sessionId)
       await gateway.workspace.rename(rawId, title, initiator)
     },
 
+    async setCompanion(
+      sessionId: string,
+      companion: Companion,
+      initiator: Initiator,
+    ): Promise<void> {
+      const { gateway, rawId } = ownerNow(sessionId)
+      await gateway.workspace.setCompanion(rawId, companion, initiator)
+    },
+
+    async removeCompanion(
+      sessionId: string,
+      companion: CompanionToRemove,
+      initiator: Initiator,
+    ): Promise<void> {
+      const { gateway, rawId } = ownerNow(sessionId)
+      await gateway.workspace.removeCompanion(rawId, companion, initiator)
+    },
+
     async fork(sessionId: string, initiator: Initiator): Promise<string> {
-      const { gateway, rawId } = resolveOwner(sessionId)
+      const { gateway, rawId } = ownerNow(sessionId)
       const forkedRawId = await gateway.workspace.fork(rawId, initiator)
-      return qualifyEntityId(gateway.gatewayId, forkedRawId)
+      return knownAs(routes(), gateway.gatewayId, forkedRawId)
     },
 
     async delete(sessionId: string, initiator: Initiator): Promise<void> {
-      const { gateway, rawId } = resolveOwner(sessionId)
+      const { gateway, rawId } = keeper(sessionId)
       await gateway.workspace.delete(rawId, initiator)
     },
 
     async markRead(sessionId: string): Promise<void> {
-      const { gateway, rawId } = resolveOwner(sessionId)
+      const { gateway, rawId } = ownerNow(sessionId)
       await gateway.workspace.markRead(rawId)
     },
 
     keepFollowing(sessionId: string | null): void {
-      if (sessionId === null) {
-        for (const entry of backing.entries()) {
-          entry.workspace.keepFollowing(null)
-        }
-        return
-      }
-      const { gatewayId, rawId } = parseQualifiedId(sessionId)
-      for (const entry of backing.entries()) {
-        entry.workspace.keepFollowing(entry.gatewayId === gatewayId ? rawId : null)
-      }
+      kept = sessionId
+      followKept()
     },
   }
 }

@@ -12,4 +12,4 @@ From [bootstrap-and-diagnose-access-through-the-cli.md](../../../docs/state/serv
 
 ## Scenarios
 
-- `gateway-auth-session-credential-lifecycle-and-browser-csrf` (`AUTHSMOKE-001`): verify invalid token rejection, owner `server.health()` and `auth.session()`, issuing and connecting with a new credential, revoking and rejecting reconnect, strict 403 on cross-origin `POST /browser/login` with `{ token: "fixture-token" }`, and revocation persistence across `world.server.restart()`.
+- `gateway-auth-session-credential-lifecycle-and-browser-csrf` (`AUTHSMOKE-001`): verify invalid token rejection, owner `gateway.getHealth()` and `connection.get()`, issuing and connecting with a new credential, revoking and rejecting reconnect, strict 403 on cross-origin `POST /browser/login` with `{ token: "fixture-token" }`, and revocation persistence across `world.server.restart()`.

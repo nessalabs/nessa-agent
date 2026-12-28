@@ -4,14 +4,21 @@ import { waitFor, type PersonClient } from "../../src/index.ts"
 import { STEP_MS } from "../turns.ts"
 import { createNewProject } from "../../desktop/pages/new-project.ts"
 import { chat } from "./chat.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 export const NEW_SESSION_KEY = process.platform === "darwin" ? "Meta+n" : "Control+n"
 
 export const COORDINATOR_JOB = "You are this channel's coordinator."
+export const COORDINATOR_RULES = [
+  "This chat shows the person only what you post with post_message.",
+  "answer yourself, and start no thread to find the answer",
+  "look first: list_threads shows this project's threads",
+  "continue that thread with send_message",
+]
 
 export type ListedChannel = Awaited<
-  ReturnType<PersonClient["channels"]["list"]>
->["channels"][number]
+  ReturnType<PersonClient["projects"]["list"]>
+>["items"][number]
 
 export async function makeChannel(
   page: Page,
@@ -21,57 +28,25 @@ export async function makeChannel(
 ): Promise<ListedChannel> {
   const coordinator = options.coordinator ?? true
   await createNewProject(page, { name: options.name }, STEP_MS)
-  const { channels } = await client.channels.list()
+  const { channels } = await everyProject(client)
   const made = channels.find((channel) => channel.name === options.name)
   assert.ok(made !== undefined, `the gateway did not list channel ${options.name}`)
   assert.equal(made.coordinatorOn, true, "every new project starts with its coordinator")
-  assert.ok(made.coordinatorConversationId !== undefined)
-  return coordinator ? made : switchCoordinator(page, client, made, false, abort)
+  assert.ok(made.coordinatorSessionId !== undefined)
+  return coordinator ? made : switchCoordinator(client, made, false, abort)
 }
 
 export async function switchCoordinator(
-  page: Page,
   client: PersonClient,
-  channel: ListedChannel & { readonly windowId?: string },
+  channel: ListedChannel,
   on: boolean,
   abort: AbortSignal,
 ): Promise<ListedChannel> {
-  const dialog = page.locator("[data-channel-settings]")
-  const shown = channel.windowId ?? channel.channelId
-  try {
-    await page
-      .locator(".workspace-sidebar nav")
-      .getByText(channel.name, { exact: true })
-      .first()
-      .hover({ timeout: STEP_MS })
-    await page
-      .locator(`[data-channel-settings-open="${shown}"]`)
-      .click({ timeout: STEP_MS })
-    const control = dialog.locator(`[data-channel-coordinator="${shown}"]`)
-    await control
-      .locator("[data-choice-trigger]:enabled")
-      .waitFor({ state: "visible", timeout: STEP_MS })
-    await control.locator("[data-choice-trigger]").click({ timeout: STEP_MS })
-    await page
-      .locator(`[role="menuitemradio"][data-value="${on ? "on" : "off"}"]`)
-      .click({ timeout: STEP_MS })
-    await page.locator('[role="menu"]').waitFor({ state: "hidden", timeout: STEP_MS })
-    await waitFor(
-      async () => (await control.getAttribute("data-coordinator-on")) === String(on),
-      (matched) => matched,
-      abort,
-      `channel settings to show coordinator ${on ? "on" : "off"}`,
-    )
-  } finally {
-    for (let tries = 0; tries < 3 && (await dialog.count()) > 0; tries += 1) {
-      await page.keyboard.press("Escape")
-      await dialog.waitFor({ state: "detached", timeout: 2_000 }).catch(() => {})
-    }
-  }
+  await client.projects.setCoordinator({ projectId: channel.projectId, on })
   const updated = await waitFor(
     async () => {
-      const { channels } = await client.channels.list()
-      const listed = channels.find((each) => each.channelId === channel.channelId)
+      const { channels } = await everyProject(client)
+      const listed = channels.find((each) => each.projectId === channel.projectId)
       return listed?.coordinatorOn === on ? listed : undefined
     },
     (found) => found !== undefined,
@@ -79,7 +54,7 @@ export async function switchCoordinator(
     `gateway to list coordinator ${on ? "on" : "off"}`,
   )
   assert.ok(updated !== undefined)
-  assert.equal(updated.coordinatorConversationId, channel.coordinatorConversationId)
+  assert.equal(updated.coordinatorSessionId, channel.coordinatorSessionId)
   return updated
 }
 
@@ -103,7 +78,7 @@ export async function assertCoordinatorPinned(
         node.closest("[data-list-group]")?.getAttribute("data-list-group"),
       )
       const isTopCoordinator =
-        id === channel.coordinatorConversationId && group === "coordinator"
+        id === channel.coordinatorSessionId && group === "coordinator"
       return isTopCoordinator === pinned
     },
     (matched) => matched,
@@ -121,7 +96,7 @@ export async function sendFromHome(
   abort: AbortSignal,
 ): Promise<string> {
   const beforeIds = new Set(
-    (await client.conversation.list({})).conversations.map((each) => each.conversationId),
+    (await client.sessions.list()).items.map((each) => each.sessionId),
   )
   const selectedBefore = page.locator('[data-session-row][aria-selected="true"]').first()
   const previousSelected =

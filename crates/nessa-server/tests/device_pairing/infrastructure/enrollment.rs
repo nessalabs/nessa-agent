@@ -67,10 +67,7 @@ async fn native_create_claim_approve_and_reopen_status() {
         .unwrap();
     assert_eq!(created.record().phase(), PairingPhase::Available);
     assert_eq!(
-        fixture
-            .registry
-            .read_pairing(created.record().id())
-            .unwrap(),
+        fixture.devices.read_pairing(created.record().id()).unwrap(),
         *created.record()
     );
     let (address, stop, listener, connections) = fixture.listener().await;
@@ -93,7 +90,7 @@ async fn native_create_claim_approve_and_reopen_status() {
         *saved.gateway_pin(),
         fixture.gateway.identity().public_spki()
     );
-    let record = fixture.registry.read_pairing(public.invitation()).unwrap();
+    let record = fixture.devices.read_pairing(public.invitation()).unwrap();
     let code = ManualCode::parse(created.code().expose_bytes()).unwrap();
     assert_eq!(
         tokio::time::timeout(
@@ -120,7 +117,7 @@ async fn native_create_claim_approve_and_reopen_status() {
     );
     assert_eq!(pending.load_pending().unwrap().unwrap().intent(), public);
     assert_eq!(
-        fixture.registry.read_pairing(public.invitation()).unwrap(),
+        fixture.devices.read_pairing(public.invitation()).unwrap(),
         record
     );
     let (_, key) = record.claim_binding().unwrap();
@@ -167,7 +164,7 @@ async fn native_create_claim_approve_and_reopen_status() {
     .unwrap();
     assert_eq!(status, NativePairingStatus::Approved(Box::new(consent)));
     assert_eq!(
-        fixture.registry.read_pairing(public.invitation()).unwrap(),
+        fixture.devices.read_pairing(public.invitation()).unwrap(),
         approved
     );
     fixture
@@ -196,7 +193,7 @@ async fn native_create_claim_approve_and_reopen_status() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_owner_policy_denial_preserves_session_and_registry() {
     let fixture = Fixture::with_read(false).await;
-    let before = fixture.registry.pending_pairings().unwrap();
+    let before = fixture.devices.pending_pairings().unwrap();
     let result = fixture
         .gateway
         .create(
@@ -212,7 +209,7 @@ async fn native_owner_policy_denial_preserves_session_and_registry() {
             AccessError::Denied
         )))
     ));
-    assert_eq!(fixture.registry.pending_pairings().unwrap(), before);
+    assert_eq!(fixture.devices.pending_pairings().unwrap(), before);
     ReadCurrentSession {
         access: fixture.registry.as_ref(),
         clock: &Time,
@@ -221,7 +218,6 @@ async fn native_owner_policy_denial_preserves_session_and_registry() {
     .await
     .unwrap();
     fixture.gateway.shutdown().await;
-    // Actual canonical Cedar with the proposed read grant is the accepted neighbor.
     let allowed = Fixture::new().await;
     assert_eq!(
         allowed
@@ -241,7 +237,6 @@ async fn native_owner_policy_denial_preserves_session_and_registry() {
     allowed.gateway.shutdown().await;
 }
 
-/// A substitute for the client's private-store port whose save is refused.
 struct RefusingSave(Arc<FilePairingState>);
 impl ClientPendingStore for RefusingSave {
     fn load_pending(&self) -> Result<Option<PendingEnrollment>, PrivateStateError> {
@@ -295,8 +290,6 @@ async fn native_pending_save_failure_sends_no_claim_and_retry_recovers() {
             .unwrap_err(),
         NativeClientError::NoPending
     );
-    // The store's port refuses the save that follows KE2; its load still works,
-    // so the device reaches KE2 before the save fails.
     let failing = NativeEnrollmentClient::new(
         Arc::new(RefusingSave(pending.clone())),
         RuntimeDependencies::default().clock,
@@ -314,7 +307,6 @@ async fn native_pending_save_failure_sends_no_claim_and_retry_recovers() {
     );
     failing.shutdown().await;
     assert!(pending.load_pending().unwrap().is_none());
-    // Collect the actual original server closure before attempting new work.
     stop.send(()).unwrap();
     tokio::time::timeout(WAIT, listener)
         .await
@@ -323,11 +315,7 @@ async fn native_pending_save_failure_sends_no_claim_and_retry_recovers() {
         .unwrap();
     connections.shutdown().await;
     let (address, stop, listener, connections) = fixture.listener().await;
-    // The attempt was charged and settled without a claim: no KE3 was sent.
-    let settled = fixture
-        .registry
-        .read_pairing(created.record().id())
-        .unwrap();
+    let settled = fixture.devices.read_pairing(created.record().id()).unwrap();
     assert_eq!(settled.phase(), PairingPhase::Available);
     assert_eq!(settled.charged_attempts(), 1);
     assert!(settled.claim_binding().is_none());
@@ -420,12 +408,11 @@ async fn native_claim_reply_loss_preserves_pinned_status() {
     channel
         .send_envelope(&encode_request(&NativePairingRequest::Confirm { public, message }).unwrap())
         .unwrap();
-    // Lose the actual claim answer; no supplied claimed/status flag creates evidence.
     drop(channel);
     tokio::time::timeout(WAIT, async {
         loop {
             if fixture
-                .registry
+                .devices
                 .read_pairing(public.invitation())
                 .unwrap()
                 .phase()
@@ -438,7 +425,7 @@ async fn native_claim_reply_loss_preserves_pinned_status() {
     })
     .await
     .unwrap();
-    let original = fixture.registry.read_pairing(public.invitation()).unwrap();
+    let original = fixture.devices.read_pairing(public.invitation()).unwrap();
     assert_eq!(original.claim_binding(), Some((public.attempt(), key)));
     stop.send(()).unwrap();
     tokio::time::timeout(WAIT, listener)
@@ -453,7 +440,7 @@ async fn native_claim_reply_loss_preserves_pinned_status() {
     let fixture = fixture.reopen().await;
     assert_eq!(fixture.gateway.identity().public_spki(), pin);
     assert_eq!(
-        fixture.registry.read_pairing(public.invitation()).unwrap(),
+        fixture.devices.read_pairing(public.invitation()).unwrap(),
         original
     );
     let (address, stop, listener, connections) = fixture.listener().await;
@@ -468,7 +455,7 @@ async fn native_claim_reply_loss_preserves_pinned_status() {
     assert!(matches!(recovered, NativePairingStatus::Claimed(_)));
     assert_eq!(recovered.public(), public);
     assert_eq!(
-        fixture.registry.read_pairing(public.invitation()).unwrap(),
+        fixture.devices.read_pairing(public.invitation()).unwrap(),
         original
     );
     client.shutdown().await;
@@ -499,10 +486,7 @@ async fn native_restart_ends_available_setup_and_preserves_key() {
     fixture.gateway.shutdown().await;
     let fixture = fixture.reopen().await;
     assert_eq!(fixture.gateway.identity().public_spki(), pin);
-    let ended = fixture
-        .registry
-        .read_pairing(created.record().id())
-        .unwrap();
+    let ended = fixture.devices.read_pairing(created.record().id()).unwrap();
     assert_eq!(ended.phase(), PairingPhase::Terminal);
     assert_eq!(ended.terminal().unwrap().0, TerminalCause::Restarted);
     assert_eq!(
@@ -552,7 +536,7 @@ async fn native_status_refuses_another_device_and_accepts_original() {
     .unwrap()
     .unwrap();
     let public = claimed.public();
-    let before = fixture.registry.read_pairing(public.invitation()).unwrap();
+    let before = fixture.devices.read_pairing(public.invitation()).unwrap();
     let (server, stream) = sockets();
     let owner = Arc::new(NativeEnrollmentConnections::new(
         fixture.gateway.clone(),
@@ -592,7 +576,7 @@ async fn native_status_refuses_another_device_and_accepts_original() {
         NativePairingReply::Refused
     ));
     assert_eq!(
-        fixture.registry.read_pairing(public.invitation()).unwrap(),
+        fixture.devices.read_pairing(public.invitation()).unwrap(),
         before
     );
     assert_eq!(
@@ -686,7 +670,7 @@ async fn native_finish_refuses_another_channel_without_claim() {
             },
         )
         .unwrap();
-    let before = fixture.registry.read_pairing(public.invitation()).unwrap();
+    let before = fixture.devices.read_pairing(public.invitation()).unwrap();
     assert_eq!(
         fixture
             .gateway
@@ -696,12 +680,11 @@ async fn native_finish_refuses_another_channel_without_claim() {
         PairingRuntimeError::Crypto(PairingCryptoError::InvalidContext)
     );
     assert_eq!(
-        fixture.registry.read_pairing(public.invitation()).unwrap(),
+        fixture.devices.read_pairing(public.invitation()).unwrap(),
         before
     );
     assert!(before.claim_binding().is_none());
     assert_eq!(state_file.load_pending().unwrap().unwrap().intent(), public);
-    // A channel accepted under another gateway key is not this runtime's channel.
     let foreign = NativeIdentity::generate(&mut OsEntropy).unwrap();
     let (stray, stray_client) = sockets();
     let foreign_pin = foreign.public_spki();
@@ -726,8 +709,6 @@ async fn native_finish_refuses_another_channel_without_claim() {
     drop(client);
     drop(other_server);
     drop(other_client);
-    // Explicit current owner cancellation settles this interrupted original;
-    // a new actual listener exchange is the accepted same-channel neighbor.
     fixture
         .gateway
         .decide(&fixture.session, public.invitation(), OwnerDecision::Cancel)
@@ -768,9 +749,6 @@ async fn native_finish_refuses_another_channel_without_claim() {
     fixture.gateway.shutdown().await;
 }
 
-/// One complete client/server exchange on a fresh socket pair, returning both
-/// sides after the server worker has ended, so the next attempt starts after
-/// this one has been settled.
 async fn one_exchange(
     fixture: &Fixture,
     client: &NativeEnrollmentClient,
@@ -810,7 +788,6 @@ async fn native_wrong_codes_are_charged_within_the_attempt_bound() {
     let client = NativeEnrollmentClient::new(state.clone(), RuntimeDependencies::default().clock);
     let bound = usize::from(PairingPolicy::initial().attempts());
 
-    // Wrong codes short of the bound leave the invitation open for the right one.
     let created = fixture
         .gateway
         .create(
@@ -828,12 +805,10 @@ async fn native_wrong_codes_are_charged_within_the_attempt_bound() {
             enrolled.unwrap_err(),
             NativeClientError::Crypto(PairingCryptoError::InvalidProof)
         );
-        // The device sends no KE3 for a code that fails PAKE, so the gateway
-        // settles the attempt as a closed connection, not as a claim.
         let served = served.unwrap_err();
         assert!(matches!(served.failure, NativeConnectionFailure::Io(_)));
         assert_eq!(served.settlement, None);
-        let record = fixture.registry.read_pairing(id).unwrap();
+        let record = fixture.devices.read_pairing(id).unwrap();
         assert_eq!(record.phase(), PairingPhase::Available);
         assert_eq!(record.charged_attempts(), charged);
         assert!(record.claim_binding().is_none());
@@ -844,15 +819,10 @@ async fn native_wrong_codes_are_charged_within_the_attempt_bound() {
     assert!(matches!(enrolled.unwrap(), NativePairingStatus::Claimed(_)));
     served.unwrap();
     assert_eq!(
-        fixture
-            .registry
-            .read_pairing(id)
-            .unwrap()
-            .charged_attempts(),
+        fixture.devices.read_pairing(id).unwrap().charged_attempts(),
         bound
     );
 
-    // Once every attempt is charged, even the right code is refused before PAKE.
     let (_, state) = pending(fixture.directory.path(), "second-client-private");
     let client = NativeEnrollmentClient::new(state.clone(), RuntimeDependencies::default().clock);
     let created = fixture
@@ -873,7 +843,7 @@ async fn native_wrong_codes_are_charged_within_the_attempt_bound() {
             NativeClientError::Crypto(PairingCryptoError::InvalidProof)
         );
     }
-    let exhausted = fixture.registry.read_pairing(id).unwrap();
+    let exhausted = fixture.devices.read_pairing(id).unwrap();
     assert_eq!(exhausted.charged_attempts(), bound);
     let code = ManualCode::parse(created.code().expose_bytes()).unwrap();
     let (enrolled, served) = one_exchange(&fixture, &client, code).await;
@@ -884,7 +854,7 @@ async fn native_wrong_codes_are_charged_within_the_attempt_bound() {
             PairingStoreError::Domain(PairingError::AttemptsExhausted)
         ))
     );
-    assert_eq!(fixture.registry.read_pairing(id).unwrap(), exhausted);
+    assert_eq!(fixture.devices.read_pairing(id).unwrap(), exhausted);
     assert!(state.load_pending().unwrap().is_none());
     client.shutdown().await;
     fixture.gateway.shutdown().await;
@@ -899,7 +869,6 @@ async fn native_expired_and_used_codes_are_refused_without_a_claim() {
     let second_client =
         NativeEnrollmentClient::new(second.clone(), RuntimeDependencies::default().clock);
 
-    // A code is used once: a second device presenting it after the claim is refused.
     let created = fixture
         .gateway
         .create(
@@ -913,10 +882,7 @@ async fn native_expired_and_used_codes_are_refused_without_a_claim() {
     let code = ManualCode::parse(created.code().expose_bytes()).unwrap();
     let (enrolled, _) = one_exchange(&fixture, &first, code).await;
     assert!(matches!(enrolled.unwrap(), NativePairingStatus::Claimed(_)));
-    let claimed = fixture
-        .registry
-        .read_pairing(created.record().id())
-        .unwrap();
+    let claimed = fixture.devices.read_pairing(created.record().id()).unwrap();
     let code = ManualCode::parse(created.code().expose_bytes()).unwrap();
     let (enrolled, served) = one_exchange(&fixture, &second_client, code).await;
     assert_eq!(enrolled.unwrap_err(), NativeClientError::Refused);
@@ -925,15 +891,11 @@ async fn native_expired_and_used_codes_are_refused_without_a_claim() {
         NativeConnectionFailure::Runtime(PairingRuntimeError::NoInvitation)
     );
     assert_eq!(
-        fixture
-            .registry
-            .read_pairing(created.record().id())
-            .unwrap(),
+        fixture.devices.read_pairing(created.record().id()).unwrap(),
         claimed
     );
     assert!(second.load_pending().unwrap().is_none());
 
-    // Expiry is exclusive: the last millisecond still opens, the deadline does not.
     let created = fixture
         .gateway
         .create(
@@ -964,7 +926,7 @@ async fn native_expired_and_used_codes_are_refused_without_a_claim() {
         served.unwrap_err().failure,
         NativeConnectionFailure::Runtime(PairingRuntimeError::NoInvitation)
     );
-    let expired = fixture.registry.read_pairing(id).unwrap();
+    let expired = fixture.devices.read_pairing(id).unwrap();
     assert_eq!(expired.phase(), PairingPhase::Terminal);
     assert_eq!(expired.terminal().unwrap().0, TerminalCause::Expired);
     assert_eq!(expired.charged_attempts(), 0);
@@ -995,7 +957,7 @@ async fn native_owner_discovers_unfinished_enrollments_through_current_policy() 
     let code = ManualCode::parse(created.code().expose_bytes()).unwrap();
     let (enrolled, _) = one_exchange(&fixture, &client, code).await;
     assert!(matches!(enrolled.unwrap(), NativePairingStatus::Claimed(_)));
-    let claimed = fixture.registry.read_pairing(id).unwrap();
+    let claimed = fixture.devices.read_pairing(id).unwrap();
     assert_eq!(
         &*fixture.gateway.pending(&fixture.session).await.unwrap(),
         std::slice::from_ref(&claimed)
@@ -1008,8 +970,6 @@ async fn native_owner_discovers_unfinished_enrollments_through_current_policy() 
             .unwrap(),
         claimed
     );
-    // Past the owner credential's expiry (500 s) but before the invitation's,
-    // current access is withdrawn and the stored enrollment is unchanged.
     assert!(claimed.expires_at_ms() > 600_000);
     fixture.time.set(600_000);
     assert_eq!(
@@ -1024,7 +984,7 @@ async fn native_owner_discovers_unfinished_enrollments_through_current_policy() 
         fixture.gateway.pending(&fixture.session).await.unwrap_err(),
         PairingRuntimeError::Owner(OwnerError::Authorization(AccessError::CredentialExpired))
     );
-    assert_eq!(fixture.registry.read_pairing(id).unwrap(), claimed);
+    assert_eq!(fixture.devices.read_pairing(id).unwrap(), claimed);
     fixture.time.set(NOW_MS);
     fixture
         .gateway
@@ -1077,7 +1037,6 @@ async fn native_pending_refuses_an_invitation_added_after_candidate_selection() 
     fixture.gateway.shutdown().await;
 }
 
-/// The server's monotonic clock, frozen until a test moves it.
 struct Elapsed(AtomicU64);
 impl ServerClock for Elapsed {
     fn elapsed_ms(&self) -> u64 {
@@ -1085,8 +1044,6 @@ impl ServerClock for Elapsed {
     }
 }
 
-/// Run a device through Hello, Begin and KE2 on `stream`, saving its pending
-/// record, and return the channel with the KE3 it has not yet sent.
 fn ready_to_confirm(
     stream: TcpStream,
     attempt: AttemptId,
@@ -1150,9 +1107,6 @@ async fn native_late_confirmation_is_settled_as_deadline_without_claim() {
         .await
         .unwrap();
     let id = created.record().id();
-    // The enrollment phase is thirty seconds from the end of TLS, on the
-    // injected clock. KE3 sent at the deadline is refused; one millisecond
-    // earlier it claims.
     for (sent_at_ms, claims, attempt) in [(30_000, false, 29), (29_999, true, 31)] {
         let clock = Arc::new(Elapsed(AtomicU64::new(0)));
         let connections = Arc::new(NativeEnrollmentConnections::new(
@@ -1181,7 +1135,7 @@ async fn native_late_confirmation_is_settled_as_deadline_without_claim() {
         });
         let served = tokio::time::timeout(WAIT, served).await.unwrap().unwrap();
         let (public, key, reply) = tokio::time::timeout(WAIT, device).await.unwrap().unwrap();
-        let record = fixture.registry.read_pairing(id).unwrap();
+        let record = fixture.devices.read_pairing(id).unwrap();
         if claims {
             served.unwrap();
             assert!(matches!(
@@ -1223,7 +1177,6 @@ async fn native_retry_refuses_another_invitation_before_a_new_attempt() {
         .unwrap();
     let (address, stop, listener, connections) = fixture.listener().await;
     let (root, store) = pending(fixture.directory.path(), "client-private");
-    // The device saves its pending record, then loses the connection before KE3.
     let code = ManualCode::parse(created.code().expose_bytes()).unwrap();
     let stream = TcpStream::connect(address).unwrap();
     stream.set_read_timeout(Some(WAIT)).unwrap();
@@ -1246,7 +1199,6 @@ async fn native_retry_refuses_another_invitation_before_a_new_attempt() {
         .unwrap()
         .unwrap();
     connections.shutdown().await;
-    // The owner cancels and opens a different invitation.
     fixture
         .gateway
         .decide(
@@ -1289,7 +1241,7 @@ async fn native_retry_refuses_another_invitation_before_a_new_attempt() {
     assert_eq!(store.load_pending().unwrap().unwrap().intent(), original);
     assert_eq!(
         fixture
-            .registry
+            .devices
             .read_pairing(replacement.record().id())
             .unwrap()
             .charged_attempts(),
@@ -1306,8 +1258,6 @@ async fn native_retry_refuses_another_invitation_before_a_new_attempt() {
     fixture.gateway.shutdown().await;
 }
 
-/// Send `requests` in order on a fresh channel and return the gateway's last
-/// reply, or the read error if the gateway closed instead.
 async fn exchange_raw(
     fixture: &Fixture,
     requests: Vec<NativePairingRequest>,
@@ -1367,7 +1317,6 @@ async fn native_out_of_order_requests_are_refused_before_an_attempt_is_charged()
         .hello(AttemptId::new([41; AttemptId::LENGTH]))
         .await
         .unwrap();
-    // Begin without Hello, and Begin for an attempt other than the one Hello named.
     for requests in [
         vec![NativePairingRequest::Begin {
             public,
@@ -1385,15 +1334,10 @@ async fn native_out_of_order_requests_are_refused_before_an_attempt_is_charged()
         assert!(matches!(reply.unwrap(), NativePairingReply::Refused));
         assert_eq!(served.unwrap_err().failure, NativeConnectionFailure::Phase);
         assert_eq!(
-            fixture
-                .registry
-                .read_pairing(id)
-                .unwrap()
-                .charged_attempts(),
+            fixture.devices.read_pairing(id).unwrap().charged_attempts(),
             0
         );
     }
-    // The same Begin after its own Hello is admitted and charged.
     let (reply, _) = exchange_raw(
         &fixture,
         vec![
@@ -1407,11 +1351,7 @@ async fn native_out_of_order_requests_are_refused_before_an_attempt_is_charged()
         NativePairingReply::Challenge { .. }
     ));
     assert_eq!(
-        fixture
-            .registry
-            .read_pairing(id)
-            .unwrap()
-            .charged_attempts(),
+        fixture.devices.read_pairing(id).unwrap().charged_attempts(),
         1
     );
     fixture.gateway.shutdown().await;
@@ -1425,7 +1365,6 @@ fn expired_by_system(record: &PairingRecord) -> bool {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_expired_code_is_settled_before_the_next_create() {
     let fixture = Fixture::new().await;
-    // create: the past-due invitation no longer holds the slot.
     let first = fixture
         .gateway
         .create(
@@ -1448,9 +1387,8 @@ async fn native_expired_code_is_settled_before_the_next_create() {
         .await
         .unwrap();
     assert!(expired_by_system(
-        &fixture.registry.read_pairing(first.record().id()).unwrap()
+        &fixture.devices.read_pairing(first.record().id()).unwrap()
     ));
-    // pending: a past-due invitation is settled, not listed.
     fixture.time.set(second.record().expires_at_ms());
     assert!(fixture
         .gateway
@@ -1459,9 +1397,8 @@ async fn native_expired_code_is_settled_before_the_next_create() {
         .unwrap()
         .is_empty());
     assert!(expired_by_system(
-        &fixture.registry.read_pairing(second.record().id()).unwrap()
+        &fixture.devices.read_pairing(second.record().id()).unwrap()
     ));
-    // decide: cancelling a past-due invitation keeps Expired as its cause.
     let third = fixture
         .gateway
         .create(
@@ -1480,10 +1417,9 @@ async fn native_expired_code_is_settled_before_the_next_create() {
         .unwrap();
     assert!(expired_by_system(&decided));
     assert_eq!(
-        fixture.registry.read_pairing(third.record().id()).unwrap(),
+        fixture.devices.read_pairing(third.record().id()).unwrap(),
         decided
     );
-    // owner status: reads the settled record.
     let fourth = fixture
         .gateway
         .create(
@@ -1502,7 +1438,6 @@ async fn native_expired_code_is_settled_before_the_next_create() {
             .await
             .unwrap()
     ));
-    // Before its deadline an invitation is left open.
     let open = fixture
         .gateway
         .create(
@@ -1536,7 +1471,6 @@ async fn native_claim_losing_to_expiry_is_settled_and_recoverable() {
         .unwrap();
     let id = created.record().id();
     let expires = created.record().expires_at_ms();
-    // KE3 arrives at the deadline.
     let connections = Arc::new(NativeEnrollmentConnections::new(
         fixture.gateway.clone(),
         RuntimeDependencies::default().clock,
@@ -1576,13 +1510,12 @@ async fn native_claim_losing_to_expiry_is_settled_and_recoverable() {
         ))
     );
     connections.shutdown().await;
-    let record = fixture.registry.read_pairing(id).unwrap();
+    let record = fixture.devices.read_pairing(id).unwrap();
     assert!(expired_by_system(&record));
     assert_eq!(
         record.attempt_status(public.attempt(), key).unwrap(),
         AttemptOutcome::Superseded
     );
-    // The device's pinned status reads the settled attempt, so it may retry.
     let (address, stop, listener, connections) = fixture.listener().await;
     drop(store);
     let store = Arc::new(FilePairingState::open(&root, Path::new("state")).unwrap());
@@ -1602,8 +1535,6 @@ async fn native_claim_losing_to_expiry_is_settled_and_recoverable() {
             terminal: Some(TerminalCause::Expired),
         }
     );
-    // Slice 2b row A16: the invitation has ended, so the attempt can never
-    // claim it; the pending record goes and a new code can be enrolled.
     assert!(store.load_pending().unwrap().is_none());
     client.shutdown().await;
     stop.send(()).unwrap();
@@ -1614,7 +1545,6 @@ async fn native_claim_losing_to_expiry_is_settled_and_recoverable() {
         .unwrap();
     connections.shutdown().await;
 
-    // Begin arrives at the deadline, after a Hello one millisecond earlier.
     let created = fixture
         .gateway
         .create(
@@ -1648,7 +1578,7 @@ async fn native_claim_losing_to_expiry_is_settled_and_recoverable() {
         )))
     ));
     drop(client);
-    let record = fixture.registry.read_pairing(id).unwrap();
+    let record = fixture.devices.read_pairing(id).unwrap();
     assert!(expired_by_system(&record));
     assert_eq!(record.charged_attempts(), 0);
     assert_eq!(
@@ -1659,7 +1589,6 @@ async fn native_claim_losing_to_expiry_is_settled_and_recoverable() {
             .unwrap_err(),
         PairingRuntimeError::NoInvitation
     );
-    // The slot is free for the next invitation.
     assert_eq!(
         fixture
             .gateway
@@ -1709,7 +1638,6 @@ async fn native_restart_expires_due_claimed_enrollments() {
     }
     let latest = claimed.iter().map(|(expires, _)| *expires).max().unwrap();
     fixture.time.set(latest);
-    // A device's pinned status settles its own past-due claim.
     let (_, first) = &claimed[0];
     assert!(matches!(
         tokio::time::timeout(
@@ -1729,9 +1657,8 @@ async fn native_restart_expires_due_claimed_enrollments() {
         client.shutdown().await;
         let first = &claimed[0].1;
         first.shutdown().await;
-        fixture.registry.pending_pairings().unwrap()
+        fixture.devices.pending_pairings().unwrap()
     };
-    // The second claim is untouched until the gateway restarts.
     assert_eq!(second.len(), 1);
     assert_eq!(second[0].phase(), PairingPhase::Claimed);
     let id = second[0].id();
@@ -1746,13 +1673,12 @@ async fn native_restart_expires_due_claimed_enrollments() {
     fixture.gateway.shutdown().await;
     let fixture = fixture.reopen().await;
     assert!(expired_by_system(
-        &fixture.registry.read_pairing(id).unwrap()
+        &fixture.devices.read_pairing(id).unwrap()
     ));
-    assert!(fixture.registry.pending_pairings().unwrap().is_empty());
+    assert!(fixture.devices.pending_pairings().unwrap().is_empty());
     fixture.gateway.shutdown().await;
 }
 
-/// What a test device sends in place of its KE3, given the operation and the real KE3.
 type InsteadOfKe3 = fn(PublicIntent, Vec<u8>) -> NativePairingRequest;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1769,7 +1695,6 @@ async fn native_attempt_failures_record_their_cause() {
         .await
         .unwrap();
     let id = created.record().id();
-    // What the device sends where KE3 belongs, and the cause the gateway records.
     let cases: [(u8, Option<InsteadOfKe3>, AttemptFailure); 3] = [
         (61, None, AttemptFailure::ConnectionClosed),
         (
@@ -1819,7 +1744,7 @@ async fn native_attempt_failures_record_their_cause() {
             .unwrap_err();
         assert_eq!(refusal.settlement, None);
         connections.shutdown().await;
-        let record = fixture.registry.read_pairing(id).unwrap();
+        let record = fixture.devices.read_pairing(id).unwrap();
         assert_eq!(
             record.attempt_status(public.attempt(), key).unwrap(),
             AttemptOutcome::Failed(cause)
@@ -1852,7 +1777,6 @@ async fn native_failed_store_writes_stay_visible() {
     let mut id = created.record().id();
     let code = ManualCode::parse(created.code().expose_bytes()).unwrap();
 
-    // Reserve refused: no PAKE runs and nothing is charged.
     store.refuse(Some(Fault::Reserve));
     let (_, request) = ClientAttempt::start(&mut OsEntropy, &code).unwrap();
     let public = fixture
@@ -1876,16 +1800,10 @@ async fn native_failed_store_writes_stay_visible() {
         ))
     );
     assert_eq!(
-        fixture
-            .registry
-            .read_pairing(id)
-            .unwrap()
-            .charged_attempts(),
+        fixture.devices.read_pairing(id).unwrap().charged_attempts(),
         0
     );
 
-    // Settlement refused, on both settlement paths: the primary failure and the
-    // settlement failure arrive together, and the attempt stays Pending.
     store.refuse(Some(Fault::Settle));
     for (attempt, garbage) in [(79u8, false), (83, true)] {
         let connections = Arc::new(NativeEnrollmentConnections::new(
@@ -1937,14 +1855,13 @@ async fn native_failed_store_writes_stay_visible() {
         }
         assert_eq!(
             fixture
-                .registry
+                .devices
                 .read_pairing(id)
                 .unwrap()
                 .attempt_status(public.attempt(), key)
                 .unwrap(),
             AttemptOutcome::Pending
         );
-        // The owner cancels the stuck attempt so the next case can reserve.
         store.refuse(None);
         fixture
             .gateway
@@ -1965,8 +1882,6 @@ async fn native_failed_store_writes_stay_visible() {
         store.refuse(Some(Fault::Settle));
     }
 
-    // Claim refused: `Refused`; the attempt stays Pending and the device keeps
-    // its pending record for a later pinned status.
     store.refuse(Some(Fault::Claim));
     let (_, state) = pending(fixture.directory.path(), "client-claim");
     let client = NativeEnrollmentClient::new(state.clone(), RuntimeDependencies::default().clock);
@@ -1980,7 +1895,7 @@ async fn native_failed_store_writes_stay_visible() {
         ))
     );
     let public = state.load_pending().unwrap().unwrap().intent();
-    let record = fixture.registry.read_pairing(id).unwrap();
+    let record = fixture.devices.read_pairing(id).unwrap();
     assert_eq!(record.phase(), PairingPhase::Available);
     assert_eq!(record.charged_attempts(), 1);
     assert!(record.claim_binding().is_none());
@@ -2009,7 +1924,6 @@ async fn native_committed_claim_is_reported_without_a_later_read() {
         )
         .await
         .unwrap();
-    // Every store read after the claim commits fails.
     store.refuse(Some(Fault::ReadsAfterClaim));
     let (_, state) = pending(fixture.directory.path(), "client-private");
     let client = NativeEnrollmentClient::new(state, RuntimeDependencies::default().clock);
@@ -2020,10 +1934,7 @@ async fn native_committed_claim_is_reported_without_a_later_read() {
     };
     served.unwrap();
     store.refuse(None);
-    let record = fixture
-        .registry
-        .read_pairing(created.record().id())
-        .unwrap();
+    let record = fixture.devices.read_pairing(created.record().id()).unwrap();
     assert_eq!(record.phase(), PairingPhase::Claimed);
     assert_eq!(
         record.claim_binding().map(|(attempt, _)| attempt),
@@ -2051,10 +1962,8 @@ async fn native_client_refuses_a_gateway_that_changes_the_operation() {
         .hello(AttemptId::new([89; AttemptId::LENGTH]))
         .await
         .unwrap();
-    // true: Hello names another attempt. false: Hello is right, Challenge is not.
     for wrong_hello in [true, false] {
         let (gateway_socket, stream) = sockets();
-        // A first-contact device accepts any gateway key, so the fake has its own.
         let gateway_identity = NativeIdentity::generate(&mut OsEntropy).unwrap();
         let fake = tokio::task::spawn_blocking(move || {
             let transport = NativeTransport::accept(gateway_socket, &gateway_identity).unwrap();
@@ -2081,7 +1990,6 @@ async fn native_client_refuses_a_gateway_that_changes_the_operation() {
                     )
                     .unwrap();
             }
-            // The device sends nothing further.
             channel.receive_envelope().is_err()
         });
         let (_, state) = pending(fixture.directory.path(), &format!("client-{wrong_hello}"));
@@ -2102,9 +2010,6 @@ async fn native_client_refuses_a_gateway_that_changes_the_operation() {
     fixture.gateway.shutdown().await;
 }
 
-/// The default `#[tokio::test]` runtime has one thread, which drives every
-/// async task; blocking workers run on other threads. Every store call is
-/// counted if it runs on the test's thread.
 #[tokio::test]
 async fn native_owner_store_work_runs_off_the_async_thread() {
     let store = std::sync::OnceLock::new();
@@ -2115,15 +2020,12 @@ async fn native_owner_store_work_runs_off_the_async_thread() {
     })
     .await;
     let store = store.get().unwrap().clone();
-    // Only the current-thread runtime runs every async task on this thread;
-    // on a multi-thread runtime this count would stay zero and prove nothing.
     assert_eq!(
         tokio::runtime::Handle::current().runtime_flavor(),
         tokio::runtime::RuntimeFlavor::CurrentThread
     );
     store.count_calls_on(std::thread::current().id());
     for command in 0..4 {
-        // Each command meets its own past-due invitation, so it settles an expiry.
         let created = fixture
             .gateway
             .create(
@@ -2168,7 +2070,7 @@ async fn native_owner_store_work_runs_off_the_async_thread() {
             }
         }
         assert!(
-            expired_by_system(&fixture.registry.read_pairing(id).unwrap()),
+            expired_by_system(&fixture.devices.read_pairing(id).unwrap()),
             "command {command} settled no expiry"
         );
         assert_eq!(
@@ -2206,9 +2108,8 @@ async fn native_refused_owner_changes_no_enrollment() {
     .unwrap()
     .unwrap();
     let public = claimed.public();
-    // At the invitation's expiry the owner's credential (500 s) has expired too.
     fixture.time.set(created.record().expires_at_ms());
-    let before = fixture.registry.read_pairing(id).unwrap();
+    let before = fixture.devices.read_pairing(id).unwrap();
     assert_eq!(before.phase(), PairingPhase::Claimed);
     let refused =
         PairingRuntimeError::Owner(OwnerError::Authorization(AccessError::CredentialExpired));
@@ -2239,8 +2140,7 @@ async fn native_refused_owner_changes_no_enrollment() {
             .await,
         Err(error) if error == refused
     ));
-    assert_eq!(fixture.registry.read_pairing(id).unwrap(), before);
-    // A device whose key is not the attempt's is refused and changes nothing.
+    assert_eq!(fixture.devices.read_pairing(id).unwrap(), before);
     let pin = fixture.gateway.identity().public_spki();
     let (server, stream) = sockets();
     let owner = Arc::new(NativeEnrollmentConnections::new(
@@ -2275,8 +2175,7 @@ async fn native_refused_owner_changes_no_enrollment() {
         ))
     );
     owner.shutdown().await;
-    assert_eq!(fixture.registry.read_pairing(id).unwrap(), before);
-    // The attempt's own device settles the expiry and reads it.
+    assert_eq!(fixture.devices.read_pairing(id).unwrap(), before);
     assert!(matches!(
         tokio::time::timeout(
             WAIT,
@@ -2291,7 +2190,7 @@ async fn native_refused_owner_changes_no_enrollment() {
         }
     ));
     assert!(expired_by_system(
-        &fixture.registry.read_pairing(id).unwrap()
+        &fixture.devices.read_pairing(id).unwrap()
     ));
     client.shutdown().await;
     stop.send(()).unwrap();
@@ -2318,16 +2217,14 @@ async fn native_restart_records_expiry_before_restart() {
         .await
         .unwrap();
     let id = created.record().id();
-    let open = fixture.registry.read_pairing(id).unwrap();
-    // Not yet due: a restart still ends it Restarted.
+    let open = fixture.devices.read_pairing(id).unwrap();
     fixture.time.set(open.expires_at_ms() - 1);
     fixture.gateway.shutdown().await;
     let fixture = fixture.reopen().await;
     assert_eq!(
-        fixture.registry.read_pairing(id).unwrap().terminal(),
+        fixture.devices.read_pairing(id).unwrap().terminal(),
         Some((TerminalCause::Restarted, &PairingInitiator::System))
     );
-    // Already due when the gateway restarts: Expired is the first cause.
     let created = fixture
         .gateway
         .create(
@@ -2343,7 +2240,7 @@ async fn native_restart_records_expiry_before_restart() {
     fixture.gateway.shutdown().await;
     let fixture = fixture.reopen().await;
     assert!(expired_by_system(
-        &fixture.registry.read_pairing(id).unwrap()
+        &fixture.devices.read_pairing(id).unwrap()
     ));
     fixture.gateway.shutdown().await;
 }
@@ -2378,8 +2275,6 @@ async fn native_past_due_conflicting_reservation_settles_expiry() {
             .await,
         Ok(BeginPairing::Admitted(_))
     ));
-    // Past due, another device replays the same attempt: Auth refuses the
-    // replay as a conflict before it checks expiry.
     fixture.time.set(created.record().expires_at_ms());
     let second = NativeIdentity::generate(&mut OsEntropy).unwrap();
     let (other, _other_client) = actual_channel(&fixture, &second).await;
@@ -2393,7 +2288,7 @@ async fn native_past_due_conflicting_reservation_settles_expiry() {
             PairingError::Conflict
         )))
     ));
-    let record = fixture.registry.read_pairing(id).unwrap();
+    let record = fixture.devices.read_pairing(id).unwrap();
     assert!(expired_by_system(&record));
     let key = DeviceKey::new(first.public_spki()[12..].try_into().unwrap());
     assert_eq!(
@@ -2418,8 +2313,6 @@ async fn native_ended_invitation_setup_is_discarded() {
             .gateway
             .hello(AttemptId::new([103; AttemptId::LENGTH]))
     };
-    // With store reads failing, Hello answers NoInvitation without a read only
-    // when the setup is gone; with a setup present it reports the read failure.
     let created = fixture
         .gateway
         .create(
@@ -2436,7 +2329,6 @@ async fn native_ended_invitation_setup_is_discarded() {
         PairingRuntimeError::Enrollment(PairingStoreError::Unavailable)
     );
     store.refuse(None);
-    // An owner command that settles the expiry drops the setup.
     fixture.time.set(created.record().expires_at_ms());
     fixture
         .gateway
@@ -2450,7 +2342,6 @@ async fn native_ended_invitation_setup_is_discarded() {
     );
     store.refuse(None);
 
-    // A device status that settles the expiry drops the setup.
     let created = fixture
         .gateway
         .create(
@@ -2467,7 +2358,6 @@ async fn native_ended_invitation_setup_is_discarded() {
     let stream = TcpStream::connect(address).unwrap();
     stream.set_read_timeout(Some(WAIT)).unwrap();
     let saving = state.clone();
-    // The device saves its pending record and disconnects before KE3.
     tokio::task::spawn_blocking(move || {
         ready_to_confirm(
             stream,
@@ -2513,19 +2403,8 @@ async fn native_ended_invitation_setup_is_discarded() {
     fixture.gateway.shutdown().await;
 }
 
-/// A runtime whose blocking pool has one thread: a blocking job that waits for
-/// a second one would never finish. The device runs on its own OS thread.
 #[test]
 fn native_gateway_runs_on_a_one_thread_blocking_pool() {
-    // Create and the device each run one Argon2id stretch (64 MiB, t=3, p=4).
-    // The sample is one stretch on this thread, before the pool exists, so a
-    // loaded runner's allowance grows with the stretch. Twenty times that
-    // sample covers both stretches, TLS, and the owner commands, with margin
-    // if the machine slows after the sample. The current floor is `WAIT`
-    // (30 seconds), already raised from an explicit five seconds by #843.
-    // That increase does not diagnose #777. The timeout still fails a job
-    // that waits on a second blocking thread; its original owners are drained
-    // before the runtime retires (the `one_thread` cleanup regressions).
     let sample = std::time::Instant::now();
     let mut entropy = OsEntropy;
     let code = ManualCode::generate(&mut entropy);
@@ -2643,8 +2522,6 @@ fn native_gateway_runs_on_a_one_thread_blocking_pool() {
         })
         .await
     });
-    // `run` has joined the physical owners before the runtime is retired.
-    // A timeout remains a failed responsiveness assertion after that drain.
     runtime.shutdown_timeout(std::time::Duration::from_secs(1));
     match attempt.completion {
         Ok(Completion::Finished) => attempt.cleanup.assert_success(),
@@ -2655,10 +2532,6 @@ fn native_gateway_runs_on_a_one_thread_blocking_pool() {
     }
 }
 
-/// Slice 2b row A16: a device whose handshake dropped, after another device
-/// claimed the invitation, reads its attempt Unclaimed (failed, invitation
-/// not ended), loses its pending record, and enrolls again with a new code. A
-/// device whose own attempt is still Pending keeps its record.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn dropped_attempt_then_another_claim_lets_the_device_enroll_again() {
     let fixture = Fixture::new().await;
@@ -2675,7 +2548,6 @@ async fn dropped_attempt_then_another_claim_lets_the_device_enroll_again() {
     let (address, stop, listener, connections) = fixture.listener().await;
     let (_, store) = pending(fixture.directory.path(), "device-a");
     let code = ManualCode::parse(created.code().expose_bytes()).unwrap();
-    // Device A saves its pending record after KE2, then its connection drops.
     let saving = store.clone();
     let stream = TcpStream::connect(address).unwrap();
     let (channel, public, key) = tokio::task::spawn_blocking(move || {
@@ -2690,7 +2562,6 @@ async fn dropped_attempt_then_another_claim_lets_the_device_enroll_again() {
     .await
     .unwrap();
     let a = NativeEnrollmentClient::new(store.clone(), RuntimeDependencies::default().clock);
-    // Its own attempt is still Pending: the record stays.
     assert_eq!(
         tokio::time::timeout(WAIT, a.status(TcpStream::connect(address).unwrap(), None))
             .await
@@ -2700,10 +2571,9 @@ async fn dropped_attempt_then_another_claim_lets_the_device_enroll_again() {
     );
     assert!(store.load_pending().unwrap().is_some());
     drop(channel);
-    // The gateway settles the dropped attempt; device B then claims.
     let deadline = std::time::Instant::now() + WAIT;
     while fixture
-        .registry
+        .devices
         .read_pairing(public.invitation())
         .unwrap()
         .attempt_status(public.attempt(), key)
@@ -2726,7 +2596,6 @@ async fn dropped_attempt_then_another_claim_lets_the_device_enroll_again() {
         .unwrap(),
         NativePairingStatus::Claimed(_)
     ));
-    // A's authenticated status: failed, the invitation not ended.
     let status = tokio::time::timeout(WAIT, a.status(TcpStream::connect(address).unwrap(), None))
         .await
         .unwrap()
@@ -2743,7 +2612,6 @@ async fn dropped_attempt_then_another_claim_lets_the_device_enroll_again() {
         "{status:?}"
     );
     assert!(store.load_pending().unwrap().is_none());
-    // A new code enrolls device A.
     let created = fixture
         .gateway
         .create(
@@ -2777,11 +2645,6 @@ async fn dropped_attempt_then_another_claim_lets_the_device_enroll_again() {
     fixture.gateway.shutdown().await;
 }
 
-/// Row H2 (`docs/design/auth/peer-gateways.md`): the class the owner chose is bound
-/// into the enrollment. A device client given a peer gateway's code, and a
-/// peer client given a device's, refuses at the first reply, before any PAKE
-/// attempt is charged or any pending record saved; the invitation stays open
-/// for the party it was made for.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_client_refuses_an_invitation_for_another_kind_of_party() {
     let fixture = Fixture::new().await;
@@ -2811,10 +2674,7 @@ async fn a_client_refuses_an_invitation_for_another_kind_of_party() {
         .unwrap();
         assert_eq!(refused.unwrap_err(), NativeClientError::OtherEnrollee);
         assert!(store.load_pending().unwrap().is_none());
-        let record = fixture
-            .registry
-            .read_pairing(created.record().id())
-            .unwrap();
+        let record = fixture.devices.read_pairing(created.record().id()).unwrap();
         assert_eq!(record.charged_attempts(), 0);
         assert_eq!(record.phase(), PairingPhase::Available);
         client.shutdown().await;

@@ -4,7 +4,7 @@ use crate::{
         RetirementFence, RetirementRefusal, RetirementRequest, RunningRuntime,
     },
 };
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use std::{future::Future, pin::Pin, time::Duration};
 
 pub struct RetirementRecord {
@@ -19,10 +19,8 @@ pub struct RetirementResult {
     pub running: RunningRuntime,
     pub retired: bool,
     pub retirement_cause: Option<ActionContext>,
-    // This is the complete cleanup operation diagnostic, not proof of physical state.
     pub cleanup_error: Option<String>,
     pub audit_error: Option<String>,
-    /// Why not, whenever `retired` is false; what the desktop host acts on.
     pub refusal: Option<RetirementRefusal>,
 }
 impl RetirementResult {
@@ -33,14 +31,9 @@ impl RetirementResult {
             .map(ActionContext::request_id)
     }
 }
-/// Whether this gateway's own conversation data is still where it was opened.
-/// Asked only when a retirement did not happen, to say why (ADR 221).
 pub trait ConversationData: Send + Sync {
     fn missing(&self) -> bool;
 }
-/// Work this gateway runs outside its conversations, such as the startup
-/// warm-ups, that may hold an agent process of its own. Asked only when a
-/// retirement did not happen, to say why (ADR 221).
 pub trait BackgroundWork: Send + Sync {
     fn may_hold_resources(&self) -> bool;
 }
@@ -58,8 +51,6 @@ pub async fn retire(
     background: &dyn BackgroundWork,
     audit: &dyn RetirementAudit,
 ) -> RetirementResult {
-    // Whether the stops failed without leaving anything running: the one
-    // failure a refusal may call `data_missing` (ADR 221).
     let mut nothing_left_running = false;
     let mut cleanup_error = if !running.accepts(&request) {
         Some(
@@ -71,8 +62,6 @@ pub async fn retire(
             Some(service) => match service.retire("gateway_upgrade", request.id()).await {
                 Ok(()) => None,
                 Err(error) => {
-                    // An admission that could not drain may still be running
-                    // work; only a stop failure is asked about what remains.
                     nothing_left_running = matches!(error, ConversationError::Retirement(_))
                         && !service.owns_unreleased_resources().await
                         && !background.may_hold_resources();
@@ -132,8 +121,6 @@ pub async fn retire(
     }
 }
 
-/// Restore the original gateway-upgrade fence before serving any product request.
-/// Target-generation processes do not inherit the old runtime's retired state.
 pub async fn restore_retirement(
     fence: Option<&RetirementFence>,
     runtime: &RunningRuntime,

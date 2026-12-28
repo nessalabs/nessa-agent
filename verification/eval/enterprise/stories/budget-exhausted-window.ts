@@ -14,6 +14,7 @@ import {
   type ModelCallRecord,
 } from "../fake-model-probe.ts"
 import { defaultModelOf, replyTurn, settleTurn } from "../group-turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const UI_TIMEOUT_MS = 30_000
 const DAY_MS = 86_400_000
@@ -49,7 +50,7 @@ async function openConversationRow(
 ) {
   return waitFor(
     async () => {
-      const view = await client.conversation.read(conversationId)
+      const view = await client.sessions.get({ sessionId: conversationId })
       const turn = view.messages.find((each) => each.userText === userText)
       return turn && ["completed", "failed", "cancelled"].includes(turn.status)
         ? { view, turn }
@@ -78,61 +79,75 @@ export default story(
       const base = `eval-be-${seed}`
       const account = `${base}-team`
 
-      const listed = await owner.groups.list()
-      const root = listed.groups.find((each) => each.parentId === null)
+      const listed = await owner.organization.listGroups()
+      const root = listed.items.find((each) => each.parentId === null)
       assert.ok(root, "organization root group exists")
-      await setOrgOpenAiKey(owner, root.id, `${base}-org-key`)
+      await setOrgOpenAiKey(owner, root.groupId, `${base}-org-key`)
 
-      const team = await owner.groups.create(
-        (await owner.groups.list()).revision,
-        root.id,
-        `${base} team`,
-      )
-      const session = await owner.auth.session()
-      await owner.groups.addMember(
-        (await owner.groups.list()).revision,
-        team.groupId,
-        session.membershipId,
-      )
+      const team = await owner.organization.createGroup({
+        ifRevision: (await owner.organization.listGroups()).revision,
+        parentId: root.groupId,
+        name: `${base} team`,
+      })
+      const session = await owner.connection.get()
+      await owner.organization.addGroupMember({
+        ifRevision: (await owner.organization.listGroups()).revision,
+        groupId: team.groupId,
+        membershipId: session.membershipId,
+      })
 
       const model = await defaultModelOf(owner, agents.codex)
-      const profiles = await owner.team.profiles(team.groupId)
-      const saved = await owner.team.saveProfile(profiles.revision, {
+      const profiles = await owner.organization.listAgentProfiles({
+        ownerId: team.groupId,
+      })
+      const saved = await owner.organization.saveAgentProfile({
+        ifRevision: profiles.revision,
         ownerId: team.groupId,
         name: `${base} profile`,
         agent: "codex",
         model,
       })
-      const owned = await owner.modelAccounts.get(team.groupId)
-      await owner.modelAccounts.setKey(
-        `${base}-key`,
-        owned.revision,
-        team.groupId,
-        "openai",
-        provider.key(account),
+      const owned = await owner.account.listModelKeys({ groupId: team.groupId })
+      await owner.account.setModelKey(
+        {
+          ifRevision: owned.revision,
+          groupId: team.groupId,
+          provider: "openai",
+          apiKey: provider.key(account),
+        },
+        { requestId: `${base}-key` },
       )
 
-      const channel = await owner.channels.create({
-        requestId: `${base}-channel`,
-        name: `${base} project`,
-        agent: agents.codex.kind,
-        model,
-        coordinator: false,
-      })
-      await owner.channels.transfer({
-        requestId: `${base}-transfer`,
-        channelId: channel.channelId,
-        to: { kind: "group", id: team.groupId },
-        profileId: saved.profileId,
-      })
+      const channel = (
+        await owner.projects.create(
+          {
+            name: `${base} project`,
+            agent: agents.codex.kind,
+            model,
+            coordinator: false,
+          },
+          { requestId: `${base}-channel` },
+        )
+      ).project
+      await owner.organization.setOwner(
+        {
+          projectId: channel.projectId,
+          to: { kind: "group", id: team.groupId },
+          profileId: saved.profileId,
+        },
+        { requestId: `${base}-transfer` },
+      )
 
       const conversationId = randomUUID()
-      await owner.conversation.create({
-        conversationId,
+      await newChat(owner, {
+        sessionId: conversationId,
         agent: agents.codex.kind,
-        channelId: channel.channelId,
+        projectId: channel.projectId,
       })
-      await owner.team.setProfile(conversationId, saved.profileId)
+      await owner.sessions.setProfile({
+        sessionId: conversationId,
+        profileId: saved.profileId,
+      })
       await replyTurn({
         client: owner,
         agent: agents.codex,
@@ -143,8 +158,11 @@ export default story(
       })
 
       const scope = { kind: "team" as const, id: team.groupId }
-      const limits = await owner.budgets.list()
-      await owner.budgets.set(`${base}-limit`, limits.revision, scope, "day", 1)
+      const limits = await owner.account.listBudgets()
+      await owner.account.setBudget(
+        { ifRevision: limits.revision, scope, period: "day", limitMicros: 1 },
+        { requestId: `${base}-limit` },
+      )
 
       const window = await people.owner.window()
       try {
@@ -163,7 +181,7 @@ export default story(
         const refusedPrompt = `budget-exhausted refused ${seed}`
         await agents.codex.queueTurn(SMOKE_TURN)
         const pane = page.locator("[data-pane-key][data-pane-focused]")
-        const field = pane.locator("textarea").first()
+        const field = pane.locator("[data-composer-field]").first()
         await field.waitFor({ timeout: 15_000 })
         await field.fill(refusedPrompt)
         await pane.getByRole("button", { name: "Send", exact: true }).click({
@@ -223,23 +241,19 @@ export default story(
           "This team reached its cost limit.",
         )
 
-        const currentLimits = await owner.budgets.list()
-        await owner.budgets.remove(
-          `${base}-unlimit`,
-          currentLimits.revision,
-          scope,
-          "day",
+        const currentLimits = await owner.account.listBudgets()
+        await owner.account.deleteBudget(
+          { ifRevision: currentLimits.revision, scope, period: "day" },
+          { requestId: `${base}-unlimit` },
         )
 
         const afterPrompt = `budget-exhausted after limit ${seed}`
         await agents.codex.queueTurn(SMOKE_TURN)
-        await owner.conversation.submit(
-          owner.conversation.prepare(conversationId, afterPrompt),
-        )
+        await sendText(owner, conversationId, afterPrompt)
         const status = await settleTurn(owner, conversationId, afterPrompt, abort)
         assert.equal(status, "completed")
 
-        const finalView = await owner.conversation.read(conversationId)
+        const finalView = await owner.sessions.get({ sessionId: conversationId })
         const nextTurn = finalView.messages.find((each) => each.userText === afterPrompt)
         assert.ok(nextTurn)
         assert.equal(smokeStatus(nextTurn.parts), 200)

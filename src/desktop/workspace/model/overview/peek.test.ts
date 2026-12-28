@@ -47,7 +47,6 @@ describe("peekOf", () => {
     const asked = message("user", 2, text("Again."))
     const words = message("agent", 3, text("Done."))
     expect(peekOf(conversation(asked, only, words)).since).toEqual([words])
-    // A reply with no parts yet — just begun streaming — is kept as it always was.
     const begun = message("agent", 4)
     expect(peekOf(conversation(asked, begun)).since).toEqual([begun])
   })
@@ -59,7 +58,7 @@ describe("peekOf", () => {
       version: 1,
       name: "chart.png",
       digest: `sha256:${"a".repeat(64)}`,
-      mimeType: "image/png",
+      mediaType: "image/png",
       size: 3,
     }
     const asked = message("user", 1, text("Chart it."))
@@ -90,7 +89,6 @@ describe("peekOf", () => {
     const peek = peekOf(conversation(asked, early, middle, latest), 24)
     expect(peek.asked).toBe(asked)
     expect(peek.since).toHaveLength(2)
-    // The latest message as it is; the one before it cut to its last 14 parts, under its own id.
     expect(peek.since[1]).toBe(latest)
     expect(peek.since[0].id).toBe(middle.id)
     expect(peek.since[0].parts).toEqual(middle.parts.slice(-14))

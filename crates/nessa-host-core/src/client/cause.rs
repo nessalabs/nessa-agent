@@ -32,7 +32,7 @@ impl Cause {
             Self::Busy => "busy",
             Self::HealthFailedRolledBack => "health_failed_rolled_back",
             Self::HealthMismatch => "health_mismatch",
-            Self::WrongGateway => "wrongGateway",
+            Self::WrongGateway => "wrong_gateway",
             Self::AuthRefused => "authRefused",
             Self::UnsupportedPlatform => "unsupported_platform",
             Self::Downgrade => "downgrade",

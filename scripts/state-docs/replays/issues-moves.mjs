@@ -1,20 +1,19 @@
 import { isDeepStrictEqual } from "node:util"
 import {
+  changesArrived,
   detailOpened,
   detailRead,
   emptyCopy,
   feedDown,
-  frameArrived,
+  feedLive,
+  following,
   moveSent,
   moveSettled,
-  pageArrived,
-  subscribed,
-  subscribing,
+  startArrived,
 } from "../../../src/desktop/issues/model/issue-copy.ts"
 
 const SPEC = "docs/state/tla/services/desktop/workspace/IssuesMoves.tla"
 const CONFIG = "docs/state/tla/services/desktop/workspace/IssuesMoves.cfg"
-const INCARNATION = "inc-1"
 
 function atIssue(fn, issue) {
   return Array.isArray(fn) ? fn[issue - 1] : fn[String(issue)]
@@ -31,17 +30,12 @@ function makeCard(issueId, version) {
 
 function initCopy() {
   let copy = emptyCopy()
-  copy = subscribing(copy)
-  copy = subscribed(copy, {
-    feed: copy.feed,
-    head: { incarnation: INCARNATION, changeSeq: 1 },
-    resumed: false,
-  })
-  copy = pageArrived(copy, {
+  copy = following(copy)
+  copy = startArrived(copy, {
     feed: copy.feed,
     issues: [makeCard("1", 1), makeCard("2", 1)],
-    complete: true,
   })
+  copy = feedLive(copy, { feed: copy.feed })
   copy = detailOpened(copy, "1")
   copy = detailRead(copy, {
     feed: copy.feed,
@@ -56,10 +50,12 @@ function stepWith(ops) {
     if (isDeepStrictEqual(prev, next)) return { action: "noop", state: impl }
 
     if (prev.phase === "Live" && next.phase === "Down") {
-      const copy = ops.feedDown(impl.copy, {
-        feed: impl.copy.feed,
-        connectionLost: true,
-      })
+      const down = ops.feedDown(impl.copy, { feed: impl.copy.feed })
+      const copy = [...impl.reqIds].reduce(
+        (held, [issue, requestId]) =>
+          ops.moveSettled(held, { issueId: String(issue), requestId }),
+        down,
+      )
       return {
         action: "Drop",
         state: { ...impl, copy, reqIds: new Map() },
@@ -115,10 +111,8 @@ function stepWith(ops) {
       (next.detail === prev.detail && next.dreads.length > prev.dreads.length)
     ) {
       const version = atIssue(next.ver, 1)
-      const copy = ops.frameArrived(impl.copy, {
+      const copy = ops.changesArrived(impl.copy, {
         feed: impl.copy.feed,
-        after: impl.copy.cursor,
-        cursor: { incarnation: INCARNATION, changeSeq: version },
         issues: [makeCard("1", version)],
       })
       return {
@@ -157,11 +151,6 @@ function brokenMoveSettledOverwritesNewer(copy, answer) {
   }
 }
 
-function brokenFeedDownKeepsPending(copy, event) {
-  const down = feedDown(copy, event)
-  return { ...down, pending: copy.pending }
-}
-
 export const issuesMovesReplay = {
   id: "desktop-workspace-issues-moves",
   name: "IssuesMoves",
@@ -176,7 +165,7 @@ export const issuesMovesReplay = {
   }),
   step: stepWith({
     feedDown,
-    frameArrived,
+    changesArrived,
     moveSent,
     moveSettled,
     detailRead,
@@ -207,8 +196,8 @@ export const issuesMovesReplay = {
       description:
         "Replaces held card unconditionally on move settlement and leaves pending overlays uncleared (breaks NeverBackwards and OverlayHasRequest).",
       step: stepWith({
-        feedDown: brokenFeedDownKeepsPending,
-        frameArrived,
+        feedDown,
+        changesArrived,
         moveSent,
         moveSettled: brokenMoveSettledOverwritesNewer,
         detailRead,

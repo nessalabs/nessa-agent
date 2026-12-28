@@ -1,8 +1,14 @@
 import assert from "node:assert/strict"
-import type { ConversationMessage, Issue, IssueEntry, NessaClient } from "@nessa/client"
+import type {
+  SessionMessage,
+  Issue,
+  IssueEntry,
+  WindowClient,
+} from "@nessa/client/internal"
 import { waitFor } from "../src/index.ts"
+import { sendText } from "../src/client-steps.ts"
 
-export type ConversationRead = Awaited<ReturnType<NessaClient["conversation"]["read"]>>
+export type ConversationRead = Awaited<ReturnType<WindowClient["sessions"]["get"]>>
 
 export const ISSUE_BRIEF_HEAD = "You lead issue #"
 
@@ -19,9 +25,9 @@ export const ISSUE_UPDATE =
 export const ISSUE_SPLIT_TITLE = "Split part"
 
 export const LATE_REFUSALS: readonly string[] = [
-  "issue_stale",
+  "revision_moved",
   "issue_not_found",
-  "issue_not_permitted",
+  "not_allowed",
 ]
 
 export type ToolStep = {
@@ -51,11 +57,11 @@ export function issueTool(
   }
 }
 
-export function turnText(message: ConversationMessage): string {
+export function turnText(message: SessionMessage): string {
   return (message.parts ?? []).map((part) => part.text ?? "").join("")
 }
 
-export function isSettled(message: ConversationMessage): boolean {
+export function isSettled(message: SessionMessage): boolean {
   return (
     message.status === "completed" ||
     message.status === "failed" ||
@@ -85,31 +91,31 @@ export function parseTagged(
 }
 
 export async function waitForSettledTurn(
-  client: NessaClient,
+  client: WindowClient,
   conversationId: string,
   seen: ReadonlySet<string>,
-  match: (turn: ConversationMessage) => boolean,
+  match: (turn: SessionMessage) => boolean,
   abort: AbortSignal,
   what: string,
-): Promise<{ readonly view: ConversationRead; readonly turn: ConversationMessage }> {
+): Promise<{ readonly view: ConversationRead; readonly turn: SessionMessage }> {
   const view = await waitFor(
-    () => client.conversation.read(conversationId),
+    () => client.sessions.get({ sessionId: conversationId }),
     (current) =>
       current.messages.some(
-        (each) => !seen.has(each.executionId) && match(each) && isSettled(each),
+        (each) => !seen.has(each.turnId) && match(each) && isSettled(each),
       ),
     abort,
     what,
   )
   const turn = view.messages.find(
-    (each) => !seen.has(each.executionId) && match(each) && isSettled(each),
+    (each) => !seen.has(each.turnId) && match(each) && isSettled(each),
   )
   assert.ok(turn, `${what}: settled turn disappeared`)
   return { view, turn }
 }
 
 export async function waitForBrief(
-  client: NessaClient,
+  client: WindowClient,
   conversationId: string,
   issue: Pick<Issue, "issueId" | "number" | "title">,
   abort: AbortSignal,
@@ -131,13 +137,13 @@ export async function waitForBrief(
 }
 
 export async function sendAndSettle(
-  client: NessaClient,
+  client: WindowClient,
   conversationId: string,
   prompt: string,
   seen: ReadonlySet<string>,
   abort: AbortSignal,
-): Promise<{ readonly view: ConversationRead; readonly turn: ConversationMessage }> {
-  await client.conversation.submit(client.conversation.prepare(conversationId, prompt))
+): Promise<{ readonly view: ConversationRead; readonly turn: SessionMessage }> {
+  await sendText(client, conversationId, prompt)
   const settled = await waitForSettledTurn(
     client,
     conversationId,
@@ -155,13 +161,13 @@ export async function sendAndSettle(
 }
 
 export async function wholeBody(
-  client: NessaClient,
+  client: WindowClient,
   issueId: string,
   entry: IssueEntry,
 ): Promise<string | undefined> {
   if (!entry.bodyCut) return entry.body
-  const read = await client.issues.readText({
-    issue: issueId,
+  const read = await client.issues.getText({
+    issueId: issueId,
     entryId: entry.entryId,
     field: "body",
   })

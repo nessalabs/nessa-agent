@@ -4,11 +4,30 @@ packages:
 
 # pnpm 11 reads build settings from here rather than package.json.
 allowBuilds:
-  "@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/80156a5c79c5b5938e9b111687d03184c7b5b611": true
+  "@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/4db903d3a7b7886847e2a971bd25320ebee0dc48": true
+  "@nessalabs/nessa-sync-web@https://codeload.github.com/nessalabs/sync-engine/tar.gz/9ee5d0a3d17e51e53590702b357f12812f6fb619#path:/clients/web": true
   cbor-extract: false
   esbuild: true
   protobufjs: false
   workerd: true
 
+minimumReleaseAgeExclude:
+  - markdown-it@14.4.1
+
 onlyBuiltDependencies:
   - esbuild
+
+overrides:
+  "ws@8": "^8.23.4"
+  "zod@4": "^4.6.7"
+  "undici@7": "^7.30.5"
+  "undici@8": "^8.14.1"
+  "markdown-it@14": "^14.4.1"
+  "cross-spawn@7": "^7.1.2"
+  "brace-expansion@5": "^5.1.6"
+  "fast-uri@3": "^3.1.9"
+  "semver@6": "^6.3.2"
+  "semver@7": "^7.8.6"
+  "parse5@8": "^8.1.1"
+  "sharp@0.35": "^0.35.6"
+  "source-map-js@1": "^1.3.0"

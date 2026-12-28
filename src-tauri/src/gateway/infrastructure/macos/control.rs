@@ -1,6 +1,3 @@
-//! Private upgrade exchange and native process effects for the launchd adapter.
-// A process adapter: it starts and holds subprocesses for a port its caller
-// owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 use super::startup::{
     diagnose, log_tail, parse_last_exit, recorded_failure, LastExit, RecordedFailure,
@@ -20,7 +17,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Identity advertised by a managed gateway process, bound to launchd's exact PID.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::gateway::infrastructure) struct ManagedRuntime {
     pub fingerprint: String,
@@ -42,11 +38,8 @@ pub(in crate::gateway::infrastructure) struct ServiceStatus {
     pub loaded: bool,
     pub pid: Option<u32>,
     pub process_identity_known: bool,
-    /// Diagnostic only: what launchd last saw this service's process do. It
-    /// decides nothing about identity, and never authorizes an effect.
     pub last_exit: LastExit,
 }
-/// A loaded label and a responsive port are independent observations.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum ServiceState {
     Unloaded,
@@ -91,7 +84,6 @@ pub(super) fn classify(
         None => ServiceState::UnavailableLoadedService,
     }
 }
-/// `print` is diagnostic output: unknown, missing or ambiguous PID syntax fails closed.
 pub(super) fn service_status(service: &str) -> Result<ServiceStatus, String> {
     let output = bounded_output(
         Command::new("/bin/launchctl")
@@ -175,14 +167,6 @@ fn parse_listener_pid(text: &str) -> Option<u32> {
     pid
 }
 
-/// The reconciliation lock, given up explicitly.
-///
-/// An `flock` belongs to the open file description, not to the descriptor. A
-/// subprocess forked while this one is open — `uuidgen`, `plutil`, `launchctl`,
-/// any of the ones reconciliation runs — keeps a duplicate of that description
-/// until it execs, because `O_CLOEXEC` closes the descriptor there and not at
-/// the fork. Closing ours alone would leave the namespace locked by a child
-/// that has no interest in it, so the next reconciliation waits on nothing.
 pub(super) struct NamespaceLock(File);
 impl std::os::fd::AsRawFd for NamespaceLock {
     fn as_raw_fd(&self) -> std::os::fd::RawFd {
@@ -235,18 +219,11 @@ pub(super) fn launchctl(args: &[&str]) -> Result<(), String> {
         ))
     }
 }
-/// The longest any one `launchctl` call in a registration may take (ADR 221).
-/// A call past it is ended and fails the step it belongs to, so every startup
-/// step finishes, one way or the other, without the panel keeping a timer.
 pub(super) const LAUNCHCTL_DEADLINE: Duration = Duration::from_secs(30);
 
-/// Why a bounded command gave no output.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum BoundedOutputError {
-    /// It was still running at its deadline and was ended. What it had already
-    /// done is unknown.
     Deadline(Duration),
-    /// It could not be run or waited on.
     Run(String),
 }
 impl std::fmt::Display for BoundedOutputError {
@@ -267,7 +244,6 @@ impl From<BoundedOutputError> for String {
     }
 }
 
-/// Run a `launchctl` command with piped output, ending it at `deadline`.
 pub(super) fn bounded_output(
     command: &mut Command,
     deadline: Duration,
@@ -326,7 +302,6 @@ pub(super) fn bounded_output(
 }
 pub(super) fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let directory = path.parent().ok_or("Missing parent directory")?;
-    // LaunchAgents itself need not be private, but the temporary file always is.
     let output = Command::new("/usr/bin/uuidgen")
         .output()
         .map_err(|e| e.to_string())?;
@@ -366,8 +341,6 @@ struct RetirementResult {
     cleanup_error: Option<String>,
     #[serde(deserialize_with = "required_nullable_error")]
     audit_error: Option<String>,
-    /// Why not, by a published name (ADR 221). Absent from gateways that
-    /// predate the names, which read as not confirmed.
     #[serde(default)]
     refusal: Option<String>,
 }
@@ -378,17 +351,10 @@ struct RetirementCause {
     surface_id: String,
     request_id: String,
 }
-/// A recorded retirement cause proves admission was fenced, even when cleanup or
-/// audit failed. Only the separately validated successful acknowledgement permits bootout.
 #[derive(Debug)]
 pub(super) struct RetirementEvidence {
     pub fingerprint: String,
     pub generation: String,
-    /// Whether this is the retirement that completed: the old gateway cleaned
-    /// up, audited, and said so. A request that has not been answered, and an
-    /// admitted retirement whose cleanup or audit failed, are both false.
-    /// Admission fencing does not read it — that is what a recorded cause
-    /// alone decides — but whether the named runtime can still be in use does.
     pub retired: bool,
 }
 impl RetirementEvidence {
@@ -588,8 +554,6 @@ fn acknowledge(
     }
     let failed = result.cleanup_error.is_some() || result.audit_error.is_some();
     if !result.retired || failed {
-        // Admitted: the same attribution a retirement needs, a correlation
-        // under the gateway's own upgrade cause (checked above to agree).
         let attributed = result.retirement_request_id.is_some()
             && valid_confirmed_cause(result.retirement_cause.as_ref());
         return Err(RetirementFailure::Refused {
@@ -602,7 +566,6 @@ fn acknowledge(
     }
     Ok(true)
 }
-/// Called under the reconciliation lock, before notifying the running gateway.
 fn prepare_request(
     directory: &Path,
     request: &str,
@@ -611,7 +574,6 @@ fn prepare_request(
     running_generation: &str,
     target_generation: &str,
 ) -> Result<(), String> {
-    // A successful old result is the server's durable retirement fence. Preserve it.
     let bytes = serde_json::to_vec(&serde_json::json!({"requestId":request,"targetFingerprint":target,"runningInstance":instance,"runningGeneration":running_generation,"targetGeneration":target_generation}))
         .map_err(|error| error.to_string())?;
     atomic_write(&directory.join("request.json"), &bytes)
@@ -647,10 +609,6 @@ fn read_acknowledgement(
             if matches!(answer, Ok(false)) {
                 return Ok(false);
             }
-            // Reading a renamed file does not establish crash durability. Complete
-            // both persistence barriers before bootout can rely on this fence,
-            // and before a refusal can be acted on (ADR 221): either one may be
-            // what lets the host unload the old service.
             file.sync_all()
                 .map_err(|error| format!("Cannot persist retirement acknowledgement: {error}"))?;
             nessa_local_storage::sync_directory(directory)
@@ -661,7 +619,6 @@ fn read_acknowledgement(
         Err(error) => Err(error.to_string().into()),
     }
 }
-/// The running gateway asked to retire, and the runtime replacing it.
 pub(super) struct Retirement<'a> {
     pub service: &'a str,
     pub target: &'a str,
@@ -704,7 +661,6 @@ pub(super) fn retire(
         running_generation,
         target_generation,
     )?;
-    // The request is durable, so the signal waits for launchctl to answer.
     match launchctl.signal(service, "SIGUSR2", &mut || {
         nessa_timer::clock::os::sleep(Duration::from_millis(10));
         true
@@ -812,23 +768,11 @@ fn parse_health(bytes: &[u8]) -> Option<Health> {
         _ => None,
     }
 }
-/// How long a healthy-but-slow gateway is allowed to take to answer.
 const READINESS_DEADLINE: Duration = Duration::from_secs(75);
-/// How often launchd is asked what happened to the process, while the port is
-/// still silent. `launchctl print` is a subprocess; the health probe is not.
 const LIVENESS_INTERVAL: Duration = Duration::from_millis(500);
-/// Consecutive liveness checks that must agree the process exited and was not
-/// replaced. One observation can land in the gap between a clean exit and the
-/// next spawn; three across a second and a half is a service that is not coming
-/// up, well inside launchd's own five-second restart throttle.
 const DEAD_OBSERVATIONS: u32 = 3;
 const READINESS_FAILURE: &str = "the gateway did not advertise the expected runtime identity owned by its launchd service before the readiness deadline";
 
-/// A failed registration, and whether its message is already the one to show.
-///
-/// Every mechanism failure here is retryable and says so; a service that exits
-/// on startup is not a mechanism failure, and the sentence naming its cause is
-/// finished before it leaves this module.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum InstallFailure {
     Reconciliation(String),
@@ -845,29 +789,13 @@ impl From<&str> for InstallFailure {
     }
 }
 
-/// What one look at the port and at launchd says about the service being
-/// started. Separated from the waiting so the judgement can be tested without
-/// a port, a subprocess or a clock, the way `classify` already is.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Step {
-    /// The expected runtime answered, owned by the exact process launchd runs.
     Ready(ManagedRuntime),
-    /// launchd has positively established that the process is gone and that
-    /// its last exit failed.
     Dead,
-    /// Anything else, including everything we could not establish.
     Waiting,
 }
 
-/// Judge one observation.
-///
-/// Two things are deliberately not evidence of death. A health response from
-/// something that is not the service being started says nothing about that
-/// service — another gateway can hold this stage's port, and the per-label
-/// registration lock does not exclude it, so its answer must not stop us
-/// looking at our own. And a `launchctl print` whose process could not be read
-/// is an answer we did not get: `service_status` keeps "no process" and "could
-/// not tell" apart for exactly this reason, and only the first is absence.
 pub(super) fn assess(
     running: Option<&Health>,
     status: &ServiceStatus,
@@ -884,11 +812,6 @@ pub(super) fn assess(
             return Step::Ready(runtime.clone());
         }
     }
-    // A gone process whose last exit failed is the ordinary death. The other
-    // one is a server that exited *successfully* on purpose, because that is
-    // the only thing launchd reads as "do not start me again" — a zero status
-    // proves nothing on its own, so what makes it death is the gateway's own
-    // record of giving up, for this exact registration.
     if status.loaded
         && status.process_identity_known
         && status.pid.is_none()
@@ -900,16 +823,9 @@ pub(super) fn assess(
     Step::Waiting
 }
 
-/// Consecutive `Dead` observations, and the rule for giving up on them.
-///
-/// Kept apart from the waiting so the reset is testable without a clock: one
-/// observation can land in the gap between a clean exit and the next spawn,
-/// and anything that is not death has to start the count again or a service
-/// that is restarting normally would eventually accumulate three.
 #[derive(Default)]
 pub(super) struct DeadCount(u32);
 impl DeadCount {
-    /// Records one observation and says whether the service should be given up.
     pub(super) fn observe(&mut self, step: &Step) -> bool {
         self.0 = if matches!(step, Step::Dead) {
             self.0 + 1
@@ -920,30 +836,16 @@ impl DeadCount {
     }
 }
 
-/// How often the port is asked, while it is silent.
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
-/// The port, launchd, and the passing of time — the three outside things
-/// readiness depends on.
-///
-/// Behind a trait so the waiting can be tested at all. The rules that matter
-/// here are about *when*: that a healthy-but-slow start keeps its full
-/// deadline, that a crash loop is given up in about a second and a half, and
-/// that `launchctl print` — a subprocess — is not run ten times a second.
-/// None of that is observable through a function that sleeps and calls the
-/// real thing.
 pub(super) trait ServiceWatch {
     fn now(&self) -> Instant;
     fn sleep(&mut self, duration: Duration);
     fn health(&mut self) -> Option<Health>;
     fn status(&mut self) -> Result<ServiceStatus, String>;
-    /// What the gateway wrote down about giving up, read from beside its log.
-    /// A fourth outside thing, and behind the same seam for the same reason.
     fn gave_up(&mut self) -> Option<RecordedFailure>;
 }
 
-/// The real one: a loopback probe, `launchctl print`, the system clock, and the
-/// gateway's own record beside its log.
 struct LaunchdWatch<'a> {
     launchctl: &'a dyn super::Launchctl,
     service: &'a str,
@@ -968,12 +870,6 @@ impl ServiceWatch for LaunchdWatch<'_> {
     }
 }
 
-/// Wait for the expected runtime to answer, or for launchd to prove it cannot.
-///
-/// The deadline is for a server that is starting slowly. A server that has
-/// exited, and that launchd has not replaced by the time we look again, is not
-/// starting slowly, and waiting the rest of the deadline out only delays the
-/// same answer by half a minute.
 pub(super) fn wait_fingerprint(
     launchctl: &dyn super::Launchctl,
     service: &str,
@@ -981,9 +877,6 @@ pub(super) fn wait_fingerprint(
     port: u16,
     log: &Path,
 ) -> Result<ManagedRuntime, InstallFailure> {
-    // The record the gateway leaves when it gives up sits in the same directory
-    // as the log launchd redirects it to, which is the directory this already
-    // knows. Derived here so no caller has to learn a second path.
     let logs = log.parent().unwrap_or(Path::new(".")).to_path_buf();
     wait_ready(
         &mut LaunchdWatch {
@@ -1009,27 +902,15 @@ pub(super) fn wait_ready(
     let mut dead = DeadCount::default();
     while watch.now() < deadline {
         let running = watch.health();
-        // `launchctl print` is a subprocess, so it is asked when there is
-        // something to check against it or when a liveness check is due —
-        // never on every hundred-millisecond turn of the loop.
         let due = watch.now() >= next_liveness_check;
         if matches!(running, Some(Health::Managed(_))) || due {
             let status = watch.status()?;
-            // Only asked for when launchd has no process to show: a running
-            // service has nothing to say about having given up, and this is a
-            // file read on every liveness check otherwise. A record belonging
-            // to another registration is dropped here rather than carried on
-            // as something to judge or to say — it is about a service that is
-            // not the one being started.
             let gave_up = (status.pid.is_none())
                 .then(|| watch.gave_up())
                 .flatten()
                 .filter(|record| record.belongs_to(expected.1));
             match assess(running.as_ref(), &status, expected, gave_up.as_ref()) {
                 Step::Ready(runtime) => return Ok(runtime),
-                // An observation that is not due still counts for nothing:
-                // the interval is what makes three of these a second and a
-                // half of agreement rather than three turns of the loop.
                 step if due => {
                     next_liveness_check = watch.now() + LIVENESS_INTERVAL;
                     if dead.observe(&step) {
@@ -1049,9 +930,6 @@ pub(super) fn wait_ready(
         }
         watch.sleep(POLL_INTERVAL);
     }
-    // The process outlived the deadline without answering, which is the
-    // readiness contract's own failure and stays worded as one. Its log still
-    // goes to ours, so the next person does not have to go and find it.
     let tail = log_tail(log);
     if !tail.is_empty() {
         eprintln!("[nessa] {READINESS_FAILURE}\ngateway log tail:\n{tail}");
@@ -1060,11 +938,6 @@ pub(super) fn wait_ready(
         "Gateway did not advertise the expected runtime identity owned by its launchd service before the readiness deadline".into(),
     ))
 }
-/// Installation failure never authorizes stopping a process or restoring old configuration.
-///
-/// The forward-recovery clause is advice about the mechanism, and it belongs on
-/// the mechanism's failures. A service that will not start is not waiting on a
-/// retry of ours, and its sentence is left exactly as it was written.
 pub(super) fn forward_recovery<T>(result: Result<T, InstallFailure>) -> Result<T, String> {
     result.map_err(|failure| match failure {
         InstallFailure::Startup(sentence) => sentence,

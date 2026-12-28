@@ -29,7 +29,7 @@ Read at nessa-agent ea562d80 (2026-12-07). Part of the [evaluation suite](../eva
 | nessa-placement | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 |
 | **all** | **193** | 4 | 3 | 14 | 2 | 10 | 26 | 11 | 2 | 8 | 97 | 16 |
 
-Clean: nessa-agent-credentials, nessa-agent-launch, nessa-app-package, nessa-aws, nessa-backup, nessa-desktop-notices, nessa-device-client, nessa-gateway-endpoint, nessa-host-core, nessa-images, nessa-issues, nessa-kms-aws, nessa-local-database, nessa-local-storage, nessa-peer-gateways, nessa-policy-table, nessa-projection, nessa-protocol, nessa-secrets, nessa-sql, nessa-ssh-forward, nessa-telemetry, nessa-terminal-helper, nessa-timer, nessa-types, nessa-vault
+Clean: nessa-agent-credentials, nessa-agent-launch, nessa-app-package, nessa-aws, nessa-backup, nessa-desktop-notices, nessa-device-client, nessa-gateway-endpoint, nessa-host-core, nessa-images, nessa-issues, nessa-kms-aws, nessa-local-storage, nessa-peer-gateways, nessa-policy-table, nessa-projection, nessa-protocol, nessa-secrets, nessa-data, nessa-ssh-forward, nessa-telemetry, nessa-terminal-helper, nessa-timer, nessa-types, nessa-vault
 
 | Area | Kind | Date.now() | performance.now() | setTimeout( |
 |---|---|---:|---:|---:|
@@ -54,7 +54,7 @@ Clean: nessa-agent-credentials, nessa-agent-launch, nessa-app-package, nessa-aws
 | Egress server certificate | `SERVER_CERTIFICATE_TTL`, `nessa-server/src/composition/egress.rs` (24 h default) | no | `NESSA_EGRESS_CERTIFICATE_TTL_SECS` (60 s to 7 days) |
 | Local namespace lease | `DEFAULT_LOCAL_LEASE_TTL`, `nessa-gateway/src/env/namespace_lock.rs` (1 h default) | no | `NESSA_LOCAL_LEASE_TTL_MS` (100 ms to 24 h) |
 | Pairing TLS | `nessa-auth/src/adapters/pairing/tls.rs` (`verify_server_cert`, `verify_client_cert`) | not a time read: raw public keys carry no dates and both verifiers ignore rustls's `UnixTime` (`_`); the scanner counts only a named `UnixTime` | nessa-auth is clock-clean |
-| Real agent CLIs, sandbox runners, MCP servers | child processes | no | durations set per run; real CLIs only in the nightly live tier |
+| Real agent CLIs, sandbox runners, MCP servers | child processes | no | durations set per run; a real CLI a story starts talks to a scripted model |
 | mock-agents and fake providers | child processes | yes, through `clock.jsonl` in their control folder (E2a, E3) | |
 | Desktop window | Chromium and WebKit pages | yes, through `page.clock` (`clock.window`, E3); used today by `usage-limit.mjs:67` and `gateway-states.mjs:414` | |
 | Native window (tauri-driver) | outside the suite | no | stays outside |

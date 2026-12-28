@@ -1,4 +1,3 @@
-//! Original issuance is a retained fact, distinct from current revoked state.
 use nessa_auth::{
     application::{dto::CredentialTransitionDto, origin::CredentialOrigin},
     domain::*,

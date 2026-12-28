@@ -4,7 +4,7 @@ use crate::read_only_sync::{
     application::{CacheError, CatalogueResetReceipt},
     domain::CacheReset,
 };
-use nessa_local_database::rusqlite::{
+use nessa_data::local::rusqlite::{
     params, types::ValueRef, Connection, OptionalExtension, TransactionBehavior,
 };
 use nessa_sync::replication::catalogue::{

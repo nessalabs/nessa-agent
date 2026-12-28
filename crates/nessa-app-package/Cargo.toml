@@ -7,14 +7,15 @@ publish = false
 description = "Headless verification of static extension app package assets"
 
 [features]
-disposable-store = ["dep:nessa-local-database"]
+disposable-store = ["dep:nessa-data"]
 
 [dependencies]
 base64 = "0.22"
 cedar-policy = { version = "=4.12.0", default-features = false }
 getrandom = "0.3"
-nessa-local-database = { path = "../nessa-local-database", optional = true }
+nessa-data = { path = "../nessa-data", optional = true }
 nessa-apps-core = { path = "../nessa-apps-core" }
+nessa-session-view = { path = "../nessa-session-view" }
 nessa-types = { path = "../nessa-types" }
 sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }

@@ -27,7 +27,7 @@ export default story(
     const selection = await seedSelection(context, "claude", "claude")
     const window = await context.people.owner.window("chromium")
     try {
-      await openChat(window.page, selection.conversationId)
+      await openChat(window.page, selection.sessionId)
       writeFileSync(fault, "")
       const view = await sendSelection(selection, window.page)
       await assertClaudeControl(selection)

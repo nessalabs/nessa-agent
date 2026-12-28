@@ -593,6 +593,10 @@
   margin: var(--desktop-gutter) var(--desktop-gutter) var(--desktop-gutter) 0;
 }
 
+.issues-content .desktop-header[data-sliver] {
+  display: none;
+}
+
 .issues-panes {
   display: flex;
   flex: 1;

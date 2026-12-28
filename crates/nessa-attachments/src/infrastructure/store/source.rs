@@ -1,4 +1,3 @@
-//! One bounded local source slot, using the shared tracked physical worker owner.
 use super::{blob_path, corrupt, hold_directory, hold_path, Files, LocalAttachmentStore};
 use crate::{
     application::{
@@ -9,9 +8,9 @@ use crate::{
     infrastructure::hold_record::{HoldRecord, RecordState},
 };
 use nessa_auth::domain::OrganizationId;
+use nessa_conversation_core::ConversationId;
 use nessa_local_storage::read_workers::{ReadWorkerError, ReadWorkers};
 use nessa_local_storage::{open_beneath, sync_directory_beneath, OpenMode};
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sync::replication::artifacts::MAX_CHUNK_BYTES;
 #[cfg(test)]
 use std::sync::Mutex;
@@ -31,7 +30,6 @@ pub(super) struct SourceReads {
     #[cfg(test)]
     pub(super) after_open: ReadProbe,
 }
-// The permit travels through both physical work and undeliverable result drop.
 struct Completed<T> {
     value: T,
     _permit: OwnedSemaphorePermit,
@@ -58,8 +56,6 @@ impl SourceReads {
             .map_err(|_| ArtifactReadError::Busy)?;
         self.work(files, permit, work).await
     }
-    /// As [`Self::run`], but queued for the slot, in arrival order, for at
-    /// most `wait`; still taken then, the answer is `Busy`.
     async fn run_queued<T: Send + 'static>(
         &self,
         files: Arc<Files>,
@@ -127,7 +123,6 @@ impl Files {
         Ok(record)
     }
 }
-/// The stored bytes of `stored`, opened, and exactly as long as it says.
 fn open_blob(files: &Files, stored: &Attachment) -> Result<File, ArtifactReadError> {
     let file = open_beneath(&files.root, &blob_path(stored.digest()), OpenMode::Read)
         .map_err(storage_error)?;
@@ -138,7 +133,6 @@ fn open_blob(files: &Files, stored: &Attachment) -> Result<File, ArtifactReadErr
     }
     Ok(file)
 }
-/// At most `max_bytes` of `file`, from `offset`, which is inside `stored`.
 fn read_range(
     mut file: File,
     stored: &Attachment,
@@ -171,10 +165,6 @@ impl AttachmentArtifacts for LocalAttachmentStore {
                     if max_bytes == 0 || max_bytes > MAX_CHUNK_BYTES || offset >= stored.size() {
                         return Err(ArtifactReadError::InvalidRequest);
                     }
-                    // The one record named after exactly this file, read under the
-                    // lock every hold change takes, and its bytes opened before the
-                    // lock is let go: a release after this cannot take back what was
-                    // opened, and a read after the release finds no record.
                     let file = {
                         let _changes = files.lock().map_err(storage_error)?;
                         let record = files

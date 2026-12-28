@@ -1,21 +1,11 @@
-//! Names a D-Bus or polkit error becomes, before any `Display` string is read.
-//!
-//! Success is not a name. A name this table does not know is a failed call,
-//! not a refusal, and a read this table does not know is unreadable. Neither
-//! is a claim that linger is on.
-
 use std::time::Duration;
 
 use crate::linger::domain::{LingerCall, LingerObservation};
 
-/// How long a linger read may take before logind is treated as unreachable.
 pub(crate) const READ_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// How long `SetUserLinger` may wait. Stock systemd does not prompt for the
-/// caller's own account; this bounds a distro policy that still does.
 pub(crate) const ENABLE_TIMEOUT: Duration = Duration::from_secs(25);
 
-/// What a finished call's error name means. Never [`LingerCall::Succeeded`].
 pub(crate) fn classify_call_name(name: &str) -> LingerCall {
     match name {
         "org.freedesktop.PolicyKit1.Error.Cancelled"
@@ -31,7 +21,6 @@ pub(crate) fn classify_call_name(name: &str) -> LingerCall {
     }
 }
 
-/// What a failed linger read's error name means. Never [`LingerObservation::Enabled`].
 pub(crate) fn classify_read_name(name: &str) -> LingerObservation {
     match name {
         "org.freedesktop.DBus.Error.ServiceUnknown"

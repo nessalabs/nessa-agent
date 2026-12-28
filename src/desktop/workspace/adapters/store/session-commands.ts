@@ -1,11 +1,7 @@
+import type { Companion, CompanionToRemove } from "../../model/companion"
 import { addListener, type UnknownAction } from "@reduxjs/toolkit"
 import type { DesktopStore } from "../../../store"
 import type { SignInAgent } from "../../../../provider-authentication/model/recovery"
-/**
- * The session commands: what the source is asked to do to a session — send,
- * answer, stop, pin, archive, rename, delete — and whether this host can
- * open a provider's login. Re-exported by `commands.ts`, the one list.
- */
 import {
   acceptSelection,
   applyStagedModel,
@@ -53,10 +49,12 @@ import {
   MAX_MESSAGE_IMAGE_BYTES,
   MAX_MESSAGE_FILES,
   MAX_MESSAGE_IMAGES,
+  MAX_MESSAGE_TEXT_BYTES,
   MAX_UPLOAD_BYTES,
   uploadedFileName,
   uploadMediaType,
-} from "@nessa/client"
+} from "@nessa/client/internal"
+import { handoverOf, takesMessages } from "../../model/handover"
 import { knownToSource } from "../../model/revision"
 import {
   answerOf,
@@ -65,6 +63,7 @@ import {
   draftOf,
   entry,
   holdsOutboxEntry,
+  isChatHeld,
   modelForNextTurn,
   viewSelection,
   onScreen,
@@ -100,7 +99,6 @@ const {
   sendFailed,
 } = workspaceActions
 
-/** Local drafts and unconfirmed sessions still need a channel in the current index. */
 function hasCurrentHome(state: WorkspaceState, sessionId: string): boolean {
   const draft = draftOf(state, sessionId)
   const session = sessionOf(state, sessionId)
@@ -108,12 +106,20 @@ function hasCurrentHome(state: WorkspaceState, sessionId: string): boolean {
   return !local || Boolean(channelOf(state, local.channelId))
 }
 
-/**
- * Asks the source to take a message already in the outbox. While the source
- * has not spoken of the session — it began here, at revision 0 — the message
- * carries what the session starts with, which the source takes once however
- * often it is sent. A refusal marks the message as not sent, with the reason.
- */
+export function sendWaits(state: WorkspaceState, sessionId: string): boolean {
+  const model = modelForNextTurn(state, sessionId)
+  if (isChatHeld(state, sessionId)) return true
+  if (!model || !hasCurrentHome(state, sessionId) || modelChanging(state, sessionId))
+    return true
+  const session = sessionOf(state, sessionId)
+  return (
+    session !== undefined &&
+    knownToSource(session) &&
+    !teamChat(state, sessionId) &&
+    selectionForMessage(state, sessionId, model) === undefined
+  )
+}
+
 function deliver(
   sessionId: string,
   message: TurnMessage,
@@ -144,8 +150,6 @@ function deliver(
       )
       return "not-asked"
     }
-    // The index may have removed a local session's channel while the model
-    // step yielded. Check at the effect boundary, not only at command entry.
     if (!hasCurrentHome(state, sessionId)) {
       dispatch(
         sendFailed({
@@ -168,7 +172,6 @@ function deliver(
       : profileStart
         ? { mode: profileStart.access, by: "profile" as const }
         : accessToStart(state, sessionId)
-    // Captured by this message: a pick after it is the newer word, not this one.
     if (starting?.by === "person")
       dispatch(accessCaptured({ sessionId, mode: starting.mode }))
     if (starting?.by === "profile") dispatch(accessChoiceDropped({ sessionId }))
@@ -219,8 +222,6 @@ function deliver(
       try {
         await ask(starting?.mode)
       } catch (error) {
-        // The window's starting access is a floor nobody picked: a model that
-        // does not offer it starts at the source's own default instead.
         if (
           starting?.by !== "window" ||
           !(error instanceof WorkspaceSourceError) ||
@@ -265,14 +266,12 @@ function deliver(
   }
 }
 
-/**
- * What became of a message, so a caller can tell what it did: `sent` and
- * taken, `refused` or `unknown` (`outcomeOf`) — the message stays in the
- * outbox, marked not sent — or `not-asked`: nothing to send, or no session
- * or draft to send it to.
- */
 export type SendOutcome =
-  "sent" | "refused" | "unknown" | "not-asked" | "waiting" | "stale"
+  "sent" | "refused" | "unknown" | "not-asked" | "waiting" | "stale" | "too-long"
+
+export const messageTooLong = (text: string): boolean =>
+  text.length > MAX_MESSAGE_TEXT_BYTES ||
+  new TextEncoder().encode(text).length > MAX_MESSAGE_TEXT_BYTES
 
 function messageOutcome(reason: WorkspaceFailureReason, uncertain?: boolean) {
   if (uncertain) return "unknown"
@@ -305,11 +304,6 @@ export function refuseStaleAnswer(
   }
 }
 
-/**
- * Sends a message. It shows at once in the outbox, marked as sending; a draft
- * starts with it. The source's own updates then carry the reply; a refused
- * message stays, to be sent again or let go.
- */
 export function sendMessage({
   sessionId,
   text,
@@ -321,14 +315,10 @@ export function sendMessage({
   voiceGrantId,
   spoken = false,
   selection,
-  artifact,
+  artifact: named,
 }: {
   sessionId: string
   artifact?: ArtifactAsk
-  /**
-   * The message's id, when the caller follows the turn it starts (the turn's
-   * execution id is the message's); otherwise a new one.
-   */
   messageId?: string
   expectedAskId?: string
   returnsAsk?: true
@@ -346,26 +336,23 @@ export function sendMessage({
       ? quotedMessageText(quoted, selection.draft?.text ?? "")
       : (text ?? "").trim()
     if (!content && !selection?.imageIds?.length) return "not-asked"
+    if (messageTooLong(content)) return "too-long"
     const before = getState().workspace
     if (entry(before.modelChoices, sessionId)?.state === "refresh-required") {
       const pick = entry(before.stagedModels, sessionId)
-      if (
-        !(await dispatch(retryModelRefresh(sessionId))) ||
-        entry(getState().workspace.stagedModels, sessionId) !== pick
-      )
-        return "not-asked"
+      if (!(await dispatch(retryModelRefresh(sessionId)))) return "not-asked"
+      if (entry(getState().workspace.stagedModels, sessionId) !== pick) return "not-asked"
     }
     const state = getState().workspace
     const model = modelForNextTurn(state, sessionId)
-    if (!model || !hasCurrentHome(state, sessionId) || modelChanging(state, sessionId))
-      return "not-asked"
+    if (!model || sendWaits(state, sessionId)) return "not-asked"
     const team = teamChat(state, sessionId)
     const session = sessionOf(state, sessionId)
+    const artifact = named ?? entry(state.drafts, sessionId)?.about
     const target =
       team && session && knownToSource(session)
         ? profileTurnNow(state, sessionId)?.selection
         : selectionForMessage(state, sessionId, model)
-    if (session && knownToSource(session) && !team && !target) return "not-asked"
     const previous = entry(state.outbox, sessionId)
     const takesPick =
       entry(state.stagedModels, sessionId) === model &&
@@ -397,7 +384,16 @@ export function sendMessage({
   }
 }
 
-/** A message's attachment bounds, as the message contract sets them. */
+export function sendOrKeep(sessionId: string, text: string): WorkspaceCommand {
+  return (dispatch) =>
+    void dispatch(sendMessage({ sessionId, text, initiator: "person" })).then(
+      (outcome) => {
+        if (outcome === "not-asked" || outcome === "too-long")
+          dispatch(workspaceActions.setComposerText({ sessionId, text }))
+      },
+    )
+}
+
 export const DRAFT_IMAGE_LIMITS: DraftImageLimits = {
   images: MAX_MESSAGE_IMAGES,
   bytes: MAX_IMAGE_ATTACHMENT_BYTES,
@@ -407,12 +403,6 @@ export const DRAFT_IMAGE_LIMITS: DraftImageLimits = {
   fileBytes: MAX_UPLOAD_BYTES,
 }
 
-/**
- * Puts `files` — pasted into a session's composer or picked with its Attach
- * button — on its next message: each of the image encodings as an image, any
- * other file as a file. All of them or none: answers why none were taken, or
- * `null` once they are on it (or nothing was offered).
- */
 export function addComposerImages({
   sessionId,
   files,
@@ -436,14 +426,12 @@ export function addComposerImages({
     const images: DraftImage[] = offered.map(({ file, mimeType, kind }) => ({
       id: newId(),
       kind,
-      // A pasted screenshot can come with no name of its own.
       name: uploadedFileName(file.name, kind === "image" ? "Pasted image" : "File"),
       mimeType,
       size: file.size,
       url: URL.createObjectURL(file),
     }))
     dispatch(composerImagesAdded({ sessionId, images }))
-    // A session the window does not hold took none: nobody will name these.
     const kept = new Set(
       (entry(getState().workspace.composerImages, sessionId) ?? []).map(
         (image) => image.url,
@@ -454,7 +442,6 @@ export function addComposerImages({
   }
 }
 
-/** Takes one image off a session's next message. */
 export const removeComposerImage = workspaceActions.composerImageRemoved
 
 export function addComposerQuote({
@@ -626,6 +613,7 @@ export function sendWaitingMessage(sessionId: string): WorkspaceCommand {
     )
       return
     if (
+      isChatHeld(state, sessionId) ||
       turnBusy(state, sessionId) ||
       modelChanging(state, sessionId) ||
       entry(state.accessChoices, sessionId)?.state === "changing"
@@ -725,10 +713,6 @@ function deliverOnStagedModel(
   }
 }
 
-/**
- * Sends a refused message again, in its place and under its id, so a source
- * that did take it the first time takes it once.
- */
 export function resendMessage({
   sessionId,
   messageId,
@@ -743,7 +727,8 @@ export function resendMessage({
     const refused = entry(state.outbox, sessionId)?.find(
       (message) => message.id === messageId,
     )
-    if (refused?.delivery?.state !== "failed") return "not-asked"
+    if (refused?.delivery?.state !== "failed" || isChatHeld(state, sessionId))
+      return "not-asked"
     if (refused.delivery.answerUnconfirmed) return "unknown"
     if (
       refused.delivery.reason === "not-waiting" ||
@@ -759,7 +744,8 @@ export function resendMessage({
       if (!(await dispatch(retryModelRefresh(sessionId, refused)))) return "unknown"
       if (
         !holdsOutboxEntry(getState().workspace, sessionId, refused) ||
-        modelChanging(getState().workspace, sessionId)
+        modelChanging(getState().workspace, sessionId) ||
+        isChatHeld(getState().workspace, sessionId)
       )
         return "not-asked"
     } else if (refused.delivery.diagnostic?.code === "selection_changed") {
@@ -779,7 +765,8 @@ export function resendMessage({
       const current = getState().workspace
       if (
         !holdsOutboxEntry(current, sessionId, refused) ||
-        modelChanging(current, sessionId)
+        modelChanging(current, sessionId) ||
+        isChatHeld(current, sessionId)
       )
         return "not-asked"
     }
@@ -814,32 +801,12 @@ export function retryOpening({
   }
 }
 
-/**
- * What became of an answer to an approval, so a caller — an agent above all —
- * can tell what it did: `sent` and taken; `refused` by the source (the pane
- * says why while it shows the session); `unknown` when it is not known to be
- * taken (`outcomeOf`); `answering` already, a first answer on
- * its way; or `not-asked` — the window holds no such approval: the session is
- * not on screen (`onScreen`: in a pane or in the open overview), or its
- * conversation has moved on. Nothing is sent
- * then, and the source records nothing, since nothing was asked of it.
- */
 export type AnswerOutcome = "sent" | "refused" | "unknown" | "answering" | "not-asked"
 
-/**
- * A call that failed, as its caller hears it: `unknown` for `unavailable`
- * (what that covers is `failure.ts`'s to say), `refused` for every other
- * reason. The source's updates say what became of it.
- */
 function outcomeOf(reason: WorkspaceFailureReason): "refused" | "unknown" {
   return reason === "unavailable" ? "unknown" : "refused"
 }
 
-/**
- * Answers the approval named — the one seen. An approval the conversation no
- * longer asks, replaced meanwhile by another, is not answered: nobody has
- * seen the new one.
- */
 function answer(
   sessionId: string,
   approvalId: string,
@@ -851,12 +818,10 @@ function answer(
     const approval = entry(state.transcripts, sessionId)?.approvals.find(
       (asked) => asked.id === approvalId,
     )
-    // Only an approval on screen is answered: one a pane, the open overview or a list card shows.
     const seen =
       onScreen(state, sessionId) ||
       (shownIn === "browser-tab" && approval?.browser !== undefined)
     if (!seen || !approval) return "not-asked"
-    // One answer to an approval at a time: a second waits until the first is refused.
     if (answering(answerOf(state, sessionId, approvalId), approvalId)) return "answering"
     const token = dependencies.newId()
     dispatch(approvalAnswering({ sessionId, approvalId: approval.id, token }))
@@ -871,11 +836,6 @@ function answer(
   }
 }
 
-/**
- * Allows what the session's agent is waiting to run: this once, or always.
- * Who decided goes with it — the person at the window's controls, or an agent
- * — for the source's record of the decision.
- */
 export type ApprovalPlace = "chat" | "browser-tab"
 
 export function approve({
@@ -890,7 +850,6 @@ export function approve({
   approvalId: string
   scope?: ApprovalScope
   initiator: Initiator
-  /** The option the person chose. Two of one choice stay distinct by this. */
   optionId: string
   shownIn?: ApprovalPlace
 }): WorkspaceCommand<Promise<AnswerOutcome>> {
@@ -899,7 +858,6 @@ export function approve({
   )
 }
 
-/** Reads again, now, a review whose content could not be read. */
 export function retryReview({
   sessionId,
   approvalId,
@@ -925,16 +883,6 @@ export function loadEarlier({
     })) ?? false
 }
 
-/**
- * What became of an answer to a question the agent asked. `sent` once the
- * source has taken it. `not-asked` when this window is not showing that
- * question. `refused` when the source declined it, `unknown` when it is not
- * known to have been taken. `different` when another answer to this ask is
- * already on its way: that send is left alone, and this one is not reported
- * as delivered. A second card joins only when its choices and initiator
- * match the send already on its way, and then receives that same outcome.
- * The question leaves when a later read omits it.
- */
 export type QuestionOutcome =
   | { readonly status: "sent" }
   | { readonly status: "not-asked" }
@@ -942,14 +890,6 @@ export type QuestionOutcome =
   | { readonly status: "refused"; readonly reason: WorkspaceFailureReason }
   | { readonly status: "unknown"; readonly reason: WorkspaceFailureReason }
 
-/**
- * Answers a question the session's agent is waiting on, or declines it
- * (`choices` null). Only a question on screen is answered. The card keeps
- * its own busy state; whether a send is already on its way belongs to this
- * store's `questionFlights`. The same choices and initiator join that send,
- * so a second card hears the refusal and can try again. A different answer
- * does not.
- */
 export function answerQuestion({
   sessionId,
   executionId,
@@ -963,14 +903,10 @@ export function answerQuestion({
   questionId: string
   choices: readonly QuestionChoice[] | null
   initiator: Initiator
-  /** The question's own key, as the source gave it (`TranscriptQuestion.key`). */
   key?: string
 }): WorkspaceCommand<Promise<QuestionOutcome>> {
   return async (_dispatch, getState, { workspace, questionFlights }) => {
     const state = getState().workspace
-    // Only the question on screen, read whole: one still loading offers no
-    // answer, and one asked again under the same identities has another key.
-    // Or the one the Decisions queue shows, from the session's list row.
     const same = (question: TranscriptQuestion) =>
       question.executionId === executionId &&
       question.questionId === questionId &&
@@ -1006,7 +942,6 @@ export function answerQuestion({
   }
 }
 
-/** Refuses what the session's agent is waiting to run. */
 export function deny({
   sessionId,
   approvalId,
@@ -1017,7 +952,6 @@ export function deny({
   sessionId: string
   approvalId: string
   initiator: Initiator
-  /** The option the person chose. */
   optionId: string
   shownIn?: ApprovalPlace
 }): WorkspaceCommand<Promise<AnswerOutcome>> {
@@ -1026,24 +960,8 @@ export function deny({
   )
 }
 
-/**
- * What became of a pin or an archive asked of the source: `sent` and taken;
- * `refused` (logged); `unknown` when it is not known to be taken (`outcomeOf`); or
- * `not-asked` — nothing to change, or a session the source has not spoken
- * of. Each call answers for itself: of two archives of
- * one session asked at once, the second is `refused` as `unknown-session`
- * once the first has taken it; two pins asked at once are both `sent`, and
- * both on the source's record.
- */
 export type ChangeOutcome = "sent" | "refused" | "unknown" | "not-asked"
 
-/**
- * Stops the turn a session's agent is at work on, saying who asked for the
- * source's record. Only a session on screen, or the one held off screen (a
- * voice call talks to it: the person asked it to stop by voice), whose
- * conversation shows a turn at work is asked (`atWork`); the conversation that no longer runs arrives
- * as the source's update, and a refusal leaves it as it was.
- */
 export function stopTurn({
   sessionId,
   initiator,
@@ -1066,12 +984,6 @@ export function stopTurn({
   }
 }
 
-/**
- * Leaves a note in a chat shared with the person to comment on: its owner
- * sees it and its agent is never handed it. The note clears from the field
- * once the gateway keeps it, unless the person typed on meanwhile; a
- * refusal leaves the text to send again.
- */
 export function commentOn({
   sessionId,
   draft,
@@ -1096,11 +1008,6 @@ export function commentOn({
   }
 }
 
-/**
- * Pins a session to the top of its channel's list, or unpins it, saying who
- * asked for the source's record. The pin shows when the source's update says
- * so; a refusal leaves it as it was.
- */
 export function pinSession({
   sessionId,
   pinned,
@@ -1125,13 +1032,44 @@ export function pinSession({
   }
 }
 
-/**
- * Archives a session, saying who asked for the source's record. The source
- * reports the removal, and that update takes it out of the lists and closes
- * its pane, or starts the last over. A session the source has not spoken of
- * is not archived: it is let go by discarding its unsent message. A refusal
- * leaves the session where it is.
- */
+export function putCompanion({
+  sessionId,
+  companion,
+}: {
+  sessionId: string
+  companion: Companion
+}): WorkspaceCommand<Promise<ChangeOutcome>> {
+  return async (_dispatch, _getState, { workspace }) => {
+    try {
+      await workspace.setCompanion(sessionId, companion, "person")
+      return "sent"
+    } catch (error) {
+      const reason = failureReason(error)
+      console.warn("Could not put something beside a session", sessionId, reason)
+      return outcomeOf(reason)
+    }
+  }
+}
+
+export function removeCompanion({
+  sessionId,
+  companion,
+}: {
+  sessionId: string
+  companion: CompanionToRemove
+}): WorkspaceCommand<Promise<ChangeOutcome>> {
+  return async (_dispatch, _getState, { workspace }) => {
+    try {
+      await workspace.removeCompanion(sessionId, companion, "person")
+      return "sent"
+    } catch (error) {
+      const reason = failureReason(error)
+      console.warn("Could not remove what stands beside a session", sessionId, reason)
+      return outcomeOf(reason)
+    }
+  }
+}
+
 export function archiveSession({
   sessionId,
   initiator,
@@ -1153,11 +1091,6 @@ export function archiveSession({
   }
 }
 
-/**
- * Renames a session to what the person typed, saying who asked for the
- * source's record. The new title shows when the source's update says so;
- * what it keeps of the typed text, nothing among it, is the source's to say.
- */
 export function renameSession({
   sessionId,
   title,
@@ -1181,12 +1114,6 @@ export function renameSession({
   }
 }
 
-/**
- * Forks a session, saying who asked for the source's record, and opens the
- * new one in the focused pane once its summary has arrived. The new
- * session's transcript, its copied turns and the line after them, is the
- * source's to say. A session the source has not spoken of is not asked.
- */
 export function forkSession({
   sessionId,
   initiator,
@@ -1197,6 +1124,8 @@ export function forkSession({
   return async (dispatch, getState, { workspace }) => {
     const session = sessionOf(getState().workspace, sessionId)
     if (!session || !knownToSource(session)) return "not-asked"
+    const { chats } = getState().workspace.handover
+    if (!takesMessages(handoverOf(chats, sessionId))) return "not-asked"
     try {
       const forked = await workspace.fork(sessionId, initiator)
       dispatch(workspaceActions.openSession({ sessionId: forked }))
@@ -1209,12 +1138,6 @@ export function forkSession({
   }
 }
 
-/**
- * Deletes a session for good, saying who asked for the source's record. As
- * for an archive, the source's removal takes it out of the lists; a session
- * the source has not spoken of is not asked, and a refusal leaves it where it
- * is. The person has confirmed it first (`ui/session-row-actions.tsx`).
- */
 export function deleteSession({
   sessionId,
   initiator,
@@ -1236,7 +1159,6 @@ export function deleteSession({
   }
 }
 
-/** Opens a provider's login, leaving the failed turn and its recovery notice intact. */
 export const signInToProvider =
   (provider: SignInAgent): WorkspaceCommand<Promise<void>> =>
   async (_dispatch, _getState, dependencies) => {
@@ -1245,7 +1167,6 @@ export const signInToProvider =
     await dependencies.signInToProvider(provider)
   }
 
-/** Read the injected host's login capability without attempting a launch. */
 export const providerLoginAvailable =
   (provider: SignInAgent): WorkspaceCommand<Promise<boolean>> =>
   async (_dispatch, _getState, dependencies) =>

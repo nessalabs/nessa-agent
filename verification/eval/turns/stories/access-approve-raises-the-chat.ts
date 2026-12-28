@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openChat, waitForAccessMode } from "../pages/chat.ts"
 import { STEP_MS, replyText, seedConversation, waitForTurn } from "../turns.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 const ACCESS = {
   access: "auto",
@@ -63,11 +64,11 @@ export default story(
     })
 
     const asking = "request auto access for toolchain"
-    await client.conversation.submit(client.conversation.prepare(conversationId, asking))
+    await sendText(client, conversationId, asking)
     const { view: askedView, turn: askingTurn } = await waitForTurn(
       client,
       conversationId,
-      new Set([firstTurn.executionId]),
+      new Set([firstTurn.turnId]),
       asking,
       abort,
       "access-request turn to complete",
@@ -75,8 +76,8 @@ export default story(
     assert.equal(askingTurn.status, "completed")
 
     const rowAsk = async () => {
-      const { conversations } = await client.conversation.list({})
-      return conversations.find((each) => each.conversationId === conversationId)?.ask
+      const { items: conversations } = await client.sessions.list()
+      return conversations.find((each) => each.sessionId === conversationId)?.ask
     }
     const ask = await waitFor(
       rowAsk,
@@ -100,7 +101,10 @@ export default story(
     assert.ok((await card.getByText(ask.question).count()) > 0)
     assert.ok((await card.getByText(ACCESS.reason).count()) > 0)
     assert.equal(await card.locator("[data-slot=access-request-grants]").count(), 0)
-    assert.equal((await client.conversation.read(conversationId)).approvalMode, "ask")
+    assert.equal(
+      (await client.sessions.get({ sessionId: conversationId })).approvalMode,
+      "ask",
+    )
 
     await codex.queueTurn({
       steps: [
@@ -124,7 +128,7 @@ export default story(
     const { turn: approvedTurn } = await waitForTurn(
       client,
       conversationId,
-      new Set(askedView.messages.map((each) => each.executionId)),
+      new Set(askedView.messages.map((each) => each.turnId)),
       "Approve",
       abort,
       "Approve turn to complete at raised access",

@@ -6,7 +6,7 @@ status: implemented
 summary: A mounted surface publishes a usable session after authentication and
   health, clears it during reconnect, and retires late connection results.
 parent: host-startup
-sourceRevision: "11e2746f7df088a1bd5ee3b2e579ad8a40b5cbd1"
+sourceRevision: "1134cc9648d04025b969dc938901f0eeee59924e"
 sources:
   - src/session/adapters/lifecycle/supervisor.ts
   - src/session/adapters/lifecycle/supervisor.test.ts
@@ -84,7 +84,7 @@ stateDiagram-v2
 
 ## Opening and publication
 
-Opening discovers a credential and endpoint, authenticates the product connection and asks for authorized health. A health failure closes that attempt's client and retains the typed cause. Transport failure can be retried; an authorization refusal requires user action.
+Opening discovers a credential and endpoint, authenticates the product connection and asks for authorized health. A socket that drops during that check is reconnected by the client, which asks again, up to three sends within the call's time limit. A health failure closes that attempt's client and retains the typed cause. Transport failure can be retried; an authorization refusal requires user action.
 
 The supervisor checks its generation after the connection promise resolves and after registering the close listener. This second check matters because an already-closed client calls that listener synchronously. Such a result is closed without publishing Ready. A successful connection publishes its current handshake and health to the session reducer; this is transport readiness, not admission or completion of a user message.
 

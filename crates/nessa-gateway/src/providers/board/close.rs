@@ -1,6 +1,8 @@
 use super::{validator, CallError, Job, Probe, Session, Unavailable};
+use nessa_contract_work::shapes::{
+    IssueProvidersCloseIssueParams, ProviderCloseOutcome as Outcome,
+};
 use nessa_issues::application::provider::{Checkpoint, ContentKind};
-use nessa_protocol::product::generated::{ProviderCloseOutcome as Outcome, ProviderCloseParams};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -21,7 +23,7 @@ impl Job {
     pub(crate) fn close(
         probe: &Probe,
         before: &Checkpoint,
-        params: &ProviderCloseParams,
+        params: &IssueProvidersCloseIssueParams,
     ) -> Result<Self, Unavailable> {
         let (handle, descriptor) = before
             .descriptors
@@ -45,7 +47,7 @@ impl<W: AsyncWrite + Unpin, R: AsyncRead + Unpin> Session<'_, '_, W, R> {
     pub(super) async fn close(&mut self, intent: &Intent) -> Result<Outcome, CallError> {
         let host = self.probe.host.clone();
         let operation = intent.token.clone();
-        let pending = tokio::task::spawn_blocking(move || host.pending(&operation))
+        let pending = nessa_telemetry::blocking(move || host.pending(&operation))
             .await
             .map_err(|_| Unavailable)??;
         if pending {

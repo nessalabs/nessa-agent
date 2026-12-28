@@ -1,11 +1,10 @@
-//! Normal host cleanup joins the tracked SDK record read owner.
 use super::tests::failure;
 use super::*;
 use crate::conversation::application::{RecordReadLease, RecordReadOperation, RecordReadSource};
-use crate::conversation::infrastructure::{NessaRecordReadSource, TestReadGate};
 use crate::core::{Outcome, ShutdownStage};
 use crate::product::HostProductFixture;
-use nessa_sdk::application::agent_execution::sessions::SessionStorage;
+use nessa_conversation_stores::infrastructure::{NessaRecordReadSource, TestReadGate};
+use nessa_sdk::sessions::SessionStorage;
 use nessa_sync::replication::domain::Id;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::runtime::Handle;
@@ -31,10 +30,6 @@ async fn observed(report: &ReportSlot, ready: impl Fn(&ShutdownReport) -> bool) 
     .unwrap();
 }
 
-/// A record read held inside its physical work keeps host cleanup at the
-/// drains: the product sockets are told to close before the drain is first
-/// polled, conversations and MCP stop do not begin until the read is joined,
-/// and once it is, the report confirms and the read's capacity is back.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn ordinary_host_joins_a_held_record_read_before_later_cleanup() {
     let fixture = HostProductFixture::new().await;
@@ -74,9 +69,8 @@ async fn ordinary_host_joins_a_held_record_read_before_later_cleanup() {
         cleanup_product(
             &output,
             &state,
+            None,
             async {
-                // Every authenticated socket is already closing
-                // (`host_cleanup_closes_every_authenticated_socket_retryably`).
                 assert!(*sockets.closing.borrow());
                 source.shutdown().await
             },
@@ -118,9 +112,6 @@ async fn ordinary_host_joins_a_held_record_read_before_later_cleanup() {
     );
 }
 
-/// The host loses its observer of cleanup while a record read is held: the
-/// cleanup task goes on, and the read's worker panic, the conversations'
-/// failure and the later stages all land in the one report.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn ordinary_host_retains_a_reader_fault_after_loss_of_its_observer() {
     let fixture = HostProductFixture::new().await;
@@ -161,6 +152,7 @@ async fn ordinary_host_retains_a_reader_fault_after_loss_of_its_observer() {
         cleanup_product(
             &output,
             &state,
+            None,
             async { source.shutdown().await },
             async { Ok(()) },
             Some(async {
@@ -185,7 +177,7 @@ async fn ordinary_host_retains_a_reader_fault_after_loss_of_its_observer() {
             && r.readers().catalogue().is_ok()
     })
     .await;
-    drop(cleanup); // Lost host observer detaches, preserving the original cleanup task.
+    drop(cleanup);
     assert!(!conversations.load(Ordering::SeqCst));
     read_work.release();
     assert!(matches!(

@@ -1,20 +1,10 @@
 #!/usr/bin/env bash
-# Builds the Ghostty terminal library that the pinned pty-runtime links, so
-# the gateway can be built with terminals (docs/design/terminals.md):
-#
-#   eval "$(scripts/terminal/ghostty.sh)"
-#   cargo build -p nessa-terminal-helper --features engine
-#   cargo build -p nessa-server --features nessa-server/terminals
-#
-# pty-runtime's own bootstrap fetches its pinned Zig and Ghostty and checks
-# both by digest. Everything lands in .vendor/pty-runtime/<rev>, so a second
-# run with the same pin builds nothing. Prints the one line to export.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-rev="$(sed -n 's/^pty-runtime = .*rev = "\([0-9a-f]\{40\}\)".*/\1/p' "$root/crates/nessa-gateway/Cargo.toml")"
+rev="$(sed -n 's/^pty-runtime = .*rev = "\([0-9a-f]\{40\}\)".*/\1/p' "$root/crates/nessa-gateway-desk/Cargo.toml")"
 if [[ -z "$rev" ]]; then
-  echo "could not read the pty-runtime pin from crates/nessa-gateway/Cargo.toml" >&2
+  echo "could not read the pty-runtime pin from crates/nessa-gateway-desk/Cargo.toml" >&2
   exit 1
 fi
 if [[ "${1:-}" == --pin ]]; then

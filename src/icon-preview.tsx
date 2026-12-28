@@ -1,20 +1,3 @@
-/**
- * A dev-only surface for choosing the app icon, served at /icon.html by
- * `pnpm dev`. It is not part of the production bundle — only index.html is.
- *
- * The direction is in design.md: a soft fluid wash, grain, and the agent's
- * circular painting on top. No line work — the component's `contours`, `waves`
- * and `rings` were all rendered here against these palettes and rejected on
- * sight, so `pattern="none"` is not an oversight.
- *
- * This composes the real `GradientSurface` rather than a mock, so the shipped
- * icon has something exact to match. It cannot *be* the shipped icon: that is
- * rasterised by resvg, which runs no CSS.
- *
- * Everything is drawn at three sizes, because a wash that reads beautifully at
- * 224px can collapse into a coloured square at 16px — which is the whole reason
- * the tray icon is a different painting today.
- */
 import * as React from "react"
 import { createRoot } from "react-dom/client"
 import { GradientSurface } from "@nessa-ui/react/gradient-surface"
@@ -28,21 +11,10 @@ import {
 } from "./conversation/model"
 import "./styles.css"
 
-/**
- * The rim fade. Opaque until well past halfway so the painting keeps its
- * substance, then out to nothing by the edge — the disc stops having an edge
- * rather than having a soft one.
- */
 const FEATHER = "radial-gradient(circle, #000 62%, rgba(0,0,0,0.55) 84%, transparent 97%)"
-/** The same idea, given up earlier — the paint thins from halfway out. */
 const SOFT_FEATHER =
   "radial-gradient(circle, #000 34%, rgba(0,0,0,0.6) 62%, rgba(0,0,0,0.2) 84%, transparent 96%)"
 
-/**
- * The shipped wash first, then the rest of the candidates for comparison. The
- * design system's own presets are all deep; this direction is pale, so these
- * are the app's own.
- */
 const palettes = {
   blush: AGENT_ICON_WASH,
   sorbet: ["#b3a2e2", "#cdb4ee", "#f0bcae", "#f7ab5e"],
@@ -52,41 +24,18 @@ const palettes = {
 
 type Palette = keyof typeof palettes
 
-/**
- * How the painting meets the wash.
- *
- * `RandomAvatar` has no transparent ground — only `paper` and `ink` — so the
- * painting always arrives as washes laid on a near-white circle, and that
- * circle is what read as a disc stuck onto the surface. Multiplying the whole
- * thing removes it without touching the component: white is multiply's
- * identity, so the paper falls away against the wash and only the pigment,
- * which the component itself already lays down with `mix-blend-multiply`,
- * survives to tint the gradient.
- *
- * What is left is clipped to a circle, so the feather still earns its place:
- * it is what stops the paint ending on a hard arc where a stroke runs out to
- * the edge.
- *
- * Blend modes are safe inside the surface: `GradientSurface`'s root is
- * `isolate`, so a blended child composites against the wash and stops there
- * rather than reaching the page behind it.
- */
 const blends = {
-  /** Paint in the gradient, no circle: the wash carries it. */
   painted: {
     mixBlendMode: "multiply",
     maskImage: FEATHER,
     WebkitMaskImage: FEATHER,
   },
-  /** The same, feathered harder — barely a boundary at all. */
   "painted, softer": {
     mixBlendMode: "multiply",
     maskImage: SOFT_FEATHER,
     WebkitMaskImage: SOFT_FEATHER,
   },
-  /** Multiply alone, to show what the circular clip is still doing. */
   "painted, unfeathered": { mixBlendMode: "multiply" },
-  /** The previous answer, kept for comparison: the paper circle still there. */
   "disc, feathered": {
     maskImage: FEATHER,
     WebkitMaskImage: FEATHER,
@@ -95,7 +44,6 @@ const blends = {
 
 type Blend = keyof typeof blends
 
-/** The rounded square macOS draws app icons in, with the painting on it. */
 function Icon({
   palette,
   size,
@@ -116,8 +64,6 @@ function Icon({
       colors={palettes[palette]}
       pattern="none"
       grain={grain}
-      // Only shape and shadow travel through className: the component is a
-      // grid, and a display utility here would silently replace it.
       className="rounded-[22.5%] shadow-lg ring-1 ring-black/5"
       style={{ width: size, height: size }}
     >
@@ -139,13 +85,11 @@ function Icon({
   )
 }
 
-/** The sizes that decide whether a wash works, in one row. */
 function Sizes({ palette }: { palette: Palette }) {
   return (
     <div className="flex items-end gap-3">
       <Icon palette={palette} size={128} />
       <Icon palette={palette} size={64} />
-      {/* Menu-bar blue, where a wash has to survive being 16px tall. */}
       <div className="flex items-center gap-2 rounded bg-[#2b6cb0] px-2 py-1">
         <Icon palette={palette} size={16} />
         <Icon palette={palette} size={20} />
@@ -156,7 +100,6 @@ function Sizes({ palette }: { palette: Palette }) {
 
 function Preview() {
   return (
-    // The app's stylesheet locks the window's scroll; this page is a document.
     <div className="h-full overflow-auto bg-background p-6">
       <header className="mb-6">
         <h1 className="nessa-text-4 font-medium text-foreground">
@@ -231,10 +174,6 @@ function Preview() {
         </div>
       </section>
 
-      {/* The painting is generated in JS, so the shipped SVG cannot be written
-          by hand — it is lifted from here, at exactly the settings the icon
-          ships, by `scripts/export-painting.mjs`. Kept visible rather than
-          hidden so a change to the identity is seen rather than discovered. */}
       <section className="mb-10">
         <h2 className="nessa-text-3 mb-1 font-medium text-foreground">
           The painting, as exported

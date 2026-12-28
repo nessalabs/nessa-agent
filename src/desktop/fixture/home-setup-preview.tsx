@@ -1,4 +1,4 @@
-import type { AgentsDescribeResult } from "@nessa/client"
+import type { AgentsListDetailsResult } from "@nessa/client/internal"
 import { createRoot } from "react-dom/client"
 import described from "../../../protocol/defaults/agents-described.json"
 import { ClockProvider } from "../../clock"
@@ -18,7 +18,7 @@ import "../workspace/ui/panes/panes.css"
 import "../workspace/ui/panes/conversation.css"
 import { homeSetupProviders } from "./home-setup-agents"
 
-learnAgents(described as AgentsDescribeResult)
+learnAgents(described as AgentsListDetailsResult)
 
 const readiness: AgentReadinessSource = {
   read: () =>

@@ -82,3 +82,21 @@ it("tells listeners only when the toasts change", () => {
   toasts.raise({ key: "b", title: "B" })
   expect(seen).toEqual([1, 0])
 })
+
+it("[TOAST-002|test|stays-until-closed] keeps a toast that has to be seen until it is closed, and says so once", () => {
+  const clock = fakeTimers()
+  const toasts = createToasts(clock)
+  let seen = 0
+  toasts.raise({ key: "a", title: "A", seen: () => (seen += 1) })
+  toasts.raise({ key: "b", title: "B" })
+  toasts.hold("pointer")
+  toasts.release("pointer")
+  clock.advance(SHOWN_MS * 100)
+  const { toasts: left } = toasts.state()
+  expect(left.map(({ key }) => key)).toEqual(["a"])
+  expect(seen).toBe(0)
+  toasts.close(left[0].id)
+  toasts.close(left[0].id)
+  expect(toasts.state().toasts).toEqual([])
+  expect(seen).toBe(1)
+})

@@ -29,11 +29,13 @@ export function saveStudySheet(
   sheet: { readonly name: string; readonly content: string },
   requestId: string,
 ): Promise<unknown> {
-  return client.artifacts.save({
-    projectId,
-    requestId,
-    name: sheet.name,
-    mediaType: "text/markdown",
-    content: sheet.content,
-  })
+  return client.artifacts.create(
+    {
+      projectId,
+      name: sheet.name,
+      mediaType: "text/markdown",
+      content: sheet.content,
+    },
+    { requestId },
+  )
 }

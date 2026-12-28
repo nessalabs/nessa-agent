@@ -21,9 +21,6 @@ test("each file's version is read from the place that file declares it", () => {
 })
 
 test("only the Cargo package's own version counts", () => {
-  // A `version` under `[dependencies]` is some crate's requirement, not this
-  // package's number, and reading one as the other would pass a release that
-  // ships something else entirely.
   const manifest = [
     "[workspace.package]",
     'version = "9.9.9"',
@@ -39,9 +36,6 @@ test("only the Cargo package's own version counts", () => {
 })
 
 test("a version this cannot read is absent, never assumed", () => {
-  // Workspace inheritance is legal Cargo and this deliberately does not follow
-  // it. The gate then fails rather than passing on a number it never saw: an
-  // unverified version must not read as an agreeing one.
   assert.equal(
     cargoVersion('[package]\nname = "nessa-app"\nversion.workspace = true\n'),
     undefined,
@@ -70,8 +64,6 @@ test("agreement is the tag and every declared version saying one thing", () => {
 })
 
 test("a disagreeing file names itself, and the release stops", () => {
-  // The expensive one: the tag and the bundle report different versions, the
-  // manifest never matches what is installed, and nothing anywhere errors.
   const sources = [
     { name: "package.json", version: "0.1.0" },
     { name: "src-tauri/Cargo.toml", version: "0.1.0" },
@@ -104,8 +96,6 @@ test("a ref that is not a release tag is refused before anything is read", () =>
 })
 
 test("the three versions this repository carries today agree with each other", () => {
-  // Not a tag check — there is no tag here. It is the standing invariant the
-  // release gate depends on: these three files are independent and drift.
   const declared = declaredVersions(process.cwd())
   assert.deepEqual(
     declared.map((source) => source.name),

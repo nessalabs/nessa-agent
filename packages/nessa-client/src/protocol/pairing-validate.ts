@@ -1,25 +1,16 @@
-/**
- * The answers of the owner `pairing.*` methods, held to the schema's shape
- * before anyone believes them. Whether an enrollment may take a step is the
- * gateway's rule, answered as a typed refusal; this only checks that an
- * answer is one the schema describes.
- */
 import {
   PairingActivationStop,
   PairingInitiatorKind,
-  PairingLinkingApply,
   PairingOwnerPhase,
   PairingTerminalCause,
   PairingTunnelMode,
   PairingTunnelStatus,
   ProductEvent,
-  type PairingApproveResult,
-  type PairingCreateResult,
+  type PairingsApproveResult,
+  type PairingsCreateResult,
   type PairingOwnerStatus,
-  type PairingPendingResult,
-  type PairingSetLinkingResult,
-  type PairingSetTunnelResult,
-  type PairingTunnelResult,
+  type PairingsListResult,
+  type PairingsGetTunnelResult,
   type PairingWaiting,
 } from "../generated/product.js"
 import { checkedEvent } from "./product-shape.js"
@@ -66,7 +57,6 @@ function millis(value: unknown, what: string): number {
   return value as number
 }
 
-/** One enrollment as `pairing.status`, `pairing.deny` and `pairing.cancel` answer it. */
 export function pairingOwnerStatus(value: unknown): PairingOwnerStatus {
   const item = record(value)
   const phase = member(PairingOwnerPhase, own(item, "phase"))
@@ -180,30 +170,27 @@ export function pairingOwnerStatus(value: unknown): PairingOwnerStatus {
 }
 
 export function pairingWaiting(value: unknown): PairingWaiting {
-  const item = record(checkedEvent(ProductEvent.PairingWaiting, value))
+  const item = record(checkedEvent(ProductEvent.PairingsWaitingChanged, value))
   const items = own(item, "items")
   if (!Array.isArray(items)) invalid("items")
   return { items: items.map(pairingOwnerStatus) }
 }
 
-/** The answer to `pairing.create`: the code, shown once, and the invitation it belongs to. */
-export function pairingCreateResult(value: unknown): PairingCreateResult {
+export function pairingCreateResult(value: unknown): PairingsCreateResult {
   const item = record(value)
   const code = own(item, "code")
   if (typeof code !== "string" || code.length !== codeLength) invalid("code")
   return { code, status: pairingOwnerStatus(own(item, "status")) }
 }
 
-/** The answer to `pairing.pending`. */
-export function pairingPendingResult(value: unknown): PairingPendingResult {
+export function pairingPendingResult(value: unknown): PairingsListResult {
   const item = record(value)
   const items = own(item, "items")
   if (!Array.isArray(items)) invalid("items")
   return { complete: true, items: items.map(pairingOwnerStatus) }
 }
 
-/** The answer to `pairing.approve`. */
-export function pairingApproveResult(value: unknown): PairingApproveResult {
+export function pairingApproveResult(value: unknown): PairingsApproveResult {
   const item = record(value)
   const stopped = own(item, "activationStopped")
   const activationStopped =
@@ -215,28 +202,6 @@ export function pairingApproveResult(value: unknown): PairingApproveResult {
   }
 }
 
-/** The answer to `pairing.setLinking`. */
-export function pairingSetLinkingResult(value: unknown): PairingSetLinkingResult {
-  const item = record(value)
-  const enabled = own(item, "enabled")
-  if (typeof enabled !== "boolean") invalid("enabled")
-  const applies = member(PairingLinkingApply, own(item, "applies"))
-  if (!applies) invalid("applies")
-  return { enabled, applies }
-}
-
-/** The answer to `pairing.setTunnel`. */
-export function pairingSetTunnelResult(value: unknown): PairingSetTunnelResult {
-  const item = record(value)
-  const enabled = own(item, "enabled")
-  if (typeof enabled !== "boolean") invalid("enabled")
-  const mode = member(PairingTunnelMode, own(item, "mode"))
-  if (!mode) invalid("mode")
-  const applies = member(PairingLinkingApply, own(item, "applies"))
-  if (!applies) invalid("applies")
-  return { enabled, mode, applies }
-}
-
 function optionalText(item: Record<string, unknown>, key: string): string | undefined {
   const value = own(item, key)
   if (value === undefined) return undefined
@@ -244,11 +209,7 @@ function optionalText(item: Record<string, unknown>, key: string): string | unde
   return value
 }
 
-/**
- * The answer to `pairing.tunnel`. An address is believed only while the
- * tunnel is ready, and a failure only while it failed, as the schema says.
- */
-export function pairingTunnelResult(value: unknown): PairingTunnelResult {
+export function pairingTunnelResult(value: unknown): PairingsGetTunnelResult {
   const item = record(value)
   const enabled = own(item, "enabled")
   if (typeof enabled !== "boolean") invalid("enabled")

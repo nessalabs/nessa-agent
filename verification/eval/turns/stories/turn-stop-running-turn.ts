@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openChat } from "../pages/chat.ts"
 import { STEP_MS, sendFromDock, waitForTurn } from "../turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const WAITING_TEXT = "working until stopped"
 const AFTER_STOP_REPLY = "answered after stop"
@@ -15,16 +16,14 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const created = await client.conversation.create({ agent: "codex" })
-    const conversationId = created.conversationId
+    const created = await newChat(client, { agent: "codex" })
+    const conversationId = created.sessionId
 
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["seed reply"] }, { do: "end" }],
     })
     const seedText = "seed turn before stop"
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, seedText),
-    )
+    await sendText(client, conversationId, seedText)
     const seed = await waitForTurn(
       client,
       conversationId,

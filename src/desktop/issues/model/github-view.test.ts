@@ -37,7 +37,7 @@ function pull(extra: Partial<GithubPull> = {}): GithubPull {
 function read(extra: Partial<GithubRead> = {}): GithubRead {
   return {
     issueId: "iss_1",
-    readAt: 0,
+    readAtMs: 0,
     fresh: true,
     pullRequests: [],
     issues: [],
@@ -149,14 +149,14 @@ describe("the words the GitHub sheet shows", () => {
         retry: false,
       },
     )
-    expect(at({ phase: "refused", refusal: "issue_not_permitted" })).toMatchObject({
+    expect(at({ phase: "refused", refusal: "not_allowed" })).toMatchObject({
       connect: false,
     })
     expect(at({ phase: "failed" })).toMatchObject({ retry: true })
     expect(
       at({ phase: "stale", read: read(), refusal: "issue_source_unreachable" }),
     ).toMatchObject({ retry: true })
-    expect(at({ phase: "stale", read: read({ retryAt: 5 }) })).toMatchObject({
+    expect(at({ phase: "stale", read: read({ retryAtMs: 5 }) })).toMatchObject({
       retry: false,
     })
   })

@@ -21,14 +21,22 @@
   font-size: var(--desktop-text-footnote);
 }
 
-.enterprise-start {
+.enterprise-signing-in {
   display: flex;
-  gap: 8px;
-  margin-top: 18px;
+  gap: 10px;
 }
 
 .enterprise-fingerprint {
   font-family: var(--font-mono);
+}
+
+.enterprise-code {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
 }
 
 .enterprise-link {

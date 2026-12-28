@@ -7,10 +7,11 @@ publish = false
 description = "GitHub as Nessa's built-in issue provider: a stdio MCP server that speaks the provider_* contract (protocol/providers/mcp)"
 
 [dependencies]
-nessa-gateway = { path = "../nessa-gateway" }
+nessa-github = { path = "../nessa-github" }
 nessa-local-storage = { path = "../nessa-local-storage" }
-nessa-sdk = { path = "../nessa-sdk" }
+nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
 nessa-timer = { path = "../nessa-timer" }
+nessa-vault = { path = "../nessa-vault" }
 async-trait = "0.1"
 base64 = "0.22"
 fs2 = "0.4"
@@ -22,6 +23,7 @@ tokio = { version = "1", features = ["rt", "macros", "io-util", "io-std", "sync"
 zeroize = "=1.9.0"
 
 [dev-dependencies]
+nessa-github-https = { path = "../nessa-github-https" }
 axum = "0.8"
 httpdate = "=1.0.3"
 tempfile = "3"

@@ -5,7 +5,7 @@ const page = { appId: "notes", view: "aside" }
 const other = { appId: "notes", view: "home" }
 const picked = (conversationId: string) => ({
   id: "side-chat",
-  reference: { kind: "chat" as const, conversationId },
+  reference: { kind: "session" as const, sessionId: conversationId },
 })
 
 describe("commands picked and not yet told", () => {

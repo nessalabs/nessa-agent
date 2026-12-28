@@ -1,0 +1,69 @@
+[
+  {
+    "name": "look",
+    "description": "Takes a picture of the simulator beside this chat. Works for every app.",
+    "call": { "method": "simulators.getPicture", "at": "simulatorId" }
+  },
+  {
+    "name": "items",
+    "description": "Lists what is on the simulator's screen with ids and frames, when iOS tells it. If it can't, use look.",
+    "call": { "method": "simulators.getScreen", "at": "simulatorId" }
+  },
+  {
+    "name": "tap",
+    "description": "Taps a place on the simulator's screen. The middle is 5000, 5000, whatever the size of the picture.",
+    "input": {
+      "x": {
+        "type": "integer",
+        "description": "From the left edge, 0, to the right edge, 10000",
+        "as": "spot.x"
+      },
+      "y": {
+        "type": "integer",
+        "description": "From the top edge, 0, to the bottom edge, 10000",
+        "as": "spot.y"
+      }
+    },
+    "call": { "method": "simulators.tap", "at": "simulatorId" }
+  },
+  {
+    "name": "tap-item",
+    "description": "Taps one of what items listed.",
+    "input": {
+      "id": { "type": "string", "description": "Its id in items", "as": "elementId" }
+    },
+    "call": { "method": "simulators.tap", "at": "simulatorId" }
+  },
+  {
+    "name": "drag",
+    "description": "Drags a finger over the simulator's screen, to scroll or swipe. Places run from 0 to 10000, as in tap.",
+    "input": {
+      "fromX": { "type": "integer", "description": "Where it starts, from the left", "as": "from.x" },
+      "fromY": { "type": "integer", "description": "Where it starts, from the top", "as": "from.y" },
+      "toX": { "type": "integer", "description": "Where it ends, from the left", "as": "to.x" },
+      "toY": { "type": "integer", "description": "Where it ends, from the top", "as": "to.y" },
+      "milliseconds": {
+        "type": "integer",
+        "description": "How long it takes, up to 5000. 300 when not given",
+        "optional": true
+      }
+    },
+    "call": { "method": "simulators.drag", "at": "simulatorId" }
+  },
+  {
+    "name": "type",
+    "description": "Types text where the cursor is on the simulator. Tap a text field first.",
+    "input": {
+      "text": { "type": "string", "description": "At most 200 letters at once" }
+    },
+    "call": { "method": "simulators.type", "params": { "byKeys": true }, "at": "simulatorId" }
+  },
+  {
+    "name": "press",
+    "description": "Presses a button of the simulator or a key of its keyboard.",
+    "input": {
+      "button": { "type": "string", "description": "home, side, delete or return" }
+    },
+    "call": { "method": "simulators.press", "at": "simulatorId" }
+  }
+]

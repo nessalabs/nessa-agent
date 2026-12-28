@@ -14,11 +14,11 @@ Sources:
 
 ## Decisions
 
-- One permission, `chats.change.everywhere` (first named `allChats`; see
+- One permission, `sessions.change.everywhere` (first named `allChats`; see
   [rights by group](plugin-rights.md)). It covers listing,
   reading, following, starting, messaging, stopping and forking. Rejected: one
   permission a verb, which asks a person seven questions about one choice.
-- `chats.read.everywhere` (first named `readOthers`) stays the narrower ask, and this work makes it real: list, read
+- `sessions.read.everywhere` (first named `readOthers`) stays the narrower ask, and this work makes it real: list, read
   and follow, never change. A plugin that only summarizes asks for less.
 - "Every chat" is every chat of the person the plugin acts for, on this
   gateway (PLUGIN-021): the desktop window's, whichever of the owner's
@@ -31,7 +31,7 @@ Sources:
 - A plugin is trusted as an app installed on the person's computer is (Saurav,
   2026-12-22): what they allow it, it gets whole. The permission is the gate,
   and its card says what it gives.
-- Full access needs `chats.change.everywhere` for as long as it is used. With it off, a
+- Full access needs `sessions.change.everywhere` for as long as it is used. With it off, a
   plugin does not act on a full-access chat, one in its own project included.
 - A question an agent asks while it works on a plugin's message is the
   person's to answer. That agent does not get Nessa's own tools (publish a
@@ -41,9 +41,11 @@ Sources:
   keeps what leading other threads takes (start one, tell it, close it, read its
   turns, keep a plan) and acts as the plugin, never as the person. Each of these
   needs the permission the plugin itself would need for it, read when the agent
-  asks: what a person turned off for a plugin is off for its agent. It does not
-  publish a file, ask for more access, or ask through `ask_owner`, whose answer
-  would be the plugin's to give. A turn of the person's that a plugin
+  asks: what a person turned off for a plugin is off for its agent. With
+  `artifacts.change` it publishes and edits documents there too, as the plugin
+  may, and what it makes belongs to the plugin's place. It does not ask for more
+  access, or ask through `ask_owner`, whose answer would be the plugin's to
+  give. A turn of the person's that a plugin
   steers keeps the tools any turn has, and loses those only a turn the person
   alone asked for has: starting a thread, changing a setting, asking for more
   access. That stays so when the turn is cut off and resumed, or continued
@@ -55,45 +57,37 @@ Sources:
   a turn it started in the person's chat runs on, and the person can stop it.
 - A message to a chat runs with that chat's access, full access included
   (Saurav, 2026-12-22, chosen over reading those chats without sending). The
-  `chats.change.everywhere` card says so before the person turns it on. By the same rule a
-  fork keeps its source's access, and a plugin with `chats.change.everywhere` may start a
+  `sessions.change.everywhere` card says so before the person turns it on. By the same rule a
+  fork keeps its source's access, and a plugin with `sessions.change.everywhere` may start a
   chat at any access. One that names none still starts at `auto`.
 - Cedar decides both halves: whether the plugin may make the call
   (`appCredential.call`), and whether it may do so on that chat.
 
 ## Requirements
 
-- **APPCHATS-001**: `chats.change.everywhere` and `chats.read.everywhere` are critical permissions: each
-  is its own card on the setup sheet, never folded, off until the person turns
-  it on. The `chats.change.everywhere` card says that the plugin can send messages to agents
-  in any chat, including those with full access to the computer.
+- **APPCHATS-001**: `sessions.change.everywhere` and `sessions.read.everywhere` are critical permissions: each is its own card on the setup sheet, never folded, off until the person turns it on. The `sessions.change.everywhere` card says that the plugin can send messages to agents in any chat, including those with full access to the computer.
   Required scenarios: critical-cards, off-until-allowed
-- **APPCHATS-002**: With `chats.read.everywhere` or `chats.change.everywhere` on, a plugin lists, reads
-  and follows every live chat its person owns. Without them it reaches only
-  those made for it (PLUGIN-016), and a chat it may not reach answers as one
-  that does not exist.
+- **APPCHATS-002**: With `sessions.read.everywhere` or `sessions.change.everywhere` on, a plugin lists, reads and follows every live chat its person owns. Without them it reaches only those made for it (PLUGIN-016), and a chat it may not reach answers as one that does not exist.
   Required scenarios: read-others-reads, neither-is-own-only, other-owner-refused, deleted-chat-refused
-- **APPCHATS-003**: With `chats.change.everywhere` on, a plugin starts a chat in any of the
-  person's projects, and sends, steers, stops and forks in any chat they own,
-  whatever access its agent has. A fork keeps its source's access, and a new
-  chat may ask for full access, which without `chats.change.everywhere` is refused.
-  `chats.read.everywhere` alone allows none of these.
+- **APPCHATS-003**: With `sessions.change.everywhere` on, a plugin starts a chat in any of the person's projects, and sends, steers, stops and forks in any chat they own, whatever access its agent has. A fork keeps its source's access, and a new chat may ask for full access, which without `sessions.change.everywhere` is refused. `sessions.read.everywhere` alone allows none of these.
   Required scenarios: all-chats-sends, all-chats-starts-in-project, all-chats-forks, full-access-chat-sent-to, all-chats-starts-at-full-access, read-others-changes-nothing
-- **APPCHATS-004**: Turning either permission off, or uninstalling, ends the
-  access at once: a call already on an open session is refused, and a followed
-  chat stops arriving.
+- **APPCHATS-004**: Turning either permission off, or uninstalling, ends the access at once: a call already on an open session is refused, and a followed chat stops arriving.
   Required scenarios: turned-off-mid-session, followed-chat-stops
-- **APPCHATS-005**: Each start, message, stop and fork records the plugin, the
-  person it acts for (a chat's owner, when it was reached), the chat, and the
-  outcome, refusals included. The chat
-  shows the plugin as the sender.
+- **APPCHATS-005**: Each start, message, stop and fork records the plugin, the person it acts for (a chat's owner, when it was reached), the chat, and the outcome, refusals included. The chat shows the plugin as the sender.
   Required scenarios: change-is-audited, refusal-is-audited, sender-is-the-plugin
+- **APPCHATS-006**: The agent of a chat in a plugin's project publishes a file, edits a document and answers a comment in a turn of the plugin's only while the plugin holds `artifacts.change` or `artifacts.change.everywhere`. It is refused in any other chat of the person's, in one that was deleted and in one of another organization. A turn the person started there publishes whatever the plugin may do. In a chat the plugin itself owns, outside any project, its agent keeps the tool as every owner's does.
+  Required scenarios: with-the-right, without-the-right, another-chat, the-persons-own-turn
 
 ## Verification
 
 - APPCHATS-001: `setup-sheet.test.ts` (`critical-cards`: one unfolded card,
   with the full-access sentence; `off-until-allowed`: off when the sheet opens
   and when an update asks for it the first time).
+- APPCHATS-006: `spec_appchats_006_*` in
+  `crates/nessa-conversation-stores/tests/conversation/access_policy.rs` (the
+  rule) and `app_chats.rs` (the three tools, over the real policy), and
+  `verification/eval/desktop/stories/experiments-flow.ts`, where the lead's plan
+  is a document it publishes.
 - APPCHATS-002, 003, 004: `spec_appchats_*` in
   `crates/nessa-conversation/tests/conversation/app_chats.rs`, over the real
   Cedar policy and a credential the test turns off:
@@ -127,7 +121,7 @@ Sources:
   - 004: `a_full_access_chat_is_not_driven_once_all_chats_is_off` and
     `a_stop_ends_what_an_app_started_after_all_chats_is_off`.
 - APPCHATS-002: `the_owners_desktop_window_issues_and_no_other_surface_does`
-  in `crates/nessa-auth/src/adapters/local/registry/app_credentials.rs`: a
+  in `crates/nessa-auth-adapters/src/local/registry/app_credentials.rs`: a
   plugin reaches the desktop window's chats, whichever of the owner's sign-ins
   issued its credential (PLUGIN-021).
 - APPCHATS-003: the `app-calls-its-right` and `app-full-access` rows in nessa-auth's `policy_table_tests.rs`

@@ -1,14 +1,10 @@
 // @vitest-environment jsdom
-/**
- * The share dialog as drawn: the grants and what each holds, a share and a
- * revoke sent once each and the list read again, every refusal in words and
- * never a wire code, and the notes on what a policy does not stop.
- */
 import { act, StrictMode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../../clock"
+import { desktopEventBus } from "../../../adapters/desktop-event-bus"
 import { makeDesktopStore } from "../../../store"
 import { SharingError, type SharingSource } from "../../application/ports"
 import { createQuestionFlights } from "../../application/question-flights"
@@ -18,7 +14,6 @@ import { fakeSource, keptFilter, roomyGrid, settle } from "../../testing"
 import { driveNote } from "./share-copy"
 import { ShareDialogHost } from "./share-dialog-host"
 
-/** A fixed clock, so a grant's time is the same on every run. */
 const testNow = () => 1_700_000_000_000
 
 let root: Root
@@ -37,7 +32,6 @@ beforeEach(() => {
       removeEventListener: () => {},
       dispatchEvent: () => false,
     })) as typeof window.matchMedia
-  // The read's loading text sweeps on Web Animations, which jsdom has not.
   Element.prototype.animate ??= function () {
     return { cancel() {}, finished: Promise.resolve() } as unknown as Animation
   }
@@ -99,7 +93,6 @@ const click = async (element: HTMLElement) => {
     await settle()
   })
 }
-/** Chooses a kit radio card or option by its visible label. */
 const choose = async (group: string, label: string) => {
   const option = [...find(group).querySelectorAll<HTMLElement>("label, button")].find(
     (each) => each.textContent?.includes(label),
@@ -114,8 +107,7 @@ const within = (scope: HTMLElement, selector: string) => {
   return found
 }
 const wireCodes =
-  /share_target_not_paired|share_grant_changed|invalid_request|drive_policy_unenforceable|not-paired|unanswered|this-session|another-session/
-/** The source's calls, by method, a read being its grants and its choices. */
+  /device_not_paired|revision_moved|invalid_request|drive_policy_unenforceable|not-paired|unanswered|this-session|another-session/
 const methods = (sharing: ReturnType<typeof inMemorySharing>) =>
   sharing.calls.map((call) => call.method)
 
@@ -125,7 +117,6 @@ describe("the share dialog", () => {
     expect(dialog()).toBeNull()
     await open(store)
     expect(dialog()?.getAttribute("data-share-state")).toBe("read")
-    // Nothing shared says itself: no group, no line, no Done beside the ×.
     expect(dialog()?.querySelector("[data-share-grants]")).toBeNull()
     expect(dialog()?.querySelector('[data-share-action="close"]')).toBeNull()
     await act(async () => {
@@ -136,9 +127,7 @@ describe("the share dialog", () => {
 
   it("with no linked device, says so in one line and offers the way to link one", async () => {
     const opened: unknown[] = []
-    const record = (event: Event) =>
-      opened.push(event instanceof CustomEvent ? event.detail : undefined)
-    window.addEventListener("nessa:open-settings", record)
+    const stop = desktopEventBus.on("open-settings", (at) => opened.push(at.tab))
     try {
       const store = await render(inMemorySharing({ now: testNow, targets: [] }))
       await open(store)
@@ -150,7 +139,7 @@ describe("the share dialog", () => {
       expect(dialog()).toBeNull()
       expect(opened).toEqual(["devices"])
     } finally {
-      window.removeEventListener("nessa:open-settings", record)
+      stop()
     }
   })
 
@@ -166,14 +155,10 @@ describe("the share dialog", () => {
     expect(find("[data-share-notice]").textContent).toBe("Shared.")
     const row = find('[data-share-grant="sample-phone"]')
     expect(row.textContent).toContain("Read")
-    // The device holds a grant now: the form changes it rather than adding one.
     expect(submit().textContent).toBe("Update")
-    // The form now builds on what the device holds, so it is not held as
-    // changed under it.
     expect(dialog()?.querySelector("[data-share-reason]")).toBeNull()
     expect(submit().disabled).toBe(false)
     await click(within(row, '[data-share-action="revoke"]'))
-    // Asked first; nothing is sent until it is confirmed.
     expect(row.textContent).toContain("Revoke this device’s access")
     expect(methods(sharing)).toEqual(["grants", "choices", "share", "grants", "choices"])
     await click(within(row, '[data-share-action="confirm-revoke"]'))
@@ -187,7 +172,6 @@ describe("the share dialog", () => {
       "grants",
       "choices",
     ])
-    // The revoke names the revision the share was answered with.
     expect(sharing.calls.find((call) => call.method === "unshare")).toMatchObject({
       credentialId: "sample-phone",
       expectedPolicyRevision: 1,
@@ -243,7 +227,6 @@ describe("the share dialog", () => {
     expect(dialog()?.querySelector("[data-share-drive]")).toBeNull()
     await choose("[data-share-role]", "Drive")
     expect(find("[data-share-notes]").textContent).toBe(driveNote)
-    // No machine but this gateway's own runs a grant's commands (ADR 1417).
     expect(dialog()?.querySelector("[data-share-hosts]")).toBeNull()
     await choose("[data-share-presets]", "No shell")
     await click(submit())
@@ -252,7 +235,6 @@ describe("the share dialog", () => {
         credentialId: "sample-phone",
         role: "drive",
         policy: { kind: "preset", preset: "no_shell" },
-        // A first grant: built on a list where the device held none.
         expectedPolicyRevision: 0,
       },
     ])
@@ -315,14 +297,13 @@ describe("the share dialog", () => {
       await settle()
     })
     expect(find<HTMLFieldSetElement>("[data-share-form]").disabled).toBe(false)
-    // Another window changes what the device holds; the next read shows it.
     sharing.share = share
     await share(
       "a",
       {
         credentialId: "sample-phone",
         role: "comment",
-        expectedPolicyRevision: 1, // the revision this window listed
+        expectedPolicyRevision: 1,
       },
       "elsewhere",
     )
@@ -358,7 +339,6 @@ describe("the share dialog", () => {
       const row = () => find('[data-share-grant="sample-phone"]')
       if (seeded) await click(within(row(), '[data-share-action="change"]'))
       else await choose("[data-share-targets]", "-phone")
-      // The read after the change waits, and then fails, until let go.
       const grants = sharing.grants
       let fail: () => void = () => {}
       sharing.grants = () =>
@@ -384,7 +364,6 @@ describe("the share dialog", () => {
       expect(dialog()?.querySelector("[data-share-reason]")).toBeNull()
       expect(dialog()?.querySelector('[data-share-action="restart"]')).toBeNull()
       expect(submit().disabled).toBe(true)
-      // The list is stale: held as a whole, so the person cannot build on it.
       expect(dialog()?.getAttribute("data-share-state")).toBe("held")
       expect(find<HTMLFieldSetElement>("[data-share-form]").disabled).toBe(true)
       const draft = store.getState().workspace.share?.draft
@@ -404,8 +383,6 @@ describe("the share dialog", () => {
         if (change) await click(change)
       }
       expect(store.getState().workspace.share?.draft).toEqual(draft)
-      // Try Again reads the list after the change; the draft is as the
-      // change left it, and agrees with the list.
       sharing.grants = grants
       await click(find('[data-share-action="retry"]'))
       expect(dialog()?.querySelector("[data-share-read-failure]")).toBeNull()
@@ -444,7 +421,6 @@ describe("the share dialog", () => {
     })
     expect(dialog()?.querySelector('[data-share-reason="another-session"]')).toBeNull()
     expect(find<HTMLFieldSetElement>("[data-share-form]").disabled).toBe(false)
-    // Not this conversation's change: nothing to say of it here.
     expect(find("[data-share-notice]").textContent).toBe("")
   })
 
@@ -491,7 +467,6 @@ describe("the share dialog", () => {
     const row = () => find('[data-share-grant="sample-phone"]')
     await click(within(row(), '[data-share-action="revoke"]'))
     expect(row().textContent).toContain("Revoke this device")
-    // While it asks, another window changes the grant, and a read lists it.
     await sharing.share(
       "a",
       {
@@ -504,11 +479,9 @@ describe("the share dialog", () => {
     await act(async () => {
       await store.dispatch(readShares())
     })
-    // The person was asked about a grant the list no longer holds: not asked now.
     expect(row().textContent).not.toContain("Revoke this device")
     expect(row().textContent).toContain("Comment")
     expect(methods(sharing)).not.toContain("unshare")
-    // Asked again, it is about what the device holds now.
     await click(within(row(), '[data-share-action="revoke"]'))
     await click(within(row(), '[data-share-action="confirm-revoke"]'))
     expect(sharing.calls.filter((call) => call.method === "unshare")).toMatchObject([
@@ -530,11 +503,9 @@ describe("the share dialog", () => {
     await click(within(row(), '[data-share-action="change"]'))
     await click(within(row(), '[data-share-action="revoke"]'))
     expect(row().textContent).toContain("Revoke this device")
-    // With the Revoke still asked, the person updates the same device.
     await choose("[data-share-role]", "Comment")
     await click(submit())
     expect(find("[data-share-notice]").getAttribute("data-share-notice")).toBe("done")
-    // The ask ended with that change: the old revision can no longer be sent.
     expect(row().textContent).not.toContain("Revoke this device")
     expect(store.getState().workspace.share?.confirming).toBeNull()
     await click(within(row(), '[data-share-action="revoke"]'))
@@ -558,14 +529,13 @@ describe("the share dialog", () => {
       within(find('[data-share-grant="sample-phone"]'), '[data-share-action="change"]'),
     )
     await choose("[data-share-role]", "Comment")
-    // Another window changes the grant after this one read it.
     await sharing.share(
       "a",
       {
         credentialId: "sample-phone",
         role: "drive",
         policy: { kind: "preset", preset: "all" },
-        expectedPolicyRevision: 1, // the revision this window listed
+        expectedPolicyRevision: 1,
       },
       "elsewhere",
     )
@@ -576,10 +546,8 @@ describe("the share dialog", () => {
     expect(find("[data-share-notice]").textContent).toContain(
       "changed since this list was read",
     )
-    // It does not claim the list is current: the read after it may fail.
     expect(find("[data-share-notice]").textContent).toContain("Reading the list again")
     expect(dialog()?.textContent).not.toMatch(wireCodes)
-    // Nothing was changed: the list shows the other window's grant.
     expect(find('[data-share-grant="sample-phone"]').textContent).toContain("Drive")
     expect(find("[data-share-reason]").getAttribute("data-share-reason")).toBe("changed")
     expect(submit().disabled).toBe(true)
@@ -612,7 +580,6 @@ describe("the share dialog", () => {
     expect(failure.getAttribute("data-share-read-failure")).toBe("choices")
     expect(failure.textContent).toContain("couldn’t list your linked devices")
     expect(dialog()?.querySelector("[data-share-form]")).toBeNull()
-    // Nothing to share with is read, so nothing offers to share.
     expect(dialog()?.querySelector('[data-share-action="submit"]')).toBeNull()
     const row = find('[data-share-grant="sample-phone"]')
     expect(row.querySelector('[data-share-action="change"]')).toBeNull()
@@ -690,8 +657,6 @@ describe("the share dialog", () => {
     try {
       const store = await render(inMemorySharing({ now: testNow }))
       await open(store)
-      // Settings takes focus from its own effect, after this dialog is gone
-      // and before the dialog's deferred restore.
       await act(async () => {
         store.dispatch(closeShare())
       })

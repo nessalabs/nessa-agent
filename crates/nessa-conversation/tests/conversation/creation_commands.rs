@@ -1,5 +1,4 @@
-//! Actual conversation creation uses real control and session record storage.
-use super::super::LiveConversation;
+use super::super::super::LiveConversation;
 use super::*;
 use crate::domain::Creation;
 use crate::{
@@ -18,10 +17,10 @@ use crate::{
         infrastructure::LocalConversationStore,
     },
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_domain::agent_execution::subagents::TaskDigest;
+use nessa_agent_engine::handles::{Close, Phase, ProviderFault, StartFault};
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::{
     agents::AgentError,
     commands::{
         CreationReceipt, CreationStage, CreationStorage, CreationStorageError,
@@ -29,8 +28,10 @@ use nessa_sdk::application::agent_execution::{
     },
     sessions::{SessionSnapshot, SessionStorage, StorageError},
 };
-use nessa_sdk::domain::agent_execution::subagents::TaskDigest;
-use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_store::RecordStorage;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -58,12 +59,6 @@ fn id() -> ConversationId {
     ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap()
 }
 
-/// Hang ceiling for a creation step that is still doing durable work.
-///
-/// The wait is the provider open signal or the live slot. Five seconds
-/// expired on a loaded Windows runner while that work was still in progress
-/// (#552). A yield spin between polls kept this task runnable and crowded
-/// the publisher.
 const CREATION_HANG: Duration = Duration::from_secs(60);
 fn fixture(
     root: &Path,
@@ -141,7 +136,6 @@ async fn original_live(
     let deadline = tokio::time::Instant::now() + CREATION_HANG;
     loop {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-        // The ceiling covers this lock. A stall here used to sit outside the check.
         let locked = tokio::time::timeout(remaining, service.inner.conversations.lock()).await;
         let Ok(guard) = locked else {
             panic!(
@@ -249,12 +243,9 @@ async fn creation_waits_for_original_attachment_before_saving_ready() {
         })
         .await;
         assert!(!task.is_finished());
-        assert_eq!(
-            live.agent.attachment_status().phase(),
-            AttachmentPhase::Starting
-        );
+        assert_eq!(live.agent.state().phase(), Phase::Starting);
         let db =
-            nessa_local_database::rusqlite::Connection::open(root.join("records/records.sqlite3"))
+            nessa_data::local::rusqlite::Connection::open(root.join("records/records.sqlite3"))
                 .unwrap();
         let count: i64 = db
             .query_row(
@@ -270,13 +261,10 @@ async fn creation_waits_for_original_attachment_before_saving_ready() {
     }
     let ready = task.await.unwrap().unwrap();
     assert_eq!(ready.stage(), CreationStage::Ready);
-    assert_eq!(
-        live.agent.attachment_status().phase(),
-        AttachmentPhase::Attached
-    );
+    assert_eq!(live.agent.state().phase(), Phase::Ready);
     assert!(live
         .agent
-        .session_manager()
+        .session()
         .snapshot()
         .await
         .unwrap()
@@ -315,7 +303,6 @@ async fn dropping_an_attachment_join_waiter_keeps_the_original_running_owner() {
             Poll::Ready(())
         })
         .await;
-        // Dropping this future releases the wait's lock, not the original handle.
     }
     {
         let replacement = live.join_attachment_owner();
@@ -329,10 +316,7 @@ async fn dropping_an_attachment_join_waiter_keeps_the_original_running_owner() {
         replacement.await.unwrap();
     }
     assert_eq!(live.join_attachment_owner().await, Ok(()));
-    assert_eq!(
-        live.agent.attachment_status().phase(),
-        AttachmentPhase::Attached
-    );
+    assert_eq!(live.agent.state().phase(), Phase::Ready);
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
     drop(live);
     retire(service, storage, metadata).await;
@@ -381,8 +365,6 @@ async fn competing_attachment_waiters_share_original_completion_and_fault() {
                     .await
             }
         });
-        // The same bounded creation ceiling covers a loaded Windows runner;
-        // a short scheduling delay must not masquerade as attachment failure.
         tokio::time::timeout(CREATION_HANG, readiness.started.notified())
             .await
             .unwrap();
@@ -407,7 +389,6 @@ async fn competing_attachment_waiters_share_original_completion_and_fault() {
                 }
             );
         }
-        // A later waiter observes the same retained result, including faults.
         assert_eq!(
             live.join_attachment_owner().await,
             if panics {
@@ -429,18 +410,15 @@ async fn competing_attachment_waiters_share_original_completion_and_fault() {
             assert!(
                 matches!(
                     &outcome,
-                    Err(CreationFailure::Target(ConversationError::Agent(
-                        AgentError::Protocol(_)
+                    Err(CreationFailure::Target(ConversationError::Start(
+                        StartFault::Provider(ProviderFault::BrokeProtocol(_))
                     )))
                 ),
                 "{outcome:?}"
             );
         } else {
             assert_eq!(outcome.unwrap().stage(), CreationStage::Ready);
-            assert_eq!(
-                live.agent.attachment_status().phase(),
-                AttachmentPhase::Attached
-            );
+            assert_eq!(live.agent.state().phase(), Phase::Ready);
         }
         let opens = usize::from(!panics);
         assert_eq!(provider.open_calls.load(Ordering::SeqCst), opens);
@@ -512,10 +490,7 @@ async fn creation_commits_the_original_attempt_before_provider_open() {
     tokio::time::timeout(Duration::from_secs(5), provider.opening.notified())
         .await
         .unwrap();
-    // Read the committed SQLite rows through a separate SQL observer while the
-    // original request lease is still held; this observes durable event bytes,
-    // rather than the coordinator's in-memory projection.
-    let db = nessa_local_database::rusqlite::Connection::open(
+    let db = nessa_data::local::rusqlite::Connection::open(
         directory.path().join("data/records/records.sqlite3"),
     )
     .unwrap();
@@ -637,10 +612,6 @@ async fn a_creation_identity_refuses_changed_target_origin_or_bytes() {
     retire(service, storage, metadata).await;
 }
 
-/// Where a conversation runs is part of what its creation asked for: a
-/// retry, or a lookup, of the same request naming another environment is a
-/// different request, refused as a conflict, never the original attempt
-/// run somewhere else.
 #[tokio::test]
 async fn a_creation_identity_refuses_a_changed_environment() {
     let directory = tempfile::tempdir().unwrap();
@@ -718,8 +689,8 @@ async fn an_interrupted_creation_preserves_its_target_without_reinitialization()
     assert!(
         matches!(
             &refused,
-            Err(CreationFailure::Target(ConversationError::Agent(
-                AgentError::Protocol(_)
+            Err(CreationFailure::Target(ConversationError::Start(
+                StartFault::Provider(ProviderFault::BrokeProtocol(_))
             )))
         ),
         "original provider refusal must stay typed: {refused:?}"
@@ -966,7 +937,7 @@ async fn deletion_refuses_finished_creation_lookup_and_retry_after_reopen() {
 }
 
 fn creation_rows(root: &Path) -> i64 {
-    let db = nessa_local_database::rusqlite::Connection::open(root.join("records/records.sqlite3"))
+    let db = nessa_data::local::rusqlite::Connection::open(root.join("records/records.sqlite3"))
         .unwrap();
     db.query_row(
         "SELECT COUNT(*) FROM event_records WHERE schema_id = 'nessa.creation'",
@@ -1004,7 +975,6 @@ async fn caller_loss_keeps_the_original_creation_owner_until_completion() {
         .unwrap();
     task.abort();
     assert!(task.await.unwrap_err().is_cancelled());
-    // The same host command still owns admission after its caller disappears.
     assert!(service.inner.admission.try_write().is_err());
     assert!(matches!(
         service
@@ -1249,8 +1219,6 @@ async fn a_panicked_creation_save_preserves_original_phase_and_provider_ownershi
             let original_opens = usize::from(stage == CreationStage::Ready);
             assert_eq!(provider.open_calls.load(Ordering::SeqCst), original_opens);
             drop(panicking);
-            // The panic must relinquish the same admitted host operation and
-            // original control reservation so actual shutdown and reopen finish.
             retire(service, storage, metadata).await;
             let (service, storage, metadata) = fixture(&root, provider.clone());
             let expected = match (stage, after_commit) {
@@ -1418,7 +1386,6 @@ async fn a_second_creation_request_cannot_reinitialize_the_original_target() {
         )
         .await
         .unwrap();
-    // An exact reopen writes no receipt of its own.
     assert!(storage
         .open_creation("person".into(), "another".into(), false)
         .await
@@ -1461,8 +1428,6 @@ async fn two_requests_creating_one_conversation_both_open_it() {
     tokio::time::timeout(CREATION_HANG, provider.opening.notified())
         .await
         .unwrap();
-    // Sent while the first is still opening the agent: it waits, then
-    // reopens what the first created rather than refusing as a conflict.
     let another = start("another");
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert!(!another.is_finished());
@@ -1507,7 +1472,6 @@ async fn a_new_request_reopens_an_owned_conversation_and_attaches_after_restart(
         .await
         .unwrap();
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 2);
-    // An exact reopen writes no receipt of its own.
     assert!(storage
         .open_creation("person".into(), "request-reopen".into(), false)
         .await
@@ -1742,7 +1706,6 @@ async fn retirement_joins_the_original_creation_receipt_owner() {
         .await
         .unwrap();
     {
-        // Observe the actual admission owner, not a cooperative shutdown yield.
         assert!(service.inner.admission.try_write().is_err());
         let shutdown = service.shutdown();
         tokio::pin!(shutdown);
@@ -1812,19 +1775,12 @@ fn creation_crash_child() {
                 )
                 .await
         });
-        // The separate libtest child may wait for a Windows CI core while the
-        // other server partition is active. The marker still requires a real
-        // provider open before the parent can proceed.
         tokio::time::timeout(Duration::from_secs(15), started.notified())
             .await
             .unwrap();
         assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
-        // This harness marker is written only after the actual initializer has
-        // returned success and the original terminal append is parked on its gate.
         let marker = root.join("provider-opened.pending");
         std::fs::write(&marker, b"1").unwrap();
-        // Publish only the complete observation: the parent must not see the
-        // create/truncate window of a write to its polling path.
         std::fs::rename(marker, root.join("provider-opened")).unwrap();
         std::future::pending::<()>().await;
     });
@@ -1842,7 +1798,7 @@ async fn a_crash_after_provider_open_reopens_the_original_interrupted_receipt() 
         Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "application::service::creation::tests::creation_crash_child",
+                "application::service::creating::creation::tests::creation_crash_child",
                 "--ignored",
                 "--nocapture",
             ])
@@ -1853,8 +1809,6 @@ async fn a_crash_after_provider_open_reopens_the_original_interrupted_receipt() 
             .spawn()
             .unwrap(),
     );
-    // Allow the child its full startup bound plus time for the parent to
-    // observe the atomically published marker on a loaded Windows runner.
     tokio::time::timeout(Duration::from_secs(30), async {
         loop {
             match std::fs::read(root.join("provider-opened")) {
@@ -2013,12 +1967,11 @@ async fn close_before_attachment_keeps_creation_attempted_after_original_task_co
         .unwrap();
     let live = original_live(&service, &target).await;
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 0);
-    // Existing SDK close cancels the original authorization while host readiness
-    // is held. The task can finish successfully without opening a provider.
     tokio::time::timeout(
         Duration::from_secs(5),
         live.agent
-            .close(caller("close-before-attachment").actor().unwrap()),
+            .acting_as(caller("close-before-attachment").actor().unwrap().into())
+            .close(Close::Now),
     )
     .await
     .unwrap()
@@ -2027,10 +1980,10 @@ async fn close_before_attachment_keeps_creation_attempted_after_original_task_co
         .await
         .unwrap()
         .unwrap();
-    let status = live.agent.attachment_status();
-    assert_ne!(status.phase(), AttachmentPhase::Attached);
-    assert!(status.failure().is_none());
-    assert!(status.evidence_failure().is_none());
+    let state = live.agent.state();
+    assert_eq!(state.phase(), Phase::Closed);
+    assert_eq!(state.start_fault(), None);
+    assert_eq!(state.unrecorded(), None);
     let outcome = tokio::time::timeout(Duration::from_secs(5), task)
         .await
         .unwrap()
@@ -2038,8 +1991,8 @@ async fn close_before_attachment_keeps_creation_attempted_after_original_task_co
     assert!(
         matches!(
             outcome,
-            Err(CreationFailure::Target(ConversationError::Agent(
-                AgentError::AttachmentUnavailable(_)
+            Err(CreationFailure::Target(ConversationError::Start(
+                StartFault::Interrupted
             )))
         ),
         "{outcome:?}"
@@ -2136,7 +2089,7 @@ async fn read_only_creation_refuses_a_conflicting_original_binding() {
         Some(ready)
     );
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
-    let db = nessa_local_database::rusqlite::Connection::open(root.join("records/records.sqlite3"))
+    let db = nessa_data::local::rusqlite::Connection::open(root.join("records/records.sqlite3"))
         .unwrap();
     let count: i64 = db
         .query_row(
@@ -2157,7 +2110,7 @@ async fn ready_creation_publishes_a_real_empty_transcript_for_passive_reads() {
     };
     use crate::infrastructure::NessaRecordReadSource;
     use nessa_projection::retained_view;
-    use nessa_protocol::conversation::read_scope::ReceiverReadScope;
+    use nessa_session_view::read_scope::ReceiverReadScope;
     use nessa_sync::replication::domain::{Id, PageRequest};
 
     let directory = tempfile::tempdir().unwrap();
@@ -2262,10 +2215,8 @@ async fn ready_creation_publishes_a_real_empty_transcript_for_passive_reads() {
                 after: 0,
                 target: head.head,
                 max_records: 16,
-                max_payload_bytes:
-                    nessa_sdk::infrastructure::session_storage::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-                max_record_bytes:
-                    nessa_sdk::infrastructure::session_storage::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
+                max_payload_bytes: nessa_session_records::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
+                max_record_bytes: nessa_session_records::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
             }),
             RecordReadLease::new(()),
         )

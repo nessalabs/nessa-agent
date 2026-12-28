@@ -3,7 +3,7 @@
 use super::super::domain::{
     IntentError, IntentEvent, LookupAnswer, PhoneCommandId, PhoneIntent, PhoneRecord, SendAnswer,
 };
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use std::fmt;
 use uuid::Uuid;
 
@@ -106,12 +106,12 @@ pub trait IntentStore {
     fn abort_exclusive(&mut self);
 }
 
-/// `conversation.send` and `conversation.receipt` for one saved intent.
+/// `sessions.send` and `sessions.getReceipt` for one saved intent.
 /// Neither call chooses a new command id.
 pub trait PhoneGateway {
-    /// Ask `conversation.send` with the intent's canonical fields.
+    /// Ask `sessions.send` with the intent's canonical fields.
     fn send(&mut self, intent: &PhoneIntent) -> SendAnswer;
-    /// Ask `conversation.receipt` with those same fields. This does not enqueue.
+    /// Ask `sessions.getReceipt` with those same fields. This does not enqueue.
     fn lookup(&mut self, intent: &PhoneIntent) -> LookupAnswer;
 }
 

@@ -1,8 +1,6 @@
-//! Secret-free acknowledgement and actual retained issuance purpose.
 use super::*;
 use nessa_auth::application::{
-    credential_admin::{CredentialAdmin, RevokeCredentialOutcome},
-    dto::CredentialMetadataDto,
+    credential_admin::{CredentialAdmin, CredentialListing, RevokeCredentialOutcome},
     ports::{
         AccessError, AccessReader, CredentialEvidence, CredentialVerifier, PortFuture,
         SessionEvidence, SessionVerifier, VerifiedSessionCredential,
@@ -42,16 +40,17 @@ async fn actual_webhook_origin_refuses_bearer_and_resumed_product_entry_after_re
         };
         let private = f._root.path().join("private");
         drop(f.auth);
-        let auth = LocalCredentialStore::open(
-            &private,
-            "auth.json",
-            Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        )
-        .unwrap();
+        let auth = SignInStore::new(std::sync::Arc::new(
+            nessa_auth_adapters::local::RegistryFile::open(
+                &private,
+                "auth.json",
+                Arc::new(CedarPolicyEvaluator::new().unwrap()),
+            )
+            .unwrap(),
+        ));
         let policy = CedarPolicyEvaluator::new().unwrap();
         let audience = AudienceId::new("gateway").unwrap();
         let id = CredentialId::new(metadata.id).unwrap();
-        // Proof verification is deliberately separate from session permission.
         assert_eq!(
             auth.verify(&evidence, &audience)
                 .await
@@ -100,7 +99,7 @@ async fn actual_webhook_origin_refuses_bearer_and_resumed_product_entry_after_re
     }
 }
 
-struct SecretReply<'a>(&'a LocalCredentialStore);
+struct SecretReply<'a>(&'a SignInStore);
 impl CredentialAdmin for SecretReply<'_> {
     fn issue<'a>(
         &'a self,
@@ -126,7 +125,7 @@ impl CredentialAdmin for SecretReply<'_> {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         self.0.list(request)
     }
     fn revoke<'a>(
@@ -185,12 +184,14 @@ async fn ambiguous_historical_admin_origin_is_preserved_and_requires_recovery() 
         change(&mut saved);
         std::fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
         let original = std::fs::read(&path).unwrap();
-        let auth = LocalCredentialStore::open(
-            &private,
-            "auth.json",
-            Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        )
-        .unwrap();
+        let auth = SignInStore::new(std::sync::Arc::new(
+            nessa_auth_adapters::local::RegistryFile::open(
+                &private,
+                "auth.json",
+                Arc::new(CedarPolicyEvaluator::new().unwrap()),
+            )
+            .unwrap(),
+        ));
         let id = CredentialId::new(&request.credential_id).unwrap();
         assert_eq!(
             auth.read(&id).await.unwrap().origin.cause(),
@@ -288,7 +289,7 @@ async fn retiring_private_configuration_cannot_restore_product_session_authority
 #[test]
 fn restored_webhook_origin_cannot_carry_product_write_or_malformed_history() {
     let changes: [fn(&mut Value); 10] = [
-        |v| v["credentials"][1]["metadata"]["grants"][0]["action"] = json!("conversation.write"),
+        |v| v["credentials"][1]["metadata"]["grants"][0]["action"] = json!("sessions.change"),
         |v| v["principals"][1]["kind"] = json!("human"),
         |v| v["transitions"][1]["credentialId"] = json!("dangling"),
         |v| v["transitions"][1]["after"]["issuedAt"] = json!(9),
@@ -314,11 +315,12 @@ fn restored_webhook_origin_cannot_carry_product_write_or_malformed_history() {
         std::fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
         let original = std::fs::read(&path).unwrap();
         assert!(
-            LocalCredentialStore::open(
+            nessa_auth_adapters::local::RegistryFile::open(
                 &private,
                 "auth.json",
                 Arc::new(CedarPolicyEvaluator::new().unwrap())
             )
+            .map(|file| SignInStore::new(std::sync::Arc::new(file)))
             .is_err(),
             "case {index}"
         );
@@ -341,14 +343,14 @@ async fn historical_product_actor_and_absent_command_correlation_are_not_rewritt
     saved["transitions"][1]["correlation"] = Value::Null;
     std::fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
     let original = saved["transitions"][1].clone();
-    let auth = LocalCredentialStore::open(
-        &private,
-        "auth.json",
-        Arc::new(CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
-    // Product replay keeps its existing unavailable-evidence outcome. It must
-    // not acquire the webhook-only recovery classification or rewrite history.
+    let auth = SignInStore::new(std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
+            &private,
+            "auth.json",
+            Arc::new(CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    ));
     let bytes = std::fs::read(&path).unwrap();
     assert!(matches!(
         auth.issue(issue).await,

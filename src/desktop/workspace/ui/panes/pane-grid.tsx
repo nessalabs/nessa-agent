@@ -17,14 +17,6 @@ import { TerminalPane } from "./terminal-pane"
 import { WidgetWindow } from "./widget-window"
 import "./panes.css"
 
-/**
- * The chat area: the window's panes as split panes (`SplitPanes`), each a
- * session's `Pane` on the frame the grid gives it, over the
- * workspace's source — the same one the window's drag reads
- * (`workspaceSplitPanes`). With no pane to show, the workspace's empty
- * state, which says why. Over them, while it shows one, the window's widget
- * (`WidgetWindow`).
- */
 export const PaneGrid = memo(function PaneGrid({ source }: { source: SplitPanesSource }) {
   const failure = useWorkspaceSelector(selectFailure)
   const stages = useWorkspaceSelector(selectFailureStages)
@@ -33,6 +25,8 @@ export const PaneGrid = memo(function PaneGrid({ source }: { source: SplitPanesS
   return (
     <main
       className="workspace-chat"
+      data-flip="region"
+      data-flip-id="chat"
       aria-label="Conversations"
       data-window-widget={windowWidget ? "" : undefined}
     >
@@ -46,11 +40,6 @@ export const PaneGrid = memo(function PaneGrid({ source }: { source: SplitPanesS
   )
 })
 
-/**
- * A session's pane. The grid keeps a closed pane's box for three frames; the
- * layout no longer has the key then, so the box keeps the session it was
- * placed with.
- */
 const ShownPaneOf = memo(function ShownPaneOf({ placement, frame, multi }: ShownPane) {
   const sessionId = useWorkspaceSelector((state) =>
     selectPaneSession(state, placement.key),

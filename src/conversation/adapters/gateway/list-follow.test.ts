@@ -1,150 +1,187 @@
 import {
-  createSubscriptionGate,
-  NessaRpcError,
-  type ListSubscriptionHandlers,
-  type NessaClient,
-} from "@nessa/client"
+  following,
+  Refusal,
+  type SessionsListFollowed,
+  type FollowOptions,
+} from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
-import { FOLLOW_RETRY_MS, gatewayEffects } from "./effects"
+import {
+  FakeFollowGateway,
+  FakeFollowTiming,
+} from "../../../../packages/nessa-client/src/ports/follow-link-fake"
+import { FOLLOW_RETRY_MS, gatewayEffects, type ChatConnection } from "./effects"
 
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((done) => {
-    resolve = done
-  })
-  return { promise, resolve }
-}
+type Link = FakeFollowGateway<SessionsListFollowed, Refusal>
+
 const flush = async () => {
-  for (let i = 0; i < 15; i++) await Promise.resolve()
+  for (let turn = 0; turn < 15; turn++) await Promise.resolve()
 }
-function gateway(
-  answers: Array<Promise<void> | Error> = [],
-  closeWait: () => Promise<void> = async () => {},
-) {
-  const opens: Array<{
-    archived: boolean
-    handlers: ListSubscriptionHandlers
-    close: ReturnType<typeof vi.fn>
-  }> = []
-  const request = vi.fn(
-    async (handlers: ListSubscriptionHandlers, options: { archived?: boolean } = {}) => {
-      const answer = answers.shift()
-      if (answer instanceof Error) throw answer
-      await answer
-      const close = vi.fn(closeWait)
-      opens.push({ archived: options.archived ?? false, handlers, close })
-      return { id: String(opens.length), close }
-    },
-  )
-  const gate = createSubscriptionGate()
-  const client = {
-    subscriptions: {
-      list: (
-        handlers: ListSubscriptionHandlers,
-        options: { archived?: boolean; signal?: AbortSignal } = {},
-      ) =>
-        gate(`list:${options.archived ?? false}`, options.signal, () =>
-          request(handlers, options),
-        ),
-    },
-  } as unknown as NessaClient
-  return { client, opens, request }
-}
-function follower() {
-  return { list: vi.fn(), failed: vi.fn() }
-}
-/** The panel's clock: a list carries no deadline, so any reading does. */
-const panelNow = () => 0
-
-it("PL8: independent active and archived targets use the existing client gate and lagging resumes immediately", async () => {
-  const g = gateway()
-  const wait = vi.fn(async () => {})
-  const effects = gatewayEffects(() => g.client, wait, panelNow)
-  const a = follower(),
-    b = follower()
-  const stopA = effects.followList(false, a),
-    stopB = effects.followList(true, b)
-  await flush()
-  expect(g.opens.map((x) => x.archived)).toEqual([false, true])
-  const list = { conversations: [], complete: false, serverNowMs: 0 }
-  g.opens[0]!.handlers.list(list)
-  expect(a.list).toHaveBeenCalledWith(list)
-  expect(b.list).not.toHaveBeenCalled()
-  g.opens[0]!.handlers.ended({ reason: "lagging" })
-  await flush()
-  expect(g.opens).toHaveLength(3)
-  expect(g.opens[2]!.archived).toBe(false)
-  expect(wait).not.toHaveBeenCalled()
-  stopA()
-  stopB()
-  expect(g.opens[1]!.close).toHaveBeenCalledOnce()
-  expect(g.opens[2]!.close).toHaveBeenCalledOnce()
+const refusal = (code: string) =>
+  new Refusal("sessions.followList", code, "no", { message: code, listed: true })
+const row = (conversationId: string, updatedAtMs = 1) => ({
+  sessionId: conversationId,
+  title: conversationId,
+  preview: "",
+  createdAtMs: 0,
+  updatedAtMs,
+  archived: false,
+})
+const listed = (...ids: string[]) => ({
+  complete: true,
+  conversations: ids.map((id) => ({
+    ...row(id, id === "a" ? 1 : 2),
+    running: false,
+  })),
 })
 
-it("PL4: an aborted pending list open closes before its replacement can subscribe", async () => {
-  const ack = deferred<void>(),
-    closed = deferred<void>()
-  const g = gateway([ack.promise], () => closed.promise)
+function panel(wait: () => Promise<void> = async () => {}) {
+  const links: { archived: boolean; link: Link }[] = []
+  const timing = new FakeFollowTiming()
+  const client = {
+    sessions: {
+      followList({ archived = false } = {}, options?: FollowOptions) {
+        const link: Link = new FakeFollowGateway()
+        links.push({ archived, link })
+        return following(link, timing, options)
+      },
+    },
+  } as unknown as ChatConnection
+  const waited = vi.fn(wait)
   const effects = gatewayEffects(
-    () => g.client,
-    async () => {},
-    panelNow,
+    () => client,
+    waited,
+    () => 0,
   )
-  const old = follower(),
-    next = follower()
-  const stopOld = effects.followList(false, old)
+  const follow = (archived: boolean) => {
+    const follower = { list: vi.fn(), failed: vi.fn() }
+    return { ...follower, stop: effects.followList(archived, follower) }
+  }
+  return { links, timing, waited, follow }
+}
+
+it("PL8: active and archived are two follows, and one the gateway ends for now comes back by itself", async () => {
+  const { links, timing, waited, follow } = panel()
+  const active = follow(false)
+  const archived = follow(true)
   await flush()
-  stopOld()
-  const stopNext = effects.followList(false, next)
+  expect(links.map((one) => one.archived)).toEqual([false, true])
+  const { link } = links[0]!
+  link.tell({ whole: true, change: { rows: [row("a")] }, place: "1" })
   await flush()
-  expect(g.request).toHaveBeenCalledOnce()
-  ack.resolve()
+  expect(active.list).toHaveBeenLastCalledWith(listed("a"))
+  expect(archived.list).not.toHaveBeenCalled()
+  link.end({ again: true })
+  timing.pass(60_000)
   await flush()
-  expect(g.opens[0]!.close).toHaveBeenCalledOnce()
-  g.opens[0]!.handlers.list({ conversations: [], complete: true, serverNowMs: 0 })
-  g.opens[0]!.handlers.ended({ reason: "refused", code: "forbidden" })
+  expect(link.opened.map((one) => one.after)).toEqual([undefined, "1"])
+  link.tell({ change: { rows: [row("b", 2)] }, place: "2" })
+  await flush()
+  expect(active.list).toHaveBeenLastCalledWith(listed("b", "a"))
+  expect(links).toHaveLength(2)
+  expect(waited).not.toHaveBeenCalled()
+  active.stop()
+  archived.stop()
+  await flush()
+  expect(links.map((one) => one.link.listeners)).toEqual([0, 0])
+})
+
+it("PL8: a list is shown only once its first copy is whole", async () => {
+  const { links, follow } = panel()
+  const active = follow(false)
+  await flush()
+  const { link } = links[0]!
+  link.tell({ whole: true, more: true, change: { rows: [row("a")] } })
+  await flush()
+  expect(active.list).not.toHaveBeenCalled()
+  link.tell({ change: { rows: [row("b", 2)] } })
+  await flush()
+  expect(active.list).toHaveBeenLastCalledWith(listed("b", "a"))
+  active.stop()
+})
+
+it("[FOLLOW-032|test|one-read-is-one-step] shows what one read tells at once", async () => {
+  const { links, follow } = panel()
+  const active = follow(false)
+  await flush()
+  const { link } = links[0]!
+  link.tell({ whole: true, change: { rows: [row("a")] }, place: "1" })
+  await flush()
+  active.list.mockClear()
+  link.tell({ more: true, change: { removed: "a" }, place: "2" })
+  await flush()
+  expect(active.list).not.toHaveBeenCalled()
+  link.tell({ change: { rows: [row("b", 2)] }, place: "3" })
+  await flush()
+  expect(active.list.mock.calls).toEqual([[listed("b")]])
+  active.stop()
+})
+
+it("PL4: a follow stopped before its first answer applies nothing, and the next one is its own", async () => {
+  const { links, follow } = panel()
+  const old = follow(false)
+  await flush()
+  const { link } = links[0]!
+  const heard = [...link.served.values()][0]!
+  old.stop()
+  const next = follow(false)
+  await flush()
+  heard.part({ whole: true, change: { rows: [row("a")] } })
+  heard.ended({ again: false, refusal: refusal("not_allowed") })
+  await flush()
   expect(old.list).not.toHaveBeenCalled()
   expect(old.failed).not.toHaveBeenCalled()
-  expect(g.request).toHaveBeenCalledOnce()
-  closed.resolve()
-  await flush()
-  expect(g.request).toHaveBeenCalledTimes(2)
-  stopNext()
+  expect(links).toHaveLength(2)
+  expect(links[1]!.link.listeners).toBe(1)
+  next.stop()
 })
 
-it("PL3, PL8: typed refusal retains its failure through backoff; no terminal callback applies during that wait", async () => {
-  const waited = deferred<void>()
-  const wait = vi.fn(() => waited.promise)
-  const g = gateway()
-  const effects = gatewayEffects(() => g.client, wait, panelNow)
-  const f = follower()
-  const stop = effects.followList(true, f)
+it("PL3, PL8: a refusal is told in the panel's words and the list is followed again after a pause", async () => {
+  let go!: () => void
+  const { links, waited, follow } = panel(() => new Promise((done) => (go = done)))
+  const archived = follow(true)
   await flush()
-  g.opens[0]!.handlers.ended({ reason: "refused", code: "conversation_state_unreadable" })
-  expect(f.failed).toHaveBeenCalledWith("state-unreadable", expect.anything())
-  expect(wait).toHaveBeenCalledExactlyOnceWith(FOLLOW_RETRY_MS)
-  g.opens[0]!.handlers.list({ conversations: [], complete: true, serverNowMs: 0 })
-  g.opens[0]!.handlers.ended({ reason: "lagging" })
-  expect(f.list).not.toHaveBeenCalled()
-  expect(g.request).toHaveBeenCalledOnce()
-  waited.resolve()
+  links[0]!.link.end({ again: false, refusal: refusal("session_unreadable") })
   await flush()
-  expect(g.opens).toHaveLength(2)
-  stop()
-  g.opens[1]!.handlers.list({ conversations: [], complete: true, serverNowMs: 0 })
-  expect(f.list).not.toHaveBeenCalled()
+  expect(archived.failed).toHaveBeenCalledWith("state-unreadable", expect.anything())
+  expect(waited).toHaveBeenCalledExactlyOnceWith(FOLLOW_RETRY_MS)
+  expect(links).toHaveLength(1)
+  go()
+  await flush()
+  expect(links).toHaveLength(2)
+  archived.stop()
 })
 
-it("PL8: a refused open reports the port's typed reason and a stopped retry sends nothing", async () => {
-  const waited = deferred<void>()
-  const wait = vi.fn(() => waited.promise)
-  const g = gateway([new NessaRpcError("conversation_configuration_changed", "changed")])
-  const f = follower()
-  const stop = gatewayEffects(() => g.client, wait, panelNow).followList(false, f)
+it("PL8: a follow stopped while it waits to come back opens nothing", async () => {
+  let go!: () => void
+  const { links, follow } = panel(() => new Promise((done) => (go = done)))
+  const active = follow(false)
   await flush()
-  expect(f.failed).toHaveBeenCalledWith("configuration-changed", expect.anything())
-  stop()
-  waited.resolve()
+  links[0]!.link.end({
+    again: false,
+    refusal: refusal("session_setup_changed"),
+  })
   await flush()
-  expect(g.request).toHaveBeenCalledOnce()
+  expect(active.failed).toHaveBeenCalledWith("configuration-changed", expect.anything())
+  active.stop()
+  go()
+  await flush()
+  expect(links).toHaveLength(1)
+})
+
+it("PL8: a list the gateway can't send now says so, and says the list again once it is back", async () => {
+  const { links, timing, follow } = panel()
+  const active = follow(false)
+  await flush()
+  const { link } = links[0]!
+  link.tell({ whole: true, change: { rows: [row("a")] } })
+  await flush()
+  link.end({ again: true, code: "session_unreadable" })
+  await flush()
+  expect(active.failed).toHaveBeenCalledWith("state-unreadable", expect.anything())
+  active.list.mockClear()
+  timing.pass(60_000)
+  link.tell({ whole: true, change: { rows: [row("a")] } })
+  await flush()
+  expect(active.list).toHaveBeenLastCalledWith(listed("a"))
+  active.stop()
 })

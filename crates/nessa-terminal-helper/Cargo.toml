@@ -6,10 +6,10 @@ publish = false
 description = "The gateway's terminal engine, in its own process"
 
 [features]
-engine = ["nessa-gateway/terminal-engine"]
+engine = ["nessa-gateway-desk/terminal-engine"]
 
 [dependencies]
-nessa-gateway = { path = "../nessa-gateway" }
+nessa-gateway-desk = { path = "../nessa-gateway-desk" }
 
 [lints]
 workspace = true

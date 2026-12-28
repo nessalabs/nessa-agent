@@ -6,19 +6,19 @@ pub(super) use discovery::Discovery;
 pub(super) use installed_models::InstalledModels;
 use nessa_catalog::application::{CatalogAdmission, CatalogReader, CatalogSnapshot};
 use nessa_catalog::domain::{BandAdapter, CliVersion};
-use nessa_gateway::agents::application::{
+use nessa_gateway_machines::agents::application::{
     search_path, settled_status, AccountLaunch, AccountSignIn, AdmittedRuntime, BandVersion,
     Capture, CaptureState, FileIdentity, GatewayCatalog, HostEnvironment, HostRuntimeParts,
     HostRuntimeSettings, HostRuntimes, LocalHostRuntimes, ProgramUnknown, RuntimeNotes,
     RuntimePins, VerifiedVersion,
 };
-use nessa_gateway::agents::infrastructure::LocalRuntimeProbe;
-use nessa_protocol::agents::AgentId;
-use nessa_sdk::application::agent_execution::providers::{
+use nessa_gateway_machines::agents::infrastructure::LocalRuntimeProbe;
+use nessa_sdk::providers::{
     ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseError, ExecutableUseGuard,
     ExecutableUseSnapshot, ReportedVersion, VersionFit,
 };
 use nessa_types::agents::runtimes::{RuntimeNote, RuntimeRefusal, RuntimeState};
+use nessa_types::agents::AgentId;
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -63,7 +63,9 @@ impl HostLaunch {
         environment: Arc<dyn HostEnvironment>,
     ) -> Self {
         let launch = Self::with_pins(runtimes, catalog, environment, Arc::default());
-        launch.read_pins_from(Arc::new(nessa_gateway::agents::application::NoRuntimePins));
+        launch.read_pins_from(Arc::new(
+            nessa_gateway_machines::agents::application::NoRuntimePins,
+        ));
         launch
     }
 
@@ -179,7 +181,7 @@ impl HostLaunch {
     }
 }
 
-impl nessa_gateway::agents::application::AgentPrograms for HostLaunch {
+impl nessa_gateway_machines::agents::application::AgentPrograms for HostLaunch {
     fn program(&self, agent: AgentId) -> Result<Option<PathBuf>, ProgramUnknown> {
         match HostLaunch::program(self, agent) {
             HostProgram::Ready(path) => Ok(Some(path)),
@@ -197,7 +199,7 @@ impl nessa_gateway::agents::application::AgentPrograms for HostLaunch {
             HostProgram::Absent | HostProgram::NotRunnable(_) => None,
         };
         AccountSignIn {
-            provider: nessa_gateway::agents::infrastructure::sign_in_provider(
+            provider: nessa_gateway_machines::agents::infrastructure::sign_in_provider(
                 agent,
                 program.as_deref(),
                 &launch,

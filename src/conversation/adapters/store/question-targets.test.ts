@@ -1,4 +1,4 @@
-import { questionTargets, type QuestionTarget } from "@nessa/client"
+import { questionTargets, type QuestionTarget } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
@@ -18,11 +18,11 @@ const second = "00000000-0000-4000-8000-000000000002"
 
 function captured(conversationId: string) {
   return questionTargets({
-    conversationId,
+    sessionId: conversationId,
     questions: [
       {
-        question: "0".repeat(32),
-        executionId: "captured-turn",
+        questionSetId: "0".repeat(32),
+        turnId: "captured-turn",
         questionId: "captured-ask",
         message: "Ask",
         questions: [
@@ -39,7 +39,7 @@ function captured(conversationId: string) {
     ],
   })[0]!
 }
-function fixture(create = vi.fn(async (conversationId: string) => ({ conversationId }))) {
+function fixture(create = vi.fn(async (sessionId: string) => ({ sessionId }))) {
   const answer = vi.fn(async () => {})
   const close = vi.fn(async () => {})
   const store = makeStore(
@@ -81,7 +81,7 @@ it("QT3: answerQuestion rejects an edited target before preparing a conversation
   const { store, create, answer } = fixture()
   const target = {
     ...captured(first),
-    executionId: "another-turn",
+    turnId: "another-turn",
   } as QuestionTarget
   const result = await store.dispatch(
     controlConversation({
@@ -95,8 +95,8 @@ it("QT3: answerQuestion rejects an edited target before preparing a conversation
 })
 
 it("QT6: answerQuestion keeps its captured ask while preparation waits and the active tab changes", async () => {
-  let release!: (value: { conversationId: string }) => void
-  const gate = new Promise<{ conversationId: string }>((done) => {
+  let release!: (value: { sessionId: string }) => void
+  const gate = new Promise<{ sessionId: string }>((done) => {
     release = done
   })
   const create = vi.fn(() => gate)
@@ -110,7 +110,7 @@ it("QT6: answerQuestion keeps its captured ask while preparation waits and the a
   )
   expect(create).toHaveBeenCalledWith(first, undefined)
   store.dispatch(setActive("c1"))
-  release({ conversationId: first })
+  release({ sessionId: first })
   await pending
   expect(answer).toHaveBeenCalledWith(target, null)
   expect(create).toHaveBeenCalledTimes(1)
@@ -139,8 +139,8 @@ it("QT7: a delayed answerQuestion does nothing after restoration replaces its ta
 it.each(["answer", "decline"] as const)(
   "QT13: a pending %s retains its original target and choices when the caller replaces the command",
   async (kind) => {
-    let release!: (value: { conversationId: string }) => void
-    const gate = new Promise<{ conversationId: string }>((done) => {
+    let release!: (value: { sessionId: string }) => void
+    const gate = new Promise<{ sessionId: string }>((done) => {
       release = done
     })
     const { store, answer, close } = fixture(vi.fn(() => gate))
@@ -156,7 +156,7 @@ it.each(["answer", "decline"] as const)(
     choices[0]!.values[0] = "changed"
     control.choices = [{ key: "field", values: ["changed"] }]
     Object.assign(control, { kind: "close" })
-    release({ conversationId: first })
+    release({ sessionId: first })
     await pending
     expect(answer).toHaveBeenCalledWith(
       target,

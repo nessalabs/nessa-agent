@@ -1,17 +1,11 @@
 // @vitest-environment jsdom
-/**
- * Tab through the panes as they are seen, not as they were opened: the
- * keyboard's way around the grid (`tab-order.ts`).
- */
 import { describe, expect, it } from "vitest"
 import { movePane, singlePane, splitPane } from "../../model/pane-layout"
 import { paneTabOrder } from "./tab-order"
 
-// jsdom lays nothing out; every stop here is on screen.
 HTMLElement.prototype.getClientRects = () =>
   [new DOMRect(0, 0, 10, 10)] as unknown as DOMRectList
 
-/** A grid whose panes sit in the page in the order they were opened. */
 function grid(keys: number[]) {
   const element = document.createElement("div")
   element.innerHTML = keys
@@ -26,7 +20,6 @@ function grid(keys: number[]) {
   return { element, after }
 }
 
-/** A stop in the grid, which the test put there. */
 const stop = (scope: HTMLElement, selector: string): Element => {
   const found = scope.querySelector(selector)
   if (!found) throw new Error(`no ${selector}`)
@@ -50,7 +43,6 @@ const tab = (target: Element, currentTarget: HTMLElement, shiftKey = false) => {
   return prevented
 }
 
-// Pane 2 was opened to the right of pane 1, then moved to its left.
 let layout = () => movePane(splitPane(singlePane("a"), 1, "right", "b"), 2, 1, "left")
 
 describe("Tab through the panes", () => {
@@ -59,7 +51,6 @@ describe("Tab through the panes", () => {
     const last2 = stop(element, '[data-pane-key="2"] textarea')
     expect(tab(last2, element)).toBe(true)
     expect(document.activeElement?.textContent).toBe("Menu 1")
-    // Past the last pane on screen, out of the panes.
     const last1 = stop(element, '[data-pane-key="1"] textarea')
     expect(tab(last1, element)).toBe(true)
     expect(document.activeElement).toBe(after)

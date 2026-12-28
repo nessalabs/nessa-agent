@@ -70,13 +70,26 @@ export function retitleParked(
   url: string,
   title: string | null,
   privately?: boolean,
+  cloud?: string,
 ): Parking {
   const at = parkedOf(parking, key)
   if (at?.tab.kind !== "browser") return parking
   const priv = privately ?? at.tab.private
-  if (at.tab.url === url && at.tab.title === title && at.tab.private === priv)
+  if (
+    at.tab.url === url &&
+    at.tab.title === title &&
+    at.tab.private === priv &&
+    at.tab.cloud === cloud
+  )
     return parking
-  const tab = { ...at.tab, url, title, private: priv }
+  const { cloud: _was, ...rest } = at.tab
+  const tab = {
+    ...rest,
+    url,
+    title,
+    private: priv,
+    ...(cloud === undefined ? {} : { cloud }),
+  }
   return {
     ...parking,
     parked: parking.parked.map((each) => (each.key === key ? { ...each, tab } : each)),
@@ -103,6 +116,26 @@ export function renameParkedSession(parking: Parking, from: string, to: string):
     ),
     front: parking.front === at.key ? key : parking.front,
   }
+}
+
+export function rehomeParked(
+  parking: Parking,
+  from: string,
+  into: string,
+  kept: (tab: ProjectTab) => boolean,
+): Parking {
+  if (!parking.parked.some((each) => each.project === from)) return parking
+  const taken = new Set(parking.parked.map((each) => each.key))
+  const front = parkedOf(parking, parking.front ?? "")
+  const parked = parking.parked.flatMap((each) => {
+    if (each.project !== from) return [each]
+    const key = parkedKey(into, each.tab.id)
+    return kept(each.tab) && !taken.has(key)
+      ? [{ key, project: into, tab: each.tab }]
+      : []
+  })
+  const shown = front?.project === from ? parkedKey(into, front.tab.id) : parking.front
+  return { parked, front: parked.some((each) => each.key === shown) ? shown : null }
 }
 
 export interface HeldBrowser {

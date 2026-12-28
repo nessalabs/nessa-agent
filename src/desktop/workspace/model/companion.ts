@@ -1,0 +1,46 @@
+export interface CompanionRef {
+  readonly appId: string | null
+  readonly view: string
+}
+
+export interface CompanionToRemove extends CompanionRef {
+  readonly at?: string
+}
+
+export type CompanionLends = "everything" | "reading" | "nothing"
+
+export interface Companion extends CompanionRef {
+  readonly at?: string
+  readonly title: string
+  readonly status?: string
+  readonly lends?: CompanionLends
+}
+
+export const simulatorView = "simulator"
+
+export function companionKey({ appId, view }: CompanionRef): string {
+  return `${appId ?? ""}/${view}`
+}
+
+export function companionNamed(
+  companions: readonly Companion[] | undefined,
+  ref: CompanionRef,
+): Companion | undefined {
+  const key = companionKey(ref)
+  return companions?.find((each) => companionKey(each) === key)
+}
+
+export function companionLabel({ title, status }: Companion): string {
+  return status === undefined ? title : `${title}, ${status}`
+}
+
+export function withCompanion(
+  companions: readonly Companion[] | undefined,
+  companion: Companion,
+): readonly Companion[] {
+  const all = companions ?? []
+  const key = companionKey(companion)
+  return companionNamed(all, companion)
+    ? all.map((each) => (companionKey(each) === key ? companion : each))
+    : [...all, companion]
+}

@@ -8,12 +8,6 @@ import { TranscriptBuilder, type Transcript } from "@nessalabs/agent-stream/tran
 import { contentText, type Turn, type UserTurn } from "../../model"
 import type { ConversationView } from "../../application/view"
 
-/**
- * The provider's own word for what a call does, in the stream's vocabulary.
- * A title cannot stand in for it — "grep -l" and "Find" are both searches
- * and neither title says so — and an unsaid kind stays `other` rather than
- * being guessed at.
- */
 function toolKind(kind: string): ToolKind {
   switch (kind) {
     case "read":
@@ -34,11 +28,6 @@ function toolKind(kind: string): ToolKind {
       return "other"
   }
 }
-/**
- * A tool's structured result, as the stream's JSON value. Absent — the
- * harness gave none, or the view could not carry it — is `null`, as is text
- * that is not JSON: the result's text is in `details` either way.
- */
 function structured(json: string | undefined): JsonValue {
   if (json === undefined) return null
   try {
@@ -47,10 +36,6 @@ function structured(json: string | undefined): JsonValue {
     return null
   }
 }
-/** Map a bounded replacement view, never append polling snapshots to a live log.
- * Provider offsets preserve observation order; steering offsets mark local admission.
- * Raw DTOs retain details the common contract does not model, such as partial output.
- */
 export function agentTranscript(
   sessionId: string,
   turns: readonly Turn[],
@@ -73,9 +58,9 @@ export function agentTranscript(
     if (
       turn.from === "assistant" &&
       turn.status !== "injected" &&
-      turn.executionId !== undefined
+      turn.turnId !== undefined
     ) {
-      answers.add(turn.executionId)
+      answers.add(turn.turnId)
     }
   }
   const steeringByTarget = new Map<string, (UserTurn & { steeringOffset: number })[]>()
@@ -97,10 +82,10 @@ export function agentTranscript(
     Map<string, ConversationView["tools"][number]>
   >()
   for (const tool of tools) {
-    let byToolId = toolsByExecution.get(tool.executionId)
+    let byToolId = toolsByExecution.get(tool.turnId)
     if (!byToolId) {
       byToolId = new Map()
-      toolsByExecution.set(tool.executionId, byToolId)
+      toolsByExecution.set(tool.turnId, byToolId)
     }
     if (!byToolId.has(tool.toolId)) byToolId.set(tool.toolId, tool)
   }
@@ -117,9 +102,9 @@ export function agentTranscript(
     }
     if (turn.status === "injected") continue
     const inputs =
-      turn.executionId !== undefined ? (steeringByTarget.get(turn.executionId) ?? []) : []
+      turn.turnId !== undefined ? (steeringByTarget.get(turn.turnId) ?? []) : []
     const turnTools =
-      turn.executionId !== undefined ? toolsByExecution.get(turn.executionId) : undefined
+      turn.turnId !== undefined ? toolsByExecution.get(turn.turnId) : undefined
     let inputIndex = 0
     let buffered = ""
     let bufferKind: "text" | "thought" = "text"
@@ -127,7 +112,7 @@ export function agentTranscript(
     let bufferMessageId: string | undefined
     const execution = {
       sourceTurnId: turn.id,
-      executionId: turn.executionId ?? null,
+      executionId: turn.turnId ?? null,
       executionStatus: turn.status ?? null,
       activityRunning:
         turn.status === undefined || ["queued", "running"].includes(turn.status),
@@ -200,17 +185,15 @@ export function agentTranscript(
         continue
       }
       flush()
-      const callId = JSON.stringify([tool.executionId, tool.toolId])
+      const callId = JSON.stringify([tool.turnId, tool.toolId])
       let input: JsonValue = tool.input || null
       if (tool.input) {
         try {
           input = JSON.parse(tool.input) as JsonValue
-        } catch {
-          /* exact plain text */
+        } catch (ignored) {
+          void ignored
         }
       }
-      // The gateway gives a tool call one part (nessa-protocol tests/conversation/tool_parts.rs),
-      // so its start, and its result once it has one, are told here.
       push(
         `${callId}:start`,
         {

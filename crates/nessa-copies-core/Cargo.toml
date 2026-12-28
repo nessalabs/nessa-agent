@@ -1,0 +1,10 @@
+[package]
+name = "nessa-copies-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Pure decision for encrypted cloud copies: the files that fit in one copy; no IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

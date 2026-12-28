@@ -1,12 +1,4 @@
-//! Hosted sign-in composition (ADR 1705, contract 11): the identity verifier
-//! a hosted organization gateway accepts tokens with, the credential verifier
-//! that tries this gateway's own credentials first, and the directory feed
-//! the leader follows (`docs/state/services/auth/auth-hosted-sign-in.md`).
-//!
-//! Only composition opens sockets: nessa-auth's adapters take the two HTTP
-//! ports implemented here.
 use nessa_auth::adapters::listing::{ListingFeed, MemberList};
-use nessa_auth::adapters::local::LocalCredentialStore;
 use nessa_auth::adapters::oidc::{
     default_name_claims, EmailTrust, JsonFetch, OidcSettings, OidcVerifier, Tenancy,
 };
@@ -20,19 +12,19 @@ use nessa_auth::application::identity_verifier::{
 use nessa_auth::application::managed_people::ManagedPeople;
 use nessa_auth::application::ports::{AccessError, Clock, CredentialVerifier, PortFuture};
 use nessa_auth::domain::NormalizedEmail;
+use nessa_auth_adapters::local::PeopleStore;
 use nessa_cognito_aws::{CognitoConfig, CognitoUsers};
 use nessa_deployment::application::Scheduler;
-use nessa_gateway::env::{
+use nessa_gateway_host::env::{
     CognitoPool, HostedIdentity, HostedMembership, WorkosDirectorySettings, COGNITO_ROLE_CLAIM,
 };
-use nessa_gateway::product::HostedPeopleRoutes;
+use nessa_gateway_people::Roster;
 use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Notify;
 
-/// The leader reads the feed this often (the event-path bound's poll term).
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
 const LISTING_INTERVAL: Duration = Duration::from_secs(5);
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
@@ -77,13 +69,11 @@ pub(super) struct HostedSignIn {
     first_admin: Option<NormalizedEmail>,
     organization: String,
     client_id: String,
-    members: Arc<LocalCredentialStore>,
+    members: Arc<PeopleStore>,
     epoch: u64,
     caught_up: Arc<AtomicBool>,
 }
 
-/// One HTTPS client; loopback HTTP is allowed so a test provider can run
-/// beside the gateway.
 #[derive(Clone)]
 pub(super) struct Https(reqwest::Client);
 
@@ -116,8 +106,6 @@ impl Https {
     }
 }
 
-/// The body of `response`, refused once it passes `limit` bytes: read a chunk
-/// at a time, so an oversized answer never sits in memory whole.
 async fn bounded_body(
     mut response: reqwest::Response,
     limit: usize,
@@ -248,7 +236,7 @@ impl HostedSignIn {
         settings: &HostedIdentity,
         audience: &str,
         own: Arc<dyn CredentialVerifier>,
-        members: Arc<LocalCredentialStore>,
+        members: Arc<PeopleStore>,
         clock: Arc<dyn Clock>,
         epoch: u64,
     ) -> Result<Self, String> {
@@ -267,7 +255,7 @@ impl HostedSignIn {
         settings: &HostedIdentity,
         audience: &str,
         own: Arc<dyn CredentialVerifier>,
-        members: Arc<LocalCredentialStore>,
+        members: Arc<PeopleStore>,
         clock: Arc<dyn Clock>,
         epoch: u64,
         pool_people: &PoolPeopleOf,
@@ -376,7 +364,7 @@ impl HostedSignIn {
         self.hosted.set_enterprise(enterprise);
     }
 
-    pub(super) fn people(&self) -> HostedPeopleRoutes {
+    pub(super) fn people(&self) -> Roster {
         let nudge = self.follow.as_ref().and_then(|follow| follow.nudge.clone());
         let people: Arc<dyn HostedPeople> = match (&self.managed, nudge) {
             (Some(provider), Some(nudge)) => Arc::new(ManagedPeople {
@@ -386,7 +374,7 @@ impl HostedSignIn {
             }),
             _ => self.members.clone(),
         };
-        HostedPeopleRoutes {
+        Roster {
             people,
             source: self.source,
             epoch: self.epoch,
@@ -422,7 +410,7 @@ impl HostedSignIn {
         clock: Arc<dyn Clock>,
         enterprise_id: nessa_enterprise::domain::EnterpriseId,
         sync: Arc<dyn nessa_enterprise::application::EnterpriseDirectorySync>,
-        link: Arc<nessa_gateway::enterprise::application::EnterpriseLink>,
+        link: Arc<nessa_enterprise::link::application::EnterpriseLink>,
         initial_cursor: Option<String>,
     ) {
         let Some(follow) = &self.follow else {
@@ -522,17 +510,7 @@ impl HostedSignIn {
                                     .display_name
                                     .as_deref()
                                     .and_then(|name| nessa_auth::domain::PersonName::new(name).ok())
-                                    .or_else(|| {
-                                        existing.as_ref().map(|person| person.display_name().clone())
-                                    })
-                                    .or_else(|| {
-                                        nessa_auth::domain::PersonName::new(fact.subject.as_str())
-                                            .ok()
-                                    })
-                                    .unwrap_or_else(|| {
-                                        nessa_auth::domain::PersonName::new("Member")
-                                            .expect("static fallback name is valid")
-                                    });
+                                    .unwrap_or_else(nessa_auth::domain::PersonName::unnamed);
                                 let next_cursor = EnterpriseCursor::new(fact.cursor.as_str()).ok();
                                 match sync
                                     .sync_person(
@@ -633,21 +611,7 @@ impl HostedSignIn {
                                             .and_then(|name| {
                                                 nessa_auth::domain::PersonName::new(name).ok()
                                             })
-                                            .or_else(|| {
-                                                existing
-                                                    .as_ref()
-                                                    .map(|person| person.display_name().clone())
-                                            })
-                                            .or_else(|| {
-                                                nessa_auth::domain::PersonName::new(
-                                                    member.subject.as_str(),
-                                                )
-                                                .ok()
-                                            })
-                                            .unwrap_or_else(|| {
-                                                nessa_auth::domain::PersonName::new("Member")
-                                                    .expect("static fallback name is valid")
-                                            });
+                                            .unwrap_or_else(nessa_auth::domain::PersonName::unnamed);
                                         listed.push(DirectoryResyncPerson {
                                             binding: Binding {
                                                 issuer,
@@ -702,9 +666,9 @@ impl HostedSignIn {
                     }
                     if pending_refresh {
                         match link.refresh().await {
-                            nessa_gateway::enterprise::application::Refreshed::Applied
-                            | nessa_gateway::enterprise::application::Refreshed::Kept
-                            | nessa_gateway::enterprise::application::Refreshed::Dropped(
+                            nessa_enterprise::link::application::Refreshed::Applied
+                            | nessa_enterprise::link::application::Refreshed::Kept
+                            | nessa_enterprise::link::application::Refreshed::Dropped(
                                 nessa_enterprise::domain::Dropped::NotNewer,
                             ) => {
                                 pending_refresh = false;

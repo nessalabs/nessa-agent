@@ -5,8 +5,7 @@ one API. This page is the contract every later piece of work builds on: the
 folder layout, the API, the capability names, the receipt format, the control
 interfaces for the clock, the mock agents and faults, the census of what the
 suite must own, and how the old test places were replaced. Every area has moved
-in: the old places are deleted, and every `old-places.json` and `legacy.json` is
-empty.
+in: the old places are deleted, and every `old-places.json` is empty.
 
 The plan and its review log are in the project's eval-suite plan. The models
 behind the world and the clock are the state pages
@@ -29,9 +28,8 @@ PR tier cannot place reaches every area ([`reach.json`](#reachjson)); an old
 place leaves only with a receipt naming what replaces it
 ([deletion receipts](#deletion-receipts)).
 
-The transition is over. The repository ships `agent.mock` and
-`world.window.chromium`, so `scripts/architecture/eval-old-places.mjs` refuses
-new stress steps and chaos actions.
+The transition is over: `scripts/architecture/eval-old-places.mjs` refuses a
+new file in any old place.
 
 ## Layout
 
@@ -47,9 +45,8 @@ verification/eval/
   clock-clean/      one empty file per crate whose time goes only through nessa_timer, named after the crate (a test holds it to the scanner)
 ```
 
-`src/layout.ts` owns the area, phase, tier and legacy-field names, the legacy
-kinds and suites, the old runner paths, `CLOCK_CLEAN`, `LEGACY_JUNIT` and
-`bridgePresent`; everything else imports them.
+`src/layout.ts` owns the area, phase and tier names and `CLOCK_CLEAN`;
+everything else imports them.
 
 Each area folder holds:
 
@@ -60,7 +57,6 @@ Each area folder holds:
 | `invariants/*.ts` | invariants and their oracle controls, one per file |
 | `reach.json` | what a diff must touch for this area's PR checks to run |
 | `ci.json` | which checks run in which tier, with a minutes budget |
-| `legacy.json` | the old steps and checks still run for this area: none, and it must stay empty |
 | `old-places.json` | the old files this area deletes when it moves them in |
 
 An area thread edits only its own folder. The core in `src/` changes only
@@ -188,13 +184,6 @@ budget and leaving every check after it over budget. `junit.xml` and
 timeout keeps the receipts of what finished. `eval.yml` passes each leg's `--engine` and `--profile`,
 and bounds the step at the budget plus the same headroom.
 
-### `legacy.json`
-
-While areas were moving in, this file named the old steps and checks that still
-ran. The old runners and the bridge that started them are deleted, so every
-list in it must be empty; `scripts/architecture/eval-old-places.mjs` fails
-otherwise.
-
 ## API
 
 The types are in `verification/eval/src/api.ts`; this is their shape.
@@ -279,7 +268,7 @@ const world = await World.start({
   (`GET /.well-known/nessa-identity`) and `hosted.directory` (the provider's
   active memberships and poll counts). Non-owner people (`admin` or `member`)
   are added to the provider's directory, synced by the gateway, and signed in
-  through `@nessa/client`'s `HostedSignIn` PKCE flow before the check starts.
+  through `@nessa/client/internal`'s `HostedSignIn` PKCE flow before the check starts.
 - **Enterprise authority.** `enterprise({ secondOrg, maxAgeMs })` from
   `src/enterprise.ts` is a local gateway plus the enterprise authority
   stand-in (process `enterprise-authority`, binary `nessa-enterprise-eval`,
@@ -326,7 +315,7 @@ const world = await World.start({
   capability).
   `adversarial()` takes a behaviour
   by name; a `detail` is refused until mock-agents reads one.
-  `nessaClient()` loads the same `@nessa/client` module, for the readers it
+  `nessaClient()` loads the same `@nessa/client/internal` module, for the readers it
   exports beside the client (`groupRefusal`, `budgetRefusal`, `NessaRpcError`).
 - **Windows.** `person.window(engine?)` opens the desktop window the gateway
   serves (`--web`, the build `pnpm eval:web` makes) in a Playwright page of
@@ -471,7 +460,7 @@ while the area has no checks yet.
 ## Capabilities
 
 The registry in `src/capabilities.ts` names every capability with the phase
-that ships it. An engine phase (E0 to E4, S1) ships the harness; a feature
+that ships it. An engine phase (E0 to E4) ships the harness; a feature
 phase (`FEATURE_PHASES` in `src/layout.ts`, such as `artifacts-A`) ships a
 product feature, and its pull request turns its capability present, so the
 feature's stories, written before it, run from then on. A capability is present when its provider says so at run time
@@ -505,7 +494,7 @@ alone leaves them absent.
 | `agent.modelClient` | E2b | the mock calls a model with the launch's credential |
 | `agent.apiKeyTurn` | E2b | team turns through the egress with an API key |
 | `agent.adversarial` | E2b | the mock acts as an attacker on request |
-| `agent.realCli` | E4 | the real pinned CLIs (nightly) |
+| `agent.realCli` | E4 | the real pinned CLIs, whose models a story scripts |
 | `provider.fake` | E2a | the fake model provider |
 | `clock.real` | E0 | the real clock |
 | `clock.warp.monotonic` | E3 | warps of `now()` and every sleep |
@@ -517,23 +506,22 @@ alone leaves them absent.
 | `fault.slowStore` | E3 | seeded delay at store statements |
 | `fault.flags` | E3 | runtime guard mutations |
 | `fault.loginShell` | E3 | a stand-in login shell the gateway captures from |
+| `fault.keyStore` | E3 | a stand-in key store (`key-store/`) for the key a short vault password needs |
 | `catalog.modelChoices` | E3 | model choices for agents that report none (`NESSA_EVAL_MODEL_CHOICES`) |
 | `catalog.agents` | E3 | catalog agents and their stand-in programs from the control folder (`catalog-agents.json`, `programs/`) |
 | `fault.partition` | E4 | cut a replica off Postgres |
 | `fault.agent` | E4 | crash or hang one mock agent once |
 | `effects.canary` | E3 | canary MCP server and filesystem sentinel |
 | `metrics` | E4 | memory, file descriptors, CPU, latency, frame time |
-| `artifact.versions` | artifacts-A | artifact ids, versions, receipts, edit_artifact, replacement and artifact.revise |
-| `artifact.comments` | artifacts-B | comment threads on artifacts, their store and its tombstones |
+| `artifacts.listVersions` | artifacts-A | artifact ids, versions, receipts, edit_artifact, replacement and artifacts.addVersion |
+| `artifacts.listComments` | artifacts-B | comment threads on artifacts, their store and its tombstones |
 | `artifact.agent` | artifacts-C | Ask agent on send and steer, and the agent's artifact tools |
 | `artifact.window` | artifacts-D | the desktop artifact view, drafts, merge and comments |
-| `artifact.library` | library-3a | the Library listing of every chat's artifacts, `artifact.library` and `artifact.opened` |
-| `enterprise.status` | enterprise-E2 | a gateway with native enrollment holds an enterprise of one and answers `enterprise.status` from its view (without it the gateway answers `enterprise_not_configured`) |
-| `enterprise.link` | enterprise-E2 | an organization gateway linked to an enterprise authority: join, leave, its held view and `enterprise.status` |
+| `artifacts.list` | library-3a | the Library listing of every chat's artifacts, `artifacts.list` and `artifacts.markOpened` |
+| `enterprise.get` | enterprise-E2 | a gateway with native enrollment holds an enterprise of one and answers `enterprise.get` from its view (without it the gateway answers `not_supported`) |
+| `enterprise.link` | enterprise-E2 | an organization gateway linked to an enterprise authority: join, leave, its held view and `enterprise.get` |
 | `enterprise.authority` | enterprise-E8 | an enterprise authority the world serves over the enterprise wire, with two organizations of its own joined and its fault hooks (the in-memory stand-in until E1's `nessa enterprise serve`) |
 | `enterprise.signer` | enterprise-E1 | views signed by the authority's key, and a rotation of that key mid-run |
-| `legacy.stress`, `legacy.pair`, `legacy.chaos`, `legacy.checks` | E0 | the deleted bridge to old runners; always absent |
-| `legacy.junit` | S1 | rule tags on stress results |
 
 `clock.warp.*` is present only when every workspace crate `nessa-server`
 links (its normal dependencies, read from `cargo metadata`) is marked in
@@ -628,7 +616,7 @@ cache has its own key (`eval-binary`). The world finds it at
 `target/eval-binary/debug/nessa`, or at `NESSA_EVAL_BINARY`. The `eval`
 feature of `nessa-server` turns on `nessa-eval-control/active`, which turns on
 `nessa-timer/sim-clock`; the crates that call `nessa-eval-control` (the store
-statements in `nessa-sql`, the agent environment in `nessa-server`'s
+statements in `nessa-data`, the agent environment in `nessa-server`'s
 composition) then run its active code. `nessa-mcp` is built in the same command, so it gets `sim-clock`
 too, but it starts no control reader and so runs on real time. The eval-world
 action builds it when its `eval-binary` input is set; the nightly and chaos
@@ -652,7 +640,7 @@ what changed, and then writes what it applied to `seen/<process>.json`
 renaming it:
 
 ```json
-{"pid":4242,"features":["sim-clock","slow-store","flags","login-shell","model-choices","catalog-agents"],"clock":3,"faults":2,"refused":[]}
+{"pid":4242,"features":["sim-clock","slow-store","flags","login-shell","model-choices","catalog-agents","key-store"],"clock":3,"faults":2,"refused":[]}
 ```
 
 The world counts a process as up only once the file names the pid it started
@@ -696,10 +684,9 @@ file, and each reader ignores keys it does not own. A check sets jitter with
 **One set of clock types.** `nessa_timer::clock` has the same types in every
 build: `Sleep`, `Timeout`, `Interval` and `Elapsed` are nessa-timer's own,
 with the methods callers use (`reset`, `deadline`, `is_elapsed`, `tick`,
-`poll_tick`, `period`, `reset`, `missed_tick_behavior`,
-`set_missed_tick_behavior`). Only what happens inside them changes under
-`sim-clock`, so code that names tokio's types beside them fails in the normal
-build, not only in the nightly one. `TokioTimer` measures with `clock::now()`
+`poll_tick`, `period`, `reset`, `set_missed_tick_behavior`). Only
+what happens inside them changes under `sim-clock`, so code that names tokio's
+types beside them fails in the normal build, not only in the nightly one. `TokioTimer` measures with `clock::now()`
 on both ends, so it follows warps.
 
 **Sim clock.** Under `sim-clock`, `now()` is tokio's clock plus the monotonic
@@ -719,11 +706,13 @@ clock against a warped instant. So the time scanner counts, besides the calls
 it already counts, every use of `tokio::time::{Sleep, Interval, Timeout}`,
 `tokio::time::error::Elapsed` and `.elapsed()` on a clock instant, and a crate
 is clean only when none is left. T0 turns the same list into clippy entries.
+A crate that is neither marked nor explained fails `pnpm architecture:check`,
+which every push that touches a crate runs.
 
-**Slow store.** With `slowStore` set, every statement a `nessa_sql`
+**Slow store.** With `slowStore` set, every statement a `nessa_data`
 transaction runs first waits (on `clock::os`; callers run transactions on
 blocking threads) a delay drawn from the seed and the process's statement
-count, at most `maxMs`. It reaches the stores built on `nessa_sql`: secrets,
+count, at most `maxMs`. It reaches the stores built on `nessa_data`: secrets,
 the egress ledger, agent profiles, browser sessions, connector credentials,
 sandboxes, and the leader and cell stores. The conversation store uses
 `rusqlite` directly and is not slowed.
@@ -734,8 +723,8 @@ right where it decides. Each flag is one variant with its name; a name in
 `faults.json` that no variant has is listed in `refused`, and the world's
 `flags.set` fails with it. A `faults.json` that names an unknown flag is not
 applied at all (the flags, slow store and jitter already applied stay), and `flags.set` puts the previous flags back and waits for that
-before it fails. The first flag is `store-fence-off`: a `nessa_sql` write at a
-deposed epoch goes through; both engines ask one `nessa_sql` helper.
+before it fails. The first flag is `store-fence-off`: a `nessa_data` write at a
+deposed epoch goes through; both engines ask one `nessa_data` helper.
 
 **A world that can warp today.** `clock.warp.*` stays not reached until every
 crate `nessa-server` links is clean. `nessa-eval-control` also builds a small
@@ -793,8 +782,6 @@ that compares the window's dates with the gateway's uses wall warps.
 - A pass that needed a retry is a passed case with
   `<flakyFailure message="passed on retry"/>`, which spec-test reads as
   "passed only after a retry".
-- Legacy cases carry no tag; their suite is `LEGACY-stress`, `LEGACY-pair`,
-  `LEGACY-chaos` or `LEGACY-checks`.
 - **Authoritative tier.** A rule's feature file names the tier whose result
   counts (`Tier: pr`, `full` or `nightly`). Until spec-test accepts evidence
   from an ancestor revision, a nightly rule is verified only on nightly runs.
@@ -907,11 +894,7 @@ Code that names a folder only to walk what is in it, to copy it, or to match
 paths by prefix, and copes with files disappearing, is listed in
 `FOLDER_POINTERS`: that folder name is a pointer, failing only once the folder
 is gone. A workflow may name only old scripts that exist and
-are listed, `--only` stress kinds that some `legacy.json` lists, and stress
-numbers that the stress plan or a listed step takes, reading a `pnpm <script>`
-as that script's command; and every old check it runs, every check the scripted
-runner runs, and every chaos runner it starts must be in some `legacy.json`
-(the stress and pair runners are named in `src/layout.ts`).
+are listed.
 
 ### Deletion receipts
 

@@ -1,12 +1,3 @@
-//! An MCP App in its conversation (#390): `mcp.sendMessage` and
-//! `mcp.updateModelContext` through the conversation service, at least one
-//! test per row of the tables in `docs/design/mcp-app-calls.md` ("An app in
-//! its conversation: the gateway"), named by row — a message asked about
-//! every time, sent as the person's turn and attributed to the app, refused
-//! while a turn runs; a context held per mount, taken by the next message
-//! admitted while the conversation is idle — and on record as dropped should
-//! that message then be refused — replaced, cleared, bounded, and dropped
-//! with its mount or its opening — and the audit each leaves.
 use super::*;
 use crate::app_call_test_support::{
     caller, Fixture, Hold, INSTANCE, OTHER_INSTANCE, SERVER, UI_TOOL,
@@ -24,15 +15,17 @@ use crate::application::{
 };
 use crate::conversation_test_support::DELETION_BUDGETS;
 use crate::domain::ConversationDeletion;
+use nessa_agent_domain::agent_execution::prompts::{AppModelContext, MessageSender, UserMessage};
+use nessa_agent_engine::handles::SendError;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_auth::domain::PrincipalId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
-use nessa_protocol::conversation::view::{
+use nessa_conversation_core::ConversationId;
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_session_view::view::{
     ConversationMessageApp, ConversationMessageStatus, ConversationPermissionOrigin,
     SubmissionReceipt,
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::agents::AgentError;
-use nessa_sdk::domain::agent_execution::prompts::{AppModelContext, MessageSender, UserMessage};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -45,7 +38,6 @@ fn refused(result: Result<impl std::fmt::Debug, ConversationError>) -> McpAppErr
     }
 }
 
-/// The person behind `caller(action)`, by that request.
 fn person_by(action: &str) -> McpAppInitiator {
     McpAppInitiator::Person {
         principal_id: PrincipalId::new("person").unwrap(),
@@ -54,7 +46,6 @@ fn person_by(action: &str) -> McpAppInitiator {
     }
 }
 
-/// The app, on behalf of the fixture's person.
 fn the_app() -> McpAppInitiator {
     McpAppInitiator::App {
         principal_id: PrincipalId::new("person").unwrap(),
@@ -62,7 +53,6 @@ fn the_app() -> McpAppInitiator {
     }
 }
 
-/// The app's turn, as the transcript names who wrote it.
 fn written_by(fixture: &Fixture) -> ConversationMessageApp {
     ConversationMessageApp {
         execution_id: fixture.execution_id.clone(),
@@ -73,7 +63,6 @@ fn written_by(fixture: &Fixture) -> ConversationMessageApp {
 }
 
 impl Fixture {
-    /// Wait until every turn has finished and nothing waits.
     async fn idle(&self) {
         tokio::time::timeout(Duration::from_secs(5), async {
             loop {
@@ -97,15 +86,12 @@ impl Fixture {
         .unwrap();
     }
 
-    /// The app's message from the mount `instance`, asked about, allowed by
-    /// the person, and answered.
     async fn sent(&self, instance: &str, text: &str) -> Result<String, ConversationError> {
         let (task, review) = self.held_message(instance, text).await;
         self.answer(&review, ALLOW).await;
         task.await.unwrap()
     }
 
-    /// [`Self::sent`], as the app's request `request`.
     async fn sent_as(
         &self,
         instance: &str,
@@ -117,7 +103,6 @@ impl Fixture {
         task.await.unwrap()
     }
 
-    /// The contexts the agent was given with `execution`, as text.
     async fn contexts_given(&self, execution: &str) -> Vec<Option<String>> {
         self.given(execution)
             .await
@@ -127,13 +112,11 @@ impl Fixture {
             .collect()
     }
 
-    /// The person sends `execution` and it finishes.
     async fn person_turn(&self, execution: &str) {
         self.person_sends(execution, "and now?").await;
         self.idle().await;
     }
 
-    /// The contexts the conversation's apps hold now, as text.
     fn held_now(&self) -> Vec<String> {
         self.service
             .apps_of(&self.id)
@@ -143,9 +126,6 @@ impl Fixture {
             .collect()
     }
 
-    /// The agent's admission of the next submission held where it records
-    /// its evidence — past the conversation's last check, before the agent
-    /// answered — until the returned sender is used.
     fn hold_admission(&self) -> (Arc<Notify>, oneshot::Sender<()>) {
         let began = Arc::new(Notify::new());
         let (go, gate) = oneshot::channel();
@@ -154,7 +134,6 @@ impl Fixture {
     }
 }
 
-/// Waits until `phase` is on record, past the first `from` records.
 async fn on_record(fixture: &Fixture, from: usize, phase: &McpAppAuditPhase) {
     tokio::time::timeout(Duration::from_secs(5), async {
         while !fixture.audit.phases()[from..].contains(phase) {
@@ -165,7 +144,6 @@ async fn on_record(fixture: &Fixture, from: usize, phase: &McpAppAuditPhase) {
     .unwrap();
 }
 
-/// Waits until an approval is on record, past the first `from` records.
 async fn approved_on_record(fixture: &Fixture, from: usize) {
     tokio::time::timeout(Duration::from_secs(5), async {
         while !fixture.audit.phases()[from..]
@@ -179,9 +157,6 @@ async fn approved_on_record(fixture: &Fixture, from: usize) {
     .unwrap();
 }
 
-/// The drops on record once every drop reported so far was tried, each with
-/// who dropped it and why — each recorded against the update that held what
-/// it dropped, whose `ContextHeld` is on record before it.
 async fn drops(fixture: &Fixture) -> Vec<(ContextDrop, McpAppInitiator)> {
     fixture.drops.settled().await;
     let records = fixture.audit.records.lock().unwrap().clone();
@@ -207,8 +182,6 @@ async fn drops(fixture: &Fixture) -> Vec<(ContextDrop, McpAppInitiator)> {
         .collect()
 }
 
-/// The app's message, from the mount `instance`, as the request `request`,
-/// sent in the background.
 fn sending(
     fixture: &Fixture,
     instance: &str,
@@ -226,8 +199,6 @@ fn sending(
     tokio::spawn(async move { service.send_app_message(id, caller, message).await })
 }
 
-/// The update from the mount `instance` of `fixture`'s conversation, in the
-/// background.
 fn updating(
     fixture: &Fixture,
     instance: &str,
@@ -248,7 +219,6 @@ fn updating(
     })
 }
 
-/// The person's message `execution`, sent in the background.
 fn person_sending(
     fixture: &Fixture,
     execution: &str,
@@ -274,7 +244,6 @@ fn person_sending(
     })
 }
 
-/// Until `execution`'s message settled.
 async fn settled(fixture: &Fixture, execution: &str) {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
@@ -300,8 +269,6 @@ async fn settled(fixture: &Fixture, execution: &str) {
     .unwrap();
 }
 
-/// The person's turn `execution` started, and held running until the
-/// returned sender is used.
 async fn running(fixture: &Fixture, execution: &str) -> oneshot::Sender<()> {
     let (finish, gate) = oneshot::channel();
     *fixture.provider.execution_gate.lock().unwrap() = Some(gate);
@@ -322,8 +289,6 @@ async fn running(fixture: &Fixture, execution: &str) -> oneshot::Sender<()> {
     finish
 }
 
-// --- mcp.sendMessage ------------------------------------------------------
-
 #[tokio::test]
 async fn m1_c1_messages_and_contexts_take_one_of_the_gateways_app_call_slots() {
     let fixture = Fixture::new().await;
@@ -331,6 +296,7 @@ async fn m1_c1_messages_and_contexts_take_one_of_the_gateways_app_call_slots() {
     let taken = fixture
         .service
         .inner
+        .tools
         .app_calls
         .clone()
         .acquire_many_owned(all)
@@ -344,7 +310,6 @@ async fn m1_c1_messages_and_contexts_take_one_of_the_gateways_app_call_slots() {
         fixture.update_context(INSTANCE, Some("x"), None).await,
         Err(ConversationError::Unavailable)
     ));
-    // Nothing recorded, nothing asked, nothing held.
     assert!(fixture.audit.phases().is_empty());
     assert!(fixture.app_reviews().await.is_empty());
     assert!(fixture.held_now().is_empty());
@@ -390,18 +355,14 @@ async fn m2_a_message_from_no_app_or_for_another_server_is_refused_on_record() {
     assert_eq!(
         fixture.audit.phases(),
         [
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpAppUnknown),
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpServerMismatch),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpAppUnknown),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpServerMismatch),
         ]
     );
     assert!(fixture.app_reviews().await.is_empty());
     assert_eq!(fixture.provider.executions.lock().unwrap().len(), 1);
 }
 
-/// The conversation's own rules, on record: blank text (whitespace only),
-/// and text past its input bound. An empty text never reaches the service:
-/// it is outside the schema's bound, and the wire refuses it with nothing
-/// recorded (`m3_an_empty_message_is_refused_at_the_wire_and_a_blank_one_on_record`).
 #[tokio::test]
 async fn m3_m4_a_blank_message_or_one_past_the_input_bound_is_refused() {
     let fixture = Fixture::new().await;
@@ -410,7 +371,6 @@ async fn m3_m4_a_blank_message_or_one_past_the_input_bound_is_refused() {
         Err(ConversationError::InvalidInput)
     ));
     let bound = ConversationLimits::default().max_input_bytes;
-    // Counted in UTF-8 bytes: a multibyte character one byte over is over.
     let over = format!("{}é", "x".repeat(bound - 1));
     assert_eq!(
         refused(fixture.send_message(INSTANCE, &over).await),
@@ -419,12 +379,11 @@ async fn m3_m4_a_blank_message_or_one_past_the_input_bound_is_refused() {
     assert_eq!(
         fixture.audit.phases(),
         [
-            McpAppAuditPhase::Refused(ConversationErrorCode::InvalidRequest),
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpRequestTooLarge),
+            McpAppAuditPhase::Refused(SessionErrorCode::InvalidRequest),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpRequestTooLarge),
         ]
     );
     assert!(fixture.app_reviews().await.is_empty());
-    // Exactly at the bound is a message: it asks to be sent, and is.
     let execution = fixture.sent(INSTANCE, &"x".repeat(bound)).await.unwrap();
     assert_eq!(fixture.given(&execution).await.text_str().len(), bound);
 }
@@ -445,7 +404,7 @@ async fn m5_a_released_mount_sends_nothing_and_asks_nobody() {
     assert_eq!(records.len(), 1);
     assert_eq!(
         records[0].phase,
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled)
+        McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled)
     );
     assert_eq!(records[0].initiator, McpAppInitiator::System);
     assert!(fixture.app_reviews().await.is_empty());
@@ -461,7 +420,6 @@ async fn m6_m17_the_same_request_again_is_the_same_turn_and_nobody_is_asked_agai
         .unwrap();
     fixture.idle().await;
     let from = fixture.audit.phases().len();
-    // A retry of a turn the agent has: no review, the same turn.
     let again = tokio::time::timeout(
         Duration::from_secs(5),
         sending(&fixture, INSTANCE, "request-1", "hello"),
@@ -491,17 +449,12 @@ async fn m6_m17_the_same_request_again_is_the_same_turn_and_nobody_is_asked_agai
         .filter(|id| **id == first)
         .count();
     assert_eq!(turns, 1);
-    // Another text under the same request is another message: the agent's
-    // to refuse as a conflict, and on record as not sent.
     let from = fixture.audit.phases().len();
     let conflicting = sending(&fixture, INSTANCE, "request-1", "goodbye")
         .await
         .unwrap();
     assert!(
-        matches!(
-            conflicting,
-            Err(ConversationError::Agent(AgentError::SubmissionConflict))
-        ),
+        matches!(conflicting, Err(ConversationError::IdTaken)),
         "{conflicting:?}"
     );
     assert_eq!(
@@ -510,11 +463,10 @@ async fn m6_m17_the_same_request_again_is_the_same_turn_and_nobody_is_asked_agai
             McpAppAuditPhase::Admitted,
             McpAppAuditPhase::MessageNotSent {
                 execution_id: first.clone(),
-                code: ConversationErrorCode::SubmissionConflict,
+                code: SessionErrorCode::RequestReused,
             },
         ]
     );
-    // Another mount's request of the same name is its own turn, and asks.
     let other = fixture
         .sent_as(OTHER_INSTANCE, "request-1", "hello")
         .await
@@ -535,7 +487,6 @@ async fn m17_a_retry_of_a_sent_message_after_a_reopening_is_not_asked_again() {
         .close(fixture.id.clone(), caller("close"))
         .await
         .unwrap();
-    // Opened again: the retry is a turn the restored agent has.
     let again = tokio::time::timeout(
         Duration::from_secs(5),
         sending(&fixture, INSTANCE, "request-1", "hello"),
@@ -552,8 +503,6 @@ async fn m17_a_retry_of_a_sent_message_after_a_reopening_is_not_asked_again() {
 async fn m6b_the_same_request_while_it_is_in_flight_is_refused() {
     let fixture = Fixture::new().await;
     let (first, review) = fixture.asked(INSTANCE, "request-1", "hello").await;
-    // The same request again while the first is in review: one review, and
-    // the second refused by the system, on record.
     let from = fixture.audit.phases().len();
     let second = sending(&fixture, INSTANCE, "request-1", "hello")
         .await
@@ -566,12 +515,10 @@ async fn m6b_the_same_request_while_it_is_in_flight_is_refused() {
     assert_eq!(records.len(), from + 1);
     assert_eq!(
         records[from].phase,
-        McpAppAuditPhase::Refused(ConversationErrorCode::TemporarilyUnavailable)
+        McpAppAuditPhase::Refused(SessionErrorCode::Busy)
     );
     assert_eq!(records[from].initiator, McpAppInitiator::System);
     assert_eq!(fixture.app_reviews().await.len(), 1);
-    // The first goes on, and once it settled the same request is a retry of
-    // its turn (row M6): not asked again.
     fixture.answer(&review, ALLOW).await;
     let sent = first.await.unwrap().unwrap();
     fixture.idle().await;
@@ -601,8 +548,6 @@ async fn m6b_a_request_whose_caller_went_is_free_to_be_sent_again() {
         },
     )
     .await;
-    // The call ended when its caller went — its task is done — and the same
-    // request asks again.
     assert!(
         fixture
             .service
@@ -625,7 +570,6 @@ async fn m7_m8_m12_a_message_asks_and_allowed_lands_as_the_persons_turn_written_
     let (task, review) = fixture
         .held_message(INSTANCE, "Plot May next to April")
         .await;
-    // The review says what is asked, by whom, and shows exactly what is sent.
     assert_eq!(
         review.origin,
         ConversationPermissionOrigin::App {
@@ -643,13 +587,11 @@ async fn m7_m8_m12_a_message_asks_and_allowed_lands_as_the_persons_turn_written_
     );
     assert_eq!(review.execution_id, fixture.execution_id);
     assert_eq!(review.tool_id, fixture.tool_id);
-    // Nothing reaches the agent before the person answers.
     assert_eq!(fixture.provider.executions.lock().unwrap().len(), 1);
 
     fixture.answer(&review, ALLOW).await;
     let execution = task.await.unwrap().unwrap();
 
-    // The agent was given the person's turn, written by the app.
     let given = fixture.given(&execution).await;
     assert_eq!(given.text_str(), "Plot May next to April");
     let MessageSender::App(app) = given.sender() else {
@@ -659,7 +601,6 @@ async fn m7_m8_m12_a_message_asks_and_allowed_lands_as_the_persons_turn_written_
     assert_eq!(app.tool_id().as_str(), fixture.tool_id);
     assert_eq!((app.tool().server(), app.tool().tool()), (SERVER, UI_TOOL));
 
-    // The transcript shows it as the app's, and the person's own as theirs.
     fixture.idle().await;
     let view = fixture
         .service
@@ -675,7 +616,6 @@ async fn m7_m8_m12_a_message_asks_and_allowed_lands_as_the_persons_turn_written_
     assert_eq!(message.app, Some(written_by(&fixture)));
     assert_eq!(view.messages[0].app, None);
 
-    // Every step on record: asked by the app, allowed by the person, sent.
     let records = fixture.audit.records.lock().unwrap().clone();
     let steps: Vec<_> = records
         .iter()
@@ -717,13 +657,11 @@ async fn m7_every_message_asks_and_allowing_one_allows_no_other() {
     let fixture = Fixture::new().await;
     fixture.sent(INSTANCE, "first").await.unwrap();
     fixture.idle().await;
-    // The same mount's next message asks again.
     let (task, review) = fixture.held_message(INSTANCE, "second").await;
     assert_eq!(fixture.app_reviews().await.len(), 1);
     fixture.answer(&review, ALLOW).await;
     task.await.unwrap().unwrap();
     fixture.idle().await;
-    // Two at once: allowing one leaves the other waiting on its own.
     let (one, first) = fixture.held_message(INSTANCE, "one").await;
     let (two, second) = fixture.held_message(INSTANCE, "two").await;
     fixture.answer(&first, ALLOW).await;
@@ -741,7 +679,6 @@ async fn m7_always_allowing_an_app_sends_its_later_messages_unasked() {
     use crate::application::TrustedApps;
     let fixture = Fixture::new().await;
     let (task, review) = fixture.held_message(INSTANCE, "first").await;
-    // A message offers to allow the app from now on.
     assert_eq!(
         review
             .options
@@ -753,7 +690,6 @@ async fn m7_always_allowing_an_app_sends_its_later_messages_unasked() {
     fixture.answer(&review, ALLOW_APP).await;
     task.await.unwrap().unwrap();
     assert!(fixture.trusted.trusts(SERVER));
-    // The choice is on record apart from the one message's approval.
     let phases = fixture.audit.phases();
     let approved = phases
         .iter()
@@ -765,7 +701,6 @@ async fn m7_always_allowing_an_app_sends_its_later_messages_unasked() {
             if *permission_id == review.permission_id
     ));
     fixture.idle().await;
-    // Every later message of the app goes without a review, from any mount.
     fixture
         .send_message(OTHER_INSTANCE, "second")
         .await
@@ -789,7 +724,6 @@ async fn m7c_an_app_untrusted_from_settings_is_asked_about_again() {
     let settings = Arc::new(crate::conversation_test_support::RecordingSettingsAudit::default());
     fixture.service.bind_settings_audit(settings.clone());
     let person = fixture.caller("revoke");
-    // A revoke that cannot be recorded is refused, and the app stays allowed.
     settings
         .failing
         .store(true, std::sync::atomic::Ordering::SeqCst);
@@ -804,8 +738,6 @@ async fn m7c_an_app_untrusted_from_settings_is_asked_about_again() {
     settings
         .failing
         .store(false, std::sync::atomic::Ordering::SeqCst);
-    // Revoked in Settings: the list no longer holds it, and a second revoke
-    // finds nothing to do. Each is on record as the person's.
     assert!(matches!(
         fixture.service.untrust_app(&person, SERVER).await,
         Ok(true)
@@ -837,7 +769,6 @@ async fn m7c_an_app_untrusted_from_settings_is_asked_about_again() {
                     server: SERVER.to_owned()
                 }));
     }
-    // Its next message waits for the person again, offering Always allow.
     let (task, again) = fixture.held_message(OTHER_INSTANCE, "second").await;
     assert!(again.options.iter().any(|option| option.id == ALLOW_APP));
     fixture.answer(&again, DENY).await;
@@ -847,8 +778,6 @@ async fn m7c_an_app_untrusted_from_settings_is_asked_about_again() {
 #[tokio::test]
 async fn m7b_a_message_whose_review_does_not_fit_is_refused_and_no_review_is_opened() {
     let fixture = Fixture::new().await;
-    // Well within the input bound, but every quote is escaped twice in the
-    // review that shows it.
     let quotes = "\"".repeat(4100);
     for _ in 0..2 {
         assert_eq!(
@@ -860,8 +789,8 @@ async fn m7b_a_message_whose_review_does_not_fit_is_refused_and_no_review_is_ope
     assert_eq!(
         fixture.audit.phases(),
         [
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpRequestTooLarge),
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpRequestTooLarge),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpRequestTooLarge),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpRequestTooLarge),
         ]
     );
     assert_eq!(fixture.provider.executions.lock().unwrap().len(), 1);
@@ -1005,7 +934,6 @@ async fn m9_a_message_waiting_on_its_review_is_withdrawn_by_a_close() {
 async fn m10_a_release_after_the_person_allowed_it_and_before_it_is_sent_stops_it() {
     let fixture = Fixture::new().await;
     let (task, review) = fixture.held_message(INSTANCE, "hello").await;
-    // The allowing is slow to record; the mount is released meanwhile.
     *fixture.audit.slow.lock().unwrap() = Some(Duration::from_millis(300));
     fixture.answer(&review, ALLOW).await;
     fixture
@@ -1018,7 +946,7 @@ async fn m10_a_release_after_the_person_allowed_it_and_before_it_is_sent_stops_i
     let last = records.last().unwrap();
     assert_eq!(
         last.phase,
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled)
+        McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled)
     );
     assert_eq!(last.initiator, McpAppInitiator::System);
     assert_eq!(fixture.provider.executions.lock().unwrap().len(), 1);
@@ -1029,8 +957,6 @@ async fn m10_a_close_that_took_the_lock_first_refuses_an_allowed_message_and_ope
     let fixture = Fixture::new().await;
     let executions = fixture.provider.executions.lock().unwrap().len();
     let (message, review) = fixture.held_message(INSTANCE, "across a close").await;
-    // Something holds the conversation's submission lock; the person's close
-    // waits on it, and then the app's message, once allowed.
     let held = fixture
         .service
         .inner
@@ -1060,10 +986,9 @@ async fn m10_a_close_that_took_the_lock_first_refuses_an_allowed_message_and_ope
     let last = records.last().unwrap();
     assert_eq!(
         last.phase,
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled)
+        McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled)
     );
     assert_eq!(last.initiator, McpAppInitiator::System);
-    // Not sent, and the closed conversation not opened again to refuse it.
     assert_eq!(
         fixture.provider.executions.lock().unwrap().len(),
         executions
@@ -1101,8 +1026,6 @@ async fn m10_a_release_while_the_message_waits_for_the_lock_stops_it() {
         fixture.provider.executions.lock().unwrap().len(),
         executions
     );
-    // Refused before it read what is held: another mount's context is still
-    // held, and nothing is on record as dropped.
     assert_eq!(fixture.held_now(), ["theirs"]);
     assert!(drops(&fixture).await.is_empty());
 }
@@ -1112,8 +1035,6 @@ async fn m10_a_release_before_the_submission_lock_refuses_the_message() {
     let fixture = Fixture::new().await;
     let executions = fixture.provider.executions.lock().unwrap().len();
     let (message, review) = fixture.held_message(INSTANCE, "after its release").await;
-    // The message holds the lock, past its first check and its resolve,
-    // held where the conversation's own record is read.
     let began = Arc::new(Notify::new());
     let (open, gate) = oneshot::channel();
     *fixture.repository.verification_gate.lock().unwrap() = Some((began.clone(), gate));
@@ -1130,7 +1051,7 @@ async fn m10_a_release_before_the_submission_lock_refuses_the_message() {
     let last = records.last().unwrap();
     assert_eq!(
         last.phase,
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled)
+        McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled)
     );
     assert_eq!(last.initiator, McpAppInitiator::System);
     assert_eq!(
@@ -1139,7 +1060,6 @@ async fn m10_a_release_before_the_submission_lock_refuses_the_message() {
     );
 }
 
-/// Wait until `count` hold the conversation's submission lock or wait for it.
 async fn lock_reaches(fixture: &Fixture, count: usize) {
     tokio::time::timeout(Duration::from_secs(5), async {
         while fixture
@@ -1157,9 +1077,6 @@ async fn lock_reaches(fixture: &Fixture, count: usize) {
     .expect("the submission lock reaches its holders and waiters");
 }
 
-/// Queue a holder of the submission lock behind whoever holds or waits for
-/// it now, `waiting` of them, and hold it until the returned sender is used
-/// or dropped: so a test can act between one holder letting go and the next.
 async fn queued_holder(fixture: &Fixture, waiting: usize) -> oneshot::Sender<()> {
     let (release, gate) = oneshot::channel::<()>();
     let service = fixture.service.clone();
@@ -1172,12 +1089,6 @@ async fn queued_holder(fixture: &Fixture, waiting: usize) -> oneshot::Sender<()>
     release
 }
 
-/// Row M13b: a desktop stop that lands past the message's first check —
-/// held here in its resolve, where pending mode changes are read — waits for
-/// the submission lock the message holds (#528). The message is sent into
-/// its opening, and the stop then ends it: the message settles on the
-/// stopped agent, never left admitted and never run, and nothing is opened
-/// again for it.
 #[tokio::test]
 async fn m13b_a_desktop_stop_past_the_messages_check_waits_for_it_and_the_message_settles() {
     let fixture = Fixture::new().await;
@@ -1201,7 +1112,6 @@ async fn m13b_a_desktop_stop_past_the_messages_check_waits_for_it_and_the_messag
         let service = fixture.service.clone();
         tokio::spawn(async move { service.stop_active_agents().await })
     };
-    // The message holds the lock; the stop waits for it.
     lock_reaches(&fixture, 2).await;
     let opened = fixture.provider.open_calls.load(Ordering::SeqCst);
     let _ = open.send(());
@@ -1211,11 +1121,6 @@ async fn m13b_a_desktop_stop_past_the_messages_check_waits_for_it_and_the_messag
     settled(&fixture, &execution).await;
 }
 
-/// Row M10, after a desktop stop's mark: the stop takes the submission lock
-/// before the message, marks the owner and ends its apps, and lets the lock
-/// go while the agent is still closing. The message is refused before the
-/// agent is asked, `mcp_cancelled` by the system, since its opening ended
-/// first; nothing is sent, and nothing is opened again for it (#528).
 #[tokio::test]
 async fn m10_a_message_after_a_desktop_stops_mark_is_refused_and_opens_nothing() {
     let fixture = Fixture::new().await;
@@ -1246,7 +1151,7 @@ async fn m10_a_message_after_a_desktop_stops_mark_is_refused_and_opens_nothing()
     let last = records.last().unwrap();
     assert_eq!(
         last.phase,
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled)
+        McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled)
     );
     assert_eq!(last.initiator, McpAppInitiator::System);
     assert_eq!(
@@ -1270,8 +1175,6 @@ async fn m10_a_message_admitted_in_one_opening_is_not_sent_into_another() {
         .mode_changes()
         .lock(&fixture.id)
         .await;
-    // The desktop stop takes the lock before the message (#528), and
-    // something else holds it after the stop and before the message.
     let stopping = {
         let service = fixture.service.clone();
         tokio::spawn(async move { service.stop_active_agents().await })
@@ -1283,7 +1186,6 @@ async fn m10_a_message_admitted_in_one_opening_is_not_sent_into_another() {
     approved_on_record(&fixture, from).await;
     lock_reaches(&fixture, 4).await;
     drop(held);
-    // Its opening ends, and another begins.
     stopping.await.unwrap().unwrap();
     fixture
         .update_context(OTHER_INSTANCE, Some("opens it again"), None)
@@ -1302,7 +1204,6 @@ async fn m10_a_gateway_stop_after_the_person_allowed_it_sends_nothing_and_is_not
     let fixture = Fixture::new().await;
     let executions = fixture.provider.executions.lock().unwrap().len();
     let (message, review) = fixture.held_message(INSTANCE, "hello").await;
-    // The person's allowing is held mid-record; the gateway stops meanwhile.
     let hold = Hold::default();
     *fixture.audit.hold.lock().unwrap() = Some(hold.clone());
     fixture.answer(&review, ALLOW).await;
@@ -1324,7 +1225,7 @@ async fn m10_a_gateway_stop_after_the_person_allowed_it_sends_nothing_and_is_not
     let last = records.last().unwrap();
     assert_eq!(
         last.phase,
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled)
+        McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled)
     );
     assert_eq!(last.initiator, McpAppInitiator::System);
     assert!(!records
@@ -1342,8 +1243,6 @@ async fn m10_a_delete_that_took_the_lock_first_refuses_an_allowed_message() {
     let fixture = Fixture::new().await;
     let executions = fixture.provider.executions.lock().unwrap().len();
     let (message, review) = fixture.held_message(INSTANCE, "across a delete").await;
-    // Something holds the conversation's submission lock; the person's
-    // delete waits on it, and then the app's message, once allowed.
     let held = fixture
         .service
         .inner
@@ -1366,8 +1265,6 @@ async fn m10_a_delete_that_took_the_lock_first_refuses_an_allowed_message() {
         tokio::task::yield_now().await;
     }
     drop(held);
-    // The fixture names no eraser for the agent's own session: the delete
-    // happens, and may say its erasure is unfinished.
     let deleted = deleting.await.unwrap();
     assert!(
         matches!(
@@ -1390,7 +1287,7 @@ async fn m10_a_delete_that_took_the_lock_first_refuses_an_allowed_message() {
         .unwrap();
     assert_eq!(
         last.phase,
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled)
+        McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled)
     );
     assert_eq!(last.initiator, McpAppInitiator::System);
     assert_eq!(
@@ -1403,10 +1300,6 @@ async fn m10_a_delete_that_took_the_lock_first_refuses_an_allowed_message() {
 async fn m11_an_apps_message_is_refused_while_the_persons_admitted_input_has_not_reached_the_agent()
 {
     let fixture = Fixture::new().await;
-    // The person's message waits as its turn is prepared: nothing has reached
-    // the agent yet. The view shows it as the person's, and running, as a turn
-    // this process admitted reads until its result (#507,
-    // `a_turn_admitted_after_open_stays_running_until_its_result`).
     let began = Arc::new(Notify::new());
     let (go, gate) = oneshot::channel();
     *fixture.provider.prepare_gate.lock().unwrap() = Some((began.clone(), gate));
@@ -1441,9 +1334,7 @@ async fn m11_an_apps_message_is_refused_while_the_persons_admitted_input_has_not
     );
     assert_eq!(
         fixture.audit.phases().last(),
-        Some(&McpAppAuditPhase::Refused(
-            ConversationErrorCode::TurnRunning
-        ))
+        Some(&McpAppAuditPhase::Refused(SessionErrorCode::TurnRunning))
     );
     assert!(fixture.audit.phases().len() > from);
     let _ = go.send(());
@@ -1459,7 +1350,6 @@ async fn m11_an_apps_message_waits_for_nobody_it_is_refused_while_a_turn_runs() 
         .update_context(INSTANCE, Some("kept"), None)
         .await
         .unwrap();
-    // The person's turn runs, held; it carried the context.
     let finish = running(&fixture, "running").await;
     assert_eq!(
         fixture.contexts_given("running").await,
@@ -1481,10 +1371,9 @@ async fn m11_an_apps_message_waits_for_nobody_it_is_refused_while_a_turn_runs() 
         [
             McpAppAuditPhase::ApprovalRequested { .. },
             McpAppAuditPhase::Approved { .. },
-            McpAppAuditPhase::Refused(ConversationErrorCode::TurnRunning),
+            McpAppAuditPhase::Refused(SessionErrorCode::TurnRunning),
         ]
     ));
-    // Nothing was queued behind the person's turn, and nothing let go of.
     let view = fixture
         .service
         .read(fixture.id.clone(), caller("read"))
@@ -1495,7 +1384,6 @@ async fn m11_an_apps_message_waits_for_nobody_it_is_refused_while_a_turn_runs() 
 
     let _ = finish.send(());
     fixture.idle().await;
-    // Once the turn is done it is taken, with what is held.
     let execution = fixture.sent(INSTANCE, "me too").await.unwrap();
     assert_eq!(fixture.given(&execution).await.text_str(), "me too");
     assert_eq!(
@@ -1509,14 +1397,12 @@ async fn m13_a_message_the_conversation_refuses_is_on_record_as_not_sent() {
     let fixture = Fixture::new().await;
     let executions = fixture.provider.executions.lock().unwrap().len();
     let (task, review) = fixture.held_message(INSTANCE, "hello").await;
-    // The conversation cannot take a message now.
     fixture
         .repository
         .verification_unreadable
         .store(true, Ordering::SeqCst);
     fixture.answer(&review, ALLOW).await;
     let result = task.await.unwrap();
-    // Its own code, not one of an app's.
     assert!(
         matches!(result, Err(ConversationError::Metadata)),
         "{result:?}"
@@ -1554,18 +1440,14 @@ async fn m14_c13_a_message_taken_without_its_evidence_is_sent_and_what_it_carrie
         "{result:?}"
     );
     let phases = fixture.audit.phases();
-    // On record as sent, with what failed (row M14).
     let Some(McpAppAuditPhase::MessageSent {
         execution_id,
-        code: Some(ConversationErrorCode::AuditUnavailable),
+        code: Some(SessionErrorCode::AuditUnavailable),
     }) = phases.last()
     else {
         panic!("{phases:?}");
     };
     let app_turn = execution_id.clone();
-    // It took what was held at its admission, and what it carried went
-    // with it; without its evidence the agent never ran it, so the model
-    // never saw it: lost, and the app may give it again (recorded limit C13).
     assert!(fixture.held_now().is_empty());
     assert!(drops(&fixture).await.is_empty());
     fixture
@@ -1591,8 +1473,6 @@ async fn m13_a_message_whose_submission_task_failed_before_the_agent_was_asked_i
         .unwrap();
     let executions = fixture.provider.executions.lock().unwrap().len();
     let (task, review) = fixture.held_message(INSTANCE, "hello").await;
-    // The submission's own task falls over reading the conversation's
-    // record: before the agent was asked to take anything.
     fixture
         .repository
         .verification_panics
@@ -1607,15 +1487,13 @@ async fn m13_a_message_whose_submission_task_failed_before_the_agent_was_asked_i
         matches!(result, Err(ConversationError::Unavailable)),
         "{result:?}"
     );
-    // Known not to have reached the agent: not sent, not unresolved; and a
-    // task that failed is nobody's command, so the system's.
     let records = fixture.audit.records.lock().unwrap().clone();
     let last = records.last().unwrap();
     assert!(
         matches!(
             last.phase,
             McpAppAuditPhase::MessageNotSent {
-                code: ConversationErrorCode::TemporarilyUnavailable,
+                code: SessionErrorCode::Busy,
                 ..
             }
         ),
@@ -1626,7 +1504,6 @@ async fn m13_a_message_whose_submission_task_failed_before_the_agent_was_asked_i
         fixture.provider.executions.lock().unwrap().len(),
         executions
     );
-    // It failed before it read what is held: nothing taken.
     assert_eq!(fixture.held_now(), ["kept"]);
     assert!(drops(&fixture).await.is_empty());
 }
@@ -1645,8 +1522,6 @@ async fn m10_a_stop_that_ended_the_messages_opening_before_the_enqueue_is_m10_by
         .mode_changes()
         .lock(&fixture.id)
         .await;
-    // The desktop stop takes the lock before the message (#528), and
-    // something else holds it after the stop and before the message.
     let stopping = {
         let service = fixture.service.clone();
         tokio::spawn(async move { service.stop_active_agents().await })
@@ -1658,9 +1533,6 @@ async fn m10_a_stop_that_ended_the_messages_opening_before_the_enqueue_is_m10_by
     approved_on_record(&fixture, from).await;
     lock_reaches(&fixture, 4).await;
     drop(held);
-    // Its opening ends, and the next one fails, holding what it may have
-    // launched: the message is refused by that failure, before the agent
-    // was asked.
     stopping.await.unwrap().unwrap();
     fixture.storage_open_panics.store(true, Ordering::SeqCst);
     assert!(matches!(
@@ -1671,15 +1543,12 @@ async fn m10_a_stop_that_ended_the_messages_opening_before_the_enqueue_is_m10_by
     ));
     fixture.storage_open_panics.store(false, Ordering::SeqCst);
     drop(between);
-    // But its own apps say the stop ended its opening first: it is that
-    // stop's, `mcp_cancelled` by the system (row M10), whatever refused it
-    // — not the failed opening's `temporarily_unavailable` (row M13).
     assert_eq!(refused(message.await.unwrap()), McpAppError::Cancelled);
     let records = fixture.audit.records.lock().unwrap().clone();
     let last = records.last().unwrap();
     assert_eq!(
         last.phase,
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled)
+        McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled)
     );
     assert_eq!(last.initiator, McpAppInitiator::System);
     assert!(!records
@@ -1691,9 +1560,6 @@ async fn m10_a_stop_that_ended_the_messages_opening_before_the_enqueue_is_m10_by
     );
 }
 
-/// A future polled only while its gate is open. Woken while it is shut, it
-/// says so, and waits to be opened: so a test can act between what it
-/// awaited finishing and its going on.
 struct Gated<F> {
     inner: std::pin::Pin<Box<F>>,
     gate: Arc<Gate>,
@@ -1729,8 +1595,8 @@ impl<F: std::future::Future> std::future::Future for Gated<F> {
 
 #[tokio::test]
 async fn m10_a_release_after_a_turn_running_refusal_keeps_turn_running() {
-    use super::super::{SubmitFailure, Writer};
-    use nessa_sdk::domain::agent_execution::{
+    use super::super::super::{SubmitFailure, Writer};
+    use nessa_agent_domain::agent_execution::{
         executions::ExecutionId, prompts::McpAppSource, tools::McpTool,
     };
     let fixture = Fixture::new().await;
@@ -1747,8 +1613,6 @@ async fn m10_a_release_after_a_turn_running_refusal_keeps_turn_running() {
             .unwrap();
         slot.value.get().unwrap().as_ref().ok().unwrap().app_epoch
     };
-    // The app's message, as its call submits it once allowed, its caller
-    // held between its submission's answer and its reading of it.
     let writer = Writer::App {
         sender: McpAppSource::new(
             ExecutionId::new(&fixture.execution_id).unwrap(),
@@ -1760,8 +1624,6 @@ async fn m10_a_release_after_a_turn_running_refusal_keeps_turn_running() {
         epoch,
         mount: fixture.app(INSTANCE),
     };
-    // Its submission waits on the conversation's lock while its caller
-    // waits on the submission.
     let held = fixture
         .service
         .inner
@@ -1800,8 +1662,6 @@ async fn m10_a_release_after_a_turn_running_refusal_keeps_turn_running() {
     assert!(!message.is_finished());
     gate.shut.store(true, Ordering::SeqCst);
     drop(held);
-    // Refused `turn_running`, its submission done — and only then is the
-    // mount released, before its caller reads the refusal.
     tokio::time::timeout(Duration::from_secs(5), gate.woken_shut.notified())
         .await
         .expect("the submission answered");
@@ -1811,8 +1671,6 @@ async fn m10_a_release_after_a_turn_running_refusal_keeps_turn_running() {
         .await
         .unwrap();
     gate.open();
-    // The refusal keeps its own reason: the release came after it (M10 is
-    // read as it is refused, not once its caller has the answer).
     let result = message.await.unwrap();
     assert!(
         matches!(
@@ -1832,19 +1690,12 @@ async fn m15_c11b_a_message_whose_enqueue_failed_once_the_agent_was_asked_is_unr
         .await
         .unwrap();
     let (task, review) = fixture.held_message(INSTANCE, "hello").await;
-    // Inside the enqueue — the agent asked, before it answered — its own
-    // admission task falls over saving it: it cannot say whether it has the
-    // message. (Were the agent's asking set only once the enqueue answered,
-    // this would read as refused before it was asked: not sent.)
     fixture.storage_panics.store(true, Ordering::SeqCst);
     fixture.answer(&review, ALLOW).await;
     let result = task.await.unwrap();
     fixture.storage_panics.store(false, Ordering::SeqCst);
     assert!(
-        matches!(
-            result,
-            Err(ConversationError::Agent(AgentError::SubmissionUnresolved))
-        ),
+        matches!(result, Err(ConversationError::Unresolved)),
         "{result:?}"
     );
     let phases = fixture.audit.phases();
@@ -1852,7 +1703,7 @@ async fn m15_c11b_a_message_whose_enqueue_failed_once_the_agent_was_asked_is_unr
         matches!(
             phases.last().unwrap(),
             McpAppAuditPhase::MessageUnresolved {
-                code: ConversationErrorCode::SubmissionUnresolved,
+                code: SessionErrorCode::SubmissionUnresolved,
                 ..
             }
         ),
@@ -1867,9 +1718,6 @@ async fn m15_c11b_a_message_whose_enqueue_failed_once_the_agent_was_asked_is_unr
         .unwrap()
         .clone();
     assert_eq!(last.initiator, the_app());
-    // What it took follows it: whether the agent has them is as unknown as
-    // whether it has the message, whose record covers them. Not held, and
-    // no drop on record (row C11b).
     assert!(fixture.held_now().is_empty());
     assert!(drops(&fixture).await.is_empty());
 }
@@ -1878,10 +1726,6 @@ async fn m15_c11b_a_message_whose_enqueue_failed_once_the_agent_was_asked_is_unr
 async fn m15_a_message_whose_submission_task_failed_once_the_agent_was_asked_is_unresolved() {
     let fixture = Fixture::new().await;
     let (task, review) = fixture.held_message(INSTANCE, "hello").await;
-    // The submission's own task falls over once the agent was asked — here
-    // after it took it, as the conversation's list entry is written. The
-    // gateway's own answer is only that it was asked: whether the agent has
-    // it is the SDK's record to settle, so the record says unknown.
     fixture
         .summaries
         .record_panics
@@ -1902,13 +1746,12 @@ async fn m15_a_message_whose_submission_task_failed_once_the_agent_was_asked_is_
         matches!(
             last.phase,
             McpAppAuditPhase::MessageUnresolved {
-                code: ConversationErrorCode::TemporarilyUnavailable,
+                code: SessionErrorCode::Busy,
                 ..
             }
         ),
         "{last:?}"
     );
-    // A task that failed is nobody's command: the system's.
     assert_eq!(last.initiator, McpAppInitiator::System);
 }
 
@@ -1916,7 +1759,6 @@ async fn m15_a_message_whose_submission_task_failed_once_the_agent_was_asked_is_
 async fn m16_a_message_whose_step_cannot_be_recorded_is_not_sent_or_shown() {
     let fixture = Fixture::new().await;
     let executions = fixture.provider.executions.lock().unwrap().len();
-    // Its review's request cannot be recorded: never shown.
     fixture.audit.failing.store(true, Ordering::SeqCst);
     assert!(matches!(
         fixture.send_message(INSTANCE, "hello").await,
@@ -1924,7 +1766,6 @@ async fn m16_a_message_whose_step_cannot_be_recorded_is_not_sent_or_shown() {
     ));
     assert!(fixture.app_reviews().await.is_empty());
     fixture.audit.failing.store(false, Ordering::SeqCst);
-    // The person's allowing cannot be recorded: not sent.
     let (task, review) = fixture.held_message(INSTANCE, "hello").await;
     let taken = fixture.audit.records.lock().unwrap().len();
     *fixture.audit.failing_after.lock().unwrap() = Some(taken);
@@ -1941,7 +1782,6 @@ async fn m16b_a_message_whose_sending_cannot_be_recorded_is_the_agents_and_its_t
     let fixture = Fixture::new().await;
     let executions = fixture.provider.executions.lock().unwrap().len();
     let (task, review) = fixture.held_message(INSTANCE, "hello").await;
-    // `ApprovalRequested` and `Approved` are written; `MessageSent` is not.
     let taken = fixture.audit.records.lock().unwrap().len();
     *fixture.audit.failing_after.lock().unwrap() = Some(taken + 1);
     fixture.answer(&review, ALLOW).await;
@@ -1950,8 +1790,6 @@ async fn m16b_a_message_whose_sending_cannot_be_recorded_is_the_agents_and_its_t
         fixture.audit.phases().last(),
         Some(McpAppAuditPhase::Approved { .. })
     ));
-    // The agent has it all the same: the step was taken, and is said to be
-    // unrecorded.
     tokio::time::timeout(Duration::from_secs(5), async {
         while fixture.provider.executions.lock().unwrap().len() == executions {
             tokio::task::yield_now().await;
@@ -1967,7 +1805,6 @@ async fn m18_a_release_past_the_locks_check_finds_the_message_sent() {
     let (task, review) = fixture.held_message(INSTANCE, "hello").await;
     let (began, go) = fixture.hold_admission();
     fixture.answer(&review, ALLOW).await;
-    // Inside the agent's admission: past the conversation's last check.
     began.notified().await;
     fixture
         .service
@@ -1996,7 +1833,6 @@ async fn an_apps_message_keeps_its_author_across_a_close_and_a_reopening() {
         .close(fixture.id.clone(), caller("close"))
         .await
         .unwrap();
-    // Read back from the conversation's saved history, not the live agent.
     let view = fixture
         .service
         .read(fixture.id.clone(), caller("read"))
@@ -2030,15 +1866,10 @@ async fn a_person_resending_an_apps_turn_as_theirs_is_a_conflict() {
         )
         .await;
     assert!(
-        matches!(
-            resent,
-            Err(ConversationError::Agent(AgentError::SubmissionConflict))
-        ),
+        matches!(resent, Err(ConversationError::IdTaken)),
         "{resent:?}"
     );
 }
-
-// --- mcp.updateModelContext -------------------------------------------------
 
 #[tokio::test]
 async fn c2_a_context_from_no_app_another_server_or_a_released_mount_is_refused() {
@@ -2076,9 +1907,9 @@ async fn c2_a_context_from_no_app_another_server_or_a_released_mount_is_refused(
             .map(|record| record.phase.clone())
             .collect::<Vec<_>>(),
         [
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpAppUnknown),
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpServerMismatch),
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpAppUnknown),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpServerMismatch),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled),
         ]
     );
     assert_eq!(records[2].initiator, McpAppInitiator::System);
@@ -2088,7 +1919,6 @@ async fn c2_a_context_from_no_app_another_server_or_a_released_mount_is_refused(
 #[tokio::test]
 async fn c3_c4_a_context_past_its_bound_or_with_structure_that_is_no_object_is_refused() {
     let fixture = Fixture::new().await;
-    // The bound is on text and structure together, in UTF-8 bytes.
     let structured = r#"{"a":1}"#;
     let text = "é".repeat((AppModelContext::MAX_BYTES - structured.len()) / 2);
     let at_bound = format!(
@@ -2131,13 +1961,12 @@ async fn c3_c4_a_context_past_its_bound_or_with_structure_that_is_no_object_is_r
     );
     assert_eq!(
         phases[1],
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpRequestTooLarge)
+        McpAppAuditPhase::Refused(SessionErrorCode::McpRequestTooLarge)
     );
     assert!(phases[2..]
         .iter()
-        .all(|phase| phase == &McpAppAuditPhase::Refused(ConversationErrorCode::InvalidRequest)));
+        .all(|phase| phase == &McpAppAuditPhase::Refused(SessionErrorCode::InvalidRequest)));
     assert_eq!(phases.len(), 6);
-    // What a refusal could not replace is still what is held.
     fixture.person_turn("next").await;
     assert_eq!(fixture.contexts_given("next").await, [Some(at_bound)]);
 }
@@ -2149,7 +1978,6 @@ async fn c5_c9_the_latest_context_goes_with_the_next_idle_message_once_and_names
         .update_context(INSTANCE, Some("April"), None)
         .await
         .unwrap();
-    // Replaced: only the latest is held.
     fixture
         .update_context(INSTANCE, Some("May"), Some(r#"{"month": 5, "month": 6}"#))
         .await
@@ -2160,12 +1988,10 @@ async fn c5_c9_the_latest_context_goes_with_the_next_idle_message_once_and_names
     let contexts = given.app_model_context();
     assert_eq!(contexts.len(), 1);
     assert_eq!(contexts[0].text(), Some("May"));
-    // Held as given: the context itself judges it, and nothing re-encodes it.
     assert_eq!(
         contexts[0].structured_content(),
         Some(r#"{"month": 5, "month": 6}"#)
     );
-    // It names the update that gave it, as that update's record does.
     assert_eq!(contexts[0].update_id(), latest);
     assert_eq!(contexts[0].app().tool_id().as_str(), fixture.tool_id);
     assert_eq!(
@@ -2175,10 +2001,8 @@ async fn c5_c9_the_latest_context_goes_with_the_next_idle_message_once_and_names
         ),
         (SERVER, UI_TOOL)
     );
-    // Not shown as anything the person said.
     assert_eq!(given.text_str(), "and now?");
     assert_eq!(given.sender(), &MessageSender::Person);
-    // Let go of once that message was saved: the message after carries none.
     assert!(fixture.held_now().is_empty());
     fixture.person_turn("after").await;
     assert!(fixture.given("after").await.app_model_context().is_empty());
@@ -2219,7 +2043,6 @@ async fn c9_a_newer_update_given_during_the_admission_is_held_afterwards() {
         .update_context(OTHER_INSTANCE, Some("other"), None)
         .await
         .unwrap();
-    // The person's message has taken what is held, and is being admitted.
     let (began, go) = fixture.hold_admission();
     let sending = {
         let service = fixture.service.clone();
@@ -2242,7 +2065,6 @@ async fn c9_a_newer_update_given_during_the_admission_is_held_afterwards() {
         })
     };
     began.notified().await;
-    // The mount gives a newer context meanwhile: held as any update is.
     fixture
         .update_context(INSTANCE, Some("newer"), None)
         .await
@@ -2250,8 +2072,6 @@ async fn c9_a_newer_update_given_during_the_admission_is_held_afterwards() {
     assert_eq!(fixture.held_now(), ["newer"]);
     let _ = go.send(());
     sending.await.unwrap().unwrap();
-    // The message carried what it took, and the newer one stays for the
-    // next: nothing removes it.
     assert_eq!(
         fixture.contexts_given("next").await,
         [Some("old".to_owned()), Some("other".to_owned())]
@@ -2272,11 +2092,9 @@ async fn c9_a_message_takes_the_contexts_and_a_release_meanwhile_drops_none() {
         .update_context(INSTANCE, Some("mine"), None)
         .await
         .unwrap();
-    // The person's message has taken it, and is being admitted.
     let (began, go) = fixture.hold_admission();
     let sending = person_sending(&fixture, "next");
     began.notified().await;
-    // The mount is released meanwhile: what it gave is the message's now.
     fixture
         .service
         .release_app(fixture.id.clone(), caller("release"), fixture.app(INSTANCE))
@@ -2284,7 +2102,6 @@ async fn c9_a_message_takes_the_contexts_and_a_release_meanwhile_drops_none() {
         .unwrap();
     let _ = go.send(());
     sending.await.unwrap().unwrap();
-    // The agent has it, and nothing says it was dropped.
     assert_eq!(
         fixture.contexts_given("next").await,
         [Some("mine".to_owned())]
@@ -2308,7 +2125,6 @@ async fn c6_the_room_is_free_once_a_message_takes_the_contexts() {
             .await
             .unwrap();
     }
-    // Taken, and the message not yet admitted: a fifth mount has room.
     let (began, go) = fixture.hold_admission();
     let sending = person_sending(&fixture, "next");
     began.notified().await;
@@ -2341,7 +2157,6 @@ async fn c6_at_most_four_mounts_hold_a_context_and_a_message_frees_their_places(
             .await
             .unwrap();
     }
-    // A mount that holds one may replace it; a fifth may not hold one.
     fixture
         .update_context(mounts[0], Some("replaced"), None)
         .await
@@ -2352,13 +2167,9 @@ async fn c6_at_most_four_mounts_hold_a_context_and_a_message_frees_their_places(
     ));
     assert_eq!(
         fixture.audit.phases().last(),
-        Some(&McpAppAuditPhase::Refused(
-            ConversationErrorCode::TemporarilyUnavailable
-        ))
+        Some(&McpAppAuditPhase::Refused(SessionErrorCode::Busy))
     );
     assert_eq!(fixture.held_now().len(), MAX_HELD_CONTEXTS);
-    // One message carries all four, in the order they were last given, and
-    // frees their places.
     fixture.person_turn("next").await;
     assert_eq!(
         fixture.contexts_given("next").await,
@@ -2401,7 +2212,6 @@ async fn c7_an_update_with_neither_part_or_an_empty_text_clears_what_the_mount_h
 
 #[tokio::test]
 async fn c8_two_updates_at_once_are_recorded_in_the_order_they_are_held() {
-    // Another mount's update waits on this one's: one lock per conversation.
     let fixture = Fixture::new().await;
     let hold = Hold::default();
     *fixture.audit.hold.lock().unwrap() = Some(hold.clone());
@@ -2420,7 +2230,6 @@ async fn c8_two_updates_at_once_are_recorded_in_the_order_they_are_held() {
     later.await.unwrap().unwrap();
     assert_eq!(fixture.held_now(), ["A", "B"]);
 
-    // The same mount: the one recorded last is the one that stands.
     for (first, second, carried) in [
         (Some("A"), None, Vec::new()),
         (None, Some("B"), vec![Some("B".to_owned())]),
@@ -2460,14 +2269,11 @@ async fn c10_a_message_queued_behind_a_turn_carries_no_context_and_leaves_it_hel
         .update_context(INSTANCE, Some("kept"), None)
         .await
         .unwrap();
-    // Queued behind it: it carries none, so its removal or a reordering
-    // can lose or invert nothing.
     fixture.person_sends("queued", "and then").await;
     assert_eq!(fixture.held_now(), ["kept"]);
     let _ = finish.send(());
     fixture.idle().await;
     assert!(fixture.given("queued").await.app_model_context().is_empty());
-    // The next message admitted with nothing running takes it.
     fixture.person_turn("next").await;
     assert_eq!(
         fixture.contexts_given("next").await,
@@ -2520,8 +2326,6 @@ async fn c11_a_refused_submission_drops_what_it_took_on_record() {
         .update_context(INSTANCE, Some("ctx"), None)
         .await
         .unwrap();
-    // The agent refuses it as it is admitted, after it took what is held:
-    // it cannot save it.
     fixture.storage_refuses.store(true, Ordering::SeqCst);
     let refused = fixture
         .service
@@ -2541,19 +2345,15 @@ async fn c11_a_refused_submission_drops_what_it_took_on_record() {
     assert!(
         matches!(
             refused,
-            Err(ConversationError::Agent(AgentError::Storage(_)))
+            Err(ConversationError::Send(ref error)) if matches!(**error, SendError::NotSaved { .. })
         ),
         "{refused:?}"
     );
-    // Taken, and gone nowhere: lost, on record against the update that
-    // held it, by the system. Nothing is put back.
     assert!(fixture.held_now().is_empty());
     assert_eq!(
         drops(&fixture).await,
         [(ContextDrop::NotSent, McpAppInitiator::System)]
     );
-    // The app may give it again; this gateway takes no images, so the next
-    // is refused before it takes anything.
     fixture
         .update_context(INSTANCE, Some("ctx"), None)
         .await
@@ -2565,6 +2365,7 @@ async fn c11_a_refused_submission_drops_what_it_took_on_record() {
             fixture.caller("with-image"),
             "with-image".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -2590,7 +2391,6 @@ async fn c11_a_refused_submission_drops_what_it_took_on_record() {
     );
     assert_eq!(fixture.held_now(), ["ctx"]);
     assert_eq!(drops(&fixture).await.len(), 1);
-    // Held, it goes with the next.
     fixture.person_sends("next", "again").await;
     assert_eq!(
         fixture.contexts_given("next").await,
@@ -2598,10 +2398,8 @@ async fn c11_a_refused_submission_drops_what_it_took_on_record() {
     );
 }
 
-use super::super::{Carried, Writer};
+use super::super::super::{Carried, Writer};
 
-/// An offer of `execution`, carrying what `carried` holds from an earlier
-/// offer refused for now, and settled.
 async fn offered_again(fixture: &Fixture, execution: &str, carried: Carried) {
     let (_asked, submission) = fixture.service.submission_future(
         fixture.id.clone(),
@@ -2614,7 +2412,7 @@ async fn offered_again(fixture: &Fixture, execution: &str, carried: Carried) {
         },
         SubmissionMode::Queue,
         Writer::Person(
-            nessa_sdk::domain::agent_execution::executions::Initiation::owner(),
+            nessa_agent_domain::agent_execution::executions::Initiation::owner(),
             true,
         ),
         false,
@@ -2624,11 +2422,6 @@ async fn offered_again(fixture: &Fixture, execution: &str, carried: Carried) {
     settled(fixture, execution).await;
 }
 
-/// A message the agent refused for now — stopping, or at another mode — is
-/// offered again until it is taken (`submit_admitted_as`). What its first
-/// offer took from the apps goes with every offer to that same agent: the
-/// one taken has them, and they are not reported dropped and then missing
-/// from it. What was held since stays held for the next message.
 #[tokio::test]
 async fn a_message_offered_again_carries_the_contexts_it_took() {
     let fixture = Fixture::new().await;
@@ -2643,7 +2436,6 @@ async fn a_message_offered_again_carries_the_contexts_it_took() {
         .await
         .unwrap()
         .expect("the conversation is open");
-    // The first offer took what was held, and was refused for now.
     let mut took = live.app_reviews.take_held();
     took.handed_back();
     let carried = Carried::default();
@@ -2661,9 +2453,6 @@ async fn a_message_offered_again_carries_the_contexts_it_took() {
     assert!(drops(&fixture).await.is_empty());
 }
 
-/// What a refused offer took from an agent that was then replaced is not
-/// given to the new one: it is reported dropped unsent, and the next offer
-/// carries what the new opening holds.
 #[tokio::test]
 async fn contexts_an_offer_took_from_a_replaced_agent_are_dropped_unsent() {
     let fixture = Fixture::new().await;
@@ -2708,14 +2497,11 @@ async fn c12_a_retry_of_a_message_the_agent_has_carries_what_its_record_holds() 
         .update_context(INSTANCE, Some("second"), None)
         .await
         .unwrap();
-    // The same submission again: the agent's to settle, and no conflict —
-    // it carries what was saved, not what is held now.
     fixture.person_sends("once", "and now?").await;
     assert_eq!(
         fixture.contexts_given("once").await,
         [Some("first".to_owned())]
     );
-    // What was held since is still held, for the next new message.
     assert_eq!(fixture.held_now(), ["second"]);
     fixture.person_turn("next").await;
     assert_eq!(
@@ -2731,8 +2517,6 @@ async fn c13_a_context_carried_by_a_turn_that_then_fails_is_lost() {
         .update_context(INSTANCE, Some("ctx"), None)
         .await
         .unwrap();
-    // Admitted and saved, then failed as it was prepared, before its prompt
-    // went: the agent never saw the context.
     *fixture.provider.prepare_failure.lock().unwrap() = Some(AgentError::Protocol("no".into()));
     fixture.person_sends("p1", "first").await;
     settled(&fixture, "p1").await;
@@ -2742,15 +2526,11 @@ async fn c13_a_context_carried_by_a_turn_that_then_fails_is_lost() {
         .lock()
         .unwrap()
         .contains(&"p1".to_owned()));
-    // Taken at its admission all the same, and went with the turn: lost,
-    // and the app may give it again (recorded limit).
     assert!(fixture.held_now().is_empty());
     fixture.person_sends("p2", "second").await;
     assert!(fixture.contexts_given("p2").await.is_empty());
 }
 
-/// The hold before the save succeeds. The save check, the second hold, fails
-/// with `after_save`.
 struct SecondHoldRevokes {
     holds: std::sync::atomic::AtomicUsize,
     after_save: ConversationError,
@@ -2821,11 +2601,9 @@ impl crate::application::DriveToolAudit for SilentDriveAudit {
     }
 }
 
-/// C13: an idle Drive native steer that saves its carried contexts and is then
-/// refused keeps those contexts with the turn. They are not reported dropped unsent.
 #[tokio::test]
 async fn c13_a_saved_steer_refused_after_save_does_not_drop_the_contexts_it_carried() {
-    use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiation};
+    use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
     use std::sync::atomic::Ordering;
     let fixture = Fixture::new().await;
     fixture.idle().await;
@@ -2861,14 +2639,14 @@ async fn c13_a_saved_steer_refused_after_save_does_not_drop_the_contexts_it_carr
                 ..SubmittedMessage::default()
             },
             SubmissionMode::Steer,
-            super::super::Writer::Person(
+            super::super::super::Writer::Person(
                 Initiation::grant(GrantInitiator::new("phone", 1).unwrap()),
                 false,
             ),
         )
         .await;
     match sent {
-        Err(super::super::SubmitFailure::Asked(ConversationError::RevokedAfterSave)) => {}
+        Err(super::super::super::SubmitFailure::Asked(ConversationError::RevokedAfterSave)) => {}
         other => panic!("the saved steer was not revoked after save, got {other:?}"),
     }
     assert_eq!(grants.holds.load(Ordering::SeqCst), 2);
@@ -2879,12 +2657,9 @@ async fn c13_a_saved_steer_refused_after_save_does_not_drop_the_contexts_it_carr
     );
 }
 
-/// C13: an idle Drive native steer that saves its carried contexts and then
-/// cannot be checked keeps those contexts with the turn. They are not
-/// reported dropped unsent.
 #[tokio::test]
 async fn c13_a_saved_steer_unavailable_after_save_does_not_drop_the_contexts_it_carried() {
-    use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiation};
+    use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
     use std::sync::atomic::Ordering;
     let fixture = Fixture::new().await;
     fixture.idle().await;
@@ -2920,14 +2695,15 @@ async fn c13_a_saved_steer_unavailable_after_save_does_not_drop_the_contexts_it_
                 ..SubmittedMessage::default()
             },
             SubmissionMode::Steer,
-            super::super::Writer::Person(
+            super::super::super::Writer::Person(
                 Initiation::grant(GrantInitiator::new("phone", 1).unwrap()),
                 false,
             ),
         )
         .await;
     match sent {
-        Err(super::super::SubmitFailure::Asked(ConversationError::UnavailableAfterSave)) => {}
+        Err(super::super::super::SubmitFailure::Asked(ConversationError::UnavailableAfterSave)) => {
+        }
         other => panic!("the saved steer was not unavailable after save, got {other:?}"),
     }
     assert_eq!(grants.holds.load(Ordering::SeqCst), 2);
@@ -2955,12 +2731,10 @@ async fn c14_a_mounts_release_drops_its_context_unsent() {
         .await
         .unwrap();
     assert_eq!(fixture.held_now(), ["other"]);
-    // On record, against the update that held it, by the releaser.
     assert_eq!(
         drops(&fixture).await,
         [(ContextDrop::Released, person_by("release"))]
     );
-    // Released again: nothing more to drop, nothing more on record.
     fixture
         .service
         .release_app(fixture.id.clone(), caller("release"), fixture.app(INSTANCE))
@@ -2987,14 +2761,9 @@ async fn c14_a_release_whose_drop_cannot_be_recorded_completes() {
         .service
         .release_app(fixture.id.clone(), caller("release"), fixture.app(INSTANCE))
         .await;
-    // The release answers its own result: the drop was reported, and its
-    // record is the drop recorder's to write — or, failing, to log
-    // (row C15b; `context_drops.rs`).
     assert!(matches!(released, Ok(())), "{released:?}");
     assert_eq!(fixture.drops.reported(), 1);
     assert!(drops(&fixture).await.is_empty());
-    // Released all the same: the context dropped, the review withdrawn, and
-    // the mount refused from now on.
     assert!(fixture.held_now().is_empty());
     assert!(fixture.app_reviews().await.is_empty());
     assert!(waiting.await.unwrap().is_err());
@@ -3007,7 +2776,6 @@ async fn c14_a_release_whose_drop_cannot_be_recorded_completes() {
 
 #[tokio::test]
 async fn c15_the_openings_end_drops_every_context_unsent() {
-    // A close.
     let fixture = Fixture::new().await;
     fixture
         .update_context(OTHER_INSTANCE, Some("again"), None)
@@ -3030,7 +2798,6 @@ async fn c15_the_openings_end_drops_every_context_unsent() {
         .app_model_context()
         .is_empty());
 
-    // The desktop stopping every agent, and a gateway stop.
     let fixture = Fixture::new().await;
     fixture
         .update_context(INSTANCE, Some("x"), None)
@@ -3054,14 +2821,11 @@ async fn c15_the_openings_end_drops_every_context_unsent() {
         [(ContextDrop::ConversationEnded, McpAppInitiator::System)]
     );
 
-    // A delete.
     let fixture = Fixture::new().await;
     fixture
         .update_context(INSTANCE, Some("x"), None)
         .await
         .unwrap();
-    // The fixture names no eraser for the agent's own session, so the delete
-    // happens and says its erasure is unfinished; its apps end either way.
     let deleted = fixture
         .service
         .delete(fixture.id.clone(), caller("delete"))
@@ -3090,9 +2854,6 @@ async fn c15_a_stop_during_an_admission_drops_nothing_the_message_took() {
     let (began, go) = fixture.hold_admission();
     let sending = person_sending(&fixture, "next");
     began.notified().await;
-    // The desktop stops every agent while the message that took the context
-    // is being admitted: it waits for the submission lock the message holds
-    // (#528), so the opening ends after the message has what it took.
     let stopping = {
         let service = fixture.service.clone();
         tokio::spawn(async move { service.stop_active_agents().await })
@@ -3103,16 +2864,12 @@ async fn c15_a_stop_during_an_admission_drops_nothing_the_message_took() {
     let _ = go.send(());
     let sent = sending.await.unwrap();
     let _ = stopping.await.unwrap();
-    // The opening's end found nothing held: the context was the message's.
     assert!(drops(&fixture).await.is_empty(), "{sent:?}");
     assert!(fixture.held_now().is_empty());
 }
 
 #[tokio::test]
 async fn c15b_a_close_or_delete_whose_drops_cannot_be_recorded_answers_its_own_result() {
-    // A close: closed, its context dropped, and the close answers its own
-    // result. The drop was reported; its lost record is the recorder's to
-    // log (`context_drops.rs`), not the close's to answer.
     let fixture = Fixture::new().await;
     fixture
         .update_context(INSTANCE, Some("x"), None)
@@ -3131,9 +2888,6 @@ async fn c15b_a_close_or_delete_whose_drops_cannot_be_recorded_answers_its_own_r
     assert!(fixture.provider.close_calls.load(Ordering::SeqCst) > closes);
     fixture.audit.failing.store(false, Ordering::SeqCst);
 
-    // A delete: deleted, its context dropped, and `audit_unavailable` keeps
-    // its one meaning on a delete — the deletion's own record — so a lost
-    // drop record is no reason for it.
     let fixture = Fixture::new().await;
     fixture
         .update_context(INSTANCE, Some("x"), None)
@@ -3147,11 +2901,9 @@ async fn c15b_a_close_or_delete_whose_drops_cannot_be_recorded_answers_its_own_r
     fixture.audit.failing.store(false, Ordering::SeqCst);
     match &deleted {
         Ok(applied) => assert!(applied),
-        // The fixture names no eraser for the agent's own session, so its
-        // erasure may be unfinished: never for the drop's record.
         Err(error @ ConversationError::DeletionIncomplete(failures)) => {
             assert!(failures.audit.is_none(), "{failures:?}");
-            assert_ne!(error_code(error), ConversationErrorCode::AuditUnavailable);
+            assert_ne!(error_code(error), SessionErrorCode::AuditUnavailable);
         }
         Err(other) => panic!("{other:?}"),
     }
@@ -3174,8 +2926,6 @@ async fn c15_a_delete_drops_what_is_still_held_as_the_deleters() {
         .update_context(INSTANCE, Some("x"), None)
         .await
         .unwrap();
-    // The agent's slot is gone without its apps' end — so the delete stops
-    // no agent, and what its apps still hold is dropped by the delete itself.
     let gone = fixture
         .service
         .inner
@@ -3196,15 +2946,12 @@ async fn c15_a_delete_drops_what_is_still_held_as_the_deleters() {
         "{deleted:?}"
     );
     assert!(fixture.held_now().is_empty());
-    // By the deleter, as the stop's drops are
-    // (`c15_the_openings_end_drops_every_context_unsent`).
     assert_eq!(
         drops(&fixture).await,
         [(ContextDrop::ConversationEnded, person_by("delete"))]
     );
 }
 
-/// A context held, its update on record, with the person's turn settled.
 async fn holding(fixture: &Fixture) {
     fixture
         .update_context(INSTANCE, Some("x"), None)
@@ -3212,7 +2959,6 @@ async fn holding(fixture: &Fixture) {
         .unwrap();
 }
 
-/// Waits until the agent's close has been asked for more than `before` times.
 async fn closing(fixture: &Fixture, before: usize) {
     tokio::time::timeout(Duration::from_secs(5), async {
         while fixture.provider.close_calls.load(Ordering::SeqCst) <= before {
@@ -3227,7 +2973,6 @@ async fn closing(fixture: &Fixture, before: usize) {
 async fn c15_a_delete_cut_short_by_retirement_records_each_drop_once() {
     let fixture = Fixture::new().await;
     holding(&fixture).await;
-    // The delete's stop ends the apps, then waits on the agent's close …
     let (release, gate) = oneshot::channel();
     *fixture.provider.close_gate.lock().unwrap() = Some(gate);
     let closes = fixture.provider.close_calls.load(Ordering::SeqCst);
@@ -3237,8 +2982,6 @@ async fn c15_a_delete_cut_short_by_retirement_records_each_drop_once() {
         tokio::spawn(async move { service.delete(id, caller("delete")).await })
     };
     closing(&fixture, closes).await;
-    // … and the gateway stops meanwhile: retirement wins the delete's wait,
-    // and the future that stopped the agent is dropped mid-close.
     let stopping = {
         let service = fixture.service.clone();
         tokio::spawn(async move { service.shutdown().await })
@@ -3260,9 +3003,6 @@ async fn c15_a_delete_cut_short_by_retirement_records_each_drop_once() {
         "{deleted:?}"
     );
     let _ = stopping.await.unwrap();
-    // Reported as the stop removed it, before it awaited the close: on
-    // record exactly once, by the deleter — neither lost with the dropped
-    // future nor dropped again by the gateway's own stop.
     assert_eq!(
         drops(&fixture).await,
         [(ContextDrop::ConversationEnded, person_by("delete"))]
@@ -3275,10 +3015,7 @@ async fn c15_a_delete_cut_short_by_retirement_records_each_drop_once() {
 async fn c15c_a_delete_giving_way_before_its_stop_reached_the_apps_drops_once_as_the_deleters() {
     let fixture = Fixture::new().await;
     holding(&fixture).await;
-    // Its agent's slot is an opening not yet live — the live one gone
-    // without its apps' end, as `c15_a_delete_drops_what_is_still_held_as_the_deleters`
-    // has it — so the delete's stop waits for it, and has ended no app.
-    let opening = Arc::new(super::super::Slot {
+    let opening = Arc::new(super::super::super::Slot {
         acquisition: Arc::new(crate::application::service::OpeningResources::default()),
         value: tokio::sync::OnceCell::new(),
         ready: Notify::new(),
@@ -3306,9 +3043,6 @@ async fn c15c_a_delete_giving_way_before_its_stop_reached_the_apps_drops_once_as
     for _ in 0..100 {
         tokio::task::yield_now().await;
     }
-    // The gateway stops: the delete's wait gives way to it, before its stop
-    // reached the apps. The gateway's own stop cannot reach them either —
-    // the opening never comes — so it is not awaited.
     let stopping = {
         let service = fixture.service.clone();
         tokio::spawn(async move { service.shutdown().await })
@@ -3318,8 +3052,6 @@ async fn c15c_a_delete_giving_way_before_its_stop_reached_the_apps_drops_once_as
         panic!("{deleted:?}");
     };
     assert!(failures.stop.is_some(), "{failures:?}");
-    // The delete itself ends its apps for good: what they held is dropped
-    // once, as the deleter's, whose tombstone it is.
     assert_eq!(
         drops(&fixture).await,
         [(ContextDrop::ConversationEnded, person_by("delete"))]
@@ -3338,9 +3070,6 @@ async fn c15_a_close_whose_stop_runs_past_its_budget_drops_once_as_the_closers()
     })
     .await;
     holding(&fixture).await;
-    // A mode change whose outcome is not known — begun, its end never
-    // recorded: the close stops the agent, within the stop budget, rather
-    // than closing it.
     fixture
         .repository
         .begin_mode_change(ConversationModeRequest {
@@ -3357,7 +3086,6 @@ async fn c15_a_close_whose_stop_runs_past_its_budget_drops_once_as_the_closers()
         })
         .await
         .unwrap();
-    // The agent's close hangs past that budget, and the stop gives up on it.
     let (release, gate) = oneshot::channel();
     *fixture.provider.close_gate.lock().unwrap() = Some(gate);
     let closed = fixture
@@ -3368,14 +3096,10 @@ async fn c15_a_close_whose_stop_runs_past_its_budget_drops_once_as_the_closers()
         matches!(closed, Err(ConversationError::ApprovalModeUncertain)),
         "{closed:?}"
     );
-    // Nothing else has ended the apps — no delete, no slot released — so
-    // only the stop's own end, before its first await, can have dropped it:
-    // on record once, by the closer.
     assert_eq!(
         drops(&fixture).await,
         [(ContextDrop::ConversationEnded, person_by("close"))]
     );
-    // The gateway's own stop later finds nothing left to drop.
     let _ = release.send(());
     let _ = fixture.service.shutdown().await;
     assert_eq!(
@@ -3386,9 +3110,6 @@ async fn c15_a_close_whose_stop_runs_past_its_budget_drops_once_as_the_closers()
     assert!(fixture.held_now().is_empty());
 }
 
-/// The conversation fenced as deleted by its owner's request `request`, as
-/// a delete that stopped right after its tombstone leaves it: nothing of it
-/// stopped, ended or erased yet.
 async fn fenced_by(fixture: &Fixture, request: &str) {
     let record = fixture.repository.load(&fixture.id).await.unwrap().unwrap();
     let deletion = ConversationDeletion::new(
@@ -3411,9 +3132,6 @@ async fn c15_a_delete_finished_by_a_repeat_drops_as_the_first_deleter() {
     let fixture = Fixture::new().await;
     holding(&fixture).await;
     fenced_by(&fixture, "delete-1").await;
-    // Repeated under another request: it carries on the first's deletion,
-    // and its stop ends the apps as the first deleter's, read from the
-    // tombstone — not as this caller's.
     let deleted = fixture
         .service
         .delete(fixture.id.clone(), caller("delete-2"))
@@ -3437,7 +3155,6 @@ async fn c15_a_delete_finished_at_a_gateway_start_drops_as_its_deleter() {
     let fixture = Fixture::new().await;
     holding(&fixture).await;
     fenced_by(&fixture, "delete-1").await;
-    // Finished by the gateway, from the tombstone alone.
     let _left = fixture.service.finish_deletions().await.unwrap();
     assert_eq!(
         drops(&fixture).await,
@@ -3492,8 +3209,6 @@ async fn c17_a_release_between_the_record_and_the_hold_holds_nothing() {
         .await
         .unwrap();
     hold.go.add_permits(1);
-    // On record, and answered applied: the release came after it. That it
-    // was never held is on record too, as the system's.
     update.await.unwrap().unwrap();
     assert_eq!(
         drops(&fixture).await,
@@ -3506,6 +3221,5 @@ async fn c17_a_release_between_the_record_and_the_hold_holds_nothing() {
 
 #[test]
 fn a_message_carries_as_many_contexts_as_a_conversation_holds() {
-    // One owner: the conversation holds no more than one message carries.
     assert_eq!(MAX_HELD_CONTEXTS, UserMessage::MAX_APP_MODEL_CONTEXTS);
 }

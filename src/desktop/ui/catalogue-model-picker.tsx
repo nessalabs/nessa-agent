@@ -8,21 +8,18 @@ import { useDescribedAgents } from "../../onboarding/ui/use-described-agents"
 import { useStarredModels } from "../adapters/starred-models-preference"
 import {
   agentForProvider,
+  defaultThinkingLevel,
   groupByProvider,
   listedModel,
   offeredLevelIndex,
   shortModelName,
+  startLevelsFor,
   thinkingLevelsFor,
   type ComposerModel,
 } from "../model/composer-options"
 import type { ModelRef } from "../workspace/model/workspace-index"
 import { useMockedAgents } from "../settings"
 
-/**
- * A provider's mark on a small glass tile, like an app icon: the agent's own
- * mark from onboarding where nessa runs one for that provider, and the
- * capitals of its name otherwise.
- */
 function ProviderMark({ id, label }: { id: string; label: string }) {
   const agent = agentForProvider(id)
   return (
@@ -47,11 +44,6 @@ export function ModelMark({
   return known ? <ProviderMark id={known.id} label={known.label} /> : null
 }
 
-/**
- * A provider's mark drawn in `currentColor`, so the picker can colour it: in
- * the provider's own colour on a plain tile, and against it on the chosen
- * model's filled one. A provider with no shipped mark gets its capitals.
- */
 function ProviderGlyph({ id, label }: { id: string; label: string }) {
   const agent = agentForProvider(id)
   const drawing = agent ? agentMarkDrawing(agent) : undefined
@@ -69,6 +61,7 @@ function ProviderGlyph({ id, label }: { id: string; label: string }) {
 function levelPickerGroups(
   models: readonly ComposerModel[],
   mocked: ReadonlySet<string>,
+  levelsOf = thinkingLevelsFor,
 ): ModelLevelPickerGroup[] {
   return groupByProvider(models).map((provider) => {
     const agent = agentForProvider(provider.id)
@@ -86,7 +79,7 @@ function levelPickerGroups(
         shortLabel: mock
           ? `Mock ${shortModelName(model, models)}`
           : shortModelName(model, models),
-        levels: thinkingLevelsFor(model).map((level) => ({
+        levels: levelsOf(model).map((level) => ({
           value: level.value,
           label: level.label,
           ...(level.value === "none" ? { unlit: true } : {}),
@@ -116,7 +109,6 @@ export function ComposerModelPicker({
   fast: { pressed: boolean; onPressedChange: (pressed: boolean) => void }
   disabled?: boolean
   className: string
-  /** Held outside where something other than its chip opens it, such as the composer's + menu. */
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
@@ -124,8 +116,6 @@ export function ComposerModelPicker({
   useDescribedAgents()
   const levelGroups = levelPickerGroups(models, useMockedAgents())
   const current = value ? listedModel(models, value.provider, value.modelId) : undefined
-  // Where the model cannot change, the others are listed but cannot be chosen;
-  // the model in use still takes another level.
   const groups = onModelChange
     ? levelGroups
     : levelGroups.map((group) => ({
@@ -141,7 +131,6 @@ export function ComposerModelPicker({
       disabled={disabled}
       open={open}
       onOpenChange={onOpenChange}
-      // A sideways trackpad swipe over a model's row moves its thinking level.
       swipeLevels
       groups={groups}
       value={value ? { providerId: value.provider, modelId: value.modelId } : undefined}
@@ -154,9 +143,6 @@ export function ComposerModelPicker({
       onValueChange={({ providerId, modelId, level }) => {
         const next = listedModel(models, providerId, modelId)
         if (!next) return
-        // Every pick of a model is passed on, the one shown too: while another
-        // client's change is still arriving, choosing the shown model is what
-        // keeps it, and the application decides whether anything must change.
         if (onModelChange) {
           onModelChange({ provider: next.provider, modelId: next.modelId })
         } else if (next.provider !== value?.provider || next.modelId !== value?.modelId) {
@@ -184,11 +170,14 @@ export function ComposerModelPicker({
   )
 }
 
-function modelOnlyGroups(
+function catalogueGroups(
   models: readonly ComposerModel[],
   mocked: ReadonlySet<string>,
+  levelled: boolean,
 ): ModelLevelPickerGroup[] {
-  return levelPickerGroups(models, mocked).map((group) => ({
+  const groups = levelPickerGroups(models, mocked, startLevelsFor)
+  if (levelled) return groups
+  return groups.map((group) => ({
     ...group,
     models: group.models.map(({ levels: _levels, ...model }) => model),
   }))
@@ -200,33 +189,54 @@ export function CatalogueModelPicker({
   onChange,
   disabled,
   agents,
+  level,
   className,
+  open,
+  onOpenChange,
 }: {
   models: readonly ComposerModel[]
   value: ModelRef | null | undefined
-  onChange?: (model: ModelRef) => void
+  onChange?: (model: ModelRef, level?: string) => void
   disabled?: boolean
   agents?: readonly AgentId[]
+  level?: string | null
   className: string
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
   const [starred, setStarred] = useStarredModels()
   useDescribedAgents()
-  const all = modelOnlyGroups(models, useMockedAgents())
+  const levelled = level !== undefined
+  const all = catalogueGroups(models, useMockedAgents(), levelled)
   const groups = agents
     ? all.filter((group) => {
         const agent = agentForProvider(group.id)
         return agent !== undefined && agents.includes(agent)
       })
     : all
+  const levelFor = (providerId: string, modelId: string) => {
+    if (!levelled) return undefined
+    if (level === null && value?.provider === providerId && value.modelId === modelId)
+      return undefined
+    const levels = startLevelsFor(listedModel(models, providerId, modelId))
+    return levels[offeredLevelIndex(levels, level ?? defaultThinkingLevel)]?.value
+  }
   return (
     <ModelLevelPicker
       disabled={disabled || !onChange}
+      open={open}
+      onOpenChange={onOpenChange}
+      swipeLevels={levelled}
       groups={groups}
       value={value ? { providerId: value.provider, modelId: value.modelId } : undefined}
-      onValueChange={({ providerId, modelId }) => {
-        const next = listedModel(models, providerId, modelId)
+      levelFor={(model, group) => levelFor(group.id, model.id)}
+      onValueChange={(chosen) => {
+        const next = listedModel(models, chosen.providerId, chosen.modelId)
         if (!next) return
-        onChange?.({ provider: next.provider, modelId: next.modelId })
+        onChange?.(
+          { provider: next.provider, modelId: next.modelId },
+          chosen.level ?? levelFor(next.provider, next.modelId),
+        )
       }}
       starred={starred.map(({ provider, modelId }) => ({
         providerId: provider,

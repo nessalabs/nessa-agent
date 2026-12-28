@@ -1,4 +1,3 @@
-//! The listener's accept policy, driven through a scripted accept port.
 use super::support::{sockets, FaultyStore, Fixture, WAIT};
 use nessa_auth::domain::pairing::ConsentClass;
 use nessa_auth::{
@@ -23,36 +22,24 @@ use std::{
 };
 use tokio::{sync::oneshot, time::Instant};
 
-/// OS codes the tests script, per platform.
 #[cfg(unix)]
 mod codes {
-    /// Per-connection network errors accept(2) passes back.
     pub const CONNECTION_FAILED: &[i32] = &[libc::EPROTO, libc::EHOSTUNREACH];
-    /// Resource exhaustion.
     pub const EXHAUSTED: &[i32] = &[libc::EMFILE, libc::ENFILE, libc::ENOBUFS, libc::ENOMEM];
-    /// The listening socket is invalid.
     pub const LISTENER_INVALID: i32 = libc::EBADF;
 }
 #[cfg(windows)]
 mod codes {
     pub const CONNECTION_FAILED: &[i32] = &[];
-    /// WSAEMFILE, WSAENOBUFS.
     pub const EXHAUSTED: &[i32] = &[10024, 10055];
-    /// WSAEBADF.
     pub const LISTENER_INVALID: i32 = 10009;
 }
-/// A code no platform uses.
 const UNRECOGNISED: i32 = 99_999;
 
-/// One step of a scripted accept port.
 enum Step {
-    /// The next accept returns this.
     Give(Accepted),
-    /// Wait for this signal before going on.
     Await(oneshot::Receiver<()>),
 }
-/// Hands out a fixed sequence of accept results, then waits forever. Records
-/// when each accept was asked for.
 struct ScriptedAccept {
     script: VecDeque<Step>,
     asked_at: Arc<Mutex<Vec<Instant>>>,
@@ -91,8 +78,6 @@ fn failed(kind: ErrorKind) -> Step {
     Step::Give(Accepted::AcceptFailed(IoError::from(kind)))
 }
 
-/// A device on its own OS thread: TLS, then Hello; reports whether the
-/// gateway answered.
 fn device_says_hello(stream: TcpStream, pin: [u8; 44]) -> oneshot::Receiver<bool> {
     let (answered, receiver) = oneshot::channel();
     std::thread::spawn(move || {
@@ -122,11 +107,6 @@ fn connections(fixture: &Fixture) -> Arc<NativeEnrollmentConnections> {
     ))
 }
 
-/// Paused time: each pause advances the clock by exactly its length, so the
-/// gaps between accepts are the backoff itself. A worker that finishes while
-/// the last accept is waiting is joined first, and that accept is asked for
-/// again at the same instant. Those re-entries are trailing `0ns` gaps; the
-/// scripted backoff is the prefix.
 #[tokio::test(start_paused = true)]
 async fn native_listener_skips_connection_failures_and_backs_off_on_exhaustion() {
     let fixture = Fixture::new().await;
@@ -146,7 +126,6 @@ async fn native_listener_skips_connection_failures_and_backs_off_on_exhaustion()
     let ms = Duration::from_millis;
     let mut script = Vec::new();
     let mut gaps = Vec::new();
-    // Per-connection failures are skipped: the next accept follows at once.
     let mut skipped = vec![
         failed(ErrorKind::ConnectionAborted),
         failed(ErrorKind::ConnectionReset),
@@ -160,7 +139,6 @@ async fn native_listener_skips_connection_failures_and_backs_off_on_exhaustion()
         script.push(step);
         gaps.push(ms(0));
     }
-    // Exhaustion and anything unrecognised pause: 50 ms doubling to 1 s.
     let mut paused: Vec<Step> = codes::EXHAUSTED
         .iter()
         .map(|code| os_error(*code))
@@ -178,14 +156,12 @@ async fn native_listener_skips_connection_failures_and_backs_off_on_exhaustion()
         script.push(step);
         gaps.push(ms(wait));
     }
-    // An accepted socket that cannot be prepared does not reset the backoff.
     script.push(Step::Give(Accepted::ConnectionUnusable(IoError::from(
         ErrorKind::Other,
     ))));
     gaps.push(ms(0));
     script.push(os_error(codes::EXHAUSTED[0]));
     gaps.push(ms(1000));
-    // A served connection resets it.
     script.push(Step::Give(Accepted::Connection(first_server)));
     gaps.push(ms(0));
     script.push(os_error(codes::EXHAUSTED[0]));
@@ -202,7 +178,6 @@ async fn native_listener_skips_connection_failures_and_backs_off_on_exhaustion()
         },
         |kind| panic!("listener stopped on {kind:?}"),
     ));
-    // Both connections after the failures are served.
     assert!(device_says_hello(first_device, pin).await.unwrap());
     assert!(device_says_hello(second_device, pin).await.unwrap());
     stop.send(()).unwrap();
@@ -237,7 +212,6 @@ async fn native_listener_stop_ends_a_pause() {
         },
         |kind| panic!("listener stopped on {kind:?}"),
     ));
-    // Stop 10 ms into the 50 ms pause.
     tokio::time::sleep(Duration::from_millis(10)).await;
     stop.send(()).unwrap();
     running.await.unwrap().unwrap();
@@ -267,8 +241,6 @@ async fn native_listener_stops_on_a_listening_socket_failure() {
         .await
         .unwrap();
     let pin = fixture.gateway.identity().public_spki();
-    // An admitted worker parks in its Hello's store read; then the listening
-    // socket fails.
     let (entered, release) = store.park_next_read();
     let (server, device) = sockets();
     let target = device.local_addr().unwrap();
@@ -286,7 +258,6 @@ async fn native_listener_stops_on_a_listening_socket_failure() {
     let outcome = tokio::time::timeout(
         WAIT,
         listener.run(OsEntropy::default, std::future::pending(), move |kind| {
-            // The admitted worker is still running: the drain has not happened.
             *report.lock().unwrap() = Some((kind, parked.parked()));
             release.send(()).ok();
         }),
@@ -296,7 +267,6 @@ async fn native_listener_stops_on_a_listening_socket_failure() {
     let expected = IoError::from_raw_os_error(codes::LISTENER_INVALID).kind();
     assert_eq!(outcome.unwrap_err().kind(), expected);
     assert_eq!(*reported.lock().unwrap(), Some((expected, true)));
-    // The admitted connection was woken and drained before `run` returned.
     assert!(!store.parked());
     let woken: Vec<_> = connections
         .wake_report()
@@ -306,7 +276,6 @@ async fn native_listener_stops_on_a_listening_socket_failure() {
         .collect();
     assert_eq!(woken, [target]);
     answered.await.ok();
-    // Admission is closed for good.
     let (late, _peer) = sockets();
     assert_eq!(
         connections
@@ -319,17 +288,9 @@ async fn native_listener_stops_on_a_listening_socket_failure() {
     fixture.gateway.shutdown().await;
 }
 
-/// A connection the relay joined is served like a direct one, on a relay
-/// permit of its own pool, in both directions (issue #266, slice R2a, row
-/// RL16): with all eight connection permits held by silent direct peers, a
-/// relayed device is still answered while a ninth direct one is refused;
-/// with all four relay permits held, a relayed connection is refused while
-/// the pools stay apart. The drain waits for every relay permit, even one
-/// not yet in a connection.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_listener_serves_relayed_connections_on_their_own_permits() {
     let fixture = Fixture::new().await;
-    // An open invitation, so a device's Hello is answered.
     fixture
         .gateway
         .create(
@@ -350,8 +311,6 @@ async fn native_listener_serves_relayed_connections_on_their_own_permits() {
         "the relay pool holds four"
     );
     let mut relayed = relayed.into_iter();
-    // Eight direct peers that connect and never speak hold every
-    // connection permit in TLS.
     let mut script = Vec::new();
     let mut silent = Vec::new();
     for _ in 0..8 {
@@ -393,8 +352,6 @@ async fn native_listener_serves_relayed_connections_on_their_own_permits() {
         "a relayed device is answered on its relay permit"
     );
     stop.send(()).unwrap();
-    // Three relay permits are still held, as by accepts under way: the
-    // drain waits for them.
     assert!(
         tokio::time::timeout(Duration::from_millis(200), &mut running)
             .await
@@ -411,11 +368,6 @@ async fn native_listener_serves_relayed_connections_on_their_own_permits() {
     fixture.gateway.shutdown().await;
 }
 
-/// Tunnel rows T1 and T3: a connection that came through the tunnel is
-/// served on its own pool of four, and a key holding no credential is
-/// closed right after TLS, before anything it sends is read. Pairing stays
-/// on the local network: even with an invitation open, its Hello is never
-/// answered, while the same Hello over a direct connection is.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_tunneled_key_with_no_credential_is_closed_before_its_first_request() {
     let fixture = Fixture::new().await;
@@ -484,7 +436,6 @@ async fn a_tunneled_key_with_no_credential_is_closed_before_its_first_request() 
     fixture.gateway.shutdown().await;
 }
 
-/// Every key holds a device credential: what a paired phone's key holds.
 struct EveryKeyIsPaired;
 impl nessa_device_pairing::infrastructure::ProtectedSessions for EveryKeyIsPaired {
     fn admits(
@@ -599,7 +550,7 @@ async fn spec_ndev_037_an_introduction_is_served_over_the_relay_but_not_the_tunn
         .unwrap()
         .is_err());
     assert_eq!(audit.records.lock().unwrap().len(), 1);
-    assert_eq!(fixture.registry.pending_pairings().unwrap().len(), 1);
+    assert_eq!(fixture.devices.pending_pairings().unwrap().len(), 1);
     stop.send(()).unwrap();
     tokio::time::timeout(WAIT, running)
         .await

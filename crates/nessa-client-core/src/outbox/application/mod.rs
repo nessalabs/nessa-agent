@@ -3,7 +3,7 @@
 //! ```text
 //! PhoneOutbox --> IntentStore
 //!      |              |
-//!      +-------> PhoneGateway (conversation.send, conversation.receipt)
+//!      +-------> PhoneGateway (sessions.send, sessions.getReceipt)
 //! ```
 //!
 //! Arrows are calls. The store is written before the gateway is asked.

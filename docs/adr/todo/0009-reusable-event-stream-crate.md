@@ -2,7 +2,7 @@
 
 > Current implementation: SDK conversations save semantic records on one SQLite
 > `event-stream` runtime, and committed records have bounded pull reads. The
-> gateway serves replay-to-live subscriptions of its bounded replacement views,
+> gateway tells followers its bounded replacement views,
 > folded from committed records ([record subscriptions](../../design/record-subscriptions.md),
 > #702), and the desktop workspace follows them instead of polling. See
 > [Current state](#current-state).
@@ -38,22 +38,22 @@ Merged integration:
   one SQLite runtime. Server composition opens it before listening and
   `ConversationService::shutdown` closes it after conversation owners retire.
   The writer is generic over `EventRuntime`
-  ([record_writer.rs](../../../crates/nessa-sdk/src/infrastructure/session_storage/record_writer.rs)).
+  ([record_writer.rs](../../../crates/nessa-session-store/src/record_writer.rs)).
   JSONL history is refused without import; an old lock file alone is not history.
 - [#293](https://github.com/nessalabs/nessa-agent/pull/293) (closed #276):
   `NessaRecordSource` serves bounded committed head/page reads from the same
   runtime to sync-engine's `RecordSource`, without a writer lease
-  ([record_source.rs](../../../crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs)).
+  ([record_source.rs](../../../crates/nessa-session-store/src/record_source.rs)).
 - [#299](https://github.com/nessalabs/nessa-agent/pull/299) (closed #294):
   streaming messages commit within 100 ms, 16 KiB or 64 messages.
 - [#319](https://github.com/nessalabs/nessa-agent/pull/319) (closed #315):
   bounded terminal discovery keyed by exact stream incarnation
-  ([terminal_discovery.rs](../../../crates/nessa-sdk/src/infrastructure/session_storage/terminal_discovery.rs)).
+  ([terminal_discovery.rs](../../../crates/nessa-session-store/src/terminal_discovery.rs)).
 
 [#702](https://github.com/nessalabs/nessa-agent/issues/702) adds
-`conversation.subscribe` and `conversation.subscribeList`: replay then live from
-the client's last applied cursor, in bounded frames, with a typed `lagging` end
-and resume, folded by the one conversation read path
+`conversation.followView`, and a follow of the list that is now
+`conversation.followList`: each view told whole as it
+changes, in bounded frames, folded by the one conversation read path
 ([record subscriptions](../../design/record-subscriptions.md)). They are built on
 the SDK's committed-change watches, registered before each read, and on bounded
 committed reads, not on `event-stream`'s own subscription API. The desktop
@@ -198,8 +198,8 @@ the tested platform/storage guarantees and limits.
    Measure performance with Nessa's expected workload and record the limits.
 
 Status of each gate on 2026-10-09 (tests are in the session storage files named
-above unless stated; the subscription tests are in
-`crates/nessa-gateway/tests/product/socket/subscriptions.rs`):
+above unless stated; the tests of followed views are in
+`crates/nessa-gateway/tests/product/socket/following/view.rs`):
 
 | Gate | Evidence or remaining gap |
 | --- | --- |
@@ -207,12 +207,12 @@ above unless stated; the subscription tests are in
 | Whole acceptance record | Evidenced: `input_receipt_report_and_settlement_round_trip_as_semantic_facts`, `child_process_replays_saved_record_history` (#290) |
 | Control and primary stream recovery | Gap: conversation streams recover after restart (`child_process_*`, `unknown_reset_is_reconciled_before_load`), but creation acceptance is in a separate durable creation audit, not a control stream; pending/empty creation recovery through records is untested |
 | Identical append retries | Evidenced: `sqlite_store_reconciles_lost_append_reply_without_a_second_record`, `completed_generation_retries_and_extends_without_duplicate_rows`, changed bytes in `a_large_fact_is_invisible_until_its_seal_and_detects_changed_bytes` |
-| Cursor errors | Evidenced: read sources type stale incarnation, reset/delete, pruned prefix, foreign scope and unknown target (`foreign_scope_and_physical_schema_are_refused`, `cached_old_incarnation_and_pruned_prefix_are_typed_refusals`, `partial_tail_preserves_hash_until_seal_and_unknown_target_stays_invalid`). A subscription refuses a cursor past the history (`a_cursor_ahead_of_history_is_refused`), replaces on another incarnation (`a_cursor_from_another_incarnation_gets_the_current_view`), and ends a lagging subscriber with a typed `lagging` and its last delivered cursor, from which it resumes (`a_frame_not_taken_in_time_ends_the_subscription_as_lagging`, `a_lagging_subscriber_resumes_from_its_cursor`) |
-| Replay/live changeover | Evidenced: wake sources are registered before the first read, so a commit during or after it wakes the next one (`replay_then_live_misses_no_commit_under_concurrent_writes`); a long history replays in bounded frames never behind the cursor (`a_long_history_replays_in_bounded_frames_and_never_behind_the_cursor`); live frames end at the view a cold full replay builds (`live_frames_and_a_cold_full_replay_build_the_same_view`). Pull reads hold a captured head under concurrent writes (`captured_head_and_historical_page_do_not_follow_a_later_suffix`, `discovery_finishes_captured_tail_under_new_writes_then_discovers_later_head`) |
+| Cursor errors | Evidenced: read sources type stale incarnation, reset/delete, pruned prefix, foreign scope and unknown target (`foreign_scope_and_physical_schema_are_refused`, `cached_old_incarnation_and_pruned_prefix_are_typed_refusals`, `partial_tail_preserves_hash_until_seal_and_unknown_target_stays_invalid`). A followed view has no cursor to go on from: a follower that was too slow comes back to the newest one (`a_view_not_taken_in_time_ends_the_follow_to_come_back`, `a_slow_caller_that_comes_back_gets_the_newest_view`). A place in a chat's events that belongs to another history starts afresh (FOLLOW-037) |
+| Replay/live changeover | Evidenced: wake sources are registered before the first read, so a commit during or after it wakes the next one (`follows_opened_while_turns_run_miss_no_commit`); a long history is read in bounded parts (`a_long_history_is_read_in_bounded_parts_and_only_forward`); live frames end at the view a cold full replay builds (`live_frames_and_a_cold_full_replay_build_the_same_view`). Pull reads hold a captured head under concurrent writes (`captured_head_and_historical_page_do_not_follow_a_later_suffix`, `discovery_finishes_captured_tail_under_new_writes_then_discovers_later_head`) |
 | Exclusive store ownership | Evidenced: same and child-process `StorageError::Busy` in `initialize_exposes_single_sqlite_owner_and_shutdown_is_repeatable` |
 | Lost acknowledgements | Evidenced: `lost_abort_acknowledgement_reopens_with_one_terminal_marker`, `durable_receiver_restarts_mid_fact_and_after_lost_apply_reply`, #299 lost-acknowledgement regressions |
 | Storage failures | Evidenced for writes: `rejected_write_keeps_prior_state_until_retry_after_reopen`, `physical_conflict_fences_live_load_and_later_saves`, #299 stalled-save and Stop regressions. Gap: no evidence classifies a failure as one stream or the whole store |
-| Slow subscribers (evidence refreshed 2026-10-15, #935) | Evidenced: one frame in flight per subscription; changes while it waits inside the delivery budget coalesce through the shared subscription loop (`changes_while_a_catalog_frame_waits_collapse_into_one_frame`, controlled catalog changes), with real durable view/cursor integration covered separately by `replay_then_live_misses_no_commit_under_concurrent_writes`; a frame not taken within the published delivery timeout ends the subscription `lagging` (`an_untaken_frame_ends_lagging_with_the_last_written_cursor` in `product/subscription/target.rs`); a stalled socket delays no commit and no other subscriber (`one_stalled_socket_delays_no_commit_and_no_other_subscriber`); source admission is bounded (`busy_source_refuses_excess_reads_and_full_queue_does_not_hold_shutdown`) |
+| Slow subscribers (evidence refreshed 2026-10-15, #935) | Evidenced: one frame in flight per follow; changes while it waits lead to one more read; a frame not taken in time ends the follow, to be opened again (`a_view_not_taken_in_time_ends_the_follow_to_come_back`); a stalled socket delays no commit and no other follow (`one_stalled_socket_delays_no_commit_and_no_other_follow`); source admission is bounded (`busy_source_refuses_excess_reads_and_full_queue_does_not_hold_shutdown`) |
 | Restart and shutdown | Evidenced: `child_process_*`, `restarted_process_revalidates_durable_stream_in_bounded_steps`, `storage_shutdown_waits_for_source_join_after_caller_cancellation`, server shutdown-report tests in `composition/root.rs`. Process restart only; power loss is not claimed |
 | Application/store isolation | Gap: composition gives each instance its own store root; no test runs two instances side by side |
 | Expected-workload performance | Partly: #299 measured local commit latency (p95 108 ms over 64 commits), #293 counted receiver bytes, #319 bounds discovery work. #702 measured commit-to-frame latency on the largest realistic fixture, not a real conversation: 990 turns (1,980 messages, answers of about 2 KiB; a conversation has no turn limit since #1699), then 30 live turns followed by one subscriber over a real socket. First frame 17.7 ms (57,054 bytes); commit to frame p50 26.7 ms, p95 30.4 ms, max 31.4 ms; debug build, one machine (`measure_commit_to_frame_latency_on_the_largest_realistic_fixture`, ignored, run by hand). Gap: many conversations at once are not measured, and remote delivery is #262 |

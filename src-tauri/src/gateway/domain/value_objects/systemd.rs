@@ -1,13 +1,6 @@
-//! Validated systemd identities carried by the portable lifecycle journal.
-//!
-//! These values describe native facts without reading D-Bus or the filesystem.
-//! Infrastructure parses outside representations and constructs them; the
-//! journal uses the same constructors when restoring persisted records.
-
 use super::ReconciliationTarget;
 use std::{error::Error, fmt};
 
-/// Canonical, non-template systemd service unit owned by this gateway.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SystemdUnitName(String);
 
@@ -39,7 +32,6 @@ impl SystemdUnitName {
     }
 }
 
-/// One exact systemd user-manager process behind the well-known bus name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SystemdManagerIdentity {
     unique_name: String,
@@ -83,7 +75,6 @@ impl SystemdManagerIdentity {
     }
 }
 
-/// systemd's 16-byte invocation identity for one service process incarnation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SystemdInvocationId([u8; 16]);
 
@@ -110,14 +101,12 @@ impl SystemdInvocationId {
     }
 }
 
-/// Native manager operation whose returned job is correlated separately.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SystemdJobOperation {
     Start,
     Stop,
 }
 
-/// Fixed conflict policy for this bounded adapter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(
     not(any(target_os = "macos", target_os = "linux")),
@@ -130,7 +119,6 @@ pub enum SystemdJobMode {
     Fail,
 }
 
-/// Closed physical state of the named unit at one fresh observation boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(
     not(any(target_os = "macos", target_os = "linux")),
@@ -183,7 +171,6 @@ impl SystemdUnitState {
     }
 }
 
-/// Terminal `JobRemoved` evidence emitted by one systemd manager.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SystemdJobTerminal {
@@ -273,7 +260,6 @@ impl SystemdJobTerminal {
     }
 }
 
-/// Domain classification of a terminal against both its plan and returned attempt.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SystemdJobConclusion {
@@ -297,7 +283,6 @@ impl SystemdJobMode {
     }
 }
 
-/// Identity returned by `StartUnit` or `StopUnit` before terminal observation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SystemdJobAttempt {
     manager: SystemdManagerIdentity,
@@ -415,7 +400,6 @@ impl SystemdJobAttempt {
     }
 }
 
-/// Exact native state that may corroborate one portable incarnation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SystemdRuntimeObservation {
     target: ReconciliationTarget,

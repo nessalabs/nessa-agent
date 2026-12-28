@@ -1,4 +1,3 @@
-//! Indexed reference accounting and restoration of its canonical schema.
 use super::{
     super::{invalid, unavailable, uuid},
     read,
@@ -7,7 +6,7 @@ use crate::application::{
     OutboxError, MAX_REGISTRATIONS, MAX_SOURCE_RESETS, PENDING_LIMIT, RETAINED_LIMIT,
     SOURCE_RESET_BYTES,
 };
-use nessa_local_database::rusqlite::{Connection, OptionalExtension};
+use nessa_data::local::rusqlite::{Connection, OptionalExtension};
 
 pub(in super::super) fn check_capacity(
     connection: &Connection,

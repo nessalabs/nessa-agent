@@ -5,8 +5,9 @@ import {
   pageTokensCss,
   pageTokensStyleId,
   type PageHostContext,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { appDocument, cspPolicy } from "../model/csp"
+import { framePressed, holdsItsPress, type FramePress } from "../../../adapters/titlebar"
 import { underCover } from "../../../ui/cover"
 import { copyJson, refuseFor } from "../model/json-rpc"
 import { openAsk } from "../model/open-ask"
@@ -21,12 +22,19 @@ export const pageOpenLink = "ui/open-link"
 export const pageOpen = pageMessages.open
 export const pageSaveFile = "ui/save-file"
 export const pagePressed = "ui/pressed"
+export const pageTitlebar = "ui/titlebar"
+export const titlebarTaken = "nessa/titlebar-taken"
+export const pageActivated = "ui/activated"
 export const pageFocused = "ui/focused"
 export const pageKey = "ui/key"
 export const keyboardReturned = "nessa/keyboard-returned"
 export const hostContextNotification = pageMessages.hostContext
 export const pageCall = pageMessages.call
+export const pagePick = pageMessages.pick
+export const pageLive = pageMessages.live
+export const pageForget = pageMessages.forget
 export const pageListening = pageMessages.ready
+export const pageFollowHeard = pageMessages.followHeard
 
 export interface HeardCall {
   readonly id: unknown
@@ -48,8 +56,14 @@ function isWait(value: unknown): value is number | undefined {
 export interface FrameBridgeLink {
   opened(post: (message: unknown) => void): void
   listening(): void
+  pressed(): void
   heard(call: HeardCall): void
+  forgotten(id: unknown): void
+  followHeard(): void
+  live(said: unknown): void
+  attended(): void
   open(id: unknown, reference: unknown, show: () => string | undefined): void
+  pick(id: unknown, params: unknown): void
   left(): void
 }
 
@@ -70,7 +84,7 @@ export function heardCall(data: unknown): HeardCall {
 }
 
 const MAX_EXPORT_BYTES = 2 * 1024 * 1024
-const SAFE_EXPORT_MIMES = new Set([
+const SAFE_EXPORT_MIMES: ReadonlySet<string> = new Set([
   "text/csv",
   "text/markdown",
   "text/plain",
@@ -132,6 +146,7 @@ const NESSA_HOST_TOKENS = [
   "--desktop-hover",
   "--desktop-selected",
   "--nessa-font-sans",
+  "--nessa-font-mono",
   "--font-sans",
   "--font-mono",
 ] as const
@@ -154,7 +169,9 @@ document.currentScript.remove();
 var host=parent,proof=${JSON.stringify(proof)},field=null;
 window.addEventListener("focusin",function(event){field=event.target},true);
 window.addEventListener("message",function(event){
-if(event.source!==host||!event.data||event.data.method!=="${keyboardReturned}")return;
+if(event.source!==host||!event.data)return;
+if(event.data.method==="${titlebarTaken}"){event.stopImmediatePropagation();getSelection().removeAllRanges();return}
+if(event.data.method!=="${keyboardReturned}")return;
 event.stopImmediatePropagation();
 window.focus();
 if(field&&field.isConnected)field.focus({preventScroll:true})
@@ -162,6 +179,27 @@ if(field&&field.isConnected)field.focus({preventScroll:true})
 window.addEventListener("pointerdown",function(event){
 field=null;
 if(event.isTrusted)host.postMessage({jsonrpc:"2.0",method:"${pagePressed}",params:{proof:proof}},"*")
+},true);
+var pressing=false,call=Reflect.apply,matches=Element.prototype.matches,path=Event.prototype.composedPath,styleOf=getComputedStyle,left=Object.getOwnPropertyDescriptor(MouseEvent.prototype,"clientX").get,top=Object.getOwnPropertyDescriptor(MouseEvent.prototype,"clientY").get;
+function titlebar(said){host.postMessage({jsonrpc:"2.0",method:"${pageTitlebar}",params:{proof:proof,said:said}},"*")}
+function at(event){return{x:call(left,event,[]),y:call(top,event,[])}}
+window.addEventListener("mousedown",function(event){
+pressing=event.isTrusted&&event.button===0;
+if(!pressing)return;
+var root=document.documentElement,under=call(path,event,[]).filter(function(each){return each.nodeType===1});
+titlebar({type:"press",at:at(event),clicks:event.detail,control:under.some(function(each){return call(matches,each,[${JSON.stringify(holdsItsPress)}])}),scrollEnds:under.filter(function(each){return each===root?root.scrollHeight>innerHeight:each.scrollHeight>each.clientHeight&&/auto|scroll/.test(styleOf(each).overflowY)}).map(function(each){return each===root?innerWidth:each.getBoundingClientRect().right})})
+},true);
+window.addEventListener("mousemove",function(event){
+if(!pressing||!event.isTrusted)return;
+pressing=(event.buttons&1)===1;
+titlebar({type:"move",at:at(event),held:pressing})
+},true);
+window.addEventListener("mouseup",function(event){
+if(pressing&&event.isTrusted)titlebar({type:"release",at:at(event)});
+pressing=false
+},true);
+window.addEventListener("keydown",function(event){
+if(event.isTrusted&&!event.repeat&&(event.key==="Enter"||event.key===" "))host.postMessage({jsonrpc:"2.0",method:"${pageActivated}",params:{proof:proof}},"*")
 },true);
 window.addEventListener("focus",function(){
 host.postMessage({jsonrpc:"2.0",method:"${pageFocused}"},"*")
@@ -186,7 +224,18 @@ function sanitizeCssValue(value: string): string {
   return value.replace(/[<>};]/g, "").trim()
 }
 
-export function readNessaHostTheme(doc: Document): PageHostContext {
+const seeThrough = /^$|^transparent$|^rgba\(|\//
+
+function standsOn(element: Element): string | undefined {
+  const view = element.ownerDocument.defaultView
+  for (let at: Element | null = element; at && view; at = at.parentElement) {
+    const color = view.getComputedStyle(at).backgroundColor
+    if (!seeThrough.test(color)) return color
+  }
+  return undefined
+}
+
+export function readNessaHostTheme(doc: Document, frame?: Element): PageHostContext {
   const root = doc.documentElement
   const surface = doc.querySelector("[data-surface]")
   const surfaceTheme = surface?.getAttribute("data-desktop-theme")
@@ -206,6 +255,9 @@ export function readNessaHostTheme(doc: Document): PageHostContext {
     const value = sanitizeCssValue(raw)
     if (value) tokens[name] = value
   }
+  const ground = frame && standsOn(frame)
+  if (ground) tokens["--background"] = sanitizeCssValue(ground)
+  if (frame) tokens["--nessa-page-ground"] = "transparent"
   return { theme, tokens }
 }
 
@@ -218,14 +270,19 @@ export function sandboxedDocument(
   hostTheme?: PageHostContext,
   host?: { readonly proof: string; readonly key?: ChordEvent },
   client?: string,
+  fonts?: string,
 ): string {
   const tokens = hostTheme
     ? `<style id="${pageTokensStyleId}">${pageTokensCss(hostTheme)}</style>`
     : ""
+  const faces = fonts === undefined ? "" : `<style>${fonts}</style>`
   const presses = host ? pressScript(host.proof) : ""
   const keys = host?.key ? keyScript(host.key, host.proof) : ""
   const nessa = client === undefined ? "" : clientScript(client)
-  return appDocument(tokens + linkScript + presses + keys + nessa + html, noNetwork)
+  return appDocument(
+    tokens + faces + linkScript + presses + keys + nessa + html,
+    noNetwork,
+  )
 }
 
 export function openableLink(url: unknown): string | undefined {
@@ -248,6 +305,39 @@ function methodOf(data: unknown): { method: string; params: unknown } | undefine
     : undefined
 }
 
+function titlebarPress(params: unknown): FramePress | undefined {
+  const said = (params as { said?: unknown } | undefined)?.said as
+    Record<string, unknown> | undefined
+  if (!said || typeof said !== "object") return undefined
+  const { x, y } = (said.at ?? {}) as { x?: unknown; y?: unknown }
+  if (typeof x !== "number" || typeof y !== "number") return undefined
+  const at = { x, y }
+  switch (said.type) {
+    case "press":
+      return y >= 0 &&
+        typeof said.clicks === "number" &&
+        typeof said.control === "boolean" &&
+        Array.isArray(said.scrollEnds) &&
+        said.scrollEnds.every((end) => typeof end === "number")
+        ? {
+            type: "press",
+            at,
+            clicks: said.clicks,
+            control: said.control,
+            scrollEnds: said.scrollEnds,
+          }
+        : undefined
+    case "move":
+      return typeof said.held === "boolean"
+        ? { type: "move", at, held: said.held }
+        : undefined
+    case "release":
+      return { type: "release", at }
+    default:
+      return undefined
+  }
+}
+
 export function SandboxedDocumentFrame({
   html,
   title,
@@ -267,6 +357,7 @@ export function SandboxedDocumentFrame({
   onCrashed,
   bridge,
   client,
+  fonts,
   dataAttributes,
 }: {
   html: string
@@ -287,6 +378,7 @@ export function SandboxedDocumentFrame({
   onCrashed?: () => void
   bridge?: FrameBridgeLink
   client?: string
+  fonts?: string
   dataAttributes?: Readonly<Record<string, string>>
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
@@ -298,6 +390,8 @@ export function SandboxedDocumentFrame({
   hostKeyRef.current = hostKey
   const clientRef = useRef(client)
   clientRef.current = client
+  const fontsRef = useRef(fonts)
+  fontsRef.current = fonts
   const callbacks = useRef({
     onOpenLink,
     onOpen,
@@ -390,8 +484,9 @@ export function SandboxedDocumentFrame({
         ready.current = true
         proof = crypto.randomUUID()
         const hostTheme = injectRef.current
-          ? readNessaHostTheme(element.ownerDocument)
+          ? readNessaHostTheme(element.ownerDocument, element)
           : undefined
+        if (hostTheme) element.style.colorScheme = hostTheme.theme
         element.contentWindow?.postMessage(
           {
             jsonrpc: "2.0",
@@ -402,6 +497,7 @@ export function SandboxedDocumentFrame({
                 hostTheme,
                 { proof, key: hostKeyRef.current },
                 clientRef.current,
+                fontsRef.current,
               ),
               policy: cspPolicy(noNetwork),
               allow: "",
@@ -448,7 +544,7 @@ export function SandboxedDocumentFrame({
               : "not_focused",
           )
         else if (refused && (typeof id === "string" || typeof id === "number"))
-          poster.current(refuseFor(id, refused))
+          poster.current(refuseFor(id, refused, { applied: "no" }))
       } else if (
         message.method === pageSaveFile &&
         view.document.activeElement === element
@@ -456,9 +552,23 @@ export function SandboxedDocumentFrame({
         const file = exportableFile(message.params)
         if (file) callbacks.current.onSaveFile?.(file)
       } else if (message.method === pagePressed) {
-        if (proven(message.params)) guard.current?.pressed()
+        if (!proven(message.params)) return
+        guard.current?.pressed()
+        callbacks.current.bridge?.pressed()
+      } else if (message.method === pageTitlebar) {
+        const press = titlebarPress(message.params)
+        if (
+          press &&
+          proven(message.params) &&
+          !underCover(element) &&
+          framePressed(element, press)
+        )
+          poster.current?.({ jsonrpc: "2.0", method: titlebarTaken, params: {} })
+      } else if (message.method === pageActivated) {
+        if (proven(message.params)) callbacks.current.bridge?.pressed()
       } else if (message.method === pageFocused) {
         guard.current?.focused(event.timeStamp)
+        callbacks.current.bridge?.attended()
       } else if (message.method === pageKey) {
         if (hasKeyboard() && proven(message.params)) callbacks.current.onHostKey?.()
       } else if (message.method === pageListening && poster.current) {
@@ -466,6 +576,22 @@ export function SandboxedDocumentFrame({
         callbacks.current.bridge?.listening()
       } else if (message.method === pageCall && poster.current) {
         callbacks.current.bridge?.heard(heardCall(event.data))
+      } else if (message.method === pagePick && poster.current) {
+        const { id } = event.data as { id?: unknown }
+        const { bridge: link } = callbacks.current
+        if (link && hasKeyboard()) link.pick(id, copyJson(message.params))
+        else if (typeof id === "string" || typeof id === "number")
+          poster.current(
+            refuseFor(id, link ? "not_focused" : "unavailable", { applied: "no" }),
+          )
+      } else if (message.method === pageFollowHeard && poster.current) {
+        callbacks.current.bridge?.followHeard()
+      } else if (message.method === pageLive && poster.current) {
+        callbacks.current.bridge?.live(message.params)
+      } else if (message.method === pageForget && poster.current) {
+        callbacks.current.bridge?.forgotten(
+          (message.params as { id?: unknown } | undefined)?.id,
+        )
       }
     }
 
@@ -485,7 +611,8 @@ export function SandboxedDocumentFrame({
     const doc = element.ownerDocument
     const sendHostContext = () => {
       if (!ready.current) return
-      const next = readNessaHostTheme(doc)
+      const next = readNessaHostTheme(doc, element)
+      element.style.colorScheme = next.theme
       element.contentWindow?.postMessage(
         {
           jsonrpc: "2.0",

@@ -105,14 +105,6 @@ pub fn validate_cookie_value(output: &[u8]) -> Option<&[u8]> {
     Some(trimmed)
 }
 
-/// The helper's stdout as a cookie value: one trailing line end is removed,
-/// and what is left must be 1 to [`MAX_COOKIE_VALUE_BYTES`] cookie-octet
-/// bytes.
-pub fn cookie_value(output: &[u8]) -> Option<String> {
-    let trimmed = validate_cookie_value(output)?;
-    String::from_utf8(trimmed.to_vec()).ok()
-}
-
 /// The helper's stdout as one value per declared cookie, in declared order.
 pub fn cookie_values<'a>(
     declared: &'a [HelperCookie],
@@ -596,9 +588,9 @@ pub fn desk_reset<W>(slots: &mut [HelperSlot<W>]) {
 #[cfg(test)]
 mod tests {
     use super::{
-        cookie_value, desk_applied, desk_finished, desk_not_applied, desk_reset, slot_navigate,
-        ApplyFault, FixedWaiting, HelperSlot, RunFault, RunId, SlotFinished, SlotNavigated,
-        HELPER_RETRY_MS,
+        desk_applied, desk_finished, desk_not_applied, desk_reset, slot_navigate,
+        validate_cookie_value, ApplyFault, FixedWaiting, HelperSlot, RunFault, RunId, SlotFinished,
+        SlotNavigated, HELPER_RETRY_MS,
     };
 
     #[test]
@@ -655,8 +647,8 @@ mod tests {
 
     #[test]
     fn cookie_value_trims_single_crlf() {
-        assert_eq!(cookie_value(b"abc123\r\n").as_deref(), Some("abc123"));
-        assert_eq!(cookie_value(b"abc123\n\n"), None);
-        assert_eq!(cookie_value(b""), None);
+        assert_eq!(validate_cookie_value(b"abc123\r\n"), Some(&b"abc123"[..]));
+        assert_eq!(validate_cookie_value(b"abc123\n\n"), None);
+        assert_eq!(validate_cookie_value(b""), None);
     }
 }

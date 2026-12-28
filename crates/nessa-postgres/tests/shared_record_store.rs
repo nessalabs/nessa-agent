@@ -1,13 +1,11 @@
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::{
+    providers::ProviderIdentity,
+    sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage, StorageError},
+};
 use nessa_deployment::DeploymentId;
 use nessa_postgres::{record_store, DeploymentSchemas, Pool, PoolOptions};
-use nessa_sdk::{
-    application::agent_execution::{
-        providers::ProviderIdentity,
-        sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage, StorageError},
-    },
-    domain::agent_execution::sessions::SessionId,
-    infrastructure::session_storage::RecordStorage,
-};
+use nessa_session_store::RecordStorage;
 
 fn pool() -> Option<Pool> {
     let url = std::env::var("NESSA_POSTGRES_URL").ok()?;

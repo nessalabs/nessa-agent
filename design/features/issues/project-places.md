@@ -77,7 +77,7 @@ lead chat starts on the gateway that holds the issue (project-place-starts:
 - **PROJ-014** [model]: In the model of the project's home moving and the coordinator chat beginning on different places, a draft is kept on the home last read, a chat started from a draft starts there, and a window that has read the chats shows a coordinator chat that began.
   Model rules: desktop-workspace-project-place-starts#DraftAtHome, desktop-workspace-project-place-starts#StartsAtHome, desktop-workspace-project-place-starts#ShownBegun
   Tier: pr
-- **PROJ-015**: A tab dragged onto the pill at the strip's right end, or parked with ⌥⌘P, leaves the strip and stays on that project's pill; clicking it on the pill shows it in place, with no strip tab in front, until another place is chosen; dragging it onto the strip moves it back, a chat or terminal to its own project; a parked chat or terminal that ends leaves the pill (Saurav, 2026-12-17: "park the browser at the top", parked items per project) ([project tab places](../../../docs/state/services/desktop/workspace/project-tab-places.md)).
+- **PROJ-015**: A tab dragged onto the pill at the strip's right end, or parked with ⌥⌘P, leaves the strip and stays on that project's pill; clicking it on the pill shows it in place, with no strip tab in front, until another place is chosen; while shown, the pill is only as wide as the tab's name needs, up to a limit past which the name is cut off (Saurav, 2026-12-25); dragging it onto the strip moves it back, a chat or terminal to its own project; a parked chat or terminal that ends leaves the pill (Saurav, 2026-12-17: "park the browser at the top", parked items per project) ([project tab places](../../../docs/state/services/desktop/workspace/project-tab-places.md)).
   Required scenarios: park-key-moves-the-tab-to-the-pill
   Check: `src/desktop/issues/adapters/store/places-parking.test.ts`.
   Tier: full
@@ -90,10 +90,14 @@ lead chat starts on the gateway that holds the issue (project-place-starts:
   Tier: full
 - **PROJ-018**: A project's icon is a picture the gateway finds inside the project's folder and resources: an app icon, then a site icon, then a logo, ranked by name and size, never through a link that leads outside them and never a picture over 1 MiB; the window shows it fitted to 128 px, and a project with none shows its initial (Saurav, 2026-12-18: icons are found server side).
   Required scenarios: icon-from-the-project-folder
-  Check: `cargo test -p nessa-conversation --lib project_icon` (ranking) and `project_icons` (`reads_only_inside_the_root`), `cargo test -p nessa-gateway --lib icon_tests`.
+  Check: `cargo test -p nessa-conversation --lib project_icon` (ranking), `cargo test -p nessa-conversation-stores --lib project_icons` (`reads_only_inside_the_root`), `cargo test -p nessa-gateway --lib icon_tests`.
   Tier: full
 - **PROJ-019**: Right-clicking a Recents row offers Close tab; a row that holds one chat also offers that chat's own menu, and its Delete, once confirmed, deletes the chat and the row leaves Recents (Saurav, 2026-12-18: "right click … ability to delete … chats").
   Required scenarios: recents-row-menu-deletes-the-chat
+  Tier: full
+- **PROJ-020**: Wherever a row of tabs is drawn, in a project or in Recents, ⌘1 to ⌘9 (Control elsewhere) go to the tab in that place, counted from the left with the home tab first; parked tabs are not counted, 9 is the ninth tab and not the last, and a number with no tab does nothing. It works with the caret in the message box or a terminal and, on a Mac, with the keyboard inside a web page. Where no tabs are drawn, ⌘1 to ⌘4 go to that pane as before (Saurav, 2026-12-25: "whenever i am in this view weather its project or recent command 1 should take me. to first tab commnd 2 to second and so on until 9th").
+  Required scenarios: number-key-picks-the-tab-in-that-place
+  Check: `src/desktop/issues/ui/project-terminal-tabs.test.tsx`, `src/desktop/issues/ui/tab-keys.test.ts`, `src-tauri/src/app_menu.rs`.
   Tier: full
 
 ## Chaos envelope

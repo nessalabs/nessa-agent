@@ -1,16 +1,20 @@
 use async_trait::async_trait;
 
 use super::store::EgressStoreError;
-use crate::domain::{BudgetScope, CostLimit, LimitPeriod, LimitsAt};
+use crate::domain::{BudgetScope, CostLimitChange, CostMicros, LimitActor, LimitPeriod, LimitsAt};
 
 #[async_trait]
 pub trait CostLimitStore: Send + Sync + 'static {
     async fn list(&self) -> Result<LimitsAt, EgressStoreError>;
+    async fn changes(&self) -> Result<Vec<CostLimitChange>, EgressStoreError>;
     async fn put(
         &self,
         request: &str,
         expected: u64,
-        limit: &CostLimit,
+        scope: &BudgetScope,
+        period: LimitPeriod,
+        limit: CostMicros,
+        actor: &LimitActor,
     ) -> Result<LimitApplied, EgressStoreError>;
     async fn remove(
         &self,
@@ -18,7 +22,7 @@ pub trait CostLimitStore: Send + Sync + 'static {
         expected: u64,
         scope: &BudgetScope,
         period: LimitPeriod,
-        by: &str,
+        actor: &LimitActor,
     ) -> Result<LimitApplied, EgressStoreError>;
     async fn replayed(
         &self,

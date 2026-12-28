@@ -8,14 +8,14 @@ provider name or model is still refused.
 
 Issue [#1071](https://github.com/nessalabs/nessa-agent/issues/1071). The
 fingerprint's inputs are listed once, on `fingerprint` in
-`crates/nessa-sdk/src/infrastructure/acp/sessions/identity.rs`. This note is
+`crates/nessa-acp/src/sessions/identity.rs`. This note is
 the state table for what `SessionManager::prepare` and `attach` do with that
 fingerprint (gate 15).
 
 ## What selects a saved native session
 
 The restoration fingerprint's inputs are listed once, on `fingerprint` in
-`crates/nessa-sdk/src/infrastructure/acp/sessions/identity.rs`. This is that
+`crates/nessa-acp/src/sessions/identity.rs`. This is that
 list.
 
 In the restoration identity:
@@ -106,7 +106,7 @@ belongs to the previous context.
    when no provider is attached. `wire_view` puts that model on the view.
    The desktop reads it. It does not substitute the catalogue default.
 6. A model change that the window does not send, or that the gateway refuses
-   as `conversation_configuration_changed`, says the chat cannot be reopened.
+   as `session_setup_changed`, says the chat cannot be reopened.
    An uncertain model change that is not that refusal still says the change
    is not confirmed.
 7. The executable path, the staged-runtime arguments composition recorded,

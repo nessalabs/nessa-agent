@@ -4,7 +4,7 @@
 \* fresh and stale, and "failed" for unreachable and rate limited: the
 \* sheet treats each pair alike apart from the words it shows. The gateway's held
 \* read (IssueLinkedWork.tla) only moves forward, and each new read raises
-\* issue.githubChanged; the sheet asks again for each, one ask at a time.
+\* a new mark in issues.follow; the sheet asks again for each, one ask at a time.
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS MaxSeq, MaxAt
@@ -61,7 +61,7 @@ Close ==
   /\ win' = [Closed EXCEPT !.seq = win.seq] /\ notice' = FALSE /\ peak' = 0
   /\ UNCHANGED <<srvHas, srvAt, asks, replies>>
 
-\* issue.githubChanged: ask now, or once the ask that is out is answered.
+\* A new mark: ask now, or once the ask that is out is answered.
 Notice ==
   /\ notice /\ win.open /\ notice' = FALSE
   /\ IF win.inflight

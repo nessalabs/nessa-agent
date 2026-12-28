@@ -1,7 +1,7 @@
 //! Account introductions: a phone signed in to the gateway's Nessa Cloud
 //! account asks to pair, and the gateway's single owner is shown the request.
 //!
-//! The account check (issuer token, phone signature, same user) is the
+//! The account check (same account, a row on its device list, the phone's signature) is the
 //! introduction verifier's, outside Auth. This use case owns what happens to
 //! a verified introduction: the owner it is made for, the record, and the
 //! caps that keep introductions from crowding out code pairing.
@@ -18,16 +18,16 @@ use crate::{
     },
 };
 
-/// Most introduced enrollments waiting for the owner at once. `pairing.waiting`
+/// Most introduced enrollments waiting for the owner at once. `pairings.waitingChanged`
 /// carries all of them, so its list is always whole.
 pub const MAX_OPEN_INTRODUCTIONS: usize = 4;
 
 /// How long after the owner declines a phone the same phone is refused.
 pub const DECLINE_COOL_DOWN_MS: u64 = 600_000;
 
-/// An introduction the verifier accepted: the token verified under the
-/// issuer, it is for this gateway's account, and the phone's account key
-/// signed this gateway's native key and the connection's device key.
+/// An introduction the verifier accepted: the phone is of this gateway's
+/// account, by the account's device list, and the phone's key signed this gateway's native key and the connection's
+/// device key.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct VerifiedIntroduction {
     phone_key: [u8; 32],
@@ -38,7 +38,7 @@ pub struct VerifiedIntroduction {
 }
 impl VerifiedIntroduction {
     /// Facts the introduction verifier checked. `digest` is SHA-256 of the
-    /// phone token the introduction was signed over.
+    /// statement the phone signed.
     pub fn new(
         phone_key: [u8; 32],
         device_name: String,
@@ -54,7 +54,7 @@ impl VerifiedIntroduction {
             digest,
         }
     }
-    /// The phone's Nessa Cloud account key.
+    /// The phone's Nessa Cloud key.
     pub fn phone_key(&self) -> &[u8; 32] {
         &self.phone_key
     }
@@ -70,7 +70,7 @@ impl VerifiedIntroduction {
     pub fn attempt(&self) -> AttemptId {
         self.attempt
     }
-    /// SHA-256 of the phone token.
+    /// SHA-256 of the signed statement.
     pub fn digest(&self) -> &[u8; 32] {
         &self.digest
     }

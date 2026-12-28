@@ -1,4 +1,3 @@
-//! Physical admission owns effect capture even after the calling future ends.
 use super::{NativeClientError, NativeEnrollmentClient};
 #[cfg(feature = "test-support")]
 use crate::retained::joined_status::JoinedRecordFixture;
@@ -444,7 +443,6 @@ async fn joined_pinned_status_delivers_one_authenticated_refusal_without_replay(
         Arc::new(Time),
     );
 
-    // The owner selected a different pin: refuse before any TCP connection.
     let other = NativeIdentity::generate(&mut OsEntropy)
         .unwrap()
         .public_spki();
@@ -463,8 +461,6 @@ async fn joined_pinned_status_delivers_one_authenticated_refusal_without_replay(
     listener.set_nonblocking(true).unwrap();
     assert!(matches!(listener.accept(),Err(e) if e.kind()==std::io::ErrorKind::WouldBlock));
 
-    // Use the same accepted socket for relay framing, pinned TLS and canonical
-    // status. A received application refusal is authoritative for this attempt.
     listener.set_nonblocking(false).unwrap();
     let peer = std::thread::spawn(move || {
         let (mut socket, _) = listener.accept().unwrap();
@@ -709,11 +705,11 @@ async fn joined_record_selection_admits_one_dial_only_for_current_matching_autho
             "pending" => Ok(NativePairingStatus::Pending(intent)),
             _ => Ok(NativePairingStatus::Active {
                 consent: Box::new(
-                    DisclosedConsent::new(
+                    DisclosedConsent::with_grants(
                         intent,
                         AudienceId::new("gateway").unwrap(),
                         ConsentClass::DeviceRead
-                            .grant(Resource::new(
+                            .grants(Resource::new(
                                 OrganizationId::new("org").unwrap(),
                                 ResourceId::new("owner").unwrap(),
                             ))

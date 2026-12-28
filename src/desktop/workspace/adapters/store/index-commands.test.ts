@@ -1,5 +1,4 @@
-/** The index commands: loading, a read overtaken, following, marking read, and a resync. */
-import type { AgentsDescribeResult } from "@nessa/client"
+import type { AgentsListDetailsResult } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import described from "../../../../../protocol/defaults/agents-described.json"
 import { learnAgents } from "../../../../onboarding/model/onboarding"
@@ -68,6 +67,34 @@ describe("loading", () => {
   })
 })
 
+describe("CHATMOVE-009: a chat that moved while it was open", () => {
+  it("is read where it runs now when it is shown again", async () => {
+    const source = fakeSource()
+    const { store } = await ready(source)
+    store.dispatch(followWorkspace())
+    const heldAt = () => store.getState().workspace.transcripts.a?.gatewayId
+    const words = (gatewayId: string, revision: number) => ({
+      ...emptyTranscript("a"),
+      gatewayId,
+      revision,
+    })
+    source.emit({ kind: "transcript", transcript: words(LOCAL_GATEWAY_ID, 5) })
+    source.hold("transcript")
+    source.transcripts.set("a", words("gw-box", 6))
+    source.emit({
+      kind: "session",
+      session: { ...summary("a", "gateway", 900), gatewayId: "gw-box", revision: 9 },
+    })
+    store.dispatch(openSession({ sessionId: "c" }))
+    expect(heldAt()).toBe(LOCAL_GATEWAY_ID)
+    await source.release("transcript")
+    await settle()
+    store.dispatch(openSession({ sessionId: "a" }))
+    await settle()
+    expect(heldAt()).toBe("gw-box")
+  })
+})
+
 describe("reads that fail or are overtaken", () => {
   it("keeps the newer conversation when a read begun earlier answers after its pane closed and reopened", async () => {
     const source = fakeSource()
@@ -92,7 +119,6 @@ describe("reads that fail or are overtaken", () => {
     const source = fakeSource()
     const { store } = await ready(source)
     store.dispatch(followWorkspace())
-    // The first read of "b" answers only when the test says, and refuses.
     const read = source.transcript
     let refuseFirst: () => void = () => {}
     source.transcript = (sessionId) => {
@@ -115,7 +141,6 @@ describe("reads that fail or are overtaken", () => {
     source.hold("transcript")
     store.dispatch(openSession({ sessionId: "b" }))
     await settle()
-    // The old read answers first: it belongs to the session as it was, and is let go.
     refuseFirst()
     await settle()
     expect(store.getState().workspace.transcriptFailures.b).toBeUndefined()
@@ -210,7 +235,6 @@ describe("reads that fail or are overtaken", () => {
     await settle()
     expect(reads()).toBe(2)
     expect(store.getState().workspace.transcripts.a).toBeDefined()
-    // Only the pane opened while reads were refused still says so.
     expect(Object.keys(store.getState().workspace.transcriptFailures)).toEqual(["c"])
   })
 
@@ -278,13 +302,13 @@ describe("following the source", () => {
     const offered = () => gatewayModels(store.getState().workspace, LOCAL_GATEWAY_ID)
     const heard = vi.fn()
     const unheard = store.subscribe(() => heard(offered()))
-    learnAgents({ ...(described as AgentsDescribeResult), agents: [] })
+    learnAgents({ ...(described as AgentsListDetailsResult), items: [] })
     expect(heard).toHaveBeenLastCalledWith([])
-    learnAgents(described as AgentsDescribeResult)
+    learnAgents(described as AgentsListDetailsResult)
     expect(heard.mock.lastCall?.[0]).not.toEqual([])
     stop()
     heard.mockClear()
-    learnAgents({ ...(described as AgentsDescribeResult), agents: [] })
+    learnAgents({ ...(described as AgentsListDetailsResult), items: [] })
     expect(heard).not.toHaveBeenCalled()
     unheard()
   })
@@ -308,7 +332,6 @@ describe("marking read", () => {
     store.dispatch(openBeside({ sessionId: "c" }))
     await settle()
     const index = testIndex()
-    // One read of the index marks both shown sessions unread at once.
     source.index = () =>
       Promise.resolve({
         ...index,
@@ -372,7 +395,6 @@ describe("the index read again", () => {
     const reads = () => source.calls.filter((call) => call[0] === "transcript").length
     const before = reads()
     const index = testIndex()
-    // The stream lost c's removal; the next read of the index does not list it.
     source.index = () =>
       Promise.resolve({
         ...index,
@@ -382,7 +404,6 @@ describe("the index read again", () => {
     await settle()
     expect(store.getState().workspace.sessions.c).toBeUndefined()
     expect(shown(store)).toEqual(["a"])
-    // The one shown conversation, read again although it was held.
     expect(reads()).toBe(before + 1)
     expect(source.calls.at(-1)).toEqual(["transcript", "a"])
   })
@@ -393,7 +414,6 @@ describe("the index read again", () => {
     store.dispatch(followWorkspace())
     await store.dispatch(loadWorkspace())
     await settle()
-    // Freeze elapsed-time diagnostics while checking the source warnings exactly.
     const clock = vi.spyOn(Date, "now").mockReturnValue(1000)
     const warn = console.warn
     const logged: unknown[][] = []
@@ -426,7 +446,6 @@ describe("the index read again", () => {
     }
     expect(store.getState().workspace).toBe(before)
     expect(logged).toHaveLength(3)
-    // Said by what it is and whose, never with what it holds.
     expect(logged[2]).toEqual([
       "The workspace source sent an update it could not have sent",
       { kind: "transcript", sessionId: "a", revision: 0 },
@@ -446,7 +465,6 @@ describe("the index read again", () => {
         ],
         sessions: [...index.sessions, summary("stranded", "orphan", 1)],
       })
-    // Freeze elapsed-time diagnostics while checking the source warnings exactly.
     const clock = vi.spyOn(Date, "now").mockReturnValue(1000)
     const warn = console.warn
     const logged: unknown[][] = []
@@ -477,7 +495,6 @@ describe("the index read again", () => {
           summary("z", "desktop", 1, "idle", { revision: 0 }),
         ],
       })
-    // Freeze elapsed-time diagnostics while checking the source warnings exactly.
     const clock = vi.spyOn(Date, "now").mockReturnValue(1000)
     const warn = console.warn
     const logged: unknown[][] = []
@@ -500,7 +517,6 @@ describe("the source's resync", () => {
     const { store, source } = await ready()
     store.dispatch(followWorkspace())
     const index = testIndex()
-    // c was archived while the stream was down; the source says so by a resync.
     source.index = () =>
       Promise.resolve({
         ...index,
@@ -523,7 +539,6 @@ describe("the source's resync", () => {
     expect(reads()).toBe(1)
     source.emit({ kind: "resync" })
     await settle(10)
-    // The first read may predate what was lost: it is set aside, and a is read again.
     expect(reads()).toBe(2)
     source.transcripts.set("a", { ...emptyTranscript("a"), revision: 4 })
     await source.release("transcript")
@@ -547,20 +562,17 @@ describe("the source's resync", () => {
     }
     const readsOf = (id: string) =>
       source.calls.filter((call) => call[0] === "transcript" && call[1] === id).length
-    source.emit({ kind: "resync" }) // the first read of the index
+    source.emit({ kind: "resync" })
     await settle()
-    // Opened between the two reads, c is read; the second read is asked after it.
     source.hold("transcript")
     store.dispatch(openBeside({ sessionId: "c" }))
     await settle()
     const before = readsOf("c")
-    source.emit({ kind: "resync" }) // the second
+    source.emit({ kind: "resync" })
     await settle()
-    // The second answers first: c's read was asked before it, so it is set aside and asked again.
     answers[1].resolve(testIndex())
     await settle(10)
     expect(readsOf("c")).toBe(before + 1)
-    // The first then fails: it changes nothing more.
     answers[0].reject(new WorkspaceSourceError("unavailable"))
     await settle(10)
     expect(readsOf("c")).toBe(before + 1)
@@ -571,5 +583,59 @@ describe("the source's resync", () => {
     expect(
       source.calls.filter((call) => call[0] === "transcript" && call[1] === "a"),
     ).toHaveLength(1)
+  })
+})
+
+describe("batched session updates", () => {
+  it("applies a sessions batch in one store notification and drops invalid revisions", async () => {
+    const { store, source } = await ready()
+    store.dispatch(followWorkspace())
+    const notifications = vi.fn()
+    const unsub = store.subscribe(notifications)
+    const warn = console.warn
+    const logged: unknown[][] = []
+    console.warn = (...args: unknown[]) => void logged.push(args)
+    try {
+      source.emit({
+        kind: "sessions",
+        sessions: [
+          summary("s1", "desktop", 500, "idle", { revision: 2 }),
+          summary("bad", "desktop", 501, "idle", { revision: 0 }),
+          summary("s2", "gateway", 502, "running", { revision: 3 }),
+        ],
+      })
+    } finally {
+      console.warn = warn
+      unsub()
+    }
+    expect(notifications).toHaveBeenCalledTimes(1)
+    expect(store.getState().workspace.sessions.s1?.revision).toBe(2)
+    expect(store.getState().workspace.sessions.s2?.revision).toBe(3)
+    expect(store.getState().workspace.sessions.bad).toBeUndefined()
+    expect(logged).toEqual([
+      [
+        "The workspace source sent an update it could not have sent",
+        { kind: "session", sessionId: "bad", revision: 0 },
+      ],
+    ])
+  })
+
+  it("notifies once per bounded batch across 500 sessions", async () => {
+    const { store, source } = await ready()
+    store.dispatch(followWorkspace())
+    const notifications = vi.fn()
+    const unsub = store.subscribe(notifications)
+    const batchSize = 128
+    const total = 500
+    const all = Array.from({ length: total }, (_, index) =>
+      summary(`bulk-${index}`, "desktop", 10_000 + index, "idle", { revision: 2 }),
+    )
+    for (let offset = 0; offset < all.length; offset += batchSize) {
+      source.emit({ kind: "sessions", sessions: all.slice(offset, offset + batchSize) })
+    }
+    unsub()
+    expect(notifications).toHaveBeenCalledTimes(Math.ceil(total / batchSize))
+    expect(store.getState().workspace.sessions["bulk-0"]?.revision).toBe(2)
+    expect(store.getState().workspace.sessions["bulk-499"]?.revision).toBe(2)
   })
 })

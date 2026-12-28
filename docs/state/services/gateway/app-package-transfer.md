@@ -5,26 +5,27 @@ kind: statechart
 status: implemented
 parent: gateway
 summary: An app package or page larger than one socket frame goes to the gateway
-  in parts (apps.transferBegin, apps.transferWrite), each checked in order and
+  in parts (plugins.beginTransfer, plugins.writeTransfer), each checked in order and
   the whole against the declared size and SHA-256, and comes back in parts
-  (apps.transferRead). apps.starter, apps.review and apps.install name the
+  (plugins.readTransfer). plugins.createStarter, plugins.review and plugins.install name the
   transfer instead of carrying the bytes; the install still verifies the package
   and installs it only when its digest is the one the owner reviewed.
 sources:
-  - crates/nessa-gateway/src/installed_apps/transfer.rs
-  - crates/nessa-gateway/src/installed_apps/application.rs
-  - crates/nessa-gateway/src/product/installed_apps.rs
+  - crates/nessa-installed-apps/src/transfer.rs
+  - crates/nessa-installed-apps/src/application.rs
+  - crates/nessa-gateway-work/src/installed_apps/packages.rs
+  - crates/nessa-gateway-work/src/installed_apps/held.rs
   - crates/nessa-app-package/src/infrastructure/inline.rs
-  - packages/nessa-client/src/presentation/apps-api.ts
+  - packages/nessa-client/src/presentation/app-packages.ts
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AppPackageTransfer.tla
   config: tla/services/gateway/AppPackageTransfer.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T08:21:53.095Z
+  date: 2026-12-24T01:11:42.596Z
   config: tla/services/gateway/AppPackageTransfer.cfg
-  modelDigest: ba2e5188ff0ec4b6756ad88e65c1e5f22dcef08510165fee6e43d2890f581271
+  modelDigest: 0db5c5fdcfaa272de452fa8312d818c4a22269bd665dd3b606f002e9557b4c00
   states: 288
   held:
     - TypeOK
@@ -49,13 +50,13 @@ transfer is framing for one large message, not a resource of its own.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Receiving: apps.transferBegin {size, digest} / room taken for size
-    Receiving --> Receiving: apps.transferWrite at the offset it stands at
+    [*] --> Receiving: plugins.beginTransfer {size, digest} / room taken for size
+    Receiving --> Receiving: plugins.writeTransfer at the offset it stands at
     Receiving --> Complete: last part, size and SHA-256 match
     Receiving --> [*]: part out of order, size or digest mismatch / ended
     [*] --> Complete: an answer too large for one frame / gateway holds the package it made
-    Complete --> Complete: apps.transferRead of a range short of the end
-    Complete --> [*]: its one use / apps.starter, apps.review or apps.install names it, or the read of its last range
+    Complete --> Complete: plugins.readTransfer of a range short of the end
+    Complete --> [*]: its one use / plugins.createStarter, plugins.review or plugins.install names it, or the read of its last range
     Receiving --> [*]: untouched for 10 minutes, its connection closes, or the gateway restarts
     Complete --> [*]: untouched for 10 minutes, its connection closes, or the gateway restarts
 ```
@@ -65,27 +66,27 @@ stateDiagram-v2
 - **One connection.** A transfer lives in the transfers of the socket
   connection that began it (or whose answer made it), and only that
   connection's requests look there. Another connection, even the same
-  person's, cannot name it and hears `app_transfer_not_found`, as for an id
+  person's, cannot name it and hears `plugin_transfer_not_found`, as for an id
   that never existed. So there is no question of who may reach a transfer,
   and no policy decision to make or audit: the decisions that matter are
   the methods that make a transfer (the apps methods, admitted as
-  `credential.manage`, and `issue.slot`, admitted as `conversation.write`)
+  `plugins.manage`, and `issues.openSlot`, admitted as `issues.change`)
   and the install, which is audited. Reading back a transfer the
-  connection was answered is `conversation.read`.
+  connection was answered is `plugins.read`.
 - **Whole or nothing.** Parts are taken in order; a part at any other
   offset ends the transfer. The last part checks the declared size and
   SHA-256; a mismatch ends it. Only a complete transfer is read or used.
-- **What it decodes to.** For `apps.starter` the bytes are the page. For
-  `apps.review` and `apps.install` they are the JSON of an `AppPackage`,
+- **What it decodes to.** For `plugins.createStarter` the bytes are the page. For
+  `plugins.review` and `plugins.install` they are the JSON of an `PluginPackage`,
   the same shape the inline field carries. The gateway's own answers too
-  large for a frame (`apps.starter`, `apps.read`) hold that JSON and answer
+  large for a frame (`plugins.createStarter`, `plugins.getPackage`) hold that JSON and answer
   `transfer: {transferId, size, digest}` in place of `package`.
 - **The review still covers everything.** A transfer's digest only proves
   the parts arrived whole. Install verifies the package again, every asset
   against the manifest, and installs only when the manifest's digest is the
   `reviewedDigest` the owner approved. A part swapped after review changes
   an asset the manifest pins, or the manifest, so the install is refused
-  `app_package_invalid` or `app_review_stale`.
+  `plugin_package_invalid` or `plugin_review_stale`.
 - **One use.** Each transfer has one consumer: the method that names it,
   or the read of its last range. That use ends it, whatever the method then
   answers, so a retry sends the bytes again. The room it took is free at
@@ -94,7 +95,7 @@ stateDiagram-v2
   few in a row filled the room: the stress run found it.)
 - **Room.** At most 8 transfers are held at once across the gateway, and
   4 by one connection, each at most 3 MiB, the JSON of a package of the
-  whole profile. A begin past either is refused `app_transfer_capacity`;
+  whole profile. A begin past either is refused `plugin_transfer_limit_reached`;
   nothing is evicted. Each transfer takes its share of the gateway's room
   and gives it back when it ends, however it ends. The room holds every
   transfer's bytes and when it was last touched, so a transfer untouched
@@ -105,9 +106,9 @@ stateDiagram-v2
 
 ## The client
 
-`@nessa/client`'s `apps.pageStarter`, `apps.review` and `apps.install` always
+`@nessa/client`'s `apps.pageStarter`, `plugins.review` and `plugins.install` always
 send their bytes as a transfer, in 32 KiB parts, so one path serves every
-size. `apps.starter` and `apps.read` accept either answer and read a
+size. `plugins.createStarter` and `plugins.getPackage` accept either answer and read a
 transfer back in parts, checking its size and SHA-256, before handing the
 package on. The desktop offers Install as app for an HTML page up to
 `MAX_PAGE_BYTES`, the profile less what the starter adds around the page.

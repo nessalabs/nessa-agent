@@ -1,10 +1,10 @@
 use super::wire_values::{DEVICE_KEY_BYTES, IDENTITY_BYTES};
 use crate::domain::lower_hex;
 use crate::domain::{
-    models::{CONVERSATION_READ, ENVIRONMENT_SERVE},
-    Action, AudienceId, Grant, Initiator, MembershipId, OrganizationId, Principal, PrincipalId,
-    PrincipalKind, Resource,
+    models::ENVIRONMENT_SERVE, Action, AudienceId, Grant, Initiator, MembershipId, OrganizationId,
+    Principal, PrincipalId, PrincipalKind, Resource,
 };
+use nessa_types::permissions::{OWNER_PHONE, PAIRED_READER};
 use std::{error::Error, fmt};
 
 const MAX_ATTEMPTS: u8 = 5;
@@ -181,16 +181,16 @@ impl ConsentClass {
     /// The primary action of a credential issued under this class
     /// holds. This is the one place that decides it.
     pub fn grant_action(self) -> &'static str {
+        self.actions()[0]
+    }
+    fn actions(self) -> &'static [&'static str] {
         match self {
-            Self::DeviceRead | Self::PeerRead | Self::OwnerPhoneReadWrite => CONVERSATION_READ,
-            Self::PeerEnvironment => ENVIRONMENT_SERVE,
+            Self::DeviceRead | Self::PeerRead => &PAIRED_READER,
+            Self::OwnerPhoneReadWrite => &OWNER_PHONE,
+            Self::PeerEnvironment => &[ENVIRONMENT_SERVE],
         }
     }
-    /// Whether that grant is one the owner hands on from their own, so the
-    /// owner creating the invitation must hold it too. A read is; serving is
-    /// not: no person serves as an environment, and admitting a peer as one
-    /// is managing this gateway's credentials, which `credential.manage`
-    /// decides alone.
+    /// Whether the owner creating the invitation must hold its grant too.
     pub fn delegates_owner_grant(self) -> bool {
         match self {
             Self::DeviceRead | Self::PeerRead | Self::OwnerPhoneReadWrite => true,
@@ -214,16 +214,14 @@ impl ConsentClass {
     /// Complete canonical ordered capabilities. Owner-phone method/resource
     /// admission remains separate from these coarse Cedar actions.
     pub fn grants(self, resource: Resource) -> Result<Vec<Grant>, PairingError> {
-        let mut grants = vec![self.grant(resource.clone())?];
-        if self == Self::OwnerPhoneReadWrite {
-            for action in ["conversation.write", "server.read"] {
-                grants.push(Grant::new(
-                    Action::new(action).map_err(|_| PairingError::Invalid)?,
-                    resource.clone(),
-                ));
-            }
-        }
-        Ok(grants)
+        self.actions()
+            .iter()
+            .map(|action| {
+                Action::new(*action)
+                    .map(|action| Grant::new(action, resource.clone()))
+                    .map_err(|_| PairingError::Invalid)
+            })
+            .collect()
     }
 }
 
@@ -233,13 +231,6 @@ impl ConsentClass {
 pub fn peer_principal(key: &DeviceKey) -> Result<PrincipalId, PairingError> {
     PrincipalId::new(format!("{PEER_PRINCIPAL_PREFIX}{}", key.hex()))
         .map_err(|_| PairingError::Invalid)
-}
-
-/// Whether `principal` is a paired peer gateway's. The registry holds an id
-/// with [`PEER_PRINCIPAL_PREFIX`] exactly when its principal's kind is a
-/// gateway, so this answers the kind for anyone holding only the id.
-pub fn is_peer_principal(principal: &PrincipalId) -> bool {
-    principal.as_str().starts_with(PEER_PRINCIPAL_PREFIX)
 }
 
 /// One immutable gateway consent, with owner linkage private.

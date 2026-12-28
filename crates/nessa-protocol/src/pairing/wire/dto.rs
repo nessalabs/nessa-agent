@@ -1,5 +1,4 @@
 use super::{NativePairingStatus, NativeWireError, RecordCarrierMode};
-use crate::product::generated::RecordScope;
 use nessa_auth::domain::{
     pairing::{
         AttemptFailure, AttemptId, AttemptOutcome, ConsentClass, ConsentIntentId, DisclosedConsent,
@@ -7,6 +6,7 @@ use nessa_auth::domain::{
     },
     Action, AudienceId, CredentialId, Grant, OrganizationId, Resource, ResourceId,
 };
+use nessa_product_values::shapes::RecordScope;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
@@ -26,8 +26,6 @@ pub(super) struct WirePublic<'a> {
     )]
     same_person: Option<bool>,
 }
-// Absence is represented by the field default. A present choice is a bool;
-// JSON null must not acquire the meaning of an omitted non-peer field.
 fn present_choice<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<bool>, D::Error> {
@@ -154,16 +152,14 @@ pub(super) enum WireRequest<'a> {
         public: WirePublic<'a>,
         credential: Cow<'a, str>,
     },
-    Introduce {
+    #[serde(rename_all = "camelCase")]
+    IntroduceDevice {
         attempt: [u8; AttemptId::LENGTH],
-        #[serde(rename = "phoneToken")]
-        phone_token: Cow<'a, str>,
-        #[serde(rename = "phoneKey")]
-        phone_key: [u8; 32],
-        #[serde(rename = "deviceName")]
+        account: Cow<'a, str>,
+        device: Cow<'a, str>,
+        sign_in: Cow<'a, str>,
         device_name: Cow<'a, str>,
         platform: Cow<'a, str>,
-        #[serde(rename = "issuedAtMs")]
         issued_at_ms: u64,
         signature: Cow<'a, [u8]>,
     },
@@ -314,6 +310,36 @@ macro_rules! mapped_enum {
         }
     };
 }
-mapped_enum!(WireTerminalCause, TerminalCause, {CredentialRevoked, Denied, Cancelled, Expired, Restarted});
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum WireTerminalCause {
+    CredentialRevoked,
+    Denied,
+    Cancelled,
+    Expired,
+    Restarted,
+}
+impl From<TerminalCause> for WireTerminalCause {
+    fn from(value: TerminalCause) -> Self {
+        match value {
+            TerminalCause::CredentialRevoked => Self::CredentialRevoked,
+            TerminalCause::Denied => Self::Denied,
+            TerminalCause::Cancelled | TerminalCause::SignedOut => Self::Cancelled,
+            TerminalCause::Expired => Self::Expired,
+            TerminalCause::Restarted => Self::Restarted,
+        }
+    }
+}
+impl From<WireTerminalCause> for TerminalCause {
+    fn from(value: WireTerminalCause) -> Self {
+        match value {
+            WireTerminalCause::CredentialRevoked => Self::CredentialRevoked,
+            WireTerminalCause::Denied => Self::Denied,
+            WireTerminalCause::Cancelled => Self::Cancelled,
+            WireTerminalCause::Expired => Self::Expired,
+            WireTerminalCause::Restarted => Self::Restarted,
+        }
+    }
+}
 mapped_enum!(WireAttemptFailure, AttemptFailure, {InvalidProof, ConnectionClosed, HandshakeDeadline, VerifierUnavailable});
 mapped_enum!(WireIntroductionRefusal, IntroductionRefusal, {NotThisAccount, Unavailable, Busy, RecentlyDeclined, Invalid});

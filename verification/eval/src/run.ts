@@ -775,6 +775,7 @@ export async function main(argv: readonly string[]): Promise<number> {
 }
 
 if (import.meta.main) {
+  process.exitCode = 2
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (error: unknown) => {

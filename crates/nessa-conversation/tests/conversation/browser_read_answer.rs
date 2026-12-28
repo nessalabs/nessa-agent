@@ -43,9 +43,9 @@ fn spec_bread_005_card_answers_keep_who_answered_and_why_it_ended() {
     );
 }
 
-fn read_wiki() -> nessa_protocol::conversation::view::ConversationBrowserAsk {
-    nessa_protocol::conversation::view::ConversationBrowserAsk {
-        tool: nessa_protocol::conversation::view::ConversationBrowserTool::BrowserRead,
+fn read_wiki() -> nessa_session_view::view::ConversationBrowserAsk {
+    nessa_session_view::view::ConversationBrowserAsk {
+        tool: nessa_session_view::view::ConversationBrowserTool::BrowserRead,
         site: Some("wiki.test".into()),
         sites: Vec::new(),
         tabs: Vec::new(),
@@ -143,7 +143,7 @@ async fn spec_browser_037_a_card_shows_what_is_asked_and_what_always_saves() {
     use super::{ask_browser_card, shown_steps, BrowserCard};
     use crate::application::app_reviews::{AppReviews, ReviewAsk, ALLOW, ALLOW_APP, DENY};
     use nessa_browser_contracts::bridge::ActStep;
-    use nessa_protocol::conversation::view::{
+    use nessa_session_view::view::{
         ConversationBrowserAsk, ConversationBrowserStepKind, ConversationBrowserTool,
     };
     use std::sync::Arc;
@@ -257,7 +257,7 @@ async fn spec_browser_037_the_longest_act_still_fits_on_a_card() {
     use crate::application::app_reviews::{AppReviews, ReviewAsk};
     use nessa_browser_contracts::bridge::ActStep;
     use nessa_browser_contracts::caps::{MAX_ACT_STEPS, MAX_TYPE_BYTES};
-    use nessa_protocol::conversation::view::{ConversationBrowserAsk, ConversationBrowserTool};
+    use nessa_session_view::view::{ConversationBrowserAsk, ConversationBrowserTool};
     use std::sync::Arc;
 
     let apps = Arc::new(AppReviews::new(Arc::new(NoDrops), Arc::new(|| {})));
@@ -307,7 +307,7 @@ async fn spec_browser_037_the_longest_act_still_fits_on_a_card() {
 fn spec_browser_037_a_tab_card_drops_rows_until_the_whole_review_fits() {
     use crate::application::app_reviews::{fits_browser, ReviewAsk, MAX_APP_REVIEW_BYTES};
     use crate::application::McpAppRef;
-    use nessa_protocol::conversation::view::{
+    use nessa_session_view::view::{
         ConversationBrowserAsk, ConversationBrowserTab, ConversationBrowserTool,
     };
     let host = |n: usize| format!("{n:02}{}.example", "h".repeat(178));

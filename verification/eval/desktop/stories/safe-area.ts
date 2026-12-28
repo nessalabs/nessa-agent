@@ -7,7 +7,6 @@ import { createChatInWindow } from "../pages/workspace.ts"
 const SAFE_AREA_EXEMPT = [
   ".workspace-titlebar",
   ".desktop-header-image:not([data-adjusting])",
-  ".desktop-night-scene",
   ".settings-titlebar",
   "[data-slot='app-shell-titlebar']",
   ".desktop-tooltip",
@@ -240,7 +239,7 @@ export default story(
       await run("settings sidebar show", () => page.keyboard.press("ControlOrMeta+KeyB"))
       await run("close settings", () => closeSettings(page, abort))
       await run("open overview", async () => {
-        await page.locator(".desktop-composer textarea").first().click()
+        await page.locator(".desktop-composer [data-composer-field]").first().click()
         await page.keyboard.press("ControlOrMeta+Shift+KeyA")
       })
       await run("leave overview", () => page.keyboard.press("Escape"))

@@ -3,7 +3,6 @@ use std::{sync::Arc, time::Duration};
 use nessa_auth::{
     adapters::{
         listing::{ListedMember, ListingFeed, MemberList},
-        local::contract_store::{fresh_store, FreshStore},
         oidc::{
             default_name_claims,
             test_support::{Provider, Signer},
@@ -25,6 +24,7 @@ use nessa_auth::{
     },
     domain::{NormalizedEmail, PersonName},
 };
+use nessa_auth_adapters::local::contract_store::{fresh_store, FreshStore};
 use nessa_aws::{
     sigv4::{self, Request, Signing},
     AwsKeys, SecretValue, StaticKeys,
@@ -215,7 +215,7 @@ impl ProviderHarness for Cognito {
         let mut hosted = self.fresh.hosted();
         hosted.people = Arc::new(ManagedPeople {
             provider: self.users.clone(),
-            requests: self.fresh.store.clone(),
+            requests: self.fresh.people.clone(),
             nudge: Arc::new(NoNudge),
         });
         hosted
@@ -815,6 +815,43 @@ async fn spec_idp_008_a_half_done_invite_is_repaired_by_asking_again() {
     assert!(fake.change_user(&subject, |user| user.enabled = false));
     assert_eq!(users.invite(&ask).await.as_ref(), Ok(&subject));
     assert!(fake.user(&subject).unwrap().enabled);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_idp_008_a_refusal_after_the_first_change_is_unavailable() {
+    let fake = pool();
+    let users = users(&fake);
+    let ask = asks("ned@example.com", ExternalRole::Admin, None);
+    let unavailable = HostedPeopleError::Unavailable;
+
+    fake.fail_next("AdminAddUserToGroup", 400, "UserNotFoundException");
+    assert_eq!(users.invite(&ask).await, Err(unavailable));
+    let invited = fake.users()[0].subject.clone();
+    assert!(fake.change_user(&invited, |user| user.enabled = false));
+    fake.fail_next("AdminCreateUser", 400, "UnsupportedUserStateException");
+    assert_eq!(users.invite(&ask).await, Err(unavailable));
+    assert!(fake.user(&invited).unwrap().enabled);
+    fake.fail_next("AdminCreateUser", 400, "UnsupportedUserStateException");
+    assert_eq!(users.invite(&ask).await, Err(HostedPeopleError::Conflict));
+
+    fake.fail_next("AdminDeleteUser", 400, "UnsupportedUserStateException");
+    assert_eq!(users.withdraw(&invited).await, Err(unavailable));
+    fake.fail_after(1, "ListUsers", 400, "InvalidParameterException");
+    assert_eq!(users.withdraw(&invited).await, Err(unavailable));
+    let early = asks("early@example.com", ExternalRole::Member, None);
+    let early = users.invite(&early).await.unwrap();
+    fake.accept_invite_before("AdminDisableUser", "early@example.com");
+    fake.fail_next("AdminEnableUser", 400, "InvalidParameterException");
+    assert_eq!(users.withdraw(&early).await, Err(unavailable));
+
+    fake.put_user("sub-1", None, None);
+    fake.fail_next("AdminUserGlobalSignOut", 400, "UserNotFoundException");
+    assert_eq!(users.remove("sub-1").await, Err(unavailable));
+    fake.fail_next("AdminEnableUser", 400, "UserNotFoundException");
+    assert_eq!(
+        users.restore("sub-1", ExternalRole::Admin).await,
+        Err(unavailable)
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

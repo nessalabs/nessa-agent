@@ -29,7 +29,6 @@ describe("linkNotice", () => {
       detail: "no xdg-open on PATH",
     })
     expect(failed.title).not.toEqual(linkNotice(refused("file:///x")).title)
-    // The host's own error is for the diagnostics, not the person.
     expect(failed.description).not.toContain("xdg-open")
   })
 })

@@ -7,35 +7,24 @@ use std::{
 use async_trait::async_trait;
 use nessa_agent_launch::protocol::TurnFactsRecord;
 use nessa_auth::domain::OrganizationId;
-use nessa_conversation::{
-    application::{
-        background_tasks::BackgroundRunner, ConversationService, Environments, OrgSandboxes,
-    },
-    infrastructure::{
-        background_tasks::RoutedBackgroundTasks, CedarConversationAccessPolicy,
-        OrgSandboxEnvironments,
-    },
-    mcp_servers::infrastructure::{Relay, StandInOrigin},
+use nessa_browser_sessions::served_origin::ServedOrigin;
+use nessa_conversation::application::{
+    background_tasks::BackgroundRunner, ConversationService, Environments, OrgSandboxes,
+};
+use nessa_conversation_local::mcp_servers::infrastructure::{Relay, StandInOrigin};
+use nessa_conversation_stores::infrastructure::{
+    background_tasks::RoutedBackgroundTasks, CedarConversationAccessPolicy, OrgSandboxEnvironments,
 };
 use nessa_deployment::application::{Scheduler, DEFAULT_LEASE_TTL};
 use nessa_deployment::{CellId, DeploymentId};
-use nessa_gateway::{
-    core::served_origin::ServedOrigin,
-    env::{Environment, SandboxProviderConfig, SandboxTimingConfig, Stage},
-    sandbox_runner::{
-        router, CedarEgressHosts, GitConnectorRefusal, GitConnectors, GitCredentialSource,
-        HubTiming, McpChannel, McpServing, McpStream, NoGithubInstallations, OrgSandboxService,
-        RunTiming, RunnerHub, RunningTurnFacts, SandboxConversation, SandboxConversations,
-        SandboxMcp, SandboxRuns, TeamGitCredentials, TeamTurnTokens, SANDBOX_RUNNER_PATH,
-    },
-};
+use nessa_gateway_host::env::{Environment, SandboxProviderConfig, SandboxTimingConfig, Stage};
 use nessa_model_egress::application::TokenMint;
 use nessa_sandbox::{
     application::{
         wall_clock, AdoptionConfig, Budgets, ControllerParts, ControllerTerm, EgressAllowSet,
         EgressError, MeteredAudit, MeteredProvider, NativeSnapshots, ProfileGitHosts,
         RunnerAdmission, RunnerTokens, SandboxController, SandboxMeter, SandboxProvider,
-        SandboxSecrets, SnapshotUploads, SpecTemplate,
+        SandboxSecrets, SnapshotUploads, SpecTemplate, SweepChecks, TellingAudit,
     },
     infrastructure::{
         local_process::{ChildRunners, LocalProcessConfig, LocalProcessProvider},
@@ -43,12 +32,19 @@ use nessa_sandbox::{
     },
     EgressRule, HostName, ImageRef, SandboxSize,
 };
+use nessa_sandbox_host::sandbox_runner::{
+    router, CedarEgressHosts, GitConnectorRefusal, GitConnectors, GitCredentialSource, HubTiming,
+    McpChannel, McpServing, McpStream, NoGithubInstallations, OrgSandboxService, RunTiming,
+    RunnerHub, RunningTurnFacts, SandboxConversation, SandboxConversations, SandboxMcp,
+    SandboxRuns, TeamGitCredentials, TeamTurnTokens, SANDBOX_RUNNER_PATH,
+};
 
 use super::leader::{Leader, SANDBOXES};
 use super::sandbox_audit::LocalSandboxAudit;
 use super::sandbox_meter::SandboxTelemetry;
 use super::stores::secrets::DeploymentSecrets;
 use crate::core::RunError;
+use nessa_telemetry::Run;
 
 const LOCAL: &str = "local";
 const NO_MODEL_EGRESS: &str = "https://egress.invalid";
@@ -97,10 +93,8 @@ impl LateConversations {
     }
 }
 
-fn conversation_id(
-    conversation: &str,
-) -> Option<nessa_protocol::conversation::domain::ConversationId> {
-    nessa_protocol::conversation::domain::ConversationId::new(conversation).ok()
+fn conversation_id(conversation: &str) -> Option<nessa_session_view::domain::ConversationId> {
+    nessa_session_view::domain::ConversationId::new(conversation).ok()
 }
 
 #[async_trait]
@@ -270,7 +264,7 @@ impl LeaderSandboxes {
             },
             clock: wall_clock(),
             audit: Arc::new(MeteredAudit::new(
-                audit.clone(),
+                TellingAudit::new(Arc::new(audit.clone())),
                 meter.clone(),
                 provider.capabilities().kind,
                 wall_clock(),
@@ -362,7 +356,10 @@ impl LeaderSandboxes {
 
     #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) fn attach(&self, service: &ConversationService) {
-        let _ = self.conversations.0.set(service.clone());
+        assert!(
+            self.conversations.0.set(service.clone()).is_ok(),
+            "conversations wired once"
+        );
     }
 
     pub(crate) fn router(&self, served: ServedOrigin) -> axum::Router {
@@ -381,8 +378,14 @@ impl LeaderSandboxes {
         scheduler.spawn(
             "sandbox_sweep",
             Box::pin(async move {
+                let mut checks = SweepChecks::default();
                 loop {
-                    if let Err(error) = controller.sweep(hub.as_ref()).await {
+                    let round = Run::of_work("sandbox_sweep");
+                    let swept = round.carry(controller.sweep(hub.as_ref())).await;
+                    for fact in checks.after(&swept) {
+                        round.raise(fact);
+                    }
+                    if let Err(error) = swept {
                         tracing::warn!(?error, "the sandbox sweep did not finish");
                     }
                     nessa_timer::clock::sleep(sweep_every).await;

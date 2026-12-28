@@ -1,4 +1,3 @@
-//! Bounded local range agreement and physical source ownership on real storage.
 use super::*;
 use crate::application::{
     ArtifactRange, ArtifactReadError, ArtifactState, AttachmentArtifacts, ReleaseScope,
@@ -38,7 +37,6 @@ async fn ranges_are_exact_bounded_stored_bytes_and_not_original_upload_bytes() {
         assert_eq!(read.as_bytes(), &bytes[offset as usize..end]);
         assert!(read.as_bytes().len() <= MAX_CHUNK_BYTES);
     }
-    // Creating and cancelling an unpolled request has admitted nothing.
     drop(store.shutdown());
     assert!(store
         .manifest(
@@ -119,14 +117,13 @@ async fn invalid_foreign_pending_and_retired_ranges_do_not_read_content() {
             .await,
         Err(ArtifactReadError::Missing)
     );
-    // Arm a read-only probe: no refusal below may reach physical bytes.
     *store.source.after_open.lock().unwrap() =
         Some(Box::new(|| panic!("retired request opened bytes")));
     store
         .release(
             hold.organization_id(),
             hold.conversation_id(),
-            ReleaseScope::AllBut(&[]),
+            ReleaseScope::All,
             &release_evidence(),
         )
         .await
@@ -164,7 +161,6 @@ async fn missing_or_truncated_blob_is_unavailable_and_same_length_corruption_is_
             .as_bytes(),
         b"wrong"
     );
-    // The source returns only unverified bytes: the complete digest still disagrees.
     assert_ne!(digest_of(b"wrong"), hold.stored().digest());
     fs::write(&blob, b"x").unwrap();
     assert_eq!(
@@ -229,13 +225,11 @@ async fn cancelled_open_read_keeps_shared_capacity_and_actual_drain_while_releas
             .await,
         Err(ArtifactReadError::Busy)
     );
-    // Opening was ordered before retirement. The actual file remains owned by
-    // the held worker while the active registration becomes a tombstone.
     let retired = store
         .release(
             hold.organization_id(),
             hold.conversation_id(),
-            ReleaseScope::AllBut(&[]),
+            ReleaseScope::All,
             &release_evidence(),
         )
         .await
@@ -336,7 +330,7 @@ async fn an_admitted_open_range_finishes_after_retirement_but_later_reads_are_de
         .release(
             hold.organization_id(),
             hold.conversation_id(),
-            ReleaseScope::AllBut(&[]),
+            ReleaseScope::All,
             &release_evidence(),
         )
         .await
@@ -375,7 +369,6 @@ async fn a_physically_blocked_manifest_owns_the_same_nonwaiting_source_slot() {
         std::thread::spawn(move || {
             let _changes = files.lock().unwrap();
             let _ = started.send(());
-            // A failed assertion also releases the physical lock when its sender drops.
             let _ = resume.recv();
         })
     };
@@ -384,8 +377,6 @@ async fn a_physically_blocked_manifest_owns_the_same_nonwaiting_source_slot() {
         .unwrap()
         .unwrap();
     let mut waiter = store.manifest(hold.organization_id(), hold.conversation_id(), request.id());
-    // The first poll admits the real physical read before awaiting its answer.
-    // Dropping that pending caller must leave the source slot charged to the worker.
     poll_fn(|cx| {
         assert!(waiter.as_mut().poll(cx).is_pending());
         Poll::Ready(())

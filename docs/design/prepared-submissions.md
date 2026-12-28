@@ -52,15 +52,14 @@ receipts and tab lifetimes.
 
 ## API and owners
 
-`presentation/conversation-api.ts::prepareSubmission` owns validation and copied
-immutable payloads. `ConversationApi.prepare` only fills omitted identities using
-the client's injected ID source, then delegates to that owner. `submit` accepts
+`application/prepared-submission.ts::prepareSubmission` owns validation and copied
+immutable payloads. `client.chat.send` in `application/client-chat.ts` accepts
 only an original prepared value; the weak registry rejects copied objects. It
 selects queued/steering from the captured mode and checks the gateway execution
 receipt before returning the original target. The pure factory runs without a
 connection, so the panel captures intent before its first `create` await.
 
-`application/execution-target.ts` captures control targets from an enclosing
+`domain/execution-target.ts` captures control targets from an enclosing
 view or the preparation owner. Its raw internal issuer is not re-exported from
 the client package. The factory accepts a validated gateway view or trusted local
 projection; it does not authenticate a fabricated view. The SDK and gateway still

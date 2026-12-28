@@ -1,18 +1,13 @@
-//! Composing the gateway's one connection per MCP server: what every agent is
-//! handed in place of a server, read from the live set at each open, what a
-//! server is started with, the relay composed with no server configured, and
-//! a relay socket that cannot be bound leaving MCP off rather than handing
-//! agents the servers themselves.
 use super::super::agent::AgentsConfig;
-use super::{compose, relay_socket, server_environment, stand_ins, StandIns};
+use super::{compose, relay_socket, server_environment, stand_ins, GatewayServers, StandIns};
 use crate::core::RunError;
 use crate::mcp_servers::application::BuiltInServer;
 use crate::mcp_servers::domain::{
     ConfigurationKey, ConfiguredMcpServer, StdioServer, StoredMcpServer,
 };
-use crate::mcp_servers::infrastructure::launch_digest;
+use nessa_conversation_local::mcp_servers::infrastructure::launch_digest;
 use nessa_deployment::SlotId;
-use nessa_sdk::infrastructure::{
+use nessa_sdk::{
     acp::sessions::StdioMcpServer,
     clock::RuntimeClock,
     mcp::{McpServerLaunch, McpServers},
@@ -35,6 +30,7 @@ fn server(name: &str, args: &[&str]) -> StdioMcpServer {
 
 fn agents(servers: Vec<StdioMcpServer>) -> AgentsConfig {
     AgentsConfig {
+        team: false,
         workspace: std::env::temp_dir(),
         mcp_servers: servers
             .into_iter()
@@ -48,6 +44,8 @@ fn agents(servers: Vec<StdioMcpServer>) -> AgentsConfig {
         channel_instructions: None,
         reply_style: None,
         role_job: None,
+        who_does_what: None,
+        effort: None,
         account: None,
         review_deadlines: crate::composition::agent::review_deadlines(),
         selected: None,
@@ -58,8 +56,8 @@ fn agents(servers: Vec<StdioMcpServer>) -> AgentsConfig {
 #[test]
 fn the_built_in_server_is_handed_over_beside_the_configured_and_takes_its_name() {
     let tools: Arc<dyn BuiltInServer> =
-        crate::mcp_servers::conversation_tools::ConversationTools::new(std::sync::Arc::new(
-            nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_agent_tools::conversation_tools::ConversationTools::new(std::sync::Arc::new(
+            nessa_types::agents::AgentRegistry::compiled(),
         ));
     let name = "nessa-agents";
     let configured = launches(&[server("mcptest", &["/s.mjs"]), server(name, &["/own.mjs"])]);
@@ -82,10 +80,13 @@ fn the_built_in_server_is_handed_over_beside_the_configured_and_takes_its_name()
             "mcp-relay",
             "/s.sock",
             name,
-            crate::mcp_servers::infrastructure::built_in_digest(&key, tools.as_ref()).as_str(),
+            nessa_conversation_local::mcp_servers::infrastructure::built_in_digest(
+                &key,
+                tools.as_ref()
+            )
+            .as_str(),
         ]
     );
-    // Without it, the configured server of that name is handed over again.
     let handed = stand_ins(&live_of(&configured), "/bundle/nessa", "/s.sock", &key, &[]);
     assert_eq!(handed.len(), 2);
     assert_eq!(handed[1].args[3], launch_digest(&key, &configured[1]));
@@ -115,12 +116,6 @@ fn each_server_is_handed_over_as_a_relay_under_its_own_name() {
             ]
         );
     }
-    // The same configuration is the same stand-in for this process; another
-    // — its arguments, or only its environment — is another, so the relay,
-    // which compares the digest, refuses a server changed under an open
-    // conversation with `configuration-changed`. Another process's key gives
-    // another stand-in: the restoration fingerprint does not read these
-    // (ADR 344, #391).
     assert_eq!(
         stand_ins(&live_of(&configured), gateway, socket, &key, &[]),
         handed
@@ -166,8 +161,6 @@ fn the_relay_socket_is_short_per_user_and_the_same_for_one_namespace_and_slot() 
     assert!(relay_socket(&deep, &a, u32::MAX).as_os_str().len() < 104);
 }
 
-/// The live set of `servers`, started in `workspace` with nothing in their
-/// environment.
 fn live(servers: &[StdioMcpServer]) -> McpServers {
     McpServers::new(launches(servers), Arc::new(RuntimeClock::new())).unwrap()
 }
@@ -247,7 +240,6 @@ fn a_server_is_started_with_the_users_variables_and_the_agents_search_path() {
     );
 }
 
-/// The names of the stand-ins a provider open of `config` is given now.
 fn opened(config: &AgentsConfig) -> Vec<String> {
     config
         .mcp_stand_ins
@@ -271,7 +263,8 @@ async fn the_agents_get_stand_ins_and_the_relay_is_bound_privately() {
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -280,7 +273,6 @@ async fn the_agents_get_stand_ins_and_the_relay_is_bound_privately() {
         composed.servers.configured(),
         launches(std::slice::from_ref(&configured))
     );
-    // Taken into the live set: the configuration keeps no copy.
     assert!(config.mcp_servers.is_empty());
     let handed = config.mcp_stand_ins.opened().current();
     assert_eq!(handed[0].command, Path::new("/nessa"));
@@ -291,9 +283,6 @@ async fn the_agents_get_stand_ins_and_the_relay_is_bound_privately() {
         .is_socket());
     let directory = std::fs::metadata(socket.parent().unwrap()).unwrap();
     assert_eq!(directory.permissions().mode() & 0o777, 0o700);
-    // A second run replaces the socket the first left behind, once the first
-    // has let go — allowing an instant: a child another test forks just then
-    // holds the lock until it execs.
     drop(composed);
     let started = std::time::Instant::now();
     loop {
@@ -304,7 +293,8 @@ async fn the_agents_get_stand_ins_and_the_relay_is_bound_privately() {
             Path::new("/nessa"),
             BTreeMap::new(),
             false,
-            Vec::new(),
+            GatewayServers::default(),
+            Default::default(),
         )
         .await
         .unwrap();
@@ -316,8 +306,6 @@ async fn the_agents_get_stand_ins_and_the_relay_is_bound_privately() {
     }
 }
 
-/// The digest the stand-in for `name` that a provider open of `config` is
-/// given now carries.
 fn handed_digest(config: &AgentsConfig, name: &str) -> String {
     config
         .mcp_stand_ins
@@ -329,15 +317,13 @@ fn handed_digest(config: &AgentsConfig, name: &str) -> String {
         .expect("a stand-in under the name")
 }
 
-/// What the composed relay answers a hello naming `token` for the server
-/// `name` with the digest `configuration`.
 async fn answered(
     composed: &super::McpComposition,
     name: &str,
     configuration: &str,
     token: &str,
-) -> crate::mcp_servers::infrastructure::Answer {
-    use crate::mcp_servers::infrastructure::{read_line, write_line, Hello};
+) -> nessa_conversation_local::mcp_servers::infrastructure::Answer {
+    use nessa_conversation_local::mcp_servers::infrastructure::{read_line, write_line, Hello};
     let (stand_in, gateway) = tokio::io::duplex(64 * 1024);
     let relay = composed.relay.clone();
     tokio::spawn(async move { relay.serve(gateway).await });
@@ -355,8 +341,8 @@ async fn answered(
 
 #[tokio::test]
 async fn the_agents_grants_are_the_ones_the_composed_relay_lets_through() {
-    use crate::mcp_servers::infrastructure::{Answer, Refusal};
-    use nessa_sdk::domain::agent_execution::sessions::SessionId;
+    use nessa_conversation_local::mcp_servers::infrastructure::{Answer, Refusal};
+    use nessa_sdk::sessions::SessionId;
     let namespace = tempfile::tempdir().unwrap();
     let socket = namespace.path().join("mcp").join("relay.sock");
     let configured = server("mcptest", &["/s.mjs"]);
@@ -367,24 +353,22 @@ async fn the_agents_grants_are_the_ones_the_composed_relay_lets_through() {
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
+        Default::default(),
     )
     .await
     .unwrap()
     .expect("composed");
-    // An open of a conversation's session, as its provider makes it.
     let (opened, grant) = config
         .stand_ins
         .opened(Some(&SessionId::new("conversation").unwrap()));
     let token = opened
         .environment()
         .iter()
-        .find(|(name, _)| name == nessa_sdk::infrastructure::mcp::MCP_SESSION_VARIABLE)
+        .find(|(name, _)| name == nessa_sdk::mcp::MCP_SESSION_VARIABLE)
         .map(|(_, token)| token.clone())
         .expect("the agents' opens carry a token");
     let digest = handed_digest(&config, "mcptest");
-    // Let past the session check (this test's server cannot start, so it is
-    // refused as unavailable instead); a forged one is not.
     assert!(!matches!(
         answered(&composed, "mcptest", &digest, &token).await,
         Answer::Refused {
@@ -399,7 +383,6 @@ async fn the_agents_grants_are_the_ones_the_composed_relay_lets_through() {
             ..
         }
     ));
-    // Revoked with its open, it is refused too.
     drop(grant);
     assert!(matches!(
         answered(&composed, "mcptest", &digest, &token).await,
@@ -413,12 +396,11 @@ async fn the_agents_grants_are_the_ones_the_composed_relay_lets_through() {
 #[tokio::test]
 async fn a_relay_that_cannot_be_bound_leaves_mcp_servers_off() {
     let namespace = tempfile::tempdir().unwrap();
-    // Something that is not a socket where the socket goes is left alone.
     let socket = namespace.path().join("mcp").join("relay.sock");
     nessa_local_storage::create_directory(socket.parent().unwrap()).unwrap();
     std::fs::write(&socket, b"not a socket").unwrap();
     assert_eq!(
-        crate::mcp_servers::infrastructure::bind(&socket)
+        nessa_conversation_local::mcp_servers::relay_socket::bind(&socket)
             .await
             .unwrap_err()
             .kind(),
@@ -431,15 +413,14 @@ async fn a_relay_that_cannot_be_bound_leaves_mcp_servers_off() {
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
+        Default::default(),
     )
     .await
     .unwrap();
     assert!(composed.is_none());
-    // Off, not handed over directly.
     assert!(opened(&config).is_empty());
     assert_eq!(std::fs::read(&socket).unwrap(), b"not a socket");
-    // A path past the platform's socket limit is the same.
     let deep = namespace.path().join("d".repeat(120)).join("relay.sock");
     let mut config = agents(vec![server("mcptest", &[])]);
     assert!(compose(
@@ -448,7 +429,8 @@ async fn a_relay_that_cannot_be_bound_leaves_mcp_servers_off() {
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new()
+        GatewayServers::default(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -456,9 +438,6 @@ async fn a_relay_that_cannot_be_bound_leaves_mcp_servers_off() {
     assert!(opened(&config).is_empty());
 }
 
-/// Startup refuses servers that cannot be launched as configured, and the
-/// error names the server — an entry added to `config.json` by hand among
-/// them — whatever its problem.
 #[tokio::test]
 async fn servers_that_cannot_be_launched_as_configured_are_an_agent_error_naming_the_server() {
     let mut relative = server("hand-added", &[]);
@@ -482,7 +461,8 @@ async fn servers_that_cannot_be_launched_as_configured_are_an_agent_error_naming
             Path::new("/nessa"),
             BTreeMap::new(),
             false,
-            Vec::new(),
+            GatewayServers::default(),
+            Default::default(),
         )
         .await;
         match refused {
@@ -495,21 +475,19 @@ async fn servers_that_cannot_be_launched_as_configured_are_an_agent_error_naming
     }
 }
 
-/// A hello for the server `name` with the digest `configuration`, naming
-/// `token`, is refused for `reason`.
 struct EveryChatPersonal;
 
 #[async_trait::async_trait]
-impl crate::mcp_servers::infrastructure::TeamRelay for EveryChatPersonal {
+impl nessa_conversation_local::mcp_servers::infrastructure::TeamRelay for EveryChatPersonal {
     async fn session(
         &self,
-        _: &nessa_sdk::domain::agent_execution::sessions::SessionId,
+        _: &nessa_sdk::sessions::SessionId,
     ) -> crate::mcp_servers::application::TeamSession {
         crate::mcp_servers::application::TeamSession::Personal
     }
     async fn admit(
         &self,
-        _: &nessa_sdk::domain::agent_execution::sessions::SessionId,
+        _: &nessa_sdk::sessions::SessionId,
         _: &nessa_mcp_authorization::application::team_connectors::ConnectorId,
         _: &str,
     ) -> Result<crate::mcp_servers::application::TeamStandIn, String> {
@@ -517,19 +495,17 @@ impl crate::mcp_servers::infrastructure::TeamRelay for EveryChatPersonal {
     }
     async fn open(
         &self,
-        _: &nessa_sdk::domain::agent_execution::sessions::SessionId,
+        _: &nessa_sdk::sessions::SessionId,
         _: &crate::mcp_servers::application::TeamStandIn,
-        _: nessa_sdk::infrastructure::mcp::McpOwner,
-    ) -> Result<nessa_sdk::infrastructure::mcp::McpSession, nessa_sdk::infrastructure::mcp::McpError>
-    {
-        Err(nessa_sdk::infrastructure::mcp::McpError::Unreachable)
+        _: nessa_sdk::mcp::McpOwner,
+    ) -> Result<Box<dyn nessa_sdk::mcp_servers::OpenMcpSession>, nessa_sdk::mcp::McpError> {
+        Err(nessa_sdk::mcp::McpError::Unreachable)
     }
 }
 
-/// The composed relay, told every chat is a person's, as composition tells
-/// it once the conversation service is up.
 fn wired(composed: &super::McpComposition) {
-    let relay: Arc<dyn crate::mcp_servers::infrastructure::TeamRelay> = Arc::new(EveryChatPersonal);
+    let relay: Arc<dyn nessa_conversation_local::mcp_servers::infrastructure::TeamRelay> =
+        Arc::new(EveryChatPersonal);
     assert!(composed.team.set(relay).is_ok());
 }
 
@@ -538,34 +514,26 @@ async fn refused(
     name: &str,
     configuration: &str,
     token: &str,
-    reason: crate::mcp_servers::infrastructure::Refusal,
+    reason: nessa_conversation_local::mcp_servers::infrastructure::Refusal,
 ) -> bool {
-    use crate::mcp_servers::infrastructure::Answer;
+    use nessa_conversation_local::mcp_servers::infrastructure::Answer;
     matches!(
         answered(composed, name, configuration, token).await,
         Answer::Refused { reason: said, .. } if said == reason
     )
 }
 
-/// A token one open of `config` carries, and the grant that keeps it live.
-fn token(
-    config: &AgentsConfig,
-) -> (
-    nessa_sdk::infrastructure::acp::sessions::StandInGrant,
-    String,
-) {
+fn token(config: &AgentsConfig) -> (nessa_sdk::acp::sessions::StandInGrant, String) {
     let (opened, grant) = config.stand_ins.opened(Some(
-        &nessa_sdk::domain::agent_execution::sessions::SessionId::new("conversation").unwrap(),
+        &nessa_sdk::sessions::SessionId::new("conversation").unwrap(),
     ));
     let token = opened.environment()[0].1.clone();
     (grant.expect("a grant"), token)
 }
 
-/// #391 S18: with no server configured the relay is composed all the same,
-/// so a server added later reaches the next open and is let through.
 #[tokio::test]
 async fn s18_with_no_server_configured_the_relay_exists_and_a_server_added_reaches_the_next_open() {
-    use crate::mcp_servers::infrastructure::Refusal;
+    use nessa_conversation_local::mcp_servers::infrastructure::Refusal;
     let namespace = tempfile::tempdir().unwrap();
     let socket = namespace.path().join("mcp").join("relay.sock");
     let mut config = agents(Vec::new());
@@ -575,7 +543,8 @@ async fn s18_with_no_server_configured_the_relay_exists_and_a_server_added_reach
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -590,20 +559,13 @@ async fn s18_with_no_server_configured_the_relay_exists_and_a_server_added_reach
         .replace(launches(std::slice::from_ref(&added)))
         .unwrap();
     assert_eq!(opened(&config), ["mcptest"]);
-    // Admitted: this test's server cannot start, so it is refused as
-    // unavailable rather than unknown.
     let digest = handed_digest(&config, "mcptest");
     assert!(refused(&composed, "mcptest", &digest, &token, Refusal::Unavailable).await);
 }
 
-/// #391 S11–S13 through the composed gateway: an edited server's old
-/// stand-in is refused `configuration-changed` and a new open gets the new
-/// one — whether its arguments changed or only its environment (pass 2b,
-/// decision 2); a removed server's is refused `unknown-server` and a new
-/// open does not list it; added back, it is in the next open again.
 #[tokio::test]
 async fn s11_to_s13_a_replaced_set_reaches_the_next_open_and_old_stand_ins_are_refused() {
-    use crate::mcp_servers::infrastructure::Refusal;
+    use nessa_conversation_local::mcp_servers::infrastructure::Refusal;
     let namespace = tempfile::tempdir().unwrap();
     let socket = namespace.path().join("mcp").join("relay.sock");
     let original = server("mcptest", &["/s.mjs"]);
@@ -614,7 +576,8 @@ async fn s11_to_s13_a_replaced_set_reaches_the_next_open_and_old_stand_ins_are_r
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -622,7 +585,6 @@ async fn s11_to_s13_a_replaced_set_reaches_the_next_open_and_old_stand_ins_are_r
     wired(&composed);
     let (_grant, token) = token(&config);
     let before = handed_digest(&config, "mcptest");
-    // S11: edited.
     let edited = launches(&[server("mcptest", &["/edited.mjs"])]);
     composed.servers.replace(edited.clone()).unwrap();
     assert!(
@@ -638,7 +600,6 @@ async fn s11_to_s13_a_replaced_set_reaches_the_next_open_and_old_stand_ins_are_r
     let after = handed_digest(&config, "mcptest");
     assert_ne!(after, before);
     assert!(refused(&composed, "mcptest", &after, &token, Refusal::Unavailable).await);
-    // S11: only its environment edited.
     let mut rotated = edited.clone();
     rotated[0]
         .environment
@@ -657,7 +618,6 @@ async fn s11_to_s13_a_replaced_set_reaches_the_next_open_and_old_stand_ins_are_r
     let rotated = handed_digest(&config, "mcptest");
     assert_ne!(rotated, after);
     assert!(refused(&composed, "mcptest", &rotated, &token, Refusal::Unavailable).await);
-    // S12: removed.
     composed.servers.replace(Vec::new()).unwrap();
     assert!(
         refused(
@@ -670,7 +630,6 @@ async fn s11_to_s13_a_replaced_set_reaches_the_next_open_and_old_stand_ins_are_r
         .await
     );
     assert!(opened(&config).is_empty());
-    // S13: back again.
     composed.servers.replace(edited).unwrap();
     assert_eq!(opened(&config), ["mcptest"]);
     let back = handed_digest(&config, "mcptest");
@@ -678,10 +637,6 @@ async fn s11_to_s13_a_replaced_set_reaches_the_next_open_and_old_stand_ins_are_r
     assert!(refused(&composed, "mcptest", &back, &token, Refusal::Unavailable).await);
 }
 
-/// What `config.json`'s `agents.mcpServers` parses to at startup: an entry
-/// without `enabled` or `env` is on with no variables of its own; one turned
-/// off stays configured and is left out of the live set; and the runtime
-/// configuration refuses anything else in an entry.
 #[tokio::test]
 async fn stored_entries_parse_with_their_defaults_and_a_disabled_one_is_not_launched() {
     use super::super::runtime_config::RuntimeConfig;
@@ -723,7 +678,8 @@ async fn stored_entries_parse_with_their_defaults_and_a_disabled_one_is_not_laun
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -737,22 +693,17 @@ async fn stored_entries_parse_with_their_defaults_and_a_disabled_one_is_not_laun
     assert_eq!(live, ["plain"]);
 }
 
-/// The composed settings over the real file, lock, parse and audit: a save is
-/// published private (0600) as a whole file that the runtime configuration
-/// still starts with, never gaining the desktop's managed server; the lock
-/// beside it is `config.json.lock`; each change leaves its two records, with
-/// variable names and never a value.
 #[tokio::test]
 async fn composed_settings_publish_privately_under_the_lock_and_audit_without_values() {
     use super::super::runtime_config::RuntimeConfig;
     use super::settings;
     use crate::mcp_servers::application::{McpServerInitiator, McpServerSettingsError};
     use crate::mcp_servers::domain::{ServerEdit, ServerSave, MANAGED_SERVER_NAME};
-    use crate::mcp_servers::infrastructure::{ConfigFiles, OsConfigFiles};
+    use nessa_conversation_local::mcp_servers::infrastructure::ConfigFiles;
+    use nessa_conversation_local::mcp_servers::OsConfigFiles;
     use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();
-    // A namespace is private, as composition creates it.
     let namespace = root.path().join("namespace");
     nessa_local_storage::create_directory(&namespace).unwrap();
     let config_path = namespace.join("config.json");
@@ -760,7 +711,6 @@ async fn composed_settings_publish_privately_under_the_lock_and_audit_without_va
         .unwrap()
         .write_all(br#"{"session":{"writeTimeoutMs":75}}"#)
         .unwrap();
-    // As the desktop composes it: the managed server in memory only.
     let mut config = agents(vec![server(MANAGED_SERVER_NAME, &["--workspace", "/w"])]);
     let composed = compose(
         &mut config,
@@ -768,7 +718,8 @@ async fn composed_settings_publish_privately_under_the_lock_and_audit_without_va
         Path::new("/nessa"),
         BTreeMap::new(),
         true,
-        Vec::new(),
+        GatewayServers::default(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -791,7 +742,6 @@ async fn composed_settings_publish_privately_under_the_lock_and_audit_without_va
         env: vec![("API_TOKEN".into(), Some("secret-value".into()))],
         enabled: true,
     });
-    // While another holder has `config.json.lock`, nothing is written.
     let holder = OsConfigFiles::new(config_path.clone());
     let held = holder.try_lock().unwrap().expect("the lock");
     assert!(holder.try_lock().unwrap().is_none());
@@ -831,7 +781,6 @@ async fn composed_settings_publish_privately_under_the_lock_and_audit_without_va
         .map(|launch| launch.server.name)
         .collect();
     assert_eq!(live, ["mcptest", "nessa"]);
-    // Two changes, two records each: requested, then the outcome.
     let records = records_in(&audit);
     assert_eq!(records.len(), 4);
     for record in &records {
@@ -856,7 +805,6 @@ async fn composed_settings_publish_privately_under_the_lock_and_audit_without_va
         applied["transition"]["before"]["names"],
         serde_json::json!([])
     );
-    // The target as stored after, with its variables' names; none before.
     assert_eq!(
         applied["transition"]["after"]["target"],
         serde_json::json!({
@@ -877,7 +825,6 @@ async fn composed_settings_publish_privately_under_the_lock_and_audit_without_va
             record["phase"] == "requested" && record["operationId"] == applied["operationId"]
         })
         .expect("its requested record");
-    // The server asked for: what it would be started with.
     assert_eq!(
         requested["transition"]["server"],
         serde_json::json!({
@@ -888,9 +835,6 @@ async fn composed_settings_publish_privately_under_the_lock_and_audit_without_va
             "envNames": ["API_TOKEN"],
         })
     );
-    // An inspection of the stored server — whose script is not there, so
-    // its process ends at once — leaves its two records too, naming the
-    // revision that ran and the variables' names.
     let initiator = McpServerInitiator {
         organization_id: "organization".into(),
         principal_id: "principal".into(),
@@ -934,8 +878,6 @@ async fn composed_settings_publish_privately_under_the_lock_and_audit_without_va
     }
 }
 
-/// A namespace whose `config.json` holds `bytes`, and the MCP composition of
-/// a gateway in it, with no server configured.
 async fn composed_in(
     bytes: &[u8],
 ) -> (
@@ -960,7 +902,8 @@ async fn composed_in(
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -985,10 +928,8 @@ fn saved(name: &str, args: Vec<String>) -> crate::mcp_servers::domain::ServerEdi
     })
 }
 
-/// The real file and its lock, with each read counted and the next publish
-/// held until it is let go.
 struct Held {
-    files: crate::mcp_servers::infrastructure::OsConfigFiles,
+    files: nessa_conversation_local::mcp_servers::OsConfigFiles,
     reads: std::sync::atomic::AtomicUsize,
     publishing: std::sync::atomic::AtomicBool,
     gate: std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>>,
@@ -996,14 +937,14 @@ struct Held {
 impl Held {
     fn new(path: PathBuf) -> Arc<Self> {
         Arc::new(Self {
-            files: crate::mcp_servers::infrastructure::OsConfigFiles::new(path),
+            files: nessa_conversation_local::mcp_servers::OsConfigFiles::new(path),
             reads: Default::default(),
             publishing: Default::default(),
             gate: Default::default(),
         })
     }
 }
-impl crate::mcp_servers::infrastructure::ConfigFiles for Held {
+impl nessa_conversation_local::mcp_servers::infrastructure::ConfigFiles for Held {
     fn read(&self, limit: usize) -> std::io::Result<Option<Vec<u8>>> {
         self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.files.read(limit)
@@ -1011,7 +952,7 @@ impl crate::mcp_servers::infrastructure::ConfigFiles for Held {
     fn publish(
         &self,
         bytes: &[u8],
-    ) -> std::io::Result<crate::mcp_servers::infrastructure::Published> {
+    ) -> std::io::Result<nessa_conversation_local::mcp_servers::infrastructure::Published> {
         self.publishing
             .store(true, std::sync::atomic::Ordering::SeqCst);
         let gate = self.gate.lock().unwrap().take();
@@ -1025,7 +966,6 @@ impl crate::mcp_servers::infrastructure::ConfigFiles for Held {
     }
 }
 
-/// Wait, five real seconds at most, until `done`.
 async fn within(what: &str, done: impl Fn() -> bool) {
     let started = std::time::Instant::now();
     while !done() {
@@ -1034,7 +974,6 @@ async fn within(what: &str, done: impl Fn() -> bool) {
     }
 }
 
-/// `task`'s answer, within ten real seconds: a test fails rather than hangs.
 async fn joined<T>(task: tokio::task::JoinHandle<T>) -> T {
     tokio::time::timeout(Duration::from_secs(10), task)
         .await
@@ -1042,13 +981,6 @@ async fn joined<T>(task: tokio::task::JoinHandle<T>) -> T {
         .unwrap()
 }
 
-/// S3 on the real lock: two gateways' settings over one `config.json` — two
-/// stores, each with its own `OsConfigFiles` and so its own `flock` — save
-/// at one revision at once. Writer A is held between its re-read and its
-/// publish; B, waiting on the `flock`, reads nothing until A has published,
-/// then is refused with A's revision, and the file holds A's server alone.
-/// Without the lock, B would read the old revision in that window and both
-/// would publish.
 #[tokio::test]
 async fn s3_two_saves_at_one_revision_over_the_real_lock_are_serialised() {
     use super::settings_over;
@@ -1104,7 +1036,6 @@ async fn s3_two_saves_at_one_revision_over_the_real_lock_are_serialised() {
                 .await
         }
     });
-    // Real time, well inside the lock's two-second wait.
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(
         b_files.reads.load(Ordering::SeqCst),
@@ -1132,14 +1063,6 @@ async fn s3_two_saves_at_one_revision_over_the_real_lock_are_serialised() {
     assert_eq!(second.list().await.unwrap().revision, won);
 }
 
-/// The configuration's 64 KiB bound (`MAX_CONFIG_BYTES`) at its edge, on the
-/// real file and the runtime configuration's own check: a file of exactly
-/// 65536 bytes is read and one byte more is `config_too_large`. The bound is
-/// on the bytes written: a result exactly 65536 bytes pretty-printed is
-/// published so; one a byte longer pretty, but within the bound compact, is
-/// published compact; one exactly 65536 bytes compact is published, and one
-/// a byte longer refused, the file unchanged. At that edge a remove still
-/// publishes, compact, though the rest pretty-printed would not fit.
 #[tokio::test]
 async fn the_configuration_bound_holds_at_exactly_its_edge() {
     use super::super::runtime_config::MAX_CONFIG_BYTES;
@@ -1173,11 +1096,6 @@ async fn the_configuration_bound_holds_at_exactly_its_edge() {
             assert_eq!(listed, Err(McpServerSettingsError::ConfigTooLarge));
         }
     }
-    // A write: measure one save, then make the next land exactly on the
-    // edge. Eight long arguments (each at most 8192 bytes) and a variable
-    // whose value's length is the one that moves — stored, never listed, so
-    // the list stays within its frame while the file reaches its bound;
-    // and a small server beside it.
     let (root, config_path, composed, config) =
         composed_in(br#"{"session":{"writeTimeoutMs":75}}"#).await;
     let settings = settings(
@@ -1211,7 +1129,6 @@ async fn the_configuration_bound_holds_at_exactly_its_edge() {
         .await
         .unwrap()
         .revision;
-    // Pretty-printed, exactly at the edge.
     let edge = 1000 + MAX_CONFIG_BYTES - size();
     let revision = settings
         .edit(caller(), revision, padded(edge))
@@ -1220,7 +1137,6 @@ async fn the_configuration_bound_holds_at_exactly_its_edge() {
         .revision;
     assert_eq!(size(), MAX_CONFIG_BYTES);
     assert!(!compact(&file()));
-    // A byte past it pretty-printed: written compact, within the bound.
     let revision = settings
         .edit(caller(), revision, padded(edge + 1))
         .await
@@ -1228,7 +1144,6 @@ async fn the_configuration_bound_holds_at_exactly_its_edge() {
         .revision;
     assert!(compact(&file()));
     assert!(size() < MAX_CONFIG_BYTES);
-    // Compact, exactly at the edge; then a byte past it is refused.
     let compact_edge = edge + 1 + MAX_CONFIG_BYTES - size();
     let revision = settings
         .edit(caller(), revision, padded(compact_edge))
@@ -1245,8 +1160,6 @@ async fn the_configuration_bound_holds_at_exactly_its_edge() {
         Err(McpServerSettingsError::ConfigTooLarge)
     );
     assert_eq!(file(), at_edge);
-    // A remove shrinks it: what is left would not fit pretty-printed, and
-    // is written compact.
     let rest: serde_json::Value = serde_json::from_slice(&at_edge).unwrap();
     let mut rest = rest;
     rest["agents"]["mcpServers"]
@@ -1260,7 +1173,6 @@ async fn the_configuration_bound_holds_at_exactly_its_edge() {
     assert!(size() < MAX_CONFIG_BYTES);
 }
 
-/// Whether `pid` is still running: a zombie is not.
 fn alive(pid: i64) -> bool {
     // SAFETY: signal 0 only asks whether the process exists.
     if unsafe { libc::kill(pid as libc::pid_t, 0) } != 0 {
@@ -1274,7 +1186,6 @@ fn alive(pid: i64) -> bool {
     !state.trim().is_empty() && !state.trim_start().starts_with('Z')
 }
 
-/// The process id written to `file`, once written, within five real seconds.
 async fn pid_in(file: &Path) -> i64 {
     let read = || {
         std::fs::read_to_string(file)
@@ -1285,7 +1196,6 @@ async fn pid_in(file: &Path) -> i64 {
     read().unwrap()
 }
 
-/// Audit records have no chronological ordering contract.
 fn records_in(audit: &Path) -> Vec<serde_json::Value> {
     let records: Vec<serde_json::Value> = std::fs::read_dir(audit)
         .unwrap()
@@ -1296,7 +1206,6 @@ fn records_in(audit: &Path) -> Vec<serde_json::Value> {
     records
 }
 
-/// Select by recorded semantics; operation IDs pair requested and outcome.
 fn audit_record<'a>(
     records: &'a [serde_json::Value],
     action: &str,
@@ -1350,7 +1259,6 @@ fn audit_inspection_pair_does_not_depend_on_file_or_timestamp_order() {
         }
         let mut records = records_in(root.path());
         assert_eq!(records.len(), 4);
-        // Exercise the selector against every rotation, independent of read_dir order.
         for _ in 0..4 {
             let requested = audit_record(&records, "inspect", "requested");
             let outcome = audit_record(&records, "inspect", "outcome");
@@ -1361,12 +1269,6 @@ fn audit_inspection_pair_does_not_depend_on_file_or_timestamp_order() {
     }
 }
 
-/// LS3e, on the composed gateway: shutdown while an inspection is blocked
-/// mid-read — a real server that answered `initialize`, is asked for its
-/// tools, never answers and ignores its stdin closing. The MCP stop cuts the
-/// inspection, writes its outcome (`inspected`, `cut: stopping`, no tools)
-/// before it returns, kills the server's process group, and returns well
-/// within the drain's bound — not after the inspection's deadline.
 #[tokio::test]
 async fn shutdown_cuts_an_inspection_blocked_mid_read_and_records_it_before_the_stop() {
     use super::{settings, stop};
@@ -1383,7 +1285,7 @@ async fn shutdown_cuts_an_inspection_blocked_mid_read_and_records_it_before_the_
     let child_pid_file = root.path().join("child");
     let listed_file = root.path().join("listed");
     let fixture = format!(
-        "{}/../nessa-sdk/tests/infrastructure/mcp/fixtures/server.py",
+        "{}/../nessa-mcp-client/tests/mcp/fixtures/server.py",
         env!("CARGO_MANIFEST_DIR")
     );
     let arguments = [
@@ -1428,8 +1330,6 @@ async fn shutdown_cuts_an_inspection_blocked_mid_read_and_records_it_before_the_
     );
     let took = started.elapsed();
     assert!(took < Duration::from_secs(2), "{took:?}");
-    // All four records exist before stop returns; operation IDs pair the
-    // inspection independently of file order and wall-clock observations.
     let records = records_in(&audit);
     assert_eq!(records.len(), 4);
     let outcome = audit_record(&records, "inspect", "outcome");
@@ -1439,13 +1339,10 @@ async fn shutdown_cuts_an_inspection_blocked_mid_read_and_records_it_before_the_
     assert_eq!(outcome["transition"]["outcome"], "inspected");
     assert_eq!(outcome["transition"]["cut"], "stopping");
     assert_eq!(outcome["transition"]["tools"], 0);
-    // Ended by the gateway stopping: the system's, its caller on the
-    // requested record.
     assert_eq!(outcome["cause"], "gateway_stopping");
     assert_eq!(outcome["initiator"], serde_json::json!({"kind": "system"}));
     assert_eq!(requested["cause"], "caller_requested");
     assert_eq!(requested["operationId"], outcome["operationId"]);
-    // Killed with its group.
     within("the server and its child are gone", || {
         !alive(pid) && !alive(child)
     })
@@ -1459,16 +1356,111 @@ async fn shutdown_cuts_an_inspection_blocked_mid_read_and_records_it_before_the_
     );
 }
 
-/// An inspection that was not started — shutdown before its launch, or the
-/// client refusing it — is recorded `failed`, `stopping`, with
-/// `started: false` in so many words.
+#[tokio::test]
+async fn spec_devrun_010_a_change_of_the_mcp_servers_is_told_in_the_run_of_its_request() {
+    use super::settings;
+    use crate::mcp_servers::domain::ServerEdit;
+    let (root, config_path, composed, config) = composed_in(b"{}").await;
+    let settings = settings(&composed, &config, config_path, root.path().join("audit"))
+        .unwrap()
+        .expect("UTF-8 paths compose settings");
+    let told = nessa_telemetry::testing::told_lines_in(async {
+        let first = settings.list().await.unwrap().revision;
+        let stored = settings
+            .edit(caller(), first.clone(), saved("ana", vec!["/s.mjs".into()]))
+            .await
+            .unwrap()
+            .revision;
+        settings
+            .edit(caller(), first, saved("ben", Vec::new()))
+            .await
+            .unwrap_err();
+        settings.inspect(caller(), "ana").await.unwrap_err();
+        let remove = ServerEdit::Remove { name: "ana".into() };
+        settings.edit(caller(), stored, remove).await.unwrap();
+    })
+    .await;
+    assert_eq!(
+        told,
+        [
+            "mcp_server.save_requested",
+            "mcp_server.saved live_set=replaced durable=yes",
+            "mcp_server.save_requested",
+            "mcp_server.save_refused failure=revision_conflict",
+            "mcp_server.inspect_requested",
+            "mcp_server.inspect_failed failure=gone started=yes",
+            "mcp_server.remove_requested",
+            "mcp_server.removed live_set=replaced durable=yes",
+        ]
+    );
+}
+
+#[test]
+fn spec_devrun_010_a_server_saved_but_held_back_is_not_told_as_in_use() {
+    use crate::mcp_servers::application::{
+        McpServerAction, McpServerAudit, McpServerAuditPhase, McpServerAuditRecord, McpServerCause,
+        McpServerChangeRequest, McpServerOutcome,
+    };
+    use nessa_conversation_local::mcp_servers::DurableMcpServerAudit;
+    let root = tempfile::tempdir().unwrap();
+    let audit = DurableMcpServerAudit::new(
+        root.path().join("audit"),
+        Arc::new(super::super::local_auth::SystemClock),
+    )
+    .unwrap();
+    let ended = |operation: &str, action, outcome| McpServerAuditRecord {
+        operation_id: operation.into(),
+        cause: McpServerCause::GatewayStopping,
+        request: McpServerChangeRequest {
+            action,
+            target: "ana".into(),
+            previous_name: None,
+            revision: "revision".into(),
+            server: None,
+        },
+        phase: McpServerAuditPhase::Outcome(outcome),
+    };
+    let failed = |reason| McpServerOutcome::Failed {
+        reason,
+        before: None,
+    };
+    let inspected = McpServerOutcome::Inspected {
+        tools: 3,
+        cut: Some(crate::mcp_servers::application::InspectCut::Bytes),
+    };
+    let told = nessa_telemetry::testing::Told::new();
+    let run = told.begin();
+    run.within(|| {
+        for record in [
+            ended("1", McpServerAction::Save, failed("authorization_held")),
+            ended("2", McpServerAction::Remove, failed("authorization_held")),
+            ended("3", McpServerAction::Save, failed("busy")),
+            ended("4", McpServerAction::Inspect, inspected.clone()),
+        ] {
+            audit.record(&record).unwrap();
+        }
+        audit
+            .record(&ended("4", McpServerAction::Inspect, inspected.clone()))
+            .unwrap_err();
+    });
+    assert_eq!(
+        told.in_run(&run),
+        [
+            "mcp_server.saved_not_in_use failure=authorization_held",
+            "mcp_server.removed_not_shut_out failure=authorization_held",
+            "mcp_server.save_failed failure=busy",
+            "mcp_server.inspected tools=3 cut=bytes",
+        ]
+    );
+}
+
 #[test]
 fn a_stopping_record_says_the_server_was_not_started() {
     use crate::mcp_servers::application::{
         McpServerAction, McpServerAudit, McpServerAuditPhase, McpServerAuditRecord, McpServerCause,
         McpServerChangeRequest, McpServerOutcome,
     };
-    use crate::mcp_servers::infrastructure::DurableMcpServerAudit;
+    use nessa_conversation_local::mcp_servers::DurableMcpServerAudit;
     let root = tempfile::tempdir().unwrap();
     let audit = root.path().join("audit");
     DurableMcpServerAudit::new(
@@ -1497,7 +1489,6 @@ fn a_stopping_record_says_the_server_was_not_started() {
         records[0]["transition"],
         serde_json::json!({"outcome": "failed", "reason": "stopping", "started": false})
     );
-    // Ended by the gateway stopping, not by its caller.
     assert_eq!(records[0]["cause"], "gateway_stopping");
     assert_eq!(
         records[0]["initiator"],
@@ -1505,17 +1496,11 @@ fn a_stopping_record_says_the_server_was_not_started() {
     );
 }
 
-/// C-dup: a variable named twice in a stored server's `env` is refused, in
-/// either order — at startup, by the runtime configuration's parse, and on
-/// a write, by the store's check of the file it reads — before decoding into
-/// a map could keep one value silently.
 #[tokio::test]
 async fn a_repeated_variable_name_in_the_file_is_refused_in_either_order() {
     use super::super::runtime_config::RuntimeConfig;
     use super::settings;
     use crate::mcp_servers::application::McpServerSettingsError;
-    // Both orders, and the same value twice: a repetition is refused for
-    // its name, never compared by value.
     for env in [
         r#"{"TOKEN":"first","TOKEN":"second"}"#,
         r#"{"TOKEN":"second","TOKEN":"first"}"#,
@@ -1553,7 +1538,6 @@ async fn a_repeated_variable_name_in_the_file_is_refused_in_either_order() {
                 .await,
             Err(McpServerSettingsError::ConfigInvalid)
         );
-        // Never repaired.
         assert_eq!(std::fs::read(&config_path).unwrap(), file.as_bytes());
     }
 }
@@ -1615,12 +1599,10 @@ async fn a_fallback_path_that_is_not_utf8_composes_no_settings() {
     }
 }
 
-/// `config.json.lock` planted as a FIFO is refused, not waited on: opened
-/// without blocking, so `open` returns at once with no reader on the other
-/// end, and refused as not a regular file when one is there.
 #[test]
 fn a_lock_that_is_not_a_regular_file_is_refused_without_blocking() {
-    use crate::mcp_servers::infrastructure::{ConfigFiles, OsConfigFiles};
+    use nessa_conversation_local::mcp_servers::infrastructure::ConfigFiles;
+    use nessa_conversation_local::mcp_servers::OsConfigFiles;
     use std::os::unix::{ffi::OsStrExt, fs::OpenOptionsExt};
     let root = tempfile::tempdir().unwrap();
     let config_path = root.path().join("config.json");
@@ -1628,8 +1610,6 @@ fn a_lock_that_is_not_a_regular_file_is_refused_without_blocking() {
     let fifo = std::ffi::CString::new(lock_path.as_os_str().as_bytes()).unwrap();
     // SAFETY: mkfifo reads the NUL-terminated path only.
     assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
-    // On a thread of its own, so a lock that blocks fails the test rather
-    // than hanging it.
     let try_lock = |path: PathBuf| {
         let (answer, answered) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
@@ -1643,10 +1623,7 @@ fn a_lock_that_is_not_a_regular_file_is_refused_without_blocking() {
             .recv_timeout(Duration::from_secs(5))
             .expect("answered without blocking")
     };
-    // No reader: the open itself is refused.
     assert!(try_lock(config_path.clone()).is_err());
-    // A reader: opened, then refused as not a regular file — before any
-    // `flock`, which some systems would take on a FIFO.
     let _reader = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NONBLOCK)
@@ -1658,7 +1635,6 @@ fn a_lock_that_is_not_a_regular_file_is_refused_without_blocking() {
     );
 }
 
-/// An audit that keeps what it commits.
 #[derive(Default)]
 struct KeptAudit(std::sync::Mutex<Vec<crate::conversation::application::McpAppAuditRecord>>);
 impl crate::conversation::application::McpAppAudit for KeptAudit {
@@ -1677,7 +1653,7 @@ async fn a_composed_gateways_apps_drops_are_written_to_its_audit_before_it_exits
         ContextDrop, McpAppAsk, McpAppAuditPhase, McpAppAuditRecord, McpAppInitiator, McpAppRef,
     };
     use nessa_auth::domain::OrganizationId;
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_session_view::domain::ConversationId;
     use std::sync::Arc;
     let namespace = tempfile::tempdir().unwrap();
     let socket = namespace.path().join("mcp").join("relay.sock");
@@ -1688,13 +1664,12 @@ async fn a_composed_gateways_apps_drops_are_written_to_its_audit_before_it_exits
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
+        Default::default(),
     )
     .await
     .unwrap()
     .expect("composed");
-    // As composition starts them, beside the conversation service it hands
-    // the sink to; and as the gateway's exit finishes them.
     let audit = Arc::new(KeptAudit::default());
     let dropped = composed.start_recorders(audit.clone());
     let drop = McpAppAuditRecord {
@@ -1716,9 +1691,6 @@ async fn a_composed_gateways_apps_drops_are_written_to_its_audit_before_it_exits
         },
     };
     dropped.context_dropped(drop.clone());
-    // A ticket issued, made redeemable, then released: both recorders write
-    // to this audit. A pending release would wait for activate; this one is
-    // already active, so the end is the recorder's.
     let app = McpAppRef {
         execution_id: "e-ticket".into(),
         tool_id: "t-ticket".into(),
@@ -1780,7 +1752,6 @@ async fn a_composed_gateways_apps_drops_are_written_to_its_audit_before_it_exits
 
 #[tokio::test(start_paused = true)]
 async fn recorders_finish_together_under_one_bound() {
-    // Two recorders, each still recording at the bound.
     let hanging = |what| {
         let (stop, _stopping) = tokio::sync::oneshot::channel();
         super::AuditRecorder {
@@ -1795,16 +1766,9 @@ async fn recorders_finish_together_under_one_bound() {
         super::RECORDERS_FINISH,
     )
     .await;
-    // Together, not one after the other: the exit waits the one bound.
     assert_eq!(started.elapsed(), super::RECORDERS_FINISH);
 }
 
-/// The drop sink `mcp_app_ports` builds for the conversation service's
-/// `McpAppPorts` is the composed recorder's: a context dropped by the
-/// service's own close is written to the audit that recorder was started
-/// with, by the closer, before the exit's finish returns. Any other sink
-/// built there writes nothing to it. This pins the factory, not
-/// `local_auth`'s one-expression call of it.
 #[tokio::test]
 async fn a_composed_gateways_dropped_context_is_written_by_its_recorder() {
     use crate::app_call_test_support::{caller, Fixture, INSTANCE, SERVER};
@@ -1821,7 +1785,8 @@ async fn a_composed_gateways_dropped_context_is_written_by_its_recorder() {
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -1880,9 +1845,9 @@ async fn a_composed_gateways_dropped_context_is_written_by_its_recorder() {
 #[tokio::test]
 async fn duplicate_built_in_names_are_refused_before_configured_servers_are_taken() {
     let namespace = tempfile::tempdir().unwrap();
-    let tools = crate::mcp_servers::conversation_tools::ConversationTools::new(
-        std::sync::Arc::new(nessa_protocol::agents::AgentRegistry::compiled()),
-    );
+    let tools = nessa_agent_tools::conversation_tools::ConversationTools::new(std::sync::Arc::new(
+        nessa_types::agents::AgentRegistry::compiled(),
+    ));
     let mut config = agents(vec![server("configured", &[])]);
     let result = compose(
         &mut config,
@@ -1890,7 +1855,11 @@ async fn duplicate_built_in_names_are_refused_before_configured_servers_are_take
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        vec![tools.clone(), tools],
+        GatewayServers {
+            offered: vec![tools.clone(), tools],
+            lent_tools: None,
+        },
+        Default::default(),
     )
     .await;
     assert!(matches!(result, Err(RunError::Agent(_))));

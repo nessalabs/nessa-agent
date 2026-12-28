@@ -27,6 +27,7 @@ import { writeNativeConfig } from "../guest-topology.ts"
 import { answerReviewCard } from "../../turns/pages/chat.ts"
 import { settleTurn } from "../group-turns.ts"
 import { findDirectoryGrant } from "../peer-grants.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 type PeerOutcome = {
   readonly successful?: boolean
@@ -97,7 +98,9 @@ async function enrollPeer(
     const deviceKey = await waitFor(
       async () => {
         try {
-          return (await owner.pairing.status(invitationId)).claimedDeviceKey ?? null
+          return (
+            (await owner.machines.getPairing({ invitationId })).claimedDeviceKey ?? null
+          )
         } catch {
           return null
         }
@@ -107,7 +110,10 @@ async function enrollPeer(
       "peer to claim pairing invitation",
     )
     assert.ok(deviceKey)
-    const approved = await owner.pairing.approve(invitationId, deviceKey)
+    const approved = await owner.machines.approvePairing({
+      invitationId,
+      deviceKey,
+    })
     assert.equal(approved.activationStopped, undefined)
     await child.exited
     const enrollment = await waitFor(
@@ -163,8 +169,8 @@ export default story(
     const conversationId = randomUUID()
     const root = mkdtempSync(join(tmpdir(), "nessa-eval-peer-"))
     try {
-      await owner.conversation.create({
-        conversationId,
+      await newChat(owner, {
+        sessionId: conversationId,
         agent: agents.codex.kind,
       })
       const stateRoot = join(root, "state")
@@ -183,7 +189,9 @@ export default story(
         { mode: 0o600 },
       )
 
-      const { code, status } = await owner.pairing.create({ enrollee: "gateway" })
+      const { code, status } = await owner.machines.createPairing({
+        enrollee: "gateway",
+      })
       const enrollment = await enrollPeer(
         owner,
         binary,
@@ -193,16 +201,17 @@ export default story(
         abort,
       )
 
-      await owner.conversation.share(conversationId, enrollment.credentialId, [
-        "read",
-        "comment",
-      ])
-      await owner.conversation.share(
-        conversationId,
-        enrollment.credentialId,
-        ["read", "comment", "drive"],
-        { preset: "read_only_tools" },
-      )
+      await owner.sharing.setGrant({
+        sessionId: conversationId,
+        credentialId: enrollment.credentialId,
+        capabilities: ["read", "comment"],
+      })
+      await owner.sharing.setGrant({
+        sessionId: conversationId,
+        credentialId: enrollment.credentialId,
+        capabilities: ["read", "comment", "drive"],
+        policy: { preset: "read_only_tools" },
+      })
 
       const note = `peer note ${seed}`
       const drive = `peer drive ${seed}`
@@ -224,7 +233,7 @@ export default story(
       assert.equal(driven.outcome?.successful, true)
       assert.equal(await settleTurn(owner, conversationId, drive, abort), "completed")
 
-      const view = await owner.conversation.read(conversationId)
+      const view = await owner.sessions.get({ sessionId: conversationId })
       const saved = view.notes.find((each) => each.text === note)
       assert.equal(saved?.author.kind, "grant")
 
@@ -289,13 +298,13 @@ export default story(
           [["*"], false],
           [["no_such_tool"], true],
         ] as const) {
-          const updated = await owner.conversation.share(
-            conversationId,
-            enrollment.credentialId,
-            ["read", "comment", "drive"],
-            { allow: [], deny: [...deny] },
-          )
-          const rulePrompt = `peer revision ${updated.policyRevision} ${seed}`
+          const updated = await owner.sharing.setGrant({
+            sessionId: conversationId,
+            credentialId: enrollment.credentialId,
+            capabilities: ["read", "comment", "drive"],
+            policy: { allow: [], deny: [...deny] },
+          })
+          const rulePrompt = `peer revision ${updated.revision} ${seed}`
           await agents.codex.queueTurn(permissionTurn)
           const ruleDrive = await runPeerExample(
             binary,
@@ -307,7 +316,7 @@ export default story(
             let asking = false
             await waitFor(
               async () => {
-                const current = await owner.conversation.read(conversationId)
+                const current = await owner.sessions.get({ sessionId: conversationId })
                 asking ||= (current.permissions?.length ?? 0) > 0
                 const found = current.messages.find(
                   (each) => each.userText === rulePrompt,
@@ -333,13 +342,13 @@ export default story(
             await settleTurn(owner, conversationId, rulePrompt, abort),
             "completed",
           )
-          const afterRule = await owner.conversation.read(conversationId)
+          const afterRule = await owner.sessions.get({ sessionId: conversationId })
           const settled = afterRule.messages.find((each) => each.userText === rulePrompt)
           const said = (settled?.parts ?? []).map((part) => part.text ?? "").join("")
           const expected = asked ? "Tool ran after allow." : "Tool was denied."
           assert.ok(
             said.includes(expected),
-            `turn at revision ${updated.policyRevision} said ${JSON.stringify(expected)}`,
+            `turn at revision ${updated.revision} said ${JSON.stringify(expected)}`,
           )
           assert.equal(afterRule.permissions?.length ?? 0, 0)
         }
@@ -347,46 +356,23 @@ export default story(
         await window.close()
       }
 
-      const wire = (
-        owner as unknown as {
-          readonly wire: {
-            request(method: string, params: Record<string, unknown>): Promise<unknown>
-          }
-        }
-      ).wire
-      const grantsWire = {
-        request: async (
-          method: "directory.grants",
-          params: { readonly after?: string },
-        ) =>
-          (await wire.request(method, params)) as {
-            readonly grants: readonly {
-              readonly receiverId: string
-              readonly path?: string
-              readonly capabilities: readonly string[]
-            }[]
-            readonly next?: string
-          },
-      }
-
       const folder = join(root, "shared")
       mkdirSync(folder)
       writeFileSync(join(folder, "notes.txt"), `folder notes ${seed}`)
       writeFileSync(join(root, "outside.txt"), "outside")
-      const shared = (await wire.request("directory.share", {
-        requestId: `folder-${seed}`,
+      const shared = await owner.sharing.setFolderGrant({
         credentialId: enrollment.credentialId,
         path: folder,
         capabilities: ["read", "write"],
-      })) as { readonly revision?: number }
-      assert.ok((shared.revision ?? 0) > 0, "directory.share returns positive revision")
+      })
+      assert.ok(shared.revision > 0, "sharing a folder returns a positive revision")
 
       const canonicalFolder = realpathSync(folder)
       const liveGrant = await findDirectoryGrant(
-        grantsWire,
+        owner,
         (grant) => grant.path === canonicalFolder,
       )
-      assert.ok(liveGrant, "directory.grants lists the active folder grant")
+      assert.ok(liveGrant, "the grant list has the active folder grant")
 
       const folderDrive = await runPeerExample(
         binary,
@@ -405,12 +391,11 @@ export default story(
         "codex folder refusal names drive_policy_unenforceable",
       )
 
-      await wire.request("directory.revoke", {
-        requestId: `folder-revoke-${seed}`,
+      await owner.sharing.revokeFolderGrant({
         credentialId: enrollment.credentialId,
       })
       const keptGrant = await findDirectoryGrant(
-        grantsWire,
+        owner,
         (grant) => grant.receiverId === liveGrant.receiverId,
       )
       assert.ok(keptGrant, "revoked directory grant stays listed")

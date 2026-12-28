@@ -19,9 +19,10 @@ use nessa_sandbox::{
         EgressAllowSet, EgressCandidate, EgressError, EgressHostPolicy, EgressVerdict, Initiator,
         InstanceState, MeteredAudit, MeteredProvider, NativeSnapshots, Presence, PresignedUpload,
         ProfileGitHosts, Refusal, RunnerAdmission, RunnerLink, RunnerSnapshot, RunnerTokens,
-        SandboxAction, SandboxAudit, SandboxController, SandboxMeasure, SandboxMeter,
-        SandboxProvider, SandboxSecrets, SandboxState, SandboxStore, SnapshotUploads, SpecTemplate,
-        WakePhase, Woken, BOOTSTRAP_TOKEN,
+        SandboxAction, SandboxAudit, SandboxAuditError, SandboxAuditEvent, SandboxController,
+        SandboxMeasure, SandboxMeter, SandboxProvider, SandboxSecrets, SandboxState, SandboxStore,
+        SnapshotUploads, SpecTemplate, SweepChecks, Swept, TellingAudit, WakePhase, Woken,
+        BOOTSTRAP_TOKEN,
     },
     infrastructure::{
         write_test_root, MemoryProvider, MemoryRunnerTokenSigner, MemorySandboxAudit,
@@ -29,6 +30,7 @@ use nessa_sandbox::{
     },
     EgressRule, HostName, ImageRef, InstanceKey, InstanceNonce, SandboxId, SandboxSize,
 };
+use nessa_telemetry::testing::{told_lines_in, Told};
 
 const CHAT: &str = "0b7c2f4e-1a2b-4c3d-8e9f-a0b1c2d3e4f5";
 
@@ -248,6 +250,7 @@ impl World {
             ),
             None => (self.provider.clone(), Arc::new(self.audit.clone())),
         };
+        let audit = Arc::new(TellingAudit::new(audit));
         let controller = SandboxController::new(ControllerParts {
             term: ControllerTerm {
                 epoch: Epoch::new(epoch).unwrap(),
@@ -1596,4 +1599,232 @@ async fn a_write_the_audit_refuses_is_not_measured() {
         .take()
         .iter()
         .all(|measure| !matches!(measure, SandboxMeasure::Wake { .. })));
+}
+
+fn of_chat(lines: Vec<String>) -> Vec<String> {
+    let chat = format!(" conversation={CHAT}");
+    lines
+        .into_iter()
+        .map(|line| {
+            assert!(line.contains(&chat), "{line}");
+            line.replacen(&chat, "", 1)
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn spec_devrun_010_a_sandbox_tells_what_was_saved_and_what_was_lost() {
+    let world = only_the_runner_snapshots();
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let link = Link::default();
+    let told = told_lines_in(async {
+        let first = asked(controller.wake(CHAT, person()).await.unwrap());
+        world.boot(&first).await;
+        admission.admit(&world.hello(&first, 1)).await.unwrap();
+        admission.admit(&world.hello(&first, 1)).await.unwrap();
+        link.connect(&first);
+        controller.sleep(CHAT, person(), &link).await.unwrap();
+        for _ in 0..4 {
+            controller.sweep(&link).await.unwrap();
+        }
+        let second = asked(controller.wake(CHAT, person()).await.unwrap());
+        world.boot(&second).await;
+        admission.admit(&world.hello(&second, 1)).await.unwrap();
+        *link.absent.lock().unwrap() = Duration::from_secs(400);
+        world.advance(Duration::from_secs(400));
+        for _ in 0..4 {
+            controller.sweep(&link).await.unwrap();
+        }
+        controller.reset(CHAT, person(), &link).await.unwrap();
+        controller.destroy(CHAT, person(), &link).await.unwrap();
+    })
+    .await;
+    assert_eq!(
+        of_chat(told),
+        [
+            "sandbox.wake_requested machine=1 last_save=none",
+            "sandbox.awake machine=1",
+            "sandbox.reconnected machine=1",
+            "sandbox.work_saved machine=1 cause=sleep",
+            "sandbox.asleep machine=1",
+            "sandbox.machine_destroyed machine=1 cause=left_over",
+            "sandbox.wake_requested machine=2 last_save=kept",
+            "sandbox.awake machine=2",
+            "sandbox.work_lost machine=2 cause=runner_lost last_save=kept",
+            "sandbox.asleep machine=2",
+            "sandbox.machine_destroyed machine=2 cause=left_over",
+            "sandbox.reset machine=2",
+            "sandbox.machine_not_found machine=2 cause=reset",
+            "sandbox.save_delete_asked machine=2 cause=reset",
+            "sandbox.destroying machine=2",
+            "sandbox.machine_not_found machine=2 cause=destroy",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_devrun_010_a_machine_left_running_is_told_once_until_it_is_gone() {
+    let world = World::new();
+    let controller = world.controller(1, incarnation(1));
+    let link = Link::default();
+    let told = told_lines_in(async {
+        asked(controller.wake(CHAT, person()).await.unwrap());
+        world.advance(Duration::from_secs(200));
+        world.provider.lose_next_answer();
+        controller.sweep(&link).await.unwrap();
+        let left = world.audit.events().pop().unwrap();
+        let ended = |outcome| SandboxAuditEvent {
+            effect: Some(SandboxEffect {
+                kind: EffectKind::DestroyInstance,
+                outcome,
+            }),
+            ..left.clone()
+        };
+        let audit = TellingAudit::new(Arc::new(world.audit.clone()));
+        audit.record(ended(EffectOutcome::Uncertain)).unwrap();
+        audit.record(ended(EffectOutcome::Uncertain)).unwrap();
+        audit.record(ended(EffectOutcome::Confirmed)).unwrap();
+        audit.record(ended(EffectOutcome::Uncertain)).unwrap();
+        world.audit.fail(true);
+        audit.record(ended(EffectOutcome::Confirmed)).unwrap_err();
+    })
+    .await;
+    assert_eq!(
+        of_chat(told),
+        [
+            "sandbox.wake_requested machine=1 last_save=none",
+            "sandbox.wake_failed machine=1 failure=timed_out",
+            "sandbox.machine_not_destroyed machine=1 cause=left_over",
+            "sandbox.machine_not_destroyed machine=1 cause=left_over",
+            "sandbox.machine_destroyed machine=1 cause=left_over",
+            "sandbox.machine_not_destroyed machine=1 cause=left_over",
+        ]
+    );
+}
+
+#[test]
+fn spec_devrun_010_a_check_that_fails_is_told_once_until_it_works() {
+    let sandbox = SandboxId::for_conversation(CHAT).unwrap();
+    let stuck = || {
+        Ok(Swept {
+            failed: vec![(sandbox.clone(), ControllerError::Runner("gone".to_owned()))],
+            ..Swept::default()
+        })
+    };
+    let away = || {
+        Err(ControllerError::Provider(SandboxError::Unavailable(
+            "https://machines.example/ana".to_owned(),
+        )))
+    };
+    let fine = || Ok(Swept::default());
+    let told = Told::new();
+    let run = told.begin();
+    let mut checks = SweepChecks::default();
+    let mut round = |swept: Result<Swept, ControllerError>| {
+        let before = told.in_run(&run).len();
+        checks
+            .after(&swept)
+            .into_iter()
+            .for_each(|fact| run.raise(fact));
+        told.in_run(&run).split_off(before)
+    };
+    let failed_here = format!("sandbox.check_failed conversation={CHAT} cause=runner");
+    assert!(round(fine()).is_empty());
+    assert_eq!(round(stuck()), [failed_here]);
+    assert!(round(stuck()).is_empty());
+    assert_eq!(round(away()), ["sandbox.check_failed cause=provider"]);
+    assert!(round(Err(ControllerError::NotLeading)).is_empty());
+    assert!(round(away()).is_empty());
+    assert_eq!(round(stuck()), ["sandbox.check_works_again"]);
+    assert_eq!(
+        round(fine()),
+        [format!("sandbox.check_works_again conversation={CHAT}")]
+    );
+    assert!(round(fine()).is_empty());
+    let unread = || {
+        Ok(Swept {
+            uploads_unread: Some("https://saves.example/ana".to_owned()),
+            ..Swept::default()
+        })
+    };
+    assert_eq!(round(unread()), ["sandbox.check_failed cause=saves_unread"]);
+    assert!(round(unread()).is_empty());
+    assert_eq!(round(fine()), ["sandbox.check_works_again"]);
+}
+
+#[tokio::test]
+async fn spec_devrun_010_a_machine_that_went_away_by_itself_is_told_as_lost_work() {
+    let world = World::new();
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let link = Link::default();
+    let told = told_lines_in(async {
+        let first = asked(controller.wake(CHAT, person()).await.unwrap());
+        world.boot(&first).await;
+        admission.admit(&world.hello(&first, 1)).await.unwrap();
+        world.provider.destroy(&first).await.unwrap();
+        *link.absent.lock().unwrap() = Duration::from_secs(100);
+        world.advance(Duration::from_secs(100));
+        for _ in 0..3 {
+            controller.sweep(&link).await.unwrap();
+        }
+        let restored = world.controller(2, incarnation(2));
+        restored.wake(CHAT, person()).await.unwrap();
+    })
+    .await;
+    assert_eq!(
+        of_chat(told),
+        [
+            "sandbox.wake_requested machine=1 last_save=none",
+            "sandbox.awake machine=1",
+            "sandbox.work_lost machine=1 cause=machine_gone last_save=none",
+            "sandbox.taken_over machine=1 last_save=none",
+            "sandbox.wake_requested machine=2 last_save=none",
+        ]
+    );
+}
+
+#[test]
+fn spec_devrun_010_a_step_that_was_done_is_not_told_as_failed_when_its_audit_is_full() {
+    let full = |also: Option<ControllerError>| ControllerError::Audit {
+        failure: SandboxAuditError("full".to_owned()),
+        also: also.map(Box::new),
+    };
+    assert_eq!(full(None).left_undone(), None);
+    assert_eq!(full(Some(ControllerError::Raced)).left_undone(), None);
+    let runner = ControllerError::Runner("gone".to_owned());
+    assert_eq!(full(Some(runner)).left_undone(), Some("runner"));
+}
+
+#[tokio::test]
+async fn spec_devrun_010_a_machine_the_cloud_refuses_to_stop_is_told_until_it_stops() {
+    let world = World::new();
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let link = Link::default();
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&first).await;
+    admission.admit(&world.hello(&first, 1)).await.unwrap();
+    link.connect(&first);
+    world.provider.refuse_stops(true);
+    controller.sleep(CHAT, person(), &link).await.unwrap();
+    let mut checks = SweepChecks::default();
+    let told = Told::new();
+    let run = told.begin();
+    for refuse in [true, true, false, false, false] {
+        world.provider.refuse_stops(refuse);
+        let swept = controller.sweep(&link).await;
+        for fact in checks.after(&swept) {
+            run.raise(fact);
+        }
+    }
+    assert_eq!(world.record().state, SandboxState::Asleep);
+    assert_eq!(
+        told.in_run(&run),
+        [
+            format!("sandbox.check_failed conversation={CHAT} cause=provider"),
+            format!("sandbox.check_works_again conversation={CHAT}"),
+        ]
+    );
 }

@@ -1,11 +1,3 @@
-/**
- * Dragging a boundary: reports the pointer's travel along one axis since the
- * press, with the pointer captured so the drag survives leaving the edge.
- * Moves are coalesced to one per frame. While a drag runs, the document is
- * marked `data-desktop-resizing` with the axis, so the cursor holds
- * everywhere and nothing selects text — and the mark goes however the drag
- * ends: released, cancelled, capture lost, or the edge itself unmounted.
- */
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react"
 
 export function usePointerResize(
@@ -38,7 +30,6 @@ export function usePointerResize(
 
   return {
     onPointerDown(event: ReactPointerEvent<HTMLElement>) {
-      // The primary button only: a right-click is a menu, not a drag.
       if (event.button !== 0) return
       event.preventDefault()
       onStart()

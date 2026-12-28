@@ -12,9 +12,15 @@ export type {
   SeededWorkspaceReport,
   SeededWorkspaceSpec,
 } from "./adapters/in-memory/seeded-workspace"
+export {
+  sampleChatPlaces,
+  type SampleChatPlaces,
+} from "./adapters/in-memory/sample-chat-places"
+export { sampleHandovers } from "./adapters/in-memory/sample-handovers"
 export { sampleDecisions } from "./adapters/in-memory/sample-decisions"
 export { sampleDecisionInsights } from "./adapters/in-memory/sample-decision-insights"
 export { sampleDecisionsCall } from "./adapters/in-memory/sample-decisions-call"
+export { sampleStepAgents } from "./adapters/in-memory/sample-step-agents"
 export { sampleChanges } from "./adapters/in-memory/sample-changes"
 export {
   sampleArtifactDigest,
@@ -33,6 +39,12 @@ export {
   inMemorySharing,
   type InMemorySharing,
 } from "./adapters/in-memory/in-memory-sharing"
+export { sampleWorkspace as sampleWorkspaceIndex } from "./adapters/in-memory/sample-workspace"
+export {
+  sampleAppProject,
+  sampleAppProjectScene,
+} from "./adapters/in-memory/sample-app-project"
+export { sampleTrips, tripArtifacts } from "./adapters/in-memory/sample-trips"
 export {
   retryBudgetSession,
   sampleAnsweredSession,

@@ -1,34 +1,24 @@
-//! Durable evidence of each `pairing.setLinking` and `pairing.setTunnel`
-//! change, in
-//! `<namespace>/conversations/audit/native-linking`: one private JSON file per
-//! record, named by its change and phase, published once and synced, as the
-//! MCP server settings' audit beside it is. The requested record and its
-//! outcome share the change's id; between changes the only order is
-//! `observedAtMs`, on the wall clock.
 use crate::application::{
     LinkingApply, LinkingAudit, LinkingAuditPhase, LinkingAuditRecord, LinkingAuditUnavailable,
     LinkingError, LinkingRestart, LinkingSubject, TunnelSnapshot,
 };
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 use std::{io::Write, path::PathBuf, sync::Arc};
 
-/// The records, in their directory, stamped with when each was observed.
 pub struct DurableLinkingAudit {
     directory: PathBuf,
     clock: Arc<dyn Clock>,
 }
 
 impl DurableLinkingAudit {
-    /// The audit in `directory`, created private by its first record: a
-    /// gateway that never changes linking leaves no directory behind.
     pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Self {
         Self { directory, clock }
     }
 }
 
-/// A tunnel setting as kept: its token by fingerprint only.
 fn snapshot(tunnel: &TunnelSnapshot) -> Value {
     json!({
         "enabled": tunnel.enabled,
@@ -36,6 +26,52 @@ fn snapshot(tunnel: &TunnelSnapshot) -> Value {
         "hostname": tunnel.hostname,
         "tokenFingerprint": tunnel.token,
     })
+}
+
+const fn reason_word(reason: &LinkingError) -> &'static str {
+    match reason {
+        LinkingError::Busy => "busy",
+        LinkingError::AddressInUse => "address_in_use",
+        LinkingError::Unavailable => "unavailable",
+        LinkingError::AuditUnavailable => "audit_unavailable",
+        LinkingError::LinkingOff => "linking_off",
+        LinkingError::TunnelIncomplete => "tunnel_incomplete",
+    }
+}
+
+fn fact(record: &LinkingAuditRecord) -> Fact {
+    let fact = match &record.phase {
+        LinkingAuditPhase::Requested => Fact::new("device_linking.change_requested"),
+        LinkingAuditPhase::Applied { applies, .. } => {
+            Fact::new("device_linking.changed").word("applies", applies_word(*applies))
+        }
+        LinkingAuditPhase::Refused(reason) => {
+            Fact::new("device_linking.change_refused").word("cause", reason_word(reason))
+        }
+        LinkingAuditPhase::Restart(LinkingRestart::Exec) => Fact::new("device_linking.restarting"),
+        LinkingAuditPhase::Restart(LinkingRestart::ExecFailed) => {
+            Fact::new("device_linking.restart_failed")
+        }
+        LinkingAuditPhase::Restart(LinkingRestart::Cancelled) => {
+            Fact::new("device_linking.restart_cancelled")
+        }
+    };
+    fact.word(
+        "setting",
+        match record.subject {
+            LinkingSubject::Linking => "linking",
+            LinkingSubject::Tunnel { .. } => "tunnel",
+        },
+    )
+    .word("to", if record.enabled { "on" } else { "off" })
+    .id("request", &record.operation_id)
+}
+
+const fn applies_word(applies: LinkingApply) -> &'static str {
+    match applies {
+        LinkingApply::Unchanged => "unchanged",
+        LinkingApply::Restarting => "restarting",
+    }
 }
 
 fn stored(record: &LinkingAuditRecord) -> Value {
@@ -51,10 +87,7 @@ fn stored(record: &LinkingAuditRecord) -> Value {
             "outcome",
             json!({
                 "outcome": "applied",
-                "applies": match applies {
-                    LinkingApply::Unchanged => "unchanged",
-                    LinkingApply::Restarting => "restarting",
-                },
+                "applies": applies_word(*applies),
                 "written": written,
                 "listenMoved": moved.map(|moved| json!({
                     "from": moved.from.to_string(),
@@ -81,18 +114,10 @@ fn stored(record: &LinkingAuditRecord) -> Value {
             "outcome",
             json!({
                 "outcome": "refused",
-                "reason": match reason {
-                    LinkingError::Busy => "busy",
-                    LinkingError::AddressInUse => "address_in_use",
-                    LinkingError::Unavailable => "unavailable",
-                    LinkingError::AuditUnavailable => "audit_unavailable",
-                    LinkingError::LinkingOff => "linking_off",
-                    LinkingError::TunnelIncomplete => "tunnel_incomplete",
-                },
+                "reason": reason_word(reason),
             }),
         ),
     };
-    // Each subject's target, kept beside the change: the tunnel's mode.
     let (kind, target) = match &record.subject {
         LinkingSubject::Linking => ("native_linking", vec![]),
         LinkingSubject::Tunnel { mode } => (
@@ -153,10 +178,11 @@ impl LinkingAudit for DurableLinkingAudit {
             .write_all(b"\n")
             .and_then(|_| file.as_file().sync_all())
             .map_err(|_| LinkingAuditUnavailable)?;
-        // One change, one record of each phase: a name taken is a fault.
         file.publish(&self.directory.join(format!("{id}.json")))
             .map_err(|_| LinkingAuditUnavailable)?;
-        sync_directory(&self.directory).map_err(|_| LinkingAuditUnavailable)
+        sync_directory(&self.directory).map_err(|_| LinkingAuditUnavailable)?;
+        Run::here().raise(fact(record));
+        Ok(())
     }
 }
 
@@ -307,5 +333,39 @@ mod tests {
         assert_eq!(tunnel["after"]["hostname"], "https://new.example.com");
         assert_eq!(tunnel["after"]["tokenFingerprint"], "8899aabbccddeeff");
         assert_eq!(tunnel["after"]["mode"], "named");
+    }
+
+    #[tokio::test]
+    async fn spec_devrun_010_a_change_of_device_linking_is_told_once_it_is_kept() {
+        let directory = tempfile::tempdir().unwrap();
+        let audit =
+            DurableLinkingAudit::new(directory.path().join("native-linking"), Arc::new(Fixed));
+        let mut record = LinkingAuditRecord {
+            operation_id: "op".into(),
+            caller: LinkingCaller {
+                organization_id: "org".into(),
+                principal_id: "owner".into(),
+                credential_id: "panel".into(),
+            },
+            subject: LinkingSubject::Linking,
+            enabled: true,
+            running: false,
+            phase: LinkingAuditPhase::Requested,
+        };
+        let told = nessa_telemetry::testing::told_lines_in(async {
+            audit.record(&record).unwrap();
+            record.phase = LinkingAuditPhase::Refused(LinkingError::AddressInUse);
+            audit.record(&record).unwrap();
+            audit.record(&record).unwrap_err();
+        })
+        .await;
+        assert_eq!(
+            told,
+            [
+                "device_linking.change_requested setting=linking to=on request=op",
+                "device_linking.change_refused cause=address_in_use setting=linking to=on \
+                 request=op",
+            ]
+        );
     }
 }

@@ -3,7 +3,7 @@ import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 import { expect, it, vi } from "vitest"
-import { NessaRpcError, type ProviderBoard } from "@nessa/client"
+import { NessaRpcError, type ProviderBoard } from "@nessa/client/internal"
 import { fakeSource, testIndex, testStore } from "../../workspace/testing"
 import { inMemoryIssues } from "../adapters/in-memory/in-memory-issues"
 import type { IssuesGateway } from "../application/ports"
@@ -19,7 +19,7 @@ const card = {
   native: "Pending",
   labels: [],
 }
-const board: ProviderBoard = { sourceVersion: 4, more: false, issues: [card] }
+const board: ProviderBoard = { sourceRevision: 4, more: false, issues: [card] }
 const review = {
   title: "private",
   lifecycle: "open" as const,
@@ -120,7 +120,7 @@ it("spec_provider_023_desktop_states shows only the latest discussion read, refr
       .mockImplementationOnce(() => new Promise((yes) => pending.push(yes)))
       .mockResolvedValueOnce(talk([{ author: "maya", body: "new" }]))
       .mockResolvedValueOnce(talk([{ author: "maya", body: "new" }]))
-      .mockRejectedValueOnce(new NessaRpcError("forbidden", "forbidden"))
+      .mockRejectedValueOnce(new NessaRpcError("not_allowed", "not_allowed"))
       .mockRejectedValueOnce(new Error("unavailable"))
     const gateway = { ...inMemoryIssues(), providerBoard: read }
     let check!: () => void

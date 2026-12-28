@@ -79,9 +79,9 @@ curl -fsS http://127.0.0.1:18789/health
 Read the tunnel reachability address and create a device pairing invitation:
 
 ```bash
-NESSA_STAGE=prod NESSA_DATA_DIR=/var/lib/nessa nessa call server.reach \
+NESSA_STAGE=prod NESSA_DATA_DIR=/var/lib/nessa nessa call gateway.getReach \
   --credential-file /var/lib/nessa/auth/surfaces/nessa-cli.token --params '{}'
-NESSA_STAGE=prod NESSA_DATA_DIR=/var/lib/nessa nessa call pairing.create \
+NESSA_STAGE=prod NESSA_DATA_DIR=/var/lib/nessa nessa call pairings.create \
   --credential-file /var/lib/nessa/auth/surfaces/nessa-cli.token --params '{}'
 ```
 
@@ -118,7 +118,7 @@ Then the gateway runs `~/.nessa-box/bin/nessa-gateway-bootstrap` in the box:
 | --- | --- |
 | `create` | Starts the gateway (`nessa server --provision-local`, with the runtime's agents) and an app tunnel, then `{"url":"wss://…","credential":"…"}`: the tunnel address Desktop connects to and the box's desktop credential |
 | `status` | `{"url":"wss://…"}`, starting either process again if it ended and admitting work again on a gateway left drained |
-| `drain` | `{"drained":true}` only when `server.drain` closed the gateway to new work because nothing ran; the box is stopped only after it |
+| `drain` | `{"drained":true}` only when `gateway.drain` closed the gateway to new work because nothing ran; the box is stopped only after it |
 | `reopen` | `{"reopened":true}` once a drained gateway admits work again, after a stop that did not happen |
 
 Any failure from making the VM to the first `create` removes the VM. Every box
@@ -133,7 +133,7 @@ address of its own. Boat answers `https://<subdomain>-7420.on.boat.dev`, the
 same one every time for that VM, served publicly with no Boat token in front:
 the box's gateway authenticates every request itself, as it does through the
 tunnel. That address is given to Desktop only after a WebSocket upgrade to its
-`/session` succeeds there and the first frame is the gateway's own session
+`/connection` succeeds there and the first frame is the gateway's own session
 challenge, and only when the address is a host under `.on.boat.dev` on the
 default port: Desktop sends the box's credential wherever it points, so an
 answer naming any other host is not used. Otherwise, and on a cloud with no address of its

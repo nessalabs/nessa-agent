@@ -11,6 +11,12 @@
   color: var(--foreground);
   --browser-app-ink: var(--foreground);
   --browser-app-muted: var(--desktop-muted);
+  --browser-app-faint: var(--desktop-faint);
+  --browser-app-hover-strong: var(--desktop-hover-strong);
+  --browser-app-press: var(--desktop-press);
+  --browser-app-focus-ring: var(--desktop-focus-ring);
+  --browser-app-focus-outline: var(--desktop-focus-outline);
+  --browser-app-private-ink: var(--desktop-private-ink);
 }
 .workspace-browser-toolbar {
   display: flex;
@@ -112,6 +118,9 @@
   color: var(--foreground);
   border-bottom-color: transparent;
 }
+.workspace-browser-toolbar:has(+ .workspace-browser-notices:not(:empty)) {
+  border-bottom-color: transparent;
+}
 .workspace-browser-toolbar .desktop-icon-button:disabled {
   opacity: 0.35;
 }
@@ -128,7 +137,7 @@
   .workspace-browser-toolbar:not(
       :hover,
       :has(:focus-visible),
-      :has([aria-haspopup="menu"][aria-expanded="true"])
+      :has([aria-haspopup][aria-expanded="true"])
     )
     .desktop-icon-button:not([aria-pressed="true"], .workspace-browser-kept) {
     opacity: 0;
@@ -136,7 +145,7 @@
   .workspace-browser-toolbar:not(
       :hover,
       :has(:focus-visible),
-      :has([aria-haspopup="menu"][aria-expanded="true"])
+      :has([aria-haspopup][aria-expanded="true"])
     )
     > .desktop-icon-button.workspace-browser-travel {
     opacity: var(--browser-travel-rest, 0.6);
@@ -144,7 +153,7 @@
   .workspace-browser-toolbar:not(
       :hover,
       :has(:focus-visible),
-      :has([aria-haspopup="menu"][aria-expanded="true"])
+      :has([aria-haspopup][aria-expanded="true"])
     )
     > .desktop-icon-button.workspace-browser-travel:disabled {
     opacity: 0.25;
@@ -159,67 +168,10 @@
   padding: 0.5rem;
   font-size: 0.85rem;
 }
-.workspace-browser-passkey {
-  font: inherit;
-  background: none;
-}
-.workspace-browser-passkey button {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  padding: 0;
-  text-decoration: underline;
-}
-
 .desktop-icon-button.workspace-browser-private[aria-pressed="true"],
 .desktop-icon-button.workspace-browser-private[aria-pressed="true"]:hover {
   color: var(--desktop-private-ink);
   background: color-mix(in srgb, var(--desktop-private-ink) 16%, transparent);
-}
-
-.workspace-browser-permission {
-  padding: 0.35rem 0.75rem 0.6rem;
-  font-size: 0.85rem;
-}
-
-.workspace-browser-permission ul,
-.workspace-browser-history {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.workspace-browser-permission li,
-.workspace-browser-history li {
-  display: flex;
-  gap: 0.75rem;
-  align-items: baseline;
-  padding: 0.15rem 0;
-}
-
-.workspace-browser-permission button,
-.workspace-browser-history button {
-  font: inherit;
-  color: inherit;
-  background: transparent;
-  border: 0;
-  padding: 0;
-}
-
-.workspace-browser-history {
-  position: absolute;
-  z-index: 2;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  padding: 0.35rem 0.6rem;
-  background: var(--background);
-  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
-}
-
-.workspace-browser-history span {
-  opacity: 0.7;
 }
 
 .workspace-browser[hidden] {
@@ -315,6 +267,22 @@
 
 .workspace-browser-menu {
   min-width: 236px;
+}
+
+.workspace-browser-bookmarks {
+  max-width: 280px;
+  max-height: min(440px, var(--radix-dropdown-menu-content-available-height));
+  overflow-y: auto;
+}
+
+.workspace-browser-bookmark-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browser-bookmark[aria-pressed="true"] :is(svg, g) {
+  fill: currentColor;
 }
 
 .workspace-browser-menu-zoom {

@@ -49,65 +49,20 @@ Sources:
 
 ## Requirements
 
-- **PLUGCMD-001**: A manifest's `commands` names one to eight. Each has an `id`
-  and a `title` under the limits a view's have
-  ([APPPANE-001](app-panes.md)), the id unique among the app's commands; `on`,
-  the kinds of reference it is for, each once and at least one, where `chat` is
-  the only kind; and `view`, one of the app's own that a pane can show. Anything
-  else is refused as an invalid manifest before anything is recorded, and so are
-  commands on an app that runs a program, which has no views. The gateway names
-  the commands in the installed list, where an app whose setup has not finished
-  has none yet.
+- **PLUGCMD-001**: A manifest's `commands` names one to eight. Each has an `id` and a `title` under the limits a view's have ([APPPANE-001](app-panes.md)), the id unique among the app's commands; `on`, the kinds of reference it is for, each once and at least one, where `session` is the only kind; and `view`, one of the app's own that a pane can show. Anything else is refused as an invalid manifest before anything is recorded, and so are commands on an app that runs a program, which has no views. The gateway names the commands in the installed list, where an app whose setup has not finished has none yet.
   Required scenarios: commands-named, commands-refused, commands-listed
-- **PLUGCMD-002**: Every menu of a chat (its row's in each list, its tab's and
-  its pane's) ends with the commands installed plugins have for a chat, under
-  each plugin's name, in the order the manifest names them. A chat that has not
-  started, or is on another gateway, has none. A removed plugin's commands go
-  with it.
-  Required scenarios: menu-lists-commands, nessas-own-items-come-first,
-  no-commands-before-the-chat-starts,
-  other-gateways-chat-has-none
-- **PLUGCMD-003**: Picking one opens its view as the view `opens`, by the rules
-  of [APPPANE-002](app-panes.md), and tells the page `nessa/command` with the
-  command's `id` and the `reference` of the chat, once, after the page has said
-  it is listening and has been told its view and place. A view already in a pane
-  is focused and told, without a reload. A pick whose page closes before it
-  listened is dropped, and so is one the app no longer declares when the page
-  listens.
-  Required scenarios: command-opens-view, open-view-is-told, told-once,
-  told-after-context, newest-pick-waits, closed-page-drops-its-pick,
-  removed-command-is-not-told, only-the-pane-is-told
-- **PLUGCMD-004**: A page told of a chat it may not read is refused that chat as
-  if it did not exist.
+- **PLUGCMD-002**: Every menu of a chat (its row's in each list, its tab's and its pane's) ends with the commands installed plugins have for a chat, under each plugin's name, in the order the manifest names them. A chat that has not started, or is on another gateway, has none. A removed plugin's commands go with it.
+  Required scenarios: menu-lists-commands, nessas-own-items-come-first, no-commands-before-the-chat-starts, other-gateways-chat-has-none
+- **PLUGCMD-003**: Picking one opens its view as the view `opens`, by the rules of [APPPANE-002](app-panes.md), and tells the page `nessa/command` with the command's `id` and the `reference` of the chat, once, after the page has said it is listening and has been told its view and place. A view already in a pane is focused and told, without a reload. A pick whose page closes before it listened is dropped, and so is one the app no longer declares when the page listens.
+  Required scenarios: command-opens-view, open-view-is-told, told-once, told-after-context, newest-pick-waits, closed-page-drops-its-pick, removed-command-is-not-told, only-the-pane-is-told
+- **PLUGCMD-004**: A page told of a chat it may not read is refused that chat as if it did not exist.
   Required scenarios: told-chat-still-refused
-- **PLUGCMD-005**: A plugin's page in Settings lists its commands for a chat,
-  each with a switch that shows it as a button in the header of every chat whose
-  menu has it (PLUGCMD-002). The button is named by the command's title and does
-  what picking the command in that chat's menu does. At most three show in a
-  window, the first three listed; with three on, another cannot be turned on, and
-  one that was on already waits for room and can be turned off. A pane narrower
-  than 480 px shows none. The choice is kept in the
-  window's settings, and does nothing while the plugin does not list the command.
-  Required scenarios: shown-as-button, button-picks-the-command,
-  three-buttons-at-most, fourth-choice-waits,
-  narrow-pane-has-no-buttons, choice-is-kept, unlisted-command-has-no-button
-- **PLUGCMD-006**: On that page the person may give a command a shortcut, or
-  remove it: ⌘ with ⇧, ⌥ or both on a Mac, Ctrl with Shift elsewhere, and a
-  letter or a digit. Another key is refused with what is taken, and one that
-  Nessa (the shortcut that shows Nessa Panel included), the computer or another listed command holds is refused naming the
-  holder. Escape stops asking and leaves Settings open. A shortcut something ahead of it holds later does nothing, and the page
-  names the holder. Settings' list of shortcuts, the command's menu item and its
-  button say the shortcut while it works.
-  Required scenarios: shortcut-assigned, shortcut-removed, other-keys-refused,
-  held-key-names-its-holder, escape-stops-asking, later-holder-wins,
-  shortcut-is-said
-- **PLUGCMD-007**: The shortcut does what picking the command in the menu of the
-  chat in front does. With no chat in front (another kind of pane, a page, the
-  agents overview or a widget over the panes, or the switcher or Settings open),
-  or one whose menu does not have it, it does nothing. While a plugin's page has
-  the keyboard the shortcut is not heard, as no key of the window is.
-  Required scenarios: shortcut-acts-on-the-chat-in-front,
-  nothing-in-front-does-nothing
+- **PLUGCMD-005**: A plugin's page in Settings lists its commands for a chat, each with a switch that shows it as a button in the header of every chat whose menu has it (PLUGCMD-002). The button is named by the command's title and does what picking the command in that chat's menu does. At most three show in a window, the first three listed; with three on, another cannot be turned on, and one that was on already waits for room and can be turned off. A pane narrower than 480 px shows none. The choice is kept in the window's settings, and does nothing while the plugin does not list the command.
+  Required scenarios: shown-as-button, button-picks-the-command, three-buttons-at-most, fourth-choice-waits, narrow-pane-has-no-buttons, choice-is-kept, unlisted-command-has-no-button
+- **PLUGCMD-006**: On that page the person may give a command a shortcut, or remove it: ⌘ with ⇧, ⌥ or both on a Mac, Ctrl with Shift elsewhere, and a letter or a digit. Another key is refused with what is taken, and one that Nessa (the shortcut that shows Nessa Panel included), the computer or another listed command holds is refused naming the holder. Escape stops asking and leaves Settings open. A shortcut something ahead of it holds later does nothing, and the page names the holder. Settings' list of shortcuts, the command's menu item and its button say the shortcut while it works.
+  Required scenarios: shortcut-assigned, shortcut-removed, other-keys-refused, held-key-names-its-holder, escape-stops-asking, later-holder-wins, shortcut-is-said
+- **PLUGCMD-007**: The shortcut does what picking the command in the menu of the chat in front does. With no chat in front (another kind of pane, a page, the agents overview or a widget over the panes, or the switcher or Settings open), or one whose menu does not have it, it does nothing. While a plugin's page has the keyboard the shortcut is not heard, as no key of the window is.
+  Required scenarios: shortcut-acts-on-the-chat-in-front, nothing-in-front-does-nothing
 
 ## Verification
 

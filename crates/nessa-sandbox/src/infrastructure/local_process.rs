@@ -434,12 +434,12 @@ impl SandboxProvider for LocalProcessProvider {
         tokio::fs::write(&tombstone, b"")
             .await
             .map_err(io("tombstone"))?;
-        match tokio::fs::remove_dir_all(self.instance_folder(key)).await {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        let ended = match tokio::fs::remove_dir_all(self.instance_folder(key)).await {
+            Ok(()) => Destroyed::Confirmed,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Destroyed::NotFound,
             Err(error) => return Err(io("instance folder")(error)),
-        }
-        self.answer(Destroyed::Confirmed)
+        };
+        self.answer(ended)
     }
 
     async fn list(&self, sandbox: &SandboxId) -> Result<Vec<Listed>, SandboxError> {

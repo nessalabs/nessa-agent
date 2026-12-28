@@ -66,7 +66,7 @@ export const probes = [
   },
   {
     document: forward,
-    name: "Connect again after authRefused or wrongGateway",
+    name: "Connect again after authRefused or wrong_gateway",
     expectedRules: ["RefusalHolds"],
     mutate: (spec) =>
       spec.replace(
@@ -76,12 +76,12 @@ export const probes = [
   },
   {
     document: forward,
-    name: "Read the id before the credential, so a reinstalled host reads as wrongGateway",
+    name: "Read the id before the credential, so a reinstalled host reads as wrong_gateway",
     expectedRules: ["RefusalIsReal"],
     mutate: (spec) =>
       spec.replace(
         `              THEN {CASE hostGw = "fresh" -> "authRefused"`,
-        `              THEN {CASE hostGw = "fresh" -> "wrongGateway"`,
+        `              THEN {CASE hostGw = "fresh" -> "wrong_gateway"`,
       ),
   },
   {
@@ -96,12 +96,12 @@ export const probes = [
   },
   {
     document: forward,
-    name: "Witness: a gateway with another id reaches wrongGateway (rule replaced by its negation)",
+    name: "Witness: a gateway with another id reaches wrong_gateway (rule replaced by its negation)",
     expectedRules: ["RefusalIsReal"],
     mutate: (spec) =>
       spec.replace(
-        `                 /\\ refusal = "wrongGateway" => hostGw = "copied"`,
-        `                 /\\ refusal # "wrongGateway"`,
+        `                 /\\ refusal = "wrong_gateway" => hostGw = "copied"`,
+        `                 /\\ refusal # "wrong_gateway"`,
       ),
   },
   {
@@ -180,7 +180,7 @@ probes.push(
   },
   {
     document: claim,
-    name: "Apply the exact cookie rule to bearer /session as well",
+    name: "Apply the exact cookie rule to bearer /connection as well",
     expectedRules: ["ClientsConnect"],
     mutate: (spec) =>
       spec.replace(

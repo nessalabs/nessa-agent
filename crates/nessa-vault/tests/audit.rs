@@ -47,8 +47,19 @@ fn seeded(rows: &[Value]) -> (tempfile::TempDir, FileAudit, Vec<u8>) {
     let audit = FileAudit::new(directory, Arc::new(Time));
     (root, audit, bytes)
 }
+fn kept_rows(root: &tempfile::TempDir) -> Vec<Value> {
+    serde_json::from_slice(&std::fs::read(root.path().join("audit/events.json")).unwrap()).unwrap()
+}
+fn set_aside(root: &tempfile::TempDir) -> Vec<Vec<u8>> {
+    std::fs::read_dir(root.path().join("audit"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.to_string_lossy().contains("events.damaged-"))
+        .map(|path| std::fs::read(path).unwrap())
+        .collect()
+}
 #[test]
-fn malformed_retained_evidence_is_refused_without_replacing_original_bytes() {
+fn spec_vaultshort_016_damaged_records_are_set_aside_and_a_new_journal_starts() {
     let mut variants = Vec::new();
     for (field, value) in [
         ("before", json!("invented")),
@@ -72,12 +83,46 @@ fn malformed_retained_evidence_is_refused_without_replacing_original_bytes() {
     variants.push(vec![row(7, 0), conflicting_actor]);
     for rows in variants {
         let (root, audit, original) = seeded(&rows);
-        assert_eq!(audit.record(&record()), Err(Failure::AuditUnavailable));
-        assert_eq!(
-            std::fs::read(root.path().join("audit/events.json")).unwrap(),
-            original
-        );
+        audit.record(&record()).unwrap();
+        assert_eq!(set_aside(&root), [original]);
+        assert_eq!(kept_rows(&root).len(), 1);
     }
+}
+#[test]
+fn spec_vaultshort_016_each_damaged_journal_is_kept() {
+    let too_long = vec![b' '; 2_097_153];
+    let damaged: [&[u8]; 4] = [b"", b"[{", b"not a journal", &too_long];
+    let (root, audit, _) = seeded(&[row(7, 0)]);
+    for bytes in damaged {
+        std::fs::write(root.path().join("audit/events.json"), bytes).unwrap();
+        audit.record(&record()).unwrap();
+        audit
+            .record(&AuditRecord {
+                operation: 4,
+                ..record()
+            })
+            .unwrap();
+        assert_eq!(kept_rows(&root).len(), 2);
+    }
+    let mut kept = set_aside(&root);
+    kept.sort();
+    let mut expected = damaged.map(<[u8]>::to_vec);
+    expected.sort();
+    assert_eq!(kept, expected);
+}
+#[test]
+fn spec_vaultshort_016_a_wrong_new_record_leaves_the_journal() {
+    let (root, audit, original) = seeded(&[row(7, 0)]);
+    let wrong = AuditRecord {
+        cause: "invented",
+        ..record()
+    };
+    assert_eq!(audit.record(&wrong), Err(Failure::AuditUnavailable));
+    assert_eq!(
+        std::fs::read(root.path().join("audit/events.json")).unwrap(),
+        original
+    );
+    assert!(set_aside(&root).is_empty());
 }
 #[test]
 fn a_valid_retained_suffix_and_reversing_observation_clock_remain_accepted() {

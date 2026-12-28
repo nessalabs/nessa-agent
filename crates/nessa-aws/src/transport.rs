@@ -6,15 +6,25 @@ use crate::{
     credentials::wall_ms,
     install_tls_backend,
     sigv4::{self, Request, Signing},
-    AwsCredentials,
+    AwsCredentials, CredentialsError,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SendError {
+    SignedOut(String),
     Credentials(String),
     Clock,
     NotConnected(String),
     Lost(String),
+}
+
+impl From<CredentialsError> for SendError {
+    fn from(error: CredentialsError) -> Self {
+        match error {
+            CredentialsError::SignedOut(reason) => Self::SignedOut(reason),
+            CredentialsError::Unavailable(reason) => Self::Credentials(reason),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -180,11 +190,7 @@ impl SignedCalls {
     }
 
     async fn send(&self, call: &str, sent: &Sent<'_>) -> Result<Answered, SendError> {
-        let keys = self
-            .credentials
-            .keys()
-            .await
-            .map_err(|error| SendError::Credentials(error.0))?;
+        let keys = self.credentials.keys().await?;
         let amz_date = sigv4::amz_date(i64::try_from(wall_ms() / 1000).unwrap_or(i64::MAX))
             .ok_or(SendError::Clock)?;
         let mut headers = vec![

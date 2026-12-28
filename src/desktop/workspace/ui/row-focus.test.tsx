@@ -20,7 +20,6 @@ afterEach(async () => {
   host.remove()
 })
 
-/** Rows, each with a control drawn beside it, as a swipe tray's buttons are. */
 function List() {
   const list = useRef<HTMLUListElement>(null)
   useRowFocusKept(list, "[data-session-row]")
@@ -44,7 +43,6 @@ function List() {
   )
 }
 
-/** The same session twice: an inert copy first, then one that can take focus. */
 function TwoCopies() {
   const hidden = useRef<HTMLUListElement>(null)
   const shown = useRef<HTMLUListElement>(null)
@@ -111,7 +109,6 @@ it("focuses the session's row as the list draws it now", async () => {
 
 it("a row whose control beside it held focus hands focus to the row in its place", async () => {
   await act(async () => root.render(<List />))
-  // An earlier row held focus first; the control then takes it.
   await act(async () =>
     host.querySelector<HTMLElement>('[data-session-row="a"]')?.focus(),
   )

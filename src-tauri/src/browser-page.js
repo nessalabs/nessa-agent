@@ -1,5 +1,6 @@
 (() => {
   const channel = __NESSA_CHANNEL__
+  const settling = __NESSA_SETTLING__
   const longest = __NESSA_LONGEST__
   const written = JSON.stringify
   const post = (message) => {
@@ -13,78 +14,95 @@
       return false
     }
   }
-  const waits = new Map()
-  let next = 1
+  const waits = { __proto__: null }
+  let asked = 0
   const denied = () => new DOMException("Not allowed", "NotAllowedError")
-  window[Symbol.for("nessa.browser.settle")] = (request, allow) => {
-    const wait = waits.get(String(request))
+  const settle = (key, request, allow) => {
+    if (key !== settling) return
+    const wait = waits[request]
     if (!wait) return
-    waits.delete(String(request))
+    delete waits[request]
     if (allow) wait.allow()
     else wait.deny()
   }
+  Object.defineProperty(window, "nessaBrowserSettle", { value: settle })
   const ask = (prompt, allow, deny) => {
-    const request = String(next++)
-    waits.set(request, { allow, deny })
+    const request = `${++asked}`
+    waits[request] = { allow, deny }
     post({ kind: "permission", request, prompt })
   }
-  const media = navigator.mediaDevices
-  if (media && typeof media.getUserMedia === "function") {
-    const original = media.getUserMedia.bind(media)
-    media.getUserMedia = (constraints) =>
-      new Promise((resolve, reject) => {
-        const video = !!(constraints && constraints.video)
-        const audio = !!(constraints && constraints.audio)
-        const run = () => original(constraints).then(resolve, reject)
-        if (video && audio)
-          ask(
-            "camera",
-            () => ask("microphone", run, () => reject(denied())),
-            () => reject(denied()),
-          )
-        else if (video) ask("camera", run, () => reject(denied()))
-        else if (audio) ask("microphone", run, () => reject(denied()))
-        else reject(denied())
-      })
+  const replace = (target, name, make) => {
+    let owner = target
+    while (owner && !Object.hasOwn(owner, name)) owner = Object.getPrototypeOf(owner)
+    const native = owner?.[name]
+    if (typeof native !== "function") return
+    const before = Object.getOwnPropertyDescriptor(owner, name)
+    Object.defineProperty(owner, name, { ...before, value: make(native.bind(target)) })
   }
-  const geo = navigator.geolocation
-  if (geo && typeof geo.getCurrentPosition === "function") {
-    const original = geo.getCurrentPosition.bind(geo)
-    geo.getCurrentPosition = (success, error, options) => {
-      ask(
-        "location",
-        () => original(success, error, options),
-        () => {
-          if (typeof error === "function") error({ code: 1, message: "Not allowed" })
-        },
-      )
+  replace(navigator.mediaDevices, "getUserMedia", (native) => (constraints) => {
+    const { video, audio } = constraints ?? {}
+    return new Promise((resolve, reject) => {
+      const refuse = () => reject(denied())
+      const run = () =>
+        native({ ...constraints, video: video || false, audio: audio || false }).then(
+          resolve,
+          reject,
+        )
+      if (video && audio) ask("camera", () => ask("microphone", run, refuse), refuse)
+      else if (video) ask("camera", run, refuse)
+      else if (audio) ask("microphone", run, refuse)
+      else refuse()
+    })
+  })
+  const unplaced = (error) => () => {
+    if (typeof error === "function") error({ code: 1, message: "Not allowed" })
+  }
+  const watches = { __proto__: null }
+  let watched = 0
+  replace(navigator.geolocation, "getCurrentPosition", (native) => (success, error, options) => {
+    ask("location", () => native(success, error, options), unplaced(error))
+  })
+  replace(navigator.geolocation, "watchPosition", (native) => (success, error, options) => {
+    const id = ++watched
+    const watch = { native: 0 }
+    watches[id] = watch
+    const run = () => {
+      if (watches[id] === watch) watch.native = native(success, error, options)
     }
-  }
-  if (typeof Notification === "function" && typeof Notification.requestPermission === "function") {
-    const original = Notification.requestPermission.bind(Notification)
-    Notification.requestPermission = (...args) =>
-      new Promise((resolve) => {
-        ask(
-          "notifications",
-          () => {
-            Promise.resolve(original(...args)).then(resolve, () => resolve("denied"))
-          },
-          () => resolve("denied"),
-        )
-      })
-  }
-  const clipboard = navigator.clipboard
-  if (clipboard && typeof clipboard.readText === "function") {
-    const original = clipboard.readText.bind(clipboard)
-    clipboard.readText = () =>
-      new Promise((resolve, reject) => {
-        ask(
-          "clipboard",
-          () => original().then(resolve, reject),
-          () => reject(denied()),
-        )
-      })
-  }
+    ask("location", run, unplaced(error))
+    return id
+  })
+  replace(navigator.geolocation, "clearWatch", (native) => (id) => {
+    const watch = watches[id]
+    if (!watch) return
+    delete watches[id]
+    if (watch.native) native(watch.native)
+  })
+  if (typeof Notification === "function")
+    replace(
+      Notification,
+      "requestPermission",
+      (native) =>
+        (...args) =>
+          new Promise((resolve) => {
+            const refuse = () => resolve("denied")
+            ask("notifications", () => Promise.resolve(native(...args)).then(resolve, refuse), refuse)
+          }),
+    )
+  for (const name of ["read", "readText"])
+    replace(
+      navigator.clipboard,
+      name,
+      (native) =>
+        (...args) =>
+          new Promise((resolve, reject) => {
+            ask(
+              "clipboard",
+              () => native(...args).then(resolve, reject),
+              () => reject(denied()),
+            )
+          }),
+    )
   const openInTab = (event) => {
     if (!event.isTrusted || event.defaultPrevented) return
     const background = event.type === "auxclick" ? event.button === 1 : event.metaKey || event.ctrlKey
@@ -126,6 +144,36 @@
     },
     true,
   )
+  const later = window.setTimeout.bind(window)
+  const repaintRest = 100
+  let owed = 0
+  let resting = false
+  const tellRepaint = () => {
+    resting = owed > 0
+    if (!resting) return
+    owed -= 1
+    post({ kind: "repainted" })
+    later(tellRepaint, repaintRest)
+  }
+  const atTop = (node) =>
+    node === document ||
+    node === document.body ||
+    node === document.documentElement ||
+    (node instanceof Element && node.getBoundingClientRect().top <= 1)
+  const onRepaint = (event) => {
+    if (!event.isTrusted || owed === 2) return
+    if (event.target !== window && !atTop(event.target)) return
+    owed = 2
+    if (!resting) tellRepaint()
+  }
+  if (window.top === window) {
+    const early = { capture: true, passive: true }
+    window.addEventListener("scroll", onRepaint, early)
+    window.addEventListener("transitionend", onRepaint, early)
+    window.addEventListener("DOMContentLoaded", onRepaint)
+    window.addEventListener("load", onRepaint)
+    window.addEventListener("pageshow", onRepaint)
+  }
   const every = window.setInterval.bind(window)
   const stop = window.clearInterval.bind(window)
   let watching = 0

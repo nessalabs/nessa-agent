@@ -1,0 +1,118 @@
+.page-swipe {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow: hidden;
+  color: var(--foreground);
+  cursor: default;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.page-swipe[data-page-swipe="list"] {
+  pointer-events: auto;
+}
+
+.page-swipe-drop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 120px;
+  height: 100%;
+  overflow: visible;
+  fill: var(--popover);
+  filter: drop-shadow(0 0 0.75px color-mix(in oklab, var(--foreground) 30%, transparent))
+    drop-shadow(0 4px 14px rgb(0 0 0 / 22%));
+}
+
+.page-swipe[data-direction="forward"] .page-swipe-drop {
+  right: 0;
+  left: auto;
+  transform: scaleX(-1);
+}
+
+.page-swipe-arrow {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.page-swipe-list {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  outline: none;
+  background: var(--popover);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--foreground) 9%, transparent),
+    0 20px 50px -16px rgb(0 0 0 / 55%),
+    0 4px 12px -6px rgb(0 0 0 / 32%);
+  font-size: var(--desktop-text-body);
+}
+
+.page-swipe[data-direction="forward"] .page-swipe-list {
+  right: 0;
+  left: auto;
+}
+
+.page-swipe-rows {
+  position: absolute;
+  bottom: var(--page-swipe-pad);
+  left: var(--page-swipe-pad);
+  display: flex;
+  flex-direction: column-reverse;
+  width: var(--page-swipe-width);
+}
+
+.page-swipe[data-direction="forward"] .page-swipe-rows {
+  right: var(--page-swipe-pad);
+  left: auto;
+}
+
+.page-swipe-light {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: var(--page-swipe-row);
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--desktop-selected);
+}
+
+.page-swipe-light > span {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in oklab, var(--foreground) 11%, transparent);
+  transform: scaleX(0);
+  transform-origin: 0 0;
+}
+
+.page-swipe-row {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: var(--page-swipe-row);
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.page-swipe-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  color: var(--desktop-muted);
+}
+
+.page-swipe-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -8,30 +8,41 @@ import {
   useState,
   type RefObject,
 } from "react"
+import type { InstalledPlugin } from "@nessa/client/internal"
 import { Breadcrumb } from "@nessa-ui/react/breadcrumb"
 import { Button } from "@nessa-ui/react/button"
 import { PageHeader } from "@nessa-ui/react/page-header"
+import { PluginTile } from "@nessa-ui/react/plugin-tile"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
 import { AppCommands } from "../../installed-apps/ui/app-commands"
 import { AppPermissions } from "../../installed-apps/ui/app-permissions"
+import {
+  AppRunButton,
+  AppSettings,
+  AppStanding,
+} from "../../installed-apps/ui/app-settings"
+import {
+  useAppChanges,
+  type AppChangesHeld,
+} from "../../installed-apps/ui/use-app-changes"
+import { useAppFolder } from "../../installed-apps/ui/use-app-folder"
 import { useAppCatalogue } from "../../installed-apps/ui/use-app-catalogue"
 import { appName } from "../../installed-apps/model/app-name"
 import { setupIsLive } from "../../installed-apps/model/setup-sheet"
 import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
-import { MarkTile } from "../../ui/mark-tile"
-import { Working } from "../../ui/working"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
   MenuItem,
 } from "../../ui/menu"
+import { MarkTile } from "../../ui/mark-tile"
 import { nativeHooksAgents } from "../adapters/native-hooks-gateway"
 import {
   addedPlugin,
-  attemptShown,
+  changeShown,
   cardLine,
   isWhole,
   listWords,
@@ -41,7 +52,7 @@ import {
   pluginsViewAfter,
   searchPlugins,
   shownPlugin,
-  type AttemptShown,
+  type ChangeShown,
   type CookieHelperFacts,
   type HooksFacts,
   type InstalledAppFacts,
@@ -65,6 +76,7 @@ import {
   settingsHeadingId,
   useOwnHeader,
 } from "./settings-controls"
+import { useActiveWorkspace } from "../../workspace"
 import { serverIcons, useMcpServerList } from "./use-mcp-servers"
 import "./plugins-tab.css"
 
@@ -94,8 +106,8 @@ function useAppsReading(): Reading<InstalledAppFacts> {
     return {
       kind: "read",
       items: listing.apps.map((app) => ({
-        appId: app.appId,
-        name: appName(app.appId),
+        appId: app.pluginId,
+        name: appName(app.pluginId),
         version: app.packageVersion,
         digest: app.digest,
         ...(app.source === undefined ? {} : { source: app.source }),
@@ -136,6 +148,11 @@ function useCookieHelpersReading(): Reading<CookieHelperFacts> {
   }
 }
 
+function useNamedWorkspace(): string | undefined {
+  const active = useActiveWorkspace()
+  return active && active.workspaces.length > 1 ? active.activeLabel : undefined
+}
+
 function usePluginSources(catalogue: PluginSources["catalogue"]): PluginSources {
   return {
     app: useAppsReading(),
@@ -154,33 +171,39 @@ function ownerTrail(tab: SettingsTabId): string {
 
 export function PluginsTab() {
   const catalogue = useAppCatalogue()
+  const workspace = useNamedWorkspace()
   const sources = usePluginSources(catalogue.reading)
-  const listing = pluginsListing(sources)
+  const listing = pluginsListing(sources, workspace)
   const [query, setQuery] = useState("")
   const [view, dispatch] = useReducer(pluginsViewAfter, {})
-  const { add, update, attempt, dismiss } = catalogue
-  const attempted = attemptShown(listing, attempt)
-  const settled = attempt !== undefined && attempted === undefined
+  const { add, update } = catalogue
+  const { listing: installed, refresh } = useContext(InstalledAppsContext)
+  const changes = useAppChanges()
+  const { running, refused } = changes.state
+  const { dismiss } = changes
+  const addFolder = useAppFolder()
+  const said = changeShown(listing, changes.state)
+  const settled = refused !== undefined && said === undefined
   useEffect(() => {
     if (settled) dismiss()
   }, [settled, dismiss])
-  const go = (event: PluginsViewEvent) => {
-    dismiss()
-    dispatch(event)
-  }
   const openTab = useContext(SettingsOpenTab)
   const chosen = useContext(SettingsPageChosen)
   const seenChosen = useRef(chosen)
   const heading = useRef<HTMLHeadingElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const shown = shownPlugin(listing, view.opened)
+  const go = (event: PluginsViewEvent) => {
+    if (shown === undefined || shown.id === said?.card) dismiss()
+    dispatch(event)
+  }
   const gone = view.opened !== undefined && shown === undefined
   const added = addedPlugin(listing, view.opened ?? view.adding)?.id
   useEffect(() => {
     if (added !== undefined) dispatch({ kind: "added", id: added })
   }, [added])
   useEffect(() => {
-    if (gone) dispatch({ kind: "left" })
+    if (gone) dispatch({ kind: "gone" })
   }, [gone])
   useLayoutEffect(() => {
     if (seenChosen.current === chosen) return
@@ -195,19 +218,23 @@ export function PluginsTab() {
       const card = [
         ...(list.current?.querySelectorAll<HTMLElement>("[data-plugin]") ?? []),
       ].find((each) => each.getAttribute("data-plugin") === focus.id)
-      if (card) card.querySelector<HTMLElement>(".settings-plugin-open")?.focus()
-      else if (focusIsLost())
-        list.current
-          ?.querySelector<HTMLElement>('input[aria-label="Search plugins"]')
-          ?.focus()
+      if (card) card.querySelector<HTMLElement>('[data-slot="plugin-tile"]')?.focus()
+      else if (list.current && focusIsLost()) focusSearch(list.current)
     }
   }, [view])
+  const focusedCard = useRef<string>(undefined)
+  useEffect(() => {
+    const id = focusedCard.current
+    if (id === undefined || added !== undefined || shownPlugin(listing, id)) return
+    focusedCard.current = undefined
+    if (list.current && focusIsLost()) focusSearch(list.current)
+  }, [added, listing])
   useOwnHeader(shown !== undefined)
   const onAdd =
     add &&
     ((card: PluginCard, control: HTMLButtonElement) => {
       const { offer } = card
-      if (attempted?.adding || offer === undefined) return
+      if (running !== undefined || offer === undefined) return
       control.focus()
       dispatch({ kind: "add", id: card.id })
       void add({ ...offer, name: card.name })
@@ -215,30 +242,53 @@ export function PluginsTab() {
   const onUpdate =
     update &&
     ((card: PluginCard, control: HTMLButtonElement) => {
-      if (attempted?.adding || card.update === undefined) return
+      if (running !== undefined || card.update === undefined) return
       control.focus()
       void update({ ...card.update, name: card.name })
     })
-  const attemptOn = (id: string) => (attempted?.card === id ? attempted : undefined)
+  const saidOn = (id: string) => (said?.card === id ? said : undefined)
   if (shown)
     return (
       <PluginPage
         card={shown}
-        attempt={attemptOn(shown.id)}
+        app={
+          installed.kind === "ready"
+            ? installed.apps.find(
+                ({ pluginId: appId }) =>
+                  shown.settledBy?.kind === "app" && shown.settledBy.appId === appId,
+              )
+            : undefined
+        }
+        changes={changes}
+        said={saidOn(shown.id)}
         onAdd={onAdd}
         onUpdate={onUpdate}
         heading={heading}
         onBack={() => go({ kind: "back" })}
-        onOwner={() => openTab(shown.owner)}
+        openTab={openTab}
       />
     )
   const cards = searchPlugins(listing.cards, query)
   const sections = offerSections(searchPlugins(listing.offers, query))
-  const attemptedCard = [...cards, ...sections.flatMap((section) => section.cards)].some(
-    (card) => card.id === attempted?.card,
+  const fromFolder = refused?.change === "folder" ? refused : undefined
+  const addServer = () => openTab("integrations")
+  const saidByCard = [...cards, ...sections.flatMap((section) => section.cards)].some(
+    (card) => card.id === said?.card,
   )
   return (
-    <div ref={list} className="settings-plugins" data-plugins="">
+    <div
+      ref={list}
+      className="settings-plugins"
+      data-plugins=""
+      onFocus={({ target }) => {
+        focusedCard.current =
+          target.closest("[data-plugin]")?.getAttribute("data-plugin") ?? undefined
+      }}
+      onBlur={() => {
+        focusedCard.current = undefined
+      }}
+      data-installed-app-changing={running?.change}
+    >
       <div className="settings-plugins-bar">
         <SearchField
           className="settings-plugins-search"
@@ -247,25 +297,42 @@ export function PluginsTab() {
           value={query}
           onValueChange={setQuery}
         />
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button size="sm" data-plugins-add="">
-              Add
-              <DesktopIcon name="chevronDown" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <MenuItem onSelect={() => openTab("installed-apps")}>
-              <DesktopIcon name="installApp" />
-              App…
-            </MenuItem>
-            <MenuItem onSelect={() => openTab("integrations")}>
-              <DesktopIcon name={kindIcons.mcpServer} />
-              MCP server…
-            </MenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {addFolder ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" data-plugins-add="">
+                Add
+                <DesktopIcon name="chevronDown" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <MenuItem
+                disabled={running !== undefined}
+                onSelect={addFolder}
+                data-plugins-add-folder=""
+              >
+                App from a folder…
+              </MenuItem>
+              <MenuItem onSelect={addServer} data-plugins-add-server="">
+                <span className="settings-plugins-add-label">
+                  {workspace === undefined
+                    ? "MCP server…"
+                    : `MCP server for ${workspace}…`}
+                </span>
+              </MenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <Button size="sm" onClick={addServer} data-plugins-add="">
+            <span className="settings-plugins-add-label">
+              {workspace === undefined
+                ? "Add MCP server…"
+                : `Add MCP server for ${workspace}…`}
+            </span>
+          </Button>
+        )}
       </div>
+      {fromFolder ? <Refusal words={fromFolder.words} /> : null}
       {cards.length > 0 || sections.length === 0 || query.trim() === "" ? (
         <h2 className="settings-plugins-heading">Installed</h2>
       ) : null}
@@ -275,9 +342,8 @@ export function PluginsTab() {
             <PluginCardView
               key={card.id}
               card={card}
-              attempt={attemptOn(card.id)}
+              said={saidOn(card.id)}
               onOpen={() => go({ kind: "open", id: card.id })}
-              onOwner={() => openTab(card.owner)}
             />
           ))}
         </div>
@@ -307,6 +373,13 @@ export function PluginsTab() {
           {note}
         </p>
       ))}
+      {listing.unread.includes("app") ? (
+        <div className="settings-plugins-again">
+          <Button variant="outline" size="sm" onClick={refresh} data-plugins-again="">
+            Try again
+          </Button>
+        </div>
+      ) : null}
       {sections.map((section) => (
         <section key={section.trust} data-plugins-section={section.trust}>
           <h2 className="settings-plugins-heading">{section.title}</h2>
@@ -315,16 +388,15 @@ export function PluginsTab() {
               <PluginCardView
                 key={card.id}
                 card={card}
-                attempt={attemptOn(card.id)}
-                onAdd={onAdd}
+                said={saidOn(card.id)}
+                offered={onAdd !== undefined}
                 onOpen={() => go({ kind: "open", id: card.id })}
-                onOwner={() => openTab(card.owner)}
               />
             ))}
           </div>
         </section>
       ))}
-      {attemptedCard ? null : <Refusal words={attempted?.words} />}
+      {saidByCard || fromFolder ? null : <Refusal words={said?.words} />}
       {sections.length > 0 && !onAdd ? (
         <p className="settings-plugins-note">{addedElsewhere}</p>
       ) : null}
@@ -345,6 +417,10 @@ export function PluginsTab() {
   )
 }
 
+function focusSearch(list: HTMLElement) {
+  list.querySelector<HTMLElement>('input[aria-label="Search plugins"]')?.focus()
+}
+
 function focusIsLost(): boolean {
   const active = document.activeElement
   return active === null || active === document.body
@@ -359,94 +435,61 @@ function Refusal({ words }: { words: string | undefined }) {
   )
 }
 
+function changeLine(said: ChangeShown | undefined): string | undefined {
+  if (!said?.adding) return undefined
+  return said.updates ? "Updating…" : "Adding…"
+}
+
 type AddPlugin = (card: PluginCard, control: HTMLButtonElement) => void
 
 function PluginCardView({
   card,
-  attempt,
-  onAdd,
+  said,
+  offered = false,
   onOpen,
-  onOwner,
 }: {
   card: PluginCard
-  attempt: AttemptShown | undefined
-  onAdd?: AddPlugin
+  said: ChangeShown | undefined
+  offered?: boolean
   onOpen: () => void
-  onOwner: () => void
 }) {
   return (
     <div className="settings-plugin-card" data-plugin={card.id}>
-      <button type="button" className="settings-plugin-open" onClick={onOpen}>
-        <MarkTile>
-          <DesktopIcon name={iconOf(card.kind, card)} />
-        </MarkTile>
-        <span className="settings-plugin-words">
-          <span className="settings-plugin-name">{card.name}</span>
-          <span
-            className="settings-plugin-line"
-            data-problem={card.attention || undefined}
-          >
-            {attempt?.adding
-              ? attempt.updates
-                ? "Updating…"
-                : "Adding…"
-              : cardLine(card)}
-          </span>
-        </span>
-      </button>
-      {card.offer === undefined ? (
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <IconButton
-              icon="moreHorizontal"
-              label={`More for ${card.name}`}
-              size="sm"
-              data-plugin-more=""
-            />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <MenuItem onSelect={onOpen} data-plugin-details="">
-              <DesktopIcon name="details" />
-              Details
-            </MenuItem>
-            <MenuItem onSelect={onOwner} data-plugin-owner="">
-              <DesktopIcon name="preferences" />
-              {`Open ${ownerTrail(card.owner)}`}
-            </MenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : onAdd ? (
-        <IconButton
-          icon={attempt?.adding ? <Working /> : "add"}
-          label={`Add ${card.name}`}
-          size="sm"
-          aria-busy={attempt?.adding || undefined}
-          onClick={(event) => onAdd(card, event.currentTarget)}
-          data-plugin-add=""
-        />
-      ) : null}
-      <Refusal words={attempt?.words} />
+      <PluginTile
+        icon={<DesktopIcon name={iconOf(card.kind, card)} />}
+        name={card.name}
+        description={changeLine(said) ?? cardLine(card)}
+        problem={card.attention}
+        installed={!offered}
+        onClick={onOpen}
+      />
+      <Refusal words={said?.words} />
     </div>
   )
 }
 
 function PluginPage({
   card,
-  attempt,
+  app,
+  changes,
+  said,
   heading,
   onAdd,
   onUpdate,
   onBack,
-  onOwner,
+  openTab,
 }: {
   card: PluginCard
-  attempt: AttemptShown | undefined
+  app: InstalledPlugin | undefined
+  changes: AppChangesHeld
+  said: ChangeShown | undefined
   heading: RefObject<HTMLHeadingElement | null>
   onAdd: AddPlugin | undefined
   onUpdate: AddPlugin | undefined
   onBack: () => void
-  onOwner: () => void
+  openTab: (tab: SettingsTabId) => void
 }) {
+  const { settledBy } = card
   const current = card.update === undefined
   useEffect(() => {
     if (current && focusIsLost()) heading.current?.focus()
@@ -469,36 +512,41 @@ function PluginPage({
             titleProps={{ id: settingsHeadingId, ref: heading, tabIndex: -1 }}
           />
           <span className="settings-plugin-line">{card.author}</span>
+          {app ? <AppStanding app={app} /> : null}
         </div>
-        {card.offer === undefined ? (
+        {app ? <AppRunButton app={app} changes={changes} /> : null}
+        {settledBy?.kind === "tab" ? (
           <IconButton
             icon="preferences"
-            label={`Open ${ownerTrail(card.owner)}`}
-            onClick={onOwner}
+            label={`Open ${ownerTrail(settledBy.tab)}`}
+            onClick={() => openTab(settledBy.tab)}
             data-plugin-owner=""
           />
-        ) : onAdd ? (
+        ) : card.offer !== undefined && onAdd ? (
           <Button
             size="sm"
-            aria-busy={attempt?.adding || undefined}
+            aria-busy={said?.adding || undefined}
+            disabled={changes.state.running !== undefined && !said?.adding}
             onClick={(event) => onAdd(card, event.currentTarget)}
             data-plugin-add=""
           >
-            {attempt?.adding ? "Adding…" : "Add"}
+            {said?.adding ? "Adding…" : "Add"}
           </Button>
         ) : null}
         {card.update && onUpdate ? (
           <Button
             size="sm"
-            aria-busy={attempt?.adding || undefined}
+            variant="tinted"
+            aria-busy={said?.adding || undefined}
+            disabled={changes.state.running !== undefined && !said?.adding}
             onClick={(event) => onUpdate(card, event.currentTarget)}
             data-plugin-update=""
           >
-            {attempt?.adding ? "Updating…" : "Update"}
+            {said?.adding ? "Updating…" : "Update"}
           </Button>
         ) : null}
       </div>
-      <Refusal words={attempt?.words} />
+      <Refusal words={said?.words} />
       {card.update ? (
         <p className="settings-plugin-about">
           {`Version ${card.update.version} is ready. ${
@@ -507,6 +555,11 @@ function PluginPage({
               : updatedElsewhere
           }`}
         </p>
+      ) : null}
+      {app ? (
+        <AppSettings app={app} name={card.name} changes={changes}>
+          <AppInNessa app={app} name={card.name} />
+        </AppSettings>
       ) : null}
       {card.offer?.description === undefined ? null : (
         <p className="settings-plugin-about">{card.offer.description}</p>
@@ -535,36 +588,40 @@ function PluginPage({
           ))}
         </section>
       ))}
-      {card.app === undefined ? null : (
-        <section className="settings-plugin-parts" data-plugin-commands="">
-          <AppCommands
-            key={card.app.appId}
-            appId={card.app.appId}
-            heading={(count) => (
-              <h3 className="settings-plugin-parts-heading">
-                Commands on a chat
-                <span>{count}</span>
-              </h3>
-            )}
-          />
-        </section>
-      )}
-      {card.app === undefined ? null : (
-        <section className="settings-plugin-parts">
-          <AppPermissions
-            key={card.app.appId}
-            appId={card.app.appId}
-            digest={card.app.digest}
-            name={card.name}
-            heading={(count) => (
-              <h3 className="settings-plugin-parts-heading">
-                {pluginPartWords.askInNessa}
-                {count === undefined ? null : <span>{count}</span>}
-              </h3>
-            )}
-          />
-        </section>
-      )}
     </div>
+  )
+}
+
+function AppInNessa({ app, name }: { app: InstalledPlugin; name: string }) {
+  const { pluginId: appId, digest } = app
+  return (
+    <>
+      <section className="settings-plugin-parts" data-plugin-commands="">
+        <AppCommands
+          key={appId}
+          appId={appId}
+          heading={(count) => (
+            <h3 className="settings-plugin-parts-heading">
+              Commands on a chat
+              <span>{count}</span>
+            </h3>
+          )}
+        />
+      </section>
+      <section className="settings-plugin-parts">
+        <AppPermissions
+          key={appId}
+          appId={appId}
+          digest={digest}
+          name={name}
+          heading={(count) => (
+            <h3 className="settings-plugin-parts-heading">
+              {pluginPartWords.askInNessa}
+              {count === undefined ? null : <span>{count}</span>}
+            </h3>
+          )}
+        />
+      </section>
+    </>
   )
 }

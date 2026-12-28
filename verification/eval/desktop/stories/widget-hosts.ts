@@ -79,7 +79,7 @@ async function caretLocation(page: Page): Promise<string> {
         if (active.closest(panel)) return "panel body"
         return "other body"
       }
-      if (active.tagName === "TEXTAREA" && active.closest(focused))
+      if (active.matches("[data-composer-field]") && active.closest(focused))
         return "focused composer"
       return active.tagName
     },

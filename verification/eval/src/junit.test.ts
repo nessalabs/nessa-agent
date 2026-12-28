@@ -37,7 +37,7 @@ describe("JUnit receipts", () => {
     )
   })
 
-  test("each eval case carries exactly one tag spec-test reads, and legacy cases carry none", () => {
+  test("each eval case carries exactly one tag spec-test reads, and an untagged case carries none", () => {
     const xml = junit(sampleCases)
     const read = names(xml).map(tags)
     assert.deepEqual(read, [
@@ -48,7 +48,6 @@ describe("JUnit receipts", () => {
       [["SWARM-001", "property", "no-lost-message"]],
       [["SWARM-004", "property", "at-most-one-live-delivery"]],
       [],
-      [],
     ])
   })
 
@@ -58,7 +57,7 @@ describe("JUnit receipts", () => {
     assert.match(xml, /<flakyFailure message="passed on retry"\/>/)
     assert.match(
       xml,
-      /<testsuites name="nessa-eval" tests="8" failures="2" errors="0" skipped="1"/,
+      /<testsuites name="nessa-eval" tests="7" failures="2" errors="0" skipped="1"/,
     )
   })
 
@@ -86,14 +85,14 @@ describe("JUnit receipts", () => {
     assert.throws(() => checkScenario("Step"), /not a scenario name/)
   })
 
-  test("legacy cases sit in LEGACY suites", () => {
+  test("cases are grouped by their suite", () => {
     const suites = [...junit(sampleCases).matchAll(/<testsuite name="([^"]*)"/g)].map(
       (match) => match[1],
     )
-    assert.deepEqual(suites, ["eval.turns", "LEGACY-stress", "LEGACY-checks"])
+    assert.deepEqual(suites, ["eval.turns", "eval"])
   })
 
-  test("negative control: a malformed rule, a bad scenario, a second tag or a tagged legacy title is refused", () => {
+  test("negative control: a malformed rule, a bad scenario, a second tag or a tagged untagged-case title is refused", () => {
     const base = sampleCases[0]
     const bad = (patch: Partial<Record<string, unknown>>) =>
       ({ ...base, ...patch }) as ReceiptCase
@@ -106,9 +105,9 @@ describe("JUnit receipts", () => {
       () => caseName(bad({ title: "also [EVAL-002|test] here" })),
       /rule tag of its own/,
     )
-    const legacy = sampleCases[6]
+    const untagged = sampleCases[6]
     assert.throws(
-      () => caseName({ ...legacy, title: "[EVAL-001|test] reply" }),
+      () => caseName({ ...untagged, title: "[EVAL-001|test] requires" }),
       /no rule tag/,
     )
   })

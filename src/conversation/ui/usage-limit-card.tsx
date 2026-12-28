@@ -10,26 +10,12 @@ import {
 import { useNow } from "../../clock"
 import "./usage-limit-card.css"
 
-/**
- * The usage-limit card: the title, when the limit ends, and the gateway
- * preference. The checkbox shows the choice at once and keeps it until the
- * refreshed view agrees, the command fails, or the command has settled and
- * the confirmed preference is a different value. A completion applies only
- * for the request that created the pending choice. A confirmed view or a
- * newer click supersedes that request, and an older resolution or rejection
- * does not change the choice that replaced it. The line under the title
- * follows the confirmed preference, so a choice that has not landed does
- * not read as a scheduling failure. The injected ticking clock is this
- * client's. A reset that arrived on a view is compared through
- * `resetsAtClientMs`, which the adapter put on that same clock.
- */
 export function UsageLimitCard({
   limit,
   enabled,
   onChange,
 }: {
   limit: UsageLimitNotice
-  /** The gateway preference. Absent is off. */
   enabled: boolean
   onChange?: (enabled: boolean) => Promise<void> | void
 }) {

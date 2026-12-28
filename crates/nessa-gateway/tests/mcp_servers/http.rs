@@ -1,16 +1,14 @@
-//! The resource route called directly: who may ask, what a ticket buys, and
-//! that every refusal is one answer.
 use super::*;
 use crate::attachments::http as attachments;
 use crate::conversation::application::McpAppAuditPhase;
 use crate::conversation::application::McpAppInitiator;
 use crate::conversation::application::{ResourceTickets, RESOURCE_TICKET_LIFETIME_MS};
 use crate::mcp_servers::domain::ResourceTicketDigest;
-use crate::mcp_servers::infrastructure::ticket_test_support::app_initiator;
-use crate::mcp_servers::infrastructure::ticket_test_support::{
+use axum::body::to_bytes;
+use nessa_conversation_local::mcp_servers::infrastructure::ticket_test_support::app_initiator;
+use nessa_conversation_local::mcp_servers::infrastructure::ticket_test_support::{
     app, conversation, held, issued, Fixture, CONVERSATION,
 };
-use axum::body::to_bytes;
 
 const PAGE: &[u8] = b"<!doctype html><title>chart</title><p>exactly these bytes";
 
@@ -44,7 +42,6 @@ async fn body(response: Response) -> Vec<u8> {
         .to_vec()
 }
 
-/// A refusal as it reaches the host: status, every header, and the body.
 async fn refusal(response: Response) -> (StatusCode, Vec<(String, String)>, Vec<u8>) {
     let status = response.status();
     let mut answered: Vec<_> = response
@@ -78,7 +75,6 @@ async fn issue_then_redeem_serves_exactly_the_held_bytes_with_the_contracts_head
     );
     assert_eq!(answered[header::VARY], "origin");
     assert_eq!(body(response).await, PAGE);
-    // Recorded before it was served, against the call that read it, as the app.
     let records = fixture.audit.take();
     assert_eq!(records.len(), 1);
     assert_eq!(
@@ -107,8 +103,6 @@ async fn a_redemption_that_cannot_be_recorded_serves_nothing_and_spends_the_tick
     assert!(!response.headers().contains_key(header::CONTENT_TYPE));
     assert_eq!(response.headers()[header::VARY], "origin");
     assert!(body(response).await.is_empty());
-    // Spent: with the audit back, the ticket buys nothing, and its bytes are
-    // let go of.
     fixture.audit.fail(false);
     let again = handle_resource(
         route(&fixture),
@@ -119,7 +113,6 @@ async fn a_redemption_that_cannot_be_recorded_serves_nothing_and_spends_the_tick
     assert_eq!(again.status(), StatusCode::NOT_FOUND);
     assert!(fixture.audit.take().is_empty());
     assert_eq!(fixture.store.held_bytes(&conversation(CONVERSATION)), 0);
-    // Nor is it reported as an unredeemed end afterwards.
     fixture.clock.advance(RESOURCE_TICKET_LIFETIME_MS);
     fixture.store.sweep();
     assert!(fixture.ends.take().is_empty());
@@ -201,7 +194,6 @@ async fn every_refused_ticket_is_the_same_empty_404() {
             .await,
         ));
     }
-    // And a gateway with no MCP server composed, which issued nothing.
     cases.push((
         "no store",
         handle_resource(
@@ -297,7 +289,6 @@ async fn origins_and_preflight_are_answered_as_at_attachments() {
                 .await,
         )
         .await;
-        // Everything alike but what each route lets a page send.
         let differing = |answer: &(StatusCode, Vec<(String, String)>, Vec<u8>)| {
             answer
                 .1
@@ -346,7 +337,6 @@ async fn a_page_this_server_does_not_trust_cannot_spend_a_ticket() {
         .headers()
         .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
     assert_eq!(response.headers()[header::VARY], "origin");
-    // Refused before the ticket was looked at, so it still works.
     let response = handle_resource(
         route(&fixture),
         State(ServedOrigin::Loopback),

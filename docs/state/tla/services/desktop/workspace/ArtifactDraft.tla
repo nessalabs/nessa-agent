@@ -101,7 +101,7 @@ Merged ==
 
 \* Done, close, switching file or the timer. The gateway decides and the
 \* owner takes the answer: committed (the draft is done), stale (merge),
-\* version_cap (the draft stays, "keep editing locally").
+\* version_limit_reached (the draft stays, "keep editing locally").
 Commit ==
   /\ dst = "editing" /\ Changed
   /\ IF mem.base # Newest
@@ -198,7 +198,7 @@ KeepMineOnlyConflicts ==
          /\ PersonsText(b, vers[i].c[b])
          /\ ~TypedOver(b, vers[i - 1].c[b], vers[i].c[b])
 
-\* The gateway's per-artifact version cap (version_cap) holds.
+\* The gateway's per-artifact version cap (version_limit_reached) holds.
 VersionCapHolds == Newest <= VerCap
 
 \* No commit makes a version with the same content as the one before it.

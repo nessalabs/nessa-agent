@@ -12,7 +12,8 @@ summary: Every lead assignment is owed one brief, written in the transaction
   whose conversation is gone is ended.
 sources:
   - docs/state/tla/services/gateway/IssueLeadBrief.tla
-  - crates/nessa-gateway/src/product/issues.rs
+  - crates/nessa-gateway-work/src/issues/opening.rs
+  - crates/nessa-gateway-work/src/issues/changes.rs
   - crates/nessa-issues/src/application/briefs.rs
   - crates/nessa-issues/src/infrastructure/briefs.rs
   - crates/nessa-issues/src/infrastructure/store.rs
@@ -87,16 +88,17 @@ shows ([issue-lifecycle](issue-lifecycle.md)).
 
 ## A new thread for the issue
 
-`issue.create` and `issue.handOff` take `startLead {agent?, model?}`. The
+`issues.create` and `issues.setLead` take `startLead {agent?, model?}`. The
 gateway starts a new conversation in the issue's project through the same
-creation path and checks as `conversation.create` (the conversation.create
+creation path and checks as `sessions.create` (the sessions.create
 route grant, the owner-phone creation check, the project's default access)
 and hands it the lead. The brief then starts it. The brief's first line is the
 issue's title, so the new thread takes its name from it by the rule every
 conversation follows (a conversation is named by its first message); nothing
 renames it separately. A thread that already had a name keeps it.
-A creation the agent refuses is `issue_thread_not_started` and nothing
-changes. When the issue write itself is refused after the thread started (a
+A creation the agent refuses is `session_not_started` and nothing
+changes. [Open an issue once](issue-request.md) says what a repeat finds after
+a start or a save that did not tell its end. When the issue write itself is refused after the thread started (a
 parent that does not exist, a stale version), the gateway deletes the thread
 it started. Handing the lead to a thread already there sends that thread the
 brief the same way.
@@ -110,7 +112,7 @@ sequenceDiagram
     participant S as Issues store
     participant R as Relay
     participant C as Lead conversation
-    P->>G: issue.create with startLead
+    P->>G: issues.create with startLead
     G->>C: create the thread in the project
     G->>S: open the issue with that lead
     S->>S: assignment a1 and brief owed, one transaction

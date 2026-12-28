@@ -1,6 +1,3 @@
-//! Bounded read-only diagnostics for native publication failures. No ACL/token
-//! mutation, credential output or environment-dependent assertion weakening.
-
 use std::{
     ffi::c_void,
     fs::File,
@@ -142,8 +139,6 @@ fn read(label: &str, file: &File) -> io::Result<()> {
             return Err(io::Error::last_os_error());
         }
         let header = unsafe { &*ace.cast::<ACE_HEADER>() };
-        // ACCESS_ALLOWED_ACE_TYPE, the same native header value the production
-        // private-file verifier accepts. Diagnostics do not decide permission.
         if header.AceType == 0 {
             let allowed = unsafe { &*ace.cast::<ACCESS_ALLOWED_ACE>() };
             let sid = (&allowed.SidStart as *const u32).cast_mut().cast();

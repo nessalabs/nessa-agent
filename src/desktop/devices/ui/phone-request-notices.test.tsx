@@ -48,7 +48,6 @@ function gatewayWith() {
     list: async () => ({ ok: true, value: {} }),
     cloud: async () => ({ ok: true, value: "connected" }),
     linked: async () => ({ ok: true, value: [] }),
-    introduced: async () => ({ ok: true, value: [] }),
     allow: async (each) => {
       asked.push(`allow ${each.invitationId} ${each.deviceKey}`)
       return {
@@ -82,19 +81,27 @@ function gatewayWith() {
   }
 }
 
-async function mount(gateway: DevicesGateway, clock: { now: number }): Promise<Root> {
-  const host = document.createElement("div")
-  document.body.append(host)
-  const root = createRoot(host)
-  await act(async () =>
+const draw = (
+  root: Root,
+  gateway: DevicesGateway,
+  clock: { now: number },
+  covered = false,
+) =>
+  act(async () =>
     root.render(
       <ClockProvider now={() => clock.now} elapsed={() => clock.now}>
         <DevicesProvider gateway={gateway}>
-          <PhoneRequestNotices surface="window" />
+          <PhoneRequestNotices covered={covered} surface="window" />
         </DevicesProvider>
       </ClockProvider>,
     ),
   )
+
+async function mount(gateway: DevicesGateway, clock: { now: number }): Promise<Root> {
+  const host = document.createElement("div")
+  document.body.append(host)
+  const root = createRoot(host)
+  await draw(root, gateway, clock)
   return root
 }
 
@@ -170,5 +177,21 @@ it("[NINTRO-009|test|notice-goes-when-closed] a card goes when its request is de
   expect(notice("ee")).not.toBeNull()
   await act(async () => fake.push([dismissed]))
   expect(notices()).toEqual([])
+  await act(async () => root.unmount())
+})
+
+it("[NINTRO-009|test|dismissed-stays-dismissed-after-reconnecting] a dismissed request is not said again once the window has connected again", async () => {
+  const fake = gatewayWith()
+  const clock = { now: NOW }
+  const root = await mount(fake.gateway, clock)
+  const other = phoneNamed("bb", "Kitchen iPhone")
+  await act(async () => fake.push([phone, other]))
+  await click(noticeAction("dismiss"))
+  expect(notices()).toEqual([allowPhoneText.notice("Kitchen iPhone")])
+  await draw(root, fake.gateway, clock, true)
+  expect(notices()).toEqual([])
+  await draw(root, fake.gateway, clock)
+  await act(async () => fake.push([phone, other]))
+  expect(notices()).toEqual([allowPhoneText.notice("Kitchen iPhone")])
   await act(async () => root.unmount())
 })

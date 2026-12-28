@@ -1,4 +1,3 @@
-//! Creation acknowledgements are correlated through the public service and typed ports.
 use crate::application::{
     ConversationCaller, ConversationCreation, ConversationCreationAudit,
     ConversationCreationAuditRecord, ConversationCreationCause, ConversationCreationDisposition,
@@ -13,14 +12,14 @@ use crate::conversation_test_support::{
 };
 use crate::domain::Conversation;
 use crate::domain::Creation;
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
-use nessa_sdk::application::agent_execution::sessions::StorageError;
-use nessa_sdk::infrastructure::session_storage::{InMemoryStorage, RuntimeMessageCommitClock};
+use nessa_conversation_core::ConversationId;
+use nessa_session_store::InMemoryStorage;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
@@ -143,7 +142,6 @@ async fn creation_metadata_target_refuses_foreign_acknowledgement_and_accepts_st
         );
         let audits = fixture.audit.0.lock().unwrap().clone();
         let opens = fixture.provider.open_calls.load(Ordering::SeqCst);
-        // The legitimate proposal is durable despite a contradictory acknowledgement.
         let stored = fixture.repository.load(&target).await.unwrap().unwrap();
         assert_eq!(stored.id(), &target);
         assert_eq!(stored.creation().action(), actor.action_id);

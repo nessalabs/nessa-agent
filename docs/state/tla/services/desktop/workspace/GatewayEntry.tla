@@ -19,7 +19,7 @@ Phases == {"Connecting", "Connected", "Lost", "Busy", "Parked", "Refused",
 \* (Waking, Stopping). Parked: asleep or ended (Asleep, Gone); its mount
 \* is closed.
 Trying == {"Connecting", "Connected", "Lost"}
-Events == {"connected", "reconnecting", "lost", "authRefused", "wrongGateway"}
+Events == {"connected", "reconnecting", "lost", "authRefused", "wrong_gateway"}
 
 \* mounts: the version each mount made so far carries, oldest first; the
 \* last is the current mount. linked: the current mount's last word was
@@ -48,7 +48,7 @@ Apply(a, byNewest) ==
     [] a = "authRefused" /\ phase \in Trying ->
          /\ phase' = "Refused" /\ refusal' = "auth" /\ linked' = FALSE
          /\ UNCHANGED <<gen, mounts, fresh>>
-    [] a = "wrongGateway" /\ phase \in Trying ->
+    [] a = "wrong_gateway" /\ phase \in Trying ->
          /\ phase' = "WrongGateway" /\ refusal' = "identity" /\ linked' = FALSE
          /\ UNCHANGED <<gen, mounts, fresh>>
     \* While a wake or sleep is carried out, refused credentials stop the

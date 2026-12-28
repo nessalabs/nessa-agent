@@ -22,23 +22,19 @@ import {
   endFromDateField,
   shareAccesses,
   shareStatus,
+  subjectKey,
   subjectName,
+  subjectOrganization,
   type Candidates,
   type Share,
   type ShareAccess,
 } from "../model/shares"
 import "./shares.css"
 
-/** A change the person asks of one share row; the caller sends it. */
 export type RowChange =
   | { readonly access: ShareAccess; readonly endsAtMs: number | undefined }
   | { readonly access: null }
 
-/**
- * One share: who it is with, and its access and end on the right. Its menu
- * changes the access, the end date, or removes it. An ended share is dimmed;
- * picking an access shares it again with no end.
- */
 export function ShareRow({
   share,
   candidates,
@@ -51,18 +47,22 @@ export function ShareRow({
   onChange: (change: RowChange) => void
 }) {
   const name = subjectName(share.subject, candidates)
+  const organization = subjectOrganization(share.subject, candidates)
   const now = useClock()
   const [picking, setPicking] = useState(false)
   const keptEnd = share.ended ? undefined : share.endsAtMs
   return (
     <div
       className="teams-item shares-row"
-      data-share-row={`${share.subject.kind}:${share.subject.id}`}
+      data-share-row={subjectKey(share.subject)}
       data-ended={share.ended || undefined}
     >
       <OwnerMark owner={share.subject} name={name} />
       <span className="teams-row-text">
         <span className="teams-row-name">{name}</span>
+        {organization ? (
+          <span className="teams-row-detail">In {organization.name}</span>
+        ) : null}
       </span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -133,7 +133,6 @@ export function ShareRow({
   )
 }
 
-/** A date for a share to end on: the end of that day, in the person's time zone. */
 export function PickDateDialog({
   onPick,
   onCancel,

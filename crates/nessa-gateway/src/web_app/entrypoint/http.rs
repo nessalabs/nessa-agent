@@ -1,4 +1,3 @@
-use crate::core::served_origin::ServedOrigin;
 use crate::web_app::application::{Encoding, Page, WebApp};
 use axum::{
     extract::{Path, RawQuery, State},
@@ -7,10 +6,9 @@ use axum::{
     routing::get,
     Router,
 };
+use nessa_browser_sessions::served_origin::ServedOrigin;
 use std::sync::Arc;
 
-/// The query that makes the served window use this gateway's browser
-/// sign-in (`src/desktop/model/workspace-backend.ts`).
 const WINDOW: &str = "/?gateway";
 
 pub fn router(app: Arc<WebApp>) -> Router {
@@ -49,8 +47,6 @@ async fn window(
     serve_page(&app, app.window(), host)
 }
 
-/// Another page the build made, such as a published file's own window
-/// (`output.html`), by its file name.
 async fn named_page(
     State(app): State<Arc<WebApp>>,
     Path(name): Path<String>,
@@ -67,7 +63,7 @@ async fn named_page(
 
 fn serve_page(app: &WebApp, page: &Page, host: &str) -> Response {
     let socket = app.served().socket_source(host);
-    let Ok(policy) = HeaderValue::from_str(&page.content_policy(&socket, app.providers())) else {
+    let Ok(policy) = HeaderValue::from_str(&page.content_policy(&socket, app.reached())) else {
         return StatusCode::FORBIDDEN.into_response();
     };
     let mut response = page.html().to_vec().into_response();
@@ -111,8 +107,6 @@ async fn asset(
     )
 }
 
-/// The codings `Accept-Encoding` allows (RFC 9110 §12.5.3): a coding named
-/// with a weight above zero, or not named while `*` has one.
 fn accepted_encodings(headers: &HeaderMap) -> Vec<Encoding> {
     let weights: Vec<(String, bool)> = headers
         .get_all(header::ACCEPT_ENCODING)

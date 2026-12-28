@@ -2,7 +2,7 @@ use super::{created_documents, named_candidates, named_paths, Call, FirstSeen};
 use crate::application::{
     FolderFile, FolderFileRefusal, FolderFiles, FolderPath, NamedFileFound, PublishFuture,
 };
-use nessa_sdk::domain::agent_execution::tools::{
+use nessa_agent_domain::agent_execution::tools::{
     FileLocation, FilePath, ToolCallId, ToolCallUpdate, ToolContent, ToolKind, ToolStatus,
 };
 use std::path::{Path, PathBuf};
@@ -231,7 +231,7 @@ fn a_path_is_named_once_and_a_spaced_name_needs_a_code_span() {
 
 #[test]
 fn the_nudge_is_written_as_the_desktop_reads_it() {
-    use nessa_protocol::conversation::nudge::{nudge_execution, nudge_names, nudge_text};
+    use nessa_session_view::nudge::{nudge_execution, nudge_names, nudge_text};
     let shared: serde_json::Value =
         serde_json::from_str(include_str!("../fixtures/named-file-nudge.json")).unwrap();
     for case in shared["cases"].as_array().unwrap() {

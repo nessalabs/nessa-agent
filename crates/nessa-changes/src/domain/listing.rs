@@ -8,18 +8,11 @@ pub use nessa_projection_core::listing::{
 };
 use sha2::{Digest, Sha256};
 
-/// What the working tree holds at a changed path now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NewSide {
-    /// A file or symlink, by the blob id of its bytes (a symlink's bytes are
-    /// its link text).
     Blob(ObjectId),
-    /// A nested repository, by its `HEAD` commit; `None` while it has none.
     Commit(Option<ObjectId>),
-    /// An untracked file too large to read, by its size and modification
-    /// time in nanoseconds since the epoch.
     TooLarge { size: u64, modified: u64 },
-    /// Nothing: the path was deleted.
     Absent,
 }
 
@@ -32,7 +25,6 @@ impl NewSide {
     }
 }
 
-/// One changed path of a listing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangedFile {
     pub path: RepoPath,
@@ -43,7 +35,6 @@ pub struct ChangedFile {
     pub binary: bool,
     pub old_blob: Option<ObjectId>,
     pub new_side: NewSide,
-    /// git's mode for each side, `0` for a side that is absent.
     pub old_mode: u32,
     pub new_mode: u32,
 }
@@ -53,8 +44,6 @@ impl ChangedFile {
         self.new_side.blob()
     }
 
-    /// `size:mtime` for a file too large to hash; it stands in for the new
-    /// blob.
     pub fn large_stamp(&self) -> Option<String> {
         match self.new_side {
             NewSide::TooLarge { size, modified } => Some(format!("{size}:{modified}")),
@@ -63,8 +52,6 @@ impl ChangedFile {
     }
 }
 
-/// What changed in a repository against its base, as one listing saw it.
-/// Only [`Listing::new`] makes one, so only it makes a version.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listing {
     base_commit: Option<ObjectId>,
@@ -74,12 +61,6 @@ pub struct Listing {
 }
 
 impl Listing {
-    /// The listing of `files` against `base_commit` (`None`: the empty tree),
-    /// sorted by path, one row a path, at most [`MAX_LISTED_FILES`].
-    /// `truncated` says the caller already left files out.
-    /// `scope` is what else the version covers: the repository's root and
-    /// its fields, so the same change in another worktree is another
-    /// version.
     pub fn new(
         scope: &[Option<&str>],
         base_commit: Option<ObjectId>,

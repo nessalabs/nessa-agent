@@ -9,6 +9,8 @@ parent: "gateway-attachments"
 sources:
   - "src/conversation/adapters/store/slice.ts"
   - "crates/nessa-conversation/src/application/service.rs"
+  - "crates/nessa-conversation/src/application/service/ending/close.rs"
+  - "crates/nessa-conversation/src/application/service/ending/delete.rs"
   - "crates/nessa-attachments/src/application/service.rs"
   - "crates/nessa-attachments/src/infrastructure/store.rs"
   - "crates/nessa-attachments/src/infrastructure/audit.rs"

@@ -97,9 +97,9 @@ history above a retention floor.
 ## Evidence
 
 Tests named in the design's ordering table:
-`crates/nessa-sdk/tests/infrastructure/session_storage/terminal_discovery.rs`
+`crates/nessa-session-store/tests/session_storage/terminal_discovery.rs`
 (real SQLite: step limits, resume across recreated sources, appends during a
 pass, abandoned answers, cold restart in a child process, occupied and full
 cache, reset and pruning, corruption and byte-limit lookahead), plus the inline
-tests in `crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs`
+tests in `crates/nessa-session-store/src/record_source.rs`
 and `stream_fact.rs`.

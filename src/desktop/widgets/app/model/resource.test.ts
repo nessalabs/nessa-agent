@@ -1,4 +1,3 @@
-/** An app's UI resource, from `resources/read` (#349, L1–L2). */
 import { describe, expect, it } from "vitest"
 import { appliedCsp } from "./csp"
 import { appMimeType, frameAllow, uiResource } from "./resource"

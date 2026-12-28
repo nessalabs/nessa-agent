@@ -54,7 +54,7 @@ The window's workspace store holds both facts, per window:
 - which pane's card is showing, and its phase (`opening`, `open`,
   `closing`), at most one pane;
 - which focus view is open:
-  `{ kind: "decisions" | "outputs" | "changes" | "artifact" | "image", sessionId, sideChat } | null`.
+  `{ kind: "decisions" | "outputs" | "changes" | "artifact" | "image" | "companion", sessionId, sideChat } | null`.
   An `artifact` view also holds the artifact's id and what the person chose
   for it: viewing or editing, the outline, the comments rail. What it shows is
   [Show an artifact in the focus view](artifact-view.md); its draft belongs to
@@ -65,6 +65,21 @@ The window's workspace store holds both facts, per window:
   other views open with the chat hidden. An `image` view holds the image
   it shows and opens from that image in a chat, with the chat hidden; whose
   bytes it shows is [Open a chat image in the focus view](chat-image-view.md).
+  A `companion` view names something that stands beside the chat, by whose view
+  it is, and opens from its button in the message box with the chat beside it.
+  What stands there belongs to the gateway
+  ([Something beside a chat](../../../../../design/features/agents/session-companions.md));
+  when it goes, the view stays open and says that it was closed:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Showing: its button
+    Showing --> Showing: new title, status or at. The page is told, not loaded again
+    Showing --> WasClosed: the companion goes
+    WasClosed --> Showing: it stands there again
+    Showing --> [*]: close, Remove from chat, or the page opens something else
+    WasClosed --> [*]: close, Back to the chat
+```
 
 `pane.tsx` keeps no `useState` for either. The pane, the header button and the
 ⌥⌘I shortcut all read the store and dispatch to it (`openView(view)`,

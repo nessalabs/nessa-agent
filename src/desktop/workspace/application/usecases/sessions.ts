@@ -1,14 +1,4 @@
 import type { FailureDiagnostic } from "../../model/failure"
-/**
- * What the person does to a session — send to it, answer its approval, choose
- * its model, archive it. The source owns sessions and their conversations, so
- * nothing here writes into what the source said: what the person does waits
- * beside it — a sent message in the outbox, an answer in `answers`, a chosen
- * model in `chosenModels` or staged in `stagedModels` — until the source's own replacements settle it
- * (`updates.ts`). The one mark the window clears itself is "unread", since
- * showing a session is reading it. Pinning and archiving are the source's to
- * show; a session the source has not spoken of cannot be either yet.
- */
 import {
   sameSelection,
   type ModelChoice,
@@ -49,10 +39,6 @@ import {
 } from "../workspace-state"
 import { draftHome } from "./panes"
 
-/**
- * A session the source has not begun is the window's own: while a message
- * that starts it is on its way, the window shows it running.
- */
 function startingRun(state: WorkspaceState, sessionId: string): WorkspaceState {
   const session = sessionOf(state, sessionId)
   return session && !knownToSource(session) && session.status !== "running"
@@ -60,13 +46,6 @@ function startingRun(state: WorkspaceState, sessionId: string): WorkspaceState {
     : state
 }
 
-/**
- * The person sent a message. A draft starts with it — titled by it, listed
- * from now as running, at revision 0 until the source speaks of it — keeping
- * its id. The message waits in the outbox, marked as sending, until the
- * source's conversation includes it; what else a session the source has
- * begun shows is the source's to say.
- */
 export function messageSent(
   state: WorkspaceState,
   {
@@ -105,8 +84,6 @@ export function messageSent(
     return state
   const attached = selection?.imageIds ? liveImages : []
   const { localImages: _ignored, ...sent } = message
-  // The model chosen in the home is the person's, and stays theirs: no summary
-  // the source sends of the new session speaks for it.
   const started =
     draft && startsOn
       ? withSession(
@@ -127,10 +104,10 @@ export function messageSent(
       : startingRun(state, sessionId)
   return {
     ...started,
+    turnAsked: started.turnAsked?.sessionId === sessionId ? null : started.turnAsked,
     composerText: selection?.draft
       ? without(started.composerText, sessionId)
       : started.composerText,
-    // The composer's images go only with a message that took them.
     composerImages: attached.length
       ? without(started.composerImages, sessionId)
       : started.composerImages,
@@ -151,7 +128,6 @@ export function messageSent(
   }
 }
 
-/** Changes one message in a session's outbox; the same state when nothing changes. */
 function withSent(
   state: WorkspaceState,
   sessionId: string,
@@ -266,7 +242,6 @@ export function messageWaiting(
   )
 }
 
-/** The source took the message; it is no longer marked as sending. */
 export function messageDelivered(
   state: WorkspaceState,
   { sessionId, messageId }: { sessionId: string; messageId: string },
@@ -278,12 +253,6 @@ export function messageDelivered(
   })
 }
 
-/**
- * The source did not take the message: it stays, saying why. A session the
- * source has not begun is at rest once no message that could begin it is
- * left — none on its way, none taken; any other stands as the source last
- * said.
- */
 export function sendFailed(
   state: WorkspaceState,
   {
@@ -366,7 +335,6 @@ export function sendFailed(
     : marked
 }
 
-/** A refused message is sent again, in its place and under its id. */
 export function messageResent(
   state: WorkspaceState,
   { sessionId, messageId }: { sessionId: string; messageId: string },
@@ -388,10 +356,6 @@ export function messageResent(
   return resent === state ? state : startingRun(resent, sessionId)
 }
 
-/**
- * Whether a message in the session's outbox may yet begin it at the source:
- * one on its way, or one the source took and has not yet shown.
- */
 function mayBegin(state: WorkspaceState, sessionId: string): boolean {
   return (entry(state.outbox, sessionId) ?? []).some(
     (message) => message.delivery?.state !== "failed",
@@ -453,13 +417,6 @@ function sameIds(
   )
 }
 
-/**
- * The person let a message the source refused go. A session the source never
- * began, left with nothing to begin it, was never a session: its pane goes
- * back to a new session's home under the same id — in its channel while that
- * is still listed — and it leaves the lists. With no home to go back to, its
- * pane closes.
- */
 export function unsentDiscarded(
   state: WorkspaceState,
   { sessionId, messageId }: { sessionId: string; messageId: string },
@@ -499,7 +456,6 @@ export function unsentDiscarded(
             parseQualifiedId(sessionId).gatewayId
         ? fallback
         : undefined
-  // The access chosen for it goes back with the home, as its model does.
   const access = entry(discarded.accessChoices, sessionId)
   const text = entry(discarded.composerText, sessionId)?.text
   const images = entry(discarded.composerImages, sessionId)
@@ -521,7 +477,11 @@ export function unsentDiscarded(
           ...unlisted,
           drafts: {
             ...unlisted.drafts,
-            [sessionId]: { id: sessionId, ...home },
+            [sessionId]: {
+              id: sessionId,
+              ...home,
+              ...(letGo.artifact ? { about: letGo.artifact } : {}),
+            },
           },
           composerImages:
             images === undefined
@@ -541,13 +501,6 @@ export function unsentDiscarded(
     : unlisted
 }
 
-/**
- * A model picked in a session's composer. A draft starts on it. An
- * established session only stages it: nothing is asked of the source until
- * the next message is sent (`model-commands.ts`). Picking the model the
- * session runs takes a switch back, since that send then asks nothing.
- * Never overrides the summary.
- */
 export function chooseModel(
   state: WorkspaceState,
   { sessionId, model }: { sessionId: string; model: ModelRef },
@@ -557,14 +510,8 @@ export function chooseModel(
     return { ...state, drafts: { ...state.drafts, [sessionId]: { ...draft, model } } }
   const session = sessionOf(state, sessionId)
   if (!session || !knownToSource(session)) return state
-  // A new pick is the person's newer word: an earlier one the source refused
-  // is no longer said. One not known to be settled stays, so the next send
-  // still checks it (`modelUnsettled`).
   const choice = entry(state.modelChoices, sessionId)
   const settled = choice?.state === "refused" || choice?.state === "superseded"
-  // Even the model the summary shows stays staged: that model may still be
-  // moving (a change of this window's or another client's can land late), so
-  // only the send decides. A send whose pick the chat settled on asks nothing.
   return {
     ...state,
     stagedModels: { ...state.stagedModels, [sessionId]: { ...model } },
@@ -572,10 +519,6 @@ export function chooseModel(
   }
 }
 
-/**
- * A staged pick the source made or refused outright: no longer waiting for
- * a send. Only that pick; a newer one made meanwhile still waits.
- */
 export function stagedModelSettled(
   state: WorkspaceState,
   { sessionId, model }: { sessionId: string; model: ModelRef },
@@ -586,7 +529,6 @@ export function stagedModelSettled(
     : state
 }
 
-/** An answer to an approval is on its way; it cannot be given twice meanwhile. */
 export function approvalAnswering(
   state: WorkspaceState,
   {
@@ -604,11 +546,6 @@ export function approvalAnswering(
   }
 }
 
-/**
- * The source did not confirm the answer: the approval asks again, saying why.
- * An answer that did reach the agent answers "already answered" if given
- * again, until the source's next conversation lets the approval go.
- */
 export function approvalFailed(
   state: WorkspaceState,
   {
@@ -623,7 +560,6 @@ export function approvalFailed(
     reason: WorkspaceFailureReason
   },
 ): WorkspaceState {
-  // An earlier answer's refusal, arriving late, says nothing of the one on its way now.
   const answers = entry(state.answers, sessionId) ?? []
   const given = answers.find((answer) => answer.approvalId === approvalId)
   if (!given || given.token !== token) return state
@@ -638,11 +574,6 @@ export function approvalFailed(
   }
 }
 
-/**
- * The person has seen the session: its unread mark clears here at once, and
- * the source is told (`adapters/store/effects.ts`). An update that marks it
- * unread again while it is shown is read in turn.
- */
 export function sessionRead(
   state: WorkspaceState,
   { sessionId }: { sessionId: string },
@@ -651,11 +582,6 @@ export function sessionRead(
   return session?.unread ? withSession(state, { ...session, unread: false }) : state
 }
 
-/**
- * A comment the composer held went through: its text leaves the field only
- * when the field still holds the revision that was sent, so what the person
- * typed while it was on its way stays.
- */
 export function composerDraftKept(
   state: WorkspaceState,
   { sessionId, revision }: { sessionId: string; revision: number },
@@ -664,12 +590,6 @@ export function composerDraftKept(
   return { ...state, composerText: without(state.composerText, sessionId) }
 }
 
-/**
- * What is typed in a session's composer and not sent — by the person, or an
- * agent writing it for them. The window's own, kept beside the session so it
- * outlives a change of layout or a pane showing something else; empty, it
- * is not kept. A session or new session the window does not hold keeps none.
- */
 export function composerTextChanged(
   state: WorkspaceState,
   { sessionId, text }: { sessionId: string; text: string },
@@ -688,12 +608,6 @@ export function composerTextChanged(
   }
 }
 
-/**
- * Images put on a session's next message, after those already there, once
- * the command that offers them has held them to a message's bounds
- * (`addComposerImages`). A session or new session the window does not hold
- * keeps none.
- */
 export function composerImagesAdded(
   state: WorkspaceState,
   { sessionId, images }: { sessionId: string; images: readonly DraftImage[] },
@@ -707,7 +621,6 @@ export function composerImagesAdded(
   }
 }
 
-/** One image taken off a session's next message; none left, nothing is kept. */
 export function composerImageRemoved(
   state: WorkspaceState,
   { sessionId, imageId }: { sessionId: string; imageId: string },

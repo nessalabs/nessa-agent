@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { openSettings } from "../../src/window-settings.ts"
 import { openChat } from "../pages/chat.ts"
 import { STEP_MS, seedConversation } from "../turns.ts"
 
@@ -31,31 +32,9 @@ export default story(
       await window.page.setViewportSize({ width: 1100, height: 720 })
       await openChat(window.page, conversationId)
 
-      await window.page
-        .locator(".workspace-sidebar nav")
-        .getByText("Conversations", { exact: true })
-        .first()
-        .hover({ timeout: STEP_MS })
-      await window.page
-        .locator('[data-channel-settings-open="gateway-conversations"]')
-        .click({ timeout: STEP_MS })
-
-      const dialog = window.page.locator("[data-channel-settings]")
-      await waitFor(
-        async () =>
-          (await dialog.count()) > 0
-            ? await dialog.isVisible().catch(() => false)
-            : false,
-        (visible) => visible,
-        abort,
-        "Channel Settings dialog to open",
-      )
-      await dialog
-        .locator('[data-channel-settings-tab="talk"]')
-        .click({ timeout: STEP_MS })
-
-      const control = dialog.locator('[data-reply-style="nessa"]')
-      const threads = control.locator('[data-reply-style-role="thread"]')
+      await openSettings(window.page, abort, "Chat")
+      const control = window.page.locator('[data-reply-style="nessa"]')
+      const threads = control.locator('[data-reply-style-role="session"]')
       const trigger = threads.locator("[data-choice-trigger]:enabled")
       await waitFor(
         async () =>
@@ -72,8 +51,8 @@ export default story(
         .first()
         .click({ timeout: STEP_MS })
 
-      const writer = window.page.locator('[data-reply-style-writer="thread"]')
-      const field = writer.locator('[data-reply-style-text="thread"]')
+      const writer = window.page.locator('[data-reply-style-writer="session"]')
+      const field = writer.locator('[data-reply-style-text="session"]')
       await waitFor(
         async () =>
           (await field.count()) > 0 ? await field.isVisible().catch(() => false) : false,
@@ -122,7 +101,7 @@ export default story(
       assert.ok(sizes.scroll > sizes.client)
 
       const saveBottom = await writer
-        .locator('[data-reply-style-save="thread"]')
+        .locator('[data-reply-style-save="session"]')
         .evaluate((el) => el.getBoundingClientRect().bottom)
       assert.ok(saveBottom <= 720)
       assert.deepEqual(window.errors(), [])

@@ -1,4 +1,3 @@
-//! Publication generation and catalogue presence.
 use super::*;
 use crate::read_only_sync::application::device::CachePurges;
 use crate::retained::RetainedCache;

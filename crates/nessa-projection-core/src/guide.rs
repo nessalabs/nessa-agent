@@ -7,7 +7,7 @@ use std::collections::HashSet;
 pub const MIN_GUIDE_PARTS: usize = 1;
 /// Maximum number of core parts a valid guide may contain.
 pub const MAX_GUIDE_PARTS: usize = 6;
-/// The most bytes the `changes.guide.read` answer carrying a guide takes as
+/// The most bytes the `changes.getGuide` answer carrying a guide takes as
 /// JSON, so it reads back in one frame.
 pub const MAX_GUIDE_BYTES: usize = 61_440;
 /// The most missing paths `guide_incomplete` names.

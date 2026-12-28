@@ -7,9 +7,10 @@
 ## Decision
 
 One namespace-scoped vault owns reusable named secret entries. GitHub sign-in
-and the separate SQLCipher inbox key are its first consumers. A longer passphrase
-(minimum 12 characters, user-approved) derives the vault encryption key with
-Argon2id; authenticated encryption seals every durable entry. No passphrase,
+and the separate SQLCipher inbox key are its first consumers. The password derives a key with Argon2id;
+authenticated encryption seals every durable entry. A password of 15 characters
+or more opens the vault alone, and one of 4 to 14 also needs this computer's own
+key ([short passwords](#short-passwords-and-the-recovery-code)). No passphrase,
 unwrapped key or decrypted entry is saved in configuration, UI persistence or
 logs. Tests compose private temporary vaults and injected entropy, without OS
 keychain prompts. Cloudflare remains Free with managed at-rest encryption.
@@ -34,9 +35,36 @@ arguments, environment variables or files. UI dialogs use one reusable
 vault port and hold passphrase input only in transient component state. Onboarding
 sets up the vault; protected GitHub access requests an unlock when needed.
 Existing OS entries are read only for an explicit one-time verified migration;
-normal setup on a fresh namespace and normal operation never access a keychain.
+apart from the computer's own vault key, normal setup and operation never access a
+keychain. That entry is read without a prompt whenever the app asks for the
+vault's status, to say whether a short password can be used here.
 An unavailable legacy key needed for existing ciphertext refuses migration and
 preserves source data. There is no silent reset or plaintext key-file fallback.
+
+## Short passwords and the recovery code
+
+Decided 2026-12-22: a person may choose four digits. At the vault's hashing cost
+ten thousand codes take about half an hour to try, so a short password must never
+be the only thing protecting a copied file.
+
+| Part | Decision |
+| --- | --- |
+| Computer key | 32 random bytes under their own name in the OS key store, mixed into Argon2id as its secret. Made once per vault folder, read back after saving, never replaced or deleted by Nessa. |
+| File | A random data key encrypts the entries. A password lock and a recovery lock each hold a wrapped copy of it. The whole header is authenticated with the entries. A vault without a recovery code keeps the first layout, where the password's key encrypts the entries directly. |
+| Recovery code | 128 random bits and 12 check bits as 28 letters and digits. It makes an X25519 key pair; the vault stores the public half and a copy of the data key sealed to it. The cloud account key is locked to the same half, so one person keeps one code. |
+| Order | The code is made, typed back, and only then locks anything. A short password needs a confirmed code. |
+| Retiring | A new password, a new code or another computer's code makes a new data key, so an old copy of the file with an old password opens only old data. |
+| Tries | One count for the vault, saved before each try when the vault needs the computer's key. Five wrong tries wait 30 seconds, doubling to an hour. A restart starts the current wait again. |
+| No key store | Only a password that opens the vault alone. A server whose key store does not answer keeps the 15-character floor. |
+
+Rejected: counting wrong tries on the server, because whoever runs the server
+could skip the count; a second layout for every vault, because servers and
+existing vaults gain nothing from it; and a secret derived from the code stored
+in the vault, because a public half does the same without another secret.
+
+The state pages own the orderings: [ways in](../../state/services/gateway/vault-locks.md),
+[wrong passwords](../../state/services/gateway/vault-guesses.md),
+[the account key](../../state/services/gateway/vault-code-follows.md).
 
 ## Ownership and ordering before code
 
@@ -46,7 +74,7 @@ preserves source data. There is no silent reset or plaintext key-file fallback.
 | Weak, oversized or mismatched passphrase | Refuse before crypto/persistence; publish bounds from one contract |
 | Two setup attempts / lost setup reply | Never overwrite; same passphrase can reopen the committed vault |
 | Wrong passphrase / modified ciphertext / truncated file | Refuse, preserve bytes; no new key or empty-vault fallback |
-| Concurrent guessing / long KDF | One bounded KDF at a time; typed busy and bounded retry cooldown |
+| Concurrent guessing / long KDF | One bounded KDF at a time; typed busy and a growing wait for the whole vault |
 | Unlock completes after session closes | Unique connection-owner guard invalidates lease independently of cloned request state; publication rechecks liveness |
 | Native onboarding hands off or a webview reloads | Host retains the same lease, without persisting the passphrase |
 | Full app quit / native host crash | Socket lease closes and vault key is cleared; gateway may keep serving |
@@ -68,8 +96,8 @@ preserves source data. There is no silent reset or plaintext key-file fallback.
 
 ## Consequences
 
-The passphrase cannot be recovered by Nessa. Reset/recovery is not automatic and
-must not erase existing encrypted data. Historical plaintext backups remain
+Nessa cannot recover a forgotten password; the person's own recovery code can open
+the vault. Reset is not automatic and must not erase existing encrypted data. Historical plaintext backups remain
 outside this migration. Only the GitHub/inbox keychain introduced by #1137 is
 replaced now; the existing provider API-key consumer remains a separate future
 vault integration. The vault's internal named-entry port supports that future
@@ -167,7 +195,7 @@ Revalidate generation after waiting and keep atomic generation checks in storage
 | Restore captures token, then disconnect arrives | Disconnect runs after restore publication and deletes both cache and persistence |
 | Restore fails while connect arrives | Connect runs after restore refusal and retains its own attributed attempt |
 | Old provider blocks while a new session restores | Different generation gates allow new restore; old publication remains fenced |
-| Retained audit has illegal values or sequence | Refuse before replacement or retention; preserve original evidence bytes |
+| Retained audit has illegal values or sequence | Set the damaged journal aside with its original bytes and start a new one, so the owner is not locked out (VAULTSHORT-016) |
 | Valid retained suffix starts above one or wall clock reverses | Accept; durable sequence orders observations, not wall-clock monotonicity |
 
 Audit restoration validates the same bounded row contract as append. It checks
@@ -350,9 +378,9 @@ isolation is introduced by these admission and allocation changes.
 
 ## Compatible local security hardening
 
-The new setup/change rule is distinct from bounded legacy unlock parsing. It
-requires fifteen original trimmed Unicode characters, checks a licensed public
-common-password snapshot and periodic repeated text through borrowed comparisons,
+The new setup/change rule is distinct from bounded legacy unlock parsing. It counts
+original trimmed Unicode characters ([which lengths need what](#short-passwords-and-the-recovery-code)),
+checks a licensed public common-password snapshot and periodic repeated text through borrowed comparisons,
 and keeps original input bytes for cryptography. It does not estimate guaranteed
 entropy or send input to a service. Existing twelve-character vaults remain usable.
 
@@ -363,24 +391,9 @@ entropy or send input to a service. Existing twelve-character vaults remain usab
 | Previously accepted weak vault unlock | Original input goes through existing KDF; new strength check is absent |
 | UI new setup vs existing unlock | Consume separate published floors; backend owns final strength decision |
 
-Failed attempts belong to the authenticated principal/credential tuple, not the
-connection lease. Keep one global KDF permit, 1,024 compact caller slots and at
-most 512 retained identity bytes per slot. Unknown callers at capacity receive
-Capacity; active penalties and verified-controller slots are not evicted. This
-protects known controllers but cannot promise unlimited new-identity admission.
-Restart clears budgets. Enough separately issued credentials can temporarily
-exclude an untracked controller, an explicit bounded-resource tradeoff.
-
-| Caller event/order | Required behavior |
-| --- | --- |
-| Caller A fails five times | A cools down; B's correct input remains eligible |
-| A reconnects under same authenticated tuple | Retain A's partial failures/cooldown |
-| Different credential under same principal | Independent device/controller budget |
-| A succeeds | Reset only A; preserve B's penalty |
-| Active KDF or caller table saturation | Busy or Capacity before further KDF; no penalty eviction |
-| Quiet unverified caller for full cooldown | Retire slot; retained successful-controller slot remains |
-| Wrong phrase followed by audit failure | Keep failure accounting; reconnect cannot shed it |
-| Monotonic clock saturates | Fail closed without overflow |
+Failed attempts belong to the vault, not to a caller: see
+[wrong passwords](../../state/services/gateway/vault-guesses.md). One global KDF
+permit still bounds the work.
 
 Linux process-local protection is composed before dispatch, runtime or key
 loading for every nessa invocation, including the native passphrase bridge.

@@ -8,10 +8,11 @@ summary: A close names the attachment and provider generations it retires, and
   records its cleanup proof only while both still hold. Its own retirement of
   the attachment it closed must not count as a newer one.
 sources:
-  - crates/nessa-sdk/src/application/agent_execution/agents/lifecycle.rs
-  - crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs
-  - crates/nessa-sdk/tests/application/agent_execution/agents/coordination/confirmed_cleanup.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/lifecycle.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs
+  - crates/nessa-agent-engine/tests/application/agent_execution/agents/coordination/confirmed_cleanup.rs
   - crates/nessa-conversation/src/application/service.rs
+  - crates/nessa-conversation/src/application/service/ending/close.rs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/CleanupProof.tla
@@ -57,7 +58,7 @@ A stop that joined a self-stop fence named the live attachment's generation,
 and its own confirmed finalization then retired that attachment and moved
 the generation. The proof was refused `AttachmentAuthorizationStale`, the
 gateway kept the conversation's slot stopping, and sends were refused
-`conversation_closed` until the 10 s resume retry (nessa-agent#1720).
+`session_closed` until the 10 s resume retry (nessa-agent#1720).
 
 ```mermaid
 stateDiagram-v2

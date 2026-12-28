@@ -461,9 +461,9 @@ export async function startPostgresDeployment(options: {
     if (!tokenFile || !existsSync(tokenFile)) {
       throw new Error("provision() must be called before connect()")
     }
-    const { NessaClient } = await nessaClient()
+    const { connectWindow } = await nessaClient()
     const instance = `eval-pg-${replica.slot}`
-    return NessaClient.connect({
+    return connectWindow({
       stage: "ci",
       url: replica.url.replace(/^http/, "ws"),
       role: "surface",

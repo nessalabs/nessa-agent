@@ -14,6 +14,7 @@ import {
   selectAnswer,
   selectChannel,
   selectSession,
+  selectTakesMessages,
   selectTranscript,
   selectTranscriptFailure,
 } from "../../adapters/store/selectors"
@@ -21,6 +22,8 @@ import { isMac } from "../../../adapters/platform"
 import { matchesChord } from "../../../model/keyboard"
 import { answeredElsewhere, answering } from "../../application/workspace-state"
 import { peekOf } from "../../model/overview/peek"
+import { FolderAskCard } from "../transcript/folder-ask-card"
+import { PublishAskFacts } from "../transcript/publish-ask-card"
 import { shownWhole } from "../../model/transcript"
 import { sessionTime } from "../../model/time-labels"
 import { agentName, agentOf, modelName, nowLine } from "../../model/workspace-index"
@@ -28,7 +31,8 @@ import { AgentTile } from "../chrome/agent-tile"
 import { StatusGlyph } from "../chrome/status-glyph"
 import { failureCopy, readFailureCopy } from "../failure-copy"
 import {
-  answerTips,
+  answerNamesOf,
+  answerTipsOf,
   ApprovalActions,
   ApprovalCommand,
   approvalReason,
@@ -39,25 +43,10 @@ import { Message } from "../transcript/message"
 import { QuestionCard } from "../transcript/question-card"
 import "../transcript/transcript.css"
 import { overviewKeys } from "./overview-keys"
+import { HandoverBar } from "../handover/handover-bar"
 import { ReplyPill } from "./reply-pill"
 import { answeredLabels, type OnAnswer, type Settling } from "./settling"
 
-/**
- * A look into a session without leaving the overview. Under its title,
- * where it stands and — when the source says — what is going on, in a line
- * (`SessionSummary.now`; nothing when it says nothing). Then the turn's
- * story, top to bottom: the person's latest message, everything the agent
- * did and said since, in order, what it is doing now — and, when it waits on
- * the person, the request in full with its answers. The story is drawn with
- * the conversation's own pieces (its messages, the live row), so a session
- * reads the same here as in its pane; it draws the turn's latest parts
- * (`peekOf`), saying where there is more above, which the session shows in
- * full. A long story scrolls within the peek — beside the list, the peek
- * scrolls; beneath a row, the story scrolls in its own bounded height and
- * takes the keyboard to do it, so it is reached and scrolled without a
- * pointer in WebKit too. A reply pill at its foot lets the person answer the
- * agent from here.
- */
 export const SessionPeek = memo(function SessionPeek({
   sessionId,
   placement,
@@ -68,18 +57,16 @@ export const SessionPeek = memo(function SessionPeek({
   replyRef,
 }: {
   sessionId: string
-  /** Beside the list, or opened beneath its row, where its story scrolls on its own. */
   placement: "beside" | "beneath"
   settling: Settling | undefined
   onOpen: (sessionId: string) => void
   onAnswer: OnAnswer
-  /** Escape in the reply pill: the keyboard goes back to the list. */
   onLeaveReply: () => void
   replyRef?: RefObject<HTMLTextAreaElement | null>
 }) {
   const live = useWorkspaceSelector((state) => selectSession(state, sessionId))
+  const isTaking = useWorkspaceSelector((state) => selectTakesMessages(state, sessionId))
   const summary = settling?.summary ?? live
-  // Read and kept by the workspace while the overview shows it (`onScreen`).
   const transcript = useWorkspaceSelector((state) => selectTranscript(state, sessionId))
   const unreadable = useWorkspaceSelector((state) =>
     selectTranscriptFailure(state, sessionId),
@@ -95,13 +82,10 @@ export const SessionPeek = memo(function SessionPeek({
   const answer = useWorkspaceSelector((state) =>
     approval ? selectAnswer(state, sessionId, approval.id) : undefined,
   )
-  // Drawn again only when the conversation changes, not on every tick or answer.
   const peek = useMemo(() => (transcript ? peekOf(transcript) : null), [transcript])
   if (!summary) return null
   const line = nowLine(summary)
-  // What the agent is doing now, while it works: the story's last line, where its reply will appear.
   const running = summary.status === "running" ? (peek?.activity ?? null) : null
-  // Not before all of what it allows is shown (`Approval.loading`).
   const answerable =
     approval !== null &&
     shownWhole(approval) &&
@@ -113,18 +97,19 @@ export const SessionPeek = memo(function SessionPeek({
       ? undefined
       : answer?.failure
   const agent = agentName(agentOf(summary.model))
-  const reply = (
+  const reply = isTaking ? (
     <ReplyPill
       sessionId={sessionId}
       agent={agent}
       fieldRef={replyRef}
       onLeave={onLeaveReply}
     />
+  ) : (
+    <HandoverBar sessionId={sessionId} />
   )
 
   return (
     <article className="agents-peek" aria-label={`${summary.title}, at a glance`}>
-      {/* What it says scrolls above the reply, as a pane's transcript does above its composer. */}
       <div className="agents-peek-scroll">
         <header className="agents-peek-head">
           <AgentTile model={summary.model} size={32} />
@@ -149,7 +134,6 @@ export const SessionPeek = memo(function SessionPeek({
         <div className="agents-peek-now">
           <p className="agents-peek-state" data-status={summary.status}>
             <StatusGlyph status={waiting ? "needs-you" : summary.status} idle />
-            {/* One line: the state, or while it works what it is doing. */}
             <span className="agents-truncate" title={line ?? undefined}>
               {waiting
                 ? "Waiting for you"
@@ -203,15 +187,20 @@ export const SessionPeek = memo(function SessionPeek({
             question={question}
           />
         ))}
+        <FolderAskCard sessionId={sessionId} />
         {approval ? (
           <section className="agents-peek-ask" aria-label="Request">
             <p className="agents-peek-reason">
               <Saying said={approvalReason(approval)} />
             </p>
-            <ApprovalCommand
-              command={approval.command}
-              name={approval.origin.kind === "app" ? approval.origin.tool : undefined}
-            />
+            {approval.publish ? (
+              <PublishAskFacts ask={approval.publish} />
+            ) : (
+              <ApprovalCommand
+                command={approval.command}
+                name={approval.origin.kind === "app" ? approval.origin.tool : undefined}
+              />
+            )}
             {refused ? (
               <p className="agents-peek-failure" role="status">
                 {failureCopy(refused)}
@@ -225,15 +214,16 @@ export const SessionPeek = memo(function SessionPeek({
             ) : (
               <ApprovalActions
                 options={approval.options}
+                names={answerNamesOf(approval)}
                 disabled={!answerable}
                 tips={{
-                  deny: tooltip(answerTips[approval.ask].deny, {
+                  deny: tooltip(answerTipsOf(approval).deny, {
                     shortcut: labelOf(overviewKeys, "deny"),
                   }),
                   always: tooltip("Allow it now, and whenever it’s asked again", {
                     shortcut: labelOf(overviewKeys, "always"),
                   }),
-                  once: tooltip(answerTips[approval.ask].once, {
+                  once: tooltip(answerTipsOf(approval).once, {
                     shortcut: labelOf(overviewKeys, "once"),
                   }),
                 }}
@@ -256,10 +246,6 @@ export const SessionPeek = memo(function SessionPeek({
   )
 })
 
-/**
- * The keys that walk the list scroll the story instead while it has the
- * keyboard, as any scroller's do: they stop here, and the page scrolls it.
- */
 function keepScrollKeys(event: ReactKeyboardEvent<HTMLElement>) {
   if (event.target !== event.currentTarget) return
   const binding = overviewKeys.find((candidate) =>

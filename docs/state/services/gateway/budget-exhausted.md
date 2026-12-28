@@ -10,7 +10,7 @@ summary: "The egress's refusal row is the one fact that a turn ran out of
   line whatever the agent's own failure was, and never on another turn."
 sources:
   - crates/nessa-model-egress/src/application/store.rs
-  - crates/nessa-conversation/src/application/service/turn_outcomes.rs
+  - crates/nessa-conversation/src/application/service/sending/turn_outcomes.rs
   - crates/nessa-model-egress/src/application/proxy.rs
   - crates/nessa-projection/src/projection.rs
   - docs/design/logical-gateway/enterprise-contracts.md

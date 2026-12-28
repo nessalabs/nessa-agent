@@ -44,6 +44,7 @@ invocations: [
                 history: None,
                 artifact: None,
                 artifact_shown: None,
+                person_words: [],
             },
             estimated_input_tokens: 95904,
             reserved_output_tokens: 4096,
@@ -141,7 +142,6 @@ invocations: [
                 ),
             },
         ],
-        cancellation: None,
         provider_report: Some(
             ExecutionReport {
                 state: Independent {
@@ -158,6 +158,7 @@ invocations: [
             },
         ),
         local_cancellation: None,
+        stop_asked: None,
         local_outcome: Some(
             Completed,
         ),

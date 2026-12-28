@@ -1,8 +1,3 @@
-/**
- * A terminal running Claude or Codex listed in the Agents overview: its
- * Claude/Codex badge, title, OSC 7501 status line, and trailing state or time.
- * Click peeks at it; Enter or double-click opens the terminal pane.
- */
 import { memo, type KeyboardEvent as ReactKeyboardEvent } from "react"
 import { useNow } from "../../../../clock"
 import { isMac } from "../../../adapters/platform"

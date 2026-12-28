@@ -11,7 +11,7 @@ use nessa_postgres::{
     Pool, PoolOptions, PostgresAdministration, PostgresLease, PostgresRegistry, SchemaComponent,
     SchemaLayout,
 };
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_session_store::RecordStorage;
 use std::{
     sync::{
         atomic::{AtomicU32, Ordering},

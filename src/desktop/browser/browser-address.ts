@@ -1,9 +1,3 @@
-/**
- * The one owner of how browser input becomes a web address or a default-engine
- * search. Both the browser address bar and the New tab search field read here
- * so they agree on what opens a site, what searches Google, and what is refused.
- */
-
 export const googleSearchTemplate = "https://www.google.com/search?q=%s"
 const local = /^(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/?#]|$)/i
 const hostPort = /^[^/:?#@\s]+\.[^/:?#@\s]+:\d+(?=[/?#]|$)/u
@@ -17,7 +11,7 @@ export type ParsedBrowserInput =
   | { readonly kind: "search"; readonly query: string; readonly url: string }
   | { readonly kind: "invalid" }
 
-function validHttpUrl(candidate: string): string | null {
+export function validHttpUrl(candidate: string): string | null {
   if (!URL.canParse(candidate)) return null
   const url = new URL(candidate)
   if (
@@ -104,4 +98,11 @@ export function browserAddress(text: string, template = googleSearchTemplate): s
       if (queryBytes(text.trim()) > maxQueryBytes) throw Error("That search is too long")
       throw Error("Enter an HTTP or HTTPS address")
   }
+}
+
+export function hostPath(url: string): string {
+  if (!URL.canParse(url)) return url
+  const at = new URL(url)
+  const path = at.pathname === "/" ? "" : at.pathname
+  return `${at.host.replace(/^www\./, "")}${path}`
 }

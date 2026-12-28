@@ -110,7 +110,7 @@ Insert(c) ==
 InStore == atPort = "A"
 
 \* A use of the session verifies the credential again (ResumeSession on
-\* /browser/check and on the /browser/session and /session upgrades), not
+\* /browser/check and on the /browser/session and /connection upgrades), not
 \* only that the session row exists.
 VerifiesCredential == TRUE
 
@@ -136,7 +136,7 @@ LoadPage ==
   /\ UNCHANGED <<now, code, cred, atPort, req, page, sess, takenBy, takenAt,
                  servedRevoked, servedElsewhere, servedForeign, bearerRefused>>
 
-\* A client of today opens /session with its bearer token.
+\* A client of today opens /connection with its bearer token.
 BearerConnect == \E o \in BearerClients:
   /\ ~bearerRefused /\ ~Allowed("bearer", o, "127.0.0.1:1") /\ bearerRefused' = TRUE
   /\ UNCHANGED <<now, code, cred, atPort, req, page, sess, takenBy, takenAt,

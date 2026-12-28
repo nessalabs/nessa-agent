@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react"
-import { NessaRpcError } from "@nessa/client"
 import { isAuthenticationFailure } from "../session/adapters/client/authentication-failure"
 import { Provider } from "react-redux"
 import { ClockProvider, monotonicElapsed } from "../clock"
@@ -39,7 +38,6 @@ function createScope(
         auth,
         stage: environment.stage,
         clientId: "nessa-browser",
-        // This tab's surface kind. The handshake records it.
         surfaceKind: "web",
         pageUrl: window.location.href,
       }),
@@ -105,7 +103,6 @@ function BrowserSession({
         dependencies={scope.dependencies}
         onTerminalFailure={onTerminalFailure}
       />
-      {/* Where its transcripts read held files back from: this scope's gateway. */}
       <HeldFilesProvider
         read={scope.dependencies.conversation.readHeldFile}
         save={saveFile}
@@ -125,7 +122,6 @@ function BrowserSession({
   )
 }
 
-/** Browser composition owns the cookie session's transport and store, never its secret. */
 export function BrowserApplication({ environment }: { environment: Environment }) {
   const [auth] = useState(() =>
     createBrowserAuth(window.fetch.bind(window), {
@@ -169,20 +165,21 @@ export function BrowserApplication({ environment }: { environment: Environment }
     scope?.dispose()
     setScope(null)
   }, [scope])
+  const sessionEnded = useCallback(() => {
+    discardScope()
+    setError("Your session ended. Please sign in again.")
+  }, [discardScope])
   const onTerminalFailure = useCallback(
     (cause: unknown) => {
-      if (isAuthenticationFailure(cause)) {
-        discardScope()
-        setError("Your session ended. Please sign in again.")
-      }
+      if (isAuthenticationFailure(cause)) sessionEnded()
     },
-    [discardScope],
+    [sessionEnded],
   )
   useEffect(() => {
     if (!scope) return
     return maintainBrowserSession({
       check: auth.restore,
-      ended: () => onTerminalFailure(new NessaRpcError("unauthorized", "Session ended")),
+      ended: sessionEnded,
       visible: () => document.visibilityState === "visible",
       subscribe: (check) => {
         document.addEventListener("visibilitychange", check)
@@ -197,7 +194,7 @@ export function BrowserApplication({ environment }: { environment: Environment }
         return () => window.clearInterval(timer)
       },
     })
-  }, [scope, auth, onTerminalFailure])
+  }, [scope, auth, sessionEnded])
   async function disconnect() {
     setBusy(true)
     setError(undefined)

@@ -1,0 +1,23 @@
+[package]
+name = "nessa-cloud-sealing"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.87"
+publish = false
+description = "The exact formats of Nessa Cloud's keys: locks, sealed content, signatures and approval numbers. No storage, no network"
+
+[dependencies]
+nessa-cloud-contract = { path = "../nessa-cloud-contract" }
+base64 = "0.22"
+ed25519-dalek = { version = "2.2", default-features = false, features = ["std", "zeroize"] }
+hpke = { version = "=0.15.3", default-features = false, features = ["alloc", "aes", "x25519"] }
+ring = "=0.17.14"
+zeroize = "=1.9.0"
+
+[dev-dependencies]
+getrandom = "0.3"
+serde = "1"
+serde_json = "1"
+
+[lints]
+workspace = true

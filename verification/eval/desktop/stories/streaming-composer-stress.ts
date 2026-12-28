@@ -8,10 +8,12 @@ import {
   percentile,
 } from "../pages/frame-budget.ts"
 import { chatRow } from "../pages/rows.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
+import { messageText } from "../pages/composer.ts"
 
 const PANE = "[data-pane-key]"
 const TRANSCRIPT = ".workspace-transcript"
-const FIELD = 'textarea[aria-label="Message"]'
+const FIELD = "[data-composer-field]"
 const INITIAL_TURNS = 8
 const STREAM_CHUNKS = 40
 const TYPED_FOLLOW_UP = "follow up while streaming stays responsive"
@@ -27,7 +29,7 @@ export default story(
     const client = await people.owner.app()
     const agent = world.agent("codex")
     const conversationId = randomUUID()
-    await client.conversation.create({ conversationId, agent: agent.kind })
+    await newChat(client, { sessionId: conversationId, agent: agent.kind })
 
     for (let turn = 1; turn <= INITIAL_TURNS; turn += 1) {
       await agent.queueTurn({
@@ -41,12 +43,10 @@ export default story(
           { do: "end" },
         ],
       })
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, `History prompt ${turn}`),
-      )
+      await sendText(client, conversationId, `History prompt ${turn}`)
       await waitFor(
         async () => {
-          const view = await client.conversation.read(conversationId)
+          const view = await client.sessions.get({ sessionId: conversationId })
           return (
             view.messages.length >= turn && view.messages.at(-1)?.status === "completed"
           )
@@ -115,9 +115,7 @@ export default story(
     streamSteps.push({ do: "end" })
     await agent.queueTurn({ steps: streamSteps })
 
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, "Stream a long multi-chunk reply"),
-    )
+    await sendText(client, conversationId, "Stream a long multi-chunk reply")
 
     await waitFor(
       () => streamingPane.locator(TRANSCRIPT).getByText("chunk-1").count(),
@@ -219,7 +217,7 @@ export default story(
       frameStats = await measureFrames(page, async () => {
         await page.keyboard.type(TYPED_FOLLOW_UP, { delay: 10 })
         await waitFor(
-          async () => ((await field.count()) > 0 ? field.inputValue() : ""),
+          async () => ((await field.count()) > 0 ? messageText(field) : ""),
           (val) => val === TYPED_FOLLOW_UP,
           abort,
           "all typed characters to reach composer without drops",

@@ -41,10 +41,6 @@ export function spentShare(limit: CostLimit): number {
   return Math.min(1, Math.max(0, limit.spentMicros / limit.limitMicros))
 }
 
-export function reached(limit: CostLimit): boolean {
-  return limit.spentMicros >= limit.limitMicros
-}
-
 export function fullestOf(
   limits: readonly CostLimit[],
   scope: LimitScope,

@@ -121,6 +121,26 @@
   overflow-y: auto;
 }
 
+.shares-offers .teams-row-text {
+  flex: 1 0 auto;
+  max-width: 65%;
+}
+
+.shares-offers .teams-row-side {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.shares-row:has(.teams-row-detail) > .shares-row-status {
+  padding-block: 0;
+  line-height: var(--teams-name-line);
+}
+
 .shares-current {
   margin-top: 16px;
 }
@@ -224,11 +244,6 @@
   min-height: 0;
 }
 
-.shared-subline .teams-person {
-  width: 18px;
-  height: 18px;
-}
-
 .shared-ended {
   display: flex;
   flex-direction: column;
@@ -260,8 +275,7 @@
   font-size: var(--desktop-text-body);
 }
 
-.shared-project-name .teams-person,
-.shared-project-name .teams-team {
+.shared-project-name .teams-person {
   width: 18px;
   height: 18px;
 }

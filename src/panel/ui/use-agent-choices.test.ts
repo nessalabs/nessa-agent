@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A draft with no choice yet is bound to what the gateway's catalog offers
- * now; a choice it already holds, or a created conversation's, is left alone.
- */
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import * as React from "react"
 import { act } from "react"
@@ -69,7 +65,6 @@ it("binds the catalog's default to a draft with no selection", () => {
   })
 })
 
-/** The choices the hook holds, rendered where the test can read them. */
 function Choices(props: {
   available: boolean
   follow: (show: (choices: ConversationChoices) => void) => () => void
@@ -90,7 +85,7 @@ it("replaces the choices with each catalog the follow sends, and stops it on unm
   act(() =>
     show?.({
       catalog: {
-        agents: [],
+        items: [],
         defaultAgent: "claude",
         nativeHooks: OFF,
         catalog: { revision: 1, source: "baseline", overrideState: "none" },
@@ -106,7 +101,7 @@ it("replaces the choices with each catalog the follow sends, and stops it on unm
   act(() =>
     show?.({
       catalog: {
-        agents: [],
+        items: [],
         defaultAgent: "claude",
         nativeHooks: { ...OFF, claude: "on" },
         catalog: { revision: 1, source: "baseline", overrideState: "none" },
@@ -123,7 +118,6 @@ it("replaces the choices with each catalog the follow sends, and stops it on unm
   expect(stop).not.toHaveBeenCalled()
   act(() => root.unmount())
   expect(stop).toHaveBeenCalledOnce()
-  // `afterEach` unmounts again; a fresh root keeps that harmless.
   root = createRoot(container)
 })
 
@@ -138,7 +132,7 @@ it("stops the follow and offers nothing while the gateway is unavailable", () =>
   act(() =>
     show?.({
       catalog: {
-        agents: [],
+        items: [],
         defaultAgent: "claude",
         nativeHooks: OFF,
         catalog: { revision: 1, source: "baseline", overrideState: "none" },

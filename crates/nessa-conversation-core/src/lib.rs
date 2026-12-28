@@ -5,6 +5,8 @@
 pub mod approval_mode;
 #[cfg(kani)]
 mod approval_mode_proofs;
+pub mod channel_id;
+mod conversation_id;
 pub mod decision_explain;
 #[cfg(kani)]
 mod decision_explain_proofs;
@@ -23,3 +25,8 @@ mod project_rules_proofs;
 pub mod selection;
 #[cfg(kani)]
 mod selection_proofs;
+pub mod step_agents;
+#[cfg(kani)]
+mod step_agents_proofs;
+
+pub use conversation_id::ConversationId;

@@ -27,6 +27,9 @@ Sources, each quoted where a rule below rests on it:
 - **APPMODE-001**: Switching to Simple hides Terminal and feature switches and folds model, Fast, and access under `+`, where picking a model returns focus to `+` and runs the next turn on that model; switching back to Advanced restores Terminal and feature switches, and Simplified composer folds and unfolds the composer row while persisting `nessa.desktop.app-mode`.
   Required scenarios: simple-and-advanced-composer-modes
 
+- **APPMODE-002**: A preset is a named list of features. Choosing one turns each feature's switch to match it, and Settings names the preset whose features are exactly those shown, or Custom. Nothing is stored for a preset, so a surface asks for a feature and never for a preset.
+  Required scenarios: presets
+
 ## Plan
 
 - [x] `eval` Story `verification/eval/desktop/stories/app-mode.ts` on a local

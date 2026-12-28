@@ -13,7 +13,7 @@
 //! lossy by design; anything that must not be lost is an audit record, which
 //! never goes through here.
 use super::Sink;
-use crate::domain::Event;
+use crate::domain::{Event, Shape, SpanRef};
 use nessa_timer::clock;
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
@@ -37,6 +37,7 @@ enum Work {
 
 struct Dispatcher {
     queue: SyncSender<Work>,
+    sinks: Arc<[Box<dyn Sink>]>,
     dropped: AtomicU64,
     worker: Mutex<Option<JoinHandle<()>>>,
 }
@@ -52,7 +53,7 @@ impl std::fmt::Debug for Telemetry {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Telemetry")
-            .field("on", &self.is_on())
+            .field("on", &self.dispatcher.is_some())
             .finish()
     }
 }
@@ -74,29 +75,47 @@ impl Telemetry {
             return Ok(Self::off());
         }
         let (queue, work) = mpsc::sync_channel(capacity.max(1));
+        let sinks: Arc<[Box<dyn Sink>]> = sinks.into();
+        let told = Arc::clone(&sinks);
         let worker = std::thread::Builder::new()
             .name("nessa-telemetry".into())
-            .spawn(move || run(work, sinks))?;
+            .spawn(move || run(work, &told))?;
         Ok(Self {
             dispatcher: Some(Arc::new(Dispatcher {
                 queue,
+                sinks,
                 dropped: AtomicU64::new(0),
                 worker: Mutex::new(Some(worker)),
             })),
         })
     }
 
-    /// Whether any sink is turned on. A caller with an event that is costly
-    /// to build asks first.
-    pub fn is_on(&self) -> bool {
-        self.dispatcher.is_some()
+    /// Whether any sink keeps spans. A caller with spans that are costly to
+    /// build asks first.
+    pub fn keeps_spans(&self) -> bool {
+        self.wants(&Shape::SpanEnd {
+            span: SpanRef::new("", ""),
+        })
     }
 
-    /// Hand `event` to the sinks. Never waits: a full queue drops it.
+    fn wants(&self, shape: &Shape) -> bool {
+        self.dispatcher.as_ref().is_some_and(|dispatcher| {
+            dispatcher
+                .sinks
+                .iter()
+                .any(|sink| catch_unwind(AssertUnwindSafe(|| sink.wants(shape))).unwrap_or(false))
+        })
+    }
+
+    /// Hand `event` to the sinks, unless none wants its shape. Never waits: a
+    /// full queue drops it.
     pub fn emit(&self, event: Event) {
         let Some(dispatcher) = &self.dispatcher else {
             return;
         };
+        if !self.wants(event.shape()) {
+            return;
+        }
         match dispatcher.queue.try_send(Work::Event(Box::new(event))) {
             Ok(()) => {}
             Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => {
@@ -107,7 +126,7 @@ impl Telemetry {
 
     /// Build an event and emit it, only when telemetry is on.
     pub fn emit_with(&self, event: impl FnOnce() -> Event) {
-        if self.is_on() {
+        if self.dispatcher.is_some() {
             self.emit(event());
         }
     }
@@ -125,9 +144,6 @@ impl Telemetry {
         let Some(dispatcher) = &self.dispatcher else {
             return true;
         };
-        // One deadline for both finding room in the queue and the worker
-        // getting to the flush: a sink that never returns cannot hold the
-        // caller past `wait` (`a_flush_behind_a_stuck_sink_keeps_its_deadline`).
         let deadline = clock::os::now() + wait;
         let (done, flushed) = mpsc::channel();
         let mut flush = Work::Flush(done);
@@ -154,26 +170,24 @@ impl Telemetry {
     pub fn shutdown(&self, wait: Duration) -> bool {
         let flushed = self.flush(wait);
         if let Some(dispatcher) = &self.dispatcher {
-            // The worker ends when the last queue sender is dropped; taking
-            // the handle here only stops a second shutdown from waiting.
             let _ = dispatcher.worker.lock().map(|mut worker| worker.take());
         }
         flushed
     }
 }
 
-fn run(work: Receiver<Work>, sinks: Vec<Box<dyn Sink>>) {
+fn run(work: Receiver<Work>, sinks: &[Box<dyn Sink>]) {
     for item in work {
         match item {
             Work::Event(event) => {
-                for sink in &sinks {
+                for sink in sinks {
                     if sink.wants(event.shape()) {
                         let _ = catch_unwind(AssertUnwindSafe(|| sink.emit(&event)));
                     }
                 }
             }
             Work::Flush(done) => {
-                for sink in &sinks {
+                for sink in sinks {
                     let _ = catch_unwind(AssertUnwindSafe(|| sink.flush()));
                 }
                 let _ = done.send(());
@@ -229,7 +243,7 @@ mod tests {
     #[test]
     fn off_does_nothing() {
         let telemetry = Telemetry::off();
-        assert!(!telemetry.is_on());
+        assert!(!telemetry.keeps_spans());
         let mut built = false;
         telemetry.emit_with(|| {
             built = true;
@@ -239,7 +253,7 @@ mod tests {
         assert!(!built, "an event is not built while telemetry is off");
         assert_eq!(telemetry.dropped(), 0);
         assert!(telemetry.flush(Duration::from_millis(1)));
-        assert!(!Telemetry::new(Vec::new(), 8).unwrap().is_on());
+        assert!(!Telemetry::new(Vec::new(), 8).unwrap().keeps_spans());
     }
 
     #[test]
@@ -298,8 +312,6 @@ mod tests {
         let gate = Arc::new(Mutex::new(()));
         let held = gate.lock().unwrap();
         let telemetry = Telemetry::new(vec![Box::new(Blocking(gate.clone()))], 1).unwrap();
-        // The worker takes one and waits on the gate; one more fills the
-        // queue; the rest find it full.
         for _ in 0..10 {
             telemetry.emit(point("p"));
         }
@@ -313,7 +325,6 @@ mod tests {
         let gate = Arc::new(Mutex::new(()));
         let held = gate.lock().unwrap();
         let telemetry = Telemetry::new(vec![Box::new(Blocking(gate.clone()))], 1).unwrap();
-        // The worker is stuck on one event and the queue is full behind it.
         telemetry.emit(point("p"));
         telemetry.emit(point("p"));
         telemetry.emit(point("p"));

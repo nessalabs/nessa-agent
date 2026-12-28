@@ -3,7 +3,7 @@
 \* and one file's sides. The gateway answers from the disk as it is when it
 \* serves, and answers travel in any order or never arrive. One changed file
 \* stands for all of them, so a version is that file's contents, and an edit
-\* can put back contents seen before. One changes.read here stands for all
+\* can put back contents seen before. One changes.list here stands for all
 \* the pages of one read. The guide is in ChangeGuideView.tla, reviewed marks
 \* in ChangeReviewMarks.tla.
 EXTENDS Naturals
@@ -17,7 +17,7 @@ VARIABLES disk, edits, issued, lists, shown, listErr, file, fileAns,
 vars == <<disk, edits, issued, lists, shown, listErr, file, fileAns,
           retry, wasted, before, moves, chain>>
 
-\* The store has just opened, so its first changes.read is on its way.
+\* The store has just opened, so its first changes.list is on its way.
 Init ==
   /\ disk = 0 /\ edits = 0 /\ issued = 1 /\ lists = {[seq |-> 1, ver |-> 0]}
   /\ shown = [seq |-> 0, ver |-> None] /\ listErr = FALSE
@@ -33,7 +33,7 @@ Issue == /\ issued < MaxReads /\ issued' = issued + 1
          /\ lists' = lists \cup {[seq |-> issued + 1, ver |-> disk]}
          /\ listErr' = FALSE
 
-\* changes.read, on open, on a settled turn or on Refresh: each call takes
+\* changes.list, on open, on a settled turn or on Refresh: each call takes
 \* the next sequence number.
 ReadList ==
   /\ Issue /\ moves' = 0 /\ chain' = 0
@@ -86,7 +86,7 @@ Moved ==
             /\ file' = IF file.st = "stale" THEN [file EXCEPT !.st = "error"] ELSE file
     /\ UNCHANGED <<disk, edits, shown, fileAns, retry, wasted, before>>
 
-\* changes.file for a file of the shown listing not asked for yet. The
+\* changes.readFile for a file of the shown listing not asked for yet. The
 \* gateway reads the disk once and hashes what it read: if that is not the
 \* listing's blob, the answer is changed. If the disk still matches but the
 \* old side's blob is not in the repository, the answer is missing. If the
@@ -105,7 +105,7 @@ ReadFile ==
                    ELSE [kind |-> "missing", ver |-> shown.ver, content |-> None]}
   /\ UNCHANGED <<disk, edits, issued, lists, shown, listErr, retry, wasted, before, moves, chain>>
 
-\* The latest changes.read is still on its way.
+\* The latest changes.list is still on its way.
 Reading == \E a \in lists : a.seq = issued
 
 \* A file answer lands. One for another version is dropped. changed shows

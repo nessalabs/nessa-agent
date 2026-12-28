@@ -3,10 +3,11 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, story } from "../../src/index.ts"
 import { refusal, settled } from "../conversations.ts"
 import { asOlderHere, asPlacedOnWorker } from "../places.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const transcript = (view: {
-  messages: readonly { executionId?: string; userText?: string }[]
-}) => view.messages.map(({ executionId, userText }) => [executionId, userText])
+  messages: readonly { turnId?: string; userText?: string }[]
+}) => view.messages.map(({ turnId, userText }) => [turnId, userText])
 
 export default story(
   {
@@ -20,16 +21,14 @@ export default story(
     const here = randomUUID()
     const elsewhere = randomUUID()
     for (const id of [here, elsewhere]) {
-      await before.conversation.create({ conversationId: id, agent: "codex" })
-      await before.conversation.submit(before.conversation.prepare(id, `first in ${id}`))
+      await newChat(before, { sessionId: id, agent: "codex" })
+      await sendText(before, id, `first in ${id}`)
       assert.equal(await settled(before, id, `first in ${id}`, abort), "completed")
     }
     const listed = async (client: typeof before) =>
-      (await client.conversation.list({})).conversations
-        .map((row) => row.conversationId)
-        .sort()
+      (await client.sessions.list()).items.map((row) => row.sessionId).sort()
     const ids = await listed(before)
-    const history = transcript(await before.conversation.read(elsewhere))
+    const history = transcript(await before.sessions.get({ sessionId: elsewhere }))
     await world.faults.kill("gateway", "SIGTERM")
     asOlderHere(world.server.directory, here)
     asPlacedOnWorker(world.server.directory, elsewhere)
@@ -41,23 +40,21 @@ export default story(
       "the upgraded gateway lists every chat it listed",
     )
     assert.deepEqual(
-      transcript(await owner.conversation.read(elsewhere)),
+      transcript(await owner.sessions.get({ sessionId: elsewhere })),
       history,
       "a chat an older build placed on a worker keeps its history",
     )
     assert.equal(
-      await refusal(
-        owner.conversation.submit(owner.conversation.prepare(elsewhere, "again")),
-      ),
+      await refusal(sendText(owner, elsewhere, "again")),
       "environment_not_configured",
       "a message to a chat placed on a worker is refused",
     )
     assert.deepEqual(
-      transcript(await owner.conversation.read(elsewhere)),
+      transcript(await owner.sessions.get({ sessionId: elsewhere })),
       history,
       "the refused send changes nothing",
     )
-    await owner.conversation.submit(owner.conversation.prepare(here, "after the upgrade"))
+    await sendText(owner, here, "after the upgrade")
     assert.equal(
       await settled(owner, here, "after the upgrade", abort),
       "completed",

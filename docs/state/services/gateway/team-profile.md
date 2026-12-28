@@ -16,12 +16,13 @@ sources:
   - crates/nessa-server/src/composition/mcp_servers.rs
   - design/features/gateway/team-profiles.md
   - crates/nessa-conversation/src/application/agent_profiles.rs
-  - crates/nessa-conversation/src/application/service/team_profiles.rs
-  - crates/nessa-conversation/src/application/service/team_registry.rs
-  - crates/nessa-conversation/src/infrastructure/agent_profiles/mod.rs
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/profiles.cedar
+  - crates/nessa-conversation/src/application/service/sharing/team_profiles.rs
+  - crates/nessa-conversation/src/application/service/sharing/team_registry.rs
+  - crates/nessa-conversation-stores/src/infrastructure/agent_profiles/mod.rs
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/profiles.cedar
   - crates/nessa-mcp-authorization/src/application/team_connectors.rs
-  - crates/nessa-gateway/src/product/team_profiles.rs
+  - crates/nessa-gateway-people/src/team/profiles.rs
+  - crates/nessa-gateway-people/src/team/connectors.rs
   - crates/nessa-server/src/composition/profiles.rs
 diagramLinks: {}
 model:
@@ -31,7 +32,7 @@ model:
     Attach: "A connector is attached to the profile (Cedar connector.attach)."
     Detach: "A connector is detached."
     SetModel: "The profile's model changes."
-    Transfer: "The chat moves to another team (owner.transfer)."
+    Transfer: "The chat moves to another team (owners.set)."
     Align: "Before a person's team turn, the leader moves the chat to the profile's
       agent and model, only while no turn runs."
     PersonSets: "Control only: a person changes a team chat's agent or model."
@@ -122,7 +123,7 @@ stateDiagram-v2
   other name for that chat. A session opened while the chat was a person's
   re-reads before each request that it still is (`PersonalRechecksChat`),
   so a chat moved to a team while its session stays open leaves them too.
-- **Moving a chat must re-check its profile.** With neither the transfer nor
+- **Moving a chat must re-check its agentProfiles.** With neither the transfer nor
   the turn start checking that the owning team may use the profile, a chat
   moved to T2 keeps calling with T1's connector (`CallOwnedByTurnTeamOrOrg`).
   One of the two checks is enough; the plan keeps the turn-start check as

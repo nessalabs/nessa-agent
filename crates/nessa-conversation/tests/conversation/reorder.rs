@@ -1,9 +1,8 @@
-//! Queue moves cross the authenticated service and actual SDK runner.
 use super::{ConversationCaller, ConversationLimits, SubmissionMode, SubmittedMessage};
 use crate::conversation_test_support::fixture;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::{ConversationMessageStatus, ConversationReorderOutcome};
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::view::{ConversationMessageStatus, ConversationReorderOutcome};
 use std::time::Duration;
 use tokio::sync::oneshot;
 
@@ -36,6 +35,7 @@ async fn reordered_view_matches_real_dispatch_and_stale_order_cannot_resubmit() 
             caller("a"),
             "a".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -65,6 +65,7 @@ async fn reordered_view_matches_real_dispatch_and_stale_order_cannot_resubmit() 
                 caller(execution),
                 execution.into(),
                 SubmittedMessage {
+                    person_words: Vec::new(),
                     returns_ask: false,
                     follow_up_of: None,
                     expected_ask_id: None,

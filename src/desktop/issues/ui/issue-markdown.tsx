@@ -1,5 +1,5 @@
 import { Fragment, useCallback } from "react"
-import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
+import { AgentMarkdown } from "../../../conversation"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { selectProjectSource } from "../adapters/store/issues-store"
 import { githubReferences } from "../model/github-refs"
@@ -49,5 +49,5 @@ export function IssueMarkdown({
     },
     [repository],
   )
-  return <ReplyMarkdown renderText={renderText}>{children}</ReplyMarkdown>
+  return <AgentMarkdown renderText={renderText}>{children}</AgentMarkdown>
 }

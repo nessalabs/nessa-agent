@@ -7,11 +7,12 @@ import {
   useEffect,
   useMemo,
   useSyncExternalStore,
+  type ComponentType,
   type ReactNode,
 } from "react"
 import { VaultController } from "../application/controller"
-import type { BiometricStatus, VaultSource } from "../application/ports"
-import { VaultDialog } from "./dialog"
+import type { BiometricStatus, VaultSource, VaultStatus } from "../application/ports"
+import type { VaultDialogProps } from "./dialog"
 import { usePortalContainer } from "@nessa-ui/react/lib/portal-container"
 const VaultContext = createContext({
   source: undefined as VaultSource | undefined,
@@ -19,41 +20,47 @@ const VaultContext = createContext({
   release: (_owner: symbol) => {},
   beginChange: (_owner: symbol): boolean => false,
   endChange: (_owner: symbol) => {},
-  /** Counts closed vault dialogs, so protected readers read again after unlock. */
   settled: 0,
 })
-/** UI gate only: a missing provider adds no UI behavior; the gateway still owns
- * cryptographic admission. Native composition supplies its app-owned source. */
 export function VaultProvider({
   source,
+  dialog,
   autoUnlock = false,
   children,
 }: {
   source: VaultSource | undefined
+  dialog: ComponentType<VaultDialogProps>
   autoUnlock?: boolean
   children: ReactNode
 }) {
   return source ? (
-    <MountedVault source={source} autoUnlock={autoUnlock}>
+    <MountedVault source={source} dialog={dialog} autoUnlock={autoUnlock}>
       {children}
     </MountedVault>
   ) : (
     children
   )
 }
+interface Waiting {
+  readonly request: Promise<boolean>
+  readonly owners: Map<symbol, HTMLElement | null>
+  byWindow: boolean
+}
 function MountedVault({
   source,
+  dialog: Dialog,
   autoUnlock,
   children,
 }: {
   source: VaultSource
+  dialog: ComponentType<VaultDialogProps>
   autoUnlock: boolean
   children: ReactNode
 }) {
   const controller = useMemo(() => new VaultController(source), [source])
   const view = useSyncExternalStore(controller.subscribe, controller.snapshot)
   const [container, setContainer] = useState<HTMLElement | null>(null)
-  const placement = useRef<{ owner: symbol; request: Promise<boolean> } | null>(null)
+  const waiting = useRef<Waiting | null>(null)
   const foregroundChange = useRef<symbol | null>(null)
   const [settled, setSettled] = useState(0)
   const closed = view.kind === "closed"
@@ -67,47 +74,54 @@ function MountedVault({
     },
     [controller],
   )
+  const waitingOn = useCallback((request: Promise<boolean>) => {
+    if (waiting.current?.request === request) return waiting.current
+    const now: Waiting = { request, owners: new Map(), byWindow: false }
+    waiting.current = now
+    setContainer(null)
+    void request.then(() => {
+      if (waiting.current !== now) return
+      waiting.current = null
+      setContainer(null)
+    })
+    return now
+  }, [])
   const ensure = useCallback(
     (owner: symbol, target: HTMLElement | null) => {
       const request = requestUnlock()
-      if (placement.current?.request !== request || placement.current.owner === owner) {
-        placement.current = { owner, request }
-        setContainer(target)
-      }
-      void request.then(() => {
-        if (placement.current?.request === request) {
-          placement.current = null
-          setContainer(null)
-        }
-      })
+      const { owners } = waitingOn(request)
+      owners.set(owner, target)
+      if (owners.keys().next().value === owner) setContainer(target)
       return request
     },
-    [requestUnlock],
+    [requestUnlock, waitingOn],
   )
   const beginChange = useCallback(
     (owner: symbol) => {
       if (foregroundChange.current !== null) return foregroundChange.current === owner
       const current = controller.snapshot()
-      if ((current.kind === "setup" || current.kind === "unlock") && current.busy)
-        return false
+      if ("busy" in current && current.busy) return false
       foregroundChange.current = owner
       controller.cancel()
-      placement.current = null
+      waiting.current = null
       setContainer(null)
       return true
     },
     [controller],
   )
   const endChange = useCallback((owner: symbol) => {
-    if (foregroundChange.current === owner) foregroundChange.current = null
+    if (foregroundChange.current !== owner) return
+    foregroundChange.current = null
+    setSettled((count) => count + 1)
   }, [])
   const release = useCallback(
     (owner: symbol) => {
-      if (placement.current?.owner === owner) {
-        placement.current = null
-        setContainer(null)
-        controller.cancel()
-      }
+      const now = waiting.current
+      if (!now?.owners.delete(owner)) return
+      setContainer(now.owners.values().next().value ?? null)
+      if (now.owners.size > 0 || now.byWindow) return
+      waiting.current = null
+      controller.cancel()
     },
     [controller],
   )
@@ -119,11 +133,9 @@ function MountedVault({
     controller.activate()
     return () => controller.dispose()
   }, [controller])
-  // On its own: a window that turns `autoUnlock` on later (once its gateway
-  // answers) asks then, without disposing the controller it already has.
   useEffect(() => {
-    if (autoUnlock) void requestUnlock()
-  }, [autoUnlock, requestUnlock])
+    if (autoUnlock) waitingOn(requestUnlock()).byWindow = true
+  }, [autoUnlock, requestUnlock, waitingOn])
   useEffect(() => {
     window.addEventListener("focus", controller.refreshPending)
     return () => window.removeEventListener("focus", controller.refreshPending)
@@ -132,36 +144,24 @@ function MountedVault({
     <VaultContext.Provider value={context}>
       {children}
       {view.kind !== "closed" ? (
-        <VaultDialog
-          view={view}
-          container={container}
-          onSubmit={controller.submit}
-          onBiometric={controller.useBiometric}
-          onCancel={controller.cancel}
-          onRetry={controller.retry}
-        />
+        <Dialog view={view} source={source} container={container} actions={controller} />
       ) : null}
     </VaultContext.Provider>
   )
 }
 export function useVaultUnlock() {
-  const context = useContext(VaultContext)
+  const { ensure, release } = useContext(VaultContext)
   const container = usePortalContainer()
   const owner = useRef(Symbol("vault-requester")).current
-  useEffect(() => () => context.release(owner), [context, owner])
-  return useCallback(() => context.ensure(owner, container), [context, owner, container])
+  useEffect(() => () => release(owner), [release, owner])
+  return useCallback(() => ensure(owner, container), [ensure, owner, container])
 }
-/** The explicit settings control shares this provider's owning connection. */
 export function useVaultSource() {
   return useContext(VaultContext).source
 }
-/** Increments each time a vault dialog closes, so protected readers refresh after unlock. */
 export function useVaultSettled() {
   return useContext(VaultContext).settled
 }
-/** Touch ID in Settings: whether it is offered here and on, read again each
- * time a vault dialog closes, and turning it off. Undefined until read, and
- * where the source has no Touch ID at all. */
 export function useVaultTouchId() {
   const { source, settled } = useContext(VaultContext)
   const biometrics = source?.biometrics
@@ -188,7 +188,6 @@ export function useVaultTouchId() {
   }, [biometrics])
   return status ? { ...status, busy, forget } : undefined
 }
-/** One explicit change dialog owns foreground presentation through recovery. */
 export function useVaultChangeOwnership() {
   const { beginChange, endChange } = useContext(VaultContext)
   const owner = useRef(Symbol("vault-change-requester")).current
@@ -200,4 +199,54 @@ export function useVaultChangeOwnership() {
     }),
     [beginChange, endChange, owner],
   )
+}
+
+export function useVaultStanding() {
+  const { source, settled } = useContext(VaultContext)
+  const [standing, setStanding] = useState<VaultStatus | undefined>()
+  useEffect(() => {
+    if (!source) return
+    let live = true
+    source.status().then(
+      (next) => {
+        if (live) setStanding(next)
+      },
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [source, settled])
+  return standing
+}
+
+export function useVaultForeground(
+  onOpen: () => void,
+  ready?: (ensure: () => Promise<boolean>) => Promise<boolean>,
+) {
+  const ensure = useVaultUnlock()
+  const { begin, end } = useVaultChangeOwnership()
+  const lifetime = useRef<symbol | null>(null)
+  const opening = useRef<symbol | null>(null)
+  useEffect(() => {
+    lifetime.current = Symbol("mounted-vault-dialog")
+    return () => {
+      lifetime.current = null
+      opening.current = null
+      end()
+    }
+  }, [end])
+  const open = async () => {
+    if (opening.current || lifetime.current === null) return
+    const mounted = lifetime.current
+    const request = Symbol("opening-vault-dialog")
+    opening.current = request
+    try {
+      const mayOpen = await (ready ? ready(ensure) : ensure())
+      if (mayOpen && lifetime.current === mounted && begin()) onOpen()
+    } finally {
+      if (opening.current === request) opening.current = null
+    }
+  }
+  return { open, end, ensure }
 }

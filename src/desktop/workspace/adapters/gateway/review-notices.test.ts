@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest"
+import { desktopEventBus } from "../../../adapters/desktop-event-bus"
 import {
   applyReviewSnapshot,
   bindConversationTitles,
@@ -7,7 +8,7 @@ import {
   browserReviewNotifier,
   hostReviewNotices,
   mergedNotices,
-  reviewToOpen,
+  openReview,
   reviewWaitsIn,
   waitingAsk,
   waitingReviewNotices,
@@ -24,22 +25,28 @@ const review = (permissionId: string, tool = "Bash"): WaitingReview => ({
   tool,
 })
 
+const pushed = ({ conversationId, executionId, ...said }: WaitingReview) => ({
+  ...said,
+  sessionId: conversationId,
+  turnId: executionId,
+})
+
 describe("waitingReviews", () => {
   it("reads a snapshot and rejects a payload that is not one", () => {
-    expect(waitingReviews({ reviews: [review("p1")] })).toEqual([review("p1")])
+    expect(waitingReviews({ reviews: [pushed(review("p1"))] })).toEqual([review("p1")])
     expect(waitingReviews({ reviews: [] })).toEqual([])
     expect(waitingReviews({})).toBeNull()
-    expect(waitingReviews({ reviews: [{ conversationId: "c" }] })).toBeNull()
+    expect(waitingReviews({ reviews: [{ sessionId: "c" }] })).toBeNull()
     expect(waitingReviews({ reviews: "p1" })).toBeNull()
   })
 
   it("keeps the conversation's title the gateway sent, and drops a blank one", () => {
-    expect(waitingReviews({ reviews: [{ ...review("p1"), title: " Fix CI " }] })).toEqual(
-      [{ ...review("p1"), conversationTitle: "Fix CI" }],
-    )
-    expect(waitingReviews({ reviews: [{ ...review("p1"), title: "  " }] })).toEqual([
-      review("p1"),
-    ])
+    expect(
+      waitingReviews({ reviews: [{ ...pushed(review("p1")), title: " Fix CI " }] }),
+    ).toEqual([{ ...review("p1"), conversationTitle: "Fix CI" }])
+    expect(
+      waitingReviews({ reviews: [{ ...pushed(review("p1")), title: "  " }] }),
+    ).toEqual([review("p1")])
   })
 })
 
@@ -159,12 +166,17 @@ describe("browserReviewNotifier names the conversation", () => {
   })
 })
 
-describe("reviewToOpen", () => {
-  it("reads the conversation a notice click names", () => {
-    const event = new CustomEvent("nessa-open-review", { detail: "conversation" })
-    expect(reviewToOpen(event)).toBe("conversation")
-    expect(reviewToOpen(new CustomEvent("nessa-open-review", { detail: "" }))).toBeNull()
-    expect(reviewToOpen(new Event("click"))).toBeNull()
+describe("openReview", () => {
+  it("emits the conversation a notice click names and ignores empty ids", () => {
+    const opened: string[] = []
+    const stop = desktopEventBus.on("open-review", (id) => opened.push(id))
+    try {
+      openReview("conversation")
+      openReview("")
+      expect(opened).toEqual(["conversation"])
+    } finally {
+      stop()
+    }
   })
 })
 
@@ -185,7 +197,6 @@ describe("hostReviewNotices", () => {
     bindConversationTitles(() => "Fix the build")
     const notices = hostReviewNotices(host)
     notices.apply([review("p1")])
-    // Two more sets while the first is in flight: only the newest follows.
     notices.apply([review("p1"), review("p2")])
     notices.apply([])
     expect(sent).toEqual([["p1 Bash needs a decision / Fix the build"]])

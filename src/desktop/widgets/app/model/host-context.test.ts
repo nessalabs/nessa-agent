@@ -1,4 +1,3 @@
-/** The host context an app is given, and what of it changed (#349, L6, L13). */
 import { describe, expect, it } from "vitest"
 import { appHostContext, changedContext, inlineMaxHeight } from "./host-context"
 

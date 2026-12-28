@@ -19,56 +19,58 @@ fn call(product: &NativeProductSession, method: &str, params: Value) -> Value {
 }
 
 fn ids(list: &Value) -> BTreeSet<String> {
-    let rows = list["conversations"].as_array().unwrap();
+    let rows = list["items"].as_array().unwrap();
     let ids: BTreeSet<_> = rows
         .iter()
-        .map(|row| row["conversationId"].as_str().unwrap().into())
+        .map(|row| row["sessionId"].as_str().unwrap().into())
         .collect();
     assert_eq!(ids.len(), rows.len(), "no repeated identity");
     ids
 }
 
 fn check(product: &NativeProductSession, expected: &BTreeSet<String>) {
-    let list = call(product, "conversation.list", json!({}));
+    let list = call(product, "sessions.list", json!({}));
     assert_eq!(&ids(&list), expected);
     assert_eq!(list["complete"], true);
-    let observed = call(product, "conversation.observe", json!({}));
+    let observed = call(product, "sessions.listAll", json!({}));
     assert_eq!(&ids(&observed), expected);
     assert_eq!(observed["complete"], true);
-    assert!(observed.get("cursor").is_none());
+    assert!(observed.get("next").is_none());
 }
 
 fn listed(
     product: &NativeProductSession,
-    subscription: &str,
+    follow: &str,
     held: &mut BTreeSet<String>,
     expected: &BTreeSet<String>,
 ) {
     let deadline = Instant::now() + Duration::from_secs(10);
+    let mut copying = false;
     loop {
         assert!(
             Instant::now() < deadline,
-            "catalogue change within deadline"
+            "catalogue change within deadline: {held:?}"
         );
-        let frames = product.events(100).unwrap().frames_json().unwrap();
-        if frames.is_empty() {
-            continue;
+        for frame in product.events(100).unwrap().frames_json().unwrap() {
+            let frame: Value = serde_json::from_str(&frame).unwrap();
+            assert_eq!(frame["event"], "follows.changed", "{frame}");
+            let payload = &frame["payload"];
+            assert_eq!(payload["followId"], follow);
+            if payload["whole"] == true {
+                held.clear();
+            }
+            copying = payload["more"] == true;
+            let change = &payload["change"];
+            if change.get("rows").is_some() {
+                held.extend(ids(&json!({"items": change["rows"]})));
+            }
+            if let Some(removed) = change["removed"].as_str() {
+                assert!(held.remove(removed), "{frame}");
+            }
         }
-        assert_eq!(frames.len(), 1, "one frame for this durable change");
-        let frame: Value = serde_json::from_str(&frames[0]).unwrap();
-        assert_eq!(frame["event"], "conversation.listed", "{frame}");
-        let payload = &frame["payload"];
-        assert_eq!(payload["subscriptionId"], subscription);
-        assert_eq!(payload["complete"], true, "{frame}");
-        if payload["replace"] == true {
-            held.clear();
+        if !copying && held == expected {
+            return;
         }
-        held.extend(ids(payload));
-        for removed in payload["removed"].as_array().unwrap() {
-            assert!(held.remove(removed.as_str().unwrap()), "{frame}");
-        }
-        assert_eq!(held, expected);
-        return;
     }
 }
 
@@ -84,11 +86,7 @@ fn connect(root: &Path, instance: &str) -> (NativeDeviceSession, Arc<NativeProdu
     .unwrap();
     let product = native.open_product(instance.into()).unwrap();
     let ready = product.wait_ready().unwrap();
-    for method in [
-        "conversation.list",
-        "conversation.observe",
-        "conversation.subscribeList",
-    ] {
+    for method in ["sessions.list", "sessions.listAll", "sessions.followList"] {
         assert!(ready
             .methods()
             .iter()
@@ -110,10 +108,10 @@ fn native_paired_catalogue_stress() {
     let (native, product) = connect(&root, "catalogue-stress");
     let mut expected = BTreeSet::from([setup.conversation.clone(), setup.empty.clone()]);
     check(&product, &expected);
-    let opened = call(&product, "conversation.subscribeList", json!({}));
-    let subscription = opened["subscriptionId"].as_str().unwrap();
+    let follow = "catalogue";
+    call(&product, "sessions.followList", json!({"followId": follow}));
     let mut held = BTreeSet::new();
-    listed(&product, subscription, &mut held, &expected);
+    listed(&product, follow, &mut held, &expected);
     for cycle in 0..cycles {
         gateway.act("hidden");
         assert!(product
@@ -150,7 +148,7 @@ fn native_paired_catalogue_stress() {
                     .unwrap()
                     .is_empty());
             } else {
-                listed(&product, subscription, &mut held, &expected);
+                listed(&product, follow, &mut held, &expected);
             }
             check(&product, &expected);
         }
@@ -160,11 +158,7 @@ fn native_paired_catalogue_stress() {
             cycles
         );
     }
-    call(
-        &product,
-        "conversation.unsubscribe",
-        json!({"subscriptionId":subscription}),
-    );
+    call(&product, "follows.stop", json!({"followId": follow}));
     product.close().unwrap();
     native.close().unwrap();
     let (native, product) = connect(&root, "catalogue-reconnect");
@@ -173,11 +167,6 @@ fn native_paired_catalogue_stress() {
     native.close().unwrap();
 }
 
-/// A phone away from its gateway's network: the address it paired on refuses
-/// every dial, and its product connection goes through the gateway's real
-/// tunnel ingress instead, with a stand-in for cloudflared in front of it,
-/// under the same pinned TLS. A status stays on the local network: the
-/// ingress answers only a product or environment opening.
 #[cfg(unix)]
 #[test]
 fn a_phone_away_from_its_network_reaches_the_gateway_through_its_tunnel() {
@@ -192,7 +181,6 @@ fn a_phone_away_from_its_network_reaches_the_gateway_through_its_tunnel() {
         serde_json::from_slice(&std::fs::read(root.join("setup.json")).unwrap()).unwrap();
     let profile: Value =
         serde_json::from_slice(&std::fs::read(root.join("profile.json")).unwrap()).unwrap();
-    // Nothing listens here: every direct dial is refused at once.
     let away = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -215,7 +203,6 @@ fn a_phone_away_from_its_network_reaches_the_gateway_through_its_tunnel() {
         &product,
         &BTreeSet::from([setup.conversation.clone(), setup.empty.clone()]),
     );
-    // Whatever a status reports from here, it never tried the tunnel.
     let _ = native.status();
     assert_eq!(Edge::connections(&root), 1, "a status dials directly");
     product.close().unwrap();

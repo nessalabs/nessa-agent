@@ -8,8 +8,6 @@
 //!
 //! Admission rule: no IO, no runtime, no dependencies. Shared values may
 //! enforce their shape at construction; policy stays in its owning crate.
-// Outside tests, time is read only through nessa_timer::clock and a process is
-// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 #![deny(missing_docs)]
 
@@ -24,6 +22,9 @@ pub mod app_rights;
 
 /// Which characters a shown name refuses because a person cannot see them.
 pub mod hidden_text;
+
+/// The permissions a person's own work asks for, as the names table lists them.
+pub mod permissions;
 
 /// Validated canonical `http://` and `https://` origin shared by gateway and adapter crates.
 pub mod http_origin;

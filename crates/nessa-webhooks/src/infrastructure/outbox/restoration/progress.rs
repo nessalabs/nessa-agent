@@ -1,12 +1,8 @@
-//! Retained proof only: trimming is not a durable acknowledgement receipt.
-//! Both restoration and publication call this owner before owed file effects.
 use super::{contextual, registry, unavailable, Record, SavedAudit};
 use crate::{application::OutboxError, domain::RegistrationPhase};
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 use uuid::Uuid;
 
-/// Classify only after the canonical decoder/contextual owner accepts a record.
-/// Both enums are exhaustive: a new cause or record needs a progress decision.
 pub(super) fn is_initial(record: &Record) -> bool {
     use super::audit::Cause;
     match record {
@@ -42,7 +38,6 @@ struct RetainedProgress {
 impl RetainedProgress {
     fn include(&mut self, record: &Record, published: bool) -> Result<(), OutboxError> {
         if is_initial(record) {
-            // Even equal attributes do not make a second UUID the original.
             if self
                 .initial
                 .replace((record.keys()?.0, published))
@@ -72,8 +67,6 @@ pub(in super::super) fn validate(
         let published = saved.published == 1;
         let (_, text) = saved.checked()?;
         let record = Record::decode(&text)?;
-        // Reuse the historical contextual owner, without recursively deciding
-        // initial progress. This validates retained published records too.
         contextual(connection, &record, !published)?;
         progress.include(&record, published)?;
     }
@@ -84,8 +77,6 @@ pub(in super::super) fn validate(
         if progress.later_audit || retained_work {
             return Err(OutboxError::Invalid);
         }
-        // Contextual validation proved either a live or a retired owner. A
-        // retired owner was refused by WORK above, before requiring live state.
         if registry::by_id(connection, registration)?.lifecycle.phase() != RegistrationPhase::Active
         {
             return Err(OutboxError::Invalid);
@@ -94,10 +85,5 @@ pub(in super::super) fn validate(
     Ok(())
 }
 
-/// Each predicate uses a registration-leading key. Presence contradicts pending
-/// initial publication; it does not turn an unchecked row into acknowledgement.
-/// Intent binding is validated by intents::validate. Members derive their
-/// registration through their immutable reset/delivery owners and foreign keys;
-/// either owner is already later work. No independent member identity is used.
 pub(in super::super) const WORK: &str = "SELECT EXISTS(SELECT 1 FROM cursors WHERE registration=?1) OR EXISTS(SELECT 1 FROM deliveries WHERE registration=?1) OR EXISTS(SELECT 1 FROM source_reset_facts WHERE registration=?1) OR EXISTS(SELECT 1 FROM retirements WHERE id=?1)";
 pub(in super::super) const AUDIT: &str = "SELECT id,registration,delivery,record,published,source_reset FROM audit WHERE registration=?1";

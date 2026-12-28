@@ -6,7 +6,7 @@ use crate::application::{
     WriteReceipt, WriteRow, WriteSettled,
 };
 use crate::domain::IssueId;
-use nessa_local_database::rusqlite::{params, Connection, ErrorCode, OptionalExtension};
+use nessa_data::local::rusqlite::{params, Connection, ErrorCode, OptionalExtension};
 
 fn lost_to_restart(
     connection: &Connection,

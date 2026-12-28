@@ -40,7 +40,7 @@ export default story(
       await row.getByRole("button", { name: "Connect…", exact: true }).click()
       const dialog = page.locator('[data-compute-dialog="lambda"]')
       const warning = await dialog.locator("[data-compute-warning]").textContent()
-      assert.match(warning ?? "", /asleep or locked.*costs money/)
+      assert.match(warning ?? "", /asleep or locked.*cost money/)
       const key = dialog.getByLabel("API key")
       const connect = dialog.getByRole("button", { name: "Connect Lambda", exact: true })
       assert.equal(await connect.isDisabled(), true)
@@ -58,7 +58,7 @@ export default story(
       assert.equal(await dialog.count(), 0)
       await says("cost money")
 
-      await owner.compute.start({
+      await owner.machines.startComputeGroup({
         cloud: "lambda",
         group: "sweep",
         size: 2,
@@ -100,7 +100,7 @@ export default story(
 
       await row.getByRole("button", { name: "Disconnect", exact: true }).click()
       await state("disconnected")
-      const { accounts } = await owner.compute.accounts()
+      const { items: accounts } = await owner.machines.listComputeAccounts()
       assert.equal(
         accounts.some((account) => account.connected),
         false,

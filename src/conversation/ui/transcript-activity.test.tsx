@@ -44,14 +44,14 @@ function workingConversation(id: string): Conversation {
       {
         id: "user",
         from: "user",
-        executionId: "run",
+        turnId: "run",
         receipt: "delivered",
         content: textContent("Inspect"),
       },
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: "",
         status: "running",
         parts: [
@@ -71,6 +71,8 @@ function workingConversation(id: string): Conversation {
     remote: {
       artifacts: [],
       notes: [],
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [
         {
@@ -85,8 +87,8 @@ function workingConversation(id: string): Conversation {
       questionsWaiting: [],
       permissions: [
         {
-          review: "0".repeat(32),
-          executionId: "run",
+          reviewId: "0".repeat(32),
+          turnId: "run",
           permissionId: "permission",
           toolId: "two",
           title: "Approve shell",
@@ -97,7 +99,7 @@ function workingConversation(id: string): Conversation {
       ],
       tools: [
         {
-          executionId: "run",
+          turnId: "run",
           toolId: "one",
           title: "Search",
           kind: "search",
@@ -106,7 +108,7 @@ function workingConversation(id: string): Conversation {
           details: "No matches",
         },
         {
-          executionId: "run",
+          turnId: "run",
           toolId: "two",
           title: "Read",
           kind: "read",
@@ -132,7 +134,6 @@ function workingConversation(id: string): Conversation {
   }
 }
 
-/** The same turn once it has finished: the line is now a way in. */
 const settled = (value: Conversation): Conversation => ({
   ...value,
   phase: "idle",
@@ -178,14 +179,14 @@ function terminalConversation(
       {
         id: "user",
         from: "user",
-        executionId: "run",
+        turnId: "run",
         receipt: "delivered",
         content: textContent("Inspect"),
       },
       {
         id: "assistant",
         from: "assistant",
-        executionId: "run",
+        turnId: "run",
         text: parts
           .filter((part) => part.kind === "text")
           .map((part) => part.text)
@@ -197,6 +198,8 @@ function terminalConversation(
     remote: {
       artifacts: [],
       notes: [],
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [
         {
@@ -239,7 +242,7 @@ function queuedConversation(): Conversation {
       {
         id: "queued-user",
         from: "user",
-        executionId: "queued-run",
+        turnId: "queued-run",
         receipt: "queued",
         content: textContent("Queued prompt"),
       },
@@ -247,6 +250,8 @@ function queuedConversation(): Conversation {
     remote: {
       artifacts: [],
       notes: [],
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [
         {
@@ -263,7 +268,7 @@ function queuedConversation(): Conversation {
       tools: [],
       pending: [
         {
-          executionId: "queued-run",
+          turnId: "queued-run",
           text: "Queued prompt",
           attachments: [],
           mode: "queued",
@@ -287,7 +292,6 @@ function queuedConversation(): Conversation {
 
 let container: HTMLDivElement
 let root: Root
-// The injected wall clock every render reads; a test moves it by hand.
 let time = 1_000
 
 async function render(conversation: Conversation) {
@@ -374,14 +378,14 @@ it("shows queued input before an assistant row without inventing activity or dup
       {
         id: "queued-user",
         from: "user",
-        executionId: "queued-run",
+        turnId: "queued-run",
         receipt: "delivered",
         content: textContent("Queued prompt"),
       },
       {
         id: "assistant",
         from: "assistant",
-        executionId: "queued-run",
+        turnId: "queued-run",
         text: "Done",
         status: "completed",
         parts: [{ offset: 0, kind: "text", text: "Done", toolId: "", noticeId: "" }],
@@ -412,7 +416,7 @@ it("shows queued input before an assistant row without inventing activity or dup
       {
         id: "follow-up",
         from: "user",
-        executionId: "follow-up-run",
+        turnId: "follow-up-run",
         receipt: "queued",
         content: textContent("Queued follow-up"),
       },
@@ -422,7 +426,7 @@ it("shows queued input before an assistant row without inventing activity or dup
           ...completed.remote,
           pending: [
             {
-              executionId: "follow-up-run",
+              turnId: "follow-up-run",
               text: "Queued follow-up",
               attachments: [],
               mode: "queued",
@@ -451,7 +455,6 @@ it("renders one working status, with permission controls still reachable", async
 
   const activities = container.querySelectorAll('[data-slot="agent-activity"]')
   expect(activities).toHaveLength(1)
-  // While the turn runs the line is a status, not a control: nothing to open.
   expect(activities.item(0).textContent).toBe("Running")
   expect(activities.item(0).querySelector("button")).toBeNull()
   expect(container.querySelector('[aria-label="Approve Approve shell"]')).not.toBeNull()
@@ -481,9 +484,6 @@ it("opens a finished turn's working in order, and clears a stale or foreign sele
   expect(document.body.textContent).toContain("needle")
   expect(document.body.textContent).toContain("No matches")
 
-  // Both conversations deliberately reuse the turn, tool, and activity ids.
-  // A selected segment belongs to the conversation that opened it, so an
-  // immediate tab switch must not retarget the open sheet to the collision.
   await render(settled(workingConversation("second")))
   expect(document.body.querySelector('[aria-label="Agent working"]')).toBeNull()
 
@@ -518,7 +518,7 @@ it("renders one terminal notice beside a tools-only turn", async () => {
       [{ offset: 0, kind: "tool", text: "", toolId: "shell", noticeId: "" }],
       [
         {
-          executionId: "run",
+          turnId: "run",
           toolId: "shell",
           title: "Shell",
           kind: "execute",
@@ -590,7 +590,7 @@ it("keeps work and distinct local declines ordered across updates and repeated r
         },
       ],
       ["one", "two"].map((toolId) => ({
-        executionId: "run",
+        turnId: "run",
         toolId,
         title: toolId === "one" ? "Read" : "Shell",
         kind: "execute",
@@ -659,8 +659,6 @@ it("renders one terminal notice across multiple text rows and repeated renders",
     expect(notices).toHaveLength(1)
     expect(notices.item(0).textContent).toBe("failed")
   }
-  // The answer stays in the conversation; what the turn said on the way is
-  // working, one line behind the cue rather than a second bubble.
   expect(container.textContent).toContain("Second.")
   expect(container.textContent).not.toContain("First.")
   expect(container.querySelectorAll('[data-slot="agent-activity"]')).toHaveLength(1)
@@ -708,7 +706,7 @@ it("replaces only the typed authentication error divider with provider sign-in",
         {
           id: "new-user",
           from: "user",
-          executionId: "new-attempt",
+          turnId: "new-attempt",
           receipt: status === "queued" ? "queued" : "delivered",
           content: textContent("Try again"),
         },
@@ -810,8 +808,8 @@ it("counts a permission's deadline down by the clock composition supplies", asyn
       running: true,
       permissions: [
         {
-          review: "0".repeat(32),
-          executionId: "queued-run",
+          reviewId: "0".repeat(32),
+          turnId: "queued-run",
           permissionId: "permission",
           toolId: "tool",
           title: "Run tests",

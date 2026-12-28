@@ -5,6 +5,7 @@ import { repoRoot } from "../src/capabilities.ts"
 import type { AgentHandle, Person, PersonClient } from "../src/index.ts"
 import { waitFor } from "../src/index.ts"
 import { setOrgOpenAiKey } from "./fake-model-probe.ts"
+import { sendText } from "../src/client-steps.ts"
 
 const ENDED: readonly string[] = ["completed", "failed", "cancelled"]
 const TURN_TIMEOUT_MS = 60_000
@@ -30,7 +31,7 @@ export async function defaultModelOf(
   client: PersonClient,
   agent: AgentHandle,
 ): Promise<string> {
-  const listed = (await client.agents.list()).agents.find(
+  const listed = (await client.agents.list()).items.find(
     (each) => each.agent === agent.kind,
   )
   assert.ok(listed?.defaultModel, `the gateway offers ${agent.kind} with a model`)
@@ -47,21 +48,25 @@ export async function setupTeamWithMembers(options: {
   readonly seed: number
 }): Promise<TeamFixture> {
   const { admin, members, agent, name, seed } = options
-  const listed = await admin.groups.list()
-  const root = listed.groups.find((each) => each.parentId === null)
+  const listed = await admin.organization.listGroups()
+  const root = listed.items.find((each) => each.parentId === null)
   assert.ok(root, "the organization has a root group")
-  await setOrgOpenAiKey(admin, root.id, `${name}-payer-${seed}`)
+  await setOrgOpenAiKey(admin, root.groupId, `${name}-payer-${seed}`)
 
-  const current = await admin.groups.list()
-  const created = await admin.groups.create(current.revision, root.id, `${name}-${seed}`)
+  const current = await admin.organization.listGroups()
+  const created = await admin.organization.createGroup({
+    ifRevision: current.revision,
+    parentId: root.groupId,
+    name: `${name}-${seed}`,
+  })
   let revision = created.revision
   for (const member of members) {
     assert.ok(member.membershipId, `${member.name} has a membership id`)
-    const added = await admin.groups.addMember(
-      revision,
-      created.groupId,
-      member.membershipId,
-    )
+    const added = await admin.organization.addGroupMember({
+      ifRevision: revision,
+      groupId: created.groupId,
+      membershipId: member.membershipId,
+    })
     revision = added.revision
   }
   assert.ok(
@@ -69,15 +74,18 @@ export async function setupTeamWithMembers(options: {
     `team profile supports claude or codex, not ${agent.kind}`,
   )
   const model = await defaultModelOf(admin, agent)
-  const profiles = await admin.team.profiles(created.groupId)
-  const saved = await admin.team.saveProfile(profiles.revision, {
+  const profiles = await admin.organization.listAgentProfiles({
+    ownerId: created.groupId,
+  })
+  const saved = await admin.organization.saveAgentProfile({
+    ifRevision: profiles.revision,
     ownerId: created.groupId,
     name: `${name} profile`,
     agent: agent.kind,
     model,
   })
   return {
-    rootId: root.id,
+    rootId: root.groupId,
     groupId: created.groupId,
     owner: { kind: "group", id: created.groupId },
     profileId: saved.profileId,
@@ -94,7 +102,7 @@ export async function settleTurn(
   const limit = AbortSignal.any([abort, AbortSignal.timeout(TURN_TIMEOUT_MS)])
   const turn = await waitFor(
     async () =>
-      (await client.conversation.read(conversationId)).messages.find(
+      (await client.sessions.get({ sessionId: conversationId })).messages.find(
         (each) => each.userText === userText,
       ),
     (found) => found?.status !== undefined && ENDED.includes(found.status),
@@ -116,7 +124,7 @@ export async function replyTurn(options: {
   await agent.queueTurn({
     steps: [{ do: "text", chunks: [reply] }, { do: "end" }],
   })
-  await client.conversation.submit(client.conversation.prepare(conversationId, prompt))
+  await sendText(client, conversationId, prompt)
   const status = await settleTurn(client, conversationId, prompt, abort)
   assert.equal(status, "completed", `turn ${JSON.stringify(prompt)} completed`)
 }
