@@ -19,6 +19,7 @@ mod enterprise;
 mod everyday;
 mod infrastructure;
 mod lifecycle;
+mod memory;
 mod page_color;
 mod popup;
 mod profile;
@@ -887,6 +888,8 @@ pub struct Page {
     can_go_forward: bool,
     passkey_asks: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
+    memory: Option<memory::PageMemory>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     blocked: Option<String>,
 }
 
@@ -903,6 +906,7 @@ impl Page {
             can_go_back,
             can_go_forward,
             passkey_asks,
+            memory: None,
             blocked: None,
         }
     }
@@ -1807,6 +1811,7 @@ impl NativeBrowser for WryBrowser {
                     child.popups.passkey_asks(),
                 );
                 page.audible = snapshot::playing_audio(view);
+                page.memory = memory::page_memory(view);
                 return Ok((Some(page), probe(view)));
             }
             Action::Snapshot { full } => {

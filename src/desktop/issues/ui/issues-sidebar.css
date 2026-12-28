@@ -257,7 +257,8 @@
   width: var(--issues-side-slot);
 }
 
-.issues-side-slot > svg {
+.issues-side-slot > svg,
+.issues-side-slot .project-tab-stack svg {
   width: var(--issues-side-icon);
   height: var(--issues-side-icon);
 }
@@ -290,7 +291,16 @@
   text-align: center;
 }
 
+.issues-side-playing {
+  color: var(--desktop-muted);
+}
+
+.issues-side-count .issues-side-playing {
+  margin-inline-end: 1px;
+}
+
 .issues-side-space-count[data-signs] {
+  align-items: center;
   width: 16px;
   grid-auto-columns: 16px;
   grid-auto-flow: column;

@@ -1,51 +1,85 @@
-export class BrowserResidency {
-  private readonly live = new Set<() => void>()
-  private readonly idle = new Map<() => void, ReturnType<typeof setTimeout>>()
+import type { PageMemory } from "../../host/window"
 
-  constructor(
-    private readonly budget = 10,
-    private readonly idleMs = 5 * 60_000,
-  ) {}
+export interface PageUse {
+  readonly memory: PageMemory | null
+  readonly audible: boolean
+}
+
+export class BrowserResidency {
+  private readonly shown = new Set<() => void>()
+  private readonly hidden = new Set<() => void>()
+  private readonly uses = new Map<() => void, PageUse>()
+  private trimming = false
+
+  constructor(private readonly unmeasured = 10) {}
 
   attach(park: () => void, visible = true) {
-    this.live.add(park)
-    if (visible) this.trim()
-    else this.visibility(park, false)
+    this.shown.add(park)
+    if (!visible) this.visibility(park, false)
   }
 
   visibility(park: () => void, visible: boolean) {
-    if (!this.live.has(park)) return
-    if (visible) this.cancelTimer(park)
-    else if (!this.idle.has(park)) {
-      this.idle.set(
-        park,
-        setTimeout(() => this.park(park), this.idleMs),
-      )
-      this.trim()
+    const from = visible ? this.hidden : this.shown
+    if (!from.delete(park)) return
+    if (visible) this.shown.add(park)
+    else {
+      this.hidden.add(park)
+      this.settle()
     }
+  }
+
+  weigh(park: () => void, use: PageUse) {
+    if (!this.shown.has(park) && !this.hidden.has(park)) return
+    this.uses.set(park, use)
+    this.settle()
   }
 
   release(park: () => void) {
-    this.cancelTimer(park)
-    this.live.delete(park)
+    this.shown.delete(park)
+    this.hidden.delete(park)
+    this.uses.delete(park)
+  }
+
+  private settle() {
+    if (this.trimming) return
+    this.trimming = true
+    queueMicrotask(() => {
+      this.trimming = false
+      this.trim()
+    })
   }
 
   private trim() {
-    while (this.live.size > this.budget) {
-      const oldest = this.idle.keys().next()
-      if (oldest.done) return
-      this.park(oldest.value)
+    for (let oldest = this.oldestOver(); oldest; oldest = this.oldestOver()) {
+      this.release(oldest)
+      oldest()
     }
   }
 
-  private park(callback: () => void) {
-    this.release(callback)
-    callback()
-  }
-
-  private cancelTimer(park: () => void) {
-    const timer = this.idle.get(park)
-    if (timer !== undefined) clearTimeout(timer)
-    this.idle.delete(park)
+  private oldestOver(): (() => void) | undefined {
+    const processOf = (park: () => void) => this.uses.get(park)?.memory?.process
+    const held = new Set([...this.shown].map(processOf))
+    const kept = new Map<number, number>()
+    const measured: (() => void)[] = []
+    const unmeasured: (() => void)[] = []
+    let room = Infinity
+    for (const park of this.hidden) {
+      const memory = this.uses.get(park)?.memory
+      if (!memory) unmeasured.push(park)
+      else if (!held.has(memory.process)) {
+        measured.push(park)
+        kept.set(memory.process, memory.used)
+        room = memory.room
+      }
+    }
+    const last = [...this.hidden].at(-1)
+    const stays = (park: () => void) =>
+      park === last || this.uses.get(park)?.audible === true
+    for (const park of this.hidden) if (stays(park)) held.add(processOf(park))
+    const used = [...kept.values()].reduce((sum, each) => sum + each, 0)
+    return [
+      ...(used > room ? measured.filter((park) => !held.has(processOf(park))) : []),
+      ...(unmeasured.length > this.unmeasured ? unmeasured : []),
+    ].find((park) => !stays(park))
   }
 }
