@@ -98,8 +98,8 @@ sequenceDiagram
   Required scenarios: ios-only, on-first, at-most-200
 - **SIM-002** [test]: When something is missing the list names the first thing, in the order of [SIMSETUP-001](simulator-setup.md#requirements). The simulators that were found are still listed. A call that needs it then changes nothing and says the same.
   Required scenarios: each-missing-part, calls-refused
-- **SIM-003** [test]: `simulators.start` turns a simulator on and answers when it takes taps: once Apple says it has started and its picture is no longer the start screen, and a second more. A start screen that stays, or a picture that can't be read, holds it 30 seconds at most. One that is on is left as it is. Two starts turn it on once. One that takes longer than 3 minutes is answered as perhaps done, however it looks then, and so is a stop.
-  Required scenarios: ready-when-answered, start-screen, already-on, two-starts, too-slow
+- **SIM-003** [test]: `simulators.start` turns a simulator on and answers when it takes taps: once Apple says it has started and its picture is no longer the start screen, and one and a half seconds more. A picture that can't be read is taken again. A start screen that stays, or pictures that can't be read, hold it 30 seconds at most, and the log says so. One turned off meanwhile is refused. One that is on is left as it is. Two starts turn it on once. One that takes longer than 3 minutes is answered as perhaps done, however it looks then, and so is a stop.
+  Required scenarios: ready-when-answered, start-screen, start-screen-stays, turned-off-meanwhile, already-on, two-starts, too-slow
 - **SIM-004** [test]: `simulators.stop` turns it off and ends its helper. It cuts a start short. What was asked before the stop and still waits is refused with `simulator_stopped`; what is asked after it is not. A start that was cut, or took too long, is turned off even while it still looks off, also by a later stop when the first could not find it.
   Required scenarios: stops-a-start, earlier-refused, later-runs, still-looks-off
 - **SIM-005** [test]: `simulators.getScreen` answers what is on the screen, each element with a name, role, words, place and whether it can be used. An answer too large for one call is cut at the end and says so.
@@ -132,7 +132,8 @@ sequenceDiagram
 A list is one run of `simctl`, O(n) for n simulators, and at most two more of
 Apple's programs when there are none. A call on a simulator is
 one run of `simctl` when no helper is running, and one message to the helper. A
-description is O(e) for e elements. Nessa keeps one lock and at most one Node
+description is O(e) for e elements. A start takes a picture about once a second until
+the start screen is gone, about 13 MB each, one at a time in a temporary folder. Nessa keeps one lock and at most one Node
 process for each simulator that is in use.
 
 ## Not here

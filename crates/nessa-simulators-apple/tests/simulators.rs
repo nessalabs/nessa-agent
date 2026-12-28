@@ -21,7 +21,9 @@ use nessa_simulators::{
 };
 use nessa_simulators_apple::{
     AppleInstaller, MakeArchives, NodeHelpers, ProgramEnv, ServeSim, Xcode, Xcrun, POWER_TIME,
+    START_SCREEN_TIME,
 };
+use nessa_timer::clock;
 use serde_json::{json, Value};
 use tokio::time::sleep;
 
@@ -96,6 +98,8 @@ struct OnMac {
     macos: &'static str,
     has_apple_silicon: bool,
     archives: Option<MakeArchives>,
+    start_screen_time: Duration,
+    settle_time: Duration,
 }
 
 fn a_mac() -> OnMac {
@@ -104,6 +108,8 @@ fn a_mac() -> OnMac {
         macos: "26.6",
         has_apple_silicon: true,
         archives: None,
+        start_screen_time: START_SCREEN_TIME,
+        settle_time: Duration::ZERO,
     }
 }
 
@@ -147,7 +153,8 @@ fn world_on(
         program: xcrun,
         xcode,
         power_time,
-        settle_time: Duration::ZERO,
+        start_screen_time: mac.start_screen_time,
+        settle_time: mac.settle_time,
     });
     let all = Simulators::new(
         xcrun.clone(),
@@ -209,7 +216,9 @@ impl World {
         let path = self.folder.path().join("devices.json");
         let mut devices = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         with(&mut devices);
-        fs::write(path, devices.to_string()).unwrap();
+        let next = path.with_extension("next");
+        fs::write(&next, devices.to_string()).unwrap();
+        fs::rename(next, path).unwrap();
     }
 
     fn done(&self, phone: &str) -> Vec<Value> {
@@ -392,12 +401,86 @@ async fn spec_sim_003_a_start_waits_until_apples_start_screen_is_gone() {
 
 #[tokio::test]
 async fn spec_sim_003_a_start_screen_that_stays_does_not_hold_a_start_for_ever() {
+    for unseen in ["startPictures", "picturesFail"] {
+        let world = waiting(Duration::from_millis(1_500), Duration::ZERO, POWER_TIME);
+        world.change(|devices| devices[unseen] = json!(1_000));
+        world.all.start(new(), id(OFF)).await.unwrap();
+        assert!(world.asked("simctl io ") > 0);
+        assert_eq!(world.power(OFF).await, Power::On);
+    }
+}
+
+fn waiting(start_screen_time: Duration, settle_time: Duration, power_time: Duration) -> World {
+    let mac = OnMac {
+        start_screen_time,
+        settle_time,
+        ..a_mac()
+    };
     let xcrun = Some(stand_in("xcrun.mjs"));
-    let time = Duration::from_millis(2_500);
-    let world = world_of(usual(), xcrun, stand_in("serve-sim"), "node", time);
-    world.change(|devices| devices["startPictures"] = json!(1_000));
+    world_on(
+        usual(),
+        xcrun,
+        stand_in("serve-sim"),
+        "node",
+        power_time,
+        mac,
+    )
+}
+
+#[tokio::test]
+async fn spec_sim_003_a_picture_that_fails_once_does_not_end_the_wait() {
+    let world = world();
+    world.change(|devices| {
+        devices["picturesFail"] = json!(1);
+        devices["startPictures"] = json!(2);
+    });
     world.all.start(new(), id(OFF)).await.unwrap();
-    assert_eq!(world.power(OFF).await, Power::On);
+    assert_eq!(world.asked("simctl io "), 3);
+}
+
+#[tokio::test]
+async fn spec_sim_003_a_start_waits_a_moment_after_the_start_screen_and_not_past_its_time() {
+    let settle = Duration::from_millis(700);
+    let world = waiting(START_SCREEN_TIME, settle, POWER_TIME);
+    let began = clock::now();
+    world.all.start(new(), id(OFF)).await.unwrap();
+    assert!(clock::now() - began >= settle);
+
+    let power_time = Duration::from_secs(5);
+    let world = waiting(START_SCREEN_TIME, Duration::from_secs(60), power_time);
+    let late = world.all.start(new(), id(OFF)).await;
+    assert_eq!(world.asked("simctl io "), 1);
+    assert_eq!(
+        late,
+        Err(SimulatorError::perhaps(
+            "Apple's Simulator did not answer in time"
+        ))
+    );
+}
+
+#[tokio::test]
+async fn spec_sim_003_one_turned_off_while_its_start_screen_shows_is_not_answered_as_on() {
+    for through_nessa in [true, false] {
+        let world = world();
+        world.change(|devices| devices["startPictures"] = json!(1_000));
+        let start = tokio::spawn({
+            let all = world.all.clone();
+            async move { all.start(new(), id(OFF)).await }
+        });
+        until(|| world.asked("simctl io ") > 0).await;
+        let ended = if through_nessa {
+            world.all.stop(new(), id(OFF)).await.unwrap();
+            SimulatorError::Stopped { perhaps_done: true }
+        } else {
+            world.change(|all| {
+                let phones = &mut all["devices"]["com.apple.CoreSimulator.SimRuntime.iOS-26-2"];
+                phones[0]["state"] = json!("Shutdown");
+            });
+            SimulatorError::failed("The simulator was turned off")
+        };
+        assert_eq!(start.await.unwrap(), Err(ended));
+        assert_eq!(world.power(OFF).await, Power::Off);
+    }
 }
 
 #[tokio::test]
@@ -914,7 +997,7 @@ async fn spec_simsetup_001_002_without_an_xcode_the_mac_is_looked_at_and_no_prog
             xcodes: vec![tools.path().to_owned(), "/no/such/Xcode".into()],
             macos,
             has_apple_silicon,
-            archives: None,
+            ..a_mac()
         };
         let xcrun = Some(stand_in("xcrun.mjs"));
         let sim = stand_in("serve-sim");
@@ -938,7 +1021,7 @@ async fn spec_simsetup_001_002_the_first_xcode_that_can_run_simulators_is_used()
         xcodes: ["tools", "chosen", "other"].map(at).to_vec(),
         macos: "15.0",
         has_apple_silicon: false,
-        archives: None,
+        ..a_mac()
     };
     let xcrun = Some(stand_in("xcrun.mjs"));
     let sim = stand_in("serve-sim");

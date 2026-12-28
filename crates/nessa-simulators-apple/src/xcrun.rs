@@ -27,8 +27,9 @@ use crate::{installer::why, start_screen::is_start_screen, Xcode};
 
 const READ_TIME: Duration = Duration::from_secs(30);
 pub const POWER_TIME: Duration = Duration::from_secs(180);
-pub const SETTLE_TIME: Duration = Duration::from_secs(1);
-const START_SCREEN_TIME: Duration = Duration::from_secs(30);
+pub const SETTLE_TIME: Duration = Duration::from_millis(1_500);
+pub const START_SCREEN_TIME: Duration = Duration::from_secs(30);
+const TURNED_OFF: &str = "The simulator was turned off";
 const LOOK_AGAIN: Duration = Duration::from_millis(300);
 const IOS: &str = "com.apple.CoreSimulator.SimRuntime.iOS-";
 const XCODE_NOT_AGREED_TO: i32 = 69;
@@ -41,6 +42,7 @@ pub struct Xcrun {
     pub program: Option<PathBuf>,
     pub xcode: Arc<Xcode>,
     pub power_time: Duration,
+    pub start_screen_time: Duration,
     pub settle_time: Duration,
 }
 
@@ -263,14 +265,36 @@ impl Xcrun {
         tokio::fs::read(&file).await.ok()
     }
 
-    async fn start_screen_gone(&self, id: &SimulatorId) {
-        while let Some(picture) = self.picture(id).await {
-            match is_start_screen(&picture) {
-                Some(true) => clock::sleep(LOOK_AGAIN).await,
-                Some(false) => return clock::sleep(self.settle_time).await,
-                None => return,
+    async fn start_screen_gone(&self, id: &SimulatorId) -> Result<(), SimulatorError> {
+        loop {
+            let picture = self.picture(id).await;
+            match picture.as_deref().and_then(is_start_screen) {
+                Some(false) => return Ok(()),
+                Some(true) => {}
+                None if self.is_off(id).await => return Err(SimulatorError::failed(TURNED_OFF)),
+                None => {}
+            }
+            clock::sleep(LOOK_AGAIN).await;
+        }
+    }
+
+    async fn is_off(&self, id: &SimulatorId) -> bool {
+        let mac = self.read().await;
+        mac.is_ok_and(|mac| mac.power(id) == Some(Power::Off))
+    }
+
+    async fn takes_taps(&self, id: &SimulatorId) -> Result<(), SimulatorError> {
+        match clock::timeout(self.start_screen_time, self.start_screen_gone(id)).await {
+            Ok(gone) => gone?,
+            Err(_) => {
+                tracing::warn!(
+                    simulator = id.as_str(),
+                    "a simulator's start screen was not seen to go; its first taps may be lost"
+                );
             }
         }
+        clock::sleep(self.settle_time).await;
+        Ok(())
     }
 
     async fn was_opened(&self) -> Result<bool, SimulatorError> {
@@ -415,9 +439,8 @@ impl Apple for Xcrun {
         let ready = match self.simctl(&["bootstatus", id.as_str()], left).await {
             Ok(ended) if ended.code == Some(0) => {
                 let left = until.saturating_duration_since(clock::now());
-                let shown = self.start_screen_gone(id);
-                let _ = clock::timeout(left.min(START_SCREEN_TIME), shown).await;
-                return Ok(());
+                let taken = clock::timeout(left, self.takes_taps(id)).await;
+                return taken.unwrap_or_else(|_| Err(SimulatorError::perhaps(TOO_LATE)));
             }
             Ok(ended) => SimulatorError::failed(ended.words),
             Err(error) => error,
