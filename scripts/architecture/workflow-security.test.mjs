@@ -238,3 +238,21 @@ test("rejects YAML aliases in workflow-level and job-level env blocks", () => {
   assert.match(violations[0], /YAML aliases/)
   assert.match(violations[1], /YAML aliases/)
 })
+
+test("matches the secrets context case-insensitively", () => {
+  const workflow = [
+    "jobs:",
+    "  build:",
+    "    runs-on: ubuntu-latest",
+    "    env:",
+    "      UPPER: ${{ SECRETS.TOKEN }}",
+    "      MIXED: ${{ Secrets.OTHER }}",
+    "    steps:",
+    "      - run: echo ok",
+  ].join("\n")
+
+  const violations = workflowSecurityViolations(".github/workflows/release.yml", workflow)
+  assert.equal(violations.length, 2)
+  assert.match(violations[0], /job-level env/)
+  assert.match(violations[1], /job-level env/)
+})

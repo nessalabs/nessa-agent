@@ -1,6 +1,6 @@
 const EXTERNAL_SHA_PATTERN = /^[^@\s]+@[0-9a-f]{40}$/
 const USES_LINE_PATTERN = /^\s*(?:-\s+)?uses:\s*([^\s#]+)/
-const SECRET_REF_PATTERN = /(?<![.\w-])secrets\b/
+const SECRET_REF_PATTERN = /(?<![.\w-])secrets\b/i
 
 function referencesSecret(text) {
   let index = 0
