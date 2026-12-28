@@ -52,11 +52,13 @@ async function shown() {
   store.dispatch(followWorkspace())
   store.dispatch(openSession({ sessionId: "a" }))
   await settle()
+  const panes = selectPanes(store.getState())
+  if (!panes) throw new Error("the chat has no pane")
   await act(async () => {
     root.render(
       <Provider store={store}>
         <ClockProvider now={() => 1000} elapsed={() => 1000}>
-          {placements(selectPanes(store.getState())!.columns).panes.map((placement) => (
+          {placements(panes.columns).panes.map((placement) => (
             <Pane
               key={placement.key}
               placement={placement}
@@ -77,8 +79,13 @@ async function shown() {
 }
 
 const sideChat = () => host.querySelector('section[aria-label="Side chat"]')
-const closeButton = () =>
-  sideChat()!.querySelector<HTMLButtonElement>('[aria-label="Close side chat"]')!
+const closeButton = () => {
+  const button = sideChat()?.querySelector<HTMLButtonElement>(
+    '[aria-label="Close side chat"]',
+  )
+  if (!button) throw new Error("no side chat is shown")
+  return button
+}
 const close = () =>
   act(async () => {
     closeButton().click()
