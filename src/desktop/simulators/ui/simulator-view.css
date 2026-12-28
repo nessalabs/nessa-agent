@@ -351,6 +351,22 @@
   max-height: 420px;
 }
 
+.agent-access-menu {
+  min-width: 248px;
+}
+
+.agent-access-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-block: 2px;
+}
+
+.agent-access-note {
+  color: var(--muted-foreground);
+  font-size: var(--desktop-text-footnote);
+}
+
 .phone-told {
   display: flex;
   min-width: 0;

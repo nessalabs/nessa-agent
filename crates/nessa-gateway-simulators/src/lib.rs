@@ -3,24 +3,28 @@
 use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use futures_util::future::BoxFuture;
 use nessa_contract_machines::limits::{
     MAX_SIMULATOR_DRAG_MS, MAX_SIMULATOR_KEYS, MAX_SIMULATOR_TEXT_BYTES,
 };
 use nessa_contract_machines::methods::{
     SimulatorsCancelInstall, SimulatorsCancelInstallError, SimulatorsDrag, SimulatorsDragError,
-    SimulatorsGetScreen, SimulatorsGetScreenError, SimulatorsInstall, SimulatorsInstallError,
-    SimulatorsList, SimulatorsListError, SimulatorsPress, SimulatorsPressError, SimulatorsStart,
-    SimulatorsStartError, SimulatorsStop, SimulatorsStopError, SimulatorsTap, SimulatorsTapError,
-    SimulatorsType, SimulatorsTypeError, SimulatorsWatch, SimulatorsWatchError,
+    SimulatorsGetPicture, SimulatorsGetPictureError, SimulatorsGetScreen, SimulatorsGetScreenError,
+    SimulatorsInstall, SimulatorsInstallError, SimulatorsList, SimulatorsListError,
+    SimulatorsPress, SimulatorsPressError, SimulatorsStart, SimulatorsStartError, SimulatorsStop,
+    SimulatorsStopError, SimulatorsTap, SimulatorsTapError, SimulatorsType, SimulatorsTypeError,
+    SimulatorsWatch, SimulatorsWatchError,
 };
 use nessa_contract_machines::shapes::{
-    LiveFeed, SimulatorButton, SimulatorDragParams, SimulatorParams, SimulatorPowerParams,
-    SimulatorPressParams, SimulatorScreen, SimulatorSpot, SimulatorTapParams, SimulatorTypeParams,
-    Simulators as Listed, SimulatorsCancelInstallParams, SimulatorsInstallParams, SimulatorsPart,
+    LiveFeed, SimulatorButton, SimulatorDragParams, SimulatorParams, SimulatorPicture,
+    SimulatorPowerParams, SimulatorPressParams, SimulatorScreen, SimulatorSpot, SimulatorTapParams,
+    SimulatorTypeParams, Simulators as Listed, SimulatorsCancelInstallParams,
+    SimulatorsInstallParams, SimulatorsPart,
 };
 use nessa_gateway_frame::{Caller, Feeds, Handle, LiveSource, Refused, Routes, TooManyFeeds};
 use nessa_product_values::{shapes::EmptyResult, NoParams, SharedRefusal, MAX_REQUEST_ID_BYTES};
+use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use nessa_simulators::{
     application::{Request, Simulators, Watched},
     domain::{Ask, Button, Part, SimulatorId, Spot},
@@ -34,6 +38,7 @@ pub use audit::DurableSimulatorAudit;
 use refusals::{Failed, Odd};
 
 const USUAL_DRAG: Duration = Duration::from_millis(300);
+const MOST_PICTURE_BYTES: usize = LISTED_ROOM_BYTES / 4 * 3;
 const WHOLE: u64 = 10_000;
 
 pub struct SimulatorsArea {
@@ -47,6 +52,7 @@ impl SimulatorsArea {
         Routes::new()
             .on::<SimulatorsList, _>(&area)
             .on::<SimulatorsGetScreen, _>(&area)
+            .on::<SimulatorsGetPicture, _>(&area)
             .on::<SimulatorsWatch, _>(&area)
             .on::<SimulatorsStart, _>(&area)
             .on::<SimulatorsStop, _>(&area)
@@ -115,6 +121,22 @@ impl Handle<SimulatorsGetScreen> for SimulatorsArea {
         let simulator = id(&params.simulator_id)?;
         let elements = self.simulators.screen(&simulator).await.map_err(Failed)?;
         Ok(told::screen(elements))
+    }
+}
+
+#[async_trait]
+impl Handle<SimulatorsGetPicture> for SimulatorsArea {
+    async fn handle(
+        &self,
+        _: &Caller,
+        params: SimulatorParams,
+    ) -> Result<SimulatorPicture, Refused<SimulatorsGetPictureError>> {
+        let simulator = id(&params.simulator_id)?;
+        let picture = self.simulators.picture(&simulator, MOST_PICTURE_BYTES);
+        Ok(SimulatorPicture {
+            media_type: "image/jpeg".to_owned(),
+            data: BASE64.encode(picture.await.map_err(Failed)?),
+        })
     }
 }
 

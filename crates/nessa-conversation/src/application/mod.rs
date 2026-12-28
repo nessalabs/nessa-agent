@@ -54,7 +54,7 @@ pub use changes_audit::{ChangesAudit, ChangesAuditRecord};
 pub(crate) use companions::Companions;
 pub use companions::{
     Companion, CompanionError, CompanionKey, CompanionOwner, CompanionViews, CompanionWords,
-    CompanionsFull, KeptCompanion, LentToolNames, MAX_COMPANIONS,
+    CompanionsFull, KeptCompanion, LentToolNames, PlacedCompanion, SetterSignIn, MAX_COMPANIONS,
 };
 mod drive_tools;
 mod environment;

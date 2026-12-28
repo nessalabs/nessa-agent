@@ -681,6 +681,7 @@ import type {
   SharesSetParams,
   SimulatorDragParams,
   SimulatorParams,
+  SimulatorPicture,
   SimulatorPowerParams,
   SimulatorPressParams,
   SimulatorScreen,
@@ -5705,6 +5706,16 @@ export interface ProductMethods {
   "simulators.getScreen": {
     params: SimulatorParams
     result: SimulatorScreen
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulators_not_ready"
+  }
+  "simulators.getPicture": {
+    params: SimulatorParams
+    result: SimulatorPicture
     errors:
       | "simulator_failed"
       | "simulator_not_found"

@@ -664,6 +664,46 @@ fn spec_lent_003_what_a_tool_sends_is_its_own_then_the_agents() {
 }
 
 #[test]
+fn spec_lent_001_an_input_may_be_sent_under_another_name_or_as_a_part() {
+    let whole =
+        |sent_as: &str| json!({"type": "integer", "description": "A number", "as": sent_as});
+    let tool = |input: Value| {
+        let mut tool = tap();
+        tool["input"] = input;
+        json!([tool])
+    };
+    let spot = json!({"x": whole("spot.x"), "y": whole("spot.y"), "id": whole("elementId")});
+    let parsed = lending(&["focus"], tool(spot)).unwrap();
+    let added = json!({"x": 1, "y": 2, "id": 3});
+    let sent = lent_call_params(
+        &parsed.views()[0].tools()[0],
+        Some("udid-1"),
+        added.as_object().unwrap().clone(),
+    );
+    assert_eq!(
+        sent.map(Value::Object),
+        Ok(json!({"spot": {"x": 1, "y": 2}, "elementId": 3, "fingers": 1, "deviceId": "udid-1"}))
+    );
+    for invalid in [
+        json!({"x": whole("spot.x"), "y": whole("spot.x")}),
+        json!({"x": whole("spot"), "y": whole("spot.y")}),
+        json!({"x": whole("y"), "y": {"type": "integer", "description": "Another"}}),
+        json!({"x": whole("deviceId")}),
+        json!({"x": whole("fingers.x")}),
+        json!({"x": whole("spot.")}),
+        json!({"x": whole(".x")}),
+        json!({"x": whole("spot.x.y")}),
+        json!({"x": whole("")}),
+    ] {
+        assert_eq!(
+            lending(&["focus"], tool(invalid.clone())).unwrap_err(),
+            PackageError::InvalidTools,
+            "{invalid}"
+        );
+    }
+}
+
+#[test]
 fn spec_apppane_001_views_nessa_cannot_offer_are_refused() {
     let view =
         |id: &str, title: &str, places: Value| json!({"id": id, "title": title, "places": places});

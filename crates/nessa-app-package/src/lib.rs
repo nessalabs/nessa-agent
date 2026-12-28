@@ -48,6 +48,7 @@ pub use infrastructure::launcher::{
     RUNNING_PID,
 };
 pub use infrastructure::lent_call::lent_call_params;
+pub use infrastructure::manifest::declared_tools;
 pub use infrastructure::manifest::{
     parse_manifest, scaffold_package, scaffold_page_package, verify_package,
 };

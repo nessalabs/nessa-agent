@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use nessa_contract_sessions::methods::names;
 use nessa_conversation::application::{
-    Companion, CompanionError, CompanionKey, ConversationService,
+    CompanionError, CompanionKey, ConversationService, PlacedCompanion,
 };
 use nessa_conversation::refused_command::ChatCommand;
 
@@ -22,9 +22,9 @@ fn failed(method: &'static str) -> impl FnOnce(CompanionError) -> CompanionFaile
 
 #[async_trait]
 impl ChatCompanions for ServiceCompanions {
-    async fn set(&self, chat: Opened, companion: Companion) -> Result<bool, CompanionFailed> {
+    async fn set(&self, chat: Opened, placed: PlacedCompanion) -> Result<bool, CompanionFailed> {
         self.0
-            .set_companion(chat.chat, chat.acting, companion)
+            .set_companion(chat.chat, chat.acting, placed)
             .await
             .map_err(failed(names::SESSIONS_SET_COMPANION))
     }

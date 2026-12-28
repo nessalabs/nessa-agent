@@ -9,7 +9,8 @@ pub use commands::{
     issue_token, BrowserToken, Gateway, GatewayCallError, GatewayIdentity, TokenRequest,
 };
 pub use lent_tool::{
-    lent_tool, LentToolCommand, LentToolsPort, Printed, LENT_TOOL_HELP, OUTSIDE_A_CHAT,
+    lent_tool, LentToolCommand, LentToolsPort, PictureFiles, Printed, LENT_TOOL_HELP,
+    OUTSIDE_A_CHAT,
 };
 pub use skills::skills;
 pub use surface::{prepare, tools, Prepared};

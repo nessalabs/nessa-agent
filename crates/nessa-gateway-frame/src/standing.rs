@@ -1,13 +1,17 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::application::ports::AccessError;
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::application::ports::{AccessError, PortFuture};
+use nessa_auth::application::session::{AuthenticatedSession, SignedIn};
 use nessa_product_values::Method;
 
 #[async_trait]
 pub trait AskAgain: Send + Sync {
-    async fn may_call(&self, session: &AuthenticatedSession, method: &'static str) -> bool;
+    async fn may_call(
+        &self,
+        session: &AuthenticatedSession,
+        method: &'static str,
+    ) -> Result<bool, AccessError>;
 
     async fn may_reach(&self, method: &'static str, project: &str) -> Result<bool, AccessError>;
 }
@@ -32,7 +36,8 @@ impl Standing {
     }
 
     pub(crate) async fn may_still_call(&self, method: &'static str) -> bool {
-        self.asks.may_call(&self.session, method).await
+        let may = self.asks.may_call(&self.session, method).await;
+        may.unwrap_or(false)
     }
 
     pub async fn may_reach(
@@ -41,5 +46,15 @@ impl Standing {
         project: &str,
     ) -> Result<bool, AccessError> {
         self.asks.may_reach(method, project).await
+    }
+}
+
+impl SignedIn for Standing {
+    fn session(&self) -> &AuthenticatedSession {
+        &self.session
+    }
+
+    fn may_still_call(&self, method: &'static str) -> PortFuture<'_, bool> {
+        self.asks.may_call(&self.session, method)
     }
 }

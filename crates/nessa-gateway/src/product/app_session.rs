@@ -362,7 +362,7 @@ fn keeps_each_call(method: &str) -> bool {
 
 const MAX_TARGET_BYTES: usize = 128;
 
-fn target(frame: &RequestFrame) -> Option<String> {
+pub(super) fn target(frame: &RequestFrame) -> Option<String> {
     let scope = |field: &str| {
         frame
             .params

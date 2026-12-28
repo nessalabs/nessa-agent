@@ -231,6 +231,8 @@ impl Known {
             organization: Some(signer.clone()),
             initiator: Some(caller.principal().clone()),
             method: Some(VisitorsAttest::NAME.to_owned()),
+            target: None,
+            asked_by: None,
             guest: None,
             visitor: Some(VisitorRecordFacts {
                 signer: signer.clone(),

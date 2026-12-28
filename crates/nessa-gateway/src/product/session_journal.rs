@@ -80,14 +80,15 @@ impl SocketJournal {
 
     pub(super) fn lent(
         state: &ProductRouteState,
-        app: &ScopedAppSession,
+        kind: SessionKind,
+        identity: AuthenticatedSession,
         asked_by: AgentsUse,
     ) -> Self {
         Self {
             journal: state.accounts.sessions.clone(),
-            kind: SessionKind::App,
+            kind,
             session: uuid::Uuid::new_v4().to_string(),
-            identity: app.app_identity().clone(),
+            identity,
             guest: None,
             visitor: None,
             bridge: OnceLock::new(),
@@ -141,7 +142,38 @@ impl SocketJournal {
         .unwrap_or(Err(AccessError::Unavailable))
     }
 
-    pub(super) fn denied(&self, current: &AuthenticatedSession, method: &str) {
+    fn asked_by(&self) -> Option<AgentAsk> {
+        self.asked_by.as_ref().map(|used| used.ask.clone())
+    }
+
+    pub(super) async fn allowed_for_an_agent(
+        &self,
+        method: &str,
+        target: Option<String>,
+    ) -> Result<(), AccessError> {
+        let Some(journal) = &self.journal else {
+            return Ok(());
+        };
+        let record = SessionRecord {
+            method: Some(method.to_owned()),
+            target,
+            asked_by: self.asked_by(),
+            ..SessionRecord::of(
+                SessionEvent::Allowed,
+                self.kind,
+                &self.session,
+                &self.identity,
+            )
+        };
+        journal.record(record).await
+    }
+
+    pub(super) fn denied(
+        &self,
+        current: &AuthenticatedSession,
+        method: &str,
+        target: Option<String>,
+    ) {
         if let Some(visiting) = &self.visitor {
             let visitors = visiting.visitors.clone();
             if let Some(seat) = visitors.seat(self.identity.context().credential_id()) {
@@ -155,6 +187,8 @@ impl SocketJournal {
         };
         let record = SessionRecord {
             bridge: self.bridge.get().copied(),
+            target,
+            asked_by: self.asked_by(),
             ..SessionRecord::denied(self.kind, &self.session, current, method)
         };
         spawn_record(journal, record);
@@ -200,10 +234,10 @@ impl SocketJournal {
     ) -> SessionRecord {
         SessionRecord {
             method: Some(method.to_owned()),
+            target,
+            asked_by: self.asked_by(),
             app: Some(AppRecordFacts {
                 acts_for: app.binding().person().clone(),
-                target,
-                asked_by: self.asked_by.as_ref().map(|used| used.ask.clone()),
             }),
             ..SessionRecord::of(event, self.kind, &self.session, app.app_identity())
         }
@@ -309,6 +343,8 @@ pub(super) fn refused_sign_in(state: &ProductRouteState, refused: &RefusedSignIn
             organization: None,
             initiator: None,
             method: None,
+            target: None,
+            asked_by: None,
             guest: None,
             visitor: None,
             bridge: None,

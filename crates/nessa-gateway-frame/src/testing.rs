@@ -107,9 +107,13 @@ impl StandInStanding {
 
 #[async_trait]
 impl AskAgain for StandInStanding {
-    async fn may_call(&self, _: &AuthenticatedSession, method: &'static str) -> bool {
+    async fn may_call(
+        &self,
+        _: &AuthenticatedSession,
+        method: &'static str,
+    ) -> Result<bool, AccessError> {
         keep(&self.asked, &method);
-        !self.lost.load(Ordering::SeqCst)
+        Ok(!self.lost.load(Ordering::SeqCst))
     }
 
     async fn may_reach(&self, method: &'static str, _: &str) -> Result<bool, AccessError> {

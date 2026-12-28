@@ -6,7 +6,7 @@ use crate::{
         application::{invoke, issue_token, refusal_body, web_link, Gateway, LentToolCommand},
         infrastructure::{
             hosted::{token_store, LoopbackReturn},
-            serve_mcp, LocalGateway,
+            serve_mcp, LocalGateway, TemporaryPictures,
         },
     },
     core::{local_timings, RunError},
@@ -177,7 +177,7 @@ pub(super) async fn lent_tool(command: LentToolCommand) -> Result<(), RunError> 
     let chat = shell.as_ref().map(|shell| shell as &dyn LentToolsPort);
     #[cfg(not(unix))]
     let chat = None;
-    match crate::cli::application::lent_tool(chat, command).await {
+    match crate::cli::application::lent_tool(chat, &TemporaryPictures, command).await {
         Ok(printed) => {
             if let Some(note) = printed.note {
                 Stderr.show(&note);

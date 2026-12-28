@@ -158,10 +158,7 @@ export default story(
     assert.match(used.said, /works only in a shell[^\n]*\noutside\n/)
 
     const asks = (await journaled(world, plugin, "allowed")).flatMap(
-      ({ app: facts, method }) => {
-        const { askedBy } = facts as { readonly askedBy: unknown }
-        return askedBy === null ? [] : [{ askedBy, method }]
-      },
+      ({ askedBy, method }) => (askedBy === null ? [] : [{ askedBy, method }]),
     )
     assert.deepEqual(asks, [
       { askedBy: { sessionId: chat, tool: `${APP}/set` }, method: "records.set" },

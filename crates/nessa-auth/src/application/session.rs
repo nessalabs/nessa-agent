@@ -1,6 +1,7 @@
 mod app;
 mod guest;
 mod journal;
+mod signed_in;
 pub use app::{
     AdmitAppCall, AdmitAppUsage, AppCallAsk, AppCallFacts, AppUsage, AuthenticateAppSession,
     ReadCurrentAppSession, ScopedAppSession,
@@ -13,6 +14,7 @@ pub use journal::{
     AgentAsk, AppRecordFacts, GuestRecordFacts, SessionEnd, SessionEvent, SessionJournal,
     SessionKind, SessionRecord, VisitorRecordFacts,
 };
+pub use signed_in::SignedIn;
 
 pub const VISITOR_CREDENTIAL_PREFIX: &str = "visitor:";
 

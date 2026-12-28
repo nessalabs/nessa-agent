@@ -1,4 +1,8 @@
-use std::{collections::BTreeMap, fmt, marker::PhantomData};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+    marker::PhantomData,
+};
 
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::PluginRight;
@@ -11,7 +15,7 @@ use sha2::{Digest, Sha256};
 
 use super::named_once::{NamedOnce, Plain};
 use crate::domain::command::CommandDeclaration;
-use crate::domain::lent_tool::{InputDeclaration, ToolDeclaration};
+use crate::domain::lent_tool::{validate_tools, InputDeclaration, LentTool, ToolDeclaration};
 use crate::domain::static_package::{self, AssetDeclaration, ManifestDeclarations};
 use crate::domain::view::ViewDeclaration;
 use crate::{PackageError, PackageManifest, ServerRuntime, VerifiedPackage, MAX_MANIFEST_BYTES};
@@ -83,6 +87,8 @@ struct ToolInput {
     description: String,
     #[serde(default)]
     optional: bool,
+    #[serde(rename = "as", default, skip_serializing_if = "Option::is_none")]
+    sent_as: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -93,6 +99,13 @@ struct ToolCall {
     params: NamedOnce<Plain>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     at: Option<String>,
+}
+
+pub fn declared_tools(json: &str) -> Result<Vec<LentTool>, PackageError> {
+    let declared: Vec<Object<Tool>> =
+        serde_json::from_str(json).map_err(|_| PackageError::InvalidTools)?;
+    let declared = declared.into_iter().map(|Object(tool)| tool.into());
+    validate_tools(declared.collect(), &mut BTreeSet::new())
 }
 
 impl From<Tool> for ToolDeclaration {
@@ -110,6 +123,7 @@ impl From<Tool> for ToolDeclaration {
                         kind: input.kind,
                         description: input.description,
                         optional: input.optional,
+                        sent_as: input.sent_as,
                     };
                     (name, declared)
                 })

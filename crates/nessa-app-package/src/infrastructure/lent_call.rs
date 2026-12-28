@@ -1,6 +1,6 @@
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
-use crate::domain::lent_tool::{Given, InputRefused, LentTool};
+use crate::domain::lent_tool::{Given, InputRefused, LentTool, SentAs};
 
 pub fn lent_call_params(
     tool: &LentTool,
@@ -12,7 +12,19 @@ pub fn lent_call_params(
         .map(|(name, value)| (name.as_str(), given(value)))
         .collect();
     let placed = tool.placed(place, &given)?;
-    let mut params = added;
+    let mut params = Map::new();
+    for (name, value) in added {
+        match tool.input().get(&name).map(|input| &input.sent_as) {
+            Some(SentAs::Param(param)) => {
+                params.insert(param.clone(), value);
+            }
+            Some(SentAs::PartOf { param, part }) => {
+                let whole = params.entry(param.clone()).or_insert_with(|| json!({}));
+                whole[part] = value;
+            }
+            None => return Err(InputRefused::NotTaken(name)),
+        }
+    }
     for (name, json) in tool.fixed() {
         let value = serde_json::from_str(json).expect("a declared value was written as JSON");
         params.insert(name.clone(), value);

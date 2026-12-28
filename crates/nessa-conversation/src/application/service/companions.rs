@@ -2,12 +2,15 @@ use std::{collections::HashMap, slice, sync::Arc};
 
 use super::{load_conversation, to_its_end, ConversationService};
 use crate::application::{
-    AccessAction, AccessAsk, AccessDecision, AccessDenial, Companion, CompanionError, CompanionKey,
+    AccessAction, AccessAsk, AccessDecision, AccessDenial, CompanionError, CompanionKey,
     CompanionOf, CompanionOwner, CompanionViews, ConversationCaller, ConversationError,
-    KeptCompanion,
+    KeptCompanion, PlacedCompanion,
 };
 use crate::domain::Conversation;
-use nessa_auth::{application::owner_moves::OwnersSteady, domain::PrincipalId};
+use nessa_auth::{
+    application::owner_moves::OwnersSteady,
+    domain::{OrganizationId, PrincipalId},
+};
 use nessa_conversation_core::ConversationId;
 use nessa_projection::bound_view;
 use nessa_session_view::view::{ConversationCompanion, ConversationView};
@@ -64,22 +67,55 @@ impl ConversationService {
         key: &CompanionKey,
     ) -> Result<Conversation, CompanionError> {
         let record = self.may_change(id, caller).await?;
-        let mut ask = AccessAsk::person(
-            action,
-            &record,
-            &caller.organization_id,
-            &caller.principal_id,
-        );
+        let by = (&caller.organization_id, &caller.principal_id);
+        if self.may_place(action, &record, by, key)? {
+            Ok(record)
+        } else {
+            Err(CompanionError::NotAllowed)
+        }
+    }
+
+    fn may_place(
+        &self,
+        action: AccessAction,
+        record: &Conversation,
+        (organization, person): (&OrganizationId, &PrincipalId),
+        key: &CompanionKey,
+    ) -> Result<bool, ConversationError> {
+        let mut ask = AccessAsk::person(action, record, organization, person);
         ask.request.companion_of = Some(match &key.owner {
             CompanionOwner::Nessa => CompanionOf::Nessa,
             CompanionOwner::App(app) => CompanionOf::App(app),
         });
-        match self.inner.access_policy.evaluate(&ask) {
-            AccessDecision::Allow { .. } => Ok(record),
-            AccessDecision::Deny(AccessDenial::Unavailable) => {
-                Err(ConversationError::Unavailable.into())
+        self.is_allowed(&ask)
+    }
+
+    fn is_allowed(&self, ask: &AccessAsk<'_>) -> Result<bool, ConversationError> {
+        match self.inner.access_policy.evaluate(ask) {
+            AccessDecision::Allow { .. } => Ok(true),
+            AccessDecision::Deny(AccessDenial::Unavailable) => Err(ConversationError::Unavailable),
+            AccessDecision::Deny(_) => Ok(false),
+        }
+    }
+
+    fn may_lend(
+        &self,
+        record: &Conversation,
+        kept: &KeptCompanion,
+    ) -> Result<bool, ConversationError> {
+        let by = (&kept.organization, &kept.set_by);
+        match kept.companion.key.owner {
+            CompanionOwner::Nessa => {
+                let act = AccessAsk::person(AccessAction::Act, record, by.0, by.1);
+                Ok(self.is_allowed(&act)?
+                    && self.may_place(
+                        AccessAction::CompanionSet,
+                        record,
+                        by,
+                        &kept.companion.key,
+                    )?)
             }
-            AccessDecision::Deny(_) => Err(CompanionError::NotAllowed),
+            CompanionOwner::App(_) => Ok(true),
         }
     }
 
@@ -165,11 +201,7 @@ impl ConversationService {
         );
         ask.request.app_holds = Some(holds);
         ask.request.app_acts_for = Some(&kept.set_for);
-        match self.inner.access_policy.evaluate(&ask) {
-            AccessDecision::Allow { .. } => Ok(true),
-            AccessDecision::Deny(AccessDenial::Unavailable) => Err(ConversationError::Unavailable),
-            AccessDecision::Deny(_) => Ok(false),
-        }
+        self.is_allowed(&ask)
     }
 
     pub(in crate::application::service) async fn found_companions(
@@ -214,11 +246,13 @@ impl ConversationService {
             return Ok(Vec::new());
         };
         let standing = self.standing(&record, &kept, &facts)?;
-        Ok(kept
-            .into_iter()
-            .zip(standing)
-            .filter_map(|(one, stands)| stands.then_some(one))
-            .collect())
+        let mut lending = Vec::with_capacity(kept.len());
+        for (one, stands) in kept.into_iter().zip(standing) {
+            if stands && self.may_lend(&record, &one)? {
+                lending.push(one);
+            }
+        }
+        Ok(lending)
     }
 
     pub async fn companion_lends_steady(
@@ -233,6 +267,7 @@ impl ConversationService {
             return Ok(None);
         };
         let lends = self.standing(&record, one, &facts)? == [true]
+            && self.may_lend(&record, read)?
             && self.inner.companions.still_lends(id, read);
         Ok(lends.then_some(steady))
     }
@@ -241,7 +276,7 @@ impl ConversationService {
         &self,
         id: ConversationId,
         caller: ConversationCaller,
-        companion: Companion,
+        placed: PlacedCompanion,
     ) -> Result<bool, CompanionError> {
         let service = self.clone();
         to_its_end(async move {
@@ -250,13 +285,14 @@ impl ConversationService {
             let _order = companions.in_order().await;
             let set = AccessAction::CompanionSet;
             service
-                .may_change_companion(set, &id, &caller, &companion.key)
+                .may_change_companion(set, &id, &caller, &placed.companion.key)
                 .await?;
             let kept = KeptCompanion {
-                companion,
+                companion: placed.companion,
                 set_for: service.catalogue_person(&caller)?,
                 organization: caller.organization_id.clone(),
                 set_by: caller.principal_id.clone(),
+                signed_in: placed.signed_in,
             };
             let facts = service.companion_facts(slice::from_ref(&kept)).await?;
             let others = if companions.has_no_room(&id, &kept.companion.key) {

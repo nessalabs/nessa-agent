@@ -230,6 +230,21 @@ impl Simulators {
         self.ask(id, &Ask::Describe).await
     }
 
+    pub async fn picture(
+        &self,
+        id: &SimulatorId,
+        most_bytes: usize,
+    ) -> Result<Vec<u8>, SimulatorError> {
+        let phone = self.phone(id);
+        let mut taken = phone.turn().await?;
+        let look = async {
+            self.is_on(id).await?;
+            self.apple.picture(id, most_bytes).await
+        };
+        let done = unless_stopped(&mut taken.stops, false, look).await;
+        self.told(id, phone, done)
+    }
+
     async fn ask(&self, id: &SimulatorId, ask: &Ask) -> Result<Vec<Element>, SimulatorError> {
         let phone = self.phone(id);
         let mut taken = phone.turn().await?;
@@ -292,7 +307,7 @@ impl Simulators {
         }
     }
 
-    async fn open(&self, id: &SimulatorId) -> Result<Box<dyn Helper>, SimulatorError> {
+    async fn is_on(&self, id: &SimulatorId) -> Result<(), SimulatorError> {
         let mac = self.read().await?;
         let power = power_of(&mac, id)?;
         if let Some(missing) = mac.missing {
@@ -301,6 +316,11 @@ impl Simulators {
         if power != Power::On {
             return Err(SimulatorError::Off);
         }
+        Ok(())
+    }
+
+    async fn open(&self, id: &SimulatorId) -> Result<Box<dyn Helper>, SimulatorError> {
+        self.is_on(id).await?;
         self.helpers.open(id).await.map_err(SimulatorError::failed)
     }
 
@@ -416,6 +436,10 @@ mod tests {
             self.may_end.notified().await;
             self.off.store(true, Ordering::SeqCst);
             Ok(())
+        }
+
+        async fn picture(&self, _: &SimulatorId, _: usize) -> Result<Vec<u8>, SimulatorError> {
+            Ok(Vec::new())
         }
     }
 

@@ -6142,6 +6142,11 @@
       },
       "required": ["server", "tool"]
     },
+    "CompanionLends": {
+      "type": "string",
+      "enum": ["everything", "reading", "nothing"],
+      "description": "Which of a view's lent tools an agent may use: all, only those whose call needs a right that reads, or none."
+    },
     "SessionCompanion": {
       "type": "object",
       "additionalProperties": false,
@@ -6183,9 +6188,13 @@
           "maxLength": 120,
           "x-utf8MaxBytes": 480,
           "description": "How it is doing now, in a few words. Absent when there is nothing to say."
+        },
+        "lends": {
+          "$ref": "#/$defs/CompanionLends",
+          "description": "How much of what the view lends the session's agent may use."
         }
       },
-      "required": ["view", "title"]
+      "required": ["view", "title", "lends"]
     },
     "SessionSetup": {
       "type": "object",
@@ -9912,6 +9921,10 @@
           "maxLength": 120,
           "x-utf8MaxBytes": 480,
           "description": "How it is doing now, in a few words. Absent when there is nothing to say."
+        },
+        "lends": {
+          "$ref": "#/$defs/CompanionLends",
+          "description": "How much of what the view lends the session's agent may use. Absent is everything."
         }
       },
       "required": ["sessionId", "requestId", "view", "title"]
@@ -34711,6 +34724,25 @@
         "complete": { "type": "boolean", "description": "False when some did not fit." }
       },
       "required": ["items", "complete"]
+    },
+    "SimulatorPicture": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A picture of a simulator's screen (simulators.getPicture).",
+      "properties": {
+        "mediaType": {
+          "type": "string",
+          "enum": ["image/jpeg"],
+          "description": "How it is encoded."
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536,
+          "description": "The picture, in base64."
+        }
+      },
+      "required": ["mediaType", "data"]
     },
     "LiveFeed": {
       "type": "object",

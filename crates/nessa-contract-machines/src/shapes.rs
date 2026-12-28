@@ -3568,6 +3568,12 @@ pub struct SimulatorScreen {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorPicture {
+    pub media_type: String,
+    pub data: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LiveFeed {
     pub ticket: String,
 }
