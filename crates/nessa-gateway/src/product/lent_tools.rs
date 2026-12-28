@@ -1,10 +1,11 @@
-use nessa_app_package::{lent_call_params, InputRefused, LentTool};
+use nessa_app_package::{
+    lent_call_params, InputRefused, LentTool, LentToolDecision, LentToolFacts,
+    LentToolPolicyEvaluator,
+};
 use nessa_auth::application::session::{AgentAsk, ScopedAppSession, SessionKind};
 use nessa_auth::domain::PrincipalId;
 use nessa_installed_apps::application::InstalledApps;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_session_view::view::CompanionLends;
-use nessa_types::app_rights::AppRightAccess;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::future::Future;
@@ -31,6 +32,7 @@ const UNAVAILABLE: &str = "unavailable";
 #[derive(Clone)]
 pub struct LentTools {
     state: ProductRouteState,
+    policy: Arc<dyn LentToolPolicyEvaluator>,
     lines: Arc<Mutex<Lines>>,
 }
 
@@ -62,9 +64,10 @@ pub enum UseRefused {
 }
 
 impl LentTools {
-    pub fn new(state: ProductRouteState) -> Self {
+    pub fn new(state: ProductRouteState, policy: Arc<dyn LentToolPolicyEvaluator>) -> Self {
         Self {
             state,
+            policy,
             lines: Arc::default(),
         }
     }
@@ -80,7 +83,7 @@ impl LentTools {
             .standing_companions(chat)
             .await
             .map_err(|_| UseRefused::Unavailable)?;
-        lent_beside(apps, standing).await
+        lent_beside(apps, self.policy.as_ref(), standing).await
     }
 
     pub async fn use_tool(
@@ -229,6 +232,7 @@ async fn in_turn<T>(
 
 pub async fn lent_beside(
     apps: &InstalledApps,
+    policy: &dyn LentToolPolicyEvaluator,
     standing: Vec<KeptCompanion>,
 ) -> Result<Vec<Lent>, UseRefused> {
     let views: Vec<_> = standing
@@ -249,26 +253,38 @@ pub async fn lent_beside(
     Ok(standing
         .iter()
         .flat_map(|beside| match &beside.companion.key.owner {
-            CompanionOwner::App(app) => {
-                lent(app.as_str(), beside, of_apps.next().unwrap_or_default())
-            }
+            CompanionOwner::App(app) => lent(
+                policy,
+                app.as_str(),
+                beside,
+                of_apps.next().unwrap_or_default(),
+            ),
             CompanionOwner::Nessa => {
                 let tools = nessas::lent_by(&beside.companion.key.view);
-                lent(NESSA, beside, tools.to_vec())
+                lent(policy, NESSA, beside, tools.to_vec())
             }
         })
         .collect())
 }
 
-fn lent(owner: &str, beside: &KeptCompanion, tools: Vec<LentTool>) -> Vec<Lent> {
+fn lent(
+    policy: &dyn LentToolPolicyEvaluator,
+    owner: &str,
+    beside: &KeptCompanion,
+    tools: Vec<LentTool>,
+) -> Vec<Lent> {
     let words = &beside.companion.words;
     tools
         .into_iter()
         .filter(|tool| !tool.needs_place() || words.at.is_some())
-        .filter(|tool| match words.lends {
-            CompanionLends::Everything => true,
-            CompanionLends::Reading => only_reads(tool),
-            CompanionLends::Nothing => false,
+        .filter(|tool| {
+            let right = ProductMethod::parse(tool.method()).and_then(ProductMethod::right);
+            let facts = LentToolFacts {
+                name: tool.name(),
+                access: right.map(|right| right.access),
+                view_lends: words.lends,
+            };
+            policy.decide(&facts) == LentToolDecision::Allow
         })
         .map(|tool| Lent {
             name: format!("{owner}/{}", tool.name()),
@@ -276,12 +292,6 @@ fn lent(owner: &str, beside: &KeptCompanion, tools: Vec<LentTool>) -> Vec<Lent> 
             beside: beside.clone(),
         })
         .collect()
-}
-
-fn only_reads(tool: &LentTool) -> bool {
-    ProductMethod::parse(tool.method())
-        .and_then(ProductMethod::right)
-        .is_some_and(|right| right.access == AppRightAccess::Read)
 }
 
 fn refused(code: &str) -> UseRefused {
@@ -311,9 +321,11 @@ pub(super) mod tests {
     use super::*;
     use crate::conversation::application::{Companion, CompanionKey, CompanionWords};
     use futures_util::FutureExt;
+    use nessa_app_package::CedarLentToolPolicy;
     use nessa_auth::application::ports::{AccessError, PortFuture};
     use nessa_auth::application::session::{AuthenticatedSession, SignedIn};
     use nessa_auth::domain::OrganizationId;
+    use nessa_session_view::view::CompanionLends;
     use nessa_types::app_identity::ExtensionAppId;
 
     pub(in crate::product) struct Held {
@@ -345,6 +357,10 @@ pub(super) mod tests {
         fn may_still_call(&self, _: &'static str) -> PortFuture<'_, bool> {
             Box::pin(async move { self.may_still })
         }
+    }
+
+    fn policy() -> Arc<dyn LentToolPolicyEvaluator> {
+        Arc::new(CedarLentToolPolicy::new().expect("the shipped policies load"))
     }
 
     pub(in crate::product) const CHAT: &str = "6f0c1c8e-7c0b-4c58-9b3a-1f0e6f1b2c3d";
@@ -392,7 +408,9 @@ pub(super) mod tests {
         beside: KeptCompanion,
     ) -> Vec<String> {
         let apps = state.accounts.apps.as_ref().unwrap();
-        let lent = lent_beside(apps, vec![beside]).await.unwrap();
+        let lent = lent_beside(apps, policy().as_ref(), vec![beside])
+            .await
+            .unwrap();
         lent.into_iter().map(|one| one.name).collect()
     }
 
@@ -413,13 +431,13 @@ pub(super) mod tests {
         may_go_on: impl Fn() -> MayGoOn + Send + Sync + 'static,
     ) -> Result<Value, UseRefused> {
         let apps = state.accounts.apps.as_ref().unwrap();
-        let lent = lent_beside(apps, vec![beside]).await?;
+        let lent = lent_beside(apps, policy().as_ref(), vec![beside]).await?;
         let one = lent.into_iter().find(|one| one.name == name);
         let Value::Object(added) = added else {
             panic!("a tool takes an object");
         };
         let one = one.ok_or(UseRefused::NotLent)?;
-        let tools = LentTools::new(state.clone());
+        let tools = LentTools::new(state.clone(), policy());
         let session = tools.session(&one).await?;
         let chat = ConversationId::new(CHAT).unwrap();
         tools.call(&chat, one, session, added, may_go_on).await

@@ -7,6 +7,7 @@ mod infrastructure;
 pub use application::desktop_policy::{
     AppDesktopPolicyEvaluator, DesktopAction, DesktopDecision, DesktopFacts,
 };
+pub use application::lending_policy::{LentToolDecision, LentToolFacts, LentToolPolicyEvaluator};
 pub use application::version_policy::{
     AppVersionPolicyEvaluator, TeamRules, VersionAction, VersionDecision, VersionFacts,
 };
@@ -32,7 +33,9 @@ pub use domain::static_package::{
 pub use domain::view::{
     AppView, ViewOpens, ViewPlace, DEFAULT_VIEW_ID, MAX_VIEWS, MAX_VIEW_TITLE_CHARS,
 };
-pub use infrastructure::cedar::{CedarAppDesktopPolicy, CedarAppVersionPolicy};
+pub use infrastructure::cedar::{
+    CedarAppDesktopPolicy, CedarAppVersionPolicy, CedarLentToolPolicy,
+};
 pub use infrastructure::desktop_call::parse_call;
 pub use infrastructure::folder::{read_package_folder, FolderRefusal, APP_MANIFEST};
 pub use infrastructure::grants::{DECISIONS, GRANTS, MAX_GRANTS_BYTES};

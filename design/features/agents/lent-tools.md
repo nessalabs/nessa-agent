@@ -106,6 +106,7 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
 | Which tools a view has | the installed package, or for Nessa's own view `crates/nessa-gateway/src/product/lent_tools/` |
 | Whether they are lent now | the companion, by the rule that shows it |
 | How much of them is lent | the companion, by its `lends` |
+| Whether a tool is lent to the agent | Cedar `lent_tool.*` in `crates/nessa-app-package`, from the companion's `lends` and the right the tool's call needs |
 | Whether the call may be made | Cedar, as for the plugin's own call, or the person's for Nessa's own view |
 | What the agent was last told | the notes saved with its session |
 | The pass | `ConversationGrants`, with what each pass opens |
