@@ -36,7 +36,7 @@ Saurav on 2026-12-23 with the note that the choice should stay quiet.
 - **SCHEME-002**: A choice reaches the whole window and every other open window at once, is told to the host, stays when the host refuses it, and is there after a restart.
   Required scenarios: another-window-changes-it, host-refuses, choose-light-and-reopen
 - **SCHEME-003**: Settings offers no colour theme and no icon family; the window wears Graphite and Nessa's own icons, also where another choice was saved before, and code can still draw another icon family.
-  Required scenarios: not-offered, saved-theme-ignored, saved-icons-ignored, family-switched-in-code
+  Required scenarios: not-offered, saved-theme-ignored, saved-icons-ignored, family-switched-in-code, saved-look-ignored-in-the-window, saved-look-ignored-in-the-window-webkit
 
 ## Verification
 
@@ -46,3 +46,5 @@ Saurav on 2026-12-23 with the note that the choice should stay quiet.
 - `src/desktop/adapters/theme-on-document.test.tsx`
 - `src/desktop/ui/icons/icon-families.test.tsx`
 - `verification/eval/desktop/stories/color-scheme.ts`
+- `verification/eval/desktop/stories/fixed-look.ts`
+- `verification/eval/desktop/stories/fixed-look-webkit.ts`
