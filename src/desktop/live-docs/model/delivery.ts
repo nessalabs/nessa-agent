@@ -27,9 +27,14 @@ interface Heard {
   readonly data: Uint8Array
 }
 
+interface Piece {
+  readonly seq: number
+  readonly chunks: readonly Uint8Array[]
+}
+
 interface Live {
   readonly liveId: string
-  readonly piece?: Heard
+  readonly piece?: Piece
   readonly people: readonly DocPerson[]
 }
 
@@ -409,14 +414,16 @@ function changed(
 ): Step {
   const { phase } = state
   if (!isLive(phase) || phase.liveId !== event.liveId) return [state, []]
-  const before = phase.piece?.seq === event.seq ? phase.piece.data : undefined
-  const data = before === undefined ? event.data : joinBytes([before, event.data])
-  const piece = event.more ? { seq: event.seq, data } : undefined
-  const next: Delivery = { ...state, phase: { ...phase, piece } }
-  if (event.more) return [next, []]
+  const before = phase.piece?.seq === event.seq ? phase.piece.chunks : undefined
+  const chunks = before === undefined ? [event.data] : [...before, event.data]
+  if (event.more) {
+    return [{ ...state, phase: { ...phase, piece: { seq: event.seq, chunks } } }, []]
+  }
+  const data = chunks.length === 1 ? chunks[0] : joinBytes(chunks)
+  const next: Delivery = { ...state, phase: { ...phase, piece: undefined } }
   if (phase.at === "reading") {
     const heard = [...phase.heard, { seq: event.seq, data }]
-    return [{ ...state, phase: { ...phase, piece, heard } }, []]
+    return [{ ...state, phase: { ...phase, piece: undefined, heard } }, []]
   }
   const [counted, effects] = count(next, event.seq)
   const said = state.leaving ? [] : [tell({ say: "changed", update: data })]

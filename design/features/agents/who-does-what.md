@@ -7,7 +7,8 @@ Review, Coding and Code Review and any for Doc writing", then "I don't think
 this is just generic to coding. For any task". On the defaults: "whatever the
 coding model is, the reviewer model can be opposite", Opus 5.5 at medium does
 the work, GPT-6.1 Sol at medium reviews, Gemini 4 Neon at high plans, and
-"this is depending on what users have". On the project's main agent: "It gets
+"this is depending on what users have". On 2026-12-28 Saurav moved both to the
+newest: Opus 5.6 does the work and GPT-6.2 Sol reviews. On the project's main agent: "It gets
 first in its system prompt, and then whenever this gets changed, you can just
 inject that message into the next turn of the coordinator agent saying, hey,
 this changed, and use this from now on."
@@ -34,8 +35,8 @@ all five and uses them when it starts a thread.
 ## Requirements
 
 - **WHODOES-001** [provable]: The project's own agent is first, then every other agent with a usual model, in the order Nessa lists them. With nothing picked, planning goes to the first available agent that is a planner, else the first available. Work and docs go to the first available. A review goes to an available agent other than the one it checks whenever there is one, and among those to one that isn't doing the work when there is one. No step is empty while an agent is available.
-- **WHODOES-002**: A suggestion names the agent's usual model, or another of its models that can start at the project's access level, at the level meant for the step when that model lists it. A project that runs on a model somebody chose, or on an agent with no usual model, keeps that model for the steps its agent does. Only an agent that is installed, signed in and starts at the project's access level is suggested.
-  Required scenarios: everything-is-here, only-one-company, the-usual-model-cannot-start, the-projects-own-model, none-of-the-usual-agents, only-agents-that-are-ready-can-start
+- **WHODOES-002**: A suggestion names the agent's usual model, or another of its models that can start at the project's access level, at the level meant for the step when that model lists it. A project that runs on a model somebody chose, or on an agent with no usual model, keeps that model for the steps its agent does. Only an agent that is installed, signed in and starts at the project's access level is suggested. A model its agent no longer lists (CATALOG-038) is suggested only when the project chose it or nothing listed can start; a pick of one stays valid. A model Nessa itself used to start projects on counts as one nobody chose.
+  Required scenarios: everything-is-here, only-one-company, the-usual-model-cannot-start, an-unlisted-model-is-not-suggested, the-projects-own-model, none-of-the-usual-agents, only-agents-that-are-ready-can-start
 - **WHODOES-003**: A pick is kept for its step and project until it is taken back, and a reviewer's suggestion follows the pick it checks. Taking picks back returns the suggestions. A pick names an agent offered here, a model it has and a level that model lists, or no level; anything else is refused and changes nothing. A pick whose agent stops being offered stays kept, and the suggestion does the step until it is back.
   Required scenarios: kept-and-taken-back, a-review-follows-the-pick, refused-picks
 - **WHODOES-004**: Only someone who may change the project's settings reads or changes its picks, and each change is recorded before it is made and again with how it ended.

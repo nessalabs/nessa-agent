@@ -413,6 +413,7 @@ impl ChatArtifacts {
         loop {
             let batch = store
                 .folders(FolderWalk {
+                    organization: Some(caller.organization_id.clone()),
                     project: project.clone(),
                     after: at,
                     limit: FOLDER_BATCH,

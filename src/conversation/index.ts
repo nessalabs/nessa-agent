@@ -77,6 +77,8 @@ export {
   UNREADABLE_SENTENCE,
 } from "./ui/unreadable-part"
 export {
+  answerRuns,
+  joinedByTurn,
   referencedContent,
   nudgeList,
   nudgeNames,

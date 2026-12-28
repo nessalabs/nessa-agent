@@ -213,7 +213,8 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   it, and `issues/ui/use-app-places.ts` puts an allowed one in the app's place.
   What it asks the person for (APPPICK) goes through the same bridge:
   `installed-apps/model/app-pick.ts` reads the ask and
-  `installed-apps/ui/app-pick.tsx` opens the composer's model picker or the
+  `installed-apps/ui/app-pick.tsx` opens the composer's model picker, the
+  dialog that connects an account (`settings/ui/connect-account.tsx`) or the
   folder window. That window is `src/desktop/folder-picker/`: `ui/choose-folder.tsx`
   is what others open, `model/folder-view.ts` owns where it is and
   `adapters/gateway/machine-folders.ts` reads the folders of a computer from its
@@ -246,7 +247,8 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   (PLUGIN-020: `updateFor` in `installed-apps/model/app-catalogue.ts`), and
   Update goes through the installed apps context's `update`. A card's page
   takes the place of the Settings page title (`useOwnHeader`).
-  Devices' PeerRead gateway entry (#893) is `devices/ui/add-gateway.tsx`,
+  Devices' PeerRead gateway entry (#893) is `devices/ui/add-gateway.tsx`, drawn
+  by `devices/ui/add-gateway-cards.tsx`,
   with an explicitly bounded Human reauthentication scope in
   `devices/adapters/gateway-pairing.ts`. Composition injects the connector,
   stage, ids and timers. `devices/ui/gateway-invitation.ts` owns the immutable

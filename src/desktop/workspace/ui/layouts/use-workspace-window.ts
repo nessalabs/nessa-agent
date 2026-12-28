@@ -10,7 +10,6 @@ import {
 import type { HostKind } from "../../../../host/features"
 import { useBrowserRuntime } from "../../../browser/browser-runtime"
 import { reducedMotion } from "../../../adapters/motion-preference"
-import { useThemePreference } from "../../../adapters/theme-preference"
 import { useEdgePeek, type EdgePeekControls } from "../../../adapters/use-edge-peek"
 import { useWindowWidth } from "../../../adapters/window-width"
 import { usePanelPreference } from "../../../adapters/window-preferences"
@@ -22,7 +21,7 @@ import {
   type PanelPlace,
 } from "../../../model/right-panel"
 import { draggedEdge } from "../../../model/side-column"
-import type { DesktopThemeId } from "../../../model/theme"
+import { defaultDesktopTheme, type DesktopThemeId } from "../../../model/theme"
 import type { DesktopStore } from "../../../store"
 import { workspaceDragOptions } from "../../adapters/dom/split-panes-drag"
 import { useSplitPanesDrag, type SplitPanesSource } from "../../../split-panes"
@@ -680,7 +679,7 @@ export function useWorkspaceWindow({
   useReviewOpen()
   useShownArrangement(region)
   const root = useRef<HTMLDivElement>(null)
-  const [theme] = useThemePreference()
+  const theme = defaultDesktopTheme
   const store = useWorkspaceStore()
   const chrome = useWorkspaceChrome(region)
   const { showLibrary } = region

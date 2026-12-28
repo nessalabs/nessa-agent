@@ -325,7 +325,7 @@ describe("the environment picker", () => {
   })
 
   it("is not on a page about this window", async () => {
-    await open(environmentsFixture(), "theme")
+    await open(environmentsFixture(), "light-or-dark")
     expect(picker()).toBeNull()
   })
 

@@ -67,6 +67,7 @@ import "./issues.css"
 import { useWidth } from "./use-width"
 import { AllIssuesView } from "./issues-all"
 import { AppHomes } from "./app-homes"
+import { KeptPages } from "./kept-pages"
 import { ProjectPage } from "./project-page"
 import { offers, type Viewer } from "../../workspace/model/viewer"
 import type { OpenIssue } from "./open-issue"
@@ -114,6 +115,7 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
         </div>
       )}
       <AppHomes />
+      <KeptPages />
     </div>
   )
 }

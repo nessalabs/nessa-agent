@@ -50,11 +50,12 @@ function pageWithDevices() {
   const frame = {
     ipc: { postMessage: (text: string) => asks.push(JSON.parse(text) as Ask) },
     addEventListener: () => undefined,
-    setTimeout: () => 0,
+    requestAnimationFrame: () => 0,
+    getComputedStyle: () => ({}),
     setInterval: () => 0,
     clearInterval: () => undefined,
   } as Record<PropertyKey, unknown>
-  frame.top = frame
+  frame.top = {}
   new Function("window", "document", "navigator", "location", "Notification", source)(
     frame,
     { addEventListener: () => undefined },

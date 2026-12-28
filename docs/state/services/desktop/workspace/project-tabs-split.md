@@ -3,7 +3,7 @@ id: desktop-workspace-project-tabs-split
 title: Keep a project's tabs still beside a split
 kind: statechart
 status: implemented
-sourceRevision: "7dd5d1e1ee31297ca3c35f82ba30356b40dc4829"
+sourceRevision: "77331c23125afb6d17c694e4e4fdf85ab377525c"
 parent: desktop-workspace
 summary: In the tabs view a chat can open beside the one a tab draws, and focus
   can move between the two. The tabs, and the project the sidebar marks, follow
@@ -104,6 +104,15 @@ stateDiagram-v2
 A page may stand beside the coordinator, whose tab keeps a chat of the same
 project out: that chat gets a tab of its own. `page-slot.tsx` moves the page's
 element between panes without mounting it again, so the page stays loaded.
+
+Every open page is mounted once, by `ui/kept-pages.tsx`, above the project that
+is shown. A project page only offers the slot, so showing another project, a
+Recents row or Tasks hides the page and coming back shows the same one.
+`browser-residency.ts` alone lets a hidden page go. The host says how much memory
+each page's process uses and how much room hidden pages have
+(`src-tauri/src/preview_pane/memory.rs`); once they no longer fit, the one
+hidden longest goes, never the one hidden last or one that
+plays sound.
 
 ## Bounded rule model
 

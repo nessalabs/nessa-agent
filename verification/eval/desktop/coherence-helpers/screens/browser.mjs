@@ -16,6 +16,35 @@ export const screens = [
     ],
   },
   {
+    name: "sidebar-pages-playing",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.evaluate(() => {
+        window.__coherenceLoud = true
+      })
+      await openProjectBrowser(page)
+      const field = page.locator(".project-new-tab-field input:visible")
+      const signs = page.locator(".issues-side .issues-side-playing")
+      const visit = async (opens) => {
+        await opens.click()
+        await field.fill("example.com")
+        await page.keyboard.press("Enter")
+        await field.waitFor({ state: "detached" })
+      }
+      await visit(page.locator(".issues-side .issues-side-new"))
+      await signs.nth(1).waitFor()
+      await visit(page.locator(".issues-side .issues-side-new"))
+      await signs.nth(2).waitFor()
+      await visit(page.locator(".issues-add:visible").first())
+      await page
+        .locator('.issues-side-space-count[aria-label="2 tabs, playing sound"]')
+        .waitFor()
+    },
+    sources: ["src/desktop/issues/ui/kept-pages.tsx"],
+  },
+  {
     name: "project-browser-address",
     page: "/desktop.html",
     ready: css.workspace,

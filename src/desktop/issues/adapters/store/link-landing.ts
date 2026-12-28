@@ -42,7 +42,19 @@ export function openTabFrom(
   page: { readonly url: string; readonly private?: boolean; readonly origin?: string },
 ): WorkspaceCommand {
   return (dispatch, getState, { newId }) => {
-    const place = placeForPage(placesIn(getState()), project, newId)
+    const places = placesIn(getState())
+    if (places.shown.kind !== "project" || places.shown.project !== project) {
+      if (Object.hasOwn(places.projects, project) && mayOpen(project, "browser", places))
+        dispatch(
+          placesActions.pageAdded({
+            project,
+            ...page,
+            private: page.private === true,
+          }),
+        )
+      return
+    }
+    const place = placeForPage(places, project, newId)
     if (place !== project)
       dispatch(placesActions.projectShown({ project: place, draftId: newId() }))
     dispatch(placesActions.browserOpened({ project: place, ...page }))

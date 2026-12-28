@@ -56,6 +56,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     ),
     terminal_apps: &[],
     composer_default_model: None,
+    former_default_models: &[],
     usual_model: None,
 };
 

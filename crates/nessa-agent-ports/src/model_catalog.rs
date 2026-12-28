@@ -139,6 +139,17 @@ impl ModelCatalog {
     }
 }
 
+/// What a model missing from a session's choices means.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListCoverage {
+    /// The account does not offer it (Codex).
+    Account,
+    /// It is not one the agent puts forward now, and still runs (Claude).
+    Lineup,
+    /// Nothing: a row could not be read.
+    Partial,
+}
+
 /// A local session's choices. The account may still refuse a later turn.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModelChoices {
@@ -149,7 +160,7 @@ pub struct ModelChoices {
     #[doc(hidden)]
     pub text_only: BTreeSet<String>,
     #[doc(hidden)]
-    pub whole_list: bool,
+    pub coverage: ListCoverage,
     #[doc(hidden)]
     pub current: Option<String>,
 }
@@ -172,9 +183,15 @@ impl ModelChoices {
 
     /// Whether these are every model the account offers, named by their
     /// catalog IDs, so a catalog entry missing from them is one the account
-    /// does not offer. A list of aliases is not one.
+    /// does not offer. A lineup is not one.
     pub fn is_whole_list(&self) -> bool {
-        self.whole_list && !self.models.is_empty()
+        self.coverage == ListCoverage::Account && !self.models.is_empty()
+    }
+
+    /// Whether these are the models the agent puts forward now. A catalog entry
+    /// missing from them still runs, and no picker lists it.
+    pub fn is_lineup(&self) -> bool {
+        self.coverage == ListCoverage::Lineup && !self.models.is_empty()
     }
 
     /// The model the account's own configuration opens a session on, when it

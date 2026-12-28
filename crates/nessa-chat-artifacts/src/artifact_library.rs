@@ -269,6 +269,7 @@ impl ChatArtifacts {
         let next = 'walk: loop {
             let batch = store
                 .walk(LibraryWalk {
+                    organization: Some(caller.organization_id.clone()),
                     person: person.clone(),
                     order: order(ask.sort, below),
                     limit: WALK_BATCH,
@@ -363,7 +364,7 @@ impl ChatArtifacts {
         };
         let Some(facets) = self
             .artifacts()?
-            .facets(name_holds, bound)
+            .facets(Some(caller.organization_id.clone()), name_holds, bound)
             .await
             .map_err(store_error)?
         else {

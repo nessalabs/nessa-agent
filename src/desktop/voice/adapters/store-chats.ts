@@ -32,10 +32,17 @@ function turnsOf(transcript: Transcript | undefined): TurnMessage[] {
 
 export function turnState(transcript: Transcript | undefined, turn: string): TurnState {
   const turns = turnsOf(transcript)
-  const reply = turns.find((message) => message.id === replyId(turn))
-  if (reply?.working) return { kind: "open" }
+  const replies = turns.filter(
+    (message) => message.id === replyId(turn) || message.splitAnswer?.turnId === turn,
+  )
+  if (replies.some((reply) => reply.working || reply.splitAnswer?.ended === false))
+    return { kind: "open" }
+  const split = replies.at(-1)?.splitAnswer?.turnId
   const marked =
-    reply ?? turns.find((message) => message.terminal && message.executionId === turn)
+    (split === undefined
+      ? replies.at(-1)
+      : turns.filter((message) => message.splitAnswer?.turnId === split).at(-1)) ??
+    turns.find((message) => message.terminal && message.executionId === turn)
   const input = turns.find((message) => message.id === inputId(turn))
   if (!marked) {
     if (!input) return { kind: "absent" }
@@ -45,7 +52,7 @@ export function turnState(transcript: Transcript | undefined, turn: string): Tur
   return {
     kind: "ended",
     reply: {
-      text: reply ? textOf(reply) : "",
+      text: replies.map(textOf).filter(Boolean).join("\n"),
       ended: !terminal
         ? "finished"
         : terminal.status === "cancelled"

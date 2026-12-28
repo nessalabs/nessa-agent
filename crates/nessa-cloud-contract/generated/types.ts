@@ -1444,6 +1444,20 @@ export type PersonIsGoneRequest = {
   readonly goneAtMs: TimeMs
 }
 
+export type PhoneAlertAnswer = {
+  readonly outcome: PhoneAlertOutcome
+}
+
+export type PhoneAlertEnvironment = "development" | "production"
+
+export type PhoneAlertKind = "needs_you" | "finished" | "failed" | "handoff"
+
+export type PhoneAlertOutcome = "sent" | "phone_gone" | "not_offered"
+
+export type PhoneAlertPlace = string
+
+export type PhoneToken = string
+
 export type PlacedMessage = {
   readonly kind: "placed"
   readonly requestId: RequestId
@@ -1756,6 +1770,15 @@ export type SavedMessage = {
 export type Sealed = {
   readonly key: KeyRef
   readonly sealed: Base64Url
+}
+
+export type SendPhoneAlertRequest = {
+  readonly token: PhoneToken
+  readonly environment: PhoneAlertEnvironment
+  readonly kind: PhoneAlertKind
+  readonly computer: PhoneAlertPlace
+  readonly chat: PhoneAlertPlace | null
+  readonly thing: PhoneAlertPlace
 }
 
 export type ServerAccess = "off" | "on"
@@ -2655,6 +2678,13 @@ export type Operations = {
     readonly answer: OwnSettingsRecord
     readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
   }
+  sendPhoneAlert: {
+    readonly path: null
+    readonly query: null
+    readonly body: SendPhoneAlertRequest
+    readonly answer: PhoneAlertAnswer
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | SlowDown | TemporarilyUnavailable
+  }
   listBlockedPeople: {
     readonly path: null
     readonly query: ListBlockedPeopleQuery
@@ -3506,6 +3536,11 @@ export const routes = {
   "changeOwnSettings": {
     "method": "PUT",
     "path": "/_api/v1/accounts/{account}/settings",
+    "status": 200
+  },
+  "sendPhoneAlert": {
+    "method": "POST",
+    "path": "/_api/v1/alerts/send",
     "status": 200
   },
   "listBlockedPeople": {

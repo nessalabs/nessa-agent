@@ -1,3 +1,4 @@
+import type { ComputeCloud } from "../generated/areas/machines/types.js"
 import type { WindowShowParams } from "../generated/product.js"
 import type { LiveFeedEnd } from "../domain/live-feed-end.js"
 
@@ -71,6 +72,12 @@ export interface PagePickedModel extends PageModel {
   readonly agent: string
 }
 
+export type PageAccountService = ComputeCloud
+
+export interface PagePickedAccount {
+  readonly service: PageAccountService
+}
+
 export type PagePick =
   | {
       readonly kind: "folder"
@@ -82,10 +89,15 @@ export type PagePick =
       readonly kind: "model"
       readonly value?: PageModel
     }
+  | {
+      readonly kind: "account"
+      readonly service: PageAccountService
+    }
 
 export interface PagePicked {
   readonly folder: PagePickedFolder
   readonly model: PagePickedModel
+  readonly account: PagePickedAccount
 }
 
 export type PageTheme = "light" | "dark"

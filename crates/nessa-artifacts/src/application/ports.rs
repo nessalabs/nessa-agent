@@ -15,7 +15,7 @@ use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, PublishedFile},
 };
-use nessa_auth_ports::domain::Owner;
+use nessa_auth_ports::domain::{OrganizationId, Owner};
 use nessa_conversation_core::ConversationId;
 use std::{
     collections::{HashMap, HashSet},
@@ -176,6 +176,7 @@ pub trait ArtifactRecords: Send + Sync {
 
     async fn facets(
         &self,
+        organization: Option<OrganizationId>,
         name_holds: Option<FoldedName>,
         bound: FacetsBound,
     ) -> Result<Option<Vec<LibraryFacet>>, RecordsError>;

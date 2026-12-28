@@ -1,5 +1,6 @@
 use super::super::{
-    list_entries, listed_ids, ConversationCaller, ConversationError, ConversationService,
+    answers_any_review, list_entries, listed_ids, ConversationCaller, ConversationError,
+    ConversationService,
 };
 use crate::application::{
     Catalogue, CatalogueHead, ChangeCursor, Changed, ConversationAccessPolicyEvaluator,
@@ -9,11 +10,25 @@ use nessa_auth_ports::domain::{Owner, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::ConversationListEntry;
 use std::collections::HashMap;
+use tokio::sync::watch;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ListChange {
     Listed(Box<ConversationListEntry>),
     Removed(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AwaitedReview {
+    pub execution: String,
+    pub permission: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpenRow {
+    pub entry: ConversationListEntry,
+    pub reviews: Vec<AwaitedReview>,
+    pub ended_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -132,6 +147,21 @@ impl ConversationService {
         scope: &ListScope<'_>,
         ids: &[ConversationId],
     ) -> Result<Vec<ConversationListEntry>, ConversationError> {
+        let rows = self.open_rows(caller, archived, scope, ids).await?;
+        Ok(rows.into_iter().map(|row| row.entry).collect())
+    }
+
+    pub fn app_review_changes(&self) -> watch::Receiver<()> {
+        self.inner.app_reviews_changed.subscribe()
+    }
+
+    pub async fn open_rows(
+        &self,
+        caller: ConversationCaller,
+        archived: bool,
+        scope: &ListScope<'_>,
+        ids: &[ConversationId],
+    ) -> Result<Vec<OpenRow>, ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
         if ids.is_empty() {
@@ -155,12 +185,27 @@ impl ConversationService {
             self.admitted_for(listed, &caller, scope.reader, scope.owner, scope.policy)?;
         let running = self.running_ids(&admitted).await;
         let channels = self.listed_channels(listed_ids(&admitted)).await?;
-        Ok(list_entries(
-            &admitted,
-            &running,
-            &channels,
-            scope.reader,
-            &self.asks_for_list(&caller),
-        ))
+        let asks_for = self.asks_for_list(&caller);
+        let entries = list_entries(&admitted, &running, &channels, scope.reader, &asks_for);
+        let owners = !matches!(scope.reader, Reader::PairedDevice { .. });
+        let rest = admitted.iter().map(|row| {
+            let turn = running.get(row.conversation.id());
+            let reviews = turn
+                .filter(|turn| {
+                    owners
+                        && (answers_any_review(&caller, turn.of_a_guest)
+                            || asks_for(&row.conversation, turn.initiator.as_deref()))
+                })
+                .map_or_else(Vec::new, |turn| turn.reviews.clone());
+            (reviews, turn.and_then(|turn| turn.ended_ms))
+        });
+        let rows = entries.into_iter().zip(rest);
+        Ok(rows
+            .map(|(entry, (reviews, ended_ms))| OpenRow {
+                entry,
+                reviews,
+                ended_ms,
+            })
+            .collect())
     }
 }

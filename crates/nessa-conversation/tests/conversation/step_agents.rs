@@ -12,6 +12,7 @@ fn model(id: &str, modes: &[ConversationApprovalMode], efforts: &[&str]) -> Star
     StartableModel {
         model: ConversationModelId::new(id).unwrap(),
         name: format!("{id} name"),
+        listed: true,
         modes: modes.to_vec(),
         efforts: efforts.iter().map(|name| level(name)).collect(),
     }
@@ -38,7 +39,7 @@ fn claude() -> StartableAgent {
         AgentId::CLAUDE,
         vec![
             model("claude-opus-5", EVERY, LEVELS),
-            model("claude-opus-5-5", ONLY_ASK, LEVELS),
+            model("claude-opus-5-6", ONLY_ASK, LEVELS),
         ],
     )
 }
@@ -48,7 +49,7 @@ fn codex() -> StartableAgent {
         AgentId::CODEX,
         vec![
             model("gpt-5.6-terra", EVERY, LEVELS),
-            model("gpt-6.1-sol", ONLY_ASK, LEVELS),
+            model("gpt-6.2-sol", ONLY_ASK, LEVELS),
         ],
     )
 }
@@ -111,8 +112,8 @@ fn suggested(steps: &StepAgents) -> Vec<Line<'_>> {
         .collect()
 }
 
-const OPUS: Line<'static> = (AgentId::CLAUDE, "claude-opus-5-5", Some("medium"));
-const SOL: Line<'static> = (AgentId::CODEX, "gpt-6.1-sol", Some("medium"));
+const OPUS: Line<'static> = (AgentId::CLAUDE, "claude-opus-5-6", Some("medium"));
+const SOL: Line<'static> = (AgentId::CODEX, "gpt-6.2-sol", Some("medium"));
 fn neon() -> Line<'static> {
     (other("antigravity"), "gemini-4-neon", Some("high"))
 }
@@ -172,6 +173,36 @@ fn spec_whodoes_002_the_usual_model_cannot_start() {
 }
 
 #[test]
+fn spec_whodoes_002_an_unlisted_model_is_not_suggested() {
+    let mut claude = claude();
+    claude.models[1].listed = false;
+    claude
+        .models
+        .push(model("claude-opus-5-9", ONLY_ASK, LEVELS));
+    claude.default_model = ConversationModelId::new("claude-opus-5-9").unwrap();
+    let newest = (AgentId::CLAUDE, "claude-opus-5-9", Some("medium"));
+    let steps = StepAgents::of(&asking(), &StepPicks::default(), &[claude.clone()]);
+    assert_eq!(suggested(&steps), [newest; 5]);
+
+    for model in &mut claude.models {
+        model.listed = false;
+    }
+    let own = project(
+        AgentId::CLAUDE,
+        "claude-sonnet-5",
+        ConversationApprovalMode::Ask,
+    );
+    let steps = StepAgents::of(&own, &StepPicks::default(), &[claude.clone()]);
+    assert_eq!(
+        suggested(&steps),
+        [(AgentId::CLAUDE, "claude-opus-5", Some("medium")); 5]
+    );
+
+    let older = pick(AgentId::CLAUDE, "claude-opus-5-6", Some("medium"));
+    assert!(startable(&older, &[claude]).is_some());
+}
+
+#[test]
 fn spec_whodoes_002_the_projects_own_model() {
     let mut claude = claude();
     claude
@@ -197,7 +228,7 @@ fn spec_whodoes_002_none_of_the_usual_agents() {
 #[test]
 fn spec_whodoes_003_a_review_follows_the_pick() {
     let agents = [claude(), codex()];
-    let sol = pick(AgentId::CODEX, "gpt-6.1-sol", Some("high"));
+    let sol = pick(AgentId::CODEX, "gpt-6.2-sol", Some("high"));
     let picks = StepPicks::default().with(&[Step::Work], Some(&sol));
     let steps = StepAgents::of(&asking(), &picks, &agents);
     assert_eq!(steps.steps()[2].used, Some(sol.clone()));
@@ -212,10 +243,10 @@ fn spec_whodoes_003_a_review_follows_the_pick() {
 fn spec_whodoes_003_refused_picks() {
     let agents = [claude(), codex()];
     for (pick, starts) in [
-        (pick(AgentId::CODEX, "gpt-6.1-sol", Some("medium")), true),
-        (pick(AgentId::CODEX, "gpt-6.1-sol", None), true),
-        (pick(AgentId::CODEX, "gpt-6.1-sol", Some("xhigh")), false),
-        (pick(AgentId::CODEX, "claude-opus-5-5", None), false),
+        (pick(AgentId::CODEX, "gpt-6.2-sol", Some("medium")), true),
+        (pick(AgentId::CODEX, "gpt-6.2-sol", None), true),
+        (pick(AgentId::CODEX, "gpt-6.2-sol", Some("xhigh")), false),
+        (pick(AgentId::CODEX, "claude-opus-5-6", None), false),
         (pick(other("kiro"), "kiro-own", None), false),
     ] {
         assert_eq!(startable(&pick, &agents).is_some(), starts, "{pick:?}");
@@ -230,7 +261,7 @@ fn spec_whodoes_005_the_text_names_what_create_thread_takes() {
     assert!(told.starts_with(BEFORE) && told.ends_with(AFTER));
     assert_eq!(told.lines().count(), Step::ALL.len() + 2);
     assert!(told.contains(
-        "\n- Work (does the task): claude-opus-5-5 name, agent \"claude\", model \"claude-opus-5-5\", effort \"medium\"\n"
+        "\n- Work (does the task): claude-opus-5-6 name, agent \"claude\", model \"claude-opus-5-6\", effort \"medium\"\n"
     ), "{told}");
     assert!(!told.contains("access \"ask\""));
 
@@ -241,13 +272,13 @@ fn spec_whodoes_005_the_text_names_what_create_thread_takes() {
     );
     let picks = StepPicks::default().with(
         &[Step::Docs],
-        Some(&pick(AgentId::CODEX, "gpt-6.1-sol", None)),
+        Some(&pick(AgentId::CODEX, "gpt-6.2-sol", None)),
     );
     let told = StepAgents::of(&auto, &picks, &agents)
         .told(&auto, &agents)
         .unwrap();
     assert!(told.contains(
-        "\n- Docs (writes down what was done): gpt-6.1-sol name, agent \"codex\", model \"gpt-6.1-sol\", access \"ask\"\n"
+        "\n- Docs (writes down what was done): gpt-6.2-sol name, agent \"codex\", model \"gpt-6.2-sol\", access \"ask\"\n"
     ), "{told}");
     assert_eq!(told.matches("access \"ask\"").count(), 1);
 }

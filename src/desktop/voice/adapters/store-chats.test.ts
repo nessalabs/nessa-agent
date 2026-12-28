@@ -62,6 +62,47 @@ describe("turnState", () => {
     })
   })
 
+  it("[MIDTURN-009] is the whole answer when a message joined it, open until the turn ends", () => {
+    const answer = (ended: boolean) => {
+      const splitAnswer = { turnId: sent, ended }
+      return transcript(
+        turn("user", "go", { id: sent }),
+        turn("agent", "First half.", { id: `${sent}/reply`, splitAnswer }),
+        turn("user", "and this", { id: other }),
+        turn("agent", "Second half.", { id: `${other}/reply`, splitAnswer }),
+      )
+    }
+    expect(turnState(answer(false), sent)).toEqual({ kind: "open" })
+    expect(turnState(answer(false), other)).toEqual({ kind: "open" })
+    expect(turnState(answer(true), sent)).toEqual({
+      kind: "ended",
+      reply: { text: "First half.\nSecond half.", ended: "finished" },
+    })
+    expect(turnState(answer(true), other)).toEqual({
+      kind: "ended",
+      reply: { text: "Second half.", ended: "finished" },
+    })
+  })
+
+  it("[MIDTURN-009] ends a joined message as its turn ended, when another joined after it", () => {
+    const splitAnswer = { turnId: sent, ended: true }
+    const answer = transcript(
+      turn("user", "go", { id: sent }),
+      turn("user", "and this", { id: other }),
+      turn("agent", "Two.", { id: `${other}/reply`, splitAnswer }),
+      turn("user", "and that", { id: "third" }),
+      turn("agent", "Three.", {
+        id: "third/reply",
+        splitAnswer,
+        terminal: { status: "cancelled" },
+      }),
+    )
+    expect(turnState(answer, other)).toEqual({
+      kind: "ended",
+      reply: { text: "Two.", ended: "stopped" },
+    })
+  })
+
   it("is absent while missing, and open while waiting, queued or running", () => {
     expect(turnState(transcript(), sent)).toEqual({ kind: "absent" })
     const queued = {

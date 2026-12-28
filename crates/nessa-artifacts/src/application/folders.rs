@@ -5,7 +5,7 @@ use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, ArtifactName},
 };
-use nessa_auth_ports::domain::Owner;
+use nessa_auth_ports::domain::{OrganizationId, Owner};
 use sha2::{Digest, Sha256};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,6 +26,7 @@ pub struct ListedFolder {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FolderWalk {
+    pub organization: Option<OrganizationId>,
     pub project: Option<ProjectId>,
     pub after: u64,
     pub limit: usize,

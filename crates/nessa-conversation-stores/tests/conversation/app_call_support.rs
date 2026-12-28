@@ -8,9 +8,9 @@ use crate::application::{
 };
 use crate::application::{ConversationAgent, ConversationAgents, ConversationDeletionBudgets};
 use crate::conversation_test_support::{
-    AcceptingCreationAudit, AcceptingDeletionAudit, MemoryRepository, MemorySummaries, Provider,
-    ProviderFactory, RecordingFileLinkAudit, RecordingModeAudit, RecordingTurnOriginAudit,
-    TestClock, Unlisted, DELETION_BUDGETS,
+    AcceptingCreationAudit, AcceptingDeletionAudit, MemoryListing, MemoryRepository,
+    MemorySummaries, Provider, ProviderFactory, RecordingFileLinkAudit, RecordingModeAudit,
+    RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
 use crate::infrastructure::CedarAppCallPolicyEvaluator;
 use nessa_agent_domain::agent_execution::prompts::UserMessage;
@@ -518,7 +518,10 @@ impl Fixture {
                 turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
                 attachments: None,
                 summaries: summaries.clone(),
-                listing: Arc::new(Unlisted),
+                listing: Arc::new(MemoryListing {
+                    repository: repository.clone(),
+                    summaries: summaries.clone(),
+                }),
                 deletion_audit: Arc::new(AcceptingDeletionAudit),
                 provider_sessions: ProviderSessionErasers::default(),
                 deletion_budgets: budgets,

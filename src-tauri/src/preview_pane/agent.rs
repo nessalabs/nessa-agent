@@ -1062,7 +1062,7 @@ impl AgentDesk {
         if stored != ask.document {
             return Decision::Line(self.navigate_refused(&ask, "document_mismatch"));
         }
-        if !fact.live || !self.keys.contains_key(&ask.tab) {
+        if !fact.live || !self.listed(ask.tab) || !self.keys.contains_key(&ask.tab) {
             return Decision::Line(self.navigate_refused(&ask, "tab_not_live"));
         }
         let site = PublishedSite::from_page(&ask.url);
@@ -1113,7 +1113,7 @@ impl AgentDesk {
         if stored != ask.document {
             return Decision::Line(self.act_refused(&ask, "document_mismatch"));
         }
-        if !fact.live || !self.keys.contains_key(&ask.tab) {
+        if !fact.live || !self.listed(ask.tab) || !self.keys.contains_key(&ask.tab) {
             return Decision::Line(self.act_refused(&ask, "tab_not_live"));
         }
         let Some(site) = fact.site.clone().filter(|site| site.same_origin(&ask.site)) else {
@@ -1829,6 +1829,23 @@ mod tests {
             batch,
         })
         .unwrap()
+    }
+
+    #[test]
+    fn a_live_tab_that_is_no_longer_published_takes_no_act() {
+        let mut desk = AgentDesk::new();
+        open_wiki(&mut desk);
+        let document = read_bound(&mut desk);
+        desk.publish("project", Vec::new());
+        let Decision::Line(line) = desk.handle(&act_on(document, "act-1"), live_wiki) else {
+            panic!("an unpublished tab refuses");
+        };
+        assert!(line.contains("tab_not_live"), "{line}");
+        open_wiki(&mut desk);
+        assert!(matches!(
+            desk.handle(&act_on(document, "act-2"), live_wiki),
+            Decision::Act { .. }
+        ));
     }
 
     #[test]

@@ -32,6 +32,8 @@ export {
   type PageContext,
   type PageFolder,
   type PageModel,
+  type PageAccountService,
+  type PagePickedAccount,
   type PagePickedModel,
   type PagePick,
   type PagePicked,

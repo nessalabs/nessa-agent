@@ -66,7 +66,7 @@ function BrowserTabPage({
   const moved = useCallback(
     (location: BrowserLocation | null) => {
       if (!location?.url) {
-        onFavicon(parkedKey ?? tab.id, undefined)
+        onFavicon(tab.id, undefined)
         if (location && location.url === "")
           dispatch(
             parkedKey
@@ -80,11 +80,10 @@ function BrowserTabPage({
           )
         return
       }
-      const id = parkedKey ?? tab.id
-      onFavicon(id, location.parked ? undefined : location.favicon)
+      onFavicon(tab.id, location.parked ? undefined : location.favicon)
       onPage({
         kind: "moved",
-        tab: id,
+        tab: tab.id,
         url: location.url,
         audible: location.audible === true,
       })

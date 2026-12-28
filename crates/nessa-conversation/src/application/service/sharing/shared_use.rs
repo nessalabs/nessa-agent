@@ -1,7 +1,7 @@
 use super::super::tools::agent_tools::AnswerState;
 use super::super::{
-    load_conversation, AccessAsk, AccessDecision, AccessDenial, ConversationCaller,
-    ConversationError, ConversationService, LiveConversation,
+    answers_any_review, is_of_a_guest, load_conversation, AccessAsk, AccessDecision, AccessDenial,
+    ConversationCaller, ConversationError, ConversationService, LiveConversation,
 };
 use crate::application::{AccessAction, DriveAuthority, DriveToolAuditRecord, RequestShape};
 use crate::domain::{Conversation, ConversationRefusal};
@@ -445,11 +445,10 @@ impl ConversationService {
             .await
             .is_some_and(|snapshot| {
                 snapshot.invocations.iter().any(|invocation| {
-                    &invocation.request.execution_id == execution
-                        && matches!(invocation.initiation.initiator(), Initiator::Shared(_))
+                    &invocation.request.execution_id == execution && is_of_a_guest(invocation)
                 })
             });
-        if !shared_turn && caller.person.is_none() {
+        if answers_any_review(caller, shared_turn) {
             return Ok(true);
         }
         Ok(self
