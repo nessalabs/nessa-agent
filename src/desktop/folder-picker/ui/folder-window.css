@@ -391,11 +391,14 @@
   flex: 1;
   align-items: center;
   height: 32px;
-  margin-inline-start: -4px;
   overflow: hidden;
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
   cursor: text;
+}
+
+.folder-sheet .folder-path {
+  margin-inline-start: -3px;
 }
 
 .folder-path li,
@@ -407,8 +410,21 @@
 
 .folder-path button {
   gap: 5px;
+  height: 20px;
   padding: 0 3px;
   border-radius: 4px;
+}
+
+.folder-path button:hover {
+  background: var(--desktop-hover-strong);
+  color: var(--foreground);
+}
+
+.folder-folded {
+  display: none;
+  align-items: center;
+  gap: 2px;
+  margin-inline-end: 2px;
 }
 
 .folder-path button span {
@@ -516,6 +532,14 @@
 }
 
 @container (max-width: 600px) {
+  .folder-path li[data-folds] {
+    display: none;
+  }
+
+  .folder-folded {
+    display: flex;
+  }
+
   .folder-places {
     display: none;
   }

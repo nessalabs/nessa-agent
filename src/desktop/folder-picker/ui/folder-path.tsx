@@ -5,6 +5,8 @@ import type { PickerMachine } from "../model/picker-machines"
 import { FolderGlyph } from "./folder-glyph"
 import type { FolderViewHeld } from "./use-folder-view"
 
+const shownNarrow = 4
+
 export function FolderPath({
   view,
   machine,
@@ -17,6 +19,7 @@ export function FolderPath({
   onLeft: () => void
 }) {
   const here = steps.at(-1)?.path ?? ""
+  const folds = steps.length > shownNarrow
   if (view.typed !== null) return <PathField view={view} onLeft={onLeft} />
   return (
     <ol
@@ -30,8 +33,17 @@ export function FolderPath({
       {steps.map((step, at) => {
         const last = at === steps.length - 1
         return (
-          <li key={step?.path ?? "between"}>
+          <li
+            key={step?.path ?? "between"}
+            data-folds={(folds && at > 0 && at < steps.length - 2) || undefined}
+          >
             {at > 0 ? <DesktopIcon name="chevronRight" size={10} /> : null}
+            {folds && at === steps.length - 2 ? (
+              <span className="folder-folded" aria-label="More folders">
+                …
+                <DesktopIcon name="chevronRight" size={10} />
+              </span>
+            ) : null}
             {step === null ? (
               <span aria-label="More folders">…</span>
             ) : (

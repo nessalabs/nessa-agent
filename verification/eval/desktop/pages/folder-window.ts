@@ -30,6 +30,7 @@ export function readFolderWindow(root: Element) {
     places: box(".folder-places"),
     machine: box(".folder-machine > button"),
     back: box('[aria-label="Back"]'),
+    capsule: box(".folder-capsule"),
     views: box('[aria-label="View"]'),
     search: box(".folder-search"),
     newFolder: box('[aria-label="New folder"]'),
@@ -75,6 +76,10 @@ export function layoutFindings(at: Measured, wide: boolean): string[] {
   if (!wide && at.places !== null)
     findings.push("the places are drawn in a narrow window")
   if (wide && at.places === null) findings.push("the places are not drawn")
+  if (at.pathStart && at.capsule && !near(at.pathStart.left, at.capsule.left))
+    findings.push(
+      `the path starts ${at.pathStart.left - at.capsule.left}px from the top row's edge`,
+    )
   if (at.icon && at.name && at.cell) {
     const across = ({ left, right }: Box) => (left + right) / 2
     if (!near(across(at.icon), across(at.name)))
