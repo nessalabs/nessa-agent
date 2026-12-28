@@ -74,7 +74,7 @@ fn enterprise(name: &str) -> EnterpriseId {
 }
 
 fn person(seed: u8) -> PersonId {
-    PersonId::from_random([seed; 17])
+    PersonId::from_bytes([seed; 17])
 }
 
 fn key(seed: u8) -> DeviceKey {

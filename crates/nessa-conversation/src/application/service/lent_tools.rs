@@ -1,12 +1,12 @@
-use super::sending::telling::{told_before, Telling};
+use super::sending::telling::{Telling, ToldNotes};
 use super::{ConversationError, ConversationService, LiveConversation};
 use crate::application::LentToolNames;
 use crate::domain::{told_lent_tools, NOTHING_LENT};
-use nessa_agent_ports::agent_execution::sessions::{NoteCandidates, SessionSnapshot};
+use nessa_agent_ports::agent_execution::sessions::NoteCandidates;
 use nessa_conversation_core::ConversationId;
 use std::sync::Arc;
 
-const KEY: &str = "lent_tools";
+pub(in crate::application::service) const KEY: &str = "lent_tools";
 
 impl ConversationService {
     pub fn bind_lent_tools(&self, names: Arc<dyn LentToolNames>) {
@@ -20,10 +20,10 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         live: &LiveConversation,
-        snapshot: &SessionSnapshot,
+        told_notes: &ToldNotes,
         candidates: &mut NoteCandidates,
     ) {
-        let told = told_before(snapshot, KEY);
+        let told = told_notes.told_before(KEY);
         let telling = match self.lent_now(id, live).await {
             Ok(None) => Telling {
                 key: KEY,
@@ -41,7 +41,7 @@ impl ConversationService {
             }
         };
         if let Err(error) = self
-            .tell_latest(id, live, snapshot, telling, candidates)
+            .tell_latest(id, live, told_notes, telling, candidates)
             .await
         {
             tracing::warn!(conversation_id = %id, %error, "an agent was not told which tools its chat is lent");

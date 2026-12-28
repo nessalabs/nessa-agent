@@ -20,6 +20,7 @@ pub struct McpOwner {
     session: SessionId,
     grant: Arc<Grant>,
     gate: Option<Arc<dyn CallGate>>,
+    environment: Vec<(String, String)>,
 }
 
 /// One grant. Whether it is revoked and which sessions were opened under it
@@ -56,7 +57,24 @@ impl McpOwner {
             session,
             grant: Arc::default(),
             gate: None,
+            environment: Vec::new(),
         }
+    }
+    /// The same grant, with `environment` given to the process started for
+    /// each session opened for it, on top of the server's configuration. It
+    /// is no part of that configuration, so a value may be this grant's own
+    /// secret.
+    #[must_use]
+    pub fn handing(self, environment: Vec<(String, String)>) -> Self {
+        Self {
+            environment,
+            ..self
+        }
+    }
+    /// What the process of a session opened for this owner is given besides
+    /// its server's configuration.
+    pub fn environment(&self) -> &[(String, String)] {
+        &self.environment
     }
     /// The same grant, with `gate` asked before each request on its sessions.
     #[must_use]

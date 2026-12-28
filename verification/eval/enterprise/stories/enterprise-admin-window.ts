@@ -14,8 +14,8 @@ import { realTimer } from "../../src/time.ts"
 import { windows } from "../../src/window.ts"
 import { signInHostedSession, type HostedSession } from "../hosted-window.ts"
 
-const FOUNDER = "founder"
-const ORGANIZATION_ADMIN = "admin_a"
+const FOUNDER = "admin_a"
+const COLLEAGUE = "founder"
 const INVITED = "Eval Invited Organization"
 const LOOK_MS = 30_000
 
@@ -58,16 +58,10 @@ export default story(
         }
       }
 
-      const joiner = await signedIn(ORGANIZATION_ADMIN)
+      const joiner = await signedIn(FOUNDER)
       const before = await joiner.client.organization.getEnterprise()
       assert.equal(before.ofOne, true, "the organization starts alone")
-      const keys = await joiner.client.organization.listKeys()
-      assert.ok(keys.items[0], "the organization has a signing key")
-      const invite = await harness.invite("Eval Organization", {
-        organization: keys.organizationId,
-        key: keys.items[0],
-        ofOne: before.enterpriseId,
-      })
+      const invite = await harness.invite("Eval Organization")
       const known = await joiner.client.organization.getEnterpriseInvite({
         token: invite.token,
       })
@@ -88,24 +82,22 @@ export default story(
         "the gateway to hold the joined enterprise's view",
       )
       assert.equal(joined.enterpriseId, harness.enterprise)
-      assert.equal(joined.role, "member", "an organization admin is no enterprise admin")
-      await openSettings(joiner.page, abort, "Enterprise")
-      await joiner.panel
+      assert.equal(joined.role, "admin", "the first to join runs the enterprise")
+
+      const colleague = await signedIn(COLLEAGUE)
+      const theirs = await colleague.client.organization.getEnterprise()
+      assert.equal(theirs.role, "member", "an organization admin is no enterprise admin")
+      await openSettings(colleague.page, abort, "Enterprise")
+      await colleague.panel
         .locator(".enterprise-meta", { hasText: "Member · Updated" })
         .waitFor({ timeout: LOOK_MS })
       assert.equal(
-        await joiner.panel.locator('[data-enterprise-section="people"]').count(),
+        await colleague.panel.locator('[data-enterprise-section="people"]').count(),
         0,
         "a member is not shown the people list",
       )
 
-      const { client, page, panel, dialog } = await signedIn(FOUNDER)
-      await waitFor(
-        () => client.organization.getEnterprise(),
-        (status) => status.role === "admin",
-        abort,
-        "the founder to be the enterprise's admin here",
-      )
+      const { client, page, panel, dialog } = joiner
       await openSettings(page, abort, "Enterprise")
       const served = panel.locator('[data-enterprise="served"]')
       await served
@@ -145,7 +137,7 @@ export default story(
         "the enterprise holds the invite the window made",
       )
 
-      harness.idp.signInAs(ORGANIZATION_ADMIN)
+      harness.idp.signInAs(COLLEAGUE)
       await row.getByRole("button", { name: "Withdraw" }).click()
       await served
         .locator('[data-enterprise-section="invited"] .teams-refusal')

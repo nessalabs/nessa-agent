@@ -287,8 +287,12 @@ fn authority_over(store: &Arc<MemoryAuthority>) -> Authority {
     )
 }
 
+fn admin() -> PrincipalId {
+    principal(5)
+}
+
 fn founder() -> Actor {
-    Actor::Person(PersonId::from_random([1; 17]))
+    Actor::Person(PersonId::from_bytes([1; 17]))
 }
 
 async fn of_one_world(organization: &OrganizationId) -> Stored {
@@ -323,12 +327,12 @@ async fn served_world(organization: &OrganizationId) -> Stored {
                     id: enterprise("ent-e"),
                     name: EnterpriseName::new("Acme").unwrap(),
                     identity: identity(),
-                    founder: Founder {
-                        person: PersonId::from_random([1; 17]),
+                    founder: Some(Founder {
+                        person: PersonId::from_bytes([1; 17]),
                         binding: binding("sub-1"),
                         email: None,
                         display_name: PersonName::new("Founder").unwrap(),
-                    },
+                    }),
                 }),
                 &Actor::Authority,
             )
@@ -363,6 +367,7 @@ async fn served_world(organization: &OrganizationId) -> Stored {
                         keys: keys(OWN_SEED),
                         origin: None,
                         people: JoiningPeople::new(Vec::new()).unwrap(),
+                        accepted_by: PersonId::from_bytes([1; 17]),
                     },
                 },
             )
@@ -1179,7 +1184,7 @@ async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
         crate::domain::AuthorityTlsRoots::single(*token.authority.tls_root_sha256()),
         "tls_roots_for ignores the old embedded enterprise view"
     );
-    let outcome = linked.join(&raw).await;
+    let outcome = linked.join(&raw, &admin()).await;
     assert_eq!(
         outcome,
         super::application::JoinOutcome::Joined {
@@ -1242,13 +1247,13 @@ async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
         AdminRelayAnswer::Committed(Revision::new(11).unwrap())
     );
     assert_eq!(
-        linked.join("bad-token").await,
+        linked.join("bad-token", &admin()).await,
         super::application::JoinOutcome::InviteTokenInvalid
     );
     *join_target.answer.lock().unwrap() =
         crate::application::JoinAnswer::Refused(Refusal::InviteExpired);
     assert_eq!(
-        linked.join(&raw).await,
+        linked.join(&raw, &admin()).await,
         super::application::JoinOutcome::Refused(Refusal::InviteExpired)
     );
 }
@@ -1352,7 +1357,7 @@ async fn spec_entorg_028_join_reconciles_lost_response_against_destination_feed(
         policy: None,
     };
     let (_token, raw) = sample_invite_token("ent-e", dest_key);
-    let outcome = linked.join(&raw).await;
+    let outcome = linked.join(&raw, &admin()).await;
     assert!(
         matches!(
             outcome,
@@ -1369,7 +1374,7 @@ async fn spec_entorg_028_join_reconciles_lost_response_against_destination_feed(
 
 #[tokio::test]
 async fn spec_entorg_028_join_through_real_authority_calls_commits_and_switches() {
-    use crate::application::{AdminChange, AdminRelayAnswer, Answer};
+    use crate::application::{AdminRelayAnswer, Answer};
     use crate::domain::{AuthorityAddress, Revision};
 
     struct StaticClock(u64);
@@ -1379,7 +1384,7 @@ async fn spec_entorg_028_join_through_real_authority_calls_commits_and_switches(
         }
     }
 
-    let solo = world(of_one_world(&org("o1")).await, "solo-o1", &[]).await;
+    let solo = world(of_one_world(&org("o1")).await, "solo-o1", &[5]).await;
     solo.link.refresh().await;
     assert_eq!(
         solo.link.cache().held().unwrap().enterprise(),
@@ -1388,42 +1393,14 @@ async fn spec_entorg_028_join_through_real_authority_calls_commits_and_switches(
 
     let dest_clock: Arc<dyn Clock> = Arc::new(StaticClock(1_000_000));
     let dest_store = Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS, dest_clock.clone()));
-    let identity = IdentitySource {
-        issuer: Issuer::new("https://idp.example").unwrap(),
-        client: ClientId::new("client-1").unwrap(),
-        membership: MembershipSource::Roster,
-    };
-    let founder_id = crate::application::EnterpriseIdSource::person_id(&RandomIds);
     let served_record = EnterpriseRecord::served(ServedEnterprise {
         id: enterprise("ent-real"),
         name: EnterpriseName::new("Real Ent").unwrap(),
-        identity: identity.clone(),
-        founder: Founder {
-            person: founder_id.clone(),
-            binding: Binding {
-                issuer: identity.issuer.clone(),
-                client: identity.client.clone(),
-                subject: Subject::new("founder-sub").unwrap(),
-            },
-            email: None,
-            display_name: PersonName::new("Founder").unwrap(),
-        },
+        identity: identity(),
+        founder: None,
     });
     assert!(matches!(
         dest_store.found(served_record, &Actor::Authority).await,
-        StoreAnswer::Committed(_)
-    ));
-    let registered_of_one = EnterpriseRecord::of_one(EnterpriseOfOne {
-        id: enterprise("solo-o1"),
-        name: EnterpriseName::new("Org One").unwrap(),
-        identity,
-        organization: org("o1"),
-        organization_name: OrgName::new("Org One").unwrap(),
-        keys: OrgKeys::new(vec![DeviceKey::new([7; DeviceKey::LENGTH])]).unwrap(),
-        origin: None,
-    });
-    assert!(matches!(
-        dest_store.found(registered_of_one, &Actor::Authority).await,
         StoreAnswer::Committed(_)
     ));
     let dest_signer = Arc::new(AuthoritySigner::ephemeral("dest-real").unwrap());
@@ -1440,20 +1417,10 @@ async fn spec_entorg_028_join_through_real_authority_calls_commits_and_switches(
         dest_address,
     ));
     let invited = dest_calls
-        .answer(
-            &crate::application::Caller::Admin {
-                person: founder_id,
-                via: org("o1"),
-                enterprise: enterprise("ent-real"),
-            },
-            crate::application::Call::Admin {
-                expected: Revision::FIRST,
-                change: AdminChange::Invite {
-                    organization_name: OrgName::new("Org One").unwrap(),
-                    expires_at_ms: Milliseconds::new(2_000_000).unwrap(),
-                },
-                session: String::new(),
-            },
+        .invite_as_authority(
+            &enterprise("ent-real"),
+            OrgName::new("Org One").unwrap(),
+            Milliseconds::new(2_000_000).unwrap(),
             dest_clock.unix_milliseconds(),
         )
         .await;
@@ -1487,14 +1454,14 @@ async fn spec_entorg_028_join_through_real_authority_calls_commits_and_switches(
         admin_relay: std::sync::RwLock::new(None),
         policy: None,
     };
-    let outcome = linked.join(&raw).await;
+    let outcome = linked.join(&raw, &admin()).await;
     assert!(
         matches!(
             outcome,
             super::application::JoinOutcome::Joined { ref enterprise, .. }
             if enterprise == &EnterpriseId::new("ent-real").unwrap()
         ),
-        "empty org with registered of-one joins real served authority: got {outcome:?}"
+        "an organization the authority never heard of joins with an invite: got {outcome:?}"
     );
     assert_eq!(
         linked.link.cache().held().unwrap().enterprise(),
@@ -1503,8 +1470,14 @@ async fn spec_entorg_028_join_through_real_authority_calls_commits_and_switches(
     assert_eq!(
         dest_store.holder_of(&org("o1")).await.unwrap(),
         Some(enterprise("ent-real")),
-        "join retires solo-o1 and moves holder to ent-real"
     );
+    let record = dest_store
+        .read(&enterprise("ent-real"))
+        .await
+        .unwrap()
+        .unwrap();
+    let founder = PersonId::of(&binding("sub-5"));
+    assert_eq!(record.active_admins(), BTreeSet::from([founder]));
 }
 
 #[tokio::test]
@@ -2002,7 +1975,7 @@ async fn spec_entid_012_a_listing_without_a_name_keeps_the_held_one() {
             email: None,
             display_name: given,
             cursor: None,
-            minted: PersonId::from_random([9; 17]),
+            minted: PersonId::from_bytes([9; 17]),
         };
         committed(
             setup
@@ -2071,7 +2044,7 @@ async fn spec_entid_009_sign_in_waits_for_a_first_listing_and_refuses_a_delisted
         email: None,
         display_name: PersonName::new("Carol").unwrap(),
         cursor: None,
-        minted: PersonId::from_random([9; 17]),
+        minted: PersonId::from_bytes([9; 17]),
     };
 
     for _ in 0..2 {
@@ -2126,7 +2099,7 @@ async fn spec_entid_009_sign_in_waits_for_a_first_listing_and_refuses_a_delisted
             provider_role: None,
             email: None,
             display_name: PersonName::new("Founder").unwrap(),
-            minted: PersonId::from_random([8; 17]),
+            minted: PersonId::from_bytes([8; 17]),
         }],
         cursor: None,
         taken_at_ms: Milliseconds::new(1_000).unwrap(),

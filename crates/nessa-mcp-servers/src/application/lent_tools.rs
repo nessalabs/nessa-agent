@@ -11,6 +11,20 @@ pub struct LentToolsListed {
     pub tools: Vec<LentToolWords>,
 }
 
+pub fn lent_tool_named<'a>(
+    name: &str,
+    lent: impl Iterator<Item = &'a str> + Clone,
+) -> Option<usize> {
+    if let Some(full) = lent.clone().position(|one| one == name) {
+        return Some(full);
+    }
+    let mut own = lent
+        .enumerate()
+        .filter(|(_, one)| one.split_once('/').is_some_and(|(_, own)| own == name));
+    let (found, _) = own.next()?;
+    own.next().is_none().then_some(found)
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct LentToolWords {
     pub name: String,
@@ -57,5 +71,23 @@ impl fmt::Display for LentToolsFailure {
             Self::Refused { code, message } if message.is_empty() => f.write_str(code),
             Self::Refused { code, message } => write!(f, "{code}: {message}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spec_lent_002_a_tools_own_name_is_enough_while_no_other_has_it() {
+        let lent = ["nessa/look", "nessa/tap", "phones/tap", "phones/home"];
+        let named = |name| lent_tool_named(name, lent.into_iter());
+        assert_eq!(named("nessa/look"), Some(0));
+        assert_eq!(named("look"), Some(0));
+        assert_eq!(named("home"), Some(3));
+        assert_eq!(named("phones/tap"), Some(2));
+        assert_eq!(named("tap"), None);
+        assert_eq!(named("nessa/home"), None);
+        assert_eq!(named(""), None);
     }
 }

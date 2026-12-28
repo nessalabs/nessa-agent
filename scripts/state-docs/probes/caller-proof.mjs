@@ -47,6 +47,18 @@ export const probes = [
   },
   {
     document,
+    name: "Let an organization the store does not hold join without an issued invite",
+    expectedRules: ["NewcomerInvited"],
+    mutate: off("NewcomerNeedsInvite"),
+  },
+  {
+    document,
+    name: "Do not compare an unknown organization's signer with the keys it brings",
+    expectedRules: ["NewcomerKeysProven"],
+    mutate: off("NewcomerSignsAsItself"),
+  },
+  {
+    document,
     name: "Keep no seen set of (organization, nonce)",
     expectedRules: ["OnceWithinTerm"],
     mutate: off("NonceCache"),
@@ -68,6 +80,12 @@ export const probes = [
     name: "Witness: an honest join is accepted",
     expectedRules: ["Witness"],
     mutate: witness("WitnessJoin"),
+  },
+  {
+    document,
+    name: "Witness: an organization the store does not hold joins with an invite",
+    expectedRules: ["Witness"],
+    mutate: witness("WitnessNewcomer"),
   },
   {
     document,

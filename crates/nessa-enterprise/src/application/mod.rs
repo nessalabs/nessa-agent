@@ -11,6 +11,7 @@ pub use authority::{Authority, BindAnswer, MAX_ATTEMPTS};
 pub use caller::{
     AdminSessions, CallerCheck, CallerRefused, CheckedFrame, FrameProof, SessionRefused,
 };
+pub(crate) use calls::refused;
 pub use calls::{
     AdminChange, AdminPeoplePage, AdminPerson, AdminPersonOrg, Answer, AuthorityCalls, Call,
     Caller, ErrorCode, MAX_ADMIN_PEOPLE_PAGE, MAX_ADMIN_PEOPLE_QUERY_BYTES,

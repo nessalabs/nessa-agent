@@ -86,10 +86,6 @@ impl Counter {
 }
 
 impl EnterpriseIdSource for Counter {
-    fn person_id(&self) -> PersonId {
-        person(100 + self.people.fetch_add(1, Ordering::SeqCst))
-    }
-
     fn enterprise_id(&self) -> EnterpriseId {
         enterprise(&format!(
             "solo-{}",
@@ -308,6 +304,7 @@ impl World {
                         keys: OrgKeys::new(vec![signer_a.key()]).unwrap(),
                         origin: None,
                         people: JoiningPeople::new(Vec::new()).unwrap(),
+                        accepted_by: person(1),
                     },
                 },
                 NOW,
@@ -540,6 +537,7 @@ async fn spec_entorg_022_statement_for_another_org_refused() {
                     keys: OrgKeys::new(vec![world.signer_b.key()]).unwrap(),
                     origin: None,
                     people: JoiningPeople::new(Vec::new()).unwrap(),
+                    accepted_by: person(1),
                 },
             },
             NOW,
@@ -608,6 +606,7 @@ async fn spec_entorg_022_join_signed_by_held_of_one_key() {
         keys: OrgKeys::new(vec![new_key_b.key()]).unwrap(),
         origin: None,
         people: JoiningPeople::new(Vec::new()).unwrap(),
+        accepted_by: person(1),
     };
     let request = [0x41; 32];
     let frame = CheckedFrame {
@@ -644,6 +643,7 @@ async fn spec_entorg_022_join_signed_by_acceptance_key_refused() {
         keys: OrgKeys::new(vec![rogue.key()]).unwrap(),
         origin: None,
         people: JoiningPeople::new(Vec::new()).unwrap(),
+        accepted_by: person(1),
     };
     let request = [0x42; 32];
     let frame = CheckedFrame {
@@ -667,43 +667,124 @@ async fn spec_entorg_022_join_signed_by_acceptance_key_refused() {
     );
 }
 
-#[tokio::test]
-async fn spec_entorg_022_join_without_held_of_one_refused() {
-    let world = World::joined_a().await;
-    let inv_b = world.invite_for_b().await;
+fn newcomer_frame(
+    invite_id: &str,
+    keys: &OrgSigner,
+    signer: &OrgSigner,
+    nonce: Nonce,
+) -> CheckedFrame {
     let org_c = org("org-c");
-    let signer_c = OrgSigner::from_seed(30);
     let request = [0x43; 32];
-    let unheld_frame = CheckedFrame {
+    CheckedFrame {
         proof: seal_proof(ProofInput {
-            signer: &signer_c,
+            signer,
             statement_org: &org_c,
             channel: CHANNEL_B,
             aud: AUDIENCE,
             request,
             intent: None,
             issued_at_ms: NOW,
-            nonce: NONCE_1,
+            nonce,
         }),
         request,
         call: Call::Join {
             acceptance: Acceptance {
-                invite: inv_b.clone(),
+                invite: invite(invite_id),
                 enterprise: enterprise("ent-e"),
                 organization: org_c,
                 current_enterprise: enterprise("solo-c"),
-                keys: OrgKeys::new(vec![signer_c.key()]).unwrap(),
+                keys: OrgKeys::new(vec![keys.key()]).unwrap(),
                 origin: None,
                 people: JoiningPeople::new(Vec::new()).unwrap(),
+                accepted_by: person(1),
             },
         },
-    };
-    let checker = world.checker(FakeAdminSessions::default());
-    assert_eq!(
-        checker.check(&CHANNEL_B, &unheld_frame, NOW).await,
-        Err(CallerRefused::Unauthenticated)
-    );
+    }
+}
 
+#[tokio::test]
+async fn spec_entorg_034_unknown_organization_joins_with_an_invite() {
+    let world = World::joined_a().await;
+    let inv_b = world.invite_for_b().await;
+    let signer_c = OrgSigner::from_seed(30);
+    let frame = newcomer_frame(inv_b.as_str(), &signer_c, &signer_c, NONCE_1);
+    let checker = world.checker(FakeAdminSessions::default());
+    let caller = checker.check(&CHANNEL_B, &frame, NOW).await.unwrap();
+    assert_eq!(caller, Caller::Organization(org("org-c")));
+    assert!(matches!(
+        world.calls.answer(&caller, frame.call, NOW).await,
+        Answer::Committed(_)
+    ));
+}
+
+#[tokio::test]
+async fn spec_entorg_034_spent_invite_leaves_no_audit() {
+    let world = World::joined_a().await;
+    let inv_b = world.invite_for_b().await;
+    let signer = OrgSigner::from_seed(30);
+    let checker = world.checker(FakeAdminSessions::default());
+    let audited = || async { world.store.audit(&enterprise("ent-e")).await.unwrap().len() };
+    let before = audited().await;
+    let late = newcomer_frame(inv_b.as_str(), &signer, &signer, NONCE_1);
+    let mut late = late;
+    let expired_at = NOW + 60_000;
+    late.proof = seal_proof(ProofInput {
+        signer: &signer,
+        statement_org: &org("org-c"),
+        channel: CHANNEL_B,
+        aud: AUDIENCE,
+        request: late.request,
+        intent: None,
+        issued_at_ms: expired_at,
+        nonce: NONCE_1,
+    });
+    assert_eq!(
+        checker.check(&CHANNEL_B, &late, expired_at).await,
+        Err(CallerRefused::Invite(Refusal::InviteExpired))
+    );
+    let used = newcomer_frame("invite-1", &signer, &signer, NONCE_2);
+    assert_eq!(
+        checker.check(&CHANNEL_B, &used, NOW).await,
+        Err(CallerRefused::Invite(Refusal::InviteSpent))
+    );
+    assert_eq!(
+        checker.check(&CHANNEL_B, &used, NOW).await,
+        Err(CallerRefused::Invite(Refusal::InviteSpent)),
+        "a spent invite's nonce is not kept"
+    );
+    assert_eq!(audited().await, before);
+}
+
+#[tokio::test]
+async fn spec_entorg_034_unknown_organization_needs_an_invite_and_its_own_keys() {
+    let world = World::joined_a().await;
+    let inv_b = world.invite_for_b().await;
+    let signer_c = OrgSigner::from_seed(30);
+    let other = OrgSigner::from_seed(31);
+    let checker = world.checker(FakeAdminSessions::default());
+    let unknown_invite = newcomer_frame("inv-nobody", &signer_c, &signer_c, NONCE_1);
+    let others_keys = newcomer_frame(inv_b.as_str(), &signer_c, &other, NONCE_2);
+    let mut other_enterprise = newcomer_frame(inv_b.as_str(), &signer_c, &signer_c, NONCE_1);
+    if let Call::Join { acceptance } = &mut other_enterprise.call {
+        acceptance.enterprise = enterprise("solo-b");
+    }
+    let mut not_a_join = newcomer_frame(inv_b.as_str(), &signer_c, &signer_c, NONCE_1);
+    not_a_join.call = Call::Leave {
+        organization: org("org-c"),
+    };
+    for frame in [unknown_invite, others_keys, other_enterprise, not_a_join] {
+        assert_eq!(
+            checker.check(&CHANNEL_B, &frame, NOW).await,
+            Err(CallerRefused::Unauthenticated)
+        );
+    }
+}
+
+#[tokio::test]
+async fn spec_entorg_022_join_from_a_served_enterprise_refused() {
+    let world = World::joined_a().await;
+    let inv_b = world.invite_for_b().await;
+    let checker = world.checker(FakeAdminSessions::default());
     let already_served_frame = CheckedFrame {
         proof: seal_proof(ProofInput {
             signer: &world.signer_a,
@@ -725,6 +806,7 @@ async fn spec_entorg_022_join_without_held_of_one_refused() {
                 keys: OrgKeys::new(vec![world.signer_a.key()]).unwrap(),
                 origin: None,
                 people: JoiningPeople::new(Vec::new()).unwrap(),
+                accepted_by: person(1),
             },
         },
     };
@@ -874,6 +956,7 @@ async fn spec_entorg_022_admin_not_member_of_via_refused() {
                     keys: OrgKeys::new(vec![world.signer_b.key()]).unwrap(),
                     origin: None,
                     people: JoiningPeople::new(Vec::new()).unwrap(),
+                    accepted_by: person(1),
                 },
             },
             NOW,
@@ -1114,6 +1197,7 @@ async fn join_statement_org_and_current_enterprise_mismatch_refused() {
                 keys: OrgKeys::new(vec![world.signer_b.key()]).unwrap(),
                 origin: None,
                 people: JoiningPeople::new(Vec::new()).unwrap(),
+                accepted_by: person(1),
             },
         },
     };
@@ -1143,6 +1227,7 @@ async fn join_statement_org_and_current_enterprise_mismatch_refused() {
                 keys: OrgKeys::new(vec![world.signer_b.key()]).unwrap(),
                 origin: None,
                 people: JoiningPeople::new(Vec::new()).unwrap(),
+                accepted_by: person(1),
             },
         },
     };
@@ -1358,23 +1443,9 @@ async fn shorter_lived_duplicate_nonce_preserves_original_expiry() {
     );
 }
 
-struct StaticWorkloadIdentity(nessa_deployment::application::WorkloadCredentials);
-
-#[async_trait]
-impl nessa_deployment::application::WorkloadIdentity for StaticWorkloadIdentity {
-    async fn credentials(
-        &self,
-    ) -> Result<
-        nessa_deployment::application::WorkloadCredentials,
-        nessa_deployment::application::IdentityUnavailable,
-    > {
-        Ok(self.0.clone())
-    }
-}
-
 struct TestPki {
-    server_creds: nessa_deployment::application::WorkloadCredentials,
-    client_creds: nessa_deployment::application::WorkloadCredentials,
+    server_chain_pem: Vec<u8>,
+    server_key_pem: Vec<u8>,
     server_root_spki: Digest,
 }
 
@@ -1398,42 +1469,14 @@ fn generate_pki(server_dns: &str) -> TestPki {
         .signed_by(&server_leaf_key, &server_ca_issuer)
         .unwrap();
 
-    let mut client_ca_params = CertificateParams::new(Vec::new()).unwrap();
-    client_ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-    client_ca_params
-        .distinguished_name
-        .push(DnType::CommonName, "Client CA");
-    let client_ca_key = KeyPair::generate().unwrap();
-    let client_ca_cert = client_ca_params.self_signed(&client_ca_key).unwrap();
-    let client_ca_issuer = Issuer::from_params(&client_ca_params, &client_ca_key);
-
-    let client_leaf_params = CertificateParams::new(vec!["gateway.internal".to_owned()]).unwrap();
-    let client_leaf_key = KeyPair::generate().unwrap();
-    let client_leaf_cert = client_leaf_params
-        .signed_by(&client_leaf_key, &client_ca_issuer)
-        .unwrap();
-
     let server_chain = format!("{}\n{}", server_leaf_cert.pem(), server_ca_cert.pem());
     let server_root_der = CertificateDer::from_pem_slice(server_ca_cert.pem().as_bytes()).unwrap();
     let server_root_spki =
         nessa_enterprise::infrastructure::served::tls::spki_sha256(&server_root_der).unwrap();
 
-    let server_creds = nessa_deployment::application::WorkloadCredentials {
-        certificate_chain_pem: server_chain.into_bytes(),
-        private_key_pem: server_leaf_key.serialize_pem().into_bytes(),
-        trust_roots_pem: client_ca_cert.pem().into_bytes(),
-        peer_name: "gateway.internal".to_owned(),
-    };
-    let client_creds = nessa_deployment::application::WorkloadCredentials {
-        certificate_chain_pem: format!("{}\n{}", client_leaf_cert.pem(), client_ca_cert.pem())
-            .into_bytes(),
-        private_key_pem: client_leaf_key.serialize_pem().into_bytes(),
-        trust_roots_pem: client_ca_cert.pem().into_bytes(),
-        peer_name: server_dns.to_owned(),
-    };
     TestPki {
-        server_creds,
-        client_creds,
+        server_chain_pem: server_chain.into_bytes(),
+        server_key_pem: server_leaf_key.serialize_pem().into_bytes(),
         server_root_spki,
     }
 }
@@ -1441,7 +1484,7 @@ fn generate_pki(server_dns: &str) -> TestPki {
 type RawHandler = Arc<dyn Fn(Digest, String) -> (http::StatusCode, String) + Send + Sync>;
 
 async fn spawn_mtls_server(
-    server_creds: &nessa_deployment::application::WorkloadCredentials,
+    pki: &TestPki,
     handler: RawHandler,
 ) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
     use http_body_util::{BodyExt, Full};
@@ -1452,8 +1495,12 @@ async fn spawn_mtls_server(
     use tokio::net::TcpListener;
     use tokio_rustls::TlsAcceptor;
 
-    let accepting = nessa_enterprise::infrastructure::served::tls::accepting(server_creds).unwrap();
-    let acceptor = TlsAcceptor::from(accepting.config);
+    let (accepting, _) = nessa_enterprise::infrastructure::served::tls::accepting_any_client(
+        &pki.server_chain_pem,
+        &pki.server_key_pem,
+    )
+    .unwrap();
+    let acceptor = TlsAcceptor::from(accepting);
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let handle = tokio::spawn(async move {
@@ -1494,7 +1541,7 @@ async fn spawn_mtls_server(
 }
 
 async fn spawn_real_authority_server(
-    server_creds: &nessa_deployment::application::WorkloadCredentials,
+    pki: &TestPki,
     checker: Arc<ServedCallerCheck>,
     calls: Arc<AuthorityCalls>,
     clock: Arc<TestClock>,
@@ -1508,8 +1555,12 @@ async fn spawn_real_authority_server(
     use tokio::net::TcpListener;
     use tokio_rustls::TlsAcceptor;
 
-    let accepting = nessa_enterprise::infrastructure::served::tls::accepting(server_creds).unwrap();
-    let acceptor = TlsAcceptor::from(accepting.config);
+    let (accepting, _) = nessa_enterprise::infrastructure::served::tls::accepting_any_client(
+        &pki.server_chain_pem,
+        &pki.server_key_pem,
+    )
+    .unwrap();
+    let acceptor = TlsAcceptor::from(accepting);
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let handle = tokio::spawn(async move {
@@ -1547,6 +1598,10 @@ async fn spawn_real_authority_server(
                                         Err(CallerRefused::Unauthenticated) => Answer::Error {
                                             code: ErrorCode::Unauthenticated,
                                             message: "unauthenticated".to_owned(),
+                                        },
+                                        Err(CallerRefused::Invite(refusal)) => Answer::Error {
+                                            code: ErrorCode::Refused(refusal),
+                                            message: refusal.as_str().to_owned(),
                                         },
                                         Err(CallerRefused::SessionInvalid) => Answer::Error {
                                             code: ErrorCode::SessionInvalid,
@@ -1590,7 +1645,6 @@ async fn spawn_real_authority_server(
 }
 
 fn served_client(
-    pki: &TestPki,
     addr: std::net::SocketAddr,
     signer: Arc<OrgSigner>,
     organization: OrganizationId,
@@ -1602,7 +1656,6 @@ fn served_client(
     nessa_enterprise::infrastructure::served::client::ServedAuthority::new(
         address,
         pins,
-        Arc::new(StaticWorkloadIdentity(pki.client_creds.clone())),
         signer,
         organization,
         clock,
@@ -1626,7 +1679,7 @@ async fn spec_entorg_024_same_answers_as_in_process() {
     let fixed_answer: Arc<std::sync::Mutex<Option<Answer>>> = Arc::new(std::sync::Mutex::new(None));
     let slot = fixed_answer.clone();
     let (addr, server) = spawn_mtls_server(
-        &pki.server_creds,
+        &pki,
         Arc::new(move |_channel, text| {
             let req = decode_request(&text).unwrap();
             let answer = slot.lock().unwrap().clone().unwrap();
@@ -1638,14 +1691,7 @@ async fn spec_entorg_024_same_answers_as_in_process() {
     )
     .await;
 
-    let client = served_client(
-        &pki,
-        addr,
-        signer,
-        org("org-a"),
-        clock,
-        pki.server_root_spki,
-    );
+    let client = served_client(addr, signer, org("org-a"), clock, pki.server_root_spki);
 
     let cases = vec![
         Answer::Committed(Revision::new(2).unwrap()),
@@ -1728,7 +1774,6 @@ async fn spec_entorg_024_transport_down_unreachable() {
     drop(listener);
 
     let client = served_client(
-        &pki,
         closed_addr,
         Arc::new(OrgSigner::from_seed(10)),
         org("org-a"),
@@ -1766,6 +1811,7 @@ async fn spec_entorg_024_transport_down_unreachable() {
                 keys: OrgKeys::new(vec![OrgSigner::from_seed(10).key()]).unwrap(),
                 origin: None,
                 people: JoiningPeople::new(Vec::new()).unwrap(),
+                accepted_by: person(1),
             })
             .await,
         JoinAnswer::Unreachable
@@ -1837,10 +1883,8 @@ async fn spec_entorg_024_busy_after_retries() {
         Arc::new(SIGNER.clone()),
         nessa_enterprise::domain::AuthorityAddress::new(audience(AUDIENCE), pki.server_root_spki),
     ));
-    let (addr, server) =
-        spawn_real_authority_server(&pki.server_creds, checker, calls, clock.clone()).await;
+    let (addr, server) = spawn_real_authority_server(&pki, checker, calls, clock.clone()).await;
     let client = served_client(
-        &pki,
         addr,
         Arc::new(world.signer_a),
         world.org_a.clone(),
@@ -1924,10 +1968,8 @@ async fn spec_entorg_024_holder_gone_after_lookup_unreachable() {
         Arc::new(SIGNER.clone()),
         nessa_enterprise::domain::AuthorityAddress::new(audience(AUDIENCE), pki.server_root_spki),
     ));
-    let (addr, server) =
-        spawn_real_authority_server(&pki.server_creds, checker, calls, clock.clone()).await;
+    let (addr, server) = spawn_real_authority_server(&pki, checker, calls, clock.clone()).await;
     let client = served_client(
-        &pki,
         addr,
         Arc::new(world.signer_a),
         world.org_a.clone(),
@@ -1954,12 +1996,11 @@ async fn spec_entorg_024_malformed_answer_unreachable() {
     let clock = Arc::new(TestClock::default());
     clock.set(NOW);
     let (addr, server) = spawn_mtls_server(
-        &pki.server_creds,
+        &pki,
         Arc::new(|_channel, _text| (http::StatusCode::OK, "{not valid json".to_owned())),
     )
     .await;
     let client = served_client(
-        &pki,
         addr,
         Arc::new(OrgSigner::from_seed(10)),
         org("org-a"),
@@ -1996,12 +2037,10 @@ async fn spec_entorg_024_unauthenticated_refused() {
         Arc::new(SIGNER.clone()),
         nessa_enterprise::domain::AuthorityAddress::new(audience(AUDIENCE), pki.server_root_spki),
     ));
-    let (addr, server) =
-        spawn_real_authority_server(&pki.server_creds, checker, calls, clock.clone()).await;
+    let (addr, server) = spawn_real_authority_server(&pki, checker, calls, clock.clone()).await;
 
     let wrong_signer = Arc::new(OrgSigner::from_seed(99));
     let client = served_client(
-        &pki,
         addr,
         wrong_signer,
         world.org_a.clone(),
@@ -2057,8 +2096,7 @@ async fn spec_entorg_024_pinned_from_invite() {
         Arc::new(SIGNER.clone()),
         address.clone(),
     ));
-    let (addr, server) =
-        spawn_real_authority_server(&pki.server_creds, checker, calls, clock.clone()).await;
+    let (addr, server) = spawn_real_authority_server(&pki, checker, calls, clock.clone()).await;
 
     let token = InviteToken {
         enterprise: enterprise("ent-e"),
@@ -2076,7 +2114,6 @@ async fn spec_entorg_024_pinned_from_invite() {
     let client = nessa_enterprise::infrastructure::served::client::ServedAuthority::new(
         token.authority.clone(),
         pins,
-        Arc::new(StaticWorkloadIdentity(pki.client_creds.clone())),
         Arc::new(world.signer_a),
         world.org_a.clone(),
         clock,
@@ -2120,11 +2157,9 @@ async fn spec_entorg_024_wrong_tls_root_unreachable() {
         Arc::new(SIGNER.clone()),
         nessa_enterprise::domain::AuthorityAddress::new(audience(AUDIENCE), pki.server_root_spki),
     ));
-    let (addr, server) =
-        spawn_real_authority_server(&pki.server_creds, checker, calls, clock.clone()).await;
+    let (addr, server) = spawn_real_authority_server(&pki, checker, calls, clock.clone()).await;
 
     let client = served_client(
-        &pki,
         addr,
         Arc::new(world.signer_a),
         world.org_a.clone(),
@@ -2151,7 +2186,7 @@ async fn spec_entorg_024_join_port_mapping() {
     let fixed_answer: Arc<std::sync::Mutex<Option<Answer>>> = Arc::new(std::sync::Mutex::new(None));
     let slot = fixed_answer.clone();
     let (addr, server) = spawn_mtls_server(
-        &pki.server_creds,
+        &pki,
         Arc::new(move |_channel, text| {
             let req = decode_request(&text).unwrap();
             let answer = slot.lock().unwrap().clone().unwrap();
@@ -2164,7 +2199,6 @@ async fn spec_entorg_024_join_port_mapping() {
     .await;
 
     let client = served_client(
-        &pki,
         addr,
         signer.clone(),
         org("org-b"),
@@ -2179,6 +2213,7 @@ async fn spec_entorg_024_join_port_mapping() {
         keys: OrgKeys::new(vec![signer.key()]).unwrap(),
         origin: None,
         people: JoiningPeople::new(Vec::new()).unwrap(),
+        accepted_by: person(1),
     };
 
     let cases: Vec<(Answer, JoinAnswer)> = vec![
@@ -2248,12 +2283,11 @@ async fn served_client_edge_cases_non_200_wrong_id_wrong_host_and_org_mismatch()
     let signer = Arc::new(OrgSigner::from_seed(10));
 
     let (status_addr, status_srv) = spawn_mtls_server(
-        &pki.server_creds,
+        &pki,
         Arc::new(|_channel, _text| (http::StatusCode::INTERNAL_SERVER_ERROR, "{}".to_owned())),
     )
     .await;
     let status_client = served_client(
-        &pki,
         status_addr,
         signer.clone(),
         org("org-a"),
@@ -2267,7 +2301,7 @@ async fn served_client_edge_cases_non_200_wrong_id_wrong_host_and_org_mismatch()
     status_srv.abort();
 
     let (id_addr, id_srv) = spawn_mtls_server(
-        &pki.server_creds,
+        &pki,
         Arc::new(|_channel, _text| {
             let body = encode_response(&Response {
                 id: "wrong-id".to_owned(),
@@ -2280,7 +2314,6 @@ async fn served_client_edge_cases_non_200_wrong_id_wrong_host_and_org_mismatch()
     )
     .await;
     let id_client = served_client(
-        &pki,
         id_addr,
         signer.clone(),
         org("org-a"),
@@ -2294,12 +2327,11 @@ async fn served_client_edge_cases_non_200_wrong_id_wrong_host_and_org_mismatch()
     id_srv.abort();
 
     let (host_addr, host_srv) = spawn_mtls_server(
-        &wrong_host_pki.server_creds,
+        &wrong_host_pki,
         Arc::new(|_channel, _text| (http::StatusCode::OK, "{}".to_owned())),
     )
     .await;
     let host_client = served_client(
-        &wrong_host_pki,
         host_addr,
         signer.clone(),
         org("org-a"),
@@ -2482,15 +2514,9 @@ async fn spec_entorg_028_served_authority_relays_admin_over_mtls() {
         world.store.clone(),
         Arc::new(sessions),
     ));
-    let (addr, server) = spawn_real_authority_server(
-        &pki.server_creds,
-        checker,
-        Arc::new(world.calls),
-        clock.clone(),
-    )
-    .await;
+    let (addr, server) =
+        spawn_real_authority_server(&pki, checker, Arc::new(world.calls), clock.clone()).await;
     let client = served_client(
-        &pki,
         addr,
         Arc::new(world.signer_a),
         world.org_a.clone(),

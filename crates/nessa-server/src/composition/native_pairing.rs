@@ -419,6 +419,8 @@ pub(super) struct BoundNative {
     dial_address: Option<SocketAddr>,
     #[cfg(unix)]
     tunnel: Option<(TunnelIngress, super::tunnel::PreparedTunnel)>,
+    tasks: nessa_deployment::infrastructure::TermTasks,
+    cleanup_tasks: nessa_deployment::infrastructure::TermTasks,
 }
 
 impl BoundNative {
@@ -528,11 +530,12 @@ pub(super) async fn bind(
     let connections = Arc::new(connections);
     let (joined, relayed) = mpsc::channel::<Relayed<TcpStream, RelayPermit>>(RELAY_CAPACITY);
     let (published_tx, published) = watch::channel(None);
+    let tasks = nessa_deployment::infrastructure::TermTasks::new();
     #[cfg(unix)]
     if let Some(prepared) = tunnel.as_ref() {
         let mut status = prepared.view().status;
         let publish = published_tx.clone();
-        tokio::spawn(async move {
+        tasks.spawn_future(async move {
             loop {
                 let next = match status.borrow().clone() {
                     nessa_device_pairing::tunnel::application::TunnelStatus::Ready(address) => {
@@ -586,6 +589,7 @@ pub(super) async fn bind(
     let _published = published_tx;
     #[cfg_attr(not(unix), allow(unused_variables))]
     let (joined, tunneled) = mpsc::channel::<Tunneled>(TUNNEL_CAPACITY);
+    let cleanup_tasks = nessa_deployment::infrastructure::TermTasks::new();
     #[cfg(unix)]
     let tunnel = match tunnel.filter(|tunnel| tunnel.setting().is_some()) {
         Some(tunnel) => match TcpListener::bind(tunnel.ingress()).await {
@@ -604,7 +608,7 @@ pub(super) async fn bind(
                     %error,
                     "the tunnel's ingress cannot be bound; the tunnel is not started"
                 );
-                tunnel.ingress_failed();
+                tunnel.ingress_failed_on(&cleanup_tasks);
                 None
             }
         },
@@ -631,6 +635,8 @@ pub(super) async fn bind(
         dial_address,
         #[cfg(unix)]
         tunnel,
+        tasks,
+        cleanup_tasks,
     })
 }
 
@@ -669,6 +675,8 @@ pub(super) struct RunningNative {
     lan: Option<LanTask>,
     announced: Option<Box<dyn Announced>>,
     tunnel: Option<RunningTunnel>,
+    tasks: nessa_deployment::infrastructure::TermTasks,
+    cleanup_tasks: nessa_deployment::infrastructure::TermTasks,
 }
 
 struct RunningTunnel {
@@ -712,6 +720,8 @@ pub(super) fn start(
         relays,
         #[cfg(unix)]
         tunnel,
+        tasks,
+        cleanup_tasks,
         ..
     } = bound;
     #[cfg(unix)]
@@ -753,6 +763,8 @@ pub(super) fn start(
         announced,
         lan,
         tunnel,
+        tasks,
+        cleanup_tasks,
     }
 }
 
@@ -774,6 +786,7 @@ impl RunningNative {
         if let Some(lan) = &self.lan {
             lan.signal_stop();
         }
+        self.tasks.end();
     }
 
     pub(super) async fn join(mut self) -> Result<(), NativeShutdownFailure> {
@@ -798,6 +811,10 @@ impl RunningNative {
                 }
             }
         }
+        let _ = self
+            .cleanup_tasks
+            .drain(std::time::Duration::from_secs(10))
+            .await;
         let drained = match self.task.await {
             Ok(_) => Ok(()),
             Err(error) => Err(NativeShutdownFailure::ListenerFault(if error.is_panic() {

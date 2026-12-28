@@ -5,33 +5,36 @@ use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::sessions::{InvocationRecord, SessionSnapshot};
 use nessa_types::agents::AgentId;
 
+pub(in crate::application::service) fn settled_sign_in(
+    snapshot: &SessionSnapshot,
+    execution: &str,
+) -> Option<(Option<u64>, TurnSignIn)> {
+    let invocation = snapshot
+        .invocations
+        .iter()
+        .find(|record| record.request.execution_id.as_str() == execution)?;
+    let outcome = sign_in_outcome(invocation)?;
+    let settled_at_ms = invocation
+        .scheduling
+        .iter()
+        .rev()
+        .find_map(|edge| edge.at_ms);
+    Some((settled_at_ms, outcome))
+}
+
 impl ConversationService {
     pub(in crate::application::service) fn report_sign_in(
         &self,
         agent: AgentId,
-        snapshot: Option<&SessionSnapshot>,
-        execution: &str,
+        settled: Option<(Option<u64>, TurnSignIn)>,
     ) {
         let Some(reports) = self.inner.sending.sign_in_reports.get() else {
             return;
         };
-        let Some(invocation) = snapshot.and_then(|snapshot| {
-            snapshot
-                .invocations
-                .iter()
-                .find(|record| record.request.execution_id.as_str() == execution)
-        }) else {
+        let Some((settled_at_ms, outcome)) = settled else {
             return;
         };
-        let Some(outcome) = sign_in_outcome(invocation) else {
-            return;
-        };
-        let settled_at_ms = invocation
-            .scheduling
-            .iter()
-            .rev()
-            .find_map(|edge| edge.at_ms)
-            .unwrap_or_else(|| self.inner.clock.unix_milliseconds());
+        let settled_at_ms = settled_at_ms.unwrap_or_else(|| self.inner.clock.unix_milliseconds());
         reports.turn_settled(agent, settled_at_ms, outcome);
     }
 

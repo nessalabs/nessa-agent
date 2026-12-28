@@ -76,7 +76,7 @@ impl ConversationService {
         }
         let (release, released) = oneshot::channel();
         let mut retired = self.inner.retired.subscribe();
-        tokio::spawn(async move {
+        self.spawn_task(async move {
             tokio::select! {
                 _ = released => {}
                 _ = retired.wait_for(|retired| *retired) => {}

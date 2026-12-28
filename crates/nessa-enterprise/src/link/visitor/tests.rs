@@ -102,7 +102,7 @@ fn org(name: &str) -> OrganizationId {
 }
 
 fn person(seed: u8) -> PersonId {
-    PersonId::from_random([seed; 17])
+    PersonId::from_bytes([seed; 17])
 }
 
 fn group(id: &str) -> GroupId {
@@ -686,7 +686,7 @@ async fn spec_visit008_unlink_leaves_visitors() {
         .await
         .unwrap();
 
-    let other_subject = ShareSubject::Person(PersonId::from_random([99; 17]));
+    let other_subject = ShareSubject::Person(PersonId::from_bytes([99; 17]));
     fx.offers.offer(other_subject.clone());
     fx.offers.withdraw(&other_subject);
 

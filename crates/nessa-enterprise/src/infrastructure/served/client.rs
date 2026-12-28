@@ -20,7 +20,6 @@ use nessa_auth::adapters::org_statement::{self, StatementSigner};
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, MAX_CALL_LIFE_MS};
 use nessa_auth::domain::{OrganizationId, PersonName};
-use nessa_deployment::application::WorkloadIdentity;
 use rustls::pki_types::ServerName;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -34,7 +33,6 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 pub struct ServedAuthority {
     address: AuthorityAddress,
     pins: TlsRootPins,
-    identity: Arc<dyn WorkloadIdentity>,
     signer: Arc<dyn StatementSigner>,
     organization: OrganizationId,
     clock: Arc<dyn Clock>,
@@ -47,7 +45,6 @@ impl ServedAuthority {
     pub fn new(
         address: AuthorityAddress,
         pins: TlsRootPins,
-        identity: Arc<dyn WorkloadIdentity>,
         signer: Arc<dyn StatementSigner>,
         organization: OrganizationId,
         clock: Arc<dyn Clock>,
@@ -55,7 +52,6 @@ impl ServedAuthority {
         Self {
             address,
             pins,
-            identity,
             signer,
             organization,
             clock,
@@ -105,8 +101,7 @@ impl ServedAuthority {
     }
 
     async fn send_once(&self, call: Call, intent: Option<[u8; 32]>) -> Option<Answer> {
-        let credentials = self.identity.credentials().await.ok()?;
-        let dialing = tls::dialing_pinned(&credentials, self.pins.clone()).ok()?;
+        let dialing = tls::dialing_pinned(self.pins.clone()).ok()?;
         let uri: Uri = self.address.origin().as_str().parse().ok()?;
         let authority = uri.authority()?;
         let host = authority.host().trim_matches(['[', ']']);

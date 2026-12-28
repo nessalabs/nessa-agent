@@ -27,6 +27,7 @@ nessa-chat-ports = { path = "../nessa-chat-ports" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-attachments = { path = "../nessa-attachments" }
 nessa-changes = { path = "../nessa-changes" }
+nessa-deployment = { path = "../nessa-deployment" }
 nessa-deployment-core = { path = "../nessa-deployment-core" }
 nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-auth = { path = "../nessa-auth" }

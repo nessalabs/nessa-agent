@@ -9,8 +9,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-pub const LENT_TOOLS_SOCKET_VARIABLE: &str = "NESSA_TOOL_SOCKET";
-pub const LENT_TOOLS_PASS_VARIABLE: &str = "NESSA_TOOL_PASS";
+pub use nessa_types::mcp::{LENT_TOOLS_PASS_VARIABLE, LENT_TOOLS_SOCKET_VARIABLE};
 
 pub trait TokenSource: Send + Sync {
     fn fill(&self, bytes: &mut [u8; 32]) -> Result<(), String>;
@@ -44,6 +43,7 @@ enum Opens {
 struct Pass {
     owner: McpOwner,
     opens: Opens,
+    shell: Vec<(String, String)>,
 }
 
 impl ConversationGrants {
@@ -71,6 +71,13 @@ impl ConversationGrants {
 
     pub fn borrower(&self, token: &str) -> Option<McpOwner> {
         self.opened_by(token, Opens::LentTools)
+    }
+
+    pub fn shell_environment(&self, token: &str) -> Vec<(String, String)> {
+        let live = self.inner.live.lock().expect("grants");
+        live.get(&TokenDigest::of(token))
+            .map(|pass| pass.shell.clone())
+            .unwrap_or_default()
     }
 
     fn opened_by(&self, token: &str, opens: Opens) -> Option<McpOwner> {
@@ -113,20 +120,21 @@ impl StandInGrants for ConversationGrants {
         let mut digests = vec![digest];
         let mut agent_environment = Vec::new();
         let mut live = self.inner.live.lock().expect("grants");
-        let pass = |opens| Pass {
+        let pass = |opens, shell| Pass {
             owner: owner.clone(),
             opens,
+            shell,
         };
-        live.insert(digest, pass(Opens::Servers));
         if let Some((socket, token)) = self.lending_pass() {
             let digest = TokenDigest::of(&token);
-            live.insert(digest, pass(Opens::LentTools));
+            live.insert(digest, pass(Opens::LentTools, Vec::new()));
             digests.push(digest);
             agent_environment = vec![
                 (LENT_TOOLS_SOCKET_VARIABLE.to_owned(), socket),
                 (LENT_TOOLS_PASS_VARIABLE.to_owned(), token),
             ];
         }
+        live.insert(digest, pass(Opens::Servers, agent_environment.clone()));
         drop(live);
         let grant = owner.stand_in_grant(
             vec![(MCP_SESSION_VARIABLE.to_owned(), token)],

@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../clock"
 import type { PictureReader, SimulatorsSource } from "../application/ports"
+import type { AgentUse } from "../model/agent-touch"
 import type { PhoneInput } from "../model/phone-inputs"
 import type { PhonesListed } from "../model/phones"
 import { sampleSimulators } from "../testing"
@@ -68,7 +69,7 @@ function phones(mac: Partial<PhonesListed> = {}) {
 async function show(source: SimulatorsSource, beside?: string, isPut = true) {
   const onBeside = vi.fn(async () => isPut)
   const onTurnedOff = vi.fn()
-  const draw = (at: string | undefined, isChatKnown = true) =>
+  const draw = (at: string | undefined, isChatKnown = true, agentUse?: AgentUse) =>
     act(async () =>
       root.render(
         <ClockProvider now={() => now} elapsed={() => now}>
@@ -76,6 +77,7 @@ async function show(source: SimulatorsSource, beside?: string, isPut = true) {
             here={{ source, draw: () => ({ draw: async () => {}, close: () => {} }) }}
             isChatKnown={isChatKnown}
             beside={at}
+            agentUse={agentUse}
             onBeside={onBeside}
             onTurnedOff={onTurnedOff}
           >
@@ -470,4 +472,59 @@ it("[SIMVIEW-004|test|focus] keeps the focus on the phone from Start to its pict
   await pass(600)
   await pass(0)
   expect(document.activeElement).toBe(screen())
+})
+
+const arrow = () => host.querySelector<HTMLElement>("[data-agent-arrow]")
+const tapped = (number: number, x: number, y: number): AgentUse => ({
+  number,
+  tool: "tap",
+  sent: [
+    { name: "x", value: x },
+    { name: "y", value: y },
+  ],
+})
+
+it("[SIMVIEW-012|test|tap] shows the agent's arrow and a touch where it tapped, and then neither", async () => {
+  const { source } = phones(on("17"))
+  const { draw } = await show(source, "17")
+  await draw("17", true, tapped(1, 5000, 2500))
+  expect(arrow()?.style.transform).toBe("translate(50%, 25%)")
+  expect(host.querySelector(".phone-touched")).toBeNull()
+  await pass(200)
+  const touch = host.querySelector<HTMLElement>(".phone-touched")
+  expect([touch?.style.left, touch?.style.top]).toEqual(["50%", "25%"])
+  await draw("17", true, tapped(2, 1000, 9000))
+  expect(arrow()?.style.transform).toBe("translate(10%, 90%)")
+  await pass(450)
+  await pass(5_900)
+  expect(arrow()?.dataset.agentArrow).toBe("resting")
+  await pass(150)
+  expect(arrow()?.dataset.agentArrow).toBe("leaving")
+  await pass(200)
+  expect(arrow()).toBeNull()
+})
+
+it("[SIMVIEW-012|test|leaves] stays when the window is hidden and shown again", async () => {
+  const { source } = phones(on("17"))
+  const { draw } = await show(source, "17")
+  await draw("17", true, tapped(1, 5000, 2500))
+  await pass(200)
+  const visibility = vi.spyOn(document, "visibilityState", "get")
+  for (const now of ["hidden", "visible"] as const) {
+    visibility.mockReturnValue(now)
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")))
+  }
+  visibility.mockRestore()
+  expect(arrow()?.dataset.agentArrow).toBe("resting")
+})
+
+it("[SIMVIEW-012|test|not-the-past] shows nothing of what the agent did before the view opened", async () => {
+  const { source } = phones(on("17"))
+  await show(source)
+  const { draw } = await show(source)
+  await act(async () => root.render(null))
+  await draw("17", true, tapped(3, 5000, 2500))
+  await pass(300)
+  expect(screen()).toBeDefined()
+  expect(arrow()).toBeNull()
 })

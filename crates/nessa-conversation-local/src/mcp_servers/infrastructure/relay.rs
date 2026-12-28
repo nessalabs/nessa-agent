@@ -10,7 +10,7 @@ use nessa_mcp_authorization::application::team_connectors::ConnectorId;
 use nessa_mcp_servers::application::{BuiltInServer, TeamSession, TeamStandIn};
 use nessa_mcp_servers::domain::{
     admit, configuration_digest, remote_configuration_digest, team_configuration_digest,
-    ConfigurationKey, StandInRefusal,
+    ConfigurationKey, StandInRefusal, MANAGED_SERVER_NAME,
 };
 use nessa_telemetry::Runs;
 use serde::{Deserialize, Serialize};
@@ -413,6 +413,11 @@ impl Relay {
                 }))
             }
             None => owner,
+        };
+        let owner = if origin.is_none() && hello.server == MANAGED_SERVER_NAME {
+            owner.handing(self.grants.shell_environment(&hello.session))
+        } else {
+            owner
         };
         let session = match self.open_admitted(&admitted, owner).await {
             Ok(session) => session,

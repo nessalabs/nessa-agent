@@ -61,6 +61,7 @@ pub(super) struct Inputs<'a> {
     pub(super) policy: Arc<dyn PolicyEvaluator>,
     pub(super) native: Option<&'a super::native_pairing::PreparedNative>,
     pub(super) copies_store: Option<nessa_data::SqlStore>,
+    pub(super) scheduler: &'a dyn nessa_deployment::application::Scheduler,
 }
 
 pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
@@ -73,6 +74,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         policy,
         native,
         copies_store,
+        scheduler,
     } = inputs;
     let config = match std::env::var_os("NESSA_CLOUD_APP") {
         None => NessaCloudConfig::released(),
@@ -119,10 +121,10 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         callbacks: Arc::new(LoopbackCloudCallbacks),
         audit: audit.clone(),
     }));
-    tokio::spawn(nessa_telemetry::background(
+    scheduler.spawn(
         "cloud_connection",
-        NessaCloudConnections::run(Arc::downgrade(&connections)),
-    ));
+        Box::pin(NessaCloudConnections::run(Arc::downgrade(&connections))),
+    );
 
     let signed_in = Arc::new(SignedIn::new(Arc::new(CloudSignIns {
         access: vault_access.clone(),
@@ -147,6 +149,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         calls: calls.clone(),
         clock: clock.clone(),
         copies: locks.clone(),
+        scheduler,
     });
     let copies = copies_store.map(|store| {
         super::cloud_copies::compose(super::cloud_copies::Inputs {
@@ -155,6 +158,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
             account: &account_key,
             locks: &locks,
             artifacts: copied_artifacts.clone(),
+            scheduler,
         })
     });
 
@@ -171,10 +175,10 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
     }));
     let watcher: Arc<dyn CloudConnectionWatcher> = directory.clone();
     connections.add_watcher(Arc::downgrade(&watcher));
-    tokio::spawn(nessa_telemetry::background(
+    scheduler.spawn(
         "cloud_directory",
-        NessaCloudDirectory::run(Arc::downgrade(&directory)),
-    ));
+        Box::pin(NessaCloudDirectory::run(Arc::downgrade(&directory))),
+    );
 
     if let Some(native) = native {
         let gateway = native.introductions();

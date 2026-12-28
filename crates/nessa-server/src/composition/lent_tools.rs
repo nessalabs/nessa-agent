@@ -72,10 +72,20 @@ fn refused(code: &str, message: impl Into<String>) -> Refused {
     }
 }
 
+fn not_lent(lent: &[Lent]) -> Refused {
+    let names: Vec<_> = lent.iter().map(|one| one.name.as_str()).collect();
+    let has = if names.is_empty() {
+        "none are lent to it".to_owned()
+    } else {
+        format!("it has {}", names.join(", "))
+    };
+    refused("not_lent", format!("this chat has no such tool now, {has}"))
+}
+
 impl From<UseRefused> for Refused {
     fn from(refusal: UseRefused) -> Self {
         match refusal {
-            UseRefused::NotLent => refused("not_lent", "this chat has no such tool now"),
+            UseRefused::NotLent => not_lent(&[]),
             UseRefused::Input(problem) => refused("invalid_input", problem.to_string()),
             UseRefused::Unavailable => refused("unavailable", "Nessa could not do it now"),
             UseRefused::Call { code, message } => Self { code, message },
@@ -120,8 +130,11 @@ async fn run(
         USE_LENT_TOOL => {
             let asked: LentToolUse = serde_json::from_value(arguments)
                 .map_err(|_| refused("invalid_input", "a use names its tool and its input"))?;
-            let answer = lent.use_tool(&chat, &asked.name, asked.input, stop).await?;
-            content(LentToolAnswer { answer })
+            match lent.use_tool(&chat, &asked.name, asked.input, stop).await {
+                Ok(answer) => content(LentToolAnswer { answer }),
+                Err(UseRefused::NotLent) => Err(not_lent(&lent.lent_to(&chat).await?)),
+                Err(refusal) => Err(refusal.into()),
+            }
         }
         _ => Err(refused("not_supported", "there is no such operation")),
     }

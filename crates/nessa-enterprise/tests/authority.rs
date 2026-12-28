@@ -25,10 +25,6 @@ const PAST_DUE: u64 = DEFAULT_MAX_AGE_MS + LEAVE_MARGIN_MS + 64;
 struct Counter(AtomicU8);
 
 impl EnterpriseIdSource for Counter {
-    fn person_id(&self) -> PersonId {
-        person(100 + self.0.fetch_add(1, Ordering::SeqCst))
-    }
-
     fn enterprise_id(&self) -> EnterpriseId {
         enterprise(&format!("solo-{}", self.0.fetch_add(1, Ordering::SeqCst)))
     }
@@ -290,6 +286,7 @@ fn acceptance(invite: InviteId, organization: &OrganizationId, current: &str) ->
         keys: keys(20),
         origin: None,
         people: JoiningPeople::default(),
+        accepted_by: person(1),
     }
 }
 

@@ -253,14 +253,19 @@ impl SessionLoad {
         }
         self.into_checked(id)
     }
-    /// The same identity, binding and history checks as [`Self::into_published`]
-    /// without its unfinished refusal. For an unfinished load this returns the
-    /// prior publication and the original recovery binding; only an exact retry
-    /// of the original plan may use them.
-    pub(crate) fn into_checked(
+    fn into_checked_parts(
         self,
         id: &SessionId,
-    ) -> Result<(Option<SessionSnapshot>, SessionSaveGeneration), StorageError> {
+    ) -> Result<
+        (
+            Option<(
+                SessionSnapshot,
+                crate::agent_execution::sessions::validation::ValidatedContinuation,
+            )>,
+            SessionSaveGeneration,
+        ),
+        StorageError,
+    > {
         let matches_session = match self.binding.backend() {
             SessionSaveBackend::Record { stream, .. } => stream == id,
             SessionSaveBackend::Snapshot { session, .. } => session == id,
@@ -282,15 +287,41 @@ impl SessionLoad {
                 "record binding contradicts its snapshot".into(),
             ));
         }
-        if let Some(snapshot) = &self.snapshot {
-            if let Err(error) = snapshot.check_saved(id) {
-                self.snapshot
-                    .expect("checked saved evidence")
-                    .discard_rejected_errors();
-                return Err(error);
-            }
-        }
-        Ok((self.snapshot, self.binding))
+        let checked = match self.snapshot {
+            Some(snapshot) => match snapshot.check_saved(id) {
+                Ok(validated) => Some((snapshot, validated)),
+                Err(error) => {
+                    snapshot.discard_rejected_errors();
+                    return Err(error);
+                }
+            },
+            None => None,
+        };
+        Ok((checked, self.binding))
+    }
+    /// The same identity, binding and history checks as [`Self::into_published`]
+    /// without its unfinished refusal. For an unfinished load this returns the
+    /// prior publication and the original recovery binding; only an exact retry
+    /// of the original plan may use them.
+    pub(crate) fn into_checked(
+        self,
+        id: &SessionId,
+    ) -> Result<(Option<SessionSnapshot>, SessionSaveGeneration), StorageError> {
+        let (checked, binding) = self.into_checked_parts(id)?;
+        Ok((checked.map(|(snapshot, _)| snapshot), binding))
+    }
+    /// The same checks as [`Self::into_checked`], returning the validated
+    /// continuation and built queue so reopening reuses them in one pass.
+    pub(crate) fn into_checked_continuation(
+        self,
+        id: &SessionId,
+    ) -> Result<(Continuation, SessionSaveGeneration), StorageError> {
+        let (checked, binding) = self.into_checked_parts(id)?;
+        let continuation = match checked {
+            Some((snapshot, validated)) => Continuation::from_validated(snapshot, validated),
+            None => Continuation::empty(),
+        };
+        Ok((continuation, binding))
     }
 }
 

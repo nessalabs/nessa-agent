@@ -248,6 +248,7 @@ impl Invite {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Admins {
+    FirstToJoin,
     Named(BTreeSet<PersonId>),
     OfOrganization(OrganizationId),
 }
@@ -332,7 +333,7 @@ pub struct ServedEnterprise {
     pub id: EnterpriseId,
     pub name: EnterpriseName,
     pub identity: IdentitySource,
-    pub founder: Founder,
+    pub founder: Option<Founder>,
 }
 
 pub struct Founder {
@@ -354,25 +355,34 @@ pub struct EnterpriseOfOne {
 
 impl EnterpriseRecord {
     pub fn served(start: ServedEnterprise) -> Self {
-        let founder = PersonRecord::from_parts(
-            start.founder.person.clone(),
-            BTreeSet::from([start.founder.binding]),
-            start.founder.email,
-            start.founder.display_name,
-            Standing::Active,
-            Revision::FIRST,
-        );
+        let founder = start.founder.map(|founder| {
+            PersonRecord::from_parts(
+                founder.person,
+                BTreeSet::from([founder.binding]),
+                founder.email,
+                founder.display_name,
+                Standing::Active,
+                Revision::FIRST,
+            )
+        });
+        let admins = match &founder {
+            Some(founder) => Admins::Named(BTreeSet::from([founder.id().clone()])),
+            None => Admins::FirstToJoin,
+        };
         Self {
             id: start.id,
             name: start.name,
-            admins: Admins::Named(BTreeSet::from([start.founder.person.clone()])),
+            admins,
             revision: Revision::FIRST,
             identity: start.identity,
             directory: DirectoryState::default(),
             policy: OrgPolicy::OPEN,
             orgs: BTreeMap::new(),
             invites: BTreeMap::new(),
-            people: BTreeMap::from([(start.founder.person, founder)]),
+            people: founder
+                .into_iter()
+                .map(|founder| (founder.id().clone(), founder))
+                .collect(),
             publications: BTreeMap::new(),
             offers: BTreeMap::new(),
             withdrawn: BTreeMap::new(),
@@ -479,6 +489,7 @@ impl EnterpriseRecord {
 
     pub fn admins(&self) -> BTreeSet<PersonId> {
         match &self.admins {
+            Admins::FirstToJoin => BTreeSet::new(),
             Admins::Named(named) => named.clone(),
             Admins::OfOrganization(organization) => self
                 .publications

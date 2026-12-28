@@ -1248,12 +1248,15 @@ impl SessionSnapshot {
     /// Whether this snapshot, read back from storage, may stand for the
     /// session `id`: its relationships hold and it was saved under `id`. The
     /// one check every reader of saved history applies.
-    pub(crate) fn check_saved(&self, id: &SessionId) -> Result<(), StorageError> {
-        super::validation::validate(self)?;
+    pub(in crate::agent_execution::sessions) fn check_saved(
+        &self,
+        id: &SessionId,
+    ) -> Result<super::validation::ValidatedContinuation, StorageError> {
+        let validated = super::validation::continuation(self)?;
         if self.id != *id {
             return Err(StorageError::IdentityMismatch);
         }
-        Ok(())
+        Ok(validated)
     }
 
     /// Release rejected adapter evidence without recursive error-tree destruction.

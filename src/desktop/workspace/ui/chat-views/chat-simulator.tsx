@@ -51,6 +51,7 @@ export function ChatSimulator({
       here={here}
       isChatKnown={isChatKnown}
       beside={standing?.at}
+      agentUse={standing?.lastUse}
       onBeside={({ phoneId, name }) => put({ at: phoneId, title: name })}
       onTurnedOff={takeAway}
     >

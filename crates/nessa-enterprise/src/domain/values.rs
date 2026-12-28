@@ -1,5 +1,6 @@
 use nessa_auth::domain::{DomainError, NormalizedEmail};
 pub use nessa_enterprise_core::{OrgState, MAX_REVISION};
+use sha2::{Digest as _, Sha256};
 use std::collections::BTreeSet;
 
 pub const MAX_ID_BYTES: usize = 128;
@@ -7,6 +8,7 @@ pub const MAX_SUBJECT_BYTES: usize = 255;
 pub const MAX_NAME_CHARS: usize = 64;
 pub const PERSON_ID_PREFIX: &str = "pe_";
 pub const PERSON_ID_SUFFIX_CHARS: usize = 26;
+const PERSON_ID_DOMAIN: &[u8] = b"nessa-person-id/v1";
 const BASE32: &[u8] = b"abcdefghijklmnopqrstuvwxyz234567";
 
 fn invalid<T>(field: &'static str, reason: &'static str) -> Result<T, DomainError> {
@@ -134,7 +136,23 @@ impl AdminSet {
 }
 
 impl PersonId {
-    pub fn from_random(bytes: [u8; 17]) -> Self {
+    pub fn of(binding: &Binding) -> Self {
+        let mut hasher = Sha256::new();
+        hasher.update(PERSON_ID_DOMAIN);
+        for part in [
+            binding.issuer.as_str(),
+            binding.client.as_str(),
+            binding.subject.as_str(),
+        ] {
+            hasher.update((part.len() as u64).to_be_bytes());
+            hasher.update(part.as_bytes());
+        }
+        let mut bytes = [0u8; 17];
+        bytes.copy_from_slice(&hasher.finalize()[..17]);
+        Self::from_bytes(bytes)
+    }
+
+    pub fn from_bytes(bytes: [u8; 17]) -> Self {
         let mut suffix = String::with_capacity(PERSON_ID_SUFFIX_CHARS);
         let mut buffer = 0u32;
         let mut bits = 0u32;
@@ -360,13 +378,34 @@ mod tests {
     #[test]
     fn a_minted_person_id_is_a_valid_person_id() {
         for seed in [[0u8; 17], [255u8; 17], [7u8; 17]] {
-            let minted = PersonId::from_random(seed);
+            let minted = PersonId::from_bytes(seed);
             assert_eq!(PersonId::new(minted.as_str()).unwrap(), minted);
         }
         assert_ne!(
-            PersonId::from_random([1u8; 17]),
-            PersonId::from_random([2u8; 17])
+            PersonId::from_bytes([1u8; 17]),
+            PersonId::from_bytes([2u8; 17])
         );
+    }
+
+    #[test]
+    fn spec_entid_013_one_sign_in_is_one_person_everywhere() {
+        let binding = |issuer: &str, client: &str, subject: &str| Binding {
+            issuer: Issuer::new(issuer).unwrap(),
+            client: ClientId::new(client).unwrap(),
+            subject: Subject::new(subject).unwrap(),
+        };
+        let ada = binding("https://acme.okta.com", "nessa", "ada");
+        let id = PersonId::of(&ada);
+        assert_eq!(id, PersonId::of(&ada.clone()));
+        assert_eq!(PersonId::new(id.as_str()).unwrap(), id);
+        for other in [
+            binding("https://globex.okta.com", "nessa", "ada"),
+            binding("https://acme.okta.com", "other", "ada"),
+            binding("https://acme.okta.com", "nessa", "gil"),
+            binding("https://acme.okta.com", "nessaa", "da"),
+        ] {
+            assert_ne!(PersonId::of(&other), id);
+        }
     }
 
     #[test]

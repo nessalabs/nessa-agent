@@ -31,6 +31,7 @@ type Decoded<T> = Result<T, CodecError>;
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum StoredAdmins {
+    FirstToJoin,
     Named { people: Vec<String> },
     OfOrganization { organization: String },
 }
@@ -152,6 +153,7 @@ struct StoredAcceptance {
     keys: Vec<String>,
     origin: Option<String>,
     people: Vec<WireJoiningPerson>,
+    accepted_by: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -464,6 +466,7 @@ fn stored_record(record: &EnterpriseRecord) -> StoredRecord {
         id: text(&record.id),
         name: text(&record.name),
         admins: match &record.admins {
+            Admins::FirstToJoin => StoredAdmins::FirstToJoin,
             Admins::Named(people) => StoredAdmins::Named {
                 people: ids(people),
             },
@@ -621,6 +624,7 @@ fn record(stored: StoredRecord) -> Decoded<EnterpriseRecord> {
         id: enterprise_id(stored.id)?,
         name: domain(EnterpriseName::new(stored.name))?,
         admins: match stored.admins {
+            StoredAdmins::FirstToJoin => Admins::FirstToJoin,
             StoredAdmins::Named { people: named } => Admins::Named(admins(named)?),
             StoredAdmins::OfOrganization { organization: org } => {
                 Admins::OfOrganization(organization(org)?)
@@ -674,6 +678,7 @@ fn stored_acceptance(acceptance: &Acceptance) -> StoredAcceptance {
         keys: wire_keys(&acceptance.keys),
         origin: origin_text(acceptance.origin.as_ref()),
         people: wire_joining(acceptance),
+        accepted_by: text(&acceptance.accepted_by),
     }
 }
 
@@ -686,6 +691,7 @@ fn acceptance(stored: StoredAcceptance) -> Decoded<Acceptance> {
         keys: stored.keys,
         origin: stored.origin,
         people: stored.people,
+        accepted_by: stored.accepted_by,
     })?)
 }
 
@@ -1131,7 +1137,7 @@ mod tests {
     }
 
     fn pid(seed: u8) -> PersonId {
-        PersonId::from_random([seed; 17])
+        PersonId::from_bytes([seed; 17])
     }
 
     fn keys(seed: u8) -> OrgKeys {
@@ -1283,8 +1289,10 @@ mod tests {
                     people: JoiningPeople::new(vec![JoiningPerson {
                         person: pid(3),
                         binding: bound("sub-3"),
+                        standing: Standing::Suspended,
                     }])
                     .unwrap(),
+                    accepted_by: pid(1),
                 },
             },
             Change::Leave {
@@ -1404,6 +1412,7 @@ mod tests {
         let joining = |seed: u8| JoiningPerson {
             person: pid(seed),
             binding: bound(&format!("sub-{seed}")),
+            standing: Standing::Active,
         };
         assert!(JoiningPeople::new(vec![joining(1), joining(1)]).is_err());
         assert!(JoiningPeople::new(vec![joining(1); MAX_PUBLISHED_PEOPLE + 1]).is_err());
