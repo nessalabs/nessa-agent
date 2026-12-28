@@ -16,7 +16,7 @@ use nessa_artifacts_core::{
     decide_folder_move, decide_name, decide_new_folder, decide_place, Arrangement, FolderSeen,
     NameFacts, PlaceFacts,
 };
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::domain::Owner;
 use nessa_data::{params, Row, Tx};
 use std::collections::HashMap;
 

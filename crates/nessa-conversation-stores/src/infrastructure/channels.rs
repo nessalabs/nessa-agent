@@ -12,18 +12,21 @@ use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::{step_agents::Step, ConversationId};
 use nessa_data::local::{
-    rusqlite::{params, Connection, OptionalExtension, Row},
+    rusqlite::{params, params_from_iter, Connection, OptionalExtension, Row},
     OpenError, Schema, Upgrade,
 };
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
 use std::io::Read;
+#[cfg(any(test, feature = "test-support"))]
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
 };
 
+const BULK_READ_CHUNK_SIZE: usize = 256;
 const DEFINITION: &str = include_str!("channels.sql");
 
 const UPGRADES: [Upgrade; 1] = [Upgrade::new(14, include_str!("channels_from_14.sql"))];
@@ -40,6 +43,8 @@ const COLUMNS: &str = "channel, organization_id, owner_kind, owner_id, request_i
 
 pub struct LocalChannelStore {
     connection: Arc<Mutex<Connection>>,
+    #[cfg(any(test, feature = "test-support"))]
+    channels_of_queries: Arc<AtomicUsize>,
 }
 
 impl LocalChannelStore {
@@ -47,7 +52,14 @@ impl LocalChannelStore {
         let connection = nessa_data::local::open(path, &schema()?)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
+            #[cfg(any(test, feature = "test-support"))]
+            channels_of_queries: Arc::new(AtomicUsize::new(0)),
         })
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn take_channels_of_query_count(&self) -> usize {
+        self.channels_of_queries.swap(0, Ordering::Relaxed)
     }
 
     fn run<T: Send + 'static>(
@@ -514,21 +526,41 @@ impl ChannelStore for LocalChannelStore {
         &self,
         conversations: Vec<ConversationId>,
     ) -> ConversationFuture<'_, HashMap<ConversationId, ChannelId>> {
+        if conversations.is_empty() {
+            return Box::pin(async { Ok(HashMap::new()) });
+        }
+        #[cfg(any(test, feature = "test-support"))]
+        let query_count = self.channels_of_queries.clone();
         self.run(move |connection| {
-            let mut statement = connection
-                .prepare_cached("SELECT channel FROM channel_conversations WHERE conversation = ?1")
-                .map_err(failed)?;
+            let mut seen = HashSet::with_capacity(conversations.len());
+            let unique: Vec<String> = conversations
+                .into_iter()
+                .map(|conversation| conversation.to_string())
+                .filter(|id| seen.insert(id.clone()))
+                .collect();
+            let transaction = connection.transaction().map_err(failed)?;
             let mut placed = HashMap::new();
-            for conversation in conversations {
-                let found = statement
-                    .query_row([conversation.to_string()], |row| row.get::<_, String>(0))
-                    .optional()
+            for chunk in unique.chunks(BULK_READ_CHUNK_SIZE) {
+                #[cfg(any(test, feature = "test-support"))]
+                query_count.fetch_add(1, Ordering::Relaxed);
+                let placeholders = (1..=chunk.len())
+                    .map(|index| format!("?{index}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let sql = format!(
+                    "SELECT conversation, channel FROM channel_conversations WHERE conversation IN ({placeholders})"
+                );
+                let mut statement = transaction.prepare(&sql).map_err(failed)?;
+                let mut rows = statement
+                    .query(params_from_iter(chunk.iter().map(String::as_str)))
                     .map_err(failed)?;
-                if let Some(id) = found {
-                    placed.insert(
-                        conversation,
-                        ChannelId::new(&id).map_err(|_| unreadable(&id))?,
-                    );
+                while let Some(row) = rows.next().map_err(failed)? {
+                    let conversation: String = row.get(0).map_err(failed)?;
+                    let channel: String = row.get(1).map_err(failed)?;
+                    let conversation = ConversationId::new(&conversation)
+                        .map_err(|_| unreadable(&conversation))?;
+                    let channel = ChannelId::new(&channel).map_err(|_| unreadable(&channel))?;
+                    placed.insert(conversation, channel);
                 }
             }
             Ok(placed)

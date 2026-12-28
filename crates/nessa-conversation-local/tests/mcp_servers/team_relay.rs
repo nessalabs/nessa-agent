@@ -10,7 +10,7 @@ use nessa_agent_ports::agent_execution::mcp_servers::{
     McpError, McpOwner, McpServerLaunch, OpenMcpSession,
 };
 use nessa_agent_ports::clock::RuntimeClock;
-use nessa_auth::domain::OrganizationId;
+use nessa_auth_ports::domain::OrganizationId;
 use nessa_mcp_authorization::application::team_connectors::ConnectorId;
 use nessa_mcp_client::McpServers;
 use nessa_mcp_servers::application::{BuiltInFuture, BuiltInServer, TeamSession, TeamStandIn};

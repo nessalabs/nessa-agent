@@ -46,7 +46,7 @@ pub(super) async fn follow_visible_route<Route, Lease>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_auth::domain::{OrganizationId, PrincipalId};
+    use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
     use nessa_conversation::application::WorkspaceWindows;
     use nessa_workspace_windows::{
         PaneContent, WindowArrangement, WindowColumn, WindowPane, WindowPanel, WindowShowing,

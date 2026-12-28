@@ -1,0 +1,359 @@
+import type { ShortcutsDocument } from "@nessa/client/internal"
+import type { ApiKeyAgent } from "../onboarding/application/ports"
+import type { SignInCommand } from "../provider-authentication/adapters/gateway-sign-in"
+import type { SignInAgent } from "../provider-authentication/model/recovery"
+import type {
+  GatewayStartup,
+  HostStartup,
+  InstallSnapshot,
+} from "../startup/application/ports"
+import type { CallPicture, CallPress } from "./call-pill"
+import type { GuideDragPicture, Permission } from "./permission-grant"
+import type {
+  BrowserPage,
+  ChosenFile,
+  DesktopGrant,
+  Downloaded,
+  DroppedOnPanel,
+  DroppedPath,
+  HostAppPackage,
+  HostedRedirectProbeAnswer,
+  HostedSignInListener,
+  LinkNotOpened,
+  NativeSetupHandoff,
+  PanelSize,
+  PersonKeyRequest,
+  PickerRequestId,
+  PopupAct,
+  PreviewBounds,
+  ProfileQuery,
+  Release,
+  ReviewNoticeText,
+  RuntimeCopy,
+  SaveBegun,
+  SshForward,
+  VaultBiometricsRequest,
+  VaultCommandRequest,
+  WebviewConsoleEntry,
+} from "./window"
+
+export type HostCommandRole = "nessa" | "panel" | "both"
+
+export type PreviewPaneAction =
+  | {
+      kind: "show"
+      url: string
+      bounds: PreviewBounds | null
+      tab?: string
+      private?: boolean
+    }
+  | {
+      kind: "publish"
+      scope: string
+      tabs: { id: string; title: string; url: string; front: boolean }[]
+    }
+  | { kind: "adopt"; tab: string }
+  | { kind: "yield" }
+  | { kind: "navigate"; url: string }
+  | { kind: "place"; bounds: PreviewBounds | null }
+  | { kind: "snapshot"; full?: boolean }
+  | { kind: "zoom"; factor: number }
+  | { kind: "popup"; id: number; act: PopupAct }
+  | {
+      kind: "read" | "glance" | "print" | "reload" | "openInBrowser" | "close"
+    }
+
+export interface HostCommands {
+  set_frosted: { args: { frosted: boolean }; result: void; role: "both" }
+  panel_size: { args: undefined; result: PanelSize; role: "both" }
+  flush_compositor: { args: undefined; result: void; role: "both" }
+  desktop_zoom: { args: { zoom: number }; result: void; role: "nessa" }
+  open_nessa_app: { args: undefined; result: void; role: "panel" }
+  record_window_failure: {
+    args: { failure: { message: string; details: string } }
+    result: void
+    role: "both"
+  }
+  preview_pane: {
+    args: { key: string; action: PreviewPaneAction }
+    result: BrowserPage | null
+    role: "nessa"
+  }
+  browser_profile: { args: { query: ProfileQuery }; result: unknown; role: "nessa" }
+  browser_everyday: { args: { query: unknown }; result: unknown; role: "nessa" }
+  browser_describe: {
+    args: {
+      query: {
+        tab: string
+        document: string
+        request: string
+        elements: readonly number[]
+      }
+    }
+    result: unknown
+    role: "nessa"
+  }
+  start_forward: {
+    args: { key: string; port: number; endpoint: string; ticket: string }
+    result: number
+    role: "nessa"
+  }
+  stop_forward: { args: { key: string }; result: void; role: "nessa" }
+  ssh_forwards_hold: {
+    args: { hosts: { gatewayId: string; sshAlias: string; localPort: number }[] }
+    result: readonly SshForward[]
+    role: "nessa"
+  }
+  ssh_forward_retry: { args: { gatewayId: string }; result: void; role: "nessa" }
+  ssh_host_run: {
+    args: { action: "list" | "add" | "update" | "remove"; alias: string | null }
+    result: Record<string, unknown>
+    role: "nessa"
+  }
+  ssh_host_open: { args: { alias: string }; result: void; role: "nessa" }
+  finish_setup: {
+    args: { completed: boolean; agent: string | null }
+    result: NativeSetupHandoff
+    role: "nessa"
+  }
+  retry_setup_record: {
+    args: { agent: string | null }
+    result: NativeSetupHandoff
+    role: "nessa"
+  }
+  chosen_agent: { args: undefined; result: string | null; role: "both" }
+  reveal_setup_window: { args: undefined; result: void; role: "nessa" }
+  replay_onboarding: { args: undefined; result: void; role: "nessa" }
+  setup_tray_point: {
+    args: undefined
+    result: { x: number; y: number } | null
+    role: "nessa"
+  }
+  save_agent_api_key: {
+    args: { agent: ApiKeyAgent; key: string }
+    result: unknown
+    role: "both"
+  }
+  sign_in_to_provider: {
+    args: { provider: SignInAgent; command: SignInCommand }
+    result: void
+    role: "both"
+  }
+  hosted_sign_in_listen: {
+    args: undefined
+    result: HostedSignInListener
+    role: "nessa"
+  }
+  hosted_sign_in_wait: {
+    args: { id: number; state: string }
+    result: string
+    role: "nessa"
+  }
+  hosted_sign_in_cancel: { args: { id: number }; result: void; role: "nessa" }
+  hosted_sign_in_probe_redirect: {
+    args: { url: string }
+    result: HostedRedirectProbeAnswer | null
+    role: "nessa"
+  }
+  provider_login_available: { args: undefined; result: boolean; role: "both" }
+  gateway_startup: { args: undefined; result: GatewayStartup; role: "both" }
+  retry_gateway_startup: { args: undefined; result: void; role: "both" }
+  runtime_copy: { args: undefined; result: RuntimeCopy | null; role: "nessa" }
+  load_surface_credential: {
+    args: { stage: string; url: string }
+    result: string
+    role: "both"
+  }
+  load_gateway_endpoint: {
+    args: { stage: string }
+    result: string | null
+    role: "both"
+  }
+  load_shortcuts: { args: undefined; result: ShortcutsDocument | null; role: "both" }
+  available_update: { args: undefined; result: Release | null; role: "panel" }
+  install_update: { args: { version: string }; result: void; role: "panel" }
+  choose_attachment_files: {
+    args: { requestId: PickerRequestId }
+    result: ChosenFile[]
+    role: "both"
+  }
+  read_attachment_bytes: {
+    args: { ticket: string }
+    result: ArrayBuffer
+    role: "both"
+  }
+  choose_channel_folder: { args: undefined; result: string | null; role: "nessa" }
+  choose_channel_resources: {
+    args: { folders: boolean }
+    result: string[]
+    role: "nessa"
+  }
+  choose_agent_program: { args: undefined; result: string | null; role: "nessa" }
+  home_folder: { args: undefined; result: string | null; role: "nessa" }
+  open_gateway_config: { args: undefined; result: void; role: "nessa" }
+  save_file_begin: { args: { name: string }; result: SaveBegun; role: "both" }
+  save_file_part: { args: Uint8Array; result: void; role: "both" }
+  save_file_finish: { args: { token: string }; result: void; role: "both" }
+  save_file_abort: { args: { token: string }; result: void; role: "both" }
+  vault_command: {
+    args: { request: VaultCommandRequest }
+    result: unknown
+    role: "both"
+  }
+  vault_biometrics: {
+    args: { request: VaultBiometricsRequest }
+    result: unknown
+    role: "both"
+  }
+  person_key: { args: { request: PersonKeyRequest }; result: unknown; role: "both" }
+  host_startup: { args: undefined; result: HostStartup; role: "both" }
+  copy_nessa_to_applications: {
+    args: { expectedRevision: number }
+    result: InstallSnapshot | null
+    role: "nessa"
+  }
+  observe_nessa_install: {
+    args: { after: number | null }
+    result: InstallSnapshot | null
+    role: "nessa"
+  }
+  restart_nessa: { args: undefined; result: void; role: "both" }
+  quit_nessa: { args: undefined; result: void; role: "both" }
+  linger_status: { args: undefined; result: unknown; role: "nessa" }
+  linger_accept: { args: undefined; result: unknown; role: "nessa" }
+  permission_grant_status: {
+    args: { permission: Permission }
+    result: unknown
+    role: "nessa"
+  }
+  permission_grant_open: {
+    args: { permission: Permission }
+    result: unknown
+    role: "nessa"
+  }
+  permission_grant_close: { args: undefined; result: void; role: "nessa" }
+  permission_guide_drag: {
+    args: { picture: GuideDragPicture | null }
+    result: void
+    role: "nessa"
+  }
+  permission_guide_view: { args: undefined; result: unknown; role: "nessa" }
+  review_notice_access: { args: undefined; result: unknown; role: "nessa" }
+  review_notice_ask: { args: undefined; result: unknown; role: "nessa" }
+  review_notice_sync: {
+    args: { reviews: ReviewNoticeText[] }
+    result: void
+    role: "nessa"
+  }
+  call_pill_set: {
+    args: { call: CallPicture | null; chatShown: boolean }
+    result: void
+    role: "nessa"
+  }
+  call_pill_read: { args: undefined; result: unknown; role: "nessa" }
+  call_pill_press: { args: { press: CallPress }; result: void; role: "nessa" }
+  call_pill_drag: { args: undefined; result: void; role: "nessa" }
+  installed_app_from_folder: {
+    args: undefined
+    result: HostAppPackage | null
+    role: "nessa"
+  }
+  installed_app_accept: {
+    args: {
+      appId: string
+      package: HostAppPackage
+      digest: string
+      accepted: readonly string[]
+    }
+    result: void
+    role: "nessa"
+  }
+  installed_app_place: {
+    args: { appId: string; package: HostAppPackage; digest: string }
+    result: void
+    role: "nessa"
+  }
+  installed_app_credential: {
+    args: { appId: string; credential: string; expiresAt: number | null }
+    result: void
+    role: "nessa"
+  }
+  installed_app_open: {
+    args: { appId: string; package: HostAppPackage; digest: string }
+    result: void
+    role: "nessa"
+  }
+  installed_app_stop: { args: { appId: string }; result: void; role: "nessa" }
+  installed_app_remove: { args: { appId: string }; result: void; role: "nessa" }
+  installed_app_running: { args: undefined; result: unknown; role: "nessa" }
+  installed_app_grants: { args: { appId: string }; result: unknown; role: "nessa" }
+  installed_app_set_grant: {
+    args: { appId: string; request: DesktopGrant; on: boolean }
+    result: unknown
+    role: "nessa"
+  }
+  installed_app_keep_only: {
+    args: { appIds: readonly string[] }
+    result: unknown
+    role: "nessa"
+  }
+  "plugin:dev-console|forward_webview_console": {
+    args: { entry: WebviewConsoleEntry }
+    result: void
+    role: "both"
+  }
+  "plugin:window|start_dragging": { args: undefined; result: void; role: "both" }
+  "plugin:window|internal_toggle_maximize": {
+    args: undefined
+    result: void
+    role: "both"
+  }
+}
+
+export type HostCommandName = keyof HostCommands
+export type HostCommandArgs<K extends HostCommandName> = HostCommands[K]["args"]
+export type HostCommandResult<K extends HostCommandName> = HostCommands[K]["result"]
+
+export interface HostEvents {
+  "nessa://toggle-surface": void
+  "nessa://menu-shortcut": unknown
+  "nessa://summoned": boolean
+  "nessa://focus-composer": void
+  "nessa://panel-sized": PanelSize
+  "nessa://resize-started": void
+  "nessa://resize-ended": void
+  "nessa://update-available": Release
+  "nessa://update-progress": Downloaded
+  "nessa://update-failed": string
+  "nessa://update-withdrawn": void
+  "nessa://link-not-opened": LinkNotOpened
+  "nessa://attachment-dropped": DroppedOnPanel
+  "nessa://attachment-dragging": { dragging: boolean }
+  "nessa://attachment-readying": { id: string; name: string; readying: boolean }
+  "nessa://attachment-batch": { batch: string; gesture: "picked" | "dropped" }
+  "nessa://paths-dragging": { dragging: boolean }
+  "nessa://paths-drop-began": { drop: string }
+  "nessa://paths-dropped": { drop: string; paths: DroppedPath[]; unread: number }
+  "nessa://gateway-startup": GatewayStartup
+  "nessa://runtime-copy": RuntimeCopy
+  "nessa://review-notice-opened": unknown
+  "nessa://setup-recorded": void
+  "nessa://call-pill-picture": unknown
+  "nessa://call-pill-press": unknown
+  "nessa://permission-grant-view": unknown
+  "nessa://installed-apps-changed": void
+  "nessa://browser-popup": unknown
+  "nessa://browser-downloads": unknown
+  "nessa://browser-history": unknown
+  "nessa://browser-permission": unknown
+  "nessa://browser-open-tab": unknown
+  "nessa://browser-input": unknown
+  "nessa://browser-repainted": unknown
+  "nessa://browser-swipe": unknown
+  "nessa://browser-blocked": unknown
+  "nessa://browser-passkey": unknown
+  "nessa://preview-closed": string
+  "ssh-forward-changed": SshForward
+}
+
+export type HostEventName = keyof HostEvents

@@ -9,7 +9,7 @@ use futures_util::{
     future::{pending, BoxFuture},
     stream, StreamExt,
 };
-use nessa_auth::domain::CredentialId;
+use nessa_auth_ports::domain::CredentialId;
 use nessa_product_values::{limits::MAX_LIVE_FEEDS_OF_ONE, shapes::LiveFeedEnd, Method};
 use nessa_timer::clock;
 use tokio::sync::watch;

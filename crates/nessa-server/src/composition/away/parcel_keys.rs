@@ -56,7 +56,8 @@ fn problem_of(problem: AccountKeyProblem) -> AwayError {
         ),
         Problem::KeyChanging => later("your account key is being changed"),
         Problem::PersonNotFound => AwayError::Stays(
-            "they have no account key yet. Ask them to open Nessa and set it up".into(),
+            "they have no account key yet. Ask them to turn on Sync my artifacts in Nessa, in Settings under Accounts"
+                .into(),
         ),
         Problem::PersonChanged { code } => AwayError::Cloud(format!(
             "their account key is a new one. Compare this code with them: {code}"

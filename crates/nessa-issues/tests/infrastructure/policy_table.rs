@@ -1,6 +1,6 @@
-use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
-use nessa_auth::application::ports::AccessError;
-use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_auth_ports::application::group_admin::{GroupClosure, GroupClosureReader};
+use nessa_auth_ports::application::ports::AccessError;
+use nessa_auth_ports::domain::{GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_issues::application::{
     BoardFacts, GithubReadFacts, GithubReader, IssuePolicyEvaluator, PolicyAnswer, ThreadAction,
     ThreadFacts, WallClock,

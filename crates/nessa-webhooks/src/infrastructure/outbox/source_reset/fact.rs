@@ -109,8 +109,8 @@ impl Selection {
         conversation: &ConversationId,
     ) -> Result<(), OutboxError> {
         uuid(&self.request)?;
-        nessa_auth::domain::PrincipalId::new(&self.actor).map_err(invalid)?;
-        nessa_auth::domain::CredentialId::new(&self.credential).map_err(invalid)?;
+        nessa_auth_ports::domain::PrincipalId::new(&self.actor).map_err(invalid)?;
+        nessa_auth_ports::domain::CredentialId::new(&self.credential).map_err(invalid)?;
         integer(self.issued_at_ms)?;
         integer(self.at_ms)?;
         let scope = self.scope.checked()?;

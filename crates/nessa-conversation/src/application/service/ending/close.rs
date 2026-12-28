@@ -320,7 +320,7 @@ impl ConversationService {
         let stop_actor = actor.clone();
         let ended_by = ended_by.clone();
         let slot_for_release = Arc::clone(&slot);
-        tokio::spawn(async move {
+        self.spawn_task(async move {
             let stopped = stopping_service
                 .stopping(
                     &stop_id,
@@ -528,13 +528,12 @@ impl ConversationService {
     ) -> Result<CloseOutcome, StopFault> {
         let live = live.clone();
         let deadline = self.inner.deletion_budgets.stop;
-        tokio::spawn(async move {
+        let task = tokio::spawn(async move {
             live.lease
                 .close(&live.agent, cause, actor, deadline, end)
                 .await
-        })
-        .await
-        .unwrap_or(Err(StopCause::Unreleased.into()))
+        });
+        task.await.unwrap_or(Err(StopCause::Unreleased.into()))
     }
 
     pub(in crate::application::service) fn stop_again_when_accounted(
@@ -545,7 +544,7 @@ impl ConversationService {
         by: (LeaseEndCause, AgentEnd),
     ) {
         let service = self.clone();
-        tokio::spawn(async move {
+        self.spawn_task(async move {
             let mut accounted = accounted;
             for _ in 0..KEPT_SLOT_ASKS {
                 loop {

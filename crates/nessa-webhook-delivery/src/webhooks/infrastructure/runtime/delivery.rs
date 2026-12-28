@@ -2,7 +2,7 @@ use super::WebhookRuntime;
 use crate::webhooks::application::{
     AdmissionFailure, AdmitDelivery, DispatchAdmission, ReadWebhookRecords, WebhookReadFailure,
 };
-use nessa_auth::{
+use nessa_auth_ports::{
     application::credential_admin::CredentialAdminError,
     domain::{CredentialId, Resource},
 };

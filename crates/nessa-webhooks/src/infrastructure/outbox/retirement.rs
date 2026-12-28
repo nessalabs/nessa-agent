@@ -1,7 +1,7 @@
 use super::stop::SavedStop;
 use super::{audit, integer, invalid, unavailable, uuid};
 use crate::application::{OutboxError, Registration, RegistrationStop, Target, MAX_REGISTRATIONS};
-use nessa_auth::domain::CredentialId;
+use nessa_auth_ports::domain::CredentialId;
 use nessa_data::local::rusqlite::{
     params, Connection, OptionalExtension, Result as SqlResult, Row, Transaction,
 };
@@ -69,7 +69,7 @@ impl SavedRetirement {
         super::codec::check_row_bytes(
             row,
             0..10,
-            super::audit::AUDIT_BYTES + 4 * nessa_auth::domain::MAX_IDENTIFIER_BYTES + 128,
+            super::audit::AUDIT_BYTES + 4 * nessa_auth_ports::domain::MAX_IDENTIFIER_BYTES + 128,
         )?;
         Ok(Self {
             registration: row.get(0)?,

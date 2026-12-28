@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::commands::{CreationStage, MutationOutcome, MutationStage};
 use nessa_agent_ports::agent_execution::executions::AdmissionNotice;
 use nessa_agent_ports::agent_execution::sessions::{NoteDelivery, NoteState};
-use nessa_auth::application::ports::AccessAdmission;
+use nessa_auth_ports::application::ports::AccessAdmission;
 use nessa_contract_sessions::methods::{
     SessionsAddNote, SessionsCreate, SessionsFork, SessionsGetNote, SessionsGetReceipt,
     SessionsSend, SessionsSetProfile, SessionsSteer, TurnsStop,

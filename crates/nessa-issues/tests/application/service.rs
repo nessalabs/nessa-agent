@@ -2,8 +2,8 @@ use super::*;
 use crate::application::{GithubReadFacts, IssueFuture, PolicyUnavailable, ThreadFacts};
 use crate::domain::{Label, PersonMove, Role};
 use crate::infrastructure::{cedar::CedarIssuePolicyEvaluator, LocalIssueStore};
-use nessa_auth::application::owner_moves::OwnerMoves;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::application::owner_moves::OwnerMoves;
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use std::sync::atomic::{AtomicI64, Ordering};
 
 struct Ticking(AtomicI64);
@@ -42,7 +42,7 @@ impl IssuePolicyEvaluator for Broken {
     fn share(
         &self,
         _: crate::application::BoardFacts,
-        _: Option<&nessa_auth::domain::OwnerRef>,
+        _: Option<&nessa_auth_ports::domain::OwnerRef>,
     ) -> Result<PolicyAnswer, PolicyUnavailable> {
         Err(PolicyUnavailable)
     }
@@ -1276,7 +1276,7 @@ impl IssuePolicyEvaluator for DenyAll {
     fn share(
         &self,
         _: crate::application::BoardFacts,
-        _: Option<&nessa_auth::domain::OwnerRef>,
+        _: Option<&nessa_auth_ports::domain::OwnerRef>,
     ) -> Result<PolicyAnswer, PolicyUnavailable> {
         Ok(PolicyAnswer::Deny {
             policy_ids: Box::new([]),

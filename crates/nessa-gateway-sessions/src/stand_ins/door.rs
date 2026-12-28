@@ -1,7 +1,7 @@
 use std::sync::{Mutex, PoisonError};
 
 use async_trait::async_trait;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_conversation::application::AccessAction;
 use nessa_gateway_frame::Caller;
 use nessa_session_view::domain::ConversationId;

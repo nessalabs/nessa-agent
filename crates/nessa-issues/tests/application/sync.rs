@@ -8,8 +8,8 @@ use crate::domain::{
     ProviderFields, Status, ThreadId, Title,
 };
 use crate::infrastructure::{cedar::CedarIssuePolicyEvaluator, LocalIssueStore};
-use nessa_auth::application::owner_moves::OwnerMoves;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::application::owner_moves::OwnerMoves;
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use tokio::sync::{oneshot, Notify};

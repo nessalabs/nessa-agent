@@ -3,7 +3,7 @@ use crate::application::{
     IssueFuture, NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed, StoreError,
 };
 use crate::domain::{AssignmentId, CommentBody, EntryId, IssueId, IssueNumber, ThreadId};
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_data::local::rusqlite::{params, OptionalExtension, Row};
 use serde_json::Value;
 

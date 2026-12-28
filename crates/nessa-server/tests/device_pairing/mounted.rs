@@ -978,11 +978,7 @@ async fn recovered_old_owner_can_pair_devices() {
         answer["error"]["code"], "not_signed_in",
         "a revoked credential is refused as unauthorized: {answer}"
     );
-    let schema: Value = serde_json::from_str(include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../protocol/product/v1.json"
-    )))
-    .unwrap();
+    let schema: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
     let authentication_failed =
         &schema["$defs"]["ConnectionCloseReason"]["x-close-policy"]["authentication_failed"];
     assert_eq!(

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
-use nessa_auth::domain::{AppNamespace, OrganizationId, Owner};
+use nessa_auth_ports::domain::{AppNamespace, OrganizationId, Owner};
 use nessa_conversation::application::{
     AccessDecision, AccessDenial, EgressAsk, SandboxEgressPolicyEvaluator,
 };

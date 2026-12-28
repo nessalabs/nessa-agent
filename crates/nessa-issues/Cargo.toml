@@ -8,7 +8,7 @@ autotests = false
 description = "Issues: durable pieces of work in a project, who works on them (one lead, any helpers) and their append-only timeline"
 
 [dependencies]
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-issues-core = { path = "../nessa-issues-core" }
 nessa-data = { path = "../nessa-data" }
 nessa-timer = { path = "../nessa-timer" }

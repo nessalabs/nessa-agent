@@ -1,5 +1,5 @@
 use super::{BrowserSessionOrigin, Lifetime, RemovalReason};
-use nessa_auth::domain::CredentialId;
+use nessa_auth_ports::domain::CredentialId;
 
 const RENEWAL_INTERVAL_SECONDS: u64 = 60 * 60;
 

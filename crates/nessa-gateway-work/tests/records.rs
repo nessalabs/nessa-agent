@@ -6,7 +6,7 @@ use nessa_app_package::{
     MAX_RECORD_KEY_BYTES,
 };
 use nessa_apps_core::record::{MAX_RECORDS, MAX_RECORD_BYTES};
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{AdmittedAs, LaneSizes, Lanes, Refusal, WayIn};
 use nessa_gateway_frame_core::Happened;
@@ -423,8 +423,7 @@ async fn spec_plugrec_003_what_an_app_holds_is_what_the_person_left_on() {
 
 #[test]
 fn spec_plugrec_004_the_schema_states_the_limits_the_store_holds() {
-    let schema: Value =
-        serde_json::from_str(include_str!("../../../protocol/product/v1.json")).unwrap();
+    let schema: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
     let of = |name: &str| schema["$defs"][name]["properties"].clone();
     let write = of("RecordsSetParams");
     assert_eq!(write["key"]["maxLength"], MAX_RECORD_KEY_BYTES);

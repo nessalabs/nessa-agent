@@ -15,7 +15,7 @@ use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, PublishedFile},
 };
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::domain::Owner;
 use nessa_conversation_core::ConversationId;
 use std::{
     collections::{HashMap, HashSet},

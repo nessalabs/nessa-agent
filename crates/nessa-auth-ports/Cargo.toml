@@ -1,0 +1,22 @@
+[package]
+name = "nessa-auth-ports"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+description = "Auth domain models, ports, and session contracts for Nessa"
+publish = false
+
+[features]
+contract-tests = []
+
+[dependencies]
+nessa-auth-core = { path = "../nessa-auth-core" }
+nessa-types = { path = "../nessa-types" }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["sync"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

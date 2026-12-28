@@ -6,7 +6,7 @@ use nessa_agent_ports::agent_execution::sessions::{
     CommittedEvent, CommittedEventPage, CommittedEventReader, EventFuture, EventReadError,
     SessionChange, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
     ConversationDependencies, ConversationLimits, ProviderSessionErasers, MAX_AGENT_TOOL_ADMISSIONS,
 };
@@ -161,7 +161,7 @@ fn observing_service(
         Conversation::new(
             id(),
             Creation::new(
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     owner.organization_id,
                     owner.principal_id.clone(),
                 ),

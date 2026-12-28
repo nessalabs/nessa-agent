@@ -2,6 +2,7 @@ import {
   applyCoreWireBounds,
   coreWireContract,
 } from "./product-protocol/core-contract.mjs"
+import { loadProductProtocol } from "./product-protocol/load-product.mjs"
 import Ajv2020 from "ajv/dist/2020.js"
 import { readFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
@@ -12,8 +13,9 @@ const read = (name) =>
   JSON.parse(
     readFileSync(new URL(`../protocol/product/${name}`, import.meta.url), "utf8"),
   )
-const schema = applyCoreWireBounds(read("v1.json"), coreWireContract(root))
-const manifest = read("manifest.json")
+const productProtocol = loadProductProtocol(root)
+const schema = applyCoreWireBounds(productProtocol.schema, coreWireContract(root))
+const manifest = productProtocol.manifest
 const ajv = new Ajv2020({ allErrors: true, strict: false })
 ajv.addKeyword({
   keyword: "x-utf8MaxBytes",
@@ -763,6 +765,7 @@ const contractTests = spawnSync(
     "scripts/product-protocol/answer-shapes.test.mjs",
     "scripts/product-protocol/core-contract.test.mjs",
     "scripts/product-protocol/event-metadata.test.mjs",
+    "scripts/product-protocol/load-product.test.mjs",
     "scripts/product-protocol/method-facts.test.mjs",
     "scripts/product-protocol/method-groups.test.mjs",
     "scripts/product-protocol/permissions.test.mjs",

@@ -1,7 +1,7 @@
 use super::{AuthenticatedSession, GuestSession};
 use crate::{
     application::ports::PortFuture,
-    domain::{pairing::DeviceKey, CredentialId, GroupId, OrganizationId, PrincipalId},
+    domain::{CredentialId, DeviceKey, GroupId, OrganizationId, PrincipalId},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

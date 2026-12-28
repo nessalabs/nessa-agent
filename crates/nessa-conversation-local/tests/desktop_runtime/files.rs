@@ -1,6 +1,6 @@
 use super::*;
 use nessa_agent_ports::agent_execution::agents::AgentError;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{ConversationCaller, ConversationLimits};
 use nessa_conversation::desktop_runtime::{
     application::{restore_retirement, retire, RetirementResult},

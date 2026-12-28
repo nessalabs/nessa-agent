@@ -255,7 +255,8 @@ async fn serve_holding(
     }
     let _ = writeln!(std::io::stderr(), "Model egress listening on {address}");
     let (stop_sender, stopping) = tokio::sync::watch::channel(false);
-    tokio::spawn(async move {
+    let stop_tasks = nessa_deployment::infrastructure::TermTasks::new();
+    stop_tasks.spawn_future(async move {
         stop.await;
         let _ = stop_sender.send(true);
     });

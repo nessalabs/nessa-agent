@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use nessa_auth::application::ports::PortFuture;
+use nessa_auth_ports::application::ports::PortFuture;
 
 pub type StoreWork = Box<dyn FnOnce() + Send>;
 

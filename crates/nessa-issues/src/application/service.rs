@@ -12,8 +12,8 @@ use crate::domain::{
     IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Labels, LinkedWork, Named,
     PersonMove, Priority, ProjectId, Role, Status, Tally, ThreadId, Title,
 };
-use nessa_auth::application::owner_moves::OwnersSteady;
-use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_auth_ports::application::owner_moves::OwnersSteady;
+use nessa_auth_ports::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::watch;

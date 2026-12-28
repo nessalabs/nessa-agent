@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use nessa_auth::domain::CredentialId;
+use nessa_auth_ports::domain::CredentialId;
 use nessa_contract_sessions::methods::{SessionsGetWebhookCursor, SessionsResetWebhookCursor};
 use nessa_gateway_frame::testing::{ask, owner, person, Happened};
 use nessa_gateway_sessions::stand_ins::{PlaceAsked, StandInPlaces};

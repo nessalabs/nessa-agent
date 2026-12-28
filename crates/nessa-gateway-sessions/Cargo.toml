@@ -16,7 +16,7 @@ nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-attachments = { path = "../nessa-attachments" }
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-changes = { path = "../nessa-changes" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }

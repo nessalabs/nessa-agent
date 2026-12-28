@@ -2,9 +2,9 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use nessa_app_package::{AppRecord, RecordPage, RecordPrefix, RecordWriter};
-use nessa_auth::application::owner_moves::OwnerMoves;
-use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{Owner, OwnerRef, PrincipalId};
+use nessa_auth_ports::application::owner_moves::OwnerMoves;
+use nessa_auth_ports::application::session::AuthenticatedSession;
+use nessa_auth_ports::domain::{Owner, OwnerRef, PrincipalId};
 use nessa_chat_artifacts::CommentReader;
 use nessa_contract_work::methods::names::{
     ARTIFACTS_FOLLOW, ISSUES_FOLLOW, ISSUES_GET_GITHUB, ISSUES_GET_SOURCE, RECORDS_FOLLOW,

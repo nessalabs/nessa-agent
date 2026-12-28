@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react"
-import { AccountKeyStep } from "../../account-key/ui/account-key-step"
 import { CloudSourcesOf, useCloudSources } from "../../cloud"
+import { AccountKeyStep } from "./account-key-step"
 
 export const waitingForKey = "Waiting for your key…"
 

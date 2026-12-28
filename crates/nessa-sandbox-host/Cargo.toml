@@ -10,7 +10,7 @@ description = "Sandbox runner hub and local team host adapters"
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-browser-sessions = { path = "../nessa-browser-sessions" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-deployment = { path = "../nessa-deployment" }

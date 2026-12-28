@@ -29,6 +29,7 @@ async fn opening_the_vault_lends_it_to_the_account_keys() {
     )
     .map(|file| SignInStore::new(std::sync::Arc::new(file)));
     let organization = OrganizationId::new("acme").unwrap();
+    let tasks = nessa_deployment::infrastructure::TermTasks::new();
     let cloud = nessa_cloud::compose(nessa_cloud::Inputs {
         namespace: &namespace,
         vault: vault.clone(),
@@ -38,6 +39,7 @@ async fn opening_the_vault_lends_it_to_the_account_keys() {
         policy,
         native: None,
         copies_store: None,
+        scheduler: &tasks,
     })
     .unwrap();
     let account_key = cloud.account_key.parts.clone();

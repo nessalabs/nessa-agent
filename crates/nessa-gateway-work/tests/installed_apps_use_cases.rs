@@ -5,10 +5,12 @@ use nessa_app_package::{InlineAsset, InlinePackage, LentTool};
 use nessa_types::app_identity::ExtensionAppId;
 use sha2::{Digest, Sha256};
 
-use nessa_auth::application::app_credential::{AppCredentialSnapshot, AppCredentials, AppRights};
-use nessa_auth::application::ports::{AccessError, CredentialEvidence, PortFuture};
-use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{AudienceId, CredentialId};
+use nessa_auth_ports::application::app_credential::{
+    AppCredentialSnapshot, AppCredentials, AppRights,
+};
+use nessa_auth_ports::application::ports::{AccessError, CredentialEvidence, PortFuture};
+use nessa_auth_ports::application::session::AuthenticatedSession;
+use nessa_auth_ports::domain::{AudienceId, CredentialId};
 use nessa_gateway_work::installed_apps::{
     catalogue_fits, listing_fits, CedarAppVersionPolicy, SqliteAppStore,
 };
@@ -552,8 +554,8 @@ impl AppCredentials for Principals {
 
     fn live_app<'a>(
         &'a self,
-        _: &'a nessa_auth::domain::OrganizationId,
-        _: &'a nessa_auth::domain::PrincipalId,
+        _: &'a nessa_auth_ports::domain::OrganizationId,
+        _: &'a nessa_auth_ports::domain::PrincipalId,
         _: u64,
     ) -> PortFuture<'a, Option<AppCredentialSnapshot>> {
         Box::pin(async { Ok(None) })
@@ -1327,7 +1329,7 @@ async fn spec_plugin_013_a_failed_project_keeps_the_install_at_its_first_step_an
 
 struct Ticks(Mutex<u64>);
 
-impl nessa_auth::application::ports::Clock for Ticks {
+impl nessa_auth_ports::application::ports::Clock for Ticks {
     fn unix_milliseconds(&self) -> u64 {
         let mut now = self.0.lock().unwrap();
         *now += 1;
@@ -1857,8 +1859,8 @@ impl AppCredentials for Receipts {
 
     fn live_app<'a>(
         &'a self,
-        _: &'a nessa_auth::domain::OrganizationId,
-        _: &'a nessa_auth::domain::PrincipalId,
+        _: &'a nessa_auth_ports::domain::OrganizationId,
+        _: &'a nessa_auth_ports::domain::PrincipalId,
         _: u64,
     ) -> PortFuture<'a, Option<AppCredentialSnapshot>> {
         Box::pin(async { Ok(None) })
@@ -3256,7 +3258,7 @@ async fn spec_plugin_018_a_drop_recorded_twice_is_one_record() {
 
 struct Noon;
 
-impl nessa_auth::application::ports::Clock for Noon {
+impl nessa_auth_ports::application::ports::Clock for Noon {
     fn unix_milliseconds(&self) -> u64 {
         43_200_000
     }
@@ -3620,7 +3622,7 @@ async fn spec_plugin_006_removal_outcome_kept() {
 
 struct Later;
 
-impl nessa_auth::application::ports::Clock for Later {
+impl nessa_auth_ports::application::ports::Clock for Later {
     fn unix_milliseconds(&self) -> u64 {
         86_400_000
     }

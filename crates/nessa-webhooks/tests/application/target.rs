@@ -1,8 +1,8 @@
 use super::{validate_target_snapshot, Target, TargetInvalid};
-use nessa_auth::application::dto::CredentialTransitionDto;
-use nessa_auth::application::origin::CredentialOrigin;
-use nessa_auth::application::ports::{AccessSnapshot, PersonStanding};
-use nessa_auth::domain::{
+use nessa_auth_ports::application::dto::CredentialTransitionDto;
+use nessa_auth_ports::application::origin::CredentialOrigin;
+use nessa_auth_ports::application::ports::{AccessSnapshot, PersonStanding};
+use nessa_auth_ports::domain::{
     AudienceId, Credential, CredentialId, CredentialTransition, Initiator, IssuanceCause,
     Membership, MembershipId, MembershipRole, MembershipStatus, OrganizationId, PrincipalId,
     PrincipalKind, Resource, ResourceId, TransitionCause,

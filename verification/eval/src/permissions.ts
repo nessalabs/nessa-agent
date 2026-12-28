@@ -1,4 +1,6 @@
-import names from "../../../protocol/product/names.json" with { type: "json" }
+import meta from "../../../protocol/product/meta.json" with { type: "json" }
+
+const { names } = meta
 
 const heldBy = (holder: string): readonly string[] =>
   Object.entries(names.permissions)

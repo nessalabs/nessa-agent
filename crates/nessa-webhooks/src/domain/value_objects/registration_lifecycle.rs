@@ -1,4 +1,4 @@
-use nessa_auth::domain::{Initiator, PrincipalId, RevocationCause};
+use nessa_auth_ports::domain::{Initiator, PrincipalId, RevocationCause};
 use uuid::Uuid;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

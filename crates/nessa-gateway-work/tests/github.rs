@@ -32,7 +32,7 @@ impl ObservationClock for Time {
     }
 }
 
-impl nessa_auth::application::ports::Clock for Time {
+impl nessa_auth_ports::application::ports::Clock for Time {
     fn unix_milliseconds(&self) -> u64 {
         1793030400000
     }

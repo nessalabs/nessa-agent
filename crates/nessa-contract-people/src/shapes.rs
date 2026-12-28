@@ -170,12 +170,6 @@ pub struct EnterpriseTokenParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct EnterpriseGetWaitingInviteResult {
-    #[serde(deserialize_with = "Option::deserialize")]
-    pub token: Option<String>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EnterpriseGetInviteResult {
     pub enterprise: String,
     pub enterprise_name: String,
@@ -183,6 +177,12 @@ pub struct EnterpriseGetInviteResult {
     pub expires_at_ms: u64,
     pub authority_origin: String,
     pub fingerprint: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseGetWaitingInviteResult {
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub token: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

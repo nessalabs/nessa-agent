@@ -1,0 +1,743 @@
+{
+  "methods": {
+    "issueProviders.closeIssue": {
+      "params": "IssueProvidersCloseIssueParams",
+      "grant": "issues.change",
+      "lane": "requests",
+      "result": "IssueProvidersCloseIssueResult"
+    },
+    "issueProviders.check": {
+      "params": "IssueProvidersCheckParams",
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "IssueProvidersCheckResult"
+    },
+    "artifacts.read": {
+      "guest": true,
+      "params": "ArtifactsReadParams",
+      "grant": "artifacts.read",
+      "right": "artifacts.read",
+      "lane": "artifactReads",
+      "result": "ArtifactsReadResult"
+    },
+    "artifacts.get": {
+      "guest": true,
+      "params": "ArtifactsGetParams",
+      "grant": "artifacts.read",
+      "right": "artifacts.read",
+      "lane": "requests",
+      "result": "ArtifactsGetResult"
+    },
+    "artifacts.listVersions": {
+      "guest": true,
+      "params": "ArtifactsListVersionsParams",
+      "grant": "artifacts.read",
+      "right": "artifacts.read",
+      "lane": "requests",
+      "result": "ArtifactsListVersionsResult"
+    },
+    "artifacts.list": {
+      "params": "ArtifactsListParams",
+      "grant": "artifacts.read",
+      "right": "artifacts.read",
+      "lane": "requests",
+      "result": "ArtifactsListResult"
+    },
+    "artifacts.markOpened": {
+      "params": "ArtifactsMarkOpenedParams",
+      "grant": "artifacts.read",
+      "lane": "controls",
+      "result": "ArtifactsMarkOpenedResult"
+    },
+    "artifacts.addVersion": {
+      "params": "ArtifactsAddVersionParams",
+      "grant": "artifacts.change",
+      "right": "artifacts.change",
+      "lane": "controls",
+      "result": "ArtifactsAddVersionResult"
+    },
+    "artifacts.create": {
+      "params": "ArtifactsCreateParams",
+      "grant": "artifacts.change",
+      "right": "artifacts.change",
+      "lane": "controls",
+      "result": "ArtifactsCreateResult"
+    },
+    "records.list": {
+      "params": "RecordsListParams",
+      "grant": "records.read",
+      "right": "records.read",
+      "lane": "controls",
+      "result": "RecordsListResult"
+    },
+    "records.follow": {
+      "params": "RecordsFollowParams",
+      "grant": "records.read",
+      "right": "records.read",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "PluginRecord"
+    },
+    "records.get": {
+      "params": "RecordsGetParams",
+      "grant": "records.read",
+      "right": "records.read",
+      "lane": "controls",
+      "result": "RecordsGetResult"
+    },
+    "records.set": {
+      "params": "RecordsSetParams",
+      "grant": "records.change",
+      "right": "records.change",
+      "lane": "controls",
+      "result": "RecordsSetResult"
+    },
+    "records.delete": {
+      "params": "RecordsDeleteParams",
+      "grant": "records.change",
+      "right": "records.change",
+      "lane": "controls",
+      "result": "RecordsDeleteResult"
+    },
+    "artifacts.listComments": {
+      "guest": true,
+      "params": "ArtifactsListCommentsParams",
+      "grant": "artifacts.read",
+      "right": "artifacts.read",
+      "lane": "requests",
+      "result": "ArtifactsListCommentsResult"
+    },
+    "artifacts.listReplies": {
+      "guest": true,
+      "params": "ArtifactsListRepliesParams",
+      "grant": "artifacts.read",
+      "right": "artifacts.read",
+      "lane": "requests",
+      "result": "ArtifactsListRepliesResult"
+    },
+    "artifacts.addComment": {
+      "guest": true,
+      "params": "ArtifactsAddCommentParams",
+      "grant": "artifacts.change",
+      "right": "artifacts.change",
+      "lane": "requests",
+      "result": "ArtifactCommentResult"
+    },
+    "artifacts.addReply": {
+      "guest": true,
+      "params": "ArtifactsAddReplyParams",
+      "grant": "artifacts.change",
+      "right": "artifacts.change",
+      "lane": "requests",
+      "result": "ArtifactCommentResult"
+    },
+    "artifacts.resolveComment": {
+      "guest": true,
+      "params": "ArtifactsResolveCommentParams",
+      "grant": "artifacts.change",
+      "right": "artifacts.change",
+      "lane": "requests",
+      "result": "ArtifactCommentResult"
+    },
+    "mcpApps.callTool": {
+      "params": "McpAppsCallToolParams",
+      "grant": "plugins.change",
+      "lane": "appCalls",
+      "result": "McpAppsCallToolResult"
+    },
+    "mcpApps.getResource": {
+      "params": "McpAppsGetResourceParams",
+      "grant": "plugins.change",
+      "lane": "appCalls",
+      "result": "McpAppsGetResourceResult"
+    },
+    "mcpApps.release": {
+      "params": "McpAppsReleaseParams",
+      "grant": "plugins.change",
+      "lane": "controls",
+      "result": "SessionMutationResult"
+    },
+    "mcpApps.sendMessage": {
+      "params": "McpAppsSendMessageParams",
+      "grant": "plugins.change",
+      "lane": "appCalls",
+      "result": "McpAppsSendMessageResult"
+    },
+    "mcpApps.setModelContext": {
+      "params": "McpAppsSetModelContextParams",
+      "grant": "plugins.change",
+      "lane": "appCalls",
+      "result": "SessionMutationResult"
+    },
+    "mcpServers.list": {
+      "params": null,
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "McpServersListResult"
+    },
+    "mcpServers.save": {
+      "params": "McpServersSaveParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "McpServersWriteResult"
+    },
+    "mcpServers.delete": {
+      "params": "McpServersDeleteParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "McpServersWriteResult"
+    },
+    "mcpServers.check": {
+      "params": "McpServersCheckParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "McpServersCheckResult"
+    },
+    "mcpServers.authorize": {
+      "params": "McpServersAuthorizeParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "McpServersAuthorizeResult"
+    },
+    "mcpServers.revoke": {
+      "params": "McpServersRevokeParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "McpServersRevokeResult"
+    },
+    "plugins.listTrusted": {
+      "params": null,
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginsListTrustedResult"
+    },
+    "plugins.revokeTrust": {
+      "params": "PluginsRevokeTrustParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginsRevokeTrustResult"
+    },
+    "plugins.createStarter": {
+      "params": "PluginsCreateStarterParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginPackageResult"
+    },
+    "plugins.review": {
+      "params": "PluginsReviewParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginReview"
+    },
+    "plugins.install": {
+      "params": "PluginsInstallParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginsInstallResult"
+    },
+    "plugins.update": {
+      "params": "PluginsUpdateParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginsUpdateResult"
+    },
+    "plugins.list": {
+      "params": null,
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginsListResult"
+    },
+    "plugins.getPackage": {
+      "params": "PluginsGetPackageParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginPackageResult"
+    },
+    "plugins.listCatalog": {
+      "params": null,
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginsListCatalogResult"
+    },
+    "plugins.getCatalogPackage": {
+      "params": "PluginsGetCatalogPackageParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginPackageResult"
+    },
+    "plugins.uninstall": {
+      "params": "PluginsUninstallParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginsUninstallResult"
+    },
+    "plugins.setVersionApproved": {
+      "params": "PluginsSetVersionApprovedParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginsSetVersionApprovedResult"
+    },
+    "plugins.setSourceBlocked": {
+      "params": "PluginsSetSourceBlockedParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginsSetSourceBlockedResult"
+    },
+    "plugins.setPinned": {
+      "params": "PluginsSetPinnedParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginsSetPinnedResult"
+    },
+    "plugins.getPermissions": {
+      "params": "PluginsGetPermissionsParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginsGetPermissionsResult"
+    },
+    "plugins.setPermission": {
+      "params": "PluginsSetPermissionParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginsSetPermissionResult"
+    },
+    "plugins.issueCredential": {
+      "params": "PluginsIssueCredentialParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginsIssueCredentialResult"
+    },
+    "plugins.revokeCredentials": {
+      "params": "PluginsRevokeCredentialsParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginsRevokeCredentialsResult"
+    },
+    "plugins.stopSessions": {
+      "params": "PluginsStopSessionsParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginsStopSessionsResult"
+    },
+    "plugins.beginTransfer": {
+      "params": "PluginsBeginTransferParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginsBeginTransferResult"
+    },
+    "plugins.writeTransfer": {
+      "params": "PluginsWriteTransferParams",
+      "grant": "plugins.manage",
+      "lane": "requests",
+      "result": "PluginsWriteTransferResult"
+    },
+    "plugins.readTransfer": {
+      "params": "PluginsReadTransferParams",
+      "grant": "plugins.read",
+      "lane": "requests",
+      "result": "PluginsReadTransferResult"
+    },
+    "github.setLiveEvents": {
+      "params": "GithubSetLiveEventsParams",
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubConnection"
+    },
+    "github.getStatus": {
+      "params": null,
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubConnection"
+    },
+    "github.connect": {
+      "params": null,
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubConnection"
+    },
+    "github.cancelConnect": {
+      "params": null,
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubConnection"
+    },
+    "github.disconnect": {
+      "params": null,
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubConnection"
+    },
+    "github.listRepositories": {
+      "params": null,
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubListRepositoriesResult"
+    },
+    "github.getFeed": {
+      "params": "GithubGetFeedParams",
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubGetFeedResult"
+    },
+    "github.listIssues": {
+      "params": "GithubListIssuesParams",
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubListIssuesResult"
+    },
+    "github.getDescription": {
+      "params": "GithubGetDescriptionParams",
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubGetDescriptionResult"
+    },
+    "github.listComments": {
+      "params": "GithubListCommentsParams",
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubListCommentsResult"
+    },
+    "github.addComment": {
+      "params": "GithubAddCommentParams",
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubAddCommentResult"
+    },
+    "github.addReaction": {
+      "params": "GithubAddReactionParams",
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubAddReactionResult"
+    },
+    "github.removeReaction": {
+      "params": "GithubRemoveReactionParams",
+      "grant": "issues.manage",
+      "lane": "requests",
+      "result": "GithubRemoveReactionResult"
+    },
+    "issues.create": {
+      "params": "IssuesCreateParams",
+      "grant": "issues.change",
+      "right": "issues.change",
+      "lane": "requests",
+      "result": "IssuesCreateResult"
+    },
+    "issues.list": {
+      "guest": true,
+      "params": "IssuesListParams",
+      "grant": "issues.read",
+      "right": "issues.read",
+      "lane": "requests",
+      "result": "IssuesListResult"
+    },
+    "issues.get": {
+      "guest": true,
+      "params": "IssuesGetParams",
+      "grant": "issues.read",
+      "right": "issues.read",
+      "lane": "requests",
+      "result": "IssuesGetResult"
+    },
+    "issues.openSlot": {
+      "params": "IssuesOpenSlotParams",
+      "grant": "issues.change",
+      "lane": "requests",
+      "result": "IssuesOpenSlotResult"
+    },
+    "issues.callSlot": {
+      "params": "IssuesCallSlotParams",
+      "grant": "issues.change",
+      "lane": "requests",
+      "result": "IssuesCallSlotResult"
+    },
+    "issues.closeSlot": {
+      "params": "IssuesCloseSlotParams",
+      "grant": "issues.change",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "issues.getText": {
+      "guest": true,
+      "params": "IssuesGetTextParams",
+      "grant": "issues.read",
+      "right": "issues.read",
+      "lane": "requests",
+      "result": "IssuesGetTextResult"
+    },
+    "issues.update": {
+      "params": "IssuesUpdateParams",
+      "grant": "issues.change",
+      "right": "issues.change",
+      "lane": "requests",
+      "result": "IssuesUpdateResult"
+    },
+    "issues.setStatus": {
+      "params": "IssuesSetStatusParams",
+      "grant": "issues.change",
+      "right": "issues.change",
+      "lane": "requests",
+      "result": "IssuesSetStatusResult"
+    },
+    "issues.setLead": {
+      "params": "IssuesSetLeadParams",
+      "grant": "issues.change",
+      "right": "issues.change",
+      "lane": "requests",
+      "result": "IssuesSetLeadResult"
+    },
+    "issues.setHelper": {
+      "params": "IssuesSetHelperParams",
+      "grant": "issues.change",
+      "right": "issues.change",
+      "lane": "requests",
+      "result": "IssuesSetHelperResult"
+    },
+    "issues.addComment": {
+      "guest": true,
+      "params": "IssuesAddCommentParams",
+      "grant": "issues.change",
+      "right": "issues.change",
+      "lane": "requests",
+      "result": "IssuesAddCommentResult"
+    },
+    "issues.setExternalLink": {
+      "params": "IssuesSetExternalLinkParams",
+      "grant": "issues.change",
+      "right": "issues.change",
+      "lane": "requests",
+      "result": "IssuesSetExternalLinkResult"
+    },
+    "issues.getSource": {
+      "params": "IssuesGetSourceParams",
+      "grant": "issues.read",
+      "lane": "requests",
+      "result": "IssueSourceResult"
+    },
+    "issues.setSource": {
+      "params": "IssuesSetSourceParams",
+      "grant": "issues.change",
+      "lane": "requests",
+      "result": "IssueSourceResult"
+    },
+    "issues.syncSource": {
+      "params": "IssuesSyncSourceParams",
+      "grant": "issues.change",
+      "lane": "requests",
+      "result": "IssuesSyncSourceResult"
+    },
+    "issues.getGithub": {
+      "params": "IssuesGetGithubParams",
+      "grant": "issues.read",
+      "lane": "requests",
+      "result": "IssuesGetGithubResult"
+    },
+    "issues.follow": {
+      "guest": true,
+      "params": "IssuesFollowParams",
+      "grant": "issues.read",
+      "right": "issues.read",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "IssuesFollowed"
+    },
+    "issues.listChildren": {
+      "guest": true,
+      "params": "IssuesListChildrenParams",
+      "grant": "issues.read",
+      "right": "issues.read",
+      "lane": "requests",
+      "result": "IssuesListChildrenResult"
+    },
+    "artifacts.createBlank": {
+      "params": "ArtifactsCreateBlankParams",
+      "grant": "artifacts.change",
+      "lane": "controls",
+      "result": "ArtifactPlacement"
+    },
+    "artifacts.rename": {
+      "params": "ArtifactsRenameParams",
+      "grant": "artifacts.change",
+      "lane": "controls",
+      "result": "ArtifactPlacement"
+    },
+    "artifacts.move": {
+      "params": "ArtifactsMoveParams",
+      "grant": "artifacts.change",
+      "lane": "controls",
+      "result": "ArtifactPlacement"
+    },
+    "artifacts.delete": {
+      "params": "ArtifactsDeleteParams",
+      "grant": "artifacts.change",
+      "right": "artifacts.change",
+      "lane": "controls",
+      "result": "LibraryChangeResult"
+    },
+    "artifacts.listSessions": {
+      "params": "ArtifactsListSessionsParams",
+      "grant": "artifacts.read",
+      "lane": "requests",
+      "result": "ArtifactsListSessionsResult"
+    },
+    "artifacts.linkSession": {
+      "params": "ArtifactLinkParams",
+      "grant": "artifacts.change",
+      "lane": "controls",
+      "result": "LibraryChangeResult"
+    },
+    "artifacts.unlinkSession": {
+      "params": "ArtifactLinkParams",
+      "grant": "artifacts.change",
+      "lane": "controls",
+      "result": "LibraryChangeResult"
+    },
+    "artifacts.follow": {
+      "params": "ArtifactsFollowParams",
+      "guest": true,
+      "grant": "artifacts.read",
+      "right": "artifacts.read",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "ArtifactsFollowed"
+    },
+    "folders.list": {
+      "params": "FoldersListParams",
+      "grant": "artifacts.read",
+      "lane": "requests",
+      "result": "FoldersListResult"
+    },
+    "folders.create": {
+      "params": "FoldersCreateParams",
+      "grant": "artifacts.change",
+      "lane": "controls",
+      "result": "FolderChangeResult"
+    },
+    "folders.rename": {
+      "params": "FoldersRenameParams",
+      "grant": "artifacts.change",
+      "lane": "controls",
+      "result": "FolderChangeResult"
+    },
+    "folders.move": {
+      "params": "FoldersMoveParams",
+      "grant": "artifacts.change",
+      "lane": "controls",
+      "result": "FolderChangeResult"
+    },
+    "folders.delete": {
+      "params": "FoldersDeleteParams",
+      "grant": "artifacts.change",
+      "lane": "controls",
+      "result": "LibraryChangeResult"
+    },
+    "workflows.list": {
+      "params": null,
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "WorkflowsListResult"
+    },
+    "workflows.followList": {
+      "params": "WorkflowsFollowListParams",
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "WorkflowsListResult"
+    },
+    "workflows.get": {
+      "params": "WorkflowsGetParams",
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "WorkflowsGetResult"
+    },
+    "workflows.save": {
+      "params": "WorkflowsSaveParams",
+      "grant": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "lane": "requests",
+      "result": "WorkflowsSaveResult"
+    },
+    "workflows.delete": {
+      "params": "WorkflowsDeleteParams",
+      "grant": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "workflows.runScript": {
+      "params": "WorkflowsRunScriptParams",
+      "grant": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "lane": "requests",
+      "result": "WorkflowsRunScriptResult"
+    },
+    "workflowRuns.list": {
+      "params": "WorkflowRunsListParams",
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "WorkflowRunsListResult"
+    },
+    "workflowRuns.followList": {
+      "params": "WorkflowRunsFollowListParams",
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "WorkflowRunsListResult"
+    },
+    "workflowRuns.get": {
+      "params": "WorkflowRunParams",
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "WorkflowRun"
+    },
+    "workflowRuns.followView": {
+      "params": "WorkflowRunsFollowViewParams",
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "WorkflowRun"
+    },
+    "workflowRuns.getStep": {
+      "params": "WorkflowRunsGetStepParams",
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "WorkflowRunsGetStepResult"
+    },
+    "workflowRuns.start": {
+      "params": "WorkflowRunsStartParams",
+      "grant": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "lane": "requests",
+      "result": "WorkflowRunSummary"
+    },
+    "workflowRuns.answer": {
+      "params": "WorkflowRunsAnswerParams",
+      "grant": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "workflowRuns.stop": {
+      "params": "WorkflowRunChangeParams",
+      "grant": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "workflowRuns.retry": {
+      "params": "WorkflowRunChangeParams",
+      "grant": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    }
+  },
+  "events": {}
+}

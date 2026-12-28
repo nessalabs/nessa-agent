@@ -51,11 +51,22 @@ impl PreparedTunnel {
         self.ingress
     }
 
+    #[cfg(test)]
     pub(super) fn ingress_failed(self) -> JoinHandle<()> {
         self.running.send_replace(None);
         self.status
             .send_replace(TunnelStatus::Failed(TunnelFailure::Unavailable("ingress")));
         tokio::spawn(release(self.files))
+    }
+
+    pub(super) fn ingress_failed_on(
+        self,
+        scheduler: &dyn nessa_deployment::application::Scheduler,
+    ) {
+        self.running.send_replace(None);
+        self.status
+            .send_replace(TunnelStatus::Failed(TunnelFailure::Unavailable("ingress")));
+        scheduler.spawn("tunnel_release", Box::pin(release(self.files)));
     }
 }
 
@@ -229,8 +240,19 @@ pub(super) fn start(
     }))
 }
 
+#[cfg(test)]
 pub(super) fn release_kept(namespace: &Path) -> JoinHandle<()> {
     tokio::spawn(release(TunnelFiles::new(namespace)))
+}
+
+pub(super) fn release_kept_on(
+    namespace: &Path,
+    scheduler: &dyn nessa_deployment::application::Scheduler,
+) {
+    scheduler.spawn(
+        "tunnel_release_kept",
+        Box::pin(release(TunnelFiles::new(namespace))),
+    );
 }
 
 #[cfg(test)]

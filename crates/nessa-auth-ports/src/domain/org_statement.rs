@@ -1,5 +1,17 @@
-use super::pairing::PEER_PRINCIPAL_PREFIX;
-use super::{pairing::DeviceKey, GroupId, OrganizationId, PrincipalId};
+use super::{DeviceKey, GroupId, OrganizationId, PrincipalId, PEER_PRINCIPAL_PREFIX};
+
+pub const SIGNATURE_BYTES: usize = 64;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum SignerError {
+    Unavailable,
+    TooLarge,
+}
+
+pub trait StatementSigner: Send + Sync {
+    fn public_key(&self) -> DeviceKey;
+    fn sign(&self, kind: StatementKind, body: &[u8]) -> Result<[u8; SIGNATURE_BYTES], SignerError>;
+}
 
 pub const MAX_SESSION_LIFE_MS: u64 = 5 * 60 * 1000;
 pub const MAX_REGISTRATION_LIFE_MS: u64 = 30 * 24 * 60 * 60 * 1000;

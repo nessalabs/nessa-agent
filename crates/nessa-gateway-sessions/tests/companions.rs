@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_contract_sessions::methods::{
     SessionsRemoveCompanion, SessionsRemoveCompanionError, SessionsSetCompanion,
     SessionsSetCompanionError,
@@ -241,11 +241,8 @@ async fn a_gateway_with_no_chats_supports_neither() {
 #[test]
 fn the_words_of_a_companion_are_as_long_as_the_schema_says() {
     use nessa_gateway_sessions::{MAX_AT_BYTES, MAX_STATUS_CHARS, MAX_TITLE_CHARS};
-    let schema: serde_json::Value = serde_json::from_str(include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../protocol/product/v1.json"
-    )))
-    .unwrap();
+    let schema: serde_json::Value =
+        serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
     for shape in ["SessionCompanion", "SessionsSetCompanionParams"] {
         let words = &schema["$defs"][shape]["properties"];
         let limit = |word: &str, kind: &str| words[word][kind].as_u64().unwrap() as usize;

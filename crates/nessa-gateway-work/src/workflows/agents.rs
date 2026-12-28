@@ -6,8 +6,8 @@ use std::{
 
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::commands::MutationFailure;
-use nessa_auth::application::app_credential::is_app_principal;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::application::app_credential::is_app_principal;
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
     error_code, ConversationCaller, ConversationError, ConversationService, RequestedConversation,
     SubmissionMode, SubmittedMessage, ThreadTurn, WORKFLOW_SURFACE_PREFIX,

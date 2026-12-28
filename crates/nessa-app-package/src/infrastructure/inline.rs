@@ -204,7 +204,7 @@ mod tests {
     #[test]
     fn the_schema_bounds_are_the_profile_and_an_inline_install_fits_one_frame() {
         let schema: serde_json::Value =
-            serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+            serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
         let defs = &schema["$defs"];
         for bound in [
             &defs["PluginPackage"]["properties"]["manifest"]["maxLength"],

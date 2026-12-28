@@ -121,11 +121,6 @@ export interface EnterpriseTokenParams {
   /** The invite token string. */
   token: string
 }
-/** Result of enterprise.getWaitingInvite: the invite this gateway was set up with, for the enterprise that runs beside it. */
-export interface EnterpriseGetWaitingInviteResult {
-  /** The invite token string, or null when none waits: none was set up, it expired, or the organization is in an enterprise. */
-  token: string | null
-}
 /** Result of enterprise.getInvite: decoded token fields and fingerprint, with no network call. */
 export interface EnterpriseGetInviteResult {
   /** The enterprise's id. */
@@ -140,6 +135,11 @@ export interface EnterpriseGetInviteResult {
   authorityOrigin: string
   /** Short fingerprint of the enterprise id, view key and TLS root for optional comparison. */
   fingerprint: string
+}
+/** Result of enterprise.getWaitingInvite: the invite this gateway was set up with, for the enterprise that runs beside it. */
+export interface EnterpriseGetWaitingInviteResult {
+  /** The invite token string, or null when none waits: none was set up, it expired, or the organization is in an enterprise. */
+  token: string | null
 }
 /** Result of enterprise.join: the organization joined the enterprise. */
 export interface EnterpriseJoinResult {

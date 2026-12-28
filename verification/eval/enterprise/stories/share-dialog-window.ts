@@ -180,7 +180,7 @@ const DEVICES = [
 ]
 
 const protocol = JSON.parse(
-  readFileSync(join(repoRoot, "protocol/product/v1.json"), "utf8"),
+  readFileSync(join(repoRoot, "protocol/product/areas/people/schema.json"), "utf8"),
 ) as {
   readonly $defs: {
     readonly GrantsListParams: {

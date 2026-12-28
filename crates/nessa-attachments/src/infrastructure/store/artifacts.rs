@@ -1,7 +1,7 @@
 use super::super::hold_record::{HoldRecord, RecordState};
 use super::{archive_path, corrupt, hold_directory, path_of, Files};
 use crate::domain::ArtifactId;
-use nessa_auth::domain::OrganizationId;
+use nessa_auth_ports::domain::OrganizationId;
 use nessa_conversation_core::ConversationId;
 use nessa_local_storage::{replace_beneath, sync_directory_beneath};
 use std::io;

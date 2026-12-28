@@ -63,12 +63,12 @@ impl ProductLane {
     /// The lane a method waits in. One the contract lacks waits with the requests.
     pub fn of_method(method: &str) -> Self {
         match method {
-            "sessions.getRecordsHead"
-            | "sessions.listRecords"
-            | "sessions.getCatalogHead"
-            | "sessions.listCatalog"
-            | "sessions.getCatalogEntry" => Self::RecordReads,
-            "turns.remove"
+            "pairings.deny"
+            | "pairings.cancel"
+            | "computeGroups.stop"
+            | "computeJobs.stop"
+            | "simulators.stop"
+            | "turns.remove"
             | "turns.stop"
             | "reviews.answer"
             | "reviews.read"
@@ -85,15 +85,11 @@ impl ProductLane {
             | "artifacts.markOpened"
             | "artifacts.addVersion"
             | "artifacts.create"
-            | "window.openTab"
             | "records.list"
             | "records.get"
             | "records.set"
             | "records.delete"
-            | "window.show"
             | "mcpApps.release"
-            | "pairings.deny"
-            | "pairings.cancel"
             | "artifacts.createBlank"
             | "artifacts.rename"
             | "artifacts.move"
@@ -104,20 +100,24 @@ impl ProductLane {
             | "folders.rename"
             | "folders.move"
             | "folders.delete"
-            | "computeGroups.stop"
-            | "computeJobs.stop"
-            | "simulators.stop" => Self::Controls,
+            | "window.openTab"
+            | "window.show" => Self::Controls,
+            "sessions.getRecordsHead"
+            | "sessions.listRecords"
+            | "sessions.getCatalogHead"
+            | "sessions.listCatalog"
+            | "sessions.getCatalogEntry" => Self::RecordReads,
             "sessions.delete" => Self::Deletions,
-            "artifacts.read" | "attachments.read" | "docs.join" | "docs.keep" | "docs.getPart"
-            | "copies.read" => Self::ArtifactReads,
             "attachments.beginUpload" => Self::UploadBegins,
+            "attachments.read" | "artifacts.read" | "docs.join" | "docs.keep" | "docs.getPart"
+            | "copies.read" => Self::ArtifactReads,
+            "changes.list" | "changes.readFile" | "changes.getGuide" | "changes.setGuide" => {
+                Self::ChangeReads
+            }
             "mcpApps.callTool"
             | "mcpApps.getResource"
             | "mcpApps.sendMessage"
             | "mcpApps.setModelContext" => Self::AppCalls,
-            "changes.list" | "changes.readFile" | "changes.getGuide" | "changes.setGuide" => {
-                Self::ChangeReads
-            }
             _ => Self::Requests,
         }
     }
@@ -127,46 +127,52 @@ impl TimeLimit {
     /// The limit of a method. One the contract lacks has the ordinary limit.
     pub fn of_method(method: &str) -> Self {
         match method {
-            "issueProviders.closeIssue"
-            | "issueProviders.check"
-            | "projects.create"
-            | "issues.setSource"
-            | "issues.syncSource" => Self::Always(Duration::from_millis(90000)),
             "credentials.issue"
+            | "peerGateways.remove"
+            | "peerGateways.setRelay"
+            | "peerGateways.setCopied"
             | "sessions.getRecordsHead"
             | "sessions.listRecords"
             | "sessions.getCatalogHead"
             | "sessions.listCatalog"
             | "sessions.getCatalogEntry"
-            | "mcpServers.check"
-            | "peerGateways.remove"
-            | "peerGateways.setRelay"
-            | "peerGateways.setCopied"
-            | "sessions.getActiveTurn" => Self::Always(Duration::from_millis(40000)),
-            "sessions.create"
-            | "sessions.send"
-            | "sessions.steer"
-            | "turns.remove"
-            | "turns.stop"
-            | "sessions.addNote"
-            | "sessions.close"
-            | "sessions.reorderTurns"
-            | "artifacts.create"
-            | "sessions.setApprovalMode"
-            | "sessions.setModel"
-            | "sessions.setAgent"
-            | "sessions.startFresh"
-            | "sessions.fork"
-            | "sessions.resetSandbox" => Self::Always(Duration::from_millis(363000)),
-            "sessions.delete"
-            | "plugins.update"
-            | "plugins.uninstall"
-            | "plugins.setSourceBlocked"
-            | "plugins.setPermission"
-            | "plugins.revokeCredentials"
-            | "plugins.stopSessions" => Self::Always(Duration::from_millis(243000)),
-            "attachments.beginUpload"
-            | "folderCalls.take"
+            | "sessions.getActiveTurn"
+            | "mcpServers.check" => Self::Always(Duration::from_millis(40000)),
+            "enterprise.join"
+            | "enterprise.renewLink"
+            | "connectors.authorize"
+            | "sessionCopies.add"
+            | "sessionCopies.close"
+            | "sessionCopies.pack"
+            | "sessionCopies.delete"
+            | "sessionPlaces.move"
+            | "handovers.listAsks"
+            | "handovers.start"
+            | "handovers.accept"
+            | "handovers.decline"
+            | "handovers.end"
+            | "projects.packFolder"
+            | "projects.writeFolderPack"
+            | "mcpServers.authorize"
+            | "github.listRepositories"
+            | "github.getFeed"
+            | "github.listIssues"
+            | "github.getDescription"
+            | "github.listComments"
+            | "github.addComment"
+            | "github.addReaction"
+            | "github.removeReaction"
+            | "issues.getGithub"
+            | "pages.publish"
+            | "pages.setAccess"
+            | "pages.publishDraft"
+            | "pages.copy"
+            | "pages.createArtifact" => Self::Always(Duration::from_millis(120000)),
+            "connectors.create" | "connectors.delete" | "connectors.revoke" | "mcpServers.save"
+            | "mcpServers.delete" | "mcpServers.revoke" => {
+                Self::Always(Duration::from_millis(70000))
+            }
+            "folderCalls.take"
             | "peerGateways.add"
             | "boat.getStatus"
             | "boat.signIn"
@@ -177,65 +183,20 @@ impl TimeLimit {
             | "boxes.sleep"
             | "boxes.delete"
             | "boxes.remove"
+            | "modelKeys.set"
+            | "attachments.beginUpload"
             | "changes.list"
             | "changes.readFile"
             | "changes.getGuide"
             | "changes.setGuide"
-            | "modelKeys.set"
             | "workflows.runScript" => Self::Always(Duration::from_millis(60000)),
-            "attachments.writeUpload" => Self::Always(Duration::from_millis(180000)),
-            "sessionCopies.add"
-            | "sessionCopies.close"
-            | "sessionCopies.pack"
-            | "sessionCopies.delete"
-            | "sessionPlaces.move"
-            | "handovers.listAsks"
-            | "handovers.start"
-            | "handovers.accept"
-            | "handovers.decline"
-            | "handovers.end"
-            | "mcpServers.authorize"
-            | "github.listRepositories"
-            | "github.getFeed"
-            | "github.listIssues"
-            | "github.getDescription"
-            | "github.listComments"
-            | "github.addComment"
-            | "github.addReaction"
-            | "github.removeReaction"
-            | "projects.packFolder"
-            | "projects.writeFolderPack"
-            | "issues.getGithub"
-            | "enterprise.join"
-            | "enterprise.renewLink"
-            | "connectors.authorize"
-            | "pages.publish"
-            | "pages.setAccess"
-            | "pages.publishDraft"
-            | "pages.copy"
-            | "pages.createArtifact" => Self::Always(Duration::from_millis(120000)),
-            "mcpApps.callTool"
-            | "mcpApps.getResource"
-            | "mcpApps.sendMessage"
-            | "mcpApps.setModelContext" => Self::Always(Duration::from_millis(370000)),
-            "mcpServers.save" | "mcpServers.delete" | "mcpServers.revoke" | "connectors.create"
-            | "connectors.delete" | "connectors.revoke" => {
-                Self::Always(Duration::from_millis(70000))
-            }
-            "github.setLiveEvents"
-            | "github.getStatus"
-            | "github.connect"
-            | "github.cancelConnect"
-            | "github.disconnect"
-            | "vault.create"
+            "vault.create"
             | "vault.unlock"
             | "vault.setPassphrase"
             | "vault.unlockWithRecoveryCode"
             | "agent37.connect"
             | "awsSetup.begin"
             | "boxes.wake"
-            | "issues.openSlot"
-            | "issues.callSlot"
             | "computeAccounts.list"
             | "computeAccounts.connect"
             | "computeAccounts.disconnect"
@@ -245,15 +206,16 @@ impl TimeLimit {
             | "computeGroups.stop"
             | "computeJobs.start"
             | "computeJobs.get"
-            | "computeJobs.stop" => Self::Always(Duration::from_millis(150000)),
+            | "computeJobs.stop"
+            | "github.setLiveEvents"
+            | "github.getStatus"
+            | "github.connect"
+            | "github.cancelConnect"
+            | "github.disconnect"
+            | "issues.openSlot"
+            | "issues.callSlot" => Self::Always(Duration::from_millis(150000)),
             "boat.connect" | "boxes.create" | "boxes.ensure" => {
                 Self::Always(Duration::from_millis(240000))
-            }
-            "sessions.getWebhookCursor" => {
-                Self::With(&["includeSourceHead"], Duration::from_millis(40000))
-            }
-            "issues.create" | "issues.setLead" => {
-                Self::With(&["startLead"], Duration::from_millis(363000))
             }
             "computeGroups.start" | "computeGroups.listAddresses" => {
                 Self::Always(Duration::from_millis(2700000))
@@ -270,6 +232,44 @@ impl TimeLimit {
             "simulators.start" | "simulators.stop" => Self::Always(Duration::from_millis(500000)),
             "simulators.install" => Self::Always(Duration::from_millis(100000)),
             "simulators.cancelInstall" => Self::Always(Duration::from_millis(130000)),
+            "sessions.create"
+            | "sessions.send"
+            | "sessions.steer"
+            | "turns.remove"
+            | "turns.stop"
+            | "sessions.addNote"
+            | "sessions.close"
+            | "sessions.reorderTurns"
+            | "sessions.setApprovalMode"
+            | "sessions.setModel"
+            | "sessions.setAgent"
+            | "sessions.startFresh"
+            | "sessions.fork"
+            | "sessions.resetSandbox"
+            | "artifacts.create" => Self::Always(Duration::from_millis(363000)),
+            "sessions.delete"
+            | "plugins.update"
+            | "plugins.uninstall"
+            | "plugins.setSourceBlocked"
+            | "plugins.setPermission"
+            | "plugins.revokeCredentials"
+            | "plugins.stopSessions" => Self::Always(Duration::from_millis(243000)),
+            "attachments.writeUpload" => Self::Always(Duration::from_millis(180000)),
+            "projects.create"
+            | "issueProviders.closeIssue"
+            | "issueProviders.check"
+            | "issues.setSource"
+            | "issues.syncSource" => Self::Always(Duration::from_millis(90000)),
+            "sessions.getWebhookCursor" => {
+                Self::With(&["includeSourceHead"], Duration::from_millis(40000))
+            }
+            "mcpApps.callTool"
+            | "mcpApps.getResource"
+            | "mcpApps.sendMessage"
+            | "mcpApps.setModelContext" => Self::Always(Duration::from_millis(370000)),
+            "issues.create" | "issues.setLead" => {
+                Self::With(&["startLead"], Duration::from_millis(363000))
+            }
             _ => Self::Ordinary,
         }
     }

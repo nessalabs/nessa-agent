@@ -1,0 +1,542 @@
+{
+  "remoteGateways.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "remoteGateways.remove": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "agentAccounts.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "agentAccounts.add": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agentAccounts.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agentAccounts.setDefault": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agentAccounts.setKey": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agentAccounts.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "agentAccounts.getSignInCommand": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "awayKeys.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "awayKeys.set": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "awayKeys.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "awayKeys.lend": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessionCopies.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "sessionCopies.add": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessionCopies.open": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessionCopies.close": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessionCopies.pack": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessionCopies.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "folderCalls.take": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "folderCalls.answer": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessionPlaces.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "sessionPlaces.move": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "handovers.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "handovers.listAsks": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "handovers.start": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "handovers.accept": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "handovers.decline": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "handovers.end": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agents.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "agents.listDetails": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "agents.applyLaunchSources": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agents.setLaunchSource": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agents.setNativeHooks": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agents.listRuntimes": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "agents.checkRuntimes": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agents.setExecutablePath": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agents.setEnabled": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "phones.getEndpoint": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "phones.authorize": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "phones.getAuthorization": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "pairings.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "pairings.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "pairings.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "pairings.approve": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "pairings.deny": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "pairings.cancel": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "pairings.setLinking": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "pairings.setTunnel": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "pairings.getTunnel": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "machines.getOverview": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "peerGateways.add": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "peerGateways.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "peerGateways.remove": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "peerGateways.setRelay": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "peerGateways.setCopied": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "secrets.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "secrets.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "vault.getStatus": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "vault.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "vault.unlock": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "vault.setPassphrase": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "vault.lock": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "boat.getStatus": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "boat.connect": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "boat.signIn": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "boat.cancelSignIn": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "boat.disconnect": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "agent37.getStatus": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "agent37.connect": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agent37.disconnect": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "boxes.getProvider": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "boxes.setProvider": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "machineFolders.listPlaces": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "machineFolders.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "machineFolders.search": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "machineFolders.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "awsSetup.listProfiles": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "awsSetup.begin": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "awsSetup.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "awsSetup.plan": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "awsSetup.goBack": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "awsSetup.approve": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "awsSetup.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "awsSetup.retry": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "awsSetup.close": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "awsSetup.getGateway": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "awsSetup.getTemplate": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "awsSignIn.begin": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "awsSignIn.renew": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "awsSignIn.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "awsSignIn.answer": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "awsSignIn.cancel": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "boxes.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "boxes.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "boxes.ensure": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "boxes.wake": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "boxes.sleep": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "boxes.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "boxes.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "boxes.remove": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "budgets.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "budgets.set": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "budgets.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "usage.listModelRequests": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "usage.getSummary": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "modelKeys.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "modelKeys.set": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "modelKeys.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "computeAccounts.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "computeAccounts.connect": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "computeAccounts.disconnect": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "computePrices.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "computeOffers.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "computeGroups.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "computeGroups.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "computeGroups.start": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "computeGroups.stop": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "computeGroups.listAddresses": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "computeGroups.runScript": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "computeJobs.start": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "computeJobs.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "computeJobs.stop": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "simulators.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "simulators.getScreen": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "simulators.getPicture": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "simulators.watch": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "simulators.start": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "simulators.stop": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "simulators.tap": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "simulators.drag": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "simulators.type": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "simulators.press": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "simulators.install": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "simulators.cancelInstall": {
+    "readOnly": false,
+    "destructive": true
+  }
+}

@@ -13,8 +13,10 @@ const keys = { delete: 0x2a, return: 0x28 } as const
 const tapMs = 40
 const stepMs = 16
 
-export interface Told {
-  readonly elements: readonly Element[]
+export type Told = { readonly elements: readonly Element[] } | { readonly at: Spot }
+
+interface Acted {
+  readonly target: { readonly center: Spot }
 }
 
 export interface Parts {
@@ -73,6 +75,9 @@ function wanted<Body>(reply: Reply): Body {
   throw new NotDone(isBroken(reply) ? "notDone" : "refused", reasonOf(reply).words)
 }
 
+const middleSeen = (middle: number, length: number, whole: number) =>
+  (part(middle - length / 2, whole) + part(middle + length / 2, whole)) / 2
+
 const part = (length: number, whole: number) =>
   Math.round(Math.min(1, Math.max(0, length / whole)) * 10_000) / 10_000
 
@@ -103,7 +108,8 @@ export class Simulator {
       case "tapElement":
         return this.#tapElement(asked.element)
       case "tapSpot":
-        return this.#touch(asked.at, [asked.at], tapMs)
+        await this.#touch(asked.at, [asked.at], tapMs)
+        return { at: asked.at }
       case "drag":
         return this.#touch(asked.from, spotsAfter(asked), stepMs)
       case "type":
@@ -122,25 +128,31 @@ export class Simulator {
     return wanted<Snapshot>(await this.parts.get("/ax/snapshot"))
   }
 
-  async #screen(): Promise<Screen> {
+  async #screen(): Promise<{ screen: Screen; seen: Reply }> {
     const screen = wanted<Screen>(await this.parts.get("/config"))
     const seen = await this.parts.get("/ax/snapshot")
-    if (reasonOf(seen).code === "ax_unavailable") return screen
-    if (turnIsKnown(screen, wanted<Snapshot>(seen).screen)) return screen
+    if (reasonOf(seen).code === "ax_unavailable") return { screen, seen }
+    if (turnIsKnown(screen, wanted<Snapshot>(seen).screen)) return { screen, seen }
     throw new NotDone(
       "refused",
       "The phone was turned outside Nessa, so a place on it can't be found. Turn it upright and try again.",
     )
   }
 
-  async #tapElement(element: string): Promise<undefined> {
+  async #tapElement(element: string): Promise<Told> {
     const run = `${this.parts.run}-`
     if (!element.startsWith(run)) throw new NotDone("gone", `${element} is gone`)
-    await this.#screen()
-    const reply = await begun(() =>
-      this.parts.post("/ax/act", { ref: element.slice(run.length) }),
-    )
-    if (isOk(reply)) return
+    const { seen } = await this.#screen()
+    const { screen, nodes } = wanted<Snapshot>(seen)
+    const ref = element.slice(run.length)
+    const reply = await begun(() => this.parts.post("/ax/act", { ref }))
+    if (isOk(reply)) {
+      const { x, y } = (reply.body as Acted).target.center
+      const { w = 0, h = 0 } = nodes.find((node) => node.ref === `@${ref}`)?.frame ?? {}
+      return {
+        at: { x: middleSeen(x, w, screen.width), y: middleSeen(y, h, screen.height) },
+      }
+    }
     const { code, words } = reasonOf(reply)
     if (goneCodes.has(code)) throw new NotDone("gone", words)
     throw new NotDone(isBroken(reply) ? "perhapsDone" : "refused", words)
@@ -151,7 +163,7 @@ export class Simulator {
     others: readonly Spot[],
     between: number,
   ): Promise<undefined> {
-    const screen = await this.#screen()
+    const { screen } = await this.#screen()
     const { input, wait, now } = this.parts
     const edge = others[0] === first ? undefined : edgeOf(screen, first)
     const touch = (type: string, spot: Spot) =>

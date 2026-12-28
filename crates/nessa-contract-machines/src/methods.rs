@@ -4556,7 +4556,7 @@ impl Method for SimulatorsTap {
     const GRANT: Option<&'static str> = Some("simulators.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(400000));
     type Params = shapes::SimulatorTapParams;
-    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Answer = shapes::SimulatorSpot;
     type Error = SimulatorsTapError;
 }
 pub struct SimulatorsDrag;

@@ -22,6 +22,11 @@ mod method;
 mod no_params;
 mod present;
 #[allow(missing_docs)]
+pub mod schema {
+    pub const V1_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/v1.json"));
+    pub const MANIFEST_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/manifest.json"));
+}
+#[allow(missing_docs)]
 pub mod shapes;
 mod time_limit;
 mod unlisted_code;

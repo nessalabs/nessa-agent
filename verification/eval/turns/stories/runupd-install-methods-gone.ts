@@ -35,8 +35,11 @@ export default story(
   },
   async ({ world, abort }) => {
     for (const file of [
-      "protocol/product/manifest.json",
-      "protocol/product/surface-hints.json",
+      "protocol/product/meta.json",
+      ...["people", "machines", "sessions", "work", "cloud", "desk"].flatMap((area) => [
+        `protocol/product/areas/${area}/manifest.json`,
+        `protocol/product/areas/${area}/surface-hints.json`,
+      ]),
       "packages/nessa-client/src/generated/product.ts",
     ])
       assert.doesNotMatch(

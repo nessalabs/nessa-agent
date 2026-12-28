@@ -69,6 +69,7 @@ pub(super) fn compose(
     linked: Option<Arc<dyn LinkedWorkSource>>,
     groups: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>,
     shares: Arc<dyn nessa_auth::application::resource_shares::ShareRows>,
+    scheduler: &dyn nessa_deployment::application::Scheduler,
 ) -> Option<ComposedIssues> {
     let root = super::local_auth::conversation_root(namespace);
     let path = root.join("issues.sqlite3");
@@ -120,7 +121,7 @@ pub(super) fn compose(
     }
     assert!(feed.0.set(service.clone()).is_ok(), "feed wired once");
     if tokio::runtime::Handle::try_current().is_ok() {
-        tokio::spawn(timer(sources));
+        scheduler.spawn("issue_sync_timer", Box::pin(timer(sources)));
     }
     Some(ComposedIssues {
         service: Arc::new(service),

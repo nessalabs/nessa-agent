@@ -2,7 +2,7 @@ use std::future::Future;
 use std::sync::{Arc, Mutex};
 
 use crate::webhooks::infrastructure::WebhookRuntime;
-use nessa_auth::{
+use nessa_auth_ports::{
     application::{
         authorization::AuthorizeAction,
         ports::{AccessError, AccessHold, Clock, Decision, PolicyEvaluator},

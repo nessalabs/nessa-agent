@@ -1,6 +1,6 @@
 use super::{IssueFuture, NewIssue};
 use crate::domain::{IssueId, ProjectId, ProviderFields};
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::domain::Owner;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MirrorBinding {

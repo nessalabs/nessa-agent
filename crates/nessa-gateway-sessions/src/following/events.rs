@@ -9,7 +9,7 @@ use nessa_agent_ports::agent_execution::sessions::{
     ChangeWatchState, CommittedChangeWatch, CommittedEventCursor, CommittedEventPage,
     CommittedEventReader, EventRead, EventReadError, EventReadLimits, EventStart, StorageError,
 };
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_contract_sessions::{
     limits::{MAX_FOLLOWED_EVENT_KINDS, MIN_FOLLOWED_EVENT_KINDS},
     shapes::{SessionEvent, SessionEventKind, SessionsFollowParams},

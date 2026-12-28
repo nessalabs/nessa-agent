@@ -10,7 +10,7 @@ description = "The gateway's one way in: it admits a request, hands a handler it
 test-support = ["dep:nessa-auth-adapters"]
 
 [dependencies]
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-auth-adapters = { path = "../nessa-auth-adapters", optional = true }
 nessa-gateway-follows = { path = "../nessa-gateway-follows" }
 nessa-gateway-frame-core = { path = "../nessa-gateway-frame-core" }

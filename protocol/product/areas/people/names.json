@@ -1,0 +1,673 @@
+{
+  "nouns": {
+    "organization": {
+      "one": "organization",
+      "many": "organization",
+      "area": "people",
+      "client": "organization"
+    },
+    "enterprise": {
+      "one": "enterprise",
+      "many": "enterprise",
+      "area": "people",
+      "client": "organization"
+    },
+    "people": {
+      "one": "person",
+      "many": "people",
+      "area": "people",
+      "client": "organization"
+    },
+    "groups": {
+      "one": "group",
+      "many": "groups",
+      "area": "people",
+      "client": "organization"
+    },
+    "invites": {
+      "one": "invite",
+      "many": "invites",
+      "area": "people",
+      "client": "organization"
+    },
+    "credentials": {
+      "one": "credential",
+      "many": "credentials",
+      "area": "people",
+      "client": "organization"
+    },
+    "owners": {
+      "one": "owner",
+      "many": "owners",
+      "area": "people",
+      "client": "organization"
+    },
+    "visitors": {
+      "one": "visitor",
+      "many": "visitors",
+      "area": "people",
+      "client": "organization"
+    },
+    "agentProfiles": {
+      "one": "agentProfile",
+      "many": "agentProfiles",
+      "area": "people",
+      "client": "organization"
+    },
+    "connectors": {
+      "one": "connector",
+      "many": "connectors",
+      "area": "people",
+      "client": "organization"
+    },
+    "githubApp": {
+      "one": "githubApp",
+      "many": "githubApp",
+      "area": "people",
+      "client": "organization"
+    },
+    "shares": {
+      "one": "share",
+      "many": "shares",
+      "area": "people",
+      "client": "sharing"
+    },
+    "shareOffers": {
+      "one": "shareOffer",
+      "many": "shareOffers",
+      "area": "people",
+      "client": "sharing"
+    },
+    "grants": {
+      "one": "grant",
+      "many": "grants",
+      "area": "people",
+      "client": "sharing"
+    },
+    "folderAsks": {
+      "one": "folderAsk",
+      "many": "folderAsks",
+      "area": "people",
+      "client": "sharing"
+    },
+    "linkedFolders": {
+      "one": "linkedFolder",
+      "many": "linkedFolders",
+      "area": "people",
+      "client": "sharing"
+    },
+    "folderGrants": {
+      "one": "folderGrant",
+      "many": "folderGrants",
+      "area": "people",
+      "client": "sharing"
+    },
+    "guests": {
+      "one": "guest",
+      "many": "guests",
+      "area": "people",
+      "client": "sharing"
+    }
+  },
+  "methods": {
+    "organization.attestGateway": {
+      "area": "people",
+      "client": "organization.attestGateway",
+      "permission": "organization.change",
+      "right": null
+    },
+    "organization.attestGuest": {
+      "area": "people",
+      "client": "organization.attestGuest",
+      "permission": "organization.change",
+      "right": null
+    },
+    "organization.getLink": {
+      "area": "people",
+      "client": "organization.getLink",
+      "permission": "organization.read",
+      "right": null
+    },
+    "organization.getMembershipSource": {
+      "area": "people",
+      "client": "organization.getMembershipSource",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "organization.getPolicy": {
+      "area": "people",
+      "client": "organization.getPolicy",
+      "permission": "organization.read",
+      "right": null
+    },
+    "organization.link": {
+      "area": "people",
+      "client": "organization.link",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "organization.listKeys": {
+      "area": "people",
+      "client": "organization.listKeys",
+      "permission": "organization.read",
+      "right": null
+    },
+    "organization.proveGateway": {
+      "area": "people",
+      "client": "organization.proveGateway",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "organization.setPolicy": {
+      "area": "people",
+      "client": "organization.setPolicy",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "organization.unlink": {
+      "area": "people",
+      "client": "organization.unlink",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "enterprise.createInvite": {
+      "area": "people",
+      "client": "organization.createEnterpriseInvite",
+      "permission": "organization.change",
+      "right": null
+    },
+    "enterprise.get": {
+      "area": "people",
+      "client": "organization.getEnterprise",
+      "permission": "organization.read",
+      "right": null
+    },
+    "enterprise.getInvite": {
+      "area": "people",
+      "client": "organization.getEnterpriseInvite",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "enterprise.getWaitingInvite": {
+      "area": "people",
+      "client": "organization.getEnterpriseWaitingInvite",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "enterprise.join": {
+      "area": "people",
+      "client": "organization.joinEnterprise",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "enterprise.leave": {
+      "area": "people",
+      "client": "organization.leaveEnterprise",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "enterprise.listInvites": {
+      "area": "people",
+      "client": "organization.listEnterpriseInvites",
+      "permission": "organization.read",
+      "right": null
+    },
+    "enterprise.listAdmins": {
+      "area": "people",
+      "client": "organization.listEnterpriseAdmins",
+      "permission": "organization.read",
+      "right": null
+    },
+    "enterprise.listPeople": {
+      "area": "people",
+      "client": "organization.listEnterprisePeople",
+      "permission": "organization.read",
+      "right": null
+    },
+    "enterprise.listTeams": {
+      "area": "people",
+      "client": "organization.listEnterpriseTeams",
+      "permission": "organization.read",
+      "right": null
+    },
+    "enterprise.prepareChange": {
+      "area": "people",
+      "client": "organization.prepareEnterpriseChange",
+      "permission": "organization.read",
+      "right": null
+    },
+    "enterprise.removeOrganization": {
+      "area": "people",
+      "client": "organization.removeEnterpriseOrganization",
+      "permission": "organization.change",
+      "right": null
+    },
+    "enterprise.removePerson": {
+      "area": "people",
+      "client": "organization.removeEnterprisePerson",
+      "permission": "organization.change",
+      "right": null
+    },
+    "enterprise.renamePerson": {
+      "area": "people",
+      "client": "organization.renameEnterprisePerson",
+      "permission": "organization.change",
+      "right": null
+    },
+    "enterprise.renewLink": {
+      "area": "people",
+      "client": "organization.renewEnterpriseLink",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "enterprise.restorePerson": {
+      "area": "people",
+      "client": "organization.restoreEnterprisePerson",
+      "permission": "organization.change",
+      "right": null
+    },
+    "enterprise.revokeInvite": {
+      "area": "people",
+      "client": "organization.revokeEnterpriseInvite",
+      "permission": "organization.change",
+      "right": null
+    },
+    "enterprise.searchPeople": {
+      "area": "people",
+      "client": "organization.searchEnterprisePeople",
+      "permission": "organization.read",
+      "right": null
+    },
+    "enterprise.setAdmins": {
+      "area": "people",
+      "client": "organization.setEnterpriseAdmins",
+      "permission": "organization.change",
+      "right": null
+    },
+    "enterprise.setIdentity": {
+      "area": "people",
+      "client": "organization.setEnterpriseIdentity",
+      "permission": "organization.change",
+      "right": null
+    },
+    "enterprise.setPolicy": {
+      "area": "people",
+      "client": "organization.setEnterprisePolicy",
+      "permission": "organization.change",
+      "right": null
+    },
+    "enterprise.suspendPerson": {
+      "area": "people",
+      "client": "organization.suspendEnterprisePerson",
+      "permission": "organization.change",
+      "right": null
+    },
+    "people.remove": {
+      "area": "people",
+      "client": "organization.removePerson",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "people.rename": {
+      "area": "people",
+      "client": "organization.renamePerson",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "people.restore": {
+      "area": "people",
+      "client": "organization.restorePerson",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "people.setRole": {
+      "area": "people",
+      "client": "organization.setPersonRole",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "groups.addMember": {
+      "area": "people",
+      "client": "organization.addGroupMember",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "groups.create": {
+      "area": "people",
+      "client": "organization.createGroup",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "groups.delete": {
+      "area": "people",
+      "client": "organization.deleteGroup",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "groups.list": {
+      "area": "people",
+      "client": "organization.listGroups",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "groups.listMembers": {
+      "area": "people",
+      "client": "organization.listGroupMembers",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "groups.move": {
+      "area": "people",
+      "client": "organization.moveGroup",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "groups.removeMember": {
+      "area": "people",
+      "client": "organization.removeGroupMember",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "groups.rename": {
+      "area": "people",
+      "client": "organization.renameGroup",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "invites.create": {
+      "area": "people",
+      "client": "organization.createInvite",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "invites.list": {
+      "area": "people",
+      "client": "organization.listInvites",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "invites.revoke": {
+      "area": "people",
+      "client": "organization.revokeInvite",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "credentials.createLoginCode": {
+      "area": "people",
+      "client": "organization.createCredentialLoginCode",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "credentials.issue": {
+      "area": "people",
+      "client": "organization.issueCredential",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "credentials.issueForWindow": {
+      "area": "people",
+      "client": "organization.issueCredentialForWindow",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "credentials.list": {
+      "area": "people",
+      "client": "organization.listCredentials",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "credentials.revoke": {
+      "area": "people",
+      "client": "organization.revokeCredential",
+      "permission": "organization.manage",
+      "right": null
+    },
+    "owners.list": {
+      "area": "people",
+      "client": "organization.listOwners",
+      "permission": "organization.read",
+      "right": null
+    },
+    "owners.listPeople": {
+      "area": "people",
+      "client": "organization.listOwnerPeople",
+      "permission": "organization.read",
+      "right": null
+    },
+    "owners.set": {
+      "area": "people",
+      "client": "organization.setOwner",
+      "permission": "organization.change",
+      "right": null
+    },
+    "visitors.attest": {
+      "area": "people",
+      "client": "organization.attestVisitor",
+      "permission": "organization.visit",
+      "right": null
+    },
+    "visitors.listOffers": {
+      "area": "people",
+      "client": "organization.listVisitorOffers",
+      "permission": "organization.visit",
+      "right": null
+    },
+    "agentProfiles.addConnector": {
+      "area": "people",
+      "client": "organization.addAgentProfileConnector",
+      "permission": "organization.change",
+      "right": null
+    },
+    "agentProfiles.delete": {
+      "area": "people",
+      "client": "organization.deleteAgentProfile",
+      "permission": "organization.change",
+      "right": null
+    },
+    "agentProfiles.list": {
+      "area": "people",
+      "client": "organization.listAgentProfiles",
+      "permission": "organization.read",
+      "right": null
+    },
+    "agentProfiles.removeConnector": {
+      "area": "people",
+      "client": "organization.removeAgentProfileConnector",
+      "permission": "organization.change",
+      "right": null
+    },
+    "agentProfiles.save": {
+      "area": "people",
+      "client": "organization.saveAgentProfile",
+      "permission": "organization.change",
+      "right": null
+    },
+    "connectors.authorize": {
+      "area": "people",
+      "client": "organization.authorizeConnector",
+      "permission": "organization.change",
+      "right": null
+    },
+    "connectors.create": {
+      "area": "people",
+      "client": "organization.createConnector",
+      "permission": "organization.change",
+      "right": null
+    },
+    "connectors.delete": {
+      "area": "people",
+      "client": "organization.deleteConnector",
+      "permission": "organization.change",
+      "right": null
+    },
+    "connectors.list": {
+      "area": "people",
+      "client": "organization.listConnectors",
+      "permission": "organization.read",
+      "right": null
+    },
+    "connectors.revoke": {
+      "area": "people",
+      "client": "organization.revokeConnector",
+      "permission": "organization.change",
+      "right": null
+    },
+    "githubApp.get": {
+      "area": "people",
+      "client": "organization.getGithubApp",
+      "permission": "organization.read",
+      "right": null
+    },
+    "githubApp.register": {
+      "area": "people",
+      "client": "organization.registerGithubApp",
+      "permission": "organization.change",
+      "right": null
+    },
+    "shares.getCandidates": {
+      "area": "people",
+      "client": "sharing.getShareCandidates",
+      "permission": "sharing.read",
+      "right": "sharing.read.everywhere"
+    },
+    "shares.list": {
+      "area": "people",
+      "client": "sharing.listShares",
+      "permission": "sharing.read",
+      "right": "sharing.read"
+    },
+    "shares.listReceived": {
+      "area": "people",
+      "client": "sharing.listReceivedShares",
+      "permission": "sharing.read",
+      "right": "sharing.read.everywhere"
+    },
+    "shares.listSessions": {
+      "area": "people",
+      "client": "sharing.listShareSessions",
+      "permission": "sharing.read",
+      "right": null
+    },
+    "shares.revoke": {
+      "area": "people",
+      "client": "sharing.revokeShare",
+      "permission": "sharing.change",
+      "right": "sharing.change"
+    },
+    "shares.set": {
+      "area": "people",
+      "client": "sharing.setShare",
+      "permission": "sharing.change",
+      "right": "sharing.change"
+    },
+    "shareOffers.create": {
+      "area": "people",
+      "client": "sharing.createShareOffer",
+      "permission": "sharing.change",
+      "right": null
+    },
+    "shareOffers.list": {
+      "area": "people",
+      "client": "sharing.listShareOffers",
+      "permission": "sharing.read",
+      "right": null
+    },
+    "shareOffers.revoke": {
+      "area": "people",
+      "client": "sharing.revokeShareOffer",
+      "permission": "sharing.change",
+      "right": null
+    },
+    "grants.follow": {
+      "area": "people",
+      "client": "sharing.followGrants",
+      "permission": "sharing.read",
+      "right": null
+    },
+    "grants.list": {
+      "area": "people",
+      "client": "sharing.listGrants",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "grants.revoke": {
+      "area": "people",
+      "client": "sharing.revokeGrant",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "grants.set": {
+      "area": "people",
+      "client": "sharing.setGrant",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "linkedFolders.add": {
+      "area": "people",
+      "client": "sharing.addLinkedFolder",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "linkedFolders.remove": {
+      "area": "people",
+      "client": "sharing.removeLinkedFolder",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "linkedFolders.list": {
+      "area": "people",
+      "client": "sharing.listLinkedFolders",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "folderAsks.answer": {
+      "area": "people",
+      "client": "sharing.answerFolderAsk",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "folderGrants.list": {
+      "area": "people",
+      "client": "sharing.listFolderGrants",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "folderGrants.revoke": {
+      "area": "people",
+      "client": "sharing.revokeFolderGrant",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "folderGrants.set": {
+      "area": "people",
+      "client": "sharing.setFolderGrant",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "guests.dial": {
+      "area": "people",
+      "client": "sharing.dialGuest",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "guests.getKey": {
+      "area": "people",
+      "client": "sharing.getGuestKey",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "guests.hangUp": {
+      "area": "people",
+      "client": "sharing.hangUpGuest",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "guests.refresh": {
+      "area": "people",
+      "client": "sharing.refreshGuest",
+      "permission": "sharing.change",
+      "right": null
+    }
+  },
+  "events": {}
+}

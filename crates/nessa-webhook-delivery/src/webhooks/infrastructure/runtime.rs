@@ -3,7 +3,7 @@ mod delivery;
 pub use delivery::DeliveryDependencies;
 use delivery::PendingSettlement;
 use futures_util::FutureExt;
-use nessa_auth::application::{
+use nessa_auth_ports::application::{
     credential_admin::{
         CredentialAdmin, CredentialAdminError, CredentialListing, IssueCredentialOutcome,
         IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialOutcome,
@@ -11,7 +11,7 @@ use nessa_auth::application::{
     },
     ports::{AccessAdmission, AccessError, AccessReader, Clock, PortFuture},
 };
-use nessa_auth::domain::{CredentialId, IssuanceCause, PrincipalId};
+use nessa_auth_ports::domain::{CredentialId, IssuanceCause, PrincipalId};
 use nessa_contract_desk::shapes::{
     WebhookNativeMutations, WebhookPendingOutcome, WebhookRefusal, WebhookStatus,
 };

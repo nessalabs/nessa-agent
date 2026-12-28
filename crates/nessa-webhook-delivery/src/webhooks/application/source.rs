@@ -1,5 +1,5 @@
 use super::{AdmissionFailure, AdmitDelivery, DeliveryHold};
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_conversation::application::{
     PrincipalRecordReadSource, PrincipalRecordScope, RecordReadError, RecordReadLease,
     RecordReadOperation, RecordReadResponse, RecordReadValue,

@@ -11,7 +11,7 @@ use std::{
 use nessa_timer::clock;
 use tokio::sync::{watch, Mutex as Turn, OwnedMutexGuard};
 
-use crate::domain::{listed, Ask, Element, Listed, Mac, Power, SimulatorId};
+use crate::domain::{listed, Ask, Element, Listed, Mac, Power, SimulatorId, Spot, Told};
 
 use super::{
     installs::Installs,
@@ -219,15 +219,25 @@ impl Simulators {
         request: Request,
         id: SimulatorId,
         input: Ask,
-    ) -> Result<(), SimulatorError> {
+    ) -> Result<Option<Spot>, SimulatorError> {
         let all = self.clone();
         let asked = format!("{input:?} {id}");
-        let work = async move { all.ask(&id, &input).await.map(drop) };
-        self.requests.once(request, &asked, work).await
+        let work = async move { all.ask(&id, &input).await.map(|told| told.at) };
+        self.requests.touch_once(request, &asked, work).await
+    }
+
+    pub async fn tap(
+        self: &Arc<Self>,
+        request: Request,
+        id: SimulatorId,
+        tap: Ask,
+    ) -> Result<Spot, SimulatorError> {
+        let at = self.act(request, id, tap).await?;
+        at.ok_or_else(|| SimulatorError::perhaps("the simulator did not say where it touched"))
     }
 
     pub async fn screen(&self, id: &SimulatorId) -> Result<Vec<Element>, SimulatorError> {
-        self.ask(id, &Ask::Describe).await
+        Ok(self.ask(id, &Ask::Describe).await?.elements)
     }
 
     pub async fn picture(
@@ -245,7 +255,7 @@ impl Simulators {
         self.told(id, phone, done)
     }
 
-    async fn ask(&self, id: &SimulatorId, ask: &Ask) -> Result<Vec<Element>, SimulatorError> {
+    async fn ask(&self, id: &SimulatorId, ask: &Ask) -> Result<Told, SimulatorError> {
         let phone = self.phone(id);
         let mut taken = phone.turn().await?;
         let done = unless_stopped(&mut taken.stops, true, self.with_helper(id, &phone, ask)).await;
@@ -257,7 +267,7 @@ impl Simulators {
         id: &SimulatorId,
         phone: &Phone,
         ask: &Ask,
-    ) -> Result<Vec<Element>, SimulatorError> {
+    ) -> Result<Told, SimulatorError> {
         let mut held = phone.helper.lock().await;
         let done = self.helper(id, &mut held).await?.ask(ask).await;
         self.kept_if_well(id, &mut held, done).await
