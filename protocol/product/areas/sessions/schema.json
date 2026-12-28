@@ -4683,7 +4683,7 @@
           "minLength": 1,
           "maxLength": 128,
           "x-utf8MaxBytes": 128,
-          "description": "Project identifier owning this rule."
+          "description": "Project identifier owning this rule, or all for a person's own rule in every project."
         },
         "text": {
           "type": "string",
@@ -4814,7 +4814,7 @@
           "minLength": 1,
           "maxLength": 128,
           "x-utf8MaxBytes": 128,
-          "description": "Project identifier (project id or default)."
+          "description": "Project identifier (project id, default, or all for the person's own rules in every project)."
         },
         "ruleId": {
           "type": "string",
@@ -4848,11 +4848,11 @@
         },
         "items": {
           "type": "array",
-          "maxItems": 64,
+          "maxItems": 128,
           "items": {
             "$ref": "#/$defs/ProjectRuleRecord"
           },
-          "description": "Matching project rules at their current revisions."
+          "description": "Matching rules in force in the project at their current revisions: its own, then the person's own for all projects."
         },
         "proposals": {
           "type": "array",
@@ -4893,7 +4893,7 @@
           "minLength": 1,
           "maxLength": 128,
           "x-utf8MaxBytes": 128,
-          "description": "Project identifier (project id or default)."
+          "description": "Project identifier (project id, default, or all for the person's own rules in every project)."
         },
         "action": {
           "$ref": "#/$defs/RuleChangeAction",

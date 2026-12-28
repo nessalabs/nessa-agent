@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from "react"
+import { Badge } from "@nessa-ui/react/badge"
 import { Button } from "@nessa-ui/react/button"
 import { Input } from "@nessa-ui/react/input"
 import { DesktopIcon } from "../../../ui/icons"
@@ -63,10 +64,10 @@ export function EditRule({
         disabled={busy}
         onChange={(event) => onText(event.target.value)}
       />
-      <Button type="submit" size="28" disabled={busy || !text.trim()}>
+      <Button type="submit" size="sm" disabled={busy || !text.trim()}>
         Save
       </Button>
-      <Button type="button" variant="plain" size="28" onClick={onCancel}>
+      <Button type="button" variant="plain" size="sm" onClick={onCancel}>
         Cancel
       </Button>
     </form>
@@ -77,12 +78,12 @@ export function ProjectRules({
   projectId,
   adding,
 }: {
-  projectId: string | undefined
+  projectId: string | null | undefined
   adding?: { readonly picker?: (busy: boolean) => ReactNode }
 }) {
   const source = useInsightsSource()
   const saving = useSaving()
-  const [savedIn, setSavedIn] = useState<string>()
+  const [savedIn, setSavedIn] = useState<string | null>()
   const [text, setText] = useState("")
   const [editing, setEditing] = useState<{
     readonly id: string
@@ -98,10 +99,12 @@ export function ProjectRules({
       form.current?.querySelector<HTMLElement>("input"),
   )
   if (!source) return null
-  const change = (next: RuleChange, after?: () => void) => {
+  const change = (next: RuleChange, after?: () => void, rule?: ProjectRule) => {
     if (projectId === undefined || saving.busy) return
     setSavedIn(projectId)
-    saving.run(source.changeRule(projectId, next), after, () => setEditing(undefined))
+    saving.run(source.changeRule(rule?.allProjectsId ?? projectId, next), after, () =>
+      setEditing(undefined),
+    )
   }
   const failure = savedIn === projectId ? saving.failure : undefined
   const row = (rule: ProjectRule) =>
@@ -114,6 +117,7 @@ export function ProjectRules({
           change(
             { kind: "edit", ruleId: rule.id, baseRev: editing.baseRev, text: next },
             () => setEditing(undefined),
+            rule,
           )
         }
         onCancel={() => {
@@ -127,6 +131,15 @@ export function ProjectRules({
           <span>{rule.text}</span>
           <span className="decisions-overview-faint">{rule.source}</span>
         </span>
+        {projectId !== null && rule.allProjectsId ? (
+          <Badge
+            variant="secondary"
+            className="decisions-overview-tag"
+            data-decisions-rule-everywhere=""
+          >
+            All projects
+          </Badge>
+        ) : null}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -151,7 +164,11 @@ export function ProjectRules({
             <MenuItem
               data-decisions-rule-retire={rule.id}
               onSelect={() =>
-                change({ kind: "retire", ruleId: rule.id, baseRev: rule.rev })
+                change(
+                  { kind: "retire", ruleId: rule.id, baseRev: rule.rev },
+                  undefined,
+                  rule,
+                )
               }
             >
               <span>Retire</span>

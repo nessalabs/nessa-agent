@@ -162,21 +162,21 @@ export function DecisionsOverview({
             onValue={onProject}
           />
         </div>
+        <p className="decisions-overview-sub">
+          {helper ? (
+            "Reads each ask before it reaches you, and learns from your answers."
+          ) : (
+            <>
+              {`Last ${insights.days.length} days`}
+              {project
+                ? project.vision
+                  ? ". Agents here read the project's vision doc and its rules."
+                  : ". No vision doc yet, so rules are how agents here learn what you want."
+                : `, across ${made === 1 ? "1 project" : `${made} projects`}.`}
+            </>
+          )}
+        </p>
       </div>
-      <p className="decisions-overview-sub">
-        {helper ? (
-          "Reads each ask before it reaches you, and learns from your answers."
-        ) : (
-          <>
-            {`Last ${insights.days.length} days`}
-            {project
-              ? project.vision
-                ? ". Agents here read the project's vision doc and its rules."
-                : ". No vision doc yet, so rules are how agents here learn what you want."
-              : `, across ${made === 1 ? "1 project" : `${made} projects`}.`}
-          </>
-        )}
-      </p>
       {read.state === "failed" ? (
         <p className="decisions-overview-quiet" role="status">
           Showing what was read last.{" "}

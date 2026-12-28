@@ -100,7 +100,10 @@ export interface ProjectRule {
   readonly text: string
   readonly source: string
   readonly from?: RuleOrigin
+  readonly allProjectsId?: string
 }
+
+export const allProjectsRules = "all"
 
 export interface ProjectRulesList {
   readonly rules: readonly ProjectRule[]

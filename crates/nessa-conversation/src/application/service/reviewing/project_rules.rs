@@ -1,13 +1,13 @@
 use nessa_agent_domain::agent_execution::executions::Initiator;
-use nessa_agent_domain::agent_execution::prompts::ProjectRuleContext;
+use nessa_agent_domain::agent_execution::prompts::{ProjectRuleContext, UserMessage};
 use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
 use nessa_auth_ports::domain::{AppNamespace, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::decision_explain::cut_utf8_prefix;
 use nessa_conversation_core::project_rules::{
     can_open_rule_question, has_stale_rule_basis, normalize_topic_key, proposal_is_stale,
-    resolve_rule_question_target, validate_cited_bases, BasisValidation, RuleBasisRef,
-    RuleSnapshot, RuleState, RuleWriteError, MAX_RULE_ID_BYTES, MAX_RULE_SOURCE_LABEL_BYTES,
-    MAX_RULE_TEXT_BYTES,
+    resolve_rule_question_target, rules_are_personal, validate_cited_bases, BasisValidation,
+    RuleBasisRef, RuleSnapshot, RuleState, RuleWriteError, ALL_PROJECTS, MAX_RULES_IN_FORCE,
+    MAX_RULE_ID_BYTES, MAX_RULE_SOURCE_LABEL_BYTES, MAX_RULE_TEXT_BYTES,
 };
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationSummary, SettledAsk};
@@ -37,6 +37,7 @@ pub const RULE_QUESTION_ONCE_LABEL: &str = "Just this once";
 const MAX_VISION_URL_BYTES: usize = 512;
 const MAX_CONTENT_HASH_BYTES: usize = 128;
 const MAX_SOURCE_JSON_BYTES: usize = 2048;
+const _: () = assert!(UserMessage::MAX_PROJECT_RULES == MAX_RULES_IN_FORCE);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuleChangeNotice {
@@ -138,7 +139,7 @@ fn clean_rule_id(raw: &str) -> Result<&str, ConversationError> {
 }
 
 fn owner_scope_for_owner<'a>(project_id: &str, owner: &'a Owner) -> &'a str {
-    if project_id == ChannelId::DEFAULT {
+    if rules_are_personal(project_id) {
         match owner.subject() {
             OwnerRef::Person(principal) => principal.as_str(),
             OwnerRef::Group(group) => group.as_str(),
@@ -148,16 +149,8 @@ fn owner_scope_for_owner<'a>(project_id: &str, owner: &'a Owner) -> &'a str {
     }
 }
 
-fn owner_scope_for_principal<'a>(project_id: &str, principal: &'a PrincipalId) -> &'a str {
-    if project_id == ChannelId::DEFAULT {
-        principal.as_str()
-    } else {
-        ""
-    }
-}
-
 fn notice_owner_for(project_id: &str, owner: &Owner) -> Option<PrincipalId> {
-    if project_id == ChannelId::DEFAULT {
+    if rules_are_personal(project_id) {
         match owner.subject() {
             OwnerRef::Person(principal) => Some(principal.clone()),
             OwnerRef::Group(_) => None,
@@ -362,10 +355,10 @@ impl ConversationService {
         caller: &ConversationCaller,
         project_id: &str,
     ) -> Result<ResolvedProject, ConversationError> {
-        if project_id == ChannelId::DEFAULT {
+        if rules_are_personal(project_id) {
             let person = self.project_person(caller)?;
             return Ok(ResolvedProject {
-                project_id: ChannelId::DEFAULT.to_owned(),
+                project_id: project_id.to_owned(),
                 channel_id: None,
                 owner: Owner::person(caller.organization_id.clone(), person),
                 made_for: None,
@@ -447,14 +440,12 @@ impl ConversationService {
             return Err(ConversationError::ChannelNotFound);
         }
         let person = self.project_person(&caller)?;
-        let owner_scope = owner_scope_for_principal(&project_id, &person);
+        let resolved = self.resolve_project(&caller, &project_id).await?;
         let all_rules = self
-            .inner
-            .summaries
-            .list_project_rules(
+            .rules_in_force(
                 &caller.organization_id,
                 &project_id,
-                owner_scope,
+                &resolved.owner,
                 true,
                 include_history,
             )
@@ -488,6 +479,42 @@ impl ConversationService {
         })
     }
 
+    async fn rules_in_force(
+        &self,
+        organization: &OrganizationId,
+        project_id: &str,
+        owner: &Owner,
+        include_inactive: bool,
+        include_history: bool,
+    ) -> Result<Vec<StoredProjectRule>, ConversationError> {
+        let mut rules = self
+            .inner
+            .summaries
+            .list_project_rules(
+                organization,
+                project_id,
+                owner_scope_for_owner(project_id, owner),
+                include_inactive,
+                include_history,
+            )
+            .await?;
+        if project_id != ALL_PROJECTS && matches!(owner.subject(), OwnerRef::Person(_)) {
+            rules.extend(
+                self.inner
+                    .summaries
+                    .list_project_rules(
+                        organization,
+                        ALL_PROJECTS,
+                        owner_scope_for_owner(ALL_PROJECTS, owner),
+                        include_inactive,
+                        include_history,
+                    )
+                    .await?,
+            );
+        }
+        Ok(rules)
+    }
+
     pub async fn project_rules_for_agent(
         &self,
         conversation: &ConversationId,
@@ -500,14 +527,11 @@ impl ConversationService {
             return Err(ConversationError::Deleted);
         }
         let project_id = self.project_id_of(conversation).await?;
-        let owner_scope = owner_scope_for_owner(&project_id, record.owner());
         let rules = self
-            .inner
-            .summaries
-            .list_project_rules(
+            .rules_in_force(
                 record.organization(),
                 &project_id,
-                owner_scope,
+                record.owner(),
                 false,
                 false,
             )
@@ -524,14 +548,11 @@ impl ConversationService {
             return Ok(Vec::new());
         };
         let project_id = self.project_id_of(conversation).await?;
-        let owner_scope = owner_scope_for_owner(&project_id, record.owner());
         let rules = self
-            .inner
-            .summaries
-            .list_project_rules(
+            .rules_in_force(
                 record.organization(),
                 &project_id,
-                owner_scope,
+                record.owner(),
                 false,
                 false,
             )
@@ -565,11 +586,8 @@ impl ConversationService {
         if cited.is_empty() {
             return Ok(());
         }
-        let owner_scope = owner_scope_for_owner(project_id, owner);
         let rules = self
-            .inner
-            .summaries
-            .list_project_rules(organization, project_id, owner_scope, true, false)
+            .rules_in_force(organization, project_id, owner, true, false)
             .await?;
         let snapshots = snapshots_of(&rules);
         match validate_cited_bases(&snapshots, &cited) {
@@ -635,11 +653,8 @@ impl ConversationService {
         if cited.is_empty() {
             return Ok(false);
         }
-        let owner_scope = owner_scope_for_owner(project_id, owner);
         let rules = self
-            .inner
-            .summaries
-            .list_project_rules(organization, project_id, owner_scope, true, false)
+            .rules_in_force(organization, project_id, owner, true, false)
             .await?;
         let snapshots = snapshots_of(&rules);
         Ok(has_stale_rule_basis(&snapshots, &cited))
@@ -899,7 +914,7 @@ impl ConversationService {
                 self.notify_rule_confirmed(RuleConfirmedEvent {
                     organization_id: caller.organization_id.clone(),
                     project_id: resolved.project_id.clone(),
-                    personal_to: (resolved.project_id == ChannelId::DEFAULT)
+                    personal_to: rules_are_personal(&resolved.project_id)
                         .then(|| caller.answerer().clone()),
                     rule_id: rule.id.clone(),
                     rev: rule.rev,

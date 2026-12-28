@@ -3771,3 +3771,304 @@ async fn spec_sessarea_026_a_question_refused_after_it_was_saved_may_have_been_a
     let early = ask_question().await.expect_err("it was asked once");
     assert_eq!(applied(&early), Applied::No, "{early}");
 }
+
+async fn project_with_chat(
+    h: &Harness,
+    seed: u8,
+    owner: Owner,
+    principal: &str,
+) -> (ChannelId, ConversationId) {
+    let id = ChannelId::from_random([seed; 10]);
+    let channel = Channel::new(
+        id.clone(),
+        owner,
+        ChannelParts {
+            name: ChannelName::new("payments").unwrap(),
+            folder: ChannelFolder {
+                path: ChannelPath::new(h._dir.path().to_path_buf()).unwrap(),
+                made: false,
+            },
+            defaults: ChannelDefaults {
+                agent: AgentId::CLAUDE,
+                model: ConversationModelId::new("test").unwrap(),
+                mode: ConversationApprovalMode::Auto,
+            },
+            notes: ChannelNotes::new("").unwrap(),
+            resources: ChannelResources::new(vec![]).unwrap(),
+        },
+        format!("req-{seed}"),
+        h.now_ms,
+    )
+    .unwrap();
+    let chat = channel.coordinator_id();
+    crate::application::ChannelStore::create(h.channels.as_ref(), channel)
+        .await
+        .unwrap();
+    h.service
+        .create(
+            chat.clone(),
+            caller("org", principal, &format!("create-{seed}")),
+            crate::application::RequestedConversation {
+                agent: None,
+                model: None,
+                approval_mode: None,
+                environment: None,
+                channel: Some(id.clone()),
+                begun_by: None,
+                fork: false,
+                effort: None,
+                base: None,
+            },
+        )
+        .await
+        .unwrap();
+    (id, chat)
+}
+
+fn rule_change(project: &str, op: RuleChangeOp) -> RuleChangeRequest {
+    RuleChangeRequest {
+        project_id: project.into(),
+        op,
+        rule_id: None,
+        proposal_id: None,
+        base_rev: None,
+        text: None,
+        source: None,
+    }
+}
+
+#[tokio::test]
+async fn spec_prul_011_a_rule_for_all_projects_is_one_persons_and_holds_in_their_projects() {
+    let org = OrganizationId::new("org").unwrap();
+    let kai = PrincipalId::new("kai").unwrap();
+    let team = GroupId::new("team").unwrap();
+    let h = harness(Some((kai.clone(), team.clone())));
+    let (mine, my_chat) =
+        project_with_chat(&h, 3, Owner::person(org.clone(), kai.clone()), "kai").await;
+    let (teams, team_chat) =
+        project_with_chat(&h, 4, Owner::new(org.clone(), OwnerRef::Group(team)), "kai").await;
+    let loose = ConversationId::new("00000000-0000-4000-8000-000000001101").unwrap();
+    create_conversation(
+        &h.store,
+        &loose,
+        Owner::person(org.clone(), kai.clone()),
+        kai.clone(),
+        h.now_ms,
+    )
+    .await;
+    let ana = PrincipalId::new("ana").unwrap();
+    let anas = ConversationId::new("00000000-0000-4000-8000-000000001102").unwrap();
+    create_conversation(
+        &h.store,
+        &anas,
+        Owner::person(org.clone(), ana.clone()),
+        ana,
+        h.now_ms,
+    )
+    .await;
+
+    let own = h
+        .service
+        .change_rule(
+            caller("org", "kai", "own"),
+            RuleChangeRequest {
+                text: Some("Keep money events in order".into()),
+                ..rule_change(mine.as_str(), RuleChangeOp::Confirm)
+            },
+        )
+        .await
+        .unwrap()
+        .rule
+        .unwrap();
+    let mut notices = h.service.subscribe_rule_changes();
+    let everywhere = h
+        .service
+        .change_rule(
+            caller("org", "kai", "all"),
+            RuleChangeRequest {
+                text: Some("Never ship on Fridays".into()),
+                ..rule_change("all", RuleChangeOp::Confirm)
+            },
+        )
+        .await
+        .unwrap()
+        .rule
+        .unwrap();
+    assert_eq!(everywhere.project_id, "all");
+    let notice = notices.try_recv().unwrap();
+    assert_eq!(notice.project_id, "all");
+    assert_eq!(notice.owner_principal.as_ref(), Some(&kai));
+
+    let told = |chat: ConversationId| {
+        let service = h.service.clone();
+        async move {
+            let carried: Vec<String> = service
+                .confirmed_project_rule_contexts(&chat)
+                .await
+                .unwrap()
+                .iter()
+                .map(|rule| rule.id().to_owned())
+                .collect();
+            let read: Vec<String> = service
+                .project_rules_for_agent(&chat)
+                .await
+                .unwrap()
+                .1
+                .into_iter()
+                .map(|rule| rule.id)
+                .collect();
+            assert_eq!(carried, read);
+            carried
+        }
+    };
+    assert_eq!(
+        told(my_chat.clone()).await,
+        [own.id.clone(), everywhere.id.clone()]
+    );
+    assert_eq!(told(loose).await, [everywhere.id.clone()]);
+    assert!(told(team_chat).await.is_empty());
+    assert!(told(anas).await.is_empty());
+
+    let listed = |who: &'static str, project: String| {
+        let service = h.service.clone();
+        async move {
+            service
+                .project_rules(caller("org", who, "list"), project, None, false, false)
+                .await
+                .map(|read| {
+                    read.rules
+                        .into_iter()
+                        .map(|rule| (rule.id, rule.project_id))
+                        .collect::<Vec<_>>()
+                })
+        }
+    };
+    let held = (everywhere.id.clone(), "all".to_owned());
+    assert_eq!(
+        listed("kai", mine.to_string()).await.unwrap(),
+        [(own.id.clone(), mine.as_str().to_owned()), held.clone()]
+    );
+    assert_eq!(listed("kai", "all".into()).await.unwrap(), [held]);
+    assert!(listed("kai", teams.to_string()).await.unwrap().is_empty());
+    assert!(listed("ana", "all".into()).await.unwrap().is_empty());
+
+    let counted = |project: Option<String>| {
+        let service = h.service.clone();
+        async move {
+            service
+                .decision_overview(caller("org", "kai", "overview"), project)
+                .await
+                .unwrap()
+        }
+    };
+    let all = counted(None).await;
+    assert_eq!(all.totals.rules, 2);
+    let row = |id: &ChannelId| {
+        all.projects
+            .iter()
+            .find(|project| project.project_id == id.as_str())
+            .unwrap()
+            .totals
+            .rules
+    };
+    assert_eq!((row(&mine), row(&teams)), (2, 0));
+    assert_eq!(counted(Some(mine.to_string())).await.totals.rules, 2);
+    assert_eq!(counted(Some(teams.to_string())).await.totals.rules, 0);
+
+    let citing = |rev| {
+        sample_ask(
+            &"c".repeat(32),
+            vec![AskAssumption {
+                text: "No release on a Friday".into(),
+                basis: AssumptionBasis::Rule {
+                    id: everywhere.id.clone(),
+                    rev,
+                },
+            }],
+            None,
+            h.now_ms,
+        )
+    };
+    let owner = Owner::person(org.clone(), kai.clone());
+    h.service
+        .validate_ask_rule_bases(&org, mine.as_str(), &owner, &citing(1))
+        .await
+        .unwrap();
+
+    let foreign = h
+        .service
+        .change_rule(
+            caller("org", "ana", "steal"),
+            RuleChangeRequest {
+                rule_id: Some(everywhere.id.clone()),
+                base_rev: Some(1),
+                ..rule_change("all", RuleChangeOp::Retire)
+            },
+        )
+        .await;
+    assert!(matches!(foreign, Err(ConversationError::RuleNotFound)));
+    h.service
+        .change_rule(
+            caller("org", "kai", "retire"),
+            RuleChangeRequest {
+                rule_id: Some(everywhere.id.clone()),
+                base_rev: Some(1),
+                ..rule_change("all", RuleChangeOp::Retire)
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(told(my_chat).await, [own.id.clone()]);
+    assert!(h
+        .service
+        .has_stale_rule_basis(&org, mine.as_str(), &owner, &citing(1))
+        .await
+        .unwrap());
+}
+
+#[tokio::test]
+async fn spec_prul_011_a_turn_carries_a_full_project_and_a_full_list_for_all_projects() {
+    let org = OrganizationId::new("org").unwrap();
+    let owner = PrincipalId::new("owner").unwrap();
+    let h = harness(None);
+    let (project, chat) = project_with_chat(&h, 5, Owner::person(org, owner), "owner").await;
+    for home in [project.as_str(), "all"] {
+        for at in 0..nessa_conversation_core::project_rules::MAX_PROJECT_RULES {
+            h.service
+                .change_rule(
+                    caller("org", "owner", &format!("{home}-{at}")),
+                    RuleChangeRequest {
+                        text: Some(format!("Rule {at} of {home}")),
+                        ..rule_change(home, RuleChangeOp::Confirm)
+                    },
+                )
+                .await
+                .unwrap();
+        }
+        let over = h
+            .service
+            .change_rule(
+                caller("org", "owner", &format!("{home}-over")),
+                RuleChangeRequest {
+                    text: Some("One too many".into()),
+                    ..rule_change(home, RuleChangeOp::Confirm)
+                },
+            )
+            .await;
+        assert!(matches!(over, Err(ConversationError::RuleLimitReached)));
+    }
+    let carried = h
+        .service
+        .confirmed_project_rule_contexts(&chat)
+        .await
+        .unwrap();
+    assert_eq!(
+        carried.len(),
+        nessa_conversation_core::project_rules::MAX_RULES_IN_FORCE
+    );
+    nessa_agent_domain::agent_execution::prompts::UserMessage::text_only(
+        nessa_agent_domain::agent_execution::prompts::PromptText::new("hi").unwrap(),
+    )
+    .with_project_rules(carried)
+    .unwrap();
+}

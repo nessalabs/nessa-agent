@@ -600,7 +600,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 6px 12px;
+  margin: 0 0 28px;
 }
 
 .decisions-overview-filter {
@@ -694,12 +695,24 @@
   min-height: 48px;
   padding: 7px 14px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 0;
   background: transparent;
   color: var(--decisions-ink);
   font: inherit;
   font-size: 13px;
   text-align: left;
+}
+
+.decisions-view .decisions-helper-line:first-child > .decisions-helper-line-head {
+  border-start-start-radius: 12px;
+  border-start-end-radius: 12px;
+}
+
+.decisions-view
+  .decisions-helper-line:last-child:not([data-open])
+  > .decisions-helper-line-head {
+  border-end-start-radius: 12px;
+  border-end-end-radius: 12px;
 }
 
 .decisions-view button.decisions-helper-line-head {
@@ -712,6 +725,7 @@
 }
 
 .decisions-helper-line-value {
+  flex: none;
   margin-left: auto;
   color: var(--decisions-muted);
   text-align: right;
@@ -769,7 +783,6 @@
 
 .decisions-rule-add .decisions-overview-input {
   flex: 1 1 200px;
-  height: 32px;
   font-size: 13px;
 }
 
@@ -798,6 +811,7 @@
 }
 
 .decisions-helper-line-name {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -840,7 +854,8 @@
 }
 
 .decisions-overview-sub {
-  margin: 6px 0 28px;
+  flex-basis: 100%;
+  margin: 0;
   color: var(--decisions-muted);
   font-size: 13.5px;
 }
@@ -1103,7 +1118,7 @@ p.decisions-overview-faint {
 .decisions-overview-input {
   flex: 1;
   min-width: 0;
-  height: 30px;
+  height: 32px;
   padding: 0 10px;
   border: 1px solid var(--decisions-line-2);
   border-radius: 8px;
@@ -1111,7 +1126,10 @@ p.decisions-overview-faint {
   background: var(--decisions-raised);
   color: var(--decisions-ink);
   font: inherit;
-  font-size: 13.5px;
+}
+
+.decisions-overview-edit > button:last-child {
+  margin-right: -12px;
 }
 
 .decisions-overview-input:focus-visible {
@@ -1123,6 +1141,15 @@ p.decisions-overview-faint {
 }
 
 @media (max-width: 560px) {
+  .decisions-overview-sub {
+    order: 1;
+  }
+
+  .decisions-overview-tools {
+    order: 2;
+    margin-top: 6px;
+  }
+
   .decisions-overview-table th:nth-child(3),
   .decisions-overview-table td:nth-child(3),
   .decisions-overview-table th:nth-child(5),

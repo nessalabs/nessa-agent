@@ -1,5 +1,6 @@
 import type { DecisionInsightsSource } from "../../application/ports"
 import {
+  allProjectsRules,
   applyHelperSettingsChange,
   helperDefault,
   proposalStale,
@@ -323,6 +324,10 @@ export function sampleDecisionInsights({
       }
     : seededQueue
   let defaults = seededDefaults
+  const everywhere: Pick<SampleProject, "rules" | "proposals"> = {
+    rules: [],
+    proposals: [],
+  }
   let helperRev = 1
   let revision = 0
   const listeners = new Set<() => void>()
@@ -345,7 +350,7 @@ export function sampleDecisionInsights({
   const totalsOf = (each: SampleProject): DecisionTotals => ({
     ...each.totals,
     byYou: each.totals.decided - each.totals.byHelper,
-    rules: each.rules.length,
+    rules: each.rules.length + everywhere.rules.length,
   })
   const rows = () =>
     [...projects.entries()].map(([projectId, each]) => ({
@@ -394,7 +399,15 @@ export function sampleDecisionInsights({
             byHelper: at % 4 === 0 ? each.byHelper : 0,
           }))
         : days(),
-      totals: one ? totalsOf(one) : sum(listed.map((each) => each.totals)),
+      totals: one
+        ? totalsOf(one)
+        : {
+            ...sum(listed.map((each) => each.totals)),
+            rules: [everywhere, ...projects.values()].reduce(
+              (all, each) => all + each.rules.length,
+              0,
+            ),
+          },
       projects: listed,
       helper: helperOf(one),
       notes,
@@ -407,7 +420,13 @@ export function sampleDecisionInsights({
   return {
     read: (projectId) => Promise.resolve(read(projectId)),
     rules: (projectId) =>
-      Promise.resolve({ rules: projects.get(projectId)?.rules ?? [], truncated: false }),
+      Promise.resolve({
+        rules:
+          projectId === null
+            ? everywhere.rules
+            : [...(projects.get(projectId)?.rules ?? []), ...everywhere.rules],
+        truncated: false,
+      }),
     queue: () => queue,
     readQueueAgain: () => {},
     explain: () => {
@@ -415,7 +434,8 @@ export function sampleDecisionInsights({
       return Promise.resolve("saved")
     },
     changeRule: (projectId, change) => {
-      const one = projects.get(projectId)
+      const forAll = projectId === null || projectId === allProjectsRules
+      const one = forAll ? everywhere : projects.get(projectId)
       if (!one) return Promise.resolve("refused")
       const at = revision
       switch (change.kind) {
@@ -425,7 +445,12 @@ export function sampleDecisionInsights({
               id: `rule-${at}`,
               rev: 1,
               text: change.text,
-              source: change.from ? "From your reason, just now" : "Project rule",
+              source: change.from
+                ? "From your reason, just now"
+                : forAll
+                  ? "Your rule"
+                  : "Project rule",
+              ...(forAll ? { allProjectsId: allProjectsRules } : {}),
               ...(change.from ? { from: change.from } : {}),
             },
             ...one.rules,

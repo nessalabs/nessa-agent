@@ -20,6 +20,7 @@ import {
   parseQualifiedId,
 } from "../../model/gateway-id"
 import {
+  allProjectsRules,
   agreementCount,
   easyChoiceOptions,
   helperFor,
@@ -490,27 +491,30 @@ function NotesSection({ insights }: { insights: DecisionInsights }) {
 
 function RulesLine({ insights }: { insights: DecisionInsights }) {
   const [open, setOpen] = useState(false)
-  const [choice, setChoice] = useState<string>()
+  const [choice, setChoice] = useState(allProjectsRules)
   const projects = insights.projects.filter((each) => !isDefaultChannel(each.projectId))
-  const picked = projects.find((each) => each.projectId === choice)?.projectId
+  const picked =
+    choice === allProjectsRules
+      ? null
+      : projects.find((each) => each.projectId === choice)?.projectId
   const scope = insights.projectId
   const listed = useProjectRules(scope ?? undefined)
   if (scope !== null && isDefaultChannel(scope)) return null
   const count = listed && !listed.truncated ? listed.rules.length : insights.totals.rules
-  const none = scope === null && projects.length === 0
   return (
     <SettingsGroup>
       <Line
         part="rules"
         label="Rules you want followed"
-        value={none ? "No projects yet" : countWords(count, "rule", "None yet")}
-        open={open && !none}
-        fixed={none}
+        value={countWords(count, "rule", "None yet")}
+        open={open}
         onToggle={() => setOpen(!open)}
       >
         <div className="decisions-helper-rules">
           <p className="decisions-overview-quiet">
-            The helper and every agent in the project read these before asking you.
+            {scope === null && picked === null
+              ? "The helper reads these before asking you, and so do agents in your own projects."
+              : "The helper and every agent in the project read these before asking you."}
           </p>
           <ProjectRules
             projectId={scope ?? picked}
@@ -520,12 +524,15 @@ function RulesLine({ insights }: { insights: DecisionInsights }) {
                     picker: (busy) => (
                       <ChoiceMenu
                         label="Project"
-                        value={picked}
+                        value={picked === null ? allProjectsRules : picked}
                         placeholder="Choose project"
-                        options={projects.map((each) => ({
-                          id: each.projectId,
-                          label: each.name,
-                        }))}
+                        options={[
+                          { id: allProjectsRules, label: "All projects" },
+                          ...projects.map((each) => ({
+                            id: each.projectId,
+                            label: each.name,
+                          })),
+                        ]}
                         disabled={busy}
                         data-decisions-rule-project=""
                         onChange={setChoice}

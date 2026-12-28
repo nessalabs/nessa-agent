@@ -2378,9 +2378,7 @@ it("[PRUL-009|test|add-rule] a person adds a rule to the project they choose, se
   await open({ insights: { ...sample, changeRule } })
   await click('[data-decisions-place="overview"]')
   await openHelper("rules")
-  const add = () => find<HTMLButtonElement>("[data-decisions-rule-add]")
   await type("[data-decisions-rule-text]", "  Never ship on Fridays.  ")
-  expect(add().disabled).toBe(true)
   await pick("payments")
   expect(document.querySelectorAll("[data-decisions-rules] li")).toHaveLength(2)
   await click("[data-decisions-rule-add]")
@@ -2427,6 +2425,51 @@ it("[PRUL-009|test|add-rule] a person adds a rule to the project they choose, se
   })
   expect(find("[data-decisions-rules]").textContent).not.toContain("Fridays")
   expect(document.activeElement).toBe(find("[data-decisions-rule-menu]"))
+})
+
+it("[PRUL-011|test|rule-for-all-projects-ui] a new rule is for all projects unless one is chosen, and is marked and changed as one inside a project", async () => {
+  const sample = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  const changeRule = vi.fn<DecisionInsightsSource["changeRule"]>(sample.changeRule)
+  await open({ insights: { ...sample, changeRule } })
+  await click('[data-decisions-place="overview"]')
+  await openHelper("rules")
+  const line = () => find('[data-decisions-helper-line="rules"]').textContent
+  const before = Number(/(\d+) rules/.exec(line() ?? "")?.[1])
+  expect(find("[data-decisions-rule-project]").textContent).toContain("All projects")
+  expect(document.querySelector("[data-decisions-rules-empty]")).not.toBeNull()
+  await type("[data-decisions-rule-text]", "Never ship on Fridays.")
+  await click("[data-decisions-rule-add]")
+  expect(changeRule).toHaveBeenCalledWith(null, {
+    kind: "confirm",
+    text: "Never ship on Fridays.",
+  })
+  expect(find("[data-decisions-rules]").textContent).toBe(
+    "Never ship on Fridays.Your rule",
+  )
+  expect(line()).toContain(`${before + 1} rules`)
+  expect(document.querySelector("[data-decisions-rule-everywhere]")).toBeNull()
+
+  await pick("payments")
+  const marked = document.querySelectorAll("[data-decisions-rule-everywhere]")
+  expect(marked).toHaveLength(1)
+  const row = marked[0]?.closest<HTMLElement>("[data-decisions-rule]")
+  expect(row?.textContent).toContain("Never ship on Fridays.")
+  const id = row?.dataset.decisionsRule
+  await act(async () => {
+    find(`[data-decisions-rule-menu="${id}"]`).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    )
+  })
+  await click(`[data-decisions-rule-retire="${id}"]`)
+  await act(async () => settle(10))
+  expect(changeRule).toHaveBeenLastCalledWith("all", {
+    kind: "retire",
+    ruleId: id,
+    baseRev: 1,
+  })
+  expect(document.querySelector("[data-decisions-rule-everywhere]")).toBeNull()
+  await pick("all")
+  expect(document.querySelector("[data-decisions-rules-empty]")).not.toBeNull()
 })
 
 it("[PRUL-009|test|add-rule] a project that goes away is no longer where a new rule would be added", async () => {
