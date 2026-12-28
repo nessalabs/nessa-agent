@@ -298,17 +298,19 @@ fn chat_links(tx: &mut dyn Tx, conversation: &ConversationId) -> Result<u64, Rec
 
 fn made_held(tx: &mut dyn Tx, conversation: &ConversationId) -> Result<u64, RecordsError> {
     Ok(tx
-        .query_one(
-            "SELECT CAST(COALESCE(SUM(held), 0) AS BIGINT) FROM artifacts WHERE made_in = ?",
+        .query_opt(
+            "SELECT held FROM chat_quotas WHERE conversation = ?",
             params![conversation.to_string()],
         )?
-        .get(0)?)
+        .map(|row| row.get(0))
+        .transpose()?
+        .unwrap_or(0))
 }
 
 fn owner_held(tx: &mut dyn Tx, owner: &Owner) -> Result<u64, RecordsError> {
     Ok(tx
-        .query_one(
-            "SELECT CAST(COALESCE(SUM(held), 0) AS BIGINT) FROM artifacts
+        .query_opt(
+            "SELECT held FROM owner_quotas
              WHERE organization = ? AND owner_kind = ? AND owner = ?",
             params![
                 owner.organization().as_str(),
@@ -316,7 +318,116 @@ fn owner_held(tx: &mut dyn Tx, owner: &Owner) -> Result<u64, RecordsError> {
                 owner.subject().id()
             ],
         )?
-        .get(0)?)
+        .map(|row| row.get(0))
+        .transpose()?
+        .unwrap_or(0))
+}
+
+fn add_chat_held(
+    tx: &mut dyn Tx,
+    conversation: &ConversationId,
+    delta: u64,
+) -> Result<(), RecordsError> {
+    if delta == 0 {
+        return Ok(());
+    }
+    tx.execute(
+        "INSERT INTO chat_quotas(conversation, held) VALUES (?, ?)
+         ON CONFLICT(conversation) DO UPDATE SET held = chat_quotas.held + excluded.held",
+        params![conversation.to_string(), delta],
+    )?;
+    Ok(())
+}
+
+fn sub_chat_held(
+    tx: &mut dyn Tx,
+    conversation: &ConversationId,
+    delta: u64,
+) -> Result<(), RecordsError> {
+    if delta == 0 {
+        return Ok(());
+    }
+    let id = conversation.to_string();
+    tx.execute(
+        "UPDATE chat_quotas
+         SET held = CASE WHEN held > ? THEN held - ? ELSE 0 END
+         WHERE conversation = ?",
+        params![delta, delta, id],
+    )?;
+    tx.execute(
+        "DELETE FROM chat_quotas WHERE conversation = ? AND held = 0",
+        params![id],
+    )?;
+    Ok(())
+}
+
+fn add_owner_held(tx: &mut dyn Tx, owner: &Owner, delta: u64) -> Result<(), RecordsError> {
+    if delta == 0 {
+        return Ok(());
+    }
+    tx.execute(
+        "INSERT INTO owner_quotas(organization, owner_kind, owner, held) VALUES (?, ?, ?, ?)
+         ON CONFLICT(organization, owner_kind, owner)
+         DO UPDATE SET held = owner_quotas.held + excluded.held",
+        params![
+            owner.organization().as_str(),
+            owner.subject().kind(),
+            owner.subject().id(),
+            delta
+        ],
+    )?;
+    Ok(())
+}
+
+fn sub_owner_held(tx: &mut dyn Tx, owner: &Owner, delta: u64) -> Result<(), RecordsError> {
+    if delta == 0 {
+        return Ok(());
+    }
+    let org = owner.organization().as_str();
+    let kind = owner.subject().kind();
+    let id = owner.subject().id();
+    tx.execute(
+        "UPDATE owner_quotas
+         SET held = CASE WHEN held > ? THEN held - ? ELSE 0 END
+         WHERE organization = ? AND owner_kind = ? AND owner = ?",
+        params![delta, delta, org, kind, id],
+    )?;
+    tx.execute(
+        "DELETE FROM owner_quotas
+         WHERE organization = ? AND owner_kind = ? AND owner = ? AND held = 0",
+        params![org, kind, id],
+    )?;
+    Ok(())
+}
+
+fn move_owner_held(
+    tx: &mut dyn Tx,
+    from: &Owner,
+    to: &Owner,
+    delta: u64,
+) -> Result<(), RecordsError> {
+    if delta == 0 || from == to {
+        return Ok(());
+    }
+    let from_key = (
+        from.organization().as_str(),
+        from.subject().kind(),
+        from.subject().id(),
+    );
+    let to_key = (
+        to.organization().as_str(),
+        to.subject().kind(),
+        to.subject().id(),
+    );
+    // Lock/update quota rows in deterministic key order so opposite transfers cannot deadlock.
+    if from_key <= to_key {
+        sub_owner_held(tx, from, delta)?;
+        add_owner_held(tx, to, delta)?;
+    } else {
+        add_owner_held(tx, to, delta)?;
+        sub_owner_held(tx, from, delta)?;
+    }
+    Ok(())
 }
 
 fn held(
@@ -589,6 +700,10 @@ fn write(
                     head.id.to_string()
                 ],
             )?;
+            add_owner_held(tx, &head.owner.owner, file.size)?;
+            if let Some(chat) = &head.made_in {
+                add_chat_held(tx, chat, file.size)?;
+            }
             Written {
                 id: head.id,
                 version,
@@ -665,6 +780,10 @@ fn create(
             write.version.recorded_at_ms
         ],
     )?;
+    add_owner_held(tx, &owner.owner, file.size)?;
+    if let Some(chat) = conversation {
+        add_chat_held(tx, chat, file.size)?;
+    }
     rows::insert_version(tx, id, 1, write, file)?;
     if let Some(conversation) = conversation {
         if let Some(other) = named {
@@ -923,6 +1042,10 @@ fn remove(
         params![artifact_scope(&head.id)],
     )?;
     tx.execute("DELETE FROM artifacts WHERE id = ?", params![id])?;
+    sub_owner_held(tx, &head.owner.owner, head.held)?;
+    if let Some(chat) = &head.made_in {
+        sub_chat_held(tx, chat, head.held)?;
+    }
     event.keep(
         tx,
         AuditAction::Deleted,
@@ -1177,6 +1300,7 @@ fn give(
             id.to_string()
         ],
     )?;
+    move_owner_held(tx, &head.owner.owner, to, head.held)?;
     let changed = bump(tx, &head)?;
     event.keep(
         tx,
