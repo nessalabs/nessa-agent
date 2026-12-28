@@ -21,6 +21,7 @@ const HOSTED_RETURN = JSON.parse(
   readonly loopbackHost: string
   readonly loopbackPort: number
   readonly callbackPath: string
+  readonly registeredReturns: readonly string[]
 }
 
 const DESKTOP_LOOPBACK_CALLBACK = `http://${HOSTED_RETURN.loopbackHost}:${HOSTED_RETURN.loopbackPort}${HOSTED_RETURN.callbackPath}`
@@ -100,10 +101,11 @@ export class SignIn extends Construct {
           cognito.OAuthScope.PROFILE,
         ],
         callbackUrls: [
-          DESKTOP_LOOPBACK_CALLBACK,
-          `https://${props.gatewayAddress}/?gateway`,
-          `https://${props.gatewayAddress}/hosted-return.html`,
-          "nessa://hosted/callback",
+          ...HOSTED_RETURN.registeredReturns.map((address) =>
+            address
+              .replace("{loopback}", DESKTOP_LOOPBACK_CALLBACK)
+              .replace("{gateway}", props.gatewayAddress),
+          ),
         ],
       },
       supportedIdentityProviders: [cognito.UserPoolClientIdentityProvider.COGNITO],

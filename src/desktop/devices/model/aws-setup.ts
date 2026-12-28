@@ -1,3 +1,4 @@
+import companySignIn from "../../../../protocol/defaults/company-sign-in.json"
 import hostedReturn from "../../../../protocol/defaults/hosted-sign-in-return.json"
 import type { AwsProfile } from "./aws-sign-in"
 import { awsGroups, groupOf, type AwsGroupId, type AwsSizes } from "./aws-stack"
@@ -352,16 +353,14 @@ export function formToSend<S extends AwsSizes>(
 export function returnAddresses(gatewayAddress: string): readonly string[] {
   const address = gatewayAddress.trim().toLowerCase()
   if (address === "") return []
-  return [
-    `http://${hostedReturn.loopbackHost}:${hostedReturn.loopbackPort}${hostedReturn.callbackPath}`,
-    `https://${address}/?gateway`,
-    `https://${address}/hosted-return.html`,
-    "nessa://hosted/callback",
-  ]
+  const loopback = `http://${hostedReturn.loopbackHost}:${hostedReturn.loopbackPort}${hostedReturn.callbackPath}`
+  return hostedReturn.registeredReturns.map((each) =>
+    each.replace("{loopback}", loopback).replace("{gateway}", address),
+  )
 }
 
 export function isMicrosoft(issuer: string): boolean {
-  return /^https:\/\/login\.microsoftonline\.(com|us)\//.test(issuer.trim())
+  return companySignIn.microsoft.some((start) => issuer.trim().startsWith(start))
 }
 
 export function signInWords(issuer: string | undefined): string {

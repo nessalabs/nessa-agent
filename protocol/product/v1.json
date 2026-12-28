@@ -22873,14 +22873,12 @@
         "issuer": {
           "type": "string",
           "description": "The https address of the company's OpenID Connect sign-in.",
-          "minLength": 1,
-          "maxLength": 512
+          "minLength": 1
         },
         "clientId": {
           "type": "string",
           "description": "The client id Nessa has there. It has no secret.",
-          "minLength": 1,
-          "maxLength": 256
+          "minLength": 1
         }
       },
       "required": ["issuer", "clientId"],
@@ -23068,8 +23066,7 @@
         "issuer": {
           "type": "string",
           "description": "The company's own sign-in the stack uses, absent when it made accounts in AWS.",
-          "minLength": 1,
-          "maxLength": 512
+          "minLength": 1
         }
       },
       "required": ["recorded"],

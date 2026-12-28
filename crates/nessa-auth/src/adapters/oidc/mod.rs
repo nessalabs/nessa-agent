@@ -7,6 +7,7 @@ pub mod test_support;
 #[cfg(test)]
 mod tests;
 
+use crate::adapters::provider_json;
 use crate::application::identity_verifier::{
     ExternalIdentity, ExternalProfile, ExternalRole, IdentityVerifier, PresentedToken,
     SignInDescriptor,
@@ -14,8 +15,9 @@ use crate::application::identity_verifier::{
 use crate::application::ports::{AccessError, CredentialEvidence, PortFuture};
 use crate::domain::NormalizedEmail;
 use jwt::Jwk;
+use serde::Deserialize;
 use serde_json::{Map, Value};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use tokio::sync::Mutex;
 
 const SKEW_SECONDS: u64 = 60;
@@ -66,15 +68,23 @@ fn name_of(claims: &Map<String, Value>, name_claims: &[String]) -> Option<String
         .map(str::to_owned)
 }
 
-const MICROSOFT_ISSUERS: [&str; 2] = [
-    "https://login.microsoftonline.com/",
-    "https://login.microsoftonline.us/",
-];
+#[derive(Deserialize)]
+struct CompanySignIns {
+    microsoft: Vec<String>,
+}
+
+static COMPANY_SIGN_INS: LazyLock<CompanySignIns> = LazyLock::new(|| {
+    provider_json::decode_as(include_bytes!(
+        "../../../../../protocol/defaults/company-sign-in.json"
+    ))
+    .expect("bundled company-sign-in.json must parse")
+});
 
 fn owner_verified(claims: &Map<String, Value>, issuer: &str) -> bool {
-    let microsoft = MICROSOFT_ISSUERS
+    let microsoft = COMPANY_SIGN_INS
+        .microsoft
         .iter()
-        .any(|start| issuer.starts_with(start));
+        .any(|start| issuer.starts_with(start.as_str()));
     microsoft
         && match claims.get("xms_edov") {
             Some(Value::Bool(verified)) => *verified,

@@ -61,15 +61,13 @@ fn spec_awsdep_023_only_a_last_slash_may_differ() {
 }
 
 #[test]
-fn spec_awsdep_023_the_stack_and_the_call_take_what_the_published_spelling_takes() {
+fn spec_awsdep_023_the_stack_takes_what_the_published_spelling_takes() {
     let spelled = read(include_str!(
         "../../../protocol/defaults/company-sign-in.json"
     ));
     let stack = read(include_str!(
         "../../../deploy/aws/cdk/template/nessa.template.json"
     ));
-    let call = read(include_str!("../../../protocol/product/v1.json"));
-    let call = &call["$defs"]["AwsSetupSignIn"]["properties"];
     for (name, parameter) in [
         ("issuer", "IdentityIssuer"),
         ("clientId", "IdentityClientId"),
@@ -79,6 +77,5 @@ fn spec_awsdep_023_the_stack_and_the_call_take_what_the_published_spelling_takes
         let pattern = spelling["pattern"].as_str().unwrap();
         assert_eq!(taken["AllowedPattern"], format!("^({pattern})?$"));
         assert_eq!(taken["MaxLength"], spelling["maxLength"]);
-        assert_eq!(call[name]["maxLength"], spelling["maxLength"]);
     }
 }
