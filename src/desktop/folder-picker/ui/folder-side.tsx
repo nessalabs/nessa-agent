@@ -1,4 +1,4 @@
-import { useRef } from "react"
+import { useRef, type ReactNode } from "react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -6,9 +6,9 @@ import {
   MenuRadioGroup,
   MenuRadioItem,
 } from "../../ui/menu"
-import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
-import type { FolderPlaceKind } from "../application/ports"
+import { DesktopIcon } from "../../ui/icons"
 import type { PickerMachine } from "../model/picker-machines"
+import { PlaceGlyph } from "./place-glyph"
 import type { Places } from "./use-folder-view"
 
 export interface ProjectFolder {
@@ -16,12 +16,7 @@ export interface ProjectFolder {
   readonly path: string
 }
 
-const placeIcons: Readonly<Record<FolderPlaceKind, DesktopIconRole>> = {
-  home: "home",
-  desktop: "device",
-  documents: "file",
-  downloads: "downloads",
-}
+const placeRowHeight = 32
 
 export function FolderSide({
   machines,
@@ -46,7 +41,7 @@ export function FolderSide({
 }) {
   const moved = useRef(false)
   const machine = machines.find((each) => each.machineId === machineId)
-  const row = (name: string, path: string, icon: DesktopIconRole) => (
+  const row = (name: string, path: string, glyph: ReactNode) => (
     <button
       key={path}
       type="button"
@@ -54,7 +49,7 @@ export function FolderSide({
       aria-current={path === shown || undefined}
       onClick={() => onVisit(path)}
     >
-      <DesktopIcon name={icon} size={16} />
+      {glyph}
       <span>{name}</span>
     </button>
   )
@@ -64,10 +59,13 @@ export function FolderSide({
         {places.kind === "refused" ? null : (
           <>
             <p>Favorites</p>
-            <div className="folder-favorites" style={{ minHeight: room * 28 }}>
+            <div
+              className="folder-favorites"
+              style={{ minHeight: room * placeRowHeight }}
+            >
               {places.kind === "ready"
                 ? places.items.map(({ kind, name, path }) =>
-                    row(name, path, placeIcons[kind]),
+                    row(name, path, <PlaceGlyph kind={kind} />),
                   )
                 : null}
             </div>
@@ -76,7 +74,9 @@ export function FolderSide({
         {projects.length > 0 && (places.kind !== "loading" || room > 0) ? (
           <>
             <p>Projects</p>
-            {projects.map(({ name, path }) => row(name, path, "folder"))}
+            {projects.map(({ name, path }) =>
+              row(name, path, <DesktopIcon name="folder" size={18} />),
+            )}
           </>
         ) : null}
       </div>
@@ -87,7 +87,7 @@ export function FolderSide({
               type="button"
               aria-label={`Location: ${machine?.name ?? "not connected"}`}
             >
-              <DesktopIcon name={machine?.cloud ? "cloudDevice" : "device"} size={16} />
+              <DesktopIcon name={machine?.cloud ? "cloudDevice" : "device"} size={18} />
               <span>{machine?.name ?? "Not connected"}</span>
               <DesktopIcon name="chevronDown" size={13} />
             </button>

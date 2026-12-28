@@ -123,7 +123,6 @@ export default function FolderWindow({
       data-folder-window=""
     >
       <div className="folder-sheet">
-        {asks ? <p className="folder-asks">{asks}</p> : null}
         <FolderSide
           machines={machines}
           machineId={machineId}
@@ -139,19 +138,26 @@ export default function FolderWindow({
           }}
         />
         <div className="folder-main">
+          {asks ? <p className="folder-asks">{asks}</p> : null}
           <div className="folder-bar">
-            <IconButton
-              icon="chevronLeft"
-              label="Back"
-              disabled={trail === null || !canGoBack(trail)}
-              onClick={() => view.move(back)}
-            />
-            <IconButton
-              icon="chevronRight"
-              label="Forward"
-              disabled={trail === null || !canGoForward(trail)}
-              onClick={() => view.move(forward)}
-            />
+            <div className="folder-steps">
+              <IconButton
+                shape="pill"
+                tone="ink"
+                icon="chevronLeft"
+                label="Back"
+                disabled={trail === null || !canGoBack(trail)}
+                onClick={() => view.move(back)}
+              />
+              <IconButton
+                shape="pill"
+                tone="ink"
+                icon="chevronRight"
+                label="Forward"
+                disabled={trail === null || !canGoForward(trail)}
+                onClick={() => view.move(forward)}
+              />
+            </div>
             <h2>
               {searching
                 ? `Searching ${looksIn}`
@@ -160,6 +166,7 @@ export default function FolderWindow({
                   : lastName(shown)}
             </h2>
             <SegmentedControl
+              variant="glass"
               aria-label="View"
               value={layout}
               onValueChange={(next) => {

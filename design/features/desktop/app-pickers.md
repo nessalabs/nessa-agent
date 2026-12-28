@@ -32,6 +32,10 @@ A page draws neither. It never learns what else was in the list, only the choice
 - **The window makes no new folder before it has a name.** New folder shows a row
   with its name being typed. Enter, or going elsewhere, makes it, and only then does
   the window go there. Escape and Cancel while it is being typed leave nothing behind; one that is being made already stays. One is named at a time.
+- **It looks like Finder on the Mac.** The places float in a rounded panel, back and
+  forward, the views and the search are round, folders are drawn as Finder draws
+  them, and a chosen icon has its name in blue. Finder's sorting, tags and sharing
+  are left out (Saurav, 2026-12-28).
 - **Files are shown but can't be chosen**, so a person sees where they are.
 - A team server's folders are not offered: they aren't the person's.
 
