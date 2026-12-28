@@ -21,6 +21,7 @@ pub struct CedarPolicyEvaluator {
     schema: Schema,
     policies: PolicySet,
     authorizer: Authorizer,
+    unavailable_probe: Option<std::sync::Arc<dyn Fn() -> bool + Send + Sync>>,
 }
 
 impl CedarPolicyEvaluator {
@@ -32,6 +33,14 @@ impl CedarPolicyEvaluator {
     }
     pub fn new() -> Result<Self, AccessError> {
         Self::from_sources(SCHEMA, POLICIES)
+    }
+
+    pub fn with_unavailable_probe(
+        mut self,
+        probe: std::sync::Arc<dyn Fn() -> bool + Send + Sync>,
+    ) -> Self {
+        self.unavailable_probe = Some(probe);
+        self
     }
 
     fn from_sources(schema_source: &str, policy_source: &str) -> Result<Self, AccessError> {
@@ -52,6 +61,7 @@ impl CedarPolicyEvaluator {
             schema,
             policies,
             authorizer: Authorizer::new(),
+            unavailable_probe: None,
         })
     }
 
@@ -119,7 +129,7 @@ impl PolicyEvaluator for CedarPolicyEvaluator {
         resource: &Resource,
         snapshot: &AccessSnapshot,
     ) -> Result<Decision, AccessError> {
-        if nessa_eval_control::flag(nessa_eval_control::Flag::PolicyUnavailable) {
+        if self.unavailable_probe.as_ref().is_some_and(|probe| probe()) {
             return Err(AccessError::Unavailable);
         }
         if !Self::identity_matches(context, snapshot) {

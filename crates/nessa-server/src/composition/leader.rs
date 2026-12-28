@@ -598,7 +598,11 @@ impl Leader {
             }
         };
         match store {
-            Ok(store) => Ok(OpenedStore { store, place }),
+            Ok(store) => {
+                #[cfg(feature = "eval")]
+                let store = store.with_eval_hooks(super::eval_control::data_eval_hooks());
+                Ok(OpenedStore { store, place })
+            }
             Err(error) => Err((spec.opening)(&place, error)),
         }
     }

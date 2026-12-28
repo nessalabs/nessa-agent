@@ -93,7 +93,7 @@ pub(crate) type Body<'a> = &'a mut dyn FnMut(&mut dyn Tx) -> Result<bool, SqlErr
 pub(crate) enum Access {
     Snapshot,
     LockingRead,
-    Fenced(Epoch),
+    Fenced { epoch: Epoch, fence_off: bool },
 }
 
 pub(crate) trait Engine: Send + Sync + 'static {
@@ -109,12 +109,16 @@ pub(crate) trait Engine: Send + Sync + 'static {
 #[derive(Clone)]
 pub struct SqlReader {
     engine: Arc<dyn Engine>,
+    #[cfg(feature = "eval")]
+    eval_hooks: Option<Arc<dyn EvalHooks>>,
 }
 
 impl SqlReader {
     pub fn sqlite(path: &Path, schema: SqlSchema) -> Result<Self, SqlError> {
         Ok(Self {
             engine: Arc::new(sqlite::SqliteReader::new(path, schema)?),
+            #[cfg(feature = "eval")]
+            eval_hooks: None,
         })
     }
 
@@ -122,14 +126,28 @@ impl SqlReader {
     pub fn postgres(target: &PostgresTarget, schema: SqlSchema) -> Result<Self, SqlError> {
         Ok(Self {
             engine: Arc::new(postgres::PostgresEngine::reader(target, schema)?),
+            #[cfg(feature = "eval")]
+            eval_hooks: None,
         })
+    }
+
+    #[cfg(feature = "eval")]
+    pub fn with_eval_hooks(mut self, hooks: Arc<dyn EvalHooks>) -> Self {
+        self.eval_hooks = Some(hooks);
+        self
     }
 
     pub fn read<T, E: From<SqlError>>(
         &self,
         work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
     ) -> Result<T, E> {
-        run(self.engine.as_ref(), Access::Snapshot, work)
+        run(
+            self.engine.as_ref(),
+            Access::Snapshot,
+            #[cfg(feature = "eval")]
+            self.eval_hooks.as_deref(),
+            work,
+        )
     }
 }
 
@@ -137,6 +155,8 @@ impl SqlReader {
 pub struct SqlStore {
     engine: Arc<dyn Engine>,
     epoch: Epoch,
+    #[cfg(feature = "eval")]
+    eval_hooks: Option<Arc<dyn EvalHooks>>,
 }
 
 impl SqlStore {
@@ -144,6 +164,8 @@ impl SqlStore {
         Ok(Self {
             engine: Arc::new(sqlite::SqliteEngine::open(path, schema, epoch)?),
             epoch,
+            #[cfg(feature = "eval")]
+            eval_hooks: None,
         })
     }
 
@@ -156,7 +178,15 @@ impl SqlStore {
         Ok(Self {
             engine: Arc::new(postgres::PostgresEngine::open(target, schema, epoch)?),
             epoch,
+            #[cfg(feature = "eval")]
+            eval_hooks: None,
         })
+    }
+
+    #[cfg(feature = "eval")]
+    pub fn with_eval_hooks(mut self, hooks: Arc<dyn EvalHooks>) -> Self {
+        self.eval_hooks = Some(hooks);
+        self
     }
 
     pub fn sqlite_fence(path: &Path) -> Result<u64, SqlError> {
@@ -170,6 +200,8 @@ impl SqlStore {
     pub fn reader(&self) -> SqlReader {
         SqlReader {
             engine: self.engine.reader(),
+            #[cfg(feature = "eval")]
+            eval_hooks: self.eval_hooks.clone(),
         }
     }
 
@@ -186,7 +218,13 @@ impl SqlStore {
         epoch: Epoch,
         work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
     ) -> Result<T, E> {
-        self.run(Access::Fenced(epoch), work)
+        self.run(
+            Access::Fenced {
+                epoch,
+                fence_off: self.fence_off(),
+            },
+            work,
+        )
     }
 
     pub fn read<T, E: From<SqlError>>(
@@ -207,7 +245,26 @@ impl SqlStore {
         &self,
         work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
     ) -> Result<T, E> {
-        self.run(Access::Fenced(self.epoch), work)
+        self.run(
+            Access::Fenced {
+                epoch: self.epoch,
+                fence_off: self.fence_off(),
+            },
+            work,
+        )
+    }
+
+    fn fence_off(&self) -> bool {
+        #[cfg(feature = "eval")]
+        {
+            self.eval_hooks
+                .as_deref()
+                .is_some_and(|hooks| hooks.store_fence_off())
+        }
+        #[cfg(not(feature = "eval"))]
+        {
+            false
+        }
     }
 
     fn run<T, E: From<SqlError>>(
@@ -215,7 +272,13 @@ impl SqlStore {
         access: Access,
         work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
     ) -> Result<T, E> {
-        run(self.engine.as_ref(), access, work)
+        run(
+            self.engine.as_ref(),
+            access,
+            #[cfg(feature = "eval")]
+            self.eval_hooks.as_deref(),
+            work,
+        )
     }
 }
 
@@ -235,38 +298,50 @@ pub(crate) fn selects(sql: &str) -> Result<(), SqlError> {
     }
 }
 
-pub(crate) fn fence_off() -> bool {
-    nessa_eval_control::flag(nessa_eval_control::Flag::StoreFenceOff)
+#[cfg(feature = "eval")]
+pub trait EvalHooks: Send + Sync {
+    fn store_fence_off(&self) -> bool;
+    fn before_statement(&self);
 }
 
 #[cfg(feature = "eval")]
-struct Paced<'a>(&'a mut dyn Tx);
+struct Paced<'a> {
+    tx: &'a mut dyn Tx,
+    hooks: Option<&'a dyn EvalHooks>,
+}
 
 #[cfg(feature = "eval")]
 impl Tx for Paced<'_> {
     fn execute(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<u64, SqlError> {
-        nessa_eval_control::before_statement();
-        self.0.execute(sql, params)
+        if let Some(hooks) = self.hooks {
+            hooks.before_statement();
+        }
+        self.tx.execute(sql, params)
     }
 
     fn query(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<Row>, SqlError> {
-        nessa_eval_control::before_statement();
-        self.0.query(sql, params)
+        if let Some(hooks) = self.hooks {
+            hooks.before_statement();
+        }
+        self.tx.query(sql, params)
     }
 
     fn execute_batch(&mut self, sql: &str) -> Result<(), SqlError> {
-        nessa_eval_control::before_statement();
-        self.0.execute_batch(sql)
+        if let Some(hooks) = self.hooks {
+            hooks.before_statement();
+        }
+        self.tx.execute_batch(sql)
     }
 
     fn dialect(&self) -> Dialect {
-        self.0.dialect()
+        self.tx.dialect()
     }
 }
 
 fn run<T, E: From<SqlError>>(
     engine: &dyn Engine,
     access: Access,
+    #[cfg(feature = "eval")] eval_hooks: Option<&dyn EvalHooks>,
     work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
 ) -> Result<T, E> {
     let mut work = Some(work);
@@ -276,7 +351,10 @@ fn run<T, E: From<SqlError>>(
             .take()
             .ok_or_else(|| SqlError::Invalid("a transaction body ran twice".into()))?;
         #[cfg(feature = "eval")]
-        let result = work(&mut Paced(tx));
+        let result = work(&mut Paced {
+            tx,
+            hooks: eval_hooks,
+        });
         #[cfg(not(feature = "eval"))]
         let result = work(tx);
         let commit = result.is_ok();

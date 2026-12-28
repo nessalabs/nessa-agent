@@ -1,3 +1,19 @@
+struct DataEvalHooks;
+
+impl nessa_data::EvalHooks for DataEvalHooks {
+    fn store_fence_off(&self) -> bool {
+        nessa_eval_control::flag(nessa_eval_control::Flag::StoreFenceOff)
+    }
+
+    fn before_statement(&self) {
+        nessa_eval_control::before_statement();
+    }
+}
+
+pub(crate) fn data_eval_hooks() -> std::sync::Arc<dyn nessa_data::EvalHooks> {
+    std::sync::Arc::new(DataEvalHooks)
+}
+
 pub fn eval_control(serving: bool) -> Result<Option<nessa_eval_control::Running>, String> {
     if !serving {
         return Ok(None);

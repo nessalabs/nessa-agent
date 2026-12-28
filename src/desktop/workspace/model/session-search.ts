@@ -93,8 +93,6 @@ export function switcherRows({
   appViews?: readonly AppViewEntry[]
 }): SwitcherRow[] {
   const shells = (terminals ?? []).filter((terminal) => terminal.kind === "shell")
-  const channelName = (id: string) =>
-    channels.find((channel) => channel.id === id)?.name ?? ""
   const trimmed = query.trim()
   if (!trimmed) {
     const waiting = sessions.filter((session) => session.status === "needs-you")
@@ -134,13 +132,19 @@ export function switcherRows({
       })),
     ]
   }
+  const channelNames = new Map<string, string>()
+  for (const channel of channels) {
+    if (!channelNames.has(channel.id)) channelNames.set(channel.id, channel.name)
+  }
   const sessionMatches = sessions
     .map((session) => {
       const title = fuzzy(trimmed, session.title)
-      const context = fuzzy(
-        trimmed,
-        `${session.title} ${isDefaultChannel(session.channelId) ? "" : channelName(session.channelId)} ${agentName(agentOf(session.model))}`,
-      )
+      const context = title
+        ? null
+        : fuzzy(
+            trimmed,
+            `${session.title} ${isDefaultChannel(session.channelId) ? "" : (channelNames.get(session.channelId) ?? "")} ${agentName(agentOf(session.model))}`,
+          )
       if (!title && !context) return null
       return {
         session,
