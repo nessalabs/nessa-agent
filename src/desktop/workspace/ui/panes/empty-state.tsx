@@ -31,7 +31,7 @@ export function EmptyWorkspace({
           press="scale"
           onClick={() => void dispatch(loadWorkspace())}
         >
-          Try Again
+          Try again
         </Button>
       }
     />

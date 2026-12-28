@@ -72,7 +72,7 @@ describe("[THREAD-020|test|copies-a-message-link] the copy icon beside a message
     async (role, address) => {
       const write = vi.fn(async (_text: string) => {})
       const button = await shown(message(role), write)
-      expect(button?.getAttribute("aria-label")).toBe("Copy Link to Message")
+      expect(button?.getAttribute("aria-label")).toBe("Copy link to message")
       await act(async () => button?.click())
       expect(write.mock.calls).toEqual([[address]])
       expect(button?.getAttribute("aria-label")).toBe("Copied")

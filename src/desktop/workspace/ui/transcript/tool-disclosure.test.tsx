@@ -136,7 +136,7 @@ describe("watchToolDisclosure", () => {
     const { scroller } = scrollerWith("tool-trace-line")
     const other = document.createElement("button")
     other.type = "button"
-    other.textContent = "Try Again"
+    other.textContent = "Try again"
     scroller.append(other)
     const { released } = watch(scroller)
     other.dispatchEvent(new MouseEvent("click", { bubbles: true }))

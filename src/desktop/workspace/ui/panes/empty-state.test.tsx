@@ -52,7 +52,7 @@ it("S8: with no answer, it says what it could not read and from where", async ()
   ).toBe("Nessa couldn’t read the local server’s chats just now.")
 })
 
-it("S8: Try Again reads the index again, and a read that answers opens the workspace", async () => {
+it("S8: Try again reads the index again, and a read that answers opens the workspace", async () => {
   const { source, store } = await shown("signed-out")
   source.refuse("index", undefined)
   const asked = source.calls.filter(([method]) => method === "index").length

@@ -114,7 +114,7 @@ it("a waiting session in Needs you is a plain row: what it asks is answered in i
         origin: { kind: "agent" },
         options: [
           { id: "deny", label: "Deny", choice: "deny" },
-          { id: "once", label: "Allow Once", choice: "once" },
+          { id: "once", label: "Allow once", choice: "once" },
         ],
         ask: "tool",
       },
@@ -248,14 +248,14 @@ it("a row's Archive button archives it, and does not open it", async () => {
   expect(host.querySelector(`[data-session-row="${id}"]`)).toBeNull()
 })
 
-it("[THREAD-019|test|copies-the-link] Copy Link puts the chat's address on the clipboard", async () => {
+it("[THREAD-019|test|copies-the-link] Copy link puts the chat's address on the clipboard", async () => {
   const write = vi.fn(async (_text: string) => {})
   await shown(fakeSource(), write)
   const { row, id } = quietRow()
   await more(row)
   await press(
     [...document.querySelectorAll("[role=menuitem]")].find(
-      (item) => item.textContent === "Copy Link",
+      (item) => item.textContent === "Copy link",
     ) ?? null,
   )
   expect(write.mock.calls).toEqual([[`nessa://session/${id}`]])
@@ -270,7 +270,7 @@ it("a row's More menu holds what the row can do, less the ways to open it, and R
     "Rename",
     "Pin",
     "Fork",
-    "Copy Link",
+    "Copy link",
     "Archive",
     "Delete…",
   ])

@@ -1487,7 +1487,7 @@ describe("conversations", () => {
     },
   )
 
-  it("R11: a subscription refused for good is not followed, is no gap, and Try Again follows it again", async () => {
+  it("R11: a subscription refused for good is not followed, is no gap, and Try again follows it again", async () => {
     const warn = quiet()
     const { gateway, source, updates, follow, advance } = started()
     gateway.views.set(conversationA, view(conversationA))
@@ -2079,7 +2079,7 @@ describe("a connection that could not be made says why (#419)", () => {
     warn.mockRestore()
   })
 
-  it("S8: an index that cannot be read says signed out, and Try Again reads it again", async () => {
+  it("S8: an index that cannot be read says signed out, and Try again reads it again", async () => {
     const warn = quiet()
     const gateway = fakeGateway()
     let refuse = true

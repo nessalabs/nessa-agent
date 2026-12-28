@@ -80,7 +80,7 @@ describe("browser cards", () => {
       "fill in a form and click Pay $5,000",
     )
     expect(text(actPhrase(act(...steps), undefined))).toBe(
-      "fill in a form and click element 4",
+      "fill in a form and click something without a name",
     )
     expect(
       text(
@@ -118,15 +118,22 @@ describe("browser cards", () => {
   })
 
   it("[BROWSER-039|test|steps-use-page-names] rows name what the page calls each element, or its number", () => {
-    const typed = stepRow({ kind: "type", element: 1, text: "Team dinner" }, labels)
-    expect(typed.verb).toBe("Type")
+    const typed = stepRow({ kind: "type", element: 1, text: "Team dinner" }, labels, true)
+    expect(text(typed.lead)).toBe("Description")
     expect(typed.value).toBe("Team dinner")
-    expect(text(typed.said)).toBe("into Description")
-    expect(text(stepRow({ kind: "click", element: 9 }, labels).said)).toBe("element 9")
+    expect(text(stepRow({ kind: "type", element: 9 }, labels, true).lead)).toBe("A field")
+    const click = stepRow({ kind: "click", element: 9 }, labels, false)
+    expect([text(click.lead), text(click.said)]).toEqual([
+      "Then",
+      "Click something without a name",
+    ])
+    expect(text(stepRow({ kind: "press", key: "Enter" }, labels, true).lead)).toBe(
+      "Press",
+    )
     expect(
-      stepRow({ kind: "type", element: 1, text: "x", omitted: 40 }, labels).more,
+      stepRow({ kind: "type", element: 1, text: "x", omitted: 40 }, labels, true).more,
     ).toBe(40)
-    expect(text(stepRow({ kind: "scroll", deltaY: -200 }, labels).said)).toBe("up")
+    expect(text(stepRow({ kind: "scroll", deltaY: -200 }, labels, true).said)).toBe("up")
     expect(
       namedElements(
         act(

@@ -193,7 +193,7 @@ async function clickNewTerminalInMenu() {
   })
   await act(settle)
   const item = document.querySelector<HTMLElement>("[data-new-terminal]")
-  if (!item) throw new Error("missing New Terminal menu item")
+  if (!item) throw new Error("missing New terminal menu item")
   await act(async () => {
     item.click()
   })

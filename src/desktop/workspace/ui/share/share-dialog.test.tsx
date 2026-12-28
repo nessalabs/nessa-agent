@@ -132,7 +132,7 @@ describe("the share dialog", () => {
       const store = await render(inMemorySharing({ now: testNow, targets: [] }))
       await open(store)
       expect(find("[data-share-targets]").textContent).toBe(
-        "No linked devices yet.Link a Device",
+        "No linked devices yet.Link a device",
       )
       expect(dialog()?.querySelector('[data-share-action="submit"]')).toBeNull()
       await click(find('[data-share-action="link-device"]'))
@@ -195,7 +195,7 @@ describe("the share dialog", () => {
     expect(dialog()?.textContent).not.toMatch(wireCodes)
   })
 
-  it("says a failed read with Try Again, which reads again", async () => {
+  it("says a failed read with Try again, which reads again", async () => {
     let refuse = true
     const store = await render(
       inMemorySharing({
@@ -325,7 +325,7 @@ describe("the share dialog", () => {
     ["a first share", false, "share"],
     ["a revoke", true, "revoke"],
   ] as const)(
-    "holds the list and the form during the read after %s, and once that read fails, until Try Again",
+    "holds the list and the form during the read after %s, and once that read fails, until Try again",
     async (_, seeded, act_) => {
       const sharing = inMemorySharing({ now: testNow })
       if (seeded)

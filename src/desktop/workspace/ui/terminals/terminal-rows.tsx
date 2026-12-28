@@ -142,7 +142,7 @@ const TerminalRow = memo(function TerminalRow({ terminalId }: { terminalId: stri
           <span className="workspace-session-actions" aria-hidden="true">
             <IconButton
               icon="rename"
-              label="Rename Terminal"
+              label="Rename terminal"
               size="sm"
               tabIndex={-1}
               aria-label={`Rename ${terminal.title}`}
@@ -153,7 +153,7 @@ const TerminalRow = memo(function TerminalRow({ terminalId }: { terminalId: stri
             />
             <IconButton
               icon="close"
-              label="End Terminal"
+              label="End terminal"
               size="sm"
               tabIndex={-1}
               aria-label={`End ${terminal.title}`}

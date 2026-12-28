@@ -15,8 +15,8 @@ const sessionId = "b"
 const model = { provider: "Atlas", modelId: "model" }
 const agentOptions = [
   { id: "deny", label: "Deny", choice: "deny" },
-  { id: "always", label: "Always Allow", choice: "always" },
-  { id: "once", label: "Allow Once", choice: "once" },
+  { id: "always", label: "Always allow", choice: "always" },
+  { id: "once", label: "Allow once", choice: "once" },
 ] as const
 
 function asked(change: Partial<Approval> = {}): Approval {
@@ -172,8 +172,8 @@ export const LongScriptFolded = state(
     play: async ({ canvas, check }) => {
       const more = await shown(canvas, ".workspace-approval-disclose")
       check(
-        "Folds a long script behind Show All",
-        /Show All \d+ Lines/.test(more.textContent ?? ""),
+        "Folds a long script behind Show all",
+        /Show all \d+ lines/.test(more.textContent ?? ""),
       )
     },
   },
@@ -355,7 +355,7 @@ export const BrowserAct = state(
   asked({
     command: "browser_act",
     origin: { kind: "app", server: "nessa-agents", tool: "browser_act" },
-    options: browserOptions("Always allow using expenses.test"),
+    options: browserOptions("Always allow on expenses.test"),
     browser: {
       tool: "browser_act",
       site: "expenses.test",
@@ -373,10 +373,9 @@ export const BrowserAct = state(
     tags: ["browser"],
     play: async ({ canvas, check }) => {
       const head = await shown(canvas, ".workspace-approval-head")
-      check(
-        "Names the click, never only the form",
-        /fill in a form and click/.test(head.textContent ?? ""),
-      )
+      check("Says what for", /wants to fill in a form on/.test(head.textContent ?? ""))
+      const steps = await shown(canvas, ".workspace-approval-browser-steps")
+      check("Names the click under it", /ThenClick/.test(steps.textContent ?? ""))
     },
   },
 )

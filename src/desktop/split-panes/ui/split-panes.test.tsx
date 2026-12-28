@@ -291,7 +291,7 @@ it("resizes, evens and fits through the source", async () => {
   await mounted(fake)
   const edge = grid().querySelector<HTMLElement>('[role="separator"]')
   if (!edge) throw new Error("no edge")
-  expect(edge.getAttribute("aria-label")).toBe("Resize Columns")
+  expect(edge.getAttribute("aria-label")).toBe("Resize columns")
   await act(async () =>
     edge.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),

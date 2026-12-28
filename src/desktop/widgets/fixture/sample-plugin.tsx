@@ -60,7 +60,7 @@ function SampleView({ id, place, host, context }: WidgetViewProps) {
           <div className="sample-actions">
             {place === "panel" ? (
               <Button size="sm" variant="ghost" onClick={() => host.open("window")}>
-                Open in Window
+                Open in window
               </Button>
             ) : (
               <Button size="sm" variant="ghost" onClick={() => host.open("panel")}>
@@ -104,7 +104,7 @@ function SampleCard({ id, host, context }: WidgetViewProps) {
         Open
       </Button>
       <Button size="sm" variant="ghost" onClick={() => host.open("window")}>
-        Open in Window
+        Open in window
       </Button>
     </div>
   )

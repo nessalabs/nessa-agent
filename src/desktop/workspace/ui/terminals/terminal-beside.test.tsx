@@ -175,7 +175,7 @@ describe("opening terminals beside chats", () => {
         await settle()
       })
       const item = document.querySelector<HTMLElement>("[data-open-terminal-beside]")
-      expect(item?.textContent).toContain("Open Terminal Beside")
+      expect(item?.textContent).toContain("Open terminal beside")
       await act(async () => {
         item?.click()
         await settle()

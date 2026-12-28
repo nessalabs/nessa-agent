@@ -38,7 +38,7 @@ export function HandoverBar({ sessionId }: { sessionId: string }) {
           data-handover-wish={wish}
           onClick={() => dispatch(askOrEnd({ sessionId, wish }))}
         >
-          {wish === "cancel" ? "Cancel" : "Take Back"}
+          {wish === "cancel" ? "Cancel" : "Take back"}
         </Button>
       ) : null}
     </div>
