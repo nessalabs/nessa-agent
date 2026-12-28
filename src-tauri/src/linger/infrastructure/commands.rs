@@ -3,7 +3,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::State;
 
-use crate::composition::HostDependencies;
+use crate::composition::ShellDeps;
 use crate::linger::{application::LingerOffer, domain::LingerShown};
 
 #[derive(Serialize)]
@@ -49,17 +49,13 @@ async fn ask(
 }
 
 #[tauri::command]
-pub(crate) async fn linger_status(
-    deps: State<'_, HostDependencies>,
-) -> Result<LingerResponse, String> {
+pub(crate) async fn linger_status(deps: State<'_, ShellDeps>) -> Result<LingerResponse, String> {
     let offer = Arc::clone(&deps.linger);
     ask(offer, |offer| offer.status()).await
 }
 
 #[tauri::command]
-pub(crate) async fn linger_accept(
-    deps: State<'_, HostDependencies>,
-) -> Result<LingerResponse, String> {
+pub(crate) async fn linger_accept(deps: State<'_, ShellDeps>) -> Result<LingerResponse, String> {
     let offer = Arc::clone(&deps.linger);
     ask(offer, |offer| offer.accept()).await
 }

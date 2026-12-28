@@ -5,7 +5,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::composition::HostDependencies;
+use crate::composition::ShellDeps;
 use crate::settings::storage::{self, Storage};
 
 const DEFAULTS_JSON: &str = include_str!("../../protocol/defaults/shortcuts.v1.json");
@@ -119,7 +119,7 @@ pub fn summon_accelerator(doc: &ShortcutsDocument) -> Option<&str> {
 }
 
 #[tauri::command]
-pub fn load_shortcuts(deps: State<'_, HostDependencies>) -> ShortcutsDocument {
+pub fn load_shortcuts(deps: State<'_, ShellDeps>) -> ShortcutsDocument {
     deps.shortcuts.load()
 }
 
