@@ -39,7 +39,10 @@ impl ConversationService {
         &self,
         reports: std::sync::Arc<dyn crate::application::sign_in_reports::AgentSignInReports>,
     ) {
-        let _ = self.inner.sending.sign_in_reports.set(reports);
+        assert!(
+            self.inner.sending.sign_in_reports.set(reports).is_ok(),
+            "sign_in_reports wired once"
+        );
     }
 }
 

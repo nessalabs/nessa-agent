@@ -12,7 +12,10 @@ use crate::application::{
 
 impl ConversationService {
     pub fn bind_agent_pages(&self, pages: Arc<dyn AgentPages>) {
-        let _ = self.inner.publishing.agent_pages.set(pages);
+        assert!(
+            self.inner.publishing.agent_pages.set(pages).is_ok(),
+            "agent_pages wired once"
+        );
     }
 
     pub async fn publish_page(

@@ -69,7 +69,10 @@ struct Named {
 
 impl ConversationService {
     pub fn bind_named_file_nudges(&self, audit: Arc<dyn NamedFileNudgeAudit>) {
-        let _ = self.inner.sending.named_file_nudges.set(audit);
+        assert!(
+            self.inner.sending.named_file_nudges.set(audit).is_ok(),
+            "named_file_nudges wired once"
+        );
     }
 
     pub(in crate::application::service) fn named_file_nudges_bound(&self) -> bool {

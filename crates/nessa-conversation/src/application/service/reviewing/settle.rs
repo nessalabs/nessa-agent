@@ -286,7 +286,10 @@ impl ConversationService {
         &self,
         authority: std::sync::Arc<dyn crate::application::VoiceLeaseAuthority>,
     ) {
-        let _ = self.inner.reviewing.voice_lease.set(authority);
+        assert!(
+            self.inner.reviewing.voice_lease.set(authority).is_ok(),
+            "voice_lease wired once"
+        );
     }
 
     pub(in crate::application::service) fn voice_grant_live(

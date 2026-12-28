@@ -30,7 +30,7 @@ impl LentToolsServer {
     }
 
     pub(super) fn attach(&self, lent: LentTools) {
-        let _ = self.lent.set(lent);
+        assert!(self.lent.set(lent).is_ok(), "lent wired once");
     }
 }
 

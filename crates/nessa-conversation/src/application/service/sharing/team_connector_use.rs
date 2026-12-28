@@ -454,7 +454,10 @@ impl ConversationService {
     }
 
     pub fn bind_connector_use_audit(&self, audit: Arc<dyn ConnectorUseAudit>) {
-        let _ = self.inner.sharing.connector_use_audit.set(audit);
+        assert!(
+            self.inner.sharing.connector_use_audit.set(audit).is_ok(),
+            "connector_use_audit wired once"
+        );
     }
 }
 

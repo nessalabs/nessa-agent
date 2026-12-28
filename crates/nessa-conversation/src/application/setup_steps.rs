@@ -122,7 +122,7 @@ impl SetupSteps {
     }
 
     pub fn publish_to(&self, changes: Arc<LiveChanges>) {
-        let _ = self.changes.set(changes);
+        assert!(self.changes.set(changes).is_ok(), "changes wired once");
     }
 
     fn changed(&self, id: &ConversationId) {

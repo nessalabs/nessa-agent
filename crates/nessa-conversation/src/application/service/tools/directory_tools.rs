@@ -163,8 +163,14 @@ impl ConversationService {
         directory: Arc<DirectoryAccess>,
         files: Arc<dyn DirectoryFiles>,
     ) {
-        let _ = self.inner.directory.set(directory);
-        let _ = self.inner.tools.directory_files.set(files);
+        assert!(
+            self.inner.directory.set(directory).is_ok(),
+            "directory wired once"
+        );
+        assert!(
+            self.inner.tools.directory_files.set(files).is_ok(),
+            "directory_files wired once"
+        );
     }
 
     pub(super) fn directory(
