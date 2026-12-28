@@ -71,6 +71,11 @@ enum Request {
         url: String,
         title: String,
     },
+    TopStrip {
+        key: String,
+        url: String,
+        reply: tokio::sync::oneshot::Sender<Option<tokio::sync::mpsc::Receiver<String>>>,
+    },
     PageCame(String),
     Refused(String),
     #[cfg_attr(not(unix), allow(dead_code))]
@@ -287,6 +292,13 @@ impl BrowserLoop {
                     if let Some(child) = self.children.child_mut(&key) {
                         child.note_visit(&url, &title);
                     }
+                }
+                Request::TopStrip { key, url, reply } => {
+                    let strip = self.children.with_view(&key, |child| {
+                        let same = current_url(&child.view).is_ok_and(|live| live == url);
+                        same.then(|| snapshot::top_color(&child.view)).flatten()
+                    });
+                    let _ = reply.send(strip.flatten());
                 }
                 Request::PageCame(key) => {
                     self.children.with_view(&key, BrowserChild::page_came);
@@ -918,7 +930,7 @@ impl Page {
     }
 }
 
-type ProbeAnswer = (String, Option<String>, bool, String, Option<String>);
+type ProbeAnswer = (String, Option<String>, bool, String, Option<String>, bool);
 
 const PICTURE_PREFIXES: [&str; 2] = ["data:image/png;base64,", "data:image/jpeg;base64,"];
 const PICTURE_LIMIT: usize = 8 << 20;
@@ -1124,14 +1136,16 @@ pub async fn preview_pane(
         return Err("Browser pane requires the desktop window".into());
     }
     let noted = (!action.is_a_popups() && !matches!(action, Action::Glance)).then(|| key.clone());
+    let of_popup = action.is_a_popups();
     let (reply, result) = tokio::sync::oneshot::channel();
     let commands = deps.browser_commands.clone();
     let parent = window.clone();
+    let asked = key.clone();
     window
         .run_on_main_thread(move || {
             let _ = commands
                 .0
-                .send(Request::Apply(Box::new(parent), key, action, reply));
+                .send(Request::Apply(Box::new(parent), asked, action, reply));
         })
         .map_err(|err| err.to_string())?;
     let (mut page, pending) = result
@@ -1144,7 +1158,7 @@ pub async fn preview_pane(
                     .await
             {
                 if json.len() <= 16_384 {
-                    if let Ok((url, png, settled, title, color)) =
+                    if let Ok((url, png, settled, title, color, pictured)) =
                         serde_json::from_str::<ProbeAnswer>(&json)
                     {
                         if url == page.url {
@@ -1155,6 +1169,12 @@ pub async fn preview_pane(
                             page.title = Some(title.chars().take(300).collect())
                                 .filter(|title: &String| !title.is_empty());
                             page.color = color.filter(|color| page_color::is_page_color(color));
+                            if pictured && !of_popup {
+                                let painted =
+                                    top_color(&window, &deps.browser_commands, key, &page.url)
+                                        .await;
+                                page.color = painted.or(page.color.take());
+                            }
                         }
                     }
                 }
@@ -1183,6 +1203,26 @@ pub async fn preview_pane(
     }
     Ok(page)
 }
+async fn top_color(
+    window: &WebviewWindow,
+    commands: &BrowserCommands,
+    key: String,
+    url: &str,
+) -> Option<String> {
+    let (reply, strip) = tokio::sync::oneshot::channel();
+    let commands = commands.clone();
+    let url = url.to_owned();
+    window
+        .run_on_main_thread(move || {
+            let _ = commands.0.send(Request::TopStrip { key, url, reply });
+        })
+        .ok()?;
+    let mut color = strip.await.ok()??;
+    nessa_timer::clock::timeout(std::time::Duration::from_millis(350), color.recv())
+        .await
+        .ok()?
+}
+
 fn probe(view: &WebView) -> Option<Pending> {
     let (sender, receiver) = tokio::sync::mpsc::channel(1);
     view.evaluate_script_with_callback(include_str!("browser-probe.js"), move |json| {

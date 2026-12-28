@@ -115,6 +115,10 @@ objc2-app-kit = { version = "0.3", features = [
   "NSImage",
   "NSImageRep",
   "NSBitmapImageRep",
+  # The colour painted at a page's top edge is read from that bitmap.
+  "NSColor",
+  "NSColorSpace",
+  "NSGraphics",
   # The browser download prompt is NSSavePanel, on the main thread the
   # download callback already runs on. NSPanel is what that class is.
   "NSSavePanel",
