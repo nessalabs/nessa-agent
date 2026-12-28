@@ -10,6 +10,10 @@ impl nessa_data::EvalHooks for DataEvalHooks {
     }
 }
 
+pub(crate) fn data_eval_hooks() -> std::sync::Arc<dyn nessa_data::EvalHooks> {
+    std::sync::Arc::new(DataEvalHooks)
+}
+
 pub fn eval_control(serving: bool) -> Result<Option<nessa_eval_control::Running>, String> {
     if !serving {
         return Ok(None);
@@ -17,10 +21,9 @@ pub fn eval_control(serving: bool) -> Result<Option<nessa_eval_control::Running>
     let folder = std::env::var_os("NESSA_EVAL_CONTROL")
         .map(std::path::PathBuf::from)
         .ok_or("an eval build serves only in an eval world: NESSA_EVAL_CONTROL is not set")?;
-    let running =
-        nessa_eval_control::start(&folder, &process()).map_err(|error| error.to_string())?;
-    nessa_data::install_eval_hooks(std::sync::Arc::new(DataEvalHooks));
-    Ok(Some(running))
+    nessa_eval_control::start(&folder, &process())
+        .map(Some)
+        .map_err(|error| error.to_string())
 }
 
 fn process() -> String {

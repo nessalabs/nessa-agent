@@ -54,6 +54,23 @@ test("scanImplicitState counts OnceLock ignored sets, detached spawns, invokes, 
       "export const a = () => invoke('one'); export const b = () => invoke<void>('two');\n",
     )
     writeFileSync(
+      join(dir, "crates/nessa-conversation/src/after_test_import.rs"),
+      [
+        "#[cfg(test)]",
+        "use std::sync::{Arc, Mutex};",
+        "#[cfg(test)]",
+        "use std::collections::HashMap;",
+        "fn prod() {",
+        "  tokio::spawn(async move {});",
+        "  let _ = tokio::spawn(async move {});",
+        "}",
+        "#[cfg(test)]",
+        "mod tests {",
+        "  fn t() { tokio::spawn(async {}); }",
+        "}",
+      ].join("\n"),
+    )
+    writeFileSync(
       join(dir, "src/ui/bus.ts"),
       [
         "const cache = new Map<string, number>()",
@@ -63,7 +80,7 @@ test("scanImplicitState counts OnceLock ignored sets, detached spawns, invokes, 
 
     const counts = scanImplicitState(dir)
     assert.equal(counts.onceLockIgnoredSetCount, 1)
-    assert.equal(counts.detachedTokioSpawnCount, 1)
+    assert.equal(counts.detachedTokioSpawnCount, 3)
     assert.equal(counts.tauriInvokeCount, 2)
     assert.equal(counts.windowCustomEventCount, 1)
     assert.equal(counts.tsModuleMutableMapSetCount, 1)
