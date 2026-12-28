@@ -271,16 +271,17 @@ impl Xcrun {
             match picture.as_deref().and_then(is_start_screen) {
                 Some(false) => return Ok(()),
                 Some(true) => {}
-                None if self.is_off(id).await => return Err(SimulatorError::failed(TURNED_OFF)),
-                None => {}
+                None => self.still_on(id).await?,
             }
             clock::sleep(LOOK_AGAIN).await;
         }
     }
 
-    async fn is_off(&self, id: &SimulatorId) -> bool {
-        let mac = self.read().await;
-        mac.is_ok_and(|mac| mac.power(id) == Some(Power::Off))
+    async fn still_on(&self, id: &SimulatorId) -> Result<(), SimulatorError> {
+        match self.read().await.map(|mac| mac.power(id)) {
+            Ok(Some(Power::Off)) => Err(SimulatorError::failed(TURNED_OFF)),
+            _ => Ok(()),
+        }
     }
 
     async fn takes_taps(&self, id: &SimulatorId) -> Result<(), SimulatorError> {
@@ -294,7 +295,7 @@ impl Xcrun {
             }
         }
         clock::sleep(self.settle_time).await;
-        Ok(())
+        self.still_on(id).await
     }
 
     async fn was_opened(&self) -> Result<bool, SimulatorError> {

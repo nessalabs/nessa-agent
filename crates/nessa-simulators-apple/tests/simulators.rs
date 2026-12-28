@@ -460,14 +460,16 @@ async fn spec_sim_003_a_start_waits_a_moment_after_the_start_screen_and_not_past
 
 #[tokio::test]
 async fn spec_sim_003_one_turned_off_while_its_start_screen_shows_is_not_answered_as_on() {
-    for through_nessa in [true, false] {
-        let world = world();
-        world.change(|devices| devices["startPictures"] = json!(1_000));
+    let settle = Duration::from_millis(900);
+    for (through_nessa, start_pictures) in [(true, 1_000), (false, 1_000), (false, 0)] {
+        let world = waiting(START_SCREEN_TIME, settle, POWER_TIME);
+        world.change(|devices| devices["startPictures"] = json!(start_pictures));
         let start = tokio::spawn({
             let all = world.all.clone();
             async move { all.start(new(), id(OFF)).await }
         });
         until(|| world.asked("simctl io ") > 0).await;
+        sleep(Duration::from_millis(400)).await;
         let ended = if through_nessa {
             world.all.stop(new(), id(OFF)).await.unwrap();
             SimulatorError::Stopped { perhaps_done: true }
