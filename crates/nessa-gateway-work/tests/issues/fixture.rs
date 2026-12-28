@@ -402,16 +402,11 @@ pub fn no(code: &'static str) -> Told {
     Err((code, "no"))
 }
 
-pub fn nobody() -> [Caller; 2] {
-    [
-        AdmittedAs::App {
-            app: ExtensionAppId::new("tasks").unwrap(),
-            person: principal("ann"),
-            project: Some("default".to_owned()),
-        },
-        AdmittedAs::Visitor {
-            person: principal("ann"),
-        },
-    ]
-    .map(|admitted_as| admitted(person("ann", "org"), admitted_as))
+pub fn a_plugin() -> Caller {
+    let admitted_as = AdmittedAs::App {
+        app: ExtensionAppId::new("tasks").unwrap(),
+        person: principal("ann"),
+        project: Some("default".to_owned()),
+    };
+    admitted(person("ann", "org"), admitted_as)
 }

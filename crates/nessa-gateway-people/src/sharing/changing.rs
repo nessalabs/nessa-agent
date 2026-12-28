@@ -174,7 +174,7 @@ impl SharingArea {
         }
     }
 
-    fn now(&self) -> u64 {
+    pub(super) fn now(&self) -> u64 {
         self.clock.unix_milliseconds()
     }
 }

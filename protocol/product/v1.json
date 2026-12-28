@@ -1113,7 +1113,7 @@
     "ShareSubjectRef": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Who a share reaches: one person of the organization, or one team (and everyone in it and in the teams under it).",
+      "description": "Who a share reaches: one person, or one team (and everyone in it and in the teams under it).",
       "properties": {
         "kind": {
           "type": "string",
@@ -1125,14 +1125,14 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The person's principal id or the group's id."
+          "description": "The person's principal id (their enterprise person id with an organizationId of another organization of the enterprise) or the group's id."
         },
         "organizationId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "For a person or team of the organization this gateway is linked to (organization.link): that organization's id. Absent for this gateway's own people and teams."
+          "description": "For a person or team of the organization this gateway is linked to (organization.link), or of another organization of the enterprise: that organization's id. Absent for this gateway's own people and teams."
         }
       },
       "required": ["kind", "id"]
@@ -1404,7 +1404,7 @@
     "SharesGetCandidatesResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The people of the caller's organization, the caller first, and its teams, the root first. Nobody outside the organization is listed. Whether a share is given is still shares.set's to decide.",
+      "description": "The people of the caller's organization, the caller first, and its teams, the root first; then the people and teams of each other organization of the enterprise that may be shared with. Whether a share is given is still shares.set's to decide.",
       "properties": {
         "people": {
           "type": "array",
@@ -1418,13 +1418,78 @@
           "items": { "$ref": "#/$defs/ShareCandidateTeam" },
           "description": "At most 256."
         },
+        "elsewhere": {
+          "type": "array",
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/ShareCandidateOrganization" },
+          "description": "The other organizations with somebody to share with, sorted by name. A person in several of them is listed once, and nobody already in people. Absent when there are none."
+        },
         "complete": {
-          "x-continues": "people teams",
+          "x-continues": "people teams elsewhere",
           "type": "boolean",
-          "description": "False when the organization has more people or teams than one answer lists."
+          "description": "False when there are more people or teams than one answer lists."
         }
       },
       "required": ["people", "teams", "complete"]
+    },
+    "ShareCandidateOrganization": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Another organization of the enterprise, and who in it may be shared with. A share names its id as the subject's organizationId.",
+      "properties": {
+        "organization": { "$ref": "#/$defs/DirectoryOrganization" },
+        "people": {
+          "type": "array",
+          "maxItems": 128,
+          "items": { "$ref": "#/$defs/ShareCandidatePerson" },
+          "description": "At most 128, sorted by name."
+        },
+        "teams": {
+          "type": "array",
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/ShareCandidateOutsideTeam" },
+          "description": "At most 256, sorted by name."
+        }
+      },
+      "required": ["organization", "people", "teams"]
+    },
+    "ShareCandidatePerson": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A person of another organization of the enterprise.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "Their enterprise person id, as a share subject."
+        },
+        "name": { "$ref": "#/$defs/PersonName", "description": "What they are called." }
+      },
+      "required": ["id", "name"]
+    },
+    "ShareCandidateOutsideTeam": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A team of another organization of the enterprise.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The team id, as a share subject."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The team name."
+        }
+      },
+      "required": ["id", "name"]
     },
     "ShareCandidateTeam": {
       "type": "object",
@@ -28337,9 +28402,59 @@
           "maxLength": 2048,
           "x-utf8MaxBytes": 2048,
           "description": "The origin of the organization being visited."
+        },
+        "serverNowMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The gateway's clock when it vouched, Unix milliseconds."
         }
       },
-      "required": ["statement", "untilMs", "origin"]
+      "required": ["statement", "untilMs", "origin", "serverNowMs"]
+    },
+    "VisitorsListOffersResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of visitors.listOffers: the organizations of this enterprise that share something with the caller, each once, sorted by name.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/VisitorOffer" },
+          "description": "At most 256."
+        },
+        "serverNowMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The gateway's clock when it read them, Unix milliseconds."
+        },
+        "complete": {
+          "type": "boolean",
+          "x-continues": "items",
+          "description": "False when more organizations share with the caller than one answer lists."
+        }
+      },
+      "required": ["items", "serverNowMs", "complete"]
+    },
+    "VisitorOffer": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One organization that shares something with the caller, and what to name when visiting it.",
+      "properties": {
+        "organization": { "$ref": "#/$defs/DirectoryOrganization" },
+        "subject": {
+          "$ref": "#/$defs/ShareSubjectRef",
+          "description": "Who the organization shares with: the caller, or a team the caller reaches. organizationId is the caller's own organization."
+        },
+        "offerRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The offer's revision, which the visit names."
+        }
+      },
+      "required": ["organization", "subject", "offerRevision"]
     },
     "GuestsDialParams": {
       "type": "object",
@@ -30607,7 +30722,7 @@
         "target_not_joined",
         "view_too_old"
       ],
-      "description": "Why this gateway vouches for nobody in visitors.attest; nothing was sealed, and the refusal is recorded when the journal can be written. not_active_member: the caller is no active member of this organization in the enterprise. not_a_person: only a person's own window may ask. sharing_in_off: this organization takes nothing shared from others. target_has_no_origin: the organization has no address to visit. target_not_joined: toward is not another organization of this enterprise. view_too_old: this gateway holds no enterprise view, or one past its maximum age; ask again."
+      "description": "Why this gateway vouches for nobody in visitors.attest, or lists no offers in visitors.listOffers; nothing was sealed, and a refused vouch is recorded when the journal can be written. not_active_member: the caller is no active member of this organization in the enterprise. not_a_person: only a person's own window may ask. sharing_in_off: this organization takes nothing shared from others. target_has_no_origin: the organization has no address to visit. target_not_joined: toward is not another organization of this enterprise. view_too_old: this gateway holds no enterprise view, or one past its maximum age; ask again."
     },
     "DeviceGrantErrorCode": {
       "type": "string",

@@ -30,11 +30,12 @@ use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, MAX_PA
 use nessa_timer::clock::{timeout_at, Instant};
 use uuid::Uuid;
 
-use super::standing::{admission_code, close_reason, current_identity, guest_admits, Standing};
+use super::standing::{admission_code, close_reason, current_identity, outside_admits, Standing};
 use super::writer::{close_session, send, send_error};
 use crate::product::app_session::SignInRefused;
 use crate::product::session_journal::SocketJournal;
 use crate::product::state::{note_limit, ProductRouteState};
+use crate::product::visitor::VisitorDial;
 use crate::product::wire::ready_frame;
 use crate::timer::clock;
 use nessa_browser_sessions::application::{
@@ -49,6 +50,10 @@ pub trait SessionProof<S>: Send + Sync {
     ) -> Box<dyn CredentialVerifier + 'a>;
 
     fn proved_key(&self, _socket: &S) -> Option<DeviceKey> {
+        None
+    }
+
+    fn dialed(&self) -> Option<&VisitorDial> {
         None
     }
 }
@@ -164,7 +169,7 @@ where
                 }
             }
         }
-        Entered::Guest(session, journal) => (session, *journal),
+        Entered::Outside(session, journal) => (session, *journal),
         Entered::App(app) => {
             let journal =
                 match SocketJournal::enter(state, SessionKind::App, app.app_identity().clone())
@@ -346,6 +351,13 @@ where
         Ok(handshake) => handshake,
         Err(code) => return Err((frame.id, code)),
     };
+    if let Some(dial) = proof.dialed() {
+        let entered = crate::product::visitor::enter(state, dial, &params.credential).await;
+        let (identity, journal) =
+            entered.map_err(|error| (frame.id.clone(), admission_code(error)))?;
+        let journal = Box::new(journal);
+        return Ok((frame.id, Entered::Outside(identity, journal), handshake));
+    }
     if !params.credential.is_empty()
         && nessa_auth::adapters::org_statement::open(&params.credential).is_ok_and(|verified| {
             verified.statement().kind()
@@ -411,7 +423,7 @@ where
         return match entered {
             Ok((identity, journal)) => Ok((
                 frame.id,
-                Entered::Guest(identity, Box::new(journal)),
+                Entered::Outside(identity, Box::new(journal)),
                 handshake,
             )),
             Err(error) => Err((frame.id, admission_code(error))),
@@ -469,7 +481,7 @@ pub(in crate::product) fn session_ready(
             Vec::new(),
             PRODUCT_READY_METHODS
                 .iter()
-                .filter(|method| guest_admits(state, session, method).unwrap_or(false))
+                .filter(|method| outside_admits(state, session, method).unwrap_or(false))
                 .map(|method| (*method).to_owned())
                 .collect(),
         );
@@ -496,7 +508,7 @@ pub(in crate::product) fn session_ready(
 
 enum Entered {
     Person(AuthenticatedSession),
-    Guest(AuthenticatedSession, Box<SocketJournal>),
+    Outside(AuthenticatedSession, Box<SocketJournal>),
     App(Box<ScopedAppSession>),
 }
 

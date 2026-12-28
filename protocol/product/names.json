@@ -980,6 +980,12 @@
       "permission": "organization.visit",
       "right": null
     },
+    "visitors.listOffers": {
+      "area": "people",
+      "client": "organization.listVisitorOffers",
+      "permission": "organization.visit",
+      "right": null
+    },
     "agentProfiles.addConnector": {
       "area": "people",
       "client": "organization.addAgentProfileConnector",
@@ -4140,6 +4146,7 @@
     "session.enter": "connection.enter"
   },
   "unexpectedRights": {
+    "visitors.listOffers": "A window asks it only to visit those organizations, as visitors.attest does.",
     "artifacts.markOpened": "It keeps when the person last looked, and changes no artifact.",
     "agentAccounts.getSignInCommand": "The command signs an account in.",
     "mcpApps.getResource": "It runs the MCP server, as a call to a tool does.",

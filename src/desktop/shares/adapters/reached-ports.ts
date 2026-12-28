@@ -6,6 +6,7 @@ import {
 } from "@nessa/client/internal"
 import { supportsOrgGuestReach } from "../../org-link"
 import type { ReachedPorts, GuestSource } from "../application/reached-gateways"
+import { offeredGateways } from "../model/reached"
 import { readChats, readReceived } from "./shares-gateway"
 
 export interface BridgedConnect {
@@ -13,7 +14,15 @@ export interface BridgedConnect {
   readonly stage: Stage
 }
 
-export interface ReachedClients<W extends GuestSource> {
+export interface ReachingWindow<W extends GuestSource> {
+  onGateways(listener: () => void): () => void
+  organizationIds(): readonly string[]
+  onClient(listener: (client: object) => void): () => void
+  source(gatewayId: string, connect: () => Promise<WindowClient>): W
+  readonly newId: () => string
+}
+
+export interface ReachedClients<W extends GuestSource> extends ReachingWindow<W> {
   organization(last?: string): Promise<
     | {
         readonly gatewayId: string
@@ -25,15 +34,11 @@ export interface ReachedClients<W extends GuestSource> {
   >
   mac(): Promise<WindowClient>
   readonly bridged: BridgedConnect
-  onGateways(listener: () => void): () => void
-  organizationIds(): readonly string[]
-  source(gatewayId: string, connect: () => Promise<WindowClient>): W
-  readonly newId: () => string
 }
 
 const clientIds = new WeakMap<object, number>()
 let clientCount = 0
-function clientId(client: object): number {
+export function clientId(client: object): number {
   let id = clientIds.get(client)
   if (id === undefined) {
     clientCount += 1
@@ -51,6 +56,48 @@ function lend(session: WindowClient): WindowClient {
     lent.set(session, handle)
   }
   return handle
+}
+
+export function reachingAs(newId: () => string) {
+  return {
+    profile: "product",
+    role: "surface",
+    surface: { kind: "desktop", instance: newId() },
+    client: { id: "nessa-panel", version: "0.1.0", platform: "browser" },
+  } as const
+}
+
+export function sessionPorts<W extends GuestSource>(
+  window: ReachingWindow<W>,
+): Omit<ReachedPorts<WindowClient, W>, "organization"> {
+  return {
+    received: (session, pages) => readReceived(session, pages),
+    chats: (session, channelId) => readChats(session, channelId),
+    source: (gatewayId, connect) => window.source(gatewayId, connect),
+    lend,
+    onOrganizations(listener) {
+      let client = 0
+      let was: string | undefined
+      const named = () => [client, ...[...window.organizationIds()].sort()].join("\n")
+      const moved = () => {
+        const now = named()
+        if (was === undefined || now === was) return
+        was = now
+        listener()
+      }
+      const offGateways = window.onGateways(moved)
+      const offClient = window.onClient((next) => {
+        client = clientId(next)
+        moved()
+      })
+      was = named()
+      return () => {
+        offGateways()
+        offClient()
+      }
+    },
+    open: (session) => session.connectionState.status !== "closed",
+  }
 }
 
 export function reachedPorts<W extends GuestSource>(
@@ -72,45 +119,29 @@ export function reachedPorts<W extends GuestSource>(
       if (url === undefined) return "unreachable"
       return {
         id: `${found.gatewayId}#${clientId(found.client)}#${clientId(laptop)}`,
-        organizationId: found.organizationId,
         offers: async () => {
           const { gatewayKey: own } = await laptop.organization.getLink()
           const { items: offers } = await found.client.sharing.listShareOffers()
-          return {
-            items: offers.filter((offer) => offer.gatewayKey !== own),
-          }
+          const items = offeredGateways(
+            found.organizationId,
+            offers.filter((offer) => offer.gatewayKey !== own),
+          )
+          return { items, unread: [] }
         },
         reaches: (changed) =>
           guestReaches({
             org: found.client,
             laptop,
             connect: {
-              profile: "product",
+              ...reachingAs(clients.newId),
               stage: clients.bridged.stage,
               url,
               credentialSource: clients.bridged.credentialSource,
-              role: "surface",
-              surface: { kind: "desktop", instance: clients.newId() },
-              client: { id: "nessa-panel", version: "0.1.0", platform: "browser" },
             },
             changed,
           }),
       }
     },
-    received: (session, pages) => readReceived(session, pages),
-    chats: (session, channelId) => readChats(session, channelId),
-    source: (gatewayId, connect) => clients.source(gatewayId, connect),
-    lend,
-    onOrganizations(listener) {
-      const named = () => [...clients.organizationIds()].sort().join("\n")
-      let was = named()
-      return clients.onGateways(() => {
-        const now = named()
-        if (now === was) return
-        was = now
-        listener()
-      })
-    },
-    open: (session) => session.connectionState.status !== "closed",
+    ...sessionPorts(clients),
   }
 }

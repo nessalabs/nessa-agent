@@ -2,6 +2,7 @@ import type { SessionSummary } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import type { GuestChat } from "../../workspace"
 import type { Share, SharesRead } from "../model/shares"
+import { offeredGateways } from "../model/reached"
 import {
   lastingGatewayId,
   reachedGatewayId,
@@ -60,6 +61,7 @@ function setup() {
     reject: (error: unknown) => void
   }[] = []
   let organizationId = "org"
+  let unread: readonly string[] = []
   let link: "linked" | "unlinked" | "unreachable" = "linked"
   const sources: FakeSource[] = []
   const sourceIds: string[] = []
@@ -76,15 +78,12 @@ function setup() {
         ? link
         : {
             id: organizationId,
-            organizationId,
             offers: async () => ({
-              items: offered.map((offer, at) => ({
-                offerId: `o${at}`,
-                from: "saurav",
-                subject: { kind: "person" as const, id: "kai" },
-                offeredAtMs: 1,
-                ...offer,
-              })),
+              items: offeredGateways(
+                organizationId,
+                offered.map((offer) => ({ from: "saurav", ...offer })),
+              ).map((offer) => ({ ...offer, through: `home-${offer.gatewayKey}` })),
+              unread,
             }),
             reaches: (told) => {
               log.push("start")
@@ -125,6 +124,9 @@ function setup() {
     settle,
     offer: (...keys: string[]) => {
       offered = keys.map((gatewayKey) => ({ gatewayKey, title: `${gatewayKey}'s Mac` }))
+    },
+    leaveUnread: (...homes: string[]) => {
+      unread = homes
     },
     show: (key: string, view: ReachView<Session> | undefined) => changed?.(key, view),
     log,
@@ -240,6 +242,23 @@ describe("the window's reaches", () => {
     expect(run.sources[0]?.disposed).toBe(true)
     expect(run.sources[1]?.disposed).toBe(true)
     expect(run.reached.entries()).toEqual([])
+  })
+
+  it("[VISIT-017|test|unread-home-ends-nothing] keeps what an organization it could not read had offered", async () => {
+    const run = setup()
+    run.offer("k", "m")
+    run.reached.read()
+    await run.settle()
+    run.offer("m")
+    run.leaveUnread("home-k")
+    run.reached.read()
+    await run.settle()
+    expect(run.read.at(-1)).toBe("m,k")
+    expect([...run.reached.reached().keys()].sort()).toEqual(["k", "m"])
+    run.leaveUnread("home-m")
+    run.reached.read()
+    await run.settle()
+    expect([...run.reached.reached().keys()]).toEqual(["m"])
   })
 
   it("waits for the next session while the one it holds has closed, and makes one wait for every connect", async () => {

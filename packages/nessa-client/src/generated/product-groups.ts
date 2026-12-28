@@ -103,6 +103,7 @@ export const productGroups = {
     listEnterpriseTeams: "enterprise.listTeams",
     getLink: "organization.getLink",
     attestVisitor: "visitors.attest",
+    listVisitorOffers: "visitors.listOffers",
     listAgentProfiles: "agentProfiles.list",
     saveAgentProfile: "agentProfiles.save",
     deleteAgentProfile: "agentProfiles.delete",

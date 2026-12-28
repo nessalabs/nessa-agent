@@ -20,6 +20,8 @@ use crate::{
 };
 #[cfg(unix)]
 use nessa_conversation_stores::infrastructure::{LocalChannelStore, ShepherdBackgroundTasks};
+use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
+use nessa_enterprise::link::application::ViewCachePersonNames;
 use nessa_gateway::providers::Probe;
 use nessa_gateway_frame::{FollowOpeners, OnConnections};
 use nessa_gateway_simulators::SimulatorsArea;
@@ -1300,6 +1302,7 @@ pub(super) async fn product_state(
         .into_iter()
         .map(|person| person.principal)
         .collect();
+    let address = config.served_origin().address();
     let enterprise = super::enterprise_link::of_one(
         super::enterprise_link::OfOne {
             organization: &organization,
@@ -1307,6 +1310,7 @@ pub(super) async fn product_state(
             key: statement_signer.public_key(),
             hosted: config.hosted_identity(),
             gateway: product.gateway.id().as_str(),
+            origin: address.clone(),
             clock: product.clock.clone(),
             registry_members: &registry_members,
         },
@@ -1361,11 +1365,7 @@ pub(super) async fn product_state(
             product.clock.clone(),
         )
     });
-    let enterprise_policy: Arc<dyn nessa_enterprise::application::EnterprisePolicyEvaluator> =
-        Arc::new(
-            nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy::new()
-                .map_err(setup_error)?,
-        );
+    let enterprise_policy = Arc::new(CedarEnterprisePolicy::new().map_err(setup_error)?);
     let linked = Arc::new(nessa_enterprise::link::application::LinkedOrganization {
         link: enterprise.link.clone(),
         registry: org_registry.clone(),
@@ -1412,26 +1412,17 @@ pub(super) async fn product_state(
             },
         )),
     );
-    let visitor_origin = match config.served_origin() {
-        nessa_browser_sessions::served_origin::ServedOrigin::Public(origin) => {
-            origin.as_str().to_owned()
-        }
-        nessa_browser_sessions::served_origin::ServedOrigin::Loopback => String::new(),
-    };
     product = product.with_visitor(Arc::new(nessa_gateway::product::visitor::VisitorRuntime {
         roster: visitor_roster,
         offers: visitor_offers,
         policy: visitor_policy,
-        origin: visitor_origin,
+        calls: guest_calls,
+        origin: address.map_or_else(String::new, |address| address.as_str().to_owned()),
         statement_signer,
+        seats: Default::default(),
     }));
-    product = product.with_people(Arc::new(
-        nessa_enterprise::link::application::ViewCachePersonNames::new(
-            linked.clone(),
-            people_store.clone(),
-        ),
-    ));
-    product = product.with_enterprise(linked);
+    let names = ViewCachePersonNames::new(linked.clone(), people_store.clone());
+    product = product.with_people(Arc::new(names)).with_enterprise(linked);
     let mut attest = None;
     let prover = native
         .as_ref()

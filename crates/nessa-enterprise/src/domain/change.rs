@@ -1327,11 +1327,10 @@ fn publish(mut draft: EnterpriseRecord, publication: &OrgPublication) -> Step {
     if !draft.is_joined(organization) {
         return Err(Refusal::NotJoined);
     }
-    if draft
-        .publications
-        .get(organization)
-        .is_some_and(|kept| kept.revision >= publication.revision)
-    {
+    if draft.publications.get(organization).is_some_and(|kept| {
+        kept.revision > publication.revision
+            || (kept.revision == publication.revision && kept.origin == publication.origin)
+    }) {
         return Ok(None);
     }
     if draft

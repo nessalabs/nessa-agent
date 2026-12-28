@@ -193,21 +193,20 @@ async fn spec_workarea_041_a_source_waits_for_a_project_that_is_moving() {
 }
 
 #[tokio::test]
-async fn spec_workarea_041_plugins_and_visitors_reach_no_source() {
+async fn spec_workarea_041_plugins_reach_no_source() {
     let fixture = Fixture::new();
-    for caller in nobody() {
-        for (method, params) in [
-            ("issues.getSource", project()),
-            ("issues.setSource", github(REPOSITORY)),
-            ("issues.setSource", provider(0)),
-            ("issues.syncSource", project()),
-        ] {
-            assert_eq!(
-                call(&fixture.area, &caller, method, params).await,
-                no("not_allowed"),
-                "{method}"
-            );
-        }
+    let caller = a_plugin();
+    for (method, params) in [
+        ("issues.getSource", project()),
+        ("issues.setSource", github(REPOSITORY)),
+        ("issues.setSource", provider(0)),
+        ("issues.syncSource", project()),
+    ] {
+        assert_eq!(
+            call(&fixture.area, &caller, method, params).await,
+            no("not_allowed"),
+            "{method}"
+        );
     }
     assert_eq!(fixture.door.asked(), []);
     assert_eq!(fixture.trackers.went(), []);

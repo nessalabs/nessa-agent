@@ -101,7 +101,23 @@ pub struct AdmittedVisitor {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum VisitorAdmitError {
     Refused(String),
+    Statement(StatementRefusal),
     Unavailable,
+}
+
+impl VisitorAdmitError {
+    pub fn is_momentary(&self) -> bool {
+        match self {
+            Self::Unavailable => true,
+            Self::Refused(rule) => {
+                matches!(
+                    rule.as_str(),
+                    "roster_warming" | "view_too_old" | "dial_ahead"
+                )
+            }
+            Self::Statement(_) => false,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -268,7 +284,7 @@ impl VisitorRoster {
         let proof = match open_visitor(verified, &keys, proved_key) {
             Ok(proof) => proof,
             Err(refusal) => {
-                let code = statement_refusal_code(refusal);
+                let code = refusal.as_str();
                 drop(guard);
                 self.journal_validation_refusal(ValidationRefusalInput {
                     event: SessionEvent::Refused(code),
@@ -282,7 +298,7 @@ impl VisitorRoster {
                     rule: code,
                 })
                 .await;
-                return Err(VisitorAdmitError::Refused(code.to_owned()));
+                return Err(VisitorAdmitError::Statement(refusal));
             }
         };
         let Ok(claim) = VisitorClaim::from_proof(&proof) else {
@@ -299,7 +315,7 @@ impl VisitorRoster {
                 rule: "statement_malformed",
             })
             .await;
-            return Err(VisitorAdmitError::Refused("statement_malformed".to_owned()));
+            return Err(VisitorAdmitError::Statement(StatementRefusal::Malformed));
         };
 
         guard.held = guard.held.prune(now_ms);
@@ -368,7 +384,7 @@ impl VisitorRoster {
             credential_id.clone(),
             view.revision().get(),
         )
-        .map_err(|_| VisitorAdmitError::Refused("statement_malformed".to_owned()))?;
+        .map_err(|_| VisitorAdmitError::Statement(StatementRefusal::Malformed))?;
 
         let entered_record = build_visitor_record(VisitorRecordInput {
             event: SessionEvent::Entered,
@@ -483,7 +499,7 @@ impl VisitorRoster {
             self.journal_validation_refusal(ValidationRefusalInput {
                 event: SessionEvent::Denied,
                 existing: Some(&existing),
-                method: Some("visitor.refresh"),
+                method: Some("guests.refresh"),
                 verified,
                 proved_key,
                 subject: &existing.subject,
@@ -524,12 +540,12 @@ impl VisitorRoster {
         let proof = match open_visitor(verified, &keys, proved_key) {
             Ok(proof) => proof,
             Err(refusal) => {
-                let code = statement_refusal_code(refusal);
+                let code = refusal.as_str();
                 drop(guard);
                 self.journal_validation_refusal(ValidationRefusalInput {
                     event: SessionEvent::Denied,
                     existing: Some(&existing),
-                    method: Some("visitor.refresh"),
+                    method: Some("guests.refresh"),
                     verified,
                     proved_key,
                     subject: &existing.subject,
@@ -538,7 +554,7 @@ impl VisitorRoster {
                     rule: code,
                 })
                 .await;
-                return Err(VisitorAdmitError::Refused(code.to_owned()));
+                return Err(VisitorAdmitError::Statement(refusal));
             }
         };
         let Ok(claim) = VisitorClaim::from_proof(&proof) else {
@@ -546,7 +562,7 @@ impl VisitorRoster {
             self.journal_validation_refusal(ValidationRefusalInput {
                 event: SessionEvent::Denied,
                 existing: Some(&existing),
-                method: Some("visitor.refresh"),
+                method: Some("guests.refresh"),
                 verified,
                 proved_key,
                 subject: &existing.subject,
@@ -555,7 +571,7 @@ impl VisitorRoster {
                 rule: "statement_malformed",
             })
             .await;
-            return Err(VisitorAdmitError::Refused("statement_malformed".to_owned()));
+            return Err(VisitorAdmitError::Statement(StatementRefusal::Malformed));
         };
 
         let offer = self.offers.get(&existing.subject);
@@ -601,7 +617,7 @@ impl VisitorRoster {
                 principal: Some(existing.identity.context().principal_id().clone()),
                 organization: &self.organization,
                 initiator: Some(existing.identity.context().principal_id().clone()),
-                method: Some("visitor.refresh".to_owned()),
+                method: Some("guests.refresh".to_owned()),
                 claim: &claim,
                 b_view_revision: view.revision().get(),
                 subject: &existing.subject,
@@ -623,7 +639,7 @@ impl VisitorRoster {
             credential_id.clone(),
             view.revision().get(),
         )
-        .map_err(|_| VisitorAdmitError::Refused("statement_malformed".to_owned()))?;
+        .map_err(|_| VisitorAdmitError::Statement(StatementRefusal::Malformed))?;
         let refreshed_record = build_visitor_record(VisitorRecordInput {
             event: SessionEvent::Refreshed,
             session_id: credential_id.as_str(),
@@ -867,9 +883,10 @@ impl VisitorRoster {
         &self,
         slot: &VisitorSlot,
         gate: &mut VisitorGate,
-        method: &str,
+        method: impl Into<Option<&str>>,
         b_sharing_out: bool,
-    ) -> Result<(), String> {
+    ) -> Result<VisitorSession, String> {
+        let method = method.into().map(str::to_owned);
         let (now_ms, gen_now, view, session, facts) = {
             let guard = self.inner.lock().await;
             let now_ms = self.clock.unix_milliseconds();
@@ -881,7 +898,7 @@ impl VisitorRoster {
                 return Err("session_closed".to_owned());
             }
             if gate.decide_fast_path(gen_now, now_ms) == GateFastPath::AllowCached {
-                return Ok(());
+                return Ok(session);
             }
             let view = self.view_cache.held();
             let facts = view
@@ -889,6 +906,8 @@ impl VisitorRoster {
                 .map(|v| self.call_facts_locked(v, &guard.held, &session, now_ms, b_sharing_out));
             (now_ms, gen_now, view, session, facts)
         };
+        let visitor = session.identity.context().principal_id();
+        let caller = method.as_ref().map(|_| visitor.clone());
         let _ = now_ms;
 
         let (Some(view), Some(facts)) = (view, facts) else {
@@ -899,8 +918,8 @@ impl VisitorRoster {
                     credential: Some(session.identity.context().credential_id().clone()),
                     principal: Some(session.identity.context().principal_id().clone()),
                     organization: &self.organization,
-                    initiator: Some(session.identity.context().principal_id().clone()),
-                    method: Some(method.to_owned()),
+                    initiator: caller.clone(),
+                    method: method.clone(),
                     claim: &session.claim,
                     b_view_revision: 0,
                     subject: &session.subject,
@@ -923,7 +942,7 @@ impl VisitorRoster {
                     view.max_age_ms(),
                 );
                 gate.record_allow(gen_now, until_ms);
-                Ok(())
+                Ok(session)
             }
             VisitorDecision::Deny(code) => {
                 let static_code = static_rule_code(&code);
@@ -934,8 +953,8 @@ impl VisitorRoster {
                         credential: Some(session.identity.context().credential_id().clone()),
                         principal: Some(session.identity.context().principal_id().clone()),
                         organization: &self.organization,
-                        initiator: Some(session.identity.context().principal_id().clone()),
-                        method: Some(method.to_owned()),
+                        initiator: caller.clone(),
+                        method: method.clone(),
                         claim: &session.claim,
                         b_view_revision: view.revision().get(),
                         subject: &session.subject,
@@ -952,10 +971,15 @@ impl VisitorRoster {
         }
     }
 
-    pub async fn journal_forbidden_call(&self, session: &VisitorSession, method: &str) {
+    pub async fn journal_forbidden_call(&self, admitted: &VisitorSession, method: &str) {
         if self.journal.is_none() {
             return;
         }
+        let current = {
+            let inner = self.inner.lock().await;
+            inner.sessions.get(&admitted.slot).cloned()
+        };
+        let session = current.as_ref().unwrap_or(admitted);
         let b_view_rev = self
             .view_cache
             .held()
@@ -975,6 +999,14 @@ impl VisitorRoster {
             rule: Some("forbidden"),
         });
         let _ = self.record_with_bounded_wait(record, "forbidden").await;
+    }
+
+    pub async fn slot_of(&self, credential: &CredentialId) -> Option<VisitorSlot> {
+        let inner = self.inner.lock().await;
+        let mut sessions = inner.sessions.values();
+        sessions
+            .find(|session| session.identity.context().credential_id() == credential)
+            .map(|session| session.slot)
     }
 
     pub async fn live_count(&self) -> usize {
@@ -1265,10 +1297,6 @@ fn format_subject(subject: &ShareSubject) -> String {
             group,
         } => format!("team:{}/{}", organization.as_str(), group.as_str()),
     }
-}
-
-fn statement_refusal_code(refusal: StatementRefusal) -> &'static str {
-    refusal.as_str()
 }
 
 fn end_cause_for_rule(rule: &str) -> SessionEnd {

@@ -46,6 +46,10 @@ export function placeNames(
 ): { owner: string; of: (personId: string) => string } {
   const person = (id: string) => subjectName(personSubject(id), known)
   const from = place.from
+  if (from === undefined && place.title !== undefined) {
+    const shared = place.title
+    return { owner: shared, of: (id) => (id === owner.id ? shared : person(id)) }
+  }
   if (from === undefined)
     return {
       owner: subjectName(

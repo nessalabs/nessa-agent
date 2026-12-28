@@ -195,6 +195,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "visitors.listOffers": {
+    "readOnly": true,
+    "destructive": false
+  },
   "organization.listKeys": {
     "readOnly": true,
     "destructive": false

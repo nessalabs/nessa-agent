@@ -3829,6 +3829,12 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "view_too_old",
     ],
   },
+  "visitors.listOffers": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["not_a_person", "sharing_in_off", "view_too_old"],
+  },
   "budgets.list": { changes: false, repeat: "safe", requestId: false, errors: [] },
   "budgets.set": {
     changes: true,

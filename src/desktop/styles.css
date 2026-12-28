@@ -39,6 +39,7 @@ body {
   --desktop-focus-ring: color-mix(in oklab, var(--desktop-light-edge) 42%, transparent);
   --desktop-focus-outline: 1.5px solid var(--desktop-focus-ring);
   --desktop-gutter: 8px;
+  --desktop-radius-xs: 6px;
   --desktop-radius-sm: 8px;
   --desktop-row-pad: 8px;
   --desktop-row-gap: 8px;
@@ -120,7 +121,6 @@ body {
     1
   );
 
-  --desktop-radius-xs: 6px;
   --desktop-radius-lg: 16px;
   --desktop-radius-xl: 20px;
   --desktop-row-height: 32px;

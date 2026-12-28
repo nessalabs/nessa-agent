@@ -29,8 +29,8 @@ use nessa_gateway_people::{
     LinkingArea, MintedCode, NotMinted, NotShared, OrgAttest, OrgLinkKeeper, OrgPolicyArea,
     OrganizationApp, OwnerTransfers, OwnersArea, PeopleArea, Roster, RuleFollower, SharedChats,
     SharingArea, SignerSeal, StillKept, TeamArea, TeamGithub, TeamRegistry, ThisGateway,
-    TransferArea, TunnelSecrets, VisitRefusal, Voucher, VouchingArea, WebhookGrants, WhoReaches,
-    Withdrawn, WorkShares,
+    TransferArea, TunnelSecrets, VisitRefusal, VisitorSessions, Voucher, VouchingArea,
+    WebhookGrants, WhoReaches, Withdrawn, WorkShares,
 };
 
 pub(super) struct GroupWork {
@@ -223,7 +223,11 @@ fn visits(product: &ProductRouteState) -> Routes {
         voucher,
         clock: product.clock.clone(),
     };
-    GuestSessionArea { sessions }
+    let visitors = visitors.map(|(linked, visitors)| VisitorSessions {
+        roster: visitors.roster.clone(),
+        linked: linked.clone(),
+    });
+    GuestSessionArea { sessions, visitors }
         .routes()
         .join(vouching.routes())
 }

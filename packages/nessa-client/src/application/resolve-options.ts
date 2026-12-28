@@ -13,12 +13,15 @@ export type ResolvedProductConnectOptions = ProductConnectOptions & {
 export type ResolvedConnectOptions = ResolvedProductConnectOptions
 
 const BROWSER_ROUTE = "/browser/session"
+export const VISITOR_ROUTE = "/visitor/session"
 
 function productUrl(url: string): string {
   const parsed = new URL(url)
   const path = parsed.pathname.replace(/\/$/, "")
   parsed.pathname =
-    path === BROWSER_ROUTE || path.endsWith("/connection") ? path : `${path}/connection`
+    path === BROWSER_ROUTE || path === VISITOR_ROUTE || path.endsWith("/connection")
+      ? path
+      : `${path}/connection`
   return parsed.toString()
 }
 

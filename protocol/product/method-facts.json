@@ -3575,6 +3575,11 @@
         "view_too_old"
       ]
     },
+    "visitors.listOffers": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["not_a_person", "sharing_in_off", "view_too_old"]
+    },
     "budgets.list": {
       "changes": false,
       "repeat": "safe",

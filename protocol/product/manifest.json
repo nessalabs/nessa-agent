@@ -2593,6 +2593,12 @@
       "lane": "requests",
       "result": "VisitorsAttestResult"
     },
+    "visitors.listOffers": {
+      "params": null,
+      "grant": "organization.visit",
+      "lane": "requests",
+      "result": "VisitorsListOffersResult"
+    },
     "budgets.list": {
       "params": null,
       "grant": "usage.manage",

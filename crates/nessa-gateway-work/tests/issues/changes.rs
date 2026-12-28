@@ -414,27 +414,21 @@ async fn spec_workarea_028_a_comment_wakes_the_lead_only_when_the_owner_wrote_it
 }
 
 #[tokio::test]
-async fn spec_workarea_028_no_project_and_no_name_reach_no_task_here() {
+async fn spec_workarea_028_without_a_project_a_plugin_reaches_no_task_here() {
     let fixture = Fixture::new();
     let issue = fixture.open("Task", None).await;
-    for admitted_as in [
-        AdmittedAs::App {
-            app: ExtensionAppId::new("tasks").unwrap(),
-            person: principal("ann"),
-            project: None,
-        },
-        AdmittedAs::Visitor {
-            person: principal("ann"),
-        },
-    ] {
-        let caller = admitted(person("ann", "org"), admitted_as);
-        for method in METHODS {
-            assert_eq!(
-                call(&fixture.area, &caller, method, params(method, &issue)).await,
-                no("not_allowed"),
-                "{method}"
-            );
-        }
+    let admitted_as = AdmittedAs::App {
+        app: ExtensionAppId::new("tasks").unwrap(),
+        person: principal("ann"),
+        project: None,
+    };
+    let caller = admitted(person("ann", "org"), admitted_as);
+    for method in METHODS {
+        assert_eq!(
+            call(&fixture.area, &caller, method, params(method, &issue)).await,
+            no("not_allowed"),
+            "{method}"
+        );
     }
     assert_eq!(fixture.door.asked(), []);
     assert_eq!(fixture.stored(&issue.id).await, issue);

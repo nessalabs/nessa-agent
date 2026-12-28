@@ -785,6 +785,9 @@ export type ProductShapeName =
   | "SessionsSetModelResult"
   | "SessionsShared"
   | "ShareAccessLevel"
+  | "ShareCandidateOrganization"
+  | "ShareCandidateOutsideTeam"
+  | "ShareCandidatePerson"
   | "ShareCandidateTeam"
   | "ShareChangeResult"
   | "ShareOfferView"
@@ -842,7 +845,9 @@ export type ProductShapeName =
   | "VaultRecoveryCode"
   | "VaultState"
   | "VaultStatus"
+  | "VisitorOffer"
   | "VisitorsAttestResult"
+  | "VisitorsListOffersResult"
   | "VoiceCall"
   | "VoiceCallToolResult"
   | "VoiceRenewCallResult"
@@ -1319,6 +1324,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "guests.dial": ["GuestsDialResult"],
   "guests.hangUp": ["EmptyResult"],
   "visitors.attest": ["VisitorsAttestResult"],
+  "visitors.listOffers": ["VisitorsListOffersResult"],
   "budgets.list": ["BudgetsListResult"],
   "budgets.set": ["BudgetChangeResult"],
   "budgets.delete": ["BudgetChangeResult"],
@@ -2981,6 +2987,12 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   SessionsShared:
     '{"type":["object"],"additionalProperties":false,"required":["part","of","complete","sessions"],"properties":{"part":{"type":["integer"],"minimum":0,"maximum":4095},"of":{"type":["integer"],"minimum":1,"maximum":4096},"complete":{"type":["boolean"]},"sessions":{"type":["array"],"items":{"$ref":"SessionSummary"},"maxItems":500}}}',
   ShareAccessLevel: '{"type":["string"],"enum":["read","comment","use"]}',
+  ShareCandidateOrganization:
+    '{"type":["object"],"additionalProperties":false,"properties":{"organization":{"$ref":"DirectoryOrganization"},"people":{"type":["array"],"maxItems":128,"items":{"$ref":"ShareCandidatePerson"}},"teams":{"type":["array"],"maxItems":256,"items":{"$ref":"ShareCandidateOutsideTeam"}}},"required":["organization","people","teams"]}',
+  ShareCandidateOutsideTeam:
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["id","name"]}',
+  ShareCandidatePerson:
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"name":{"$ref":"PersonName"}},"required":["id","name"]}',
   ShareCandidateTeam:
     '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"people":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["id","name","people"]}',
   ShareChangeResult:
@@ -3000,7 +3012,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   SharedResourceRef:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"type":["string"],"enum":["project","session","issue"]},"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["kind","id"]}',
   SharesGetCandidatesResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"people":{"type":["array"],"maxItems":128,"items":{"$ref":"OwnerPerson"}},"teams":{"type":["array"],"maxItems":256,"items":{"$ref":"ShareCandidateTeam"}},"complete":{"type":["boolean"]}},"required":["people","teams","complete"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"people":{"type":["array"],"maxItems":128,"items":{"$ref":"OwnerPerson"}},"teams":{"type":["array"],"maxItems":256,"items":{"$ref":"ShareCandidateTeam"}},"elsewhere":{"type":["array"],"maxItems":256,"items":{"$ref":"ShareCandidateOrganization"}},"complete":{"type":["boolean"]}},"required":["people","teams","complete"]}',
   SharesListReceivedResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":32,"items":{"$ref":"ShareView"}},"serverNowMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"next":{"$ref":"ShareReceivedCursor"}},"required":["items","serverNowMs"]}',
   SharesListResult:
@@ -3090,8 +3102,12 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   VaultState: '{"type":["string"],"enum":["unconfigured","locked","unlocked"]}',
   VaultStatus:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"VaultState"},"shortPassword":{"type":["boolean"]},"retryAfterSeconds":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"recoveryCodeSetAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["state","shortPassword","retryAfterSeconds"]}',
+  VisitorOffer:
+    '{"type":["object"],"additionalProperties":false,"properties":{"organization":{"$ref":"DirectoryOrganization"},"subject":{"$ref":"ShareSubjectRef"},"offerRevision":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["organization","subject","offerRevision"]}',
   VisitorsAttestResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"statement":{"type":["string"],"minLength":1,"maxLength":16384,"x-utf8MaxBytes":16384},"untilMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"origin":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048}},"required":["statement","untilMs","origin"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"statement":{"type":["string"],"minLength":1,"maxLength":16384,"x-utf8MaxBytes":16384},"untilMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"origin":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048},"serverNowMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["statement","untilMs","origin","serverNowMs"]}',
+  VisitorsListOffersResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":256,"items":{"$ref":"VisitorOffer"}},"serverNowMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"complete":{"type":["boolean"]}},"required":["items","serverNowMs","complete"]}',
   VoiceCall:
     '{"type":["object"],"additionalProperties":false,"properties":{"transport":{"$ref":"VoiceTransport"},"callUrl":{"type":["string"],"minLength":1,"maxLength":2048},"clientSecret":{"type":["string"],"minLength":1,"maxLength":4096},"expiresAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"model":{"type":["string"],"minLength":1,"maxLength":128},"grantId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"leaseExpiresAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["transport","callUrl","clientSecret","expiresAtMs","model"]}',
   VoiceCallToolResult:

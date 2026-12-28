@@ -493,6 +493,7 @@ fn settings<'a>(
         key: key(1),
         sign_in: None,
         gateway,
+        origin: None,
     }
 }
 
@@ -517,6 +518,12 @@ fn any_organization_id_and_name_found_an_enterprise_of_one() {
     assert_eq!(blank.name.as_str(), "Organization");
     assert_eq!(blank.identity.issuer.as_str(), "nessa-local:gw");
     assert_eq!(blank.identity.membership, MembershipSource::Roster);
+    let origin = nessa_types::http_origin::HttpOrigin::parse("https://acme.example");
+    let served = OfOneSettings {
+        origin: origin.clone(),
+        ..settings(&odd, None, "gw")
+    };
+    assert_eq!(of_one_start(&served).unwrap().origin, origin);
 }
 
 #[test]

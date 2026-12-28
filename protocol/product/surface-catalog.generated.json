@@ -2766,6 +2766,13 @@
       "destructive": false
     },
     {
+      "name": "visitors.listOffers",
+      "params": null,
+      "grant": "organization.visit",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "budgets.list",
       "params": null,
       "grant": "usage.manage",

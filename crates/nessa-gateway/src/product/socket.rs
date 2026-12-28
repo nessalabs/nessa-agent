@@ -63,9 +63,10 @@ pub(super) use self::sign_in::{
 use self::standing::current_snapshot;
 pub use self::standing::{admission_code, admit_grant, admit_now};
 pub(super) use self::standing::{
-    admit_action, close_reason, current_identity, expired, guest_admits, is_guest, Standing,
+    admit_action, calling_identity, close_reason, current_identity, expired, is_outside,
+    is_visitor, outside_admits, Standing,
 };
-use self::standing::{current_session_error, ensure_browser_session_present, guest_changes};
+use self::standing::{current_session_error, ensure_browser_session_present, outside_changes};
 pub(super) use self::writer::{close_session, send, within_deadline};
 use self::writer::{
     refuse_or_wait, rejected_lane, write_authenticated, ControlOutput, QueuedRecordResponse,
@@ -107,7 +108,7 @@ where
                 .conversation
                 .service
                 .as_ref()
-                .filter(|_| !is_guest(&session))
+                .filter(|_| !is_outside(&session))
                 .map(|service| service.subscribe_rule_changes());
             let ready = session_ready(&state, &session, &standing);
             let response = bounded_success(&request_id, &ready);
@@ -169,7 +170,7 @@ where
         .conversation
         .service
         .as_ref()
-        .filter(|_| !is_guest(&session))
+        .filter(|_| !is_outside(&session))
         .map(|service| service.subscribe_rule_changes());
     serve_authenticated(
         socket,
@@ -237,7 +238,7 @@ async fn serve_authenticated<S>(
         .conversation
         .permission_rules
         .clone()
-        .filter(|_| !is_guest(&session))
+        .filter(|_| !is_outside(&session))
         .map(|board| {
             tokio::spawn(forward_review_notices(
                 board,
@@ -248,20 +249,24 @@ async fn serve_authenticated<S>(
                 authority_updates,
             ))
         });
-    let agent_tab_task = state.conversation.service.as_ref().and_then(|service| {
-        service.subscribe_browser_agent().map(|feed| {
+    let agent_tab_task = state
+        .conversation
+        .service
+        .as_ref()
+        .filter(|_| !is_outside(&session))
+        .and_then(|service| service.subscribe_browser_agent())
+        .map(|feed| {
             tokio::spawn(forward_browser_agent(
                 feed,
                 ordinary_send.clone(),
                 Arc::clone(&ordinary_slots),
             ))
-        })
-    });
+        });
     let pairing_task = state
         .linking
         .commands
         .as_ref()
-        .filter(|_| !is_guest(&session))
+        .filter(|_| !is_outside(&session))
         .map(|commands| {
             tokio::spawn(forward_pairing_waiting(
                 commands.introductions_changed(),
@@ -275,7 +280,7 @@ async fn serve_authenticated<S>(
         .conversation
         .service
         .as_ref()
-        .filter(|_| !is_guest(&session))
+        .filter(|_| !is_outside(&session))
         .zip(rule_changes)
         .map(|(service, updates)| {
             tokio::spawn(forward_rule_changes(
@@ -306,7 +311,7 @@ async fn serve_authenticated<S>(
     current_state.tick().await;
     let expiry = expired(&state, &session);
     tokio::pin!(expiry);
-    let mut guest_changes = guest_changes(&state, &session);
+    let mut outside_changes = outside_changes(&state, &session);
     let mut view_changes = state
         .accounts
         .enterprise
@@ -330,8 +335,9 @@ async fn serve_authenticated<S>(
                 ) {
                     Some(frame)
                 } else {
+                    let asked = Some(frame.method.clone());
                     pending_input = Some(AuthenticatedInput::Request(frame));
-                    input_check = Some(Box::pin(current_session_error(&state, &session)));
+                    input_check = Some(Box::pin(current_session_error(&state, &session, asked)));
                     None
                 }
             })
@@ -431,9 +437,9 @@ async fn serve_authenticated<S>(
                 refresh = Some(Box::pin(current_identity(&state, &session)));
                 None
             }
-            changed = async { guest_changes.as_mut().expect("guest changes selected while present").changed().await }, if guest_changes.is_some() && refresh.is_none() => {
+            changed = async { outside_changes.as_mut().expect("guest changes selected while present").changed().await }, if outside_changes.is_some() && refresh.is_none() => {
                 if changed.is_err() {
-                    guest_changes = None;
+                    outside_changes = None;
                 } else {
                     refresh = Some(Box::pin(current_identity(&state, &session)));
                 }
@@ -507,7 +513,7 @@ async fn serve_authenticated<S>(
                     Err(_) => {
                         let Some(response) = correlatable_invalid_request(&text) else { continue };
                         pending_input = Some(AuthenticatedInput::Refusal(response));
-                        input_check = Some(Box::pin(current_session_error(&state, &session)));
+                        input_check = Some(Box::pin(current_session_error(&state, &session, None)));
                         continue;
                     },
                 };
@@ -521,8 +527,9 @@ async fn serve_authenticated<S>(
                 if record {
                     Some((frame, clock::now()))
                 } else {
+                    let asked = Some(frame.method.clone());
                     pending_input = Some(AuthenticatedInput::Request(frame));
-                    input_check = Some(Box::pin(current_session_error(&state, &session)));
+                    input_check = Some(Box::pin(current_session_error(&state, &session, asked)));
                     None
                 }
             }
@@ -813,7 +820,7 @@ async fn answer_request(
     let (request, _place) = admitted.into_parts();
     let frame = request.frame();
     let session_of_socket = session;
-    let (session, standing) = match current_identity(state, session).await {
+    let (session, standing) = match calling_identity(state, session, &frame.method).await {
         Ok(current) => current,
         Err(error) => return nothing_done(&frame.id, admission_code(error)),
     };
@@ -3177,29 +3184,6 @@ mod tests {
         assert_eq!(answer["code"], "invalid_request");
     }
 
-    #[tokio::test]
-    async fn spec_contract_020_a_visitor_is_told_whether_a_refused_call_may_have_happened() {
-        let (state, _) = fixture(MembershipRole::Member);
-        let session = authenticate(&state).await;
-        let mut reads = 0;
-        for method in ProductMethod::ALL {
-            let name = method.as_str();
-            if method.changes() || !crate::product::visitor::dispatch_visitor_method(name) {
-                continue;
-            }
-            let answer =
-                crate::product::visitor::shared_answer(&state, &session, request("1", name)).await;
-            let OutgoingMessage::Response(response) = answer else {
-                panic!("response expected")
-            };
-            if let Some(error) = response.error {
-                reads += 1;
-                assert_eq!(error.applied, Applied::No, "{name} {}", error.code);
-            }
-        }
-        assert!(reads > 10, "{reads}");
-    }
-
     async fn refusal_of(
         state: &ProductRouteState,
         session: &AuthenticatedSession,
@@ -3255,7 +3239,7 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) =
             snapshot(MembershipRole::Member, MembershipStatus::Disabled);
         assert_eq!(
-            current_session_error(&state, &session).await,
+            current_session_error(&state, &session, None).await,
             Some(AccessError::InactiveMembership)
         );
     }
@@ -4295,7 +4279,7 @@ mod tests {
         let guest = session_ready(
             &configured_state,
             &session,
-            &Standing::Guest { revision: 1 },
+            &Standing::Outside { revision: 1 },
         );
         for method in org_methods {
             let wire = method.as_str();

@@ -50,7 +50,7 @@ export interface CandidatePerson {
 export interface CandidateTeam {
   readonly id: string
   readonly name: string
-  readonly people: number
+  readonly people?: number
   readonly organization?: CandidateOrganization
 }
 
@@ -134,6 +134,17 @@ export function knownSubjectName(
   return candidates?.people.find((each) =>
     sameSubject(candidateSubject("person", each), normalized),
   )?.name
+}
+
+export function subjectOrganization(
+  subject: ShareSubject,
+  candidates?: Candidates,
+): CandidateOrganization | undefined {
+  const { organizationId } = subject
+  if (organizationId === undefined || !candidates) return undefined
+  return [...candidates.people, ...candidates.teams].find(
+    (each) => each.organization?.organizationId === organizationId,
+  )?.organization
 }
 
 export function subjectName(subject: ShareSubject, candidates?: Candidates): string {

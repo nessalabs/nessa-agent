@@ -1,5 +1,6 @@
 import type { CredentialSource } from "../ports/credential-source.js"
 import type { NessaClientConfig } from "./client-config.js"
+import type { VisitorDial } from "../ports/visitor-dial.js"
 import type { ClientInfo, ClientRole, SurfaceInfo } from "../protocol/index.js"
 import type { Stage } from "../domain/stage.js"
 import type { GatewayEndpointSource } from "../ports/gateway-endpoint.js"
@@ -43,6 +44,8 @@ export type ProductConnectOptions = CommonConnectOptions & {
   auth?: { credential: string } | { browserCookie: true }
   credentialSource?: CredentialSource
 }
+
+export type VisitorConnectOptions = ProductConnectOptions & { dial: VisitorDial }
 
 /** Options for establishing an authenticated gateway session. */
 export type NessaClientConnectOptions = ProductConnectOptions

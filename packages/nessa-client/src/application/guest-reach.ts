@@ -7,7 +7,6 @@ import {
   GuestDialErrorCode,
   OrganizationErrorCode,
   ConnectionCloseReason,
-  type ShareOffersListResult,
 } from "../generated/product.js"
 
 export const GUEST_REFRESH_MIN_MS = 1000
@@ -22,12 +21,18 @@ export type GuestReachOutcome = "ended" | "away" | "statement" | "retry"
 
 export type GuestReachPorts<S> = {
   guestKey(): Promise<string>
-  attest(gatewayKey: string, guestKey: string): Promise<GuestStatement>
+  attest(
+    gatewayKey: string,
+    guestKey: string,
+    through: string | undefined,
+  ): Promise<GuestStatement>
   dial(gatewayKey: string, statement: string): Promise<string>
   hangUp(gatewayKey: string): Promise<void>
   open(path: string, signal: AbortSignal): Promise<S>
   closed(session: S): Promise<unknown>
   close(session: S): void
+  outcome(error: unknown): GuestReachOutcome
+  readonly startsAgain: boolean
   wait(ms: number, signal: AbortSignal): Promise<void>
 }
 
@@ -80,6 +85,14 @@ export function guestReachOutcome(error: unknown): GuestReachOutcome {
   return isRetryableConnectionError(error) ? "retry" : "ended"
 }
 
+export type OfferedReaches = {
+  readonly items: readonly { readonly gatewayKey: string; readonly through?: string }[]
+}
+
+function retryPause(failures: number): number {
+  return Math.min(GUEST_RETRY_MAX_MS, 1000 * 2 ** (failures - 1))
+}
+
 type Running = { done: Promise<void>; abort: AbortController }
 
 export class GuestReaches<S> {
@@ -95,11 +108,15 @@ export class GuestReaches<S> {
     ) => void,
   ) {}
 
-  read(offers: ShareOffersListResult): void {
+  read(offers: OfferedReaches): void {
     if (this.stopped) return
-    const reached = new Set(offers.items.map((offer) => offer.gatewayKey))
+    const reached = new Map(
+      offers.items.map((offer) => [offer.gatewayKey, offer.through] as const),
+    )
     for (const [gatewayKey, reach] of this.reaches) {
-      if (reached.has(gatewayKey)) continue
+      const again = this.ports.startsAgain && reach.current.shown === "ended"
+      const same = reached.has(gatewayKey) && reached.get(gatewayKey) === reach.through
+      if (same && !again) continue
       this.reaches.delete(gatewayKey)
       const ending = reach.end()
       this.endings.set(gatewayKey, ending)
@@ -108,9 +125,9 @@ export class GuestReaches<S> {
       })
       this.changed(gatewayKey, undefined)
     }
-    for (const gatewayKey of reached) {
+    for (const [gatewayKey, through] of reached) {
       if (this.reaches.has(gatewayKey)) continue
-      const reach = new GuestReach(gatewayKey, this.ports, (view) => {
+      const reach = new GuestReach(gatewayKey, through, this.ports, (view) => {
         if (this.reaches.get(gatewayKey) === reach) this.changed(gatewayKey, view)
       })
       this.reaches.set(gatewayKey, reach)
@@ -136,6 +153,7 @@ class GuestReach<S> {
 
   constructor(
     private readonly gatewayKey: string,
+    readonly through: string | undefined,
     private readonly ports: GuestReachPorts<S>,
     private readonly changed: (view: GuestReachView<S>) => void,
   ) {}
@@ -183,7 +201,7 @@ class GuestReach<S> {
         this.show({ shown: "live", session }, signal)
         outcome = await this.live(session, guestKey, refreshMs, signal)
       } catch (error) {
-        outcome = guestReachOutcome(error)
+        outcome = this.ports.outcome(error)
       }
       if (signal.aborted) return
       if (outcome === "ended" || (outcome === "statement" && signedAgain)) {
@@ -203,10 +221,7 @@ class GuestReach<S> {
       this.show({ shown: "opening" }, signal)
       failures += 1
       if (failures > 1) {
-        await this.ports.wait(
-          Math.min(GUEST_RETRY_MAX_MS, 1000 * 2 ** (failures - 2)),
-          signal,
-        )
+        await this.ports.wait(retryPause(failures - 1), signal)
       }
     }
   }
@@ -215,7 +230,7 @@ class GuestReach<S> {
     guestKey: string,
     signal: AbortSignal,
   ): Promise<{ path: string; refreshMs: number }> {
-    const signed = await this.ports.attest(this.gatewayKey, guestKey)
+    const signed = await this.ports.attest(this.gatewayKey, guestKey, this.through)
     signal.throwIfAborted()
     const path = await this.ports.dial(this.gatewayKey, signed.statement)
     signal.throwIfAborted()
@@ -229,10 +244,11 @@ class GuestReach<S> {
     signal: AbortSignal,
   ): Promise<GuestReachOutcome> {
     let refreshMs = firstRefreshMs
+    let failures = 0
     const ticks = new AbortController()
     const stop = () => ticks.abort()
     signal.addEventListener("abort", stop, { once: true })
-    const closed = this.ports.closed(session).then(guestReachOutcome, guestReachOutcome)
+    const closed = this.ports.closed(session).then(this.ports.outcome, this.ports.outcome)
     try {
       for (;;) {
         const tick = this.ports.wait(refreshMs, ticks.signal).then(() => "tick" as const)
@@ -240,12 +256,15 @@ class GuestReach<S> {
         if (next !== "tick") return next
         try {
           refreshMs = (await this.sign(guestKey, signal)).refreshMs
+          failures = 0
         } catch (error) {
           if (signal.aborted) throw error
-          if (guestReachOutcome(error) === "ended") {
+          if (this.ports.outcome(error) === "ended") {
             this.ports.close(session)
             return "ended"
           }
+          failures += 1
+          refreshMs = retryPause(failures)
         }
       }
     } finally {

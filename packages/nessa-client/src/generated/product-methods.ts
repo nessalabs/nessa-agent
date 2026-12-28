@@ -723,6 +723,7 @@ import type {
   VaultStatus,
   VisitorsAttestParams,
   VisitorsAttestResult,
+  VisitorsListOffersResult,
   VoiceCall,
   VoiceCallLeaseParams,
   VoiceCallToolParams,
@@ -4315,6 +4316,11 @@ export interface ProductMethods {
       | "target_has_no_origin"
       | "target_not_joined"
       | "view_too_old"
+  }
+  "visitors.listOffers": {
+    params: Record<string, never>
+    result: VisitorsListOffersResult
+    errors: "not_a_person" | "sharing_in_off" | "view_too_old"
   }
   "budgets.list": {
     params: Record<string, never>

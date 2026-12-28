@@ -35,7 +35,7 @@ subjects of the resource's own organization.
 
 - [x] `model` CrossOrgShare with negative controls (E0a).
 - [ ] `subjects` share subjects, Cedar for chats, projects and issues, candidates, ending rules (E4 PR 2).
-- [ ] `desktop` share dialog grouped by organization, Shared with you across organizations (E6b).
+- [x] `desktop` other organizations in the Share dialog, Shared with you across organizations (E6b).
 - [ ] `stress` steps `crossOrgShare`, `orgSharingOff`, `orgLeaves`, `orgHidden` (E4, E5).
 
 ## Adversarial review

@@ -421,7 +421,7 @@ pub(super) async fn admit_request(
     session: &AuthenticatedSession,
     frame: &RequestFrame,
 ) -> Result<Initiation, &'static str> {
-    if super::socket::is_guest(session) {
+    if super::socket::is_outside(session) {
         return admit_guest(state, session, frame).await;
     }
     let method = frame.method.as_str();
@@ -522,7 +522,7 @@ async fn admit_guest(
     session: &AuthenticatedSession,
     frame: &RequestFrame,
 ) -> Result<Initiation, &'static str> {
-    match super::socket::guest_admits(state, session, &frame.method) {
+    match super::socket::outside_admits(state, session, &frame.method) {
         Ok(true) => shared_standing(state, session, frame).await,
         Ok(false) => Err("not_allowed"),
         Err(_) => Err("busy"),

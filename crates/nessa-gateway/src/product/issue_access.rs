@@ -171,7 +171,7 @@ pub(super) fn requested_owner(
 ) -> Option<Owner> {
     let context = session.context();
     let subject = match named {
-        None if super::socket::is_guest(session) => return None,
+        None if super::socket::is_outside(session) => return None,
         None => OwnerRef::Person(context.principal_id().clone()),
         Some((kind, id)) => match kind.as_str() {
             "person" => OwnerRef::Person(PrincipalId::new(id.clone()).ok()?),
@@ -189,7 +189,7 @@ pub(super) fn board_access(
     method: &str,
 ) -> Result<Option<BoardAccess>, nessa_issues::application::PolicyUnavailable> {
     let context = session.context();
-    if !super::socket::is_guest(session)
+    if !super::socket::is_outside(session)
         && service.admits_board(context.organization_id(), context.principal_id(), owner)?
     {
         return Ok(Some(BoardAccess::Owner));

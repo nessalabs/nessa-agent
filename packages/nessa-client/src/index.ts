@@ -659,6 +659,10 @@ export {
 export { bounds as productBounds } from "./generated/product.js"
 export type {
   ShareAccessLevel,
+  ShareCandidateOrganization,
+  VisitorOffer,
+  VisitorsListOffersResult,
+  DirectoryOrganization,
   SharesGetCandidatesResult,
   ShareCandidateTeam,
   SharesListResult,

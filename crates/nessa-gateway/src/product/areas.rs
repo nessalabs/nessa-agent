@@ -22,7 +22,7 @@ use super::refusals::{nothing_done, on_the_wire};
 use super::request_runs;
 use super::session_journal::SocketJournal;
 use super::socket::{
-    admission_code, current_identity, failure, failure_with_details, fits, success,
+    admission_code, calling_identity, failure, failure_with_details, fits, success,
     valid_product_request,
 };
 use super::state::{note_limit, ProductRouteState};
@@ -253,6 +253,7 @@ answered_by_areas! {
     GuestsHangUp
     GuestsRefresh
     VisitorsAttest
+    VisitorsListOffers
     CredentialsIssue
     CredentialsIssueForWindow
     CredentialsList
@@ -720,7 +721,7 @@ impl Gate for SocketGate<'_> {
         params: &Value,
     ) -> Result<Allowed, NotAdmitted> {
         let refused = |code| NotAdmitted { code };
-        let (session, _) = current_identity(self.state, connected)
+        let (session, _) = calling_identity(self.state, connected, method)
             .await
             .map_err(|error| refused(admission_code(error)))?;
         if !self.well_formed {
@@ -733,8 +734,14 @@ impl Gate for SocketGate<'_> {
         super::second_right::admit(self.state, &session, method, params)
             .await
             .map_err(refused)?;
+        let admitted_as = match admitted_as(&initiation) {
+            Some(AdmittedAs::Owner) if super::socket::is_visitor(&session) => AdmittedAs::Visitor {
+                person: session.context().principal_id().clone(),
+            },
+            admitted_as => admitted_as.ok_or(refused("not_allowed"))?,
+        };
         Ok(Allowed {
-            admitted_as: admitted_as(&initiation).ok_or(refused("not_allowed"))?,
+            admitted_as,
             session,
         })
     }

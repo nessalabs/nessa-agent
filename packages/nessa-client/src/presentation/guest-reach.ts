@@ -1,5 +1,6 @@
 import {
   GuestReaches,
+  guestReachOutcome,
   type GuestReachPorts,
   type GuestReachView,
 } from "../application/guest-reach.js"
@@ -86,23 +87,28 @@ function guestReachPorts<
         session.onClose(resolve)
       }),
     close: (session) => session.close(),
-    wait: (ms, signal) =>
-      new Promise<void>((resolve, reject) => {
-        if (signal.aborted) {
-          reject(signal.reason)
-          return
-        }
-        const abort = () => {
-          clearTimeout(timer)
-          reject(signal.reason)
-        }
-        const timer = setTimeout(() => {
-          signal.removeEventListener("abort", abort)
-          resolve()
-        }, ms)
-        signal.addEventListener("abort", abort, { once: true })
-      }),
+    outcome: guestReachOutcome,
+    startsAgain: false,
+    wait: waitUnlessAborted,
   }
+}
+
+export function waitUnlessAborted(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason)
+      return
+    }
+    const abort = () => {
+      clearTimeout(timer)
+      reject(signal.reason)
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", abort)
+      resolve()
+    }, ms)
+    signal.addEventListener("abort", abort, { once: true })
+  })
 }
 
 export function untilAborted<S>(

@@ -73,9 +73,12 @@ import { windowHostedReturn } from "./devices"
 import { usageGateway, type UsageGateway } from "./settings/adapters/usage-gateway"
 import {
   lastingGatewayId,
+  readCount,
   reachedGateways,
   reachedPorts,
+  reachedTogether,
   sharesGateway,
+  visitedPorts,
   withReachedGateways,
   type BridgedConnect,
   type ReachedGateways,
@@ -508,7 +511,7 @@ export function createDesktopDependencies(
       ? windowOrgLink(source, gatewayRegistry, now, newId)
       : undefined
   const reached =
-    source && gatewayRegistry && orgLink && options.bridged
+    source && gatewayRegistry && orgLink
       ? windowReached(source, orgLink.ports, options.bridged, {
           now,
           after,
@@ -1012,7 +1015,9 @@ const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
   github: undefined,
 }
 
-type SignedInPorts = OrgLinkPorts<OrganizationClient & { readonly source: WindowClient }>
+type SignedInPorts = OrgLinkPorts<
+  OrganizationClient & { readonly source: WindowClient }
+> & { readonly signIns: () => readonly string[] }
 
 function windowOrgLink(
   source: GatewaySource<WindowGatewayClient>,
@@ -1027,6 +1032,11 @@ function windowOrgLink(
         .organizations()
         .filter((each) => each.status === "connected")
         .map(({ gatewayId, label }) => ({ gatewayId, label })),
+    signIns: () =>
+      registry
+        .organizations()
+        .filter((each) => each.status === "connected")
+        .map(({ gatewayId, updatedAtMs }) => `${gatewayId}#${updatedAtMs}`),
     organizationWaiting: (gatewayId) =>
       registry
         .organizations()
@@ -1051,15 +1061,62 @@ function windowOrgLink(
 function windowReached(
   source: GatewaySource<WindowGatewayClient>,
   ports: SignedInPorts,
-  bridged: BridgedConnect,
+  bridged: BridgedConnect | undefined,
   parts: {
     now: () => number
     after: Timers["after"]
     newId: () => string
   },
 ): ReachedGateways<GatewaySource<WindowClient>> {
-  return reachedGateways(
+  const mac = async () => (await source.connected()) as unknown as WindowClient
+  const connectedIds = () => ports.organizations().map(({ gatewayId }) => gatewayId)
+  const window = {
+    onGateways: ports.onOrganizations,
+    organizationIds: ports.signIns,
+    onClient: source.followClient,
+    source: (_: string, connect: () => Promise<WindowClient>) =>
+      gatewaySource<WindowClient>({
+        connect,
+        clock: { now: parts.now, after: parts.after },
+        listed: false,
+      }),
+    newId: parts.newId,
+  }
+  const count = readCount()
+  const visited = reachedGateways(
+    visitedPorts({
+      ...window,
+      homes: async (last) => {
+        const connected = connectedIds()
+        const found = await Promise.all(
+          [LOCAL_GATEWAY_ID, ...connected].map(async (gatewayId) => {
+            const client =
+              gatewayId === LOCAL_GATEWAY_ID
+                ? mac()
+                : ports.organization(gatewayId).then(({ source }) => source)
+            return { gatewayId, client: await client.catch(() => undefined) }
+          }),
+        )
+        const homes = found.flatMap(({ gatewayId, client }) =>
+          client === undefined ? [] : [{ gatewayId, client }],
+        )
+        const reached = new Set(homes.map(({ gatewayId }) => gatewayId))
+        const away = last.filter(
+          (gatewayId) =>
+            !reached.has(gatewayId) &&
+            (gatewayId === LOCAL_GATEWAY_ID ||
+              connected.includes(gatewayId) ||
+              ports.organizationWaiting(gatewayId)),
+        )
+        return { homes, away }
+      },
+    }),
+    count,
+  )
+  if (!bridged) return visited
+  const bridges = reachedGateways(
     reachedPorts({
+      ...window,
       organization: async (last) => {
         const found = await linkedGateway(ports, last)
         if (typeof found === "string") return found
@@ -1069,19 +1126,12 @@ function windowReached(
           client: found.organization.source,
         }
       },
-      mac: async () => (await source.connected()) as unknown as WindowClient,
+      mac,
       bridged,
-      onGateways: ports.onOrganizations,
-      organizationIds: () => ports.organizations().map(({ gatewayId }) => gatewayId),
-      source: (_, connect) =>
-        gatewaySource<WindowClient>({
-          connect,
-          clock: { now: parts.now, after: parts.after },
-          listed: false,
-        }),
-      newId: parts.newId,
     }),
+    count,
   )
+  return reachedTogether([bridges, visited], count)
 }
 
 type WindowGatewayClient = ClientGroups &

@@ -19,17 +19,6 @@ pub(super) fn stop(conversation: &str) -> Value {
     json!({ "sessionId": conversation, "requestId": "stop", "turnId": "run" })
 }
 
-pub(super) const MESSAGE: &str = "sessions.addNote";
-
-pub(super) fn message(conversation: &str) -> Value {
-    json!({
-        "sessionId": conversation,
-        "requestId": "message",
-        "text": "hello",
-        "delivery": "next_turn",
-    })
-}
-
 #[derive(Clone, Copy)]
 pub(super) enum Handler {
     Answers,
@@ -52,6 +41,15 @@ impl SessionsArea {
             .on::<TurnsStop, _>(&area)
             .on::<SessionsAddNote, _>(&area)
             .on::<SharesListReceived, _>(&area);
+        (area, routes)
+    }
+
+    pub(super) fn received() -> (Arc<Self>, Routes) {
+        let area = Arc::new(Self {
+            does: Handler::Answers,
+            reached_by: Mutex::default(),
+        });
+        let routes = Routes::new().on::<SharesListReceived, _>(&area);
         (area, routes)
     }
 

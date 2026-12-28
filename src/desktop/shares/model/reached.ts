@@ -19,12 +19,14 @@ export interface OfferedGateway {
   readonly gatewayKey: string
   readonly title: string
   readonly from?: ShareSubject
+  readonly through?: string
 }
 
 export interface ReachedGateway {
   readonly gatewayKey: string
   readonly title: string
   readonly from?: ShareSubject
+  readonly through?: string
   readonly generation: number
   readonly route: number
   readonly settled?: true
@@ -67,15 +69,39 @@ export function offeredGateways(
   }))
 }
 
+export function offersToReach(
+  held: Reached,
+  read: readonly OfferedGateway[],
+  unread: readonly string[],
+): readonly OfferedGateway[] {
+  const chosen = new Map<string, OfferedGateway>()
+  for (const offer of read) {
+    const { gatewayKey, through } = offer
+    if (!chosen.has(gatewayKey) || held.get(gatewayKey)?.through === through)
+      chosen.set(gatewayKey, offer)
+  }
+  for (const each of held.values()) {
+    const { gatewayKey, through, shown } = each
+    if (shown === "ended" || through === undefined || !unread.includes(through)) continue
+    if (chosen.get(gatewayKey)?.through !== through) chosen.set(gatewayKey, each)
+  }
+  return [...chosen.values()]
+}
+
 export function reachedOffers(
   held: Reached,
   offered: readonly OfferedGateway[],
   generation: () => number,
 ): Reached {
   const next = new Map<string, ReachedGateway>()
-  for (const { gatewayKey, title, from } of offered) {
-    const was = held.get(gatewayKey)
-    const names = { title, ...(from === undefined ? {} : { from }) }
+  for (const { gatewayKey, title, from, through } of offered) {
+    const before = held.get(gatewayKey)
+    const was = before?.through === through ? before : undefined
+    const names = {
+      title,
+      ...(from === undefined ? {} : { from }),
+      ...(through === undefined ? {} : { through }),
+    }
     next.set(
       gatewayKey,
       was
@@ -94,7 +120,7 @@ export function reachedOffers(
 
 function newGateway(
   gatewayKey: string,
-  names: { readonly title: string; readonly from?: ShareSubject },
+  names: Omit<OfferedGateway, "gatewayKey">,
   generation: number,
 ): ReachedGateway {
   return {
@@ -142,6 +168,7 @@ export function reachedShown(
           gatewayKey,
           title: was.title,
           ...(was.from === undefined ? {} : { from: was.from }),
+          ...(was.through === undefined ? {} : { through: was.through }),
           generation: was.generation,
           route: was.route,
           ...settled,

@@ -465,6 +465,7 @@ async fn register_of_one_in_store(
             key: device_key,
             sign_in: None,
             gateway: org_id.as_str(),
+            origin: None,
         },
     )
     .map_err(|error| failed("of-one record")(&error))?;
