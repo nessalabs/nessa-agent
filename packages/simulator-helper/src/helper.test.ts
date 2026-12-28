@@ -128,6 +128,28 @@ it("[SIM-006|test|gone-refused] taps an element that is there and refuses one th
   expect(done()).toEqual([{ tapped: "@e2" }])
 })
 
+it("[SIM-006|test|says-where] says the middle of what is seen of an item that is partly off the screen", async () => {
+  const { ask, showing } = await helper()
+  const frame = { x: 20, y: 760, w: 360, h: 80 }
+  showing({ nodes: [{ ref: "@e1", role: "button", enabled: true, frame }] })
+  const { ok } = (await ask({ ask: "describe" })) as {
+    ok: { elements: { element: string }[] }
+  }
+  const tap = { ask: "tapElement", element: ok.elements[0]!.element }
+  expect(await ask(tap)).toEqual({ ok: { at: { x: 0.5, y: 0.975 } } })
+})
+
+it("[SIM-006|test|unread-refused] touches nothing by name while the screen can't be read", async () => {
+  const { ask, done, showing } = await helper()
+  const { ok } = (await ask({ ask: "describe" })) as {
+    ok: { elements: { element: string }[] }
+  }
+  showing({ blind: true })
+  const tap = { ask: "tapElement", element: ok.elements[1]!.element }
+  expect(await ask(tap)).toMatchObject({ why: "notDone" })
+  expect(done()).toEqual([])
+})
+
 it("[SIM-007|test|turned-phone] touches the same spot whichever way the phone is turned", async () => {
   const { ask, done, showing } = await helper()
   const tap = { ask: "tapSpot", at: { x: 0.25, y: 0.5 } }

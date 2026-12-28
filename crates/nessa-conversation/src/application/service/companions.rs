@@ -278,20 +278,20 @@ impl ConversationService {
         read: &KeptCompanion,
         tool: &str,
         sent: Vec<CompanionUseNumber>,
-    ) {
+    ) -> Option<u64> {
         let now = self.inner.clock.unix_milliseconds();
-        if self.inner.companions.used(id, read, tool, sent, now) {
-            self.inner.live_changes.publish(id);
-        }
+        let number = self.inner.companions.used(id, read, tool, sent, now)?;
+        self.inner.live_changes.publish(id);
+        Some(number)
     }
 
     pub fn companion_answered(
         &self,
         id: &ConversationId,
-        read: &KeptCompanion,
+        number: u64,
         answered: Vec<CompanionUseNumber>,
     ) {
-        if self.inner.companions.answered(id, read, answered) {
+        if self.inner.companions.answered(id, number, answered) {
             self.inner.live_changes.publish(id);
         }
     }

@@ -75,6 +75,9 @@ function wanted<Body>(reply: Reply): Body {
   throw new NotDone(isBroken(reply) ? "notDone" : "refused", reasonOf(reply).words)
 }
 
+const middleSeen = (middle: number, length: number, whole: number) =>
+  (part(middle - length / 2, whole) + part(middle + length / 2, whole)) / 2
+
 const part = (length: number, whole: number) =>
   Math.round(Math.min(1, Math.max(0, length / whole)) * 10_000) / 10_000
 
@@ -140,13 +143,15 @@ export class Simulator {
     const run = `${this.parts.run}-`
     if (!element.startsWith(run)) throw new NotDone("gone", `${element} is gone`)
     const { seen } = await this.#screen()
-    const { screen } = wanted<Snapshot>(seen)
-    const reply = await begun(() =>
-      this.parts.post("/ax/act", { ref: element.slice(run.length) }),
-    )
+    const { screen, nodes } = wanted<Snapshot>(seen)
+    const ref = element.slice(run.length)
+    const reply = await begun(() => this.parts.post("/ax/act", { ref }))
     if (isOk(reply)) {
       const { x, y } = (reply.body as Acted).target.center
-      return { at: { x: part(x, screen.width), y: part(y, screen.height) } }
+      const { w = 0, h = 0 } = nodes.find((node) => node.ref === `@${ref}`)?.frame ?? {}
+      return {
+        at: { x: middleSeen(x, w, screen.width), y: middleSeen(y, h, screen.height) },
+      }
     }
     const { code, words } = reasonOf(reply)
     if (goneCodes.has(code)) throw new NotDone("gone", words)

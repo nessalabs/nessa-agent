@@ -1,6 +1,6 @@
 use nessa_app_package::{
     lent_call_params, InputRefused, LentTool, LentToolDecision, LentToolFacts,
-    LentToolPolicyEvaluator,
+    LentToolPolicyEvaluator, MAX_TOOL_INPUTS,
 };
 use nessa_auth::application::session::{AgentAsk, ScopedAppSession, SessionKind};
 use nessa_auth::domain::PrincipalId;
@@ -29,7 +29,6 @@ mod nessas;
 const CLIENT: &str = "lent-tool";
 const NESSA: &str = "nessa";
 const MOST_EXACT: u64 = (1 << 53) - 1;
-const MOST_NUMBERS: usize = 16;
 const NOT_LENT: &str = "not_lent";
 const UNAVAILABLE: &str = "unavailable";
 
@@ -177,14 +176,18 @@ impl LentTools {
     ) -> impl Fn(Numbers) + Send + Sync + 'static {
         let service = self.state.conversation.service.clone();
         let (chat, lent) = (chat.clone(), lent.clone());
+        let this_use = Mutex::new(None);
         move |numbers| {
             let Some(service) = &service else { return };
+            let mut this_use = this_use.lock().expect("the number of this use");
             match numbers {
                 Numbers::Sent(sent) => {
-                    service.companion_used(&chat, &lent.beside, lent.tool.name(), sent)
+                    *this_use = service.companion_used(&chat, &lent.beside, lent.tool.name(), sent);
                 }
                 Numbers::Answered(answered) => {
-                    service.companion_answered(&chat, &lent.beside, answered)
+                    if let Some(number) = *this_use {
+                        service.companion_answered(&chat, number, answered);
+                    }
                 }
             }
         }
@@ -202,7 +205,7 @@ impl LentTools {
         let tells = Arc::new(tells);
         let goes_ahead = tells.clone();
         let sent = numbers_in(&added);
-        let room = MOST_NUMBERS.saturating_sub(sent.len());
+        let room = MAX_TOOL_INPUTS.saturating_sub(sent.len());
         let place = lent.beside.companion.words.at.as_deref();
         let mut params = lent_call_params(&lent.tool, place, added).map_err(UseRefused::Input)?;
         let takes_an_id =
