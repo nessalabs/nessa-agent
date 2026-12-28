@@ -60,10 +60,10 @@ export function FolderPath({
                 {at === 0 ? (
                   <DesktopIcon
                     name={machine?.cloud ? "cloudDevice" : "device"}
-                    size={13}
+                    size={16}
                   />
                 ) : (
-                  <FolderGlyph size={14} />
+                  <FolderGlyph />
                 )}
                 <span>{at === 0 ? (machine?.name ?? "Not connected") : step.name}</span>
               </button>
