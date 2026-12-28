@@ -46,7 +46,7 @@ first, else the first of the others (`leftBeside`, `handedOn`). A chat whose
 own tab holds a split with more in it is passed over (`ownSplit`), so that
 split is not lost. When every chat left is such a one, the page goes to that
 tab and shows its split, without the pane that closed. A Recents entry
-keeps every chat and terminal, so it always stays. In a project a chat of
+keeps every chat and terminal except a project's lead, which goes to its project. In a project a chat of
 another project does not belong; only when nothing else is left do the panes
 move together to that chat's project (`carryPanes`). The lead has a tab of its
 own and keeps it. Closing the last pane of a chat's or terminal's tab closes

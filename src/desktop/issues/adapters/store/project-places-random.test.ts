@@ -223,7 +223,7 @@ function step(store: Store, next: (below: number) => number): string {
       const apart = splitsApart(store)
       store.dispatch(workspaceActions.paneClosed({ pane: pane.key, draftId: "last" }))
       if (panes.length > 1 && paneItemOf(pane.item)?.kind !== "page")
-        if (panes.length > 1) keepsSplits(store, apart, pane.item)
+        keepsSplits(store, apart, pane.item)
       keepsBeside(store, pane, panes, apart)
     },
     parkPane: () => {
@@ -231,7 +231,8 @@ function step(store: Store, next: (below: number) => number): string {
       const pane = one(panes)
       const apart = splitsApart(store)
       if (!pane || !store.dispatch(parkPane(pane.key))) return
-      if (panes.length > 1) keepsSplits(store, apart, pane.item)
+      if (panes.length > 1 && paneItemOf(pane.item)?.kind !== "page")
+        keepsSplits(store, apart, pane.item)
       keepsBeside(store, pane, panes, apart)
       const item = paneItemOf(pane.item)
       expect(

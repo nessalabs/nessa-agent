@@ -780,8 +780,9 @@ function projectTabs(reducer: RootReducer): RootReducer {
     else if (!paneMoved && next.workspace.panes === state.workspace.panes) return next
     if (closesPane(action) && drawn !== null) {
       const seen = itemsOf(state.workspace.panes)
-      const places = handedOn(next.issues.places, leftBeside(next, drawn.project, seen))
-      return carryPanes(next, withPlaces(next, places), seen)
+      const heir = leftBeside(next, drawn.project, seen)
+      const places = handedOn(next.issues.places, heir.at)
+      return carryPanes(next, withPlaces(next, places), heir.split)
     }
     const moved = withPlaces(
       next,
@@ -798,55 +799,63 @@ function projectTabs(reducer: RootReducer): RootReducer {
 const itemsOf = (panes: PaneLayout | null): readonly string[] =>
   panes ? panesOf(panes).map((pane) => pane.item) : []
 
-function leftBeside(
-  root: Root,
-  project: string,
-  seen: readonly string[],
-): FollowedTarget | null {
+interface Heir {
+  readonly at: FollowedTarget | null
+  readonly split: PaneLayout | null
+}
+
+function leftBeside(root: Root, project: string, seen: readonly string[]): Heir {
   const items = [
     focusedPaneItem(root),
     ...itemsOf(root.workspace.panes).map((item) => paneItemOf(item)),
   ]
-  const places = items.flatMap((item) => {
+  const heirs = items.flatMap((item) => {
     const at = item ? placeBeside(root, item, project) : null
-    return at ? [at] : []
+    return item && at ? [{ at, ...ownSplit(root, item, at, seen) }] : []
   })
-  const here = places.filter((at) => at.project === project)
-  const free = here.find((at) => ownSplit(root, at, seen) === null)
+  const here = heirs.filter(({ at }) => at.project === project)
+  const free = [...here, ...heirs].find(({ split }) => split === null)
   if (free) return free
-  const taken = here[0] ?? places[0] ?? null
-  const home = taken && ownSplit(root, taken, seen)
-  return taken && home ? { ...taken, project: home } : taken
+  const taken = here[0] ?? heirs[0]
+  return taken
+    ? { at: { ...taken.at, project: taken.home }, split: taken.split }
+    : { at: null, split: null }
 }
-
-const holdsMore = (layout: PaneLayout | null, seen: readonly string[]): boolean =>
-  itemsOf(layout).some((item) => !seen.includes(item))
 
 function ownSplit(
   root: Root,
+  item: PaneItem,
   at: FollowedTarget,
   seen: readonly string[],
-): string | null {
+): { readonly home: string; readonly split: PaneLayout | null } {
   const id = followedTab(root.issues.places, at)?.id ?? leadTab
-  const { tabLayouts } = root.workspace
+  const { workspace } = root
   const front = tabKeyOf(root.issues.places)
-  const key = Object.keys(tabLayouts).find(
-    (each) =>
-      each !== front &&
-      tabIdOf(each) === id &&
-      (id !== leadTab || projectOfKey(each) === at.project) &&
-      holdsMore(tabLayouts[each] ?? null, seen),
-  )
-  return key === undefined ? null : projectOfKey(key)
+  const left = itemsOf(workspace.panes)
+  const closed = seen.filter((each) => !left.includes(each))
+  for (const [key, saved] of Object.entries(workspace.tabLayouts)) {
+    if (key === front || tabIdOf(key) !== id) continue
+    const home = projectOfKey(key)
+    if (id === leadTab && home !== at.project) continue
+    const split = liveLayout(saved, workspace)
+    if (split === null || !paneShowingItem(split, item)) continue
+    if (itemsOf(split).some((each) => !seen.includes(each)))
+      return { home, split: closed.reduce<PaneLayout | null>(leftBehind, split) }
+  }
+  return { home: at.project, split: null }
 }
 
 function placeBeside(root: Root, item: PaneItem, project: string): FollowedTarget | null {
   const at = whereIs(root, item)
   const { places } = root.issues
-  if (at !== null && hasHome(project)) return at
+  if (at !== null && (hasHome(project) || (at.kind === "chat" && at.lead))) return at
   if (item.kind === "session" && mayOpen(project, "chat", places))
     return { kind: "chat", project, lead: false, sessionId: item.sessionId }
-  if (item.kind === "terminal" && mayOpen(project, "terminal", places))
+  if (
+    item.kind === "terminal" &&
+    Object.hasOwn(root.workspace.terminals, item.terminalId) &&
+    mayOpen(project, "terminal", places)
+  )
     return { kind: "terminal", project, terminalId: item.terminalId }
   return at
 }
@@ -883,27 +892,20 @@ function followPanes(
   )
 }
 
-function carryPanes(before: Root, after: Root, seen: readonly string[]): Root {
+function carryPanes(before: Root, after: Root, split: PaneLayout | null): Root {
   const from = tabKeyOf(before.issues.places)
-  const to = tabKeyOf(after.issues.places)
   const layouts = followLayouts(
-    from === null || from === to
+    from === null || from === tabKeyOf(after.issues.places)
       ? after.workspace.tabLayouts
       : without(after.workspace.tabLayouts, from),
     placeKeys(before.issues.places),
     placeKeys(after.issues.places),
   )
-  const workspace = { ...after.workspace, tabLayouts: layouts }
-  if (from === to) return { ...after, workspace }
-  const saved = liveLayout((to && layouts[to]) || null, workspace)
-  const { panes } = before.workspace
-  const left = itemsOf(panes)
-  const closed = seen.filter((item) => !left.includes(item))
   return {
     ...after,
     workspace: withPanes(
-      workspace,
-      holdsMore(saved, seen) ? closed.reduce(leftBehind, saved) : panes,
+      { ...after.workspace, tabLayouts: layouts },
+      split ?? before.workspace.panes,
     ),
   }
 }

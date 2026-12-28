@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { PointerEvent as ReactPointerEvent } from "react"
 import { afterEach, expect, it, vi } from "vitest"
+import { coveringPanes } from "../../workspace/adapters/dom/split-panes-drag"
 import { createParkDrag } from "./parked-drag"
 
 afterEach(() => {
@@ -52,4 +53,28 @@ it.each([
   expect(document.body.className).toBe("")
   window.dispatchEvent(at("pointerup", 120, 10))
   expect(onDrop).not.toHaveBeenCalled()
+})
+
+it("[SPLITCHAT-005|unit|spot-before-the-first-move] keeps the split off the parking spot from the press on", () => {
+  const root = document.createElement("div")
+  const spot = document.createElement("div")
+  spot.setAttribute("data-park-spot", "")
+  root.append(spot)
+  document.body.append(root)
+  expect(coveringPanes(root)).toEqual([])
+  const header = document.createElement("div")
+  document.body.append(header)
+  const drag = createParkDrag()
+  header.addEventListener("pointerdown", (event) =>
+    drag.dragToZone(event as unknown as ReactPointerEvent<HTMLElement>, {
+      kind: "pane",
+      label: "A chat",
+      zone: "[data-park-zone]",
+      onDrop: vi.fn(),
+    }),
+  )
+  header.dispatchEvent(at("pointerdown", 10, 10))
+  expect(coveringPanes(root)).toEqual([spot])
+  window.dispatchEvent(at("pointerup", 10, 10))
+  expect(coveringPanes(root)).toEqual([])
 })

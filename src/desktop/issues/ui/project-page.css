@@ -572,11 +572,11 @@
   pointer-events: none;
 
   & .project-park-hint {
-    background: var(--background);
+    background: var(--panel);
   }
 
   & .project-park[data-over] .project-park-hint {
-    background: color-mix(in srgb, var(--nessa-chat-accent-ink) 10%, var(--background));
+    background: color-mix(in srgb, var(--nessa-chat-accent-ink) 10%, var(--panel));
   }
 }
 

@@ -32,6 +32,7 @@ async function start(beside: readonly string[] = ["y", "z"], place = space, firs
             : each,
         ),
         { ...channel, id: DEFAULT_CHANNEL_ID, name: "conversations" },
+        ...["q", "r"].map((id) => ({ ...channel, id, name: id })),
       ],
       sessions: [
         ...base.sessions,
@@ -41,6 +42,7 @@ async function start(beside: readonly string[] = ["y", "z"], place = space, firs
           title: id,
           channelId: DEFAULT_CHANNEL_ID,
         })),
+        ...["q", "r"].map((id) => ({ ...session, id, title: id, channelId: id })),
       ],
     }),
     () => room,
@@ -234,4 +236,52 @@ it("[SPLITCHAT-005|integration|foreign-chat] does not offer another project's ch
   )!
   beside(store, other.id)
   expect(store.dispatch(canParkPane(paneOf(store, other.id)))).toBe(false)
+})
+
+const addPage = (store: Store, url: string, at: string) => {
+  store.dispatch(placesActions.pageAdded({ project: at, url, private: false }))
+  return tabs(store, at)
+    .tabs.filter((tab) => tab.kind === "browser")
+    .at(-1)!.id
+}
+
+it.each(["close", "park"] as const)(
+  "[SPLITCHAT-001|integration|page-beside-page] keeps the page beside a page on %s",
+  async (how) => {
+    const store = await start([], "desktop", "c")
+    const one = addPage(store, "https://one.test/", "desktop")
+    select(store, one, "desktop")
+    beside(store, "b")
+    const two = addPage(store, "https://two.test/", "desktop")
+    select(store, two, "desktop")
+    store.dispatch(workspaceActions.openedPageBeside({ pageId: one, room }))
+    expect(shown(store)).toEqual([`page ${two}`, `page ${one}`])
+    if (how === "close") close(store, `page ${two}`)
+    else store.dispatch(parkPane(paneOf(store, `page ${two}`)))
+    expect(shown(store)).toEqual([`page ${one}`])
+    expect(tabs(store, "desktop").front).toBe(one)
+  },
+)
+
+it("[SPLITCHAT-001|integration|foreign-chats] keeps every other pane when another project's chat has a split of its own", async () => {
+  const store = await start([], "desktop", "b")
+  open(store, "q", "q")
+  beside(store, "x")
+  store.dispatch(showProject("desktop"))
+  select(store, "chat:b", "desktop")
+  beside(store, "r")
+  beside(store, "q")
+  close(store, "b")
+  expect(shown(store)).toEqual(["r", "q"])
+  expect(place(store)).toEqual({ kind: "project", project: "r" })
+})
+
+it("[SPLITCHAT-005|integration|lead-in-recents] parks no project's lead from Recents, nor makes it a tab there", async () => {
+  const store = await start(["a"])
+  expect(shown(store)).toEqual(["x", "a"])
+  expect(store.dispatch(canParkPane(paneOf(store, "a")))).toBe(false)
+  close(store, "x")
+  expect(shown(store)).toEqual(["a"])
+  expect(ids(store)).toEqual([])
+  expect(place(store)).toEqual({ kind: "project", project: "desktop" })
 })

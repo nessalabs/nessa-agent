@@ -86,6 +86,7 @@ export function createParkDrag(): ParkDragController {
       window.removeEventListener("dragstart", hold, true)
       window.removeEventListener("selectstart", hold, true)
       if (source.hasPointerCapture?.(pointer)) source.releasePointerCapture(pointer)
+      document.body.classList.remove("may-park")
       document.body.classList.remove("is-parking")
       document.body.classList.remove("is-spinning-off")
       document.body.classList.remove("is-over-tabs")
@@ -174,6 +175,7 @@ export function createParkDrag(): ParkDragController {
     const escape = (key: KeyboardEvent) => {
       if (key.key === "Escape") stop()
     }
+    if (kind !== "chip") document.body.classList.add("may-park")
     window.addEventListener("pointermove", move)
     window.addEventListener("pointerup", end)
     window.addEventListener("pointercancel", cancel)
