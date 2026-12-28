@@ -843,7 +843,7 @@ readlink() {
   esac
 }
 curl() { [ "$HEALTH" = up ]; }
-timeout() { [ "$ENTERPRISE" != deaf ] || [ "$(wc -l < "$ROOM/enterprise")" -ge 4 ]; }
+timeout() { echo "$4" > "$ROOM/probe"; [ "$ENTERPRISE" != deaf ] || [ "$(wc -l < "$ROOM/enterprise")" -ge 4 ]; }
 sleep() { :; }
 ${functions.join("\n")}
 trap 'echo "refused polls=$(polled)" >> "$ROOM/log"' ERR
@@ -865,6 +865,9 @@ echo "switched polls=$(polled)" >> "$ROOM/log"
     return {
       left: run.status,
       log: readFileSync(join(room, "log"), "utf8").trim().split("\n"),
+      probe: existsSync(join(room, "probe"))
+        ? readFileSync(join(room, "probe"), "utf8").trim()
+        : undefined,
       front: existsSync(front) ? readFileSync(front, "utf8") : undefined,
     }
   } finally {
@@ -920,6 +923,7 @@ test("[AWSDEP-025|test|ready-waits-for-the-enterprise] the front serves people a
       "switched polls=1",
     ])
     assert.equal(waited.left, 0)
+    assert.equal(waited.probe, ": < /dev/tcp/127.0.0.1/8443")
   }
 
   const running = switched("new", "up", "starts", "running")

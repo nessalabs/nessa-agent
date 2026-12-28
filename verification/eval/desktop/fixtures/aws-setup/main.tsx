@@ -95,6 +95,11 @@ const updates: AwsSetupView["changes"] = changes.slice(0, 6).map((change, at) =>
 const create = { offer: "create", changes } as const
 const silent = { code: "aws_unavailable", message: "AWS did not answer in time." }
 
+const signIn = {
+  issuer: "https://login.microsoftonline.com/9f1c2d34/v2.0",
+  clientId: "5b1c7e90-2f4a-4c1d",
+}
+
 const setups: Readonly<Record<string, AwsSetupView>> = {
   looking: view("looking"),
   foreign: view("foreign"),
@@ -104,16 +109,7 @@ const setups: Readonly<Record<string, AwsSetupView>> = {
     form,
     trouble: { code: "aws_denied", message: "AWS refused to read the zones." },
   }),
-  company: view("offering", {
-    offer: "create",
-    form: {
-      ...form,
-      signIn: {
-        issuer: "https://login.microsoftonline.com/9f1c2d34/v2.0",
-        clientId: "5b1c7e90-2f4a-4c1d",
-      },
-    },
-  }),
+  company: view("offering", { offer: "create", form: { ...form, signIn } }),
   confirm: view("shown", { ...create, form }),
   working: view("following", { ...create, made: making(34, 3) }),
   verifying: view("verifying", { ...create, made: making(changes.length, 0) }),
@@ -123,7 +119,9 @@ const setups: Readonly<Record<string, AwsSetupView>> = {
   "review-update": view("shown", { offer: "update", changes: updates }),
   undone: view("undone", { ...create, form, made: undoing, undoing: true }),
   removable: view("removable"),
-  "not-serving": view("notServing"),
+  "not-serving": view("notServing", {
+    form: { ...form, signIn: { ...signIn, enterpriseName: "Acme Group" } },
+  }),
 }
 
 const never = () => new Promise<never>(() => {})

@@ -989,9 +989,14 @@ export function AwsSetup({
   } else {
     body = (
       <>
-        <Heading title="The gateway is not answering yet">
-          The stack is in place, but {address ?? "the gateway"} does not answer on Nessa{" "}
-          {view.release}.{" "}
+        <Heading title="Nessa is not ready yet">
+          The stack is in place, but Nessa {view.release} has not answered at{" "}
+          {address ?? "its address"} yet.{" "}
+          {view.form?.signIn?.enterpriseName !== undefined && (
+            <span data-aws-enterprise-waiting>
+              The enterprise server on the same machine may still be starting.{" "}
+            </span>
+          )}
           <span data-aws-point>
             {pointing ??
               (origin.state === "failed"

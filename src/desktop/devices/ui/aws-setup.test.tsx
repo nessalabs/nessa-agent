@@ -1385,6 +1385,25 @@ it("names the address to point at when the gateway does not answer", async () =>
   )
 })
 
+it("names the enterprise server when a setup with an enterprise is not ready", async () => {
+  const signIn = {
+    issuer: "https://acme.okta.com",
+    clientId: "client-1",
+    enterpriseName: "Acme Group",
+  }
+  for (const [named, asked] of [
+    [true, { ...form, signIn }],
+    [false, form],
+  ] as const) {
+    const { gateway } = gatewayAt(view("notServing", { form: asked }))
+    await show(gateway)
+    expect(container.textContent).toContain("Nessa is not ready yet")
+    expect(container.querySelector("[data-aws-enterprise-waiting]") !== null).toBe(named)
+    act(() => root.unmount())
+    root = createRoot(container)
+  }
+})
+
 it("says so when it could not read where the name should point", async () => {
   const { gateway } = gatewayAt(view("notServing"))
   gateway.served = async () => refused

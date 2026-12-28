@@ -103,6 +103,7 @@ switch_front() {
   done
   if [ -n "$NESSA_ENTERPRISE_NAME" ] && ! enterprise_serves_release; then
     write_front ""
+    echo "waiting for the enterprise server; journalctl -u nessa-enterprise says why it does not start"
     until enterprise_serves_release; do sleep 5; done
   fi
   write_front "header /health X-Nessa-Release \"$NESSA_VERSION\""
