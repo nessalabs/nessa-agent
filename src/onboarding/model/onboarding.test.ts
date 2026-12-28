@@ -76,22 +76,29 @@ describe("first-run setup", () => {
     expect(chooseAgent(picking, "codex")).toBe(picking)
   })
 
-  it("drops a choice when the managed gateway starts again", () => {
+  it("keeps a choice while the managed gateway starts again", () => {
     const chosen = chooseAgent(startAgentChoice(withClaudeReady()), "claude")
 
     expect(clearReadiness(chosen)).toEqual({
       step: "agent",
-      agent: undefined,
+      agent: "claude",
       readiness: undefined,
       readinessFailure: undefined,
     })
   })
 
-  it("offers nothing until the runtimes have been asked", () => {
+  it("offers every agent until the runtimes have answered", () => {
     const picking = startAgentChoice(beginOnboarding())
     expect(agentReadiness(picking, "claude")).toBe("unknown")
+    expect(isChoosable(picking, "claude")).toBe(true)
+    expect(isChoosable(picking, "gemini" as AgentId)).toBe(false)
+    expect(confirmAgent(chooseAgent(picking, "claude")).step).toBe("summon")
+  })
+
+  it("does not offer an agent the answer left out", () => {
+    const picking = recordReadiness(startAgentChoice(beginOnboarding()), {})
+    expect(agentReadiness(picking, "claude")).toBe("unknown")
     expect(isChoosable(picking, "claude")).toBe(false)
-    expect(chooseAgent(picking, "claude")).toBe(picking)
   })
 
   it("does not offer an agent that is installed but not signed in", () => {
@@ -299,6 +306,29 @@ describe("what the runtimes answered", () => {
     expect(recordReadiness(chosen, { claude: "ready" }).agent).toBe("claude")
   })
 
+  it("returns to the picker when the first answer rules out an early choice", () => {
+    const early = pressSummon(
+      confirmAgent(chooseAgent(startAgentChoice(beginOnboarding()), "claude")),
+      true,
+    )
+    expect(recordReadiness(early, { claude: "ready" })).toMatchObject({
+      step: "summon",
+      agent: "claude",
+      summon: "shown",
+    })
+    for (const back of [
+      recordReadiness(early, { claude: "needs-authentication" }),
+      recordReadinessFailure(early, "unreachable"),
+      recordReadiness(showLinger(early, { shown: "offer" }), { codex: "ready" }),
+    ]) {
+      expect(back.linger).toBeUndefined()
+      expect(back.step).toBe("agent")
+      expect(back.agent).toBeUndefined()
+      expect(back.summon).toBeUndefined()
+      expect(back.summonTaught).toBeUndefined()
+    }
+  })
+
   it("does not empty a decision behind a step that has moved on", () => {
     const summon = confirmAgent(
       chooseAgent(startAgentChoice(withClaudeReady()), "claude"),
@@ -407,7 +437,7 @@ describe("going back a step", () => {
     expect(confirmAgent(startAgentChoice(signedOut)).step).toBe("agent")
     const unanswered = goBack(clearReadiness(atSummon()))
     expect(unanswered.step).toBe("agent")
-    expect(unanswered.agent).toBeUndefined()
+    expect(unanswered.agent).toBe("claude")
   })
 })
 

@@ -96,7 +96,7 @@ it.each(["fetch", "body"] as const)(
     const source = httpAgentReadiness({ baseUrl: "", fetch })
     await React.act(async () => root.render(<Surface source={source} />))
     expect(fetch).toHaveBeenCalledTimes(1)
-    expect(recheck().disabled).toBe(true)
+    expect(() => recheck()).toThrow("absent")
     await React.act(async () => {
       await vi.advanceTimersByTimeAsync(10_000)
     })
@@ -132,7 +132,7 @@ it("discards the deadline of an old gateway while its replacement remains busy",
   })
   expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true)
   expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(false)
-  expect(recheck().disabled).toBe(true)
+  expect(() => recheck()).toThrow("absent")
   await React.act(async () => {
     await vi.advanceTimersByTimeAsync(5_000)
   })

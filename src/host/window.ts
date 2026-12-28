@@ -68,7 +68,6 @@ const HOST_EVENTS = {
   pathsDropBegan: "nessa://paths-drop-began",
   pathsDropped: "nessa://paths-dropped",
   gatewayStartup: "nessa://gateway-startup",
-  runtimeCopy: "nessa://runtime-copy",
   reviewNoticeOpened: "nessa://review-notice-opened",
   setupRecorded: "nessa://setup-recorded",
   callPillPicture: "nessa://call-pill-picture",
@@ -86,14 +85,6 @@ const HOST_EVENTS = {
   browserBlocked: "nessa://browser-blocked",
   browserPasskey: "nessa://browser-passkey",
 } as const
-
-export interface RuntimeCopy {
-  state: "copying" | "settled"
-  filesCompleted: number
-  filesTotal: number
-  bytesCompleted: number
-  bytesTotal: number
-}
 
 export interface WebviewConsoleEntry {
   level: "warn" | "error"
@@ -204,16 +195,6 @@ export async function gatewayStartup(): Promise<GatewayStartup> {
 export async function onGatewayStartup(handler: (startup: GatewayStartup) => void) {
   if (!inTauri) return () => undefined
   return listenHost(HOST_EVENTS.gatewayStartup, handler)
-}
-
-export async function onRuntimeCopy(handler: (progress: RuntimeCopy) => void) {
-  if (!inTauri) return () => undefined
-  return listenHost(HOST_EVENTS.runtimeCopy, handler)
-}
-
-export async function runtimeCopy(): Promise<RuntimeCopy | null> {
-  if (!inTauri) return null
-  return invokeHost("runtime_copy")
 }
 
 export async function retryGatewayStartup(): Promise<void> {

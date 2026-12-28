@@ -204,6 +204,7 @@
     box-shadow 500ms var(--nessa-motion-easing-standard) 400ms;
 }
 
+.nessa-setup-window[data-beat="waiting"],
 .nessa-setup-window[data-beat="glow"],
 .nessa-setup-window[data-beat="fill"] {
   box-shadow: none;
@@ -278,6 +279,17 @@
     opacity 250ms var(--nessa-motion-easing-standard);
 }
 
+.nessa-setup-failure-art {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(62%, 300px);
+  height: auto;
+  translate: -50% -50%;
+  color: rgb(242 242 245 / 0.9);
+  animation: nessa-setup-figure-in 200ms var(--nessa-motion-easing-standard) both;
+}
+
 @keyframes nessa-setup-figure-in {
   from {
     opacity: 0;
@@ -336,6 +348,7 @@
   .nessa-setup-window[data-beat] .nessa-setup-pane,
   .nessa-setup-window[data-beat] .nessa-setup-chrome,
   .nessa-setup-backdrop,
+  .nessa-setup-failure-art,
   .nessa-setup-figure {
     animation: none;
     transition: none;

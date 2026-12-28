@@ -33,4 +33,8 @@ impl ReadingState {
             drain: std::sync::Mutex::new(None),
         }
     }
+
+    pub(super) fn changes(&self) -> Option<Arc<nessa_changes::application::ChangesService>> {
+        self.changes.clone()
+    }
 }

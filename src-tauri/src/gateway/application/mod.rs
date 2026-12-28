@@ -10,11 +10,7 @@ pub use ports::GatewayLifecycleRecovery;
 #[cfg(any(target_os = "linux", all(test, target_os = "macos")))]
 pub use ports::GatewayStopProofToken;
 #[cfg(any(target_os = "macos", test))]
-pub(crate) use ports::StageMessage;
-#[cfg(any(target_os = "macos", test))]
-pub use ports::{
-    DeferredStageLaunch, DeferredStageReporter, RuntimeCopyPhase, RuntimeCopyProgress,
-};
+pub use ports::{DeferredStageLaunch, DeferredStageReporter};
 pub use ports::{
     GatewayError, GatewayHost, GatewayPhysicalResult, GatewayReconciliationAttempt,
     GatewayReconciliationAudit, GatewayReconciliationEffect, GatewayReconciliationEffectTiming,

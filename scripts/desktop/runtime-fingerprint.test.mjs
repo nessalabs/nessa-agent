@@ -75,6 +75,17 @@ test("locations, creation order, timestamps and the generated manifest are irrel
   assert.notEqual(runtimeFingerprint(first), original)
 })
 
+test("[ONBOARD-006|test|packaging-ignores-finder-files] the files Finder leaves in a folder it shows are not part of identity", (t) => {
+  const { root } = fixture(t)
+  const original = runtimeFingerprint(root)
+  writeFileSync(join(root, ".DS_Store"), "view")
+  writeFileSync(join(root, "claude-acp/.DS_Store"), "view")
+  assert.equal(runtimeFingerprint(root), original)
+  rmSync(join(root, ".DS_Store"))
+  mkdirSync(join(root, ".DS_Store"))
+  assert.notEqual(runtimeFingerprint(root), original)
+})
+
 test("paths and byte boundaries are part of identity", (t) => {
   const { root } = fixture(t)
   const original = runtimeFingerprint(root)

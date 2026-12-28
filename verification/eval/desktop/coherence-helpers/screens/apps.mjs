@@ -1,3 +1,4 @@
+import { gatewayHost } from "../../../src/desktop-host.mjs"
 import {
   narrowCardFindings,
   readCardParts,
@@ -340,6 +341,29 @@ export const screens = [
       "src/onboarding/ui/setup-chrome.tsx",
       "src/onboarding/ui/setup.css",
       "src/onboarding/ui/setup-gate.tsx",
+    ],
+  },
+  {
+    name: "setup-cannot-start",
+    page: "/setup-preview.html",
+    ready: ".nessa-setup-window",
+    size: { width: 860, height: 600 },
+    open: async (page) => {
+      await page.addInitScript(gatewayHost, {
+        endpoint: "ws://127.0.0.1:9",
+        credential: "unused",
+        setup: true,
+        startup: { revision: 1, state: "failed", message: "" },
+      })
+      await page.goto(new URL("/index.html?surface=setup", page.url()).href)
+      await page.getByRole("button", { name: "Get started" }).click()
+      await page.getByRole("heading", { name: "Nessa can’t start" }).waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: [
+      "src/composition/setup-window.tsx",
+      "src/onboarding/ui/onboarding.tsx",
+      "src/onboarding/ui/setup.css",
     ],
   },
 ]

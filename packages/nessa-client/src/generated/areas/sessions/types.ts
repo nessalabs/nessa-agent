@@ -887,6 +887,26 @@ export interface SessionPermission {
   browser?: SessionBrowserAsk
   /** Present for an agent's request to publish a page: exactly what allowing it publishes. A surface words the card from this, never from argumentsJson. */
   publish?: SessionPublishAsk
+  /** Present when the review is of one plain git push the gateway could read: the commits it would send, as the session's folder is now. Absent says nothing about what the command does; argumentsJson stays what is allowed. */
+  push?: SessionPush
+}
+/** What a waiting git push would send, read from the repository without asking the remote. It is read in the folder the command names, or in the session's. Left out when it can't be told for certain. */
+export interface SessionPush {
+  /** The remote's name, such as origin. */
+  remote: string
+  /** The branch on the remote. */
+  branch: string
+  /** The commits that branch does not have yet, newest first. For a branch the remote is not known to have, those no branch of the remote has. */
+  commits: SessionPushedCommit[]
+  /** How many further commits are left out. */
+  more: number
+}
+/** One commit a push would send. */
+export interface SessionPushedCommit {
+  /** The commit's full id. */
+  id: string
+  /** The first line of its message, cut to 200 characters. */
+  title: string
 }
 /** One review waiting on a person, as a view lists it: its key, who asked, and the start of the tool's name. A view never leaves one out for its size. Read what it shows with reviews.read, and offer no answer until that has loaded. */
 export interface SessionReviewEntry {

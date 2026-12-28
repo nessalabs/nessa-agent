@@ -1,4 +1,6 @@
-use objc2_app_kit::{NSApplication, NSWindow, NSWindowCollectionBehavior};
+use objc2_app_kit::{
+    NSApplication, NSFloatingWindowLevel, NSNormalWindowLevel, NSWindow, NSWindowCollectionBehavior,
+};
 use objc2_foundation::{MainThreadMarker, NSPoint};
 use tauri::WebviewWindow;
 
@@ -14,7 +16,11 @@ pub fn place(window: &WebviewWindow) {
         return;
     };
 
-    native.setLevel(0);
+    native.setLevel(if native.isKeyWindow() {
+        NSNormalWindowLevel
+    } else {
+        NSFloatingWindowLevel
+    });
     if let Some(screen) = native.screen() {
         let visible = screen.visibleFrame();
         let frame = native.frame();
@@ -45,6 +51,17 @@ pub fn reveal(window: &WebviewWindow) {
         NSApplication::sharedApplication(marker).activate();
     }
     native.makeKeyAndOrderFront(None);
+    native.orderFrontRegardless();
+}
+
+pub fn settle(window: &WebviewWindow) {
+    let Ok(handle) = window.ns_window() else {
+        return;
+    };
+    let Some(native) = (unsafe { handle.cast::<NSWindow>().as_ref() }) else {
+        return;
+    };
+    native.setLevel(NSNormalWindowLevel);
 }
 
 pub fn set_above_overlay(window: &WebviewWindow, _above: bool) {
@@ -58,5 +75,5 @@ pub fn set_above_overlay(window: &WebviewWindow, _above: bool) {
     let Some(native) = (unsafe { handle.cast::<NSWindow>().as_ref() }) else {
         return;
     };
-    native.setLevel(3);
+    native.setLevel(NSFloatingWindowLevel);
 }
