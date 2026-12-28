@@ -209,6 +209,9 @@ impl CallerCheck for ServedCallerCheck {
         if claim(&expected) != claimed {
             return Err(CallerRefused::Unauthenticated);
         }
+        if let Some(refusal) = spent {
+            return Err(CallerRefused::Invite(refusal));
+        }
         if !self.first_use(
             &organization,
             frame.proof.nonce,
@@ -216,9 +219,6 @@ impl CallerCheck for ServedCallerCheck {
             now_ms,
         ) {
             return Err(CallerRefused::Unauthenticated);
-        }
-        if let Some(refusal) = spent {
-            return Err(CallerRefused::Invite(refusal));
         }
         match (&frame.call, intent) {
             (Call::Admin { session, .. }, Some(intent)) => {

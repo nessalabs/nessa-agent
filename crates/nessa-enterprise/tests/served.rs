@@ -747,6 +747,11 @@ async fn spec_entorg_034_spent_invite_leaves_no_audit() {
         checker.check(&CHANNEL_B, &used, NOW).await,
         Err(CallerRefused::Invite(Refusal::InviteSpent))
     );
+    assert_eq!(
+        checker.check(&CHANNEL_B, &used, NOW).await,
+        Err(CallerRefused::Invite(Refusal::InviteSpent)),
+        "a spent invite's nonce is not kept"
+    );
     assert_eq!(audited().await, before);
 }
 
