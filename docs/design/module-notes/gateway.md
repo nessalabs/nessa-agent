@@ -273,7 +273,7 @@ process supervision, and so does the conversation service the deletion
 budgets are given to, so on other platforms this would be code nothing can
 reach, which `-D warnings` rejects.
 
-## `crates/nessa-server/src/composition/backup/outbox.rs`
+## `crates/nessa-server-backup/src/backup/outbox.rs`
 
 The device outbox and the environment outbox, read while admission is held.
 

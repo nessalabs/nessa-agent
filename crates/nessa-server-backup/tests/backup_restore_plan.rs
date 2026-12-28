@@ -284,11 +284,11 @@ fn output_failure_is_observable_without_bootstrap() {
         }
     }
     assert_eq!(
-        nessa_server::composition::run_restore_planner(&["--help".into()], &mut Broken),
+        nessa_server_backup::run_restore_planner(&["--help".into()], &mut Broken),
         1
     );
     assert_eq!(
-        nessa_server::composition::run_restore_planner(&[], &mut Broken),
+        nessa_server_backup::run_restore_planner(&[], &mut Broken),
         1
     );
 }

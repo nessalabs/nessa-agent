@@ -15,9 +15,6 @@ use super::serving_restore::{
     merge_published_session, namespace_is_restore_root, remove_imported_stream, serving_has_stream,
     serving_namespace_is_foreign, Merged,
 };
-use crate::conversation::application::{ConversationError, OpenPreparation};
-use crate::core::RunError;
-use crate::timer::clock;
 use nessa_backup::application::{
     binding_from_pointer, confirm_accepted, deliver_historical_commands,
     list_accepted_conversations, open_accepted_conversation, stage_quarantine, AbsentSessionSource,
@@ -35,6 +32,9 @@ use nessa_backup::infrastructure::{
     DirectoryVerificationSource, ExportFormat, FileRestoreAudit, KeyedInventory, OsPublicationIds,
     OsStagingIds, SqliteDeferredSource,
 };
+use nessa_conversation::application::{ConversationError, OpenPreparation};
+use nessa_gateway_host::core::RunError;
+use nessa_timer::clock;
 
 const LATER_INVENTORY_LIMIT: usize = 4 * 1024 * 1024;
 
@@ -511,7 +511,7 @@ fn refused(output: &mut dyn Write, error: RestoreFault) -> u8 {
     )
 }
 
-pub(crate) fn startup_authority(namespace: &Path) -> Result<Option<AcceptedBinding>, RunError> {
+pub fn startup_authority(namespace: &Path) -> Result<Option<AcceptedBinding>, RunError> {
     if namespace_is_restore_root(namespace) {
         return Err(RunError::Restore(
             "this backup is still quarantined and has not been accepted as the authority".into(),
@@ -519,7 +519,7 @@ pub(crate) fn startup_authority(namespace: &Path) -> Result<Option<AcceptedBindi
     }
     let pointer = namespace.join("backup").join("accepted-restore.txt");
     if !pointer.is_file() {
-        if crate::composition::backup::installed_restore(namespace) {
+        if crate::backup::installed_restore(namespace) {
             return Err(RunError::Restore(
                 "this restored backup has lost the pointer that names its accepted tree".into(),
             ));
@@ -627,11 +627,11 @@ impl OpenPreparation for DeferredPreparation {
     }
 }
 
-pub(crate) fn preparation_for(opener: Arc<GatewayDeferredOpen>) -> Arc<dyn OpenPreparation> {
+pub fn preparation_for(opener: Arc<GatewayDeferredOpen>) -> Arc<dyn OpenPreparation> {
     Arc::new(DeferredPreparation(opener))
 }
 
-pub(crate) struct GatewayDeferredOpen {
+pub struct GatewayDeferredOpen {
     namespace: PathBuf,
     binding: AcceptedBinding,
     policy: CedarInventoryPolicy,
@@ -639,11 +639,7 @@ pub(crate) struct GatewayDeferredOpen {
 }
 
 impl GatewayDeferredOpen {
-    pub(crate) fn new(
-        namespace: PathBuf,
-        binding: AcceptedBinding,
-        policy: CedarInventoryPolicy,
-    ) -> Self {
+    pub fn new(namespace: PathBuf, binding: AcceptedBinding, policy: CedarInventoryPolicy) -> Self {
         let deferred = deferred_membership(&binding.live);
         Self {
             namespace,

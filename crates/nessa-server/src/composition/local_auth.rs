@@ -25,6 +25,7 @@ use nessa_enterprise::link::application::ViewCachePersonNames;
 use nessa_gateway::providers::Probe;
 use nessa_gateway_frame::{FollowOpeners, OnConnections};
 use nessa_gateway_simulators::SimulatorsArea;
+use nessa_server_backup::backup::CommittedInventory;
 
 #[cfg(unix)]
 use super::current_agent::{CurrentAgentResolver, CurrentAgentResolverInput};
@@ -53,7 +54,6 @@ use crate::{
         application::{AgentCredentialKind, AgentCredentialSource, AgentProbe},
         infrastructure::{LaunchedAgentCredentials, LocalAgentCredentials, LocalAgentProbe},
     },
-    composition::backup::CommittedInventory,
     conversation::application::{
         AgentBilling, AgentBillings, ConversationAccessPolicyEvaluator, ConversationService,
         McpAppAudit, ReceiverAuthority, ReviewNoticeAuditor, ShareGrants, WatchCatalogue,
@@ -3752,28 +3752,32 @@ fn bind_restored_catalogue_owner(
     hosted_identity_configured: bool,
     artifacts: Option<&nessa_artifacts::infrastructure::SqlArtifactRecords>,
 ) -> Result<(), RunError> {
-    if !super::serving_restore::restore_install_matches(namespace, live) {
+    if !nessa_server_backup::serving_restore::restore_install_matches(namespace, live) {
         return Ok(());
     }
     match store.catalogue_owner() {
-        Ok((organization_id, principal_id)) => super::serving_restore::bind_installed_owner(
-            namespace,
-            &organization_id,
-            &principal_id,
-            artifacts,
-        )
-        .map_err(|error| {
-            RunError::Restore(format!(
-                "restored conversations were not bound to this owner: {error}"
-            ))
-        }),
+        Ok((organization_id, principal_id)) => {
+            nessa_server_backup::serving_restore::bind_installed_owner(
+                namespace,
+                &organization_id,
+                &principal_id,
+                artifacts,
+            )
+            .map_err(|error| {
+                RunError::Restore(format!(
+                    "restored conversations were not bound to this owner: {error}"
+                ))
+            })
+        }
         Err(LocalStoreError::NotInitialized) if hosted_identity_configured => {
             tracing::info!(
                 "skipping local owner rebinding for restored conversations on hosted registry without a local owner",
             );
             artifacts
                 .map_or(Ok(()), |artifacts| {
-                    super::serving_restore::settle_restored_artifacts(namespace, artifacts, None)
+                    nessa_server_backup::serving_restore::settle_restored_artifacts(
+                        namespace, artifacts, None,
+                    )
                 })
                 .map_err(|error| {
                     RunError::Restore(format!("restored artifacts were not settled: {error}"))

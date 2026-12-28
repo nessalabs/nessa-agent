@@ -14,18 +14,6 @@ path = "src/lib.rs"
 name = "nessa"
 path = "src/main.rs"
 
-[[bin]]
-name = "nessa-backup-verify"
-path = "src/backup_verify_main.rs"
-
-[[bin]]
-name = "nessa-backup-plan"
-path = "src/backup_plan_main.rs"
-
-[[bin]]
-name = "nessa-backup-restore"
-path = "src/backup_restore_main.rs"
-
 [features]
 # Terminals in the gateway (docs/design/terminals.md). The helper that links
 # the pinned Ghostty library is a separate cargo invocation
@@ -34,6 +22,7 @@ terminals = ["nessa-gateway-desk/terminals"]
 eval = ["nessa-eval-control/active", "nessa-data/eval", "nessa-enterprise/eval"]
 
 [dependencies]
+nessa-server-backup = { path = "../nessa-server-backup" }
 nessa-auth-adapters = { path = "../nessa-auth-adapters" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
@@ -205,6 +194,7 @@ nessa-webhook-delivery = { path = "../nessa-webhook-delivery", features = ["test
 nessa-webhooks = { path = "../nessa-webhooks", features = ["test-support"] }
 nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-support"] }
 nessa-backup = { path = "../nessa-backup", features = ["test-support"] }
+nessa-server-backup = { path = "../nessa-server-backup", features = ["test-support"] }
 # Plants an unmarked session record. A production build of this crate does not
 # enable it.
 nessa-sdk = { path = "../nessa-sdk", features = ["test-support"] }

@@ -10,9 +10,9 @@ sourceRevision: "79ac9f9d87235002fc63b7ab7bfd77b936031d50"
 sources:
   - crates/nessa-backup/src/application/restore.rs
   - crates/nessa-backup/src/application/gateway_restore.rs
-  - crates/nessa-server/src/composition/restore_command.rs
-  - crates/nessa-server/src/composition/serving_restore.rs
-  - crates/nessa-server/tests/backup/restore.rs
+  - crates/nessa-server-backup/src/restore_command.rs
+  - crates/nessa-server-backup/src/serving_restore.rs
+  - crates/nessa-server-backup/tests/backup/restore.rs
   - crates/nessa-server/tests/backup/gateway_restore.rs
   - docs/design/quarantined-restore.md
   - crates/nessa-backup/src/application/restore_planning.rs
@@ -139,4 +139,4 @@ The abstraction assumes successful policy/audit admission before staging. It omi
 
 ## Further reading
 
-[restore.rs](../../../../crates/nessa-backup/src/application/restore.rs) · [gateway_restore.rs](../../../../crates/nessa-backup/src/application/gateway_restore.rs) · [restore_command.rs](../../../../crates/nessa-server/src/composition/restore_command.rs) · [serving_restore.rs](../../../../crates/nessa-server/src/composition/serving_restore.rs) · [restore.rs](../../../../crates/nessa-server/tests/backup/restore.rs) · [gateway_restore.rs](../../../../crates/nessa-server/tests/backup/gateway_restore.rs) · [quarantined-restore.md](../../../../docs/design/quarantined-restore.md)
+[restore.rs](../../../../crates/nessa-backup/src/application/restore.rs) · [gateway_restore.rs](../../../../crates/nessa-backup/src/application/gateway_restore.rs) · [restore_command.rs](../../../../crates/nessa-server-backup/src/restore_command.rs) · [serving_restore.rs](../../../../crates/nessa-server-backup/src/serving_restore.rs) · [restore.rs](../../../../crates/nessa-server-backup/tests/backup/restore.rs) · [gateway_restore.rs](../../../../crates/nessa-server/tests/backup/gateway_restore.rs) · [quarantined-restore.md](../../../../docs/design/quarantined-restore.md)

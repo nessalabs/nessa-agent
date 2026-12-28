@@ -56,6 +56,7 @@ debug = "line-tables-only"
 # was the profile.
 [profile.dev.package."*"]
 opt-level = 2
+debug = 0
 
 [patch.crates-io]
 wry = { git = "https://github.com/nessalabs/wry", rev = "c35f56ee1554a3119e275f98c67db57037cb532a" }

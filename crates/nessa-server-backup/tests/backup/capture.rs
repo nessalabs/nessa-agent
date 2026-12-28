@@ -1,4 +1,4 @@
-use crate::conversation::domain::Creation;
+use nessa_conversation::domain::Creation;
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -6,13 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 
-use crate::composition::backup::CommittedInventory;
-use crate::conversation::application::{
-    AccessAsk, AccessDecision, ConversationAccessPolicyEvaluator, ConversationCaller,
-    ConversationError, ConversationRepository, ReceiverAuthority, ShareConversation,
-    ShareGrantChange, ShareGrantTransition, ShareGrants,
-};
-use crate::conversation::domain::{Capabilities, Conversation, ReceiverBinding, ShareAccess};
+use crate::backup::CommittedInventory;
 use nessa_auth::application::dto::{CredentialGrantDto, CredentialMetadataDto, ResourceDto};
 use nessa_auth::application::ports::{AccessReader, AccessSnapshot, Clock, PortFuture};
 use nessa_auth::domain::{
@@ -26,6 +20,12 @@ use nessa_backup::application::{
 };
 use nessa_backup::domain::{DeletionFence, DeletionLog};
 use nessa_backup::infrastructure::CedarInventoryPolicy;
+use nessa_conversation::application::{
+    AccessAsk, AccessDecision, ConversationAccessPolicyEvaluator, ConversationCaller,
+    ConversationError, ConversationRepository, ReceiverAuthority, ShareConversation,
+    ShareGrantChange, ShareGrantTransition, ShareGrants,
+};
+use nessa_conversation::domain::{Capabilities, Conversation, ReceiverBinding, ShareAccess};
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
 use nessa_session_view::fence_capture::{FenceCapture, FenceCaptureError};
@@ -589,7 +589,7 @@ impl FenceCapture for FailingCapture {
 
 #[tokio::test]
 async fn a_failed_inventory_capture_leaves_the_revoke() {
-    use crate::conversation::application::ShareGrants;
+    use nessa_conversation::application::ShareGrants;
     let namespace = tempfile::tempdir().unwrap();
     let root = namespace.path();
     let private = root.join("conversations");

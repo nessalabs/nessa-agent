@@ -18,6 +18,7 @@ export const cleanRust = [
   "verification/external-events/",
   "src-tauri/",
   "crates/nessa-server/",
+  "crates/nessa-server-backup/",
   "crates/nessa-gateway/",
   "crates/nessa-gateway-host/",
   "crates/nessa-gateway-machines/",

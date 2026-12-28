@@ -1,0 +1,68 @@
+[package]
+name = "nessa-server-backup"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+description = "Nessa gateway backup, verification, restore planning, and restore composition"
+
+[package.metadata.nessa]
+adapter = true
+
+[lib]
+name = "nessa_server_backup"
+path = "src/lib.rs"
+
+[[bin]]
+name = "nessa-backup-verify"
+path = "src/backup_verify_main.rs"
+
+[[bin]]
+name = "nessa-backup-plan"
+path = "src/backup_plan_main.rs"
+
+[[bin]]
+name = "nessa-backup-restore"
+path = "src/backup_restore_main.rs"
+
+[features]
+test-support = []
+
+[dependencies]
+async-trait = "0.1"
+nessa-artifacts = { path = "../nessa-artifacts" }
+nessa-attachments = { path = "../nessa-attachments" }
+nessa-auth = { path = "../nessa-auth" }
+nessa-backup = { path = "../nessa-backup" }
+nessa-conversation = { path = "../nessa-conversation" }
+nessa-conversation-stores = { path = "../nessa-conversation-stores" }
+nessa-data = { path = "../nessa-data" }
+nessa-gateway-host = { path = "../nessa-gateway-host" }
+nessa-issues = { path = "../nessa-issues" }
+nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
+nessa-sdk = { path = "../nessa-sdk" }
+nessa-session-view = { path = "../nessa-session-view" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+nessa-timer = { path = "../nessa-timer" }
+nessa-types = { path = "../nessa-types" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
+nessa-backup = { path = "../nessa-backup", features = ["test-support"] }
+nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
+nessa-sdk = { path = "../nessa-sdk", features = ["test-support"] }
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
+nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+sha2 = "0.10"
+tempfile = "3"
+time = "0.3"
+uuid = { version = "1", features = ["v4"] }
+
+[lints]
+workspace = true

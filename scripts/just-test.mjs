@@ -219,6 +219,27 @@ function hasNextest() {
   return probe.status === 0
 }
 
+function hasSccache() {
+  const probe = spawnSync("sccache", ["--version"], { stdio: "ignore" })
+  return probe.status === 0
+}
+
+export function cargoStepEnv(cmd, args, baseEnv, useSccache) {
+  if (
+    !useSccache ||
+    cmd !== "cargo" ||
+    args[0] === "kani" ||
+    Object.hasOwn(baseEnv, "RUSTC_WRAPPER")
+  ) {
+    return undefined
+  }
+  return {
+    ...baseEnv,
+    RUSTC_WRAPPER: "sccache",
+    CARGO_INCREMENTAL: "0",
+  }
+}
+
 function hasNessaDocs(root) {
   if (process.env.NESSA_DOCS_ROOT) return true
   return existsSync(join(root, "..", "nessa-docs"))
@@ -519,6 +540,8 @@ function runSteps(command, steps, root) {
     return 0
   }
 
+  const useSccache =
+    steps.some((step) => step.cmd === "cargo" && step.args[0] !== "kani") && hasSccache()
   const results = []
   const totalStart = process.hrtime.bigint()
 
@@ -526,7 +549,9 @@ function runSteps(command, steps, root) {
     process.stderr.write(`→ [${step.name}] ${step.cmd} ${step.args.join(" ")}\n`)
     const start = process.hrtime.bigint()
     const launch = resolveCommand(step.cmd, step.args, root)
-    const res = spawnSync(launch.file, launch.args, launch.options)
+    const env = cargoStepEnv(step.cmd, step.args, process.env, useSccache)
+    const options = env ? { ...launch.options, env } : launch.options
+    const res = spawnSync(launch.file, launch.args, options)
     const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6
     results.push({ name: step.name, elapsedMs, status: res.status ?? 1 })
     if (res.error) {

@@ -4,12 +4,7 @@ use std::path::Path;
 use async_trait::async_trait;
 use nessa_attachments::domain::Attachment;
 
-use crate::composition::backup::{capture_namespace, OUTBOX_BYTES, OUTBOX_FILES};
-use crate::conversation::application::ChannelStore;
-use crate::conversation::domain::{
-    Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
-    ChannelPath, ChannelResources,
-};
+use crate::backup::{capture_namespace, OUTBOX_BYTES, OUTBOX_FILES};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_backup::application::{
     accepted_tree_matches, QuarantineLayout, RestoreAudit, RestoreEvidence,
@@ -27,6 +22,11 @@ use nessa_backup::infrastructure::ExportFormat;
 use nessa_backup::infrastructure::{
     jsonl_cut, path_sensitivity, DirectoryPublisher, DirectoryQuarantine,
     DirectoryVerificationSource, FileDeletionLog, FileRestoreAudit,
+};
+use nessa_conversation::application::ChannelStore;
+use nessa_conversation::domain::{
+    Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
+    ChannelPath, ChannelResources,
 };
 use nessa_conversation_stores::infrastructure::LocalChannelStore;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
@@ -1955,7 +1955,7 @@ fn a_directory_pin_does_not_read_the_body() {
     fs::write(&path, &body).unwrap();
     #[cfg(target_os = "linux")]
     let before = thread_bytes_read();
-    let mut file = crate::composition::backup::open_at_cut(&path).unwrap();
+    let mut file = crate::backup::open_at_cut(&path).unwrap();
     #[cfg(target_os = "linux")]
     {
         let read = thread_bytes_read().saturating_sub(before);
