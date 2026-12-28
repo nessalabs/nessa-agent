@@ -32,11 +32,11 @@ export interface PageLimits {
   readonly idCharacters: number
   readonly titleCharacters: number
   readonly addressCharacters: number
+  readonly isProject: (id: string) => boolean
 }
 
 const roomBytes = 56 * 1024
 
-const project = /^(default|ch_[a-z2-7]{10})$/
 const encoder = new TextEncoder()
 
 function cut(title: string, most: number): string {
@@ -79,7 +79,7 @@ export function toldPages(options: {
     return kept
   }
   const tabs = options.tabs
-    .filter((tab) => project.test(tab.project) && canBeTold(tab.url))
+    .filter((tab) => limits.isProject(tab.project) && canBeTold(tab.url))
     .map((tab) => ({
       projectId: tab.project,
       pageId: `${options.windowId}:${tab.key}`.slice(0, limits.idCharacters),

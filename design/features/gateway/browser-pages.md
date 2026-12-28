@@ -25,7 +25,7 @@ say it, as [the window it shows](desk-area.md) is.
 - **BROWSERPAGES-006**: Only web pages are told, none whose address carries a password, each address once with its latest visit, and never more than one message holds. A tab older than the known history counts as visited no later than it.
   Required scenarios: latest-visit, only-pages, fits-one-message, restored-tab
 - **BROWSERPAGES-007**: Many changes at once are told once, no change is told twice to one connection, and a new connection is told again. While only titles change, telling waits longer; a page that comes or goes never does. A history that can't be read keeps the one read before.
-  Required scenarios: once-for-many-changes, history-changed, connected-again, once-after-a-failure, only-titles, moved-between-projects, cleared-after-a-title, history-unread
+  Required scenarios: once-for-many-changes, history-changed, connected-again, once-after-a-failure, while-connecting, only-titles, moved-between-projects, cleared-after-a-title, history-unread
 
 ## Plan
 

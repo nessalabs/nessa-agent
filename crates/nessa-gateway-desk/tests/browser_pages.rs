@@ -5,6 +5,7 @@ use nessa_contract_desk::methods::{BrowserPagesList, WindowPublishBrowserPages};
 use nessa_gateway_desk::{BrowserPagesArea, NoProject, SeesProjects};
 use nessa_gateway_frame::testing::{ask, owner_on, person, Happened, Said, StandInConnection};
 use nessa_gateway_frame::{Caller, ConnectionIds, OnConnection, UntilItEnds};
+use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use serde_json::{json, Value};
 
 const SITE: &str = "default";
@@ -193,6 +194,7 @@ async fn spec_browserpages_004_more_than_fits() {
     let list = desk.list("ada", SITE).await.unwrap();
     let listed = list["items"].as_array().unwrap().len();
     assert!((25..40).contains(&listed));
+    assert!(list["items"].to_string().len() <= LISTED_ROOM_BYTES);
     assert_eq!(list["complete"], false);
     let cut = json!({ "requestId": "r", "tabs": [], "visits": [], "complete": false });
     desk.publish_all(&window, cut).await.unwrap();

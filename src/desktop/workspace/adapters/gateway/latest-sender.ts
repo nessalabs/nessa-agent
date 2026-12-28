@@ -59,11 +59,11 @@ export function latestSender<Client extends WatchedClient, Value>(options: {
     sending = true
     try {
       do {
-        owed = false
         options.starting?.()
         const client = await options.connected()
         watch(client)
         const { value } = latest
+        owed = false
         try {
           await options.send(client, value)
         } catch (error) {

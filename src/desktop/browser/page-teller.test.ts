@@ -13,7 +13,10 @@ const tab = (url: string, title = ""): OpenTab => ({
   title,
 })
 
-function setup(history: () => Promise<VisitPage | null> = async () => null) {
+function setup(
+  history: () => Promise<VisitPage | null> = async () => null,
+  open: Promise<void> = Promise.resolve(),
+) {
   const sent: Sent[] = []
   const timers: { ms: number; run: () => void }[] = []
   let changed = () => {}
@@ -35,7 +38,7 @@ function setup(history: () => Promise<VisitPage | null> = async () => null) {
   }
   const teller = pageTeller({
     windowId: "w",
-    connected: async () => client,
+    connected: () => open.then(() => client),
     after(ms, run) {
       const timer = { ms, run }
       timers.push(timer)
@@ -134,6 +137,18 @@ describe("telling the gateway what the browser shows", () => {
     await desk.settle()
     await desk.settle()
     expect(desk.sent).toHaveLength(2)
+  })
+
+  it("[BROWSERPAGES-007|test|while-connecting] sends once what came while it was still connecting", async () => {
+    let connect = () => {}
+    const desk = setup(undefined, new Promise<void>((resolve) => (connect = resolve)))
+    desk.teller.show([tab("https://a.com/")])
+    await desk.settle()
+    desk.teller.show([tab("https://b.com/")])
+    await desk.settle()
+    connect()
+    await desk.settle()
+    expect(desk.sent.map(addresses)).toEqual([["https://b.com/"]])
   })
 
   it("[BROWSERPAGES-007|test|only-titles] waits longer while only titles change, and not for a new page", async () => {

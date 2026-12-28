@@ -25,6 +25,10 @@ export const browserPageBounds = {
   idCharacters: bounds.maxBrowserPageIdCharacters,
   titleCharacters: bounds.maxBrowserPageTitleCharacters,
   addressCharacters: bounds.maxBrowserPageAddressCharacters,
+  isProject(id: string): boolean {
+    const shape = productShape("Project")?.properties?.projectId
+    return shape !== undefined && mismatch(id, shape, "projectId") === undefined
+  },
 } as const
 
 export const artifactBounds = {
