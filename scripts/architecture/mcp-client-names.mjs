@@ -7,6 +7,7 @@ const CLIENT = /\bnessa_mcp_client\b/
 export function namesMcpClient(path, text, inTests = false) {
   if (inTests || !isRustProduct(path)) return false
   if (ITS_OWN.some((crate) => path.startsWith(crate))) return false
+  if (!text.includes("nessa_mcp_client")) return false
   return CLIENT.test(withoutRustCommentsAndStrings(text))
 }
 
