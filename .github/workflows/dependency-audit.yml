@@ -1,0 +1,78 @@
+name: Dependency audit
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  rust-audit:
+    name: Rust dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2
+        with:
+          tool: cargo-audit
+      - name: Audit Cargo.lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=0
+          cargo audit > "$RUNNER_TEMP/cargo-audit.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/cargo-audit.log"
+          {
+            echo "## Rust dependency audit"
+            echo '```'
+            cat "$RUNNER_TEMP/cargo-audit.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+  js-audit:
+    name: JavaScript dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Enable pinned pnpm
+        id: pnpm
+        shell: bash
+        run: |
+          set -euo pipefail
+          corepack enable
+          for attempt in 1 2 3 4; do
+            if corepack install; then exit 0; fi
+            [ "$attempt" = 4 ] && exit 1
+            sleep $((attempt * 10))
+          done
+      - name: Audit root pnpm workspace
+        if: ${{ !cancelled() && steps.pnpm.outcome == 'success' }}
+        shell: bash
+        run: pnpm audit --audit-level=high
+      - name: Audit claude-acp harness
+        if: ${{ !cancelled() }}
+        working-directory: crates/nessa-sdk/harnesses/claude-acp
+        shell: bash
+        run: npm audit --package-lock-only --audit-level=high
+      - name: Audit codex-acp harness
+        if: ${{ !cancelled() }}
+        working-directory: crates/nessa-sdk/harnesses/codex-acp
+        shell: bash
+        run: npm audit --package-lock-only --audit-level=high
+      - name: Audit local-auth harness
+        if: ${{ !cancelled() }}
+        working-directory: .github/harnesses/local-auth
+        shell: bash
+        run: npm audit --package-lock-only --audit-level=high
