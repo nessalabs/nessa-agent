@@ -232,7 +232,7 @@ export function WebhookCreateDialog({
           <>
             <Button
               type="button"
-              variant="outline"
+              variant="tinted"
               disabled={busy}
               data-webhooks="secret-later"
               onClick={() => onOpenChange(false)}
@@ -256,7 +256,7 @@ export function WebhookCreateDialog({
           <>
             <Button
               type="button"
-              variant="outline"
+              variant="tinted"
               disabled={busy}
               onClick={() => onOpenChange(false)}
             >

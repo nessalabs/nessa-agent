@@ -11,16 +11,21 @@ import {
   type GatewaySnapshot,
 } from "../../workspace"
 import { GatewaysTab } from "./gateways-tab"
+import { SettingsHeaderPlace } from "./settings-controls"
 import { GatewayRegistryProvider } from "./settings-wiring"
 
 let root: Root
 let host: HTMLDivElement
+let header: HTMLDivElement
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   host = document.createElement("div")
   document.body.append(host)
-  root = createRoot(host)
+  header = document.createElement("div")
+  const page = document.createElement("div")
+  host.append(header, page)
+  root = createRoot(page)
 })
 
 afterEach(async () => {
@@ -84,7 +89,9 @@ describe("GatewaysTab", () => {
     await act(async () =>
       root.render(
         <GatewayRegistryProvider registry={registry}>
-          <GatewaysTab />
+          <SettingsHeaderPlace.Provider value={header}>
+            <GatewaysTab />
+          </SettingsHeaderPlace.Provider>
         </GatewayRegistryProvider>,
       ),
     )
@@ -98,13 +105,15 @@ describe("GatewaysTab", () => {
     )
   })
 
-  it("places Connect at the top, opens a modal dialog, and submits a remote gateway", async () => {
+  it("places Connect on the title line, opens a modal dialog, and submits a remote gateway", async () => {
     const add = vi.fn(async () => localGateway)
     const registry = stubRegistry({ add })
     await act(async () =>
       root.render(
         <GatewayRegistryProvider registry={registry}>
-          <GatewaysTab />
+          <SettingsHeaderPlace.Provider value={header}>
+            <GatewaysTab />
+          </SettingsHeaderPlace.Provider>
         </GatewayRegistryProvider>,
       ),
     )
@@ -114,6 +123,7 @@ describe("GatewaysTab", () => {
 
     const connectBtn = host.querySelector<HTMLButtonElement>("[data-gateway-connect]")
     expect(connectBtn?.textContent).toBe("Connect")
+    expect(header.contains(connectBtn)).toBe(true)
     await act(async () => connectBtn?.click())
 
     const dialog = document.querySelector("[data-gateway-dialog]")
@@ -149,7 +159,9 @@ describe("GatewaysTab", () => {
     await act(async () =>
       root.render(
         <GatewayRegistryProvider registry={registry}>
-          <GatewaysTab />
+          <SettingsHeaderPlace.Provider value={header}>
+            <GatewaysTab />
+          </SettingsHeaderPlace.Provider>
         </GatewayRegistryProvider>,
       ),
     )
@@ -181,7 +193,9 @@ describe("GatewaysTab", () => {
     await act(async () =>
       root.render(
         <GatewayRegistryProvider registry={registry}>
-          <GatewaysTab />
+          <SettingsHeaderPlace.Provider value={header}>
+            <GatewaysTab />
+          </SettingsHeaderPlace.Provider>
         </GatewayRegistryProvider>,
       ),
     )
@@ -225,7 +239,9 @@ describe("GatewaysTab", () => {
     await act(async () =>
       root.render(
         <GatewayRegistryProvider registry={registry}>
-          <GatewaysTab />
+          <SettingsHeaderPlace.Provider value={header}>
+            <GatewaysTab />
+          </SettingsHeaderPlace.Provider>
         </GatewayRegistryProvider>,
       ),
     )
@@ -287,7 +303,9 @@ describe("GatewaysTab", () => {
     await act(async () =>
       root.render(
         <GatewayRegistryProvider registry={registry}>
-          <GatewaysTab />
+          <SettingsHeaderPlace.Provider value={header}>
+            <GatewaysTab />
+          </SettingsHeaderPlace.Provider>
         </GatewayRegistryProvider>,
       ),
     )
@@ -316,7 +334,7 @@ describe("GatewaysTab", () => {
     await press("delete")
     expect(port.delete).not.toHaveBeenCalled()
     expect(document.querySelector("[data-row-question]")?.textContent).toContain(
-      "everything on it is deleted",
+      "everything on it",
     )
     await click('[data-row-action="keep"]')
     expect(port.delete).not.toHaveBeenCalled()
@@ -357,7 +375,8 @@ describe("GatewaysTab", () => {
     const port = await show({ items: [studio] })
     const row = host.querySelector(`[data-cloud-box="${studio.boxId}"]`)
     expect(row?.textContent).toContain("may hold your work")
-    expect(row?.textContent).toContain("cost money")
+    expect(row?.textContent).toContain("May still run")
+    expect(host.textContent).toContain("Machines cost money while they run.")
     await press("tryAgain")
     expect(port.tryAgain).toHaveBeenCalledWith(studio)
     expect(port.list).toHaveBeenCalledTimes(2)
@@ -373,7 +392,7 @@ describe("GatewaysTab", () => {
     await settle()
     const row = host.querySelector("[data-cloud-box]")?.textContent
     expect(row).toContain("Something may have changed")
-    expect(row).toContain("cost money")
+    expect(row).toContain("May still run")
   })
 
   it("says on the row what the cloud refused", async () => {
@@ -469,7 +488,7 @@ describe("GatewaysTab", () => {
   it("lists machines that nobody Nessa knows has, with a link to their cloud", async () => {
     await show({ otherMachines: [{ cloud: "boat", id: "vm-old" }], unread: ["agent37"] })
     expect(host.querySelector('[data-other-machine="vm-old"]')).not.toBeNull()
-    expect(host.textContent).toContain("One may be a Cloud Box from an older Nessa")
+    expect(host.textContent).toContain("These may cost money")
     expect(host.querySelector('a[href="https://boat.dev"]')).not.toBeNull()
     expect(host.textContent).toContain("couldn’t list your machines on Agent37")
   })

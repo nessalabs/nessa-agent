@@ -349,7 +349,7 @@ export const sentences = {
   unreachable: "Gateway unreachable",
   notConfigured: "This gateway isn't managing MCP servers.",
   empty: "No servers yet",
-  managed: "Managed by Nessa",
+  managed: "Built in",
   local: "Local",
   commandInConfig: "Change it in the gateway's config.json.",
   openConfig: "Open config.json",
@@ -384,7 +384,7 @@ export const sentences = {
   discoveryFailed: "Authorization did not finish. No token was stored.",
   authorizationIncomplete:
     "Authorization was sent and the answer was not kept. Authorize again before using the server.",
-  consentNeeded: "Consent needed",
+  consentNeeded: "Needs sign-in",
   pendingConsent: "Waiting for consent",
   tokenExpired: "Token expired",
   refreshFailing: "Refresh failing",
@@ -430,7 +430,7 @@ export const sentences = {
     `${sharedCount(count)}. Only the first can be removed here, and none edited.`,
   formShared: (name: string) =>
     `${quoted(name)} is now stored more than once, so the form was closed.`,
-  notOffered: "Not offered",
+  notOffered: "Off",
   storedValueCleared: "Enter a value, or keep the stored one",
   valuesCleared: "Enter a value, or keep the stored one.",
   keepStored: "Keep stored value",

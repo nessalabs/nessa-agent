@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { cloudProvider, type Cloud } from "../../clouds/model/clouds"
 import {
   cloudBoxActions,
-  cloudBoxNote,
+  cloudBoxNotes,
   cloudBoxRefusalWords,
   connectedBoxDetail,
   hasNoCloudBoxes,
@@ -29,8 +29,8 @@ function wordsOf(error: unknown): string {
   )
 }
 
-export function noteOf(box: CloudBox): string | undefined {
-  return cloudBoxNote(box, cloudProvider(box.cloud).name)
+export function notesOf(box: CloudBox): readonly string[] {
+  return cloudBoxNotes(box, cloudProvider(box.cloud).name)
 }
 
 export function useCloudBoxes(
@@ -89,16 +89,18 @@ const actionFaces: Record<
 > = {
   tryAgain: { label: "Try again", icon: "refresh" },
   connect: { label: "Connect", icon: "connections" },
-  takeOff: { label: "Remove from list", icon: "disconnect" },
+  takeOff: { label: "Remove", icon: "disconnect" },
 }
 
 function deleteWords(box: CloudBox | undefined): string {
-  if (box?.state === "failed") return "It has no machine. Only its entry goes."
-  const more = box?.extraMachines.length ? ` So is ${box.extraMachines.join(", ")}.` : ""
+  if (box?.state === "failed") return "It has no machine, so only its entry goes."
+  const more = box?.extraMachines.length
+    ? ` So does ${box.extraMachines.join(", ")}.`
+    : ""
   const what =
     box?.state === "asking"
-      ? "Any machine it got, and everything on it, is deleted."
-      : "Its machine and everything on it is deleted."
+      ? "Any machine it got, and everything on it, goes too."
+      : "Its machine and everything on it goes too."
   return `${what}${more} This can’t be undone.`
 }
 
@@ -141,7 +143,7 @@ export function CloudBoxRow({ box, act }: { box: CloudBox; act: Act }) {
       setBusy(false)
     }
   }
-  const said = connectedBoxDetail(refused, noteOf(box)) || "Not connected to this window."
+  const said = connectedBoxDetail(refused, notesOf(box)) || "Not connected"
   return (
     <ItemRow
       data-cloud-box={box.boxId}
@@ -206,8 +208,7 @@ export function OtherMachinesGroup({
         <span className="settings-machines-note">
           {machines.length > 0 ? (
             <>
-              Nessa can’t tell whose these are. One may be a Cloud Box from an older
-              Nessa. They may cost money. Delete the ones you don’t need on{" "}
+              These may cost money. Delete the ones you don’t need on{" "}
               <CloudSites clouds={clouds} />.{" "}
             </>
           ) : null}

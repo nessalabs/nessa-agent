@@ -187,7 +187,7 @@ describe("the settings catalogue", () => {
   })
 
   it("names every category by its label", () => {
-    expect(settingsCategory("privacy").label).toBe("Privacy & Permissions")
+    expect(settingsCategory("privacy").label).toBe("Privacy and permissions")
   })
 
   it("[WORKSP-004|test|settings-device-vs-workspace-split] classifies every category as device or workspace and formats kind and page titles", () => {

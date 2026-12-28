@@ -15,6 +15,7 @@ import {
   GatewayRegistryError,
   cloudBoxActions,
   connectedBoxDetail,
+  mayCost,
   gatewayStatusLabel,
   type GatewaySnapshot,
 } from "../../workspace"
@@ -25,11 +26,11 @@ import {
   OtherMachinesGroup,
   deleteChoice,
   lostMachineChoices,
-  noteOf,
+  notesOf,
   useCloudBoxes,
 } from "./cloud-box-rows"
 import { RowActions, type RowChoice } from "./row-actions"
-import { Group, ItemRow } from "./settings-controls"
+import { Group, ItemRow, SettingsHeaderAction } from "./settings-controls"
 import { MachineGlyph, SshHostsGroup } from "./ssh-hosts-group"
 import { GatewayRegistryContext } from "./settings-wiring"
 
@@ -199,7 +200,7 @@ export function GatewaysTab() {
 
   return (
     <>
-      <div className="settings-page-actions">
+      <SettingsHeaderAction>
         <Button
           ref={connectButtonRef}
           type="button"
@@ -210,9 +211,16 @@ export function GatewaysTab() {
         >
           Connect
         </Button>
-      </div>
+      </SettingsHeaderAction>
 
-      <Group leading>
+      <Group
+        leading
+        note={
+          cloudBoxes.items.some(mayCost) || gateways.some(({ cloudBox }) => cloudBox)
+            ? "Machines cost money while they run."
+            : undefined
+        }
+      >
         {gateways
           .filter((gateway) => !gateway.sshHost)
           .map((gateway) => {
@@ -228,7 +236,7 @@ export function GatewaysTab() {
               cloudBoxActions(box).includes("tryAgain")
             const failure =
               rowError?.of === gateway.gatewayId ? rowError.says : gateway.detail
-            const said = connectedBoxDetail(failure, box && noteOf(box))
+            const said = connectedBoxDetail(failure, box ? notesOf(box) : [])
             return (
               <ItemRow
                 key={gateway.gatewayId}
@@ -246,12 +254,18 @@ export function GatewaysTab() {
                 label={gateway.label}
                 detail={
                   gateway.isLocal ? (
-                    `Local host · ${gatewayStatusLabel(gateway.status)}`
+                    gatewayStatusLabel(gateway.status)
                   ) : (
-                    <span aria-live="polite">
-                      {`${cloudBox ? cloudProvider(cloudBox.cloud).name : gateway.url} · ${gatewayStatusLabel(gateway.status)}${
-                        said ? ` — ${said}` : ""
-                      }`}
+                    <span aria-live="polite" title={cloudBox ? undefined : gateway.url}>
+                      {[
+                        cloudBox && cloudProvider(cloudBox.cloud).name,
+                        cloudBox && said && gateway.status === "connected"
+                          ? undefined
+                          : gatewayStatusLabel(gateway.status),
+                        said,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                   )
                 }
@@ -369,12 +383,7 @@ export function GatewaysTab() {
         data-gateway-dialog=""
         footer={
           <>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={closeConnect}
-            >
+            <Button type="button" variant="tinted" disabled={busy} onClick={closeConnect}>
               Cancel
             </Button>
             <Button

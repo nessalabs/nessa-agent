@@ -722,14 +722,16 @@ button.teams-item,
 }
 
 .teams-people-search {
-  flex: 1;
+  flex: 0 1 240px;
   min-width: 0;
+  margin-inline-start: auto;
 }
 
 .teams-people-bar {
   display: flex;
   align-items: center;
-  margin-top: 8px;
+  gap: 12px;
+  margin-bottom: 8px;
 }
 
 .teams-people-list {

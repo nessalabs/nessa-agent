@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from "react"
+import { EmptyState } from "@nessa-ui/react/empty-state"
 import { useVisibilityPoll } from "../../../../clock"
 import type { Shown } from "../../../teams"
 import { DesktopIcon } from "../../../ui/icons"
@@ -15,10 +16,10 @@ export function EnterpriseTab() {
   const workspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
   if (!gateway)
     return (
-      <div className="settings-empty">
-        <DesktopIcon name="teams" />
-        <p>Connect a gateway to view its enterprise.</p>
-      </div>
+      <EmptyState
+        media={<DesktopIcon name="teams" />}
+        title="Connect a gateway to view its enterprise"
+      />
     )
   return <Enterprise key={workspaceId} gateway={gateway} workspaceId={workspaceId} />
 }
