@@ -348,6 +348,12 @@ async fn gateway_child() {
             registry: auth.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             receivers: receivers.clone(),
+            phone_alerts: Arc::new(
+                nessa_device_pairing::alerts::infrastructure::FilePhoneAlerts::open(
+                    root,
+                    Arc::new(SystemClock),
+                ),
+            ),
             clock: Arc::new(SystemClock),
             deadline_clock: RuntimeDependencies::default().clock,
             gateway: Resource::new(

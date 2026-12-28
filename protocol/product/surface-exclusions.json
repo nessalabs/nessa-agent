@@ -111,5 +111,7 @@
   "localPages.request": "A page that runs on this computer, for the person's own phone. An agent or a command line on this computer asks the page itself.",
   "localPages.read": "A page that runs on this computer, for the person's own phone. An agent or a command line on this computer asks the page itself.",
   "window.publishBrowserPages": "What a desktop window's browser shows, which only that window knows.",
-  "browserPages.list": "The person's own browsing, for their own phone. An agent asks for the tabs it was given."
+  "browserPages.list": "The person's own browsing, for their own phone. An agent asks for the tabs it was given.",
+  "phoneAlerts.set": "A phone's own push token, which only that phone has.",
+  "phoneAlerts.remove": "A phone's own push token, which only that phone has."
 }

@@ -250,6 +250,16 @@
         }
       ]
     },
+    "phoneAlerts.set": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["device_not_paired", "audit_unavailable"]
+    },
+    "phoneAlerts.remove": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["device_not_paired", "audit_unavailable"]
+    },
     "pairings.create": {
       "changes": true,
       "repeat": "once",

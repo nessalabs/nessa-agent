@@ -173,7 +173,7 @@ mod tests {
         });
         let waker = Waker::from(observer.clone());
         let mut watch = CatalogueChangeWatch::new(signal.clone(), Box::new(Registration));
-        let mut wait = Box::pin(watch.changed());
+        let mut wait = std::pin::pin!(watch.changed());
         assert!(matches!(
             wait.as_mut().poll(&mut Context::from_waker(&waker)),
             Poll::Pending
@@ -201,18 +201,18 @@ mod tests {
         let signal = Arc::new(CatalogueChangeSignal::default());
         let mut watch = CatalogueChangeWatch::new(signal.clone(), Box::new(Registration));
         let waker = Waker::from(Arc::new(PanickingWake));
-        let mut wait = Box::pin(watch.changed());
-        assert!(matches!(
-            wait.as_mut().poll(&mut Context::from_waker(&waker)),
-            Poll::Pending
-        ));
-        signal.close();
-        drop(wait);
+        {
+            let mut wait = std::pin::pin!(watch.changed());
+            assert!(matches!(
+                wait.as_mut().poll(&mut Context::from_waker(&waker)),
+                Poll::Pending
+            ));
+            signal.close();
+        }
         signal.publish();
+        let mut wait = std::pin::pin!(watch.changed());
         assert!(matches!(
-            Box::pin(watch.changed())
-                .as_mut()
-                .poll(&mut Context::from_waker(Waker::noop())),
+            wait.as_mut().poll(&mut Context::from_waker(Waker::noop())),
             Poll::Ready(CatalogueWatchState::Closed)
         ));
     }
@@ -222,7 +222,7 @@ mod tests {
         let signal = Arc::new(CatalogueChangeSignal::default());
         signal.close_before_wait.store(true, Ordering::SeqCst);
         let mut watch = CatalogueChangeWatch::new(signal, Box::new(Registration));
-        let mut wait = Box::pin(watch.changed());
+        let mut wait = std::pin::pin!(watch.changed());
         assert!(matches!(
             wait.as_mut().poll(&mut Context::from_waker(Waker::noop())),
             Poll::Ready(CatalogueWatchState::Closed)

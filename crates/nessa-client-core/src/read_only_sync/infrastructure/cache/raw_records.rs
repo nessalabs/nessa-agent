@@ -203,7 +203,7 @@ pub(super) fn insert_records(connection: &Connection, plan: &CommitPlan) -> Resu
             .map_err(|error| match &error {
                 Error::SqliteFailure(code, _)
                     if matches!(
-                        code.extended_code,
+                        code.extended_code.get(),
                         ffi::SQLITE_CONSTRAINT_PRIMARYKEY | ffi::SQLITE_CONSTRAINT_UNIQUE
                     ) =>
                 {

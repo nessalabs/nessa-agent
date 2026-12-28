@@ -78,6 +78,12 @@ impl Namespace {
             registry: Arc::new(SignInStore::new(file)),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             receivers: self.receivers(),
+            phone_alerts: Arc::new(
+                nessa_device_pairing::alerts::infrastructure::FilePhoneAlerts::open(
+                    &self.root(),
+                    Arc::new(SystemClock),
+                ),
+            ),
             clock: Arc::new(SystemClock),
             deadline_clock: RuntimeDependencies::default().clock,
             gateway: Resource::new(

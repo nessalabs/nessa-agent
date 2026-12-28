@@ -236,6 +236,18 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     requestId: false,
     errors: ["pairing_not_found", "pairing_conflict", "pairing_ineligible"],
   },
+  "phoneAlerts.set": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["device_not_paired", "audit_unavailable"],
+  },
+  "phoneAlerts.remove": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["device_not_paired", "audit_unavailable"],
+  },
   "pairings.create": {
     changes: true,
     repeat: "once",

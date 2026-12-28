@@ -31,6 +31,14 @@
     {
       "method": "remoteGateways.getCredential",
       "reason": "A remote gateway's credential is a secret for Nessa's own clients: the app's listener and `nessa host update`. No agent, CLI call or MCP tool is answered one."
+    },
+    {
+      "method": "phoneAlerts.set",
+      "reason": "A phone's own push token, which only that phone has."
+    },
+    {
+      "method": "phoneAlerts.remove",
+      "reason": "A phone's own push token, which only that phone has."
     }
   ],
   "methods": [

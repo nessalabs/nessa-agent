@@ -134,6 +134,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "phones.getEndpoint",
     "phones.authorize",
     "phones.getAuthorization",
+    "phoneAlerts.set",
+    "phoneAlerts.remove",
     "pairings.create",
     "pairings.list",
     "pairings.get",
@@ -688,6 +690,8 @@ pub enum ProductMethod {
     PhonesGetEndpoint,
     PhonesAuthorize,
     PhonesGetAuthorization,
+    PhoneAlertsSet,
+    PhoneAlertsRemove,
     PairingsCreate,
     PairingsList,
     PairingsGet,
@@ -1240,6 +1244,8 @@ impl ProductMethod {
         ProductMethod::PhonesGetEndpoint,
         ProductMethod::PhonesAuthorize,
         ProductMethod::PhonesGetAuthorization,
+        ProductMethod::PhoneAlertsSet,
+        ProductMethod::PhoneAlertsRemove,
         ProductMethod::PairingsCreate,
         ProductMethod::PairingsList,
         ProductMethod::PairingsGet,
@@ -1794,6 +1800,8 @@ impl ProductMethod {
             "phones.getEndpoint" => Some(ProductMethod::PhonesGetEndpoint),
             "phones.authorize" => Some(ProductMethod::PhonesAuthorize),
             "phones.getAuthorization" => Some(ProductMethod::PhonesGetAuthorization),
+            "phoneAlerts.set" => Some(ProductMethod::PhoneAlertsSet),
+            "phoneAlerts.remove" => Some(ProductMethod::PhoneAlertsRemove),
             "pairings.create" => Some(ProductMethod::PairingsCreate),
             "pairings.list" => Some(ProductMethod::PairingsList),
             "pairings.get" => Some(ProductMethod::PairingsGet),
@@ -2348,6 +2356,8 @@ impl ProductMethod {
             ProductMethod::PhonesGetEndpoint => "phones.getEndpoint",
             ProductMethod::PhonesAuthorize => "phones.authorize",
             ProductMethod::PhonesGetAuthorization => "phones.getAuthorization",
+            ProductMethod::PhoneAlertsSet => "phoneAlerts.set",
+            ProductMethod::PhoneAlertsRemove => "phoneAlerts.remove",
             ProductMethod::PairingsCreate => "pairings.create",
             ProductMethod::PairingsList => "pairings.list",
             ProductMethod::PairingsGet => "pairings.get",
@@ -2901,6 +2911,8 @@ impl ProductMethod {
             ProductMethod::PhonesGetEndpoint => Some("machines.read"),
             ProductMethod::PhonesAuthorize => Some("machines.manage"),
             ProductMethod::PhonesGetAuthorization => Some("machines.manage"),
+            ProductMethod::PhoneAlertsSet => Some("sessions.read"),
+            ProductMethod::PhoneAlertsRemove => Some("sessions.read"),
             ProductMethod::PairingsCreate => Some("machines.manage"),
             ProductMethod::PairingsList => Some("machines.manage"),
             ProductMethod::PairingsGet => Some("machines.manage"),
@@ -3518,6 +3530,8 @@ impl ProductMethod {
             ProductMethod::PhonesGetEndpoint => None,
             ProductMethod::PhonesAuthorize => None,
             ProductMethod::PhonesGetAuthorization => None,
+            ProductMethod::PhoneAlertsSet => None,
+            ProductMethod::PhoneAlertsRemove => None,
             ProductMethod::PairingsCreate => None,
             ProductMethod::PairingsList => None,
             ProductMethod::PairingsGet => None,
@@ -4681,6 +4695,8 @@ impl ProductMethod {
             ProductMethod::PhonesGetEndpoint => false,
             ProductMethod::PhonesAuthorize => false,
             ProductMethod::PhonesGetAuthorization => false,
+            ProductMethod::PhoneAlertsSet => false,
+            ProductMethod::PhoneAlertsRemove => false,
             ProductMethod::PairingsCreate => false,
             ProductMethod::PairingsList => false,
             ProductMethod::PairingsGet => false,
@@ -5234,6 +5250,8 @@ impl ProductMethod {
             ProductMethod::PhonesGetEndpoint => false,
             ProductMethod::PhonesAuthorize => false,
             ProductMethod::PhonesGetAuthorization => false,
+            ProductMethod::PhoneAlertsSet => false,
+            ProductMethod::PhoneAlertsRemove => false,
             ProductMethod::PairingsCreate => false,
             ProductMethod::PairingsList => false,
             ProductMethod::PairingsGet => false,
@@ -5787,6 +5805,8 @@ impl ProductMethod {
             ProductMethod::PhonesGetEndpoint => false,
             ProductMethod::PhonesAuthorize => true,
             ProductMethod::PhonesGetAuthorization => false,
+            ProductMethod::PhoneAlertsSet => true,
+            ProductMethod::PhoneAlertsRemove => true,
             ProductMethod::PairingsCreate => true,
             ProductMethod::PairingsList => false,
             ProductMethod::PairingsGet => false,
@@ -6340,6 +6360,8 @@ impl ProductMethod {
             ProductMethod::PhonesGetEndpoint => false,
             ProductMethod::PhonesAuthorize => false,
             ProductMethod::PhonesGetAuthorization => false,
+            ProductMethod::PhoneAlertsSet => true,
+            ProductMethod::PhoneAlertsRemove => true,
             ProductMethod::PairingsCreate => false,
             ProductMethod::PairingsList => false,
             ProductMethod::PairingsGet => false,
@@ -6893,6 +6915,8 @@ impl ProductMethod {
             ProductMethod::PhonesGetEndpoint => ProductLane::Requests,
             ProductMethod::PhonesAuthorize => ProductLane::Requests,
             ProductMethod::PhonesGetAuthorization => ProductLane::Requests,
+            ProductMethod::PhoneAlertsSet => ProductLane::Requests,
+            ProductMethod::PhoneAlertsRemove => ProductLane::Requests,
             ProductMethod::PairingsCreate => ProductLane::Requests,
             ProductMethod::PairingsList => ProductLane::Requests,
             ProductMethod::PairingsGet => ProductLane::Requests,
@@ -8117,6 +8141,12 @@ impl ProductMethod {
             }
             ProductMethod::PhonesGetAuthorization => {
                 decodes::<nessa_contract_machines::methods::PhonesGetAuthorization>(params)
+            }
+            ProductMethod::PhoneAlertsSet => {
+                decodes::<nessa_contract_machines::methods::PhoneAlertsSet>(params)
+            }
+            ProductMethod::PhoneAlertsRemove => {
+                decodes::<nessa_contract_machines::methods::PhoneAlertsRemove>(params)
             }
             ProductMethod::PairingsCreate => {
                 decodes::<nessa_contract_machines::methods::PairingsCreate>(params)

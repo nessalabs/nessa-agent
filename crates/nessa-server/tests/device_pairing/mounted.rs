@@ -24,6 +24,10 @@ use nessa_auth_pairing::{
 };
 use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
+use nessa_device_pairing::alerts::{
+    application::{AlertChange, AlertKind, DeviceToken, PhoneAlerts, PushService, WantedAlerts},
+    infrastructure::FilePhoneAlerts,
+};
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_server::app::dependencies::RuntimeDependencies;
 use serde_json::{json, Value};
@@ -488,13 +492,37 @@ async fn mounted_gateway_issues_a_device_credential_and_revokes_it() {
     assert!(issued.receiver_active);
     assert!(!issued.cleanup_pending);
 
+    let namespace = gateway.root.path().join("data/ci");
+    let wants = WantedAlerts {
+        token: DeviceToken::new(&"ab".repeat(32)).unwrap(),
+        service: PushService::Development,
+        kinds: [AlertKind::NeedsYou].into(),
+    };
+    let phone = AlertChange {
+        credential: &credential,
+        request: "phone",
+        by: "phone",
+    };
+    let alerts = FilePhoneAlerts::open(&namespace, Arc::new(RuntimeClock));
+    alerts.set(phone, wants).unwrap();
+    let config = gateway.root.path().join("data/ci/config.json");
+    let linking = std::fs::read(&config).unwrap();
+    std::fs::write(&config, "{}").unwrap();
+    gateway.native_enabled = false;
     let server = tokio::task::block_in_place(|| gateway.start());
     tokio::task::block_in_place(|| {
-        gateway.settled_owner().ok(
+        let mut owner = gateway.owner();
+        let refused = owner.call("phoneAlerts.remove", json!({"requestId": "not-a-phone"}));
+        assert_eq!(refused["error"]["code"], "not_supported", "{refused}");
+        owner.ok(
             "credentials.revoke",
             json!({"requestId": "revoke-device", "credentialId": credential}),
         )
     });
+    let kept = std::fs::read_to_string(namespace.join("phone-alerts/phones.json")).unwrap();
+    assert_eq!(kept, "{}", "forgotten with device linking off too");
+    std::fs::write(&config, linking).unwrap();
+    gateway.native_enabled = true;
     drop(server);
     let ended = device_at_gateway(&gateway, store.load_credential().unwrap().unwrap()).await;
     assert!(

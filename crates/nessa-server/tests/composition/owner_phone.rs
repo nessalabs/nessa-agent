@@ -51,6 +51,24 @@ impl OwnerPhoneHarness {
             &Arc<LocalReceiverAuthority>,
         ) -> ProductRouteState,
     ) -> Self {
+        Self::start_with_context(
+            configure_inputs,
+            configure_commands,
+            |state, receivers, _, _| configure_state(state, receivers),
+        )
+        .await
+    }
+
+    pub(super) async fn start_with_context(
+        configure_inputs: impl FnOnce(&mut NativeInputs),
+        configure_commands: impl FnOnce(PairingOwnerCommands) -> PairingOwnerCommands,
+        configure_state: impl FnOnce(
+            ProductRouteState,
+            &Arc<LocalReceiverAuthority>,
+            &Namespace,
+            &Arc<RegistryFile>,
+        ) -> ProductRouteState,
+    ) -> Self {
         let namespace = Namespace::new();
         let registry = namespace.registry();
         let token = credential(&registry);
@@ -59,7 +77,12 @@ impl OwnerPhoneHarness {
         configure_inputs(&mut inputs);
         let (prepared, commands, _peers) = prepared_loopback(inputs).await;
         let commands = Arc::new(configure_commands(commands));
-        let state = configure_state(paired(product(registry.clone()), commands), &receivers);
+        let state = configure_state(
+            paired(product(registry.clone()), commands),
+            &receivers,
+            &namespace,
+            &registry,
+        );
         let bound = bind(
             prepared,
             RuntimeDependencies::default().clock,
@@ -100,16 +123,18 @@ pub(super) struct RunningOwnerPhoneHarness {
 
 impl RunningOwnerPhoneHarness {
     pub(super) async fn start() -> Self {
-        Self::start_with(|state, _| state).await
+        Self::start_with(|state, _, _, _| state).await
     }
 
     pub(super) async fn start_with(
         configure_state: impl FnOnce(
             ProductRouteState,
             &Arc<LocalReceiverAuthority>,
+            &Namespace,
+            &Arc<RegistryFile>,
         ) -> ProductRouteState,
     ) -> Self {
-        let harness = OwnerPhoneHarness::start_with(|_| {}, |c| c, configure_state).await;
+        let harness = OwnerPhoneHarness::start_with_context(|_| {}, |c| c, configure_state).await;
         let (failure, failed) = watch::channel(None);
         let running = start(harness.bound, failure);
         Self {

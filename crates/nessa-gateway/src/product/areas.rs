@@ -434,6 +434,8 @@ answered_by_areas! {
     BoxesRename
     BoxesDelete
     BoxesRemove
+    PhoneAlertsSet
+    PhoneAlertsRemove
     PairingsCreate
     PairingsList
     PairingsGet

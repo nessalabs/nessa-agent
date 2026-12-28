@@ -130,6 +130,8 @@ import type {
   PeerGatewaysSetCopiedParams,
   PeerGatewaysSetCopiedResult,
   PeerGatewaysSetRelayParams,
+  PhoneAlertsRemoveParams,
+  PhoneAlertsSetParams,
   PhoneAuthorizationStatus,
   PhoneDiscovery,
   PhonesAuthorizeParams,
@@ -418,6 +420,18 @@ export interface AreaMethods {
     params: PhonesGetAuthorizationParams
     result: PhoneAuthorizationStatus
     errors: "pairing_not_found" | "pairing_conflict" | "pairing_ineligible"
+  }
+  "phoneAlerts.set": {
+    params: Omit<PhoneAlertsSetParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "device_not_paired" | "audit_unavailable"
+  }
+  "phoneAlerts.remove": {
+    params: Omit<PhoneAlertsRemoveParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "device_not_paired" | "audit_unavailable"
   }
   "pairings.create": {
     params: PairingsCreateParams
@@ -1393,6 +1407,8 @@ export const areaMethodNames = {
   PhonesGetEndpoint: "phones.getEndpoint",
   PhonesAuthorize: "phones.authorize",
   PhonesGetAuthorization: "phones.getAuthorization",
+  PhoneAlertsSet: "phoneAlerts.set",
+  PhoneAlertsRemove: "phoneAlerts.remove",
   PairingsCreate: "pairings.create",
   PairingsList: "pairings.list",
   PairingsGet: "pairings.get",
@@ -1538,6 +1554,8 @@ export const areaReadyMethods = [
   "phones.getEndpoint",
   "phones.authorize",
   "phones.getAuthorization",
+  "phoneAlerts.set",
+  "phoneAlerts.remove",
   "pairings.create",
   "pairings.list",
   "pairings.get",
@@ -1683,6 +1701,8 @@ export const areaMethodGrants = {
   "phones.getEndpoint": "machines.read",
   "phones.authorize": "machines.manage",
   "phones.getAuthorization": "machines.manage",
+  "phoneAlerts.set": "sessions.read",
+  "phoneAlerts.remove": "sessions.read",
   "pairings.create": "machines.manage",
   "pairings.list": "machines.manage",
   "pairings.get": "machines.manage",

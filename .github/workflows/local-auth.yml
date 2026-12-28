@@ -1081,11 +1081,44 @@ jobs:
         timeout-minutes: 45
       # Every leg builds and doctests the full list, so features unify as they
       # do on `main`. Ubuntu then runs only the test binaries of the crates the
-      # change can reach (`--run-packages`; empty runs all). macOS and Windows
-      # run their suites only when the plan says platform code changed, and
-      # then all of them, which Windows' `remaining` partition needs whole.
+      # change can reach (`--run-packages` / nextest `-E`; empty runs all).
+      # Linux and macOS (`partition: all`) run under `cargo-nextest` (`[profile.ci]`,
+      # which inherits `acp-contracts` `max-threads = 2` from `.config/nextest.toml`)
+      # plus `cargo test --doc`. Windows (`partition: remaining`) keeps
+      # `cargo-test-parallel.mjs` to stay paired with `windows-server-tests`.
+      - name: Install cargo-nextest
+        if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && (runner.os == 'Linux' || needs.changes.outputs.platform_tests != 'false') && matrix.partition == 'all' }}
+        uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2
+        timeout-minutes: 3
+        with:
+          tool: cargo-nextest
+      - name: Run Rust tests with cargo-nextest
+        shell: bash
+        if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && (runner.os == 'Linux' || needs.changes.outputs.platform_tests != 'false') && matrix.partition == 'all' }}
+        env:
+          RUN_PACKAGES: ${{ runner.os == 'Linux' && needs.changes.outputs.rust_packages || '' }}
+        run: |
+          filter_args=()
+          if [[ -n "$RUN_PACKAGES" ]]; then
+            expr=""
+            read -r -a words <<< "$RUN_PACKAGES"
+            for ((i = 0; i < ${#words[@]}; i += 2)); do
+              if [[ "${words[i]}" != "-p" || -z "${words[i+1]:-}" ]]; then
+                echo "unexpected RUN_PACKAGES entry: $RUN_PACKAGES" >&2
+                exit 1
+              fi
+              pkg="${words[i+1]}"
+              expr="${expr:+$expr | }package($pkg)"
+            done
+            if [[ -n "$expr" ]]; then
+              filter_args=(-E "$expr" --no-tests=pass)
+            fi
+          fi
+          node scripts/rust-packages.mjs tested cargo nextest run --profile ci ${filter_args[@]+"${filter_args[@]}"} CRATES
+          node scripts/rust-packages.mjs tested cargo test --doc CRATES
+        timeout-minutes: 60
       - shell: bash
-        if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && (runner.os == 'Linux' || needs.changes.outputs.platform_tests != 'false') }}
+        if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && (runner.os == 'Linux' || needs.changes.outputs.platform_tests != 'false') && matrix.partition != 'all' }}
         run: node scripts/rust-packages.mjs tested node scripts/cargo-test-parallel.mjs --concurrency 2 --partition ${{ matrix.partition }} --run-packages "${{ runner.os == 'Linux' && needs.changes.outputs.rust_packages || '' }}" -- CRATES
         # macOS ran this in 41.6 minutes on main (run 41708958692, 2026-11-03)
         # and hit 45 twice on one PR the same night; 60 still ends a deadlock

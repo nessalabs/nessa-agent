@@ -28,7 +28,8 @@ use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_people::{
-    BrowserLoginCodes, CredentialsArea, MintedCode, NotMinted, StillKept, TunnelSecrets, Withdrawn,
+    BrowserLoginCodes, CredentialsArea, KeptForCredential, MintedCode, NotMinted, StillKept,
+    Withdrawn,
 };
 use serde_json::{json, Value};
 
@@ -183,8 +184,8 @@ struct Tunnels {
     revoked: Mutex<Vec<(String, String)>>,
 }
 
-impl TunnelSecrets for Tunnels {
-    fn revoke(&self, credential: &CredentialId, by: &str) -> Result<(), StillKept> {
+impl KeptForCredential for Tunnels {
+    fn forget(&self, credential: &CredentialId, by: &str, _: &str) -> Result<(), StillKept> {
         if self.fails.load(Ordering::SeqCst) {
             return Err(StillKept);
         }
@@ -200,6 +201,7 @@ struct World {
     windows: Arc<Windows>,
     codes: Arc<Codes>,
     tunnels: Arc<Tunnels>,
+    others: Arc<Tunnels>,
     area: CredentialsArea,
 }
 
@@ -255,14 +257,14 @@ fn world() -> World {
         fails: Mutex::default(),
         listing: Mutex::default(),
     });
-    let tunnels = Arc::<Tunnels>::default();
+    let (tunnels, others) = (Arc::<Tunnels>::default(), Arc::<Tunnels>::default());
     let area = CredentialsArea {
         admin: Some(admin.clone()),
         windows: Some(windows.clone()),
         access: store,
         audience: AudienceId::new("gateway").unwrap(),
         login_codes: codes.clone(),
-        tunnel_secrets: Some(tunnels.clone()),
+        kept: vec![tunnels.clone(), others.clone()],
         linked: None,
         clock: Arc::new(Now),
     };
@@ -272,6 +274,7 @@ fn world() -> World {
         windows,
         codes,
         tunnels,
+        others,
         area,
     }
 }
@@ -514,11 +517,12 @@ async fn a_credential_of_another_gateway_is_not_ours_to_revoke() {
 }
 
 #[tokio::test]
-async fn a_revoke_whose_tunnel_secret_stays_says_that_it_happened_in_part() {
+async fn spec_phonealerts_004_revoking_forgets_all_that_is_kept() {
     let world = world();
     world.tunnels.fails.store(true, Ordering::SeqCst);
     let revoked = world.revoke("r-1", "first").await;
     assert_eq!(revoked, unknown("audit_unavailable"));
+    assert_eq!(world.others.revoked.lock().unwrap().len(), 1);
     let listed = world.list(json!({})).await.unwrap();
     assert_eq!(listed["items"][0]["revokedAtSeconds"], NOW);
 }
