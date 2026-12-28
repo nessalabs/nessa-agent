@@ -719,7 +719,7 @@ Checks that have landed:
   states) with eleven caught probes; `nessa-apps-core` Kani proofs
   (`setup_proofs.rs`, `update_proofs.rs`, `generation_proofs.rs`).
 - PLUGIN-002: `spec_plugin_002_*` in `crates/nessa-app-package/tests/installed_store.rs`
-  and `tests/product/socket/installed_apps.rs` (turned off on the sheet is
+  and `tests/product/socket/installed_apps/credentials.rs` (turned off on the sheet is
   written with the install row and never issued; turned off later revokes
   and the next credential holds only what is on).
 - PLUGIN-004: `setup-sheet.test.ts` (every reachable sheet state, fold past
@@ -727,7 +727,7 @@ Checks that have landed:
   (`sheet-writes-each-owner`, `cancel-keeps-nothing`), and
   `spec_plugin_004_*` in `src-tauri/src/installed_apps.rs` (the computer
   narrows, never widens).
-- PLUGIN-014: `spec_plugin_014_*` in `tests/product/socket/installed_apps.rs`
+- PLUGIN-014: `spec_plugin_014_*` in `tests/product/socket/installed_apps/credentials.rs`
   (a permission change is requested with before and after, then changed
   with the generation, or recorded failed with whether the store changed).
 - PLUGIN-007: `spec_apppane_001_*` in `crates/nessa-app-package/tests/static_package.rs`,
@@ -743,7 +743,7 @@ Checks that have landed:
   defaults changed finds the same project; a request id used for another
   app's project is refused).
 - PLUGIN-011: `spec_plugin_011_*` in
-  `crates/nessa-conversation/tests/conversation/channels.rs`, through the
+  `crates/nessa-conversation/tests/conversation/channels/app_projects.rs`, through the
   real conversation and channel stores and the checked-in policy (deleting
   an app's project removes its chats, its row and its folder and leaves
   another project's chat; another app's id is refused; a project whose chats
@@ -755,7 +755,7 @@ Checks that have landed:
   and `tests/conversation/app_chats.rs` (app-lists-own-project-chats)
   (`app.made_for_act/read/locate` for the app the chat's project was made
   for, and nothing for another app, organization, a plain chat, a deleted
-  one, erase, share or move) and in `tests/conversation/channels.rs` (the
+  one, erase, share or move) and in `tests/conversation/channels/app_work.rs` (the
   app starts, sends in and reads a chat in its project; another app can
   neither start one there nor read it; the app reads no chat in another
   project; a chat in the app's project, the app's or the person's, counts
@@ -769,7 +769,7 @@ Checks that have landed:
   is gone). Every eval story stops at gateway start in this container, so
   it runs in CI only.
 - PLUGIN-013: `spec_plugin_013_installing_again_with_other_choices_is_not_a_retry`
-  in `tests/product/socket/installed_apps.rs`.
+  in `tests/product/socket/installed_apps/credentials.rs`.
 - PLUGIN-014: `spec_plugin_014_work_run_while_unfenced_holds_off_a_fence` in
   `crates/nessa-conversation/tests/conversation/principals.rs` (app issue
   calls run under the app's fence).
@@ -798,7 +798,7 @@ Checks that have landed:
   `spec_plugin_003_an_issue_asking_for_a_lead_says_so` in
   `tests/product/app_session.rs`, and
   `spec_plugin_003_an_apps_issue_lead_is_the_persons_chat_made_for_the_app`
-  in `crates/nessa-conversation/tests/conversation/channels.rs`, through the
+  in `crates/nessa-conversation/tests/conversation/channels/app_projects.rs`, through the
   real conversation and channel stores and the checked-in policy (the lead,
   created as the app in its project, is the person's, made for the app,
   opened by the person, counted as the app's, left by the app's own delete,
@@ -812,7 +812,7 @@ Checks that have landed:
   `spec_plugin_003_a_save_asks_for_the_project_it_names` in
   `tests/product/app_session.rs`.
 - PLUGIN-010: `spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_for_it`
-  in `crates/nessa-conversation/tests/conversation/channels.rs`, through the
+  in `crates/nessa-conversation/tests/conversation/channels/app_artifacts.rs`, through the
   real conversation, channel and attachment stores and the checked-in policy
   (the app's file is held and recorded as version 1 with the person as
   actor and the app as source; the same request is answered with the same
@@ -851,7 +851,7 @@ Checks that have landed:
   (64 apps are named, 65 are not, and the kinds are named either way);
   `facets_name_each_kind_and_app_that_exists` in
   `crates/nessa-artifacts/tests/artifacts/library.rs` (the walk and the kinds
-  read the app back); the PLUGIN-010 save test in `channels.rs` (the artifact
+  read the app back); the PLUGIN-010 save test in `channels/app_artifacts.rs` (the artifact
   keeps the app beside the person);
   `spec_plugin_010_the_library_names_an_apps_artifact_and_filters_by_app`
   in `crates/nessa-gateway-work/tests/artifacts/library.rs` (the row's
@@ -923,13 +923,13 @@ Checks that have landed:
   the sweep, and the failed record names what ended and what failed,
   including an app removed before its last record failed; the registry lists source, version and
   digest; no app installs past what one listing frame holds; approvals past the bound are refused and recorded); and in
-  `tests/product/socket/installed_apps.rs` (`plugins.setVersionApproved` and
+  `tests/product/socket/installed_apps/install.rs` and `tests/product/socket/installed_apps/credentials.rs` (`plugins.setVersionApproved` and
   `plugins.setSourceBlocked` are admitted as `plugins.manage` and refused to a
   member; a malformed digest or domain is refused; the wire listing names
   source and digest; an app its failed block has not yet ended is issued no
   credential). `blocked-app-admitted-nothing`:
   `spec_plugin_006_blocked_app_admitted_nothing` in
-  `tests/product/socket/installed_apps.rs` (a whole app session over a
+  `tests/product/socket/installed_apps/admission/core.rs` (a whole app session over a
   socket, with a real credential registry: an app whose block was stored
   but never swept is closed on an open session's next request and at its
   recheck, and refused at sign-in by a gateway started again on the same
@@ -991,7 +991,7 @@ Checks that have landed:
   whose chats cannot be stopped is recorded failed and keeps the old bytes,
   one whose request cannot be recorded is not made; an app not live is not
   updated; one the installed list could not hold in a frame is refused
-  before anything is recorded or ended); `spec_plugin_005_*` in `tests/product/socket/installed_apps.rs`
+  before anything is recorded or ended); `spec_plugin_005_*` in `tests/product/socket/installed_apps/credentials.rs`
   (the wire: `turnedOff` without a reviewed digest is refused, the asked
   answer names what is off and no app, the person's yes answers the app at
   its new digest, a stale digest is refused, `plugins.update` is admitted as
@@ -1093,7 +1093,7 @@ Checks that have landed:
   `spec_plugin_018_a_shipped_version_at_another_digest_is_refused` in
   `crates/nessa-app-package/tests/shipped.rs`; and
   `spec_plugin_018_shipped_is_made_by_nessa` in
-  `tests/product/socket/installed_apps.rs` (the catalogue lists Student
+  `tests/product/socket/installed_apps/catalogue.rs` (the catalogue lists Student
   workspace as Nessa's with its name and description, and
   `plugins.getCatalogPackage` answers its bytes by transfer, reviewed as Nessa).
 - PLUGIN-018 (`approval-keeps-bytes`, `approval-digest-mismatch-keeps-nothing`,
@@ -1102,7 +1102,7 @@ Checks that have landed:
   its bytes as one record; withdrawal removes them; past
   `MAX_APPROVED_VERSIONS` is refused; changed approved bytes are refused on
   load; a version 4 store's approvals are dropped and kept to record) and
-  in `tests/product/socket/installed_apps.rs` (approve with `package` and
+  in `tests/product/socket/installed_apps/catalogue.rs` (approve with `package` and
   with `transfer`; bytes of another digest or app are `plugin_review_stale`
   and nothing is kept or recorded; approving without bytes, withdrawing
   with them, or naming both is `invalid_request`; a withdrawal leaves the
@@ -1119,7 +1119,7 @@ Checks that have landed:
   durable record's cause and initiator).
 - PLUGIN-018 (`catalogue-leaves-out-installed`, `catalogue-fits-one-frame`,
   `catalogue-read-listed-only`): `spec_plugin_018_*` in
-  `tests/product/socket/installed_apps.rs` (admitted as
+  `tests/product/socket/installed_apps/catalogue.rs` (admitted as
   `plugins.manage`, refused to a session without it; Nessa and team
   entries by name then version; an installed app at any version left out
   and back after uninstall; a blocked approval left out;
@@ -1199,7 +1199,7 @@ Checks that have landed:
   `settings-plugins-catalogue`, `settings-plugins-catalogue-page` and
   `settings-plugins-setup-sheet` shoot the three sections, the page with Add
   and the sheet over them.
-- PLUGIN-019: `spec_plugin_019_*` in `tests/product/socket/installed_apps.rs`
+- PLUGIN-019: `spec_plugin_019_*` in `tests/product/socket/installed_apps/credentials.rs`
   (`plugins.getPermissions` answers what was asked for, in the review's order, and
   which are off, before and after a change; a permission the package does
   not ask for is refused with nothing recorded and no sign-in ended);

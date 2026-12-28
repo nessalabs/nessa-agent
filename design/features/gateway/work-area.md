@@ -238,7 +238,7 @@ What still sits in `nessa-gateway`, and why:
 - WORKAREA-031 to 034: tests named `spec_workarea_<number>_…` in
   `crates/nessa-gateway-work/tests/installed_apps.rs`, over the real store and its use
   cases. What the gateway's own gate lets in, over its socket:
-  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`.
+  `crates/nessa-gateway/tests/product/socket/installed_apps/`.
 - WORKAREA-004 to 007: tests named `spec_workarea_<number>_…` in
   `crates/nessa-gateway-work/tests/folders.rs`. They ask through the way in, over the
   real conversation service with its records in memory, and over a stand-in for
