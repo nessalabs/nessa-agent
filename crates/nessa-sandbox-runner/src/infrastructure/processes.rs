@@ -522,23 +522,35 @@ impl Processes for LocalProcesses {
             }
             let cleanup = group.kill_all().await;
             reaped(child.wait(), drain).await;
-            if !output.is_empty() {
-                let finished = tokio::select! {
-                    done = output.join_next() => matches!(done, Some(Ok(()))),
-                    _ = nessa_timer::clock::sleep(drain) => {
-                        output.abort_all();
-                        false
+            let drain_output = async {
+                if !output.is_empty() {
+                    let finished = tokio::select! {
+                        done = output.join_next() => matches!(done, Some(Ok(()))),
+                        _ = nessa_timer::clock::sleep(drain) => {
+                            output.abort_all();
+                            false
+                        }
+                    };
+                    if !finished {
+                        let _ = inbox.send(Event::ChannelClosed {
+                            run: run.clone(),
+                            channel: ACP_CHANNEL.to_owned(),
+                        });
                     }
-                };
-                if !finished {
-                    let _ = inbox.send(Event::ChannelClosed {
-                        run: run.clone(),
-                        channel: ACP_CHANNEL.to_owned(),
-                    });
                 }
-            }
+            };
+            let drain_stderr = async {
+                if !stderr_tasks.is_empty() {
+                    tokio::select! {
+                        _ = stderr_tasks.join_next() => {}
+                        _ = nessa_timer::clock::sleep(drain) => {
+                            stderr_tasks.abort_all();
+                        }
+                    }
+                }
+            };
+            tokio::join!(drain_output, drain_stderr);
             stdin_tasks.abort_all();
-            stderr_tasks.abort_all();
             drop_channels(&channels, &run);
             let _ = native_store::copy_out(&paths, spec);
             let _ = fs::remove_dir_all(paths.turn_directory(&run));
