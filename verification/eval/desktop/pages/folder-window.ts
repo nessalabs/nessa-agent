@@ -153,3 +153,15 @@ export async function folderWindowLaidOut(
   )
   assert.deepEqual(opened.errors(), [])
 }
+
+export async function chooseTypedFolder(
+  page: Page,
+  path: string,
+  timeout: number,
+): Promise<void> {
+  const folders = page.locator("[data-folder-window]")
+  await folders.locator("[data-folder-here]").click({ timeout })
+  await folders.getByRole("textbox", { name: "Path of the folder" }).fill(path)
+  await folders.getByRole("button", { name: "Choose", exact: true }).click({ timeout })
+  await folders.waitFor({ state: "detached", timeout })
+}

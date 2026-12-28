@@ -39,15 +39,6 @@ async fn answered<T: Send + 'static>(
         .ok_or_else(|| "the picker did not open".to_string())
 }
 
-#[tauri::command]
-pub async fn choose_channel_folder(app: AppHandle) -> Result<Option<String>, String> {
-    choose_folder(&app, "Where the channel's agents work")
-        .await?
-        .map(|folder| folder.into_os_string().into_string())
-        .transpose()
-        .map_err(|_| "the picker answered with a path that is not text".to_string())
-}
-
 pub(crate) async fn choose_folder(app: &AppHandle, title: &str) -> Result<Option<PathBuf>, String> {
     answered(|done| app.dialog().file().set_title(title).pick_folder(done))
         .await?

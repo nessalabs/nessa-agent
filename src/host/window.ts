@@ -427,11 +427,6 @@ export async function chooseAttachmentFiles(
   return invokeHost("choose_attachment_files", { requestId })
 }
 
-export async function chooseChannelFolder(): Promise<string | null> {
-  if (!inTauri) return null
-  return invokeHost("choose_channel_folder")
-}
-
 export async function chooseChannelResources(
   kind: "files" | "folders",
 ): Promise<string[]> {

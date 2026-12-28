@@ -160,7 +160,6 @@ export { changeModel } from "./model-commands"
 export { pickProfile, readChatProfiles } from "./profile-commands"
 export {
   addChannelResources,
-  chooseChannelFolder,
   closeChannelCreation,
   createChannel,
   draftChannel,
