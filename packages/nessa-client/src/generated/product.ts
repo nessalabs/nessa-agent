@@ -8859,6 +8859,15 @@ export interface AwsSetupForm {
   adminEmail: string
   /** The sizes written into the CloudFormation file. */
   sizes: AwsSetupSizes
+  /** The company's own sign-in. Absent: the stack makes accounts for the team in AWS. */
+  signIn?: AwsSetupSignIn
+}
+/** A sign-in the company already has, such as Okta or Microsoft Entra. */
+export interface AwsSetupSignIn {
+  /** The https address of the company's OpenID Connect sign-in. */
+  issuer: string
+  /** The client id Nessa has there. It has no secret. */
+  clientId: string
 }
 /** The EC2 instance type the gateway runs on. */
 export const AwsGatewaySize = {
@@ -8958,6 +8967,8 @@ export interface AwsSetupGetGatewayResult {
   pointAt?: string
   /** Whether the stack made the name's DNS record. When false, the name must be pointed at pointAt by hand. */
   recorded: boolean
+  /** The company's own sign-in the stack uses, absent when it made accounts in AWS. */
+  issuer?: string
 }
 /** Where signing in to AWS stands. */
 export const AwsSignInStep = {

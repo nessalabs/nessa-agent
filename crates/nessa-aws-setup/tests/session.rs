@@ -1,14 +1,15 @@
 use async_trait::async_trait;
 use nessa_aws::{AwsCredentials, AwsKeys, SecretValue, StaticKeys};
 use nessa_aws_setup::application::{
-    Answer, Audited, Change, Form, GatewayOrigin, HostImages, Release, Releases, SandboxArchive,
-    Served, SetupSession, Sizes, StackError, StackFile, Stacks, Stage, Subject, Write, Zones,
+    Answer, Audited, Change, CompanySignIns, Form, GatewayOrigin, HostImages, Release, Releases,
+    SandboxArchive, Served, SetupSession, SignInTyped, Sizes, StackError, StackFile, Stacks, Stage,
+    Subject, Write, Zones,
 };
 use nessa_aws_setup::domain::{Made, MadeState, Progress};
 use nessa_aws_setup::infrastructure::fake::{self, FakeCloudFormation, FakeZone};
 use nessa_aws_setup::infrastructure::{
-    CloudFormationStacks, GatewayRelease, KeyExport, MemoryAudit, MemoryCloud, ProfileKeys,
-    Route53Zones, SsmHostImages, Template, DEPLOYMENT_TAG, STACK_NAME,
+    CloudFormationStacks, GatewayRelease, KeyExport, MemoryAudit, MemoryCloud, OpenIdSignIns,
+    ProfileKeys, Route53Zones, SsmHostImages, Template, DEPLOYMENT_TAG, STACK_NAME,
 };
 use nessa_aws_setup::{ChangeSetId, ExecuteAnswer, Failure, Offer, Run, Seen, Settled, Step};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -36,6 +37,7 @@ impl GatewayOrigin for FixedOrigin {
             origin: self.0.clone(),
             address: None,
             recorded: true,
+            issuer: None,
         }))
     }
 }
@@ -49,6 +51,13 @@ fn zones(cloud: &FakeCloudFormation) -> Arc<dyn Zones> {
             Duration::from_secs(10),
         )
         .expect("the zone reader is built"),
+    )
+}
+
+fn sign_ins(cloud: &FakeCloudFormation) -> Arc<dyn CompanySignIns> {
+    Arc::new(
+        OpenIdSignIns::new(Duration::from_secs(10), Some(cloud.endpoint()))
+            .expect("the client is built"),
     )
 }
 
@@ -89,6 +98,7 @@ fn form() -> Form {
             database: "db.t4g.micro".to_owned(),
             two_zones: false,
         },
+        sign_in: None,
     }
 }
 
@@ -234,6 +244,7 @@ fn client(cloud: &FakeCloudFormation) -> CloudFormationStacks {
         template(),
         images(cloud),
         zones(cloud),
+        sign_ins(cloud),
         Duration::from_millis(2),
     )
 }
@@ -760,7 +771,11 @@ async fn spec_awsdep_013_a_first_plan_carries_the_form_the_release_and_the_deplo
     .await
     .expect("the plan is made")
     .expect("the stack takes a plan");
-    assert_eq!(plan.changes.len(), template().resources().len());
+    assert_eq!(
+        plan.changes.len(),
+        template().resources().len() - 1,
+        "everything but the DNS record, since no zone holds the name"
+    );
     assert!(plan.changes.len() > 50, "the changes span pages");
     let stack = cloud.stack(STACK_NAME).expect("a stack in review");
     assert_eq!(stack.status, "REVIEW_IN_PROGRESS");
@@ -803,6 +818,7 @@ async fn spec_awsdep_013_an_update_keeps_every_earlier_value_but_the_release() {
             database: "db.t4g.micro".to_owned(),
             two_zones: false,
         },
+        sign_in: None,
     };
     let plan = planned(
         &stacks,
@@ -904,6 +920,7 @@ async fn spec_awsdep_013_a_refused_profile_reads_as_denied() {
         template(),
         images(&other),
         zones(&other),
+        sign_ins(&other),
         Duration::from_millis(2),
     );
     assert!(matches!(
@@ -1043,7 +1060,11 @@ async fn spec_awsdep_013_a_change_set_still_being_made_is_waited_for() {
     .await
     .expect("the plan is made")
     .expect("the stack takes a plan");
-    assert_eq!(plan.changes.len(), template().resources().len());
+    assert_eq!(
+        plan.changes.len(),
+        template().resources().len() - 1,
+        "everything but the DNS record, since no zone holds the name"
+    );
     let asked = cloud
         .lock()
         .requests
@@ -1395,6 +1416,7 @@ async fn zone_planned(held: Vec<FakeZone>, address: &str) -> (FakeCloudFormation
             database: "db.t4g.micro".to_owned(),
             two_zones: false,
         },
+        sign_in: None,
     };
     planned(
         &client(&cloud),
@@ -1582,6 +1604,7 @@ async fn spec_awsdep_018_the_answer_says_whether_the_stack_made_the_record() {
             origin: "https://team.example.com".to_owned(),
             address: Some(fake::PUBLIC_ADDRESS.to_owned()),
             recorded: false,
+            issuer: None,
         }))
     );
     cloud.lock().stacks[0]
@@ -1593,6 +1616,7 @@ async fn spec_awsdep_018_the_answer_says_whether_the_stack_made_the_record() {
             origin: "https://team.example.com".to_owned(),
             address: Some(fake::PUBLIC_ADDRESS.to_owned()),
             recorded: true,
+            issuer: None,
         }))
     );
     let empty = serve().await;
@@ -1828,4 +1852,122 @@ async fn spec_awsdep_021_a_setup_goes_on_when_its_progress_cannot_be_read() {
     assert_eq!(view.step, Step::Ready);
     assert!(view.progress.made.is_empty());
     assert_eq!(view.trouble, None);
+}
+
+async fn company_planned(
+    says: Option<&str>,
+    company: Option<(&str, &str)>,
+) -> (FakeCloudFormation, Result<Option<Plan>, StackError>) {
+    let cloud = serve().await;
+    cloud.lock().company = says.map(str::to_owned);
+    let form = Form {
+        sign_in: company.map(|(issuer, client_id)| SignInTyped {
+            issuer: issuer.to_owned(),
+            client_id: client_id.to_owned(),
+        }),
+        ..form()
+    };
+    let plan = planned(
+        &client(&cloud),
+        Run::FIRST,
+        Offer::Create,
+        Some(&form),
+        &release("1.0.0"),
+    )
+    .await;
+    (cloud, plan)
+}
+
+fn cognito(plan: &Plan) -> usize {
+    plan.changes
+        .iter()
+        .filter(|change| change.kind.starts_with("AWS::Cognito::"))
+        .count()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_023_a_companys_own_sign_in_is_checked_and_handed_to_the_stack() {
+    let (cloud, plan) = company_planned(
+        Some("https://login.example.com/"),
+        Some(("https://login.example.com", "nessa-app")),
+    )
+    .await;
+    assert_eq!(cognito(&plan.unwrap().unwrap()), 0);
+    let parameters = cloud.lock().sets[0].parameters.clone();
+    assert_eq!(parameters["IdentityIssuer"], "https://login.example.com/");
+    assert_eq!(parameters["IdentityClientId"], "nessa-app");
+
+    let (cloud, plan) = company_planned(None, None).await;
+    assert_eq!(cognito(&plan.unwrap().unwrap()), 6);
+    let parameters = cloud.lock().sets[0].parameters.clone();
+    assert_eq!(parameters["IdentityIssuer"], "");
+    assert_eq!(parameters["IdentityClientId"], "");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_023_a_sign_in_that_is_not_the_one_named_makes_nothing() {
+    let there = Some("https://login.example.com");
+    for (says, issuer, client_id, told) in [
+        (
+            None,
+            "https://login.example.com",
+            "nessa",
+            "found no sign-in",
+        ),
+        (
+            Some("https://login.example.com/{tenant}"),
+            "https://login.example.com",
+            "nessa",
+            "is not one company's own",
+        ),
+        (
+            Some("https://other.example.com"),
+            "https://login.example.com",
+            "nessa",
+            "names another address: https://other.example.com",
+        ),
+        (there, "http://login.example.com", "nessa", "https://"),
+        (there, "https://login.example.com", "not one", "client id"),
+    ] {
+        let (cloud, plan) = company_planned(says, Some((issuer, client_id))).await;
+        assert!(
+            matches!(&plan, Err(StackError::Unavailable(why)) if why.contains(told)),
+            "{told}"
+        );
+        assert!(cloud.lock().sets.is_empty());
+        assert!(cloud.stack(STACK_NAME).is_none());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_023_an_update_keeps_the_companys_sign_in() {
+    let cloud = serve().await;
+    put_created(&cloud, "1.0.0", true);
+    {
+        let mut held = cloud.lock();
+        let parameters = &mut held.stacks[0].parameters;
+        parameters.insert(
+            "IdentityIssuer".to_owned(),
+            "https://gone.example".to_owned(),
+        );
+        parameters.insert("IdentityClientId".to_owned(), "nessa".to_owned());
+    }
+    planned(
+        &client(&cloud),
+        Run::FIRST,
+        Offer::Update,
+        None,
+        &release("1.1.0"),
+    )
+    .await
+    .expect("the plan is made")
+    .expect("the stack takes a plan");
+    let parameters = cloud.lock().sets[0].parameters.clone();
+    assert_eq!(parameters["IdentityIssuer"], "https://gone.example");
+    let served = client(&cloud).served().await.expect("the stack is read");
+    assert_eq!(
+        served.expect("the stack names an address").issuer,
+        Some("https://gone.example".to_owned())
+    );
+    assert_eq!(parameters["IdentityClientId"], "nessa");
 }

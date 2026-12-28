@@ -876,6 +876,7 @@ async fn spec_awssign_008_a_sign_in_that_ends_in_the_middle_of_a_setup_is_said_t
             database: "db.t4g.micro".to_owned(),
             two_zones: false,
         },
+        sign_in: None,
     };
     desk.press(
         offered.setup,

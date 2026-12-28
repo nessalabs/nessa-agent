@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs"
 import {
   aws_cognito as cognito,
+  type CfnCondition,
+  CfnResource,
   Duration,
   Fn,
   RemovalPolicy,
@@ -19,6 +21,7 @@ const HOSTED_RETURN = JSON.parse(
   readonly loopbackHost: string
   readonly loopbackPort: number
   readonly callbackPath: string
+  readonly registeredReturns: readonly string[]
 }
 
 const DESKTOP_LOOPBACK_CALLBACK = `http://${HOSTED_RETURN.loopbackHost}:${HOSTED_RETURN.loopbackPort}${HOSTED_RETURN.callbackPath}`
@@ -26,6 +29,7 @@ const DESKTOP_LOOPBACK_CALLBACK = `http://${HOSTED_RETURN.loopbackHost}:${HOSTED
 export interface SignInProps {
   readonly gatewayAddress: string
   readonly adminEmail: string
+  readonly made: CfnCondition
 }
 
 export class SignIn extends Construct {
@@ -97,10 +101,11 @@ export class SignIn extends Construct {
           cognito.OAuthScope.PROFILE,
         ],
         callbackUrls: [
-          DESKTOP_LOOPBACK_CALLBACK,
-          `https://${props.gatewayAddress}/?gateway`,
-          `https://${props.gatewayAddress}/hosted-return.html`,
-          "nessa://hosted/callback",
+          ...HOSTED_RETURN.registeredReturns.map((address) =>
+            address
+              .replace("{loopback}", DESKTOP_LOOPBACK_CALLBACK)
+              .replace("{gateway}", props.gatewayAddress),
+          ),
         ],
       },
       supportedIdentityProviders: [cognito.UserPoolClientIdentityProvider.COGNITO],
@@ -142,5 +147,7 @@ export class SignIn extends Construct {
     firstAdmin.applyRemovalPolicy(RemovalPolicy.RETAIN)
 
     this.issuer = `https://cognito-idp.${stack.region}.amazonaws.com/${this.pool.userPoolId}`
+    for (const child of this.node.findAll())
+      if (child instanceof CfnResource) child.cfnOptions.condition = props.made
   }
 }

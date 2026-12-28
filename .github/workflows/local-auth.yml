@@ -314,7 +314,7 @@ jobs:
           pnpm test
           pipx install cfn-lint==1.61.0
           cfn-lint template/nessa.template.json
-          shellcheck --shell=bash lib/boot/gateway-boot.sh
+          shellcheck --shell=bash lib/boot/gateway-boot.sh lib/boot/gateway-setup.sh
       - run: cargo test -p nessa-secrets
         if: ${{ !cancelled() }}
       - run: cargo clippy -p nessa-secrets --all-targets -- -D warnings

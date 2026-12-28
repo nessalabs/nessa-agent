@@ -106,9 +106,35 @@
   gap: 6px;
 }
 
+.aws-form > .aws-setting,
+.aws-form > .aws-returns,
 .aws-form > .aws-note,
 .aws-form > .devices-actions {
   grid-column: 1 / -1;
+}
+
+.aws-returns :is(p, ul) {
+  margin: 0;
+}
+
+.aws-returns ul {
+  display: grid;
+  gap: 2px;
+  padding: 0;
+  list-style: none;
+}
+
+.aws-returns li {
+  display: flex;
+  min-height: 24px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.aws-returns li > span {
+  user-select: text;
 }
 
 .aws-field-label {
@@ -285,6 +311,10 @@
 
 .aws-count > .devices-muted {
   width: 2ch;
+}
+
+.aws-resources > .aws-note {
+  margin: 12px 0 4px;
 }
 
 .aws-resources > header {
