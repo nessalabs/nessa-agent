@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useLayoutEffect, type ReactNode } from "react"
 import { ChangesView, type ChangesViewProps } from "@nessa-ui/react/change-review"
 import { FocusView, type FocusViewSideChat } from "@nessa-ui/react/focus-view"
 
@@ -21,6 +21,13 @@ export function ChangeReview({
   frame: Frame
   children?: (main: ReactNode) => ReactNode
 }) {
+  useLayoutEffect(() => {
+    const page = document.documentElement
+    page.dataset.covered = ""
+    return () => {
+      delete page.dataset.covered
+    }
+  }, [])
   const controls = changes.files.length > 0 || !frame.hideEmptyControls
   return (
     <ChangesView {...changes}>
