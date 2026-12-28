@@ -9,7 +9,7 @@ pub use device_flow::{account_step, poll_step, refreshed, AccountStep, PollStep}
 pub use handed::{HANDED_ACCOUNT, HANDED_LOGIN, HANDED_TOKEN};
 pub use ports::{
     ApiFailure, DeviceAuthorization, DeviceCode, GithubAnswerMeta, GithubApi, GithubBody,
-    GithubReadFailure, GithubResponse, PollAnswer, RefreshedTokens,
+    GithubReadFailure, GithubResponse, GithubWriteRefusal, PollAnswer, RefreshedTokens,
 };
 pub use team_app::{
     AppApiFailure, AppPrivateKey, ConvertedApp, GithubAppApi, InstallationFacts, MintedToken,

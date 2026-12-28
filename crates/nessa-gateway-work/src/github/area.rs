@@ -4,9 +4,10 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth_ports::application::ports::Clock;
 use nessa_contract_work::methods::{
-    GithubAddComment, GithubAddReaction, GithubCancelConnect, GithubConnect, GithubDisconnect,
-    GithubGetDescription, GithubGetFeed, GithubGetStatus, GithubListComments, GithubListIssues,
-    GithubListRepositories, GithubRemoveReaction, GithubSetLiveEvents,
+    GithubAddComment, GithubAddReaction, GithubCancelConnect, GithubConnect, GithubCreateIssue,
+    GithubDisconnect, GithubGetDescription, GithubGetFeed, GithubGetPull, GithubGetStatus,
+    GithubListComments, GithubListIssues, GithubListPullFiles, GithubListRepositories,
+    GithubMergePull, GithubRemoveReaction, GithubSetLiveEvents,
 };
 use nessa_gateway_frame::{Refused, Routes};
 use nessa_github_access::{GithubAccess, GithubConnections};
@@ -93,6 +94,10 @@ impl GithubArea {
             .on::<GithubGetFeed, _>(&desk)
             .on::<GithubListIssues, _>(&desk)
             .on::<GithubGetDescription, _>(&desk)
+            .on::<GithubGetPull, _>(&desk)
+            .on::<GithubListPullFiles, _>(&desk)
+            .on::<GithubMergePull, _>(&desk)
+            .on::<GithubCreateIssue, _>(&desk)
             .on::<GithubListComments, _>(&desk)
             .on::<GithubAddComment, _>(&desk)
             .on::<GithubAddReaction, _>(&desk)

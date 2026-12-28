@@ -1478,7 +1478,7 @@ export interface GithubConnection {
   /** Where the person chooses the repositories the Nessa app may use. A token reaches only those. */
   installUrl: string
 }
-/** Why the gateway refused a github method. not_supported: this gateway signs in to nothing (no agents run here). github_unreachable: github.connect could not reach GitHub for a code; nothing started. github_rejected: GitHub refused the Nessa app; nothing started. unavailable: the encrypted local vault could not complete the requested sign-in operation; a sign-in that was held is still held. audit_unavailable: a record could not be kept; before a change nothing changed, and after github.disconnect deleted the token or github.cancelConnect stopped the code, that stands (read github.getStatus). github_not_connected: no GitHub sign-in to read with (github.listRepositories). */
+/** Why the gateway refused a github method. not_supported: this gateway signs in to nothing (no agents run here). github_unreachable: github.connect could not reach GitHub for a code; nothing started. github_rejected: GitHub refused the Nessa app and nothing started, or refused what this person asked of a repository and nothing changed. unavailable: the encrypted local vault could not complete the requested sign-in operation; a sign-in that was held is still held. audit_unavailable: a record could not be kept; before a change nothing changed, and after github.disconnect deleted the token or github.cancelConnect stopped the code, that stands (read github.getStatus); after github.mergePull or github.createIssue reached GitHub, the change may have happened. github_not_connected: no GitHub sign-in to read with (github.listRepositories). github_not_found: no such repository, issue or pull request for this sign-in. github_head_moved: the branch ends at another commit than the one named; nothing was merged, read the pull request again. github_not_mergeable: GitHub does not merge the pull request as it stands; nothing was merged. */
 export const GithubErrorCode = {
   NotSupported: "not_supported",
   GithubUnreachable: "github_unreachable",
@@ -1489,6 +1489,9 @@ export const GithubErrorCode = {
   GithubLiveLimitReached: "github_live_limit_reached",
   VaultLocked: "vault_locked",
   GithubNotConnected: "github_not_connected",
+  GithubNotFound: "github_not_found",
+  GithubHeadMoved: "github_head_moved",
+  GithubNotMergeable: "github_not_mergeable",
 } as const
 export type GithubErrorCode = (typeof GithubErrorCode)[keyof typeof GithubErrorCode]
 /** A repository the Nessa GitHub app can read for this sign-in. */
@@ -1647,6 +1650,122 @@ export interface GithubGetDescriptionResult {
   body: string
   /** True when the end was left out to fit the answer. */
   truncated: boolean
+}
+/** Parameters for github.getPull. */
+export interface GithubGetPullParams {
+  /** Repository full name in owner/repo form. */
+  repository: string
+  /** Pull request number within its repository. */
+  number: number
+}
+/** One submitted review of a pull request. */
+export interface GithubPullReview {
+  /** GitHub's identifier of the review. */
+  id: string
+  /** GitHub login of the reviewer. */
+  author: string
+  /** What the review decided. commented decides nothing, and stands for a dismissed review too. */
+  verdict: "approved" | "changes" | "commented"
+  /** The review's own Markdown; empty when there is none. */
+  body: string
+  /** True when the end of the body was left out. */
+  bodyTruncated: boolean
+  /** How many notes the review left on lines. A lower bound when notesComplete is false. */
+  notes: number
+  /** When the review was submitted, in Unix milliseconds. */
+  submittedAtMs: number
+}
+/** One pull request as a reader needs it to decide on it (github.getPull). Its files are read with github.listPullFiles. */
+export interface GithubGetPullResult {
+  /** The pull request as the feed shows it. */
+  pull: GithubFeedPull
+  /** False when pull.checks and pull.checkRuns do not tell every check: some could not be read, did not fit, or the pull request is no longer open. checks is then never pass on an open pull request whose checks could not all be read. */
+  checksComplete: boolean
+  /** The commit that was read. github.mergePull names it. */
+  head: string
+  /** The Markdown its author wrote; empty when there is none. */
+  body: string
+  /** True when the end of the body was left out to fit the answer. */
+  bodyTruncated: boolean
+  /** Submitted reviews, oldest first. */
+  reviews: GithubPullReview[]
+  /** True when reviews were left out: older ones to fit the answer, or any past the thousandth. With more than a thousand, pull.review is required, since a later one may have changed it. */
+  reviewsTruncated: boolean
+  /** False when the pull request has more than 1000 notes on lines. Each review's notes then counts only those among the first 1000, and may be too low. */
+  notesComplete: boolean
+  /** ready: GitHub would merge it now. blocked: a rule of the repository, a draft, or a pull request that is no longer open. conflicts: the branches do not fit together. checking: GitHub is still finding out; read again. */
+  mergeable: "ready" | "blocked" | "conflicts" | "checking"
+  /** How the repository lets this person merge; empty when they may not. */
+  methods: ("squash" | "merge" | "rebase")[]
+}
+/** Parameters for github.listPullFiles. */
+export interface GithubListPullFilesParams {
+  /** Repository full name in owner/repo form. */
+  repository: string
+  /** Pull request number within its repository. */
+  number: number
+  /** Where the last answer stopped; from the first file when left out. */
+  after?: number
+}
+/** One file a pull request changes. */
+export interface GithubPullFile {
+  /** The file's path in the repository. */
+  path: string
+  /** The path before a rename. */
+  previousPath?: string
+  /** What happened to the file. */
+  status: "added" | "modified" | "deleted" | "renamed"
+  /** Added lines. */
+  additions: number
+  /** Deleted lines. */
+  deletions: number
+  /** The file's unified diff, without its header. Left out for a binary file, a file without changed lines and one GitHub finds too large. */
+  patch?: string
+  /** True when the end of the patch was left out to fit the answer. */
+  patchTruncated: boolean
+}
+/** One part of the files a pull request changes (github.listPullFiles). */
+export interface GithubListPullFilesResult {
+  /** The files in GitHub's order. */
+  items: GithubPullFile[]
+  /** Send it back as after to read on; left out when there is nothing more. GitHub lists at most 3000 files. */
+  next?: number
+}
+/** Parameters for github.mergePull. Asking again for the same head after an answer was lost is safe: a pull request already merged at that head is answered as merged. */
+export interface GithubMergePullParams {
+  /** Names this request in the audit record. */
+  requestId: string
+  /** Repository full name in owner/repo form. */
+  repository: string
+  /** Pull request number within its repository. */
+  number: number
+  /** The commit the person saw. GitHub merges only while the branch still ends there. */
+  head: string
+  /** How to merge. */
+  method: "squash" | "merge" | "rebase"
+}
+/** The merged pull request (github.mergePull). */
+export interface GithubMergePullResult {
+  /** Always true; anything else is a refusal. */
+  merged: true
+  /** The commit the merge made on the base branch. */
+  commit: string
+}
+/** Parameters for github.createIssue. */
+export interface GithubCreateIssueParams {
+  /** Names this request in the audit record. */
+  requestId: string
+  /** Repository full name in owner/repo form. */
+  repository: string
+  /** The new issue's title. */
+  title: string
+  /** Markdown body text of the new issue; empty for none. */
+  body: string
+}
+/** Created issue returned by github.createIssue. */
+export interface GithubCreateIssueResult {
+  /** The new issue as the feed shows it. */
+  issue: GithubFeedIssue
 }
 /** Parameters for github.listComments. */
 export interface GithubListCommentsParams {

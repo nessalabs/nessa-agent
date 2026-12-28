@@ -1,9 +1,13 @@
 mod app_jwt;
 mod area;
 mod audit;
+mod change_audit;
+mod changes;
 mod comments;
 mod feed;
 mod issues;
+mod pull;
+mod pull_files;
 mod refusals;
 mod repositories;
 mod rows;

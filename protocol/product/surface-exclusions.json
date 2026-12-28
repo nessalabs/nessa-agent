@@ -107,6 +107,7 @@
   "accountKey.acceptReplaced": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.setServerAccess": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.listUnlocks": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
+  "github.mergePull": "A person merges after reading the pull request in Nessa's own window or phone. An agent, a command line or an MCP call never merges with the person's GitHub sign-in.",
   "localPages.request": "A page that runs on this computer, for the person's own phone. An agent or a command line on this computer asks the page itself.",
   "localPages.read": "A page that runs on this computer, for the person's own phone. An agent or a command line on this computer asks the page itself.",
   "window.publishBrowserPages": "What a desktop window's browser shows, which only that window knows.",

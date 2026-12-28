@@ -386,6 +386,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "github.getFeed",
     "github.listIssues",
     "github.getDescription",
+    "github.getPull",
+    "github.listPullFiles",
+    "github.mergePull",
+    "github.createIssue",
     "github.listComments",
     "github.addComment",
     "github.addReaction",
@@ -931,6 +935,10 @@ pub enum ProductMethod {
     GithubGetFeed,
     GithubListIssues,
     GithubGetDescription,
+    GithubGetPull,
+    GithubListPullFiles,
+    GithubMergePull,
+    GithubCreateIssue,
     GithubListComments,
     GithubAddComment,
     GithubAddReaction,
@@ -1474,6 +1482,10 @@ impl ProductMethod {
         ProductMethod::GithubGetFeed,
         ProductMethod::GithubListIssues,
         ProductMethod::GithubGetDescription,
+        ProductMethod::GithubGetPull,
+        ProductMethod::GithubListPullFiles,
+        ProductMethod::GithubMergePull,
+        ProductMethod::GithubCreateIssue,
         ProductMethod::GithubListComments,
         ProductMethod::GithubAddComment,
         ProductMethod::GithubAddReaction,
@@ -2019,6 +2031,10 @@ impl ProductMethod {
             "github.getFeed" => Some(ProductMethod::GithubGetFeed),
             "github.listIssues" => Some(ProductMethod::GithubListIssues),
             "github.getDescription" => Some(ProductMethod::GithubGetDescription),
+            "github.getPull" => Some(ProductMethod::GithubGetPull),
+            "github.listPullFiles" => Some(ProductMethod::GithubListPullFiles),
+            "github.mergePull" => Some(ProductMethod::GithubMergePull),
+            "github.createIssue" => Some(ProductMethod::GithubCreateIssue),
             "github.listComments" => Some(ProductMethod::GithubListComments),
             "github.addComment" => Some(ProductMethod::GithubAddComment),
             "github.addReaction" => Some(ProductMethod::GithubAddReaction),
@@ -2564,6 +2580,10 @@ impl ProductMethod {
             ProductMethod::GithubGetFeed => "github.getFeed",
             ProductMethod::GithubListIssues => "github.listIssues",
             ProductMethod::GithubGetDescription => "github.getDescription",
+            ProductMethod::GithubGetPull => "github.getPull",
+            ProductMethod::GithubListPullFiles => "github.listPullFiles",
+            ProductMethod::GithubMergePull => "github.mergePull",
+            ProductMethod::GithubCreateIssue => "github.createIssue",
             ProductMethod::GithubListComments => "github.listComments",
             ProductMethod::GithubAddComment => "github.addComment",
             ProductMethod::GithubAddReaction => "github.addReaction",
@@ -3108,6 +3128,10 @@ impl ProductMethod {
             ProductMethod::GithubGetFeed => Some("issues.manage"),
             ProductMethod::GithubListIssues => Some("issues.manage"),
             ProductMethod::GithubGetDescription => Some("issues.manage"),
+            ProductMethod::GithubGetPull => Some("issues.manage"),
+            ProductMethod::GithubListPullFiles => Some("issues.manage"),
+            ProductMethod::GithubMergePull => Some("issues.manage"),
+            ProductMethod::GithubCreateIssue => Some("issues.manage"),
             ProductMethod::GithubListComments => Some("issues.manage"),
             ProductMethod::GithubAddComment => Some("issues.manage"),
             ProductMethod::GithubAddReaction => Some("issues.manage"),
@@ -4130,6 +4154,10 @@ impl ProductMethod {
             ProductMethod::GithubGetFeed => None,
             ProductMethod::GithubListIssues => None,
             ProductMethod::GithubGetDescription => None,
+            ProductMethod::GithubGetPull => None,
+            ProductMethod::GithubListPullFiles => None,
+            ProductMethod::GithubMergePull => None,
+            ProductMethod::GithubCreateIssue => None,
             ProductMethod::GithubListComments => None,
             ProductMethod::GithubAddComment => None,
             ProductMethod::GithubAddReaction => None,
@@ -4850,6 +4878,10 @@ impl ProductMethod {
             ProductMethod::GithubGetFeed => false,
             ProductMethod::GithubListIssues => false,
             ProductMethod::GithubGetDescription => false,
+            ProductMethod::GithubGetPull => false,
+            ProductMethod::GithubListPullFiles => false,
+            ProductMethod::GithubMergePull => false,
+            ProductMethod::GithubCreateIssue => false,
             ProductMethod::GithubListComments => false,
             ProductMethod::GithubAddComment => false,
             ProductMethod::GithubAddReaction => false,
@@ -5394,6 +5426,10 @@ impl ProductMethod {
             ProductMethod::GithubGetFeed => false,
             ProductMethod::GithubListIssues => false,
             ProductMethod::GithubGetDescription => false,
+            ProductMethod::GithubGetPull => false,
+            ProductMethod::GithubListPullFiles => false,
+            ProductMethod::GithubMergePull => false,
+            ProductMethod::GithubCreateIssue => false,
             ProductMethod::GithubListComments => false,
             ProductMethod::GithubAddComment => false,
             ProductMethod::GithubAddReaction => false,
@@ -5938,6 +5974,10 @@ impl ProductMethod {
             ProductMethod::GithubGetFeed => false,
             ProductMethod::GithubListIssues => false,
             ProductMethod::GithubGetDescription => false,
+            ProductMethod::GithubGetPull => false,
+            ProductMethod::GithubListPullFiles => false,
+            ProductMethod::GithubMergePull => true,
+            ProductMethod::GithubCreateIssue => true,
             ProductMethod::GithubListComments => false,
             ProductMethod::GithubAddComment => true,
             ProductMethod::GithubAddReaction => true,
@@ -6482,6 +6522,10 @@ impl ProductMethod {
             ProductMethod::GithubGetFeed => false,
             ProductMethod::GithubListIssues => false,
             ProductMethod::GithubGetDescription => false,
+            ProductMethod::GithubGetPull => false,
+            ProductMethod::GithubListPullFiles => false,
+            ProductMethod::GithubMergePull => true,
+            ProductMethod::GithubCreateIssue => true,
             ProductMethod::GithubListComments => false,
             ProductMethod::GithubAddComment => false,
             ProductMethod::GithubAddReaction => false,
@@ -7026,6 +7070,10 @@ impl ProductMethod {
             ProductMethod::GithubGetFeed => ProductLane::Requests,
             ProductMethod::GithubListIssues => ProductLane::Requests,
             ProductMethod::GithubGetDescription => ProductLane::Requests,
+            ProductMethod::GithubGetPull => ProductLane::Requests,
+            ProductMethod::GithubListPullFiles => ProductLane::Requests,
+            ProductMethod::GithubMergePull => ProductLane::Requests,
+            ProductMethod::GithubCreateIssue => ProductLane::Requests,
             ProductMethod::GithubListComments => ProductLane::Requests,
             ProductMethod::GithubAddComment => ProductLane::Requests,
             ProductMethod::GithubAddReaction => ProductLane::Requests,
@@ -7527,6 +7575,16 @@ impl ProductMethod {
             }
             ProductMethod::GithubGetDescription => {
                 within::<nessa_contract_work::methods::GithubGetDescription>()
+            }
+            ProductMethod::GithubGetPull => within::<nessa_contract_work::methods::GithubGetPull>(),
+            ProductMethod::GithubListPullFiles => {
+                within::<nessa_contract_work::methods::GithubListPullFiles>()
+            }
+            ProductMethod::GithubMergePull => {
+                within::<nessa_contract_work::methods::GithubMergePull>()
+            }
+            ProductMethod::GithubCreateIssue => {
+                within::<nessa_contract_work::methods::GithubCreateIssue>()
             }
             ProductMethod::GithubListComments => {
                 within::<nessa_contract_work::methods::GithubListComments>()
@@ -8735,6 +8793,18 @@ impl ProductMethod {
             }
             ProductMethod::GithubGetDescription => {
                 decodes::<nessa_contract_work::methods::GithubGetDescription>(params)
+            }
+            ProductMethod::GithubGetPull => {
+                decodes::<nessa_contract_work::methods::GithubGetPull>(params)
+            }
+            ProductMethod::GithubListPullFiles => {
+                decodes::<nessa_contract_work::methods::GithubListPullFiles>(params)
+            }
+            ProductMethod::GithubMergePull => {
+                decodes::<nessa_contract_work::methods::GithubMergePull>(params)
+            }
+            ProductMethod::GithubCreateIssue => {
+                decodes::<nessa_contract_work::methods::GithubCreateIssue>(params)
             }
             ProductMethod::GithubListComments => {
                 decodes::<nessa_contract_work::methods::GithubListComments>(params)

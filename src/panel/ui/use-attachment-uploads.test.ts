@@ -2,7 +2,7 @@
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { beforeAll, afterEach, beforeEach, expect, it, vi } from "vitest"
 
 vi.mock("../../conversation", () => import("../../conversation/testing"))
 
@@ -106,6 +106,10 @@ async function mounted(
 }
 
 const heic = () => new File(["raw"], "finder.heic", { type: "image/heic" })
+
+beforeAll(async () => {
+  await import("./attachment-preview")
+}, 30_000)
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true

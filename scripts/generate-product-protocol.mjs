@@ -430,6 +430,9 @@ function optionalRust(node) {
   const rust = type(node, true)
   return `Option<${node["x-keeps-null"] ? rust : rust.replace(/^Option<(.*)>$/, "$1")}>`
 }
+function listOf(item) {
+  return item.includes(" | ") ? `(${item})[]` : `${item}[]`
+}
 function type(node, rust) {
   if (Object.hasOwn(node, "x-pairing-byte-array"))
     return rust ? `[u8; ${node.minItems}]` : "number[]"
@@ -453,7 +456,7 @@ function type(node, rust) {
   if (node.type === "integer") return rust ? (node.minimum < 0 ? "i64" : "u64") : "number"
   if (node.type === "boolean") return rust ? "bool" : "boolean"
   if (node.type === "array")
-    return rust ? `Vec<${type(node.items, true)}>` : `${type(node.items, false)}[]`
+    return rust ? `Vec<${type(node.items, true)}>` : listOf(type(node.items, false))
   throw new Error(`Unsupported schema node: ${JSON.stringify(node)}`)
 }
 const rustKeywords = new Set([
