@@ -3,8 +3,7 @@ use crate::gateway::application::ports::GatewayLifecycleRecovery;
 use crate::gateway::{
     application::{
         testing::{self},
-        GatewayStartup, GatewayStartupEvents, GatewayStartupPhase, RuntimeCopyPhase,
-        RuntimeCopyProgress,
+        GatewayStartup, GatewayStartupEvents, GatewayStartupPhase,
     },
     domain::value_objects::{
         LifecycleRecordKind, ReconciliationCause, ReconciliationCorrelation,
@@ -4075,7 +4074,7 @@ fn a_deferred_publication_is_journaled_after_the_gateway_is_ready() {
 }
 
 #[test]
-fn deferred_copy_progress_is_forwarded_without_rewriting_startup() {
+fn a_finished_deferred_copy_does_not_rewrite_startup() {
     let ready = Arc::new(DeferredPublicationReady {
         ready: Mutex::new(false),
         cv: Condvar::new(),
@@ -4088,21 +4087,9 @@ fn deferred_copy_progress_is_forwarded_without_rewriting_startup() {
         artifact_present: Mutex::new(None),
         confirmed: AtomicBool::new(false),
     });
-    let copying = RuntimeCopyProgress {
-        state: RuntimeCopyPhase::Copying,
-        files_completed: 1,
-        files_total: 3,
-        bytes_completed: 10,
-        bytes_total: 30,
-    };
     struct ProgressEvents {
         ready: Arc<DeferredPublicationReady>,
-        log: Arc<Mutex<Vec<RecordedProgress>>>,
-    }
-    #[derive(Clone, PartialEq, Eq, Debug)]
-    enum RecordedProgress {
-        Startup(GatewayStartupPhase),
-        Copy(RuntimeCopyProgress),
+        log: Arc<Mutex<Vec<GatewayStartupPhase>>>,
     }
     impl GatewayStartupEvents for ProgressEvents {
         fn publish(&self, startup: &GatewayStartup) {
@@ -4113,14 +4100,7 @@ fn deferred_copy_progress_is_forwarded_without_rewriting_startup() {
             self.log
                 .lock()
                 .expect("progress log")
-                .push(RecordedProgress::Startup(startup.phase().clone()));
-        }
-
-        fn runtime_copy(&self, progress: &RuntimeCopyProgress) {
-            self.log
-                .lock()
-                .expect("progress log")
-                .push(RecordedProgress::Copy(*progress));
+                .push(startup.phase().clone());
         }
     }
     let host_ready = ready.clone();
@@ -4128,7 +4108,6 @@ fn deferred_copy_progress_is_forwarded_without_rewriting_startup() {
     struct Host {
         ready: Arc<DeferredPublicationReady>,
         capture: Arc<DeferredPublicationCapture>,
-        copying: RuntimeCopyProgress,
     }
     impl GatewayHost for Host {
         fn register(
@@ -4142,7 +4121,6 @@ fn deferred_copy_progress_is_forwarded_without_rewriting_startup() {
             admit(attempt, progress, service);
             let ready = self.ready.clone();
             let capture = self.capture.clone();
-            let copying = self.copying;
             progress.begin_deferred_stage(
                 &"a".repeat(64),
                 DeferredStageLaunch::new(move |reporter| {
@@ -4160,8 +4138,6 @@ fn deferred_copy_progress_is_forwarded_without_rewriting_startup() {
                         capture
                             .ready_before_result
                             .store(!wait.timed_out() && *guard, Ordering::SeqCst);
-                        reporter.report(copying);
-                        reporter.report(RuntimeCopyProgress::settled());
                         reporter.finish(Ok(()));
                     });
                 }),
@@ -4188,7 +4164,6 @@ fn deferred_copy_progress_is_forwarded_without_rewriting_startup() {
         Arc::new(Host {
             ready: host_ready,
             capture: host_capture,
-            copying,
         }),
         Arc::new(ProgressEvents {
             ready,
@@ -4220,25 +4195,12 @@ fn deferred_copy_progress_is_forwarded_without_rewriting_startup() {
     let log = log.lock().expect("progress log");
     let ready_at = log
         .iter()
-        .position(|event| event == &RecordedProgress::Startup(GatewayStartupPhase::Ready))
+        .position(|event| event == &GatewayStartupPhase::Ready)
         .expect("ready startup");
-    let copies: Vec<_> = log
-        .iter()
-        .filter_map(|event| match event {
-            RecordedProgress::Copy(progress) => Some(*progress),
-            RecordedProgress::Startup(_) => None,
-        })
-        .collect();
     assert_eq!(
-        copies,
-        vec![copying, RuntimeCopyProgress::settled()],
-        "sync progress is forwarded on its own event"
-    );
-    assert!(
-        log[ready_at + 1..]
-            .iter()
-            .all(|event| matches!(event, RecordedProgress::Copy(_))),
-        "copy progress did not publish another startup revision: {log:?}"
+        log.len(),
+        ready_at + 1,
+        "the copy published another startup revision: {log:?}"
     );
 }
 
@@ -4313,6 +4275,89 @@ fn a_rejected_stage_plan_does_not_start_the_copy_or_publish_ready() {
             .all(|startup| !matches!(startup.phase(), GatewayStartupPhase::Ready)),
         "a rejected plan must not publish Ready"
     );
+    assert!(observed
+        .iter()
+        .any(|startup| matches!(startup.phase(), GatewayStartupPhase::Failed(_))));
+}
+
+#[test]
+fn spec_onboard_004_failed_registration_skips_the_copy() {
+    struct LabelLock(Arc<AtomicBool>);
+    impl Drop for LabelLock {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+    struct Host {
+        started: Arc<AtomicBool>,
+        released: Arc<AtomicBool>,
+    }
+    impl GatewayHost for Host {
+        fn register(
+            &self,
+            _: &Path,
+            _: &str,
+            attempt: &GatewayReconciliationAttempt,
+            progress: &dyn GatewayReconciliationProgress,
+        ) -> Result<ReconciledGateway, GatewayError> {
+            admit(attempt, progress, "deferred-stage");
+            let started = self.started.clone();
+            let lock = LabelLock(self.released.clone());
+            progress.begin_deferred_stage(
+                &"a".repeat(64),
+                DeferredStageLaunch::new(move |reporter| {
+                    let _held = lock;
+                    started.store(true, Ordering::SeqCst);
+                    reporter.finish(Ok(()));
+                }),
+            )?;
+            Err(GatewayError::Registration("the gateway gave up".into()))
+        }
+
+        fn published_runtime_is_present(&self, _: &str) -> Result<bool, GatewayError> {
+            Ok(false)
+        }
+
+        fn stop_agents(
+            &self,
+            _: &GatewayStopSession,
+            _: &dyn GatewayReconciliationJournalSession,
+            _: &AuditDeliveryReceipt,
+        ) -> Result<LifecycleObservation, GatewayError> {
+            Err(GatewayError::Stop("unused".into()))
+        }
+    }
+    let started = Arc::new(AtomicBool::new(false));
+    let released = Arc::new(AtomicBool::new(false));
+    let events = Arc::new(RecordingEvents::default());
+    let capture = Arc::new(DeferredPublicationCapture {
+        ready_before_result: AtomicBool::new(false),
+        plan_id: Mutex::new(None),
+        cleanup_steps: Mutex::new(0),
+        completion: Mutex::new(None),
+        artifact_present: Mutex::new(None),
+        confirmed: AtomicBool::new(false),
+    });
+    let gateway = Gateway::bootstrap(
+        Arc::new(Host {
+            started: started.clone(),
+            released: released.clone(),
+        }),
+        events.clone(),
+        testing::sequential_reconciliation_ids(),
+        Arc::new(DeferredPublicationAudit {
+            capture: capture.clone(),
+            fail_plan: false,
+            fail_completion: false,
+        }),
+        "/runtime".into(),
+        "ci".into(),
+    );
+    assert!(tauri::async_runtime::block_on(gateway.wait_ready(BundledSurface::Main)).is_err());
+    assert!(released.load(Ordering::SeqCst));
+    assert!(!started.load(Ordering::SeqCst));
+    assert!(capture.plan_id.lock().unwrap().is_none());
+    let observed = events.wait_for(1);
     assert!(observed
         .iter()
         .any(|startup| matches!(startup.phase(), GatewayStartupPhase::Failed(_))));

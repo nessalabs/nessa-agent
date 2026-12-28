@@ -1005,6 +1005,22 @@ pub struct SessionPermission {
     pub browser: Option<SessionBrowserAsk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub publish: Option<SessionPublishAsk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push: Option<SessionPush>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionPush {
+    pub remote: String,
+    pub branch: String,
+    pub commits: Vec<SessionPushedCommit>,
+    pub more: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionPushedCommit {
+    pub id: String,
+    pub title: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

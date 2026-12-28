@@ -5,8 +5,9 @@ use super::ports::{
 };
 use crate::domain::{
     blob_id, check_range, is_binary, line_count, ChangeVersion, ChangedFile, ChangedStatus,
-    GuideRefusal, Listing, NewSide, RangeCheck, RepoPath, Side, GITLINK_MODE, MAX_GUIDE_BYTES,
-    MAX_HASHED_BYTES, MAX_LISTED_FILES, MAX_PATH_BYTES, MAX_TEXT_BYTES, MAX_UNTRACKED_FILES,
+    GuideRefusal, Listing, NewSide, Push, PushCommand, RangeCheck, RepoPath, Side, GITLINK_MODE,
+    MAX_GUIDE_BYTES, MAX_HASHED_BYTES, MAX_LISTED_FILES, MAX_PATH_BYTES, MAX_TEXT_BYTES,
+    MAX_UNTRACKED_FILES,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -166,6 +167,37 @@ impl ChangesService {
                 Ok(ChangesRead::Ready(self.listed(repository).await?))
             }
         }
+    }
+
+    pub async fn push(
+        &self,
+        folder: &Path,
+        named: Option<&Path>,
+        command: &PushCommand,
+    ) -> Result<Option<Push>, ChangesError> {
+        let Some(folder) = self.within(folder, named).await? else {
+            return Ok(None);
+        };
+        match self.reader.open(&folder).await? {
+            Opened::FolderMissing | Opened::NotRepository => Ok(None),
+            Opened::Repository(repository) => Ok(self.reader.push(&repository, command).await?),
+        }
+    }
+
+    async fn within(
+        &self,
+        folder: &Path,
+        named: Option<&Path>,
+    ) -> Result<Option<PathBuf>, ChangesError> {
+        let Some(named) = named else {
+            return Ok(Some(folder.to_path_buf()));
+        };
+        let named = self.reader.resolve(&folder.join(named)).await?;
+        let folder = self.reader.resolve(folder).await?;
+        Ok(named
+            .zip(folder)
+            .filter(|(named, folder)| named.starts_with(folder))
+            .map(|(named, _)| named))
     }
 
     pub async fn read_page(

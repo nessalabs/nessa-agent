@@ -1,61 +1,29 @@
 use super::*;
+use crate::test_common::{bootstrap::OwnerBootstrap, http::ServedProduct};
 use serde_json::json;
 use std::net::IpAddr;
-use tokio::task::JoinHandle;
 
 use super::owner_phone::client::ProductClient;
 
 fn token(registry: &Arc<RegistryFile>, read: bool) -> String {
     let issued = SignInStore::new(Arc::clone(registry))
-        .bootstrap(BootstrapRequest {
-            gateway_id: "gateway".into(),
-            organization: OrganizationInputDto { id: "org".into() },
-            credential_id: format!("endpoint-credential-{read}"),
-            principal: PrincipalInputDto {
-                id: "owner".into(),
-                kind: PrincipalKindDto::Human,
-                display_name: Some("Ada".to_owned()),
-            },
-            membership: MembershipInputDto {
-                id: "member".into(),
-                principal_id: "owner".into(),
-                organization_id: "org".into(),
-                role: MembershipRoleDto::Admin,
-                state: MembershipStateDto::Active,
-            },
-            issued_at: SystemClock.unix_seconds() - 1,
-            expires_at: None,
-            grants: [
-                "machines.manage",
-                if read {
-                    "machines.read"
-                } else {
-                    "sessions.history"
-                },
-            ]
-            .into_iter()
-            .map(|action| CredentialGrantDto {
-                action: action.into(),
-                resource: ResourceDto {
-                    organization_id: "org".into(),
-                    id: "gateway".into(),
-                },
-            })
-            .collect(),
-        })
+        .bootstrap(
+            OwnerBootstrap::new(
+                SystemClock.unix_seconds() - 1,
+                [
+                    "machines.manage",
+                    if read {
+                        "machines.read"
+                    } else {
+                        "sessions.history"
+                    },
+                ],
+            )
+            .credential_id(format!("endpoint-credential-{read}"))
+            .build(),
+        )
         .unwrap();
     String::from_utf8(issued.evidence.expose_bytes().to_vec()).unwrap()
-}
-
-async fn serve(state: ProductRouteState) -> (SocketAddr, JoinHandle<()>) {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let task = tokio::spawn(async move {
-        axum::serve(listener, crate::server::entrypoint::http::router(state))
-            .await
-            .unwrap();
-    });
-    (address, task)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -97,7 +65,8 @@ async fn endpoint_discloses_actual_bound_port_and_current_source_without_allocat
         .unwrap();
     let registry_path = namespace.root().join("auth/credentials.json");
     let registry_before = std::fs::read(&registry_path).unwrap();
-    let (address, serving) = serve(state).await;
+    let serving = ServedProduct::start(state).await;
+    let address = serving.address();
     tokio::task::block_in_place(|| {
         let mut client = ProductClient::connect(address, &credential);
         let first = client.ok("phones.getEndpoint", json!({}));
@@ -135,8 +104,7 @@ async fn endpoint_discloses_actual_bound_port_and_current_source_without_allocat
         std::fs::read(&registry_path).unwrap() == registry_before,
         "discovery changes no registry history, including active records"
     );
-    serving.abort();
-    let _ = serving.await;
+    serving.shutdown().await;
     drop(bound);
 }
 
@@ -174,15 +142,15 @@ async fn endpoint_refuses_absent_and_unbound_native_destinations() {
     let namespace = Namespace::new();
     let registry = namespace.registry();
     let credential = token(&registry, true);
-    let (address, serving) = serve(linked(product(registry.clone()))).await;
+    let serving = ServedProduct::start(linked(product(registry.clone()))).await;
+    let address = serving.address();
     tokio::task::block_in_place(|| {
         assert_eq!(
             ProductClient::connect(address, &credential).refused("phones.getEndpoint", json!({})),
             "not_supported"
         );
     });
-    serving.abort();
-    let _ = serving.await;
+    serving.shutdown().await;
     let config = NativeConfig {
         listen_address: "0.0.0.0:0".parse().unwrap(),
         record_carrier: Some(false),
@@ -205,7 +173,8 @@ async fn endpoint_refuses_absent_and_unbound_native_destinations() {
     .unwrap();
     assert_ne!(bound.local_address().port(), 0);
     assert!(commands.native_endpoint().is_none());
-    let (address, serving) = serve(state).await;
+    let serving = ServedProduct::start(state).await;
+    let address = serving.address();
     tokio::task::block_in_place(|| {
         assert_eq!(
             ProductClient::connect(address, &credential).refused("phones.getEndpoint", json!({})),
@@ -213,8 +182,7 @@ async fn endpoint_refuses_absent_and_unbound_native_destinations() {
         );
     });
     assert!(commands.native_endpoint().is_none());
-    serving.abort();
-    let _ = serving.await;
+    serving.shutdown().await;
     drop(bound);
 }
 
@@ -253,15 +221,15 @@ async fn endpoint_publishes_the_configured_address_for_a_wildcard_bind() {
     assert_eq!(expected.0, SocketAddr::new(advertised, listener.port()));
     assert!(!expected.0.ip().is_unspecified());
     assert!(!expected.0.ip().is_loopback());
-    let (address, serving) = serve(state).await;
+    let serving = ServedProduct::start(state).await;
+    let address = serving.address();
     tokio::task::block_in_place(|| {
         let found =
             ProductClient::connect(address, &credential).ok("phones.getEndpoint", json!({}));
         assert_eq!(found["nativeEndpoint"], expected.0.to_string());
         assert_eq!(found["gatewayKey"], json!(expected.1.to_vec()));
     });
-    serving.abort();
-    let _ = serving.await;
+    serving.shutdown().await;
     drop(bound);
 }
 
@@ -283,7 +251,8 @@ async fn endpoint_asks_current_socket_policy_before_native_disclosure() {
     let before = DeviceStore::new(Arc::clone(&registry))
         .pending_pairings()
         .unwrap();
-    let (address, serving) = serve(state).await;
+    let serving = ServedProduct::start(state).await;
+    let address = serving.address();
     tokio::task::block_in_place(|| {
         assert_eq!(
             ProductClient::connect(address, &credential).refused("phones.getEndpoint", json!({})),
@@ -296,8 +265,7 @@ async fn endpoint_asks_current_socket_policy_before_native_disclosure() {
             .unwrap(),
         before
     );
-    serving.abort();
-    let _ = serving.await;
+    serving.shutdown().await;
     drop(bound);
 }
 

@@ -1866,6 +1866,7 @@ pub struct ProviderFactory {
     pub uninstructed: AtomicBool,
     pub offer_deny: AtomicBool,
     pub offer_kept_allow_first: AtomicBool,
+    pub review_tool: Mutex<Option<String>>,
     pub review_arguments: Mutex<Option<String>>,
     pub consume_before_answer_gate: AtomicBool,
     pub answer_succeeds: AtomicBool,
@@ -3217,7 +3218,13 @@ impl ProviderSessionBackend for Backend {
                                 None,
                             ),
                             ToolReviewInput {
-                                name: "write_file".into(),
+                                name: self
+                                    .factory
+                                    .review_tool
+                                    .lock()
+                                    .unwrap()
+                                    .clone()
+                                    .unwrap_or_else(|| "write_file".into()),
                                 arguments_json: self
                                     .factory
                                     .review_arguments

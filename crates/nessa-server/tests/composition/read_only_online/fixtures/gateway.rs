@@ -10,15 +10,10 @@ use crate::conversation::application::{
 use crate::conversation::domain::Conversation;
 use crate::conversation::domain::Creation;
 use crate::product::{ProductDependencies, ProductRouteState};
-use nessa_auth::application::{
-    credential_admin::RevokeCredentialRequest,
-    dto::{
-        CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-        OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-    },
-};
+use crate::test_common::bootstrap::OwnerBootstrap;
+use nessa_auth::application::credential_admin::RevokeCredentialRequest;
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth_adapters::local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore};
+use nessa_auth_adapters::local::{DeviceStore, RegistryFile, SignInStore};
 use nessa_auth_pairing::{
     adapters::pairing::{FilePairingState, ManualCode, OsEntropy},
     application::pairing::OwnerPhoneReservation,
@@ -293,39 +288,19 @@ async fn gateway_child() {
         let gateway = uuid();
         let organization = uuid();
         let owner = uuid();
-        let grant = |action: &str| CredentialGrantDto {
-            action: action.into(),
-            resource: ResourceDto {
-                organization_id: organization.clone(),
-                id: gateway.clone(),
-            },
-        };
         let boot = auth
-            .bootstrap(BootstrapRequest {
-                gateway_id: gateway.clone(),
-                organization: OrganizationInputDto {
-                    id: organization.clone(),
-                },
-                principal: PrincipalInputDto {
-                    id: owner.clone(),
-                    kind: PrincipalKindDto::Human,
-                    display_name: Some("Ada".to_owned()),
-                },
-                membership: MembershipInputDto {
-                    id: uuid(),
-                    principal_id: owner.clone(),
-                    organization_id: organization.clone(),
-                    role: MembershipRoleDto::Admin,
-                    state: MembershipStateDto::Active,
-                },
-                credential_id: uuid(),
-                issued_at: SystemClock.unix_seconds(),
-                expires_at: None,
-                grants: nessa_types::permissions::owner()
-                    .into_iter()
-                    .map(grant)
-                    .collect(),
-            })
+            .bootstrap(
+                OwnerBootstrap::new(
+                    SystemClock.unix_seconds(),
+                    nessa_types::permissions::owner(),
+                )
+                .gateway(gateway.clone())
+                .organization(organization.clone())
+                .principal(owner.clone(), "Ada")
+                .membership(uuid())
+                .credential_id(uuid())
+                .build(),
+            )
             .unwrap();
         (gateway, organization, owner, Some(boot.evidence))
     } else {

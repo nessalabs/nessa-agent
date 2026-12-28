@@ -7,16 +7,6 @@ use nessa_protocol::pairing::{
     },
     EnrollmentChannel,
 };
-async fn mounted(state: ProductRouteState) -> (SocketAddr, tokio::task::JoinHandle<()>) {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let task = tokio::spawn(async move {
-        axum::serve(listener, crate::server::entrypoint::http::router(state))
-            .await
-            .unwrap()
-    });
-    (address, task)
-}
 fn recover(
     original: &nessa_auth_pairing::domain::pairing::OwnerPhoneRequest,
     nonce: u8,
@@ -48,25 +38,10 @@ fn recover(
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn original_tls_recovery_is_exact_read_only_and_survives_bootstrap_revocation() {
-    let namespace = Namespace::new();
-    let registry = namespace.registry();
-    let token = credential(&registry);
-    let inputs = namespace.inputs(registry.clone());
-    let receivers = inputs.receivers.clone();
-    let (prepared, commands, _) = prepared_loopback(inputs).await;
-    let state = paired(product(registry.clone()), Arc::new(commands));
-    let bound = bind(
-        prepared,
-        RuntimeDependencies::default().clock,
-        state.clone(),
-    )
-    .await
-    .unwrap();
-    let (failure, failed) = watch::channel(None);
-    let mut running = start(bound, failure);
-    let (address, serving) = mounted(state).await;
+    let harness = RunningOwnerPhoneHarness::start().await;
+    let address = harness.address();
     let (params, active) = tokio::task::block_in_place(|| {
-        let mut client = ProductClient::connect(address, &token);
+        let mut client = ProductClient::connect(address, &harness.token);
         let params = signed(&mut client, 71);
         let active = client.ok("phones.authorize", params.clone());
         (params, active)
@@ -78,11 +53,11 @@ async fn original_tls_recovery_is_exact_read_only_and_survives_bootstrap_revocat
     )
     .unwrap();
     let device = CredentialId::new(active["credentialId"].as_str().unwrap()).unwrap();
-    let path = namespace.root().join("auth/credentials.json");
+    let path = harness.namespace.root().join("auth/credentials.json");
     let verify = |stage: &str| {
         let bytes = std::fs::read(&path).unwrap();
-        let effects = super::refusals::receiver_effects(&namespace);
-        let binding = receivers.binding(&device).unwrap();
+        let effects = super::refusals::receiver_effects(&harness.namespace);
+        let binding = harness.receivers.binding(&device).unwrap();
         tokio::task::block_in_place(|| {
             let NativePairingReply::OwnerPhoneRecovery {
                 request_id,
@@ -135,11 +110,14 @@ async fn original_tls_recovery_is_exact_read_only_and_survives_bootstrap_revocat
             std::fs::read(&path).unwrap() == bytes,
             "recovery must not mutate registry"
         );
-        assert_eq!(super::refusals::receiver_effects(&namespace), effects);
-        assert_eq!(receivers.binding(&device).unwrap(), binding);
+        assert_eq!(
+            super::refusals::receiver_effects(&harness.namespace),
+            effects
+        );
+        assert_eq!(harness.receivers.binding(&device).unwrap(), binding);
     };
     verify("before bootstrap revocation");
-    SignInStore::new(Arc::clone(&registry))
+    SignInStore::new(Arc::clone(&harness.registry))
         .revoke_sync(
             nessa_auth::application::credential_admin::RevokeCredentialRequest {
                 request_id: "recovery-bootstrap-revoke".into(),
@@ -150,7 +128,7 @@ async fn original_tls_recovery_is_exact_read_only_and_survives_bootstrap_revocat
         )
         .unwrap();
     verify("after bootstrap revocation");
-    let original_binding = receivers.binding(&device).unwrap().unwrap();
+    let original_binding = harness.receivers.binding(&device).unwrap().unwrap();
     let owner = nessa_auth::domain::PrincipalId::new("owner").unwrap();
     for (replacement, active, request) in [
         (None, false, "recovery-original-revoke"),
@@ -162,7 +140,8 @@ async fn original_tls_recovery_is_exact_read_only_and_survives_bootstrap_revocat
         (None, false, "recovery-other-revoke"),
         (Some(device.clone()), true, "recovery-regrant-back"),
     ] {
-        receivers
+        harness
+            .receivers
             .change(
                 original_binding.receiver_id.clone(),
                 replacement,
@@ -173,10 +152,10 @@ async fn original_tls_recovery_is_exact_read_only_and_survives_bootstrap_revocat
             .await
             .unwrap();
     }
-    let current = receivers.binding(&device).unwrap().unwrap();
+    let current = harness.receivers.binding(&device).unwrap().unwrap();
     assert!(current.active && current.access_epoch > original_binding.access_epoch);
     let bytes = std::fs::read(&path).unwrap();
-    let effects = super::refusals::receiver_effects(&namespace);
+    let effects = super::refusals::receiver_effects(&harness.namespace);
     tokio::task::block_in_place(|| {
         assert!(matches!(
             recover(&original, 71, original.id(), digest),
@@ -187,14 +166,13 @@ async fn original_tls_recovery_is_exact_read_only_and_survives_bootstrap_revocat
         std::fs::read(&path).unwrap() == bytes,
         "historical recovery cannot mutate registry"
     );
-    assert_eq!(super::refusals::receiver_effects(&namespace), effects);
-    assert_eq!(receivers.binding(&device).unwrap().as_ref(), Some(&current));
-    running.signal_stop();
-    assert!(matches!(
-        tokio::time::timeout(WAIT, running.join()).await,
-        Ok(Ok(()))
-    ));
-    assert!(failed.borrow().is_none());
-    serving.abort();
-    let _ = serving.await;
+    assert_eq!(
+        super::refusals::receiver_effects(&harness.namespace),
+        effects
+    );
+    assert_eq!(
+        harness.receivers.binding(&device).unwrap().as_ref(),
+        Some(&current)
+    );
+    harness.shutdown().await;
 }

@@ -240,21 +240,6 @@ async fn owner_route_creates_a_peer_gateway_invitation() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn owner_route_refuses_an_environment_invitation() {
-    let fixture = Fixture::new().await;
-    let address = serve(&fixture, true).await;
-    let token = fixture.owner_token.clone();
-    blocking(|| {
-        let mut owner = ProductClient::connect(address, &token);
-        assert_eq!(
-            owner.refused("pairings.create", json!({"enrollee": "environment"})),
-            "invalid_request"
-        );
-    });
-    assert!(fixture.devices.pending_pairings().unwrap().is_empty());
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn owner_route_lost_create_answer_keeps_slot() {
     let fixture = Fixture::new().await;
     let address = serve(&fixture, true).await;
@@ -541,6 +526,7 @@ async fn owner_route_refuses_malformed_params_before_the_store() {
         for (method, params) in [
             ("pairings.create", json!({"code": "ABCD-2345"})),
             ("pairings.create", json!({"enrollee": "admin"})),
+            ("pairings.create", json!({"enrollee": "environment"})),
             (
                 "pairings.create",
                 json!({"enrollee": "gateway", "grant": "sessions.change"}),

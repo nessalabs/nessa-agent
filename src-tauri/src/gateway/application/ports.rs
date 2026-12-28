@@ -559,70 +559,22 @@ impl GatewayStartup {
 
 pub trait GatewayStartupEvents: Send + Sync {
     fn publish(&self, startup: &GatewayStartup);
-
-    #[cfg(any(target_os = "macos", test))]
-    fn runtime_copy(&self, _progress: &RuntimeCopyProgress) {}
-
-    #[cfg(any(target_os = "macos", test))]
-    fn latest_runtime_copy(&self) -> Option<RuntimeCopyProgress> {
-        None
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg(any(target_os = "macos", test))]
-pub struct RuntimeCopyProgress {
-    pub state: RuntimeCopyPhase,
-    pub files_completed: u64,
-    pub files_total: u64,
-    pub bytes_completed: u64,
-    pub bytes_total: u64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg(any(target_os = "macos", test))]
-pub enum RuntimeCopyPhase {
-    Copying,
-    Settled,
-}
-
-#[cfg(any(target_os = "macos", test))]
-impl RuntimeCopyProgress {
-    pub(crate) fn settled() -> Self {
-        Self {
-            state: RuntimeCopyPhase::Settled,
-            files_completed: 0,
-            files_total: 0,
-            bytes_completed: 0,
-            bytes_total: 0,
-        }
-    }
-}
-
-#[cfg(any(target_os = "macos", test))]
-pub(crate) enum StageMessage {
-    Progress(RuntimeCopyProgress),
-    Finished(Result<(), String>),
 }
 
 #[cfg(any(target_os = "macos", test))]
 pub struct DeferredStageReporter {
-    messages: mpsc::Sender<StageMessage>,
+    result: mpsc::Sender<Result<(), String>>,
 }
 
 #[cfg(any(target_os = "macos", test))]
 impl DeferredStageReporter {
-    pub(crate) fn pair() -> (Self, mpsc::Receiver<StageMessage>) {
-        let (messages, receiver) = mpsc::channel();
-        (Self { messages }, receiver)
-    }
-
-    pub fn report(&self, progress: RuntimeCopyProgress) {
-        let _ = self.messages.send(StageMessage::Progress(progress));
+    pub(crate) fn pair() -> (Self, mpsc::Receiver<Result<(), String>>) {
+        let (result, receiver) = mpsc::channel();
+        (Self { result }, receiver)
     }
 
     pub fn finish(self, result: Result<(), String>) {
-        let _ = self.messages.send(StageMessage::Finished(result));
+        let _ = self.result.send(result);
     }
 }
 
