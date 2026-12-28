@@ -93,7 +93,7 @@ stateDiagram-v2
   Required scenarios: named-in-place, escape-makes-nothing, refused-name-stays, lost-answer
 - **APPPICK-006**: A folder or a computer that doesn't answer says why and can be asked again. It can't be chosen, and neither can anything on a computer that left while the window was open.
   Required scenarios: closed-folder, asks-again, computer-left
-- **APPPICK-007**: Pressing the end of the breadcrumb, or `/` or `~` in the list, lets a person type a path. `~` is the home folder of the computer shown. Enter goes there. Choose goes there and chooses it. A refused path stays to be changed, with the reason. One that is left with Escape, or by going elsewhere, changes nothing, even when the computer answers later.
+- **APPPICK-008**: Pressing the end of the breadcrumb, or `/` or `~` in the list, lets a person type a path. `~` is the home folder of the computer shown. Enter goes there. Choose goes there and chooses it. A refused path stays to be changed, with the reason. One that is left with Escape, or by going elsewhere, changes nothing, even when the computer answers later.
   Required scenarios: reads-a-path, goes-to-a-path, starts-with-a-key, refused-path-stays, left-alone, laid-out, laid-out-webkit
 
 ## Who owns what

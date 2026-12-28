@@ -149,7 +149,7 @@ describe("a typed path", () => {
     ["~other/code", "~other/code"],
     ["'/srv/my data'", "/srv/my data"],
     ["   ", null],
-  ])("[APPPICK-007|unit|reads-a-path] reads %j as %j", (text, path) => {
+  ])("[APPPICK-008|unit|reads-a-path] reads %j as %j", (text, path) => {
     expect(typedPath(text, "/home/me")).toBe(path)
   })
 })

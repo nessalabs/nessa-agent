@@ -312,7 +312,7 @@ describe("the folder window", () => {
   const pathField = () => the<HTMLInputElement>('[aria-label="Path of the folder"]')
   const pressPath = () => click(the("[data-folder-here]"))
 
-  it("[APPPICK-007|unit|goes-to-a-path] goes to a path typed over the breadcrumb, and chooses it", async () => {
+  it("[APPPICK-008|unit|goes-to-a-path] goes to a path typed over the breadcrumb, and chooses it", async () => {
     const { onChoose } = await opened()
     row("code")
     await pressPath()
@@ -325,7 +325,7 @@ describe("the folder window", () => {
     expect(onChoose).toHaveBeenCalledWith({ machine: mac, path: `${home}/code/home-lab` })
   })
 
-  it("[APPPICK-007|unit|goes-to-a-path] chooses the typed path when Choose is pressed at once", async () => {
+  it("[APPPICK-008|unit|goes-to-a-path] chooses the typed path when Choose is pressed at once", async () => {
     const { onChoose } = await opened()
     await press(row("Desktop"))
     await pressPath()
@@ -334,7 +334,7 @@ describe("the folder window", () => {
     expect(onChoose.mock.calls).toEqual([[{ machine: mac, path: `${home}/code` }]])
   })
 
-  it("[APPPICK-007|unit|goes-to-a-path] keeps the typed path while Tab moves to Cancel and Choose, and drops it elsewhere", async () => {
+  it("[APPPICK-008|unit|goes-to-a-path] keeps the typed path while Tab moves to Cancel and Choose, and drops it elsewhere", async () => {
     const { onChoose } = await opened()
     await press(row("Desktop"))
     vi.spyOn(document, "hasFocus").mockReturnValue(true)
@@ -353,14 +353,14 @@ describe("the folder window", () => {
     expect(document.querySelector(".folder-typed")).toBeNull()
   })
 
-  it("[APPPICK-007|unit|starts-with-a-key] begins a path when / or ~ is pressed in the list", async () => {
+  it("[APPPICK-008|unit|starts-with-a-key] begins a path when / or ~ is pressed in the list", async () => {
     await opened()
     row("code")
     await key(the("[data-folder-area]"), "~")
     expect(pathField().value).toBe("~")
   })
 
-  it("[APPPICK-007|unit|refused-path-stays] says why a path was refused, keeps it and chooses nothing", async () => {
+  it("[APPPICK-008|unit|refused-path-stays] says why a path was refused, keeps it and chooses nothing", async () => {
     const { onChoose } = await opened()
     row("code")
     await pressPath()
@@ -378,7 +378,7 @@ describe("the folder window", () => {
     expect(onChoose).not.toHaveBeenCalled()
   })
 
-  it("[APPPICK-007|unit|left-alone] stays where it was when the path is left with Escape", async () => {
+  it("[APPPICK-008|unit|left-alone] stays where it was when the path is left with Escape", async () => {
     const { onCancel } = await opened()
     row("code")
     await pressPath()
@@ -388,7 +388,7 @@ describe("the folder window", () => {
     expect(onCancel).not.toHaveBeenCalled()
   })
 
-  it("[APPPICK-007|unit|left-alone] goes nowhere when the path is left while the computer is slow", async () => {
+  it("[APPPICK-008|unit|left-alone] goes nowhere when the path is left while the computer is slow", async () => {
     const source = sampleMachineFolders()
     const { onChoose } = await opened(source)
     row("code")
