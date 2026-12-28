@@ -18,6 +18,10 @@ it. `SqlSchema` holds each step for both engines. The rules are in
 | `encryption` | `local::open_encrypted` |
 | `eval` | The slow store and the fence fault of the evaluation binary |
 
+## Why `nessa-data` stays unified
+
+Merged PR [#2903](https://github.com/nessalabs/nessa-agent/pull/2903) (*"Merge the two database crates into nessa-data"*) intentionally consolidated the database crates into this single crate. Do not re-split `nessa-data` into a separate `nessa-data-ports` crate; keep the SQL store contract, local SQLite opener, and engine implementations together behind the optional `postgres` and `encryption` feature flags.
+
 ## One private SQLite file
 
 `local` opens one private SQLite file for one context. The context owns its tables and

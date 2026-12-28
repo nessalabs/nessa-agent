@@ -809,7 +809,7 @@ belong to that session; scheduling value objects describe admitted invocation
 order and lifecycle evidence. Domain code performs no provider, storage, or clock
 effects. `InvocationHistory` validates agreement between delivery intent,
 scheduling, observations, and local settlement for both recording and restoration.
-See the [repository map](codebase-structure.md#agent-sdk-foundation) and
+See the [repository map](structure/agents.md#agent-sdk-foundation) and
 [domain tests](../crates/nessa-agent-domain/tests/domain/agent_execution/mod.rs).
 
 Application orchestration and infrastructure effects use these domain rules;
@@ -844,7 +844,7 @@ Behavior belongs in the [SDK guides](../crates/nessa-sdk/docs/agent_execution/RE
 especially [Agent/storage](../crates/nessa-sdk/docs/agent_execution/agent.md),
 [scheduling/retries](../crates/nessa-sdk/docs/agent_execution/scheduling.md), and
 [permissions](../crates/nessa-sdk/docs/agent_execution/permissions.md). The
-[structure guide](codebase-structure.md#agent-sdk-foundation) maps owning modules.
+[structure guide](structure/agents.md#agent-sdk-foundation) maps owning modules.
 The gateway now owns a prepared shared Agent for each authorized conversation. The
 conversation context owns durable creator/organization metadata and a bounded
 read projection; SDK Agent remains the sole scheduler and execution authority.
@@ -1012,7 +1012,7 @@ and so does the device client; it depends on neither
 
 The product contract's shapes, methods, events and bounds are six generated crates,
 `nessa-contract-<area>`, with what two areas share in `nessa-product-values`
-([codebase structure](codebase-structure.md#the-product-contract-by-area)). Product
+([codebase structure](structure/tooling-and-protocol.md#the-product-contract-by-area)). Product
 DTOs/socket, read-only sync application ports and the gateway's conversation service
 (its one mapping of errors to `SessionErrorCode`, which the wire answers by and
 MCP app audit records) consume them. The product schema owns their vocabulary; they
@@ -1051,7 +1051,7 @@ or socket lifetime; `DurableReviewNoticeAudit` owns private synced selection
 records through one physical worker. Composition injects the sink, clocks and
 writer namespace once. Audited selections, admitted replacements and actual
 wire delivery are distinct facts; the ordering and failure cases are in the
-[conversation ownership map](codebase-structure.md#gateway-conversation-ownership).
+[conversation ownership map](structure/conversation.md#gateway-conversation-ownership).
 
 Currently the manifest generates method names and requested grants, while the
 gateway independently matches strings for handler routing, response lanes, execution capacity and
