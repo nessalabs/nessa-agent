@@ -378,14 +378,6 @@ button.devices-tile:focus-visible,
   color: var(--desktop-muted);
 }
 
-.devices-gateway-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
 .devices-gateway-command {
   margin: 0;
   font-family: var(--nessa-font-mono);

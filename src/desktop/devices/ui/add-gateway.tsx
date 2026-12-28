@@ -1,5 +1,6 @@
 import { Button } from "@nessa-ui/react/button"
 import { PageHeader } from "@nessa-ui/react/page-header"
+import { PairingRefusalCode, refusalCode } from "@nessa/client/internal"
 import { useEffect, useReducer, useRef, useState } from "react"
 import {
   gatewayInvitation,
@@ -77,11 +78,12 @@ export function AddGateway({
   }
   const invitation = status && bytesToHex(status.invitationId)
   const canCreate = signedIn && !status && !needsRead && !busy
+  const hasUnfinished = pending.length > 0
   const permanentStop = activationStopped === "permanent"
   useEffect(() => {
-    if (canCreate) createButton.current?.focus()
+    if (canCreate && !hasUnfinished) createButton.current?.focus()
     else page.current?.focus()
-  }, [canCreate, invitation, signedIn, permanentStop])
+  }, [canCreate, hasUnfinished, invitation, signedIn, permanentStop])
   useEffect(() => {
     const hide = () => {
       retire()
@@ -107,12 +109,18 @@ export function AddGateway({
     const current = generation.current
     try {
       await action()
-    } catch {
+    } catch (error) {
       if (current === generation.current) {
-        setNeedsRead(true)
-        setMessage(
-          "Not confirmed. Go back and reopen Gateway to resume saved invitations.",
-        )
+        if (refusalCode(error) === PairingRefusalCode.PairingSlotOccupied) {
+          setMessage(
+            "Another code is already open. Press Change and pick the other choice to find it, or cancel a phone’s code in Settings.",
+          )
+        } else {
+          setNeedsRead(true)
+          setMessage(
+            "Not confirmed. Go back and reopen Gateway with the same choice to find saved invitations.",
+          )
+        }
       }
     } finally {
       if (operation.current === ticket) {
@@ -274,7 +282,7 @@ export function AddGateway({
             }}
             onToken={setToken}
           />
-          <div className="devices-gateway-actions">
+          <div className="devices-actions">
             <Button
               className="devices-primary"
               variant="inverse"
@@ -288,75 +296,52 @@ export function AddGateway({
         </form>
       )}
       {signedIn && !status && (
-        <div className="devices-gateway-step">
-          {pending.length > 0 && (
+        <>
+          {hasUnfinished && (
             <UnfinishedInvitations invitations={pending} busy={busy} onResume={resume} />
           )}
-          <NewInvitation samePerson={samePerson} />
-          <div className="devices-gateway-actions">
-            <Button variant="ghost" size="30" onClick={startOver}>
-              Start over
-            </Button>
-            {needsRead && (
+          <div className="devices-gateway-step">
+            <NewInvitation samePerson={samePerson} onChange={startOver} />
+            <div className="devices-actions">
               <Button
-                variant="tinted"
+                ref={createButton}
+                className="devices-primary"
+                variant="inverse"
                 size="30"
-                disabled={busy}
-                onClick={() => void run(() => readPending())}
+                disabled={!canCreate}
+                onClick={() =>
+                  void run(async () => {
+                    const current = generation.current
+                    const made = await currentScope().pairing.create(
+                      gatewayInvitation(samePerson),
+                    )
+                    if (current !== generation.current) return
+                    apply({ type: "create", reply: made })
+                  })
+                }
               >
-                <DesktopIcon name="refresh" size={14} />
-                Try again
+                Create invitation
               </Button>
-            )}
-            <Button
-              ref={createButton}
-              className="devices-primary"
-              variant="inverse"
-              size="30"
-              disabled={!canCreate}
-              onClick={() =>
-                void run(async () => {
-                  const current = generation.current
-                  const made = await currentScope().pairing.create(
-                    gatewayInvitation(samePerson),
-                  )
-                  if (current !== generation.current) return
-                  apply({ type: "create", reply: made })
-                })
-              }
-            >
-              Create invitation
-            </Button>
+              {needsRead && !busy && (
+                <Button
+                  variant="tinted"
+                  size="30"
+                  onClick={() => void run(() => readPending())}
+                >
+                  <DesktopIcon name="refresh" size={14} />
+                  Try again
+                </Button>
+              )}
+            </div>
           </div>
-        </div>
+        </>
       )}
       {selection && status && (
         <div className="devices-gateway-step">
           <SelectedInvitation selection={selection} port={port} />
-          <div className="devices-gateway-actions">
-            <Button variant="ghost" size="30" onClick={startOver}>
-              Start over
-            </Button>
-            {signedIn && (
+          <div className="devices-actions">
+            {signedIn ? (
               <>
-                <Button
-                  variant="tinted"
-                  size="30"
-                  aria-disabled={busy}
-                  onClick={() => {
-                    if (busy) return
-                    void run(async () => {
-                      const current = generation.current
-                      const next = await currentScope().pairing.cancel(
-                        status.invitationId,
-                      )
-                      if (current !== generation.current) return
-                      apply({ type: "read", status: next })
-                    })
-                  }}
-                >
-                  {status.phase === "terminal" ? "Finish removal" : "Cancel invitation"}
-                </Button>
                 {status.claimedDeviceKey &&
                   status.phase !== "terminal" &&
                   activationStopped !== "permanent" && (
@@ -390,7 +375,29 @@ export function AddGateway({
                       {status.phase === "claimed" ? "Approve" : "Retry activation"}
                     </Button>
                   )}
+                <Button
+                  variant="tinted"
+                  size="30"
+                  aria-disabled={busy}
+                  onClick={() => {
+                    if (busy) return
+                    void run(async () => {
+                      const current = generation.current
+                      const next = await currentScope().pairing.cancel(
+                        status.invitationId,
+                      )
+                      if (current !== generation.current) return
+                      apply({ type: "read", status: next })
+                    })
+                  }}
+                >
+                  {status.phase === "terminal" ? "Finish removal" : "Cancel invitation"}
+                </Button>
               </>
+            ) : (
+              <Button key="again" variant="tinted" size="30" onClick={startOver}>
+                {status.cleanupPending ? "Find unfinished" : "Pair another"}
+              </Button>
             )}
           </div>
         </div>

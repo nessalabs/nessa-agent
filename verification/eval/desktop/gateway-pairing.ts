@@ -4,6 +4,7 @@ import { waitFor, type CheckContext } from "../src/index.ts"
 
 const SIDEBAR_VIEW_TOGGLE = ".sidebar-view-toggle"
 const SIDEBAR_PLACE = ".sidebar-place"
+const DEVICES_BACK = '[data-devices-action="back"]'
 const DEVICES_ADD_ACTION = '[data-devices-action="add"]'
 const DEVICES_GATEWAY_TILE = '[data-devices-add="gateway"]'
 const GATEWAY_PAIRING_PAGE = '[data-devices-page="add-gateway"]'
@@ -110,7 +111,7 @@ export async function invitationLifecycle(
     "cancelling invitation to clear pending list",
   )
 
-  await page.getByRole("button", { name: "Devices", exact: true }).click()
+  await page.locator(DEVICES_BACK).click()
   await waitFor(
     () => page.locator(DEVICES_ADD_ACTION).count(),
     (count) => count === 1,

@@ -1,6 +1,7 @@
 import { Button } from "@nessa-ui/react/button"
 import { Checkbox } from "@nessa-ui/react/checkbox"
 import { Input } from "@nessa-ui/react/input"
+import { KeyFingerprint } from "@nessa-ui/react/key-fingerprint"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { useId } from "react"
 import { useNow } from "../../../clock"
@@ -143,7 +144,7 @@ export function UnfinishedInvitations({
         return (
           <SettingsRow
             key={id}
-            leading={<Lead icon="timer" />}
+            leading={<Lead icon={each.phase === "claimed" ? "privacy" : "timer"} />}
             label={phaseText[each.phase]}
             detail={`${ownerText(each.samePerson)} · ${ago(each.createdAtMs, now)}`}
             data-gateway-pending={id}
@@ -165,32 +166,51 @@ export function UnfinishedInvitations({
   )
 }
 
-export function NewInvitation({ samePerson }: { samePerson: boolean }) {
+export function NewInvitation({
+  samePerson,
+  onChange,
+}: {
+  samePerson: boolean
+  onChange: () => void
+}) {
   return (
     <SettingsGroup>
       <SettingsRow
         leading={<Lead icon="device" />}
-        label="New invitation"
-        detail={ownerText(samePerson)}
+        label={ownerText(samePerson)}
+        control={
+          <Button variant="tinted" size="28" onClick={onChange}>
+            Change
+          </Button>
+        }
       />
     </SettingsGroup>
   )
 }
 
-function noteOf({
-  status,
-  code,
-  activationStopped,
-}: GatewayInvitationSelection): string | undefined {
-  if (status.cleanupPending) return "Cleanup is pending. Resume to finish."
+function headOf({ status, code, activationStopped }: GatewayInvitationSelection): {
+  icon: DesktopIconRole
+  label: string
+  note?: string
+} {
+  const label = phaseText[status.phase]
+  if (status.phase === "terminal")
+    return {
+      icon: "disconnect",
+      label,
+      note: status.cleanupPending ? "Cleanup is pending" : "The code no longer works",
+    }
   if (activationStopped === "permanent")
-    return "Activation can’t finish. Cancel and pair again."
-  if (activationStopped === "retryable") return "Activation needs another try."
-  if (status.phase === "active") return "It can read a chat once you share it."
-  if (status.phase === "terminal") return "The code no longer works."
+    return { icon: "failed", label: "Couldn’t pair", note: "Cancel and pair again" }
+  if (activationStopped === "retryable")
+    return { icon: "failed", label: "Not finished", note: "Activation needs another try" }
+  if (status.phase === "active")
+    return { icon: "decision", label, note: "Share a chat to let it read" }
+  if (status.phase === "claimed")
+    return { icon: "privacy", label, note: "It must match the other gateway" }
   if (status.phase === "available" && !code)
-    return "The code is shown once. Cancel to get a new one."
-  return undefined
+    return { icon: "timer", label, note: "Its code was shown once; cancel for a new one" }
+  return { icon: "timer", label }
 }
 
 export function SelectedInvitation({
@@ -200,33 +220,29 @@ export function SelectedInvitation({
   selection: GatewayInvitationSelection
   port: number
 }) {
-  const { status, code, fingerprint } = selection
+  const { status, code, fingerprint, activationStopped } = selection
   const command = code && gatewayEnrollmentCommand(port, code)
-  const note = noteOf(selection)
+  const { icon, label, note } = headOf(selection)
+  const paired = status.phase === "active" && !activationStopped
   return (
     <SettingsGroup data-gateway-invitation={bytesToHex(status.invitationId)}>
       <SettingsRow
-        leading={
-          <Lead
-            icon={
-              status.phase === "active"
-                ? "decision"
-                : status.phase === "terminal"
-                  ? "disconnect"
-                  : "timer"
-            }
-          />
+        leading={<Lead icon={icon} />}
+        label={<span data-gateway-phase>{label}</span>}
+        detail={
+          <span role="status">
+            {note && `${note} · `}
+            <span data-gateway-choice>{ownerText(status.samePerson)}</span>
+          </span>
         }
-        label={<span data-gateway-phase>{phaseText[status.phase]}</span>}
-        detail={<span data-gateway-choice>{ownerText(status.samePerson)}</span>}
       >
-        {note && (
-          <p className="devices-muted" role="status">
-            {note}
-          </p>
-        )}
+        {fingerprint && !paired ? (
+          <div data-gateway-fingerprint>
+            <KeyFingerprint value={fingerprint} />
+          </div>
+        ) : undefined}
       </SettingsRow>
-      {code && command && (
+      {code && command && !status.claimedDeviceKey && (
         <>
           <SettingsRow
             leading={<Lead icon="terminal" />}
@@ -247,16 +263,6 @@ export function SelectedInvitation({
             }
           />
         </>
-      )}
-      {fingerprint && (
-        <SettingsRow
-          leading={<Lead icon="privacy" />}
-          label="Does this match the other gateway?"
-        >
-          <code className="devices-gateway-command" data-gateway-fingerprint>
-            {fingerprint}
-          </code>
-        </SettingsRow>
       )}
     </SettingsGroup>
   )

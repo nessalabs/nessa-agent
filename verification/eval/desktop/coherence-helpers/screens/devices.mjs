@@ -169,6 +169,20 @@ export const screens = [
     sources: GATEWAY_PAIRING,
   },
   {
+    name: "devices-gateway-paired",
+    page: "/devices-preview.html?pairing=unfinished",
+    ready: '[data-devices-action="add"]',
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await openGatewayPairing(page)
+      await page.getByRole("button", { name: "Continue" }).click()
+      await page.locator("[data-gateway-pending] button").first().click()
+      await page.getByRole("button", { name: "Approve", exact: true }).click()
+      await page.getByRole("button", { name: "Pair another" }).waitFor()
+    },
+    sources: GATEWAY_PAIRING,
+  },
+  {
     name: "devices-phone-notice",
     page: "/devices-preview.html?notice",
     ready: "[data-phone-request]",
