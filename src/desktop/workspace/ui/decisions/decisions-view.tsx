@@ -300,7 +300,7 @@ export default function DecisionsSurface({
           if (
             event.target instanceof Element &&
             event.target.closest(
-              '[data-decision-pill] input, [data-decisions-project-filter="open"], .decisions-overview-edit',
+              '[data-decision-pill] input, [data-decisions-project-filter="open"], .decisions-overview-edit, .decisions-rule-add[data-typed] input',
             )
           )
             event.preventDefault()

@@ -5,11 +5,10 @@ export type EasyChoices = "you" | "wait" | "helper"
 export const easyChoiceOptions: readonly {
   readonly id: EasyChoices
   readonly label: string
-  readonly short: string
 }[] = [
-  { id: "you", label: "Wait for me", short: "You" },
-  { id: "wait", label: "Pick after a wait", short: "Wait" },
-  { id: "helper", label: "Helper answers", short: "Helper" },
+  { id: "you", label: "Wait for me" },
+  { id: "wait", label: "Pick after a wait" },
+  { id: "helper", label: "Helper answers" },
 ]
 
 export interface HelperSettings {

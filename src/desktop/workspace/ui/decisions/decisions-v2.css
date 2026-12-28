@@ -597,6 +597,7 @@
 
 .decisions-overview-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -677,6 +678,7 @@
   border: 0;
   background: transparent;
   font: inherit;
+  min-height: 24px;
   cursor: pointer;
 }
 
@@ -690,7 +692,7 @@
   gap: 8px;
   width: 100%;
   min-height: 48px;
-  padding: 0 14px;
+  padding: 7px 14px;
   border: 0;
   border-radius: 12px;
   background: transparent;
@@ -744,7 +746,7 @@
   padding: 0 0 8px;
 }
 
-.decisions-helper-line-in [data-slot="settings-row-label"] {
+[data-decisions-helper] [data-slot="settings-row-label"] {
   font-size: 13px;
 }
 
@@ -753,24 +755,63 @@
   outline: none;
 }
 
-.decisions-helper-rule-add {
+.decisions-helper-rules {
+  padding: 0 14px;
+}
+
+.decisions-rule-add {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 4px 14px 0;
+  margin: 10px 0 8px;
 }
 
-.decisions-helper-rule-add .decisions-overview-input {
+.decisions-rule-add .decisions-overview-input {
   flex: 1 1 200px;
   height: 32px;
   font-size: 13px;
 }
 
-.decisions-helper-rule-note {
-  margin: 8px 14px 4px;
+.decisions-helper-line-in .decisions-overview-quiet,
+.decisions-helper-line-in .decisions-overview-faint {
+  font-size: 12px;
+}
+
+.decisions-helper-line-in .decisions-overview-list li {
+  font-size: 13px;
+}
+
+.decisions-helper-line-in
+  .decisions-overview-list
+  li
+  > button:last-child:not(.decisions-overview-more) {
+  margin-right: -12px;
+}
+
+.decisions-helper-line-in .decisions-overview-list li > .decisions-overview-more {
+  margin-right: -6px;
+}
+
+.decisions-helper-line-in .decisions-helper-rules .decisions-overview-list {
+  padding: 0;
+}
+
+.decisions-helper-line-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.decisions-helper-line-hint {
   color: var(--decisions-muted);
   font-size: 12px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .decisions-view button.decisions-helper-line-head:hover {
+    background: var(--decisions-hover);
+  }
 }
 
 .decisions-helper-line-in .decisions-overview-list {

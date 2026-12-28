@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { Badge } from "@nessa-ui/react/badge"
 import { Button } from "@nessa-ui/react/button"
-import { Input } from "@nessa-ui/react/input"
 import { Stat } from "@nessa-ui/react/stat"
 import {
   Table,
@@ -34,7 +33,6 @@ import {
   type DecisionDay,
   type DecisionInsights,
   type ProjectRow,
-  type ProjectRule,
   type RecentDecision,
   type RuleChange,
 } from "../../model/decision-insights"
@@ -46,6 +44,7 @@ import {
 } from "./decision-ports"
 import { nearest, useRemovalFocus, type RemovalFocus } from "./removal-focus"
 import { HelperSettingsPage } from "./decisions-helper-settings"
+import { EditRule, focusLater, ProjectRules, ruleSaveWords } from "./project-rules"
 import { ProjectFilter } from "./project-filter"
 import { useSaving } from "./use-saving"
 import { ShowAnywayButton, ShowAnywayStatus, useShowAnyway } from "./show-anyway"
@@ -532,12 +531,8 @@ function RulesSection({
 }) {
   const source = useInsightsSource()
   const saving = useSaving()
-  const [editing, setEditing] = useState<{
-    readonly id: string
-    readonly text: string
-    readonly baseRev?: number
-  }>()
-  const { rules, truncated, failed, retry } = useProjectRulesRead(project.projectId)
+  const [editing, setEditing] = useState<{ readonly id: string; readonly text: string }>()
+  const { rules, truncated } = useProjectRulesRead(project.projectId)
   if (!source) return null
   const change = (next: RuleChange) =>
     saving.run(
@@ -547,88 +542,8 @@ function RulesSection({
     )
   const cancelEdit = (id: string) => {
     setEditing(undefined)
-    window.requestAnimationFrame(() => {
-      document
-        .querySelector<HTMLElement>(
-          `[data-decisions-rule-menu="${id}"], [data-decisions-proposal-menu="${id}"]`,
-        )
-        ?.focus()
-    })
+    focusLater(`[data-decisions-proposal-menu="${id}"]`)
   }
-  const editRow = (id: string, save: (text: string, baseRev?: number) => void) =>
-    editing && editing.id === id ? (
-      <form
-        className="decisions-overview-edit"
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.preventDefault()
-            event.stopPropagation()
-            cancelEdit(id)
-          }
-        }}
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (editing.text.trim()) save(editing.text.trim(), editing.baseRev)
-        }}
-      >
-        <Input
-          className="decisions-overview-input"
-          aria-label="Rule"
-          autoFocus
-          value={editing.text}
-          disabled={saving.busy}
-          onChange={(event) => setEditing({ ...editing, text: event.target.value })}
-        />
-        <Button type="submit" size="28" disabled={saving.busy || !editing.text.trim()}>
-          Save
-        </Button>
-        <Button type="button" variant="plain" size="28" onClick={() => cancelEdit(id)}>
-          Cancel
-        </Button>
-      </form>
-    ) : null
-  const ruleRow = (rule: ProjectRule) =>
-    editRow(rule.id, (text, baseRev) =>
-      change({ kind: "edit", ruleId: rule.id, baseRev: baseRev ?? rule.rev, text }),
-    ) ?? (
-      <>
-        <span className="decisions-overview-item">
-          <span>{rule.text}</span>
-          <span className="decisions-overview-faint">{rule.source}</span>
-        </span>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="plain"
-              size="icon-sm"
-              className="decisions-overview-more"
-              disabled={saving.busy}
-              aria-label={`More for: ${rule.text}`}
-              data-decisions-rule-menu={rule.id}
-            >
-              <DesktopIcon name="moreHorizontal" size={15} />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <MenuItem
-              onSelect={() =>
-                setEditing({ id: rule.id, text: rule.text, baseRev: rule.rev })
-              }
-            >
-              <span>Edit</span>
-            </MenuItem>
-            <MenuItem
-              data-decisions-rule-retire={rule.id}
-              onSelect={() =>
-                change({ kind: "retire", ruleId: rule.id, baseRev: rule.rev })
-              }
-            >
-              <span>Retire</span>
-            </MenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </>
-    )
   return (
     <>
       <section className="decisions-overview-section" aria-labelledby="decisions-rules">
@@ -637,53 +552,7 @@ function RulesSection({
           Agents working in {inProjectWords(project.projectId, project.name)} read these
           before they ask you.
         </p>
-        {rules === undefined ? (
-          <p className="decisions-overview-quiet" role="status">
-            {failed ? (
-              <>
-                Could not read the rules.{" "}
-                <Button variant="plain" size="28" onClick={retry}>
-                  Try again
-                </Button>
-              </>
-            ) : (
-              "Reading the rules…"
-            )}
-          </p>
-        ) : rules.length === 0 && !truncated ? (
-          <p className="decisions-overview-quiet" data-decisions-rules-empty="">
-            No rules yet.
-          </p>
-        ) : (
-          <>
-            {rules.length > 0 ? (
-              <ul className="decisions-overview-list" data-decisions-rules="">
-                {rules.map((rule) => (
-                  <li key={rule.id} data-decisions-rule={rule.id}>
-                    {ruleRow(rule)}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {truncated ? (
-              <p className="decisions-overview-faint" data-decisions-rules-truncated="">
-                {rules.length === 0
-                  ? "Some rules could not be shown."
-                  : `Showing the first ${rules.length} ${rules.length === 1 ? "rule" : "rules"}.`}
-              </p>
-            ) : null}
-          </>
-        )}
-        {saving.failure === "stale" ? (
-          <p className="decisions-overview-quiet" role="status">
-            That did not save: the rule changed meanwhile. The latest is shown; edit it
-            again to change it.
-          </p>
-        ) : saving.failed ? (
-          <p className="decisions-overview-quiet" role="status">
-            That did not save. Try again.
-          </p>
-        ) : null}
+        <ProjectRules key={project.projectId} projectId={project.projectId} />
       </section>
       {insights.proposals.length ? (
         <section
@@ -711,7 +580,15 @@ function RulesSection({
                   data-proposal-stale={isStale ? "" : undefined}
                 >
                   {!isStale ? (
-                    (editRow(proposal.id, acceptProposal) ?? (
+                    editing?.id === proposal.id ? (
+                      <EditRule
+                        text={editing.text}
+                        busy={saving.busy}
+                        onText={(text) => setEditing({ ...editing, text })}
+                        onSave={acceptProposal}
+                        onCancel={() => cancelEdit(proposal.id)}
+                      />
+                    ) : (
                       <>
                         <span className="decisions-overview-item">
                           <span>{proposal.text}</span>
@@ -757,7 +634,7 @@ function RulesSection({
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </>
-                    ))
+                    )
                   ) : (
                     <>
                       <span className="decisions-overview-item">
@@ -783,6 +660,11 @@ function RulesSection({
               )
             })}
           </ul>
+          {saving.failure ? (
+            <p className="decisions-overview-quiet" role="status">
+              {ruleSaveWords[saving.failure]}
+            </p>
+          ) : null}
         </section>
       ) : null}
     </>
