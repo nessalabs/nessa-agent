@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::application::group_admin::GroupAdmin;
-use nessa_auth::application::ports::AccessAdmission;
-use nessa_auth::domain::{GroupId, GroupStatus};
+use nessa_auth_ports::application::group_admin::GroupAdmin;
+use nessa_auth_ports::application::ports::AccessAdmission;
+use nessa_auth_ports::{domain::GroupId, domain::GroupStatus};
 use nessa_contract_machines::methods::{
     ModelKeysDelete, ModelKeysDeleteError, ModelKeysList, ModelKeysListError, ModelKeysSet,
     ModelKeysSetError,

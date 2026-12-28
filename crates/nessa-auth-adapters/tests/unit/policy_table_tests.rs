@@ -1,13 +1,15 @@
 use super::*;
-use nessa_auth::application::{
-    dto::CredentialTransitionDto, origin::CredentialOrigin, ports::IssuePath,
+use nessa_auth::{
+    application::dto::CredentialTransitionDto, application::origin::CredentialOrigin,
+    application::ports::IssuePath,
 };
-use nessa_auth::domain::{
-    AudienceId, Credential, CredentialId, Grant, Initiator, IssuanceCause, Membership,
-    MembershipId, MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
-    ResourceId,
+use nessa_auth::{
+    domain::AudienceId, domain::Credential, domain::CredentialId, domain::Grant, domain::Initiator,
+    domain::IssuanceCause, domain::Membership, domain::MembershipId, domain::MembershipRole,
+    domain::MembershipStatus, domain::OrganizationId, domain::PrincipalId, domain::PrincipalKind,
+    domain::ResourceId,
 };
-use nessa_auth::for_stores::{AppCall, AppCallUsage};
+use nessa_auth::{for_stores::AppCall, for_stores::AppCallUsage};
 use nessa_policy_table::{Change, Decision as Table, Row};
 use nessa_types::app_rights::{
     AppMethodRight, AppRightAccess as Access, AppRightGroup as Group, AppRightReach as Reach,
@@ -1027,8 +1029,10 @@ fn app_use_rows(rows: &mut Vec<Row<Ask>>) {
 }
 
 fn standing_rows(rows: &mut Vec<Row<Ask>>) {
-    use nessa_auth::application::ports::PersonStanding::{
-        NotAPerson, Removed, Suspended, Unlisted,
+    use nessa_auth::{
+        application::ports::PersonStanding::NotAPerson,
+        application::ports::PersonStanding::Removed, application::ports::PersonStanding::Suspended,
+        application::ports::PersonStanding::Unlisted,
     };
     for standing in [Suspended, Removed, Unlisted, NotAPerson] {
         let mut who = actor(Member, &["machines.read", "agents.read"]);

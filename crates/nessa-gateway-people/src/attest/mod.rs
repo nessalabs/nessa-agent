@@ -7,7 +7,7 @@ mod statements;
 use std::sync::Arc;
 
 use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_contract_people::methods::{
     OrganizationAttestGateway, OrganizationAttestGuest, OrganizationListKeys, ShareOffersCreate,
     ShareOffersList, ShareOffersRevoke,

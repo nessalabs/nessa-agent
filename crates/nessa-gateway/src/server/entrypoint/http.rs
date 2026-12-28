@@ -149,7 +149,7 @@ async fn guest_upgrade(
     if state.browser.served.bearer(&headers) == BearerOrigin::Refused {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let Some(gateway) = nessa_auth::domain::pairing::DeviceKey::from_hex(&key) else {
+    let Some(gateway) = nessa_auth_pairing::domain::pairing::DeviceKey::from_hex(&key) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     ws.max_message_size(MAX_PAYLOAD_BYTES as usize)

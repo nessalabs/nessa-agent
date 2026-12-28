@@ -2,15 +2,24 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use nessa_auth::application::group_admin::{
-    GroupAdmin, GroupAdminError, GroupChangeOutcome, GroupChangeRequest, GroupMember,
-    GroupResources, GroupsView, OwnerReach, OwnerWorkStores, WorkStore,
+use nessa_auth::{
+    application::group_admin::GroupAdmin, application::group_admin::GroupAdminError,
+    application::group_admin::GroupChangeOutcome, application::group_admin::GroupChangeRequest,
+    application::group_admin::GroupMember, application::group_admin::GroupResources,
+    application::group_admin::GroupsView, application::group_admin::OwnerReach,
+    application::group_admin::OwnerWorkStores, application::group_admin::WorkStore,
 };
-use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
-use nessa_auth::application::ports::{AccessError, Clock, PortFuture};
-use nessa_auth::domain::{
-    Group, GroupChange, GroupId, GroupName, GroupRefusal, GroupStatus, MembershipId,
-    MembershipRole, OrganizationId, Owner, PersonName, PrincipalId,
+use nessa_auth::{
+    application::people_admin::PersonAdmin, application::people_admin::PersonAdminError,
+    application::people_admin::PersonRenameRequest,
+};
+use nessa_auth::{
+    application::ports::AccessError, application::ports::Clock, application::ports::PortFuture,
+};
+use nessa_auth::{
+    domain::Group, domain::GroupChange, domain::GroupId, domain::GroupName, domain::GroupRefusal,
+    domain::GroupStatus, domain::MembershipId, domain::MembershipRole, domain::OrganizationId,
+    domain::Owner, domain::PersonName, domain::PrincipalId,
 };
 use nessa_contract_people::methods::{
     GroupsAddMember, GroupsCreate, GroupsDelete, GroupsList, GroupsListMembers,

@@ -9,7 +9,7 @@ use nessa_app_package::{
     MAX_RECORD_KEY_BYTES,
 };
 use nessa_apps_core::record::{Cursor, Expected};
-use nessa_auth::domain::{AudienceId, OrganizationId, PrincipalId};
+use nessa_auth::{domain::AudienceId, domain::OrganizationId, domain::PrincipalId};
 use nessa_auth_adapters::local::AppStore;
 use nessa_conversation::domain::ChannelId;
 use nessa_installed_apps::application::{reason, AppsError, InstalledApps};

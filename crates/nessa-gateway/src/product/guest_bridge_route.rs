@@ -14,7 +14,7 @@ use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_contract_people::shapes::GuestsRefreshParams;
 use nessa_product_values::shapes::ConnectionCloseReason;
 use nessa_product_values::{

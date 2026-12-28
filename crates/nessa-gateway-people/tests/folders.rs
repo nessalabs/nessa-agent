@@ -3,7 +3,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
+use nessa_auth::{domain::CredentialId, domain::OrganizationId, domain::PrincipalId};
 use nessa_contract_people::methods::{
     FolderAsksAnswer, LinkedFoldersAdd, LinkedFoldersList, LinkedFoldersRemove,
 };

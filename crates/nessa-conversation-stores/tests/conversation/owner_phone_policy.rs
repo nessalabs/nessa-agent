@@ -2,9 +2,9 @@ use super::*;
 use crate::domain::Creation;
 use crate::domain::ReceiverBinding;
 use crate::owner_phone_test_support::{fixture, ActualHolding, Fixture, Time};
-use nessa_auth::{
-    application::{pairing::*, ports::Clock, session::AuthenticatedSession},
-    domain::*,
+use nessa_auth_pairing::application::pairing::*;
+use nessa_auth_ports::{
+    application::ports::Clock, application::session::AuthenticatedSession, domain::*,
 };
 use std::sync::Arc;
 fn decide(
@@ -130,7 +130,7 @@ async fn spec_authz_008_phone_holds_what_it_calls() {
             asked.extend(published_action);
         }
     }
-    let grants = nessa_auth::domain::pairing::ConsentClass::OwnerPhoneReadWrite
+    let grants = nessa_auth_pairing::domain::pairing::ConsentClass::OwnerPhoneReadWrite
         .grants(f.gateway.clone())
         .unwrap();
     let held: BTreeSet<_> = grants.iter().map(|grant| grant.action().as_str()).collect();
@@ -391,7 +391,7 @@ async fn owner_phone_reader_factory_requires_actual_original_holding_without_own
         Conversation::new(
             id.clone(),
             Creation::new(
-                nessa_auth::domain::Owner::person(organization, owner.clone()),
+                nessa_auth_ports::domain::Owner::person(organization, owner.clone()),
                 owner,
                 "test".into(),
                 id.to_string(),
@@ -420,7 +420,7 @@ async fn owner_phone_reader_factory_requires_actual_original_holding_without_own
     }
     assert_eq!(
         reader.admit_catalogue(
-            &nessa_auth::domain::Owner::person(
+            &nessa_auth_ports::domain::Owner::person(
                 f.purpose.organization().clone(),
                 f.purpose.owner().clone()
             ),
@@ -430,7 +430,10 @@ async fn owner_phone_reader_factory_requires_actual_original_holding_without_own
     );
     assert_eq!(
         reader.admit_catalogue(
-            &nessa_auth::domain::Owner::person(f.purpose.organization().clone(), foreign.clone()),
+            &nessa_auth_ports::domain::Owner::person(
+                f.purpose.organization().clone(),
+                foreign.clone()
+            ),
             AccessAction::List
         ),
         Err(ReadRefusal::WrongOwner)
@@ -438,7 +441,7 @@ async fn owner_phone_reader_factory_requires_actual_original_holding_without_own
     for deleted in [false, true] {
         assert_eq!(
             reader.admit_entry(
-                &nessa_auth::domain::Owner::person(
+                &nessa_auth_ports::domain::Owner::person(
                     f.purpose.organization().clone(),
                     f.purpose.owner().clone()
                 ),
@@ -449,7 +452,7 @@ async fn owner_phone_reader_factory_requires_actual_original_holding_without_own
         );
         assert_eq!(
             reader.admit_entry(
-                &nessa_auth::domain::Owner::person(
+                &nessa_auth_ports::domain::Owner::person(
                     f.purpose.organization().clone(),
                     foreign.clone()
                 ),
@@ -461,7 +464,7 @@ async fn owner_phone_reader_factory_requires_actual_original_holding_without_own
         assert!(
             reader
                 .admit_entry(
-                    &nessa_auth::domain::Owner::person(
+                    &nessa_auth_ports::domain::Owner::person(
                         f.purpose.organization().clone(),
                         f.purpose.owner().clone()
                     ),
@@ -595,7 +598,7 @@ impl OwnerPhonePurposeSource for FixedPurpose<'_> {
         &'a self,
         _: &'a AuthenticatedSession,
         clock: &'a dyn Clock,
-    ) -> nessa_auth::application::ports::PortFuture<'a, Option<OwnerPhonePurpose>> {
+    ) -> nessa_auth_ports::application::ports::PortFuture<'a, Option<OwnerPhonePurpose>> {
         self.devices.owner_phone_purpose(self.session, clock)
     }
 }
@@ -644,7 +647,7 @@ async fn owner_phone_person_subject_requires_current_linkage_before_shared_acces
     assert_eq!(shared.calls.load(Ordering::SeqCst), 0);
     reader
         .admit_catalogue(
-            &nessa_auth::domain::Owner::person(
+            &nessa_auth_ports::domain::Owner::person(
                 f.purpose.organization().clone(),
                 f.purpose.owner().clone(),
             ),

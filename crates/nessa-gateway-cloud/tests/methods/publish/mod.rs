@@ -3,9 +3,15 @@ use std::sync::Arc;
 use crate::nessa_cloud::publish::{Approvers, PagesForAgents};
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
-use nessa_auth::application::ports::{AccessError, AccessReader, AccessSnapshot, PortFuture};
-use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{AudienceId, CredentialId, MembershipRole, OrganizationId, PrincipalId};
+use nessa_auth_ports::application::session::AuthenticatedSession;
+use nessa_auth_ports::{
+    application::ports::AccessError, application::ports::AccessReader,
+    application::ports::AccessSnapshot, application::ports::PortFuture,
+};
+use nessa_auth_ports::{
+    domain::AudienceId, domain::CredentialId, domain::MembershipRole, domain::OrganizationId,
+    domain::PrincipalId,
+};
 use nessa_cloud_contract::{KeyRef, LimitedUse, Refusal, ServiceFeature};
 use nessa_cloud_sealing::{ArtifactSecret, Entropy, SealingProblem};
 use nessa_conversation::application::{

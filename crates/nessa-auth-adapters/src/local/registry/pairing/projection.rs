@@ -1,20 +1,28 @@
 use super::owner_phone_original::StoredOwnerPhoneOriginal;
-use nessa_auth::application::dto::{
-    CredentialMetadataDto, CredentialTransitionDto, InitiatorDto, IssuanceCauseDto,
-    TransitionCauseDto,
+use nessa_auth::{
+    application::dto::CredentialMetadataDto, application::dto::CredentialTransitionDto,
+    application::dto::InitiatorDto, application::dto::IssuanceCauseDto,
+    application::dto::TransitionCauseDto,
 };
-use nessa_auth::application::pairing::{OwnerPhoneOriginalReceipt, VerifiedOwnerPhoneDeviceProof};
-use nessa_auth::domain::{
-    pairing::{
-        AccountIntroduction, AttemptFailure, AttemptId, ConsentClass, ConsentIntent,
-        ConsentIntentId, DeviceKey, InvitationId, OwnerPhoneRequest, OwnerPhoneRequestId,
-        PairingError, PairingEvent, PairingInitiator, PairingPhase, PairingPolicy, PairingRecord,
-        PairingTransition, TerminalCause,
-    },
-    AudienceId, CredentialId, CredentialTransition, MembershipId, OrganizationId, PrincipalId,
-    Resource, ResourceId,
+use nessa_auth::{
+    domain::AudienceId, domain::CredentialId, domain::CredentialTransition, domain::MembershipId,
+    domain::OrganizationId, domain::PrincipalId, domain::Resource, domain::ResourceId,
 };
-use nessa_auth::for_stores::PairingEventKind as Event;
+use nessa_auth_pairing::for_stores::PairingEventKind as Event;
+use nessa_auth_pairing::{
+    application::pairing::OwnerPhoneOriginalReceipt,
+    application::pairing::VerifiedOwnerPhoneDeviceProof,
+};
+use nessa_auth_pairing::{
+    domain::pairing::AccountIntroduction, domain::pairing::AttemptFailure,
+    domain::pairing::AttemptId, domain::pairing::ConsentClass, domain::pairing::ConsentIntent,
+    domain::pairing::ConsentIntentId, domain::pairing::DeviceKey, domain::pairing::InvitationId,
+    domain::pairing::OwnerPhoneRequest, domain::pairing::OwnerPhoneRequestId,
+    domain::pairing::PairingError, domain::pairing::PairingEvent,
+    domain::pairing::PairingInitiator, domain::pairing::PairingPhase,
+    domain::pairing::PairingPolicy, domain::pairing::PairingRecord,
+    domain::pairing::PairingTransition, domain::pairing::TerminalCause,
+};
 use serde::{Deserialize, Serialize};
 
 const MAX_HISTORY_STEPS: usize = 32;
@@ -264,9 +272,7 @@ impl StoredPairing {
         let (_, _, digest) = record
             .owner_phone_approval()
             .ok_or(PairingError::Conflict)?;
-        Ok(nessa_auth::for_stores::restored_owner_phone_original(
-            original, digest, record,
-        ))
+        Ok(nessa_auth_pairing::for_stores::restored_owner_phone_original(original, digest, record))
     }
     pub(crate) fn class(&self) -> ConsentClass {
         self.class.domain()
@@ -525,78 +531,84 @@ impl StoredEvent {
         event: &PairingEvent,
         canonical: &[CredentialTransitionDto],
     ) -> Result<Self, PairingError> {
-        Ok(match nessa_auth::for_stores::pairing_event_kind(event) {
-            Event::OwnerPhoneApproved(request, key, digest) => Self::OwnerPhoneApproved {
-                request: *request.bytes(),
-                key: *key.bytes(),
-                digest: *digest,
+        Ok(
+            match nessa_auth_pairing::for_stores::pairing_event_kind(event) {
+                Event::OwnerPhoneApproved(request, key, digest) => Self::OwnerPhoneApproved {
+                    request: *request.bytes(),
+                    key: *key.bytes(),
+                    digest: *digest,
+                },
+                Event::CredentialRevoked(transition) => Self::CredentialRevoked {
+                    sequence: canonical
+                        .iter()
+                        .find(|entry| {
+                            CredentialTransition::try_from((*entry).clone())
+                                .is_ok_and(|original| &original == transition.as_ref())
+                        })
+                        .ok_or(PairingError::Conflict)?
+                        .sequence,
+                },
+                Event::Reserve(id, key, input) => Self::Reserve {
+                    id: *id.bytes(),
+                    key: *key.bytes(),
+                    input: *input,
+                },
+                Event::Fail(id, key, cause) => Self::Fail {
+                    id: *id.bytes(),
+                    key: *key.bytes(),
+                    cause: StoredFailure::from_domain(*cause),
+                },
+                Event::Claim(id, key) => Self::Claim {
+                    id: *id.bytes(),
+                    key: *key.bytes(),
+                },
+                Event::Introduce(id, key, introduction) => Self::Introduce {
+                    id: *id.bytes(),
+                    key: *key.bytes(),
+                    device_name: introduction.device_name().to_owned(),
+                    platform: introduction.platform().to_owned(),
+                    phone_key: *introduction.phone_key(),
+                    digest: *introduction.digest(),
+                },
+                Event::Approve(key, generation) => Self::Approve {
+                    key: *key.bytes(),
+                    generation: *generation,
+                },
+                Event::Stage(credential, request, generation) => Self::Stage {
+                    credential: credential.as_str().to_owned(),
+                    request: *request.bytes(),
+                    generation: *generation,
+                },
+                Event::Receiver(credential, request, receiver, epoch, generation) => {
+                    Self::Receiver {
+                        credential: credential.as_str().to_owned(),
+                        request: *request.bytes(),
+                        receiver: receiver.as_str().to_owned(),
+                        epoch: *epoch,
+                        generation: *generation,
+                    }
+                }
+                Event::Activate(generation) => Self::Activate {
+                    generation: *generation,
+                },
+                Event::End(cause) => Self::End {
+                    cause: StoredTerminal::from_domain(*cause),
+                },
+                Event::NoReceiverCleanup(credential, request, generation) => {
+                    Self::NoReceiverCleanup {
+                        credential: credential.as_str().to_owned(),
+                        request: *request.bytes(),
+                        generation: *generation,
+                    }
+                }
+                Event::Cleanup(credential, request, receiver, epoch) => Self::Cleanup {
+                    credential: credential.as_str().to_owned(),
+                    request: *request.bytes(),
+                    receiver: receiver.as_str().to_owned(),
+                    epoch: *epoch,
+                },
             },
-            Event::CredentialRevoked(transition) => Self::CredentialRevoked {
-                sequence: canonical
-                    .iter()
-                    .find(|entry| {
-                        CredentialTransition::try_from((*entry).clone())
-                            .is_ok_and(|original| &original == transition.as_ref())
-                    })
-                    .ok_or(PairingError::Conflict)?
-                    .sequence,
-            },
-            Event::Reserve(id, key, input) => Self::Reserve {
-                id: *id.bytes(),
-                key: *key.bytes(),
-                input: *input,
-            },
-            Event::Fail(id, key, cause) => Self::Fail {
-                id: *id.bytes(),
-                key: *key.bytes(),
-                cause: StoredFailure::from_domain(*cause),
-            },
-            Event::Claim(id, key) => Self::Claim {
-                id: *id.bytes(),
-                key: *key.bytes(),
-            },
-            Event::Introduce(id, key, introduction) => Self::Introduce {
-                id: *id.bytes(),
-                key: *key.bytes(),
-                device_name: introduction.device_name().to_owned(),
-                platform: introduction.platform().to_owned(),
-                phone_key: *introduction.phone_key(),
-                digest: *introduction.digest(),
-            },
-            Event::Approve(key, generation) => Self::Approve {
-                key: *key.bytes(),
-                generation: *generation,
-            },
-            Event::Stage(credential, request, generation) => Self::Stage {
-                credential: credential.as_str().to_owned(),
-                request: *request.bytes(),
-                generation: *generation,
-            },
-            Event::Receiver(credential, request, receiver, epoch, generation) => Self::Receiver {
-                credential: credential.as_str().to_owned(),
-                request: *request.bytes(),
-                receiver: receiver.as_str().to_owned(),
-                epoch: *epoch,
-                generation: *generation,
-            },
-            Event::Activate(generation) => Self::Activate {
-                generation: *generation,
-            },
-            Event::End(cause) => Self::End {
-                cause: StoredTerminal::from_domain(*cause),
-            },
-            Event::NoReceiverCleanup(credential, request, generation) => Self::NoReceiverCleanup {
-                credential: credential.as_str().to_owned(),
-                request: *request.bytes(),
-                generation: *generation,
-            },
-            Event::Cleanup(credential, request, receiver, epoch) => Self::Cleanup {
-                credential: credential.as_str().to_owned(),
-                request: *request.bytes(),
-                receiver: receiver.as_str().to_owned(),
-                epoch: *epoch,
-            },
-        })
+        )
     }
     fn domain(&self, canonical: &[CredentialTransitionDto]) -> Result<PairingEvent, PairingError> {
         let credential =

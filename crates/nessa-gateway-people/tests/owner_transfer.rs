@@ -1,11 +1,14 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_auth::application::ports::{
-    AccessAdmission, AccessError, AccessHold, AccessReader, PortFuture,
+use nessa_auth::{
+    application::ports::AccessAdmission, application::ports::AccessError,
+    application::ports::AccessHold, application::ports::AccessReader,
+    application::ports::PortFuture,
 };
-use nessa_auth::domain::{
-    CredentialId, MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId,
+use nessa_auth::{
+    domain::CredentialId, domain::MembershipRole, domain::OrganizationId, domain::Owner,
+    domain::OwnerRef, domain::PrincipalId,
 };
 use nessa_contract_people::methods::OwnersSet;
 use nessa_conversation::application::{

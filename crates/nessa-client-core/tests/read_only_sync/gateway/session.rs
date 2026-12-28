@@ -9,11 +9,12 @@ use crate::read_only_sync::application::{
 };
 use crate::retained::{ReadFailure, ReadStop, ReaderAccess, ReaderRole, RetainedCache};
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_auth::adapters::pairing::{
-    NativeIdentity, NativeTransport, OsEntropy, PairingCryptoError,
+use nessa_auth_pairing::{
+    adapters::pairing::NativeIdentity, adapters::pairing::NativeTransport,
+    adapters::pairing::OsEntropy, adapters::pairing::PairingCryptoError,
 };
-use nessa_auth::application::ports::Clock as WallClock;
-use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
+use nessa_auth_ports::application::ports::Clock as WallClock;
+use nessa_auth_ports::{domain::CredentialId, domain::OrganizationId, domain::PrincipalId};
 use nessa_contract_sessions::shapes::{CatalogueReadErrorCode, RecordReadErrorCode};
 use nessa_product_codecs::catalogue_read::wire_descriptor;
 use nessa_product_values::shapes::ConnectionCloseReason;
@@ -773,7 +774,7 @@ fn catalogue_identity_owner_rejects_other_organization_principal_and_schema() {
     let scope = Scope::new(
         Id::new("receiver").unwrap(),
         Id::new("gateway").unwrap(),
-        conversation_catalogue_stream(&nessa_auth::domain::Owner::person(
+        conversation_catalogue_stream(&nessa_auth_ports::domain::Owner::person(
             org.clone(),
             owner.clone(),
         )),
@@ -782,12 +783,12 @@ fn catalogue_identity_owner_rejects_other_organization_principal_and_schema() {
         Id::new("epoch-3").unwrap(),
     );
     assert!(check_catalogue_scope_identity(
-        &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+        &nessa_auth_ports::domain::Owner::person(org.clone(), owner.clone()),
         &scope
     )
     .is_ok());
     assert!(check_catalogue_scope_identity(
-        &nessa_auth::domain::Owner::person(
+        &nessa_auth_ports::domain::Owner::person(
             OrganizationId::new("other").unwrap().clone(),
             owner.clone()
         ),
@@ -795,7 +796,10 @@ fn catalogue_identity_owner_rejects_other_organization_principal_and_schema() {
     )
     .is_err());
     assert!(check_catalogue_scope_identity(
-        &nessa_auth::domain::Owner::person(org.clone(), PrincipalId::new("other").unwrap().clone()),
+        &nessa_auth_ports::domain::Owner::person(
+            org.clone(),
+            PrincipalId::new("other").unwrap().clone()
+        ),
         &scope
     )
     .is_err());
@@ -808,7 +812,7 @@ fn catalogue_identity_owner_rejects_other_organization_principal_and_schema() {
         scope.access_epoch().clone(),
     );
     assert!(check_catalogue_scope_identity(
-        &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+        &nessa_auth_ports::domain::Owner::person(org.clone(), owner.clone()),
         &wrong
     )
     .is_err());
@@ -1211,7 +1215,7 @@ fn catalogue_resolve_preserves_oversized_entry_and_transport_cause() {
         let scope = Scope::new(
             Id::new("receiver").unwrap(),
             Id::new("gateway").unwrap(),
-            conversation_catalogue_stream(&nessa_auth::domain::Owner::person(
+            conversation_catalogue_stream(&nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org").unwrap().clone(),
                 PrincipalId::new("owner").unwrap().clone(),
             )),
@@ -1315,7 +1319,7 @@ fn a_catalogue_scope_is_checked_as_its_reader_can() {
             Id::new("gateway").unwrap(),
             stream.map_or_else(
                 || {
-                    conversation_catalogue_stream(&nessa_auth::domain::Owner::person(
+                    conversation_catalogue_stream(&nessa_auth_ports::domain::Owner::person(
                         OrganizationId::new("org").unwrap().clone(),
                         PrincipalId::new(owner).unwrap().clone(),
                     ))
@@ -1416,7 +1420,7 @@ fn public_retained_read_enforces_owner_scope_and_preserves_granted_peer_mode() {
         let scope = Scope::new(
             Id::new("receiver").unwrap(),
             Id::new("gateway").unwrap(),
-            conversation_catalogue_stream(&nessa_auth::domain::Owner::person(
+            conversation_catalogue_stream(&nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org").unwrap().clone(),
                 PrincipalId::new(owner).unwrap().clone(),
             )),

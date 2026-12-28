@@ -1,6 +1,6 @@
 use super::*;
-use nessa_auth::adapters::pairing::{GatewayTrust, NativeTransport};
 use nessa_auth::domain::CredentialId;
+use nessa_auth_pairing::{adapters::pairing::GatewayTrust, adapters::pairing::NativeTransport};
 use nessa_protocol::pairing::{
     wire::{
         decode_reply, encode_request, NativePairingReply, NativePairingRequest, NativePairingStatus,
@@ -18,7 +18,7 @@ async fn mounted(state: ProductRouteState) -> (SocketAddr, tokio::task::JoinHand
     (address, task)
 }
 fn recover(
-    original: &nessa_auth::domain::pairing::OwnerPhoneRequest,
+    original: &nessa_auth_pairing::domain::pairing::OwnerPhoneRequest,
     nonce: u8,
     id: OwnerPhoneRequestId,
     digest: [u8; 32],

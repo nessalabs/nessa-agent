@@ -16,8 +16,8 @@ use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_agent_ports::agent_execution::sessions::{
     CurrentLease, LeaseRecord, MessageCommitClock, MessageCommitSleep, SessionStorage,
 };
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::application::ports::Clock;
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_store::RecordStorage;
 use nessa_session_view::view::ConversationMessageStatus;

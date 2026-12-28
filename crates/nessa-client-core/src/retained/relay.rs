@@ -12,7 +12,7 @@
 //! Both legs share the connect's one budget. What a joined stream carries is
 //! the same pinned TLS as a direct one, so the relay leg decides nothing
 //! about the gateway: it only finds a path to it.
-use nessa_auth::adapters::pairing::relay_key;
+use nessa_auth_pairing::adapters::pairing::relay_key;
 use nessa_protocol::relay::{join_blocking, GatewayKey, RelayAddress, DIRECT_HEAD_START};
 use nessa_routing_core::dial::{
     select_pinned_route, DialAction, DialFailureSource, DialLeg, DialRace, PinnedDialRoute,

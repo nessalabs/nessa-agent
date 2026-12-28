@@ -4,34 +4,34 @@ use super::super::{
 };
 use super::projection::StoredPairing;
 use super::DeviceStore;
-use nessa_auth::for_stores::StageGate;
 use nessa_auth::{
-    application::{
-        dto::{
-            CredentialGrantDto, CredentialMetadataDto, MembershipInputDto, MembershipRoleDto,
-            MembershipStateDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-        },
-        pairing::{
-            AttemptReservation, ConfirmedClaim, DeviceConnectionProof, GatewayKeyStore,
-            NoReceiverCleanupProof, OwnerDecision, PairingAdmission, PairingStore,
-            PairingStoreError, PrivateKeyMaterial, ReceiverOutcome, RuntimeEnd, StageOwnership,
-        },
-        ports::{Clock, PortFuture},
-    },
-    domain::{
-        pairing::{
-            validate_pairing_collection, AttemptFailure, AttemptId, AttemptOutcome, ConsentClass,
-            InvitationId, PairingError, PairingEvent, PairingInitiator, PairingPhase,
-            PairingRecord, PairingTransition, TerminalCause,
-        },
-        AudienceId, CredentialId, Initiator, IssuanceCause, OrganizationId, PrincipalId,
-    },
+    application::dto::CredentialGrantDto, application::dto::CredentialMetadataDto,
+    application::dto::MembershipInputDto, application::dto::MembershipRoleDto,
+    application::dto::MembershipStateDto, application::dto::PrincipalInputDto,
+    application::dto::PrincipalKindDto, application::dto::ResourceDto, application::ports::Clock,
+    application::ports::PortFuture, domain::AudienceId, domain::CredentialId, domain::Initiator,
+    domain::IssuanceCause, domain::OrganizationId, domain::PrincipalId,
+};
+use nessa_auth_pairing::for_stores::StageGate;
+use nessa_auth_pairing::{
+    application::pairing::AttemptReservation, application::pairing::ConfirmedClaim,
+    application::pairing::DeviceConnectionProof, application::pairing::GatewayKeyStore,
+    application::pairing::NoReceiverCleanupProof, application::pairing::OwnerDecision,
+    application::pairing::PairingAdmission, application::pairing::PairingStore,
+    application::pairing::PairingStoreError, application::pairing::PrivateKeyMaterial,
+    application::pairing::ReceiverOutcome, application::pairing::RuntimeEnd,
+    application::pairing::StageOwnership, domain::pairing::validate_pairing_collection,
+    domain::pairing::AttemptFailure, domain::pairing::AttemptId, domain::pairing::AttemptOutcome,
+    domain::pairing::ConsentClass, domain::pairing::InvitationId, domain::pairing::PairingError,
+    domain::pairing::PairingEvent, domain::pairing::PairingInitiator,
+    domain::pairing::PairingPhase, domain::pairing::PairingRecord,
+    domain::pairing::PairingTransition, domain::pairing::TerminalCause,
 };
 use std::sync::Arc;
 impl PairingStore for DeviceStore {
     fn validate_same_person_owner(
         &self,
-        intent: &nessa_auth::domain::pairing::ConsentIntent,
+        intent: &nessa_auth_pairing::domain::pairing::ConsentIntent,
     ) -> Result<(), PairingStoreError> {
         let slot = self
             .file
@@ -84,7 +84,7 @@ impl PairingStore for DeviceStore {
                 .clone()
         };
         let permit = gate.acquire()?;
-        Ok(nessa_auth::for_stores::stage_ownership(
+        Ok(nessa_auth_pairing::for_stores::stage_ownership(
             record, self, permit,
         ))
     }
@@ -93,7 +93,7 @@ impl PairingStore for DeviceStore {
         proof: &NoReceiverCleanupProof,
         clock: &dyn Clock,
     ) -> Result<PairingRecord, PairingStoreError> {
-        let admitted = nessa_auth::for_stores::no_receiver_cleanup_record(proof);
+        let admitted = nessa_auth_pairing::for_stores::no_receiver_cleanup_record(proof);
         {
             let gates = self
                 .file
@@ -101,7 +101,7 @@ impl PairingStore for DeviceStore {
                 .lock()
                 .map_err(|_| PairingStoreError::Unavailable)?;
             if !gates.get(&admitted.id()).is_some_and(|gate| {
-                nessa_auth::for_stores::no_receiver_cleanup_belongs_to(proof, gate)
+                nessa_auth_pairing::for_stores::no_receiver_cleanup_belongs_to(proof, gate)
             }) {
                 return Err(PairingStoreError::Domain(PairingError::Conflict));
             }
@@ -433,10 +433,10 @@ impl PairingStore for DeviceStore {
                 self.file
                     .require_person_link_absent(current, transition.after())
                     .map_err(|error| match error {
-                        nessa_auth::application::pairing::PersonLinkError::Conflict => {
+                        nessa_auth_pairing::application::pairing::PersonLinkError::Conflict => {
                             PairingStoreError::Domain(PairingError::Conflict)
                         }
-                        nessa_auth::application::pairing::PersonLinkError::Unavailable => {
+                        nessa_auth_pairing::application::pairing::PersonLinkError::Unavailable => {
                             PairingStoreError::Unavailable
                         }
                     })?;
@@ -831,10 +831,10 @@ pub(super) fn validate_pairing_admission(
     now_ms: u64,
     require_original_issuer: bool,
 ) -> Result<(), PairingStoreError> {
-    if registry.revision != nessa_auth::for_stores::admission_revision(admission) {
+    if registry.revision != nessa_auth_pairing::for_stores::admission_revision(admission) {
         return Err(PairingStoreError::StaleRevision);
     }
-    if nessa_auth::for_stores::admission_deadline_seconds(admission)
+    if nessa_auth_pairing::for_stores::admission_deadline_seconds(admission)
         .is_some_and(|deadline| now_ms / 1000 >= deadline)
     {
         return Err(PairingStoreError::Domain(PairingError::Expired));
@@ -853,7 +853,7 @@ pub(super) fn validate_pairing_admission(
                 .map_err(PairingStoreError::Domain)?;
             if record.intent() == intent
                 && (request.source().credential()
-                    != nessa_auth::for_stores::admission_credential(admission)
+                    != nessa_auth_pairing::for_stores::admission_credential(admission)
                     || !stored.still_signed())
             {
                 return Err(PairingStoreError::Domain(PairingError::Conflict));
@@ -864,7 +864,8 @@ pub(super) fn validate_pairing_admission(
         .credentials
         .iter()
         .find(|entry| {
-            entry.metadata.id == nessa_auth::for_stores::admission_credential(admission).as_str()
+            entry.metadata.id
+                == nessa_auth_pairing::for_stores::admission_credential(admission).as_str()
         })
         .ok_or(PairingStoreError::Unavailable)?;
     let credential =

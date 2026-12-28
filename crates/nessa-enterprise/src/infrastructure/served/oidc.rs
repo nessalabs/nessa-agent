@@ -1,9 +1,12 @@
 use crate::application::{AdminSessions, SessionRefused};
 use crate::domain::{Binding, ClientId, IdentitySource, Issuer, Subject};
 use async_trait::async_trait;
-use nessa_auth::adapters::oidc::{EmailTrust, JsonFetch, OidcSettings, OidcVerifier, Tenancy};
 use nessa_auth::application::identity_verifier::PresentedToken;
 use nessa_auth::application::ports::AccessError;
+use nessa_auth::{
+    adapters::oidc::EmailTrust, adapters::oidc::JsonFetch, adapters::oidc::OidcSettings,
+    adapters::oidc::OidcVerifier, adapters::oidc::Tenancy,
+};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 

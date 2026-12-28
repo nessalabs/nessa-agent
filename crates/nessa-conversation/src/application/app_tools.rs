@@ -1,4 +1,4 @@
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_types::app_rights::PluginRight;
 
 use super::ConversationFuture;

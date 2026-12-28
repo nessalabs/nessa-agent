@@ -1,10 +1,9 @@
 use super::entities::cedar_uid;
 use cedar_policy::RestrictedExpression;
 use nessa_auth::{
-    application::ports::{AccessError, AccessSnapshot, IssuePath},
-    domain::{
-        Grant, IssuanceCause, MembershipId, MembershipRole, OrganizationId, PrincipalKind, Resource,
-    },
+    application::ports::AccessError, application::ports::AccessSnapshot,
+    application::ports::IssuePath, domain::Grant, domain::IssuanceCause, domain::MembershipId,
+    domain::MembershipRole, domain::OrganizationId, domain::PrincipalKind, domain::Resource,
 };
 use nessa_types::app_rights::AppMethodRight;
 use std::collections::HashMap;

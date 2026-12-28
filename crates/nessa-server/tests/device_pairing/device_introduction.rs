@@ -2,13 +2,11 @@ use super::account_introduction::{audited, bind, ACCOUNT};
 use super::support::{pending, sockets, Fixture, GatewayTime, WAIT};
 use async_trait::async_trait;
 use nessa_account_key::application::Holding;
-use nessa_auth::{
-    adapters::pairing::OsEntropy,
-    application::{
-        pairing::{ClientPendingStore, PairingStore},
-        ports::Clock,
-    },
-    domain::pairing::{DeviceKey, IntroductionRefusal, PairingPhase},
+use nessa_auth::application::ports::Clock;
+use nessa_auth_pairing::{
+    adapters::pairing::OsEntropy, application::pairing::ClientPendingStore,
+    application::pairing::PairingStore, domain::pairing::DeviceKey,
+    domain::pairing::IntroductionRefusal, domain::pairing::PairingPhase,
 };
 use nessa_client_core::{
     nessa_cloud::{

@@ -1,8 +1,8 @@
 use super::*;
 use crate::read_only_sync::application::device::CachePurges;
 use crate::retained::RetainedCache;
-use nessa_auth::application::ports::Clock as WallClock;
-use nessa_auth::domain::ResourceId;
+use nessa_auth_ports::application::ports::Clock as WallClock;
+use nessa_auth_ports::domain::ResourceId;
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_sync::replication::catalogue::{
     CataloguePagePlan, CataloguePass, CatalogueStore, EntryKey, ManifestEntry, ManifestPage,

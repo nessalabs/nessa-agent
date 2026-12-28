@@ -4,19 +4,19 @@ use crate::conversation::application::{
 };
 use crate::product::GuestRoutes;
 use nessa_auth::adapters::guest_roster::GuestRoster;
-use nessa_auth::adapters::org_statement::{seal, SignerError, StatementSigner};
-use nessa_auth::adapters::pairing::NativeIdentity;
-use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
-use nessa_auth::application::org_link::{OrgLink, OrgLinkParts, OrgLinks};
-use nessa_auth::application::pairing::PrivateKeyMaterial;
+use nessa_auth_pairing::{adapters::org_statement::seal, adapters::org_statement::SignerError, adapters::org_statement::StatementSigner};
+use nessa_auth_pairing::adapters::pairing::NativeIdentity;
+use nessa_auth::{application::group_admin::GroupClosure, application::group_admin::GroupClosureReader};
+use nessa_auth::{application::org_link::OrgLink, application::org_link::OrgLinkParts, application::org_link::OrgLinks};
+use nessa_auth_pairing::application::pairing::PrivateKeyMaterial;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::application::ports::CredentialEvidence;
-use nessa_auth::application::ports::{CredentialVerifier, PortFuture, VerifiedCredential};
-use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
-use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, StatementKind};
-use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth::{application::ports::CredentialVerifier, application::ports::PortFuture, application::ports::VerifiedCredential};
+use nessa_auth::{application::resource_shares::ShareRole, application::resource_shares::SharedKind};
+use nessa_auth::{domain::org_statement::OrgStatement, domain::org_statement::StatementBody, domain::org_statement::StatementKind};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_auth::domain::AudienceId;
-use nessa_auth::domain::{GroupId, OwnerRef};
+use nessa_auth::{domain::GroupId, domain::OwnerRef};
 use nessa_contract_people::shapes::SharesListSessionsResult;
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, DurableSessionJournal, LocalChannelStore, LocalShareRows,
@@ -129,15 +129,15 @@ impl Org {
 
 struct GuestsAskTheRegistry {
     registry: nessa_auth_adapters::local::DeviceStore,
-    people: Arc<dyn nessa_auth::application::pairing::OwnerPhonePurposeSource>,
+    people: Arc<dyn nessa_auth_pairing::application::pairing::OwnerPhonePurposeSource>,
 }
 
-impl nessa_auth::application::pairing::OwnerPhonePurposeSource for GuestsAskTheRegistry {
+impl nessa_auth_pairing::application::pairing::OwnerPhonePurposeSource for GuestsAskTheRegistry {
     fn owner_phone_purpose<'a>(
         &'a self,
         session: &'a AuthenticatedSession,
         clock: &'a dyn Clock,
-    ) -> PortFuture<'a, Option<nessa_auth::application::pairing::OwnerPhonePurpose>> {
+    ) -> PortFuture<'a, Option<nessa_auth_pairing::application::pairing::OwnerPhonePurpose>> {
         if crate::product::socket::is_outside(session) {
             self.registry.owner_phone_purpose(session, clock)
         } else {

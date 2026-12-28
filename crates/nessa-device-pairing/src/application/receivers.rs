@@ -1,10 +1,11 @@
 use super::recurrence::phase_kind;
-use nessa_auth::{
-    application::pairing::{PairingStoreError, ReceiverOutcome, StageOwnership},
-    domain::{
-        pairing::{AttemptId, PairingError, PairingRecord},
-        CredentialId, OrganizationId, PrincipalId, ResourceId,
-    },
+use nessa_auth_pairing::{
+    application::pairing::PairingStoreError, application::pairing::ReceiverOutcome,
+    application::pairing::StageOwnership, domain::pairing::AttemptId,
+    domain::pairing::PairingError, domain::pairing::PairingRecord,
+};
+use nessa_auth_ports::{
+    domain::CredentialId, domain::OrganizationId, domain::PrincipalId, domain::ResourceId,
 };
 use nessa_routing_core::pairing::{can_dispatch_fence, can_dispatch_pair};
 

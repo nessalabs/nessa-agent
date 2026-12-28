@@ -1,4 +1,6 @@
-use nessa_auth::domain::{CredentialId, OrganizationId, Owner, PrincipalId};
+use nessa_auth_ports::{
+    domain::CredentialId, domain::OrganizationId, domain::Owner, domain::PrincipalId,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReceiverBinding {

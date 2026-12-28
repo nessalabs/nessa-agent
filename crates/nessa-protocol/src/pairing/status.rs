@@ -1,5 +1,7 @@
 use crate::tunnel::TunnelSecret;
-use nessa_auth::domain::pairing::{AttemptOutcome, PairingRecord, TerminalCause};
+use nessa_auth_pairing::{
+    domain::pairing::AttemptOutcome, domain::pairing::PairingRecord, domain::pairing::TerminalCause,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DevicePairingStatus {

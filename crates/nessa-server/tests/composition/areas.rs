@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use nessa_auth::domain::{AppNamespace, OrganizationId, PrincipalId};
+use nessa_auth::{domain::AppNamespace, domain::OrganizationId, domain::PrincipalId};
 use nessa_docs::application::{AccessAsk, DocPorts, LiveDocs};
 use nessa_docs::domain::{DocId, PersonId};
 use nessa_docs::infrastructure::YrsMerge;

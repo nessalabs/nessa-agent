@@ -1,11 +1,15 @@
 use super::application::{DialFailure, GuestDialer, GuestLink, GuestRoute};
 use futures_util::future::BoxFuture;
-use nessa_auth::adapters::pairing::{
-    spki_of, FilePairingState, GatewayTrust, NativeIdentity, NativeTransport, OsEntropy,
-};
-use nessa_auth::application::pairing::{GatewayKeyStore, PrivateStateError};
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::AudienceId;
+use nessa_auth_pairing::{
+    adapters::pairing::spki_of, adapters::pairing::FilePairingState,
+    adapters::pairing::GatewayTrust, adapters::pairing::NativeIdentity,
+    adapters::pairing::NativeTransport, adapters::pairing::OsEntropy,
+};
+use nessa_auth_pairing::{
+    application::pairing::GatewayKeyStore, application::pairing::PrivateStateError,
+};
 use nessa_device_pairing::infrastructure::GatewayIdentityError;
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::pairing::socket::{DeadlineStream, WakeEndpoint};

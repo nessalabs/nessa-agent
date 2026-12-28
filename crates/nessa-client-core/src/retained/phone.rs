@@ -16,7 +16,7 @@
 //! identity from the existing cache. A missing row is not a tombstone.
 
 use super::{cache_failure, ReadFailure, RetainedCache};
-use nessa_auth::domain::ResourceId;
+use nessa_auth_ports::domain::ResourceId;
 use nessa_sync::replication::domain::Id;
 use std::fmt;
 use uuid::Uuid;

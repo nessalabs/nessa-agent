@@ -1,6 +1,8 @@
 use async_trait::async_trait;
-use nessa_auth::application::org_offers::{OfferRequest, ShareOffer as Offer};
 use nessa_auth::domain::OwnerRef;
+use nessa_auth::{
+    application::org_offers::OfferRequest, application::org_offers::ShareOffer as Offer,
+};
 use nessa_contract_people::methods::{
     ShareOffersCreate, ShareOffersCreateError, ShareOffersList, ShareOffersListError,
     ShareOffersRevoke, ShareOffersRevokeError,

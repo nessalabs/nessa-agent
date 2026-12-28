@@ -3,13 +3,13 @@ use super::{
     ConversationAccessPolicyEvaluator, RequestShape,
 };
 use crate::domain::{Conversation, ReceiverBinding};
-use nessa_auth::{
-    application::{
-        pairing::{OwnerPhonePurpose, OwnerPhonePurposeSource},
-        ports::{AccessError, Clock},
-        session::AuthenticatedSession,
-    },
-    domain::{AppNamespace, AuthContext, Owner, Resource},
+use nessa_auth_pairing::{
+    application::pairing::OwnerPhonePurpose, application::pairing::OwnerPhonePurposeSource,
+};
+use nessa_auth_ports::{
+    application::ports::AccessError, application::ports::Clock,
+    application::session::AuthenticatedSession, domain::AppNamespace, domain::AuthContext,
+    domain::Owner, domain::Resource,
 };
 use nessa_session_view::read_scope::ReadRefusal;
 use std::{future::Future, pin::Pin, sync::Arc};

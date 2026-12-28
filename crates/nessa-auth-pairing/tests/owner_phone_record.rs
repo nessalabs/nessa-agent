@@ -1,9 +1,9 @@
-use nessa_auth::domain::{
-    pairing::{
-        AttemptId, ConsentClass, ConsentIntent, ConsentIntentId, DeviceKey, InvitationId,
-        OwnerPhoneRequestId, PairingError, PairingEvent, PairingInitiator, PairingPhase,
-        PairingPolicy, PairingRecord,
-    },
+use nessa_auth_pairing::domain::pairing::{
+    AttemptId, ConsentClass, ConsentIntent, ConsentIntentId, DeviceKey, InvitationId,
+    OwnerPhoneRequestId, PairingError, PairingEvent, PairingInitiator, PairingPhase, PairingPolicy,
+    PairingRecord,
+};
+use nessa_auth_ports::domain::{
     AudienceId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
 };
 fn initial(class: ConsentClass, signed: bool) -> PairingRecord {

@@ -10,7 +10,7 @@ use crate::conversation::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
     ChannelPath, ChannelResources,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::{domain::OrganizationId, domain::PrincipalId};
 use nessa_backup::application::{
     accepted_tree_matches, QuarantineLayout, RestoreAudit, RestoreEvidence,
 };

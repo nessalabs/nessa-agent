@@ -9,7 +9,7 @@ use crate::product::chat_access::tests::{close_chat, delete_chat, set_model};
 use crate::product::{ProductDependencies, ProductRouteState};
 use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
+use nessa_auth::{domain::AudienceId, domain::OrganizationId, domain::ResourceId};
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_contract_sessions::methods::{SessionsCloseError, SessionsSetModelError};
 use nessa_gateway_frame::Refused;

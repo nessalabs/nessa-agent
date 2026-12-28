@@ -1,37 +1,45 @@
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use fs2::FileExt;
 use nessa_auth::{
-    application::{
-        credential_admin::{
-            AuthRevisionSource, CredentialAdmin, CredentialAdminError, CredentialIssuePurpose,
-            CredentialListing, CredentialTransitionReader, IssueCredentialOutcome,
-            IssueCredentialRequest, ListCredentialsRequest, ListTransitionsRequest,
-            RevokeCredentialOutcome, RevokeCredentialRequest,
-        },
-        credential_registry::{
-            CredentialRegistryFault, CredentialRegistryStorageRole, JsonFaultCategory,
-            LocalStoreError, RegistryInvariant,
-        },
-        dto::{
-            CredentialGrantDto, CredentialMetadataDto, CredentialTransitionDto, InitiatorDto,
-            IssuanceCauseDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-            OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-            TransitionCauseDto,
-        },
-        ports::{
-            AccessAdmission, AccessError, AccessHold, AccessReader, AccessSnapshot,
-            CredentialEvidence, CredentialVerifier, Decision, GrantPolicyEvaluator, IssuePath,
-            PortFuture, VerifiedCredential,
-        },
-        revocation::CredentialRevocation,
-    },
-    domain::{
-        org_statement::ORG_SUBJECT_PREFIX,
-        pairing::{validate_pairing_collection, InvitationId, PairingError, PEER_PRINCIPAL_PREFIX},
-        AudienceId, Credential, CredentialId, CredentialTransition, DomainError, Grant, Initiator,
-        IssuanceCause, Membership, MembershipRole, OrganizationId, Principal, PrincipalId,
-        PrincipalKind, Resource, ResourceId, Supersession, TransitionCause,
-    },
+    application::credential_admin::AuthRevisionSource,
+    application::credential_admin::CredentialAdmin,
+    application::credential_admin::CredentialAdminError,
+    application::credential_admin::CredentialIssuePurpose,
+    application::credential_admin::CredentialListing,
+    application::credential_admin::CredentialTransitionReader,
+    application::credential_admin::IssueCredentialOutcome,
+    application::credential_admin::IssueCredentialRequest,
+    application::credential_admin::ListCredentialsRequest,
+    application::credential_admin::ListTransitionsRequest,
+    application::credential_admin::RevokeCredentialOutcome,
+    application::credential_admin::RevokeCredentialRequest,
+    application::credential_registry::CredentialRegistryFault,
+    application::credential_registry::CredentialRegistryStorageRole,
+    application::credential_registry::JsonFaultCategory,
+    application::credential_registry::LocalStoreError,
+    application::credential_registry::RegistryInvariant, application::dto::CredentialGrantDto,
+    application::dto::CredentialMetadataDto, application::dto::CredentialTransitionDto,
+    application::dto::InitiatorDto, application::dto::IssuanceCauseDto,
+    application::dto::MembershipInputDto, application::dto::MembershipRoleDto,
+    application::dto::MembershipStateDto, application::dto::OrganizationInputDto,
+    application::dto::PrincipalInputDto, application::dto::PrincipalKindDto,
+    application::dto::ResourceDto, application::dto::TransitionCauseDto,
+    application::ports::AccessAdmission, application::ports::AccessError,
+    application::ports::AccessHold, application::ports::AccessReader,
+    application::ports::AccessSnapshot, application::ports::CredentialEvidence,
+    application::ports::CredentialVerifier, application::ports::Decision,
+    application::ports::GrantPolicyEvaluator, application::ports::IssuePath,
+    application::ports::PortFuture, application::ports::VerifiedCredential,
+    application::revocation::CredentialRevocation, domain::org_statement::ORG_SUBJECT_PREFIX,
+    domain::AudienceId, domain::Credential, domain::CredentialId, domain::CredentialTransition,
+    domain::DomainError, domain::Grant, domain::Initiator, domain::IssuanceCause,
+    domain::Membership, domain::MembershipRole, domain::OrganizationId, domain::Principal,
+    domain::PrincipalId, domain::PrincipalKind, domain::Resource, domain::ResourceId,
+    domain::Supersession, domain::TransitionCause,
+};
+use nessa_auth_pairing::{
+    domain::pairing::validate_pairing_collection, domain::pairing::InvitationId,
+    domain::pairing::PairingError, domain::pairing::PEER_PRINCIPAL_PREFIX,
 };
 use nessa_deployment::{
     application::{Applied, RegistryError, RegistryScope, RegistryStore, Revision},
@@ -276,10 +284,14 @@ pub struct RegistryFile {
     published: RwLock<Option<Registry>>,
     subscribers: Mutex<Vec<mpsc::Sender<u64>>>,
     healthy: AtomicBool,
-    person_links: RwLock<Option<Arc<dyn nessa_auth::application::pairing::PairingPersonLinks>>>,
+    person_links:
+        RwLock<Option<Arc<dyn nessa_auth_pairing::application::pairing::PairingPersonLinks>>>,
     person_standings: RwLock<Option<Arc<dyn nessa_auth::application::ports::PersonStandings>>>,
     pub(super) stage_gates: Mutex<
-        HashMap<nessa_auth::domain::pairing::InvitationId, Arc<nessa_auth::for_stores::StageGate>>,
+        HashMap<
+            nessa_auth_pairing::domain::pairing::InvitationId,
+            Arc<nessa_auth_pairing::for_stores::StageGate>,
+        >,
     >,
     #[cfg(test)]
     pub(super) fail_directory_sync: AtomicBool,
@@ -2979,9 +2991,13 @@ fn sync_directory_beneath(root: &Path, path: &Path) -> Result<(), LocalStoreErro
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_auth::application::identity_verifier::{
-        Admission, Admitted, ExternalIdentity, ExternalMembers, ExternalProfile, ExternalRole,
-        MembershipSource,
+    use nessa_auth::{
+        application::identity_verifier::Admission, application::identity_verifier::Admitted,
+        application::identity_verifier::ExternalIdentity,
+        application::identity_verifier::ExternalMembers,
+        application::identity_verifier::ExternalProfile,
+        application::identity_verifier::ExternalRole,
+        application::identity_verifier::MembershipSource,
     };
     use nessa_deployment::infrastructure::MemoryRegistry;
 
@@ -3013,25 +3029,22 @@ mod tests {
     }
     use crate::cedar::CedarPolicyEvaluator;
     use nessa_auth::{
-        application::dto::{
-            CredentialGrantDto, CredentialLifecycleDto, IssuanceCauseDto, PrincipalKindDto,
-            ResourceDto, RevocationCauseDto, SupersessionDto,
-        },
-        domain::AudienceId,
+        application::dto::CredentialGrantDto, application::dto::CredentialLifecycleDto,
+        application::dto::IssuanceCauseDto, application::dto::PrincipalKindDto,
+        application::dto::ResourceDto, application::dto::RevocationCauseDto,
+        application::dto::SupersessionDto, domain::AudienceId,
     };
     use nessa_auth::{
-        application::{
-            pairing::{AuthorizePairing, OwnerDecision, PairingStore, PairingStoreError},
-            ports::Clock,
-            session::AuthenticateSession,
-        },
-        domain::{
-            pairing::{
-                ConsentClass, ConsentIntent, ConsentIntentId, InvitationId, PairingPhase,
-                PairingPolicy, PairingRecord,
-            },
-            MembershipId, MembershipRole, OrganizationId, Resource, ResourceId,
-        },
+        application::ports::Clock, application::session::AuthenticateSession, domain::MembershipId,
+        domain::MembershipRole, domain::OrganizationId, domain::Resource, domain::ResourceId,
+    };
+    use nessa_auth_pairing::{
+        application::pairing::AuthorizePairing, application::pairing::OwnerDecision,
+        application::pairing::PairingStore, application::pairing::PairingStoreError,
+        domain::pairing::ConsentClass, domain::pairing::ConsentIntent,
+        domain::pairing::ConsentIntentId, domain::pairing::InvitationId,
+        domain::pairing::PairingPhase, domain::pairing::PairingPolicy,
+        domain::pairing::PairingRecord,
     };
     use std::{
         fs,
@@ -5349,10 +5362,11 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn concurrent_writes_across_distinct_stores_sharing_one_registry_file_keep_monotonic_revisions(
     ) {
-        use nessa_auth::application::group_admin::{
-            GroupAdmin, GroupChangeRequest, OwnerWorkStores, WorkStore,
+        use nessa_auth::{
+            application::group_admin::GroupAdmin, application::group_admin::GroupChangeRequest,
+            application::group_admin::OwnerWorkStores, application::group_admin::WorkStore,
         };
-        use nessa_auth::domain::{GroupChange, GroupId, GroupName};
+        use nessa_auth::{domain::GroupChange, domain::GroupId, domain::GroupName};
 
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("auth/credentials.v1.json");
@@ -5447,10 +5461,12 @@ mod tests {
     #[test]
     fn unhealthy_latch_from_one_store_fails_closed_across_all_sibling_stores() {
         use nessa_auth::application::app_credential::AppReaches;
-        use nessa_auth::application::group_admin::{GroupAdmin, GroupClosureReader};
         use nessa_auth::application::org_publication::OrganizationRegistry;
-        use nessa_auth::application::pairing::CredentialDeviceSource;
         use nessa_auth::application::people_admin::PersonAdmin;
+        use nessa_auth::{
+            application::group_admin::GroupAdmin, application::group_admin::GroupClosureReader,
+        };
+        use nessa_auth_pairing::application::pairing::CredentialDeviceSource;
 
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("auth/credentials.v1.json");

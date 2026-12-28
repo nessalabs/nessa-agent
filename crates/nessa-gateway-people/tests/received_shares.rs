@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
-use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
-use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
+use nessa_auth::{
+    application::resource_shares::ShareRole, application::resource_shares::SharedKind,
+};
+use nessa_auth::{domain::OrganizationId, domain::OwnerRef, domain::PrincipalId};
 use nessa_conversation::application::{
     ConversationCaller, RequestedConversation, ResourceShareTransition, ShareAnswer, ShareAsk,
 };

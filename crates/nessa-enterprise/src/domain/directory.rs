@@ -1,6 +1,6 @@
 use super::values::{PersonId, Revision, Standing};
 use super::view::{fresh, EnterpriseView, OrgEntry, TeamEntry, ViewPerson};
-use nessa_auth::domain::{DomainError, OrganizationId};
+use nessa_auth::{domain::DomainError, domain::OrganizationId};
 use std::collections::BTreeSet;
 
 pub const DIRECTORY_PAGE: usize = 32;

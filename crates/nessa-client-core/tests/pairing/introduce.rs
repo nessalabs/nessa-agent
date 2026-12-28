@@ -1,14 +1,23 @@
 use super::{IntroducingKey, NativeClientError, NativeEnrollmentClient, PhoneIntroduction};
-use nessa_auth::adapters::pairing::{spki_of, NativeIdentity, NativeTransport, OsEntropy};
-use nessa_auth::application::pairing::{
-    ClientPendingStore, DeviceCredential, PendingEnrollment, PrivateKeyMaterial, PrivateStateError,
+use nessa_auth_pairing::{
+    adapters::pairing::spki_of, adapters::pairing::NativeIdentity,
+    adapters::pairing::NativeTransport, adapters::pairing::OsEntropy,
 };
-use nessa_auth::domain::pairing::{
-    AttemptId, ConsentClass, ConsentIntent, ConsentIntentId, DeviceKey, IntroductionRefusal,
-    InvitationId, PairingEvent, PairingInitiator, PairingPolicy, PairingRecord, PublicIntent,
+use nessa_auth_pairing::{
+    application::pairing::ClientPendingStore, application::pairing::DeviceCredential,
+    application::pairing::PendingEnrollment, application::pairing::PrivateKeyMaterial,
+    application::pairing::PrivateStateError,
 };
-use nessa_auth::domain::{
-    AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
+use nessa_auth_pairing::{
+    domain::pairing::AttemptId, domain::pairing::ConsentClass, domain::pairing::ConsentIntent,
+    domain::pairing::ConsentIntentId, domain::pairing::DeviceKey,
+    domain::pairing::IntroductionRefusal, domain::pairing::InvitationId,
+    domain::pairing::PairingEvent, domain::pairing::PairingInitiator,
+    domain::pairing::PairingPolicy, domain::pairing::PairingRecord, domain::pairing::PublicIntent,
+};
+use nessa_auth_ports::{
+    domain::AudienceId, domain::CredentialId, domain::MembershipId, domain::OrganizationId,
+    domain::PrincipalId, domain::Resource, domain::ResourceId,
 };
 use nessa_cloud_sealing::{
     introduction_statement, sign_as_device, signed_by, signing_half, IntroductionStatement,

@@ -1,6 +1,6 @@
 use crate::domain::Conversation;
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProviderSessionLink {

@@ -1,12 +1,13 @@
 use super::*;
 use crate::composition::conversation_receivers::ConversationReceivers;
 use nessa_auth::{
-    adapters::pairing::{FilePairingState, OsEntropy},
-    application::{
-        pairing::{PairingStoreError, ReceiverOutcome},
-        ports::{AccessError, AccessReader, Clock},
-    },
-    domain::{pairing::PairingPhase, ResourceId},
+    application::ports::AccessError, application::ports::AccessReader, application::ports::Clock,
+    domain::ResourceId,
+};
+use nessa_auth_pairing::{
+    adapters::pairing::FilePairingState, adapters::pairing::OsEntropy,
+    application::pairing::PairingStoreError, application::pairing::ReceiverOutcome,
+    domain::pairing::PairingPhase,
 };
 use nessa_device_pairing::{
     application::{
@@ -276,7 +277,7 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     assert_eq!(settled.phase(), PairingPhase::Terminal);
     assert_eq!(
         settled.terminal().unwrap().0,
-        nessa_auth::domain::pairing::TerminalCause::Expired
+        nessa_auth_pairing::domain::pairing::TerminalCause::Expired
     );
     assert!(!settled.cleanup_pending());
     assert_eq!(settled.id(), original_id);

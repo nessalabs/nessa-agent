@@ -2,10 +2,12 @@ use super::{
     protected::{ProtectedConnection, ProtectedSessions},
     BeginPairing, GatewayPairing, PairingRuntimeError,
 };
-use nessa_auth::{
-    adapters::pairing::{CryptoRng, NativeTransport, PairingCryptoError, RngCore},
-    application::pairing::{DeviceConnectionProof, PairingStoreError, PairingWorkerFault},
-    domain::pairing::{AttemptFailure, PublicIntent},
+use nessa_auth_pairing::{
+    adapters::pairing::CryptoRng, adapters::pairing::NativeTransport,
+    adapters::pairing::PairingCryptoError, adapters::pairing::RngCore,
+    application::pairing::DeviceConnectionProof, application::pairing::PairingStoreError,
+    application::pairing::PairingWorkerFault, domain::pairing::AttemptFailure,
+    domain::pairing::PublicIntent,
 };
 use nessa_peer_gateways::application::{
     encode_discovery_refusal, DiscoveryPipe, DiscoveryRefusal, GrantorDiscovery,

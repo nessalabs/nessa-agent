@@ -2,29 +2,24 @@ use super::product_client::ProductClient;
 use super::support::{private_root, Fixture, Time, WAIT};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::{
-    adapters::pairing::{
-        FilePairingState, GatewayTrust, NativeIdentity, NativeTransport, OsEntropy,
-    },
-    application::{
-        credential_admin::{
-            CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
-        },
-        dto::{
-            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-            PrincipalInputDto, PrincipalKindDto, ResourceDto,
-        },
-        pairing::{
-            ClientPendingStore, GatewayKeyStore, OwnerDecision, PairingStore, PrivateStateError,
-        },
-    },
-    domain::{
-        pairing::{
-            AttemptId, ConsentClass, ConsentIntentId, DeviceKey, InvitationId, PublicIntent,
-        },
-        AudienceId, OrganizationId, ResourceId,
-    },
+    application::credential_admin::CredentialIssuePurpose,
+    application::credential_admin::IssueCredentialOutcome,
+    application::credential_admin::IssueCredentialRequest, application::dto::CredentialGrantDto,
+    application::dto::MembershipInputDto, application::dto::MembershipRoleDto,
+    application::dto::MembershipStateDto, application::dto::PrincipalInputDto,
+    application::dto::PrincipalKindDto, application::dto::ResourceDto, domain::AudienceId,
+    domain::OrganizationId, domain::ResourceId,
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_pairing::{
+    adapters::pairing::FilePairingState, adapters::pairing::GatewayTrust,
+    adapters::pairing::NativeIdentity, adapters::pairing::NativeTransport,
+    adapters::pairing::OsEntropy, application::pairing::ClientPendingStore,
+    application::pairing::GatewayKeyStore, application::pairing::OwnerDecision,
+    application::pairing::PairingStore, application::pairing::PrivateStateError,
+    domain::pairing::AttemptId, domain::pairing::ConsentClass, domain::pairing::ConsentIntentId,
+    domain::pairing::DeviceKey, domain::pairing::InvitationId, domain::pairing::PublicIntent,
+};
 use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_peer_gateways::{
     application::{
@@ -229,7 +224,7 @@ fn blocking<T>(work: impl FnOnce() -> T) -> T {
 async fn invite(
     fixture: &Fixture,
     class: ConsentClass,
-) -> (String, nessa_auth::domain::pairing::InvitationId) {
+) -> (String, nessa_auth_pairing::domain::pairing::InvitationId) {
     let created = fixture
         .gateway
         .create(fixture.session.clone(), class, false, OsEntropy)
@@ -622,7 +617,7 @@ async fn peer_routes_refuse_before_any_effect() {
     assert!(dialing.files().is_empty());
 }
 
-async fn attempts_ended(fixture: &Fixture, id: nessa_auth::domain::pairing::InvitationId) {
+async fn attempts_ended(fixture: &Fixture, id: nessa_auth_pairing::domain::pairing::InvitationId) {
     tokio::time::timeout(WAIT, async {
         while fixture.devices.read_pairing(id).unwrap().attempt_pending() {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
@@ -632,7 +627,7 @@ async fn attempts_ended(fixture: &Fixture, id: nessa_auth::domain::pairing::Invi
     .expect("A ends the attempt");
 }
 
-async fn cancel(fixture: &Fixture, id: nessa_auth::domain::pairing::InvitationId) {
+async fn cancel(fixture: &Fixture, id: nessa_auth_pairing::domain::pairing::InvitationId) {
     attempts_ended(fixture, id).await;
     fixture
         .gateway
@@ -1032,7 +1027,8 @@ impl PeerConnector for Never {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_connect_that_never_answers_ends_when_the_injected_clock_passes_its_deadline() {
-    use nessa_auth::{adapters::pairing::ManualCode, domain::PrincipalId};
+    use nessa_auth::domain::PrincipalId;
+    use nessa_auth_pairing::adapters::pairing::ManualCode;
     use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
     let fixture = Fixture::new().await;
     let dialing = Dialing::new(&fixture).await;
@@ -1122,7 +1118,8 @@ impl PeerConnector for Late {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_connect_completed_after_the_deadline_is_refused_and_closed() {
-    use nessa_auth::{adapters::pairing::ManualCode, domain::PrincipalId};
+    use nessa_auth::domain::PrincipalId;
+    use nessa_auth_pairing::adapters::pairing::ManualCode;
     use std::io::Read;
     let fixture = Fixture::new().await;
     let dialing = Dialing::new(&fixture).await;
@@ -1249,7 +1246,8 @@ fn assert_pair(records: &[Value], operation: &str, expected: &Expected) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn every_peer_command_answer_keeps_one_intent_and_one_outcome() {
-    use nessa_auth::{adapters::pairing::ManualCode, domain::PrincipalId};
+    use nessa_auth::domain::PrincipalId;
+    use nessa_auth_pairing::adapters::pairing::ManualCode;
     use nessa_client_core::retained::FollowRule;
     let fixture = Fixture::new().await;
     let (native, stop, listener, _) = fixture.listener().await;
@@ -1543,12 +1541,12 @@ async fn every_peer_command_answer_keeps_one_intent_and_one_outcome() {
     other_listener.await.unwrap().unwrap();
 }
 
-fn parse_code() -> nessa_auth::adapters::pairing::ManualCode {
-    nessa_auth::adapters::pairing::ManualCode::parse(b"ABCD-2345").unwrap()
+fn parse_code() -> nessa_auth_pairing::adapters::pairing::ManualCode {
+    nessa_auth_pairing::adapters::pairing::ManualCode::parse(b"ABCD-2345").unwrap()
 }
 
 struct NoEntropy;
-impl nessa_auth::adapters::pairing::RngCore for NoEntropy {
+impl nessa_auth_pairing::adapters::pairing::RngCore for NoEntropy {
     fn next_u32(&mut self) -> u32 {
         0
     }
@@ -1561,18 +1559,19 @@ impl nessa_auth::adapters::pairing::RngCore for NoEntropy {
     fn try_fill_bytes(
         &mut self,
         _: &mut [u8],
-    ) -> Result<(), nessa_auth::adapters::pairing::rand::Error> {
-        use nessa_auth::adapters::pairing::rand::Error;
+    ) -> Result<(), nessa_auth_pairing::adapters::pairing::rand::Error> {
+        use nessa_auth_pairing::adapters::pairing::rand::Error;
         Err(Error::from(
             std::num::NonZeroU32::new(Error::CUSTOM_START).unwrap(),
         ))
     }
 }
-impl nessa_auth::adapters::pairing::CryptoRng for NoEntropy {}
+impl nessa_auth_pairing::adapters::pairing::CryptoRng for NoEntropy {}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_enrollment_whose_entropy_fails_is_unavailable_and_audited() {
-    use nessa_auth::{adapters::pairing::ManualCode, domain::PrincipalId};
+    use nessa_auth::domain::PrincipalId;
+    use nessa_auth_pairing::adapters::pairing::ManualCode;
     let fixture = Fixture::new().await;
     let (native, stop, listener, _) = fixture.listener().await;
     let dialing = Dialing::new(&fixture).await;
@@ -1625,7 +1624,8 @@ async fn until_hung(audit: &Audit) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_audit_that_never_answers_ends_the_call_at_its_deadline() {
-    use nessa_auth::{adapters::pairing::ManualCode, domain::PrincipalId};
+    use nessa_auth::domain::PrincipalId;
+    use nessa_auth_pairing::adapters::pairing::ManualCode;
     use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
     let fixture = Fixture::new().await;
     let dialing = Dialing::new(&fixture).await;

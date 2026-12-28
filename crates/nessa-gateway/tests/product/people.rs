@@ -118,24 +118,39 @@ mod hosted {
     use super::super::groups::{call, code, registry, session_without_areas, with_people_area};
     use super::super::socket::{close_reason, current_identity};
     use super::super::state::ProductRouteState;
-    use nessa_auth::application::directory_feed::{
-        ApplyOutcome, DirectoryMember, DirectorySnapshot, FeedCursor, SnapshotKind,
-    };
-    use nessa_auth::application::hosted_people::{
-        HostedPeopleError, InviteId, InviteRequest, MemberManagement, ProviderInvite,
-        INVITE_ID_PATTERN, MAX_INVITE_ID_BYTES,
-    };
-    use nessa_auth::application::identity_verifier::{
-        Admission, Admitted, ExternalIdentity, ExternalMembers, ExternalProfile, ExternalRole,
-        HostedCredentials, IdentityVerifier, ListingNudge, MembershipSource, PresentedToken,
-        SignInDescriptor,
-    };
     use nessa_auth::application::managed_people::ManagedPeople;
-    use nessa_auth::application::ports::{
-        AccessError, AccessReader, CredentialEvidence, PortFuture,
-    };
-    use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
     use nessa_auth::domain::MembershipRole;
+    use nessa_auth::{
+        application::directory_feed::ApplyOutcome, application::directory_feed::DirectoryMember,
+        application::directory_feed::DirectorySnapshot, application::directory_feed::FeedCursor,
+        application::directory_feed::SnapshotKind,
+    };
+    use nessa_auth::{
+        application::hosted_people::HostedPeopleError, application::hosted_people::InviteId,
+        application::hosted_people::InviteRequest, application::hosted_people::MemberManagement,
+        application::hosted_people::ProviderInvite, application::hosted_people::INVITE_ID_PATTERN,
+        application::hosted_people::MAX_INVITE_ID_BYTES,
+    };
+    use nessa_auth::{
+        application::identity_verifier::Admission, application::identity_verifier::Admitted,
+        application::identity_verifier::ExternalIdentity,
+        application::identity_verifier::ExternalMembers,
+        application::identity_verifier::ExternalProfile,
+        application::identity_verifier::ExternalRole,
+        application::identity_verifier::HostedCredentials,
+        application::identity_verifier::IdentityVerifier,
+        application::identity_verifier::ListingNudge,
+        application::identity_verifier::MembershipSource,
+        application::identity_verifier::PresentedToken,
+        application::identity_verifier::SignInDescriptor,
+    };
+    use nessa_auth::{
+        application::ports::AccessError, application::ports::AccessReader,
+        application::ports::CredentialEvidence, application::ports::PortFuture,
+    };
+    use nessa_auth::{
+        application::session::AuthenticateSession, application::session::AuthenticatedSession,
+    };
     use nessa_auth_adapters::local::{PeopleStore, RegistryFile, SignInStore};
     use nessa_gateway_people::Roster;
     use nessa_product_values::shapes::ConnectionCloseReason;

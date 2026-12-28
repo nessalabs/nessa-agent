@@ -1,8 +1,8 @@
 use super::caller_proof::{AuthorityAddress, Digest};
 use super::values::{EnterpriseId, EnterpriseName, InviteId, Milliseconds, OrgName};
 use super::view::PinnedKeys;
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{DomainError, OrganizationId};
+use nessa_auth::{domain::DomainError, domain::OrganizationId};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use sha2::{Digest as _, Sha256};
 use std::fmt;
 

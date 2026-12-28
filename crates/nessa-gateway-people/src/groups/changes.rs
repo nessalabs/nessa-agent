@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use nessa_auth::application::group_admin::GroupChangeRequest;
-use nessa_auth::domain::{GroupChange, GroupId, GroupName, MembershipId};
+use nessa_auth::{domain::GroupChange, domain::GroupId, domain::GroupName, domain::MembershipId};
 use nessa_contract_people::methods::{
     GroupsAddMember, GroupsAddMemberError, GroupsCreate, GroupsCreateError, GroupsDelete,
     GroupsDeleteError, GroupsMove, GroupsMoveError, GroupsRemoveMember, GroupsRemoveMemberError,

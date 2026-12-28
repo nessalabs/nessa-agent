@@ -11,22 +11,24 @@ use crate::pairing::{
     },
     DevicePairingStatus,
 };
-use nessa_auth::{
-    adapters::pairing::{
-        ClientAttempt, FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport,
-        OsEntropy, PairingCryptoError, ServerInvitation, MAX_ENROLLMENT_MESSAGE_BYTES,
-    },
-    application::pairing::ClientPendingStore,
-    domain::{
-        pairing::{
-            AttemptFailure, AttemptId, AttemptOutcome, ConsentClass, ConsentIntent,
-            ConsentIntentId, DeviceKey, DisclosedConsent, InvitationId, PairingError, PairingEvent,
-            PairingInitiator, PairingPhase, PairingPolicy, PairingRecord, PublicIntent,
-            TerminalCause,
-        },
-        AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
-        MAX_IDENTIFIER_BYTES,
-    },
+use nessa_auth_pairing::{
+    adapters::pairing::ClientAttempt, adapters::pairing::FilePairingState,
+    adapters::pairing::GatewayTrust, adapters::pairing::ManualCode,
+    adapters::pairing::NativeIdentity, adapters::pairing::NativeTransport,
+    adapters::pairing::OsEntropy, adapters::pairing::PairingCryptoError,
+    adapters::pairing::ServerInvitation, adapters::pairing::MAX_ENROLLMENT_MESSAGE_BYTES,
+    application::pairing::ClientPendingStore, domain::pairing::AttemptFailure,
+    domain::pairing::AttemptId, domain::pairing::AttemptOutcome, domain::pairing::ConsentClass,
+    domain::pairing::ConsentIntent, domain::pairing::ConsentIntentId, domain::pairing::DeviceKey,
+    domain::pairing::DisclosedConsent, domain::pairing::InvitationId,
+    domain::pairing::PairingError, domain::pairing::PairingEvent,
+    domain::pairing::PairingInitiator, domain::pairing::PairingPhase,
+    domain::pairing::PairingPolicy, domain::pairing::PairingRecord, domain::pairing::PublicIntent,
+    domain::pairing::TerminalCause,
+};
+use nessa_auth_ports::{
+    domain::AudienceId, domain::CredentialId, domain::MembershipId, domain::OrganizationId,
+    domain::PrincipalId, domain::Resource, domain::ResourceId, domain::MAX_IDENTIFIER_BYTES,
 };
 use serde_json::{json, Value};
 use std::{

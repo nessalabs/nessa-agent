@@ -4,7 +4,7 @@ use crate::{
     application::{ConversationRepository, ConversationSummaries},
     domain::{Conversation, ConversationDeletion},
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationSummary,
@@ -48,7 +48,7 @@ fn conversation(id: ConversationId, owner: &str) -> Conversation {
     Conversation::new(
         id,
         Creation::new(
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new(owner).unwrap(),
             ),

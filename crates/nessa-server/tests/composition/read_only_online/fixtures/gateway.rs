@@ -10,15 +10,20 @@ use crate::conversation::application::{
 use crate::conversation::domain::Conversation;
 use crate::conversation::domain::Creation;
 use crate::product::{ProductDependencies, ProductRouteState};
-use nessa_auth::adapters::pairing::{FilePairingState, ManualCode, OsEntropy};
 use nessa_auth::application::credential_admin::RevokeCredentialRequest;
-use nessa_auth::application::dto::{
-    CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-    OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+use nessa_auth::{
+    application::dto::CredentialGrantDto, application::dto::MembershipInputDto,
+    application::dto::MembershipRoleDto, application::dto::MembershipStateDto,
+    application::dto::OrganizationInputDto, application::dto::PrincipalInputDto,
+    application::dto::PrincipalKindDto, application::dto::ResourceDto,
 };
-use nessa_auth::application::pairing::OwnerPhoneReservation;
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth_adapters::local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore};
+use nessa_auth_pairing::application::pairing::OwnerPhoneReservation;
+use nessa_auth_pairing::{
+    adapters::pairing::FilePairingState, adapters::pairing::ManualCode,
+    adapters::pairing::OsEntropy,
+};
 use nessa_conversation_stores::infrastructure::{
     LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
     NessaRecordReadSource, NessaRecordWatches,
@@ -26,11 +31,17 @@ use nessa_conversation_stores::infrastructure::{
 use nessa_sdk::session_storage::queued_turn;
 
 use nessa_auth::application::ports::Clock;
-use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
-use nessa_auth::domain::pairing::{
-    ConsentClass, OwnerPhoneContext, OwnerPhoneRequestId, OwnerPhoneSource,
+use nessa_auth::{
+    application::session::AuthenticateSession, application::session::AuthenticatedSession,
 };
-use nessa_auth::domain::{AudienceId, OrganizationId, PrincipalId, Resource, ResourceId};
+use nessa_auth::{
+    domain::AudienceId, domain::OrganizationId, domain::PrincipalId, domain::Resource,
+    domain::ResourceId,
+};
+use nessa_auth_pairing::{
+    domain::pairing::ConsentClass, domain::pairing::OwnerPhoneContext,
+    domain::pairing::OwnerPhoneRequestId, domain::pairing::OwnerPhoneSource,
+};
 use nessa_client_core::{
     pairing::{prepare_owner_phone, NativeEnrollmentClient},
     retained::RetainedEnrollmentClient,

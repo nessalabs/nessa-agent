@@ -15,14 +15,13 @@ use axum::extract::FromRef;
 use nessa_attachments::application::{AttachmentService, HeldReads};
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::{
-    application::{
-        credential_admin::CredentialAdmin,
-        group_admin::GroupAdmin,
-        pairing::OwnerPhonePurposeSource,
-        ports::{AccessReader, Clock, CredentialVerifier, PolicyEvaluator},
-    },
-    domain::{AudienceId, OrganizationId, Owner, Resource, ResourceId},
+    application::credential_admin::CredentialAdmin, application::group_admin::GroupAdmin,
+    application::ports::AccessReader, application::ports::Clock,
+    application::ports::CredentialVerifier, application::ports::PolicyEvaluator,
+    domain::AudienceId, domain::OrganizationId, domain::Owner, domain::Resource,
+    domain::ResourceId,
 };
+use nessa_auth_pairing::application::pairing::OwnerPhonePurposeSource;
 pub use nessa_conversation::limit_log::note_limit;
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
 use nessa_mcp_authorization::application::team_owner::TeamConnectorOwner;
@@ -191,7 +190,7 @@ pub struct AccountRoutes {
 
 pub struct GuestRoutes {
     pub roster: Arc<nessa_auth::adapters::guest_roster::GuestRoster>,
-    pub this_gateway: nessa_auth::domain::pairing::DeviceKey,
+    pub this_gateway: nessa_auth_pairing::domain::pairing::DeviceKey,
     pub organization: nessa_auth::domain::OrganizationId,
     pub calls: Arc<dyn nessa_auth::application::session::GuestCallPolicy>,
 }

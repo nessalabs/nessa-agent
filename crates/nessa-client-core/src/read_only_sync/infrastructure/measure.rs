@@ -14,7 +14,7 @@ use crate::read_only_sync::domain::{
 };
 use crate::read_only_sync::infrastructure::cache::ReadOnlyCache;
 use nessa_agent_domain::common::value_objects::Sha256Digest;
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_protocol::relay::RelayFrame;
 use nessa_session_records::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
 use nessa_session_view::domain::ConversationId;

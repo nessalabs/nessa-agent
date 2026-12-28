@@ -4,9 +4,9 @@ mod refusals;
 
 use std::sync::Arc;
 
-use nessa_auth::application::group_admin::{GroupAdmin, OwnerWorkStores};
 use nessa_auth::application::people_admin::PersonAdmin;
 use nessa_auth::application::ports::Clock;
+use nessa_auth::{application::group_admin::GroupAdmin, application::group_admin::OwnerWorkStores};
 use nessa_contract_people::methods::{
     GroupsAddMember, GroupsCreate, GroupsDelete, GroupsList, GroupsListMembers, GroupsMove,
     GroupsRemoveMember, GroupsRename,

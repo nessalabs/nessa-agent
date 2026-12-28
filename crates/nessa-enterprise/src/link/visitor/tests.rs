@@ -9,17 +9,26 @@ use crate::domain::{
 use crate::infrastructure::cedar::CedarVisitorPolicy;
 use crate::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
 use crate::link::application::ViewCache;
-use nessa_auth::adapters::org_statement::{seal, StatementSigner};
-use nessa_auth::adapters::pairing::NativeIdentity;
-use nessa_auth::application::pairing::PrivateKeyMaterial;
-use nessa_auth::application::ports::{AccessError, Clock, PortFuture};
-use nessa_auth::application::session::{SessionEnd, SessionEvent, SessionJournal, SessionRecord};
-use nessa_auth::domain::org_statement::{
-    OrgStatement, StatementBody, StatementKind, StatementRefusal, CLOCK_SKEW_MS,
-    MAX_SESSION_LIFE_MS,
+use nessa_auth::{
+    application::ports::AccessError, application::ports::Clock, application::ports::PortFuture,
 };
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{AudienceId, GroupId, OrganizationId, PersonName, PrincipalId};
+use nessa_auth::{
+    application::session::SessionEnd, application::session::SessionEvent,
+    application::session::SessionJournal, application::session::SessionRecord,
+};
+use nessa_auth::{
+    domain::org_statement::OrgStatement, domain::org_statement::StatementBody,
+    domain::org_statement::StatementKind, domain::org_statement::StatementRefusal,
+    domain::org_statement::CLOCK_SKEW_MS, domain::org_statement::MAX_SESSION_LIFE_MS,
+};
+use nessa_auth::{
+    domain::AudienceId, domain::GroupId, domain::OrganizationId, domain::PersonName,
+    domain::PrincipalId,
+};
+use nessa_auth_pairing::adapters::pairing::NativeIdentity;
+use nessa_auth_pairing::application::pairing::PrivateKeyMaterial;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
+use nessa_auth_pairing::{adapters::org_statement::seal, adapters::org_statement::StatementSigner};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -88,7 +97,7 @@ impl StatementSigner for IdentitySigner {
         &self,
         kind: StatementKind,
         body: &[u8],
-    ) -> Result<[u8; 64], nessa_auth::adapters::org_statement::SignerError> {
+    ) -> Result<[u8; 64], nessa_auth_pairing::adapters::org_statement::SignerError> {
         StatementSigner::sign(&self.0, kind, body)
     }
 }
@@ -272,7 +281,7 @@ impl Fixture {
         )
         .unwrap();
         let sealed = seal(&stmt, &self.signer_a).unwrap();
-        nessa_auth::adapters::org_statement::open(&sealed).unwrap()
+        nessa_auth_pairing::adapters::org_statement::open(&sealed).unwrap()
     }
 }
 
@@ -707,7 +716,9 @@ async fn spec_visit008_unlink_leaves_visitors() {
 
 #[tokio::test]
 async fn spec_visit013_kind_sites_exhaustive() {
-    use nessa_auth::application::session::{SessionKind, VISITOR_CREDENTIAL_PREFIX};
+    use nessa_auth::{
+        application::session::SessionKind, application::session::VISITOR_CREDENTIAL_PREFIX,
+    };
 
     let now = 1_000_000;
     let fx = Fixture::new(now).await;
@@ -1454,8 +1465,10 @@ async fn spec_visit007_stalled_refresh_journal_bounds_lock_hold_and_allows_sweep
 #[tokio::test]
 async fn spec_visit006_visitor_opens_shared_chat() {
     use super::roster::VisitorGroupClosures;
-    use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
     use nessa_auth::application::ports::AccessError;
+    use nessa_auth::{
+        application::group_admin::GroupClosure, application::group_admin::GroupClosureReader,
+    };
 
     struct DenyInner;
     impl GroupClosureReader for DenyInner {
@@ -1507,8 +1520,10 @@ async fn spec_visit006_visitor_opens_shared_chat() {
 #[tokio::test]
 async fn spec_visit006_refresh_timeout_clears_visitor_closure() {
     use super::roster::VisitorGroupClosures;
-    use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
     use nessa_auth::application::ports::AccessError;
+    use nessa_auth::{
+        application::group_admin::GroupClosure, application::group_admin::GroupClosureReader,
+    };
 
     struct DenyInner;
     impl GroupClosureReader for DenyInner {

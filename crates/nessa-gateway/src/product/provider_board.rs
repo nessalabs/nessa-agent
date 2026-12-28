@@ -9,10 +9,9 @@ use crate::providers::{
     mcp::{MirrorAudit, MirrorOutcome},
     ClosePhase, McpSource, Note, Probe, SyncPhase,
 };
-use nessa_auth::application::{
-    owner_moves::OwnersSteady,
-    ports::{AccessHold, AccessSnapshot},
-    session::AuthenticatedSession,
+use nessa_auth::{
+    application::owner_moves::OwnersSteady, application::ports::AccessHold,
+    application::ports::AccessSnapshot, application::session::AuthenticatedSession,
 };
 use nessa_contract_work::shapes::{
     IssueProvidersCloseIssueParams, IssueSyncStatus, IssuesSyncSourceParams, ProviderBoard,

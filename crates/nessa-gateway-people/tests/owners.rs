@@ -1,11 +1,17 @@
 use std::sync::Arc;
 
-use nessa_auth::application::group_admin::{
-    GroupAdmin, GroupAdminError, GroupChangeOutcome, GroupChangeRequest, GroupsView, OwnerReach,
-    OwnerWorkStores, ReachedGroup, ReachingPerson,
+use nessa_auth::{
+    application::group_admin::GroupAdmin, application::group_admin::GroupAdminError,
+    application::group_admin::GroupChangeOutcome, application::group_admin::GroupChangeRequest,
+    application::group_admin::GroupsView, application::group_admin::OwnerReach,
+    application::group_admin::OwnerWorkStores, application::group_admin::ReachedGroup,
+    application::group_admin::ReachingPerson,
 };
-use nessa_auth::application::ports::{AccessError, PortFuture};
-use nessa_auth::domain::{GroupId, GroupName, OrganizationId, PersonName, PrincipalId};
+use nessa_auth::{application::ports::AccessError, application::ports::PortFuture};
+use nessa_auth::{
+    domain::GroupId, domain::GroupName, domain::OrganizationId, domain::PersonName,
+    domain::PrincipalId,
+};
 use nessa_contract_people::methods::{OwnersList, OwnersListPeople};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Handle, Refused};

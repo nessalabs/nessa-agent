@@ -2,7 +2,7 @@ use super::{failed, stored_owner, unreadable, LocalConversationStore};
 use crate::application::{
     ConversationCreations, ConversationError, ConversationFuture, CreationCount,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_data::local::rusqlite::params;
 use nessa_types::app_identity::DEFAULT_APP_NAMESPACE;
 

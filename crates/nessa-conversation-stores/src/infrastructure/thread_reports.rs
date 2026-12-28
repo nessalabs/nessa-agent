@@ -2,7 +2,7 @@ use crate::application::{
     ConversationCaller, ConversationError, ConversationFuture, PendingReport, ThreadReport,
     ThreadReportStore,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_data::local::{
     rusqlite::{params, Connection},

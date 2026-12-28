@@ -11,8 +11,10 @@ use crate::domain::{
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_artifacts::application::ChatArtifacts;
-use nessa_auth::application::{app_credential::is_app_principal, owner_moves::OwnerMoving};
-use nessa_auth::domain::{Owner, PrincipalId};
+use nessa_auth_ports::{
+    application::app_credential::is_app_principal, application::owner_moves::OwnerMoving,
+};
+use nessa_auth_ports::{domain::Owner, domain::PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
@@ -462,7 +464,7 @@ impl ConversationService {
             subject: AccessSubject::Person {
                 organization: &caller.organization_id,
                 principal: &caller.principal_id,
-                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+                app_namespace: &nessa_auth_ports::domain::AppNamespace::DEFAULT,
             },
             action,
             resource,
@@ -497,7 +499,7 @@ impl ConversationService {
             AccessAction::ChannelCreate,
             AccessResource::Catalogue {
                 owner: &owner,
-                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+                app_namespace: &nessa_auth_ports::domain::AppNamespace::DEFAULT,
             },
         )?;
         let (Some(store), Some(folders)) = (
@@ -625,7 +627,7 @@ impl ConversationService {
             AccessAction::ChannelList,
             AccessResource::Catalogue {
                 owner: &owner,
-                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+                app_namespace: &nessa_auth_ports::domain::AppNamespace::DEFAULT,
             },
         ) {
             Err(ChannelError::Forbidden) if person != caller.principal_id => {
@@ -648,7 +650,7 @@ impl ConversationService {
                             AccessAction::ChannelList,
                             AccessResource::Catalogue {
                                 owner,
-                                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+                                app_namespace: &nessa_auth_ports::domain::AppNamespace::DEFAULT,
                             },
                         ) {
                             Ok(()) => {}
@@ -842,7 +844,7 @@ impl ConversationService {
         model: &ConversationModelId,
     ) -> Result<(), ChannelError> {
         let owner = channel.owner();
-        let nessa_auth::domain::OwnerRef::Group(group) = owner.subject() else {
+        let nessa_auth_ports::domain::OwnerRef::Group(group) = owner.subject() else {
             return Ok(());
         };
         if !self.profiles_govern(owner) {
@@ -1109,7 +1111,8 @@ impl ConversationService {
                 else {
                     continue;
                 };
-                let nessa_auth::domain::OwnerRef::Person(person) = record.owner().subject() else {
+                let nessa_auth_ports::domain::OwnerRef::Person(person) = record.owner().subject()
+                else {
                     return Err(ConversationError::Metadata);
                 };
                 let as_owner = ConversationCaller {

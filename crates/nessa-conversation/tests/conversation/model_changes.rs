@@ -9,7 +9,7 @@ use nessa_agent_ports::agent_execution::providers::{
     ExecutionReport, ObservationFailure, ObservationFailureCause, ProviderExecutionReply,
     ProviderOperationFailure, ProviderSessionState,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::domain::ConversationModelId;
 use nessa_session_view::view::{ConversationModelChangeEffect, ConversationModelChangeStatus};

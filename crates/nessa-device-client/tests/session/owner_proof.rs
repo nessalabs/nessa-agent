@@ -3,13 +3,15 @@ use crate::{
     test_support::PrivateFixture, NativeCallError, NativeDeviceSession, NativePrivateStateKind,
     NativeSessionFailureKind,
 };
-use nessa_auth::{
-    adapters::pairing::{verify_owner_phone_request, FilePairingState, NativeIdentity},
-    application::pairing::{ClientPendingStore, OwnerPhoneOriginalStore, PrivateKeyMaterial},
-    domain::{
-        pairing::{OwnerPhoneContext, OwnerPhoneSource},
-        AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
-    },
+use nessa_auth_pairing::{
+    adapters::pairing::verify_owner_phone_request, adapters::pairing::FilePairingState,
+    adapters::pairing::NativeIdentity, application::pairing::ClientPendingStore,
+    application::pairing::OwnerPhoneOriginalStore, application::pairing::PrivateKeyMaterial,
+    domain::pairing::OwnerPhoneContext, domain::pairing::OwnerPhoneSource,
+};
+use nessa_auth_ports::{
+    domain::AudienceId, domain::CredentialId, domain::MembershipId, domain::OrganizationId,
+    domain::PrincipalId, domain::Resource, domain::ResourceId,
 };
 use nessa_contract_machines::shapes::{PhoneDiscovery, PhoneOriginal};
 use nessa_local_storage::create_directory_beneath;

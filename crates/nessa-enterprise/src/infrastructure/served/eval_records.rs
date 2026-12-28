@@ -165,7 +165,8 @@ fn not_made_str(reason: NotMade) -> &'static str {
 }
 
 fn authority_audit_row(entry: &AuthorityAuditEntry) -> Value {
-    let key = |k: &nessa_auth::domain::pairing::DeviceKey| URL_SAFE_NO_PAD.encode(k.bytes());
+    let key =
+        |k: &nessa_auth_pairing::domain::pairing::DeviceKey| URL_SAFE_NO_PAD.encode(k.bytes());
     let event = match entry.event() {
         AuthorityEvent::RotationAsked { from } => json!({
             "kind": "rotationAsked",

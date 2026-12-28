@@ -12,7 +12,7 @@ use crate::application::{ConversationError, StopFailure};
 use crate::domain::{Conversation, Creation};
 use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
 use nessa_agent_engine::handles::ReviewError;
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::domain::Owner;
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use std::sync::atomic::{AtomicUsize, Ordering};

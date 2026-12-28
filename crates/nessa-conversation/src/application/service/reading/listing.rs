@@ -9,7 +9,7 @@ use crate::application::{
 use nessa_agent_domain::agent_execution::executions::{InvocationKind, InvocationStage};
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_agent_ports::agent_execution::sessions::{InvocationRecord, SessionSnapshot};
-use nessa_auth::domain::{Owner, PrincipalId};
+use nessa_auth_ports::{domain::Owner, domain::PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::{
     ConversationList, ConversationObservation, ConversationObservationCursor, ListedPlan,

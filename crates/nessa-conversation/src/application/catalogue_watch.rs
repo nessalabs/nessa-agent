@@ -2,7 +2,7 @@
 
 #![deny(missing_docs)]
 
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::domain::Owner;
 #[cfg(any(test, feature = "test-support"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::{

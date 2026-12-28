@@ -77,7 +77,9 @@ struct NoopSigner;
 
 #[async_trait::async_trait]
 impl EnterpriseSigner for NoopSigner {
-    async fn current_key(&self) -> Result<nessa_auth::domain::pairing::DeviceKey, SignerFault> {
+    async fn current_key(
+        &self,
+    ) -> Result<nessa_auth_pairing::domain::pairing::DeviceKey, SignerFault> {
         Ok(key(9))
     }
 

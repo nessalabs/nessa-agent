@@ -7,9 +7,8 @@ use crate::application::{
     KeptCompanion, PlacedCompanion,
 };
 use crate::domain::Conversation;
-use nessa_auth::{
-    application::owner_moves::OwnersSteady,
-    domain::{OrganizationId, PrincipalId},
+use nessa_auth_ports::{
+    application::owner_moves::OwnersSteady, domain::OrganizationId, domain::PrincipalId,
 };
 use nessa_conversation_core::ConversationId;
 use nessa_projection::bound_view;

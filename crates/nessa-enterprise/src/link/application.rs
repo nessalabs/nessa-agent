@@ -12,14 +12,18 @@ use crate::domain::{
     MAX_ID_BYTES, MAX_NAME_CHARS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_SUBJECT_BYTES,
 };
 use nessa_auth::application::credential_admin::AuthRevisionSource;
-use nessa_auth::application::org_publication::{
-    LeaveOutcome, LeaveRequest, OrganizationRegistry, RuleChangeError,
-};
-use nessa_auth::application::ports::{Clock, RegistryFence};
 use nessa_auth::domain::org_statement::split_org_qualified;
-use nessa_auth::domain::{
-    pairing::DeviceKey, DomainError, GroupId, GroupName, OrganizationId, PrincipalId,
+use nessa_auth::{
+    application::org_publication::LeaveOutcome, application::org_publication::LeaveRequest,
+    application::org_publication::OrganizationRegistry,
+    application::org_publication::RuleChangeError,
 };
+use nessa_auth::{application::ports::Clock, application::ports::RegistryFence};
+use nessa_auth::{
+    domain::DomainError, domain::GroupId, domain::GroupName, domain::OrganizationId,
+    domain::PrincipalId,
+};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -505,8 +509,10 @@ impl EnterpriseLinkSignIn {
         person_id: &PersonId,
     ) -> nessa_auth::application::identity_verifier::EnterpriseSignInOutcome {
         use crate::domain::{ProviderRole, Standing};
-        use nessa_auth::application::identity_verifier::{
-            EnterprisePerson, EnterpriseSignInOutcome, ExternalRole,
+        use nessa_auth::{
+            application::identity_verifier::EnterprisePerson,
+            application::identity_verifier::EnterpriseSignInOutcome,
+            application::identity_verifier::ExternalRole,
         };
         if !Self::is_admissible_for_org(view, organization, person_id) {
             return EnterpriseSignInOutcome::Unlisted;

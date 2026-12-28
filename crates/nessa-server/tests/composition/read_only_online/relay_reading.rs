@@ -5,9 +5,10 @@ mod record_head;
 #[path = "relay_reading/transport.rs"]
 mod transport;
 use super::fixtures::Gateway;
-use nessa_auth::{
-    adapters::pairing::{relay_key, FilePairingState, NativeIdentity},
-    application::{pairing::ClientPendingStore, ports::Clock as WallClock},
+use nessa_auth::application::ports::Clock as WallClock;
+use nessa_auth_pairing::{
+    adapters::pairing::relay_key, adapters::pairing::FilePairingState,
+    adapters::pairing::NativeIdentity, application::pairing::ClientPendingStore,
     domain::pairing::PublicIntent,
 };
 use nessa_client_core::{

@@ -1,4 +1,4 @@
-use nessa_auth::domain::{PersonName, MAX_PERSON_NAME_CHARS};
+use nessa_auth::{domain::PersonName, domain::MAX_PERSON_NAME_CHARS};
 
 pub(super) fn account_name() -> String {
     named([full_name(), login_name()])

@@ -13,10 +13,13 @@ use nessa_agent_engine::handles::{Phase, StopError};
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::providers::ApprovalMode as ProviderApprovalMode;
 use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
-use nessa_auth::application::credential_admin::AuthRevisionSource;
-use nessa_auth::application::ports::RegistryFence;
-use nessa_auth::application::resource_shares::{ShareRows, SharedKind, SharedResource};
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::application::credential_admin::AuthRevisionSource;
+use nessa_auth_ports::application::ports::RegistryFence;
+use nessa_auth_ports::domain::PrincipalId;
+use nessa_auth_ports::{
+    application::resource_shares::ShareRows, application::resource_shares::SharedKind,
+    application::resource_shares::SharedResource,
+};
 use nessa_conversation_core::ConversationId;
 use std::sync::Arc;
 use std::time::Duration;

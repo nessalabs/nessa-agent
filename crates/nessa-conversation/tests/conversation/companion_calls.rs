@@ -5,10 +5,15 @@ use crate::application::{
     CompanionWords, ConversationFuture, ConversationRepository, KeptCompanion, LentToolNames,
     OwnerTransfer, PlacedCompanion, ReadOpening, MAX_COMPANIONS,
 };
-use nessa_auth::application::app_credential::{AppReach, AppReaches, AppRights};
-use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
-use nessa_auth::application::ports::AccessError;
-use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef};
+use nessa_auth_ports::application::ports::AccessError;
+use nessa_auth_ports::{
+    application::app_credential::AppReach, application::app_credential::AppReaches,
+    application::app_credential::AppRights,
+};
+use nessa_auth_ports::{
+    application::group_admin::GroupClosure, application::group_admin::GroupClosureReader,
+};
+use nessa_auth_ports::{domain::GroupId, domain::OrganizationId, domain::Owner, domain::OwnerRef};
 use nessa_session_view::view::{CompanionLends, CompanionUseNumber};
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::PluginRight;

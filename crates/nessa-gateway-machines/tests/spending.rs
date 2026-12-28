@@ -3,12 +3,17 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use nessa_agent_launch::spec::EgressProvider;
-use nessa_auth::application::group_admin::{
-    GroupAdmin, GroupAdminError, GroupChangeOutcome, GroupChangeRequest, GroupsView, OwnerReach,
-    OwnerWorkStores,
+use nessa_auth_ports::{
+    application::group_admin::GroupAdmin, application::group_admin::GroupAdminError,
+    application::group_admin::GroupChangeOutcome, application::group_admin::GroupChangeRequest,
+    application::group_admin::GroupsView, application::group_admin::OwnerReach,
+    application::group_admin::OwnerWorkStores,
 };
-use nessa_auth::application::ports::{AccessError, PortFuture};
-use nessa_auth::domain::{Group, GroupId, GroupName, GroupStatus, OrganizationId, PrincipalId};
+use nessa_auth_ports::{application::ports::AccessError, application::ports::PortFuture};
+use nessa_auth_ports::{
+    domain::Group, domain::GroupId, domain::GroupName, domain::GroupStatus, domain::OrganizationId,
+    domain::PrincipalId,
+};
 use nessa_contract_machines::methods::{
     BudgetsDelete, BudgetsList, BudgetsSet, ModelKeysDelete, ModelKeysSet,
 };

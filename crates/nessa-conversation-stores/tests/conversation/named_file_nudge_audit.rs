@@ -1,6 +1,6 @@
 use super::*;
 use crate::application::{NamedFileFound, NamedFileNudgeDecision};
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_conversation_core::ConversationId;
 
 fn record(decision: NamedFileNudgeDecision, at: u64) -> NamedFileNudgeAuditRecord {

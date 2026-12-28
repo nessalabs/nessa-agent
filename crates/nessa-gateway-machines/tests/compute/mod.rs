@@ -544,7 +544,7 @@ async fn spec_compute_025_prices_are_downloaded_kept_and_never_built_in() {
 
 struct Fixed;
 
-impl nessa_auth::application::ports::Clock for Fixed {
+impl nessa_auth_ports::application::ports::Clock for Fixed {
     fn unix_milliseconds(&self) -> u64 {
         7
     }

@@ -1,5 +1,5 @@
 use super::application::{PortFuture, RelayAdmission, RelayDial, RelayKey, Relayed};
-use nessa_auth::application::org_relay::OrgRelayServe;
+use nessa_auth_ports::application::org_relay::OrgRelayServe;
 use nessa_device_pairing::infrastructure::{
     Accepted, EnrollmentAccept, GatewayPairing, NativeEnrollmentConnections, RelayPermit,
 };

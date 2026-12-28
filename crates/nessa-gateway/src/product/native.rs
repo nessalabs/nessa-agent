@@ -3,12 +3,16 @@ use super::state::ProductRouteState;
 use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::{Sink, Stream};
-use nessa_auth::application::{
-    pairing::{CredentialDevice, CredentialDeviceSource, DeviceConnectionProof},
-    ports::{AccessError, CredentialEvidence, CredentialVerifier, PortFuture, VerifiedCredential},
-    session::AuthenticatedSession,
-};
 use nessa_auth::domain::AudienceId;
+use nessa_auth::{
+    application::ports::AccessError, application::ports::CredentialEvidence,
+    application::ports::CredentialVerifier, application::ports::PortFuture,
+    application::ports::VerifiedCredential, application::session::AuthenticatedSession,
+};
+use nessa_auth_pairing::{
+    application::pairing::CredentialDevice, application::pairing::CredentialDeviceSource,
+    application::pairing::DeviceConnectionProof,
+};
 use nessa_device_pairing::infrastructure::{
     NativeConnectionError, PendingRecordCarrier, ProtectedConnection, ProtectedSessions,
     RecordCarrier,
@@ -136,7 +140,10 @@ impl RecordCarrier for NativeSessions {
 
 struct DeviceProof(Arc<dyn DeviceCredentials>);
 impl SessionProof<NativeSocket> for DeviceProof {
-    fn proved_key(&self, socket: &NativeSocket) -> Option<nessa_auth::domain::pairing::DeviceKey> {
+    fn proved_key(
+        &self,
+        socket: &NativeSocket,
+    ) -> Option<nessa_auth_pairing::domain::pairing::DeviceKey> {
         Some(socket.connection.device_proof().key())
     }
 

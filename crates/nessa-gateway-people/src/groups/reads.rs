@@ -1,6 +1,9 @@
 use async_trait::async_trait;
 use nessa_auth::application::group_admin::GroupsView;
-use nessa_auth::domain::{GroupId, MembershipRole as HeldRole, OrganizationId, PrincipalId};
+use nessa_auth::{
+    domain::GroupId, domain::MembershipRole as HeldRole, domain::OrganizationId,
+    domain::PrincipalId,
+};
 use nessa_contract_people::methods::{
     GroupsList, GroupsListError, GroupsListMembers, GroupsListMembersError,
 };

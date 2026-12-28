@@ -1,11 +1,13 @@
 use super::{BootstrapRequest, PeopleStore, RegistryFile, SignInStore};
 use crate::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::contract_tests::HostedStore;
-use nessa_auth::application::dto::{
-    CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-    OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-};
 use nessa_auth::domain::AudienceId;
+use nessa_auth::{
+    application::dto::CredentialGrantDto, application::dto::MembershipInputDto,
+    application::dto::MembershipRoleDto, application::dto::MembershipStateDto,
+    application::dto::OrganizationInputDto, application::dto::PrincipalInputDto,
+    application::dto::PrincipalKindDto, application::dto::ResourceDto,
+};
 use std::sync::Arc;
 
 const GATEWAY: &str = "contract-gateway";

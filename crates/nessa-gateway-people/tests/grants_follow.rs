@@ -3,7 +3,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
+use nessa_auth::{domain::CredentialId, domain::OrganizationId, domain::PrincipalId};
 use nessa_contract_people::methods::names::GRANTS_FOLLOW;
 use nessa_conversation::application::{
     ConversationError, ConversationFuture, GrantHeld, GrantLogEntry, GrantLogPlace, GrantLogRead,

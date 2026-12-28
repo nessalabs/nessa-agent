@@ -1,7 +1,7 @@
 mod common;
 
 use common::*;
-use nessa_auth::domain::{OrganizationId, PersonName};
+use nessa_auth::{domain::OrganizationId, domain::PersonName};
 use nessa_data::{PostgresTarget, SqlStore};
 use nessa_enterprise::application::{
     Authority, BindAnswer, EnterpriseFeed, EnterpriseIdSource, EnterpriseStore, StoreAnswer,

@@ -14,14 +14,11 @@ use nessa_agent_ports::agent_execution::{
     commands::{CreationFuture, CreationStorage, CreationStorageError, CreationStorageLease},
     sessions::{RuntimeMessageCommitClock, SessionStorage, StorageError},
 };
-use nessa_auth::{
-    application::{
-        ports::*,
-        session::{AuthenticateSession, AuthenticatedSession},
-    },
-    domain::*,
-};
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_ports::{
+    application::ports::*, application::session::AuthenticateSession,
+    application::session::AuthenticatedSession, domain::*,
+};
 use nessa_conversation::application::*;
 use nessa_conversation_stores::conversation_test_support::{
     only, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, Provider,
@@ -130,23 +127,23 @@ async fn authority() -> (Arc<Authority>, AuthenticatedSession) {
                 MembershipStatus::Active,
             );
             let revision = 1;
-            let original = nessa_auth::domain::CredentialTransition::new(
+            let original = nessa_auth_ports::domain::CredentialTransition::new(
                 credential.id().clone(),
                 None,
-                nessa_auth::domain::CredentialLifecycle {
+                nessa_auth_ports::domain::CredentialLifecycle {
                     issued_at: credential.issued_at(),
                     expires_at: credential.expires_at(),
                     revoked_at: None,
                 },
-                nessa_auth::domain::TransitionCause::Issued(
-                    nessa_auth::domain::IssuanceCause::AdminIssue,
+                nessa_auth_ports::domain::TransitionCause::Issued(
+                    nessa_auth_ports::domain::IssuanceCause::AdminIssue,
                 ),
-                nessa_auth::domain::Initiator::LocalOperator,
+                nessa_auth_ports::domain::Initiator::LocalOperator,
                 credential.issued_at(),
             )
             .unwrap();
-            let origin = nessa_auth::application::origin::CredentialOrigin::restore(
-                nessa_auth::application::dto::CredentialTransitionDto::record(
+            let origin = nessa_auth_ports::application::origin::CredentialOrigin::restore(
+                nessa_auth_ports::application::dto::CredentialTransitionDto::record(
                     &original, 1, 1, None,
                 ),
                 &credential,
@@ -156,8 +153,8 @@ async fn authority() -> (Arc<Authority>, AuthenticatedSession) {
                 revocation: None,
                 credential,
                 membership,
-                principal_kind: nessa_auth::domain::PrincipalKind::Human,
-                standing: nessa_auth::application::ports::PersonStanding::Active,
+                principal_kind: nessa_auth_ports::domain::PrincipalKind::Human,
+                standing: nessa_auth_ports::application::ports::PersonStanding::Active,
                 view_revision: None,
                 revision,
                 origin,

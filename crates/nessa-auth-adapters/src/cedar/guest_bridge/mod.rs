@@ -2,8 +2,8 @@ use cedar_policy::{
     Authorizer, Context, Decision, Entities, EntityId, EntityTypeName, EntityUid, PolicyId,
     PolicySet, Request, Schema, ValidationMode, Validator,
 };
-use nessa_auth::application::org_link::{LinkUseFacts, LinkUsePolicy};
 use nessa_auth::application::ports::AccessError;
+use nessa_auth::{application::org_link::LinkUseFacts, application::org_link::LinkUsePolicy};
 use std::str::FromStr;
 
 const SCHEMA: &str = include_str!("schema.json");

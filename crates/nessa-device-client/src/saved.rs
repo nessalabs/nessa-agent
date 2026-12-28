@@ -4,7 +4,7 @@ use crate::{
     infrastructure::{Monotonic, Wall},
     serialization::{bounded_json, SerializationFailure},
 };
-use nessa_auth::application::ports::Clock as WallClock;
+use nessa_auth_ports::application::ports::Clock as WallClock;
 use nessa_client_core::retained::{ReadFailure, RetainedCache, RetainedTranscript};
 use nessa_protocol::clock::Clock;
 use nessa_session_view::domain::ConversationId;

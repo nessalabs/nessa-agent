@@ -2,8 +2,11 @@ use nessa_app_package::{
     lent_call_params, InputRefused, LentTool, LentToolDecision, LentToolFacts,
     LentToolPolicyEvaluator,
 };
-use nessa_auth::application::session::{AgentAsk, ScopedAppSession, SessionKind};
 use nessa_auth::domain::PrincipalId;
+use nessa_auth::{
+    application::session::AgentAsk, application::session::ScopedAppSession,
+    application::session::SessionKind,
+};
 use nessa_installed_apps::application::InstalledApps;
 use nessa_mcp_servers::application::lent_tool_named;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -364,9 +367,9 @@ pub(super) mod tests {
     use crate::conversation::application::{Companion, CompanionKey, CompanionWords};
     use futures_util::FutureExt;
     use nessa_app_package::CedarLentToolPolicy;
-    use nessa_auth::application::ports::{AccessError, PortFuture};
-    use nessa_auth::application::session::{AuthenticatedSession, SignedIn};
     use nessa_auth::domain::OrganizationId;
+    use nessa_auth::{application::ports::AccessError, application::ports::PortFuture};
+    use nessa_auth::{application::session::AuthenticatedSession, application::session::SignedIn};
     use nessa_session_view::view::CompanionLends;
     use nessa_types::app_identity::ExtensionAppId;
 

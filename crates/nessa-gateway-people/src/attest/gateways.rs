@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use nessa_auth::application::org_offers::SealedStatement;
-use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_contract_people::methods::{
     OrganizationAttestGateway, OrganizationAttestGatewayError, OrganizationAttestGuest,
     OrganizationAttestGuestError, OrganizationListKeys, OrganizationListKeysError,

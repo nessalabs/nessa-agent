@@ -4,9 +4,15 @@ use crate::application::{
 };
 use crate::infrastructure::LocalConversationStore;
 use crate::infrastructure::LocalShareRows;
-use nessa_auth::application::group_admin::GroupResources;
-use nessa_auth::application::resource_shares::{ShareRole, ShareRows, SharedKind, SharedResource};
-use nessa_auth::domain::{GroupId, GroupRefusal, OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_auth_ports::application::group_admin::GroupResources;
+use nessa_auth_ports::{
+    application::resource_shares::ShareRole, application::resource_shares::ShareRows,
+    application::resource_shares::SharedKind, application::resource_shares::SharedResource,
+};
+use nessa_auth_ports::{
+    domain::GroupId, domain::GroupRefusal, domain::OrganizationId, domain::Owner, domain::OwnerRef,
+    domain::PrincipalId,
+};
 use nessa_data::local::rusqlite::Connection;
 use std::path::PathBuf;
 
@@ -403,12 +409,12 @@ async fn a_share_with_an_end_is_replayed_after_the_end_and_refused_when_new() {
     ));
 }
 
-fn acme_link(issued: u64) -> nessa_auth::application::org_link::OrgLink {
-    nessa_auth::application::org_link::OrgLink::restore(
-        nessa_auth::application::org_link::OrgLinkParts {
+fn acme_link(issued: u64) -> nessa_auth_ports::application::org_link::OrgLink {
+    nessa_auth_ports::application::org_link::OrgLink::restore(
+        nessa_auth_ports::application::org_link::OrgLinkParts {
             organization: OrganizationId::new("acme").unwrap(),
             organization_name: "Acme".to_owned(),
-            keys: vec![nessa_auth::domain::pairing::DeviceKey::new([1; 32])],
+            keys: vec![nessa_auth_pairing::domain::pairing::DeviceKey::new([1; 32])],
             registration: format!("sealed-{issued}"),
             registration_issued_at_ms: issued,
             registered_until_ms: issued + 60_000,
@@ -454,8 +460,8 @@ async fn an_org_subject_is_shared_only_while_that_org_is_linked_and_unlink_drops
     assert!(matches!(
         store
             .link_org(
-                nessa_auth::application::org_link::OrgLink::restore(
-                    nessa_auth::application::org_link::OrgLinkParts {
+                nessa_auth_ports::application::org_link::OrgLink::restore(
+                    nessa_auth_ports::application::org_link::OrgLinkParts {
                         organization: OrganizationId::new("other").unwrap(),
                         ..acme_link(2).parts()
                     }

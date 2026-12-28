@@ -1201,13 +1201,7 @@ mod tests {
         let launchers =
             AppLaunchers::new(Layout::Folder, dir.path().join("apps"), None, built, None);
         let system = Arc::new(System::default());
-        let apps = InstalledApps::new(
-            Arc::new(launchers),
-            system.clone(),
-            policy(),
-            kept,
-            place(),
-        );
+        let apps = InstalledApps::new(Arc::new(launchers), system.clone(), policy(), kept, place());
         (dir, system, apps)
     }
 

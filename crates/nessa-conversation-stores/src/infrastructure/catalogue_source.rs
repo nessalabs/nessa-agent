@@ -2,7 +2,7 @@ use crate::application::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAnswer, CatalogueKey,
     CataloguePageRequest, CatalogueValue, ConversationCatalogue, ConversationError, Reader,
 };
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::domain::Owner;
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::catalogue_metadata::CatalogueMetadata;
 use nessa_session_view::catalogue_payload;

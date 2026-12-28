@@ -1,4 +1,4 @@
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport},
     application::pairing::PrivateKeyMaterial,
 };

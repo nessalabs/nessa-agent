@@ -8,15 +8,14 @@ use crate::application::{
     CacheState, PeerAudit, PeerAuditFuture, PeerAuditRecord, PeerConnector, PeerHolding, PeerState,
     PollerCause,
 };
-use nessa_auth::adapters::pairing::relay_key;
-use nessa_auth::{
-    adapters::pairing::{rand, CryptoRng, ManualCode, PairingCryptoError, RngCore},
-    application::pairing::PrivateStateError,
-    domain::{
-        pairing::{ConsentClass, DeviceKey},
-        PrincipalId,
-    },
+use nessa_auth_pairing::adapters::pairing::relay_key;
+use nessa_auth_pairing::{
+    adapters::pairing::rand, adapters::pairing::CryptoRng, adapters::pairing::ManualCode,
+    adapters::pairing::PairingCryptoError, adapters::pairing::RngCore,
+    application::pairing::PrivateStateError, domain::pairing::ConsentClass,
+    domain::pairing::DeviceKey,
 };
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_client_core::retained::{FollowRule, ReadStop, HANDSHAKE};
 use nessa_contract_machines::shapes::PeerErrorCode;

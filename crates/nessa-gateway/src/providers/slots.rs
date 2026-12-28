@@ -1,5 +1,5 @@
 use jsonschema::Validator;
-use nessa_auth::domain::{Owner, PrincipalId};
+use nessa_auth::{domain::Owner, domain::PrincipalId};
 use nessa_issues::domain::{IssueId, ProjectId};
 use serde_json::{json, Value};
 use std::{future::Future, pin::Pin};

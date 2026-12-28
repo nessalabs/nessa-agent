@@ -1,19 +1,16 @@
 //! One scope's native session. Physical admission covers status, binding
 //! selection, read and refusal recheck; saved queries share that admission.
 use crate::infrastructure::{Monotonic, Wall};
-use nessa_auth::{
-    adapters::pairing::{
-        rand::Error as EntropyError, spki_of, CryptoRng, FilePairingState, ManualCode,
-        NativeIdentity, OsEntropy, RngCore,
-    },
-    application::{
-        pairing::{OwnerPhoneReservation, PrivateStateError},
-        ports::Clock as WallClock,
-    },
-    domain::{
-        pairing::{DeviceKey, DisclosedConsent, PublicIntent},
-        CredentialId, ResourceId,
-    },
+use nessa_auth_pairing::{
+    adapters::pairing::rand::Error as EntropyError, adapters::pairing::spki_of,
+    adapters::pairing::CryptoRng, adapters::pairing::FilePairingState,
+    adapters::pairing::ManualCode, adapters::pairing::NativeIdentity, adapters::pairing::OsEntropy,
+    adapters::pairing::RngCore, application::pairing::OwnerPhoneReservation,
+    application::pairing::PrivateStateError, domain::pairing::DeviceKey,
+    domain::pairing::DisclosedConsent, domain::pairing::PublicIntent,
+};
+use nessa_auth_ports::{
+    application::ports::Clock as WallClock, domain::CredentialId, domain::ResourceId,
 };
 use nessa_client_core::{
     pairing::{
@@ -502,7 +499,7 @@ struct ProductDependencies {
 impl ProductDependencies {
     fn reaching(
         tunnel: Option<TunnelAddress>,
-        secrets: Arc<dyn nessa_auth::application::pairing::ClientPendingStore>,
+        secrets: Arc<dyn nessa_auth_pairing::application::pairing::ClientPendingStore>,
     ) -> Self {
         let relay = Arc::new(Mutex::new(None));
         Self {
@@ -1819,7 +1816,9 @@ mod owner_recovery_tests;
 mod phone_tests;
 
 #[cfg(test)]
-use nessa_auth::application::pairing::{ClientPendingStore, OwnerPhoneOriginalStore};
+use nessa_auth_pairing::{
+    application::pairing::ClientPendingStore, application::pairing::OwnerPhoneOriginalStore,
+};
 #[cfg(test)]
 #[path = "../tests/session/introduce.rs"]
 mod introduce_tests;

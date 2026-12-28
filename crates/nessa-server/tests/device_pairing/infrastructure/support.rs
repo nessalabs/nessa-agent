@@ -1,26 +1,26 @@
 use nessa_auth::{
-    adapters::pairing::{FilePairingState, OsEntropy},
-    application::{
-        dto::{
-            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-            OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-        },
-        pairing::{
-            AttemptReservation, ConfirmedClaim, DeviceConnectionProof, GatewayKeyStore,
-            NoReceiverCleanupProof, OwnerDecision, PairingAdmission, PairingStore,
-            PairingStoreError, PrivateKeyMaterial, ReceiverOutcome, RuntimeEnd, StageOwnership,
-        },
-        ports::{Clock, PortFuture},
-        session::{AuthenticateSession, AuthenticatedSession},
-    },
-    domain::{
-        pairing::{AttemptFailure, AttemptId, InvitationId, PairingRecord},
-        AudienceId, CredentialId, OrganizationId, Resource, ResourceId,
-    },
+    application::dto::CredentialGrantDto, application::dto::MembershipInputDto,
+    application::dto::MembershipRoleDto, application::dto::MembershipStateDto,
+    application::dto::OrganizationInputDto, application::dto::PrincipalInputDto,
+    application::dto::PrincipalKindDto, application::dto::ResourceDto, application::ports::Clock,
+    application::ports::PortFuture, application::session::AuthenticateSession,
+    application::session::AuthenticatedSession, domain::AudienceId, domain::CredentialId,
+    domain::OrganizationId, domain::Resource, domain::ResourceId,
 };
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
     local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore},
+};
+use nessa_auth_pairing::{
+    adapters::pairing::FilePairingState, adapters::pairing::OsEntropy,
+    application::pairing::AttemptReservation, application::pairing::ConfirmedClaim,
+    application::pairing::DeviceConnectionProof, application::pairing::GatewayKeyStore,
+    application::pairing::NoReceiverCleanupProof, application::pairing::OwnerDecision,
+    application::pairing::PairingAdmission, application::pairing::PairingStore,
+    application::pairing::PairingStoreError, application::pairing::PrivateKeyMaterial,
+    application::pairing::ReceiverOutcome, application::pairing::RuntimeEnd,
+    application::pairing::StageOwnership, domain::pairing::AttemptFailure,
+    domain::pairing::AttemptId, domain::pairing::InvitationId, domain::pairing::PairingRecord,
 };
 use nessa_contract_desk::shapes::WebhookStatus;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
@@ -487,7 +487,7 @@ impl FaultyStore {
 impl PairingStore for FaultyStore {
     fn validate_same_person_owner(
         &self,
-        intent: &nessa_auth::domain::pairing::ConsentIntent,
+        intent: &nessa_auth_pairing::domain::pairing::ConsentIntent,
     ) -> Result<(), PairingStoreError> {
         self.read()?;
         self.inner.validate_same_person_owner(intent)

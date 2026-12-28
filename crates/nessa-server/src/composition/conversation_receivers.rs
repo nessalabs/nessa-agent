@@ -1,4 +1,5 @@
-use nessa_auth::{application::pairing::ReceiverOutcome, domain::ResourceId};
+use nessa_auth::domain::ResourceId;
+use nessa_auth_pairing::application::pairing::ReceiverOutcome;
 use nessa_conversation::domain::{PairedReceiver, ReceiverBinding};
 use nessa_conversation_stores::infrastructure::{LocalReceiverAuthority, ReceiverChangeError};
 use nessa_device_pairing::application::{

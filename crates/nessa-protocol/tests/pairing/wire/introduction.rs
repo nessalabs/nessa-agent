@@ -2,7 +2,7 @@ use crate::pairing::wire::{
     decode_reply, decode_request, encode_introduction_refused, encode_request, NativePairingReply,
     NativePairingRequest, NativeWireError, PhoneOnListIntroduction, MAX_ENROLLMENT_ENVELOPE_BYTES,
 };
-use nessa_auth::domain::pairing::{AttemptId, IntroductionRefusal};
+use nessa_auth_pairing::{domain::pairing::AttemptId, domain::pairing::IntroductionRefusal};
 use serde_json::{json, Value};
 
 #[test]

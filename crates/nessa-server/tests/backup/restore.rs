@@ -11,7 +11,7 @@ use crate::composition::backup::capture_namespace;
 use crate::composition::{install_serving_stores, install_serving_stores_audited};
 use crate::conversation::application::{ConversationCreationDisposition, ConversationRepository};
 use crate::conversation::domain::Conversation;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::{domain::OrganizationId, domain::PrincipalId};
 use nessa_backup::application::{
     accept_quarantine, current_staging_id, open_deferred_conversation, ordered_roots, root_posture,
     stage_quarantine, AcceptRequest, AdmissionFailure, AdmissionLease, AnchoredRoot, Authenticator,

@@ -1,8 +1,11 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::application::group_admin::{GroupAdmin, OwnerReach, ReachedGroup, ReachingPerson};
-use nessa_auth::domain::{OwnerRef, PrincipalId};
+use nessa_auth::{
+    application::group_admin::GroupAdmin, application::group_admin::OwnerReach,
+    application::group_admin::ReachedGroup, application::group_admin::ReachingPerson,
+};
+use nessa_auth::{domain::OwnerRef, domain::PrincipalId};
 use nessa_contract_people::methods::{
     OwnersList, OwnersListError, OwnersListPeople, OwnersListPeopleError,
 };

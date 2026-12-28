@@ -2,8 +2,8 @@ use cedar_policy::{
     Entities, Entity, EntityId, EntityTypeName, EntityUid, RestrictedExpression, Schema,
 };
 use nessa_auth::{
-    application::ports::{AccessError, AccessSnapshot},
-    domain::{AuthContext, MembershipRole, PrincipalKind, Resource},
+    application::ports::AccessError, application::ports::AccessSnapshot, domain::AuthContext,
+    domain::MembershipRole, domain::PrincipalKind, domain::Resource,
 };
 use std::{collections::HashMap, str::FromStr};
 

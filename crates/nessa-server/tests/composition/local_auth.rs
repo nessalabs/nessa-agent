@@ -6,12 +6,12 @@ use crate::desktop_runtime::application::ConversationData;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::desktop_runtime::domain::RetirementRefusal;
 use nessa_auth::{
-    application::dto::{
-        CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-        OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-    },
-    application::ports::AccessAdmission,
-    domain::{CredentialId, GroupId, Owner, OwnerRef, PrincipalId},
+    application::dto::CredentialGrantDto, application::dto::MembershipInputDto,
+    application::dto::MembershipRoleDto, application::dto::MembershipStateDto,
+    application::dto::OrganizationInputDto, application::dto::PrincipalInputDto,
+    application::dto::PrincipalKindDto, application::dto::ResourceDto,
+    application::ports::AccessAdmission, domain::CredentialId, domain::GroupId, domain::Owner,
+    domain::OwnerRef, domain::PrincipalId,
 };
 use nessa_auth_adapters::local::BootstrapRequest;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -1065,7 +1065,9 @@ impl crate::agents::application::AgentCredentialSource for StoredCredential {
 fn a_running_claude_is_billed_by_what_it_started_with() {
     use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};
     use crate::conversation::application::{AgentBilling, AgentBillings};
-    use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
+    use nessa_auth::{
+        domain::OrganizationId, domain::Owner, domain::OwnerRef, domain::PrincipalId,
+    };
     use nessa_session_view::domain::ConversationId;
     use nessa_types::agents::AgentId;
     let stored = std::sync::Arc::new(StoredCredential(std::sync::Mutex::new(Some(
@@ -1112,7 +1114,9 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
 fn spec_kirosi_007_billed() {
     use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};
     use crate::conversation::application::{AgentBilling, AgentBillings};
-    use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
+    use nessa_auth::{
+        domain::OrganizationId, domain::Owner, domain::OwnerRef, domain::PrincipalId,
+    };
     use nessa_session_view::domain::ConversationId;
     use nessa_types::agents::AgentId;
     let stored = std::sync::Arc::new(StoredCredential(std::sync::Mutex::new(None)));

@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_contract_cloud::methods::DocsJoin;
 use nessa_docs::application::{AccessAsk, DocMerge, DocPorts, LiveDocs, MAX_KEPT_NUMBERS};
 use nessa_docs::domain::{DocId, PersonId, WriterId};

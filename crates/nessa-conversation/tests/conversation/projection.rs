@@ -36,7 +36,7 @@ use nessa_agent_ports::agent_execution::sessions::{
     MessageCommitClock, MessageCommitSleep, SessionSnapshot, SessionStorage,
     SubmissionAcknowledgement,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_projection::tool_uis::McpToolUis;
 use nessa_projection::IntoView;

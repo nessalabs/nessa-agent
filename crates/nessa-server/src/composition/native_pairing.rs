@@ -8,21 +8,24 @@ use crate::relay::gateway::{
     infrastructure::{IdentityKey, OrgRelayDial, RelayedAccept, TcpRelayDial},
 };
 use crate::timer::TokioTimer;
-use nessa_auth::adapters::org_statement::{SignerError, StatementSigner};
 use nessa_auth::application::org_relay::OrgRelayCredential;
-use nessa_auth::domain::{org_statement::StatementKind, pairing::DeviceKey};
+use nessa_auth::domain::org_statement::StatementKind;
 use nessa_auth::{
-    adapters::pairing::{FilePairingState, OsEntropy},
-    application::{
-        pairing::{DeviceConnectionProof, PairingStoreError, PairingWorkerFault},
-        ports::{
-            AccessError, Clock, CredentialEvidence, CredentialVerifier, PolicyEvaluator,
-            PortFuture, VerifiedCredential,
-        },
-    },
-    domain::{pairing::OwnerPhoneRequest, AudienceId, Resource},
+    application::ports::AccessError, application::ports::Clock,
+    application::ports::CredentialEvidence, application::ports::CredentialVerifier,
+    application::ports::PolicyEvaluator, application::ports::PortFuture,
+    application::ports::VerifiedCredential, domain::AudienceId, domain::Resource,
 };
 use nessa_auth_adapters::local::{DeviceStore, SignInStore};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
+use nessa_auth_pairing::{
+    adapters::org_statement::SignerError, adapters::org_statement::StatementSigner,
+};
+use nessa_auth_pairing::{
+    adapters::pairing::FilePairingState, adapters::pairing::OsEntropy,
+    application::pairing::DeviceConnectionProof, application::pairing::PairingStoreError,
+    application::pairing::PairingWorkerFault, domain::pairing::OwnerPhoneRequest,
+};
 use nessa_client_core::retained::TranscriptAdvanced;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::application::{Announced, LinkingAnnouncement, LinkingAnnouncer};
@@ -89,11 +92,11 @@ pub(super) struct PreparedNative {
     #[cfg(unix)]
     tunnel: Option<super::tunnel::PreparedTunnel>,
     org_relay: Option<Arc<dyn OrgRelayCredential>>,
-    guest_key: Arc<nessa_auth::adapters::pairing::NativeIdentity>,
+    guest_key: Arc<nessa_auth_pairing::adapters::pairing::NativeIdentity>,
 }
 
 impl PreparedNative {
-    pub(super) fn guest_key(&self) -> Arc<nessa_auth::adapters::pairing::NativeIdentity> {
+    pub(super) fn guest_key(&self) -> Arc<nessa_auth_pairing::adapters::pairing::NativeIdentity> {
         self.guest_key.clone()
     }
 
@@ -133,7 +136,7 @@ impl PreparedNative {
         Arc::new(GatewayProof(self.gateway.clone()))
     }
 
-    pub(super) fn gateway_key(&self) -> nessa_auth::domain::pairing::DeviceKey {
+    pub(super) fn gateway_key(&self) -> nessa_auth_pairing::domain::pairing::DeviceKey {
         self.gateway.identity().device_key()
     }
 

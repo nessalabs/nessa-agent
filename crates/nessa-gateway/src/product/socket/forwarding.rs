@@ -3,7 +3,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use nessa_auth::application::ports::AccessError;
-use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
+use nessa_auth::{
+    application::session::AuthenticatedSession, application::session::ReadCurrentSession,
+};
 use nessa_contract_desk::events::WINDOW_AGENT_TABS_CHANGED;
 use nessa_contract_desk::shapes::BrowserAgentChanged;
 use nessa_contract_sessions::shapes::{

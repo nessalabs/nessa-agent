@@ -35,7 +35,8 @@ pub(super) struct SendingState {
     project_notices: project_notices::ProjectNotices,
     background_tasks: OnceLock<Arc<background_tasks::BackgroundTasks>>,
     scheduled_messages: OnceLock<Arc<dyn scheduled_messages::ScheduledMessageStore>>,
-    credential_devices: OnceLock<Arc<dyn nessa_auth::application::pairing::CredentialDeviceSource>>,
+    credential_devices:
+        OnceLock<Arc<dyn nessa_auth_pairing::application::pairing::CredentialDeviceSource>>,
     sign_in_reports: OnceLock<Arc<dyn crate::application::sign_in_reports::AgentSignInReports>>,
     preference_policy: OnceLock<
         Arc<dyn crate::application::usage_limit_policy::UsageLimitPreferencePolicyEvaluator>,

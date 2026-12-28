@@ -1,7 +1,7 @@
 use super::*;
 use crate::application::ConversationCaller;
 use crate::domain::ChannelId;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_conversation_core::ConversationId;
 
 struct At(u64);

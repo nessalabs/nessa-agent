@@ -2,10 +2,8 @@ use super::*;
 use crate::conversation::application::{
     OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator, OwnerPhonePolicyFacts,
 };
-use nessa_auth::{
-    adapters::pairing::{GatewayTrust, NativeTransport},
-    application::ports::AccessError,
-};
+use nessa_auth::application::ports::AccessError;
+use nessa_auth_pairing::{adapters::pairing::GatewayTrust, adapters::pairing::NativeTransport};
 use nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator;
 use nessa_protocol::pairing::{
     encode_frame,
@@ -93,7 +91,10 @@ impl Probe {
             }
         }
     }
-    fn open(original: &nessa_auth::domain::pairing::OwnerPhoneRequest, credential: &str) -> Self {
+    fn open(
+        original: &nessa_auth_pairing::domain::pairing::OwnerPhoneRequest,
+        credential: &str,
+    ) -> Self {
         let identity =
             NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new([82; 32]))).unwrap();
         let stream = TcpStream::connect(original.endpoint()).unwrap();

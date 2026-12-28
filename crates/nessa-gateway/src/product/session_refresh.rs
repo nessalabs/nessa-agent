@@ -1,8 +1,11 @@
 use super::refusals::nothing_done;
 use super::socket::{bounded_success, failure, is_outside, session_ready, Standing};
 use super::state::ProductRouteState;
-use nessa_auth::application::ports::{AccessError, CredentialEvidence};
-use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession, RefreshSession};
+use nessa_auth::{application::ports::AccessError, application::ports::CredentialEvidence};
+use nessa_auth::{
+    application::session::AuthenticatedSession, application::session::ReadCurrentSession,
+    application::session::RefreshSession,
+};
 use nessa_product_values::shapes::ConnectionRefreshParams;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 

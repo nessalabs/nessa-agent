@@ -1,10 +1,10 @@
 use super::statements::OrgSeal;
 use nessa_auth::{
-    adapters::{
-        org_statement::{seal, StatementSigner},
-        pairing::verify_gateway_proof,
-    },
-    domain::{org_statement::OrgStatement, pairing::DeviceKey, OrganizationId, PrincipalId},
+    domain::org_statement::OrgStatement, domain::OrganizationId, domain::PrincipalId,
+};
+use nessa_auth_pairing::{
+    adapters::org_statement::seal, adapters::org_statement::StatementSigner,
+    adapters::pairing::verify_gateway_proof, domain::pairing::DeviceKey,
 };
 use std::sync::Arc;
 

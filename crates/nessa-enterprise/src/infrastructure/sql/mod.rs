@@ -546,7 +546,7 @@ mod tests {
     use crate::domain::{
         EnterpriseName, EnterpriseOfOne, IdentitySource, MembershipSource, OrgKeys, OrgName,
     };
-    use nessa_auth::domain::pairing::DeviceKey;
+    use nessa_auth_pairing::domain::pairing::DeviceKey;
 
     fn solo() -> EnterpriseRecord {
         EnterpriseRecord::of_one(EnterpriseOfOne {

@@ -2,16 +2,21 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use nessa_auth::adapters::guest_roster::GuestRoster;
-use nessa_auth::adapters::org_statement::seal;
-use nessa_auth::adapters::pairing::NativeIdentity;
-use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
 use nessa_auth::application::org_link::OrgLink;
 use nessa_auth::application::org_offers::MAX_OFFERS_PER_SENDER;
-use nessa_auth::application::pairing::PrivateKeyMaterial;
-use nessa_auth::application::ports::{AccessError, Clock};
-use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, StatementRefusal};
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
+use nessa_auth::{
+    application::group_admin::GroupClosure, application::group_admin::GroupClosureReader,
+};
+use nessa_auth::{application::ports::AccessError, application::ports::Clock};
+use nessa_auth::{
+    domain::org_statement::OrgStatement, domain::org_statement::StatementBody,
+    domain::org_statement::StatementRefusal,
+};
+use nessa_auth::{domain::OrganizationId, domain::OwnerRef, domain::PrincipalId};
+use nessa_auth_pairing::adapters::org_statement::seal;
+use nessa_auth_pairing::adapters::pairing::NativeIdentity;
+use nessa_auth_pairing::application::pairing::PrivateKeyMaterial;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_contract_people::methods::{
     GuestsDial, GuestsGetKey, GuestsHangUp, OrganizationGetLink,
     OrganizationLink as LinkOrganization, OrganizationProveGateway, OrganizationUnlink,

@@ -1,13 +1,18 @@
 use super::*;
-use nessa_auth::application::directory_feed::{
-    ApplyOutcome, DirectoryFact, DirectorySnapshot, FeedCursor, FeedState, MembershipChange,
-    SnapshotKind,
+use nessa_auth::{
+    application::directory_feed::ApplyOutcome, application::directory_feed::DirectoryFact,
+    application::directory_feed::DirectorySnapshot, application::directory_feed::FeedCursor,
+    application::directory_feed::FeedState, application::directory_feed::MembershipChange,
+    application::directory_feed::SnapshotKind,
 };
-use nessa_auth::application::identity_verifier::{
-    Admission, Admitted, ExternalIdentity, ExternalMembers, ExternalProfile, ExternalRole,
-    MembershipSource,
+use nessa_auth::{
+    application::identity_verifier::Admission, application::identity_verifier::Admitted,
+    application::identity_verifier::ExternalIdentity,
+    application::identity_verifier::ExternalMembers,
+    application::identity_verifier::ExternalProfile, application::identity_verifier::ExternalRole,
+    application::identity_verifier::MembershipSource,
 };
-use nessa_auth::domain::{NormalizedEmail, PersonName};
+use nessa_auth::{domain::NormalizedEmail, domain::PersonName};
 use nessa_types::permissions::owner;
 use sha2::{Digest, Sha256};
 

@@ -1,6 +1,6 @@
 use super::*;
-use nessa_auth::adapters::pairing::NativeIdentity;
-use nessa_auth::application::pairing::PrivateKeyMaterial;
+use nessa_auth_pairing::adapters::pairing::NativeIdentity;
+use nessa_auth_pairing::application::pairing::PrivateKeyMaterial;
 use nessa_protocol::relay::{read_frame, RelayFrame, RelayRefusal};
 use std::io::{Read, Write};
 use std::net::TcpListener;

@@ -1,10 +1,13 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 
-use nessa_auth::application::org_link::{LinkRefusal, OrgLink, OrgLinkParts};
 use nessa_auth::domain::org_statement::StatementRefusal;
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::{
+    application::org_link::LinkRefusal, application::org_link::OrgLink,
+    application::org_link::OrgLinkParts,
+};
+use nessa_auth::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_conversation::application::{
     ConversationError, ConversationFuture, ConversationLimits, HeldOrgLink, OrgLinkShares,
     OrgLinkStore,

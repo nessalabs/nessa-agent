@@ -1,11 +1,11 @@
 use super::local_auth::SystemClock;
 use crate::core::RunError;
-use nessa_auth::application::{
-    credential_registry::{
-        CredentialRegistryRefusal, CredentialRegistryRefusalAudit, CredentialRegistryRefusalCause,
-        CredentialRegistryRefusalInitiator,
-    },
-    ports::GrantPolicyEvaluator,
+use nessa_auth::{
+    application::credential_registry::CredentialRegistryRefusal,
+    application::credential_registry::CredentialRegistryRefusalAudit,
+    application::credential_registry::CredentialRegistryRefusalCause,
+    application::credential_registry::CredentialRegistryRefusalInitiator,
+    application::ports::GrantPolicyEvaluator,
 };
 use nessa_auth_adapters::local::{
     DurableCredentialRegistryRefusalAudit, LocalStoreConfig, RegistryFile,

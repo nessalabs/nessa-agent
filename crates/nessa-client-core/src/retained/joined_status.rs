@@ -2,10 +2,11 @@
 use super::{ReadFailure, ReadStop, RetainedCache, StopSocket};
 use crate::pairing::NativeClientError;
 use crate::read_only_sync::infrastructure::cache::RecordCommitIntent;
-use nessa_auth::{
-    adapters::pairing::{relay_key, GatewayTrust, NativeTransport},
-    domain::CredentialId,
+use nessa_auth_pairing::{
+    adapters::pairing::relay_key, adapters::pairing::GatewayTrust,
+    adapters::pairing::NativeTransport,
 };
+use nessa_auth_ports::domain::CredentialId;
 use nessa_protocol::{
     clock::Clock,
     pairing::{
@@ -246,7 +247,7 @@ pub(crate) struct JoinedRecordSelection {
 #[cfg(all(test, feature = "test-support"))]
 pub(crate) fn join_after_active_for_test(
     status: std::result::Result<NativePairingStatus, NativeClientError>,
-    state: &dyn nessa_auth::application::pairing::ClientPendingStore,
+    state: &dyn nessa_auth_pairing::application::pairing::ClientPendingStore,
     fixture: JoinedRecordFixture<'_>,
     reactor: &tokio::runtime::Handle,
 ) -> std::result::Result<JoinedRecordSelection, NativeClientError> {
@@ -270,7 +271,7 @@ pub(crate) fn join_after_active_for_test(
 
 pub(super) fn join_after_active(
     status: &NativePairingStatus,
-    state: &dyn nessa_auth::application::pairing::ClientPendingStore,
+    state: &dyn nessa_auth_pairing::application::pairing::ClientPendingStore,
     target: JoinedRecordTarget<'_>,
     requested_stream: &Id,
     reactor: &tokio::runtime::Handle,
@@ -519,7 +520,7 @@ fn deadline_io(error: nessa_protocol::pairing::socket::DeadlineError) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_auth::adapters::pairing::{NativeIdentity, OsEntropy};
+    use nessa_auth_pairing::{adapters::pairing::NativeIdentity, adapters::pairing::OsEntropy};
     use nessa_protocol::relay::{read_frame, write_frame, RelayFrame};
     use std::{net::TcpListener, thread};
 

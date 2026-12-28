@@ -937,7 +937,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
         cache::fixtures::{plan, source_long_pending_records, source_records},
         gateway::tests::session::{connect, peer, request, send, PeerSocket},
     };
-    use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+    use nessa_auth_ports::{domain::OrganizationId, domain::Owner, domain::PrincipalId};
     use nessa_product_codecs::record_read::{decode_page_request, encode_page};
     use nessa_protocol::product::passive_read::wire_scope;
     use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
@@ -1229,7 +1229,7 @@ fn a_grant_follow_its_budget_cut_short_is_unreachable_and_a_stop_stays_stopped()
     use crate::read_only_sync::infrastructure::gateway::tests::session::{
         answer_grant_follow, peer, tell_grants,
     };
-    use nessa_auth::adapters::pairing::{NativeIdentity, OsEntropy};
+    use nessa_auth_pairing::{adapters::pairing::NativeIdentity, adapters::pairing::OsEntropy};
     use std::sync::mpsc;
 
     let stop = ReadStop::new();

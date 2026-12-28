@@ -5,8 +5,8 @@ use crate::application::{
 };
 use crate::domain::ChannelId;
 use nessa_agent_domain::agent_execution::leases::EnvironmentRef;
-use nessa_auth::application::app_credential::is_app_principal;
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::application::app_credential::is_app_principal;
+use nessa_auth_ports::domain::Owner;
 use nessa_conversation_core::ConversationId;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -104,7 +104,7 @@ impl ConversationService {
                     caller,
                     AccessResource::Catalogue {
                         owner: &owner,
-                        app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+                        app_namespace: &nessa_auth_ports::domain::AppNamespace::DEFAULT,
                     },
                 )?;
                 self.channel_terminal_place(caller, channel.as_ref()).await
@@ -182,7 +182,7 @@ impl ConversationService {
             subject: AccessSubject::Person {
                 organization: &caller.organization_id,
                 principal: &caller.principal_id,
-                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+                app_namespace: &nessa_auth_ports::domain::AppNamespace::DEFAULT,
             },
             action: AccessAction::TerminalUse,
             resource,

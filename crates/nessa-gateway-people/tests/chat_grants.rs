@@ -5,13 +5,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_auth::application::ports::{
-    AccessError, AccessReader, AccessSnapshot, Clock, PortFuture,
+use nessa_auth::{
+    application::ports::AccessError, application::ports::AccessReader,
+    application::ports::AccessSnapshot, application::ports::Clock, application::ports::PortFuture,
 };
-use nessa_auth::domain::{
-    Action, AudienceId, Credential, CredentialId, Grant, Membership, MembershipId, MembershipRole,
-    MembershipStatus, OrganizationId, Owner, PrincipalId, Resource, ResourceId,
-    MAX_IDENTIFIER_BYTES,
+use nessa_auth::{
+    domain::Action, domain::AudienceId, domain::Credential, domain::CredentialId, domain::Grant,
+    domain::Membership, domain::MembershipId, domain::MembershipRole, domain::MembershipStatus,
+    domain::OrganizationId, domain::Owner, domain::PrincipalId, domain::Resource,
+    domain::ResourceId, domain::MAX_IDENTIFIER_BYTES,
 };
 use nessa_contract_people::limits::MAX_SHARE_PAGE;
 use nessa_contract_people::methods::{GrantsList, GrantsRevoke, GrantsSet};

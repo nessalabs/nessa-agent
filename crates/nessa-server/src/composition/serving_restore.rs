@@ -8,7 +8,9 @@ use nessa_artifacts::{
     application::{ChatArtifacts, FencedChat},
     infrastructure::SqlArtifactRecords,
 };
-use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
+use nessa_auth::{
+    domain::AppNamespace, domain::OrganizationId, domain::Owner, domain::PrincipalId,
+};
 use nessa_data::local::rusqlite::{params, Connection, TransactionBehavior};
 use nessa_local_storage::create_directory;
 use nessa_sdk::permissions::ActionContext;

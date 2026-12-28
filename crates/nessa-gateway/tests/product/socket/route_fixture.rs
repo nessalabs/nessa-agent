@@ -6,14 +6,8 @@ use crate::conversation::application::{
 use crate::conversation::domain::Conversation;
 use crate::product::ProductDependencies;
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth::application::ports::{
-    AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier, PortFuture,
-    VerifiedCredential,
-};
-use nessa_auth::domain::{
-    Action, AudienceId, Credential, CredentialId, Grant, Membership, MembershipId, MembershipRole,
-    MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
-};
+use nessa_auth::{application::ports::AccessReader, application::ports::AccessSnapshot, application::ports::Clock, application::ports::CredentialEvidence, application::ports::CredentialVerifier, application::ports::PortFuture, application::ports::VerifiedCredential};
+use nessa_auth::{domain::Action, domain::AudienceId, domain::Credential, domain::CredentialId, domain::Grant, domain::Membership, domain::MembershipId, domain::MembershipRole, domain::MembershipStatus, domain::OrganizationId, domain::PrincipalId, domain::Resource, domain::ResourceId};
 use nessa_contract_desk::shapes::{
     GatewayDrainResult, GatewayGetActivityResult, GatewayGetReachResult, GatewayRuntimeStatus,
     ServerHealthResult,
@@ -233,14 +227,14 @@ pub fn snapshot_with(
     }
 }
 
-impl nessa_auth::application::pairing::OwnerPhonePurposeSource for Authority {
+impl nessa_auth_pairing::application::pairing::OwnerPhonePurposeSource for Authority {
     fn owner_phone_purpose<'a>(
         &'a self,
         _: &'a AuthenticatedSession,
         _: &'a dyn nessa_auth::application::ports::Clock,
     ) -> nessa_auth::application::ports::PortFuture<
         'a,
-        Option<nessa_auth::application::pairing::OwnerPhonePurpose>,
+        Option<nessa_auth_pairing::application::pairing::OwnerPhonePurpose>,
     > {
         Box::pin(async { Ok(None) })
     }

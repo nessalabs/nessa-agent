@@ -8,8 +8,7 @@ use crate::application::{
 };
 use crate::domain::{
     org_statement::{GuestSessionFacts, OrgStatement, StatementBody},
-    pairing::DeviceKey,
-    AudienceId,
+    AudienceId, DeviceKey,
 };
 use std::{
     future::Future,

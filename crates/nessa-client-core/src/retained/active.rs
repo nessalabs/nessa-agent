@@ -1,9 +1,9 @@
 //! Device read selection binds fresh pinned status to its exact issued record.
 use super::{PinnedStatus, ReaderAccess, ReaderRole};
 use crate::pairing::NativeClientError;
-use nessa_auth::{
-    adapters::pairing::NativeIdentity,
-    application::pairing::{ClientPendingStore, DeviceCredential, PrivateStateError},
+use nessa_auth_pairing::{
+    adapters::pairing::NativeIdentity, application::pairing::ClientPendingStore,
+    application::pairing::DeviceCredential, application::pairing::PrivateStateError,
 };
 use nessa_protocol::{
     pairing::wire::{NativePairingStatus, NativeWireError},

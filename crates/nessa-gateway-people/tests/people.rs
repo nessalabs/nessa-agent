@@ -1,13 +1,23 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use nessa_auth::application::hosted_people::{
-    HostedAct, HostedPeople, HostedPeopleError, InviteId, InviteRequest, InvitedBy, WaitingInvite,
+use nessa_auth::{
+    application::hosted_people::HostedAct, application::hosted_people::HostedPeople,
+    application::hosted_people::HostedPeopleError, application::hosted_people::InviteId,
+    application::hosted_people::InviteRequest, application::hosted_people::InvitedBy,
+    application::hosted_people::WaitingInvite,
 };
-use nessa_auth::application::identity_verifier::{ExternalRole, MembershipSource};
-use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
-use nessa_auth::application::ports::{Clock, PortFuture};
-use nessa_auth::domain::{NormalizedEmail, OrganizationId, PersonName, PrincipalId};
+use nessa_auth::{
+    application::identity_verifier::ExternalRole, application::identity_verifier::MembershipSource,
+};
+use nessa_auth::{
+    application::people_admin::PersonAdmin, application::people_admin::PersonAdminError,
+    application::people_admin::PersonRenameRequest,
+};
+use nessa_auth::{application::ports::Clock, application::ports::PortFuture};
+use nessa_auth::{
+    domain::NormalizedEmail, domain::OrganizationId, domain::PersonName, domain::PrincipalId,
+};
 use nessa_contract_people::methods::{
     InvitesCreate, InvitesList, InvitesRevoke, OrganizationGetMembershipSource, PeopleRemove,
     PeopleRename, PeopleRenameError, PeopleRestore, PeopleSetRole,

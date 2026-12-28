@@ -7,7 +7,8 @@ use crate::{
     },
     timer::{Timer, TokioTimer},
 };
-use nessa_auth::domain::{pairing::DeviceKey, OrganizationId};
+use nessa_auth::domain::OrganizationId;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use std::{
     io::{self, Write},
     sync::Arc,

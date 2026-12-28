@@ -3,16 +3,16 @@ use super::*;
 #[path = "../../../../scripts/rust-test-support/isolated.rs"]
 mod isolated;
 use crate::test_support::PrivateFixture;
-use nessa_auth::{
-    adapters::pairing::verify_owner_phone_request,
-    application::pairing::{
-        DeviceCredential, OwnerPhoneOriginalCreation, OwnerPhonePrivateOriginal, PendingEnrollment,
-        PrivateKeyMaterial,
-    },
-    domain::{
-        pairing::{OwnerPhoneContext, OwnerPhoneRequestId, OwnerPhoneSource},
-        AudienceId, MembershipId, OrganizationId, PrincipalId, Resource,
-    },
+use nessa_auth_pairing::{
+    adapters::pairing::verify_owner_phone_request, application::pairing::DeviceCredential,
+    application::pairing::OwnerPhoneOriginalCreation,
+    application::pairing::OwnerPhonePrivateOriginal, application::pairing::PendingEnrollment,
+    application::pairing::PrivateKeyMaterial, domain::pairing::OwnerPhoneContext,
+    domain::pairing::OwnerPhoneRequestId, domain::pairing::OwnerPhoneSource,
+};
+use nessa_auth_ports::{
+    domain::AudienceId, domain::MembershipId, domain::OrganizationId, domain::PrincipalId,
+    domain::Resource,
 };
 use nessa_local_storage::create_directory_beneath;
 use std::{
@@ -438,16 +438,16 @@ fn unknown_unwind_after_driver_handoff_does_not_confirm_release_from_empty_slot(
     assert!(!parent.close_observed().released());
 }
 
-impl nessa_auth::application::pairing::OwnerPhoneEnrollmentStore for Store {
+impl nessa_auth_pairing::application::pairing::OwnerPhoneEnrollmentStore for Store {
     fn adopt_owner_phone(
         &self,
-        original: &nessa_auth::domain::pairing::OwnerPhoneRequest,
+        original: &nessa_auth_pairing::domain::pairing::OwnerPhoneRequest,
         digest: &[u8; 32],
         consent: &DisclosedConsent,
         issued: Option<(&CredentialId, &ResourceId)>,
     ) -> Result<
-        nessa_auth::application::pairing::OwnerPhoneAdoption,
-        nessa_auth::application::pairing::OwnerPhoneAdoptionFailure,
+        nessa_auth_pairing::application::pairing::OwnerPhoneAdoption,
+        nessa_auth_pairing::application::pairing::OwnerPhoneAdoptionFailure,
     > {
         self.owned
             .adopt_owner_phone(original, digest, consent, issued)

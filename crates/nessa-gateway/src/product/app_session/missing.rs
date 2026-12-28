@@ -1,4 +1,4 @@
-use nessa_auth::application::session::{AppCallAsk, ScopedAppSession};
+use nessa_auth::{application::session::AppCallAsk, application::session::ScopedAppSession};
 use nessa_product_values::shapes::NotAllowedDetails;
 use nessa_product_values::ErrorCode;
 use nessa_product_values::SharedRefusal;

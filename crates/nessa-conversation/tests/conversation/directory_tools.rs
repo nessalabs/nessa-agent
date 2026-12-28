@@ -9,7 +9,7 @@ use crate::domain::{
 use crate::infrastructure::{
     CedarDirectoryPolicyEvaluator, LocalDirectoryFiles, SqliteDirectoryGrants,
 };
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use std::os::unix::fs::{symlink, PermissionsExt};
 
 struct Ticks(std::sync::atomic::AtomicU64);

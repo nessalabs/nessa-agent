@@ -9,7 +9,7 @@ use crate::application::{
 use crate::domain::{ChannelId, Conversation, ConversationRefusal};
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::{LeaseWrite, StorageError};
-use nessa_auth::domain::{AppNamespace, Owner, OwnerRef};
+use nessa_auth_ports::{domain::AppNamespace, domain::Owner, domain::OwnerRef};
 use nessa_chat_ports::{
     ChatAdmission, ChatArtifactAction, ChatCaller, ChatFacts, ChatFolder, ChatLibraryDecision,
     ChatLibraryReach, ChatOwner, ChatOwnersSteady, ChatPortError, LeaseWriteWork, WritingApp,

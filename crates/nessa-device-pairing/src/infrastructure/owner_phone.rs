@@ -3,17 +3,14 @@ use crate::application::{
     claimed_status, ActivationError, DeviceStatusError, FreshOwnerPhone, FreshStage, OwnerError,
     PairingReceivers, ReceiverError,
 };
-use nessa_auth::{
-    adapters::pairing::{verify_owner_phone_request, CryptoRng, RngCore},
-    application::{pairing::OwnerPhoneOriginalReceipt, session::AuthenticatedSession},
-    domain::{
-        pairing::{
-            AttemptId, ConsentIntentId, InvitationId, OwnerPhoneRequest, OwnerPhoneRequestId,
-            OwnerPhoneSource,
-        },
-        CredentialId,
-    },
+use nessa_auth_pairing::{
+    adapters::pairing::verify_owner_phone_request, adapters::pairing::CryptoRng,
+    adapters::pairing::RngCore, application::pairing::OwnerPhoneOriginalReceipt,
+    domain::pairing::AttemptId, domain::pairing::ConsentIntentId, domain::pairing::InvitationId,
+    domain::pairing::OwnerPhoneRequest, domain::pairing::OwnerPhoneRequestId,
+    domain::pairing::OwnerPhoneSource,
 };
+use nessa_auth_ports::{application::session::AuthenticatedSession, domain::CredentialId};
 
 pub struct PhoneAuthorization {
     pub original: OwnerPhoneOriginalReceipt,

@@ -3,7 +3,7 @@ use cedar_policy::{
     PolicySet, Request, Schema, ValidationMode, Validator,
 };
 use nessa_auth::application::ports::AccessError;
-use nessa_auth::application::session::{GuestCallFacts, GuestCallPolicy};
+use nessa_auth::{application::session::GuestCallFacts, application::session::GuestCallPolicy};
 use std::str::FromStr;
 
 const SCHEMA: &str = include_str!("schema.json");

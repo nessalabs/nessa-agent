@@ -107,7 +107,7 @@ impl ReviewAsk {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReviewAnswerer {
-    pub principal_id: nessa_auth::domain::PrincipalId,
+    pub principal_id: nessa_auth_ports::domain::PrincipalId,
     pub surface_id: String,
     pub request_id: String,
     pub owner: bool,

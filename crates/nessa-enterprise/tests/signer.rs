@@ -121,7 +121,7 @@ fn pinned(signer: &AuthoritySigner) -> PinnedKeys {
     PinnedKeys::new(enterprise("solo-o1"), org("o1"), [signer.key().unwrap()])
 }
 
-fn rotate(signer: &AuthoritySigner) -> nessa_auth::domain::pairing::DeviceKey {
+fn rotate(signer: &AuthoritySigner) -> nessa_auth_pairing::domain::pairing::DeviceKey {
     let from = signer.key().unwrap();
     let rotated = signer
         .rotate(epoch(1), &from)

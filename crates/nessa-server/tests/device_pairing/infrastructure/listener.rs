@@ -1,8 +1,8 @@
 use super::support::{sockets, FaultyStore, Fixture, WAIT};
-use nessa_auth::domain::pairing::ConsentClass;
-use nessa_auth::{
-    adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport, OsEntropy},
-    domain::pairing::AttemptId,
+use nessa_auth_pairing::domain::pairing::ConsentClass;
+use nessa_auth_pairing::{
+    adapters::pairing::GatewayTrust, adapters::pairing::NativeIdentity,
+    adapters::pairing::NativeTransport, adapters::pairing::OsEntropy, domain::pairing::AttemptId,
 };
 use nessa_device_pairing::infrastructure::{
     Accepted, EnrollmentAccept, NativeConnectionFailure, NativeEnrollmentConnections,
@@ -440,7 +440,7 @@ struct EveryKeyIsPaired;
 impl nessa_device_pairing::infrastructure::ProtectedSessions for EveryKeyIsPaired {
     fn admits(
         &self,
-        _proof: &nessa_auth::application::pairing::DeviceConnectionProof,
+        _proof: &nessa_auth_pairing::application::pairing::DeviceConnectionProof,
     ) -> Result<bool, nessa_auth::application::ports::AccessError> {
         Ok(true)
     }
@@ -505,7 +505,7 @@ async fn a_credentialed_key_through_the_tunnel_cannot_pair() {
 #[tokio::test]
 async fn spec_ndev_037_an_introduction_is_served_over_the_relay_but_not_the_tunnel() {
     use super::introduction::{introduce_on, wire, wired};
-    use nessa_auth::application::pairing::PairingStore;
+    use nessa_auth_pairing::application::pairing::PairingStore;
     use nessa_protocol::pairing::wire::NativePairingStatus;
     let fixture = Fixture::phone_owner().await;
     let (_, audit) = wired(&fixture);

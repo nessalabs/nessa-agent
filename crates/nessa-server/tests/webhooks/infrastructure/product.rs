@@ -12,19 +12,21 @@ use crate::server::entrypoint::http;
 use crate::webhooks::infrastructure::{ConfiguredWebhook, WebhookRuntime};
 use futures_util::{FutureExt, SinkExt, StreamExt};
 use nessa_auth::{
-    application::{
-        credential_admin::{
-            CredentialAdmin, CredentialAdminError, CredentialIssuePurpose, CredentialListing,
-            IssueCredentialOutcome, IssueCredentialRequest, ListCredentialsRequest,
-            RevokeCredentialOutcome, RevokeCredentialRequest,
-        },
-        dto::{
-            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-            OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-        },
-        ports::{AccessReader, Clock, PortFuture},
-    },
-    domain::{AudienceId, CredentialId, IssuanceCause, OrganizationId, PrincipalId, ResourceId},
+    application::credential_admin::CredentialAdmin,
+    application::credential_admin::CredentialAdminError,
+    application::credential_admin::CredentialIssuePurpose,
+    application::credential_admin::CredentialListing,
+    application::credential_admin::IssueCredentialOutcome,
+    application::credential_admin::IssueCredentialRequest,
+    application::credential_admin::ListCredentialsRequest,
+    application::credential_admin::RevokeCredentialOutcome,
+    application::credential_admin::RevokeCredentialRequest, application::dto::CredentialGrantDto,
+    application::dto::MembershipInputDto, application::dto::MembershipRoleDto,
+    application::dto::MembershipStateDto, application::dto::OrganizationInputDto,
+    application::dto::PrincipalInputDto, application::dto::PrincipalKindDto,
+    application::dto::ResourceDto, application::ports::AccessReader, application::ports::Clock,
+    application::ports::PortFuture, domain::AudienceId, domain::CredentialId,
+    domain::IssuanceCause, domain::OrganizationId, domain::PrincipalId, domain::ResourceId,
 };
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,

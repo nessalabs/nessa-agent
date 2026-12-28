@@ -2,7 +2,7 @@ use crate::conversation::application::{
     ConversationCaller, ConversationError, ConversationFuture, ConversationService, HostNoteError,
     HostNoteGate, HostNoteVerdicts,
 };
-use nessa_auth::domain::{Owner, OwnerRef};
+use nessa_auth::{domain::Owner, domain::OwnerRef};
 use nessa_issues::application::{IssuesService, NoteOutbox, OutboxRow, OutboxState};
 use nessa_issues::domain::{AssignmentId, EntryId, IssueId, ThreadId};
 use nessa_sdk::permissions::ActionContext;

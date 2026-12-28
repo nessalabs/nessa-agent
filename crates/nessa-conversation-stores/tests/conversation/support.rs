@@ -55,8 +55,8 @@ use nessa_agent_ports::agent_execution::sessions::SessionStorage;
 use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
 use nessa_agent_ports::agent_execution::traces::LocalTraceStore;
 use nessa_agent_ports::dto::{ImageInputLimitsDto, ModalitiesDto, ModelMetadataDto, ReasoningDto};
-use nessa_auth::application::owner_moves::OwnerMoving;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::application::owner_moves::OwnerMoving;
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_conversation_core::selection::Cause;
 use nessa_conversation_core::ConversationId;
 use nessa_product_values::shapes::SessionErrorCode;
@@ -830,7 +830,7 @@ impl ConversationRepository for MemoryRepository {
     }
     fn owned(
         &self,
-        owner: &nessa_auth::domain::Owner,
+        owner: &nessa_auth_ports::domain::Owner,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         let mut owned: Vec<_> = self
             .records
@@ -845,8 +845,8 @@ impl ConversationRepository for MemoryRepository {
     }
     fn of_app(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        app: &nessa_auth::domain::PrincipalId,
+        organization: &nessa_auth_ports::domain::OrganizationId,
+        app: &nessa_auth_ports::domain::PrincipalId,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         let mut made: Vec<_> = self
             .records
@@ -1276,7 +1276,7 @@ impl ConversationListing for MemoryListing {
     }
     fn list(
         &self,
-        owner: &nessa_auth::domain::Owner,
+        owner: &nessa_auth_ports::domain::Owner,
         archived: bool,
         limit: usize,
         _: &Reader,
@@ -1325,7 +1325,7 @@ impl ConversationListing for MemoryListing {
         &self,
         organization: &OrganizationId,
         app: &PrincipalId,
-    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+    ) -> ConversationFuture<'_, Vec<nessa_auth_ports::domain::Owner>> {
         let mut owners = Vec::new();
         for record in self.repository.records.lock().unwrap().values() {
             let theirs = record.owner().organization() == organization && of_app(record, app);
@@ -1335,7 +1335,7 @@ impl ConversationListing for MemoryListing {
         }
         Box::pin(async move { Ok(owners) })
     }
-    fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+    fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth_ports::domain::Owner>> {
         let mut owners = Vec::new();
         for record in self.repository.records.lock().unwrap().values() {
             if record.deletion().is_some() {
@@ -1351,7 +1351,7 @@ impl ConversationListing for MemoryListing {
     }
     fn observe(
         &self,
-        owner: &nessa_auth::domain::Owner,
+        owner: &nessa_auth_ports::domain::Owner,
         archived: bool,
         _: Option<ObservationCursor>,
         _: usize,
@@ -1425,7 +1425,7 @@ impl ConversationListing for Unlisted {
     }
     fn list(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &nessa_auth_ports::domain::Owner,
         _: bool,
         _: usize,
         _: &Reader,
@@ -1434,7 +1434,7 @@ impl ConversationListing for Unlisted {
     }
     fn observe(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &nessa_auth_ports::domain::Owner,
         _: bool,
         _: Option<ObservationCursor>,
         _: usize,
@@ -1446,10 +1446,10 @@ impl ConversationListing for Unlisted {
         &self,
         _: &OrganizationId,
         _: &PrincipalId,
-    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+    ) -> ConversationFuture<'_, Vec<nessa_auth_ports::domain::Owner>> {
         Box::pin(async { Err(ConversationError::Metadata) })
     }
-    fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+    fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth_ports::domain::Owner>> {
         Box::pin(async { Err(ConversationError::Metadata) })
     }
 }
@@ -1591,7 +1591,7 @@ impl ConversationSummaries for MemorySummaries {
     }
     fn asks_waiting(
         &self,
-    ) -> ConversationFuture<'_, Vec<(ConversationId, nessa_auth::domain::PrincipalId)>> {
+    ) -> ConversationFuture<'_, Vec<(ConversationId, nessa_auth_ports::domain::PrincipalId)>> {
         let waiting = self
             .decisions
             .lock()
@@ -1604,7 +1604,7 @@ impl ConversationSummaries for MemorySummaries {
                         let person = decision.ask.asked_of.as_deref()?;
                         Some((
                             id.clone(),
-                            nessa_auth::domain::PrincipalId::new(person).ok()?,
+                            nessa_auth_ports::domain::PrincipalId::new(person).ok()?,
                         ))
                     })
             })
@@ -1635,7 +1635,7 @@ impl ConversationSummaries for MemorySummaries {
     }
     fn stamp_call_pause_ended(
         &self,
-        _organization: &nessa_auth::domain::OrganizationId,
+        _organization: &nessa_auth_ports::domain::OrganizationId,
         owner: &PrincipalId,
         ended_at_ms: u64,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
@@ -1669,7 +1669,7 @@ impl ConversationSummaries for MemorySummaries {
     }
     fn waiting_asks_for_person(
         &self,
-        _organization: &nessa_auth::domain::OrganizationId,
+        _organization: &nessa_auth_ports::domain::OrganizationId,
         person: &PrincipalId,
     ) -> ConversationFuture<'_, Vec<crate::application::WaitingPersonAsk>> {
         let decisions = self.decisions.lock().unwrap();
@@ -1807,7 +1807,7 @@ impl ConversationFileLinkAudit for RecordingFileLinkAudit {
 }
 
 pub struct TestClock;
-impl nessa_auth::application::ports::Clock for TestClock {
+impl nessa_auth_ports::application::ports::Clock for TestClock {
     fn unix_milliseconds(&self) -> u64 {
         1_700_000_000_123
     }
@@ -3400,7 +3400,7 @@ impl crate::application::ShareGrants for EveryConversationGranted {
     ) -> ConversationFuture<'a, Option<crate::application::HeldGrant>> {
         Box::pin(async {
             Ok(Some(crate::application::HeldGrant {
-                principal_id: nessa_auth::domain::PrincipalId::new("test-reader").unwrap(),
+                principal_id: nessa_auth_ports::domain::PrincipalId::new("test-reader").unwrap(),
                 person: None,
                 capabilities: crate::domain::Capabilities::read(),
                 policy_revision: 1,
@@ -3462,8 +3462,10 @@ pub async fn grant_as(
             conversation_id: id.clone(),
             principal_id: Some(PrincipalId::new(format!("grantee-{receiver}")).unwrap()),
             receiver_id: Some(receiver.to_owned()),
-            credential_id: nessa_auth::domain::CredentialId::new(format!("{receiver}-credential"))
-                .unwrap(),
+            credential_id: nessa_auth_ports::domain::CredentialId::new(format!(
+                "{receiver}-credential"
+            ))
+            .unwrap(),
             expected_policy_revision: None,
             initiator: crate::application::ConversationCaller {
                 organization_id: conversation.organization().clone(),

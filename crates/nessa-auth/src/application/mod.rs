@@ -7,7 +7,6 @@ pub mod identity_verifier;
 pub mod managed_people;
 pub mod org_offers;
 pub mod org_publication;
-pub mod pairing;
 
 pub use nessa_auth_ports::application::{
     app_credential, authorization, credential_admin, dto, group_admin, org_link, org_relay, origin,

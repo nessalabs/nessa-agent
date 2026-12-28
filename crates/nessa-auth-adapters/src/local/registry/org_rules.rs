@@ -1,15 +1,15 @@
 use super::{external, groups, LocalStoreError, Registry, RegistryFile, RegistrySlot};
 use nessa_auth::{
-    application::{
-        credential_registry::{CredentialRegistryFault, RegistryInvariant},
-        dto::{InitiatorDto, MembershipRoleDto, MembershipStateDto},
-        org_publication::{
-            LeaveOutcome, LeaveRequest, OrganizationRegistry, OrganizationSnapshot, RegistryPerson,
-            RegistryTeam, RuleChangeError, RuleChangeRequest,
-        },
-        ports::{AccessError, PortFuture},
-    },
-    domain::{DirectoryListing, GroupStatus, OrganizationId, OrganizationRule},
+    application::credential_registry::CredentialRegistryFault,
+    application::credential_registry::RegistryInvariant, application::dto::InitiatorDto,
+    application::dto::MembershipRoleDto, application::dto::MembershipStateDto,
+    application::org_publication::LeaveOutcome, application::org_publication::LeaveRequest,
+    application::org_publication::OrganizationRegistry,
+    application::org_publication::OrganizationSnapshot,
+    application::org_publication::RegistryPerson, application::org_publication::RegistryTeam,
+    application::org_publication::RuleChangeError, application::org_publication::RuleChangeRequest,
+    application::ports::AccessError, application::ports::PortFuture, domain::DirectoryListing,
+    domain::GroupStatus, domain::OrganizationId, domain::OrganizationRule,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;

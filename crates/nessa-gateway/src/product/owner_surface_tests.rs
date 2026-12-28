@@ -5,21 +5,28 @@ use super::state::{ProductDependencies, ProductRouteState};
 use crate::product::method_list::ProductMethod;
 use nessa_auth::application::dto::CredentialTransitionDto;
 use nessa_auth::application::origin::CredentialOrigin;
-use nessa_auth::application::pairing::{OwnerPhonePurpose, OwnerPhonePurposeSource};
-use nessa_auth::application::ports::{
-    AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier,
-    PersonStanding, PortFuture, VerifiedCredential,
+use nessa_auth::{
+    application::ports::AccessError, application::ports::AccessReader,
+    application::ports::AccessSnapshot, application::ports::Clock,
+    application::ports::CredentialEvidence, application::ports::CredentialVerifier,
+    application::ports::PersonStanding, application::ports::PortFuture,
+    application::ports::VerifiedCredential,
 };
-use nessa_auth::application::session::{
-    AuthenticateSession, AuthenticatedSession, SessionKind, GUEST_CREDENTIAL_PREFIX,
-    VISITOR_CREDENTIAL_PREFIX,
+use nessa_auth::{
+    application::session::AuthenticateSession, application::session::AuthenticatedSession,
+    application::session::SessionKind, application::session::GUEST_CREDENTIAL_PREFIX,
+    application::session::VISITOR_CREDENTIAL_PREFIX,
 };
-use nessa_auth::domain::{
-    Action, AudienceId, Credential, CredentialId, Grant, Initiator, IssuanceCause, Membership,
-    MembershipId, MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
-    Resource, ResourceId,
+use nessa_auth::{
+    domain::Action, domain::AudienceId, domain::Credential, domain::CredentialId, domain::Grant,
+    domain::Initiator, domain::IssuanceCause, domain::Membership, domain::MembershipId,
+    domain::MembershipRole, domain::MembershipStatus, domain::OrganizationId, domain::PrincipalId,
+    domain::PrincipalKind, domain::Resource, domain::ResourceId,
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_pairing::{
+    application::pairing::OwnerPhonePurpose, application::pairing::OwnerPhonePurposeSource,
+};
 use nessa_product_values::shapes::ConnectionCloseReason;
 use std::collections::HashMap;
 use std::sync::Arc;

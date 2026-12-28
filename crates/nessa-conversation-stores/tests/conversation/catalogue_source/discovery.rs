@@ -5,7 +5,7 @@ use crate::application::{
 };
 use crate::infrastructure::NessaCatalogueReadSource;
 use mpsc::{Receiver, RecvError, Sender, TryRecvError};
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_session_view::read_scope::CatalogueReadScope;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -33,7 +33,7 @@ impl Metadata {
 impl ConversationCatalogue for Metadata {
     fn head(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &nessa_auth_ports::domain::Owner,
         _: &crate::application::Reader,
     ) -> ConversationFuture<'_, CatalogueHead> {
         Box::pin(async move {
@@ -68,7 +68,7 @@ impl ConversationCatalogue for Metadata {
     }
     fn resolve(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &nessa_auth_ports::domain::Owner,
         _: &crate::application::Reader,
         _: &str,
         _: &ConversationId,
@@ -244,7 +244,7 @@ async fn production_catalogue_owner_retains_lease_after_cancel_and_late_initiali
                     crate::application::AdmittedCatalogueRead {
                         scope: CatalogueReadScope {
                             receiver_id: "receiver".into(),
-                            owner: nessa_auth::domain::Owner::person(
+                            owner: nessa_auth_ports::domain::Owner::person(
                                 caller().organization_id,
                                 caller().principal_id,
                             ),

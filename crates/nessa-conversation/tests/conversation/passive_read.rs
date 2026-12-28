@@ -8,17 +8,22 @@ use crate::application::{
 use crate::domain::Conversation;
 use crate::domain::Creation;
 use crate::infrastructure::LocalConversationStore;
-use nessa_auth::application::authorization::AuthorizeAction;
-use nessa_auth::application::ports::{
-    AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier,
-    Decision, PolicyEvaluator, PortFuture, VerifiedCredential,
-};
-use nessa_auth::application::session::AuthenticateSession;
-use nessa_auth::domain::{
-    Action, AudienceId, AuthContext, Credential, CredentialId, Grant, Membership, MembershipId,
-    MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
-};
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_ports::application::authorization::AuthorizeAction;
+use nessa_auth_ports::application::session::AuthenticateSession;
+use nessa_auth_ports::{
+    application::ports::AccessError, application::ports::AccessReader,
+    application::ports::AccessSnapshot, application::ports::Clock,
+    application::ports::CredentialEvidence, application::ports::CredentialVerifier,
+    application::ports::Decision, application::ports::PolicyEvaluator,
+    application::ports::PortFuture, application::ports::VerifiedCredential,
+};
+use nessa_auth_ports::{
+    domain::Action, domain::AudienceId, domain::AuthContext, domain::Credential,
+    domain::CredentialId, domain::Grant, domain::Membership, domain::MembershipId,
+    domain::MembershipRole, domain::MembershipStatus, domain::OrganizationId, domain::PrincipalId,
+    domain::Resource, domain::ResourceId,
+};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{
     conversation_catalogue_stream, ConversationApprovalMode, ConversationModelId,
@@ -91,7 +96,7 @@ async fn record_use_case_admits_before_metadata_and_rechecks_each_request() {
         .create(Conversation::new(
             id.clone(),
             Creation::new(
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("owner").unwrap(),
                 ),
@@ -436,23 +441,25 @@ fn access() -> Access {
             MembershipStatus::Active,
         );
         let revision = 1;
-        let original = nessa_auth::domain::CredentialTransition::new(
+        let original = nessa_auth_ports::domain::CredentialTransition::new(
             credential.id().clone(),
             None,
-            nessa_auth::domain::CredentialLifecycle {
+            nessa_auth_ports::domain::CredentialLifecycle {
                 issued_at: credential.issued_at(),
                 expires_at: credential.expires_at(),
                 revoked_at: None,
             },
-            nessa_auth::domain::TransitionCause::Issued(
-                nessa_auth::domain::IssuanceCause::AdminIssue,
+            nessa_auth_ports::domain::TransitionCause::Issued(
+                nessa_auth_ports::domain::IssuanceCause::AdminIssue,
             ),
-            nessa_auth::domain::Initiator::LocalOperator,
+            nessa_auth_ports::domain::Initiator::LocalOperator,
             credential.issued_at(),
         )
         .unwrap();
-        let origin = nessa_auth::application::origin::CredentialOrigin::restore(
-            nessa_auth::application::dto::CredentialTransitionDto::record(&original, 1, 1, None),
+        let origin = nessa_auth_ports::application::origin::CredentialOrigin::restore(
+            nessa_auth_ports::application::dto::CredentialTransitionDto::record(
+                &original, 1, 1, None,
+            ),
             &credential,
         )
         .unwrap();
@@ -460,8 +467,8 @@ fn access() -> Access {
             revocation: None,
             credential,
             membership,
-            principal_kind: nessa_auth::domain::PrincipalKind::Human,
-            standing: nessa_auth::application::ports::PersonStanding::Active,
+            principal_kind: nessa_auth_ports::domain::PrincipalKind::Human,
+            standing: nessa_auth_ports::application::ports::PersonStanding::Active,
             view_revision: None,
             revision,
             origin,
@@ -493,7 +500,7 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
         .create(Conversation::new(
             id.clone(),
             Creation::new(
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("owner").unwrap(),
                 ),
@@ -643,7 +650,7 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
         .create(Conversation::new(
             other.clone(),
             Creation::new(
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("another-owner").unwrap(),
                 ),
@@ -681,7 +688,7 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
         .unwrap();
     assert_eq!(
         catalogue.owner,
-        nessa_auth::domain::Owner::person(
+        nessa_auth_ports::domain::Owner::person(
             OrganizationId::new("org").unwrap(),
             PrincipalId::new("owner").unwrap()
         )
@@ -720,7 +727,7 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
             .unwrap()
             .owner
             .subject(),
-        &nessa_auth::domain::OwnerRef::Person(PrincipalId::new("other-owner").unwrap())
+        &nessa_auth_ports::domain::OwnerRef::Person(PrincipalId::new("other-owner").unwrap())
     );
     *bindings.0.lock().unwrap() = Err(ReadRefusal::Unverifiable);
     assert_eq!(
@@ -774,7 +781,7 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
                         .lock()
                         .unwrap()
                         .credential
-                        .revoke(151, nessa_auth::domain::Initiator::LocalOperator)
+                        .revoke(151, nessa_auth_ports::domain::Initiator::LocalOperator)
                         .unwrap();
                     async { Ok::<(), ()>(()) }
                 }
@@ -880,7 +887,7 @@ async fn catalogue_use_case_correlates_admitted_selector_and_operation_before_re
     let parts = [
         id("receiver"),
         id("origin"),
-        conversation_catalogue_stream(&nessa_auth::domain::Owner::person(
+        conversation_catalogue_stream(&nessa_auth_ports::domain::Owner::person(
             binding().organization_id.clone(),
             binding().owner_id.clone(),
         )),
@@ -1275,7 +1282,7 @@ impl GrantFixture {
             .create(Conversation::new(
                 id.clone(),
                 Creation::new(
-                    nessa_auth::domain::Owner::person(
+                    nessa_auth_ports::domain::Owner::person(
                         OrganizationId::new("org").unwrap(),
                         PrincipalId::new("owner").unwrap(),
                     ),
@@ -1324,7 +1331,7 @@ impl GrantFixture {
     }
 }
 
-async fn device_session() -> nessa_auth::application::session::AuthenticatedSession {
+async fn device_session() -> nessa_auth_ports::application::session::AuthenticatedSession {
     let access = access();
     AuthenticateSession {
         policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
@@ -1538,7 +1545,7 @@ async fn metadata_query_target_fences_passive_admission_and_shares() {
         Conversation::new(
             ConversationId::new(&Uuid::from_u128(2).to_string()).unwrap(),
             Creation::new(
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("owner").unwrap(),
                 ),
@@ -1698,14 +1705,14 @@ async fn a_paired_read_the_access_policy_cannot_decide_is_unverifiable() {
 }
 
 struct OrdinaryPurposeFixture;
-impl nessa_auth::application::pairing::OwnerPhonePurposeSource for OrdinaryPurposeFixture {
+impl nessa_auth_pairing::application::pairing::OwnerPhonePurposeSource for OrdinaryPurposeFixture {
     fn owner_phone_purpose<'a>(
         &'a self,
-        _: &'a nessa_auth::application::session::AuthenticatedSession,
-        _: &'a dyn nessa_auth::application::ports::Clock,
-    ) -> nessa_auth::application::ports::PortFuture<
+        _: &'a nessa_auth_ports::application::session::AuthenticatedSession,
+        _: &'a dyn nessa_auth_ports::application::ports::Clock,
+    ) -> nessa_auth_ports::application::ports::PortFuture<
         'a,
-        Option<nessa_auth::application::pairing::OwnerPhonePurpose>,
+        Option<nessa_auth_pairing::application::pairing::OwnerPhonePurpose>,
     > {
         Box::pin(async { Ok(None) })
     }

@@ -1,6 +1,6 @@
 use super::*;
 use nessa_auth::application::owner_moves::OwnerMoves;
-use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+use nessa_auth::{domain::OrganizationId, domain::Owner, domain::PrincipalId};
 use nessa_issues::application::{CreateIssue, PersonChange};
 use nessa_issues::domain::{Actor, Labels, ProjectId, Status};
 use nessa_issues::infrastructure::{

@@ -8,18 +8,17 @@ use nessa_account_key::{
     infrastructure::stand_in::{sign_in_of, StandInSignIns},
 };
 use nessa_auth::{
-    adapters::pairing::OsEntropy,
-    application::{
-        credential_admin::{
-            CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
-        },
-        dto::{
-            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-            PrincipalInputDto, PrincipalKindDto, ResourceDto,
-        },
-        pairing::PairingStore,
-    },
-    domain::pairing::{AttemptId, PairingInitiator, PairingPhase, TerminalCause},
+    application::credential_admin::CredentialIssuePurpose,
+    application::credential_admin::IssueCredentialOutcome,
+    application::credential_admin::IssueCredentialRequest, application::dto::CredentialGrantDto,
+    application::dto::MembershipInputDto, application::dto::MembershipRoleDto,
+    application::dto::MembershipStateDto, application::dto::PrincipalInputDto,
+    application::dto::PrincipalKindDto, application::dto::ResourceDto,
+};
+use nessa_auth_pairing::{
+    adapters::pairing::OsEntropy, application::pairing::PairingStore, domain::pairing::AttemptId,
+    domain::pairing::PairingInitiator, domain::pairing::PairingPhase,
+    domain::pairing::TerminalCause,
 };
 use nessa_cloud_client::{
     contract::{Device, DeviceKind, DeviceList},
@@ -299,7 +298,7 @@ async fn spec_ndev_054_another_account_is_refused_and_only_an_owner_hears_of_wai
         )
         .await,
         NativePairingReply::IntroductionRefused(
-            nessa_auth::domain::pairing::IntroductionRefusal::NotThisAccount
+            nessa_auth_pairing::domain::pairing::IntroductionRefusal::NotThisAccount
         )
     ));
     assert!(fixture.devices.pending_pairings().unwrap().is_empty());
@@ -410,7 +409,7 @@ async fn spec_ndev_073_signing_out_ends_what_the_owner_has_not_answered() {
     assert!(matches!(
         introduce(&fixture, 0x51, introduction(&fixture, 0x51, ACCOUNT)).await,
         NativePairingReply::IntroductionRefused(
-            nessa_auth::domain::pairing::IntroductionRefusal::Unavailable
+            nessa_auth_pairing::domain::pairing::IntroductionRefusal::Unavailable
         )
     ));
     fixture.gateway.shutdown().await;

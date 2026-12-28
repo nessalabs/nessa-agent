@@ -5,7 +5,7 @@ use crate::application::{
     Catalogue, CatalogueHead, ChangeCursor, Changed, ConversationAccessPolicyEvaluator,
     ListedConversation, Reader,
 };
-use nessa_auth::domain::{Owner, PrincipalId};
+use nessa_auth_ports::{domain::Owner, domain::PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::ConversationListEntry;
 use std::collections::HashMap;

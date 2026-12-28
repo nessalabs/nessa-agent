@@ -7,16 +7,21 @@ use crate::domain::{
 };
 use crate::link::application::{LinkedOrganization, ViewCache};
 use nessa_auth::application::ports::Clock;
-use nessa_auth::application::session::{
-    AuthenticatedSession, SessionEnd, SessionEvent, SessionJournal, SessionKind, SessionRecord,
-    VisitorRecordFacts, VISITOR_CREDENTIAL_PREFIX,
+use nessa_auth::{
+    application::session::AuthenticatedSession, application::session::SessionEnd,
+    application::session::SessionEvent, application::session::SessionJournal,
+    application::session::SessionKind, application::session::SessionRecord,
+    application::session::VisitorRecordFacts, application::session::VISITOR_CREDENTIAL_PREFIX,
 };
-use nessa_auth::domain::org_statement::{
-    open_visitor, statement_current, StatementRefusal, VerifiedStatement, CLOCK_SKEW_MS,
-    MAX_SESSION_LIFE_MS,
+use nessa_auth::{
+    domain::org_statement::open_visitor, domain::org_statement::statement_current,
+    domain::org_statement::StatementRefusal, domain::org_statement::VerifiedStatement,
+    domain::org_statement::CLOCK_SKEW_MS, domain::org_statement::MAX_SESSION_LIFE_MS,
 };
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, PrincipalId};
+use nessa_auth::{
+    domain::AudienceId, domain::CredentialId, domain::OrganizationId, domain::PrincipalId,
+};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;

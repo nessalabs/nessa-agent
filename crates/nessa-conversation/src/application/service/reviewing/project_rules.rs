@@ -3,7 +3,10 @@ use std::sync::Arc;
 use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_agent_domain::agent_execution::prompts::ProjectRuleContext;
 use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
-use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_auth_ports::{
+    domain::AppNamespace, domain::OrganizationId, domain::Owner, domain::OwnerRef,
+    domain::PrincipalId,
+};
 use nessa_conversation_core::decision_explain::cut_utf8_prefix;
 use nessa_conversation_core::project_rules::{
     can_open_rule_question, has_stale_rule_basis, normalize_topic_key, proposal_is_stale,

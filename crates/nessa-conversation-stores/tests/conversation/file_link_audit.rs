@@ -3,7 +3,7 @@ use nessa_agent_domain::{
     agent_execution::prompts::UploadedFileReference,
     common::value_objects::{MediaType, Sha256Digest},
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_local_storage::{open, OpenMode};
 use serde_json::Value;

@@ -4,11 +4,13 @@ use crate::webhooks::application::{AdmitDelivery, ShareWebhookConversation};
 use crate::webhooks::infrastructure::WebhookRuntime;
 use async_trait::async_trait;
 use nessa_auth::application::group_admin::OwnerWorkStores;
-use nessa_auth::application::org_link::{OrgLink, OrgLinks};
 use nessa_auth::application::org_publication::OrganizationRegistry;
-use nessa_auth::application::ports::{AccessError, Clock, PortFuture};
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{CredentialId, PrincipalId};
+use nessa_auth::{application::org_link::OrgLink, application::org_link::OrgLinks};
+use nessa_auth::{
+    application::ports::AccessError, application::ports::Clock, application::ports::PortFuture,
+};
+use nessa_auth::{domain::CredentialId, domain::PrincipalId};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_browser_sessions::application::{LoginCodeRefusal, LoginCodes};
 use nessa_browser_sessions::domain::value_objects::LoginGrant;
 use nessa_contract_people::shapes::SharesListSessionsResult;

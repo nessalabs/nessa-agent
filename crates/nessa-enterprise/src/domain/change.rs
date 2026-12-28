@@ -9,7 +9,7 @@ use super::values::{
     AdminSet, Binding, EnterpriseId, FeedCursor, IdentitySource, InviteId, Milliseconds, OrgName,
     OrgPolicy, OrgState, PersonId, ProviderRole, Revision, Standing, VerifiedEmail,
 };
-use nessa_auth::domain::{DomainError, OrganizationId, PersonName};
+use nessa_auth::{domain::DomainError, domain::OrganizationId, domain::PersonName};
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};
 

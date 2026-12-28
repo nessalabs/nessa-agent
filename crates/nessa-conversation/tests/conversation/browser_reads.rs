@@ -7,8 +7,8 @@ use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
 use nessa_agent_ports::agent_execution::permissions::{
     IdlePermissionRules, PermissionCaller, PermissionRules, RememberRequest,
 };
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::application::ports::Clock;
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_browser_contracts::{
     accept_call, describe_line, fit_screenshot, read_line, read_world_source, refusal_name,
     screenshot_line, AgentAccessMode, BridgeCall, DescribeTab, DocumentToken, PageCapture,

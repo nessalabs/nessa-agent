@@ -13,11 +13,18 @@ use crate::conversation::application::{
     ShareGrantChange, ShareGrantTransition, ShareGrants,
 };
 use crate::conversation::domain::{Capabilities, Conversation, ReceiverBinding, ShareAccess};
-use nessa_auth::application::dto::{CredentialGrantDto, CredentialMetadataDto, ResourceDto};
-use nessa_auth::application::ports::{AccessReader, AccessSnapshot, Clock, PortFuture};
-use nessa_auth::domain::{
-    Action, AudienceId, Credential, CredentialId, Grant, Membership, MembershipId, MembershipRole,
-    MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
+use nessa_auth::{
+    application::dto::CredentialGrantDto, application::dto::CredentialMetadataDto,
+    application::dto::ResourceDto,
+};
+use nessa_auth::{
+    application::ports::AccessReader, application::ports::AccessSnapshot,
+    application::ports::Clock, application::ports::PortFuture,
+};
+use nessa_auth::{
+    domain::Action, domain::AudienceId, domain::Credential, domain::CredentialId, domain::Grant,
+    domain::Membership, domain::MembershipId, domain::MembershipRole, domain::MembershipStatus,
+    domain::OrganizationId, domain::PrincipalId, domain::Resource, domain::ResourceId,
 };
 use nessa_backup::application::{
     capture_inventory, CaptureError, DecisionAuditError, DeletionLogStore, FenceSource,

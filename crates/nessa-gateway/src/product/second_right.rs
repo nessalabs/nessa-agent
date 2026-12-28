@@ -6,7 +6,7 @@ use crate::conversation::application::{
 };
 use crate::product::method_list::ProductMethod;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{AppNamespace, Owner, OwnerRef};
+use nessa_auth::{domain::AppNamespace, domain::Owner, domain::OwnerRef};
 use nessa_contract_people::shapes::OwnersListPeopleParams;
 use serde_json::Value;
 

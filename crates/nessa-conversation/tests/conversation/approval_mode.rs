@@ -13,7 +13,7 @@ use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::permissions::ApprovalBasis;
 use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
 use nessa_agent_ports::agent_execution::sessions::StorageError;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::domain::ConversationModelId;
 use nessa_session_view::view::ConversationApprovalModeChangeStatus;
@@ -1058,7 +1058,7 @@ async fn terminal_loaded_conversation_must_be_the_pending_query_target() {
     *repository.mode_loaded_reply.lock().unwrap() = Some(Conversation::new(
         ConversationId::new(&Uuid::from_u128(2).to_string()).unwrap(),
         Creation::new(
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),
@@ -1259,7 +1259,7 @@ fn foreign_metadata() -> Conversation {
     Conversation::new(
         ConversationId::new(&Uuid::from_u128(2).to_string()).unwrap(),
         Creation::new(
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),

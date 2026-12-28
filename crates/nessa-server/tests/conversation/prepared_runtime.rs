@@ -12,7 +12,7 @@ use crate::conversation_test_support::{
     ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock, Unlisted,
     DELETION_BUDGETS,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::{domain::OrganizationId, domain::PrincipalId};
 use nessa_sdk::session_storage::InMemoryStorage;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::ConversationLifecyclePhase;

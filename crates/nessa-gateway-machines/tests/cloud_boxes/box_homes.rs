@@ -3,7 +3,7 @@ use crate::workspaces::{
     cloud_boxes_tests::world::{signed_in, World},
     domain::{CloudBoxState, Failure},
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_conversation::application::{
     ChannelError, ChannelStore, ConversationCaller, PlacedChannel,
 };
@@ -45,7 +45,10 @@ async fn a_box_that_is_a_home_is_not_deleted_and_only_a_held_box_becomes_one() {
         .create(
             Channel::new(
                 root.clone(),
-                nessa_auth::domain::Owner::person(caller().organization_id, caller().principal_id),
+                nessa_auth_ports::domain::Owner::person(
+                    caller().organization_id,
+                    caller().principal_id,
+                ),
                 ChannelParts {
                     name: ChannelName::new("project").unwrap(),
                     folder: ChannelFolder {

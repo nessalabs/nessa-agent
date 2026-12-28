@@ -1,4 +1,4 @@
-use nessa_auth::application::dto::CredentialGrantDto;
+use nessa_auth_ports::application::dto::CredentialGrantDto;
 use serde_json::json;
 
 use super::*;

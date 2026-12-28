@@ -1,8 +1,12 @@
 use super::*;
 use crate::test_support::PrivateFixture;
-use nessa_auth::domain::{
-    pairing::{AttemptId, ConsentIntentId, DisclosedConsent, InvitationId},
-    AudienceId, CredentialId, OrganizationId, Resource, ResourceId,
+use nessa_auth_pairing::{
+    domain::pairing::AttemptId, domain::pairing::ConsentIntentId,
+    domain::pairing::DisclosedConsent, domain::pairing::InvitationId,
+};
+use nessa_auth_ports::{
+    domain::AudienceId, domain::CredentialId, domain::OrganizationId, domain::Resource,
+    domain::ResourceId,
 };
 use nessa_client_core::retained::{ArtifactFault, PhoneLease};
 use nessa_local_storage::create_directory_beneath;

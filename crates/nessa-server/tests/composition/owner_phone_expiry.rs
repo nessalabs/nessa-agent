@@ -1,7 +1,8 @@
 use super::*;
 use nessa_auth::{
-    application::ports::{AccessError, AccessSnapshot, Clock, Decision, PolicyEvaluator},
-    domain::{Action, AuthContext, CredentialId, Resource},
+    application::ports::AccessError, application::ports::AccessSnapshot, application::ports::Clock,
+    application::ports::Decision, application::ports::PolicyEvaluator, domain::Action,
+    domain::AuthContext, domain::CredentialId, domain::Resource,
 };
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 

@@ -1,7 +1,5 @@
-use nessa_auth::domain::{
-    pairing::{peer_principal, ConsentClass, DeviceKey},
-    PrincipalId,
-};
+use nessa_auth_pairing::domain::pairing::{peer_principal, ConsentClass, DeviceKey};
+use nessa_auth_ports::domain::PrincipalId;
 
 #[test]
 fn the_class_decides_which_principal_a_credential_names() {

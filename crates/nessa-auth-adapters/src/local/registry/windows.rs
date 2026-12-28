@@ -1,11 +1,11 @@
 use super::{KnownWords, LocalStoreError, Registry, SignInStore, PANEL_PRINCIPAL};
-use nessa_auth::application::{
-    credential_admin::{CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest},
-    dto::{
-        CredentialGrantDto, CredentialMetadataDto, IssuanceCauseDto, MembershipInputDto,
-        TransitionCauseDto,
-    },
-    ports::{Clock, IssuePath},
+use nessa_auth::{
+    application::credential_admin::CredentialIssuePurpose,
+    application::credential_admin::IssueCredentialOutcome,
+    application::credential_admin::IssueCredentialRequest, application::dto::CredentialGrantDto,
+    application::dto::CredentialMetadataDto, application::dto::IssuanceCauseDto,
+    application::dto::MembershipInputDto, application::dto::TransitionCauseDto,
+    application::ports::Clock, application::ports::IssuePath,
 };
 use std::collections::HashSet;
 

@@ -9,10 +9,13 @@ use crate::conversation_test_support::fixture_with_policy;
 use crate::infrastructure::CedarConversationAccessPolicy;
 use nessa_agent_domain::agent_execution::executions::{Initiator, SharedInitiator};
 use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
-use nessa_auth::application::ports::AccessError;
-use nessa_auth::application::resource_shares::SharedKind;
-use nessa_auth::application::resource_shares::{ShareRole, ShareRow, ShareRows, SharedResource};
-use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
+use nessa_auth_ports::application::ports::AccessError;
+use nessa_auth_ports::application::resource_shares::SharedKind;
+use nessa_auth_ports::{
+    application::resource_shares::ShareRole, application::resource_shares::ShareRow,
+    application::resource_shares::ShareRows, application::resource_shares::SharedResource,
+};
+use nessa_auth_ports::{domain::OrganizationId, domain::OwnerRef, domain::PrincipalId};
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use uuid::Uuid;
@@ -35,16 +38,16 @@ impl ShareRows for SharedWithKai {
 
 struct Members;
 
-impl nessa_auth::application::group_admin::GroupClosureReader for Members {
+impl nessa_auth_ports::application::group_admin::GroupClosureReader for Members {
     fn closure(
         &self,
         _: &OrganizationId,
         _: &PrincipalId,
     ) -> Result<
-        nessa_auth::application::group_admin::GroupClosure,
-        nessa_auth::application::ports::AccessError,
+        nessa_auth_ports::application::group_admin::GroupClosure,
+        nessa_auth_ports::application::ports::AccessError,
     > {
-        Ok(nessa_auth::application::group_admin::GroupClosure {
+        Ok(nessa_auth_ports::application::group_admin::GroupClosure {
             revision: 1,
             groups: Vec::new(),
             stands_for: None,
@@ -545,7 +548,7 @@ impl crate::application::AgentBillings for OnApiKey {
     fn billing(
         &self,
         _: Option<&ConversationId>,
-        _: &nessa_auth::domain::Owner,
+        _: &nessa_auth_ports::domain::Owner,
         _: nessa_types::agents::AgentId,
     ) -> Result<crate::application::AgentBilling, AccessError> {
         Ok(crate::application::AgentBilling::ApiKey)
@@ -604,8 +607,8 @@ async fn a_shared_commands_effect_is_asked_again_and_applied_under_the_share_gua
 
 struct StillRegistry;
 
-impl nessa_auth::application::ports::RegistryFence for StillRegistry {
-    fn steady(&self) -> nessa_auth::application::ports::PortFuture<'_, Box<dyn Send>> {
+impl nessa_auth_ports::application::ports::RegistryFence for StillRegistry {
+    fn steady(&self) -> nessa_auth_ports::application::ports::PortFuture<'_, Box<dyn Send>> {
         Box::pin(async { Ok(Box::new(()) as Box<dyn Send>) })
     }
 }
@@ -613,7 +616,7 @@ impl nessa_auth::application::ports::RegistryFence for StillRegistry {
 #[derive(Default)]
 struct LastingNotices(std::sync::Mutex<Vec<std::sync::mpsc::Sender<u64>>>);
 
-impl nessa_auth::application::credential_admin::AuthRevisionSource for LastingNotices {
+impl nessa_auth_ports::application::credential_admin::AuthRevisionSource for LastingNotices {
     fn revision(&self) -> Result<u64, AccessError> {
         Ok(1)
     }
@@ -999,18 +1002,18 @@ async fn command_standing_distinguishes_comment_only_shares_from_other_drive_ref
 #[tokio::test]
 async fn an_owners_window_lists_and_reads_a_chat_shared_with_the_owner_person() {
     struct PanelStandingForOwner;
-    impl nessa_auth::application::group_admin::GroupClosureReader for PanelStandingForOwner {
+    impl nessa_auth_ports::application::group_admin::GroupClosureReader for PanelStandingForOwner {
         fn closure(
             &self,
             _: &OrganizationId,
             principal: &PrincipalId,
-        ) -> Result<nessa_auth::application::group_admin::GroupClosure, AccessError> {
+        ) -> Result<nessa_auth_ports::application::group_admin::GroupClosure, AccessError> {
             let stands_for = if principal.as_str() == "surface:nessa-panel" {
                 Some(PrincipalId::new("pe_owner").unwrap())
             } else {
                 None
             };
-            Ok(nessa_auth::application::group_admin::GroupClosure {
+            Ok(nessa_auth_ports::application::group_admin::GroupClosure {
                 revision: 1,
                 groups: Vec::new(),
                 stands_for,

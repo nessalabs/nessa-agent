@@ -7,7 +7,7 @@ use crate::conversation::{
 };
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
-use nessa_auth::domain::{OrganizationId, Owner, PrincipalId, ResourceId};
+use nessa_auth::{domain::OrganizationId, domain::Owner, domain::PrincipalId, domain::ResourceId};
 use nessa_away::{
     application::{chats::SaveLeaving, Asker, ChatStands, ChatsHere},
     domain::{ApprovalMode, AwayError, ChatCard, ChatRoot},

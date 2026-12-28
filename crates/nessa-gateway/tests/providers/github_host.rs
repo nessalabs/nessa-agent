@@ -1,5 +1,5 @@
 use super::*;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::{domain::OrganizationId, domain::PrincipalId};
 use nessa_issues::application::{
     GithubSource, IssueFuture, IssueStore, MirrorCard, MirrorLinkRow, MirrorPage, MirrorRefusal,
     PageEffect, ScopeRow, ScopeSet, SourceKind, SourceStore, GITHUB_REGISTRATION,

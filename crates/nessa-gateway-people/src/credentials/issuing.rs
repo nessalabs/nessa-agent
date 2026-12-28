@@ -1,9 +1,12 @@
 use async_trait::async_trait;
-use nessa_auth::application::credential_admin::{
-    CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest, IssueWindowRequest,
-    ListCredentialsRequest,
-};
 use nessa_auth::domain::CredentialId;
+use nessa_auth::{
+    application::credential_admin::CredentialIssuePurpose,
+    application::credential_admin::IssueCredentialOutcome,
+    application::credential_admin::IssueCredentialRequest,
+    application::credential_admin::IssueWindowRequest,
+    application::credential_admin::ListCredentialsRequest,
+};
 use nessa_contract_people::methods::{
     CredentialsIssue, CredentialsIssueAnswer, CredentialsIssueForWindow, CredentialsList,
 };

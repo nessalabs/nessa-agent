@@ -5,11 +5,15 @@ fn orgs(store: &SignInStore) -> OrganizationStore {
     OrganizationStore::new(Arc::clone(store.file()))
 }
 use super::*;
-use nessa_auth::application::credential_registry::{CredentialRegistryFault, RegistryInvariant};
-use nessa_auth::application::group_admin::{
-    GroupAdmin, GroupChangeRequest, OwnerWorkStores, WorkStore,
+use nessa_auth::{
+    application::credential_registry::CredentialRegistryFault,
+    application::credential_registry::RegistryInvariant,
 };
-use nessa_auth::domain::{GroupChange, GroupName};
+use nessa_auth::{
+    application::group_admin::GroupAdmin, application::group_admin::GroupChangeRequest,
+    application::group_admin::OwnerWorkStores, application::group_admin::WorkStore,
+};
+use nessa_auth::{domain::GroupChange, domain::GroupName};
 use std::sync::Arc;
 
 use crate::offer_policy::cedar::CedarOfferPolicyEvaluator;

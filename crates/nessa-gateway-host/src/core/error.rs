@@ -1,7 +1,10 @@
 use super::ShutdownFailure;
 use crate::env::EnvironmentError;
-use nessa_auth::application::credential_registry::{CredentialRegistryAuditError, LocalStoreError};
-use nessa_auth::application::pairing::PrivateStateError;
+use nessa_auth::{
+    application::credential_registry::CredentialRegistryAuditError,
+    application::credential_registry::LocalStoreError,
+};
+use nessa_auth_pairing::application::pairing::PrivateStateError;
 #[cfg(test)]
 use nessa_conversation::application::ConversationError;
 use nessa_data::local::{rusqlite, OpenError};

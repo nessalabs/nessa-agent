@@ -1,8 +1,8 @@
 use super::record::EnterpriseRecord;
 use super::values::{OrgPolicy, PersonId, Revision};
 use nessa_auth::domain::org_statement::MAX_ORG_KEYS;
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{DomainError, GroupId, GroupName, OrganizationId};
+use nessa_auth::{domain::DomainError, domain::GroupId, domain::GroupName, domain::OrganizationId};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};
 

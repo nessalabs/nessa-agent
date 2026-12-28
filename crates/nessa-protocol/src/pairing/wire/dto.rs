@@ -1,10 +1,14 @@
 use super::{NativePairingStatus, NativeWireError, RecordCarrierMode};
-use nessa_auth::domain::{
-    pairing::{
-        AttemptFailure, AttemptId, AttemptOutcome, ConsentClass, ConsentIntentId, DisclosedConsent,
-        IntroductionRefusal, InvitationId, PairingError, PublicIntent, TerminalCause,
-    },
-    Action, AudienceId, CredentialId, Grant, OrganizationId, Resource, ResourceId,
+use nessa_auth_pairing::{
+    domain::pairing::AttemptFailure, domain::pairing::AttemptId, domain::pairing::AttemptOutcome,
+    domain::pairing::ConsentClass, domain::pairing::ConsentIntentId,
+    domain::pairing::DisclosedConsent, domain::pairing::IntroductionRefusal,
+    domain::pairing::InvitationId, domain::pairing::PairingError, domain::pairing::PublicIntent,
+    domain::pairing::TerminalCause,
+};
+use nessa_auth_ports::{
+    domain::Action, domain::AudienceId, domain::CredentialId, domain::Grant,
+    domain::OrganizationId, domain::Resource, domain::ResourceId,
 };
 use nessa_product_values::shapes::RecordScope;
 use serde::{Deserialize, Serialize};

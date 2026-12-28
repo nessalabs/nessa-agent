@@ -3,9 +3,10 @@ use crate::conversation::application::{
     PassiveRead, RecordReadError, RecordReadLease, RecordReadOperation, RecordReadValue,
 };
 use crate::product::state::ProductRouteState;
-use nessa_auth::application::{
-    ports::{CredentialEvidence, CredentialVerifier},
-    session::{AuthenticateSession, AuthenticatedSession, ReadCurrentSession},
+use nessa_auth::{
+    application::ports::CredentialEvidence, application::ports::CredentialVerifier,
+    application::session::AuthenticateSession, application::session::AuthenticatedSession,
+    application::session::ReadCurrentSession,
 };
 use nessa_contract_sessions::{
     limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS},

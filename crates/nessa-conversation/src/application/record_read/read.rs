@@ -1,5 +1,5 @@
 use super::super::{AdmitPassiveRead, PassiveRead};
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::read_scope::{
     passive_read_selector, validate_record_selector, ReadRefusal, ReceiverReadScope,

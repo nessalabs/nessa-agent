@@ -11,8 +11,11 @@ use crate::conversation::application::{
 use crate::conversation::domain::{
     Capabilities, Conversation, ShareAccess, ToolPolicy, ToolPreset,
 };
-use nessa_auth::application::dto::{CredentialGrantDto, CredentialMetadataDto, ResourceDto};
-use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
+use nessa_auth::{
+    application::dto::CredentialGrantDto, application::dto::CredentialMetadataDto,
+    application::dto::ResourceDto,
+};
+use nessa_auth::{domain::CredentialId, domain::OrganizationId, domain::PrincipalId};
 use nessa_backup::application::{
     capture_fences, DeletionLogStore, ExportClock, FenceSource, InventoryFailure, LogStoreError,
     MutationAdmission,

@@ -4,7 +4,9 @@ use crate::conversation::application::{
     AdmitPassiveRead, ReadRecords, RecordReadError, RecordReadLease, RecordReadOperation,
     RecordReadValue,
 };
-use nessa_auth::application::{authorization::AuthorizeAction, session::AuthenticatedSession};
+use nessa_auth::{
+    application::authorization::AuthorizeAction, application::session::AuthenticatedSession,
+};
 use nessa_product_codecs::record_read;
 use nessa_protocol::product::passive_read::{decode_epoch, ReadEncodeError, ReadWireError};
 use nessa_session_view::domain::ConversationId;

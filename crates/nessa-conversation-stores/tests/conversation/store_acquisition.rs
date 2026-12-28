@@ -1,6 +1,6 @@
 use super::{conversation, summary, text};
 use crate::domain::Conversation;
-use nessa_auth::domain::MAX_IDENTIFIER_BYTES;
+use nessa_auth_ports::domain::MAX_IDENTIFIER_BYTES;
 use nessa_data::local::rusqlite::{params, types::Value, Connection};
 use nessa_session_view::domain::{ConversationModelId, ConversationPreview, ConversationTitle};
 use nessa_sync::replication::domain::MAX_ID_BYTES;

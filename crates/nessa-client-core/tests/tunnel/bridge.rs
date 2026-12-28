@@ -29,49 +29,49 @@ async fn edge(serve: fn(TcpStream)) -> TunnelAddress {
 
 struct HeldSecret([u8; 32]);
 
-impl nessa_auth::application::pairing::ClientPendingStore for HeldSecret {
+impl nessa_auth_pairing::application::pairing::ClientPendingStore for HeldSecret {
     fn load_pending(
         &self,
     ) -> Result<
-        Option<nessa_auth::application::pairing::PendingEnrollment>,
-        nessa_auth::application::pairing::PrivateStateError,
+        Option<nessa_auth_pairing::application::pairing::PendingEnrollment>,
+        nessa_auth_pairing::application::pairing::PrivateStateError,
     > {
         Ok(None)
     }
     fn load_credential(
         &self,
     ) -> Result<
-        Option<nessa_auth::application::pairing::DeviceCredential>,
-        nessa_auth::application::pairing::PrivateStateError,
+        Option<nessa_auth_pairing::application::pairing::DeviceCredential>,
+        nessa_auth_pairing::application::pairing::PrivateStateError,
     > {
         Ok(None)
     }
     fn save_credential(
         &self,
-        _: &nessa_auth::domain::CredentialId,
-        _: &nessa_auth::domain::ResourceId,
-        _: nessa_auth::domain::pairing::PublicIntent,
-    ) -> Result<(), nessa_auth::application::pairing::PrivateStateError> {
+        _: &nessa_auth_ports::domain::CredentialId,
+        _: &nessa_auth_ports::domain::ResourceId,
+        _: nessa_auth_pairing::domain::pairing::PublicIntent,
+    ) -> Result<(), nessa_auth_pairing::application::pairing::PrivateStateError> {
         Ok(())
     }
     fn end_enrollment(
         &self,
-        _: nessa_auth::domain::pairing::PublicIntent,
-    ) -> Result<(), nessa_auth::application::pairing::PrivateStateError> {
+        _: nessa_auth_pairing::domain::pairing::PublicIntent,
+    ) -> Result<(), nessa_auth_pairing::application::pairing::PrivateStateError> {
         Ok(())
     }
     fn save_pending(
         &self,
-        _: &nessa_auth::application::pairing::PrivateKeyMaterial,
+        _: &nessa_auth_pairing::application::pairing::PrivateKeyMaterial,
         _: &[u8; 44],
-        _: nessa_auth::domain::pairing::PublicIntent,
-        _: Option<nessa_auth::domain::pairing::PublicIntent>,
-    ) -> Result<(), nessa_auth::application::pairing::PrivateStateError> {
+        _: nessa_auth_pairing::domain::pairing::PublicIntent,
+        _: Option<nessa_auth_pairing::domain::pairing::PublicIntent>,
+    ) -> Result<(), nessa_auth_pairing::application::pairing::PrivateStateError> {
         Ok(())
     }
     fn load_tunnel_secret(
         &self,
-    ) -> Result<Option<[u8; 32]>, nessa_auth::application::pairing::PrivateStateError> {
+    ) -> Result<Option<[u8; 32]>, nessa_auth_pairing::application::pairing::PrivateStateError> {
         Ok(Some(self.0))
     }
 }
@@ -201,28 +201,31 @@ struct Paired {
     secret: [u8; 32],
 }
 
-impl nessa_auth::application::pairing::ClientPendingStore for Paired {
+impl nessa_auth_pairing::application::pairing::ClientPendingStore for Paired {
     fn load_pending(
         &self,
     ) -> Result<
-        Option<nessa_auth::application::pairing::PendingEnrollment>,
-        nessa_auth::application::pairing::PrivateStateError,
+        Option<nessa_auth_pairing::application::pairing::PendingEnrollment>,
+        nessa_auth_pairing::application::pairing::PrivateStateError,
     > {
         Ok(None)
     }
     fn load_credential(
         &self,
     ) -> Result<
-        Option<nessa_auth::application::pairing::DeviceCredential>,
-        nessa_auth::application::pairing::PrivateStateError,
+        Option<nessa_auth_pairing::application::pairing::DeviceCredential>,
+        nessa_auth_pairing::application::pairing::PrivateStateError,
     > {
-        use nessa_auth::application::pairing::{
-            DeviceCredential, PendingEnrollment, PrivateKeyMaterial,
+        use nessa_auth_pairing::{
+            application::pairing::DeviceCredential, application::pairing::PendingEnrollment,
+            application::pairing::PrivateKeyMaterial,
         };
-        use nessa_auth::domain::{
-            pairing::{AttemptId, ConsentClass, ConsentIntentId, InvitationId, PublicIntent},
-            CredentialId, ResourceId,
+        use nessa_auth_pairing::{
+            domain::pairing::AttemptId, domain::pairing::ConsentClass,
+            domain::pairing::ConsentIntentId, domain::pairing::InvitationId,
+            domain::pairing::PublicIntent,
         };
+        use nessa_auth_ports::{domain::CredentialId, domain::ResourceId};
         let intent = PublicIntent::new(
             InvitationId::new([1; InvitationId::LENGTH]),
             AttemptId::new([2; AttemptId::LENGTH]),
@@ -245,30 +248,30 @@ impl nessa_auth::application::pairing::ClientPendingStore for Paired {
     }
     fn save_credential(
         &self,
-        _: &nessa_auth::domain::CredentialId,
-        _: &nessa_auth::domain::ResourceId,
-        _: nessa_auth::domain::pairing::PublicIntent,
-    ) -> Result<(), nessa_auth::application::pairing::PrivateStateError> {
+        _: &nessa_auth_ports::domain::CredentialId,
+        _: &nessa_auth_ports::domain::ResourceId,
+        _: nessa_auth_pairing::domain::pairing::PublicIntent,
+    ) -> Result<(), nessa_auth_pairing::application::pairing::PrivateStateError> {
         Ok(())
     }
     fn end_enrollment(
         &self,
-        _: nessa_auth::domain::pairing::PublicIntent,
-    ) -> Result<(), nessa_auth::application::pairing::PrivateStateError> {
+        _: nessa_auth_pairing::domain::pairing::PublicIntent,
+    ) -> Result<(), nessa_auth_pairing::application::pairing::PrivateStateError> {
         Ok(())
     }
     fn save_pending(
         &self,
-        _: &nessa_auth::application::pairing::PrivateKeyMaterial,
+        _: &nessa_auth_pairing::application::pairing::PrivateKeyMaterial,
         _: &[u8; 44],
-        _: nessa_auth::domain::pairing::PublicIntent,
-        _: Option<nessa_auth::domain::pairing::PublicIntent>,
-    ) -> Result<(), nessa_auth::application::pairing::PrivateStateError> {
+        _: nessa_auth_pairing::domain::pairing::PublicIntent,
+        _: Option<nessa_auth_pairing::domain::pairing::PublicIntent>,
+    ) -> Result<(), nessa_auth_pairing::application::pairing::PrivateStateError> {
         Ok(())
     }
     fn load_tunnel_secret(
         &self,
-    ) -> Result<Option<[u8; 32]>, nessa_auth::application::pairing::PrivateStateError> {
+    ) -> Result<Option<[u8; 32]>, nessa_auth_pairing::application::pairing::PrivateStateError> {
         Ok(Some(self.secret))
     }
 }
@@ -323,9 +326,9 @@ fn scripted_relay_seen(
     )
 }
 
-fn gateway() -> nessa_auth::adapters::pairing::NativeIdentity {
-    use nessa_auth::adapters::pairing::NativeIdentity;
-    use nessa_auth::application::pairing::PrivateKeyMaterial;
+fn gateway() -> nessa_auth_pairing::adapters::pairing::NativeIdentity {
+    use nessa_auth_pairing::adapters::pairing::NativeIdentity;
+    use nessa_auth_pairing::application::pairing::PrivateKeyMaterial;
     NativeIdentity::restore(PrivateKeyMaterial::new(zeroize::Zeroizing::new([4; 32]))).unwrap()
 }
 
@@ -476,20 +479,20 @@ struct PairedOptionalSecret {
     secret: Option<[u8; 32]>,
 }
 
-impl nessa_auth::application::pairing::ClientPendingStore for PairedOptionalSecret {
+impl nessa_auth_pairing::application::pairing::ClientPendingStore for PairedOptionalSecret {
     fn load_pending(
         &self,
     ) -> Result<
-        Option<nessa_auth::application::pairing::PendingEnrollment>,
-        nessa_auth::application::pairing::PrivateStateError,
+        Option<nessa_auth_pairing::application::pairing::PendingEnrollment>,
+        nessa_auth_pairing::application::pairing::PrivateStateError,
     > {
         Ok(None)
     }
     fn load_credential(
         &self,
     ) -> Result<
-        Option<nessa_auth::application::pairing::DeviceCredential>,
-        nessa_auth::application::pairing::PrivateStateError,
+        Option<nessa_auth_pairing::application::pairing::DeviceCredential>,
+        nessa_auth_pairing::application::pairing::PrivateStateError,
     > {
         Paired {
             pin: self.pin,
@@ -499,30 +502,30 @@ impl nessa_auth::application::pairing::ClientPendingStore for PairedOptionalSecr
     }
     fn save_credential(
         &self,
-        _: &nessa_auth::domain::CredentialId,
-        _: &nessa_auth::domain::ResourceId,
-        _: nessa_auth::domain::pairing::PublicIntent,
-    ) -> Result<(), nessa_auth::application::pairing::PrivateStateError> {
+        _: &nessa_auth_ports::domain::CredentialId,
+        _: &nessa_auth_ports::domain::ResourceId,
+        _: nessa_auth_pairing::domain::pairing::PublicIntent,
+    ) -> Result<(), nessa_auth_pairing::application::pairing::PrivateStateError> {
         Ok(())
     }
     fn end_enrollment(
         &self,
-        _: nessa_auth::domain::pairing::PublicIntent,
-    ) -> Result<(), nessa_auth::application::pairing::PrivateStateError> {
+        _: nessa_auth_pairing::domain::pairing::PublicIntent,
+    ) -> Result<(), nessa_auth_pairing::application::pairing::PrivateStateError> {
         Ok(())
     }
     fn save_pending(
         &self,
-        _: &nessa_auth::application::pairing::PrivateKeyMaterial,
+        _: &nessa_auth_pairing::application::pairing::PrivateKeyMaterial,
         _: &[u8; 44],
-        _: nessa_auth::domain::pairing::PublicIntent,
-        _: Option<nessa_auth::domain::pairing::PublicIntent>,
-    ) -> Result<(), nessa_auth::application::pairing::PrivateStateError> {
+        _: nessa_auth_pairing::domain::pairing::PublicIntent,
+        _: Option<nessa_auth_pairing::domain::pairing::PublicIntent>,
+    ) -> Result<(), nessa_auth_pairing::application::pairing::PrivateStateError> {
         Ok(())
     }
     fn load_tunnel_secret(
         &self,
-    ) -> Result<Option<[u8; 32]>, nessa_auth::application::pairing::PrivateStateError> {
+    ) -> Result<Option<[u8; 32]>, nessa_auth_pairing::application::pairing::PrivateStateError> {
         Ok(self.secret)
     }
 }

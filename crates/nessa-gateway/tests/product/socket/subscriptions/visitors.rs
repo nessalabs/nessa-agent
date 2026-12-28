@@ -1,13 +1,10 @@
 use super::*;
 use crate::product::visitor::{VisitorDial, VisitorRuntime};
 use nessa_agent_ports::agent_execution::permissions::IdlePermissionRules;
-use nessa_auth::application::org_publication::{
-    LeaveOutcome, LeaveRequest, OrganizationRegistry, OrganizationSnapshot, RuleChangeError,
-    RuleChangeRequest,
-};
+use nessa_auth::{application::org_publication::LeaveOutcome, application::org_publication::LeaveRequest, application::org_publication::OrganizationRegistry, application::org_publication::OrganizationSnapshot, application::org_publication::RuleChangeError, application::org_publication::RuleChangeRequest};
 use nessa_auth::application::ports::RegistryFence;
 use nessa_auth::application::session::SessionJournal;
-use nessa_auth::domain::org_statement::{CLOCK_SKEW_MS, MAX_SESSION_LIFE_MS};
+use nessa_auth::{domain::org_statement::CLOCK_SKEW_MS, domain::org_statement::MAX_SESSION_LIFE_MS};
 use nessa_auth::domain::PersonName;
 use nessa_conversation::application::{
     BrowserAudit, BrowserAuditRecord, ConversationFuture, EffectLink, EffectLinkFault,

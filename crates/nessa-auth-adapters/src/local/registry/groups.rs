@@ -11,21 +11,20 @@ impl GroupStore {
     }
 }
 use nessa_auth::{
-    application::{
-        app_credential::is_app_principal,
-        credential_registry::{CredentialRegistryFault, RegistryInvariant},
-        dto::{InitiatorDto, MembershipStateDto, PrincipalKindDto},
-        group_admin::{
-            GroupAdmin, GroupAdminError, GroupChangeOutcome, GroupChangeRequest, GroupClosure,
-            GroupClosureReader, GroupMember, GroupsView, OwnerReach, OwnerWorkStores, ReachedGroup,
-            ReachingPerson,
-        },
-        ports::{AccessError, PortFuture},
-    },
-    domain::{
-        Group, GroupChange, GroupId, GroupName, GroupRefusal, GroupStatus, GroupTree, MembershipId,
-        OrganizationId, Owner, OwnerRef, PrincipalId,
-    },
+    application::app_credential::is_app_principal,
+    application::credential_registry::CredentialRegistryFault,
+    application::credential_registry::RegistryInvariant, application::dto::InitiatorDto,
+    application::dto::MembershipStateDto, application::dto::PrincipalKindDto,
+    application::group_admin::GroupAdmin, application::group_admin::GroupAdminError,
+    application::group_admin::GroupChangeOutcome, application::group_admin::GroupChangeRequest,
+    application::group_admin::GroupClosure, application::group_admin::GroupClosureReader,
+    application::group_admin::GroupMember, application::group_admin::GroupsView,
+    application::group_admin::OwnerReach, application::group_admin::OwnerWorkStores,
+    application::group_admin::ReachedGroup, application::group_admin::ReachingPerson,
+    application::ports::AccessError, application::ports::PortFuture, domain::Group,
+    domain::GroupChange, domain::GroupId, domain::GroupName, domain::GroupRefusal,
+    domain::GroupStatus, domain::GroupTree, domain::MembershipId, domain::OrganizationId,
+    domain::Owner, domain::OwnerRef, domain::PrincipalId,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};

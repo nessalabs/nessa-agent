@@ -4,7 +4,7 @@
 //! private state directory it names. Online commands take no cache argument:
 //! the profile's cache is the only one a Terminal status can purge, so no
 //! other cache can be left holding a revoked device's data (design row PC3).
-use nessa_auth::adapters::pairing::FilePairingState;
+use nessa_auth_pairing::adapters::pairing::FilePairingState;
 use nessa_local_storage::OpenMode;
 use serde::Deserialize;
 use std::{

@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use nessa_agent_launch::protocol::OriginKind;
-use nessa_auth::domain::{GroupId, GroupStatus};
+use nessa_auth_ports::{domain::GroupId, domain::GroupStatus};
 use nessa_contract_machines::methods::{UsageListModelRequests, UsageListModelRequestsError};
 use nessa_contract_machines::shapes::{
     ModelProviderName, ModelUsageOutcome, ModelUsageRow, ModelUsageTokens,

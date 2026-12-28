@@ -1,5 +1,5 @@
 use super::{ConversationCaller, ConversationFuture};
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
 use nessa_workspace_windows::WindowAction;
 

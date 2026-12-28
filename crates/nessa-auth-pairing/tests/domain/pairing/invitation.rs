@@ -1,10 +1,9 @@
-use nessa_auth::domain::{
-    pairing::{
-        validate_pairing_collection, AttemptFailure, AttemptId, AttemptOutcome, ConsentClass,
-        ConsentIntent, ConsentIntentId, DeviceKey, InvitationId, PairingError, PairingEvent,
-        PairingInitiator, PairingPhase, PairingPolicy, PairingRecord, TerminalCause,
-        MAX_LIVE_PAIRINGS,
-    },
+use nessa_auth_pairing::domain::pairing::{
+    validate_pairing_collection, AttemptFailure, AttemptId, AttemptOutcome, ConsentClass,
+    ConsentIntent, ConsentIntentId, DeviceKey, InvitationId, PairingError, PairingEvent,
+    PairingInitiator, PairingPhase, PairingPolicy, PairingRecord, TerminalCause, MAX_LIVE_PAIRINGS,
+};
+use nessa_auth_ports::domain::{
     AudienceId, Credential, CredentialId, CredentialLifecycle, CredentialTransition, Initiator,
     IssuanceCause, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId, Supersession,
     TransitionCause,

@@ -3,13 +3,12 @@ use crate::{
     native_nessa_cloud::NativeCloudError, native_product::NativeProductFailure,
     session::SessionFailure,
 };
-use nessa_auth::{
-    adapters::pairing::PairingCryptoError,
-    application::pairing::{
-        GatewayPublicationState, PairingWorkerFault, PrivatePublicationEffect,
-        PrivatePublicationError, PrivatePublicationStep, PrivateStateError, PrivateStorageFailure,
-    },
-    domain::pairing::{IntroductionRefusal, PairingError},
+use nessa_auth_pairing::{
+    adapters::pairing::PairingCryptoError, application::pairing::GatewayPublicationState,
+    application::pairing::PairingWorkerFault, application::pairing::PrivatePublicationEffect,
+    application::pairing::PrivatePublicationError, application::pairing::PrivatePublicationStep,
+    application::pairing::PrivateStateError, application::pairing::PrivateStorageFailure,
+    domain::pairing::IntroductionRefusal, domain::pairing::PairingError,
 };
 use nessa_client_core::{pairing::NativeClientError, retained::ReadFailure};
 use nessa_protocol::pairing::wire::NativeWireError;

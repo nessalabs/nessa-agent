@@ -3,7 +3,7 @@ use crate::application::{
     ContextDrop, ConversationError, ConversationFuture, McpAppAsk, McpAppAuditPhase,
     McpAppInitiator, McpAppRef,
 };
-use nessa_auth::domain::OrganizationId;
+use nessa_auth_ports::domain::OrganizationId;
 use nessa_conversation_core::ConversationId;
 use std::sync::{Mutex, PoisonError};
 

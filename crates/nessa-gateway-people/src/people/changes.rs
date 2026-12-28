@@ -1,7 +1,7 @@
 use async_trait::async_trait;
-use nessa_auth::application::hosted_people::{InviteId, InviteRequest};
 use nessa_auth::application::people_admin::PersonRenameRequest;
-use nessa_auth::domain::{NormalizedEmail, PersonName, PrincipalId};
+use nessa_auth::{application::hosted_people::InviteId, application::hosted_people::InviteRequest};
+use nessa_auth::{domain::NormalizedEmail, domain::PersonName, domain::PrincipalId};
 use nessa_contract_people::methods::{
     InvitesCreate, InvitesCreateError, InvitesRevoke, InvitesRevokeError, PeopleRemove,
     PeopleRemoveError, PeopleRename, PeopleRenameError, PeopleRestore, PeopleRestoreError,

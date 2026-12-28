@@ -67,7 +67,7 @@ fn calling(who: &str, request: &str) -> ConversationCaller {
     let who = person(who);
     ConversationCaller {
         organization_id: OrganizationId::new(&who.organization_id).unwrap(),
-        principal_id: nessa_auth::domain::PrincipalId::new(&who.principal_id).unwrap(),
+        principal_id: nessa_auth_ports::domain::PrincipalId::new(&who.principal_id).unwrap(),
         surface_id: who.credential_id,
         action_id: request.into(),
         person: None,
@@ -149,8 +149,8 @@ impl Here {
                 person,
                 surface: "desktop".into(),
             },
-            organization: nessa_auth::domain::OrganizationId::new("organization").unwrap(),
-            app: nessa_auth::domain::AppNamespace::DEFAULT,
+            organization: nessa_auth_ports::domain::OrganizationId::new("organization").unwrap(),
+            app: nessa_auth_ports::domain::AppNamespace::DEFAULT,
         };
         let joined = self.docs.join(&doc, typist, None).await.unwrap();
         let mut copy = YrsMerge.open(joined.live.writer).unwrap();
@@ -243,9 +243,9 @@ impl Here {
 
     async fn everything(&self, who: &str) -> usize {
         let writer = person(who);
-        let owner = nessa_auth::domain::Owner::person(
+        let owner = nessa_auth_ports::domain::Owner::person(
             OrganizationId::new(&writer.organization_id).unwrap(),
-            nessa_auth::domain::PrincipalId::new(&writer.principal_id).unwrap(),
+            nessa_auth_ports::domain::PrincipalId::new(&writer.principal_id).unwrap(),
         );
         self.store.owned(owner, None, 100).await.unwrap().len()
     }
@@ -349,9 +349,9 @@ async fn spec_pagebuild_022_an_artifact_that_got_a_page_of_its_own_is_left_alone
             .next(Operation::Live, Fault::NeverSent);
     }
     assert!(here.take("ana", "take-1", "<p>one</p>").await.is_err());
-    let owner = nessa_auth::domain::Owner::person(
+    let owner = nessa_auth_ports::domain::Owner::person(
         OrganizationId::new("organization").unwrap(),
-        nessa_auth::domain::PrincipalId::new("ana").unwrap(),
+        nessa_auth_ports::domain::PrincipalId::new("ana").unwrap(),
     );
     let first = here.store.owned(owner, None, 100).await.unwrap()[0].id;
     let page = nessa_publish::domain::PageRecord {

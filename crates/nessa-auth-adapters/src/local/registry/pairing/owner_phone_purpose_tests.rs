@@ -1,6 +1,7 @@
 use super::*;
 use nessa_auth::application::credential_admin::ListCredentialsRequest;
-use nessa_auth::application::{pairing::OwnerPhonePurposeSource, ports::IssuePath};
+use nessa_auth::application::ports::IssuePath;
+use nessa_auth_pairing::application::pairing::OwnerPhonePurposeSource;
 fn active_signed(f: &SignedFixture) -> PairingRecord {
     let approved = ready(f.devices.authorize_owner_phone(
         &f.initial,
@@ -334,7 +335,9 @@ fn purpose_refuses_revision_changed_after_current_session_snapshot() {
 mod original_projection;
 #[test]
 fn a_credential_says_what_it_was_issued_to_even_after_revocation() {
-    use nessa_auth::application::pairing::{CredentialDevice, CredentialDeviceSource};
+    use nessa_auth_pairing::{
+        application::pairing::CredentialDevice, application::pairing::CredentialDeviceSource,
+    };
     let device = |store: &SignInStore, id: &str| {
         ready(
             DeviceStore::new(Arc::clone(store.file()))

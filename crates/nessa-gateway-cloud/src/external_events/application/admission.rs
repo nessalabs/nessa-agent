@@ -3,13 +3,11 @@ use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_agent_ports::agent_execution::commands::{
     CreationStorage, MutationFailure, MutationOutcome,
 };
-use nessa_auth::{
-    application::{
-        authorization::AuthorizeAction,
-        ports::{AccessError, AccessReader, Clock, Decision, PolicyEvaluator},
-        session::AuthenticatedSession,
-    },
-    domain::{Action, Resource},
+use nessa_auth_ports::{
+    application::authorization::AuthorizeAction, application::ports::AccessError,
+    application::ports::AccessReader, application::ports::Clock, application::ports::Decision,
+    application::ports::PolicyEvaluator, application::session::AuthenticatedSession,
+    domain::Action, domain::Resource,
 };
 use nessa_conversation::application::{
     ConversationCaller, ConversationError, ConversationService, SubmissionMode, SubmittedMessage,

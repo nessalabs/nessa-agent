@@ -16,15 +16,22 @@ use crate::infrastructure::cedar::CedarEnterprisePolicy;
 use crate::infrastructure::memory::MemoryAuthority;
 use crate::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
 use async_trait::async_trait;
-use nessa_auth::application::org_publication::{
-    ExternalSignIn, LeaveOutcome, LeaveRequest, OrganizationRegistry, OrganizationSnapshot,
-    RegistryPerson, RegistryTeam, RuleChangeError, RuleChangeRequest,
+use nessa_auth::{
+    application::org_publication::ExternalSignIn, application::org_publication::LeaveOutcome,
+    application::org_publication::LeaveRequest, application::org_publication::OrganizationRegistry,
+    application::org_publication::OrganizationSnapshot,
+    application::org_publication::RegistryPerson, application::org_publication::RegistryTeam,
+    application::org_publication::RuleChangeError, application::org_publication::RuleChangeRequest,
 };
-use nessa_auth::application::ports::{AccessError, Clock, PortFuture, RegistryFence};
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{
-    DirectoryListing, GroupId, GroupName, OrganizationId, OrganizationRule, PersonName, PrincipalId,
+use nessa_auth::{
+    application::ports::AccessError, application::ports::Clock, application::ports::PortFuture,
+    application::ports::RegistryFence,
 };
+use nessa_auth::{
+    domain::DirectoryListing, domain::GroupId, domain::GroupName, domain::OrganizationId,
+    domain::OrganizationRule, domain::PersonName, domain::PrincipalId,
+};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -1866,10 +1873,14 @@ async fn link_state_save_failure_propagates_and_keeps_previous_state() {
 #[tokio::test]
 async fn spec_entid_005_first_sign_in_binds_and_second_org_same_person() {
     use super::application::{EnterpriseLinkSignIn, ViewCachePersonStandings};
-    use nessa_auth::application::identity_verifier::{
-        EnterpriseSignIn, EnterpriseSignInOutcome, ExternalIdentity, ExternalProfile, ExternalRole,
+    use nessa_auth::{
+        application::identity_verifier::EnterpriseSignIn,
+        application::identity_verifier::EnterpriseSignInOutcome,
+        application::identity_verifier::ExternalIdentity,
+        application::identity_verifier::ExternalProfile,
+        application::identity_verifier::ExternalRole,
     };
-    use nessa_auth::application::ports::{PersonStanding, PersonStandings};
+    use nessa_auth::{application::ports::PersonStanding, application::ports::PersonStandings};
 
     let setup = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
     let link = Arc::new(setup.link);
@@ -1909,8 +1920,12 @@ async fn spec_entid_005_first_sign_in_binds_and_second_org_same_person() {
 #[tokio::test]
 async fn spec_entid_012_a_sign_in_without_a_name_is_never_named_by_its_id() {
     use super::application::EnterpriseLinkSignIn;
-    use nessa_auth::application::identity_verifier::{
-        EnterpriseSignIn, EnterpriseSignInOutcome, ExternalIdentity, ExternalProfile, ExternalRole,
+    use nessa_auth::{
+        application::identity_verifier::EnterpriseSignIn,
+        application::identity_verifier::EnterpriseSignInOutcome,
+        application::identity_verifier::ExternalIdentity,
+        application::identity_verifier::ExternalProfile,
+        application::identity_verifier::ExternalRole,
     };
 
     let setup = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
@@ -2001,8 +2016,12 @@ async fn spec_entid_012_a_listing_without_a_name_keeps_the_held_one() {
 async fn spec_entid_009_sign_in_waits_for_a_first_listing_and_refuses_a_delisted_or_suspended_person(
 ) {
     use super::application::EnterpriseLinkSignIn;
-    use nessa_auth::application::identity_verifier::{
-        EnterpriseSignIn, EnterpriseSignInOutcome, ExternalIdentity, ExternalProfile, ExternalRole,
+    use nessa_auth::{
+        application::identity_verifier::EnterpriseSignIn,
+        application::identity_verifier::EnterpriseSignInOutcome,
+        application::identity_verifier::ExternalIdentity,
+        application::identity_verifier::ExternalProfile,
+        application::identity_verifier::ExternalRole,
     };
 
     let setup = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
@@ -2124,10 +2143,14 @@ async fn spec_entid_009_sign_in_waits_for_a_first_listing_and_refuses_a_delisted
 #[tokio::test]
 async fn spec_entid_006_remove_and_suspend_restore_notify_view_subscribers() {
     use super::application::{EnterpriseLinkSignIn, ViewCachePersonStandings};
-    use nessa_auth::application::identity_verifier::{
-        EnterpriseSignIn, EnterpriseSignInOutcome, ExternalIdentity, ExternalProfile, ExternalRole,
+    use nessa_auth::{
+        application::identity_verifier::EnterpriseSignIn,
+        application::identity_verifier::EnterpriseSignInOutcome,
+        application::identity_verifier::ExternalIdentity,
+        application::identity_verifier::ExternalProfile,
+        application::identity_verifier::ExternalRole,
     };
-    use nessa_auth::application::ports::{PersonStanding, PersonStandings};
+    use nessa_auth::{application::ports::PersonStanding, application::ports::PersonStandings};
 
     let setup = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
     let link = Arc::new(setup.link);

@@ -3,7 +3,7 @@ use crate::{
     application::{background_tasks::BackgroundSource, ConversationCaller},
     domain::{BackgroundCommand, TaskCause, TaskDelivery, TaskLifecycle, TaskOutcome, TaskStop},
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 fn actor() -> TaskInitiator {
     TaskInitiator::new("person".into(), "panel".into(), "delete".into()).unwrap()
 }

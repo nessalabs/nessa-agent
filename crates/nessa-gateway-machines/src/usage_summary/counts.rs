@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use nessa_auth::domain::OwnerRef;
+use nessa_auth_ports::domain::OwnerRef;
 use nessa_contract_machines::shapes::{BudgetScopeRef, UsageRow};
 use nessa_conversation::application::CreationCount;
 use nessa_issues::application::IssueActivity;

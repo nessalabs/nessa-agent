@@ -1,8 +1,10 @@
-use nessa_auth::adapters::pairing::{
-    FilePairingState, GatewayTrust, NativeIdentity, NativeTransport, OsEntropy,
+use nessa_auth::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_pairing::application::pairing::ClientPendingStore;
+use nessa_auth_pairing::{
+    adapters::pairing::FilePairingState, adapters::pairing::GatewayTrust,
+    adapters::pairing::NativeIdentity, adapters::pairing::NativeTransport,
+    adapters::pairing::OsEntropy,
 };
-use nessa_auth::application::pairing::ClientPendingStore;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_protocol::pairing::{
     encode_frame,

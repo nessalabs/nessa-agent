@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_chat_artifacts::ChatArtifacts;
 use nessa_chat_ports::{ChatCaller, ChatPortError};
 use nessa_publish::application::{ArtifactProblem, ArtifactVersion, ArtifactVersions, Caller};

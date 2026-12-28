@@ -10,8 +10,8 @@ use crate::application::{
     MAX_POLICY_REVISION, MAX_SHARE_GRANTS_PER_CONVERSATION,
 };
 use crate::domain::{Capabilities, ShareAccess, ToolChoice, ToolPolicy, ToolPreset, ToolRules};
-use nessa_auth::application::ports::AccessHold;
-use nessa_auth::domain::{CredentialId, PrincipalId, MAX_IDENTIFIER_BYTES};
+use nessa_auth_ports::application::ports::AccessHold;
+use nessa_auth_ports::{domain::CredentialId, domain::PrincipalId, domain::MAX_IDENTIFIER_BYTES};
 use nessa_conversation_core::ConversationId;
 use nessa_data::local::rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
@@ -553,7 +553,7 @@ impl ShareGrants for LocalConversationStore {
                             };
                             Some(ShareGrant {
                                 conversation_id: id.clone(),
-                                principal_id: nessa_auth::domain::PrincipalId::new(principal_id).ok()?,
+                                principal_id: nessa_auth_ports::domain::PrincipalId::new(principal_id).ok()?,
                                 receiver_id,
                                 credential_id: CredentialId::new(credential).ok()?,
                                 access: ShareAccess::new(
@@ -1482,7 +1482,7 @@ mod tests;
 mod grant_use_audit {
     use super::commit_grant_use;
     use crate::application::GrantUse;
-    use nessa_auth::domain::PrincipalId;
+    use nessa_auth_ports::domain::PrincipalId;
     use nessa_conversation_core::ConversationId;
 
     fn admitted(person: Option<&str>, revision: u64) -> GrantUse {

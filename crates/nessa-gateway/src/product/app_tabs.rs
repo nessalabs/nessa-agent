@@ -3,7 +3,7 @@ use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::application::ports::AccessError;
-use nessa_auth::application::session::{AppCallAsk, ScopedAppSession};
+use nessa_auth::{application::session::AppCallAsk, application::session::ScopedAppSession};
 use nessa_browser_contracts::page::PageUrl;
 use nessa_contract_desk::shapes::{
     TabErrorCode, TabKind, WindowOpenTabParams, WindowOpenTabResult,

@@ -1,5 +1,8 @@
 use crate::domain::{ConversationDeletion, DeletionContradiction};
-use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_auth_ports::{
+    domain::AppNamespace, domain::OrganizationId, domain::Owner, domain::OwnerRef,
+    domain::PrincipalId,
+};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId, LATEST_TIME_MS};
 use nessa_types::agents::AgentId;

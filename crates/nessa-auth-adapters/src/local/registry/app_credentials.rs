@@ -4,28 +4,24 @@ use super::{
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use nessa_auth::{
-    application::{
-        app_credential::{
-            AppCredentialBinding, AppCredentialSnapshot, AppCredentials, AppReach, AppReaches,
-            ApprovedAppIssue, IssueAppCredential,
-        },
-        credential_admin::{
-            CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
-        },
-        dto::{
-            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-            PrincipalInputDto, PrincipalKindDto, ResourceDto,
-        },
-        ports::{
-            AccessError, AccessSnapshot, Clock, CredentialEvidence, Decision, IssuePath,
-            PolicyEvaluator, PortFuture,
-        },
-        session::{AuthenticatedSession, ReadCurrentSession},
-    },
-    domain::{
-        Action, AudienceId, CredentialId, DomainError, MembershipId, OrganizationId, PrincipalId,
-        Resource, ResourceId,
-    },
+    application::app_credential::AppCredentialBinding,
+    application::app_credential::AppCredentialSnapshot,
+    application::app_credential::AppCredentials, application::app_credential::AppReach,
+    application::app_credential::AppReaches, application::app_credential::ApprovedAppIssue,
+    application::app_credential::IssueAppCredential,
+    application::credential_admin::CredentialIssuePurpose,
+    application::credential_admin::IssueCredentialOutcome,
+    application::credential_admin::IssueCredentialRequest, application::dto::CredentialGrantDto,
+    application::dto::MembershipInputDto, application::dto::MembershipRoleDto,
+    application::dto::MembershipStateDto, application::dto::PrincipalInputDto,
+    application::dto::PrincipalKindDto, application::dto::ResourceDto,
+    application::ports::AccessError, application::ports::AccessSnapshot, application::ports::Clock,
+    application::ports::CredentialEvidence, application::ports::Decision,
+    application::ports::IssuePath, application::ports::PolicyEvaluator,
+    application::ports::PortFuture, application::session::AuthenticatedSession,
+    application::session::ReadCurrentSession, domain::Action, domain::AudienceId,
+    domain::CredentialId, domain::DomainError, domain::MembershipId, domain::OrganizationId,
+    domain::PrincipalId, domain::Resource, domain::ResourceId,
 };
 use nessa_types::app_identity::ExtensionAppId;
 use serde::{Deserialize, Serialize};
@@ -563,21 +559,24 @@ mod tests {
     use super::*;
     use crate::cedar::CedarPolicyEvaluator;
     use nessa_auth::application::app_credential::AppRights;
-    use nessa_auth::application::dto::{RevocationCauseDto, SupersessionDto, TransitionCauseDto};
     use nessa_auth::application::group_admin::GroupClosureReader;
-    use nessa_auth::application::{
-        ports::{
-            PersonStanding, PersonStandings, PortFuture, SessionEvidence, SessionVerifier,
-            VerifiedSessionCredential,
-        },
-        session::{
-            AdmitAppCall, AdmitAppUsage, AppCallAsk, AppCallFacts, AppUsage,
-            AuthenticateAppSession, AuthenticateSession, ReadCurrentAppSession, ResumeSession,
-        },
+    use nessa_auth::{
+        application::dto::RevocationCauseDto, application::dto::SupersessionDto,
+        application::dto::TransitionCauseDto,
     };
     use nessa_auth::{
-        application::ports::AccessReader,
-        domain::{AudienceId, AuthContext, IssuanceCause},
+        application::ports::AccessReader, domain::AudienceId, domain::AuthContext,
+        domain::IssuanceCause,
+    };
+    use nessa_auth::{
+        application::ports::PersonStanding, application::ports::PersonStandings,
+        application::ports::PortFuture, application::ports::SessionEvidence,
+        application::ports::SessionVerifier, application::ports::VerifiedSessionCredential,
+        application::session::AdmitAppCall, application::session::AdmitAppUsage,
+        application::session::AppCallAsk, application::session::AppCallFacts,
+        application::session::AppUsage, application::session::AuthenticateAppSession,
+        application::session::AuthenticateSession, application::session::ReadCurrentAppSession,
+        application::session::ResumeSession,
     };
     use nessa_types::app_rights::{
         AppMethodRight, AppRightAccess as Access, AppRightGroup as Group, AppRightReach as Reach,

@@ -7,9 +7,12 @@ mod shapes;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::application::credential_admin::{CredentialAdmin, WindowCredentials};
-use nessa_auth::application::ports::{AccessReader, Clock};
-use nessa_auth::domain::{AudienceId, CredentialId};
+use nessa_auth::{
+    application::credential_admin::CredentialAdmin,
+    application::credential_admin::WindowCredentials,
+};
+use nessa_auth::{application::ports::AccessReader, application::ports::Clock};
+use nessa_auth::{domain::AudienceId, domain::CredentialId};
 use nessa_contract_people::methods::{
     CredentialsCreateLoginCode, CredentialsIssue, CredentialsIssueForWindow, CredentialsList,
     CredentialsRevoke,

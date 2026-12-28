@@ -4,7 +4,7 @@ use super::ports::{ProductConnector, ProductInterrupt, ProductWake};
 use super::worker::{self, Open, Route};
 use crate::local_product::HostedAddress;
 use crate::read_only_sync::application::GatewayError;
-use nessa_auth::adapters::pairing::NativeIdentity;
+use nessa_auth_pairing::adapters::pairing::NativeIdentity;
 use nessa_product_values::shapes::ConnectionCloseReason;
 use nessa_product_values::shapes::ConnectionReady;
 use nessa_product_values::{ProductLane, TimeLimit, ORDINARY_TIME_LIMIT};

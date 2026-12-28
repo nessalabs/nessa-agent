@@ -8,7 +8,7 @@ use crate::application::{
 };
 use crate::domain::Conversation;
 use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use nessa_data::local::OpenError;

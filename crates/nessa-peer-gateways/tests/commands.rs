@@ -2,9 +2,12 @@ use super::*;
 use crate::application::{PeerAudit, PeerAuditFuture, PeerAuditRecord, PeerConnectFuture};
 use crate::infrastructure::audit::DurablePeerAudit;
 use crate::infrastructure::{AUDIT_HEADROOM, AUDIT_QUEUE};
-use nessa_auth::application::pairing::{ClientPendingStore, GatewayKeyStore, PrivateKeyMaterial};
-use nessa_auth::application::ports::Clock as WallClock;
-use nessa_auth::domain::AudienceId;
+use nessa_auth_pairing::{
+    application::pairing::ClientPendingStore, application::pairing::GatewayKeyStore,
+    application::pairing::PrivateKeyMaterial,
+};
+use nessa_auth_ports::application::ports::Clock as WallClock;
+use nessa_auth_ports::domain::AudienceId;
 use nessa_protocol::pairing::socket::WAKE_TICK;
 use nessa_protocol::relay::{GatewayKey, DIRECT_HEAD_START};
 use std::path::Path;
@@ -88,7 +91,7 @@ fn commands_with(
         audit,
         connector,
         Arc::new(|| {
-            Box::new(nessa_auth::adapters::pairing::OsEntropy) as Box<dyn EnrollmentEntropy>
+            Box::new(nessa_auth_pairing::adapters::pairing::OsEntropy) as Box<dyn EnrollmentEntropy>
         }),
     ))
 }
@@ -502,7 +505,8 @@ async fn a_command_admitted_before_shutdown_ends_with_its_outcome_and_no_effect(
     let enroll = tokio::spawn({
         let (commands, owner) = (commands.clone(), owner.clone());
         async move {
-            let code = nessa_auth::adapters::pairing::ManualCode::parse(b"ABCD-2345").unwrap();
+            let code =
+                nessa_auth_pairing::adapters::pairing::ManualCode::parse(b"ABCD-2345").unwrap();
             commands
                 .enroll("127.0.0.1:9".parse().unwrap(), None, code, &owner)
                 .await
@@ -575,7 +579,7 @@ async fn a_command_asked_after_close_is_refused_before_its_intent() {
         commands.forget(DeviceKey::new([5; 32]), &owner).await.err(),
         Some(PeerError::Unavailable)
     );
-    let code = nessa_auth::adapters::pairing::ManualCode::parse(b"ABCD-2345").unwrap();
+    let code = nessa_auth_pairing::adapters::pairing::ManualCode::parse(b"ABCD-2345").unwrap();
     assert_eq!(
         commands
             .enroll("127.0.0.1:9".parse().unwrap(), None, code, &owner)
@@ -629,7 +633,8 @@ async fn close_waits_for_a_command_holding_the_turn_and_keeps_its_outcome() {
     let enroll = tokio::spawn({
         let commands = commands.clone();
         async move {
-            let code = nessa_auth::adapters::pairing::ManualCode::parse(b"ABCD-2345").unwrap();
+            let code =
+                nessa_auth_pairing::adapters::pairing::ManualCode::parse(b"ABCD-2345").unwrap();
             commands
                 .enroll(
                     "127.0.0.1:9".parse().unwrap(),
@@ -744,9 +749,11 @@ impl PeerConnector for ThroughRelay {
 }
 
 fn relayed_record() -> (tempfile::TempDir, Arc<PeerRecords>, PeerRecord, GatewayKey) {
-    use nessa_auth::adapters::pairing::{NativeIdentity, OsEntropy};
-    use nessa_auth::domain::pairing::{
-        AttemptId, ConsentClass, ConsentIntentId, InvitationId, PublicIntent,
+    use nessa_auth_pairing::{adapters::pairing::NativeIdentity, adapters::pairing::OsEntropy};
+    use nessa_auth_pairing::{
+        domain::pairing::AttemptId, domain::pairing::ConsentClass,
+        domain::pairing::ConsentIntentId, domain::pairing::InvitationId,
+        domain::pairing::PublicIntent,
     };
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("root");
@@ -803,7 +810,7 @@ fn relay_commands(
         Arc::new(Nothing),
         connector,
         Arc::new(|| {
-            Box::new(nessa_auth::adapters::pairing::OsEntropy) as Box<dyn EnrollmentEntropy>
+            Box::new(nessa_auth_pairing::adapters::pairing::OsEntropy) as Box<dyn EnrollmentEntropy>
         }),
     )
 }
@@ -904,7 +911,7 @@ async fn follow_reset_failure_audit(durable: bool) {
         audit.clone(),
         Arc::new(Nothing),
         Arc::new(|| {
-            Box::new(nessa_auth::adapters::pairing::OsEntropy) as Box<dyn EnrollmentEntropy>
+            Box::new(nessa_auth_pairing::adapters::pairing::OsEntropy) as Box<dyn EnrollmentEntropy>
         }),
     );
     let owner = PrincipalId::new("owner").unwrap();

@@ -1,7 +1,7 @@
 use crate::core::RunError;
 use async_trait::async_trait;
-use nessa_auth::application::group_admin::{GroupAdmin, WorkStore};
 use nessa_auth::domain::OrganizationId;
+use nessa_auth::{application::group_admin::GroupAdmin, application::group_admin::WorkStore};
 use nessa_conversation_stores::infrastructure::agent_profiles::TeamProfileStore;
 use nessa_gateway::conversation::application::agent_profiles::{
     OrganizationGroups, OrganizationRoot, TeamProfiles,

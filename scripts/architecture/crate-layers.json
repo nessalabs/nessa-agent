@@ -304,12 +304,18 @@
       "whole": true
     },
     "nessa-auth": {
+      "layer": "use cases"
+    },
+    "nessa-auth-pairing": {
       "layer": "use cases",
-      "whole": true
+      "whole": true,
+      "movedFrom": "nessa-auth"
     },
     "nessa-aws-setup": {
       "layer": "use cases",
-      "beside": ["nessa-auth"],
+      "beside": [
+        "nessa-auth"
+      ],
       "whole": true
     },
     "nessa-cloud-client": {
@@ -371,7 +377,7 @@
     "nessa-client-core": {
       "layer": "use cases",
       "beside": [
-        "nessa-auth",
+        "nessa-auth-pairing",
         "nessa-product-codecs",
         "nessa-projection",
         "nessa-protocol"
@@ -384,7 +390,7 @@
         "nessa-agent-engine",
         "nessa-artifacts",
         "nessa-attachments",
-        "nessa-auth",
+        "nessa-auth-pairing",
         "nessa-browser-contracts",
         "nessa-changes",
         "nessa-mcp-authorization",
@@ -400,7 +406,7 @@
     "nessa-device-pairing": {
       "layer": "use cases",
       "beside": [
-        "nessa-auth",
+        "nessa-auth-pairing",
         "nessa-client-core",
         "nessa-peer-gateways",
         "nessa-protocol"
@@ -418,6 +424,7 @@
       "layer": "use cases",
       "beside": [
         "nessa-auth",
+        "nessa-auth-pairing",
         "nessa-secrets"
       ],
       "whole": true
@@ -487,7 +494,7 @@
     "nessa-peer-gateways": {
       "layer": "use cases",
       "beside": [
-        "nessa-auth",
+        "nessa-auth-pairing",
         "nessa-client-core",
         "nessa-protocol"
       ],
@@ -497,7 +504,7 @@
       "layer": "use cases",
       "beside": [
         "nessa-app-package",
-        "nessa-auth",
+        "nessa-auth-pairing",
         "nessa-protocol"
       ]
     },
@@ -511,7 +518,8 @@
       "layer": "use cases",
       "only": [
         "nessa-agent-launch",
-        "nessa-auth",
+        "nessa-auth-pairing",
+        "nessa-auth-ports",
         "nessa-product-values",
         "nessa-types"
       ]
@@ -665,6 +673,7 @@
       "layer": "adapters",
       "only": [
         "nessa-auth",
+        "nessa-auth-pairing",
         "nessa-browser-sessions",
         "nessa-chat-artifacts",
         "nessa-chat-ports",

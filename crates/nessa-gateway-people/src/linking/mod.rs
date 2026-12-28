@@ -7,11 +7,11 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_auth::adapters::guest_roster::GuestRoster;
-use nessa_auth::application::org_link::{LinkRefusal, OrgLink as Linked};
-use nessa_auth::application::ports::{AccessError, Clock};
 use nessa_auth::domain::org_statement::StatementRefusal;
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
+use nessa_auth::{application::org_link::LinkRefusal, application::org_link::OrgLink as Linked};
+use nessa_auth::{application::ports::AccessError, application::ports::Clock};
+use nessa_auth::{domain::OrganizationId, domain::OwnerRef, domain::PrincipalId};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_contract_people::methods::{
     GuestsDial, GuestsGetKey, GuestsHangUp, OrganizationGetLink, OrganizationLink,
     OrganizationProveGateway, OrganizationUnlink,

@@ -14,12 +14,20 @@ use nessa_artifacts::application::{
 use nessa_artifacts::domain::{
     CommentAnchor, CommentAuthorKind, CommentChange, CommentId, CommentText, WholeWriter,
 };
-use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
-use nessa_auth::application::ports::{
-    AccessError, AccessSnapshot, Decision, PolicyEvaluator, PortFuture,
+use nessa_auth_ports::{
+    application::people_admin::PersonAdmin, application::people_admin::PersonAdminError,
+    application::people_admin::PersonRenameRequest,
 };
-use nessa_auth::domain::{Action, AppNamespace, AuthContext, Owner, PersonName, Resource};
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{
+    application::ports::AccessError, application::ports::AccessSnapshot,
+    application::ports::Decision, application::ports::PolicyEvaluator,
+    application::ports::PortFuture,
+};
+use nessa_auth_ports::{
+    domain::Action, domain::AppNamespace, domain::AuthContext, domain::Owner, domain::PersonName,
+    domain::Resource,
+};
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_cloud_contract::Copy;
 use nessa_copies::application::ReadProblem;
 use nessa_copies::application::{CopiesStore, CopySource};

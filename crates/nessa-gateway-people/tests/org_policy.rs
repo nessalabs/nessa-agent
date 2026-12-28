@@ -4,9 +4,12 @@ mod world;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use nessa_auth::application::org_publication::{OrganizationSnapshot, RuleChangeError};
 use nessa_auth::application::ports::AccessError;
-use nessa_auth::domain::{DirectoryListing, OrganizationRule};
+use nessa_auth::{
+    application::org_publication::OrganizationSnapshot,
+    application::org_publication::RuleChangeError,
+};
+use nessa_auth::{domain::DirectoryListing, domain::OrganizationRule};
 use nessa_contract_people::methods::{OrganizationGetPolicy, OrganizationSetPolicy};
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_people::{OrgPolicyArea, RuleFollower};

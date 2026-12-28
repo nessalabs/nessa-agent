@@ -2,15 +2,14 @@ use super::credential_registry::{self, RegistryOpenContext, RegistrySource};
 use super::local_auth::SystemClock;
 use crate::{core::RunError, env::Environment};
 use nessa_auth::{
-    application::{
-        credential_admin::IssueCredentialOutcome,
-        dto::{
-            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-            OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-        },
-        ports::{Clock, Decision, GrantPolicyEvaluator, IssuePath},
-    },
-    domain::{Action, Grant, OrganizationId, PrincipalKind, Resource, ResourceId},
+    application::credential_admin::IssueCredentialOutcome, application::dto::CredentialGrantDto,
+    application::dto::MembershipInputDto, application::dto::MembershipRoleDto,
+    application::dto::MembershipStateDto, application::dto::OrganizationInputDto,
+    application::dto::PrincipalInputDto, application::dto::PrincipalKindDto,
+    application::dto::ResourceDto, application::ports::Clock, application::ports::Decision,
+    application::ports::GrantPolicyEvaluator, application::ports::IssuePath, domain::Action,
+    domain::Grant, domain::OrganizationId, domain::PrincipalKind, domain::Resource,
+    domain::ResourceId,
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth_adapters::local::{BootstrapRequest, SignInStore};

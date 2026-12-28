@@ -4,7 +4,7 @@ use super::{
 };
 use crate::domain::Creation;
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
@@ -23,7 +23,7 @@ fn owned() -> Conversation {
     Conversation::new(
         ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
         Creation::new(
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),
@@ -281,17 +281,19 @@ fn a_deleted_conversation_is_still_only_its_owners() {
             PrincipalId::new("person").unwrap(),
         ),
     ];
-    assert!(conversation.allows(&nessa_auth::domain::Owner::person(
-        owner.0.clone(),
-        owner.1.clone()
-    )));
+    assert!(
+        conversation.allows(&nessa_auth_ports::domain::Owner::person(
+            owner.0.clone(),
+            owner.1.clone()
+        ))
+    );
     let deleted = conversation.deleted(deletion("delete-1")).unwrap();
-    assert!(deleted.allows(&nessa_auth::domain::Owner::person(
+    assert!(deleted.allows(&nessa_auth_ports::domain::Owner::person(
         owner.0.clone(),
         owner.1.clone()
     )));
     for (organization, principal) in &others {
-        assert!(!deleted.allows(&nessa_auth::domain::Owner::person(
+        assert!(!deleted.allows(&nessa_auth_ports::domain::Owner::person(
             organization.clone(),
             principal.clone()
         )));
@@ -360,7 +362,7 @@ fn a_record_created_past_the_latest_time_is_refused() {
     use nessa_session_view::domain::LATEST_TIME_MS;
     let created = |at: u64| {
         Creation::new(
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),

@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 use nessa_auth::domain::org_statement::org_of_qualified;
-use nessa_auth::domain::{GroupStatus, OrganizationId, OwnerRef};
+use nessa_auth::{domain::GroupStatus, domain::OrganizationId, domain::OwnerRef};
 use nessa_contract_people::methods::{SharesRevoke, SharesSet};
 use nessa_contract_people::methods::{SharesRevokeError, SharesSetError};
 use nessa_contract_people::shapes::{

@@ -36,7 +36,7 @@ use crate::{
         RecordingTurnOriginAudit, TestClock, Unlisted, DELETION_BUDGETS,
     },
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::{domain::OrganizationId, domain::PrincipalId};
 use nessa_catalog::{
     application::{CatalogAdmission, CatalogReader},
     infrastructure::baseline,

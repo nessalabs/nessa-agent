@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::application::ports::{AccessAdmission, AccessHold};
-use nessa_auth::domain::{Owner, OwnerRef};
+use nessa_auth::{application::ports::AccessAdmission, application::ports::AccessHold};
+use nessa_auth::{domain::Owner, domain::OwnerRef};
 use nessa_contract_people::methods::OwnersSet;
 use nessa_contract_people::methods::OwnersSetError;
 use nessa_contract_people::shapes::{OwnersSetParams, OwnersSetResult};

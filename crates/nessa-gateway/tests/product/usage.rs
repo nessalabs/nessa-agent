@@ -7,7 +7,10 @@ use async_trait::async_trait;
 use nessa_agent_launch::protocol::PayerKind;
 use nessa_agent_launch::spec::EgressProvider;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_auth::{
+    domain::MembershipRole, domain::OrganizationId, domain::Owner, domain::OwnerRef,
+    domain::PrincipalId,
+};
 use nessa_conversation::application::{
     ConversationCreations, ConversationError, ConversationFuture, CreationCount,
 };

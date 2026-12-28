@@ -1,12 +1,16 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::application::ports::{
-    AccessReader, AccessSnapshot, Clock, PolicyEvaluator, PortFuture,
-};
-use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{CredentialId, MembershipRole, OrganizationId, Resource, ResourceId};
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_ports::application::session::AuthenticatedSession;
+use nessa_auth_ports::{
+    application::ports::AccessReader, application::ports::AccessSnapshot,
+    application::ports::Clock, application::ports::PolicyEvaluator, application::ports::PortFuture,
+};
+use nessa_auth_ports::{
+    domain::CredentialId, domain::MembershipRole, domain::OrganizationId, domain::Resource,
+    domain::ResourceId,
+};
 use nessa_contract_cloud::methods::{
     AccountKeyGetStatus, AccountKeyListApprovals, AccountKeyListDevices, AccountKeySetServerAccess,
     CopiesFind, CopiesGetStatus, CopiesSet,

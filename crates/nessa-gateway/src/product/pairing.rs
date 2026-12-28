@@ -1,5 +1,5 @@
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::pairing::{PairingPhase, PairingRecord};
+use nessa_auth_pairing::{domain::pairing::PairingPhase, domain::pairing::PairingRecord};
 use nessa_contract_machines::shapes::PairingWaiting;
 use nessa_device_pairing::application::OwnerError;
 use nessa_device_pairing::infrastructure::PairingRuntimeError;
@@ -59,8 +59,8 @@ pub(super) fn waiting_refusal(error: &PairingRuntimeError) -> WaitingRefusal {
 
 #[cfg(test)]
 mod tests {
-    use nessa_auth::application::pairing::PairingStoreError;
     use nessa_auth::application::ports::AccessError;
+    use nessa_auth_pairing::application::pairing::PairingStoreError;
 
     use super::*;
 

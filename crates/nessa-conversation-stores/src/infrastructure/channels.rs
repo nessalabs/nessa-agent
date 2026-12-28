@@ -8,8 +8,10 @@ use crate::domain::{
     StepPick, StepPicks, StyleRole, StyleText, TwinOf,
 };
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
-use nessa_auth::application::owner_moves::OwnerMoving;
-use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_auth_ports::application::owner_moves::OwnerMoving;
+use nessa_auth_ports::{
+    domain::OrganizationId, domain::Owner, domain::OwnerRef, domain::PrincipalId,
+};
 use nessa_conversation_core::{step_agents::Step, ConversationId};
 use nessa_data::local::{
     rusqlite::{params, params_from_iter, Connection, OptionalExtension, Row},
@@ -78,12 +80,14 @@ impl LocalChannelStore {
     }
 }
 
-impl nessa_auth::application::group_admin::GroupResources for LocalChannelStore {
+impl nessa_auth_ports::application::group_admin::GroupResources for LocalChannelStore {
     fn keeps(
         &self,
         owner: &Owner,
-    ) -> Result<Option<nessa_auth::domain::GroupRefusal>, nessa_auth::application::ports::AccessError>
-    {
+    ) -> Result<
+        Option<nessa_auth_ports::domain::GroupRefusal>,
+        nessa_auth_ports::application::ports::AccessError,
+    > {
         let connection = self
             .connection
             .lock()
@@ -98,10 +102,10 @@ impl nessa_auth::application::group_admin::GroupResources for LocalChannelStore 
                 ],
                 |row| row.get::<_, bool>(0),
             )
-            .map(|owns| owns.then_some(nessa_auth::domain::GroupRefusal::OwnsResources))
+            .map(|owns| owns.then_some(nessa_auth_ports::domain::GroupRefusal::OwnsResources))
             .map_err(|error| {
                 failed(error);
-                nessa_auth::application::ports::AccessError::Unavailable
+                nessa_auth_ports::application::ports::AccessError::Unavailable
             })
     }
 }

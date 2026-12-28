@@ -1,7 +1,7 @@
 use crate::conversation::application::ConversationService;
 use crate::guest_bridge::application::{HeldLink as BridgeLink, HeldLinks};
-use nessa_auth::application::org_link::{OrgLink, OrgLinks};
-use nessa_auth::application::ports::{AccessError, PortFuture};
+use nessa_auth::{application::org_link::OrgLink, application::org_link::OrgLinks};
+use nessa_auth::{application::ports::AccessError, application::ports::PortFuture};
 
 pub struct ServiceLinks<'a>(pub &'a ConversationService);
 

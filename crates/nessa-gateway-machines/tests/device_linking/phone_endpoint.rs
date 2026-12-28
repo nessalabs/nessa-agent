@@ -1,14 +1,14 @@
 use super::*;
-use nessa_auth::application::{
-    ports::{
-        AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier, PortFuture,
-        VerifiedCredential,
-    },
-    session::AuthenticateSession,
+use nessa_auth_ports::{
+    application::ports::AccessReader, application::ports::AccessSnapshot,
+    application::ports::Clock, application::ports::CredentialEvidence,
+    application::ports::CredentialVerifier, application::ports::PortFuture,
+    application::ports::VerifiedCredential, application::session::AuthenticateSession,
 };
-use nessa_auth::domain::{
-    AudienceId, Credential, CredentialId, Membership, MembershipId, MembershipRole,
-    MembershipStatus, OrganizationId, PrincipalId, ResourceId,
+use nessa_auth_ports::{
+    domain::AudienceId, domain::Credential, domain::CredentialId, domain::Membership,
+    domain::MembershipId, domain::MembershipRole, domain::MembershipStatus, domain::OrganizationId,
+    domain::PrincipalId, domain::ResourceId,
 };
 use serde_json::json;
 
@@ -60,23 +60,25 @@ async fn context(owner: &str, membership: &str, credential: &str, audience: &str
             MembershipStatus::Active,
         );
         let revision = 1;
-        let original = nessa_auth::domain::CredentialTransition::new(
+        let original = nessa_auth_ports::domain::CredentialTransition::new(
             credential.id().clone(),
             None,
-            nessa_auth::domain::CredentialLifecycle {
+            nessa_auth_ports::domain::CredentialLifecycle {
                 issued_at: credential.issued_at(),
                 expires_at: credential.expires_at(),
                 revoked_at: None,
             },
-            nessa_auth::domain::TransitionCause::Issued(
-                nessa_auth::domain::IssuanceCause::AdminIssue,
+            nessa_auth_ports::domain::TransitionCause::Issued(
+                nessa_auth_ports::domain::IssuanceCause::AdminIssue,
             ),
-            nessa_auth::domain::Initiator::LocalOperator,
+            nessa_auth_ports::domain::Initiator::LocalOperator,
             credential.issued_at(),
         )
         .unwrap();
-        let origin = nessa_auth::application::origin::CredentialOrigin::restore(
-            nessa_auth::application::dto::CredentialTransitionDto::record(&original, 1, 1, None),
+        let origin = nessa_auth_ports::application::origin::CredentialOrigin::restore(
+            nessa_auth_ports::application::dto::CredentialTransitionDto::record(
+                &original, 1, 1, None,
+            ),
             &credential,
         )
         .unwrap();
@@ -84,8 +86,8 @@ async fn context(owner: &str, membership: &str, credential: &str, audience: &str
             revocation: None,
             credential,
             membership,
-            principal_kind: nessa_auth::domain::PrincipalKind::Human,
-            standing: nessa_auth::application::ports::PersonStanding::Active,
+            principal_kind: nessa_auth_ports::domain::PrincipalKind::Human,
+            standing: nessa_auth_ports::application::ports::PersonStanding::Active,
             view_revision: None,
             revision,
             origin,

@@ -2,10 +2,13 @@ use crate::domain::{
     Binding, Directory, EnterpriseView, IdentitySource, Issuer, OrgKeys, OrgPolicy, OrgPublication,
     PersonId, PublicationParts, ShareSubject, Sharing, Subject,
 };
-use nessa_auth::application::org_publication::{OrganizationSnapshot, RegistryPerson};
-use nessa_auth::domain::{
-    DirectoryListing, DomainError, GroupId, OrganizationId, OrganizationRule, PersonName,
-    PrincipalId,
+use nessa_auth::{
+    application::org_publication::OrganizationSnapshot,
+    application::org_publication::RegistryPerson,
+};
+use nessa_auth::{
+    domain::DirectoryListing, domain::DomainError, domain::GroupId, domain::OrganizationId,
+    domain::OrganizationRule, domain::PersonName, domain::PrincipalId,
 };
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};

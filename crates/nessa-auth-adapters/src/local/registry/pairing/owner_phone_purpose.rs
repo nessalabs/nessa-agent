@@ -1,14 +1,12 @@
 use super::super::{DeviceProofBinding, StoredProof};
 use super::DeviceStore;
 use nessa_auth::{
-    application::{
-        pairing::{OwnerPhonePurpose, OwnerPhonePurposeSource},
-        ports::{AccessError, Clock, PortFuture},
-        session::{
-            AuthenticatedSession, ReadCurrentSession, GUEST_CREDENTIAL_PREFIX,
-            VISITOR_CREDENTIAL_PREFIX,
-        },
-    },
+    application::ports::AccessError, application::ports::Clock, application::ports::PortFuture,
+    application::session::AuthenticatedSession, application::session::ReadCurrentSession,
+    application::session::GUEST_CREDENTIAL_PREFIX, application::session::VISITOR_CREDENTIAL_PREFIX,
+};
+use nessa_auth_pairing::{
+    application::pairing::OwnerPhonePurpose, application::pairing::OwnerPhonePurposeSource,
     domain::pairing::ConsentClass,
 };
 impl OwnerPhonePurposeSource for DeviceStore {
@@ -66,7 +64,7 @@ impl OwnerPhonePurposeSource for DeviceStore {
                 if !pairing.still_given(record.intent(), &credential.metadata) {
                     return Err(AccessError::InvalidCredential);
                 }
-                nessa_auth::for_stores::owner_phone_purpose_from_registry(
+                nessa_auth_pairing::for_stores::owner_phone_purpose_from_registry(
                     &record,
                     session.context(),
                 )

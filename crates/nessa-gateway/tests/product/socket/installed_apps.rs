@@ -1012,11 +1012,9 @@ async fn spec_plugin_006_an_approval_or_block_that_names_nothing_valid_is_refuse
 mod credentials {
     use super::*;
     use nessa_apps_core::source::AppSource;
-    use nessa_auth::application::app_credential::{
-        AppCredentialSnapshot, AppCredentials, AppRights,
-    };
-    use nessa_auth::application::ports::{AccessError, CredentialEvidence, PortFuture};
-    use nessa_auth::domain::{AudienceId, CredentialId};
+    use nessa_auth::{application::app_credential::AppCredentialSnapshot, application::app_credential::AppCredentials, application::app_credential::AppRights};
+    use nessa_auth::{application::ports::AccessError, application::ports::CredentialEvidence, application::ports::PortFuture};
+    use nessa_auth::{domain::AudienceId, domain::CredentialId};
     use nessa_installed_apps::application::{
         AppCredentialAuthority, AppsCaller, AppsCause, AppsEvent, CredentialRefusal,
         IssuedAppCredential,
@@ -2588,16 +2586,11 @@ mod admission {
     };
     use nessa_apps_core::source::AppSource;
     use nessa_auth_adapters::local::{self, BootstrapRequest, GroupStore, RegistryFile, SignInStore};
-    use nessa_auth::application::app_credential::{
-        AppCredentialSnapshot, AppCredentials, AppReach, AppReaches, AppRights, IssueAppCredential,
-    };
+    use nessa_auth::{application::app_credential::AppCredentialSnapshot, application::app_credential::AppCredentials, application::app_credential::AppReach, application::app_credential::AppReaches, application::app_credential::AppRights, application::app_credential::IssueAppCredential};
     use nessa_auth::application::credential_admin::IssueCredentialOutcome;
-    use nessa_auth::application::dto::{
-        CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-        OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-    };
+    use nessa_auth::{application::dto::CredentialGrantDto, application::dto::MembershipInputDto, application::dto::MembershipRoleDto, application::dto::MembershipStateDto, application::dto::OrganizationInputDto, application::dto::PrincipalInputDto, application::dto::PrincipalKindDto, application::dto::ResourceDto};
     use nessa_auth::application::ports::PortFuture;
-    use nessa_auth::application::session::{SessionEvent, SessionRecord};
+    use nessa_auth::{application::session::SessionEvent, application::session::SessionRecord};
     use nessa_installed_apps::application::{
         AppCredentialAuthority, AppStore, AppsCaller, CredentialRefusal, IssuedAppCredential,
         SetupChoice,

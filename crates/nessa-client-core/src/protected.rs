@@ -5,7 +5,7 @@ use crate::read_only_sync::application::GatewayError;
 #[cfg(test)]
 pub(crate) use deadline_stream::STOP_SLICE;
 pub(crate) use deadline_stream::{io_cause, DeadlineStream};
-use nessa_auth::adapters::pairing::NativeTransport;
+use nessa_auth_pairing::adapters::pairing::NativeTransport;
 use nessa_protocol::pairing::{encode_frame, FrameReader, MAX_PROTECTED_REQUEST_BYTES};
 use std::io::{Error, ErrorKind, Read, Write};
 

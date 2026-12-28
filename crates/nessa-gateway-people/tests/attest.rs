@@ -3,20 +3,24 @@ use std::sync::{
     Arc, Mutex,
 };
 
-use nessa_auth::adapters::org_statement::open;
-use nessa_auth::adapters::pairing::NativeIdentity;
-use nessa_auth::application::org_offers::{
-    GatewayRegistration, GuestAdmission, GuestStatementSeal, OfferPolicyEvaluator, OfferRefusal,
-    OfferRequest, OrgOffers, Reaching, SealedStatement, ShareOffer as Offer,
+use nessa_auth::{
+    application::org_offers::GatewayRegistration, application::org_offers::GuestAdmission,
+    application::org_offers::GuestStatementSeal, application::org_offers::OfferPolicyEvaluator,
+    application::org_offers::OfferRefusal, application::org_offers::OfferRequest,
+    application::org_offers::OrgOffers, application::org_offers::Reaching,
+    application::org_offers::SealedStatement, application::org_offers::ShareOffer as Offer,
 };
-use nessa_auth::application::pairing::PrivateKeyMaterial;
-use nessa_auth::application::ports::{Clock, PortFuture};
-use nessa_auth::domain::org_statement::{
-    StatementBody, MAX_REGISTRATION_LIFE_MS, MAX_SESSION_LIFE_MS,
+use nessa_auth::{application::ports::Clock, application::ports::PortFuture};
+use nessa_auth::{
+    domain::org_statement::StatementBody, domain::org_statement::MAX_REGISTRATION_LIFE_MS,
+    domain::org_statement::MAX_SESSION_LIFE_MS,
 };
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{GroupId, OrganizationId, OwnerRef, PrincipalId};
+use nessa_auth::{domain::GroupId, domain::OrganizationId, domain::OwnerRef, domain::PrincipalId};
 use nessa_auth_adapters::offer_policy::cedar::CedarOfferPolicyEvaluator;
+use nessa_auth_pairing::adapters::org_statement::open;
+use nessa_auth_pairing::adapters::pairing::NativeIdentity;
+use nessa_auth_pairing::application::pairing::PrivateKeyMaterial;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_contract_people::methods::{
     OrganizationAttestGateway, OrganizationAttestGuest, OrganizationListKeys, ShareOffersCreate,
     ShareOffersList, ShareOffersRevoke,

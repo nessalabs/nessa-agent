@@ -1,12 +1,12 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::*;
-use nessa_auth::{
-    application::pairing::{
-        AccountIntroductions, Introduced, IntroductionEvidence, IntroductionFailure,
-        VerifiedIntroduction, MAX_OPEN_INTRODUCTIONS,
-    },
-    domain::pairing::{DeviceKey, IntroductionRefusal, PairingInitiator},
+use nessa_auth_pairing::{
+    application::pairing::AccountIntroductions, application::pairing::Introduced,
+    application::pairing::IntroductionEvidence, application::pairing::IntroductionFailure,
+    application::pairing::VerifiedIntroduction, application::pairing::MAX_OPEN_INTRODUCTIONS,
+    domain::pairing::DeviceKey, domain::pairing::IntroductionRefusal,
+    domain::pairing::PairingInitiator,
 };
 
 #[derive(Default)]

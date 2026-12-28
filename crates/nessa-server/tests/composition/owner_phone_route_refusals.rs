@@ -1,7 +1,7 @@
 use super::*;
 use nessa_auth::{
-    application::credential_admin::RevokeCredentialRequest,
-    domain::{CredentialId, PrincipalId},
+    application::credential_admin::RevokeCredentialRequest, domain::CredentialId,
+    domain::PrincipalId,
 };
 use tokio::task::JoinHandle;
 async fn mounted(state: ProductRouteState) -> (SocketAddr, JoinHandle<()>) {
@@ -160,7 +160,7 @@ async fn phone_authorization_valid_signature_cannot_replace_actual_discovery_des
                 });
                 address
             };
-            let changed = nessa_auth::domain::pairing::OwnerPhoneRequest::new(
+            let changed = nessa_auth_pairing::domain::pairing::OwnerPhoneRequest::new(
                 saved.id(),
                 saved.source().clone(),
                 pin,

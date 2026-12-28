@@ -1,7 +1,7 @@
 use super::*;
 use crate::application::SubmittedMessage;
 use crate::conversation_test_support::mode_fixture;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
 use nessa_session_view::nudge;
 use uuid::Uuid;
 

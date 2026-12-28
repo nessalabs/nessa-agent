@@ -1,8 +1,7 @@
-use nessa_auth::{
-    adapters::pairing::{
-        CryptoRng, ManualCode, NativeIdentity, PairingCryptoError, RngCore, ServerInvitation,
-    },
-    domain::pairing::InvitationId,
+use nessa_auth_pairing::{
+    adapters::pairing::CryptoRng, adapters::pairing::ManualCode, adapters::pairing::NativeIdentity,
+    adapters::pairing::PairingCryptoError, adapters::pairing::RngCore,
+    adapters::pairing::ServerInvitation, domain::pairing::InvitationId,
 };
 use std::sync::Arc;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};

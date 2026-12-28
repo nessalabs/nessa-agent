@@ -13,7 +13,9 @@ use nessa_artifacts::{
     },
     domain::{Refusal, WholeWriter},
 };
-use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
+use nessa_auth_ports::{
+    domain::AppNamespace, domain::OrganizationId, domain::Owner, domain::PrincipalId,
+};
 use nessa_builders::{
     application::{Added, Caller, Filed, Filing, Made, Place, Shelf, VersionHere},
     domain::{BuildersProblem, NewFile},

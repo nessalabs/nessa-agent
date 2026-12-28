@@ -3,7 +3,7 @@ mod world;
 
 use nessa_auth::application::org_publication::RuleChangeError;
 use nessa_auth::application::ports::AccessError;
-use nessa_auth::domain::{MembershipRole, PersonName};
+use nessa_auth::{domain::MembershipRole, domain::PersonName};
 use nessa_contract_people::methods::{
     EnterpriseCreateInvite, EnterpriseGet, EnterpriseGetInvite, EnterpriseJoin, EnterpriseLeave,
     EnterpriseListAdmins, EnterpriseListInvites, EnterpriseListPeople, EnterprisePrepareChange,

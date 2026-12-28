@@ -1,8 +1,9 @@
 use super::*;
-use nessa_auth::domain::{
-    pairing::{AttemptId, ConsentClass, ConsentIntentId, InvitationId},
-    MAX_IDENTIFIER_BYTES,
+use nessa_auth_pairing::{
+    domain::pairing::AttemptId, domain::pairing::ConsentClass, domain::pairing::ConsentIntentId,
+    domain::pairing::InvitationId,
 };
+use nessa_auth_ports::domain::MAX_IDENTIFIER_BYTES;
 use nessa_product_values::shapes::{ConnectionCloseReason, SessionErrorCode};
 
 #[derive(Default)]
@@ -321,8 +322,8 @@ fn only_authority_refusals_ask_status_again() {
 
 #[test]
 fn published_pinned_classifier_preserves_phase_receiver_and_epoch() {
-    use nessa_auth::domain::pairing::{DisclosedConsent, TerminalCause};
-    use nessa_auth::domain::{AudienceId, OrganizationId, Resource};
+    use nessa_auth_pairing::{domain::pairing::DisclosedConsent, domain::pairing::TerminalCause};
+    use nessa_auth_ports::{domain::AudienceId, domain::OrganizationId, domain::Resource};
     let public = intent();
     let consent = Box::new(
         DisclosedConsent::with_grants(

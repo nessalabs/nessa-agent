@@ -4,23 +4,23 @@ use super::{
     LocalStoreError, Registry,
 };
 use nessa_auth::{
-    application::{
-        dto::{MembershipStateDto, PrincipalKindDto},
-        org_offers::{
-            GatewayRegistration, GuestAdmission, GuestStatementSeal, OfferAction,
-            OfferPolicyEvaluator, OfferPolicyFacts, OfferRefusal, OfferRequest, OrgOffers,
-            Reaching, SealedStatement, ShareOffer, KEPT_GUEST_ADMISSIONS, MAX_GATEWAY_PROOF_AGE_MS,
-            MAX_OFFERS_PER_SENDER, MAX_OFFER_RELAY, MAX_OFFER_TITLE, MAX_ORG_OFFERS,
-            MAX_ORG_REGISTRATIONS,
-        },
-        ports::{Decision, PortFuture},
-    },
-    domain::{
-        org_statement::{CLOCK_SKEW_MS, MAX_SESSION_LIFE_MS},
-        pairing::DeviceKey,
-        GroupId, GroupStatus, MembershipId, OrganizationId, OwnerRef, PrincipalId,
-    },
+    application::dto::MembershipStateDto, application::dto::PrincipalKindDto,
+    application::org_offers::GatewayRegistration, application::org_offers::GuestAdmission,
+    application::org_offers::GuestStatementSeal, application::org_offers::OfferAction,
+    application::org_offers::OfferPolicyEvaluator, application::org_offers::OfferPolicyFacts,
+    application::org_offers::OfferRefusal, application::org_offers::OfferRequest,
+    application::org_offers::OrgOffers, application::org_offers::Reaching,
+    application::org_offers::SealedStatement, application::org_offers::ShareOffer,
+    application::org_offers::KEPT_GUEST_ADMISSIONS,
+    application::org_offers::MAX_GATEWAY_PROOF_AGE_MS,
+    application::org_offers::MAX_OFFERS_PER_SENDER, application::org_offers::MAX_OFFER_RELAY,
+    application::org_offers::MAX_OFFER_TITLE, application::org_offers::MAX_ORG_OFFERS,
+    application::org_offers::MAX_ORG_REGISTRATIONS, application::ports::Decision,
+    application::ports::PortFuture, domain::org_statement::CLOCK_SKEW_MS,
+    domain::org_statement::MAX_SESSION_LIFE_MS, domain::GroupId, domain::GroupStatus,
+    domain::MembershipId, domain::OrganizationId, domain::OwnerRef, domain::PrincipalId,
 };
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use serde::{Deserialize, Serialize};
 
 const MAX_REQUEST_ID: usize = 200;

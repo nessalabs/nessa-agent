@@ -1,11 +1,14 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::adapters::org_statement::open;
-use nessa_auth::application::org_link::{may_hold, HeldLink, LinkOrg, OrgLink as Linked};
 use nessa_auth::application::org_offers::MAX_OFFERS_PER_SENDER;
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::{
+    application::org_link::may_hold, application::org_link::HeldLink,
+    application::org_link::LinkOrg, application::org_link::OrgLink as Linked,
+};
+use nessa_auth::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_pairing::adapters::org_statement::open;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_contract_people::methods::{
     OrganizationGetLink, OrganizationLink, OrganizationProveGateway, OrganizationUnlink,
 };

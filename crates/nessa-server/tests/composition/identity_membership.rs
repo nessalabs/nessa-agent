@@ -1,12 +1,19 @@
 use super::*;
 use nessa_auth::adapters::listing::ListedMember;
-use nessa_auth::application::dto::{
-    CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-    OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-};
-use nessa_auth::application::hosted_people::{HostedAct, InviteRequest, InvitedBy};
-use nessa_auth::application::identity_verifier::{ExternalProfile, ExternalRole};
 use nessa_auth::domain::PrincipalId;
+use nessa_auth::{
+    application::dto::CredentialGrantDto, application::dto::MembershipInputDto,
+    application::dto::MembershipRoleDto, application::dto::MembershipStateDto,
+    application::dto::OrganizationInputDto, application::dto::PrincipalInputDto,
+    application::dto::PrincipalKindDto, application::dto::ResourceDto,
+};
+use nessa_auth::{
+    application::hosted_people::HostedAct, application::hosted_people::InviteRequest,
+    application::hosted_people::InvitedBy,
+};
+use nessa_auth::{
+    application::identity_verifier::ExternalProfile, application::identity_verifier::ExternalRole,
+};
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth_adapters::local::BootstrapRequest;
 use nessa_aws::{AwsKeys, SecretValue, StaticKeys};
@@ -105,8 +112,8 @@ impl nessa_enterprise::application::AuthorityApply for NoopApply {
 fn start_follow(hosted: &HostedSignIn) {
     let ent = nessa_enterprise::domain::EnterpriseId::new("ent_test").unwrap();
     let org = nessa_auth::domain::OrganizationId::new("org-test").unwrap();
-    let key = nessa_auth::domain::pairing::DeviceKey::new(
-        [1u8; nessa_auth::domain::pairing::DeviceKey::LENGTH],
+    let key = nessa_auth_pairing::domain::pairing::DeviceKey::new(
+        [1u8; nessa_auth_pairing::domain::pairing::DeviceKey::LENGTH],
     );
     let pinned = nessa_enterprise::domain::PinnedKeys::new(ent.clone(), org.clone(), [key]);
     let cache = Arc::new(nessa_enterprise::link::application::ViewCache::new(

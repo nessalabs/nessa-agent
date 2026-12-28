@@ -1,6 +1,6 @@
 use super::*;
 use crate::application::{AccessDenial, EgressAsk, SandboxEgressPolicyEvaluator};
-use nessa_auth::domain::{AppNamespace, Owner};
+use nessa_auth_ports::{domain::AppNamespace, domain::Owner};
 use nessa_policy_table::{Decision, Row};
 
 #[derive(Clone, Copy)]

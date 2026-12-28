@@ -5,12 +5,11 @@ use nessa_agent_ports::agent_execution::{
     commands::{CreationStorageError, MutationFailure},
     sessions::StorageError,
 };
-use nessa_auth::{
-    application::{
-        ports::{AccessError, AccessReader, Clock, PolicyEvaluator, SessionEvidence},
-        session::{AuthenticatedSession, ResumeSession},
-    },
-    domain::{AudienceId, Resource},
+use nessa_auth_ports::{
+    application::ports::AccessError, application::ports::AccessReader, application::ports::Clock,
+    application::ports::PolicyEvaluator, application::ports::SessionEvidence,
+    application::session::AuthenticatedSession, application::session::ResumeSession,
+    domain::AudienceId, domain::Resource,
 };
 use nessa_session_view::domain::ConversationId;
 

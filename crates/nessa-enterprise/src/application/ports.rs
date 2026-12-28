@@ -8,8 +8,8 @@ use crate::domain::{
     SIGNATURE_BYTES,
 };
 use async_trait::async_trait;
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{OrganizationId, PersonName};
+use nessa_auth::{domain::OrganizationId, domain::PersonName};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_deployment_core::Initiator;
 use nessa_types::http_origin::HttpOrigin;
 
