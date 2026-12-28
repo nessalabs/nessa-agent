@@ -3,9 +3,9 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { Readable } from "node:stream"
 import { createInterface } from "node:readline"
 import { fileURLToPath } from "node:url"
+import { loadProductProtocol } from "./product-protocol/load-product.mjs"
 
 const LISTS = "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws"
-const CONTRACT = new URL("../protocol/product/v1.json", import.meta.url)
 const REGIONS = new URL("../crates/nessa-aws-setup/src/domain/region.rs", import.meta.url)
 const SANDBOXES = new URL(
   "../crates/nessa-sandbox/src/infrastructure/ec2.rs",
@@ -180,7 +180,7 @@ async function region(id, sizes, shared) {
 }
 
 async function main() {
-  const contract = JSON.parse(readFileSync(CONTRACT, "utf8"))
+  const contract = loadProductProtocol().schema
   const sizes = {
     gateway: sizesOf(contract, "AwsGatewaySize"),
     database: sizesOf(contract, "AwsDatabaseSize"),

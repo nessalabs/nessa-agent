@@ -491,11 +491,8 @@ fn spec_catalog_001_the_price_digest_names_the_bytes_it_was_taken_of() {
 
 #[test]
 fn the_wire_bounds_the_override_problem_as_the_state_does() {
-    let schema: serde_json::Value = serde_json::from_str(include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../protocol/product/v1.json"
-    )))
-    .unwrap();
+    let schema: serde_json::Value =
+        serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
     let problem = &schema["$defs"]["AgentCatalogStatus"]["properties"]["overrideProblem"];
     assert_eq!(
         problem["x-utf8MaxBytes"].as_u64(),

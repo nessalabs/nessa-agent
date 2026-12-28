@@ -1,0 +1,1340 @@
+{
+  "methods": {
+    "agentAccounts.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "agentAccounts.add": {
+      "changes": true,
+      "repeat": "remembered",
+      "errors": [
+        "account_limit_reached",
+        "account_not_found",
+        "agent_unavailable",
+        "label_taken"
+      ],
+      "proofs": [
+        "crates/nessa-gateway-machines/src/agents/application/accounts/tests.rs::a_retry_answers_the_first_account_and_another_add_under_its_id_is_refused"
+      ]
+    },
+    "agentAccounts.rename": {
+      "changes": true,
+      "repeat": "safe",
+      "errors": ["account_not_found", "label_taken"],
+      "guard": "ifRevision"
+    },
+    "agentAccounts.setDefault": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["account_not_active", "account_not_found"]
+    },
+    "agentAccounts.setKey": {
+      "changes": true,
+      "repeat": "remembered",
+      "errors": ["account_not_active", "account_not_found", "agent_unavailable"],
+      "proofs": [
+        "crates/nessa-gateway-machines/src/agents/application/accounts/tests.rs::a_key_retry_answers_its_first_result_and_another_key_under_its_id_is_refused"
+      ]
+    },
+    "agentAccounts.delete": {
+      "changes": true,
+      "repeat": "safe",
+      "errors": ["account_not_found"],
+      "guard": "ifRevision"
+    },
+    "agentAccounts.getSignInCommand": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "account_not_active",
+        "account_not_found",
+        "agent_not_installed",
+        "agent_signs_in_with_its_provider",
+        "agent_unavailable"
+      ]
+    },
+    "awayKeys.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["vault_locked"]
+    },
+    "awayKeys.set": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "away_key_not_taken", "vault_locked"]
+    },
+    "awayKeys.delete": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "away_key_not_taken", "vault_locked"]
+    },
+    "awayKeys.lend": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "away_key_not_taken"]
+    },
+    "sessionCopies.get": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "sessionCopies.add": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "copy_not_now", "copy_unfit"],
+      "answeredWithin": 120
+    },
+    "sessionCopies.open": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "copy_not_now"]
+    },
+    "sessionCopies.close": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "copy_at_work", "copy_not_now"],
+      "answeredWithin": 120
+    },
+    "sessionCopies.pack": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["copy_not_now", "copy_unfit"],
+      "answeredWithin": 120
+    },
+    "sessionCopies.delete": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "copy_not_now"],
+      "answeredWithin": 120
+    },
+    "folderCalls.take": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [],
+      "answeredWithin": 60
+    },
+    "folderCalls.answer": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
+    "sessionPlaces.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "sessionPlaces.move": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "session_not_found"],
+      "answeredWithin": 120
+    },
+    "handovers.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "handovers.listAsks": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [],
+      "answeredWithin": 120
+    },
+    "handovers.start": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "session_not_found"],
+      "answeredWithin": 120
+    },
+    "handovers.accept": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable"],
+      "answeredWithin": 120
+    },
+    "handovers.decline": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable"],
+      "answeredWithin": 120
+    },
+    "handovers.end": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "session_not_found"],
+      "answeredWithin": 120
+    },
+    "agents.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "agents.listDetails": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "agents.applyLaunchSources": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["agent_runtime_audit_failed", "gateway_cannot_restart"]
+    },
+    "agents.setLaunchSource": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["agent_runtime_audit_failed", "agent_runtime_storage_failed"]
+    },
+    "agents.setNativeHooks": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["agent_runtime_audit_failed", "agent_runtime_storage_failed"]
+    },
+    "agents.follow": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached"]
+    },
+    "agents.listRuntimes": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "agents.checkRuntimes": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["agent_runtime_managed", "rate_limited"]
+    },
+    "agents.setExecutablePath": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "agent_executable_invalid",
+        "agent_runtime_audit_failed",
+        "agent_runtime_managed",
+        "agent_runtime_storage_failed"
+      ]
+    },
+    "agents.setEnabled": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "agent_runtime_audit_failed",
+        "agent_runtime_storage_failed",
+        "launch_changed",
+        "not_a_catalog_agent"
+      ]
+    },
+    "phones.getEndpoint": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "phones.authorize": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "pairingCommand"
+        },
+        "pairing_limit_reached",
+        "pairing_slot_occupied"
+      ]
+    },
+    "phones.getAuthorization": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "pairingCommand"
+        }
+      ]
+    },
+    "pairings.create": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "pairingCommand"
+        },
+        "pairing_limit_reached",
+        "pairing_slot_occupied"
+      ]
+    },
+    "pairings.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "pairingCommand"
+        }
+      ]
+    },
+    "pairings.get": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "pairingCommand"
+        }
+      ]
+    },
+    "pairings.approve": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "pairingCommand"
+        }
+      ]
+    },
+    "pairings.deny": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "invitationId",
+      "errors": [
+        {
+          "group": "pairingCommand"
+        }
+      ]
+    },
+    "pairings.cancel": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "invitationId",
+      "errors": [
+        {
+          "group": "pairingCommand"
+        }
+      ]
+    },
+    "pairings.setLinking": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["pairing_address_in_use", "audit_unavailable"]
+    },
+    "pairings.setTunnel": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "pairing_address_in_use",
+        "audit_unavailable",
+        "pairing_linking_off",
+        "pairing_tunnel_incomplete"
+      ]
+    },
+    "pairings.getTunnel": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "machines.getOverview": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "peerGateways.add": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 60,
+      "errors": [
+        "peer_unreachable",
+        "peer_invitation_refused",
+        "peer_wrong_invitation",
+        "peer_own_gateway",
+        "peer_exists",
+        "peer_limit_reached",
+        "audit_unavailable"
+      ]
+    },
+    "peerGateways.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "peerGateways.remove": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 40,
+      "errors": ["peer_not_found", "audit_unavailable"]
+    },
+    "peerGateways.setRelay": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 40,
+      "errors": ["peer_not_found", "audit_unavailable"]
+    },
+    "peerGateways.setCopied": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 40,
+      "errors": ["peer_not_found", "audit_unavailable"]
+    },
+    "remoteGateways.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["vault_locked"]
+    },
+    "remoteGateways.add": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "vault_locked",
+        "wrong_gateway",
+        "remote_exists",
+        "remote_limit_reached",
+        "remote_no_port",
+        "audit_unavailable"
+      ]
+    },
+    "remoteGateways.remove": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["vault_locked", "remote_not_found", "audit_unavailable"]
+    },
+    "remoteGateways.getCredential": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["vault_locked", "remote_not_found"]
+    },
+    "secrets.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "secrets.set": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "audit_unavailable",
+        "secret_limit_reached",
+        "secret_name_taken",
+        "vault_locked"
+      ]
+    },
+    "secrets.lend": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "secret_not_found", "vault_locked"]
+    },
+    "secrets.delete": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "secret_not_found", "vault_locked"]
+    },
+    "vault.getStatus": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "vault.create": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150,
+      "errors": [
+        {
+          "group": "vaultHeld"
+        },
+        "vault_passphrase_policy",
+        "vault_already_configured",
+        "vault_limit_reached",
+        "vault_device_key_unavailable",
+        "vault_recovery_code_needed"
+      ]
+    },
+    "vault.unlock": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150,
+      "errors": [
+        {
+          "group": "vaultHeld"
+        },
+        "vault_passphrase_policy",
+        "vault_wrong_passphrase",
+        "vault_cooldown",
+        "vault_device_key_missing",
+        "vault_device_key_unavailable"
+      ]
+    },
+    "vault.setPassphrase": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150,
+      "errors": [
+        {
+          "group": "vaultHeld"
+        },
+        "vault_passphrase_policy",
+        "vault_device_key_unavailable",
+        "vault_recovery_code_needed",
+        "vault_unchanged",
+        "vault_unchanged_unrecorded",
+        "vault_change_unconfirmed",
+        "vault_change_unconfirmed_unrecorded",
+        "vault_changed_unrecorded"
+      ]
+    },
+    "vault.createRecoveryCode": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "vaultHeld"
+        },
+        "vault_password_change_needed"
+      ]
+    },
+    "vault.confirmRecoveryCode": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "vaultHeld"
+        },
+        "vault_limit_reached",
+        "vault_recovery_code_needed",
+        "vault_recovery_code_invalid",
+        "vault_wrong_recovery_code",
+        "vault_recovery_code_not_confirmed",
+        "vault_password_change_needed"
+      ]
+    },
+    "vault.unlockWithRecoveryCode": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150,
+      "errors": [
+        {
+          "group": "vaultHeld"
+        },
+        "vault_recovery_code_invalid",
+        "vault_wrong_recovery_code"
+      ]
+    },
+    "vault.lock": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["vault_connection_closed", "vault_held_elsewhere", "audit_unavailable"]
+    },
+    "boat.getStatus": {
+      "answeredWithin": 60,
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["boat_unreachable"]
+    },
+    "boat.connect": {
+      "answeredWithin": 240,
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "vault_locked",
+        "boat_environment_blocks_credentials",
+        "boat_resource_missing",
+        "boat_unreachable"
+      ]
+    },
+    "boat.signIn": {
+      "answeredWithin": 60,
+      "changes": true,
+      "repeat": "once",
+      "errors": ["vault_locked", "boat_sign_in_unavailable", "boat_unreachable"]
+    },
+    "boat.cancelSignIn": {
+      "answeredWithin": 60,
+      "changes": true,
+      "repeat": "once",
+      "errors": ["boat_unreachable"]
+    },
+    "boat.disconnect": {
+      "answeredWithin": 60,
+      "changes": true,
+      "repeat": "once",
+      "errors": ["vault_locked", "boat_unreachable"]
+    },
+    "agent37.getStatus": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["agent37_unavailable"]
+    },
+    "agent37.connect": {
+      "answeredWithin": 150,
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "vault_locked",
+        "agent37_not_connected",
+        "agent37_unavailable",
+        "agent37_resource_missing",
+        "agent37_unreachable"
+      ]
+    },
+    "agent37.disconnect": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["vault_locked", "agent37_not_connected"]
+    },
+    "boxes.getProvider": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "boxes.setProvider": {
+      "answeredWithin": 60,
+      "changes": true,
+      "repeat": "once",
+      "errors": ["vault_locked", "box_provider_not_connected"]
+    },
+    "machineFolders.listPlaces": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "machineFolders.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["path_not_found", "not_a_folder", "folder_denied"]
+    },
+    "machineFolders.search": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["path_not_found", "not_a_folder", "folder_denied"]
+    },
+    "machineFolders.create": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-gateway-machines/tests/machine_folders.rs::spec_machfolder_004_a_repeat_makes_nothing_more"
+      ],
+      "errors": [
+        "path_not_found",
+        "not_a_folder",
+        "folder_denied",
+        "folder_exists",
+        "folder_name_refused"
+      ]
+    },
+    "awsSetup.listProfiles": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "awsSetup.begin": {
+      "answeredWithin": 150,
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "aws_profile_unknown",
+        "aws_region_needed",
+        "aws_signed_out",
+        "aws_denied",
+        "aws_unavailable",
+        "aws_stack_stuck",
+        "audit_unavailable"
+      ]
+    },
+    "awsSetup.get": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "awsSetup.plan": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_setup_not_open", "aws_setup_moved_on"]
+    },
+    "awsSetup.goBack": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_setup_not_open", "aws_setup_moved_on"]
+    },
+    "awsSetup.approve": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_setup_not_open", "aws_setup_moved_on"]
+    },
+    "awsSetup.delete": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_setup_not_open", "aws_setup_moved_on"]
+    },
+    "awsSetup.retry": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_setup_not_open", "aws_setup_moved_on"]
+    },
+    "awsSetup.close": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable"]
+    },
+    "awsSetup.getGateway": {
+      "answeredWithin": 60,
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "aws_setup_not_open",
+        "aws_setup_moved_on",
+        "aws_denied",
+        "aws_unavailable",
+        "aws_stack_stuck"
+      ]
+    },
+    "awsSetup.getTemplate": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "awsSignIn.begin": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_region_unknown", "audit_unavailable"]
+    },
+    "awsSignIn.renew": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_profile_unknown", "aws_no_browser_sign_in", "audit_unavailable"]
+    },
+    "awsSignIn.get": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "awsSignIn.answer": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_sign_in_not_open", "aws_sign_in_moved_on", "audit_unavailable"]
+    },
+    "awsSignIn.cancel": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_sign_in_not_open", "aws_sign_in_moved_on", "audit_unavailable"]
+    },
+    "boxes.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "boxes.create": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 240,
+      "errors": [
+        {
+          "group": "cloudBoxAccount"
+        },
+        {
+          "group": "cloudBoxMachine"
+        },
+        "box_not_found",
+        "box_exists",
+        "box_image_missing"
+      ]
+    },
+    "boxes.ensure": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 240,
+      "errors": [
+        {
+          "group": "cloudBoxAccount"
+        },
+        {
+          "group": "cloudBoxMachine"
+        },
+        "box_image_missing"
+      ]
+    },
+    "boxes.wake": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150,
+      "errors": [
+        {
+          "group": "cloudBoxAccount"
+        },
+        {
+          "group": "cloudBoxMachine"
+        },
+        "box_not_found"
+      ]
+    },
+    "boxes.sleep": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 60,
+      "errors": [
+        {
+          "group": "cloudBoxAccount"
+        },
+        "box_not_found",
+        "box_not_active",
+        "box_active_work",
+        "box_stopping",
+        "box_still_running",
+        "box_being_removed",
+        "box_not_running",
+        "box_machine_gone",
+        "box_bootstrap_failed"
+      ]
+    },
+    "boxes.rename": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["box_not_found", "box_being_removed"]
+    },
+    "boxes.delete": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 60,
+      "errors": [
+        {
+          "group": "cloudBoxAccount"
+        },
+        "box_not_found",
+        "box_not_active",
+        "box_in_use",
+        "box_being_removed",
+        "box_machine_gone"
+      ]
+    },
+    "boxes.remove": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "boxId",
+      "answeredWithin": 60,
+      "errors": [
+        "vault_locked",
+        "box_not_found",
+        "box_not_active",
+        "box_in_use",
+        "box_on_this_account",
+        "box_not_offered",
+        "box_held",
+        "box_sign_in_refused",
+        "box_no_funds",
+        "box_account_not_ready",
+        "box_no_clear_answer"
+      ]
+    },
+    "budgets.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "budgets.set": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "ifRevision",
+      "errors": ["budget_subject_not_found", "budget_limit_reached"]
+    },
+    "budgets.delete": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "ifRevision",
+      "errors": []
+    },
+    "usage.listModelRequests": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["budget_subject_not_found"]
+    },
+    "usage.getSummary": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["usage_window_too_long", "budget_subject_not_found"]
+    },
+    "modelKeys.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["group_not_found"]
+    },
+    "modelKeys.set": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "ifRevision",
+      "errors": ["group_not_found", "model_key_rejected", "model_provider_unanswered"],
+      "answeredWithin": 60
+    },
+    "modelKeys.delete": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "ifRevision",
+      "errors": []
+    },
+    "simulators.list": {
+      "errors": ["simulator_failed"],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 65
+    },
+    "simulators.getScreen": {
+      "errors": [
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 400
+    },
+    "simulators.getPicture": {
+      "errors": [
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 400
+    },
+    "simulators.watch": {
+      "errors": [
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 400
+    },
+    "simulators.start": {
+      "errors": [
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators-apple/tests/simulators.rs::spec_sim_014_only_what_may_have_been_done_is_remembered"
+      ],
+      "answeredWithin": 500
+    },
+    "simulators.stop": {
+      "errors": ["simulator_failed", "simulator_not_found", "simulators_not_ready"],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators-apple/tests/simulators.rs::spec_sim_014_an_input_asked_again_is_done_once"
+      ],
+      "answeredWithin": 500
+    },
+    "simulators.tap": {
+      "errors": [
+        "simulator_element_gone",
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators-apple/tests/simulators.rs::spec_sim_014_an_input_asked_again_is_done_once"
+      ],
+      "answeredWithin": 400
+    },
+    "simulators.drag": {
+      "errors": [
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators-apple/tests/simulators.rs::spec_sim_014_an_input_asked_again_is_done_once"
+      ],
+      "answeredWithin": 400
+    },
+    "simulators.type": {
+      "errors": [
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators-apple/tests/simulators.rs::spec_sim_014_an_input_asked_again_is_done_once"
+      ],
+      "answeredWithin": 400
+    },
+    "simulators.press": {
+      "errors": [
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators-apple/tests/simulators.rs::spec_sim_014_an_input_asked_again_is_done_once"
+      ],
+      "answeredWithin": 400
+    },
+    "simulators.install": {
+      "errors": ["simulator_failed", "simulators_not_ready"],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators/src/application/installs.rs::spec_simsetup_003_the_same_request_begins_one_install"
+      ],
+      "answeredWithin": 100
+    },
+    "simulators.cancelInstall": {
+      "errors": ["simulator_failed"],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators/src/application/installs.rs::spec_simsetup_005_a_cancel_asked_again_leaves_the_next_install"
+      ],
+      "answeredWithin": 130
+    },
+    "computeAccounts.list": {
+      "errors": ["compute_storage_unavailable", "vault_locked"],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 150
+    },
+    "computePrices.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["compute_not_configured"]
+    },
+    "computeOffers.list": {
+      "errors": [
+        "compute_account_refused",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "vault_locked"
+      ],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 150
+    },
+    "computeGroups.list": {
+      "errors": [
+        "compute_account_refused",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "vault_locked"
+      ],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 150
+    },
+    "computeGroups.get": {
+      "errors": [
+        "compute_account_refused",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "vault_locked"
+      ],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 150
+    },
+    "computeGroups.listAddresses": {
+      "errors": [
+        "compute_account_refused",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "vault_locked"
+      ],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 2700
+    },
+    "computeJobs.get": {
+      "errors": [
+        "compute_account_refused",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_out_of_bounds",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "vault_locked"
+      ],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 150
+    },
+    "computeAccounts.connect": {
+      "errors": [
+        "compute_account_refused",
+        "compute_already_connected",
+        "compute_in_use",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_found",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "compute_unrecorded",
+        "vault_locked"
+      ],
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150
+    },
+    "computeAccounts.disconnect": {
+      "errors": [
+        "compute_account_refused",
+        "compute_in_use",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_found",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "compute_unrecorded",
+        "vault_locked"
+      ],
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150
+    },
+    "computeGroups.start": {
+      "errors": [
+        "compute_account_refused",
+        "compute_group_differs",
+        "compute_key_refused",
+        "compute_left_running",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_out_of_bounds",
+        "compute_quota",
+        "compute_rejected",
+        "compute_shape_not_offered",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "compute_unrecorded",
+        "vault_locked"
+      ],
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 2700
+    },
+    "computeGroups.stop": {
+      "errors": [
+        "compute_account_refused",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "compute_unrecorded",
+        "vault_locked"
+      ],
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150
+    },
+    "computeGroups.runScript": {
+      "errors": [
+        "compute_account_refused",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_out_of_bounds",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "compute_unrecorded",
+        "vault_locked"
+      ],
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": {
+        "limit": 150,
+        "plus": "seconds"
+      }
+    },
+    "computeJobs.start": {
+      "errors": [
+        "compute_account_refused",
+        "compute_job_differs",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_out_of_bounds",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "compute_unrecorded",
+        "vault_locked"
+      ],
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150
+    },
+    "computeJobs.stop": {
+      "errors": [
+        "compute_account_refused",
+        "compute_key_refused",
+        "compute_no_room",
+        "compute_not_configured",
+        "compute_not_connected",
+        "compute_not_found",
+        "compute_out_of_bounds",
+        "compute_quota",
+        "compute_rejected",
+        "compute_storage_unavailable",
+        "compute_unavailable",
+        "compute_uncertain",
+        "compute_unrecorded",
+        "vault_locked"
+      ],
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150
+    }
+  },
+  "errorDetails": {
+    "compute_account_refused": {
+      "shape": "ComputeReasonDetails",
+      "always": true
+    },
+    "compute_rejected": {
+      "shape": "ComputeReasonDetails",
+      "always": true
+    },
+    "compute_unavailable": {
+      "shape": "ComputeReasonDetails",
+      "always": true
+    },
+    "compute_uncertain": {
+      "shape": "ComputeReasonDetails",
+      "always": true
+    },
+    "compute_left_running": {
+      "shape": "ComputeReasonDetails",
+      "always": true
+    },
+    "simulators_not_ready": {
+      "shape": "SimulatorsNotReadyDetails",
+      "always": true
+    },
+    "simulator_failed": {
+      "shape": "SimulatorFailedDetails",
+      "always": true
+    },
+    "AgentRuntimeCommandErrorCode.rate_limited": {
+      "shape": "AgentRuntimeRateLimitedDetails",
+      "always": true
+    },
+    "agent_executable_invalid": {
+      "shape": "AgentExecutableInvalidDetails",
+      "always": true
+    }
+  },
+  "errorGroups": {
+    "cloudBoxAccount": [
+      "vault_locked",
+      "box_provider_not_connected",
+      "box_on_another_account",
+      "box_not_offered",
+      "box_held",
+      "box_sign_in_refused",
+      "box_no_funds",
+      "box_account_not_ready",
+      "box_several_machines",
+      "box_no_clear_answer"
+    ],
+    "cloudBoxMachine": [
+      "box_not_active",
+      "box_being_removed",
+      "box_stopping",
+      "box_not_running",
+      "box_machine_gone",
+      "box_another_machine",
+      "box_lost_its_label",
+      "box_still_being_set_up",
+      "box_admission_refused",
+      "box_bootstrap_failed"
+    ],
+    "pairingCommand": ["pairing_not_found", "pairing_conflict", "pairing_ineligible"],
+    "vaultHeld": [
+      "vault_locked",
+      "vault_connection_closed",
+      "vault_held_elsewhere",
+      "audit_unavailable"
+    ]
+  }
+}

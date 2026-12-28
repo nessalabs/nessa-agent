@@ -644,11 +644,7 @@ async fn spec_plugin_013_an_unfinished_setup_is_listed_at_its_recorded_step() {
 fn spec_apppane_001_the_schema_carries_the_bounds_a_view_is_checked_against() {
     use nessa_types::app_identity::{AppViewId, MAX_APP_VIEW_ID_BYTES};
     let schema: Value = serde_json::from_str(
-        &std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../protocol/product/v1.json"
-        ))
-        .unwrap(),
+        nessa_product_values::schema::V1_JSON,
     )
     .unwrap();
     let view = &schema["$defs"]["PluginView"]["properties"];
@@ -675,11 +671,7 @@ fn spec_apppane_001_the_schema_carries_the_bounds_a_view_is_checked_against() {
 #[test]
 fn spec_plugcmd_001_the_schema_carries_the_bounds_a_command_is_checked_against() {
     let schema: Value = serde_json::from_str(
-        &std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../protocol/product/v1.json"
-        ))
-        .unwrap(),
+        nessa_product_values::schema::V1_JSON,
     )
     .unwrap();
     let view = &schema["$defs"]["PluginView"]["properties"];
@@ -697,11 +689,7 @@ fn spec_lent_001_the_schema_carries_the_bounds_a_tool_is_checked_against() {
         MAX_TOOLS, MAX_TOOL_DESCRIPTION_CHARS, MAX_TOOL_NAME_BYTES, MAX_VIEWS,
     };
     let schema: Value = serde_json::from_str(
-        &std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../protocol/product/v1.json"
-        ))
-        .unwrap(),
+        nessa_product_values::schema::V1_JSON,
     )
     .unwrap();
     let tool = &schema["$defs"]["PluginTool"]["properties"];
@@ -2543,7 +2531,7 @@ mod catalogue {
         let text = answer.to_wire_text().unwrap();
         assert!(text.len() <= MAX_PAYLOAD_BYTES as usize, "{}", text.len());
         let schema: Value =
-            serde_json::from_str(include_str!("../../../../../protocol/product/v1.json")).unwrap();
+            serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
         let entry = &schema["$defs"]["PluginCatalogueEntry"]["properties"];
         let bound = |field: &str| entry[field]["x-utf8MaxBytes"].as_u64().unwrap() as usize;
         assert_eq!(bound("name"), MAX_SHIPPED_NAME_BYTES);

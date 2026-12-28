@@ -23,7 +23,12 @@ import { gatewayMethodsRust } from "./product-protocol/gateway-methods.mjs"
 import { rustContract } from "./product-protocol/rust-contract.mjs"
 import { tsContract } from "./product-protocol/ts-contract.mjs"
 import { eventMetadataRules } from "./product-protocol/event-metadata.mjs"
-import { pairingDirectory, productOutputs } from "./product-protocol/outputs.mjs"
+import {
+  pairingDirectory,
+  productOutputs,
+  surfaceCatalogAreaOutput,
+} from "./product-protocol/outputs.mjs"
+import { areaFilePath, loadProductProtocol } from "./product-protocol/load-product.mjs"
 import {
   heldPermissions,
   pairedPermissions,
@@ -56,7 +61,16 @@ const pairingValues = JSON.parse(
   readFileSync(resolve(root, `${pairingDirectory}/wire-values.json`), "utf8"),
 )
 const pairing = pairingValueSchema(pairingValues)
-const schema = JSON.parse(readFileSync(resolve(root, productOutputs.schema), "utf8"))
+const {
+  schema,
+  manifest,
+  names,
+  factTable,
+  surfaceHints,
+  areas: productAreaNames,
+  allAreas,
+  shapeOwners,
+} = loadProductProtocol(root)
 const issueThreads = new Set([
   "IssueAssignment",
   "IssueEvent",
@@ -92,14 +106,8 @@ const productLanes = [
   "artifactReads",
   "changeReads",
 ]
-const manifest = JSON.parse(
-  readFileSync(resolve(root, "protocol/product/manifest.json"), "utf8"),
-)
 const productMethods = methodCatalog(manifest.methods)
 const rights = appRights(manifest)
-const names = JSON.parse(
-  readFileSync(resolve(root, "protocol/product/names.json"), "utf8"),
-)
 const permissions = {
   ...heldPermissions(names, manifest.methods),
   ...pairedPermissions(names, manifest.methods),
@@ -110,12 +118,6 @@ if (
 )
   throw new Error("Product handshake method must name an owned manifest method")
 const sharedErrors = sharedErrorEntries(manifest.sharedErrors)
-const surfaceHints = JSON.parse(
-  readFileSync(resolve(root, "protocol/product/surface-hints.json"), "utf8"),
-)
-const factTable = JSON.parse(
-  readFileSync(resolve(root, "protocol/product/method-facts.json"), "utf8"),
-)
 for (const key of Object.keys(factTable))
   if (
     ![
@@ -126,7 +128,7 @@ for (const key of Object.keys(factTable))
       "timeLimits",
     ].includes(key)
   )
-    throw new Error(`Unknown key ${key} in protocol/product/method-facts.json`)
+    throw new Error(`Unknown key ${key} in product method facts`)
 const errorFields = sharedErrorFields(
   factTable.sharedErrorDetails,
   sharedErrors,
@@ -138,7 +140,20 @@ const detailShapes = errorDetailShapes(errorDetails, factTable.methods)
 const readyMethods = Object.keys(productMethods).filter(
   (method) => method !== manifest.handshakeMethod,
 )
-const ownedSchema = JSON.stringify(schema)
+const defsByArea = (defs) => {
+  const grouped = Object.fromEntries(allAreas.map((area) => [area, {}]))
+  for (const [name, def] of Object.entries(defs)) {
+    const owner = Object.hasOwn(shapeOwners, name) ? shapeOwners[name] : SHARED
+    grouped[owner][name] = def
+  }
+  return grouped
+}
+const ownedAreaDefs = Object.fromEntries(
+  Object.entries(defsByArea(schema.$defs)).map(([area, defs]) => [
+    area,
+    JSON.stringify({ $defs: defs }),
+  ]),
+)
 const core = coreWireContract(root)
 applyCoreWireBounds(schema, core)
 publishAppRights(schema, rights)
@@ -147,14 +162,21 @@ schema.$defs.SessionsListResult.properties.sharedSessionIds.maxItems =
 schema.$defs = derivePairingValues(schema, pairingValues).schema.$defs
 schema.$defs.ConnectionReady.properties.grants.maxItems =
   schema["x-frameBytes"].maxPayloadBytes
-let schemaOutput
-if (JSON.stringify(schema) !== ownedSchema) {
-  if (process.argv.includes("--check"))
-    throw new Error("Product schema published bounds are stale")
-  schemaOutput = await format(JSON.stringify(schema), {
-    ...(await resolveConfig(resolve(root, "prettier.config.js"))),
-    parser: "json",
-  })
+const schemaOutputs = []
+const updatedAreaDefs = defsByArea(schema.$defs)
+for (const area of allAreas) {
+  const serialized = JSON.stringify({ $defs: updatedAreaDefs[area] })
+  if (serialized !== ownedAreaDefs[area]) {
+    if (process.argv.includes("--check"))
+      throw new Error("Product schema published bounds are stale")
+    schemaOutputs.push([
+      areaFilePath(area, "schema.json"),
+      await format(serialized, {
+        ...(await resolveConfig(resolve(root, "prettier.config.js"))),
+        parser: "json",
+      }),
+    ])
+  }
 }
 
 const commonLimits = commonTimeLimits(factTable.timeLimits)
@@ -1426,10 +1448,30 @@ const surfaceCatalog = buildSurfaceCatalog({
   ),
   hints: surfaceHints,
 })
-const surfaceCatalogJson = await format(JSON.stringify(surfaceCatalog), {
-  ...prettierConfig,
-  parser: "json",
-})
+const surfaceCatalogByArea = Object.fromEntries(
+  productAreaNames.map((area) => [area, { excluded: [], methods: [] }]),
+)
+for (const entry of surfaceCatalog.excluded) {
+  const area = names.methods[entry.method]?.area
+  if (!area || !Object.hasOwn(surfaceCatalogByArea, area))
+    throw new Error(`Excluded surface method ${entry.method} has no area`)
+  surfaceCatalogByArea[area].excluded.push(entry)
+}
+for (const entry of surfaceCatalog.methods) {
+  const area = names.methods[entry.name]?.area
+  if (!area || !Object.hasOwn(surfaceCatalogByArea, area))
+    throw new Error(`Exposed surface method ${entry.name} has no area`)
+  surfaceCatalogByArea[area].methods.push(entry)
+}
+const surfaceCatalogFiles = await Promise.all(
+  productAreaNames.map(async (area) => [
+    surfaceCatalogAreaOutput(area),
+    await format(JSON.stringify(surfaceCatalogByArea[area]), {
+      ...prettierConfig,
+      parser: "json",
+    }),
+  ]),
+)
 const productMethodGroups = methodGroups({
   methods: manifest.methods,
   handshakeMethod: manifest.handshakeMethod,
@@ -1453,7 +1495,7 @@ const tsFiles = await Promise.all(
     ]),
 )
 const outputs = [
-  [productOutputs.surfaceCatalog, surfaceCatalogJson],
+  ...surfaceCatalogFiles,
   [productOutputs.nativeVault, formattedNativeVault.stdout],
   [productOutputs.pairingRust, pairing.rust],
   [
@@ -1463,7 +1505,7 @@ const outputs = [
       parser: "json",
     }),
   ],
-  ...(schemaOutput === undefined ? [] : [[productOutputs.schema, schemaOutput]]),
+  ...schemaOutputs,
   ...tsFiles,
   ...rustFiles,
   [productOutputs.rustValues, formattedValues.stdout],

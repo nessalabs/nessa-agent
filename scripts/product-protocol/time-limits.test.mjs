@@ -13,12 +13,13 @@ import {
   ownedTimeLimits,
   rustTimeLimit,
 } from "./time-limits.mjs"
+import { loadProductProtocol } from "./load-product.mjs"
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8")
 const product = await publishedTsSharedTypes()
 const budgets = JSON.parse(read("protocol/defaults/agent-startup-budgets.json"))
-const table = JSON.parse(read("protocol/product/method-facts.json"))
-const methods = JSON.parse(read("protocol/product/manifest.json")).methods
+const { factTable: table, manifest } = loadProductProtocol()
+const methods = manifest.methods
 const owned = ownedTimeLimits(product, budgets)
 const common = commonTimeLimits(table.timeLimits)
 
@@ -65,13 +66,13 @@ test("[CONTRACT-022|test|a-limit-with-an-owner-is-named] a limit somebody else o
     "sessions.addNote",
     "sessions.close",
     "sessions.reorderTurns",
-    "artifacts.create",
     "sessions.setApprovalMode",
     "sessions.setModel",
     "sessions.setAgent",
     "sessions.startFresh",
     "sessions.fork",
     "sessions.resetSandbox",
+    "artifacts.create",
     "issues.create",
     "issues.setLead",
   ])

@@ -17,17 +17,22 @@ import test from "node:test"
 import { coreWireContract } from "./core-contract.mjs"
 import {
   clientAreaOutputs,
+  productSchemaOutputs,
   protocolOutputs,
   productOutputs as productArtifacts,
+  surfaceCatalogOutputs,
 } from "./outputs.mjs"
+import { areaFilePath, loadProductProtocol, PRODUCT_META_PATH } from "./load-product.mjs"
 
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const contract = coreWireContract(root)
 const genericOutputs = Object.values(protocolOutputs).map(({ path }) => path)
 const productOutputs = [
-  ...Object.values(productArtifacts).filter((path) => path !== productArtifacts.schema),
+  ...Object.values(productArtifacts),
+  ...surfaceCatalogOutputs,
   ...clientAreaOutputs,
 ]
+const productOutputsWithSchemas = [...productSchemaOutputs, ...productOutputs]
 
 test("event filter bounds and conditional metadata publish from their schema owner", () =>
   fixture((path) => {
@@ -193,7 +198,123 @@ function fixture(run) {
     rmSync(path, { recursive: true, force: true })
   }
 }
+function writeJson(target, value) {
+  writeFileSync(target, JSON.stringify(value))
+}
 function edit(path, name, change) {
+  if (name === "protocol/product/v1.json") {
+    const loaded = loadProductProtocol(path)
+    const { schema, meta, allAreas, shapeOwners } = loaded
+    change(schema)
+    const { $defs, ...schemaMeta } = schema
+    writeJson(join(path, PRODUCT_META_PATH), { ...meta, schema: schemaMeta })
+    const byArea = Object.fromEntries(allAreas.map((area) => [area, {}]))
+    for (const [key, value] of Object.entries($defs)) {
+      const owner = Object.hasOwn(shapeOwners, key) ? shapeOwners[key] : "shared"
+      byArea[owner][key] = value
+    }
+    for (const area of allAreas)
+      writeJson(join(path, areaFilePath(area, "schema.json")), { $defs: byArea[area] })
+    return
+  }
+  if (name === "protocol/product/manifest.json") {
+    const loaded = loadProductProtocol(path)
+    const { manifest, meta, names, allAreas } = loaded
+    change(manifest)
+    const { methods, events, ...manifestMeta } = manifest
+    writeJson(join(path, PRODUCT_META_PATH), { ...meta, manifest: manifestMeta })
+    const methodsByArea = Object.fromEntries(allAreas.map((area) => [area, {}]))
+    const eventsByArea = Object.fromEntries(allAreas.map((area) => [area, {}]))
+    const existingEventOwner = {}
+    for (const area of allAreas) {
+      const existing = JSON.parse(
+        readFileSync(join(path, areaFilePath(area, "manifest.json")), "utf8"),
+      )
+      for (const ev of Object.keys(existing.events ?? {})) existingEventOwner[ev] = area
+    }
+    for (const [key, value] of Object.entries(methods ?? {})) {
+      const owner = names.methods[key]?.area ?? "desk"
+      methodsByArea[owner][key] = value
+    }
+    for (const [key, value] of Object.entries(events ?? {})) {
+      const owner = existingEventOwner[key] ?? names.events[key]?.area ?? "shared"
+      eventsByArea[owner][key] = value
+    }
+    for (const area of allAreas)
+      writeJson(join(path, areaFilePath(area, "manifest.json")), {
+        methods: methodsByArea[area],
+        events: eventsByArea[area],
+      })
+    return
+  }
+  if (name === "protocol/product/names.json") {
+    const loaded = loadProductProtocol(path)
+    const { names, meta, allAreas } = loaded
+    change(names)
+    const { nouns, methods, events, ...namesMeta } = names
+    writeJson(join(path, PRODUCT_META_PATH), { ...meta, names: namesMeta })
+    const nounsByArea = Object.fromEntries(allAreas.map((area) => [area, {}]))
+    const methodsByArea = Object.fromEntries(allAreas.map((area) => [area, {}]))
+    const eventsByArea = Object.fromEntries(allAreas.map((area) => [area, {}]))
+    for (const [key, value] of Object.entries(nouns ?? {}))
+      nounsByArea[value?.area ?? "desk"][key] = value
+    for (const [key, value] of Object.entries(methods ?? {}))
+      methodsByArea[value?.area ?? "desk"][key] = value
+    for (const [key, value] of Object.entries(events ?? {}))
+      eventsByArea[value?.area ?? "desk"][key] = value
+    for (const area of allAreas)
+      writeJson(join(path, areaFilePath(area, "names.json")), {
+        nouns: nounsByArea[area],
+        methods: methodsByArea[area],
+        events: eventsByArea[area],
+      })
+    return
+  }
+  if (name === "protocol/product/method-facts.json") {
+    const loaded = loadProductProtocol(path)
+    const { factTable, meta, names, allAreas } = loaded
+    change(factTable)
+    const { methods, errorDetails, errorGroups, ...factsMeta } = factTable
+    writeJson(join(path, PRODUCT_META_PATH), { ...meta, methodFacts: factsMeta })
+    const methodsByArea = Object.fromEntries(allAreas.map((area) => [area, {}]))
+    const detailsByArea = Object.fromEntries(allAreas.map((area) => [area, {}]))
+    const groupsByArea = Object.fromEntries(allAreas.map((area) => [area, {}]))
+    const existingDetailOwner = {}
+    const existingGroupOwner = {}
+    for (const area of allAreas) {
+      const existing = JSON.parse(
+        readFileSync(join(path, areaFilePath(area, "method-facts.json")), "utf8"),
+      )
+      for (const k of Object.keys(existing.errorDetails ?? {}))
+        existingDetailOwner[k] = area
+      for (const k of Object.keys(existing.errorGroups ?? {}))
+        existingGroupOwner[k] = area
+    }
+    for (const [key, value] of Object.entries(methods ?? {}))
+      methodsByArea[names.methods[key]?.area ?? "desk"][key] = value
+    for (const [key, value] of Object.entries(errorDetails ?? {}))
+      detailsByArea[existingDetailOwner[key] ?? "shared"][key] = value
+    for (const [key, value] of Object.entries(errorGroups ?? {}))
+      groupsByArea[existingGroupOwner[key] ?? "shared"][key] = value
+    for (const area of allAreas)
+      writeJson(join(path, areaFilePath(area, "method-facts.json")), {
+        methods: methodsByArea[area],
+        errorDetails: detailsByArea[area],
+        errorGroups: groupsByArea[area],
+      })
+    return
+  }
+  if (name === "protocol/product/surface-hints.json") {
+    const loaded = loadProductProtocol(path)
+    const { surfaceHints, names, allAreas } = loaded
+    change(surfaceHints)
+    const hintsByArea = Object.fromEntries(allAreas.map((area) => [area, {}]))
+    for (const [key, value] of Object.entries(surfaceHints ?? {}))
+      hintsByArea[names.methods[key]?.area ?? "desk"][key] = value
+    for (const area of allAreas)
+      writeJson(join(path, areaFilePath(area, "surface-hints.json")), hintsByArea[area])
+    return
+  }
   const target = join(path, name)
   const value = JSON.parse(readFileSync(target, "utf8"))
   change(value)
@@ -225,7 +346,7 @@ test("[CONTRACT-009|test|nothing-is-written] a refused manifest changes no gener
     edit(path, "protocol/product/manifest.json", (manifest) => {
       delete manifest.sharedErrors.busy.meaning
     })
-    const refused = unchanged(path, ["protocol/product/v1.json", ...productOutputs], () =>
+    const refused = unchanged(path, productOutputsWithSchemas, () =>
       generate(path, "generate-product-protocol"),
     )
     assert.match(refused.stderr, /Shared error busy must say on one line what it means/)
@@ -310,7 +431,7 @@ test("late product grammar refusal preserves schema and artifacts", () =>
         const: "only",
       }
     })
-    const result = unchanged(path, ["protocol/product/v1.json", ...productOutputs], () =>
+    const result = unchanged(path, productOutputsWithSchemas, () =>
       generate(path, "generate-product-protocol"),
     )
     assert.match(result.stderr, /Unsupported wire schema/)
@@ -491,10 +612,8 @@ for (const [name, value] of [
       edit(path, "protocol/product/v1.json", (schema) => {
         schema["x-mcpAppCallTiming"][name] = value
       })
-      const result = unchanged(
-        path,
-        ["protocol/product/v1.json", ...productOutputs],
-        () => generate(path, "generate-product-protocol"),
+      const result = unchanged(path, productOutputsWithSchemas, () =>
+        generate(path, "generate-product-protocol"),
       )
       assert.match(
         result.stderr,
@@ -558,10 +677,8 @@ for (const [rule, file, constant] of [
       )
       assert.notEqual(after, before)
       writeFileSync(source, after)
-      const result = unchanged(
-        path,
-        ["protocol/product/v1.json", ...productOutputs],
-        () => generate(path, "generate-product-protocol"),
+      const result = unchanged(path, productOutputsWithSchemas, () =>
+        generate(path, "generate-product-protocol"),
       )
       assert.match(result.stderr, new RegExp(`x-mcpServerRules.${rule} drifted`))
     }))
@@ -570,10 +687,8 @@ for (const [rule, file, constant] of [
       edit(path, "protocol/product/v1.json", (schema) => {
         schema["x-mcpServerRules"][rule] += 1
       })
-      const result = unchanged(
-        path,
-        ["protocol/product/v1.json", ...productOutputs],
-        () => generate(path, "generate-product-protocol"),
+      const result = unchanged(path, productOutputsWithSchemas, () =>
+        generate(path, "generate-product-protocol"),
       )
       assert.match(result.stderr, new RegExp(`x-mcpServerRules.${rule} drifted`))
     }))
@@ -595,10 +710,8 @@ for (const [field, constant, old, replacement] of [
       )
       assert.notEqual(after, before)
       writeFileSync(source, after)
-      const result = unchanged(
-        path,
-        ["protocol/product/v1.json", ...productOutputs],
-        () => generate(path, "generate-product-protocol"),
+      const result = unchanged(path, productOutputsWithSchemas, () =>
+        generate(path, "generate-product-protocol"),
       )
       assert.match(result.stderr, new RegExp(`VmLifetimeSeconds.${field} drifted`))
     }))
@@ -607,10 +720,8 @@ for (const [field, constant, old, replacement] of [
       edit(path, "protocol/product/v1.json", (schema) => {
         schema.$defs.VmLifetimeSeconds[field] -= 1
       })
-      const result = unchanged(
-        path,
-        ["protocol/product/v1.json", ...productOutputs],
-        () => generate(path, "generate-product-protocol"),
+      const result = unchanged(path, productOutputsWithSchemas, () =>
+        generate(path, "generate-product-protocol"),
       )
       assert.match(result.stderr, new RegExp(`VmLifetimeSeconds.${field} drifted`))
     }))
@@ -649,7 +760,7 @@ test("a channel rule changed in the gateway alone refuses to publish", () =>
     )
     assert.notEqual(after, before)
     writeFileSync(source, after)
-    const result = unchanged(path, ["protocol/product/v1.json", ...productOutputs], () =>
+    const result = unchanged(path, productOutputsWithSchemas, () =>
       generate(path, "generate-product-protocol"),
     )
     assert.match(result.stderr, /x-channelRules.maxNameChars drifted/)
@@ -659,7 +770,7 @@ test("a channel rule retyped in the schema alone refuses to publish", () =>
     edit(path, "protocol/product/v1.json", (schema) => {
       schema["x-channelRules"].maxResources += 1
     })
-    const result = unchanged(path, ["protocol/product/v1.json", ...productOutputs], () =>
+    const result = unchanged(path, productOutputsWithSchemas, () =>
       generate(path, "generate-product-protocol"),
     )
     assert.match(result.stderr, /x-channelRules.maxResources drifted/)
@@ -675,7 +786,7 @@ test("the Nessa relay changed in the protocol crate alone refuses to publish", (
     )
     assert.notEqual(after, before)
     writeFileSync(source, after)
-    const result = unchanged(path, ["protocol/product/v1.json", ...productOutputs], () =>
+    const result = unchanged(path, productOutputsWithSchemas, () =>
       generate(path, "generate-product-protocol"),
     )
     assert.match(result.stderr, /x-nessaRelay drifted/)
@@ -685,7 +796,7 @@ test("the Nessa relay retyped in the schema alone refuses to publish", () =>
     edit(path, "protocol/product/v1.json", (schema) => {
       schema["x-nessaRelay"] = "relay.example:443"
     })
-    const result = unchanged(path, ["protocol/product/v1.json", ...productOutputs], () =>
+    const result = unchanged(path, productOutputsWithSchemas, () =>
       generate(path, "generate-product-protocol"),
     )
     assert.match(result.stderr, /x-nessaRelay drifted/)
@@ -696,7 +807,7 @@ test("MCP server rules with an unknown field refuse to publish", () =>
     edit(path, "protocol/product/v1.json", (schema) => {
       schema["x-mcpServerRules"].unknown = 1
     })
-    const result = unchanged(path, ["protocol/product/v1.json", ...productOutputs], () =>
+    const result = unchanged(path, productOutputsWithSchemas, () =>
       generate(path, "generate-product-protocol"),
     )
     assert.match(result.stderr, /MCP server rules must name exactly/)
@@ -716,10 +827,8 @@ for (const [name, value] of [
       edit(path, "protocol/product/v1.json", (schema) => {
         schema["x-passiveReadTiming"][name] = value
       })
-      const result = unchanged(
-        path,
-        ["protocol/product/v1.json", ...productOutputs],
-        () => generate(path, "generate-product-protocol"),
+      const result = unchanged(path, productOutputsWithSchemas, () =>
+        generate(path, "generate-product-protocol"),
       )
       assert.match(
         result.stderr,
@@ -765,9 +874,7 @@ test("pairing owner changes derive auth constants and published shape before dri
       publication.$defs.ManualCodeDisplay.maxLength,
       values.manualCodeBytes + 1,
     )
-    const product = JSON.parse(
-      readFileSync(join(path, "protocol/product/v1.json"), "utf8"),
-    ).$defs
+    const product = loadProductProtocol(path).schema.$defs
     assert.equal(
       product.PairingsApproveParams.properties.invitationId.maxItems,
       values.identityBytes,
@@ -806,7 +913,7 @@ test("invalid pairing publication refuses every output before writes", () =>
         values.deviceKeyBytes = 0
       },
     )
-    const refused = unchanged(path, ["protocol/product/v1.json", ...productOutputs], () =>
+    const refused = unchanged(path, productOutputsWithSchemas, () =>
       generate(path, "generate-product-protocol"),
     )
     assert.match(refused.stderr, /Invalid pairing owner publication/)

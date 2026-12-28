@@ -32,7 +32,7 @@ pub(crate) async fn call(
     let shape = RESULTS.iter().find(|(name, _)| *name == method);
     if let (Ok(payload), Some((_, result))) = (&answer, shape) {
         let wire: serde_json::Value =
-            serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+            serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
         let schema = json!({ "$defs": wire["$defs"], "$ref": format!("#/$defs/{result}") });
         let validator = jsonschema::validator_for(&schema).unwrap();
         let errors: Vec<String> = validator

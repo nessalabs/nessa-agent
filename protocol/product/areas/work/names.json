@@ -1,0 +1,765 @@
+{
+  "nouns": {
+    "artifacts": {
+      "one": "artifact",
+      "many": "artifacts",
+      "area": "work",
+      "client": "artifacts"
+    },
+    "folders": {
+      "one": "folder",
+      "many": "folders",
+      "area": "work",
+      "client": "artifacts",
+      "permission": "artifacts"
+    },
+    "issues": {
+      "one": "issue",
+      "many": "issues",
+      "area": "work",
+      "client": "issues"
+    },
+    "issueProviders": {
+      "one": "provider",
+      "many": "providers",
+      "area": "work",
+      "client": "issues"
+    },
+    "github": {
+      "one": "github",
+      "many": "github",
+      "area": "work",
+      "client": "issues"
+    },
+    "plugins": {
+      "one": "plugin",
+      "many": "plugins",
+      "area": "work",
+      "client": "plugins"
+    },
+    "mcpApps": {
+      "one": "mcpApp",
+      "many": "mcpApps",
+      "area": "work",
+      "client": "plugins"
+    },
+    "mcpServers": {
+      "one": "mcpServer",
+      "many": "mcpServers",
+      "area": "work",
+      "client": "plugins"
+    },
+    "records": {
+      "one": "record",
+      "many": "records",
+      "area": "work",
+      "client": "records"
+    },
+    "workflows": {
+      "one": "workflow",
+      "many": "workflows",
+      "area": "work",
+      "client": "workflows"
+    },
+    "workflowRuns": {
+      "one": "run",
+      "many": "runs",
+      "area": "work",
+      "client": "workflows",
+      "permission": "workflows"
+    }
+  },
+  "methods": {
+    "artifacts.addComment": {
+      "area": "work",
+      "client": "artifacts.addComment",
+      "permission": "artifacts.change",
+      "right": "artifacts.change"
+    },
+    "artifacts.addReply": {
+      "area": "work",
+      "client": "artifacts.addReply",
+      "permission": "artifacts.change",
+      "right": "artifacts.change"
+    },
+    "artifacts.addVersion": {
+      "area": "work",
+      "client": "artifacts.addVersion",
+      "permission": "artifacts.change",
+      "right": "artifacts.change"
+    },
+    "artifacts.create": {
+      "area": "work",
+      "client": "artifacts.create",
+      "permission": "artifacts.change",
+      "right": "artifacts.change",
+      "calledBy": ["student-workspace"]
+    },
+    "artifacts.createBlank": {
+      "area": "work",
+      "client": "artifacts.createBlank",
+      "permission": "artifacts.change",
+      "right": null
+    },
+    "artifacts.delete": {
+      "area": "work",
+      "client": "artifacts.delete",
+      "permission": "artifacts.change",
+      "right": "artifacts.change"
+    },
+    "artifacts.follow": {
+      "area": "work",
+      "client": "artifacts.follow",
+      "permission": "artifacts.read",
+      "right": "artifacts.read"
+    },
+    "artifacts.get": {
+      "area": "work",
+      "client": "artifacts.get",
+      "permission": "artifacts.read",
+      "right": "artifacts.read"
+    },
+    "artifacts.linkSession": {
+      "area": "work",
+      "client": "artifacts.linkSession",
+      "permission": "artifacts.change",
+      "right": null
+    },
+    "artifacts.list": {
+      "area": "work",
+      "client": "artifacts.list",
+      "permission": "artifacts.read",
+      "right": "artifacts.read"
+    },
+    "artifacts.listComments": {
+      "area": "work",
+      "client": "artifacts.listComments",
+      "permission": "artifacts.read",
+      "right": "artifacts.read"
+    },
+    "artifacts.listReplies": {
+      "area": "work",
+      "client": "artifacts.listReplies",
+      "permission": "artifacts.read",
+      "right": "artifacts.read"
+    },
+    "artifacts.listSessions": {
+      "area": "work",
+      "client": "artifacts.listSessions",
+      "permission": "artifacts.read",
+      "right": null
+    },
+    "artifacts.listVersions": {
+      "area": "work",
+      "client": "artifacts.listVersions",
+      "permission": "artifacts.read",
+      "right": "artifacts.read"
+    },
+    "artifacts.markOpened": {
+      "area": "work",
+      "client": "artifacts.markOpened",
+      "permission": "artifacts.read",
+      "right": null
+    },
+    "artifacts.move": {
+      "area": "work",
+      "client": "artifacts.move",
+      "permission": "artifacts.change",
+      "right": null
+    },
+    "artifacts.read": {
+      "area": "work",
+      "client": "artifacts.read",
+      "permission": "artifacts.read",
+      "right": "artifacts.read"
+    },
+    "artifacts.rename": {
+      "area": "work",
+      "client": "artifacts.rename",
+      "permission": "artifacts.change",
+      "right": null
+    },
+    "artifacts.resolveComment": {
+      "area": "work",
+      "client": "artifacts.resolveComment",
+      "permission": "artifacts.change",
+      "right": "artifacts.change"
+    },
+    "artifacts.unlinkSession": {
+      "area": "work",
+      "client": "artifacts.unlinkSession",
+      "permission": "artifacts.change",
+      "right": null
+    },
+    "folders.create": {
+      "area": "work",
+      "client": "artifacts.createFolder",
+      "permission": "artifacts.change",
+      "right": null
+    },
+    "folders.delete": {
+      "area": "work",
+      "client": "artifacts.deleteFolder",
+      "permission": "artifacts.change",
+      "right": null
+    },
+    "folders.list": {
+      "area": "work",
+      "client": "artifacts.listFolders",
+      "permission": "artifacts.read",
+      "right": null
+    },
+    "folders.move": {
+      "area": "work",
+      "client": "artifacts.moveFolder",
+      "permission": "artifacts.change",
+      "right": null
+    },
+    "folders.rename": {
+      "area": "work",
+      "client": "artifacts.renameFolder",
+      "permission": "artifacts.change",
+      "right": null
+    },
+    "issues.addComment": {
+      "area": "work",
+      "client": "issues.addComment",
+      "permission": "issues.change",
+      "right": "issues.change"
+    },
+    "issues.callSlot": {
+      "area": "work",
+      "client": "issues.callSlot",
+      "permission": "issues.change",
+      "right": null
+    },
+    "issues.closeSlot": {
+      "area": "work",
+      "client": "issues.closeSlot",
+      "permission": "issues.change",
+      "right": null
+    },
+    "issues.create": {
+      "area": "work",
+      "client": "issues.create",
+      "permission": "issues.change",
+      "right": "issues.change",
+      "calledBy": ["student-workspace"]
+    },
+    "issues.follow": {
+      "area": "work",
+      "client": "issues.follow",
+      "permission": "issues.read",
+      "right": "issues.read"
+    },
+    "issues.get": {
+      "area": "work",
+      "client": "issues.get",
+      "permission": "issues.read",
+      "right": "issues.read"
+    },
+    "issues.getGithub": {
+      "area": "work",
+      "client": "issues.getGithub",
+      "permission": "issues.read",
+      "right": null
+    },
+    "issues.getSource": {
+      "area": "work",
+      "client": "issues.getSource",
+      "permission": "issues.read",
+      "right": null
+    },
+    "issues.getText": {
+      "area": "work",
+      "client": "issues.getText",
+      "permission": "issues.read",
+      "right": "issues.read"
+    },
+    "issues.list": {
+      "area": "work",
+      "client": "issues.list",
+      "permission": "issues.read",
+      "right": "issues.read"
+    },
+    "issues.listChildren": {
+      "area": "work",
+      "client": "issues.listChildren",
+      "permission": "issues.read",
+      "right": "issues.read"
+    },
+    "issues.openSlot": {
+      "area": "work",
+      "client": "issues.openSlot",
+      "permission": "issues.change",
+      "right": null
+    },
+    "issues.setExternalLink": {
+      "area": "work",
+      "client": "issues.setExternalLink",
+      "permission": "issues.change",
+      "right": "issues.change"
+    },
+    "issues.setHelper": {
+      "area": "work",
+      "client": "issues.setHelper",
+      "permission": "issues.change",
+      "right": "issues.change"
+    },
+    "issues.setLead": {
+      "area": "work",
+      "client": "issues.setLead",
+      "permission": "issues.change",
+      "right": "issues.change"
+    },
+    "issues.setSource": {
+      "area": "work",
+      "client": "issues.setSource",
+      "permission": "issues.change",
+      "right": null
+    },
+    "issues.setStatus": {
+      "area": "work",
+      "client": "issues.setStatus",
+      "permission": "issues.change",
+      "right": "issues.change"
+    },
+    "issues.syncSource": {
+      "area": "work",
+      "client": "issues.syncSource",
+      "permission": "issues.change",
+      "right": null
+    },
+    "issues.update": {
+      "area": "work",
+      "client": "issues.update",
+      "permission": "issues.change",
+      "right": "issues.change"
+    },
+    "issueProviders.check": {
+      "area": "work",
+      "client": "issues.checkProvider",
+      "permission": "issues.manage",
+      "right": null
+    },
+    "issueProviders.closeIssue": {
+      "area": "work",
+      "client": "issues.closeProviderIssue",
+      "permission": "issues.change",
+      "right": null
+    },
+    "github.addComment": {
+      "area": "work",
+      "client": "issues.addGithubComment",
+      "permission": "issues.manage",
+      "right": null
+    },
+    "github.addReaction": {
+      "area": "work",
+      "client": "issues.addGithubReaction",
+      "permission": "issues.manage",
+      "right": null
+    },
+    "github.cancelConnect": {
+      "area": "work",
+      "client": "issues.cancelGithubConnect",
+      "permission": "issues.manage",
+      "right": null
+    },
+    "github.connect": {
+      "area": "work",
+      "client": "issues.connectGithub",
+      "permission": "issues.manage",
+      "right": null
+    },
+    "github.disconnect": {
+      "area": "work",
+      "client": "issues.disconnectGithub",
+      "permission": "issues.manage",
+      "right": null
+    },
+    "github.getDescription": {
+      "area": "work",
+      "client": "issues.getGithubDescription",
+      "permission": "issues.manage",
+      "right": null
+    },
+    "github.getFeed": {
+      "area": "work",
+      "client": "issues.getGithubFeed",
+      "permission": "issues.manage",
+      "right": null
+    },
+    "github.getStatus": {
+      "area": "work",
+      "client": "issues.getGithubStatus",
+      "permission": "issues.manage",
+      "right": null
+    },
+    "github.listComments": {
+      "area": "work",
+      "client": "issues.listGithubComments",
+      "permission": "issues.manage",
+      "right": null
+    },
+    "github.listIssues": {
+      "area": "work",
+      "client": "issues.listGithubIssues",
+      "permission": "issues.manage",
+      "right": null
+    },
+    "github.listRepositories": {
+      "area": "work",
+      "client": "issues.listGithubRepositories",
+      "permission": "issues.manage",
+      "right": null
+    },
+    "github.removeReaction": {
+      "area": "work",
+      "client": "issues.removeGithubReaction",
+      "permission": "issues.manage",
+      "right": null
+    },
+    "github.setLiveEvents": {
+      "area": "work",
+      "client": "issues.setGithubLiveEvents",
+      "permission": "issues.manage",
+      "right": null
+    },
+    "plugins.beginTransfer": {
+      "area": "work",
+      "client": "plugins.beginTransfer",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.createStarter": {
+      "area": "work",
+      "client": "plugins.createStarter",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.getCatalogPackage": {
+      "area": "work",
+      "client": "plugins.getCatalogPackage",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.getPackage": {
+      "area": "work",
+      "client": "plugins.getPackage",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.getPermissions": {
+      "area": "work",
+      "client": "plugins.getPermissions",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.install": {
+      "area": "work",
+      "client": "plugins.install",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.issueCredential": {
+      "area": "work",
+      "client": "plugins.issueCredential",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.list": {
+      "area": "work",
+      "client": "plugins.list",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.listCatalog": {
+      "area": "work",
+      "client": "plugins.listCatalog",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.listTrusted": {
+      "area": "work",
+      "client": "plugins.listTrusted",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.readTransfer": {
+      "area": "work",
+      "client": "plugins.readTransfer",
+      "permission": "plugins.read",
+      "right": null
+    },
+    "plugins.review": {
+      "area": "work",
+      "client": "plugins.review",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.revokeCredentials": {
+      "area": "work",
+      "client": "plugins.revokeCredentials",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.revokeTrust": {
+      "area": "work",
+      "client": "plugins.revokeTrust",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.setPermission": {
+      "area": "work",
+      "client": "plugins.setPermission",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.setPinned": {
+      "area": "work",
+      "client": "plugins.setPinned",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.setSourceBlocked": {
+      "area": "work",
+      "client": "plugins.setSourceBlocked",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.setVersionApproved": {
+      "area": "work",
+      "client": "plugins.setVersionApproved",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.stopSessions": {
+      "area": "work",
+      "client": "plugins.stopSessions",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.uninstall": {
+      "area": "work",
+      "client": "plugins.uninstall",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.update": {
+      "area": "work",
+      "client": "plugins.update",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "plugins.writeTransfer": {
+      "area": "work",
+      "client": "plugins.writeTransfer",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "mcpApps.callTool": {
+      "area": "work",
+      "client": "plugins.callMcpAppTool",
+      "permission": "plugins.change",
+      "right": null
+    },
+    "mcpApps.getResource": {
+      "area": "work",
+      "client": "plugins.getMcpAppResource",
+      "permission": "plugins.change",
+      "right": null
+    },
+    "mcpApps.release": {
+      "area": "work",
+      "client": "plugins.releaseMcpApp",
+      "permission": "plugins.change",
+      "right": null
+    },
+    "mcpApps.sendMessage": {
+      "area": "work",
+      "client": "plugins.sendMcpAppMessage",
+      "permission": "plugins.change",
+      "right": null
+    },
+    "mcpApps.setModelContext": {
+      "area": "work",
+      "client": "plugins.setMcpAppModelContext",
+      "permission": "plugins.change",
+      "right": null
+    },
+    "mcpServers.authorize": {
+      "area": "work",
+      "client": "plugins.authorizeMcpServer",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "mcpServers.check": {
+      "area": "work",
+      "client": "plugins.checkMcpServer",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "mcpServers.delete": {
+      "area": "work",
+      "client": "plugins.deleteMcpServer",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "mcpServers.list": {
+      "area": "work",
+      "client": "plugins.listMcpServers",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "mcpServers.revoke": {
+      "area": "work",
+      "client": "plugins.revokeMcpServer",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "mcpServers.save": {
+      "area": "work",
+      "client": "plugins.saveMcpServer",
+      "permission": "plugins.manage",
+      "right": null
+    },
+    "records.delete": {
+      "area": "work",
+      "client": "records.delete",
+      "permission": "records.change",
+      "right": "records.change",
+      "calledBy": ["experiments"]
+    },
+    "records.get": {
+      "area": "work",
+      "client": "records.get",
+      "permission": "records.read",
+      "right": "records.read",
+      "calledBy": ["experiments"]
+    },
+    "records.list": {
+      "area": "work",
+      "client": "records.list",
+      "permission": "records.read",
+      "right": "records.read",
+      "calledBy": ["experiments"]
+    },
+    "records.follow": {
+      "area": "work",
+      "client": "records.follow",
+      "permission": "records.read",
+      "right": "records.read"
+    },
+    "records.set": {
+      "area": "work",
+      "client": "records.set",
+      "permission": "records.change",
+      "right": "records.change",
+      "calledBy": ["experiments"]
+    },
+    "workflows.list": {
+      "area": "work",
+      "client": "workflows.list",
+      "permission": "workflows.read",
+      "right": "workflows.read.everywhere"
+    },
+    "workflows.followList": {
+      "area": "work",
+      "client": "workflows.followList",
+      "permission": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "calledBy": ["workflows"]
+    },
+    "workflows.get": {
+      "area": "work",
+      "client": "workflows.get",
+      "permission": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "calledBy": ["workflows"]
+    },
+    "workflows.save": {
+      "area": "work",
+      "client": "workflows.save",
+      "permission": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "calledBy": ["workflows"]
+    },
+    "workflows.delete": {
+      "area": "work",
+      "client": "workflows.delete",
+      "permission": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "calledBy": ["workflows"]
+    },
+    "workflows.runScript": {
+      "area": "work",
+      "client": "workflows.runScript",
+      "permission": "workflows.change",
+      "right": "workflows.change.everywhere"
+    },
+    "workflowRuns.list": {
+      "area": "work",
+      "client": "workflows.listRuns",
+      "permission": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "calledBy": ["workflows"]
+    },
+    "workflowRuns.followList": {
+      "area": "work",
+      "client": "workflows.followRunList",
+      "permission": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "calledBy": ["workflows"]
+    },
+    "workflowRuns.get": {
+      "area": "work",
+      "client": "workflows.getRun",
+      "permission": "workflows.read",
+      "right": "workflows.read.everywhere"
+    },
+    "workflowRuns.followView": {
+      "area": "work",
+      "client": "workflows.followRunView",
+      "permission": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "calledBy": ["workflows"]
+    },
+    "workflowRuns.getStep": {
+      "area": "work",
+      "client": "workflows.getRunStep",
+      "permission": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "calledBy": ["workflows"]
+    },
+    "workflowRuns.start": {
+      "area": "work",
+      "client": "workflows.startRun",
+      "permission": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "calledBy": ["workflows"]
+    },
+    "workflowRuns.answer": {
+      "area": "work",
+      "client": "workflows.answerRun",
+      "permission": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "calledBy": ["workflows"]
+    },
+    "workflowRuns.stop": {
+      "area": "work",
+      "client": "workflows.stopRun",
+      "permission": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "calledBy": ["workflows"]
+    },
+    "workflowRuns.retry": {
+      "area": "work",
+      "client": "workflows.retryRun",
+      "permission": "workflows.change",
+      "right": "workflows.change.everywhere",
+      "calledBy": ["workflows"]
+    }
+  },
+  "events": {}
+}

@@ -11,11 +11,8 @@ use nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES;
 use serde_json::Value;
 
 fn schema() -> Value {
-    serde_json::from_str(include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../protocol/product/v1.json"
-    )))
-    .expect("the product schema is valid JSON")
+    serde_json::from_str(nessa_product_values::schema::V1_JSON)
+        .expect("the product schema is valid JSON")
 }
 
 #[test]

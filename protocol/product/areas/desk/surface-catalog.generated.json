@@ -1,0 +1,167 @@
+{
+  "excluded": [
+    {
+      "method": "window.openTab",
+      "reason": "Only an installed app's own session asks to open a tab beside itself; a person opens tabs in the window and an agent with the window's commands."
+    },
+    {
+      "method": "window.show",
+      "reason": "Only an installed app's own session asks this way, for the window that shows its page; a person or an agent names a chat to the methods that use it."
+    },
+    {
+      "method": "connection.authenticate",
+      "reason": "Opens the session. A signed-in call cannot send it; the gateway answers already_authenticated."
+    },
+    {
+      "method": "connection.refresh",
+      "reason": "Renews a hosted sign-in on the open socket with a new identity token. The client's sign-in flow sends it, never a person or an agent."
+    },
+    {
+      "method": "follows.stop",
+      "reason": "Stops a follow of the same connection. One call has none to stop."
+    },
+    {
+      "method": "window.answer",
+      "reason": "A window's answer to a workspace.command the gateway sent it on that same connection. Only the window that was asked can give it."
+    },
+    {
+      "method": "previews.open",
+      "reason": "The desktop opens a browser preview for the person."
+    },
+    {
+      "method": "terminals.open",
+      "reason": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminals.list",
+      "reason": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminals.attach",
+      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminals.focus",
+      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminals.fit",
+      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminals.detach",
+      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminals.write",
+      "reason": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminals.getHistory",
+      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminals.getText",
+      "reason": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminals.close",
+      "reason": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminals.rename",
+      "reason": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminals.getResumeSettings",
+      "reason": "Which terminal programs come back after a restart, and which kept ones are forgotten, is the person's own choice in Settings. No agent, CLI or MCP call reads or changes it."
+    },
+    {
+      "method": "terminals.setResumeSettings",
+      "reason": "Which terminal programs come back after a restart, and which kept ones are forgotten, is the person's own choice in Settings. No agent, CLI or MCP call reads or changes it."
+    },
+    {
+      "method": "terminals.deleteSaved",
+      "reason": "Which terminal programs come back after a restart, and which kept ones are forgotten, is the person's own choice in Settings. No agent, CLI or MCP call reads or changes it."
+    }
+  ],
+  "methods": [
+    {
+      "name": "connection.get",
+      "params": null,
+      "grant": null,
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "gateway.getHealth",
+      "params": null,
+      "grant": "machines.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "gateway.getReach",
+      "params": null,
+      "grant": "machines.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "gateway.getActivity",
+      "params": null,
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "gateway.drain",
+      "params": null,
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "gateway.reopen",
+      "params": null,
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "gateway.setAutoContinue",
+      "params": "GatewaySetAutoContinueParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "window.publish",
+      "params": "WindowPublishParams",
+      "grant": "window.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "window.get",
+      "params": null,
+      "grant": "window.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "window.arrange",
+      "params": "WindowArrangeParams",
+      "grant": "window.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "window.closePane",
+      "params": "WindowClosePaneParams",
+      "grant": "window.change",
+      "readOnly": false,
+      "destructive": true
+    }
+  ]
+}

@@ -38,11 +38,8 @@ fn refuse(socket: &mut PeerSocket, code: &str) {
 
 #[test]
 fn ranges_and_sizes_are_the_schema_bounds() {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../protocol/product/v1.json"
-    );
-    let schema: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let schema: serde_json::Value =
+        serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
     let params = &schema["$defs"]["ArtifactsReadParams"]["properties"];
     assert_eq!(params["maxBytes"]["maximum"], json!(HELD_FILE_RANGE_BYTES));
     assert_eq!(params["size"]["minimum"], json!(1));

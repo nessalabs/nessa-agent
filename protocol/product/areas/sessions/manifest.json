@@ -1,0 +1,599 @@
+{
+  "methods": {
+    "sessions.create": {
+      "params": "SessionsCreateParams",
+      "grant": "sessions.change",
+      "right": "sessions.change",
+      "lane": "requests",
+      "result": "SessionCreateResult"
+    },
+    "sessions.get": {
+      "guest": true,
+      "params": "SessionsGetParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "SessionView"
+    },
+    "sessions.getRecordsHead": {
+      "params": "SessionsGetRecordsHeadParams",
+      "grant": "sessions.history",
+      "lane": "recordReads",
+      "result": "SessionsGetRecordsHeadResult"
+    },
+    "sessions.listRecords": {
+      "params": "SessionsListRecordsParams",
+      "grant": "sessions.history",
+      "lane": "recordReads",
+      "result": "SessionsListRecordsResult"
+    },
+    "sessions.list": {
+      "params": "SessionsListParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "SessionsListResult"
+    },
+    "sessions.listAll": {
+      "guest": true,
+      "params": "SessionsListAllParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "SessionsListAllResult"
+    },
+    "sessions.send": {
+      "guest": true,
+      "params": "SessionSendParams",
+      "grant": "sessions.change",
+      "right": "sessions.change",
+      "lane": "requests",
+      "result": "SessionReceipt"
+    },
+    "sessions.steer": {
+      "guest": true,
+      "params": "SessionSendParams",
+      "grant": "sessions.change",
+      "right": "sessions.change",
+      "lane": "requests",
+      "result": "SessionReceipt"
+    },
+    "turns.remove": {
+      "params": "TurnsRemoveParams",
+      "grant": "sessions.change",
+      "right": "sessions.change",
+      "lane": "controls",
+      "result": "SessionMutationResult"
+    },
+    "turns.stop": {
+      "guest": true,
+      "params": "TurnsStopParams",
+      "grant": "sessions.change",
+      "right": "sessions.change",
+      "lane": "controls",
+      "result": "SessionCommandReceipt"
+    },
+    "sessions.getReceipt": {
+      "guest": true,
+      "params": "SessionsGetReceiptParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "SessionsGetReceiptResult"
+    },
+    "sessions.addNote": {
+      "guest": true,
+      "params": "SessionsAddNoteParams",
+      "grant": "sessions.change",
+      "lane": "requests",
+      "result": "SessionMessageReceipt"
+    },
+    "sessions.getNote": {
+      "guest": true,
+      "params": "SessionsGetNoteParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "SessionsGetNoteResult"
+    },
+    "reviews.answer": {
+      "guest": true,
+      "params": "ReviewsAnswerParams",
+      "grant": "sessions.change",
+      "lane": "controls",
+      "result": "SessionMutationResult"
+    },
+    "reviews.read": {
+      "guest": true,
+      "params": "ReviewsReadParams",
+      "grant": "sessions.read",
+      "lane": "controls",
+      "result": "ReviewsReadResult"
+    },
+    "questions.read": {
+      "guest": true,
+      "params": "QuestionsReadParams",
+      "grant": "sessions.read",
+      "lane": "controls",
+      "result": "QuestionsReadResult"
+    },
+    "questions.answer": {
+      "guest": true,
+      "params": "QuestionsAnswerParams",
+      "grant": "sessions.change",
+      "lane": "controls",
+      "result": "SessionMutationResult"
+    },
+    "reviews.cancel": {
+      "params": "ReviewsCancelParams",
+      "grant": "sessions.change",
+      "lane": "controls",
+      "result": "SessionMutationResult"
+    },
+    "sessions.close": {
+      "params": "SessionsCloseParams",
+      "grant": "sessions.change",
+      "lane": "controls",
+      "result": "SessionMutationResult"
+    },
+    "sessions.archive": {
+      "params": "SessionsArchiveParams",
+      "grant": "sessions.change",
+      "right": "sessions.change",
+      "lane": "controls",
+      "result": "SessionMutationResult"
+    },
+    "sessions.unarchive": {
+      "params": "SessionsArchiveParams",
+      "grant": "sessions.change",
+      "right": "sessions.change",
+      "lane": "controls",
+      "result": "SessionMutationResult"
+    },
+    "sessions.setCompanion": {
+      "params": "SessionsSetCompanionParams",
+      "grant": "sessions.change",
+      "right": "sessions.change",
+      "lane": "controls",
+      "result": "SessionMutationResult"
+    },
+    "sessions.removeCompanion": {
+      "params": "SessionsRemoveCompanionParams",
+      "grant": "sessions.change",
+      "right": "sessions.change",
+      "lane": "controls",
+      "result": "SessionMutationResult"
+    },
+    "sessions.rename": {
+      "params": "SessionsRenameParams",
+      "grant": "sessions.change",
+      "right": "sessions.change",
+      "lane": "controls",
+      "result": "SessionMutationResult"
+    },
+    "sessions.listDecisions": {
+      "guest": true,
+      "params": "SessionsListDecisionsParams",
+      "grant": "sessions.read",
+      "lane": "requests",
+      "result": "SessionsListDecisionsResult"
+    },
+    "decisions.setAutoPick": {
+      "params": "DecisionsSetAutoPickParams",
+      "grant": "sessions.change",
+      "lane": "requests",
+      "result": "DecisionsSetAutoPickResult"
+    },
+    "decisions.explain": {
+      "params": "DecisionsExplainParams",
+      "grant": "sessions.change",
+      "lane": "requests",
+      "result": "DecisionsExplainResult"
+    },
+    "decisions.listSettled": {
+      "params": "DecisionsListSettledParams",
+      "grant": "sessions.read",
+      "lane": "requests",
+      "result": "DecisionsListSettledResult"
+    },
+    "decisions.getOverview": {
+      "params": "DecisionsGetOverviewParams",
+      "grant": "sessions.read",
+      "lane": "requests",
+      "result": "DecisionsGetOverviewResult"
+    },
+    "decisions.getHelper": {
+      "params": "DecisionsGetHelperParams",
+      "grant": "sessions.read",
+      "lane": "requests",
+      "result": "DecisionHelperSettingsState"
+    },
+    "decisions.setHelper": {
+      "params": "DecisionsSetHelperParams",
+      "grant": "sessions.change",
+      "lane": "requests",
+      "result": "DecisionsSetHelperResult"
+    },
+    "decisions.getHelperQueue": {
+      "params": "DecisionsGetHelperQueueParams",
+      "grant": "sessions.read",
+      "lane": "requests",
+      "result": "DecisionsGetHelperQueueResult"
+    },
+    "decisions.showAnyway": {
+      "params": "DecisionsShowAnywayParams",
+      "grant": "sessions.change",
+      "lane": "requests",
+      "result": "DecisionsShowAnywayResult"
+    },
+    "decisions.deleteHelperNote": {
+      "params": "DecisionsDeleteHelperNoteParams",
+      "grant": "sessions.change",
+      "lane": "requests",
+      "result": "DecisionsDeleteHelperNoteResult"
+    },
+    "projects.listRules": {
+      "params": "ProjectsListRulesParams",
+      "grant": "projects.read",
+      "right": "projects.read",
+      "lane": "requests",
+      "result": "ProjectsListRulesResult"
+    },
+    "projects.changeRule": {
+      "params": "ProjectsChangeRuleParams",
+      "grant": "projects.change",
+      "lane": "requests",
+      "result": "ProjectsChangeRuleResult"
+    },
+    "sessions.delete": {
+      "params": "SessionsDeleteParams",
+      "grant": "sessions.change",
+      "lane": "deletions",
+      "result": "SessionMutationResult"
+    },
+    "sessions.reorderTurns": {
+      "params": "SessionsReorderTurnsParams",
+      "grant": "sessions.change",
+      "lane": "controls",
+      "result": "SessionsReorderTurnsResult"
+    },
+    "attachments.beginUpload": {
+      "params": "AttachmentsBeginUploadParams",
+      "grant": "artifacts.change",
+      "right": "artifacts.change",
+      "lane": "uploadBegins",
+      "result": "AttachmentsBeginUploadResult"
+    },
+    "attachments.writeUpload": {
+      "params": "AttachmentsWriteUploadParams",
+      "grant": "artifacts.change",
+      "right": "artifacts.change",
+      "lane": "requests",
+      "result": "AttachmentsWriteUploadResult"
+    },
+    "sessions.setApprovalMode": {
+      "params": "SessionsSetApprovalModeParams",
+      "grant": "sessions.change",
+      "lane": "requests",
+      "result": "SessionsSetApprovalModeResult"
+    },
+    "sessions.getCatalogHead": {
+      "params": "SessionsGetCatalogHeadParams",
+      "grant": "sessions.history",
+      "lane": "recordReads",
+      "result": "SessionsGetCatalogHeadResult"
+    },
+    "sessions.listCatalog": {
+      "params": "SessionsListCatalogParams",
+      "grant": "sessions.history",
+      "lane": "recordReads",
+      "result": "SessionsListCatalogResult"
+    },
+    "sessions.getCatalogEntry": {
+      "params": "SessionsGetCatalogEntryParams",
+      "grant": "sessions.history",
+      "lane": "recordReads",
+      "result": "SessionsGetCatalogEntryResult"
+    },
+    "sessions.followView": {
+      "guest": true,
+      "params": "SessionsFollowViewParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "SessionViewFollowed"
+    },
+    "turns.followView": {
+      "params": "TurnsFollowViewParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "TurnFollowed"
+    },
+    "sessions.followList": {
+      "params": "SessionsFollowListParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "SessionsListFollowed"
+    },
+    "permissionRules.list": {
+      "params": "PermissionRulesListParams",
+      "grant": "sessions.read",
+      "lane": "requests",
+      "result": "PermissionRulesListResult"
+    },
+    "permissionRules.revoke": {
+      "params": "PermissionRulesRevokeParams",
+      "grant": "sessions.change",
+      "lane": "requests",
+      "result": "PermissionRulesRevokeResult"
+    },
+    "projects.create": {
+      "params": "ProjectsCreateParams",
+      "grant": "projects.change",
+      "right": "projects.change.everywhere",
+      "lane": "requests",
+      "result": "ProjectsCreateResult"
+    },
+    "projects.list": {
+      "params": "ProjectsListParams",
+      "grant": "projects.read",
+      "right": "projects.read",
+      "lane": "requests",
+      "result": "ProjectsListResult"
+    },
+    "projects.setCoordinator": {
+      "params": "ProjectsSetCoordinatorParams",
+      "grant": "projects.change",
+      "right": "projects.change",
+      "lane": "requests",
+      "result": "ProjectsSetCoordinatorResult"
+    },
+    "projects.setDefaults": {
+      "params": "ProjectsSetDefaultsParams",
+      "grant": "projects.change",
+      "right": "projects.change",
+      "lane": "requests",
+      "result": "ProjectsSetDefaultsResult"
+    },
+    "projects.setHome": {
+      "params": "ProjectsSetHomeParams",
+      "grant": "projects.change",
+      "lane": "requests",
+      "result": "ProjectsSetHomeResult"
+    },
+    "projects.packFolder": {
+      "params": "ProjectsPackFolderParams",
+      "grant": "projects.change",
+      "right": "projects.change",
+      "lane": "requests",
+      "result": "ProjectsPackFolderResult"
+    },
+    "projects.readFolderPack": {
+      "params": "ProjectsReadFolderPackParams",
+      "grant": "projects.read",
+      "right": "projects.change",
+      "lane": "requests",
+      "result": "ProjectsReadFolderPackResult"
+    },
+    "projects.getIcon": {
+      "params": "ProjectsGetIconParams",
+      "grant": "projects.read",
+      "right": "projects.read",
+      "lane": "requests",
+      "result": "ProjectsGetIconResult"
+    },
+    "projects.writeFolderPack": {
+      "params": "ProjectsWriteFolderPackParams",
+      "grant": "projects.change",
+      "lane": "requests",
+      "result": "ProjectsWriteFolderPackResult"
+    },
+    "replyStyles.get": {
+      "params": "ReplyStylesGetParams",
+      "grant": "projects.read",
+      "lane": "requests",
+      "result": "ReplyStyles"
+    },
+    "replyStyles.set": {
+      "params": "ReplyStylesSetParams",
+      "grant": "projects.change",
+      "lane": "requests",
+      "result": "ReplyStyles"
+    },
+    "stepAgents.get": {
+      "params": "StepAgentsGetParams",
+      "grant": "projects.read",
+      "lane": "requests",
+      "result": "StepAgents"
+    },
+    "stepAgents.set": {
+      "params": "StepAgentsSetParams",
+      "grant": "projects.change",
+      "lane": "requests",
+      "result": "StepAgents"
+    },
+    "sessions.follow": {
+      "guest": true,
+      "params": "SessionsFollowParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "SessionEvent"
+    },
+    "sessions.getEarlier": {
+      "guest": true,
+      "params": "SessionsGetEarlierParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "SessionEarlier"
+    },
+    "sessions.getIdentity": {
+      "params": "SessionsGetIdentityParams",
+      "grant": "sessions.history",
+      "lane": "requests",
+      "result": "SessionIdentity"
+    },
+    "sessions.getTranscript": {
+      "params": "SessionsGetTranscriptParams",
+      "grant": "sessions.history",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "TranscriptPage"
+    },
+    "sessions.searchTranscript": {
+      "params": "SessionsSearchTranscriptParams",
+      "grant": "sessions.history",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "TranscriptPage"
+    },
+    "attachments.read": {
+      "params": "AttachmentsReadParams",
+      "grant": "sessions.history",
+      "lane": "artifactReads",
+      "result": "TranscriptAttachmentRange"
+    },
+    "sessions.getActiveTurn": {
+      "guest": true,
+      "params": "SessionsGetParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "SessionsGetActiveTurnResult"
+    },
+    "sessions.setModel": {
+      "params": "SessionsSetModelParams",
+      "grant": "sessions.change",
+      "right": "sessions.change",
+      "lane": "requests",
+      "result": "SessionsSetModelResult"
+    },
+    "sessions.setAgent": {
+      "params": "SessionsSetAgentParams",
+      "grant": "sessions.change",
+      "right": "sessions.change",
+      "lane": "requests",
+      "result": "SessionsSetAgentResult"
+    },
+    "sessions.startFresh": {
+      "params": "SessionsStartFreshParams",
+      "grant": "sessions.change",
+      "lane": "requests",
+      "result": "SessionMutationResult"
+    },
+    "sessions.fork": {
+      "params": "SessionsForkParams",
+      "grant": "sessions.change",
+      "right": "sessions.change",
+      "lane": "requests",
+      "result": "SessionCreateResult"
+    },
+    "sessions.getWebhookCursor": {
+      "params": "SessionsGetWebhookCursorParams",
+      "grant": "sessions.manage",
+      "lane": "requests",
+      "result": "SessionsGetWebhookCursorResult"
+    },
+    "sessions.resetWebhookCursor": {
+      "params": "SessionsResetWebhookCursorParams",
+      "grant": "sessions.manage",
+      "lane": "requests",
+      "result": "SessionsResetWebhookCursorResult"
+    },
+    "sessions.resetSandbox": {
+      "params": "SessionsResetSandboxParams",
+      "grant": "sessions.change",
+      "lane": "requests",
+      "result": "SessionsResetSandboxResult"
+    },
+    "voice.getStatus": {
+      "params": null,
+      "grant": "voice.manage",
+      "right": "voice.read.everywhere",
+      "lane": "requests",
+      "result": "VoiceStatus"
+    },
+    "voice.setKey": {
+      "params": "VoiceSetKeyParams",
+      "grant": "voice.manage",
+      "lane": "requests",
+      "result": "VoiceStatus"
+    },
+    "voice.deleteKey": {
+      "params": null,
+      "grant": "voice.manage",
+      "lane": "requests",
+      "result": "VoiceStatus"
+    },
+    "voice.startCall": {
+      "params": "VoiceStartCallParams",
+      "grant": "voice.change",
+      "right": "voice.change.everywhere",
+      "lane": "requests",
+      "result": "VoiceCall"
+    },
+    "voice.callTool": {
+      "params": "VoiceCallToolParams",
+      "grant": "voice.read",
+      "lane": "requests",
+      "result": "VoiceCallToolResult"
+    },
+    "voice.renewCall": {
+      "params": "VoiceCallLeaseParams",
+      "grant": "voice.change",
+      "lane": "requests",
+      "result": "VoiceRenewCallResult"
+    },
+    "voice.endCall": {
+      "params": "VoiceCallLeaseParams",
+      "grant": "voice.change",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "changes.list": {
+      "params": "ChangesListParams",
+      "grant": "projects.read",
+      "right": "projects.read",
+      "lane": "changeReads",
+      "result": "ChangesListResult"
+    },
+    "changes.readFile": {
+      "params": "ChangesReadFileParams",
+      "grant": "projects.read",
+      "right": "projects.read",
+      "lane": "changeReads",
+      "result": "ChangesReadFileResult"
+    },
+    "changes.getGuide": {
+      "params": "ChangesGetGuideParams",
+      "grant": "projects.read",
+      "right": "projects.read",
+      "lane": "changeReads",
+      "result": "ChangesGetGuideResult"
+    },
+    "changes.setGuide": {
+      "params": "ChangesSetGuideParams",
+      "grant": "projects.change",
+      "right": "projects.change",
+      "lane": "changeReads",
+      "result": "ChangesSetGuideResult"
+    },
+    "sessions.setProfile": {
+      "params": "SessionsSetProfileParams",
+      "grant": "sessions.change",
+      "lane": "requests",
+      "result": "SessionMutationResult"
+    }
+  },
+  "events": {
+    "reviews.waitingChanged": "PermissionReviewWaiting",
+    "projects.ruleChanged": "RuleChanged"
+  }
+}
