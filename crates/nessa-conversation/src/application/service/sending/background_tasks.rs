@@ -241,7 +241,7 @@ impl ConversationService {
             .ok_or(BackgroundTaskError::Unavailable)?;
         let service = self.clone();
         let starting = Starting::begin(tasks.clone(), conversation.clone());
-        tokio::spawn(async move {
+        let task = tokio::spawn(async move {
             let _admission = service
                 .admit()
                 .await
@@ -321,9 +321,8 @@ impl ConversationService {
                 .live_changes
                 .publish(&record.source.conversation);
             Ok(record)
-        })
-        .await
-        .map_err(|_| BackgroundTaskError::Unavailable)?
+        });
+        task.await.map_err(|_| BackgroundTaskError::Unavailable)?
     }
 
     async fn background_native_call(
@@ -508,7 +507,7 @@ impl ConversationService {
             );
         }
         let service = self.clone();
-        tokio::spawn(async move {
+        self.spawn_task(async move {
             let answer = AssertUnwindSafe(
                 service.run_background_task(&tasks, record, execute, stopped, withdrawal),
             )

@@ -562,7 +562,7 @@ impl ConversationService {
         ends: crate::application::EnvironmentFuture<'static, LeaseEndCause>,
     ) {
         let service = self.clone();
-        tokio::spawn(async move {
+        self.spawn_task(async move {
             let cause = ends.await;
             let Some(slot) = slot.upgrade() else {
                 return;

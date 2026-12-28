@@ -639,3 +639,40 @@ async fn agents_that_will_not_stop_do_not_hold_back_the_other_stops() {
     retiring.await.unwrap().unwrap();
     assert_eq!(provider.close_calls.load(Ordering::SeqCst), owners);
 }
+
+#[tokio::test]
+async fn retire_drains_graceful_tasks_and_aborts_stragglers() {
+    let (service, _, _, _) = fixture(ConversationLimits::default());
+
+    let graceful_done = Arc::new(AtomicBool::new(false));
+    let graceful_flag = Arc::clone(&graceful_done);
+    let graceful_service = service.clone();
+    service.spawn_task(async move {
+        graceful_service.retired().await;
+        graceful_flag.store(true, Ordering::SeqCst);
+    });
+
+    let aborted_dropped = Arc::new(AtomicBool::new(false));
+    let aborted_flag = Arc::clone(&aborted_dropped);
+    let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+    service.spawn_task(async move {
+        struct OnDrop(Arc<AtomicBool>);
+        impl Drop for OnDrop {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+        let _guard = OnDrop(aborted_flag);
+        let _ = started_tx.send(());
+        std::future::pending::<()>().await;
+    });
+
+    let _ = started_rx.await;
+    assert_eq!(service.inner.tasks.running(), 2);
+
+    service.retire("test_shutdown", "req-1").await.unwrap();
+
+    assert!(graceful_done.load(Ordering::SeqCst));
+    assert!(aborted_dropped.load(Ordering::SeqCst));
+    assert_eq!(service.inner.tasks.running(), 0);
+}

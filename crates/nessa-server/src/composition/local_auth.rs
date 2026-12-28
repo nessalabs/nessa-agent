@@ -592,7 +592,7 @@ pub(super) async fn product_state(
         .and_then(super::tunnel::PreparedTunnel::setting)
         .is_none()
     {
-        super::tunnel::release_kept(namespace);
+        super::tunnel::release_kept_on(namespace, leader.scheduler().as_ref());
     }
     let credential_namespace = CredentialNamespace::new(
         config.stage.as_str().to_owned(),
@@ -670,6 +670,7 @@ pub(super) async fn product_state(
         copies_store: leader
             .sql(&super::leader::CLOUD_COPIES)
             .map(|opened| opened.store),
+        scheduler: leader.scheduler().as_ref(),
     });
     let remote_gateways = super::remote_gateways::compose(namespace, vault.vault.clone());
     let apps = super::installed_apps::compose(namespace);
@@ -716,6 +717,7 @@ pub(super) async fn product_state(
         linked_work,
         closures.clone(),
         share_rows.clone(),
+        leader.scheduler().as_ref(),
     );
     if let (Some(cloud), Some(composed_issues)) = (nessa_cloud.as_ref(), issues.as_ref()) {
         cloud
@@ -1565,7 +1567,10 @@ pub(super) async fn product_state(
                 ),
             );
             if let Some(copies) = copies {
-                tokio::spawn(copies.follows_artifacts(changes));
+                leader.scheduler().spawn(
+                    "cloud_copies_artifacts",
+                    Box::pin(copies.follows_artifacts(changes)),
+                );
             }
         }
         if let Some((ref admitter, ref hooks)) = nessa_cloud_hooks_admitter {
@@ -2954,10 +2959,10 @@ async fn conversations(
         tools.attach(service.clone());
     }
     if let Some(notes) = issue_notes {
-        notes.attach(service.clone());
+        notes.attach(service.clone(), leader.scheduler().as_ref());
     }
     if let Some(briefs) = issue_briefs {
-        briefs.attach(service.clone());
+        briefs.attach(service.clone(), leader.scheduler().as_ref());
     }
     if let Some(tools) = github_tools {
         tools.attach(service.clone());

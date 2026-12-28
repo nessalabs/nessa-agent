@@ -43,7 +43,7 @@ impl ConversationService {
             }
         };
         let service = self.clone();
-        tokio::spawn(async move {
+        self.spawn_task(async move {
             let request = Uuid::new_v4().to_string();
             let Ok(actor) = ActionContext::new("gateway", "turn_outcome", request) else {
                 return;

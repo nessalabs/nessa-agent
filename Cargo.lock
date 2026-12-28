@@ -4993,6 +4993,7 @@ dependencies = [
  "nessa-contract-sessions",
  "nessa-conversation-core",
  "nessa-data",
+ "nessa-deployment",
  "nessa-deployment-core",
  "nessa-docs",
  "nessa-local-storage",

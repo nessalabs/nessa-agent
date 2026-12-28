@@ -169,7 +169,13 @@ async fn end_all(
     })
 }
 
-fn stopping(mut stop: watch::Receiver<bool>, turn: Turn<'_>) -> watch::Receiver<Option<TaskStop>> {
+fn stopping(
+    mut stop: watch::Receiver<bool>,
+    turn: Turn<'_>,
+) -> (
+    watch::Receiver<Option<TaskStop>>,
+    tokio::task::JoinHandle<()>,
+) {
     let initiator = TaskInitiator::new(
         turn.who.to_owned(),
         SERVER_NAME.to_owned(),
@@ -181,7 +187,7 @@ fn stopping(mut stop: watch::Receiver<bool>, turn: Turn<'_>) -> watch::Receiver<
     });
     let already = *stop.borrow();
     let (told, tell) = watch::channel(asked.clone().filter(|_| already));
-    tokio::spawn(async move {
+    let task = tokio::spawn(async move {
         let stopped = tokio::select! {
             stopped = stop.wait_for(|stop| *stop) => stopped.is_ok(),
             () = told.closed() => false,
@@ -191,7 +197,7 @@ fn stopping(mut stop: watch::Receiver<bool>, turn: Turn<'_>) -> watch::Receiver<
         }
         told.closed().await;
     });
-    tell
+    (tell, task)
 }
 
 async fn run(
@@ -215,7 +221,9 @@ async fn run(
         hidden.push(key);
     }
     let runner = runners(environment);
-    let outcome = runner.run(command, target, stopping(stop, turn)).await;
+    let (stop_rx, stop_task) = stopping(stop, turn);
+    let outcome = runner.run(command, target, stop_rx).await;
+    stop_task.abort();
     let ended = match outcome.cause {
         TaskCause::Exited => Ok(()),
         TaskCause::Cancelled => Err("cancelled"),

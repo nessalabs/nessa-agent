@@ -631,7 +631,7 @@ impl ConversationService {
             .take_agent_tool_place(&source)
             .ok_or(ConversationError::Unavailable)?;
         let service = self.clone();
-        tokio::spawn(async move {
+        let task = tokio::spawn(async move {
             let _physical = physical;
             let _admission = service.admit().await?;
             service
@@ -647,9 +647,8 @@ impl ConversationService {
                     &_admission,
                 )
                 .await
-        })
-        .await
-        .map_err(|_| ConversationError::Unavailable)?
+        });
+        task.await.map_err(|_| ConversationError::Unavailable)?
     }
 
     #[allow(clippy::too_many_arguments)]

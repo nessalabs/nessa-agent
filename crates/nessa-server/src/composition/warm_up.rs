@@ -41,6 +41,7 @@ struct CurrentKeyedWarmUpInner {
     records: Arc<dyn WarmUpRecords>,
     audit: Arc<dyn WarmUpAudit>,
     clock: Arc<dyn Clock>,
+    tasks: nessa_deployment::infrastructure::TermTasks,
 }
 
 struct ActiveWarmUp {
@@ -87,6 +88,7 @@ impl CurrentKeyedWarmUp {
                 records,
                 audit,
                 clock,
+                tasks: nessa_deployment::infrastructure::TermTasks::new(),
             }),
         }
     }
@@ -135,7 +137,7 @@ impl CurrentKeyedWarmUp {
             warm_up.start();
             let owner = self.clone();
             let observing = warm_up.clone();
-            tokio::spawn(async move {
+            self.inner.tasks.spawn_future(async move {
                 let terminal = observing.wait_for_terminal().await;
                 if terminal.launch_ownership() == WarmUpLaunchOwnership::Released {
                     owner.release(id);

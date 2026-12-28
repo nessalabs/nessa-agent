@@ -915,6 +915,7 @@ struct Inner {
     ending: ending::EndingState,
     reading: reading::ReadingState,
     publishing: publishing::PublishingState,
+    tasks: nessa_deployment::TermTasks,
 }
 pub trait OpenPreparation: Send + Sync {
     fn prepare(&self, conversation_id: &str) -> Result<(), ConversationError>;
@@ -951,6 +952,13 @@ impl ConversationService {
             inner: Arc::downgrade(&self.inner),
             parts: Arc::downgrade(&self.parts),
         }
+    }
+
+    pub(in crate::application::service) fn spawn_task<F>(&self, future: F)
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        self.inner.tasks.spawn_future(future);
     }
 }
 fn supervised<T: Send + 'static>(
@@ -1358,6 +1366,7 @@ impl ConversationService {
                 ending: ending::EndingState::new(deletion_audit, provider_sessions),
                 reading: reading::ReadingState::new(),
                 publishing: publishing::PublishingState::new(),
+                tasks: nessa_deployment::TermTasks::new(),
             }),
             parts: Arc::new(OnceLock::new()),
         })

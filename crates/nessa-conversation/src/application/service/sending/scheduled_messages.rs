@@ -1760,9 +1760,10 @@ impl ConversationService {
             let execution_id = row.execution_id.clone();
             let clock = self.inner.clock.clone();
             let lost = lost.clone();
-            tokio::spawn(async move {
+            let task = tokio::spawn(async move {
                 renew_while_held(store, execution_id, clock, lost, lease_until).await;
-            })
+            });
+            task
         };
         let _renew = StopRenew(renew);
         if self.inner.clock.unix_milliseconds() >= lease_until {

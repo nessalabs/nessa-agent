@@ -338,9 +338,7 @@ impl ConversationService {
             let worker = self.downgrade();
             let retries = self.inner.ending.retries.clone();
             let retired = self.inner.retired.subscribe();
-            drop(tokio::spawn(supervise_carrying_on(
-                worker, retries, retired,
-            )));
+            self.spawn_task(supervise_carrying_on(worker, retries, retired));
         }
         let generation = self.inner.ending.retries.wait(id, waiting);
         if waiting == Waiting::ForRelease {

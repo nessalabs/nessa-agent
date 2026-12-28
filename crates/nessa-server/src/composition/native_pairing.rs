@@ -419,6 +419,7 @@ pub(super) struct BoundNative {
     dial_address: Option<SocketAddr>,
     #[cfg(unix)]
     tunnel: Option<(TunnelIngress, super::tunnel::PreparedTunnel)>,
+    tasks: nessa_deployment::infrastructure::TermTasks,
 }
 
 impl BoundNative {
@@ -528,11 +529,12 @@ pub(super) async fn bind(
     let connections = Arc::new(connections);
     let (joined, relayed) = mpsc::channel::<Relayed<TcpStream, RelayPermit>>(RELAY_CAPACITY);
     let (published_tx, published) = watch::channel(None);
+    let tasks = nessa_deployment::infrastructure::TermTasks::new();
     #[cfg(unix)]
     if let Some(prepared) = tunnel.as_ref() {
         let mut status = prepared.view().status;
         let publish = published_tx.clone();
-        tokio::spawn(async move {
+        tasks.spawn_future(async move {
             loop {
                 let next = match status.borrow().clone() {
                     nessa_device_pairing::tunnel::application::TunnelStatus::Ready(address) => {
@@ -604,7 +606,7 @@ pub(super) async fn bind(
                     %error,
                     "the tunnel's ingress cannot be bound; the tunnel is not started"
                 );
-                tunnel.ingress_failed();
+                tunnel.ingress_failed_on(&tasks);
                 None
             }
         },
@@ -631,6 +633,7 @@ pub(super) async fn bind(
         dial_address,
         #[cfg(unix)]
         tunnel,
+        tasks,
     })
 }
 
@@ -669,6 +672,7 @@ pub(super) struct RunningNative {
     lan: Option<LanTask>,
     announced: Option<Box<dyn Announced>>,
     tunnel: Option<RunningTunnel>,
+    tasks: nessa_deployment::infrastructure::TermTasks,
 }
 
 struct RunningTunnel {
@@ -712,6 +716,7 @@ pub(super) fn start(
         relays,
         #[cfg(unix)]
         tunnel,
+        tasks,
         ..
     } = bound;
     #[cfg(unix)]
@@ -753,6 +758,7 @@ pub(super) fn start(
         announced,
         lan,
         tunnel,
+        tasks,
     }
 }
 
@@ -774,6 +780,7 @@ impl RunningNative {
         if let Some(lan) = &self.lan {
             lan.signal_stop();
         }
+        self.tasks.end();
     }
 
     pub(super) async fn join(mut self) -> Result<(), NativeShutdownFailure> {

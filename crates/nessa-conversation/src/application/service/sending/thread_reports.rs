@@ -697,7 +697,7 @@ impl ConversationService {
         }
         if self.look_once(&child, true).await {
             let service = self.clone();
-            tokio::spawn(async move { service.look_for_reports(child, true).await });
+            self.spawn_task(async move { service.look_for_reports(child, true).await });
         }
         true
     }
@@ -732,13 +732,13 @@ impl ConversationService {
         self.inner.sending.project_notices.turn_ended(child);
         let service = self.clone();
         let conversation = child.clone();
-        tokio::spawn(async move { service.drop_unread_changes(&conversation).await });
+        self.spawn_task(async move { service.drop_unread_changes(&conversation).await });
         if !self.inner.sending.thread_reports.watched(child) {
             return;
         }
         let service = self.clone();
         let child = child.clone();
-        tokio::spawn(async move { service.look_for_reports(child, false).await });
+        self.spawn_task(async move { service.look_for_reports(child, false).await });
     }
 
     async fn look_once(&self, child: &ConversationId, failure: bool) -> bool {
@@ -778,7 +778,7 @@ impl ConversationService {
                 });
         for taken in taken {
             let service = self.clone();
-            tokio::spawn(async move { service.deliver_report(taken).await });
+            self.spawn_task(async move { service.deliver_report(taken).await });
         }
         self.inner
             .sending

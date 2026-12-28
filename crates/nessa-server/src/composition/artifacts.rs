@@ -22,15 +22,18 @@ pub(super) fn open(leader: &Leader, directory: &Path) -> Result<Option<ArtifactS
         .map_err(|error| RunError::Agent(format!("artifact files: {error}")))?;
     let store = ArtifactStore::new(Arc::new(records), Arc::new(files));
     let sweeping = store.clone();
-    tokio::spawn(async move {
-        match sweeping.sweep().await {
-            Ok(0) => {}
-            Ok(left) => {
-                tracing::warn!(left, "artifact files no version names could not be removed")
+    leader.scheduler().spawn(
+        "artifact_sweep",
+        Box::pin(async move {
+            match sweeping.sweep().await {
+                Ok(0) => {}
+                Ok(left) => {
+                    tracing::warn!(left, "artifact files no version names could not be removed")
+                }
+                Err(error) => tracing::warn!(%error, "artifact files were not swept"),
             }
-            Err(error) => tracing::warn!(%error, "artifact files were not swept"),
-        }
-    });
+        }),
+    );
     Ok(Some(store))
 }
 

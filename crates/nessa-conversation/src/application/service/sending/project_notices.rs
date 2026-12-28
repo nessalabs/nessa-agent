@@ -363,7 +363,7 @@ impl ConversationService {
             return;
         };
         let service = self.clone();
-        tokio::spawn(async move { service.keep_telling(watcher, turn_ended).await });
+        self.spawn_task(async move { service.keep_telling(watcher, turn_ended).await });
     }
 
     async fn keep_telling(&self, watcher: ConversationId, turn_ended: Arc<Notify>) {

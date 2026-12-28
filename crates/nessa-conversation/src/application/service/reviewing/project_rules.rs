@@ -345,7 +345,7 @@ impl ConversationService {
             hook.on_rule_confirmed(event.clone());
         }
         let service = self.clone();
-        tokio::spawn(async move {
+        self.spawn_task(async move {
             service.convert_notes_on_rule_confirmed(&event).await;
         });
     }

@@ -93,12 +93,16 @@ impl IssueBriefs {
         })
     }
 
-    pub(super) fn attach(self: &Arc<Self>, service: ConversationService) {
+    pub(super) fn attach(
+        self: &Arc<Self>,
+        service: ConversationService,
+        scheduler: &dyn nessa_deployment::application::Scheduler,
+    ) {
         if self.conversations.set(service).is_err() {
             return;
         }
         let relay = self.clone();
-        tokio::spawn(async move { relay.run().await });
+        scheduler.spawn("issue_briefs", Box::pin(async move { relay.run().await }));
     }
 
     fn now() -> i64 {
