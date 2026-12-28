@@ -42,6 +42,9 @@ impl Disk {
 }
 
 impl RepositoryReader for Disk {
+    fn resolve<'a>(&'a self, folder: &'a Path) -> ChangesFuture<'a, Option<PathBuf>> {
+        Box::pin(async move { Ok(Some(folder.to_path_buf())) })
+    }
     fn open<'a>(&'a self, folder: &'a Path) -> ChangesFuture<'a, Opened> {
         let opened = if folder == Path::new("/repo") {
             Opened::Repository(root())
@@ -63,6 +66,13 @@ impl RepositoryReader for Disk {
                 base_commit: ObjectId::parse(&"c".repeat(40)),
             })
         })
+    }
+    fn push<'a>(
+        &'a self,
+        _: &'a RepositoryRoot,
+        _: &'a PushCommand,
+    ) -> ChangesFuture<'a, Option<Push>> {
+        Box::pin(async { Ok(None) })
     }
     fn tracked<'a>(
         &'a self,

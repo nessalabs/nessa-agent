@@ -409,13 +409,12 @@ fn is_directory_tool(name: &str) -> bool {
     server == Some(DIRECTORY_TOOL_SERVER) && DIRECTORY_TOOLS.contains(&tool)
 }
 
-fn classify(tool: &str, arguments: &serde_json::Value) -> (DirectoryOperation, String) {
+pub(super) fn command_argv(tool: &str, arguments: &serde_json::Value) -> Option<Vec<String>> {
     const COMMANDS: [&str; 5] = ["Bash", "shell", "exec_command", "local_shell", "run"];
-    let text = arguments.to_string();
     if !COMMANDS.contains(&tool) {
-        return (DirectoryOperation::Tool, text);
+        return None;
     }
-    let argv = match &arguments["command"] {
+    match &arguments["command"] {
         serde_json::Value::String(line) => literal_argv(line),
         serde_json::Value::Array(parts) => parts
             .iter()
@@ -427,8 +426,12 @@ fn classify(tool: &str, arguments: &serde_json::Value) -> (DirectoryOperation, S
                 .map(|part| part.as_str().map(str::to_owned))
                 .collect()
         }),
-    };
-    let command = argv.and_then(|mut argv: Vec<String>| {
+    }
+}
+
+fn classify(tool: &str, arguments: &serde_json::Value) -> (DirectoryOperation, String) {
+    let text = arguments.to_string();
+    let command = command_argv(tool, arguments).and_then(|mut argv: Vec<String>| {
         if argv.is_empty() {
             return None;
         }
@@ -450,7 +453,7 @@ fn classify(tool: &str, arguments: &serde_json::Value) -> (DirectoryOperation, S
     }
 }
 
-fn literal_argv(line: &str) -> Option<Vec<String>> {
+pub(super) fn literal_argv(line: &str) -> Option<Vec<String>> {
     if line
         .chars()
         .any(|c| c.is_control() || ";|&$`<>()'\"\\*?{}[]~#!=".contains(c))
