@@ -1,18 +1,14 @@
 use super::*;
+use crate::test_common::{bootstrap::OwnerBootstrap, clock::FixedClock};
 use nessa_auth::{
     adapters::listing::ListedMember,
     application::{
-        dto::{
-            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-            OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-        },
         hosted_people::{HostedAct, InviteRequest, InvitedBy},
         identity_verifier::{ExternalProfile, ExternalRole},
     },
     domain::PrincipalId,
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth_adapters::local::BootstrapRequest;
 use nessa_aws::{AwsKeys, SecretValue, StaticKeys};
 use nessa_cognito_aws::fake::{FakeCognito, ACCESS_KEY, SECRET_KEY};
 use nessa_deployment::application::Job;
@@ -22,12 +18,8 @@ use std::sync::atomic::AtomicUsize;
 const NOW: u64 = 1_000;
 const EPOCH: u64 = 1;
 
-struct At;
-
-impl Clock for At {
-    fn unix_milliseconds(&self) -> u64 {
-        NOW * 1000
-    }
+fn at() -> Arc<FixedClock> {
+    Arc::new(FixedClock(NOW * 1000))
 }
 
 struct Spawned;
@@ -131,7 +123,7 @@ fn start_follow(hosted: &HostedSignIn) {
         cache,
         own,
     ));
-    hosted.follow_enterprise(&Spawned, Arc::new(At), ent, Arc::new(NoopSync), link, None);
+    hosted.follow_enterprise(&Spawned, at(), ent, Arc::new(NoopSync), link, None);
 }
 
 struct Counted {
@@ -168,34 +160,13 @@ fn store(directory: &tempfile::TempDir) -> Arc<nessa_auth_adapters::local::Regis
     );
     let store = nessa_auth_adapters::local::SignInStore::new(Arc::clone(&file));
     store
-        .bootstrap(BootstrapRequest {
-            gateway_id: "gateway".into(),
-            organization: OrganizationInputDto {
-                id: "organization".into(),
-            },
-            principal: PrincipalInputDto {
-                id: "operator".into(),
-                kind: PrincipalKindDto::Human,
-                display_name: Some("Operator".to_owned()),
-            },
-            membership: MembershipInputDto {
-                id: "membership".into(),
-                principal_id: "operator".into(),
-                organization_id: "organization".into(),
-                role: MembershipRoleDto::Admin,
-                state: MembershipStateDto::Active,
-            },
-            credential_id: "credential".into(),
-            issued_at: 50,
-            expires_at: None,
-            grants: vec![CredentialGrantDto {
-                action: "organization.manage".into(),
-                resource: ResourceDto {
-                    organization_id: "organization".into(),
-                    id: "gateway".into(),
-                },
-            }],
-        })
+        .bootstrap(
+            OwnerBootstrap::new(50, ["organization.manage"])
+                .organization("organization")
+                .principal("operator", "Operator")
+                .membership("membership")
+                .build(),
+        )
         .unwrap();
     file
 }
@@ -223,15 +194,7 @@ fn composed(
         &file,
     )));
     let people = Arc::new(nessa_auth_adapters::local::PeopleStore::new(file));
-    HostedSignIn::compose(
-        settings,
-        "organization",
-        sign_in,
-        people,
-        Arc::new(At),
-        EPOCH,
-    )
-    .unwrap()
+    HostedSignIn::compose(settings, "organization", sign_in, people, at(), EPOCH).unwrap()
 }
 
 fn roster_act() -> HostedAct {
@@ -389,7 +352,7 @@ async fn spec_idp_006_a_composed_cognito_gateway_sends_an_admins_invite_to_the_p
             &members,
         ))),
         Arc::new(nessa_auth_adapters::local::PeopleStore::new(members)),
-        Arc::new(At),
+        at(),
         EPOCH,
         &|config| {
             let keys = Arc::new(StaticKeys(AwsKeys {
@@ -467,7 +430,7 @@ async fn a_listing_with_no_manager_leaves_people_to_the_registry() {
             &members,
         ))),
         Arc::new(nessa_auth_adapters::local::PeopleStore::new(members)),
-        Arc::new(At),
+        at(),
         EPOCH,
         &|_| {
             Ok(PoolPeople {
@@ -510,7 +473,7 @@ async fn a_listing_is_read_every_five_seconds_and_a_nudge_wakes_it_no_sooner_tha
             &members,
         ))),
         Arc::new(nessa_auth_adapters::local::PeopleStore::new(members)),
-        Arc::new(At),
+        at(),
         EPOCH,
         &move |config| {
             assert_eq!(config.user_pool_id, POOL);

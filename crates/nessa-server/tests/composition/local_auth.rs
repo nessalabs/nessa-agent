@@ -5,15 +5,12 @@ use crate::agents::infrastructure::LaunchedAgentCredentials;
 use crate::desktop_runtime::application::ConversationData;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::desktop_runtime::domain::RetirementRefusal;
+use crate::test_common::bootstrap::OwnerBootstrap;
 use nessa_auth::{
-    application::dto::{
-        CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-        OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-    },
+    application::dto::OrganizationInputDto,
     application::ports::AccessAdmission,
     domain::{CredentialId, GroupId, Owner, OwnerRef, PrincipalId},
 };
-use nessa_auth_adapters::local::BootstrapRequest;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use nessa_conversation_local::desktop_runtime::ConversationDirectory;
 use nessa_gateway_host::env::MockEnv;
@@ -322,35 +319,9 @@ fn namespace_with_registry() -> (
     );
     let store = SignInStore::new(std::sync::Arc::clone(&file));
     store
-        .bootstrap(BootstrapRequest {
-            gateway_id: "gateway".into(),
-            organization: OrganizationInputDto { id: "org".into() },
-            principal: PrincipalInputDto {
-                id: "owner".into(),
-                kind: PrincipalKindDto::Human,
-                display_name: Some("Ada".to_owned()),
-            },
-            membership: MembershipInputDto {
-                id: "member".into(),
-                principal_id: "owner".into(),
-                organization_id: "org".into(),
-                role: MembershipRoleDto::Admin,
-                state: MembershipStateDto::Active,
-            },
-            credential_id: "credential".into(),
-            issued_at: SystemClock.unix_seconds() - 1,
-            expires_at: None,
-            grants: ["organization.manage".into()]
-                .into_iter()
-                .map(|action| CredentialGrantDto {
-                    action,
-                    resource: ResourceDto {
-                        organization_id: "org".into(),
-                        id: "gateway".into(),
-                    },
-                })
-                .collect(),
-        })
+        .bootstrap(
+            OwnerBootstrap::new(SystemClock.unix_seconds() - 1, ["organization.manage"]).build(),
+        )
         .unwrap();
     (directory, namespace, file)
 }
@@ -441,32 +412,11 @@ async fn startup_records_offline_credential_rotations_once() {
     );
     let now = SystemClock.unix_seconds();
     store
-        .bootstrap(BootstrapRequest {
-            gateway_id: "gateway".into(),
-            organization: OrganizationInputDto { id: "org".into() },
-            principal: PrincipalInputDto {
-                id: owner_person.as_str().to_owned(),
-                kind: PrincipalKindDto::Human,
-                display_name: Some("Ada".to_owned()),
-            },
-            membership: MembershipInputDto {
-                id: "member".into(),
-                principal_id: owner_person.as_str().to_owned(),
-                organization_id: "org".into(),
-                role: MembershipRoleDto::Admin,
-                state: MembershipStateDto::Active,
-            },
-            credential_id: "credential".into(),
-            issued_at: now - 1,
-            expires_at: None,
-            grants: vec![CredentialGrantDto {
-                action: "organization.manage".into(),
-                resource: ResourceDto {
-                    organization_id: "org".into(),
-                    id: "gateway".into(),
-                },
-            }],
-        })
+        .bootstrap(
+            OwnerBootstrap::new(now - 1, ["organization.manage"])
+                .principal(owner_person.as_str(), "Ada")
+                .build(),
+        )
         .unwrap();
     for (request, credential) in [("panel-first", "panel-old"), ("panel-next", "panel-new")] {
         store
@@ -1633,34 +1583,15 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
         .unwrap(),
     ));
     local_store
-        .bootstrap(BootstrapRequest {
-            gateway_id: "gw_local_restore".into(),
-            organization: OrganizationInputDto {
-                id: "org_local_restore".into(),
-            },
-            principal: PrincipalInputDto {
-                id: "prn_local_owner".into(),
-                kind: PrincipalKindDto::Human,
-                display_name: Some("Local Owner".to_owned()),
-            },
-            membership: MembershipInputDto {
-                id: "mem_local_owner".into(),
-                organization_id: "org_local_restore".into(),
-                principal_id: "prn_local_owner".into(),
-                role: MembershipRoleDto::Admin,
-                state: MembershipStateDto::Active,
-            },
-            credential_id: "cred_local_owner".into(),
-            issued_at: SystemClock.unix_seconds() - 1,
-            expires_at: None,
-            grants: vec![CredentialGrantDto {
-                action: "machines.read".into(),
-                resource: ResourceDto {
-                    organization_id: "org_local_restore".into(),
-                    id: "gw_local_restore".into(),
-                },
-            }],
-        })
+        .bootstrap(
+            OwnerBootstrap::new(SystemClock.unix_seconds() - 1, ["machines.read"])
+                .gateway("gw_local_restore")
+                .organization("org_local_restore")
+                .principal("prn_local_owner", "Local Owner")
+                .membership("mem_local_owner")
+                .credential_id("cred_local_owner")
+                .build(),
+        )
         .unwrap();
 
     bind_restored_catalogue_owner(&local_store, &local_namespace, &live, false, None)

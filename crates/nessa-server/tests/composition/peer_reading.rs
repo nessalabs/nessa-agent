@@ -9,20 +9,17 @@ use crate::conversation::domain::Creation;
 use crate::conversation::domain::{Conversation, ConversationDeletion, ShareAccess};
 use crate::product::shared_chat::SharedChats;
 use crate::product::{ProductDependencies, ProductRouteState};
+use crate::test_common::bootstrap::OwnerBootstrap;
 use nessa_auth::{
     application::{
         credential_admin::RevokeCredentialRequest,
-        dto::{
-            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-            OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-        },
         ports::Clock,
         session::{AuthenticateSession, AuthenticatedSession},
     },
     domain::{AudienceId, CredentialId, OrganizationId, PrincipalId, Resource, ResourceId},
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth_adapters::local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore};
+use nessa_auth_adapters::local::{DeviceStore, RegistryFile, SignInStore};
 use nessa_auth_pairing::{
     adapters::pairing::{ManualCode, OsEntropy},
     application::pairing::OwnerDecision,
@@ -91,42 +88,22 @@ pub(super) async fn owned(
     );
     let auth = Arc::new(SignInStore::new(Arc::clone(&file)));
     let owner = uuid();
-    let grant = |action: &str| CredentialGrantDto {
-        action: action.into(),
-        resource: ResourceDto {
-            organization_id: organization.into(),
-            id: gateway.into(),
-        },
-    };
     let boot = auth
-        .bootstrap(BootstrapRequest {
-            gateway_id: gateway.into(),
-            organization: OrganizationInputDto {
-                id: organization.into(),
-            },
-            principal: PrincipalInputDto {
-                id: owner.clone(),
-                kind: PrincipalKindDto::Human,
-                display_name: Some("Ada".to_owned()),
-            },
-            membership: MembershipInputDto {
-                id: uuid(),
-                principal_id: owner.clone(),
-                organization_id: organization.into(),
-                role: MembershipRoleDto::Admin,
-                state: MembershipStateDto::Active,
-            },
-            credential_id: uuid(),
-            issued_at: SystemClock.unix_seconds(),
-            expires_at: None,
-            grants: nessa_types::permissions::work_and(&nessa_types::permissions::manage_and(&[
-                "sessions.history",
-                "artifacts.read",
-            ]))
-            .into_iter()
-            .map(grant)
-            .collect(),
-        })
+        .bootstrap(
+            OwnerBootstrap::new(
+                SystemClock.unix_seconds(),
+                nessa_types::permissions::work_and(&nessa_types::permissions::manage_and(&[
+                    "sessions.history",
+                    "artifacts.read",
+                ])),
+            )
+            .gateway(gateway)
+            .organization(organization)
+            .principal(owner.clone(), "Ada")
+            .membership(uuid())
+            .credential_id(uuid())
+            .build(),
+        )
         .unwrap();
     let session = AuthenticateSession {
         policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),

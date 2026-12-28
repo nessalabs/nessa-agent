@@ -2,19 +2,14 @@ use super::*;
 use crate::app::dependencies::RuntimeDependencies;
 use crate::composition::local_auth::SystemClock;
 use crate::product::ProductDependencies;
+use crate::test_common::bootstrap::OwnerBootstrap;
 use nessa_auth::{
-    application::{
-        dto::{
-            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-            OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-        },
-        session::{AuthenticateSession, AuthenticatedSession},
-    },
+    application::session::{AuthenticateSession, AuthenticatedSession},
     domain::{AudienceId, OrganizationId, ResourceId},
 };
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
-    local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore},
+    local::{DeviceStore, RegistryFile, SignInStore},
 };
 use nessa_auth_pairing::{
     application::pairing::{PairingStore, PairingStoreError, PrivateStateError},
@@ -58,35 +53,13 @@ impl Namespace {
     async fn bootstrap(&self) -> AuthenticatedSession {
         let registry = Arc::new(SignInStore::new(self.registry()));
         let issued = registry
-            .bootstrap(BootstrapRequest {
-                gateway_id: "gateway".into(),
-                organization: OrganizationInputDto { id: "org".into() },
-                principal: PrincipalInputDto {
-                    id: "owner".into(),
-                    kind: PrincipalKindDto::Human,
-                    display_name: Some("Ada".to_owned()),
-                },
-                membership: MembershipInputDto {
-                    id: "member".into(),
-                    principal_id: "owner".into(),
-                    organization_id: "org".into(),
-                    role: MembershipRoleDto::Admin,
-                    state: MembershipStateDto::Active,
-                },
-                credential_id: "credential".into(),
-                issued_at: SystemClock.unix_seconds() - 1,
-                expires_at: None,
-                grants: ["machines.manage", "sessions.history", "artifacts.read"]
-                    .into_iter()
-                    .map(|action| CredentialGrantDto {
-                        action: action.into(),
-                        resource: ResourceDto {
-                            organization_id: "org".into(),
-                            id: "gateway".into(),
-                        },
-                    })
-                    .collect(),
-            })
+            .bootstrap(
+                OwnerBootstrap::new(
+                    SystemClock.unix_seconds() - 1,
+                    ["machines.manage", "sessions.history", "artifacts.read"],
+                )
+                .build(),
+            )
             .unwrap();
         AuthenticateSession {
             policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),

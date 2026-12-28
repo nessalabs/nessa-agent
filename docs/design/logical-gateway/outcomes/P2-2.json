@@ -58,7 +58,7 @@
     "item": "`terminals/settings.json` + saved terminals",
     "sites": [
       "crates/nessa-gateway-desk/src/terminal/resume_store.rs",
-      "crates/nessa-server/src/composition/local_auth.rs"
+      "crates/nessa-server/src/composition/local_auth/mod.rs"
     ],
     "parts": [
       {
@@ -163,7 +163,7 @@
   {
     "id": "S18f",
     "item": "`conversations/warm-up/`",
-    "sites": ["crates/nessa-server/src/composition/local_auth.rs"],
+    "sites": ["crates/nessa-server/src/composition/local_auth/mod.rs"],
     "parts": [
       {
         "outcome": "disabled"
@@ -175,7 +175,7 @@
   {
     "id": "S18g",
     "item": "`cloud-box-records/`, `cloud-boxes-audit/`, `workspace-cloud/`",
-    "sites": ["crates/nessa-server/src/composition/local_auth.rs"],
+    "sites": ["crates/nessa-server/src/composition/local_auth/mod.rs"],
     "parts": [
       {
         "outcome": "disabled"
@@ -1215,7 +1215,7 @@
     "item": "`machine-keys.sqlite3` `SqlRetiredKeys` (which machine keys were given up)",
     "sites": [
       "crates/nessa-machine-keys/src/lib.rs",
-      "crates/nessa-server/src/composition/local_auth.rs"
+      "crates/nessa-server/src/composition/local_auth/mod.rs"
     ],
     "parts": [{ "outcome": "disabled" }],
     "text": "Disabled hosted",

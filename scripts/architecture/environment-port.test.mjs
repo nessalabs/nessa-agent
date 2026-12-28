@@ -27,7 +27,7 @@ test("each adapter implements the port and the service and composition name it",
   )
   assert.deepEqual(
     environmentPortViolations(
-      "crates/nessa-server/src/composition/local_auth.rs",
+      "crates/nessa-server/src/composition/local_auth/mod.rs",
       "environment: crate::conversation::infrastructure::in_process_environment(),",
     ),
     [],
