@@ -17,6 +17,7 @@ import { settle } from "../../testing"
 import { HandoverBar } from "./handover-bar"
 import { HandoverDialogHost } from "./handover-dialog-host"
 import { handedWindow } from "./testing/handed-window"
+import { keyless } from "./testing/keyless"
 
 let root: Root
 let host: HTMLDivElement
@@ -181,32 +182,70 @@ describe("a chat that changes hands while something is open", () => {
 })
 
 describe("the Hand off dialog", () => {
-  it("[HANDOVER-011|test|the-dialog-says-what-goes] says what goes before it goes, keeps a refused username with the reason, and closes once asked", async () => {
-    const { store, sessionId, start } = await shown()
-    start.mockResolvedValueOnce("nobody on Nessa is called cyd")
+  const dialog = () => find("[data-handover-dialog]")
+  const open = async ({ store, sessionId }: Awaited<ReturnType<typeof shown>>) => {
     await act(async () => {
       store.dispatch(askToHandOff({ sessionId, asks: "hand-off" }))
     })
-    await vi.waitFor(() => expect(find("[data-handover-dialog]")).not.toBe(null))
-    const dialog = () => find("[data-handover-dialog]")
+    await vi.waitFor(() => expect(dialog()).not.toBe(null))
+  }
+  const send = async (name: string) => {
+    const field = dialog()?.querySelector("input")
+    if (!field) throw new Error("no username field")
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        field,
+        name,
+      )
+      field.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    await act(async () => dialog()?.querySelector("form")?.requestSubmit())
+    await act(() => settle())
+  }
+
+  it("[HANDOVER-011|test|the-dialog-says-what-goes] says what goes before it goes, keeps a refused username with the reason, and closes once asked", async () => {
+    const page = await shown()
+    page.start.mockResolvedValueOnce("nobody on Nessa is called cyd")
+    await open(page)
     expect(dialog()?.textContent).toContain("The chat and its messages. Files stay here.")
-    const send = async (name: string) => {
-      const field = dialog()?.querySelector("input")
-      if (!field) throw new Error("no username field")
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
-          field,
-          name,
-        )
-        field.dispatchEvent(new Event("input", { bubbles: true }))
-      })
-      await act(async () => dialog()?.querySelector("form")?.requestSubmit())
-      await act(() => settle())
-    }
     await send("cyd")
     expect(dialog()?.textContent).toContain("Nobody on Nessa is called cyd.")
     await send("@alex")
-    expect(start).toHaveBeenLastCalledWith(sessionId, "alex")
+    expect(page.start).toHaveBeenLastCalledWith(page.sessionId, "alex")
     expect(dialog()).toBe(null)
+  })
+
+  it("[HANDOVER-020|test|handing-off-opens-the-key] makes the account key first when there is none, and then asks", async () => {
+    const { accountKey, around } = keyless({ hasRecoveryCode: true })
+    const page = await handedWindow(root, () => around(<HandoverDialogHost />))
+    const kinds: string[] = []
+    page.start.mockImplementation(async () => {
+      kinds.push((await accountKey.standing()).kind)
+      return null
+    })
+    await open(page)
+    await send("alex")
+    await vi.waitFor(() => expect(dialog()).toBe(null))
+    expect(page.start.mock.calls).toEqual([[page.sessionId, "alex"]])
+    expect(kinds).toEqual(["open"])
+  })
+
+  it("[HANDOVER-020|test|a-key-put-off-sends-nothing] sends nothing when the key is put off, and keeps the username", async () => {
+    const { around } = keyless({ hasRecoveryCode: false })
+    const page = await handedWindow(root, () => around(<HandoverDialogHost />))
+    await open(page)
+    await send("alex")
+    const cancel = () =>
+      [...document.querySelectorAll<HTMLElement>("[role=dialog]")]
+        .filter((each) => each !== dialog() && !each.contains(dialog()))
+        .flatMap((each) => [...each.querySelectorAll("button")])
+        .find((each) => each.textContent === "Cancel")
+    await vi.waitFor(() => expect(cancel()).toBeDefined())
+    expect(dialog()?.textContent).toContain("Waiting for your key…")
+    await act(async () => cancel()?.click())
+    await act(() => settle())
+    expect(page.start).not.toHaveBeenCalled()
+    expect(dialog()?.querySelector("input")?.value).toBe("alex")
+    expect(dialog()?.textContent).toContain("Hand Off")
   })
 })

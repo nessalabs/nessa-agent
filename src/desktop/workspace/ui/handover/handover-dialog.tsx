@@ -2,10 +2,12 @@ import { useId, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Input } from "@nessa-ui/react/input"
+import { useKeyFirst, waitingForKey } from "../../../account-key/ui/key-first"
 import type { HandoverDialog as Asked } from "../../application/workspace-state"
 import { endHandover, handOff } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectHandover } from "../../adapters/store/selectors"
+import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { toldAs, usernameTyped } from "../../model/handover"
 import { focusSessionRow } from "../row-focus"
 import "./handover-dialog.css"
@@ -41,10 +43,8 @@ function HandOff({ sessionId, onClose }: Props) {
   const form = useId()
   const line = useId()
   const username = usernameTyped(typed)
-  const submit = async () => {
-    if (username === "" || isSending) return
+  const send = async () => {
     setSending(true)
-    setStays(null)
     const why = await dispatch(handOff({ sessionId, username }))
     if (why === null) {
       onClose()
@@ -53,6 +53,13 @@ function HandOff({ sessionId, onClose }: Props) {
     setSending(false)
     setStays(toldAs(why, username))
     field.current?.focus()
+  }
+  const keyFirst = useKeyFirst(LOCAL_GATEWAY_ID, () => void send())
+  const isBusy = keyFirst.isAsking || isSending
+  const submit = () => {
+    if (username === "" || isBusy) return
+    setStays(null)
+    keyFirst.start()
   }
   return (
     <Dialog
@@ -63,12 +70,12 @@ function HandOff({ sessionId, onClose }: Props) {
       initialFocus={field}
       onReturnFocus={() => focusSessionRow(sessionId) || focusHandoffs()}
       onOpenChange={(open) => {
-        if (!open && !isSending) onClose()
+        if (!open && !isBusy) onClose()
       }}
       data-handover-dialog="hand-off"
       footer={
         <>
-          <Button variant="tinted" size="30" disabled={isSending} onClick={onClose}>
+          <Button variant="tinted" size="30" disabled={isBusy} onClick={onClose}>
             Cancel
           </Button>
           <Button
@@ -76,9 +83,9 @@ function HandOff({ sessionId, onClose }: Props) {
             form={form}
             variant="inverse"
             size="30"
-            disabled={username === "" || isSending}
+            disabled={username === "" || isBusy}
           >
-            Hand Off
+            {keyFirst.isAsking ? waitingForKey : "Hand Off"}
           </Button>
         </>
       }
@@ -87,7 +94,7 @@ function HandOff({ sessionId, onClose }: Props) {
         id={form}
         onSubmit={(event) => {
           event.preventDefault()
-          void submit()
+          submit()
         }}
       >
         <Input
@@ -100,7 +107,7 @@ function HandOff({ sessionId, onClose }: Props) {
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
-          readOnly={isSending}
+          readOnly={isBusy}
           value={typed}
           onChange={(event) => {
             setTyped(event.target.value)
@@ -111,6 +118,7 @@ function HandOff({ sessionId, onClose }: Props) {
           {stays ?? "The chat and its messages. Files stay here."}
         </p>
       </form>
+      {keyFirst.step}
     </Dialog>
   )
 }
