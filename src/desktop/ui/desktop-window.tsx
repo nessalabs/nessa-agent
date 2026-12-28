@@ -23,6 +23,7 @@ import { composerEditorSurface } from "./composer-editor-surface"
 import {
   DecisionAnswersProvider,
   DecisionsHost,
+  JoinOrganizationHost,
   PlaceAttentionProvider,
   PlaceContentProvider,
   SessionsInSidebar,
@@ -235,6 +236,7 @@ export function DesktopWindow({
         {...settings.at}
         onClose={settings.close}
       />
+      <JoinOrganizationHost />
       <DecisionsHost
         open={
           decisions.open &&
