@@ -54,7 +54,7 @@
       }
     ],
     "text": "Per egress process",
-    "note": "Each egress process renews its own hold on the ledger's single `egress_holder` row from the moment it holds until its last write drains, and stops when the hold lapses or another process holds it; admit, settle and reconcile check the hold in their own transaction (enterprise-contracts.md \u00a72.1.1, EgressLedgerHold)."
+    "note": "Each egress process renews its own hold on the ledger's single `egress_holder` row from the moment it holds until its last write drains, and stops when the hold lapses or another process holds it (the gateway's in-process egress then starts a new term with a holder id of its own, without waiting for the ended term's writes, which the ledger refuses); admit, settle and reconcile check the hold in their own transaction (enterprise-contracts.md \u00a72.1.1, EgressLedgerHold)."
   },
   {
     "id": "B-P5-2",

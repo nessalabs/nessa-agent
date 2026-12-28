@@ -51,6 +51,10 @@ const RENEW_EVERY: Duration = Duration::from_secs(3);
 const BUSY_RETRY: Duration = Duration::from_secs(1);
 const DRAIN_WITHIN: Duration = Duration::from_secs(30);
 const GRACE: Duration = Duration::from_secs(90);
+#[cfg(unix)]
+const RESTART_FIRST: Duration = Duration::from_secs(1);
+#[cfg(unix)]
+const RESTART_LAST: Duration = Duration::from_secs(30);
 const SERVER_CERTIFICATE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 
 fn variable(name: &str) -> Option<String> {
@@ -85,13 +89,14 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
         None => None,
     };
     take_hold(store.as_ref()).await?;
-    let renewing = tokio::spawn(keep_hold(Arc::clone(&store)));
+    let renewing = renewals(&store);
     let listener = TcpListener::bind(&listen)
         .await
         .map_err(|error| RunError::Agent(format!("{listen}: cannot listen: {error}")))?;
     let held = Serving {
         place: &place,
         listener,
+        drain_within: DRAIN_WITHIN,
         workloads,
         refusals: Arc::new(NoRefusalWatch),
     };
@@ -102,6 +107,7 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
 struct Serving<'a> {
     place: &'a Place,
     listener: TcpListener,
+    drain_within: Duration,
     workloads: Option<(WorkloadListener, String)>,
     refusals: Arc<dyn BudgetRefusalWatch>,
 }
@@ -127,8 +133,19 @@ pub(super) fn serve_local(
     scheduler.spawn(
         "serve_local_egress",
         Box::pin(async move {
-            if let Err(error) = serve_in_process(config, place, listener, refusals).await {
-                tracing::error!(%error, "the local model egress stopped; team chats cannot reach their models until the gateway restarts");
+            let mut pause = RESTART_FIRST;
+            loop {
+                let ended =
+                    serve_in_process(&config, &place, &listener, refusals.clone(), &mut pause)
+                        .await;
+                let error = ended.err().map(|error| error.to_string());
+                tracing::warn!(
+                    error,
+                    ?pause,
+                    "the local model egress stopped; it starts again after a pause"
+                );
+                nessa_timer::clock::sleep(pause).await;
+                pause = (pause * 2).min(RESTART_LAST);
             }
         }),
     );
@@ -139,21 +156,26 @@ pub(super) fn serve_local(
 
 #[cfg(unix)]
 async fn serve_in_process(
-    config: Environment,
-    place: Place,
-    listener: std::net::TcpListener,
+    config: &Environment,
+    place: &Place,
+    listener: &std::net::TcpListener,
     refusals: Arc<dyn BudgetRefusalWatch>,
+    pause: &mut Duration,
 ) -> Result<(), RunError> {
     let prices = place.prices();
     let ledger = place.ledger().await?;
     let store: Arc<dyn EgressStore> = Arc::new(ledger);
-    let (check, keys, _) = secrets(config).await?;
-    take_hold(store.as_ref()).await?;
-    let renewing = tokio::spawn(keep_hold(Arc::clone(&store)));
+    let (check, keys, _) = secrets(config.clone()).await?;
+    let listener = listener.try_clone()?;
     listener.set_nonblocking(true)?;
+    let listener = TcpListener::from_std(listener)?;
+    take_hold(store.as_ref()).await?;
+    *pause = RESTART_FIRST;
+    let renewing = renewals(&store);
     let held = Serving {
-        place: &place,
-        listener: TcpListener::from_std(listener)?,
+        place,
+        listener,
+        drain_within: Duration::ZERO,
         workloads: None,
         refusals,
     };
@@ -213,7 +235,7 @@ async fn serve_holding(
     store: Arc<dyn EgressStore>,
     check: StoredTurnTokenCheck,
     keys: Arc<dyn ModelKeys>,
-    mut renewing: tokio::task::JoinHandle<RunError>,
+    mut renewing: tokio::task::JoinSet<RunError>,
     stop: impl std::future::Future<Output = ()> + Send + 'static,
 ) -> Result<(), RunError> {
     let forfeited = store
@@ -229,6 +251,7 @@ async fn serve_holding(
     let Serving {
         place,
         listener,
+        drain_within,
         workloads,
         refusals,
     } = held;
@@ -300,15 +323,17 @@ async fn serve_holding(
             served.map_err(|error| failed("serve")(&error))
         }
         () = bounded => Ok(()),
-        lost = &mut renewing => Err(lost.unwrap_or_else(|error| failed("ledger hold")(&error))),
+        Some(lost) = renewing.join_next() => {
+            Err(lost.unwrap_or_else(|error| failed("ledger hold")(&error)))
+        }
     };
-    if !work.drained(DRAIN_WITHIN).await {
+    if !work.drained(drain_within).await {
         tracing::warn!(
             open = work.open(),
             "the egress stopped with ledger rows unwritten; the next start forfeits their permits"
         );
     }
-    renewing.abort();
+    renewing.abort_all();
     if let Some(workloads) = workloads {
         workloads.abort();
     }
@@ -350,6 +375,12 @@ async fn take_hold(store: &dyn EgressStore) -> Result<(), RunError> {
             }
         }
     }
+}
+
+fn renewals(store: &Arc<dyn EgressStore>) -> tokio::task::JoinSet<RunError> {
+    let mut renewing = tokio::task::JoinSet::new();
+    renewing.spawn(keep_hold(Arc::clone(store)));
+    renewing
 }
 
 async fn keep_hold(store: Arc<dyn EgressStore>) -> RunError {

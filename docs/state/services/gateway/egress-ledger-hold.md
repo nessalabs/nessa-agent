@@ -51,7 +51,10 @@ modelCheck:
 request and ends the permit with one ledger row: `settled` with the measured
 cost, or `forfeit` at the reservation. A process can die or stall between the
 two. This model follows the permits and the single `egress_holder` row that
-says which process may write.
+says which process may write. The gateway's in-process egress runs in terms:
+each term has a holder id of its own and is one process of this model, so a
+gateway whose hold ran out while the computer slept ends the term and starts
+the next one.
 
 ```mermaid
 stateDiagram-v2
