@@ -102,7 +102,7 @@ function CompanionPage({
                 : "It’s no longer beside this chat."
             }
             action={
-              <Button type="button" variant="outline" size="sm" onClick={frame.onClose}>
+              <Button type="button" variant="tinted" size="sm" onClick={frame.onClose}>
                 Back to the chat
               </Button>
             }

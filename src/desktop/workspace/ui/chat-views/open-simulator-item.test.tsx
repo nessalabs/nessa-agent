@@ -64,7 +64,7 @@ const item = () => document.querySelector<HTMLElement>("[data-open-simulator]")
 
 it("[SIMVIEW-001|test|opens-from-the-menu] opens the big view of this chat's simulator", async () => {
   const store = await menu({ sessionId: "a", begun: true })
-  expect(item()?.textContent).toBe("Open Simulator")
+  expect(item()?.textContent).toBe("Open simulator")
   await act(async () => item()?.click())
   expect(store.getState().workspace.chatDetails.view).toMatchObject({
     kind: "companion",
