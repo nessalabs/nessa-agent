@@ -53,7 +53,7 @@ import { AddressBar, type AddressControls } from "./address-bar"
 import { PermissionMemory, PermissionPrompt } from "./browser-permission"
 import { BrowserNotices, NoticeShown } from "./browser-notices"
 import { firstNotice, stepNotice } from "./model/browser-notice"
-import { registerBrowserSurface } from "./browser-session"
+import { useBrowserRuntime } from "./browser-runtime"
 import { usePageSwipe } from "./page-swipe"
 import type { SwipeDirection } from "./model/page-swipe"
 import {
@@ -66,17 +66,15 @@ import {
 import { engineLabel, templateOf, useSearchEngine } from "./search-engine"
 import { browserFailureMessage } from "./browser-failure"
 import { browserPlace, browserViewport } from "./browser-viewport"
-import { holdOverlays } from "./overlay-hold"
 import { PageCoverImage } from "./page-cover-image"
 import { usePageCover, type CoveredView } from "./use-page-cover"
 import { PopupWindowFrame } from "./popup-window"
-import { followSiteZoom, rememberZoom, sameOrigin, zoomOf } from "./page-zoom"
+import { sameOrigin } from "./page-zoom"
 import { browserFavicons } from "./favicon-cache"
 import type { BrowserBar, BrowserLocation } from "./browser-view"
 import { noReads, stepReads, type ReadCause } from "./model/page-reads"
 import { noTint, stepTint } from "./model/page-tint"
 import { pageTintProps } from "./page-tint-props"
-import { followPageKeyboard } from "./page-keyboard"
 import "./browser-view.css"
 
 export interface BrowserControls {
@@ -157,6 +155,7 @@ export function BrowserSurface({
   onAsk?: (query: string) => void
   pageAsk?: ReactNode
 }) {
+  const browserRuntime = useBrowserRuntime()
   const [draft, setDraft] = useState(initialUrl)
   const [page, setPage] = useState<BrowserPage | null>(null)
   const [reloads, setReloads] = useState(0)
@@ -167,16 +166,19 @@ export function BrowserSurface({
   const [zoom, setZoom] = useState(1)
   const zoomRef = useRef(1)
   const zoomedOn = useRef("")
-  const followZoom = useCallback(async (key: string, url: string) => {
-    const keep = privateRef.current && sameOrigin(zoomedOn.current, url)
-    zoomedOn.current = url
-    if (keep) return
-    const factor = zoomOf(url)
-    setZoom(factor)
-    if (factor === zoomRef.current) return
-    zoomRef.current = factor
-    await previewPane(key, { kind: "zoom", factor }).catch(() => undefined)
-  }, [])
+  const followZoom = useCallback(
+    async (key: string, url: string) => {
+      const keep = privateRef.current && sameOrigin(zoomedOn.current, url)
+      zoomedOn.current = url
+      if (keep) return
+      const factor = browserRuntime.zoom.of(url)
+      setZoom(factor)
+      if (factor === zoomRef.current) return
+      zoomRef.current = factor
+      await previewPane(key, { kind: "zoom", factor }).catch(() => undefined)
+    },
+    [browserRuntime.zoom],
+  )
   const [downloads, setDownloads] = useState<DownloadRow[]>([])
   const [permission, setPermission] = useState<PermissionAsk | null>(null)
   const pending = useRef<PermissionAsk | null>(null)
@@ -269,12 +271,12 @@ export function BrowserSurface({
   } = pageCover
   useLayoutEffect(
     () =>
-      followSiteZoom((site) => {
+      browserRuntime.zoom.follow((site) => {
         const key = owner.current
         if (!key || !native.current || privateRef.current) return
         if (sameOrigin(site, current.current)) void followZoom(key, current.current)
       }),
-    [followZoom],
+    [browserRuntime.zoom, followZoom],
   )
   const report = useCallback(
     (url: string) => {
@@ -306,7 +308,10 @@ export function BrowserSurface({
     }),
     [prepareCover, takePicture],
   )
-  useEffect(() => followPageKeyboard(() => (native.current ? owner.current : null)), [])
+  useEffect(
+    () => browserRuntime.keyboard.follow(() => (native.current ? owner.current : null)),
+    [browserRuntime.keyboard],
+  )
   useLayoutEffect(() => {
     const again = replayed.current?.takes === takes ? replayed.current : null
     replayed.current = null
@@ -339,7 +344,7 @@ export function BrowserSurface({
       setReady(true)
     }
     return () => {
-      holdOverlays(key, [])
+      browserRuntime.overlays.hold(key, [])
       const live = native.current && !opening.current && current.current !== ""
       resume.current = current.current || resume.current
       owner.current = null
@@ -369,7 +374,16 @@ export function BrowserSurface({
         void closePage(key)
       }
     }
-  }, [followZoom, onAttach, onDetach, peek, report, tabId, takes])
+  }, [
+    browserRuntime.overlays,
+    followZoom,
+    onAttach,
+    onDetach,
+    peek,
+    report,
+    tabId,
+    takes,
+  ])
   const swipe = usePageSwipe({
     key: () =>
       native.current && visible.current && !opening.current ? owner.current : null,
@@ -404,7 +418,10 @@ export function BrowserSurface({
       if (url) await visitRef.current(url)
     },
   })
-  useLayoutEffect(() => registerBrowserSurface(session.current), [])
+  useLayoutEffect(
+    () => browserRuntime.session.register(session.current),
+    [browserRuntime.session],
+  )
   useLayoutEffect(() => {
     let live = true
     let stop = () => {}
@@ -944,7 +961,8 @@ export function BrowserSurface({
             zoom={zoom}
             onPrepare={prepareCover}
             onZoom={(factor) => {
-              if (!privateRef.current) rememberZoom(current.current, factor)
+              if (!privateRef.current)
+                browserRuntime.zoom.remember(current.current, factor)
               const key = owner.current
               zoomRef.current = factor
               setZoom(factor)

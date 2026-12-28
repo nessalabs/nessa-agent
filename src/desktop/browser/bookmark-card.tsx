@@ -7,7 +7,7 @@ import { MenuItem, MenuSeparator } from "../ui/menu"
 import { PointedCard } from "../ui/pointed-card"
 import { browserBookmarks, useBookmarks } from "./bookmarks"
 import { bookmarkFolders, bookmarkLimits, type Bookmark } from "./model/bookmarks"
-import { useBrowserOverlay } from "./overlay-hold"
+import { useBrowserOverlay } from "./browser-runtime"
 import "./bookmark-card.css"
 
 export function BookmarkCard({

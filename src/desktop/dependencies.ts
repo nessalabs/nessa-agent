@@ -18,7 +18,8 @@ import { publishWhenUsed } from "./publish/adapters/gateway/publish-when-used"
 import type { FolderSource } from "./library"
 import { readsFrom } from "./workspace/model/gateway-id"
 import { foldersWhenUsed } from "./library/adapters/gateway/folders-when-used"
-import { followAgentTabs, type BrowserAgentListener } from "./browser/agent-activity"
+import type { BrowserAgentListener } from "./browser/agent-activity"
+import { createBrowserRuntime, type BrowserRuntime } from "./browser/browser-runtime"
 import { linkedFoldersGateway } from "./workspace/adapters/gateway/linked-folders-gateway"
 import { chatPlaces } from "./workspace/adapters/gateway/chat-places"
 import { handovers } from "./workspace/adapters/gateway/handovers"
@@ -318,6 +319,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly issueTimers: IssuesTimers
   readonly sshHosts: SshHostsController | undefined
   readonly toasts: Toasts
+  readonly browserRuntime: BrowserRuntime
 }
 
 function foundCloudBox({ cloudBox, credential }: CloudBoxCreateResult): FoundCloudBox {
@@ -598,9 +600,10 @@ export function createDesktopDependencies(
     source ??
     samples?.source ??
     unreachable("a window with no workspace, gateway or sample")
+  const browserRuntime = createBrowserRuntime()
   const windowClients = source ? clientsSeen(() => source.connected()) : undefined
   if (windowClients)
-    followAgentTabs(
+    browserRuntime.agentTabs.follow(
       windowClients.follow,
       (client, handler) =>
         (client as unknown as BrowserAgentListener).on(
@@ -945,6 +948,7 @@ export function createDesktopDependencies(
     issueTimers: { now, after },
     sshHosts,
     toasts,
+    browserRuntime,
     issues:
       options.issues ??
       (source

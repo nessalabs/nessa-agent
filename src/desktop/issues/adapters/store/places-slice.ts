@@ -750,7 +750,7 @@ const placesSlice = createSlice({
 })
 
 export const placesActions = placesSlice.actions
-const keepsParkedFront = new Set<string>([
+const keepsParkedFront: ReadonlySet<string> = new Set([
   placesActions.parkedShown.type,
   placesActions.parkedRetitled.type,
   placesActions.parkedClosed.type,

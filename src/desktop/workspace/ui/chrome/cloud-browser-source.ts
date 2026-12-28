@@ -1,12 +1,13 @@
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { chatGateway } from "../../application/workspace-state"
 import { useMemo } from "react"
-import { acquireForward } from "../../../../host/browser-forward"
+import { useBrowserRuntime } from "../../../browser/browser-runtime"
 import type { BrowserForwardSource } from "../../../browser/browser-forwards"
 import { useGatewayRegistry } from "../../../settings/ui/settings-wiring"
 import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
 
 export function useCloudBrowserSource(sessionId: string | null) {
+  const { forwards } = useBrowserRuntime()
   const registry = useGatewayRegistry()
   const gatewayId = useWorkspaceSelector((state) =>
     sessionId === null ? LOCAL_GATEWAY_ID : chatGateway(state.workspace, sessionId),
@@ -16,7 +17,7 @@ export function useCloudBrowserSource(sessionId: string | null) {
     const { rawId } = parseQualifiedId(sessionId)
     return {
       async acquire(port) {
-        const lease = acquireForward(
+        const lease = forwards.acquire(
           JSON.stringify([gatewayId, sessionId, port]),
           port,
           () => {
@@ -53,5 +54,5 @@ export function useCloudBrowserSource(sessionId: string | null) {
         }
       },
     }
-  }, [sessionId, gatewayId, registry])
+  }, [forwards, sessionId, gatewayId, registry])
 }

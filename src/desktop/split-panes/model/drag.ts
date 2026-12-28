@@ -212,7 +212,15 @@ export interface Size {
 export const copyShape = (own: Size, slot: Size | null): Size =>
   slot ? { width: slot.width, height: slot.height } : own
 
-const modifiers = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn", "OS"])
+const modifiers: ReadonlySet<string> = new Set([
+  "Shift",
+  "Control",
+  "Alt",
+  "Meta",
+  "CapsLock",
+  "Fn",
+  "OS",
+])
 
 export function keyToDrag(
   key: string,

@@ -1018,7 +1018,7 @@ function argumentsOf(raw: unknown): Record<string, unknown> {
   }
 }
 
-const readTools = new Set<string>(Object.values(VoiceReadTool))
+const readTools: ReadonlySet<string> = new Set(Object.values(VoiceReadTool))
 
 function readToolOf(name: string): VoiceReadTool | null {
   return readTools.has(name) ? (name as VoiceReadTool) : null

@@ -101,8 +101,10 @@ const distanceFromEnd = (scroller: HTMLElement) =>
 const returnScreens = 2
 
 const keptSizes = 16
-const sizesByChat = new Map<string, Map<string, number>>()
-function sizesFor(chat: string): Map<string, number> {
+function sizesFor(
+  sizesByChat: Map<string, Map<string, number>>,
+  chat: string,
+): Map<string, number> {
   const kept = sizesByChat.get(chat) ?? new Map<string, number>()
   sizesByChat.delete(chat)
   sizesByChat.set(chat, kept)
@@ -667,7 +669,11 @@ export const Transcript = memo(function Transcript({
     [keptRows, visit.keep],
   )
 
-  const sizes = useMemo(() => sizesFor(`${sessionId}\u0000${view}`), [sessionId, view])
+  const sizesByChatRef = useRef(new Map<string, Map<string, number>>())
+  const sizes = useMemo(
+    () => sizesFor(sizesByChatRef.current, `${sessionId}\u0000${view}`),
+    [sessionId, view],
+  )
   const holdEnd = useCallback(
     () => scrollRef.current?.hasAttribute("data-disclosure-hold") === true,
     [scrollRef],

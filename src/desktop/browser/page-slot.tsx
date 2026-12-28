@@ -8,26 +8,9 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 import type { PaneKey } from "../split-panes/model/pane-layout"
+import { useBrowserRuntime, type PageSlotAt } from "./browser-runtime"
 
-export interface PageSlotAt {
-  readonly element: HTMLElement
-  readonly pane: PaneKey
-  readonly multi: boolean
-}
-
-const slots = new Map<string, PageSlotAt>()
-const listeners = new Set<() => void>()
-
-function publish() {
-  for (const listener of [...listeners]) listener()
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+export type { PageSlotAt }
 
 export function PageSlot({
   pageId,
@@ -38,19 +21,17 @@ export function PageSlot({
   pane: PaneKey
   multi: boolean
 }) {
+  const { slots } = useBrowserRuntime()
   const slot = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const element = slot.current
     if (!element) return
     const at: PageSlotAt = { element, pane, multi }
     slots.set(pageId, at)
-    publish()
     return () => {
-      if (slots.get(pageId) !== at) return
-      slots.delete(pageId)
-      publish()
+      slots.remove(pageId, at)
     }
-  }, [pageId, pane, multi])
+  }, [slots, pageId, pane, multi])
   return <div ref={slot} className="browser-page-slot" />
 }
 
@@ -61,8 +42,9 @@ export function SlottedPage({
   pageId: string
   children: (at: PageSlotAt | null) => ReactNode
 }) {
-  const read = useCallback(() => slots.get(pageId) ?? null, [pageId])
-  const at = useSyncExternalStore(subscribe, read)
+  const { slots } = useBrowserRuntime()
+  const read = useCallback(() => slots.get(pageId), [slots, pageId])
+  const at = useSyncExternalStore(slots.subscribe, read)
   const [host] = useState(() => {
     const element = document.createElement("div")
     element.className = "browser-page-host"

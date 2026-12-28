@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest"
 import type { ProfileAnswer, ProfileQuery } from "../../host/window"
-import { registerBrowserSurface, signOutOfAllSites } from "./browser-session"
+import { createBrowserSession } from "./browser-session"
 
 describe("sign out of all sites", () => {
   it("closes views before the wipe and reopens only after it", async () => {
+    const session = createBrowserSession()
     const order: string[] = []
     let views = 1
-    const unregister = registerBrowserSurface({
+    const unregister = session.register({
       async close() {
         order.push("close")
         views = 0
@@ -27,7 +28,7 @@ describe("sign out of all sites", () => {
       }
       return { kind: "wiped" }
     }
-    const answer = await signOutOfAllSites(ask)
+    const answer = await session.signOutAll(ask)
     unregister()
     expect(answer.kind).toBe("wiped")
     expect(order).toEqual(["close", "signOut", "reopen"])

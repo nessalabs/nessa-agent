@@ -183,9 +183,11 @@ export function scanImplicitState(repoRoot) {
         .length
     }
     for (const line of text.split("\n")) {
-      if (
-        /^(?:export\s+)?const\s+[A-Za-z0-9_]+\s*=\s*new\s+(?:Map|Set)\s*[<(]/.test(line)
-      ) {
+      const match =
+        /^(?:export\s+)?const\s+[A-Za-z0-9_]+(?:\s*:\s*([^=]+?))?\s*=\s*new\s+(?:Map|Set)\s*[<(]/.exec(
+          line,
+        )
+      if (match && (!match[1] || /^(?:Map|Set)\b/.test(match[1].trim()))) {
         tsModuleMutableMapSetCount += 1
       }
     }

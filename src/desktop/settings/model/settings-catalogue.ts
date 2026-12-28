@@ -96,7 +96,7 @@ export interface SettingsTab {
   gate?: SettingsGate
 }
 
-const tabs = new Map<SettingsTabId, SettingsTab>(
+const tabs: ReadonlyMap<SettingsTabId, SettingsTab> = new Map(
   settingsCategories.flatMap((category) =>
     category.tabs.map(
       (tab) =>
@@ -113,7 +113,7 @@ const tabs = new Map<SettingsTabId, SettingsTab>(
   ),
 )
 
-const settings = new Map<SettingId, SettingsEntry>(
+const settings: ReadonlyMap<SettingId, SettingsEntry> = new Map(
   settingsEntries.map((entry) => [entry.id, entry]),
 )
 

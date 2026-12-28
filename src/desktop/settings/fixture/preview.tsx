@@ -158,7 +158,11 @@ const nessaCloudFixture: NessaCloudGateway = {
     document.documentElement.dataset.openedInBrowser = url
   },
 }
-const sendersWithTheirOwnSecret = new Set(["linear", "stripe", "sentry"])
+const sendersWithTheirOwnSecret: ReadonlySet<string> = new Set([
+  "linear",
+  "stripe",
+  "sentry",
+])
 const webhooksFixture: NessaCloudWebhooksGateway = {
   list: async () => ({
     state: "connected",

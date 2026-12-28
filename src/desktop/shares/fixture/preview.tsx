@@ -242,60 +242,67 @@ const theirProjects: ProjectChats = new Map([
   ],
 ])
 const theirRead = { shares: theirShares, nowMs: now }
-let reachedNow: Reached = new Map([
-  [
-    gatewayKey,
-    {
-      gatewayKey,
-      title: "Mira’s Mac",
-      from: regressions ? { ...owner, organizationId: "studio" } : owner,
-      generation: 1,
-      route: 1,
-      shown: away ? "away" : "live",
-      read: { seq: 1, value: theirRead },
-      projects: theirProjects,
-      chats: guestChats([], theirRead, theirProjects),
-    },
-  ],
-])
-const reachListeners = new Set<() => void>()
 const otherGateway = "key-other-mac"
 
-function updateReach(change: "away" | "live" | "unrelated") {
-  const home = reachedNow.get(gatewayKey)
-  if (!home) throw new Error("Fixture gateway is missing")
-  const next = new Map(reachedNow)
-  if (change === "unrelated") {
-    next.set(otherGateway, {
-      gatewayKey: otherGateway,
-      title: "Another Mac",
-      generation: 1,
-      route: 2,
-      shown: "live",
-      chats: [],
-      projects: new Map(),
-    })
-  } else {
-    next.set(gatewayKey, { ...home, shown: change })
+function createReachedFixture() {
+  let reachedNow: Reached = new Map([
+    [
+      gatewayKey,
+      {
+        gatewayKey,
+        title: "Mira’s Mac",
+        from: regressions ? { ...owner, organizationId: "studio" } : owner,
+        generation: 1,
+        route: 1,
+        shown: away ? "away" : "live",
+        read: { seq: 1, value: theirRead },
+        projects: theirProjects,
+        chats: guestChats([], theirRead, theirProjects),
+      },
+    ],
+  ])
+  const reachListeners = new Set<() => void>()
+
+  function updateReach(change: "away" | "live" | "unrelated") {
+    const home = reachedNow.get(gatewayKey)
+    if (!home) throw new Error("Fixture gateway is missing")
+    const next = new Map(reachedNow)
+    if (change === "unrelated") {
+      next.set(otherGateway, {
+        gatewayKey: otherGateway,
+        title: "Another Mac",
+        generation: 1,
+        route: 2,
+        shown: "live",
+        chats: [],
+        projects: new Map(),
+      })
+    } else {
+      next.set(gatewayKey, { ...home, shown: change })
+    }
+    reachedNow = next
+    for (const listener of reachListeners) listener()
   }
-  reachedNow = next
-  for (const listener of reachListeners) listener()
+
+  const reached: ReachedGateways<unknown> | undefined = reachedOn
+    ? {
+        read: () => undefined,
+        reached: () => reachedNow,
+        asked: () => 1,
+        entries: () => [],
+        onOrganizations: () => () => undefined,
+        subscribe: (listener) => {
+          reachListeners.add(listener)
+          return () => reachListeners.delete(listener)
+        },
+        stop: async () => undefined,
+      }
+    : undefined
+
+  return { reached, updateReach }
 }
 
-const reached: ReachedGateways<unknown> | undefined = reachedOn
-  ? {
-      read: () => undefined,
-      reached: () => reachedNow,
-      asked: () => 1,
-      entries: () => [],
-      onOrganizations: () => () => undefined,
-      subscribe: (listener) => {
-        reachListeners.add(listener)
-        return () => reachListeners.delete(listener)
-      },
-      stop: async () => undefined,
-    }
-  : undefined
+const { reached, updateReach } = createReachedFixture()
 
 changeFeatures({ kind: "mode", mode: "advanced" })
 
