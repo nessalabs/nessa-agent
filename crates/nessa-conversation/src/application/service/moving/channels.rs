@@ -369,12 +369,21 @@ impl ConversationService {
 
 impl ConversationService {
     pub fn bind_channels(&self, store: Arc<dyn ChannelStore>, folders: Arc<dyn ChannelFolders>) {
-        let _ = self.inner.moving.channels.store.set(store);
-        let _ = self.inner.moving.channels.folders.set(folders);
+        assert!(
+            self.inner.moving.channels.store.set(store).is_ok(),
+            "channels.store wired once"
+        );
+        assert!(
+            self.inner.moving.channels.folders.set(folders).is_ok(),
+            "folders wired once"
+        );
     }
 
     pub fn bind_settings_audit(&self, audit: Arc<dyn SettingsAudit>) {
-        let _ = self.inner.moving.settings_audit.set(audit);
+        assert!(
+            self.inner.moving.settings_audit.set(audit).is_ok(),
+            "settings_audit wired once"
+        );
     }
 
     pub(in crate::application::service) async fn record_setting(
@@ -933,7 +942,10 @@ impl ConversationService {
     }
 
     pub fn bind_home_boxes(&self, boxes: Arc<dyn HomeBoxes>) {
-        let _ = self.inner.moving.channels.home_boxes.set(boxes);
+        assert!(
+            self.inner.moving.channels.home_boxes.set(boxes).is_ok(),
+            "home_boxes wired once"
+        );
     }
 
     pub async fn channel_place(&self, channel: &Channel) -> Result<ChannelPlace, ChannelError> {

@@ -27,7 +27,7 @@ impl GithubTools {
     }
 
     pub(super) fn attach(&self, service: ConversationService) {
-        let _ = self.service.set(service);
+        assert!(self.service.set(service).is_ok(), "service wired once");
     }
 }
 

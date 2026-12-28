@@ -165,7 +165,6 @@ export function useHeaderPictureUrl(still = false): string | null {
 
 const framingPreference = storedPreference({
   key: "nessa.desktop.header-framing",
-  event: "nessa:header-framing",
   parse: (stored): HeaderFraming => {
     try {
       return parseHeaderFraming(typeof stored === "string" ? JSON.parse(stored) : null)
@@ -180,7 +179,6 @@ export const useHeaderFraming = framingPreference.usePreference
 
 const tintPreference = storedPreference({
   key: "nessa.desktop.tint-from-picture",
-  event: "nessa:tint-from-picture",
   parse: (stored) => stored !== "off",
   serialize: (tint: boolean) => (tint ? "on" : "off"),
 })

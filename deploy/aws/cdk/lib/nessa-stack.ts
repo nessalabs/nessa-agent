@@ -12,7 +12,7 @@ import type { Construct } from "constructs"
 import { Audit } from "./audit.ts"
 import { Data } from "./data.ts"
 import { Gateway } from "./gateway.ts"
-import { gatewayStatements } from "./gateway-policy.ts"
+import { gatewayStatements, peopleStatement } from "./gateway-policy.ts"
 import { Network } from "./network.ts"
 import { declareParameters } from "./parameters.ts"
 import { Sandboxes } from "./sandboxes.ts"
@@ -57,7 +57,10 @@ export class NessaStack extends Stack {
     const signIn = new SignIn(this, "SignIn", {
       gatewayAddress: parameters.gatewayAddress,
       adminEmail: parameters.adminEmail,
+      made: parameters.makesSignIn,
     })
+    const signedInBy = (made: string, company: string) =>
+      Fn.conditionIf(parameters.makesSignIn.logicalId, made, company).toString()
 
     const sandboxSubnets = network.vpc.privateSubnets.map((subnet) => subnet.subnetId)
     const databaseEndpoint = Fn.join(":", [
@@ -82,8 +85,9 @@ export class NessaStack extends Stack {
         cellKeyArn: data.cellKey.keyArn,
         organizationKeyArn: data.organizationKey.keyArn,
         databaseSecretArn: data.databaseSecretArn,
-        userPoolArn: signIn.pool.userPoolArn,
       }),
+      people: peopleStatement(signIn.pool.userPoolArn),
+      makesSignIn: parameters.makesSignIn,
       blobBucketLogicalId: this.getLogicalId(data.blobs.node.defaultChild as CfnElement),
       environment: Gateway.environment({
         region: this.region,
@@ -94,9 +98,10 @@ export class NessaStack extends Stack {
         nessaVersion: parameters.nessaVersion,
         bundleUrl: parameters.bundleUrl,
         bundleSha256: parameters.bundleSha256,
-        issuer: signIn.issuer,
-        clientId: signIn.client.userPoolClientId,
-        userPoolId: signIn.pool.userPoolId,
+        provider: signedInBy("cognito", "oidc"),
+        issuer: signedInBy(signIn.issuer, parameters.identityIssuer),
+        clientId: signedInBy(signIn.client.userPoolClientId, parameters.identityClientId),
+        userPoolId: signedInBy(signIn.pool.userPoolId, ""),
         cellKeyArn: data.cellKey.keyArn,
         organizationKeyArn: data.organizationKey.keyArn,
         blobBucket: data.blobs.bucketName,
@@ -172,6 +177,11 @@ export class NessaStack extends Stack {
       ],
       DatabaseEndpoint: [databaseEndpoint, "Postgres, host and port."],
       DatabaseSecretArn: [data.databaseSecretArn, "The database password AWS manages."],
+    }
+    for (const [name, [value, description]] of Object.entries(outputs)) {
+      new CfnOutput(this, name, { value, description })
+    }
+    const ofSignIn: Record<string, [string, string]> = {
       UserPoolId: [signIn.pool.userPoolId, "The sign-in pool."],
       UserPoolClientId: [
         signIn.client.userPoolClientId,
@@ -180,8 +190,8 @@ export class NessaStack extends Stack {
       UserPoolIssuer: [signIn.issuer, "The issuer of the pool's tokens."],
       UserPoolDomain: [signIn.hostedDomain, "Where people sign in."],
     }
-    for (const [name, [value, description]] of Object.entries(outputs)) {
-      new CfnOutput(this, name, { value, description })
+    for (const [name, [value, description]] of Object.entries(ofSignIn)) {
+      new CfnOutput(this, name, { value, description, condition: parameters.makesSignIn })
     }
   }
 }

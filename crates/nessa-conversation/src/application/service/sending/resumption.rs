@@ -128,9 +128,14 @@ impl ConversationService {
     }
 
     pub fn bind_unfinished_turns(&self, marks: Arc<dyn UnfinishedTurns>, backoff: FailureBackoff) {
-        if self.inner.sending.unfinished_turns.set(marks).is_ok() {
-            let _ = self.inner.sending.failure_backoff.set(backoff);
-        }
+        assert!(
+            self.inner.sending.unfinished_turns.set(marks).is_ok(),
+            "unfinished_turns wired once"
+        );
+        assert!(
+            self.inner.sending.failure_backoff.set(backoff).is_ok(),
+            "failure_backoff wired once"
+        );
     }
 
     pub async fn resume_unfinished(&self) -> Result<usize, ConversationError> {

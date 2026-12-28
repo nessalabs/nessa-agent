@@ -180,6 +180,7 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
     "pre-push.mjs",
     "pre-push-reaper.py",
     "check-changed.mjs",
+    "diff-plan-support.mjs",
     "sdk-crates.mjs",
     "push-plan.mjs",
     "check-frontend-inputs.mjs",

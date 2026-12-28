@@ -22,6 +22,7 @@ sources:
   - crates/nessa-aws-setup/src/infrastructure/cloudformation.rs
   - crates/nessa-aws-setup/src/infrastructure/gateway_release.rs
   - deploy/aws/cdk/lib/boot/gateway-boot.sh
+  - deploy/aws/cdk/lib/boot/gateway-setup.sh
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AwsTeamGatewaySetup.tla

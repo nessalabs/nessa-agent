@@ -220,11 +220,7 @@ export {
   WorkspaceFirstLaunch,
   type WorkspaceFirstLaunchProps,
 } from "./ui/workspace-first-launch"
-export {
-  JOIN_ORGANIZATION_EVENT,
-  WorkspaceSwitcher,
-  type WorkspaceSwitcherProps,
-} from "./ui/workspace-switcher"
+export { WorkspaceSwitcher, type WorkspaceSwitcherProps } from "./ui/workspace-switcher"
 export { workspaceActions } from "./adapters/store/slice"
 export type { Transcript } from "./model/transcript"
 export {

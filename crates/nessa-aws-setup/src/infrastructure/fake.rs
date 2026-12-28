@@ -123,6 +123,7 @@ pub struct Cloud {
     pub denied: Vec<String>,
     pub serving: Option<String>,
     pub host_image: Option<String>,
+    pub company: Option<String>,
     pub sign_in: FakeSignIn,
     made: u64,
 }
@@ -134,11 +135,70 @@ enum Needs {
     NamedIam,
 }
 
+fn given(value: &serde_json::Value, parameters: &BTreeMap<String, String>) -> Option<String> {
+    match value.get("Ref").and_then(serde_json::Value::as_str) {
+        Some(name) => parameters.get(name).cloned(),
+        None => value.as_str().map(str::to_owned),
+    }
+}
+
+fn holds(condition: &serde_json::Value, parameters: &BTreeMap<String, String>) -> bool {
+    let list = |name: &str| condition.get(name).and_then(serde_json::Value::as_array);
+    if let Some(sides) = list("Fn::Equals") {
+        return matches!(sides.as_slice(), [a, b] if given(a, parameters) == given(b, parameters));
+    }
+    if let Some(all) = list("Fn::And") {
+        return all.iter().all(|each| holds(each, parameters));
+    }
+    if let Some(any) = list("Fn::Or") {
+        return any.iter().any(|each| holds(each, parameters));
+    }
+    list("Fn::Not").is_some_and(|not| !not.iter().any(|each| holds(each, parameters)))
+}
+
 struct Sent {
+    conditions: BTreeMap<String, serde_json::Value>,
+    rules: Vec<serde_json::Value>,
+    under: BTreeMap<String, String>,
     defaults: BTreeMap<String, Option<String>>,
     resources: BTreeMap<String, String>,
     kept: Vec<String>,
     needs: Needs,
+}
+
+impl Sent {
+    fn made(&self, parameters: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+        self.resources
+            .iter()
+            .filter(|(name, _)| {
+                self.under.get(*name).is_none_or(|condition| {
+                    self.conditions
+                        .get(condition)
+                        .is_some_and(|condition| holds(condition, parameters))
+                })
+            })
+            .map(|(name, kind)| (name.clone(), kind.clone()))
+            .collect()
+    }
+
+    fn broken_rule(&self, parameters: &BTreeMap<String, String>) -> Option<String> {
+        self.rules
+            .iter()
+            .filter_map(|rule| rule.get("Assertions")?.as_array())
+            .flatten()
+            .find(|assertion| {
+                !assertion
+                    .get("Assert")
+                    .is_some_and(|assert| holds(assert, parameters))
+            })
+            .map(|assertion| {
+                assertion
+                    .get("AssertDescription")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("a rule failed")
+                    .to_owned()
+            })
+    }
 }
 
 fn sent(body: &str) -> Result<Sent, String> {
@@ -161,6 +221,7 @@ fn sent(body: &str) -> Result<Sent, String> {
     }
     let mut resources = BTreeMap::new();
     let mut kept = Vec::new();
+    let mut under = BTreeMap::new();
     let mut needs = Needs::Nothing;
     for (name, resource) in section("Resources") {
         let Some(kind) = resource.get("Type").and_then(serde_json::Value::as_str) else {
@@ -183,12 +244,21 @@ fn sent(body: &str) -> Result<Sent, String> {
         {
             kept.push(name.clone());
         }
+        if let Some(condition) = resource
+            .get("Condition")
+            .and_then(serde_json::Value::as_str)
+        {
+            under.insert(name.clone(), condition.to_owned());
+        }
         resources.insert(name, kind.to_owned());
     }
     if resources.is_empty() {
         return Err("At least one Resources member must be defined.".to_owned());
     }
     Ok(Sent {
+        conditions: section("Conditions").into_iter().collect(),
+        rules: section("Rules").into_iter().map(|(_, rule)| rule).collect(),
+        under,
         defaults,
         resources,
         kept,
@@ -693,20 +763,23 @@ impl Cloud {
                 &format!("ChangeSet {name} cannot be created due to a mismatch with existing attribute Template"),
             );
         }
+        if let Some(reason) = template.broken_rule(&parameters) {
+            return invalid(&reason);
+        }
+        let made = template.made(&parameters);
         let mut changes = Vec::new();
-        for (logical, kind) in &template.resources {
+        for (logical, kind) in &made {
             if !stack.resources.contains_key(logical) {
                 changes.push(("Add".to_owned(), logical.clone(), kind.clone()));
             }
         }
         for (logical, kind) in &stack.resources {
-            if !template.resources.contains_key(logical) {
+            if !made.contains_key(logical) {
                 changes.push(("Remove".to_owned(), logical.clone(), kind.clone()));
             }
         }
         if stack.ever_created && parameters != stack.parameters {
-            if let Some((logical, kind)) = template
-                .resources
+            if let Some((logical, kind)) = made
                 .iter()
                 .find(|(_, kind)| kind.as_str() == "AWS::EC2::Instance")
             {
@@ -732,7 +805,7 @@ impl Cloud {
             .to_owned(),
             tags,
             parameters,
-            resources: template.resources.clone(),
+            resources: made,
             changes,
             pending: self.slow_sets,
         });
@@ -1247,6 +1320,23 @@ async fn handle(
     }
 }
 
+async fn company(State(shared): State<Arc<Mutex<Cloud>>>) -> Response {
+    let cloud = shared
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    match &cloud.company {
+        Some(issuer) => serde_json::json!({
+            "issuer": issuer,
+            "jwks_uri": format!("{issuer}keys"),
+            "authorization_endpoint": format!("{issuer}authorize"),
+            "token_endpoint": format!("{issuer}token"),
+        })
+        .to_string()
+        .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 async fn settle(State(shared): State<Arc<Mutex<Cloud>>>, body: String) -> Response {
     let outcome = match body.trim() {
         "done" => Outcome::Done { boots: true },
@@ -1267,6 +1357,7 @@ async fn reset(State(shared): State<Arc<Mutex<Cloud>>>) -> Response {
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     *cloud = Cloud {
         host_image: cloud.host_image.take(),
+        company: cloud.company.take(),
         zones: std::mem::take(&mut cloud.zones)
             .into_iter()
             .map(|zone| FakeZone {
@@ -1333,6 +1424,10 @@ impl FakeCloudFormation {
         let shared = Arc::new(Mutex::new(Cloud::default()));
         let routes = Router::new()
             .route("/health", axum::routing::get(health))
+            .route(
+                nessa_auth::adapters::oidc::DISCOVERY,
+                axum::routing::get(company),
+            )
             .route("/__fake/settle", axum::routing::post(settle))
             .route("/__fake/state", axum::routing::get(state))
             .route("/__fake/reset", axum::routing::post(reset))
@@ -1388,7 +1483,7 @@ impl FakeCloudFormation {
             for (key, value) in given.iter() {
                 parameters.insert((*key).to_owned(), (*value).to_owned());
             }
-            resources = template.resources.clone();
+            resources = template.made(&parameters);
             cloud.serving = parameters.get("NessaVersion").cloned();
         }
         cloud.stacks.push(FakeStack {

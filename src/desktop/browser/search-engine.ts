@@ -54,7 +54,6 @@ export function parseSearchEngine(stored: unknown): SearchEngine {
 
 export const searchEnginePreference = storedPreference<SearchEngine>({
   key: "nessa.browser-search",
-  event: "nessa:browser-search",
   parse: parseSearchEngine,
   serialize: (engine) => JSON.stringify(engine),
 })

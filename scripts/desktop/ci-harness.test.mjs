@@ -16,7 +16,7 @@ test("local-auth integration harness is locked to its declared tools", () => {
   assert.deepEqual(manifest.dependencies, {
     "@nessa/client": "file:./packages/nessa-client",
     tsx: "4.23.13",
-    ws: "8.18.3",
+    ws: "8.23.4",
   })
   assert.deepEqual(lock.packages["node_modules/@nessa/client"], {
     resolved: "packages/nessa-client",

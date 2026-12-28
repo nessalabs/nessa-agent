@@ -12,7 +12,6 @@ export interface GatewayPolicyProps {
   readonly cellKeyArn: string
   readonly organizationKeyArn: string
   readonly databaseSecretArn: string
-  readonly userPoolArn: string
 }
 
 export function gatewayStatements(props: GatewayPolicyProps): iam.PolicyStatement[] {
@@ -127,22 +126,25 @@ export function gatewayStatements(props: GatewayPolicyProps): iam.PolicyStatemen
       ],
       resources: ["*"],
     }),
-    new iam.PolicyStatement({
-      sid: "InviteAndRemovePeople",
-      actions: [
-        "cognito-idp:AdminCreateUser",
-        "cognito-idp:AdminDeleteUser",
-        "cognito-idp:AdminDisableUser",
-        "cognito-idp:AdminEnableUser",
-        "cognito-idp:AdminGetUser",
-        "cognito-idp:AdminUpdateUserAttributes",
-        "cognito-idp:AdminUserGlobalSignOut",
-        "cognito-idp:AdminAddUserToGroup",
-        "cognito-idp:AdminRemoveUserFromGroup",
-        "cognito-idp:ListUsers",
-        "cognito-idp:ListUsersInGroup",
-      ],
-      resources: [props.userPoolArn],
-    }),
   ]
+}
+
+export function peopleStatement(userPoolArn: string): iam.PolicyStatement {
+  return new iam.PolicyStatement({
+    sid: "InviteAndRemovePeople",
+    actions: [
+      "cognito-idp:AdminCreateUser",
+      "cognito-idp:AdminDeleteUser",
+      "cognito-idp:AdminDisableUser",
+      "cognito-idp:AdminEnableUser",
+      "cognito-idp:AdminGetUser",
+      "cognito-idp:AdminUpdateUserAttributes",
+      "cognito-idp:AdminUserGlobalSignOut",
+      "cognito-idp:AdminAddUserToGroup",
+      "cognito-idp:AdminRemoveUserFromGroup",
+      "cognito-idp:ListUsers",
+      "cognito-idp:ListUsersInGroup",
+    ],
+    resources: [userPoolArn],
+  })
 }

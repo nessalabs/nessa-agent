@@ -86,6 +86,11 @@ test("scanImplicitState counts OnceLock ignored sets, detached spawns, invokes, 
         "}",
       ].join("\n"),
     )
+    mkdirSync(join(dir, "src/desktop/adapters"), { recursive: true })
+    writeFileSync(
+      join(dir, "src/desktop/adapters/titlebar.ts"),
+      "element.dispatchEvent(new CustomEvent<FramePress>('nessa:frame-titlebar'))\n",
+    )
     writeFileSync(
       join(dir, "src/ui/bus.ts"),
       [
@@ -94,6 +99,7 @@ test("scanImplicitState counts OnceLock ignored sets, detached spawns, invokes, 
         "const allowed: ReadonlySet<string> = new Set(['a'])",
         "const lookup: ReadonlyMap<string, number> = new Map([['a', 1]])",
         "window.dispatchEvent(new CustomEvent('nessa:ping'))",
+        "window.dispatchEvent(new CustomEvent<string>('nessa:pong', { detail: 'ok' }))",
       ].join("\n"),
     )
 
@@ -101,7 +107,7 @@ test("scanImplicitState counts OnceLock ignored sets, detached spawns, invokes, 
     assert.equal(counts.onceLockIgnoredSetCount, 1)
     assert.equal(counts.detachedTokioSpawnCount, 3)
     assert.equal(counts.tauriInvokeCount, 2)
-    assert.equal(counts.windowCustomEventCount, 1)
+    assert.equal(counts.windowCustomEventCount, 2)
     assert.equal(counts.tsModuleMutableMapSetCount, 2)
   } finally {
     rmSync(dir, { recursive: true, force: true })

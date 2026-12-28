@@ -585,3 +585,57 @@ describe("the source's resync", () => {
     ).toHaveLength(1)
   })
 })
+
+describe("batched session updates", () => {
+  it("applies a sessions batch in one store notification and drops invalid revisions", async () => {
+    const { store, source } = await ready()
+    store.dispatch(followWorkspace())
+    const notifications = vi.fn()
+    const unsub = store.subscribe(notifications)
+    const warn = console.warn
+    const logged: unknown[][] = []
+    console.warn = (...args: unknown[]) => void logged.push(args)
+    try {
+      source.emit({
+        kind: "sessions",
+        sessions: [
+          summary("s1", "desktop", 500, "idle", { revision: 2 }),
+          summary("bad", "desktop", 501, "idle", { revision: 0 }),
+          summary("s2", "gateway", 502, "running", { revision: 3 }),
+        ],
+      })
+    } finally {
+      console.warn = warn
+      unsub()
+    }
+    expect(notifications).toHaveBeenCalledTimes(1)
+    expect(store.getState().workspace.sessions.s1?.revision).toBe(2)
+    expect(store.getState().workspace.sessions.s2?.revision).toBe(3)
+    expect(store.getState().workspace.sessions.bad).toBeUndefined()
+    expect(logged).toEqual([
+      [
+        "The workspace source sent an update it could not have sent",
+        { kind: "session", sessionId: "bad", revision: 0 },
+      ],
+    ])
+  })
+
+  it("notifies once per bounded batch across 500 sessions", async () => {
+    const { store, source } = await ready()
+    store.dispatch(followWorkspace())
+    const notifications = vi.fn()
+    const unsub = store.subscribe(notifications)
+    const batchSize = 128
+    const total = 500
+    const all = Array.from({ length: total }, (_, index) =>
+      summary(`bulk-${index}`, "desktop", 10_000 + index, "idle", { revision: 2 }),
+    )
+    for (let offset = 0; offset < all.length; offset += batchSize) {
+      source.emit({ kind: "sessions", sessions: all.slice(offset, offset + batchSize) })
+    }
+    unsub()
+    expect(notifications).toHaveBeenCalledTimes(Math.ceil(total / batchSize))
+    expect(store.getState().workspace.sessions["bulk-0"]?.revision).toBe(2)
+    expect(store.getState().workspace.sessions["bulk-499"]?.revision).toBe(2)
+  })
+})

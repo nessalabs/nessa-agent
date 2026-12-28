@@ -63,7 +63,8 @@ import {
   useWorkspaceSelector,
   useWorkspaceStore,
 } from "../../adapters/store/hooks"
-import { reviewToOpen, reviewWaitsIn } from "../../adapters/gateway/review-notices"
+import { desktopEventBus } from "../../../adapters/desktop-event-bus"
+import { reviewWaitsIn } from "../../adapters/gateway/review-notices"
 import { paneBoxFrame, usePaintedWithPanes } from "../../adapters/store/paint-with-panes"
 import {
   selectWorkspaceKeysSuspended,
@@ -266,15 +267,14 @@ function useReviewOpen() {
       asked = null
       void dispatch(openSession({ sessionId }))
     }
-    const open = (event: Event) => {
-      asked = reviewToOpen(event) ?? asked
-      openAsked()
-    }
     const unsubscribe = store.subscribe(openAsked)
-    window.addEventListener("nessa-open-review", open)
+    const stopReview = desktopEventBus.on("open-review", (conversationId) => {
+      if (conversationId.length > 0) asked = conversationId
+      openAsked()
+    })
     return () => {
       unsubscribe()
-      window.removeEventListener("nessa-open-review", open)
+      stopReview()
     }
   }, [dispatch, store])
 }
