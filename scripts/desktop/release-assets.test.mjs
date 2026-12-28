@@ -1,18 +1,34 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
 import test from "node:test"
+import { minisignKeyPair, minisignSign } from "./minisign-fixture.mjs"
 import {
   RELEASE_TARGETS,
   bundleDirectory,
+  checksumsManifestName,
   diskImageAssetName,
+  hostTargetOfArch,
   releaseAssetUrl,
   releasePlatforms,
   releaseTarget,
   releaseUpdaterManifest,
+  signReleaseAssets,
   signatureBlock,
+  stageUnsignedAssets,
   stagedAssets,
+  unsignedStagedAssets,
   updaterArtifacts,
-  hostTargetOfArch,
+  verifyUnsignedRelease,
 } from "./release-assets.mjs"
 
 const config = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"))
@@ -261,4 +277,155 @@ test("each host bundle names the Node arch it is built on, and no other arch has
   assert.equal(hostTargetOfArch("x64"), "x86_64-unknown-linux-gnu")
   assert.equal(hostTargetOfArch("arm64"), "aarch64-unknown-linux-gnu")
   assert.equal(hostTargetOfArch("ia32"), undefined)
+})
+
+function buildUnsignedTree(root, productName, version) {
+  for (const target of RELEASE_TARGETS) {
+    for (const asset of unsignedStagedAssets(productName, version, target)) {
+      const builtPath = join(root, asset.built)
+      mkdirSync(dirname(builtPath), { recursive: true })
+      writeFileSync(builtPath, `payload:${target}:${asset.published}\n`)
+    }
+  }
+}
+
+async function stageAllTargets(root, merged, productName, version) {
+  mkdirSync(merged, { recursive: true })
+  const work = mkdtempSync(join(root, "stage-"))
+  for (const target of RELEASE_TARGETS) {
+    const perTarget = join(work, releaseTarget(target))
+    await stageUnsignedAssets({ root, target, into: perTarget, productName, version })
+    for (const file of readdirSync(perTarget))
+      copyFileSync(join(perTarget, file), join(merged, file))
+  }
+}
+
+test("unsigned staging writes assets and sha256 checksums without requiring .sig files", async (t) => {
+  const scratch = mkdtempSync(join(tmpdir(), "nessa-release-stage-"))
+  t.after(() => rmSync(scratch, { recursive: true, force: true }))
+  buildUnsignedTree(scratch, "Nessa", "0.1.0")
+  const merged = join(scratch, "unsigned-assets")
+  await stageAllTargets(scratch, merged, "Nessa", "0.1.0")
+
+  const verified = await verifyUnsignedRelease({
+    directory: merged,
+    productName: "Nessa",
+    version: "0.1.0",
+  })
+  assert.deepEqual(Object.keys(verified), RELEASE_TARGETS)
+  for (const target of RELEASE_TARGETS) {
+    const names = unsignedStagedAssets("Nessa", "0.1.0", target).map((a) => a.published)
+    assert.deepEqual(Object.keys(verified[target].files).sort(), names.sort())
+    assert.ok(!names.some((name) => name.endsWith(".sig")))
+  }
+})
+
+test("unsigned verification refuses unexpected, missing, or tampered files", async (t) => {
+  const scratch = mkdtempSync(join(tmpdir(), "nessa-release-verify-"))
+  t.after(() => rmSync(scratch, { recursive: true, force: true }))
+  buildUnsignedTree(scratch, "Nessa", "0.1.0")
+
+  const withExtra = join(scratch, "extra")
+  await stageAllTargets(scratch, withExtra, "Nessa", "0.1.0")
+  writeFileSync(join(withExtra, "Nessa_0.1.0_amd64.deb.sig"), "unexpected")
+  await assert.rejects(
+    verifyUnsignedRelease({
+      directory: withExtra,
+      productName: "Nessa",
+      version: "0.1.0",
+    }),
+    /unexpected files: Nessa_0\.1\.0_amd64\.deb\.sig/,
+  )
+
+  const withMissing = join(scratch, "missing")
+  await stageAllTargets(scratch, withMissing, "Nessa", "0.1.0")
+  rmSync(join(withMissing, "Nessa_0.1.0_x64.dmg"))
+  await assert.rejects(
+    verifyUnsignedRelease({
+      directory: withMissing,
+      productName: "Nessa",
+      version: "0.1.0",
+    }),
+    /missing expected files: Nessa_0\.1\.0_x64\.dmg/,
+  )
+
+  const tampered = join(scratch, "tampered")
+  await stageAllTargets(scratch, tampered, "Nessa", "0.1.0")
+  writeFileSync(join(tampered, "Nessa_0.1.0_amd64.deb"), "tampered bytes!")
+  await assert.rejects(
+    verifyUnsignedRelease({
+      directory: tampered,
+      productName: "Nessa",
+      version: "0.1.0",
+    }),
+    /is \d+ bytes|has sha256/,
+  )
+
+  const badChecksum = join(scratch, "bad-checksum")
+  await stageAllTargets(scratch, badChecksum, "Nessa", "0.1.0")
+  const manifestPath = join(
+    badChecksum,
+    checksumsManifestName("x86_64-unknown-linux-gnu"),
+  )
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"))
+  manifest.files["Nessa_0.1.0_amd64.deb"].sha256 = "0".repeat(64)
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
+  await assert.rejects(
+    verifyUnsignedRelease({
+      directory: badChecksum,
+      productName: "Nessa",
+      version: "0.1.0",
+    }),
+    /has sha256/,
+  )
+})
+
+test("signReleaseAssets verifies checksums, signs every updater artifact, and checks signatures", async (t) => {
+  const scratch = mkdtempSync(join(tmpdir(), "nessa-release-sign-"))
+  t.after(() => rmSync(scratch, { recursive: true, force: true }))
+  buildUnsignedTree(scratch, "Nessa", "0.1.0")
+  const merged = join(scratch, "unsigned-assets")
+  await stageAllTargets(scratch, merged, "Nessa", "0.1.0")
+
+  const key = minisignKeyPair()
+  const signedDir = join(scratch, "signed-assets")
+  const signed = await signReleaseAssets({
+    directory: merged,
+    into: signedDir,
+    productName: "Nessa",
+    version: "0.1.0",
+    publicKeyText: key.publicKeyText,
+    signFile: (assetPath) => {
+      const sig = minisignSign(key, readFileSync(assetPath))
+      writeFileSync(`${assetPath}.sig`, `${sig}\n`)
+    },
+  })
+  assert.deepEqual(signed, [
+    "Nessa_0.1.0_darwin-aarch64.app.tar.gz",
+    "Nessa_0.1.0_darwin-x86_64.app.tar.gz",
+    "Nessa_0.1.0_amd64.deb",
+  ])
+  const outputFiles = readdirSync(signedDir).sort()
+  const expectedFiles = RELEASE_TARGETS.flatMap((target) =>
+    stagedAssets("Nessa", "0.1.0", target).map((asset) => asset.published),
+  ).sort()
+  assert.deepEqual(outputFiles, expectedFiles)
+  assert.ok(!outputFiles.some((name) => name.startsWith("checksums-")))
+
+  const wrongKey = minisignKeyPair()
+  const badKeyDir = join(scratch, "signed-wrong-key")
+  await assert.rejects(
+    signReleaseAssets({
+      directory: merged,
+      into: badKeyDir,
+      productName: "Nessa",
+      version: "0.1.0",
+      publicKeyText: key.publicKeyText,
+      signFile: (assetPath) => {
+        const sig = minisignSign(wrongKey, readFileSync(assetPath))
+        writeFileSync(`${assetPath}.sig`, `${sig}\n`)
+      },
+    }),
+    /client trusts key/,
+  )
 })
