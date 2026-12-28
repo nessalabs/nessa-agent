@@ -7,28 +7,28 @@ use crate::application::{
     IntroductionVerifier, OwnerError, PairingOwner, PairingReceivers, ReadDevicePairing,
     ReadOwnerPhoneRecovery, ReceiverError, SettleCleanup, WaitingIntroductions,
 };
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::{
         credential_request_fingerprint, CryptoRng, ManualCode, NativeIdentity, NativeTransport,
         PairingCryptoError, RngCore, ServerAttempt, ServerInvitation,
     },
+    application::pairing::{
+        AttemptReservation, AuthorizePairing, GatewayKeyStore, Introduced, IntroductionStore,
+        OwnerDecision, OwnerPhoneStore, PairingStore, PairingStoreError, PairingWorkerFault,
+        RuntimeEnd,
+    },
+    domain::pairing::{
+        AttemptFailure, AttemptId, ConsentClass, ConsentIntentId, DeviceKey, IntroductionRefusal,
+        InvitationId, OwnerPhoneRequest, OwnerPhoneRequestId, PairingPhase, PairingPolicy,
+        PairingRecord, PublicIntent,
+    },
+};
+use nessa_auth_ports::{
     application::{
-        pairing::{
-            AttemptReservation, AuthorizePairing, GatewayKeyStore, Introduced, IntroductionStore,
-            OwnerDecision, OwnerPhoneStore, PairingStore, PairingStoreError, PairingWorkerFault,
-            RuntimeEnd,
-        },
         ports::{AccessReader, Clock, PolicyEvaluator, PortFuture},
         session::AuthenticatedSession,
     },
-    domain::{
-        pairing::{
-            AttemptFailure, AttemptId, ConsentClass, ConsentIntentId, DeviceKey,
-            IntroductionRefusal, InvitationId, OwnerPhoneRequest, OwnerPhoneRequestId,
-            PairingPhase, PairingPolicy, PairingRecord, PublicIntent,
-        },
-        CredentialId, Resource,
-    },
+    domain::{CredentialId, Resource},
 };
 use nessa_protocol::pairing::socket::worker_fault;
 use nessa_protocol::pairing::wire::PhoneOnListIntroduction;

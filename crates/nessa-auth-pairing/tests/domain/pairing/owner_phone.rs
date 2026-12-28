@@ -1,8 +1,8 @@
-use nessa_auth::domain::{
-    pairing::{
-        DeviceKey, OwnerPhoneContext, OwnerPhoneRequest, OwnerPhoneRequestId, OwnerPhoneSource,
-        PairingError,
-    },
+use nessa_auth_pairing::domain::pairing::{
+    DeviceKey, OwnerPhoneContext, OwnerPhoneRequest, OwnerPhoneRequestId, OwnerPhoneSource,
+    PairingError,
+};
+use nessa_auth_ports::domain::{
     AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
 };
 

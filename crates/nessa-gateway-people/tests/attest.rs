@@ -3,20 +3,25 @@ use std::sync::{
     Arc, Mutex,
 };
 
-use nessa_auth::adapters::org_statement::open;
-use nessa_auth::adapters::pairing::NativeIdentity;
-use nessa_auth::application::org_offers::{
-    GatewayRegistration, GuestAdmission, GuestStatementSeal, OfferPolicyEvaluator, OfferRefusal,
-    OfferRequest, OrgOffers, Reaching, SealedStatement, ShareOffer as Offer,
+use nessa_auth::{
+    application::{
+        org_offers::{
+            GatewayRegistration, GuestAdmission, GuestStatementSeal, OfferPolicyEvaluator,
+            OfferRefusal, OfferRequest, OrgOffers, Reaching, SealedStatement, ShareOffer as Offer,
+        },
+        ports::{Clock, PortFuture},
+    },
+    domain::{
+        org_statement::{StatementBody, MAX_REGISTRATION_LIFE_MS, MAX_SESSION_LIFE_MS},
+        GroupId, OrganizationId, OwnerRef, PrincipalId,
+    },
 };
-use nessa_auth::application::pairing::PrivateKeyMaterial;
-use nessa_auth::application::ports::{Clock, PortFuture};
-use nessa_auth::domain::org_statement::{
-    StatementBody, MAX_REGISTRATION_LIFE_MS, MAX_SESSION_LIFE_MS,
-};
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{GroupId, OrganizationId, OwnerRef, PrincipalId};
 use nessa_auth_adapters::offer_policy::cedar::CedarOfferPolicyEvaluator;
+use nessa_auth_pairing::{
+    adapters::{org_statement::open, pairing::NativeIdentity},
+    application::pairing::PrivateKeyMaterial,
+    domain::pairing::DeviceKey,
+};
 use nessa_contract_people::methods::{
     OrganizationAttestGateway, OrganizationAttestGuest, OrganizationListKeys, ShareOffersCreate,
     ShareOffersList, ShareOffersRevoke,

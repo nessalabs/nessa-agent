@@ -1,6 +1,6 @@
 //! Injected socket/independent stop/wake effects for the product owner.
 use crate::local_product::HostedAddress;
-use nessa_auth::application::pairing::ClientPendingStore;
+use nessa_auth_pairing::application::pairing::ClientPendingStore;
 use nessa_protocol::relay::RelayAddress;
 use nessa_protocol::tunnel::{TunnelAddress, TunnelSecret};
 use std::io::{Read, Result as IoResult, Write};
@@ -147,7 +147,7 @@ impl LocalProductConnector {
             .unwrap_or_else(|error| error.into_inner())
             .clone()?;
         let credential = self.secrets.as_ref()?.load_credential().ok()??;
-        let key = nessa_auth::adapters::pairing::relay_key(credential.gateway_pin())?;
+        let key = nessa_auth_pairing::adapters::pairing::relay_key(credential.gateway_pin())?;
         Some(RelayFallback {
             route: crate::retained::RelayRoute { address, key },
             secret: self.secret(),

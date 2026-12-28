@@ -30,7 +30,8 @@ nessa-changes = { path = "../nessa-changes" }
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-deployment-core = { path = "../nessa-deployment-core" }
 nessa-artifacts = { path = "../nessa-artifacts" }
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-pairing = { path = "../nessa-auth-pairing" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-types = { path = "../nessa-types" }
 nessa-workspace-windows = { path = "../nessa-workspace-windows" }

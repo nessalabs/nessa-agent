@@ -1,8 +1,7 @@
 mod common;
 
 use common::*;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::OrganizationId;
+use nessa_auth::{application::ports::Clock, domain::OrganizationId};
 use nessa_data::SqlStore;
 use nessa_deployment::Epoch;
 use nessa_enterprise::application::{
@@ -77,7 +76,9 @@ struct NoopSigner;
 
 #[async_trait::async_trait]
 impl EnterpriseSigner for NoopSigner {
-    async fn current_key(&self) -> Result<nessa_auth::domain::pairing::DeviceKey, SignerFault> {
+    async fn current_key(
+        &self,
+    ) -> Result<nessa_auth_pairing::domain::pairing::DeviceKey, SignerFault> {
         Ok(key(9))
     }
 

@@ -6,8 +6,8 @@ use super::values::{
     Binding, Directory, EnterpriseId, EnterpriseName, IdentitySource, Milliseconds, OrgName,
     OrgPolicy, OrgState, PersonId, ProviderRole, Revision, Standing, VerifiedEmail,
 };
-use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{GroupId, GroupName, OrganizationId, PersonName};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};
 

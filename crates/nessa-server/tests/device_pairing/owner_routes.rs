@@ -1,8 +1,6 @@
 use super::product_client::ProductClient;
 use super::support::{pending, Fixture, Time, WAIT};
-use nessa_auth::domain::pairing::ConsentClass;
 use nessa_auth::{
-    adapters::pairing::{ManualCode, OsEntropy},
     application::{
         credential_admin::{
             CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
@@ -11,14 +9,15 @@ use nessa_auth::{
             CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
             PrincipalInputDto, PrincipalKindDto, ResourceDto,
         },
-        pairing::PairingStore,
     },
-    domain::{
-        pairing::{InvitationId, PairingPhase},
-        AudienceId, OrganizationId, ResourceId,
-    },
+    domain::{AudienceId, OrganizationId, ResourceId},
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_pairing::{
+    adapters::pairing::{ManualCode, OsEntropy},
+    application::pairing::PairingStore,
+    domain::pairing::{ConsentClass, InvitationId, PairingPhase},
+};
 use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_device_pairing::tunnel::application::TunnelMode;
 use nessa_device_pairing::{

@@ -1,13 +1,11 @@
 use super::{
     super::DeviceStore, enrollment::validate_pairing_admission, projection::StoredPairing,
 };
-use nessa_auth::{
-    application::{
-        pairing::{
-            DeviceConnectionProof, OwnerPhoneOriginalReceipt, OwnerPhoneStore, PairingAdmission,
-            PairingStoreError, VerifiedOwnerPhoneDeviceProof,
-        },
-        ports::{Clock, PortFuture},
+use nessa_auth::application::ports::{Clock, PortFuture};
+use nessa_auth_pairing::{
+    application::pairing::{
+        DeviceConnectionProof, OwnerPhoneOriginalReceipt, OwnerPhoneStore, PairingAdmission,
+        PairingStoreError, VerifiedOwnerPhoneDeviceProof,
     },
     domain::pairing::{
         validate_pairing_collection, ConsentClass, OwnerPhoneRequest, OwnerPhoneRequestId,
@@ -27,7 +25,7 @@ fn binding(
         || intent.membership() != source.membership()
         || intent.audience() != source.audience()
         || intent.resource() != source.resource()
-        || nessa_auth::for_stores::admission_credential(admission) != source.credential()
+        || nessa_auth_pairing::for_stores::admission_credential(admission) != source.credential()
     {
         return Err(PairingStoreError::Domain(PairingError::Conflict));
     }

@@ -1,4 +1,4 @@
-use nessa_auth::application::ports::AccessError;
+use nessa_auth_ports::application::ports::AccessError;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UsageLimitPreferenceGrant {

@@ -6,8 +6,7 @@ use crate::{
     },
     domain::{
         org_statement::{is_org_qualified, GuestSessionFacts},
-        pairing::DeviceKey,
-        CredentialId, GroupId, OrganizationId, PrincipalId,
+        CredentialId, DeviceKey, GroupId, OrganizationId, PrincipalId,
     },
 };
 use std::{

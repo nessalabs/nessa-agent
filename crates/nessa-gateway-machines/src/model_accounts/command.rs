@@ -1,5 +1,5 @@
 use nessa_agent_launch::spec::EgressProvider;
-use nessa_auth::domain::GroupId;
+use nessa_auth_ports::domain::GroupId;
 use nessa_contract_machines::shapes::ModelAccountChangeResult;
 use nessa_conversation::application::model_accounts::{ModelAccountApplied, ModelAccountChange};
 use nessa_deployment::application::Revision;

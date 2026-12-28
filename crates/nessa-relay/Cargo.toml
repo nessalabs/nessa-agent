@@ -7,7 +7,8 @@ publish = false
 description = "Out-of-band TCP relay and HA leader relay adapters"
 
 [dependencies]
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-pairing = { path = "../nessa-auth-pairing" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-enterprise = { path = "../nessa-enterprise" }

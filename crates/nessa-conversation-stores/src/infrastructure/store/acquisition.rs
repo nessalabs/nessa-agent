@@ -1,5 +1,5 @@
 use crate::domain::{Conversation, ConversationRole};
-use nessa_auth::domain::MAX_IDENTIFIER_BYTES;
+use nessa_auth_ports::domain::MAX_IDENTIFIER_BYTES;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationPreview, ConversationTitle,
 };

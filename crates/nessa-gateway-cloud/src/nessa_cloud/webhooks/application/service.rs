@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use nessa_account_key::application::{Over, Pass};
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use tokio::sync::{Mutex, Notify};
 use zeroize::Zeroizing;
 

@@ -1,5 +1,5 @@
 use super::ports::{AccessError, Decision, PortFuture};
-use crate::domain::{pairing::DeviceKey, GroupId, OrganizationId, OwnerRef, PrincipalId};
+use crate::domain::{DeviceKey, GroupId, OrganizationId, OwnerRef, PrincipalId};
 
 pub const MAX_ORG_OFFERS: usize = 1024;
 pub const MAX_OFFERS_PER_SENDER: usize = 128;

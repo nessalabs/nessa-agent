@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::{
+use nessa_auth_ports::{
     application::{
         authorization::AuthorizeAction,
         ports::{AccessReader, Clock, Decision, PolicyEvaluator, SessionEvidence},

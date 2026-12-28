@@ -2,16 +2,13 @@ use super::cleanup::{CleanupError, SettleCleanup};
 use super::owner::{OwnerError, PairingOwner};
 use super::receivers::{ReceiverDispatch, ReceiverError, ReceiverRequest};
 use super::recurrence::{access_refusal_kind, phase_kind, receiver_error_kind, store_error_kind};
-use nessa_auth::{
-    application::{
-        pairing::{OwnerDecision, PairingStoreError, StageOwnership},
-        session::AuthenticatedSession,
-    },
-    domain::{
-        pairing::{AttemptId, DeviceKey, InvitationId, PairingError, PairingPhase, PairingRecord},
-        CredentialId,
+use nessa_auth_pairing::{
+    application::pairing::{OwnerDecision, PairingStoreError, StageOwnership},
+    domain::pairing::{
+        AttemptId, DeviceKey, InvitationId, PairingError, PairingPhase, PairingRecord,
     },
 };
+use nessa_auth_ports::{application::session::AuthenticatedSession, domain::CredentialId};
 use nessa_routing_core::pairing::{
     activation_failure_retryable, plan_activation, ActivationFailureKind, ActivationPlan,
 };

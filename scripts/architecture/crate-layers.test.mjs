@@ -507,6 +507,7 @@ test("[BORDER-006] a whole crate keeps its mark under a new name, once", () => {
   }
   const renamed = { ...whole, movedFrom: "program" }
   assert.deepEqual(failures({ apps: renamed }), [])
+  assert.deepEqual(failures({ apps: renamed, program: { layer: "use cases" } }), [])
   only(failures({ apps: whole }), /apps became "whole".*"movedFrom"/)
   only(failures({ apps: renamed, tools: renamed }), /tools became "whole"/)
   only(failures({ apps: renamed, program: whole }), /apps became "whole"/)

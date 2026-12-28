@@ -1,12 +1,12 @@
 use super::*;
 use crate::relay::application::OrgAdmission;
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::{org_statement::seal, pairing::NativeIdentity},
     application::pairing::PrivateKeyMaterial,
-    domain::{
-        org_statement::{OrgStatement, MAX_REGISTRATION_LIFE_MS, MAX_SESSION_LIFE_MS},
-        PrincipalId,
-    },
+};
+use nessa_auth_ports::domain::{
+    org_statement::{OrgStatement, MAX_REGISTRATION_LIFE_MS, MAX_SESSION_LIFE_MS},
+    PrincipalId,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
 use zeroize::Zeroizing;

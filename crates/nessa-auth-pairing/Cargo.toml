@@ -1,0 +1,37 @@
+[package]
+name = "nessa-auth-pairing"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+description = "Device pairing, native transport, and organization statement signing for Nessa"
+publish = false
+
+[features]
+contract-tests = ["nessa-auth-ports/contract-tests"]
+
+[dependencies]
+base64 = "0.22"
+fs2 = "0.4"
+getrandom = "0.3"
+nessa-auth-core = { path = "../nessa-auth-core" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-types = { path = "../nessa-types" }
+opaque-ke = { version = "=4.0.1", default-features = false, features = ["ristretto255", "argon2"] }
+ring = "=0.17.14"
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2.6"
+tokio = { version = "1", features = ["sync", "time", "rt"] }
+zeroize = "=1.9.0"
+
+[dev-dependencies]
+nessa-auth-ports = { path = "../nessa-auth-ports", features = ["contract-tests"] }
+nessa-product-values = { path = "../nessa-product-values" }
+tempfile = "3"
+tokio = { version = "1", features = ["sync", "time", "rt", "rt-multi-thread", "macros"] }
+
+[lints]
+workspace = true

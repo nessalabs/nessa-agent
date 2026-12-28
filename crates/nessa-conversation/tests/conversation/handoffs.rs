@@ -26,8 +26,10 @@ use nessa_agent_ports::agent_execution::sessions::queued_turn;
 use nessa_agent_ports::agent_execution::sessions::HandoffKind;
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_agent_ports::agent_execution::sessions::StorageError;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{
+    application::ports::Clock,
+    domain::{OrganizationId, PrincipalId},
+};
 use nessa_data::local::rusqlite::Connection;
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_store::RecordStorage;
@@ -2288,16 +2290,16 @@ async fn write_deferred_turn(storage: &RecordStorage, id: &str) -> Result<(), St
 }
 
 struct Devices;
-impl nessa_auth::application::pairing::CredentialDeviceSource for Devices {
+impl nessa_auth_pairing::application::pairing::CredentialDeviceSource for Devices {
     fn credential_device<'a>(
         &'a self,
-        credential: &'a nessa_auth::domain::CredentialId,
-    ) -> nessa_auth::application::ports::PortFuture<
+        credential: &'a nessa_auth_ports::domain::CredentialId,
+    ) -> nessa_auth_ports::application::ports::PortFuture<
         'a,
-        Option<nessa_auth::application::pairing::CredentialDevice>,
+        Option<nessa_auth_pairing::application::pairing::CredentialDevice>,
     > {
         let device = (credential.as_str() == "panel")
-            .then_some(nessa_auth::application::pairing::CredentialDevice::Phone);
+            .then_some(nessa_auth_pairing::application::pairing::CredentialDevice::Phone);
         Box::pin(async move { Ok(device) })
     }
 }

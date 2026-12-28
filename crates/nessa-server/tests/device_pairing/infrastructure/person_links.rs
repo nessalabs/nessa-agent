@@ -1,17 +1,15 @@
 use super::support::{pending, private_root, Fixture, WAIT};
 use nessa_auth::{
+    application::credential_admin::RevokeCredentialRequest,
+    domain::{CredentialId, ResourceId},
+};
+use nessa_auth_pairing::{
     adapters::pairing::{FilePairingState, ManualCode, OsEntropy},
-    application::{
-        credential_admin::RevokeCredentialRequest,
-        pairing::{
-            ClientPendingStore, DeviceCredential, PairingStore, PendingEnrollment,
-            PrivateKeyMaterial, PrivateStateError,
-        },
+    application::pairing::{
+        ClientPendingStore, DeviceCredential, PairingStore, PendingEnrollment, PrivateKeyMaterial,
+        PrivateStateError,
     },
-    domain::{
-        pairing::{peer_principal, ConsentClass, DeviceKey, InvitationId, PairingPhase},
-        CredentialId, ResourceId,
-    },
+    domain::pairing::{peer_principal, ConsentClass, DeviceKey, InvitationId, PairingPhase},
 };
 use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_conversation_stores::infrastructure::{
@@ -60,13 +58,13 @@ impl ClientPendingStore for KeyedStore {
         &self,
         credential: &CredentialId,
         receiver: &ResourceId,
-        expected: nessa_auth::domain::pairing::PublicIntent,
+        expected: nessa_auth_pairing::domain::pairing::PublicIntent,
     ) -> Result<(), PrivateStateError> {
         self.inner.save_credential(credential, receiver, expected)
     }
     fn end_enrollment(
         &self,
-        expected: nessa_auth::domain::pairing::PublicIntent,
+        expected: nessa_auth_pairing::domain::pairing::PublicIntent,
     ) -> Result<(), PrivateStateError> {
         self.inner.end_enrollment(expected)
     }
@@ -74,8 +72,8 @@ impl ClientPendingStore for KeyedStore {
         &self,
         key: &PrivateKeyMaterial,
         pin: &[u8; 44],
-        intent: nessa_auth::domain::pairing::PublicIntent,
-        expected: Option<nessa_auth::domain::pairing::PublicIntent>,
+        intent: nessa_auth_pairing::domain::pairing::PublicIntent,
+        expected: Option<nessa_auth_pairing::domain::pairing::PublicIntent>,
     ) -> Result<(), PrivateStateError> {
         self.inner.save_pending(key, pin, intent, expected)
     }
@@ -185,7 +183,7 @@ fn chat(fixture: &Fixture) -> Conversation {
 fn share(
     fixture: &Fixture,
     conversation: &Conversation,
-    record: &nessa_auth::domain::pairing::PairingRecord,
+    record: &nessa_auth_pairing::domain::pairing::PairingRecord,
     request: &str,
 ) -> ShareGrantChange {
     ShareGrantChange {
@@ -552,7 +550,7 @@ async fn enrollment_revoke_commits_phase_before_unlink_and_retry_keeps_owner_cau
         .decide(
             &fixture.session,
             id,
-            nessa_auth::application::pairing::OwnerDecision::Cancel
+            nessa_auth_pairing::application::pairing::OwnerDecision::Cancel
         )
         .await
         .is_err());
@@ -579,22 +577,24 @@ async fn enrollment_revoke_commits_phase_before_unlink_and_retry_keeps_owner_cau
     fixture.gateway.shutdown().await;
 }
 
-struct FiniteSource(Vec<nessa_auth::application::pairing::PairingLinkEvidence>);
-impl nessa_auth::application::pairing::PairingLinkSource for FiniteSource {
+struct FiniteSource(Vec<nessa_auth_pairing::application::pairing::PairingLinkEvidence>);
+impl nessa_auth_pairing::application::pairing::PairingLinkSource for FiniteSource {
     fn with_current_links(
         &self,
         effect: &mut dyn FnMut(
-            &[nessa_auth::application::pairing::PairingLinkEvidence],
-        )
-            -> Result<(), nessa_auth::application::pairing::PersonLinkError>,
-    ) -> Result<(), nessa_auth::application::pairing::PersonLinkError> {
+            &[nessa_auth_pairing::application::pairing::PairingLinkEvidence],
+        ) -> Result<
+            (),
+            nessa_auth_pairing::application::pairing::PersonLinkError,
+        >,
+    ) -> Result<(), nessa_auth_pairing::application::pairing::PersonLinkError> {
         effect(&self.0)
     }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn expiry_removal_is_durable_and_invalid_combined_evidence_has_no_partial_effect() {
-    use nessa_auth::application::pairing::{PairingLinkSource, PersonLinkError};
+    use nessa_auth_pairing::application::pairing::{PairingLinkSource, PersonLinkError};
     let fixture = Fixture::new().await;
     let (_actual_metadata, _actual_path) = grant_store(&fixture);
     let (id, key) = claim(&fixture, "finite", true, 48).await;
@@ -933,8 +933,8 @@ async fn two_devices_of_one_owner_keep_independent_receiver_grants() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn spec_authz_009_a_linked_gateway_with_an_unknown_word_keeps_its_link() {
-    use nessa_auth::application::pairing::{PairingLinkSource, PairingPersonLinks};
     use nessa_auth::domain::{Action, Credential, Grant};
+    use nessa_auth_pairing::application::pairing::{PairingLinkSource, PairingPersonLinks};
     use nessa_conversation_stores::infrastructure::LocalPersonLinks;
     let fixture = Fixture::new().await;
     let (_metadata, _) = grant_store(&fixture);
@@ -979,7 +979,7 @@ async fn spec_authz_009_a_linked_gateway_with_an_unknown_word_keeps_its_link() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn expiry_before_the_first_link_consumes_the_choice_without_replay() {
-    use nessa_auth::application::pairing::{
+    use nessa_auth_pairing::application::pairing::{
         PairingLinkSource, PairingPersonLinks, PersonLinkError,
     };
     use nessa_conversation_stores::infrastructure::LocalPersonLinks;
@@ -1087,10 +1087,10 @@ async fn expiry_before_the_first_link_consumes_the_choice_without_replay() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn custom_terminal_evidence_is_correlated_before_any_link_or_audit_effect() {
-    use nessa_auth::application::pairing::{
-        PairingLinkSource, PairingPersonLinks, PersonLinkError,
+    use nessa_auth_pairing::{
+        application::pairing::{PairingLinkSource, PairingPersonLinks, PersonLinkError},
+        domain::pairing::{PairingEvent, PairingInitiator, TerminalCause},
     };
-    use nessa_auth::domain::pairing::{PairingEvent, PairingInitiator, TerminalCause};
     use nessa_conversation_stores::infrastructure::LocalPersonLinks;
     let fixture = Fixture::new().await;
     let (_metadata, _) = grant_store(&fixture);

@@ -1,11 +1,13 @@
-use nessa_auth::application::pairing::admit_introduction;
-use nessa_auth::domain::{
-    pairing::{
+use nessa_auth_pairing::{
+    application::pairing::admit_introduction,
+    domain::pairing::{
         AccountIntroduction, AttemptId, AttemptOutcome, ConsentClass, ConsentIntent,
         ConsentIntentId, DeviceKey, IntroductionRefusal, InvitationId, OwnerPhoneRequestId,
         PairingError, PairingEvent, PairingInitiator, PairingPhase, PairingPolicy, PairingRecord,
         TerminalCause,
     },
+};
+use nessa_auth_ports::domain::{
     AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
 };
 

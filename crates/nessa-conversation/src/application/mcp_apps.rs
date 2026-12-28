@@ -1,7 +1,7 @@
 use super::{AppCallPolicyEvaluator, ConversationFuture};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_domain::mcp_apps::{ListedTool, UiResource, UiResourceUri};
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_product_values::{limits::MCP_RESOURCE_TICKET_MS, shapes::SessionErrorCode};
 use serde_json::Value;

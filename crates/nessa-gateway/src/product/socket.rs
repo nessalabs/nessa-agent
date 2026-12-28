@@ -17,10 +17,9 @@ use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::stream::FuturesUnordered;
 use futures_util::{Sink, Stream, StreamExt};
-use nessa_auth::application::ports::AccessError;
-use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(test)]
 use nessa_auth::application::session::SessionKind;
+use nessa_auth::application::{ports::AccessError, session::AuthenticatedSession};
 use nessa_gateway_frame::ConnectionId;
 use nessa_product_values::limits::PRODUCT_HANDSHAKE_METHOD;
 #[cfg(test)]
@@ -968,14 +967,18 @@ mod tests {
     use crate::product::method_list::{action_for_method, PRODUCT_READY_METHODS};
     use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
     use futures_util::SinkExt;
-    use nessa_auth::application::credential_admin::{
-        CredentialAdminError, IssueCredentialOutcome, IssueCredentialRequest,
-        ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
+    use nessa_auth::{
+        application::{
+            credential_admin::{
+                CredentialAdminError, IssueCredentialOutcome, IssueCredentialRequest,
+                ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
+            },
+            dto::{CredentialGrantDto, ResourceDto},
+            ports::{CredentialEvidence, Decision},
+            session::{AuthenticateSession, ResumeSession},
+        },
+        domain::Action,
     };
-    use nessa_auth::application::dto::{CredentialGrantDto, ResourceDto};
-    use nessa_auth::application::ports::{CredentialEvidence, Decision};
-    use nessa_auth::application::session::{AuthenticateSession, ResumeSession};
-    use nessa_auth::domain::Action;
     use nessa_browser_sessions::domain::value_objects::RemovalReason;
     use nessa_contract_sessions::shapes::{PermissionReviewNotice, PermissionReviewWaiting};
     use nessa_gateway_people::{
@@ -1028,14 +1031,18 @@ mod tests {
     use nessa_agent_ports::agent_execution::sessions::{
         SessionChange, SessionSaveUnit, SessionSnapshot, SessionStorage,
     };
-    use nessa_auth::application::credential_admin::{CredentialAdmin, CredentialListing};
-    use nessa_auth::application::ports::{
-        AccessReader, AccessSnapshot, Clock, CredentialVerifier, PolicyEvaluator, PortFuture,
-        VerifiedCredential,
-    };
-    use nessa_auth::domain::{
-        AudienceId, AuthContext, Credential, CredentialId, Grant, Membership, MembershipId,
-        MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
+    use nessa_auth::{
+        application::{
+            credential_admin::{CredentialAdmin, CredentialListing},
+            ports::{
+                AccessReader, AccessSnapshot, Clock, CredentialVerifier, PolicyEvaluator,
+                PortFuture, VerifiedCredential,
+            },
+        },
+        domain::{
+            AudienceId, AuthContext, Credential, CredentialId, Grant, Membership, MembershipId,
+            MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
+        },
     };
     use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
     use nessa_auth_adapters::offer_policy::cedar::CedarOfferPolicyEvaluator;
@@ -4240,10 +4247,10 @@ mod tests {
         }
 
         let directory = tempfile::tempdir().unwrap();
-        let signer = nessa_auth::adapters::pairing::NativeIdentity::restore(
-            nessa_auth::application::pairing::PrivateKeyMaterial::new(zeroize::Zeroizing::new(
-                [7; 32],
-            )),
+        let signer = nessa_auth_pairing::adapters::pairing::NativeIdentity::restore(
+            nessa_auth_pairing::application::pairing::PrivateKeyMaterial::new(
+                zeroize::Zeroizing::new([7; 32]),
+            ),
         )
         .unwrap();
         let configured_state = state.with_areas(
@@ -5301,12 +5308,14 @@ mod tests {
 
     #[tokio::test]
     async fn credential_issue_window_mints_for_catalogue_owner_and_rejects_bad_client() {
-        use nessa_auth::application::credential_admin::{IssueWindowRequest, WindowCredentials};
-        use nessa_auth::application::dto::{
-            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-            OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+        use nessa_auth::application::{
+            credential_admin::{IssueWindowRequest, WindowCredentials},
+            dto::{
+                CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+                OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+            },
+            ports::Clock,
         };
-        use nessa_auth::application::ports::Clock;
         use nessa_auth_adapters::local::{BootstrapRequest, SignInStore};
 
         struct At(u64);

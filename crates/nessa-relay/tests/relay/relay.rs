@@ -1,6 +1,8 @@
 use super::*;
 use crate::relay::infrastructure::Ed25519Proofs;
-use nessa_auth::{adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial};
+use nessa_auth_pairing::{
+    adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial,
+};
 use nessa_protocol::relay::wire::read_frame;
 use nessa_timer::{manual::ManualTimer, Moment};
 use std::{

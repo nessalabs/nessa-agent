@@ -3,7 +3,7 @@ use super::{
     ConversationModelRequestState,
 };
 use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};

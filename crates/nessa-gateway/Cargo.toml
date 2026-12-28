@@ -69,6 +69,7 @@ nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-o
 nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
 nessa-browser-sessions = { path = "../nessa-browser-sessions" }
 nessa-auth = { path = "../nessa-auth" }
+nessa-auth-pairing = { path = "../nessa-auth-pairing" }
 nessa-enterprise = { path = "../nessa-enterprise" }
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"

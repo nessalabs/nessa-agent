@@ -30,6 +30,7 @@ export const cleanRust = [
   "crates/nessa-protocol/",
   "crates/nessa-backup/",
   "crates/nessa-auth/",
+  "crates/nessa-auth-pairing/",
   "crates/nessa-auth-ports/",
   "crates/nessa-gateway-desk/",
   "crates/nessa-mcp-servers/",

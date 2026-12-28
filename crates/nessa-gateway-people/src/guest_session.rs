@@ -1,16 +1,19 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::adapters::guest_roster::GuestRoster;
-use nessa_auth::adapters::org_statement::open;
-use nessa_auth::application::org_link::OrgLinks;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::application::session::{
-    EnterGuestSession, GuestEntry, GuestRefusal, SessionJournal, SessionKind,
+use nessa_auth::{
+    adapters::guest_roster::GuestRoster,
+    application::{
+        org_link::OrgLinks,
+        ports::Clock,
+        session::{EnterGuestSession, GuestEntry, GuestRefusal, SessionJournal, SessionKind},
+    },
+    domain::{
+        org_statement::{StatementRefusal, VerifiedStatement},
+        AudienceId, CredentialId, OrganizationId,
+    },
 };
-use nessa_auth::domain::org_statement::{StatementRefusal, VerifiedStatement};
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId};
+use nessa_auth_pairing::{adapters::org_statement::open, domain::pairing::DeviceKey};
 use nessa_contract_people::methods::GuestsRefresh;
 use nessa_contract_people::methods::GuestsRefreshError;
 use nessa_contract_people::shapes::{GuestsRefreshParams, GuestsRefreshResult};

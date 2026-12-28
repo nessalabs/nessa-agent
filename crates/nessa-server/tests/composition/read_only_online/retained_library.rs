@@ -1,14 +1,15 @@
 use super::fixtures::{Gateway, Setup};
 use nessa_auth::{
+    application::ports::Clock as WallClock,
+    domain::{CredentialId, ResourceId},
+};
+use nessa_auth_pairing::{
     adapters::pairing::{FilePairingState, NativeIdentity},
-    application::{
-        pairing::{
-            ClientPendingStore, DeviceCredential, PairingWorkerFault, PendingEnrollment,
-            PrivateKeyMaterial, PrivateStateError,
-        },
-        ports::Clock as WallClock,
+    application::pairing::{
+        ClientPendingStore, DeviceCredential, PairingWorkerFault, PendingEnrollment,
+        PrivateKeyMaterial, PrivateStateError,
     },
-    domain::{pairing::PublicIntent, CredentialId, ResourceId},
+    domain::pairing::PublicIntent,
 };
 use nessa_client_core::{
     pairing::NativeClientError,

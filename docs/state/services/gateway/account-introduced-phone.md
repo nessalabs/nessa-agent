@@ -8,8 +8,8 @@ summary: A phone of the signed-in Nessa Cloud account claims a pairing record
   for its TLS-proved key; the owner still approves that exact key.
 sourceRevision: "f053b64d96dcf045234c07151de98e6cc51ce211"
 sources:
-  - crates/nessa-auth/src/domain/pairing/aggregates/invitation.rs
-  - crates/nessa-auth/src/application/pairing/introductions.rs
+  - crates/nessa-auth-pairing/src/domain/pairing/aggregates/invitation.rs
+  - crates/nessa-auth-pairing/src/application/pairing/introductions.rs
   - crates/nessa-auth-adapters/src/local/registry/pairing/introductions.rs
   - crates/nessa-device-pairing/src/application/introduction.rs
   - crates/nessa-device-pairing/src/infrastructure/connection.rs

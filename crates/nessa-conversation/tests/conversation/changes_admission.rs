@@ -3,7 +3,7 @@ use crate::application::{
     ConversationFuture, ConversationLimits, RequestedConversation, VoiceReadFailure,
 };
 use crate::conversation_test_support::fixture;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use std::sync::Mutex;
 use uuid::Uuid;
 

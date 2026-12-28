@@ -1,8 +1,8 @@
 use std::net::SocketAddr;
 
 use async_trait::async_trait;
-use nessa_auth::domain::pairing::{OwnerPhoneRequestId, OwnerPhoneSource};
-use nessa_auth::domain::{AuthContext, Resource};
+use nessa_auth_pairing::domain::pairing::{OwnerPhoneRequestId, OwnerPhoneSource};
+use nessa_auth_ports::domain::{AuthContext, Resource};
 use nessa_contract_machines::methods::{
     PhonesAuthorize, PhonesAuthorizeError, PhonesGetAuthorization, PhonesGetAuthorizationError,
     PhonesGetEndpoint, PhonesGetEndpointError,

@@ -1,13 +1,10 @@
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::{CryptoRng, NativeIdentity, PairingCryptoError, RngCore},
-    application::{
-        pairing::{
-            GatewayKeyStore, PairingStore, PairingStoreError, PairingWorkerFault, PrivateStateError,
-        },
-        ports::Clock,
+    application::pairing::{
+        GatewayKeyStore, PairingStore, PairingStoreError, PairingWorkerFault, PrivateStateError,
     },
-    domain::AudienceId,
 };
+use nessa_auth_ports::{application::ports::Clock, domain::AudienceId};
 use nessa_protocol::pairing::socket::worker_fault;
 use std::sync::Arc;
 
@@ -94,21 +91,19 @@ mod tests {
         assert_gateway_id_source_contract, restore_gateway_identity, GatewayIdentityError,
         StaticGatewayIdSource,
     };
-    use nessa_auth::{
+    use nessa_auth_pairing::{
         adapters::pairing::OsEntropy,
-        application::{
-            pairing::{
-                AttemptReservation, ConfirmedClaim, DeviceConnectionProof, GatewayKeyStore,
-                NoReceiverCleanupProof, OwnerDecision, PairingAdmission, PairingStore,
-                PairingStoreError, PrivateKeyMaterial, PrivateStateError, ReceiverOutcome,
-                RuntimeEnd, StageOwnership,
-            },
-            ports::{Clock, PortFuture},
+        application::pairing::{
+            AttemptReservation, ConfirmedClaim, DeviceConnectionProof, GatewayKeyStore,
+            NoReceiverCleanupProof, OwnerDecision, PairingAdmission, PairingStore,
+            PairingStoreError, PrivateKeyMaterial, PrivateStateError, ReceiverOutcome, RuntimeEnd,
+            StageOwnership,
         },
-        domain::{
-            pairing::{AttemptFailure, AttemptId, ConsentIntent, InvitationId, PairingRecord},
-            AudienceId, CredentialId,
-        },
+        domain::pairing::{AttemptFailure, AttemptId, ConsentIntent, InvitationId, PairingRecord},
+    };
+    use nessa_auth_ports::{
+        application::ports::{Clock, PortFuture},
+        domain::{AudienceId, CredentialId},
     };
     use std::sync::{
         atomic::{AtomicUsize, Ordering},

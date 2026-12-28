@@ -11,7 +11,7 @@ use crate::{
         Capabilities, Conversation, ConversationDeletion, ShareAccess, ToolPolicy, ToolPreset,
     },
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -127,7 +127,7 @@ fn owned(id: &ConversationId, owner: &str) -> Conversation {
     Conversation::new(
         id.clone(),
         Creation::new(
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new(owner).unwrap(),
             ),
@@ -497,7 +497,10 @@ async fn a_catalogue_row_carries_the_role_its_reader_holds() {
     ];
     let (_directory, store, ids, head) = granted_catalogue(&roles).await;
     let request = |reader: Reader| CataloguePageRequest {
-        owner: nessa_auth::domain::Owner::person(caller().organization_id, caller().principal_id),
+        owner: nessa_auth_ports::domain::Owner::person(
+            caller().organization_id,
+            caller().principal_id,
+        ),
         reader,
         manifest: ManifestRequest {
             pass: pass(scope(&head.incarnation), head.revision),

@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::*;
-use nessa_auth::{
+use nessa_auth_pairing::{
     application::pairing::{
         AccountIntroductions, Introduced, IntroductionEvidence, IntroductionFailure,
         VerifiedIntroduction, MAX_OPEN_INTRODUCTIONS,

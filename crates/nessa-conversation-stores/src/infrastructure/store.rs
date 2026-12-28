@@ -8,7 +8,7 @@ mod grant_database;
 use crate::application::{SelectionRecord, SettledChoice};
 pub use grant_database::access_grants_path;
 pub use grant_database::ConversationStoreOpenError;
-use nessa_auth::application::owner_moves::OwnerMoving;
+use nessa_auth_ports::application::owner_moves::OwnerMoving;
 use nessa_product_values::shapes::SessionErrorCode;
 mod model_changes;
 pub(super) use model_changes::cause_name;
@@ -54,7 +54,7 @@ use cached::CachedSql;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
-use nessa_auth::domain::{
+use nessa_auth_ports::domain::{
     AppNamespace, OrganizationId, Owner, OwnerRef, PrincipalId, MAX_IDENTIFIER_BYTES,
 };
 use nessa_conversation_core::ConversationId;
@@ -365,19 +365,21 @@ impl LocalConversationStore {
     }
 }
 
-impl nessa_auth::application::group_admin::GroupResources for LocalConversationStore {
+impl nessa_auth_ports::application::group_admin::GroupResources for LocalConversationStore {
     fn keeps(
         &self,
         owner: &Owner,
-    ) -> Result<Option<nessa_auth::domain::GroupRefusal>, nessa_auth::application::ports::AccessError>
-    {
+    ) -> Result<
+        Option<nessa_auth_ports::domain::GroupRefusal>,
+        nessa_auth_ports::application::ports::AccessError,
+    > {
         let connection = self
             .connection
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let unavailable = |error: Error| {
             tracing::warn!(%error, "the conversation store did not answer");
-            nessa_auth::application::ports::AccessError::Unavailable
+            nessa_auth_ports::application::ports::AccessError::Unavailable
         };
         let owns: bool = connection
             .query_row(
@@ -390,10 +392,10 @@ impl nessa_auth::application::group_admin::GroupResources for LocalConversationS
             )
             .map_err(unavailable)?;
         if owns {
-            return Ok(Some(nessa_auth::domain::GroupRefusal::OwnsResources));
+            return Ok(Some(nessa_auth_ports::domain::GroupRefusal::OwnsResources));
         }
         resource_shares::group_is_shared(&connection, owner)
-            .map(|shared| shared.then_some(nessa_auth::domain::GroupRefusal::Shared))
+            .map(|shared| shared.then_some(nessa_auth_ports::domain::GroupRefusal::Shared))
             .map_err(unavailable)
     }
 }
@@ -4220,7 +4222,7 @@ mod tests {
         DELETION_BUDGETS,
     };
     use crate::domain::{Conversation, Creation};
-    use nessa_auth::application::ports::Clock;
+    use nessa_auth_ports::application::ports::Clock;
     use nessa_session_view::domain::{
         ConversationApprovalMode, ConversationModelId, ConversationSummary,
     };

@@ -10,27 +10,35 @@ use crate::conversation::application::{
 use crate::conversation::domain::Conversation;
 use crate::conversation::domain::Creation;
 use crate::product::{ProductDependencies, ProductRouteState};
-use nessa_auth::adapters::pairing::{FilePairingState, ManualCode, OsEntropy};
-use nessa_auth::application::credential_admin::RevokeCredentialRequest;
-use nessa_auth::application::dto::{
-    CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-    OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+use nessa_auth::application::{
+    credential_admin::RevokeCredentialRequest,
+    dto::{
+        CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+        OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+    },
 };
-use nessa_auth::application::pairing::OwnerPhoneReservation;
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth_adapters::local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore};
+use nessa_auth_pairing::{
+    adapters::pairing::{FilePairingState, ManualCode, OsEntropy},
+    application::pairing::OwnerPhoneReservation,
+};
 use nessa_conversation_stores::infrastructure::{
     LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
     NessaRecordReadSource, NessaRecordWatches,
 };
 use nessa_sdk::session_storage::queued_turn;
 
-use nessa_auth::application::ports::Clock;
-use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
-use nessa_auth::domain::pairing::{
+use nessa_auth::{
+    application::{
+        ports::Clock,
+        session::{AuthenticateSession, AuthenticatedSession},
+    },
+    domain::{AudienceId, OrganizationId, PrincipalId, Resource, ResourceId},
+};
+use nessa_auth_pairing::domain::pairing::{
     ConsentClass, OwnerPhoneContext, OwnerPhoneRequestId, OwnerPhoneSource,
 };
-use nessa_auth::domain::{AudienceId, OrganizationId, PrincipalId, Resource, ResourceId};
 use nessa_client_core::{
     pairing::{prepare_owner_phone, NativeEnrollmentClient},
     retained::RetainedEnrollmentClient,

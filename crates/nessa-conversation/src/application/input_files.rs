@@ -13,7 +13,7 @@ use nessa_agent_ports::agent_execution::{
     providers::{InputFileFuture, InputFileResolver, PreparedInputFile, UserFileError},
     sessions::PublishedFile,
 };
-use nessa_auth::{
+use nessa_auth_ports::{
     application::ports::Clock,
     domain::{OrganizationId, PrincipalId},
 };

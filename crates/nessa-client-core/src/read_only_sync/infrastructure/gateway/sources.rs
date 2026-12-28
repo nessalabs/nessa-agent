@@ -5,7 +5,7 @@ use crate::read_only_sync::application::{
     follow::{Ended, Following, ViewCursor, Wait},
     GatewayAttempt, GatewayError, GatewayOutcome,
 };
-use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_contract_sessions::shapes::{
     CatalogueManifestRequest, SessionsGetCatalogEntryParams, SessionsGetCatalogEntryResult,
     SessionsGetCatalogHeadParams, SessionsGetCatalogHeadResult, SessionsGetRecordsHeadParams,

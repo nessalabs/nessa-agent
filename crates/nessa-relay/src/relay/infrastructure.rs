@@ -1,13 +1,15 @@
 use super::application::{OrgAdmission, Relay, RelayEntropy, RelayProofs};
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::{
         org_statement::open,
         pairing::{verify_guest_relay_proof, verify_relay_proof},
     },
+    domain::pairing::DeviceKey,
+};
+use nessa_auth_ports::{
     application::ports::Clock,
     domain::{
         org_statement::{accept_guest_session, accept_registration, OrgTrust, StatementBody},
-        pairing::DeviceKey,
         OrganizationId,
     },
 };

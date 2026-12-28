@@ -2,7 +2,7 @@ use super::{
     activation,
     support::{pending, Fixture, WAIT},
 };
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::{ManualCode, OsEntropy},
     application::pairing::{PairingStore, RuntimeEnd},
     domain::pairing::{ConsentClass, PairingPhase},
@@ -15,7 +15,7 @@ use nessa_server::app::dependencies::RuntimeDependencies;
 use nessa_server::composition::conversation_receivers::ConversationReceivers;
 use std::{net::TcpStream, sync::atomic::Ordering};
 
-async fn staging() -> (Fixture, nessa_auth::domain::pairing::InvitationId) {
+async fn staging() -> (Fixture, nessa_auth_pairing::domain::pairing::InvitationId) {
     let (fixture, switches) = activation::fixture().await;
     let created = fixture
         .gateway

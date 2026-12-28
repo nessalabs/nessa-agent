@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use tokio::sync::Mutex as AsyncMutex;
 
 use super::domain::{NamedSecret, NotPut, Ring, SecretName, SecretValue, ServiceName, MOST_KEPT};

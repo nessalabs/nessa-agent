@@ -5,7 +5,7 @@ use crate::application::{
     ConnectorUseAudit, ConnectorUseAuditRecord, ProfileFact, RequestShape,
 };
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiator};
-use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, OwnerRef, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_mcp_authorization::application::team_connectors::{
     ConnectorId, ConnectorKind, TeamConnector, GITHUB_APP_KIND,

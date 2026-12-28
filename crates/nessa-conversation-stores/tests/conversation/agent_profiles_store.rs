@@ -1,6 +1,6 @@
 use super::*;
 use crate::application::agent_profiles::{profile_id_from_entropy, ProfileRefusal};
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_data::Epoch;
 use nessa_mcp_authorization::application::team_connectors::ConnectorRefusal;
 use std::path::Path;
@@ -517,13 +517,16 @@ async fn model_account_suite(open: impl Fn(u64) -> TeamProfileStore) {
     );
     let profiles = AgentProfiles::read(&store, &org).await.unwrap();
     assert_eq!(profiles.revision, Revision::new(0));
-    use nessa_auth::application::group_admin::GroupResources;
+    use nessa_auth_ports::application::group_admin::GroupResources;
     let owner = |group: GroupId| {
-        nessa_auth::domain::Owner::new(org.clone(), nessa_auth::domain::OwnerRef::Group(group))
+        nessa_auth_ports::domain::Owner::new(
+            org.clone(),
+            nessa_auth_ports::domain::OwnerRef::Group(group),
+        )
     };
     assert_eq!(
         store.keeps(&owner(team())).unwrap(),
-        Some(nessa_auth::domain::GroupRefusal::OwnsResources),
+        Some(nessa_auth_ports::domain::GroupRefusal::OwnsResources),
         "a team holding a model key is not deleted"
     );
     assert_eq!(
@@ -552,10 +555,10 @@ async fn model_account_suite(open: impl Fn(u64) -> TeamProfileStore) {
         .accounts
         .is_empty());
     {
-        use nessa_auth::application::group_admin::GroupResources;
-        let owner = nessa_auth::domain::Owner::new(
+        use nessa_auth_ports::application::group_admin::GroupResources;
+        let owner = nessa_auth_ports::domain::Owner::new(
             org.clone(),
-            nessa_auth::domain::OwnerRef::Group(team()),
+            nessa_auth_ports::domain::OwnerRef::Group(team()),
         );
         assert_eq!(successor.keeps(&owner).unwrap(), None);
     }

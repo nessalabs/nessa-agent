@@ -8,8 +8,7 @@ use nessa_agent_domain::agent_execution::{
     prompts::{AppModelContext, McpAppSource},
     tools::{McpTool, ToolCallId},
 };
-use nessa_auth::domain::OrganizationId;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

@@ -18,7 +18,7 @@ use nessa_agent_ports::agent_execution::{
     providers::AgentProvider,
     sessions::{MessageCommitClock, SessionStorage},
 };
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,

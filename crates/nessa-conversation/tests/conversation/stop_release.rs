@@ -13,7 +13,7 @@ use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::sessions::{
     CommittedSession, LeaseRecord, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::ConversationMessageStatus;

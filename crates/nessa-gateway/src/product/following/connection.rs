@@ -203,20 +203,24 @@ mod tests {
     use super::*;
     use crate::product::state::ProductDependencies;
     use async_trait::async_trait;
-    use nessa_auth::application::dto::CredentialTransitionDto;
-    use nessa_auth::application::origin::CredentialOrigin;
-    use nessa_auth::application::pairing::{OwnerPhonePurpose, OwnerPhonePurposeSource};
-    use nessa_auth::application::ports::{
-        AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier,
-        PersonStanding, PortFuture, VerifiedCredential,
-    };
-    use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
-    use nessa_auth::domain::{
-        Action, AudienceId, Credential, CredentialId, Grant, Initiator, IssuanceCause, Membership,
-        MembershipId, MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
-        Resource, ResourceId,
+    use nessa_auth::{
+        application::{
+            dto::CredentialTransitionDto,
+            origin::CredentialOrigin,
+            ports::{
+                AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence,
+                CredentialVerifier, PersonStanding, PortFuture, VerifiedCredential,
+            },
+            session::{AuthenticateSession, AuthenticatedSession},
+        },
+        domain::{
+            Action, AudienceId, Credential, CredentialId, Grant, Initiator, IssuanceCause,
+            Membership, MembershipId, MembershipRole, MembershipStatus, OrganizationId,
+            PrincipalId, PrincipalKind, Resource, ResourceId,
+        },
     };
     use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+    use nessa_auth_pairing::application::pairing::{OwnerPhonePurpose, OwnerPhonePurposeSource};
     use nessa_gateway_follows::{NotRead, Place, Read, Row, Then, Woken};
     use nessa_gateway_frame::follows::Admitted;
     use nessa_gateway_frame::{

@@ -1,7 +1,7 @@
 use super::{ConversationCaller, ConversationFuture};
 use nessa_agent_domain::agent_execution::executions::{AgentSource, ExecutionId};
 use nessa_agent_domain::agent_execution::leases::LeaseId;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
 use sha2::{Digest, Sha256};
 

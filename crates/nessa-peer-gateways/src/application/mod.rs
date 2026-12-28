@@ -9,7 +9,8 @@ pub use discovery::{
     DISCOVERY_WINDOW,
 };
 pub(crate) use discovery_authority::NotCurrentEvidence;
-use nessa_auth::domain::{pairing::DeviceKey, PrincipalId};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_protocol::relay::{GatewayKey, RelayAddress};
 use std::{
     future::Future,

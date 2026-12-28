@@ -148,7 +148,7 @@
     "id": "S12",
     "item": "`native-pairing/` gateway key, enrollment, tunnel secret",
     "sites": [
-      "crates/nessa-auth/src/adapters/pairing/private_state.rs",
+      "crates/nessa-auth-pairing/src/adapters/pairing/private_state.rs",
       "crates/nessa-device-pairing/src/infrastructure/identity.rs"
     ],
     "parts": [

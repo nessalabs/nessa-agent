@@ -1,18 +1,16 @@
 use super::recurrence::phase_kind;
 use super::{Approval, FreshStage, OwnerError, PairingOwner};
-use nessa_auth::{
-    application::{
-        pairing::{
-            OwnerPhoneOriginalReceipt, OwnerPhoneStore, PairingStoreError,
-            VerifiedOwnerPhoneDeviceProof,
-        },
-        session::AuthenticatedSession,
+use nessa_auth_pairing::{
+    application::pairing::{
+        OwnerPhoneOriginalReceipt, OwnerPhoneStore, PairingStoreError,
+        VerifiedOwnerPhoneDeviceProof,
     },
     domain::pairing::{
         ConsentClass, ConsentIntent, ConsentIntentId, InvitationId, OwnerPhoneRequestId,
         OwnerPhoneSource, PairingError, PairingRecord,
     },
 };
+use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_routing_core::pairing::{plan_owner_phone_stage, OwnerPhoneStagePlan};
 use std::net::SocketAddr;
 

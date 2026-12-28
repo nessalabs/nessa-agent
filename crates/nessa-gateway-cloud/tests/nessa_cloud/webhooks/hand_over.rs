@@ -1,7 +1,7 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 
 use super::world::{badly_signed, github, person, waits_until, World};
 use crate::nessa_cloud::{

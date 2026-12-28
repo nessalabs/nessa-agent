@@ -10,7 +10,7 @@ use nessa_account_key::{
     application::{SignIn, SignedIn, StoreProblem},
     infrastructure::stand_in::{sign_in_of, StandInSignIns},
 };
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use ring::hmac;
 use tokio::sync::watch;
 

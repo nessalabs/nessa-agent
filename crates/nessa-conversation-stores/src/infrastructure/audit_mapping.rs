@@ -28,7 +28,7 @@ use nessa_agent_ports::agent_execution::{
 };
 use serde_json::{json, Value};
 
-pub(super) fn owner_value(owner: &nessa_auth::domain::Owner) -> Value {
+pub(super) fn owner_value(owner: &nessa_auth_ports::domain::Owner) -> Value {
     json!({ "kind": owner.subject().kind(), "id": owner.subject().id() })
 }
 

@@ -1,11 +1,6 @@
-use nessa_auth::{
-    application::ports::Clock,
-    domain::{
-        pairing::{DeviceKey, PublicIntent},
-        CredentialId,
-    },
-};
+use nessa_auth::{application::ports::Clock, domain::CredentialId};
 use nessa_auth_adapters::local::{DeviceStore, GrantorPeer};
+use nessa_auth_pairing::domain::pairing::{DeviceKey, PublicIntent};
 use nessa_client_core::pairing::NativeClientError;
 use nessa_peer_gateways::{
     application::{

@@ -4,7 +4,7 @@ use crate::application::{
     McpAppAuditRecord, McpAppInitiator, McpAppOutcome, McpAppWithdrawal, TicketEnd,
 };
 use nessa_agent_domain::common::value_objects::Sha256Digest;
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_telemetry::{Fact, Run};

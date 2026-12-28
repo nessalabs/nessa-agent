@@ -2,7 +2,7 @@ use super::*;
 use crate::application::session_key::conversation_session;
 use crate::application::ScheduleActor;
 use nessa_agent_ports::agent_execution::agents::{UsageLimit, UsageLimitKind, UsageLimitProvider};
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_session_store::RecordStorage;
 use nessa_types::agents::AgentId;
 use std::sync::atomic::AtomicU64;

@@ -3,23 +3,27 @@ use super::second_right;
 use super::session_journal::SocketJournal;
 use super::state::{ProductDependencies, ProductRouteState};
 use crate::product::method_list::ProductMethod;
-use nessa_auth::application::dto::CredentialTransitionDto;
-use nessa_auth::application::origin::CredentialOrigin;
-use nessa_auth::application::pairing::{OwnerPhonePurpose, OwnerPhonePurposeSource};
-use nessa_auth::application::ports::{
-    AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier,
-    PersonStanding, PortFuture, VerifiedCredential,
-};
-use nessa_auth::application::session::{
-    AuthenticateSession, AuthenticatedSession, SessionKind, GUEST_CREDENTIAL_PREFIX,
-    VISITOR_CREDENTIAL_PREFIX,
-};
-use nessa_auth::domain::{
-    Action, AudienceId, Credential, CredentialId, Grant, Initiator, IssuanceCause, Membership,
-    MembershipId, MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
-    Resource, ResourceId,
+use nessa_auth::{
+    application::{
+        dto::CredentialTransitionDto,
+        origin::CredentialOrigin,
+        ports::{
+            AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence,
+            CredentialVerifier, PersonStanding, PortFuture, VerifiedCredential,
+        },
+        session::{
+            AuthenticateSession, AuthenticatedSession, SessionKind, GUEST_CREDENTIAL_PREFIX,
+            VISITOR_CREDENTIAL_PREFIX,
+        },
+    },
+    domain::{
+        Action, AudienceId, Credential, CredentialId, Grant, Initiator, IssuanceCause, Membership,
+        MembershipId, MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
+        Resource, ResourceId,
+    },
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_pairing::application::pairing::{OwnerPhonePurpose, OwnerPhonePurposeSource};
 use nessa_product_values::shapes::ConnectionCloseReason;
 use std::collections::HashMap;
 use std::sync::Arc;

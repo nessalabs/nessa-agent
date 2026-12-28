@@ -17,8 +17,8 @@ pub(super) struct SharingState {
     org_links: OnceLock<Arc<dyn crate::application::OrgLinkStore>>,
     issue_shares: OnceLock<Arc<dyn crate::application::IssueShareAdmission>>,
     share_guard: Arc<tokio::sync::RwLock<()>>,
-    registry_fence: OnceLock<Arc<dyn nessa_auth::application::ports::RegistryFence>>,
-    share_rows: OnceLock<Arc<dyn nessa_auth::application::resource_shares::ShareRows>>,
+    registry_fence: OnceLock<Arc<dyn nessa_auth_ports::application::ports::RegistryFence>>,
+    share_rows: OnceLock<Arc<dyn nessa_auth_ports::application::resource_shares::ShareRows>>,
     shared_turns: Arc<Notify>,
     principals: principals::Principals,
 }

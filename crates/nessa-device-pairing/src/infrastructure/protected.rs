@@ -1,9 +1,9 @@
 use super::tls_stream::TlsStream;
 use futures_util::{Sink, Stream};
-use nessa_auth::{
-    adapters::pairing::NativeTransport,
-    application::{pairing::DeviceConnectionProof, ports::AccessError},
+use nessa_auth_pairing::{
+    adapters::pairing::NativeTransport, application::pairing::DeviceConnectionProof,
 };
+use nessa_auth_ports::application::ports::AccessError;
 use nessa_protocol::pairing::socket::DeadlineStream;
 use nessa_protocol::pairing::{
     encode_frame, FrameReader, MAX_PROTECTED_REQUEST_BYTES, MAX_PROTECTED_RESPONSE_BYTES,

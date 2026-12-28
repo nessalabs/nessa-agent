@@ -10,7 +10,7 @@
 use super::profile::Profile;
 use crate::composition::clock::MonotonicClock;
 use crate::pairing::{NativeClientError, NativeEnrollmentClient};
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::{ManualCode, OsEntropy},
     application::pairing::ClientPendingStore,
     domain::pairing::{AttemptOutcome, ConsentClass, TerminalCause},

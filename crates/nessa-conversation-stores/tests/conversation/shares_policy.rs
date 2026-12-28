@@ -1,6 +1,6 @@
 use super::*;
 use crate::domain::ChannelId;
-use nessa_auth::domain::{AppNamespace, GroupId, OwnerRef};
+use nessa_auth_ports::domain::{AppNamespace, GroupId, OwnerRef};
 
 #[derive(Clone, Copy)]
 enum Ends {
@@ -996,8 +996,8 @@ impl ShareRows for World {
     fn reaching(
         &self,
         _: &OrganizationId,
-        _: nessa_auth::application::resource_shares::SharedResource<'_>,
-    ) -> Result<Vec<ShareRow>, nessa_auth::application::ports::AccessError> {
+        _: nessa_auth_ports::application::resource_shares::SharedResource<'_>,
+    ) -> Result<Vec<ShareRow>, nessa_auth_ports::application::ports::AccessError> {
         Ok(self.0.lock().unwrap().0.clone())
     }
 }
@@ -1008,11 +1008,11 @@ impl AgentBillings for World {
         _: Option<&ConversationId>,
         _: &Owner,
         _: AgentId,
-    ) -> Result<AgentBilling, nessa_auth::application::ports::AccessError> {
+    ) -> Result<AgentBilling, nessa_auth_ports::application::ports::AccessError> {
         match self.0.lock().unwrap().1 {
             Some(true) => Ok(AgentBilling::ApiKey),
             Some(false) => Ok(AgentBilling::Subscription),
-            None => Err(nessa_auth::application::ports::AccessError::Unavailable),
+            None => Err(nessa_auth_ports::application::ports::AccessError::Unavailable),
         }
     }
 }
@@ -1070,7 +1070,7 @@ fn answer(bundle: &Bundle, row: &Row) -> bool {
     };
     let mut ask = AccessAsk::person_in(row.action, &chat, org, &who, namespace);
     ask.request.grantee = grantee.as_ref();
-    let owner = nessa_auth::domain::Owner::person(home.clone(), principal("boss"));
+    let owner = nessa_auth_ports::domain::Owner::person(home.clone(), principal("boss"));
     let channel = ChannelId::new("ch_aaaaaaaaaa").unwrap();
     ask.resource = if row.channel {
         AccessResource::Channel {

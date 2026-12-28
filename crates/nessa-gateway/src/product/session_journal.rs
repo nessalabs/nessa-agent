@@ -1,14 +1,19 @@
 use super::state::{GuestRoutes, ProductRouteState};
 use super::visitor::VisitorRuntime;
 use crate::guest_bridge::application::BridgeEnd;
-use nessa_auth::adapters::guest_roster::GuestSlot;
-use nessa_auth::application::owner_moves::OwnersSteady;
-use nessa_auth::application::ports::{AccessError, AccessRefusal};
-use nessa_auth::application::session::{
-    AgentAsk, AppRecordFacts, AuthenticatedSession, RefusedSignIn, ScopedAppSession, SessionEnd,
-    SessionEvent, SessionJournal, SessionKind, SessionRecord,
+use nessa_auth::{
+    adapters::guest_roster::GuestSlot,
+    application::{
+        owner_moves::OwnersSteady,
+        ports::{AccessError, AccessRefusal},
+        session::{
+            AgentAsk, AppRecordFacts, AuthenticatedSession, RefusedSignIn, ScopedAppSession,
+            SessionEnd, SessionEvent, SessionJournal, SessionKind, SessionRecord,
+        },
+    },
+    domain::PrincipalId,
 };
-use nessa_auth::domain::{pairing::DeviceKey, PrincipalId};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, OnceLock};

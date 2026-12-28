@@ -1,8 +1,8 @@
 use super::CLIENT;
-use nessa_auth::adapters::pairing::{
-    FilePairingState, GatewayTrust, NativeIdentity, NativeTransport,
+use nessa_auth_pairing::{
+    adapters::pairing::{FilePairingState, GatewayTrust, NativeIdentity, NativeTransport},
+    application::pairing::ClientPendingStore,
 };
-use nessa_auth::application::pairing::ClientPendingStore;
 use nessa_client_core::composition;
 use nessa_product_values::{
     limits::{PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION},

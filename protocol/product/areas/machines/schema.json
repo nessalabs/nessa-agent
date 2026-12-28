@@ -2985,7 +2985,7 @@
         "items": {
           "type": "array",
           "maxItems": 4,
-          "x-whole": "crates/nessa-auth/src/application/pairing/introductions.rs#MAX_OPEN_INTRODUCTIONS",
+          "x-whole": "crates/nessa-auth-pairing/src/application/pairing/introductions.rs#MAX_OPEN_INTRODUCTIONS",
           "items": {
             "$ref": "#/$defs/PairingOwnerStatus"
           },

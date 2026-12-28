@@ -50,7 +50,8 @@ cedar-policy = { version = "=4.12.0", default-features = false }
 hex = "0.4"
 toml_edit = { version = "=0.25.13", default-features = false, features = ["parse", "display"] }
 nessa-agent-engine = { path = "../nessa-agent-engine" }
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-pairing = { path = "../nessa-auth-pairing" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-telemetry = { path = "../nessa-telemetry" }

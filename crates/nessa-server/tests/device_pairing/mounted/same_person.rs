@@ -1,5 +1,5 @@
 use super::*;
-use nessa_auth::domain::pairing::ConsentClass;
+use nessa_auth_pairing::domain::pairing::ConsentClass;
 use nessa_data::local::rusqlite::Connection;
 
 fn namespace(gateway: &Gateway) -> PathBuf {

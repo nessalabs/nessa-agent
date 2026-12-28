@@ -11,7 +11,7 @@ use super::super::domain::{
     PhoneIntent, PhoneOutcome, PhoneRecord, PhoneView, UnknownCause,
 };
 use super::ports::{CommandIds, IntentStore, OutboxError, PhoneGateway, StoreError};
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use std::sync::Arc;
 
 /// One device's saved sends.

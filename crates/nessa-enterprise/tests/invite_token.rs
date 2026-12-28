@@ -3,7 +3,7 @@ mod common;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use common::*;
-use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_deployment::Epoch;
 use nessa_enterprise::application::{
     AdminChange, Answer, AuthorityCalls, Call, Caller, EnterpriseIdSource, EnterpriseSigner,

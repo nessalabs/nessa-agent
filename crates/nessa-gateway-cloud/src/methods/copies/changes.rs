@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use nessa_account_key::application::{Holding, Over};
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_contract_cloud::methods::{CopiesSet, CopiesSetArtifact};
 use nessa_contract_cloud::shapes::{
     CopiesChangeResult, CopiesErrorCode, CopiesSetArtifactParams, CopiesSetParams,

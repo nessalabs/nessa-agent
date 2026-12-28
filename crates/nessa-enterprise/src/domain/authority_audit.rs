@@ -1,5 +1,5 @@
 use super::view::AuthorityRotation;
-use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_deployment_core::Epoch;
 use std::collections::BTreeSet;
 

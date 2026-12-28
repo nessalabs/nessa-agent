@@ -8,7 +8,7 @@ use crate::outbox::domain::{
 use crate::outbox::{OutboxError, PhoneGateway, PhoneView};
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_data::local::rusqlite::{params, Connection};
 use nessa_product_values::shapes::SessionErrorCode;
 use std::collections::{BTreeMap, HashSet, VecDeque};

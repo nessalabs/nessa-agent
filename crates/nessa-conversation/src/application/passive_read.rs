@@ -5,10 +5,10 @@ use super::{
     OwnerPhonePolicyEvaluator, OwnerPhoneReceiverAuthority, Reader, RequestShape, ShareGrants,
 };
 use crate::domain::ReceiverBinding;
-use nessa_auth::{
+use nessa_auth_pairing::application::pairing::OwnerPhonePurposeSource;
+use nessa_auth_ports::{
     application::{
         authorization::AuthorizeAction,
-        pairing::OwnerPhonePurposeSource,
         ports::{AccessError, AccessRefusal, Decision},
         session::AuthenticatedSession,
     },

@@ -15,7 +15,7 @@ use nessa_attachments::{
     },
     domain::{Attachment, MediaType},
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use std::{future::Future, pin::Pin, sync::Arc};
 

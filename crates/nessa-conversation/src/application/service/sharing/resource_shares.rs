@@ -10,9 +10,10 @@ use crate::application::{
     MAX_RECEIVED_PAGE,
 };
 use crate::domain::ChannelId;
-use nessa_auth::application::org_link::OrgLink;
-use nessa_auth::application::resource_shares::SharedKind;
-use nessa_auth::domain::{AppNamespace, OwnerRef, PrincipalId};
+use nessa_auth_ports::{
+    application::{org_link::OrgLink, resource_shares::SharedKind},
+    domain::{AppNamespace, OwnerRef, PrincipalId},
+};
 use nessa_conversation_core::ConversationId;
 use std::future::Future;
 use std::sync::Arc;
@@ -248,7 +249,7 @@ impl ConversationService {
 
     pub async fn has_live_share_for_subject(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
+        organization: &nessa_auth_ports::domain::OrganizationId,
         subjects: &[OwnerRef],
         now_ms: u64,
     ) -> Result<bool, ConversationError> {
@@ -283,7 +284,7 @@ impl ConversationService {
 
     pub async fn live_org_qualified_share_subjects(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
+        organization: &nessa_auth_ports::domain::OrganizationId,
         now_ms: u64,
     ) -> Result<Vec<crate::application::OrgQualifiedShareSubject>, ConversationError> {
         self.resource_shares()?
@@ -355,8 +356,8 @@ impl ConversationService {
 
     pub fn share_subject_active(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        principal: &nessa_auth::domain::PrincipalId,
+        organization: &nessa_auth_ports::domain::OrganizationId,
+        principal: &nessa_auth_ports::domain::PrincipalId,
     ) -> Result<bool, ConversationError> {
         let Some(groups) = self.group_closure() else {
             return Ok(false);
@@ -364,8 +365,8 @@ impl ConversationService {
         match groups.closure(organization, principal) {
             Ok(_) => Ok(true),
             Err(
-                nessa_auth::application::ports::AccessError::Denied
-                | nessa_auth::application::ports::AccessError::InactiveMembership,
+                nessa_auth_ports::application::ports::AccessError::Denied
+                | nessa_auth_ports::application::ports::AccessError::InactiveMembership,
             ) => Ok(false),
             Err(_) => Err(ConversationError::Unavailable),
         }
@@ -394,7 +395,7 @@ impl ConversationService {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SharedWork {
-    pub owner: nessa_auth::domain::Owner,
+    pub owner: nessa_auth_ports::domain::Owner,
     pub title: Option<String>,
     pub lead: Option<String>,
 }

@@ -14,8 +14,10 @@ use crate::domain::{
     TaskInitiator, TaskLifecycle, TaskOutcome, TaskStop,
 };
 use nessa_agent_domain::agent_execution::executions::SharedInitiator;
-use nessa_auth::application::owner_moves::OwnerMoving;
-use nessa_auth::domain::{Owner, OwnerRef};
+use nessa_auth_ports::{
+    application::owner_moves::OwnerMoving,
+    domain::{Owner, OwnerRef},
+};
 use nessa_conversation_core::step_agents::Step;
 use nessa_timer::{Moment, Sleep, Timer, TokioTimer};
 use std::{collections::HashMap, sync::Mutex};

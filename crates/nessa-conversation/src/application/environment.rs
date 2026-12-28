@@ -29,7 +29,7 @@ use nessa_agent_ports::agent_execution::{
     sessions::{CurrentLease, CurrentLeaseState, LeaseRecord},
     traces::LocalTraceStore,
 };
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use std::{
     future::Future,
     pin::Pin,

@@ -2,21 +2,19 @@ use crate::application::{
     discovery_from_json, discovery_to_json, Audit, Discovery, NotCurrentEvidence,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::NativeIdentity,
-    application::{
-        pairing::{
-            ClientPendingStore, DeviceCredential, GatewayKeyStore, PendingEnrollment,
-            PrivateKeyMaterial, PrivateStateError,
-        },
-        ports::Clock,
+    application::pairing::{
+        ClientPendingStore, DeviceCredential, GatewayKeyStore, PendingEnrollment,
+        PrivateKeyMaterial, PrivateStateError,
     },
-    domain::{
-        pairing::{
-            AttemptId, ConsentClass, ConsentIntentId, DeviceKey, InvitationId, PublicIntent,
-        },
-        AudienceId, CredentialId, ResourceId,
+    domain::pairing::{
+        AttemptId, ConsentClass, ConsentIntentId, DeviceKey, InvitationId, PublicIntent,
     },
+};
+use nessa_auth_ports::{
+    application::ports::Clock,
+    domain::{AudienceId, CredentialId, ResourceId},
 };
 use nessa_client_core::retained::FollowRule;
 use nessa_contract_machines::limits::MAX_PEERS;

@@ -1,6 +1,7 @@
-use nessa_auth::domain::{
-    pairing::*, AudienceId, Credential, CredentialId, Grant, Initiator, MembershipId,
-    OrganizationId, PrincipalId, Resource, ResourceId,
+use nessa_auth_pairing::domain::pairing::*;
+use nessa_auth_ports::domain::{
+    AudienceId, Credential, CredentialId, Grant, Initiator, MembershipId, OrganizationId,
+    PrincipalId, Resource, ResourceId,
 };
 
 fn enrolled(choice: bool, published: bool) -> (PairingRecord, Credential) {
@@ -87,12 +88,12 @@ fn enrolled(choice: bool, published: bool) -> (PairingRecord, Credential) {
 fn linked_change(
     record: &PairingRecord,
     credential: &Credential,
-    revocation: Option<&nessa_auth::domain::CredentialTransition>,
+    revocation: Option<&nessa_auth_ports::domain::CredentialTransition>,
     now: u64,
 ) -> Result<Option<PersonLinkChange>, PairingError> {
-    let owner = nessa_auth::domain::Principal::new(
+    let owner = nessa_auth_ports::domain::Principal::new(
         record.intent().owner().clone(),
-        nessa_auth::domain::PrincipalKind::Human,
+        nessa_auth_ports::domain::PrincipalKind::Human,
     );
     PersonLinkChange::from_record(record, &owner, credential, revocation, now)
 }
@@ -318,16 +319,16 @@ fn a_retry_after_expiry_and_revoke_keeps_the_first_boundary_and_initiator() {
 }
 
 fn superseded(
-    transition: &nessa_auth::domain::CredentialTransition,
-) -> nessa_auth::domain::CredentialTransition {
-    nessa_auth::domain::CredentialTransition::new(
+    transition: &nessa_auth_ports::domain::CredentialTransition,
+) -> nessa_auth_ports::domain::CredentialTransition {
+    nessa_auth_ports::domain::CredentialTransition::new(
         transition.credential_id().clone(),
         transition.before().copied(),
         *transition.after(),
-        nessa_auth::domain::TransitionCause::Revoked(
-            nessa_auth::domain::RevocationCause::Superseded {
+        nessa_auth_ports::domain::TransitionCause::Revoked(
+            nessa_auth_ports::domain::RevocationCause::Superseded {
                 by: CredentialId::new("replacement").unwrap(),
-                kind: nessa_auth::domain::Supersession::Provision,
+                kind: nessa_auth_ports::domain::Supersession::Provision,
             },
         ),
         transition.initiator().clone(),
@@ -434,7 +435,7 @@ fn person_link_terminal_evidence_rejects_an_unpublished_reserved_credential() {
 
 #[test]
 fn same_person_requires_the_exact_authoritative_human_and_false_choice_needs_no_person() {
-    use nessa_auth::domain::{Principal, PrincipalKind};
+    use nessa_auth_ports::domain::{Principal, PrincipalKind};
     let (record, credential) = active(true);
     assert_eq!(
         record.intent().validate_same_person_owner(None),

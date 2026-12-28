@@ -3,7 +3,7 @@ use super::{
     NativeConnectionError, NativeConnectionFailure, NativeEnrollmentConnections, RelayPermit,
     TunnelPermit,
 };
-use nessa_auth::adapters::pairing::{CryptoRng, RngCore};
+use nessa_auth_pairing::adapters::pairing::{CryptoRng, RngCore};
 use nessa_protocol::pairing::socket::worker_fault;
 use nessa_timer::clock;
 use socket2::{SockRef, TcpKeepalive};

@@ -16,10 +16,14 @@ use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
 use hyper::client::conn::http1;
 use hyper_util::rt::TokioIo;
-use nessa_auth::adapters::org_statement::{self, StatementSigner};
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, MAX_CALL_LIFE_MS};
-use nessa_auth::domain::{OrganizationId, PersonName};
+use nessa_auth::{
+    application::ports::Clock,
+    domain::{
+        org_statement::{OrgStatement, StatementBody, MAX_CALL_LIFE_MS},
+        OrganizationId, PersonName,
+    },
+};
+use nessa_auth_pairing::adapters::org_statement::{self, StatementSigner};
 use rustls::pki_types::ServerName;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};

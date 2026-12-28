@@ -7,7 +7,7 @@ use crate::application::{
     KeptCompanion, PlacedCompanion,
 };
 use crate::domain::Conversation;
-use nessa_auth::{
+use nessa_auth_ports::{
     application::owner_moves::OwnersSteady,
     domain::{OrganizationId, PrincipalId},
 };

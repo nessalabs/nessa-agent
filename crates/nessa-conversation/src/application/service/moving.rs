@@ -13,8 +13,9 @@ pub(super) struct MovingState {
     settings_audit: OnceLock<Arc<dyn crate::application::SettingsAudit>>,
     channels: channels::ChannelBinding,
     channel_switches: tokio::sync::Mutex<()>,
-    group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
-    app_reaches: OnceLock<Arc<dyn nessa_auth::application::app_credential::AppReaches>>,
+    group_closure:
+        OnceLock<Arc<dyn nessa_auth_ports::application::group_admin::GroupClosureReader>>,
+    app_reaches: OnceLock<Arc<dyn nessa_auth_ports::application::app_credential::AppReaches>>,
     channel_work: OnceLock<group_owners::ChannelWorkStores>,
 }
 

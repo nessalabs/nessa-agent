@@ -1,6 +1,6 @@
 use super::frames::{encode_frame, FrameReader, FrameTooLarge};
 use super::wire::{NativeWireError, MAX_ENROLLMENT_ENVELOPE_BYTES};
-use nessa_auth::adapters::pairing::NativeTransport;
+use nessa_auth_pairing::adapters::pairing::NativeTransport;
 use std::io::{ErrorKind, Read, Write};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

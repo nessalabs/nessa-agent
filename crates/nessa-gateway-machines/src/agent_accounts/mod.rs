@@ -1,9 +1,13 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::application::ports::{AccessReader, Clock};
-use nessa_auth::application::session::ReadCurrentSession;
-use nessa_auth::domain::MembershipRole;
+use nessa_auth_ports::{
+    application::{
+        ports::{AccessReader, Clock},
+        session::ReadCurrentSession,
+    },
+    domain::MembershipRole,
+};
 use nessa_contract_machines::methods::{
     AgentAccountsAdd, AgentAccountsDelete, AgentAccountsGetSignInCommand, AgentAccountsList,
     AgentAccountsRename, AgentAccountsSetDefault, AgentAccountsSetKey,

@@ -21,7 +21,7 @@ fn admitted(right: PluginRight, action: AccessAction, resource: AccessResource<'
             subject: AccessSubject::Person {
                 organization: &app.organization_id,
                 principal: &app.principal_id,
-                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+                app_namespace: &nessa_auth_ports::domain::AppNamespace::DEFAULT,
             },
             action,
             resource,
@@ -52,7 +52,9 @@ fn spec_appright_012_each_project_action_is_admitted_to_exactly_the_rights_that_
     let stranger = caller("someone", "ask").owner();
     let team = Owner::new(
         person.organization().clone(),
-        nessa_auth::domain::OwnerRef::Group(nessa_auth::domain::GroupId::new("person").unwrap()),
+        nessa_auth_ports::domain::OwnerRef::Group(
+            nessa_auth_ports::domain::GroupId::new("person").unwrap(),
+        ),
     );
     let itself = caller(APP, "ask").owner();
     let project = |owner, made_for| AccessResource::Channel {
@@ -101,7 +103,7 @@ fn spec_appright_012_each_project_action_is_admitted_to_exactly_the_rights_that_
             "{action:?}: a project moved to a team is the team's"
         );
     }
-    let namespace = nessa_auth::domain::AppNamespace::DEFAULT;
+    let namespace = nessa_auth_ports::domain::AppNamespace::DEFAULT;
     for (action, held) in [
         (AccessAction::ChannelList, vec![ReadAll, ChangeAll]),
         (AccessAction::ChannelCreate, vec![ChangeAll]),
@@ -369,7 +371,7 @@ async fn spec_appright_012_an_apps_request_is_never_taken_for_its_persons() {
 fn spec_appright_013_everything_is_every_right_and_no_more() {
     let everything = PluginRight::Everything;
     let person = caller("person", "ask").owner();
-    let namespace = nessa_auth::domain::AppNamespace::DEFAULT;
+    let namespace = nessa_auth_ports::domain::AppNamespace::DEFAULT;
     let catalogue = AccessResource::Catalogue {
         owner: &person,
         app_namespace: &namespace,

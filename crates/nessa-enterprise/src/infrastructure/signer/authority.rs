@@ -5,7 +5,7 @@ use crate::application::{
 use crate::domain::{AuthorityRotation, EnterpriseView};
 use crate::infrastructure::wire::view_bytes;
 use async_trait::async_trait;
-use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_deployment_core::{Epoch, Fenced};
 use nessa_secrets::application::{
     KeyWraps, Rotated, RotatingSigner, SecretError, SecretStore, SignerError, SignerPublic,

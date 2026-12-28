@@ -222,7 +222,7 @@
         "crates/nessa-gateway-work/src/github/vault_secret.rs",
         "crates/nessa-mcp-authorization/src/infrastructure/records.rs",
         "crates/nessa-mcp-authorization/src/infrastructure/records/",
-        "crates/nessa-auth/src/adapters/pairing/private_state.rs",
+        "crates/nessa-auth-pairing/src/adapters/pairing/private_state.rs",
         "crates/nessa-device-pairing/src/infrastructure/identity.rs",
         "crates/nessa-backup/src/application/ports.rs",
         "crates/nessa-backup/src/infrastructure/snapshot.rs",

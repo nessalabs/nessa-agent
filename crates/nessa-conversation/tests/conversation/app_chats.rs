@@ -2,11 +2,13 @@ use super::*;
 use crate::infrastructure::CedarConversationAccessPolicy;
 use nessa_agent_engine::handles::Phase;
 use nessa_agent_ports::agent_execution::commands::MutationFailure;
-use nessa_auth::application::{
-    app_credential::{AppReach, AppReaches, AppRights},
-    ports::AccessError,
+use nessa_auth_ports::{
+    application::{
+        app_credential::{AppReach, AppReaches, AppRights},
+        ports::AccessError,
+    },
+    domain::OrganizationId,
 };
-use nessa_auth::domain::OrganizationId;
 use nessa_types::{app_identity::ExtensionAppId, app_rights::PluginRight};
 
 const APP: &str = "app:person:notes";
@@ -161,8 +163,10 @@ impl Chats {
 
     async fn gives_to_a_team(&self, id: &ConversationId) {
         use crate::application::{ConversationRepository, OwnerTransfer};
-        use nessa_auth::application::owner_moves::OwnerMoves;
-        use nessa_auth::domain::{GroupId, Owner, OwnerRef};
+        use nessa_auth_ports::{
+            application::owner_moves::OwnerMoves,
+            domain::{GroupId, Owner, OwnerRef},
+        };
         let person = caller("person", "give");
         let team = OwnerRef::Group(GroupId::new("team").unwrap());
         let transfer = OwnerTransfer {
@@ -732,8 +736,8 @@ fn spec_appchats_002_a_chat_kept_for_a_peer_is_not_there_for_an_app() {
     let policy = policy(&credentials);
     let person = caller("person", "read").owner();
     let app = caller(APP, "read");
-    let kept = nessa_auth::domain::AppNamespace::DEFAULT;
-    let signed_in = nessa_auth::domain::AppNamespace::extension("notes").unwrap();
+    let kept = nessa_auth_ports::domain::AppNamespace::DEFAULT;
+    let signed_in = nessa_auth_ports::domain::AppNamespace::extension("notes").unwrap();
     let allowed = |namespace, action, resource| {
         matches!(
             policy.evaluate(&AccessAsk {
@@ -1181,8 +1185,8 @@ fn spec_appchats_002_the_decision_helpers_chat_is_not_there_for_an_app() {
     let policy = policy(&credentials);
     let app = caller(APP, "ask");
     let person = caller("person", "ask").owner();
-    let namespace = nessa_auth::domain::AppNamespace::DEFAULT;
-    let grantee = nessa_auth::domain::OwnerRef::Person(PrincipalId::new("kai").unwrap());
+    let namespace = nessa_auth_ports::domain::AppNamespace::DEFAULT;
+    let grantee = nessa_auth_ports::domain::OwnerRef::Person(PrincipalId::new("kai").unwrap());
     for (right, action) in [
         (PluginRight::SessionsChangeEverywhere, AccessAction::Locate),
         (PluginRight::SessionsChangeEverywhere, AccessAction::Act),
@@ -1437,7 +1441,7 @@ impl crate::application::ResourceShares for Shares {
     fn shared_with<'a>(
         &'a self,
         _: &'a OrganizationId,
-        _: &'a [nessa_auth::domain::OwnerRef],
+        _: &'a [nessa_auth_ports::domain::OwnerRef],
         _: Option<&'a crate::application::ReceivedCursor>,
         _: usize,
     ) -> crate::application::ConversationFuture<'a, Vec<crate::application::ResourceShare>> {
@@ -1457,8 +1461,10 @@ impl crate::application::ResourceShares for Shares {
 #[tokio::test]
 async fn spec_appright_016_an_app_shares_its_own_work_or_its_persons_as_its_right_says() {
     use crate::application::{ResourceShareTransition, ShareAsk};
-    use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
-    use nessa_auth::domain::OwnerRef;
+    use nessa_auth_ports::{
+        application::resource_shares::{ShareRole, SharedKind},
+        domain::OwnerRef,
+    };
 
     let chats = Chats::with(PluginRight::SessionsChange);
     let auto = ConversationApprovalMode::Auto;
@@ -1522,7 +1528,7 @@ async fn spec_appright_016_an_app_shares_its_own_work_or_its_persons_as_its_righ
                 assert_eq!(done, *distance < changes, "{held:?} {id} {revoke}");
             }
             assert!(!change(*kind, id, "person", false).await, "{held:?} {id}");
-            let outside = nessa_auth::domain::org_statement::org_qualified(
+            let outside = nessa_auth_ports::domain::org_statement::org_qualified(
                 &OrganizationId::new("elsewhere").unwrap(),
                 "kai",
             )

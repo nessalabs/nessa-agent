@@ -2,7 +2,7 @@ use super::AccessDecision;
 use crate::domain::Conversation;
 use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::{executions::ExecutionId, permissions::PermissionId};
-use nessa_auth::{
+use nessa_auth_ports::{
     application::ports::AccessSnapshot,
     domain::{AuthContext, MembershipRole, Owner},
 };

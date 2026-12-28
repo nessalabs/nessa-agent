@@ -8,16 +8,26 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use nessa_auth::adapters::org_statement::{open, seal};
-use nessa_auth::adapters::pairing::NativeIdentity;
-use nessa_auth::application::group_admin::{
-    GroupAdmin, GroupAdminError, GroupChangeOutcome, GroupChangeRequest, GroupsView, OwnerReach,
-    OwnerWorkStores, ReachedGroup,
+use nessa_auth::{
+    application::{
+        group_admin::{
+            GroupAdmin, GroupAdminError, GroupChangeOutcome, GroupChangeRequest, GroupsView,
+            OwnerReach, OwnerWorkStores, ReachedGroup,
+        },
+        ports::{AccessError, PortFuture},
+    },
+    domain::{
+        org_statement::{OrgStatement, StatementBody, MAX_SESSION_LIFE_MS},
+        AudienceId, GroupId, GroupName, OrganizationId, PersonName, PrincipalId,
+    },
 };
-use nessa_auth::application::pairing::PrivateKeyMaterial;
-use nessa_auth::application::ports::{AccessError, PortFuture};
-use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, MAX_SESSION_LIFE_MS};
-use nessa_auth::domain::{AudienceId, GroupId, GroupName, OrganizationId, PersonName, PrincipalId};
+use nessa_auth_pairing::{
+    adapters::{
+        org_statement::{open, seal},
+        pairing::NativeIdentity,
+    },
+    application::pairing::PrivateKeyMaterial,
+};
 use nessa_contract_people::methods::{SharesGetCandidates, SharesRevoke, SharesSet};
 use nessa_conversation::application::{
     ConversationCaller, ConversationService, RequestedConversation,

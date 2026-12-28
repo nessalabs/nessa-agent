@@ -1,6 +1,6 @@
 use crate::domain::{AuthorityRotation, SignedRotation, MAX_KEPT_ROTATIONS, SIGNATURE_BYTES};
 use crate::infrastructure::wire::rotation_bytes;
-use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_secrets::application::{
     KeyRotation, RotationPolicy, SignerPublic, SigningDomain, PUBLIC_KEY_LEN, SIGNATURE_LEN,
 };

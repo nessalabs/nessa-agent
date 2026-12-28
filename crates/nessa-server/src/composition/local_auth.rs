@@ -78,7 +78,6 @@ use nessa_auth::{
         credential_registry::LocalStoreError,
         dto::OrganizationInputDto,
         group_admin::{OwnerWorkStores, WorkStore},
-        pairing::PairingStore,
         ports::{AccessError, Clock, PortFuture},
     },
     domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
@@ -90,6 +89,7 @@ use nessa_auth_adapters::{
         RegistryFile, SignInStore,
     },
 };
+use nessa_auth_pairing::application::pairing::PairingStore;
 use nessa_browser_session_store::PersistentSessions;
 #[cfg(unix)]
 use nessa_contract_machines::shapes::{AgentModelOption, AgentOption, AgentsListResult};
@@ -569,7 +569,7 @@ pub(super) async fn product_state(
     let guest_bridges = native.as_ref().map(|(prepared, _, _)| {
         Arc::new(crate::guest_bridge::application::GuestBridges::new(
             prepared.guest_key().device_key(),
-            nessa_auth::adapters::org_statement::open,
+            nessa_auth_pairing::adapters::org_statement::open,
             Arc::new(SystemClock),
             Arc::new(crate::guest_bridge::infrastructure::RelayGuestDialer::new(
                 prepared.guest_key(),
@@ -1264,7 +1264,7 @@ pub(super) async fn product_state(
     let organization_name = std::env::var("NESSA_ORGANIZATION_NAME")
         .ok()
         .filter(|name| !name.is_empty());
-    let statement_signer: Arc<dyn nessa_auth::adapters::org_statement::StatementSigner> =
+    let statement_signer: Arc<dyn nessa_auth_pairing::adapters::org_statement::StatementSigner> =
         match native.as_ref() {
             Some((prepared, _, _)) => prepared.statement_signer(),
             None => {

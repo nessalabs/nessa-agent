@@ -2,9 +2,13 @@ use std::sync::{Arc, Mutex};
 
 use crate::refused_command::ChatCommand;
 use nessa_agent_domain::agent_execution::executions::Initiator;
-use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
-use nessa_auth::application::ports::{AccessError, Clock};
-use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_auth_ports::{
+    application::{
+        group_admin::{GroupClosure, GroupClosureReader},
+        ports::{AccessError, Clock},
+    },
+    domain::{GroupId, OrganizationId, Owner, OwnerRef, PrincipalId},
+};
 use nessa_conversation_core::project_rules::RuleState;
 use nessa_conversation_core::ConversationId;
 use nessa_product_values::Applied;

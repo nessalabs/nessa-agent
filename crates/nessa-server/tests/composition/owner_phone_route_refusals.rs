@@ -160,7 +160,7 @@ async fn phone_authorization_valid_signature_cannot_replace_actual_discovery_des
                 });
                 address
             };
-            let changed = nessa_auth::domain::pairing::OwnerPhoneRequest::new(
+            let changed = nessa_auth_pairing::domain::pairing::OwnerPhoneRequest::new(
                 saved.id(),
                 saved.source().clone(),
                 pin,

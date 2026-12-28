@@ -2,14 +2,12 @@ use super::*;
 use crate::app::dependencies::RuntimeDependencies;
 use crate::composition::local_auth::SystemClock;
 use crate::product::ProductDependencies;
-use nessa_auth::domain::pairing::ConsentClass;
 use nessa_auth::{
     application::{
         dto::{
             CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
             OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
         },
-        pairing::{PairingStore, PairingStoreError, PrivateStateError},
         session::{AuthenticateSession, AuthenticatedSession},
     },
     domain::{AudienceId, OrganizationId, ResourceId},
@@ -17,6 +15,10 @@ use nessa_auth::{
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
     local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore},
+};
+use nessa_auth_pairing::{
+    application::pairing::{PairingStore, PairingStoreError, PrivateStateError},
+    domain::pairing::ConsentClass,
 };
 use nessa_device_pairing::infrastructure::{GatewayIdentityError, PairingRuntimeError};
 use std::{io::Read, time::Duration};
@@ -388,7 +390,7 @@ async fn faulted_listener_join_reports_the_fault_without_reconciling() {
 }
 
 fn answered(stream: std::net::TcpStream, pin: [u8; 44]) -> bool {
-    use nessa_auth::{
+    use nessa_auth_pairing::{
         adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport, OsEntropy},
         domain::pairing::AttemptId,
     };
