@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "appId": "experiments",
-  "packageVersion": "0.9.0",
+  "packageVersion": "0.9.1",
   "entrypoint": "index.html",
   "icon": null,
   "requestedCapabilities": [
@@ -24,8 +24,8 @@
   "assets": [
     {
       "path": "index.html",
-      "sizeBytes": 615152,
-      "sha256": "1bfcea145c0f77ab0f868c2a641f21b3d8c3376ea00ad06f90876dfc1117a6d5"
+      "sizeBytes": 615294,
+      "sha256": "d708a97d64b78d0ba0f975a3a9f6bcf3297bb9e1b4c325e10014d94437dd647d"
     }
   ]
 }

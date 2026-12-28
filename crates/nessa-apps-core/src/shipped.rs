@@ -16,7 +16,7 @@ pub const SHIPPED: &[ShippedVersion<&str>] = &[
 },
     ShippedVersion {
         app: "experiments",
-        digest: "d4685c3efa168c727586dac4652ce1939452bd3d99337ee98451ce5355ff36b2",
+        digest: "cb6f6109fea6c429a41b6ad2f945ac805cc944209b49ebef7e9030fd57550294",
         name: "Experiments",
         description:
             "Say what to improve and how to measure it. An agent tries changes and keeps what helps.",
