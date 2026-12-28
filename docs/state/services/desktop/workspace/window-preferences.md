@@ -5,7 +5,7 @@ kind: statechart
 status: implemented
 summary: A preference changes current readers even when storage refuses the write.
 parent: desktop-workspace
-sourceRevision: "77a6b620af4d94b234294f6d273fd74b3dfb44c7"
+sourceRevision: "c588a0cd23803dd2c32b283b0bc7d70d214acd00"
 sources:
   - src/desktop/adapters/stored-preference.ts
   - src/desktop/adapters/stored-preference.test.tsx
