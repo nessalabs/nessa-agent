@@ -1,5 +1,13 @@
 import type * as React from "react"
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import {
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import { Button } from "@nessa-ui/react/button"
 import { CodeBlock } from "@nessa-ui/react/code-block"
 import type { ReplyFence } from "@nessa-ui/react/reply-markdown"
@@ -23,10 +31,19 @@ import {
   runRequestId,
   type RunBox,
 } from "../../model/run-block"
+import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import { DesktopIcon } from "../../../ui/icons"
 import { IconButton } from "../../../ui/icon-button"
-import { TerminalView } from "../terminals/terminal-view"
+import type { TerminalView } from "../terminals/terminal-view"
 import "./run-block.css"
+
+const terminalViewSurface = lazySurface<React.ComponentProps<typeof TerminalView>>(
+  "Terminal output",
+  () =>
+    import("../terminals/terminal-view").then((module) => ({
+      default: module.TerminalView,
+    })),
+)
 
 const runFit = { cols: 100, rows: 10 }
 
@@ -166,11 +183,15 @@ export const RunBlock = memo(function RunBlock({
               : ({ "--run-printed": `${printed}px` } as React.CSSProperties)
           }
         >
-          <TerminalView
-            terminalId={run.id}
-            label={`Output of ${run.title}`}
-            scrollsHistory="focused"
-          />
+          <SurfaceBoundary place="inline">
+            <Suspense fallback={null}>
+              <terminalViewSurface.Surface
+                terminalId={run.id}
+                label={`Output of ${run.title}`}
+                scrollsHistory="focused"
+              />
+            </Suspense>
+          </SurfaceBoundary>
         </div>
       ) : null}
     </div>

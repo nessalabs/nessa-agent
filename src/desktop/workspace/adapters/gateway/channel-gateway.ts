@@ -1,3 +1,4 @@
+import { CHANNEL_GATEWAY_ISSUE_SOURCES } from "./channel-gateway-defaults"
 import {
   ProjectErrorCode,
   SessionErrorCode,
@@ -109,7 +110,7 @@ export function channelGateway(options: {
     )
 
   return {
-    issueSources: true,
+    issueSources: CHANNEL_GATEWAY_ISSUE_SOURCES,
     async create(draft, requestId) {
       const name = channelName(draft.name)
       const agent = agentForProvider(draft.model.provider)

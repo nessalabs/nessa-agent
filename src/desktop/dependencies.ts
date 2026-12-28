@@ -1,5 +1,20 @@
 import type { CloudSources } from "./cloud"
 import { lazyCode } from "./lazy/lazy-code"
+import { cachedLoad, lazyAsyncGateway, lazySubscription } from "./lazy/lazy-gateway"
+import {
+  AWS_SETUP_POLL_MS,
+  AWS_SIGN_IN_OPENING_POLL_MS,
+  AWS_SIGN_IN_POLL_MS,
+} from "./devices/adapters/aws-setup-defaults"
+import {
+  BOAT_POLL_MS,
+  GITHUB_POLL_MS,
+  LINKED_DEVICES_POLL_MS,
+  LINKED_DEVICES_SWITCH_WAIT_MS,
+  MCP_SERVERS_LIMITS,
+  NESSA_CLOUD_POLL_MS,
+} from "./settings/adapters/gateway-defaults"
+import { CHANNEL_GATEWAY_ISSUE_SOURCES } from "./workspace/adapters/gateway/channel-gateway-defaults"
 import {
   gatewayStandings,
   loadedLiveDocs,
@@ -20,20 +35,28 @@ import { readsFrom } from "./workspace/model/gateway-id"
 import { foldersWhenUsed } from "./library/adapters/gateway/folders-when-used"
 import type { BrowserAgentListener } from "./browser/agent-activity"
 import { createBrowserRuntime, type BrowserRuntime } from "./browser/browser-runtime"
-import { linkedFoldersGateway } from "./workspace/adapters/gateway/linked-folders-gateway"
 import { chatPlaces } from "./workspace/adapters/gateway/chat-places"
 import { handovers } from "./workspace/adapters/gateway/handovers"
 import { chatIds, chatsStay } from "./workspace/model/chat-place"
 import { cloudPlaces } from "./workspace/adapters/gateway/cloud-places"
-import { gatewayPairing } from "./devices/adapters/gateway-pairing"
-import { awsSetupGateway } from "./devices/adapters/aws-setup-gateway"
+import type {
+  AwsSetupGateway,
+  AwsSignInGateway,
+} from "./devices/adapters/aws-setup-gateway"
+import type { GatewayPairing } from "./devices/adapters/gateway-pairing"
+import type {
+  LinkedFolders,
+  PublishedOutputs,
+  SharingSource,
+} from "./workspace/application/ports"
+import { emptyHelperQueue } from "./workspace/model/decision-insights"
 import { connectWindow, type WindowClient } from "@nessa/client/internal"
 import {
   gatewaySignIn,
   type TerminalSignIn,
 } from "../provider-authentication/adapters/gateway-sign-in"
 import type { Stage } from "@nessa/client/internal"
-import { agent37Gateway, type Agent37Gateway } from "./settings/adapters/agent37-gateway"
+import type { Agent37Gateway } from "./settings/adapters/agent37-gateway"
 import {
   environmentChatSettings,
   registryEnvironments,
@@ -44,34 +67,16 @@ import type {
   SettingsEnvironments,
   WorkspaceSettingsGateways,
 } from "./settings/ui/environments-provider"
-import {
-  awayKeysGateway,
-  type AwayKeysGateway,
-} from "./settings/adapters/away-keys-gateway"
-import {
-  rentedMachinesGateway,
-  type RentedMachinesGateway,
-} from "./settings/adapters/rented-machines-gateway"
+import type { AwayKeysGateway } from "./settings/adapters/away-keys-gateway"
+import type { RentedMachinesGateway } from "./settings/adapters/rented-machines-gateway"
 import type { CookieHelpersSource } from "./settings/adapters/cookie-helpers-source"
-import {
-  boatGateway,
-  openInBrowser,
-  type BoatGateway,
-} from "./settings/adapters/boat-gateway"
-import {
-  replyStyleGateway,
-  type ReplyStyleGateway,
-} from "./settings/adapters/reply-style-gateway"
-import { teamsGateway, type TeamsGateway } from "./settings/adapters/teams-gateway"
-import {
-  enterpriseGateway,
-  type EnterpriseGateway,
-} from "./settings/enterprise/adapters/enterprise-gateway"
+import { openInBrowser, type BoatGateway } from "./settings/adapters/boat-gateway"
+import type { ReplyStyleGateway } from "./settings/adapters/reply-style-gateway"
+import type { TeamsGateway } from "./settings/adapters/teams-gateway"
+import type { EnterpriseGateway } from "./settings/enterprise/adapters/enterprise-gateway"
 import type { EnterpriseAdmin } from "./settings/enterprise/adapters/enterprise-admin"
-import { enterpriseAdminGateway } from "./settings/enterprise/adapters/enterprise-admin-gateway"
-import { hostedAdminSignIn } from "./settings/enterprise/adapters/admin-sign-in"
 import { windowHostedReturn } from "./devices"
-import { usageGateway, type UsageGateway } from "./settings/adapters/usage-gateway"
+import type { UsageGateway } from "./settings/adapters/usage-gateway"
 import {
   lastingGatewayId,
   readCount,
@@ -95,19 +100,13 @@ import {
   type OrgLink,
   type OrgLinkPorts,
 } from "./org-link"
-import {
-  installedAppsGateway,
-  type InstalledAppsGateway,
-} from "./installed-apps/adapters/installed-apps-gateway"
+import type { InstalledAppsGateway } from "./installed-apps/adapters/installed-apps-gateway"
 import {
   appSessions,
   type AppSessions,
   type ConnectApp,
 } from "./installed-apps/adapters/app-sessions"
-import {
-  outsideKeysGateway,
-  type OutsideKeysGateway,
-} from "./installed-apps/adapters/outside-keys-gateway"
+import type { OutsideKeysGateway } from "./installed-apps/adapters/outside-keys-gateway"
 import {
   browserPhoneNotifier,
   devicesGateway,
@@ -158,33 +157,22 @@ import {
   type VoiceGateway,
   type WatchedVoiceKey,
 } from "./voice"
-import {
-  decisionSettingsGateway,
-  githubGateway,
-  linkedDevicesGateway,
-  mcpServersGateway,
-  agentRuntimesGateway,
-  launchSourcesGateway,
-  nativeHooksGateway,
-  nessaCloudGateway,
-  nessaCloudWebhooksGateway,
-  permissionRulesGateway,
-  terminalResumeGateway,
-  type DecisionSettingsGateway,
-  type TerminalResumeGateway,
-  type GithubGateway,
-  type LinkedDevicesClient,
-  type LinkedDevicesGateway,
-  type McpServersClient,
-  type McpServersGateway,
-  type LaunchSourcesClient,
-  type AgentRuntimesGateway,
-  type LaunchSourcesGateway,
-  type NativeHooksGateway,
-  type NessaCloudGateway,
-  type NessaCloudWebhooksClient,
-  type NessaCloudWebhooksGateway,
-  type PermissionRulesGateway,
+import type {
+  DecisionSettingsGateway,
+  TerminalResumeGateway,
+  GithubGateway,
+  LinkedDevicesClient,
+  LinkedDevicesGateway,
+  McpServersClient,
+  McpServersGateway,
+  LaunchSourcesClient,
+  AgentRuntimesGateway,
+  LaunchSourcesGateway,
+  NativeHooksGateway,
+  NessaCloudGateway,
+  NessaCloudWebhooksClient,
+  NessaCloudWebhooksGateway,
+  PermissionRulesGateway,
 } from "./settings"
 import {
   createWidgetRegistry,
@@ -212,24 +200,19 @@ import {
   paintedRoom,
   rememberedFilter,
   rememberedPins,
-  outputsGateway,
   heldFilesGateway,
   artifactChangeHub,
   type ArtifactFollowClient,
   artifactsGateway,
   createArtifactDrafts,
   draftStoreHere,
-  sharingGateway,
   decisionsGateway,
-  decisionInsightsGateway,
   type DecisionInsightsClient,
   gatewaysReadIn,
-  changesGateway,
   type DecisionSource,
   type DecisionInsightsSource,
   type DecisionsCallSource,
   type ChangesSource,
-  channelGateway,
   terminalGateway,
   type TerminalClient,
   createGatewayRegistry,
@@ -402,10 +385,16 @@ export function createDesktopDependencies(
   const terminalSignIn =
     options.terminalSignIn && gatewaySignIn(() => readinessClient, options.terminalSignIn)
   const localChannels = source
-    ? channelGateway({
-        connected: () => source.connected(),
-        agents: () => source.agents(),
-      })
+    ? lazyAsyncGateway(
+        () =>
+          settingsGatewaysCode.request().then((gateways) =>
+            gateways.channelGateway({
+              connected: () => source.connected(),
+              agents: () => source.agents(),
+            }),
+          ),
+        { issueSources: CHANNEL_GATEWAY_ISSUE_SOURCES },
+      )
     : undefined
   const localTerminals = source
     ? terminalGateway({
@@ -621,7 +610,25 @@ export function createDesktopDependencies(
       })
     : undefined
   const linkedDevices = source
-    ? linkedDevicesGateway({ connected: () => source.connected(), after })
+    ? (() => {
+        const load = cachedLoad(() =>
+          settingsGatewaysCode
+            .request()
+            .then((gateways) =>
+              gateways.linkedDevicesGateway({
+                connected: () => source.connected(),
+                after,
+              }),
+            ),
+        )
+        return lazyAsyncGateway<LinkedDevicesGateway>(load, {
+          pollMs: LINKED_DEVICES_POLL_MS,
+          switchWaitMs: LINKED_DEVICES_SWITCH_WAIT_MS,
+          follow: lazySubscription((handler) =>
+            load().then((gateway) => gateway.follow(handler)),
+          ),
+        })
+      })()
     : undefined
   const devices =
     source && linkedDevices
@@ -629,18 +636,31 @@ export function createDesktopDependencies(
           connected: () => source.connected(),
           pairing: linkedDevices,
           followClient: (listener) => source.followClient(listener),
-          gatewayPairing: gatewayPairing({
-            connected: () => source.connected(),
-            stage: options.stage ?? "prod",
-            connect: connectWindow,
-            newId,
-            after,
-          }),
-          awsSetup: awsSetupGateway({
-            connected: () => source.connected(),
-            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-            openInBrowser: options.openInBrowser ?? openInBrowser(false),
-          }),
+          gatewayPairing: lazyAsyncGateway<GatewayPairing>(
+            () =>
+              settingsGatewaysCode.request().then((gateways) =>
+                gateways.gatewayPairing({
+                  connected: () => source.connected(),
+                  stage: options.stage ?? "prod",
+                  connect: connectWindow,
+                  newId,
+                  after,
+                }),
+              ),
+            { after },
+          ),
+          awsSetup: lazyAwsSetup(
+            () =>
+              settingsGatewaysCode.request().then((gateways) =>
+                gateways.awsSetupGateway({
+                  connected: () => source.connected(),
+                  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                  openInBrowser: options.openInBrowser ?? openInBrowser(false),
+                }),
+              ),
+            Intl.DateTimeFormat().resolvedOptions().timeZone,
+            options.openInBrowser ?? openInBrowser(false),
+          ),
         })
       : undefined
   if (devices && !options.reviewNotices)
@@ -720,44 +740,86 @@ export function createDesktopDependencies(
       )
     : samples?.liveDocs
   const installedApps = source
-    ? installedAppsGateway(() => source.connected())
+    ? lazyAsyncGateway<InstalledAppsGateway>(() =>
+        settingsGatewaysCode
+          .request()
+          .then((gateways) => gateways.installedAppsGateway(() => source.connected())),
+      )
     : samples?.installedApps
-  const gatewayInsights = decisionInsightsGateway({
-    connected: async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
-    activeWorkspaceId: () =>
-      activeWorkspace?.snapshot().activeWorkspaceId ?? LOCAL_GATEWAY_ID,
-    workspaceGatewayIds:
-      gatewayRegistry && activeWorkspace
-        ? () =>
-            gatewaysReadIn(
-              activeWorkspace.snapshot().activeWorkspaceId,
-              gatewayRegistry.list(),
-              new Set(gatewayRegistry.organizations().map((org) => org.gatewayId)),
-            )
-        : undefined,
-    subscribeWorkspace: activeWorkspace
-      ? (listener) => activeWorkspace.subscribe(() => listener())
-      : undefined,
-    subscribeChanges: (listener) => workspace.subscribe(listener),
-    chats,
-  })
+  const activeInsightsWorkspaceId = () =>
+    activeWorkspace?.snapshot().activeWorkspaceId ?? LOCAL_GATEWAY_ID
+  const gatewayInsights = lazyDecisionInsights(activeInsightsWorkspaceId, () =>
+    settingsGatewaysCode.request().then((gateways) =>
+      gateways.decisionInsightsGateway({
+        connected: async (gatewayId) =>
+          (await clientOf(gatewayId)) as WindowGatewayClient,
+        activeWorkspaceId: activeInsightsWorkspaceId,
+        workspaceGatewayIds:
+          gatewayRegistry && activeWorkspace
+            ? () =>
+                gatewaysReadIn(
+                  activeWorkspace.snapshot().activeWorkspaceId,
+                  gatewayRegistry.list(),
+                  new Set(gatewayRegistry.organizations().map((org) => org.gatewayId)),
+                )
+            : undefined,
+        subscribeWorkspace: activeWorkspace
+          ? (listener) => activeWorkspace.subscribe(() => listener())
+          : undefined,
+        subscribeChanges: (listener) => workspace.subscribe(listener),
+        chats,
+      }),
+    ),
+  )
   const settingsGateways = (
     connected: () => Promise<WindowGatewayClient>,
     gatewayId: () => string,
   ): WorkspaceSettingsGateways => {
     const open = options.openInBrowser ?? openInBrowser(false)
     const calls = connected
+    const loadMcpServers = cachedLoad(() =>
+      settingsGatewaysCode
+        .request()
+        .then((gateways) => gateways.mcpServersGateway({ connected, after })),
+    )
     return {
-      mcpServers: mcpServersGateway({ connected, after }),
-      agentRuntimes: agentRuntimesGateway({ connected: calls }),
-      decisionSettings: decisionSettingsGateway(gatewayInsights.helperOn(gatewayId)),
-      boat: boatGateway(calls, open),
-      nessaCloud: nessaCloudGateway(calls, open, undefined, () => {
-        const isHere = gatewayId() === LOCAL_GATEWAY_ID
-        return (status) => {
-          if (isHere) handedOver?.asks.signedInAs(status)
-        }
+      mcpServers: lazyAsyncGateway<McpServersGateway>(loadMcpServers, {
+        limits: MCP_SERVERS_LIMITS,
+        follow: lazySubscription((handler) =>
+          loadMcpServers().then((gateway) => gateway.follow(handler)),
+        ),
       }),
+      agentRuntimes: lazyAsyncGateway<AgentRuntimesGateway>(() =>
+        settingsGatewaysCode
+          .request()
+          .then((gateways) => gateways.agentRuntimesGateway({ connected: calls })),
+      ),
+      decisionSettings: lazyAsyncGateway<DecisionSettingsGateway>(() =>
+        settingsGatewaysCode
+          .request()
+          .then((gateways) =>
+            gateways.decisionSettingsGateway(gatewayInsights.helperOn(gatewayId)),
+          ),
+      ),
+      boat: lazyAsyncGateway<BoatGateway>(
+        () =>
+          settingsGatewaysCode
+            .request()
+            .then((gateways) => gateways.boatGateway(calls, open)),
+        { open, pollMs: BOAT_POLL_MS },
+      ),
+      nessaCloud: lazyAsyncGateway<NessaCloudGateway>(
+        () =>
+          settingsGatewaysCode.request().then((gateways) =>
+            gateways.nessaCloudGateway(calls, open, undefined, () => {
+              const isHere = gatewayId() === LOCAL_GATEWAY_ID
+              return (status) => {
+                if (isHere) handedOver?.asks.signedInAs(status)
+              }
+            }),
+          ),
+        { open, pollMs: NESSA_CLOUD_POLL_MS },
+      ),
       cloud: {
         usage: gatewayUsage({ connected: calls, changes: [windowReturns(window)] }),
         accountKey: gatewayAccountKey({
@@ -777,28 +839,70 @@ export function createDesktopDependencies(
         }),
         vaultHere: () => gatewayId() === LOCAL_GATEWAY_ID,
       },
-      nessaCloudWebhooks: nessaCloudWebhooksGateway(connected),
-      replyStyle: replyStyleGateway(calls),
-      teams: teamsGateway({ connected: calls, newId }),
-      usage: usageGateway({ connected: calls, newId }),
-      enterprise: enterpriseGateway({ connected: calls }),
-      enterpriseAdmin: enterpriseAdminGateway({
-        connected: calls,
-        signIn: hostedAdminSignIn({
-          gatewayUrl: () => {
-            const id = gatewayId()
-            const known = gatewayRegistry?.list().find((each) => each.gatewayId === id)
-            return known?.isLocal ? options.ownGatewayUrl : known?.url
-          },
-          now,
-          hostedReturn: windowHostedReturn,
-          openInBrowser: open,
-        }),
-      }),
-      agent37: agent37Gateway(calls),
-      rentedMachines: rentedMachinesGateway(calls),
-      awayKeys: awayKeysGateway(calls),
-      github: githubGateway({ connected: calls }),
+      nessaCloudWebhooks: lazyAsyncGateway<NessaCloudWebhooksGateway>(() =>
+        settingsGatewaysCode
+          .request()
+          .then((gateways) => gateways.nessaCloudWebhooksGateway(connected)),
+      ),
+      replyStyle: lazyAsyncGateway<ReplyStyleGateway>(() =>
+        settingsGatewaysCode
+          .request()
+          .then((gateways) => gateways.replyStyleGateway(calls)),
+      ),
+      teams: lazyAsyncGateway<TeamsGateway>(() =>
+        settingsGatewaysCode
+          .request()
+          .then((gateways) => gateways.teamsGateway({ connected: calls, newId })),
+      ),
+      usage: lazyAsyncGateway<UsageGateway>(() =>
+        settingsGatewaysCode
+          .request()
+          .then((gateways) => gateways.usageGateway({ connected: calls, newId })),
+      ),
+      enterprise: lazyAsyncGateway<EnterpriseGateway>(() =>
+        settingsGatewaysCode
+          .request()
+          .then((gateways) => gateways.enterpriseGateway({ connected: calls })),
+      ),
+      enterpriseAdmin: lazyAsyncGateway<EnterpriseAdmin>(() =>
+        settingsGatewaysCode.request().then((gateways) =>
+          gateways.enterpriseAdminGateway({
+            connected: calls,
+            signIn: gateways.hostedAdminSignIn({
+              gatewayUrl: () => {
+                const id = gatewayId()
+                const known = gatewayRegistry
+                  ?.list()
+                  .find((each) => each.gatewayId === id)
+                return known?.isLocal ? options.ownGatewayUrl : known?.url
+              },
+              now,
+              hostedReturn: windowHostedReturn,
+              openInBrowser: open,
+            }),
+          }),
+        ),
+      ),
+      agent37: lazyAsyncGateway<Agent37Gateway>(() =>
+        settingsGatewaysCode.request().then((gateways) => gateways.agent37Gateway(calls)),
+      ),
+      rentedMachines: lazyAsyncGateway<RentedMachinesGateway>(() =>
+        settingsGatewaysCode
+          .request()
+          .then((gateways) => gateways.rentedMachinesGateway(calls)),
+      ),
+      awayKeys: lazyAsyncGateway<AwayKeysGateway>(() =>
+        settingsGatewaysCode
+          .request()
+          .then((gateways) => gateways.awayKeysGateway(calls)),
+      ),
+      github: lazyAsyncGateway<GithubGateway>(
+        () =>
+          settingsGatewaysCode
+            .request()
+            .then((gateways) => gateways.githubGateway({ connected: calls })),
+        { pollMs: GITHUB_POLL_MS },
+      ),
     }
   }
   const settingsGatewaysById = new Map<string, WorkspaceSettingsGateways>()
@@ -847,22 +951,60 @@ export function createDesktopDependencies(
     linkedDevices,
     devices,
     nativeHooks: source
-      ? nativeHooksGateway({ connected: () => source.connected() })
+      ? lazyAsyncGateway<NativeHooksGateway>(() =>
+          settingsGatewaysCode
+            .request()
+            .then((gateways) =>
+              gateways.nativeHooksGateway({ connected: () => source.connected() }),
+            ),
+        )
       : undefined,
     cookieHelpers: options.cookieHelpers,
     launchSources:
       source && options.mockAgents !== false
-        ? launchSourcesGateway({ connected: () => source.connected() })
+        ? (() => {
+            const load = cachedLoad(() =>
+              settingsGatewaysCode
+                .request()
+                .then((gateways) =>
+                  gateways.launchSourcesGateway({ connected: () => source.connected() }),
+                ),
+            )
+            return lazyAsyncGateway<LaunchSourcesGateway>(load, {
+              onReconnected: lazySubscription((listener) =>
+                load().then((gateway) => gateway.onReconnected(listener)),
+              ),
+            })
+          })()
         : undefined,
     terminalResume: source
-      ? terminalResumeGateway({ connected: () => source.connected() })
+      ? lazyAsyncGateway<TerminalResumeGateway>(() =>
+          settingsGatewaysCode
+            .request()
+            .then((gateways) =>
+              gateways.terminalResumeGateway({ connected: () => source.connected() }),
+            ),
+        )
       : undefined,
     permissionRules: source
-      ? permissionRulesGateway({ connected: () => source.connected(), newId })
+      ? lazyPermissionRules(() =>
+          settingsGatewaysCode.request().then((gateways) =>
+            gateways.permissionRulesGateway({
+              connected: () => source.connected(),
+              newId,
+            }),
+          ),
+        )
       : undefined,
     vault: options.vault ?? (source ? gatewayVault(() => source.connected()) : undefined),
     linkedFolders: source
-      ? linkedFoldersGateway({ connected: () => source.connected() })
+      ? lazyAsyncGateway<LinkedFolders>(() =>
+          settingsGatewaysCode
+            .request()
+            .then((gateways) =>
+              gateways.linkedFoldersGateway({ connected: () => source.connected() }),
+            ),
+        )
       : samples?.moves?.linkedFolders,
     chatPlaces: moves ?? samples?.moves?.chatPlaces,
     handovers: handedOver ?? samples?.handovers,
@@ -895,7 +1037,13 @@ export function createDesktopDependencies(
       : undefined,
     orgLink,
     reached,
-    outsideKeys: source ? outsideKeysGateway(() => source.connected()) : undefined,
+    outsideKeys: source
+      ? lazyAsyncGateway<OutsideKeysGateway>(() =>
+          settingsGatewaysCode
+            .request()
+            .then((gateways) => gateways.outsideKeysGateway(() => source.connected())),
+        )
+      : undefined,
     githubFeed: source ? () => source.connected() : undefined,
     voice: source ? voiceGateway(() => source.connected()) : undefined,
     machineFolders: source
@@ -921,7 +1069,13 @@ export function createDesktopDependencies(
       ? watchedVoiceKey(voiceKeyGateway(() => source.connected()))
       : undefined,
     sharing: source
-      ? sharingGateway({ connected: () => source.connected() })
+      ? lazyAsyncGateway<SharingSource>(() =>
+          settingsGatewaysCode
+            .request()
+            .then((gateways) =>
+              gateways.sharingGateway({ connected: () => source.connected() }),
+            ),
+        )
       : (samples?.sharing ?? options.sharing),
     channels: gatewayRegistry
       ? multiChannelGateway(gatewayRegistry)
@@ -1003,12 +1157,22 @@ export function createDesktopDependencies(
     outputs:
       options.outputs ??
       (source
-        ? outputsGateway({
-            connected: callsAt,
-            newId,
-          })
+        ? lazyAsyncGateway<PublishedOutputs>(() =>
+            settingsGatewaysCode.request().then((gateways) =>
+              gateways.outputsGateway({
+                connected: callsAt,
+                newId,
+              }),
+            ),
+          )
         : undefined),
-    changes: source ? changesGateway(callsAt, chats) : samples?.changes,
+    changes: source
+      ? lazyAsyncGateway<ChangesSource>(() =>
+          settingsGatewaysCode
+            .request()
+            .then((gateways) => gateways.changesGateway(callsAt, chats)),
+        )
+      : samples?.changes,
     heldFiles,
   }
 }
@@ -1017,6 +1181,138 @@ const liveDocsCode = lazyCode(
   "Live documents",
   () => import("./live-docs/adapters/window-live-docs"),
 )
+
+const settingsGatewaysCode = lazyCode(
+  "Settings gateways",
+  () => import("./settings/adapters/lazy-settings-gateways"),
+)
+
+function lazyAwsSetup(
+  load: () => Promise<AwsSetupGateway>,
+  timeZone: string,
+  open: (url: string) => void,
+): AwsSetupGateway {
+  const ready = cachedLoad(load)
+  return lazyAsyncGateway<AwsSetupGateway>(ready, {
+    pollMs: AWS_SETUP_POLL_MS,
+    signIn: lazyAsyncGateway<AwsSignInGateway>(
+      () => ready().then((gateway) => gateway.signIn),
+      {
+        timeZone,
+        pollMs: AWS_SIGN_IN_POLL_MS,
+        openingPollMs: AWS_SIGN_IN_OPENING_POLL_MS,
+        open,
+      },
+    ),
+  })
+}
+
+type InsightsGateway = DecisionInsightsSource & {
+  helperOn(gatewayId: () => string): Pick<DecisionInsightsSource, "helper" | "setHelper">
+}
+
+function lazyDecisionInsights(
+  workspaceId: () => string,
+  load: () => Promise<InsightsGateway>,
+): InsightsGateway {
+  let loaded: InsightsGateway | undefined
+  let loading: Promise<InsightsGateway> | undefined
+  const listeners = new Set<() => void>()
+  let stopInner: (() => void) | undefined
+  const ready = () =>
+    (loading ??= load().then(
+      (gateway) => {
+        loaded = gateway
+        if (listeners.size > 0 && !stopInner) {
+          stopInner = gateway.subscribe(() => {
+            for (const listener of [...listeners]) listener()
+          })
+          for (const listener of [...listeners]) listener()
+        }
+        return gateway
+      },
+      (cause: unknown) => {
+        loading = undefined
+        throw cause
+      },
+    ))
+  return {
+    workspaceId,
+    read: (projectId) => ready().then((gateway) => gateway.read(projectId)),
+    rules: (projectId) => ready().then((gateway) => gateway.rules(projectId)),
+    queue: () => (loaded ? loaded.queue() : emptyHelperQueue),
+    readQueueAgain: () => {
+      void ready().then(
+        (gateway) => gateway.readQueueAgain(),
+        () => {},
+      )
+    },
+    explain: (sessionId, askId, reason) =>
+      ready().then((gateway) => gateway.explain(sessionId, askId, reason)),
+    changeRule: (projectId, change) =>
+      ready().then((gateway) => gateway.changeRule(projectId, change)),
+    helper: (projectId) => ready().then((gateway) => gateway.helper(projectId)),
+    setHelper: (projectId, change, baseRev) =>
+      ready().then((gateway) => gateway.setHelper(projectId, change, baseRev)),
+    forgetNote: (noteId) => ready().then((gateway) => gateway.forgetNote(noteId)),
+    showAnyway: (sessionId, askId) =>
+      ready().then((gateway) => gateway.showAnyway(sessionId, askId)),
+    subscribe: (listener) => {
+      listeners.add(listener)
+      if (loaded) {
+        if (!stopInner)
+          stopInner = loaded.subscribe(() => {
+            for (const each of [...listeners]) each()
+          })
+      } else {
+        void ready().catch(() => {})
+      }
+      return () => {
+        listeners.delete(listener)
+        if (listeners.size === 0 && stopInner) {
+          stopInner()
+          stopInner = undefined
+        }
+      }
+    },
+    helperOn: (gatewayId) => ({
+      helper: (projectId) =>
+        ready().then((gateway) => gateway.helperOn(gatewayId).helper(projectId)),
+      setHelper: (projectId, change, baseRev) =>
+        ready().then((gateway) =>
+          gateway.helperOn(gatewayId).setHelper(projectId, change, baseRev),
+        ),
+    }),
+  }
+}
+
+function lazyPermissionRules(
+  load: () => Promise<PermissionRulesGateway>,
+): PermissionRulesGateway {
+  let loading: Promise<PermissionRulesGateway> | undefined
+  const ready = () =>
+    (loading ??= load().catch((cause: unknown) => {
+      loading = undefined
+      throw cause
+    }))
+  return {
+    read: () => ready().then((gateway) => gateway.read()),
+    revoke: (ruleId, requestId) =>
+      ready().then((gateway) => gateway.revoke(ruleId, requestId)),
+    trustedApps: {
+      read: () =>
+        ready().then((gateway) => {
+          if (!gateway.trustedApps) return { ok: false } as const
+          return gateway.trustedApps.read()
+        }),
+      untrust: (server, requestId) =>
+        ready().then((gateway) => {
+          if (!gateway.trustedApps) return { ok: false } as const
+          return gateway.trustedApps.untrust(server, requestId)
+        }),
+    },
+  }
+}
 
 const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
   mcpServers: undefined,

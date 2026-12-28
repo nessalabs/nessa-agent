@@ -1,0 +1,1 @@
+export const CHANNEL_GATEWAY_ISSUE_SOURCES = true

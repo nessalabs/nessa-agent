@@ -1,5 +1,6 @@
 import { createContext, useMemo, type ReactNode } from "react"
-import { useAnsweredTeamRead, type Shown } from "../../../teams"
+import type { Shown } from "../../../teams/model/team-reads"
+import { useAnsweredTeamRead } from "../../../teams/ui/use-team-read"
 import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../../workspace"
 import type { EnterpriseGateway } from "../adapters/enterprise-gateway"
 import type { EnterpriseStatus } from "../model/enterprise-page"
