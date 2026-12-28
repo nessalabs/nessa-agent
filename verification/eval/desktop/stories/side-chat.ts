@@ -15,6 +15,7 @@ const ASK = {
   recommended: 0,
   reason: "It covers the change.",
 }
+const ACCESS = { access: "auto", reason: "The test tool installs outside." } as const
 
 export default story(
   {
@@ -26,7 +27,7 @@ export default story(
   async ({ world, people, abort }) => {
     const owner = await people.owner.app()
     const chat = randomUUID()
-    await newChat(owner, { sessionId: chat, agent: "codex" })
+    await newChat(owner, { sessionId: chat, agent: "codex", approvalMode: "ask" })
     await sendText(owner, chat, "Fix the retry.")
     assert.equal(await settled(owner, chat, "Fix the retry.", abort), "completed")
 
@@ -115,6 +116,42 @@ export default story(
     )
     await page.keyboard.press("Escape")
     await page.locator("[data-decisions-view]").waitFor({ state: "detached" })
+
+    await codex.queueTurn({
+      steps: [
+        {
+          do: "tool",
+          title: "Request access",
+          call: { server: "nessa-agents", tool: "request_access", arguments: ACCESS },
+        },
+        { do: "text", chunks: ["Waiting for access."] },
+        { do: "end" },
+      ],
+    })
+    await sendText(owner, sideChat, "Ask for access first.")
+    await side
+      .locator(`[data-access-request="${ACCESS.access}"]`)
+      .getByRole("button", { name: "Approve", exact: true })
+      .click()
+    assert.equal(await settled(owner, sideChat, "Approve", abort), "completed")
+    assert.deepEqual(
+      await Promise.all(
+        [sideChat, chat].map(
+          async (sessionId) => (await owner.sessions.get({ sessionId })).approvalMode,
+        ),
+      ),
+      [ACCESS.access, "ask"],
+      "SIDECHAT-002 asks-inside: only the side chat got the access",
+    )
+
+    await codex.queueTurn({ steps: [{ do: "wait-cancel" }] })
+    await sendText(owner, sideChat, "Run them all.")
+    await side.getByRole("button", { name: "Stop", exact: true }).click()
+    assert.equal(
+      await settled(owner, sideChat, "Run them all.", abort),
+      "cancelled",
+      "SIDECHAT-001 works-inside: Stop stops the side chat's turn",
+    )
 
     await page.reload()
     await side.getByText(QUESTION).waitFor()

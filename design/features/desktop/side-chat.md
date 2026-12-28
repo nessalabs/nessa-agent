@@ -46,8 +46,8 @@ forks.").
 
 ## Requirements
 
-- **SIDECHAT-001**: Start side chat, in a chat's menu, opens a side chat inside that chat's pane with the composer ready to type in; started from the chat's row in the list, the list keeps the keyboard. The first chat gets no message and stays as it was. Its view names the side chat, to the person who started it, until it is closed; closing it deletes it. One chat has one side chat per person: picked again, the menu goes to it, and a second start is refused. A close that is refused keeps it, says so and can be asked again. A start that failed halfway is not named, and the next start replaces it. An archived chat starts none. Anything that opens a side chat by its id opens its chat.
-  Required scenarios: opens-inside-its-chat, first-chat-unchanged, one-at-a-time, failed-start-replaced, close-deletes, close-refused, opens-its-chat
+- **SIDECHAT-001**: Start side chat, in a chat's menu, opens a side chat inside that chat's pane with the composer ready to type in; started from the chat's row in the list, the list keeps the keyboard. The first chat gets no message and stays as it was. Its view names the side chat, to the person who started it, until it is closed; closing it deletes it. One chat has one side chat per person: picked again, the menu goes to it, and a second start is refused. A close that is refused keeps it, says so and can be asked again. A start that failed halfway is not named, and the next start replaces it. An archived chat starts none. Anything that opens a side chat by its id opens its chat. While its chat is shown so is the side chat, and everything a person does in a chat works in it: approving, answering, stopping. What is opened from it opens in its chat's panel.
+  Required scenarios: opens-inside-its-chat, first-chat-unchanged, one-at-a-time, failed-start-replaced, close-deletes, close-refused, opens-its-chat, works-inside
 - **SIDECHAT-002**: No list, search or Needs you names a side chat, and neither a voice call's waiting decisions nor the decision helper's view of a project does. What its agent asks the person, a decision, a question or more access, shows in the side chat and is answered there; its own view carries the ask (`sideAsk`), since no list row does. A call can be held in one. A fork an app asks for as a side chat is an ordinary chat, which lists name.
   Required scenarios: not-listed, not-told, asks-inside, an-apps-is-ordinary
 - **SIDECHAT-003**: A side chat shows only what is said in it: none of the first chat's messages, and no line that says it was forked. Its agent knows what the first chat said, as many of the newest turns as a copy holds. Its view names the first chat as `sideOf`; an ordinary fork has no `sideOf` and shows what it copied. Before anything is said, its composer asks for a question, not a reply.
@@ -85,6 +85,8 @@ forks.").
   `crates/nessa-conversation/tests/conversation/handoffs.rs`,
   `crates/nessa-conversation/tests/conversation/decision_helper.rs`,
   `crates/nessa-conversation-stores/tests/conversation/store.rs`,
+  `crates/nessa-gateway/tests/conversation/wire_model_changes.rs` (an access
+  request reaches the client),
   `src/desktop/workspace/adapters/store/side-chat-commands.test.ts`,
   `src/desktop/workspace/adapters/gateway/gateway-source.test.ts`,
   `src/desktop/workspace/ui/decisions/decisions-view.test.tsx` and

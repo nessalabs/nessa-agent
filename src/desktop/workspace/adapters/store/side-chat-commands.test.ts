@@ -2,13 +2,18 @@ import { expect, it } from "vitest"
 import { fakeSource, settle, testStore } from "../../testing"
 import { listedSessions, paneIds, sideChatOf } from "../../application/workspace-state"
 import { shownSessionIds } from "../../application/usecases/updates"
+import { emptyTranscript } from "../../model/transcript"
 import {
+  answerQuestion,
+  approve,
   deleteSession,
   followWorkspace,
   loadWorkspace,
   newSession,
   openSession,
+  openWidget,
   startSideChat,
+  stopTurn,
 } from "./commands"
 
 async function ready() {
@@ -58,6 +63,70 @@ it("SIDECHAT-001: is gone once closed, and its chat stays open", async () => {
   expect(sideChatOf(state(), "a")).toBeUndefined()
   expect(state().transcripts).not.toHaveProperty("a-side")
   expect(paneIds(state().panes)).toEqual(["a"])
+})
+
+it("SIDECHAT-001: approving, answering and stopping work in it while its chat is shown", async () => {
+  const { source, store, start } = await ready()
+  await start("a")
+  source.emit({
+    kind: "transcript",
+    transcript: {
+      ...emptyTranscript("a-side"),
+      revision: 2,
+      activity: { label: "Working", since: 1 },
+      approvals: [
+        {
+          id: "run",
+          command: "cargo test",
+          reason: "Tests",
+          origin: { kind: "agent" },
+          ask: "tool",
+          options: [{ id: "allow", label: "Allow", choice: "once" }],
+        },
+      ],
+      questions: [
+        { executionId: "turn", questionId: "q", message: "Where?", questions: [] },
+      ],
+    },
+  })
+  await settle()
+  const act = async () => [
+    await store.dispatch(
+      approve({
+        sessionId: "a-side",
+        approvalId: "run",
+        scope: "once",
+        initiator: "person",
+        optionId: "allow",
+      }),
+    ),
+    (
+      await store.dispatch(
+        answerQuestion({
+          sessionId: "a-side",
+          executionId: "turn",
+          questionId: "q",
+          choices: [],
+          initiator: "person",
+        }),
+      )
+    ).status,
+    await store.dispatch(stopTurn({ sessionId: "a-side", initiator: "person" })),
+  ]
+  expect(await act()).toEqual(["sent", "sent", "sent"])
+  store.dispatch(openSession({ sessionId: "b" }))
+  expect(
+    await store.dispatch(stopTurn({ sessionId: "a-side", initiator: "person" })),
+  ).toBe("not-asked")
+})
+
+it("SIDECHAT-001: what is opened from it opens in its chat's panel", async () => {
+  const { store, start, state } = await ready()
+  await start("a")
+  const widget = { plugin: "experiments", id: "run" }
+  store.dispatch(openWidget({ widget, place: "panel", origin: "a-side" }))
+  expect(state().panels.a?.tabs).toEqual([widget])
+  expect(state().panels).not.toHaveProperty("a-side")
 })
 
 it("a chat not begun starts no side chat", async () => {

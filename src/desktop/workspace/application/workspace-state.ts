@@ -443,6 +443,13 @@ export function sideChatOf(
   return Object.values(state.sideChats).find((side) => side.sideOf === sessionId)
 }
 
+export function chatHolding(
+  state: Pick<WorkspaceState, "sideChats">,
+  sessionId: string,
+): string {
+  return entry(state.sideChats, sessionId)?.sideOf ?? sessionId
+}
+
 export function draftOf(state: WorkspaceState, sessionId: string): Draft | undefined {
   return entry(state.drafts, sessionId)
 }
@@ -602,7 +609,8 @@ export function overviewShows(state: WorkspaceState, sessionId: string): boolean
 
 export function onScreen(state: WorkspaceState, sessionId: string): boolean {
   return (
-    (state.panes !== null && paneShowingSession(state.panes, sessionId) !== undefined) ||
+    (state.panes !== null &&
+      paneShowingSession(state.panes, chatHolding(state, sessionId)) !== undefined) ||
     overviewShows(state, sessionId)
   )
 }

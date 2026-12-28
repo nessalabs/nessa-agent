@@ -293,7 +293,8 @@ export const selectSession = (
 
 export function selectSessionListing(state: Root, sessionId: string): SessionListing {
   if (state.workspace.status !== "ready") return "unread"
-  return entry(state.workspace.sessions, sessionId) ? "listed" : "absent"
+  const { sessions, sideChats } = state.workspace
+  return entry(sessions, sessionId) || entry(sideChats, sessionId) ? "listed" : "absent"
 }
 export const selectDraft = (state: Root, sessionId: string): Draft | undefined =>
   entry(state.workspace.drafts, sessionId)
