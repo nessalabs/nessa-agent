@@ -69,6 +69,7 @@ struct World {
     ends: Mutex<Option<AlertKind>>,
     answers: Mutex<VecDeque<Sent>>,
     sent: Mutex<Vec<PhoneAlert>>,
+    arrives: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Clock for World {
@@ -95,6 +96,9 @@ impl PhoneSees for World {
 impl SendsAlerts for World {
     async fn send(&self, alert: PhoneAlert) -> Sent {
         self.sent.lock().unwrap().push(alert);
+        if let Some(arrives) = self.arrives.lock().unwrap().take() {
+            arrives();
+        }
         let answer = self.answers.lock().unwrap().pop_front();
         answer.unwrap_or(Sent::Done)
     }
@@ -237,8 +241,12 @@ async fn spec_phonealerts_007_only_what_was_asked_for_is_told() {
 }
 
 fn connection(stage: &Stage, credential: &str) -> UntilItEnds {
+    connection_to(&stage.connected, credential)
+}
+
+fn connection_to(connected: &Arc<Connected>, credential: &str) -> UntilItEnds {
     let socket = StandInConnection::with_room_for(1, &ConnectionIds::default());
-    stage.connected.opened(Opened {
+    connected.opened(Opened {
         credential: CredentialId::new(credential).unwrap(),
         ..socket.opened("ada", "home")
     })
@@ -290,6 +298,23 @@ async fn spec_phonealerts_007_a_look_that_fails_loses_nothing() {
     assert_eq!(stage.at(1, first).await, NOTHING);
     *stage.world.unreadable.lock().unwrap() = false;
     assert_eq!(stage.look(2).await, ["NeedsYou a/ask/1"]);
+}
+
+#[tokio::test]
+async fn spec_phonealerts_008_a_phone_that_connects_during_a_send_is_told_no_more() {
+    for answer in [Sent::Done, Sent::Later(Duration::from_secs(30))] {
+        let mut stage = Stage::new();
+        stage.look(0).await;
+        let here = Arc::new(Mutex::new(None));
+        let (kept, connected) = (here.clone(), stage.connected.clone());
+        let arrives = move || *kept.lock().unwrap() = Some(connection_to(&connected, "phone"));
+        *stage.world.arrives.lock().unwrap() = Some(Box::new(arrives));
+        stage.answers(answer);
+        let both = waits(&[("a", "ask/1"), ("b", "ask/2")]);
+        assert_eq!(stage.at(1, both.clone()).await, ["NeedsYou a/ask/1"]);
+        here.lock().unwrap().take();
+        assert_eq!(stage.at(60_000, both).await, NOTHING);
+    }
 }
 
 #[tokio::test]

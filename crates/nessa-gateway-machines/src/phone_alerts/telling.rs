@@ -172,26 +172,29 @@ impl TellsPhones {
             self.told.insert(phone.to_owned(), told);
             return;
         };
+        let is_here = || self.connected.is_here(&credential);
         let news = told.watched.take(moment, now_ms);
-        if self.connected.is_here(&credential) {
-            told.watched.rests_are_known();
-            return;
-        }
+        let mut seen = is_here();
         for news in news {
+            seen = seen || is_here();
+            if seen {
+                break;
+            }
             if now_ms < told.quiet_until_ms {
                 told.watched.not_told(news, now_ms);
                 continue;
             }
-            let alert = match about(self.sees.as_ref(), &credential, wanted, news.clone()).await {
-                Ok(Some(alert)) => alert,
+            let alert = about(self.sees.as_ref(), &credential, wanted, news.clone()).await;
+            seen = is_here();
+            if seen {
+                break;
+            }
+            let sent = match alert {
+                Ok(Some(alert)) => self.sends.send(alert).await,
                 Ok(None) => continue,
-                Err(Unreadable) => {
-                    told.watched.not_told(news, now_ms);
-                    told.quiet_for(READS_AGAIN, now_ms);
-                    continue;
-                }
+                Err(Unreadable) => Sent::Later(READS_AGAIN),
             };
-            match self.sends.send(alert).await {
+            match sent {
                 Sent::Done => told.failed = 0,
                 Sent::PhoneGone => {
                     forget(self.phones.clone(), phone, &wanted.token).await;
@@ -199,10 +202,17 @@ impl TellsPhones {
                     return;
                 }
                 Sent::Later(wait) => {
+                    seen = is_here();
+                    if seen {
+                        break;
+                    }
                     told.watched.not_told(news, now_ms);
                     told.quiet_for(wait, now_ms);
                 }
             }
+        }
+        if seen {
+            told.watched.rests_are_known();
         }
     }
 }
