@@ -108,5 +108,7 @@
   "accountKey.setServerAccess": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.listUnlocks": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "localPages.request": "A page that runs on this computer, for the person's own phone. An agent or a command line on this computer asks the page itself.",
-  "localPages.read": "A page that runs on this computer, for the person's own phone. An agent or a command line on this computer asks the page itself."
+  "localPages.read": "A page that runs on this computer, for the person's own phone. An agent or a command line on this computer asks the page itself.",
+  "window.publishBrowserPages": "What a desktop window's browser shows, which only that window knows.",
+  "browserPages.list": "The person's own browsing, for their own phone. An agent asks for the tabs it was given."
 }

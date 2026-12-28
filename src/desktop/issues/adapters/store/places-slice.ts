@@ -27,6 +27,7 @@ import {
   type AppProjects,
   type OpenKind,
 } from "../../model/space"
+import { tabsOpenInProjects } from "../../model/open-pages"
 import type { HeldPlace } from "../../model/app-places"
 import { projectOfKey, tabIdOf, type HeldPages } from "../../model/page-panes"
 import {
@@ -1091,3 +1092,13 @@ export const selectMayOpen = (
   space: string,
   kind: OpenKind,
 ): boolean => mayOpen(space, kind, state.issues.places)
+
+export const selectOpenPages = createSelector(
+  [
+    (state: { readonly places: PlacesState }) => state.places.projects,
+    (state: { readonly places: PlacesState }) => state.places.parking,
+    (state: { readonly places: PlacesState }) => state.places.appProjects,
+  ],
+  (projects, parking, appProjects) =>
+    tabsOpenInProjects({ projects, parking, appProjects }),
+)

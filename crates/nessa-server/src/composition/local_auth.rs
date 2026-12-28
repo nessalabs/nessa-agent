@@ -1687,6 +1687,7 @@ pub(super) async fn product_state(
         .and("terminals", desk.terminals)
         .and("windows", desk.windows)
         .and("local pages", desk.local_pages)
+        .and("browser pages", desk.browser_pages)
         .and("work", work.transfers)
         .and("documents", documents);
     #[cfg(unix)]

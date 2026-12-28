@@ -5648,6 +5648,7 @@ dependencies = [
  "nessa-auth-ports",
  "nessa-client-core",
  "nessa-contract-desk",
+ "nessa-conversation-core",
  "nessa-gateway-frame",
  "nessa-host-core",
  "nessa-host-release",

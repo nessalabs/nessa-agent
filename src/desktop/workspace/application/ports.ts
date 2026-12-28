@@ -1,3 +1,4 @@
+import type { OpenTab } from "../../browser/model/told-pages"
 import type { Companion, CompanionToRemove } from "../model/companion"
 import type { ChatPlace } from "../model/chat-place"
 import type { Handover, HandoverAsks, HandoverWish } from "../model/handover"
@@ -501,6 +502,7 @@ export interface WorkspaceDependencies {
   readonly questionFlights: QuestionFlights
   readonly sharing?: SharingSource
   readonly windowPublisher?: WindowPublisher
+  readonly browserPages?: BrowserPagesShown
   readonly windowCommands?: WindowCommandInbox
   readonly channels?: ChannelSource
   readonly cloudPlaces?: CloudPlaces
@@ -552,6 +554,10 @@ export interface WindowPublisher {
   readonly windowId: string
   publish(window: ShownWindow | null): void
   settled(): Promise<number>
+}
+
+export interface BrowserPagesShown {
+  show(tabs: readonly OpenTab[]): void
 }
 
 export interface WindowCommandInbox {

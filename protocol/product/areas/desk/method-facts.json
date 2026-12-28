@@ -209,6 +209,16 @@
       "changes": false,
       "repeat": "safe",
       "errors": ["local_page_answer_gone"]
+    },
+    "window.publishBrowserPages": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
+    "browserPages.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["project_not_found"]
     }
   },
   "errorDetails": {

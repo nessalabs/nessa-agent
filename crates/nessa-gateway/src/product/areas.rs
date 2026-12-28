@@ -192,6 +192,8 @@ answered_by_areas! {
     PreviewsOpen
     LocalPagesRequest
     LocalPagesRead
+    WindowPublishBrowserPages
+    BrowserPagesList
     GatewayGetHealth
     WindowShow
     WindowPublish

@@ -1068,3 +1068,67 @@ pub struct LocalPagesReadParams {
 pub struct LocalPagesReadResult {
     pub body: String,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum BrowserPageErrorCode {
+    #[serde(rename = "project_not_found")]
+    ProjectNotFound,
+}
+impl BrowserPageErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ProjectNotFound => "project_not_found",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for BrowserPageErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BrowserOpenTab {
+    pub project_id: String,
+    pub page_id: String,
+    pub title: String,
+    pub address: String,
+    pub visited_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BrowserVisitedPage {
+    pub page_id: String,
+    pub title: String,
+    pub address: String,
+    pub visited_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WindowPublishBrowserPagesParams {
+    pub request_id: String,
+    pub window_id: String,
+    pub revision: u64,
+    pub tabs: Vec<BrowserOpenTab>,
+    pub visits: Vec<BrowserVisitedPage>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BrowserPagesListParams {
+    pub project_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BrowserPage {
+    pub page_id: String,
+    pub title: String,
+    pub address: String,
+    pub open: bool,
+    pub visited_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BrowserPagesListResult {
+    pub items: Vec<BrowserPage>,
+    pub complete: bool,
+}
