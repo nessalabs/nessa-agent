@@ -240,10 +240,15 @@ fn service_admitted_by_with_wiring(
         },
         ConversationLimits::default(),
         None,
-        wiring,
+        {
+            let mut wiring = wiring;
+            if wiring.chat_parts.is_none() {
+                wiring.chat_parts = Some(crate::application::ChatPartsWiring::disabled());
+            }
+            wiring
+        },
     )
     .unwrap();
-    service.disable_artifacts();
     service
 }
 fn deleting() -> Deleting {
@@ -990,10 +995,15 @@ fn service_with_wiring(
         },
         ConversationLimits::default(),
         None,
-        wiring,
+        {
+            let mut wiring = wiring;
+            if wiring.chat_parts.is_none() {
+                wiring.chat_parts = Some(crate::application::ChatPartsWiring::disabled());
+            }
+            wiring
+        },
     )
     .unwrap();
-    service.disable_artifacts();
     service
 }
 
@@ -1612,7 +1622,7 @@ async fn a_history_that_cannot_be_opened_at_all_is_left_not_carried_on() {
     let fixture = deleting();
     let id = talked_in(&fixture).await;
     fixture.service.shutdown().await.unwrap();
-    let service = ConversationService::new(
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -1641,9 +1651,12 @@ async fn a_history_that_cannot_be_opened_at_all_is_left_not_carried_on() {
         },
         ConversationLimits::default(),
         None,
+        crate::application::ConversationWiring {
+            chat_parts: Some(crate::application::ChatPartsWiring::disabled()),
+            ..Default::default()
+        },
     )
     .unwrap();
-    service.disable_artifacts();
     let failures = incomplete(service.delete(id.clone(), caller("delete-1")).await);
     assert!(matches!(
         failures.history,
@@ -2365,7 +2378,7 @@ async fn a_create_racing_a_delete_cannot_republish_it() {
     });
     let storage = Arc::new(InMemoryStorage::new());
     let summaries = Arc::new(MemorySummaries::default());
-    let service = ConversationService::new(
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -2394,9 +2407,12 @@ async fn a_create_racing_a_delete_cannot_republish_it() {
         },
         ConversationLimits::default(),
         None,
+        crate::application::ConversationWiring {
+            chat_parts: Some(crate::application::ChatPartsWiring::disabled()),
+            ..Default::default()
+        },
     )
     .unwrap();
-    service.disable_artifacts();
     let id = new_id();
     service
         .create(
@@ -2504,7 +2520,7 @@ async fn deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit
             .with_access_policy(crate::conversation_test_support::access_policy()),
     );
     let storage = Arc::new(RecordStorage::new(root.join("sessions")).unwrap());
-    let service = ConversationService::new(
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -2541,9 +2557,12 @@ async fn deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit
         },
         ConversationLimits::default(),
         None,
+        crate::application::ConversationWiring {
+            chat_parts: Some(crate::application::ChatPartsWiring::disabled()),
+            ..Default::default()
+        },
     )
     .unwrap();
-    service.disable_artifacts();
     let id = new_id();
     service
         .create(
@@ -3162,7 +3181,7 @@ async fn a_history_that_names_another_session_is_refused_and_nothing_is_erased()
     let store = Arc::new(AgentStore::default());
     let mut provider_sessions = ProviderSessionErasers::default();
     provider_sessions.register(AgentId::CLAUDE, store.clone());
-    let service = ConversationService::new(
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -3194,9 +3213,12 @@ async fn a_history_that_names_another_session_is_refused_and_nothing_is_erased()
         },
         ConversationLimits::default(),
         None,
+        crate::application::ConversationWiring {
+            chat_parts: Some(crate::application::ChatPartsWiring::disabled()),
+            ..Default::default()
+        },
     )
     .unwrap();
-    service.disable_artifacts();
     let id = new_id();
     repository.records.lock().unwrap().insert(
         id.clone(),
@@ -3311,7 +3333,7 @@ async fn deleting_a_conversation_that_never_opened_creates_no_history_lock() {
     );
     let clock: Arc<dyn Clock> = Arc::new(TestClock);
     let storage = Arc::new(RecordStorage::new(root.join("sessions")).unwrap());
-    let service = ConversationService::new(
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -3342,9 +3364,12 @@ async fn deleting_a_conversation_that_never_opened_creates_no_history_lock() {
         },
         ConversationLimits::default(),
         None,
+        crate::application::ConversationWiring {
+            chat_parts: Some(crate::application::ChatPartsWiring::disabled()),
+            ..Default::default()
+        },
     )
     .unwrap();
-    service.disable_artifacts();
     let id = new_id();
     repository
         .create(Conversation::new(
@@ -3417,7 +3442,7 @@ async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
     );
     let storage = Arc::new(RecordStorage::new(root.join("sessions")).unwrap());
     storage.initialize().await.unwrap();
-    let service = ConversationService::new(
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -3444,9 +3469,12 @@ async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
         },
         ConversationLimits::default(),
         None,
+        crate::application::ConversationWiring {
+            chat_parts: Some(crate::application::ChatPartsWiring::disabled()),
+            ..Default::default()
+        },
     )
     .unwrap();
-    service.disable_artifacts();
     let sibling = new_id();
     service
         .create(
@@ -3600,7 +3628,7 @@ async fn a_turn_saved_with_its_grants_role_closes_only_its_own_chat() {
         );
         let storage = Arc::new(RecordStorage::new(root.join("sessions")).unwrap());
         storage.initialize().await.unwrap();
-        let service = ConversationService::new(
+        let service = ConversationService::with_wiring(
             ConversationDependencies {
                 input_files: None,
                 access_policy: crate::conversation_test_support::access_policy(),
@@ -3627,9 +3655,12 @@ async fn a_turn_saved_with_its_grants_role_closes_only_its_own_chat() {
             },
             ConversationLimits::default(),
             None,
+            crate::application::ConversationWiring {
+                chat_parts: Some(crate::application::ChatPartsWiring::disabled()),
+                ..Default::default()
+            },
         )
         .unwrap();
-        service.disable_artifacts();
         (storage, service)
     }
     async fn refused(service: &ConversationService, id: &ConversationId, action: &str) {
@@ -3696,7 +3727,7 @@ async fn an_unreadable_chat_stays_until_its_deletion_is_recorded() {
     let storage = Arc::new(RecordStorage::new(root.join("sessions")).unwrap());
     storage.initialize().await.unwrap();
     let audit = Arc::new(RecordingDeletionAudit::default());
-    let service = ConversationService::new(
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -3723,9 +3754,12 @@ async fn an_unreadable_chat_stays_until_its_deletion_is_recorded() {
         },
         ConversationLimits::default(),
         None,
+        crate::application::ConversationWiring {
+            chat_parts: Some(crate::application::ChatPartsWiring::disabled()),
+            ..Default::default()
+        },
     )
     .unwrap();
-    service.disable_artifacts();
     let id = new_id();
     service
         .create(
@@ -4100,7 +4134,7 @@ async fn a_reopen_racing_a_delete_is_not_recorded_after_the_deletion() {
         pause: StdMutex::new(None),
     });
     let deletions = Arc::new(RecordingDeletionAudit::default());
-    let service = ConversationService::new(
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -4128,9 +4162,12 @@ async fn a_reopen_racing_a_delete_is_not_recorded_after_the_deletion() {
         },
         ConversationLimits::default(),
         None,
+        crate::application::ConversationWiring {
+            chat_parts: Some(crate::application::ChatPartsWiring::disabled()),
+            ..Default::default()
+        },
     )
     .unwrap();
-    service.disable_artifacts();
     let id = new_id();
     service
         .create(
@@ -4243,7 +4280,7 @@ async fn a_delete_spends_the_stop_and_lease_budgets_it_is_given() {
         history_lease: Duration::from_millis(300),
     };
     let fixture = deleting();
-    let service = ConversationService::new(
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -4272,9 +4309,12 @@ async fn a_delete_spends_the_stop_and_lease_budgets_it_is_given() {
         },
         ConversationLimits::default(),
         None,
+        crate::application::ConversationWiring {
+            chat_parts: Some(crate::application::ChatPartsWiring::disabled()),
+            ..Default::default()
+        },
     )
     .unwrap();
-    service.disable_artifacts();
     fixture.service.shutdown().await.unwrap();
     let id = new_id();
     service
@@ -4321,7 +4361,7 @@ fn over_with(
 ) -> ConversationService {
     let mut provider_sessions = ProviderSessionErasers::default();
     provider_sessions.register(AgentId::CLAUDE, eraser);
-    let service = ConversationService::new(
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -4350,9 +4390,12 @@ fn over_with(
         },
         ConversationLimits::default(),
         None,
+        crate::application::ConversationWiring {
+            chat_parts: Some(crate::application::ChatPartsWiring::disabled()),
+            ..Default::default()
+        },
     )
     .unwrap();
-    service.disable_artifacts();
     service
 }
 

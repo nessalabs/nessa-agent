@@ -260,11 +260,11 @@ fn harness_with_commands() -> (Harness, Arc<RecordStorage>) {
                 folders,
             }),
             decision_helper_hook: Some(hook.clone()),
+            chat_parts: Some(crate::application::ChatPartsWiring::disabled()),
             ..Default::default()
         },
     )
     .unwrap();
-    service.disable_artifacts();
     (
         Harness {
             _dir: dir,

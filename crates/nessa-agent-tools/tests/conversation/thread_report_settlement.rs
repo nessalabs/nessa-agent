@@ -287,9 +287,10 @@ async fn a_pending_mcp_report_survives_a_conflicting_target_retry() {
             agent_tool_audit: Some(Arc::new(
                 DurableAgentToolAudit::new(root.join("agent-audit"), Arc::new(TestClock)).unwrap(),
             )),
+            ownership: Some(super::super::parent_stop::wiring(&root, true)),
             ..ConversationWiring::default()
         });
-    super::super::parent_stop::bind(&service, &storage, &root, true).await;
+    super::super::parent_stop::recover(&service, &root).await;
     let source = id();
     opened(&service, &provider, &source).await;
     let release_source = hold_turn(&service, &provider, &source, "source-turn").await;

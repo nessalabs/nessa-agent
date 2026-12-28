@@ -7,7 +7,7 @@ use nessa_chat_artifacts::{ChatAgentSource, ChatArtifacts};
 use nessa_chat_ports::ChatCaller;
 use nessa_conversation::attachments::ConversationHolds;
 use nessa_conversation_stores::conversation_test_support::{
-    bind_artifact_store, bind_memory_chat_artifacts,
+    artifact_store_wiring, memory_chat_artifacts_wiring, BuiltArtifacts,
 };
 use nessa_conversation_stores::infrastructure::LocalFolderFiles;
 use sha2::{Digest, Sha256};
@@ -42,7 +42,13 @@ struct Published {
 }
 
 async fn published() -> Published {
-    published_over(bind_memory_chat_artifacts).await
+    published_over(memory_chat_artifacts_wiring).await
+}
+
+async fn published_with_pages(
+    pages: Arc<dyn nessa_conversation::application::AgentPages>,
+) -> Published {
+    published_over_with(memory_chat_artifacts_wiring, Some(pages)).await
 }
 
 struct Erased;
@@ -76,7 +82,22 @@ impl nessa_auth_ports::application::ports::Clock for RunningClock {
 }
 
 async fn published_over(
-    bind: impl FnOnce(&ConversationService) -> (ArtifactStore, Arc<ChatArtifacts>),
+    build: impl FnOnce() -> (
+        ArtifactStore,
+        nessa_conversation::application::ChatPartsWiring,
+        BuiltArtifacts,
+    ),
+) -> Published {
+    published_over_with(build, None).await
+}
+
+async fn published_over_with(
+    build: impl FnOnce() -> (
+        ArtifactStore,
+        nessa_conversation::application::ChatPartsWiring,
+        BuiltArtifacts,
+    ),
+    agent_pages: Option<Arc<dyn nessa_conversation::application::AgentPages>>,
 ) -> Published {
     let data = tempfile::tempdir().unwrap();
     let root = data.path().join("data");
@@ -96,6 +117,7 @@ async fn published_over(
     provider_sessions.register(nessa_types::agents::AgentId::CODEX, Arc::new(Erased));
     provider_sessions.register(nessa_types::agents::AgentId::CLAUDE, Arc::new(Erased));
     let audit = Arc::new(Audit::default());
+    let (store, chat_parts, built_artifacts) = build();
     let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
@@ -125,11 +147,13 @@ async fn published_over(
         nessa_conversation::application::ConversationWiring {
             folder_files: Some(Arc::new(LocalFolderFiles)),
             agent_tool_audit: Some(audit.clone()),
+            chat_parts: Some(chat_parts),
+            agent_pages,
             ..nessa_conversation::application::ConversationWiring::default()
         },
     )
     .unwrap();
-    let (store, artifacts) = bind(&service);
+    let artifacts = built_artifacts.get();
     artifacts.bind_folder_files(Arc::new(LocalFolderFiles));
     let source = id();
     attachments
@@ -1040,10 +1064,10 @@ async fn spec_workarea_025_a_saved_reply_that_cannot_be_read_back_may_have_happe
     use nessa_chat_artifacts::{ArtifactReach, CommentAsk, CommentReader};
     let bytes = Arc::new(MemoryBytes::default());
     let held = bytes.clone();
-    let fixture = published_over(move |service| {
+    let fixture = published_over(move || {
         let store = ArtifactStore::new(Arc::new(MemoryRecords::default()), held);
-        let artifacts = bind_artifact_store(service, store.clone());
-        (store, artifacts)
+        let (wiring, built) = artifact_store_wiring(store.clone());
+        (store, wiring, built)
     })
     .await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
@@ -1622,15 +1646,19 @@ async fn spec_dhlp_001_the_helper_reads_the_start_of_an_artifact_and_says_when_i
 
 fn with_bytes_faults(
     faults: nessa_artifacts::infrastructure::Faults<nessa_artifacts::infrastructure::BytesFault>,
-) -> impl FnOnce(&ConversationService) -> (ArtifactStore, Arc<ChatArtifacts>) {
+) -> impl FnOnce() -> (
+    ArtifactStore,
+    nessa_conversation::application::ChatPartsWiring,
+    BuiltArtifacts,
+) {
     use nessa_artifacts::infrastructure::{FaultyBytes, MemoryBytes, MemoryRecords};
-    move |service| {
+    move || {
         let store = ArtifactStore::new(
             Arc::new(MemoryRecords::default()),
             Arc::new(FaultyBytes::new(Arc::new(MemoryBytes::default()), faults)),
         );
-        let artifacts = bind_artifact_store(service, store.clone());
-        (store, artifacts)
+        let (wiring, built) = artifact_store_wiring(store.clone());
+        (store, wiring, built)
     }
 }
 
@@ -1714,11 +1742,17 @@ async fn spec_artstore_012_a_write_whose_caller_went_away_is_waited_for() {
             bytes.clone(),
         )),
     );
-    let fixture = published_over(|service| {
-        let artifacts = Arc::new(ChatArtifacts::new(service.facts()));
-        artifacts.bind_artifacts(store.clone(), [0xaa; 16]);
-        service.bind_chat_parts(artifacts.clone());
-        (store, artifacts)
+    let fixture = published_over(move || {
+        let built = BuiltArtifacts::default();
+        let sink = built.clone();
+        let store_for_wiring = store.clone();
+        let wiring = nessa_conversation::application::ChatPartsWiring::new(move |facts| {
+            let artifacts = Arc::new(ChatArtifacts::new(facts));
+            artifacts.bind_artifacts(store_for_wiring, [0xaa; 16]);
+            sink.set(artifacts.clone());
+            artifacts
+        });
+        (store, wiring, built)
     })
     .await;
     let service = &fixture.service;
@@ -1889,16 +1923,17 @@ async fn spec_artstore_012_half_finished_chat_deletion_recovers_via_finish_delet
     };
     use nessa_conversation::application::ConversationError;
     let faults = Faults::default();
-    let fixture = published_over(|service| {
+    let faults_for_store = faults.clone();
+    let fixture = published_over(move || {
         let store = ArtifactStore::new(
             Arc::new(FaultyRecords::new(
                 Arc::new(MemoryRecords::default()),
-                faults.clone(),
+                faults_for_store,
             )),
             Arc::new(MemoryBytes::default()),
         );
-        let artifacts = bind_artifact_store(service, store.clone());
-        (store, artifacts)
+        let (wiring, built) = artifact_store_wiring(store.clone());
+        (store, wiring, built)
     })
     .await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;

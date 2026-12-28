@@ -415,7 +415,7 @@ impl ConversationService {
         closed.is_ok()
             || (let_go(closed, resources)
                 && (on_confirm == ConfirmedClose::EraseHistory
-                    || !self.inner.ownership.get().is_some_and(|ownership| {
+                    || !self.inner.ownership.as_ref().is_some_and(|ownership| {
                         ownership
                             .coordinator
                             .active_lifetime_for_session(&conversation_session(id))

@@ -246,6 +246,61 @@ fn fixture_saving_through_wired(
     Arc<RecordStorage>,
     Arc<LocalConversationStore>,
 ) {
+    fixture_with_agents_and_wiring(
+        root,
+        only(Arc::new(Provider::new(provider))),
+        environment,
+        policy,
+        provider_sessions,
+        Arc::new(AcceptingCreationAudit),
+        sessions,
+        wiring,
+    )
+}
+
+fn fixture_in_with_agents_and_wiring(
+    root: &Path,
+    agents: crate::application::ConversationAgents,
+    environment: crate::application::Environments,
+    wiring: impl FnOnce(
+        &Arc<RecordStorage>,
+        &Arc<LocalConversationStore>,
+    ) -> crate::application::ConversationWiring,
+) -> (
+    ConversationService,
+    Arc<RecordStorage>,
+    Arc<LocalConversationStore>,
+) {
+    fixture_with_agents_and_wiring(
+        root,
+        agents,
+        environment,
+        crate::conversation_test_support::access_policy(),
+        ProviderSessionErasers::default(),
+        Arc::new(AcceptingCreationAudit),
+        |storage| storage,
+        wiring,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fixture_with_agents_and_wiring(
+    root: &Path,
+    agents: crate::application::ConversationAgents,
+    environment: crate::application::Environments,
+    policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+    provider_sessions: ProviderSessionErasers,
+    creation_audit: Arc<dyn crate::application::ConversationCreationAudit>,
+    sessions: impl FnOnce(Arc<RecordStorage>) -> Arc<dyn SessionStorage>,
+    wiring: impl FnOnce(
+        &Arc<RecordStorage>,
+        &Arc<LocalConversationStore>,
+    ) -> crate::application::ConversationWiring,
+) -> (
+    ConversationService,
+    Arc<RecordStorage>,
+    Arc<LocalConversationStore>,
+) {
     nessa_local_storage::create_directory(root).unwrap();
     let storage = Arc::new(RecordStorage::new(root.join("records")).unwrap());
     let metadata = Arc::new(
@@ -261,11 +316,11 @@ fn fixture_saving_through_wired(
         ConversationDependencies {
             input_files: None,
             access_policy: policy,
-            agents: only(Arc::new(Provider::new(provider))),
+            agents,
             storage: sessions(storage.clone()),
             metadata: metadata.clone(),
             mode_audit: Arc::new(AcceptingModeAudit),
-            creation_audit: Arc::new(AcceptingCreationAudit),
+            creation_audit,
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
             turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
@@ -280,10 +335,14 @@ fn fixture_saving_through_wired(
         },
         ConversationLimits::default(),
         None,
-        wiring,
+        {
+            if wiring.chat_parts.is_none() {
+                wiring.chat_parts = Some(crate::application::ChatPartsWiring::disabled());
+            }
+            wiring
+        },
     )
     .unwrap();
-    service.disable_artifacts();
     (service, storage, metadata)
 }
 async fn retire(

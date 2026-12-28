@@ -233,6 +233,21 @@ mod gateway {
             },
         )
     }
+    fn chat_fixture_without_artifacts() -> (
+        crate::conversation::application::ConversationService,
+        Arc<conversation_support::ProviderFactory>,
+        Arc<conversation_support::MemoryRepository>,
+        Arc<nessa_session_store::InMemoryStorage>,
+    ) {
+        conversation_support::fixture_with_wiring(
+            ConversationLimits::default(),
+            crate::conversation::application::ConversationWiring {
+                commands: Some(command_store()),
+                chat_parts: Some(crate::conversation::application::ChatPartsWiring::disabled()),
+                ..Default::default()
+            },
+        )
+    }
     fn mode_fixture_with_wiring(
         storage: Arc<dyn nessa_agent_ports::agent_execution::sessions::SessionStorage>,
         wiring: crate::conversation::application::ConversationWiring,
@@ -737,8 +752,7 @@ mod gateway {
 
     #[tokio::test]
     async fn archive_and_delete_answer_as_mutations_and_a_deleted_id_is_refused_by_name() {
-        let (service, provider, _, _) = chat_fixture();
-        service.disable_artifacts();
+        let (service, provider, _, _) = chat_fixture_without_artifacts();
         let state = chat_state().with_conversations(Arc::new(service));
         let owner = chat_session(&state, "owner-phone").await;
         let id = "00000000-0000-4000-8000-000000000009";

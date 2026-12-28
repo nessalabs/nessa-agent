@@ -530,10 +530,15 @@ fn harness_working_in_with_wiring(
         },
         ConversationLimits::default(),
         workspace,
-        wiring,
+        {
+            let mut wiring = wiring;
+            if wiring.chat_parts.is_none() {
+                wiring.chat_parts = Some(crate::application::ChatPartsWiring::disabled());
+            }
+            wiring
+        },
     )
     .unwrap();
-    service.disable_artifacts();
     Harness {
         service,
         storage,

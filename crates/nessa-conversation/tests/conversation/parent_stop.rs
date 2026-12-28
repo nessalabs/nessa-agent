@@ -39,49 +39,106 @@ use tokio::sync::Notify;
 mod hosted_release;
 #[path = "parent_stop/placement.rs"]
 mod placement;
-pub(super) async fn bind(
-    service: &ConversationService,
-    storage: &Arc<RecordStorage>,
-    root: &Path,
-    cascade: bool,
-) -> OwnershipCoordinator {
-    bind_with_capacity(service, storage, root, cascade, 32).await
-}
-
-async fn bind_with_capacity(
-    service: &ConversationService,
-    storage: &Arc<RecordStorage>,
-    root: &Path,
-    cascade: bool,
-    capacity: usize,
-) -> OwnershipCoordinator {
-    bind_bounded(service, storage, root, cascade, capacity, None).await
-}
-
-async fn bind_bounded(
-    service: &ConversationService,
-    _storage: &Arc<RecordStorage>,
+pub(super) fn ownership_wiring(
     root: &Path,
     cascade: bool,
     capacity: usize,
     live_threads: Option<usize>,
-) -> OwnershipCoordinator {
-    let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
-        store: Arc::new(SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap()),
-        audit: Arc::new(
-            DurableOwnershipAudit::new(root.join("ownership-audit"), Arc::new(TestClock)).unwrap(),
-        ),
-        factory: service.owned_thread_factory(),
-        room: Arc::new(LiveCapacity::new(capacity)),
-    });
-    coordinator.resume().await.unwrap();
-    service
-        .bind_owned_threads_bounded(coordinator.clone(), cascade, live_threads)
-        .unwrap();
+) -> (
+    crate::application::OwnershipWiring,
+    Arc<std::sync::Mutex<Option<OwnershipCoordinator>>>,
+) {
+    let root = root.to_path_buf();
+    let built = Arc::new(std::sync::Mutex::new(None));
+    let sink = built.clone();
+    let wiring = crate::application::OwnershipWiring::new(
+        move |factory| {
+            let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
+                store: Arc::new(
+                    SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap(),
+                ),
+                audit: Arc::new(
+                    DurableOwnershipAudit::new(root.join("ownership-audit"), Arc::new(TestClock))
+                        .unwrap(),
+                ),
+                factory,
+                room: Arc::new(LiveCapacity::new(capacity)),
+            });
+            *sink.lock().unwrap() = Some(coordinator.clone());
+            coordinator
+        },
+        cascade,
+        live_threads,
+    );
+    (wiring, built)
+}
+
+pub(super) async fn recover_owned(service: &ConversationService, root: &Path) {
+    service.resume_owned_threads().await.unwrap();
     let restored = SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap();
     let snapshot = OwnershipStore::read(&restored).await.unwrap();
     service.recover_owned_threads(&snapshot).await.unwrap();
-    coordinator
+}
+
+async fn bound_fixture(
+    root: &Path,
+    provider: Arc<ProviderFactory>,
+    cascade: bool,
+) -> (
+    ConversationService,
+    Arc<RecordStorage>,
+    Arc<LocalConversationStore>,
+    OwnershipCoordinator,
+) {
+    bound_fixture_bounded(
+        root,
+        provider,
+        crate::infrastructure::in_process_environment().into(),
+        cascade,
+        32,
+        None,
+    )
+    .await
+}
+
+async fn bound_fixture_with_capacity(
+    root: &Path,
+    provider: Arc<ProviderFactory>,
+    environment: crate::application::Environments,
+    cascade: bool,
+    capacity: usize,
+) -> (
+    ConversationService,
+    Arc<RecordStorage>,
+    Arc<LocalConversationStore>,
+    OwnershipCoordinator,
+) {
+    bound_fixture_bounded(root, provider, environment, cascade, capacity, None).await
+}
+
+async fn bound_fixture_bounded(
+    root: &Path,
+    provider: Arc<ProviderFactory>,
+    environment: crate::application::Environments,
+    cascade: bool,
+    capacity: usize,
+    live_threads: Option<usize>,
+) -> (
+    ConversationService,
+    Arc<RecordStorage>,
+    Arc<LocalConversationStore>,
+    OwnershipCoordinator,
+) {
+    let (ownership, built) = ownership_wiring(root, cascade, capacity, live_threads);
+    let (service, storage, metadata) = fixture_in_wired(root, provider, environment, |_, _| {
+        crate::application::ConversationWiring {
+            ownership: Some(ownership),
+            ..Default::default()
+        }
+    });
+    recover_owned(&service, root).await;
+    let coordinator = built.lock().unwrap().take().unwrap();
+    (service, storage, metadata, coordinator)
 }
 fn source(parent: &ConversationId, execution: &str, request: &str) -> AgentToolSource {
     AgentToolSource {
@@ -131,12 +188,22 @@ async fn child_creation_audit_failure_cannot_strand_unacquired_cleanup() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (mut service, storage, metadata) = fixture(&root, provider.clone());
-    Arc::get_mut(&mut service.inner)
-        .expect("fixture is not shared yet")
-        .creating
-        .replace_audit(Arc::new(RejectChildCreationAudit));
-    let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
+    let (ownership, built) = ownership_wiring(&root, true, 1, None);
+    let (service, storage, metadata) = fixture_with_agents_and_wiring(
+        &root,
+        only(Arc::new(Provider::new(provider.clone()))),
+        crate::infrastructure::in_process_environment().into(),
+        crate::conversation_test_support::access_policy(),
+        ProviderSessionErasers::default(),
+        Arc::new(RejectChildCreationAudit),
+        |storage| storage,
+        |_, _| crate::application::ConversationWiring {
+            ownership: Some(ownership),
+            ..Default::default()
+        },
+    );
+    recover_owned(&service, &root).await;
+    let coordinator = built.lock().unwrap().take().unwrap();
     let parent = id();
     opened(&service, &provider, &parent).await;
     let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -185,8 +252,15 @@ async fn an_agent_at_its_live_thread_limit_is_refused_another_until_one_finishes
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    let _coordinator = bind_bounded(&service, &storage, &root, true, 32, Some(1)).await;
+    let (service, storage, metadata, _coordinator) = bound_fixture_bounded(
+        &root,
+        provider.clone(),
+        crate::infrastructure::in_process_environment().into(),
+        true,
+        32,
+        Some(1),
+    )
+    .await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -264,12 +338,18 @@ async fn owned_preparation_cannot_adopt_an_existing_unowned_conversation() {
         let root = directory.path().join("data");
         let provider = Arc::new(ProviderFactory::default());
         provider.turn_cancel.store(true, Ordering::SeqCst);
-        let (service, storage, metadata) = fixture_with_sessions(
+        let (ownership, built) = ownership_wiring(&root, true, 32, None);
+        let (service, storage, metadata) = fixture_saving_through_wired(
             &root,
             provider.clone(),
             crate::infrastructure::in_process_environment().into(),
             crate::conversation_test_support::access_policy(),
             crate::conversation_test_support::claude_erasers(),
+            |storage| storage,
+            |_, _| crate::application::ConversationWiring {
+                ownership: Some(ownership),
+                ..Default::default()
+            },
         );
         let unrelated = id();
         if ordinary_ready {
@@ -287,7 +367,8 @@ async fn owned_preparation_cannot_adopt_an_existing_unowned_conversation() {
         }
         let original = metadata.load(&unrelated).await.unwrap().unwrap();
         let u = hold_turn(&service, &provider, &unrelated, "unrelated").await;
-        let coordinator = bind(&service, &storage, &root, true).await;
+        recover_owned(&service, &root).await;
+        let coordinator = built.lock().unwrap().take().unwrap();
         let parent = id();
         opened(&service, &provider, &parent).await;
         let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -366,8 +447,8 @@ async fn parent_stop_default_override_grandchildren_and_unrelated_execution() {
         let root = directory.path().join("data");
         let provider = Arc::new(ProviderFactory::default());
         provider.turn_cancel.store(true, Ordering::SeqCst);
-        let (service, storage, metadata) = fixture(&root, provider.clone());
-        let coordinator = bind(&service, &storage, &root, cascade).await;
+        let (service, storage, metadata, coordinator) =
+            bound_fixture(&root, provider.clone(), cascade).await;
         let parent = id();
         opened(&service, &provider, &parent).await;
         let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -464,8 +545,8 @@ async fn parent_stop_during_its_queue_handoff_still_captures_the_owned_child() {
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    let coordinator = bind(&service, &storage, &root, true).await;
+    let (service, storage, metadata, coordinator) =
+        bound_fixture(&root, provider.clone(), true).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let first = hold_turn(&service, &provider, &parent, "first").await;
@@ -534,8 +615,8 @@ async fn parent_stop_cancels_owned_active_and_queued_turns_and_keeps_threads_reu
         let root = directory.path().join("data");
         let provider = Arc::new(ProviderFactory::default());
         provider.turn_cancel.store(true, Ordering::SeqCst);
-        let (service, storage, metadata) = fixture(&root, provider.clone());
-        let coordinator = bind(&service, &storage, &root, cascade).await;
+        let (service, storage, metadata, coordinator) =
+            bound_fixture(&root, provider.clone(), cascade).await;
         let parent = id();
         opened(&service, &provider, &parent).await;
         let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -708,8 +789,7 @@ async fn a_stale_parent_stop_does_not_stop_its_child_or_fence_new_reports() {
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    bind(&service, &storage, &root, true).await;
+    let (service, storage, metadata, _) = bound_fixture(&root, provider.clone(), true).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     finish_turn(&service, &provider, &parent, "old-parent").await;
@@ -753,8 +833,7 @@ async fn caller_disconnect_and_late_creation_cannot_escape_a_selected_stop() {
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    bind(&service, &storage, &root, true).await;
+    let (service, storage, metadata, _) = bound_fixture(&root, provider.clone(), true).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -815,16 +894,18 @@ async fn queued_child_report_is_retained_across_stop_restart_and_only_person_wor
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
     let mut reports = None;
+    let (ownership, _built_coord) = ownership_wiring(&root, true, 32, None);
     let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, _| {
         let store = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
         reports = Some(store.clone());
         crate::application::ConversationWiring {
             thread_reports: Some(store),
+            ownership: Some(ownership),
             ..Default::default()
         }
     });
     let reports = reports.unwrap();
-    bind(&service, &storage, &root, true).await;
+    recover_owned(&service, &root).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -921,15 +1002,17 @@ async fn queued_child_report_is_retained_across_stop_restart_and_only_person_wor
 
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
+    let (ownership, _) = ownership_wiring(&root, true, 32, None);
     let (service, storage, metadata) = fixture_with_wiring(
         &root,
         provider.clone(),
         crate::application::ConversationWiring {
             thread_reports: Some(reports.clone()),
+            ownership: Some(ownership),
             ..Default::default()
         },
     );
-    bind(&service, &storage, &root, true).await;
+    recover_owned(&service, &root).await;
     assert_eq!(service.resume_thread_reports().await.unwrap(), 1);
     let automated = id();
     opened(&service, &provider, &automated).await;
@@ -1111,8 +1194,7 @@ async fn partial_child_settlement_and_lost_ack_keep_exact_retry_and_honest_looku
         let root = directory.path().join("data");
         let provider = Arc::new(ProviderFactory::default());
         provider.turn_cancel.store(true, Ordering::SeqCst);
-        let (service, storage, metadata) = fixture(&root, provider.clone());
-        bind(&service, &storage, &root, true).await;
+        let (service, storage, metadata, _) = bound_fixture(&root, provider.clone(), true).await;
         let parent = id();
         opened(&service, &provider, &parent).await;
         let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -1184,8 +1266,7 @@ async fn partial_child_settlement_and_lost_ack_keep_exact_retry_and_honest_looku
         retire(service, storage, metadata).await;
         let provider = Arc::new(ProviderFactory::default());
         provider.turn_cancel.store(true, Ordering::SeqCst);
-        let (service, storage, metadata) = fixture(&root, provider.clone());
-        bind(&service, &storage, &root, true).await;
+        let (service, storage, metadata, _) = bound_fixture(&root, provider.clone(), true).await;
         opened(&service, &provider, &first).await;
         let fresh = hold_turn(&service, &provider, &first, "after-restart").await;
         assert_eq!(
@@ -1216,8 +1297,7 @@ async fn an_accepted_selection_recovers_without_replaying_work_or_reinterpreting
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    bind(&service, &storage, &root, true).await;
+    let (service, storage, metadata, _) = bound_fixture(&root, provider.clone(), true).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -1263,8 +1343,7 @@ async fn an_accepted_selection_recovers_without_replaying_work_or_reinterpreting
 
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    bind(&service, &storage, &root, false).await;
+    let (service, storage, metadata, _) = bound_fixture(&root, provider.clone(), false).await;
     let owned = SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap();
     let snapshot = owned.read().await.unwrap();
     assert_eq!(service.recover_parent_stops(&snapshot).await.unwrap(), 1);
@@ -1319,8 +1398,7 @@ async fn a_peer_send_reusing_a_stop_request_id_releases_report_pause() {
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    bind(&service, &storage, &root, true).await;
+    let (service, storage, metadata, _) = bound_fixture(&root, provider.clone(), true).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let held = hold_turn(&service, &provider, &parent, "parent").await;
@@ -1370,16 +1448,18 @@ async fn person_input_releases_report_pause(later_person: &str) {
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
     let mut reports = None;
+    let (ownership, _) = ownership_wiring(&root, true, 32, None);
     let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, _| {
         let store = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
         reports = Some(store.clone());
         crate::application::ConversationWiring {
             thread_reports: Some(store),
+            ownership: Some(ownership),
             ..Default::default()
         }
     });
     let reports = reports.unwrap();
-    bind(&service, &storage, &root, true).await;
+    recover_owned(&service, &root).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -1526,8 +1606,7 @@ async fn a_real_sdk_resume_releases_report_pause_only_after_an_explicit_person_s
     {
         let provider = Arc::new(ProviderFactory::default());
         provider.turn_cancel.store(true, Ordering::SeqCst);
-        let (service, storage, metadata) = fixture(&root, provider.clone());
-        bind(&service, &storage, &root, true).await;
+        let (service, storage, metadata, _) = bound_fixture(&root, provider.clone(), true).await;
         opened(&service, &provider, &parent).await;
         let p = hold_turn(&service, &provider, &parent, "parent").await;
         service
@@ -1546,8 +1625,7 @@ async fn a_real_sdk_resume_releases_report_pause_only_after_an_explicit_person_s
     }
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    bind(&service, &storage, &root, true).await;
+    let (service, storage, metadata, _) = bound_fixture(&root, provider.clone(), true).await;
     let admission = service.thread_admission(&parent).await;
     let live = service.resolve(&parent, &caller("reopen")).await.unwrap();
     let owed = live
@@ -1631,14 +1709,21 @@ async fn deleting_an_owned_child_releases_ownership_and_does_not_block_parent_st
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture_with_sessions(
+    let (ownership, built) = ownership_wiring(&root, true, 32, None);
+    let (service, storage, metadata) = fixture_saving_through_wired(
         &root,
         provider.clone(),
         crate::infrastructure::in_process_environment().into(),
         crate::conversation_test_support::access_policy(),
         crate::conversation_test_support::claude_erasers(),
+        |storage| storage,
+        |_, _| crate::application::ConversationWiring {
+            ownership: Some(ownership),
+            ..Default::default()
+        },
     );
-    let coordinator = bind(&service, &storage, &root, true).await;
+    recover_owned(&service, &root).await;
+    let coordinator = built.lock().unwrap().take().unwrap();
     let parent = id();
     opened(&service, &provider, &parent).await;
     let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -1676,8 +1761,8 @@ async fn deleting_an_owned_child_releases_ownership_and_does_not_block_parent_st
         .await
         .unwrap();
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    let coordinator = bind(&service, &storage, &root, false).await;
+    let (service, storage, metadata, coordinator) =
+        bound_fixture(&root, provider.clone(), false).await;
     assert_eq!(
         service
             .recover_owned_threads(&before_erasure_close)
@@ -1698,8 +1783,8 @@ async fn deleting_a_cold_owned_tree_reconciles_confirmed_leases_and_cannot_repar
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    let coordinator = bind(&service, &storage, &root, true).await;
+    let (service, storage, metadata, coordinator) =
+        bound_fixture(&root, provider.clone(), true).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -1717,14 +1802,21 @@ async fn deleting_a_cold_owned_tree_reconciles_confirmed_leases_and_cannot_repar
     drop((p, c));
     retire(service, storage, metadata).await;
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture_with_sessions(
+    let (ownership, built) = ownership_wiring(&root, true, 32, None);
+    let (service, storage, metadata) = fixture_saving_through_wired(
         &root,
         provider.clone(),
         crate::infrastructure::in_process_environment().into(),
         crate::conversation_test_support::access_policy(),
         crate::conversation_test_support::claude_erasers(),
+        |storage| storage,
+        |_, _| crate::application::ConversationWiring {
+            ownership: Some(ownership),
+            ..Default::default()
+        },
     );
-    let coordinator = bind(&service, &storage, &root, true).await;
+    recover_owned(&service, &root).await;
+    let coordinator = built.lock().unwrap().take().unwrap();
     let owned = SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap();
     let snapshot = OwnershipStore::read(&owned).await.unwrap();
     service.recover_owned_threads(&snapshot).await.unwrap();
@@ -1795,12 +1887,14 @@ async fn an_opening_owner_prevents_historical_cleanup_from_closing_its_lifetime(
         release: Notify::new(),
     });
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture_in(
+    let (service, storage, metadata, coordinator) = bound_fixture_with_capacity(
         &root,
         provider.clone(),
         (environment.clone() as Arc<dyn Environment>).into(),
-    );
-    let coordinator = bind(&service, &storage, &root, true).await;
+        true,
+        32,
+    )
+    .await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -1813,12 +1907,14 @@ async fn an_opening_owner_prevents_historical_cleanup_from_closing_its_lifetime(
         .unwrap();
     drop(p);
     retire(service, storage, metadata).await;
-    let (service, storage, metadata) = fixture_in(
+    let (service, storage, metadata, coordinator) = bound_fixture_with_capacity(
         &root,
         Arc::new(ProviderFactory::default()),
         (environment.clone() as Arc<dyn Environment>).into(),
-    );
-    let coordinator = bind(&service, &storage, &root, true).await;
+        true,
+        32,
+    )
+    .await;
     let owned = SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap();
     let snapshot = OwnershipStore::read(&owned).await.unwrap();
     service.recover_owned_threads(&snapshot).await.unwrap();
@@ -1860,8 +1956,7 @@ async fn stopping_owed_parent_work_cascades_only_after_command_attempt_is_durabl
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    bind(&service, &storage, &root, true).await;
+    let (service, storage, metadata, _) = bound_fixture(&root, provider.clone(), true).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     *provider.execution_reply.lock().unwrap() =
@@ -1980,8 +2075,7 @@ async fn accepted_parent_stops_recover_each_targets_organization_for_one_princip
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    bind(&service, &storage, &root, true).await;
+    let (service, storage, metadata, _) = bound_fixture(&root, provider.clone(), true).await;
     let mut selected = Vec::new();
     let mut holds = Vec::new();
     for org in ["org-a", "org-b"] {
@@ -2076,8 +2170,7 @@ async fn accepted_parent_stops_recover_each_targets_organization_for_one_princip
 
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    bind(&service, &storage, &root, false).await;
+    let (service, storage, metadata, _) = bound_fixture(&root, provider.clone(), false).await;
     let owned = SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap();
     let snapshot = owned.read().await.unwrap();
     assert_eq!(service.recover_parent_stops(&snapshot).await.unwrap(), 2);
@@ -2123,8 +2216,8 @@ async fn owned_creation_retry_cannot_report_a_sealed_child_as_ready() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    let coordinator = bind(&service, &storage, &root, true).await;
+    let (service, storage, metadata, coordinator) =
+        bound_fixture(&root, provider.clone(), true).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let held = hold_turn(&service, &provider, &parent, "parent").await;
@@ -2215,16 +2308,18 @@ async fn failed_queued_report_withdrawal_keeps_root_active_and_retries_before_ro
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
     let mut reports = None;
+    let (ownership, _built_coord) = ownership_wiring(&root, true, 32, None);
     let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, _| {
         let store = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
         reports = Some(store.clone());
         crate::application::ConversationWiring {
             thread_reports: Some(store),
+            ownership: Some(ownership),
             ..Default::default()
         }
     });
     let reports = reports.unwrap();
-    bind(&service, &storage, &root, true).await;
+    recover_owned(&service, &root).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let held_parent = hold_turn(&service, &provider, &parent, "parent").await;
@@ -2474,13 +2569,48 @@ async fn failed_child_preparation_cannot_claim_a_foreign_live_slot_during_storag
         let root = directory.path().join("data");
         let provider = Arc::new(ProviderFactory::default());
         provider.turn_cancel.store(true, Ordering::SeqCst);
-        let (service, storage, metadata) = fixture_with_sessions(
+        let audit = Arc::new(HoldPreparationAdmission {
+            durable: DurableOwnershipAudit::new(root.join("ownership-audit"), Arc::new(TestClock))
+                .unwrap(),
+            entered: Notify::new(),
+            release: Notify::new(),
+        });
+        let ownership_root = root.clone();
+        let ownership_audit = audit.clone();
+        let built_coordinator = Arc::new(Mutex::new(None));
+        let coordinator_sink = built_coordinator.clone();
+        let (service, storage, metadata) = fixture_saving_through_wired(
             &root,
             provider.clone(),
             crate::infrastructure::in_process_environment().into(),
             crate::conversation_test_support::access_policy(),
             crate::conversation_test_support::claude_erasers(),
+            |storage| storage,
+            |_, _| crate::application::ConversationWiring {
+                ownership: Some(crate::application::OwnershipWiring::new(
+                    move |factory| {
+                        let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
+                            store: Arc::new(
+                                SqliteOwnershipStore::open(
+                                    &ownership_root.join("ownership.sqlite3"),
+                                )
+                                .unwrap(),
+                            ),
+                            audit: ownership_audit,
+                            factory,
+                            room: Arc::new(LiveCapacity::new(32)),
+                        });
+                        *coordinator_sink.lock().unwrap() = Some(coordinator.clone());
+                        coordinator
+                    },
+                    true,
+                    None,
+                )),
+                ..Default::default()
+            },
         );
+        let coordinator = built_coordinator.lock().unwrap().take().unwrap();
+        service.resume_owned_threads().await.unwrap();
         let unrelated = id();
         let mut foreign = caller("foreign-create");
         foreign.principal_id = PrincipalId::new("foreign").unwrap();
@@ -2507,23 +2637,6 @@ async fn failed_child_preparation_cannot_claim_a_foreign_live_slot_during_storag
             .await
             .unwrap();
         tokio::time::timeout(TURN_HOLD_HANG, started).await.unwrap();
-
-        let audit = Arc::new(HoldPreparationAdmission {
-            durable: DurableOwnershipAudit::new(root.join("ownership-audit"), Arc::new(TestClock))
-                .unwrap(),
-            entered: Notify::new(),
-            release: Notify::new(),
-        });
-        let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
-            store: Arc::new(SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap()),
-            audit: audit.clone(),
-            factory: service.owned_thread_factory(),
-            room: Arc::new(LiveCapacity::new(32)),
-        });
-        coordinator.resume().await.unwrap();
-        service
-            .bind_owned_threads(coordinator.clone(), true)
-            .unwrap();
         let parent = id();
         opened(&service, &provider, &parent).await;
         let parent_release = hold_turn(&service, &provider, &parent, "parent").await;
@@ -2713,32 +2826,42 @@ async fn startup_retains_attempted_child_creation_without_binding_or_replaying_i
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     let child = id();
+    nessa_local_storage::create_directory(&root).unwrap();
+    let owned = Arc::new(SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap());
+    let captured = Arc::new(CaptureReservedOwnership {
+        inner: owned.clone(),
+        reserved: Mutex::new(None),
+    });
+    let ownership_root = root.clone();
+    let ownership_store = captured.clone();
     let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |storage, _| {
         crate::application::ConversationWiring {
             commands: Some(Arc::new(RejectChildReadyCommands {
                 storage: storage.clone(),
                 child: child.clone(),
             })),
+            ownership: Some(crate::application::OwnershipWiring::new(
+                move |factory| {
+                    OwnershipCoordinator::new(OwnershipDependencies {
+                        store: ownership_store,
+                        audit: Arc::new(
+                            DurableOwnershipAudit::new(
+                                ownership_root.join("ownership-audit"),
+                                Arc::new(TestClock),
+                            )
+                            .unwrap(),
+                        ),
+                        factory,
+                        room: Arc::new(LiveCapacity::new(32)),
+                    })
+                },
+                true,
+                None,
+            )),
             ..Default::default()
         }
     });
-    let owned = Arc::new(SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap());
-    let captured = Arc::new(CaptureReservedOwnership {
-        inner: owned.clone(),
-        reserved: Mutex::new(None),
-    });
-    let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
-        store: captured.clone(),
-        audit: Arc::new(
-            DurableOwnershipAudit::new(root.join("ownership-audit"), Arc::new(TestClock)).unwrap(),
-        ),
-        factory: service.owned_thread_factory(),
-        room: Arc::new(LiveCapacity::new(32)),
-    });
-    coordinator.resume().await.unwrap();
-    service
-        .bind_owned_threads(coordinator.clone(), true)
-        .unwrap();
+    service.resume_owned_threads().await.unwrap();
     let parent = id();
     opened(&service, &provider, &parent).await;
     let parent_release = hold_turn(&service, &provider, &parent, "parent").await;
@@ -2771,15 +2894,14 @@ async fn startup_retains_attempted_child_creation_without_binding_or_replaying_i
     let child_lifetime = crash_image.spawns[0].child_lifetime.clone();
     drop(parent_release);
     retire(service, storage, metadata).await;
-    drop(coordinator);
     drop(captured);
     owned.write(&crash_image).await.unwrap();
     drop(owned);
 
     for restart in 0..2 {
         let provider = Arc::new(ProviderFactory::default());
-        let (service, storage, metadata) = fixture(&root, provider.clone());
-        let coordinator = bind(&service, &storage, &root, true).await;
+        let (service, storage, metadata, coordinator) =
+            bound_fixture(&root, provider.clone(), true).await;
         assert!(
             !coordinator.has_bound_resources(&child_lifetime),
             "Attempted does not authorize recovery to invent a cleanup owner"
@@ -2822,25 +2944,38 @@ async fn a_thread_reserved_but_never_made_does_not_block_its_parents_stop() {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("data");
         let provider = Arc::new(ProviderFactory::default());
-        let (service, storage, metadata) = fixture(&root, provider.clone());
+        nessa_local_storage::create_directory(&root).unwrap();
         let owned = Arc::new(SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap());
         let captured = Arc::new(CaptureReservedOwnership {
             inner: owned.clone(),
             reserved: Mutex::new(None),
         });
-        let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
-            store: captured.clone(),
-            audit: Arc::new(
-                DurableOwnershipAudit::new(root.join("ownership-audit"), Arc::new(TestClock))
-                    .unwrap(),
-            ),
-            factory: service.owned_thread_factory(),
-            room: Arc::new(LiveCapacity::new(32)),
+        let ownership_root = root.clone();
+        let ownership_store = captured.clone();
+        let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, _| {
+            crate::application::ConversationWiring {
+                ownership: Some(crate::application::OwnershipWiring::new(
+                    move |factory| {
+                        OwnershipCoordinator::new(OwnershipDependencies {
+                            store: ownership_store,
+                            audit: Arc::new(
+                                DurableOwnershipAudit::new(
+                                    ownership_root.join("ownership-audit"),
+                                    Arc::new(TestClock),
+                                )
+                                .unwrap(),
+                            ),
+                            factory,
+                            room: Arc::new(LiveCapacity::new(32)),
+                        })
+                    },
+                    true,
+                    None,
+                )),
+                ..Default::default()
+            }
         });
-        coordinator.resume().await.unwrap();
-        service
-            .bind_owned_threads(coordinator.clone(), true)
-            .unwrap();
+        service.resume_owned_threads().await.unwrap();
         let parent = id();
         opened(&service, &provider, &parent).await;
         let parent_release = hold_turn(&service, &provider, &parent, "parent").await;
@@ -2882,7 +3017,6 @@ async fn a_thread_reserved_but_never_made_does_not_block_its_parents_stop() {
         }
         drop(parent_release);
         retire(service, storage, metadata).await;
-        drop(coordinator);
         drop(captured);
         let reserved = crash_image.spawns[0].child_lifetime.clone();
         for row in &mut crash_image.lifetimes {
@@ -2896,8 +3030,8 @@ async fn a_thread_reserved_but_never_made_does_not_block_its_parents_stop() {
 
         let provider = Arc::new(ProviderFactory::default());
         provider.turn_cancel.store(true, Ordering::SeqCst);
-        let (service, storage, metadata) = fixture(&root, provider.clone());
-        let coordinator = bind(&service, &storage, &root, true).await;
+        let (service, storage, metadata, coordinator) =
+            bound_fixture(&root, provider.clone(), true).await;
         assert_eq!(
             coordinator.lifetime_state(&reserved),
             Some(LifetimeState::Open),
@@ -2929,8 +3063,14 @@ async fn restart_preserves_child_capacity_without_preventing_its_cold_reopen() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    bind_with_capacity(&service, &storage, &root, true, 1).await;
+    let (service, storage, metadata, _) = bound_fixture_with_capacity(
+        &root,
+        provider.clone(),
+        crate::infrastructure::in_process_environment().into(),
+        true,
+        1,
+    )
+    .await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let parent_release = hold_turn(&service, &provider, &parent, "parent").await;
@@ -2939,8 +3079,14 @@ async fn restart_preserves_child_capacity_without_preventing_its_cold_reopen() {
     retire(service, storage, metadata).await;
 
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    bind_with_capacity(&service, &storage, &root, true, 1).await;
+    let (service, storage, metadata, _) = bound_fixture_with_capacity(
+        &root,
+        provider.clone(),
+        crate::infrastructure::in_process_environment().into(),
+        true,
+        1,
+    )
+    .await;
     opened(&service, &provider, &parent).await;
     let parent_release = hold_turn(&service, &provider, &parent, "after-restart").await;
     let refused = id();
@@ -2979,8 +3125,7 @@ async fn parent_stop_captures_the_last_permitted_running_successor() {
     {
         let provider = Arc::new(ProviderFactory::default());
         provider.turn_cancel.store(true, Ordering::SeqCst);
-        let (service, storage, metadata) = fixture(&root, provider.clone());
-        bind(&service, &storage, &root, true).await;
+        let (service, storage, metadata, _) = bound_fixture(&root, provider.clone(), true).await;
         opened(&service, &provider, &parent).await;
         let p = hold_turn(&service, &provider, &parent, "parent-original").await;
         child_id = child(&service, &parent, "parent-original", "create-child").await;
@@ -2992,8 +3137,8 @@ async fn parent_stop_captures_the_last_permitted_running_successor() {
     for attempt in 1..=Resumption::MAX_RESUMES {
         let provider = Arc::new(ProviderFactory::default());
         provider.turn_cancel.store(true, Ordering::SeqCst);
-        let (service, storage, metadata) = fixture(&root, provider.clone());
-        let coordinator = bind(&service, &storage, &root, true).await;
+        let (service, storage, metadata, coordinator) =
+            bound_fixture(&root, provider.clone(), true).await;
         let live = service
             .resolve(&child_id, &caller("read-child"))
             .await
@@ -3128,8 +3273,7 @@ async fn parent_stop_rejects_a_saved_selection_that_repeats_its_root_turn() {
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    bind(&service, &storage, &root, true).await;
+    let (service, storage, metadata, _) = bound_fixture(&root, provider.clone(), true).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let work = hold_turn(&service, &provider, &parent, "parent").await;
@@ -3234,16 +3378,18 @@ async fn explicit_report_turn_stop(active: bool, expected: MutationOutcome) {
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
     let mut retained = None;
+    let (ownership, _) = ownership_wiring(&root, true, 32, None);
     let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, _| {
         let store = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
         retained = Some(store.clone());
         crate::application::ConversationWiring {
             thread_reports: Some(store),
+            ownership: Some(ownership),
             ..Default::default()
         }
     });
     let retained = retained.unwrap();
-    bind(&service, &storage, &root, true).await;
+    recover_owned(&service, &root).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let mut parent_work = Some(hold_turn(&service, &provider, &parent, "parent").await);
@@ -3375,6 +3521,7 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
     let mut observed = None;
     let mut retained = None;
     let mut reports = None;
+    let (ownership, _built_coord) = ownership_wiring(&root, true, 32, None);
     let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |storage, _| {
         let paused_commands = Arc::new(PausedMutationObservation {
             inner: storage.clone(),
@@ -3393,13 +3540,14 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
         crate::application::ConversationWiring {
             commands: Some(paused_commands),
             thread_reports: Some(paused_reports),
+            ownership: Some(ownership),
             ..Default::default()
         }
     });
     let observed = observed.unwrap();
     let retained = retained.unwrap();
     let reports = reports.unwrap();
-    bind(&service, &storage, &root, true).await;
+    recover_owned(&service, &root).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -3573,6 +3721,7 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
         let mut observed = None;
         let mut retained = None;
         let mut reports = None;
+        let (ownership, _built_coord) = ownership_wiring(&root, true, 32, None);
         let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |storage, _| {
             let paused_commands = Arc::new(PausedMutationObservation {
                 inner: storage.clone(),
@@ -3591,13 +3740,14 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
             crate::application::ConversationWiring {
                 commands: Some(paused_commands),
                 thread_reports: Some(paused_reports),
+                ownership: Some(ownership),
                 ..Default::default()
             }
         });
         let observed = observed.unwrap();
         let retained = retained.unwrap();
         let reports = reports.unwrap();
-        bind(&service, &storage, &root, true).await;
+        recover_owned(&service, &root).await;
         assert_eq!(service.resume_thread_reports().await.unwrap(), 1);
         assert_report_poll_retains(&service, &parent, &observed, &reports, &retained).await;
         assert!(
@@ -3788,16 +3938,18 @@ async fn restored_report_successor(active: bool, person_command: Option<ReportPe
         let provider = Arc::new(ProviderFactory::default());
         provider.turn_cancel.store(true, Ordering::SeqCst);
         let mut reports = None;
+        let (ownership, _built_coord) = ownership_wiring(&root, true, 32, None);
         let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, _| {
             let store = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
             reports = Some(store.clone());
             crate::application::ConversationWiring {
                 thread_reports: Some(store),
+                ownership: Some(ownership),
                 ..Default::default()
             }
         });
         let reports = reports.unwrap();
-        bind(&service, &storage, &root, true).await;
+        recover_owned(&service, &root).await;
         opened(&service, &provider, &parent).await;
         let p = hold_turn(&service, &provider, &parent, "before-restart").await;
         let child_id = child(&service, &parent, "before-restart", "create-reporter").await;
@@ -3894,6 +4046,7 @@ async fn restored_report_successor(active: bool, person_command: Option<ReportPe
     provider.turn_cancel.store(true, Ordering::SeqCst);
     let mut retained = None;
     let mut reports = None;
+    let (ownership, _built_coord) = ownership_wiring(&root, true, 32, None);
     let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |_, _| {
         let retained_store =
             Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
@@ -3906,12 +4059,13 @@ async fn restored_report_successor(active: bool, person_command: Option<ReportPe
         reports = Some(paused_reports.clone());
         crate::application::ConversationWiring {
             thread_reports: Some(paused_reports),
+            ownership: Some(ownership),
             ..Default::default()
         }
     });
     let retained = retained.unwrap();
     let reports = reports.unwrap();
-    bind(&service, &storage, &root, true).await;
+    recover_owned(&service, &root).await;
     let admission = service.thread_admission(&parent).await;
     let live = service.resolve(&parent, &caller("reopen")).await.unwrap();
     let (release_parent, gate) = oneshot::channel();
@@ -4205,12 +4359,14 @@ async fn a_chat_waiting_for_its_machine_holds_up_no_other_chats_send_or_stop() {
     });
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture_in(
+    let (service, storage, metadata, _) = bound_fixture_with_capacity(
         &root,
         provider.clone(),
         (environment.clone() as Arc<dyn Environment>).into(),
-    );
-    bind(&service, &storage, &root, true).await;
+        true,
+        32,
+    )
+    .await;
     let ready = id();
     opened(&service, &provider, &ready).await;
     let held = hold_turn(&service, &provider, &ready, "ready-turn").await;
@@ -4300,8 +4456,8 @@ async fn every_thread_of_a_family_shares_one_admission_and_no_other_chat_does() 
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    let coordinator = bind(&service, &storage, &root, true).await;
+    let (service, storage, metadata, coordinator) =
+        bound_fixture(&root, provider.clone(), true).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -4383,13 +4539,20 @@ fn owned_stop_export_and_submission_share_one_admission_order() {
             let provider = Arc::new(ProviderFactory::default());
             provider.turn_cancel.store(true, Ordering::SeqCst);
             let policy = Arc::new(ObservedPolicy::default());
-            let (service, storage, metadata) = fixture_admitted_by(
+            let (ownership, _) = ownership_wiring(&root, true, 32, None);
+            let (service, storage, metadata) = fixture_saving_through_wired(
                 &root,
                 provider.clone(),
                 crate::conversation_test_support::in_process_environment(),
                 policy.clone(),
+                ProviderSessionErasers::default(),
+                |storage| storage,
+                |_, _| crate::application::ConversationWiring {
+                    ownership: Some(ownership),
+                    ..Default::default()
+                },
             );
-            bind(&service, &storage, &root, true).await;
+            recover_owned(&service, &root).await;
             let parent = id();
             opened(&service, &provider, &parent).await;
             let held = hold_turn(&service, &provider, &parent, "order-parent").await;

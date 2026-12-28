@@ -2362,7 +2362,22 @@ pub fn mode_fixture() -> (
     Arc<RecordingModeExecutionAudit>,
     Arc<RecordingModeAudit>,
 ) {
-    mode_fixture_with_summaries(Arc::new(MemorySummaries::default()))
+    mode_fixture_with_wiring(crate::application::ConversationWiring::default())
+}
+pub fn mode_fixture_with_wiring(
+    wiring: crate::application::ConversationWiring,
+) -> (
+    ConversationService,
+    Arc<ProviderFactory>,
+    Arc<MemoryRepository>,
+    Arc<RecordingModeExecutionAudit>,
+    Arc<RecordingModeAudit>,
+) {
+    mode_fixture_with_storage_and_wiring(
+        Arc::new(MemorySummaries::default()),
+        Arc::new(InMemoryStorage::new()),
+        wiring,
+    )
 }
 pub fn mode_fixture_with_summaries(
     summaries: Arc<MemorySummaries>,
@@ -2385,11 +2400,28 @@ pub fn mode_fixture_with_storage(
     Arc<RecordingModeExecutionAudit>,
     Arc<RecordingModeAudit>,
 ) {
+    mode_fixture_with_storage_and_wiring(
+        summaries,
+        storage,
+        crate::application::ConversationWiring::default(),
+    )
+}
+pub fn mode_fixture_with_storage_and_wiring(
+    summaries: Arc<MemorySummaries>,
+    storage: Arc<dyn SessionStorage>,
+    wiring: crate::application::ConversationWiring,
+) -> (
+    ConversationService,
+    Arc<ProviderFactory>,
+    Arc<MemoryRepository>,
+    Arc<RecordingModeExecutionAudit>,
+    Arc<RecordingModeAudit>,
+) {
     let provider = Arc::new(ProviderFactory::default());
     let repository = Arc::new(MemoryRepository::default());
     let execution_audit = Arc::new(RecordingModeExecutionAudit::default());
     let mode_audit = Arc::new(RecordingModeAudit::default());
-    let service = ConversationService::new(
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -2414,6 +2446,7 @@ pub fn mode_fixture_with_storage(
         },
         ConversationLimits::default(),
         None,
+        wiring,
     )
     .unwrap();
     (service, provider, repository, execution_audit, mode_audit)
@@ -3695,46 +3728,62 @@ impl crate::application::SettingsAudit for RecordingSettingsAudit {
     }
 }
 
-pub fn bind_memory_chat_artifacts(
-    service: &crate::application::ConversationService,
-) -> (
+#[derive(Clone, Default)]
+pub struct BuiltArtifacts(
+    std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<nessa_chat_artifacts::ChatArtifacts>>>>,
+);
+
+impl BuiltArtifacts {
+    pub fn set(&self, artifacts: std::sync::Arc<nessa_chat_artifacts::ChatArtifacts>) {
+        *self.0.lock().unwrap() = Some(artifacts);
+    }
+
+    pub fn get(&self) -> std::sync::Arc<nessa_chat_artifacts::ChatArtifacts> {
+        self.0
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("chat_parts wiring ran during ConversationService::with_wiring")
+    }
+}
+
+pub fn memory_chat_artifacts_wiring() -> (
     nessa_artifacts::application::ArtifactStore,
-    std::sync::Arc<nessa_chat_artifacts::ChatArtifacts>,
+    crate::application::ChatPartsWiring,
+    BuiltArtifacts,
 ) {
     let store = nessa_artifacts::application::ArtifactStore::new(
         std::sync::Arc::new(nessa_artifacts::infrastructure::MemoryRecords::default()),
         std::sync::Arc::new(nessa_artifacts::infrastructure::MemoryBytes::default()),
     );
-    let artifacts = bind_artifact_store(service, store.clone());
-    (store, artifacts)
+    let (wiring, built) = artifact_store_wiring(store.clone());
+    (store, wiring, built)
 }
 
-pub fn bind_memory_artifacts(
-    service: &crate::application::ConversationService,
-) -> nessa_artifacts::application::ArtifactStore {
-    bind_memory_chat_artifacts(service).0
-}
-
-pub fn bind_artifact_store(
-    service: &crate::application::ConversationService,
+pub fn artifact_store_wiring(
     store: nessa_artifacts::application::ArtifactStore,
-) -> std::sync::Arc<nessa_chat_artifacts::ChatArtifacts> {
+) -> (crate::application::ChatPartsWiring, BuiltArtifacts) {
     use nessa_docs::application::{DocPorts, LiveDocs};
     use nessa_docs::infrastructure::{ArtifactVersions, WallClock, YrsMerge};
     use nessa_docs::stand_ins::{MemoryAccess, MemoryDocLog};
     use std::sync::Arc;
-    let artifacts = Arc::new(nessa_chat_artifacts::ChatArtifacts::new(service.facts()));
-    artifacts.bind_live_docs(Arc::new(LiveDocs::new(DocPorts {
-        merge: Arc::new(YrsMerge),
-        log: Arc::new(MemoryDocLog::default()),
-        versions: Arc::new(ArtifactVersions::new(store.clone())),
-        access: Arc::new(MemoryAccess::default()),
-        clock: Arc::new(WallClock),
-        document_bytes: nessa_chat_artifacts::MAX_DOCUMENT_BYTES,
-    })));
-    artifacts.bind_artifacts(store, [0xaa; 16]);
-    service.bind_chat_parts(artifacts.clone());
-    artifacts
+    let built = BuiltArtifacts::default();
+    let sink = built.0.clone();
+    let wiring = crate::application::ChatPartsWiring::new(move |facts| {
+        let artifacts = Arc::new(nessa_chat_artifacts::ChatArtifacts::new(facts));
+        artifacts.bind_live_docs(Arc::new(LiveDocs::new(DocPorts {
+            merge: Arc::new(YrsMerge),
+            log: Arc::new(MemoryDocLog::default()),
+            versions: Arc::new(ArtifactVersions::new(store.clone())),
+            access: Arc::new(MemoryAccess::default()),
+            clock: Arc::new(WallClock),
+            document_bytes: nessa_chat_artifacts::MAX_DOCUMENT_BYTES,
+        })));
+        artifacts.bind_artifacts(store, [0xaa; 16]);
+        *sink.lock().unwrap() = Some(artifacts.clone());
+        artifacts
+    });
+    (wiring, built)
 }
 
 pub async fn publish_named(

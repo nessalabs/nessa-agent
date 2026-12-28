@@ -6,9 +6,16 @@ pub(super) async fn library() -> SubscriptionFixture {
 }
 
 async fn without_folders() -> SubscriptionFixture {
-    let mut fixture = SubscriptionFixture::new().await;
-    let (_store, artifacts) =
-        crate::conversation_test_support::bind_memory_chat_artifacts(&fixture.service);
+    let (_store, chat_parts, built_artifacts) =
+        crate::conversation_test_support::memory_chat_artifacts_wiring();
+    let mut fixture = SubscriptionFixture::new_with_wiring(|_, _| {
+        crate::conversation::application::ConversationWiring {
+            chat_parts: Some(chat_parts),
+            ..Default::default()
+        }
+    })
+    .await;
+    let artifacts = built_artifacts.get();
     fixture.state = with_follows(fixture.state.with_artifacts(artifacts), None);
     let allowed = nessa_types::permissions::person_and(&[]);
     grants(&fixture.authority, &allowed);

@@ -87,6 +87,7 @@ async fn stopped_source_reply_claim(resume_source: bool) {
     provider.turn_cancel.store(true, Ordering::SeqCst);
     let mut receipts = None;
     let mut reports = None;
+    let (ownership, _) = super::parent_stop::ownership_wiring(&root, true, 32, None);
     let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |storage, _| {
         let wrapped = Arc::new(Receipts {
             storage: storage.clone(),
@@ -101,12 +102,13 @@ async fn stopped_source_reply_claim(resume_source: bool) {
             commands: Some(wrapped),
             agent_tool_audit: Some(Arc::new(Audit::default())),
             thread_reports: Some(report_store),
+            ownership: Some(ownership),
             ..Default::default()
         }
     });
     let receipts = receipts.unwrap();
     let reports = reports.unwrap();
-    super::parent_stop::bind(&service, &storage, &root, true).await;
+    super::parent_stop::recover_owned(&service, &root).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let release_parent = hold_turn(&service, &provider, &parent, "source-turn").await;

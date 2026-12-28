@@ -40,12 +40,12 @@ struct Real {
 impl Real {
     fn new() -> Self {
         let audit = Arc::new(RecordingSettingsAudit::default());
+        let boxes = Arc::new(Boxes::default());
         let kept = OnDisk::with_wiring(ConversationWiring {
             settings_audit: Some(audit),
+            home_boxes: Some(boxes.clone()),
             ..Default::default()
         });
-        let boxes = Arc::new(Boxes::default());
-        kept.service.bind_home_boxes(boxes.clone());
         Self {
             projects: ServiceProjects(kept.service.clone()),
             boxes,

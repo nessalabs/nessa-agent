@@ -269,11 +269,6 @@ async fn remote_end_cannot_acknowledge_an_unattempted_hosted_executable_guard() 
         state: state.clone(),
     });
     let environment: Arc<dyn Environment> = Arc::new(RemoteEnvironment(host));
-    let (mut service, storage, metadata) = fixture_in(
-        &root,
-        Arc::new(ProviderFactory::default()),
-        environment.into(),
-    );
     let held = Arc::new(AtomicUsize::new(0));
     let attempts = Arc::new(AtomicUsize::new(0));
     let allow = Arc::new(AtomicBool::new(false));
@@ -287,9 +282,18 @@ async fn remote_end_cannot_acknowledge_an_unattempted_hosted_executable_guard() 
         }),
     )
     .unwrap();
-    Arc::get_mut(&mut service.inner).unwrap().agents =
-        only(Arc::new(provider(directory.path(), executable)));
-    let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
+    let (ownership, built) = ownership_wiring(&root, true, 1, None);
+    let (service, storage, metadata) = fixture_in_with_agents_and_wiring(
+        &root,
+        only(Arc::new(provider(directory.path(), executable))),
+        environment.into(),
+        |_, _| crate::application::ConversationWiring {
+            ownership: Some(ownership),
+            ..Default::default()
+        },
+    );
+    recover_owned(&service, &root).await;
+    let coordinator = built.lock().unwrap().take().unwrap();
     let target = id();
     service
         .create(

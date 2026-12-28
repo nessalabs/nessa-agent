@@ -325,25 +325,30 @@ async fn unavailable_stop_receipts_cannot_acknowledge_a_declined_failed_report()
         observing: AtomicBool::new(false),
         observed: AtomicBool::new(false),
     });
+    let audit_dir = directory.path().join("audit");
     let (service, provider, _, _) = fixture_with_wiring(
         ConversationLimits::default(),
         crate::application::ConversationWiring {
             thread_reports: Some(store.clone()),
             commands: Some(commands.clone()),
+            ownership: Some(crate::application::OwnershipWiring::new(
+                move |factory| {
+                    OwnershipCoordinator::new(OwnershipDependencies {
+                        store: Arc::new(MemoryOwnershipStore::new()),
+                        audit: Arc::new(
+                            DurableOwnershipAudit::new(audit_dir, Arc::new(TestClock)).unwrap(),
+                        ),
+                        factory,
+                        room: Arc::new(LiveCapacity::new(1)),
+                    })
+                },
+                true,
+                None,
+            )),
             ..Default::default()
         },
     );
-    let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
-        store: Arc::new(MemoryOwnershipStore::new()),
-        audit: Arc::new(
-            DurableOwnershipAudit::new(directory.path().join("audit"), Arc::new(TestClock))
-                .unwrap(),
-        ),
-        factory: service.owned_thread_factory(),
-        room: Arc::new(LiveCapacity::new(1)),
-    });
-    coordinator.resume().await.unwrap();
-    service.bind_owned_threads(coordinator, true).unwrap();
+    service.resume_owned_threads().await.unwrap();
     let child = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     let parent = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     let caller = ConversationCaller {

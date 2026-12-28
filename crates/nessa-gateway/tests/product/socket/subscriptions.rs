@@ -2095,8 +2095,13 @@ async fn a_drive_grant_lowered_revoked_or_unpaired_drives_no_more() {
 
 #[tokio::test]
 async fn a_granted_device_is_told_its_conversation_was_deleted() {
-    let fixture = SubscriptionFixture::new().await;
-    fixture.service.disable_artifacts();
+    let fixture = SubscriptionFixture::new_with_wiring(|_, _| {
+        crate::conversation::application::ConversationWiring {
+            chat_parts: Some(crate::conversation::application::ChatPartsWiring::disabled()),
+            ..Default::default()
+        }
+    })
+    .await;
     fixture.turn("first").await;
     let fixture = fixture.with_devices(this_device(true));
     fixture
@@ -2686,8 +2691,13 @@ async fn message_status_finds_the_callers_own_note_by_its_request() {
 #[tokio::test]
 async fn a_note_outside_its_bounds_or_on_a_deleted_conversation_is_refused() {
     use nessa_agent_ports::agent_execution::sessions::NoteText;
-    let fixture = SubscriptionFixture::new().await;
-    fixture.service.disable_artifacts();
+    let fixture = SubscriptionFixture::new_with_wiring(|_, _| {
+        crate::conversation::application::ConversationWiring {
+            chat_parts: Some(crate::conversation::application::ChatPartsWiring::disabled()),
+            ..Default::default()
+        }
+    })
+    .await;
     fixture.turn("first").await;
     let longest = "x".repeat(NoteText::MAX_BYTES);
     let over = "x".repeat(NoteText::MAX_BYTES + 1);

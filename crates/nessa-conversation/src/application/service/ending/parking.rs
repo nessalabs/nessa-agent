@@ -61,7 +61,7 @@ impl ConversationService {
     }
 
     pub fn thread_creator(&self, child: &ConversationId) -> Option<String> {
-        let ownership = self.inner.ownership.get()?;
+        let ownership = self.inner.ownership.as_ref()?;
         let session = SessionId::new(child.to_string()).ok()?;
         ownership
             .coordinator

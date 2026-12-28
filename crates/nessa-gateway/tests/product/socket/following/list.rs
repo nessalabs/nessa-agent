@@ -594,11 +594,11 @@ async fn spec_follow_030_a_chat_that_moves_to_a_team_and_back_stays_listed() {
         },
         move |_, _| crate::conversation::application::ConversationWiring {
             group_closure: Some(closure),
+            chat_parts: Some(crate::conversation::application::ChatPartsWiring::disabled()),
             ..Default::default()
         },
     )
     .await;
-    fixture.service.disable_artifacts();
     let me = fixture.session.context().clone();
     let mine = Owner::person(me.organization_id().clone(), me.principal_id().clone());
     let theirs = Owner::new(me.organization_id().clone(), OwnerRef::Group(team));

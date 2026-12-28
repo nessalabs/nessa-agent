@@ -9,9 +9,13 @@ use nessa_artifacts::infrastructure::{
 };
 use nessa_auth_ports::domain::{GroupId, OrganizationId, Owner, OwnerRef};
 use nessa_chat_artifacts::{FoldersPage, LibraryChange};
-use nessa_conversation::application::{ConversationCaller, ConversationLimits};
+use nessa_conversation::application::{
+    ConversationCaller, ConversationLimits, ConversationService, ConversationWiring,
+};
 use nessa_conversation::domain::ChannelId;
-use nessa_conversation_stores::conversation_test_support::{bind_artifact_store, fixture};
+use nessa_conversation_stores::conversation_test_support::{
+    artifact_store_wiring, fixture, fixture_with_wiring,
+};
 use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{Caller, LaneSizes, Lanes, Refusal, WayIn};
 use nessa_gateway_frame_core::Happened;
@@ -32,6 +36,7 @@ const CHANGES: [&str; 4] = [
 
 struct Gateway {
     areas: WayIn<StandInWire>,
+    _service: Option<ConversationService>,
 }
 
 struct Door(Result<(), SharedRefusal>);
@@ -55,6 +60,7 @@ impl Gateway {
         };
         Self {
             areas: WayIn::new(area.routes(), StandInWire::default()),
+            _service: None,
         }
     }
 
@@ -131,12 +137,20 @@ fn changing(method: &str, folder: &str) -> Value {
 }
 
 fn real() -> (Gateway, Faults<RecordsFault>) {
-    let (service, ..) = fixture(ConversationLimits::default());
     let faults = Faults::default();
     let records = FaultyRecords::new(Arc::new(MemoryRecords::default()), faults.clone());
     let store = ArtifactStore::new(Arc::new(records), Arc::new(MemoryBytes::default()));
-    let artifacts = bind_artifact_store(&service, store);
-    (over(artifacts), faults)
+    let (chat_parts, built_artifacts) = artifact_store_wiring(store);
+    let (service, ..) = fixture_with_wiring(
+        ConversationLimits::default(),
+        ConversationWiring {
+            chat_parts: Some(chat_parts),
+            ..ConversationWiring::default()
+        },
+    );
+    let mut gateway = over(built_artifacts.get());
+    gateway._service = Some(service);
+    (gateway, faults)
 }
 
 fn over(artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>) -> Gateway {

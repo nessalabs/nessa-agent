@@ -109,7 +109,8 @@ fn accepted_child_crash_probe() {
         .unwrap()
         .block_on(async {
             let provider = Arc::new(ProviderFactory::default());
-            let (service, storage, metadata) =
+            let (ownership, _) = ownership_wiring(&root, true, 1, None);
+            let (service, _storage, metadata) =
                 fixture_wired(&root, provider.clone(), |storage, _| {
                     crate::application::ConversationWiring {
                         commands: Some(Arc::new(BeforeChildInitialization {
@@ -118,10 +119,11 @@ fn accepted_child_crash_probe() {
                             attempted: std::env::var("NESSA_CHILD_CRASH_PREFIX").unwrap()
                                 == "attempted",
                         })),
+                        ownership: Some(ownership),
                         ..Default::default()
                     }
                 });
-            bind_with_capacity(&service, &storage, &root, true, 1).await;
+            recover_owned(&service, &root).await;
             let parent = ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap();
             opened(&service, &provider, &parent).await;
             let _hold = hold_turn(&service, &provider, &parent, "parent").await;
@@ -317,6 +319,7 @@ async fn child_crash_recovery(attempted: bool, observation: RecoveryObservation)
         None
     };
     let provider = Arc::new(ProviderFactory::default());
+    let (ownership, built) = ownership_wiring(&root, true, 1, None);
     let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |storage, _| {
         if let Some(observed) = preloaded {
             let commands = alternate_commands
@@ -328,14 +331,19 @@ async fn child_crash_recovery(attempted: bool, observation: RecoveryObservation)
                     commands,
                     receipt: observed,
                 })),
+                ownership: Some(ownership),
                 ..Default::default()
             }
         } else {
-            crate::application::ConversationWiring::default()
+            crate::application::ConversationWiring {
+                ownership: Some(ownership),
+                ..Default::default()
+            }
         }
     });
     assert!(metadata.load(&target).await.unwrap().is_none());
-    let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
+    recover_owned(&service, &root).await;
+    let coordinator = built.lock().unwrap().take().unwrap();
     let recovered = coordinator.lifetime_state(&lifetime);
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 0);
     let parent = ConversationId::new("00000000-0000-4000-8000-000000000003").unwrap();
@@ -369,13 +377,16 @@ async fn child_crash_recovery(attempted: bool, observation: RecoveryObservation)
             "only the new parent and legitimate new child open"
         );
         let provider = Arc::new(ProviderFactory::default());
+        let (ownership, built) = ownership_wiring(&root, true, 1, None);
         let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |storage, _| {
             crate::application::ConversationWiring {
                 commands: Some(Arc::new(CreationLookupOnly(storage.clone()))),
+                ownership: Some(ownership),
                 ..Default::default()
             }
         });
-        let restored = bind_with_capacity(&service, &storage, &root, true, 1).await;
+        recover_owned(&service, &root).await;
+        let restored = built.lock().unwrap().take().unwrap();
         assert_eq!(
             restored.lifetime_state(&lifetime),
             Some(LifetimeState::Closed)
@@ -501,9 +512,14 @@ async fn closing_recovery_after_rebind(withheld: bool) {
     } else {
         environment.inner.clone()
     };
-    let (service, storage, metadata) =
-        fixture_in(&root, provider.clone(), environment_port.clone().into());
-    let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
+    let (service, storage, metadata, coordinator) = bound_fixture_with_capacity(
+        &root,
+        provider.clone(),
+        environment_port.clone().into(),
+        true,
+        1,
+    )
+    .await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -553,7 +569,43 @@ async fn closing_recovery_after_rebind(withheld: bool) {
     assert_eq!(original.cause, Some(LifetimeCause::HostClose));
     drop(coordinator);
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture_in(&root, provider.clone(), environment_port.into());
+    let room = Arc::new(LiveCapacity::new(1));
+    let built_coordinator = Arc::new(std::sync::Mutex::new(None));
+    let coordinator_sink = built_coordinator.clone();
+    let ownership_root = root.clone();
+    let ownership_room = room.clone();
+    let (service, storage, metadata) =
+        fixture_in_wired(&root, provider.clone(), environment_port.into(), |_, _| {
+            crate::application::ConversationWiring {
+                ownership: Some(crate::application::OwnershipWiring::new(
+                    move |factory| {
+                        let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
+                            store: Arc::new(
+                                SqliteOwnershipStore::open(
+                                    &ownership_root.join("ownership.sqlite3"),
+                                )
+                                .unwrap(),
+                            ),
+                            audit: Arc::new(
+                                DurableOwnershipAudit::new(
+                                    ownership_root.join("ownership-audit"),
+                                    Arc::new(TestClock),
+                                )
+                                .unwrap(),
+                            ),
+                            factory,
+                            room: ownership_room,
+                        });
+                        *coordinator_sink.lock().unwrap() = Some(coordinator.clone());
+                        coordinator
+                    },
+                    true,
+                    None,
+                )),
+                ..Default::default()
+            }
+        });
+    let coordinator = built_coordinator.lock().unwrap().take().unwrap();
     if withheld {
         let (committed, _) = service.committed_with_order(&child_id).await.unwrap();
         assert!(
@@ -574,23 +626,11 @@ async fn closing_recovery_after_rebind(withheld: bool) {
             "the actual lease history retains lost cleanup acknowledgement"
         );
     }
-    let room = Arc::new(LiveCapacity::new(1));
-    let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
-        store: Arc::new(SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap()),
-        audit: Arc::new(
-            DurableOwnershipAudit::new(root.join("ownership-audit"), Arc::new(TestClock)).unwrap(),
-        ),
-        factory: service.owned_thread_factory(),
-        room: room.clone(),
-    });
-    coordinator.resume().await.unwrap();
+    service.resume_owned_threads().await.unwrap();
     assert!(matches!(
         coordinator.end_lifetime(command()).await,
         Err(OwnershipFailure::Incomplete)
     ));
-    service
-        .bind_owned_threads(coordinator.clone(), true)
-        .unwrap();
     let snapshot = owned.read().await.unwrap();
     assert!(metadata
         .load(&child_id)
@@ -682,8 +722,8 @@ async fn a_parent_hears_that_a_child_ended_when_it_is_cleaned_up_without_opening
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     let environment = crate::infrastructure::in_process_environment;
-    let (service, storage, metadata) = fixture_in(&root, provider.clone(), environment().into());
-    let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
+    let (service, storage, metadata, coordinator) =
+        bound_fixture_with_capacity(&root, provider.clone(), environment().into(), true, 1).await;
     let parent = id();
     opened(&service, &provider, &parent).await;
     let spawning = hold_turn(&service, &provider, &parent, "parent").await;
@@ -731,10 +771,12 @@ async fn a_parent_hears_that_a_child_ended_when_it_is_cleaned_up_without_opening
 
     let provider = Arc::new(ProviderFactory::default());
     let reports = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
+    let (ownership, built) = ownership_wiring(&root, true, 1, None);
     let (service, storage, metadata) =
         fixture_in_wired(&root, provider.clone(), environment().into(), |_, _| {
             crate::application::ConversationWiring {
                 thread_reports: Some(reports.clone()),
+                ownership: Some(ownership),
                 ..Default::default()
             }
         });
@@ -753,7 +795,8 @@ async fn a_parent_hears_that_a_child_ended_when_it_is_cleaned_up_without_opening
         .await
         .unwrap();
     service.resume_thread_reports().await.unwrap();
-    let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
+    recover_owned(&service, &root).await;
+    let coordinator = built.lock().unwrap().take().unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(provider.messages.lock().unwrap().is_empty());
 

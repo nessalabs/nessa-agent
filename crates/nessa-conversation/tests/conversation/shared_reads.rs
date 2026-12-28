@@ -173,14 +173,21 @@ async fn a_person_a_chat_is_shared_with_reads_it_without_opening_it_and_changes_
 
 #[tokio::test]
 async fn spec_artstore_011_a_share_reads_only_through_a_live_link() {
-    use crate::conversation_test_support::{bind_memory_chat_artifacts, publish_named};
+    use crate::conversation_test_support::{memory_chat_artifacts_wiring, publish_named};
     use nessa_agent_ports::agent_execution::{permissions::ActionContext, sessions::ArtifactId};
     let policy = CedarConversationAccessPolicy::new()
         .unwrap()
         .with_groups(Arc::new(Members))
         .with_shares(Arc::new(SharedWithKai));
-    let (service, _provider) = fixture_with_policy(Arc::new(policy));
-    let (store, artifacts) = bind_memory_chat_artifacts(&service);
+    let (store, chat_parts, built_artifacts) = memory_chat_artifacts_wiring();
+    let (service, _provider) = fixture_with_policy_and_wiring(
+        Arc::new(policy),
+        crate::application::ConversationWiring {
+            chat_parts: Some(chat_parts),
+            ..Default::default()
+        },
+    );
+    let artifacts = built_artifacts.get();
     let id = ConversationId::new(&uuid::Uuid::from_u128(83).to_string()).unwrap();
     service
         .create(

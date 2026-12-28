@@ -303,11 +303,11 @@ fn harness_inner(member: Option<(PrincipalId, GroupId)>, deny_rule_commits: bool
                 folders,
             }),
             decision_helper_hook: Some(hook.clone()),
+            chat_parts: Some(crate::application::ChatPartsWiring::disabled()),
             ..Default::default()
         },
     )
     .unwrap();
-    service.disable_artifacts();
     Harness {
         _dir: dir,
         store,

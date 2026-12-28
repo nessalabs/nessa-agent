@@ -7,7 +7,7 @@ use nessa_builders::{
     domain::{PageHosts, PagesProblem},
     infrastructure::{DurableBuildersAudit, SqlReleaseRecords, UnixMilliseconds, WirePages},
 };
-use nessa_conversation::application::ConversationService;
+use nessa_conversation::application::AgentPages;
 use nessa_data::SqlStore;
 use nessa_gateway_cloud::nessa_cloud::{
     builders::{ArtifactShelf, BuildersGate, PageKeysNotReady, PublishedReleases},
@@ -34,6 +34,7 @@ pub(super) struct Shared {
 pub(super) struct Composed {
     pub(super) pages: Arc<Pages>,
     pub(super) builders: Option<Arc<dyn PageBuilding>>,
+    pub(super) agent_pages: Arc<dyn AgentPages>,
 }
 
 pub(super) struct Inputs<'a> {
@@ -41,7 +42,6 @@ pub(super) struct Inputs<'a> {
     pub(super) accounts: Arc<SignedInAccounts>,
     pub(super) account_key: Option<Arc<AccountKeeper>>,
     pub(super) pages_url: Url,
-    pub(super) conversations: Arc<ConversationService>,
     pub(super) artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>,
     pub(super) approvers: Approvers,
     pub(super) builders_store: Option<SqlStore>,
@@ -56,7 +56,6 @@ pub(super) fn compose(
         accounts,
         account_key,
         pages_url,
-        conversations,
         artifacts,
         approvers,
         builders_store,
@@ -91,11 +90,11 @@ pub(super) fn compose(
         )),
         entropy: Arc::new(SystemRandomness),
     }));
-    conversations.bind_agent_pages(Arc::new(PagesForAgents::new(
+    let agent_pages: Arc<dyn AgentPages> = Arc::new(PagesForAgents::new(
         pages.clone(),
         approvers,
         pages_url.clone(),
-    )));
+    ));
     let builders = builders_store.map(|store| {
         let records = Arc::new(SqlReleaseRecords::new(store));
         let now: UnixMilliseconds = Arc::new(|| SystemClock.unix_milliseconds());
@@ -129,5 +128,9 @@ pub(super) fn compose(
         });
         building
     });
-    Some(Composed { pages, builders })
+    Some(Composed {
+        pages,
+        builders,
+        agent_pages,
+    })
 }

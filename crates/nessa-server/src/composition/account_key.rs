@@ -33,6 +33,7 @@ pub(super) struct Inputs<'a> {
     pub(super) scheduler: &'a dyn nessa_deployment::application::Scheduler,
 }
 
+#[derive(Clone)]
 pub(super) struct AccountKey {
     pub(super) parts: Arc<AccountKeyParts>,
     pub(super) keys: Arc<AccountKeys>,

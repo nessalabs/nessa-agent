@@ -32,6 +32,9 @@ async fn a_box_that_is_a_home_is_not_deleted_and_only_a_held_box_becomes_one() {
     let private = directory.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
     let channels = Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap());
+    let world = World::new();
+    let boxes = world.boxes.clone();
+    bind_channel_box_homes(channels.clone(), &boxes);
     let (service, _, _, _) =
         nessa_conversation_stores::conversation_test_support::fixture_with_wiring(
             Default::default(),
@@ -40,6 +43,7 @@ async fn a_box_that_is_a_home_is_not_deleted_and_only_a_held_box_becomes_one() {
                     store: channels.clone(),
                     folders: Arc::new(LocalChannelFolders::new(&private, None).unwrap()),
                 }),
+                home_boxes: Some(held_cloud_boxes(&boxes)),
                 settings_audit: Some(Arc::new(
                     nessa_conversation_stores::conversation_test_support::RecordingSettingsAudit::default(),
                 )),
@@ -76,9 +80,6 @@ async fn a_box_that_is_a_home_is_not_deleted_and_only_a_held_box_becomes_one() {
         )
         .await
         .unwrap();
-    let world = World::new();
-    let boxes = world.boxes.clone();
-    bind_box_homes(&service, &boxes);
     let held = CloudBoxId::parse("0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40").unwrap();
     world.create(&held).await.unwrap();
     *world.vault.0.lock().unwrap() = Err(Failure::NotConfigured);

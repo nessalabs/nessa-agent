@@ -1,14 +1,17 @@
 use crate::workspaces::application::{BoxFuture, BoxHomes, CloudBoxes};
 use crate::workspaces::domain::{CloudBoxError, CloudBoxId};
 use nessa_conversation::application::{
-    ConversationError, ConversationFuture, ConversationService, HomeBoxHold, HomeBoxes,
+    ChannelStore, ConversationError, ConversationFuture, HomeBoxHold, HomeBoxes,
 };
 use nessa_conversation::domain::PlaceBox;
 use std::sync::{Arc, Weak};
 
-pub fn bind_box_homes(service: &ConversationService, boxes: &Arc<CloudBoxes>) {
-    service.bind_home_boxes(Arc::new(HeldCloudBoxes(Arc::downgrade(boxes))));
-    boxes.bind_homes(Arc::new(ChannelBoxHomes(service.clone())));
+pub fn held_cloud_boxes(boxes: &Arc<CloudBoxes>) -> Arc<dyn HomeBoxes> {
+    Arc::new(HeldCloudBoxes(Arc::downgrade(boxes)))
+}
+
+pub fn bind_channel_box_homes(channels: Arc<dyn ChannelStore>, boxes: &Arc<CloudBoxes>) {
+    boxes.bind_homes(Arc::new(ChannelBoxHomes(channels)));
 }
 
 struct HeldCloudBoxes(Weak<CloudBoxes>);
@@ -33,7 +36,7 @@ impl HomeBoxes for HeldCloudBoxes {
     }
 }
 
-struct ChannelBoxHomes(ConversationService);
+struct ChannelBoxHomes(Arc<dyn ChannelStore>);
 
 impl BoxHomes for ChannelBoxHomes {
     fn is_home<'a>(&'a self, box_id: &'a CloudBoxId) -> BoxFuture<'a, Result<bool, CloudBoxError>> {

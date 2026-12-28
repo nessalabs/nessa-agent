@@ -556,15 +556,19 @@ impl Guest {
 
 #[tokio::test]
 async fn spec_artstore_029_a_guest_follows_through_the_shared_chat() {
+    let (_store, chat_parts, built_artifacts) =
+        crate::conversation_test_support::memory_chat_artifacts_wiring();
     let Linked {
         mut fixture,
         state,
         org,
         journal: _journal,
         ..
-    } = linked().await;
-    let (_store, artifacts) =
-        crate::conversation_test_support::bind_memory_chat_artifacts(&fixture.service);
+    } = linked_with_wiring(|_, _, wiring| {
+        wiring.chat_parts = Some(chat_parts);
+    })
+    .await;
+    let artifacts = built_artifacts.get();
     fixture.state = with_follows(fixture.state.with_artifacts(artifacts.clone()), None);
     let state = crate::product::library_door::tests::with_work_follows(
         state.with_artifacts(artifacts),

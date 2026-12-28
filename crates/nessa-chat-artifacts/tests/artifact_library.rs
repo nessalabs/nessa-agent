@@ -39,8 +39,8 @@ use nessa_conversation::application::{
 use nessa_conversation::domain::{ChannelId, ChannelPath, ProviderSessionErasure};
 use nessa_conversation_core::ConversationId;
 use nessa_conversation_stores::conversation_test_support::{
-    bind_artifact_store, bind_memory_chat_artifacts, AcceptingAudit, AcceptingCreationAudit,
-    AcceptingDeletionAudit, AcceptingModeAudit, Provider, ProviderFactory, RecordingFileLinkAudit,
+    artifact_store_wiring, AcceptingAudit, AcceptingCreationAudit, AcceptingDeletionAudit,
+    AcceptingModeAudit, Provider, ProviderFactory, RecordingFileLinkAudit,
     RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
 use nessa_conversation_stores::infrastructure::{
@@ -242,6 +242,16 @@ impl ConversationAccessPolicyEvaluator for LibraryDenied {
 }
 
 fn library(bound: bool) -> Library {
+    let store = bound.then(|| {
+        ArtifactStore::new(
+            Arc::new(MemoryRecords::default()),
+            Arc::new(MemoryBytes::default()),
+        )
+    });
+    library_with_store(store)
+}
+
+fn library_with_store(bound_store: Option<ArtifactStore>) -> Library {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("gateway");
     nessa_local_storage::create_directory(&root).unwrap();
@@ -261,6 +271,20 @@ fn library(bound: bool) -> Library {
     );
     let mut erasers = ProviderSessionErasers::default();
     erasers.register(AgentId::CLAUDE, Arc::new(Erased));
+    let (store, chat_parts, built_artifacts) = match bound_store {
+        Some(store) => {
+            let (chat_parts, built) = artifact_store_wiring(store.clone());
+            (store, Some(chat_parts), Some(built))
+        }
+        None => (
+            ArtifactStore::new(
+                Arc::new(MemoryRecords::default()),
+                Arc::new(MemoryBytes::default()),
+            ),
+            None,
+            None,
+        ),
+    };
     let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
@@ -289,20 +313,14 @@ fn library(bound: bool) -> Library {
                 store: Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap()),
                 folders: Arc::new(Anywhere(directory.path().to_owned())),
             }),
+            chat_parts,
             ..ConversationWiring::default()
         },
     )
     .unwrap();
-    let (store, artifacts) = if bound {
-        bind_memory_chat_artifacts(&service)
-    } else {
-        (
-            ArtifactStore::new(
-                Arc::new(MemoryRecords::default()),
-                Arc::new(MemoryBytes::default()),
-            ),
-            Arc::new(ChatArtifacts::new(service.facts())),
-        )
+    let artifacts = match built_artifacts {
+        Some(built) => built.get(),
+        None => Arc::new(ChatArtifacts::new(service.facts())),
     };
     Library {
         service,
@@ -1472,17 +1490,15 @@ async fn spec_artstore_013_a_chats_deletion_keeps_or_takes_its_artifacts_and_nev
 }
 
 fn faulty_library() -> (Library, Faults<RecordsFault>) {
-    let mut library = library(false);
     let faults = Faults::default();
-    library.store = ArtifactStore::new(
+    let store = ArtifactStore::new(
         Arc::new(FaultyRecords::new(
             Arc::new(MemoryRecords::default()),
             faults.clone(),
         )),
         Arc::new(MemoryBytes::default()),
     );
-    library.artifacts = bind_artifact_store(&library.service, library.store.clone());
-    (library, faults)
+    (library_with_store(Some(store)), faults)
 }
 
 #[tokio::test]

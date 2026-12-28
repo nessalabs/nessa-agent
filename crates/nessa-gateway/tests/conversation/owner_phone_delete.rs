@@ -86,10 +86,10 @@ async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
         ConversationLimits::default(),
         crate::conversation::application::ConversationWiring {
             commands: Some(command_store()),
+            chat_parts: Some(crate::conversation::application::ChatPartsWiring::disabled()),
             ..Default::default()
         },
     );
-    service.disable_artifacts();
     let clock = Arc::new(FixedClock);
     let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
     let state = ProductRouteState::new(

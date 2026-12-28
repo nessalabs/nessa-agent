@@ -446,7 +446,7 @@ impl ConversationService {
         command: ConversationCaller,
         execution_id: String,
     ) -> Result<MutationReceipt, MutationFailure<ConversationError>> {
-        if self.inner.ownership.get().is_some() {
+        if self.inner.ownership.as_ref().is_some() {
             return self
                 .stop_owned_command(storage, id, access, command, execution_id)
                 .await;
@@ -493,7 +493,7 @@ impl ConversationService {
         binding: MutationBinding,
     ) -> Result<Option<MutationReceipt>, MutationFailure<ConversationError>> {
         let binding = if binding.operation() == MutationOperation::Stop
-            && self.inner.ownership.get().is_some()
+            && self.inner.ownership.as_ref().is_some()
         {
             ensure_live(self, &id, &caller)
                 .await

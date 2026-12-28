@@ -20,7 +20,7 @@ impl ConversationService {
         let mut delegated_by = None;
         let mut ownership_known = false;
         let mut truncated = false;
-        if let Some(ownership) = self.inner.ownership.get() {
+        if let Some(ownership) = self.inner.ownership.as_ref() {
             let coordinator = &ownership.coordinator;
             let session = conversation_session(id);
             if let Some(lifetime) = coordinator

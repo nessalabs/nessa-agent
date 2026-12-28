@@ -252,7 +252,7 @@ impl ConversationService {
         }
         let mut targets = BTreeSet::new();
         if effect {
-            let ownership = self.inner.ownership.get().ok_or_else(unavailable)?;
+            let ownership = self.inner.ownership.as_ref().ok_or_else(unavailable)?;
             if ownership.cascade {
                 let mut pending: Vec<_> = ownership
                     .coordinator
@@ -512,7 +512,7 @@ impl ConversationService {
         execution: &str,
         caller: &ConversationCaller,
     ) -> Result<Option<ActionContext>, ConversationError> {
-        if self.inner.ownership.get().is_none() {
+        if self.inner.ownership.as_ref().is_none() {
             return Ok(None);
         }
         Ok(self
