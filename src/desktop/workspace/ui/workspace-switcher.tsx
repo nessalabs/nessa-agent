@@ -1,13 +1,3 @@
-import { Dialog } from "@nessa-ui/react/dialog"
-import { lazy, Suspense, useEffect, useState } from "react"
-import { hasNativeHost } from "../../../host"
-import {
-  loadAddOrganization,
-  windowHostedReturn,
-  type HostedReturnPort,
-} from "../../devices"
-import { openInBrowser } from "../../settings/adapters/boat-gateway"
-import { useGatewayRegistry } from "../../settings/ui/settings-wiring"
 import { DesktopIcon } from "../../ui/icons"
 import {
   DropdownMenu,
@@ -17,38 +7,17 @@ import {
   MenuLabel,
   MenuSeparator,
 } from "../../ui/menu"
-import type { GatewayRegistryPort } from "../application/gateway-registry"
 import { workspaceConnectionLabel } from "../model/active-workspace"
 import {
   useActiveWorkspace,
   useActiveWorkspaceController,
 } from "./active-workspace-context"
-import { desktopEventBus } from "../../adapters/desktop-event-bus"
+import { openJoinOrganization } from "./join-organization-host"
 import "./workspace-switcher.css"
 
-const LazyAddOrganization = lazy(() =>
-  loadAddOrganization().then((m) => ({ default: m.AddOrganization })),
-)
-const defaultOpenInBrowser = (url: string) => openInBrowser(hasNativeHost())(url)
-
-export interface WorkspaceSwitcherProps {
-  readonly registry?: GatewayRegistryPort
-  readonly hostedReturn?: HostedReturnPort
-  readonly openInBrowser?: (url: string) => void
-}
-
-export function WorkspaceSwitcher({
-  registry: givenRegistry,
-  hostedReturn = windowHostedReturn,
-  openInBrowser: openUrl = defaultOpenInBrowser,
-}: WorkspaceSwitcherProps = {}) {
+export function WorkspaceSwitcher() {
   const activeWorkspace = useActiveWorkspace()
   const controller = useActiveWorkspaceController()
-  const contextRegistry = useGatewayRegistry()
-  const registry = givenRegistry ?? contextRegistry
-  const [joinOpen, setJoinOpen] = useState(false)
-
-  useEffect(() => desktopEventBus.on("join-organization", () => setJoinOpen(true)), [])
 
   if (!activeWorkspace || !controller) return null
 
@@ -118,7 +87,7 @@ export function WorkspaceSwitcher({
           <MenuSeparator />
           <MenuItem
             data-workspace-action="join-organization"
-            onSelect={() => setJoinOpen(true)}
+            onSelect={openJoinOrganization}
           >
             Join an organization…
           </MenuItem>
@@ -134,32 +103,6 @@ export function WorkspaceSwitcher({
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
-
-      {joinOpen ? (
-        <Dialog
-          open
-          size="md"
-          title="Join an organization"
-          titleHidden
-          className="workspace-join-dialog"
-          onOpenChange={(open) => {
-            if (!open) setJoinOpen(false)
-          }}
-        >
-          <Suspense fallback={null}>
-            <LazyAddOrganization
-              registry={registry}
-              hostedReturn={hostedReturn}
-              openInBrowser={openUrl}
-              surface="dialog"
-              onDone={(gatewayId) => {
-                if (gatewayId) controller.joinSucceeded(gatewayId)
-                setJoinOpen(false)
-              }}
-            />
-          </Suspense>
-        </Dialog>
-      ) : null}
     </div>
   )
 }

@@ -15,6 +15,7 @@ import type { GatewayRegistryPort } from "../application/gateway-registry"
 import { LOCAL_GATEWAY_ID, type GatewaySnapshot } from "../model/gateway-id"
 import { desktopEventBus } from "../../adapters/desktop-event-bus"
 import { ActiveWorkspaceProvider } from "./active-workspace-context"
+import { JoinOrganizationHost } from "./join-organization-host"
 import { WorkspaceSwitcher } from "./workspace-switcher"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -131,7 +132,7 @@ it("lists workspaces with connection labels, switches workspace, and signs out o
       <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
         <DesktopIconFamilyProvider>
           <ActiveWorkspaceProvider controller={controller}>
-            <WorkspaceSwitcher registry={registry as unknown as GatewayRegistryPort} />
+            <WorkspaceSwitcher />
           </ActiveWorkspaceProvider>
         </DesktopIconFamilyProvider>
       </ClockProvider>,
@@ -222,7 +223,8 @@ it("[ORGCARD-001|test|dialog-is-the-card] opens the Join Organization dialog on 
       <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
         <DesktopIconFamilyProvider>
           <ActiveWorkspaceProvider controller={controller}>
-            <WorkspaceSwitcher
+            <WorkspaceSwitcher />
+            <JoinOrganizationHost
               registry={registry as unknown as GatewayRegistryPort}
               hostedReturn={hostedReturn}
               openInBrowser={vi.fn()}

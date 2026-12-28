@@ -1,5 +1,12 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import {
+  closeSettings,
+  gateway,
+  mock,
+  openSettings,
+  story,
+  waitFor,
+} from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
 const ORGANIZATION = "https://acme.example.test"
@@ -50,8 +57,12 @@ export default story(
         "boat.getStatus",
         "agent37.getStatus",
         "remoteGateways.list",
+        "organization.getMembershipSource",
+        "groups.list",
       ],
       handle: (method) => {
+        if (method === "organization.getMembershipSource")
+          return { ok: true, payload: { managed: false } }
         if (method === "machines.getOverview") return { ok: true, payload: {} }
         if (method === "remoteGateways.list") return { ok: true, payload: { items: [] } }
         if (method === "boat.getStatus")
@@ -110,6 +121,27 @@ export default story(
       )
       await page.keyboard.press("Escape")
       await dialog.waitFor({ state: "detached" })
+
+      await openSettings(page, abort, "People")
+      await page.locator("[data-join-organization]").click()
+      await dialog.locator(FIELD).waitFor()
+      assert.equal(
+        await dialog.evaluate((panel) => {
+          const settings = document.querySelector<HTMLElement>(".settings")
+          if (!settings) return "settings closed"
+          settings.style.pointerEvents = "auto"
+          const { x, y, width, height } = panel.getBoundingClientRect()
+          const front = document.elementFromPoint(x + width / 2, y + height / 2)
+          settings.style.pointerEvents = ""
+          return panel.contains(front) ? "in front" : "behind settings"
+        }),
+        "in front",
+        "Join an organization opens in front of Settings",
+      )
+      await page.keyboard.press("Escape")
+      await dialog.waitFor({ state: "detached" })
+      assert.equal(await page.locator(".settings").count(), 1, "Settings stays open")
+      await closeSettings(page, abort)
 
       const toggle = page.locator(SIDEBAR_VIEW_TOGGLE).first()
       await waitFor(
