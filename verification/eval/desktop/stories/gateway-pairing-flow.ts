@@ -3,6 +3,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 
 const SIDEBAR_VIEW_TOGGLE = ".sidebar-view-toggle"
 const SIDEBAR_PLACE = ".sidebar-place"
+const DEVICES_BACK = '[data-devices-action="back"]'
 const DEVICES_ADD_ACTION = '[data-devices-action="add"]'
 const DEVICES_ADD_TILE = "[data-devices-add]"
 const DEVICES_GATEWAY_TILE = '[data-devices-add="gateway"]'
@@ -89,7 +90,7 @@ export default story(
     await samePersonCheckbox.uncheck()
     assert.equal(await samePersonCheckbox.isChecked(), false)
 
-    await page.getByRole("button", { name: "Back", exact: true }).click()
+    await page.locator(DEVICES_BACK).click()
     await waitFor(
       () => page.locator(DEVICES_ADD_ACTION).count(),
       (count) => count === 1,

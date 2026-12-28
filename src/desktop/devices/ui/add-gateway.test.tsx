@@ -1,20 +1,29 @@
 // @vitest-environment jsdom
-import { act } from "react"
+import { act, type ComponentProps } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { PairingsCreateResult } from "@nessa/client/internal"
+import { Refusal, type PairingsCreateResult } from "@nessa/client/internal"
 import type {
   GatewayInvitations,
   GatewayPairing,
   PairingScope,
 } from "../adapters/gateway-pairing"
 import * as deviceKey from "../../settings/model/device-key"
-import { AddGateway } from "./add-gateway"
+import { ClockProvider } from "../../../clock"
+import { AddGateway as Page } from "./add-gateway"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 function present<T>(value: T | undefined | null): T {
   if (value == null) throw new Error("Expected test element")
   return value
+}
+
+function AddGateway(props: ComponentProps<typeof Page>) {
+  return (
+    <ClockProvider now={() => 120_001} elapsed={() => 0}>
+      <Page {...props} />
+    </ClockProvider>
+  )
 }
 
 let root: Root
@@ -76,7 +85,7 @@ afterEach(async () => {
 })
 async function mount(onBack = () => {}) {
   await act(async () =>
-    root.render(<AddGateway gateway={gateway} onBack={onBack} port={47651} />),
+    root.render(<AddGateway gateway={gateway} onBack={onBack} port={47651} linking />),
   )
 }
 async function click(text: string) {
@@ -85,6 +94,13 @@ async function click(text: string) {
   )
   expect(button, text).toBeDefined()
   await act(async () => present(button).click())
+}
+async function resumeFirst() {
+  await act(async () =>
+    present(
+      container.querySelector<HTMLButtonElement>("[data-gateway-pending] button"),
+    ).click(),
+  )
 }
 async function chooseOwner() {
   await act(async () =>
@@ -117,12 +133,12 @@ it("does not create before the choice, authenticates explicitly, and renders the
     samePerson: true,
   })
   expect(container.querySelector("[data-gateway-choice]")?.textContent).toContain(
-    "no person link",
+    "Not marked as yours",
   )
   expect(container.querySelector('[type="checkbox"]')).toBeNull()
   expect(container.textContent).toContain("ABCD-EFGH")
   expect(container.querySelector("pre")?.textContent).toContain("GATEWAY_IP:47651")
-  await click("End pairing sign-in")
+  await click("Cancel invitation")
   expect(controller.aborted).toBe(true)
   expect(scope.close).toHaveBeenCalled()
   expect(container.textContent).not.toContain("ABCD-EFGH")
@@ -145,7 +161,7 @@ it("creates false on the panel and requires a successful pending read after a lo
     enrollee: "gateway",
     samePerson: false,
   })
-  await click("Read pending invitations")
+  await click("Try again")
   expect(create.disabled).toBe(false)
   expect(scope.pairing.create).toHaveBeenCalledTimes(1)
 })
@@ -161,14 +177,9 @@ it("recovers an immutable saved choice without regenerating a code or inferring 
   })
   await mount()
   await click("Continue")
-  const resume = present(
-    [...container.querySelectorAll("button")].find((each) =>
-      each.textContent?.includes("no person link — Waiting for the other gateway"),
-    ),
-  )
-  await act(async () => resume.click())
+  await resumeFirst()
   expect(container.querySelector("[data-gateway-choice]")?.textContent).toContain(
-    "no person link",
+    "Not marked as yours",
   )
   expect(container.querySelector("[data-gateway-code]")).toBeNull()
   expect(scope.pairing.create).not.toHaveBeenCalled()
@@ -223,34 +234,113 @@ it("refuses creation while the initial pending read is unavailable", async () =>
   )
   expect(create.disabled).toBe(true)
   expect(scope.pairing.create).not.toHaveBeenCalled()
-  await click("Read pending invitations")
+  await click("Try again")
   expect(create.disabled).toBe(false)
 })
 
-it("resumes Human invitations without asking their immutable choice again", async () => {
+it("lists the owner's unfinished invitations behind the same choice and token", async () => {
   vi.mocked(scope.pairing.pending).mockResolvedValue({
     complete: true as const,
     items: [saved()],
   })
   await mount()
-  await click("Resume owner invitations")
-  expect(container.querySelector('[type="checkbox"]')).toBeNull()
-  await act(async () => {
-    const input = present(container.querySelector<HTMLInputElement>('[type="password"]'))
-    present(
-      present(Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")).set,
-    ).call(input, "owner-secret")
-    input.dispatchEvent(new Event("input", { bubbles: true }))
-  })
+  await chooseOwner()
   await click("Continue")
   expect(gateway.open).toHaveBeenCalledWith("owner-secret", expect.any(AbortSignal))
-  expect(
-    [...container.querySelectorAll("button")].some(
-      (each) => each.textContent === "Create invitation",
-    ),
-  ).toBe(false)
-  expect(container.textContent).toContain("same person — Waiting for the other gateway")
+  const row = present(container.querySelector("[data-gateway-pending]"))
+  expect(row.textContent).toContain("Waiting for the other gateway")
+  expect(row.textContent).toContain("Both gateways are yours")
+  await resumeFirst()
+  expect(scope.pairing.status).toHaveBeenCalledWith(saved().invitationId)
+  expect(container.querySelector("[data-gateway-code]")).toBeNull()
   expect(scope.pairing.create).not.toHaveBeenCalled()
+})
+
+it("offers one action before sign-in and says when linking is off", async () => {
+  await mount()
+  const labels = () =>
+    [...container.querySelectorAll("button")].map((each) => each.textContent)
+  expect(labels()).toEqual(["Devices", "Continue"])
+  expect(container.querySelector("[data-gateway-linking]")).toBeNull()
+  await act(async () =>
+    root.render(
+      <AddGateway gateway={gateway} onBack={() => {}} port={47651} linking={false} />,
+    ),
+  )
+  expect(labels()).toEqual(["Devices", "Open settings", "Continue"])
+})
+
+it("finds an open code under the other choice when creating is refused for it", async () => {
+  vi.mocked(scope.pairing.create).mockRejectedValue(
+    new Refusal("pairings.create", "pairing_slot_occupied", "no", {
+      message: "an invitation is already open",
+      listed: true,
+    }),
+  )
+  await mount()
+  await click("Continue")
+  await click("Create invitation")
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+    "Try the other choice",
+  )
+  expect(container.textContent).not.toContain("Try again")
+  await click("Change")
+  vi.mocked(scope.pairing.pending).mockResolvedValue({
+    complete: true,
+    items: [saved()],
+  })
+  await chooseOwner()
+  await click("Continue")
+  expect(container.querySelector("[data-gateway-pending]")).not.toBeNull()
+})
+
+it("points at the listed invitation when it holds the one open code", async () => {
+  vi.mocked(scope.pairing.create).mockRejectedValue(
+    new Refusal("pairings.create", "pairing_slot_occupied", "no", {
+      message: "an invitation is already open",
+      listed: true,
+    }),
+  )
+  await mount()
+  await click("Continue")
+  vi.mocked(scope.pairing.pending).mockResolvedValue({
+    complete: true,
+    items: [saved(false)],
+  })
+  await click("Create invitation")
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+    "Resume it above",
+  )
+  expect(container.querySelector("[data-gateway-pending]")).not.toBeNull()
+  expect(document.activeElement).toBe(
+    container.querySelector('[aria-label="Pair a gateway"]'),
+  )
+})
+
+it("keeps Try again focused while its read fails once more", async () => {
+  vi.mocked(scope.pairing.pending).mockRejectedValue(new Error("unavailable"))
+  await mount()
+  await click("Continue")
+  const retry = present(
+    [...container.querySelectorAll("button")].find(
+      (each) => each.textContent === "Try again",
+    ),
+  )
+  await act(async () => retry.focus())
+  await click("Try again")
+  expect(scope.pairing.pending).toHaveBeenCalledTimes(2)
+  expect(document.activeElement).toBe(retry)
+})
+
+it("starts over from an ended invitation without leaving the page", async () => {
+  await mount()
+  await click("Continue")
+  await click("Create invitation")
+  await click("Cancel invitation")
+  expect(container.querySelector("[data-gateway-phase]")?.textContent).toBe("Ended")
+  await click("Pair another")
+  expect(container.querySelector("[data-gateway-invitation]")).toBeNull()
+  expect(container.querySelector('[type="checkbox"]')).not.toBeNull()
 })
 
 it("serializes double create and ignores a late answer after sign-out", async () => {
@@ -273,7 +363,7 @@ it("serializes double create and ignores a late answer after sign-out", async ()
     create.click()
   })
   expect(scope.pairing.create).toHaveBeenCalledOnce()
-  await click("End pairing sign-in")
+  await click("Change")
   await act(async () => finish({ code: "ABCD-EFGH", status: saved() }))
   expect(container.querySelector("[data-gateway-code]")).toBeNull()
   expect(container.textContent).not.toContain("ABCD-EFGH")
@@ -298,9 +388,9 @@ it("keeps Active with owed attribution retryable and closes after the exact retr
   await mount()
   await click("Continue")
   await click("Create invitation")
-  await click("Approve matching fingerprint")
+  await click("Approve")
   expect(container.querySelector("[data-gateway-fingerprint]")?.textContent).toBe(
-    "fingerprint",
+    "FINGERPRINT",
   )
   expect(container.querySelector("[data-gateway-code]")).toBeNull()
   expect(container.textContent).toContain("Activation needs another try")
@@ -320,7 +410,7 @@ it("keeps Active with owed attribution retryable and closes after the exact retr
     claimed.claimedDeviceKey,
   )
   expect(scope.close).toHaveBeenCalledOnce()
-  expect(container.textContent).toContain("Reads still need a share")
+  expect(container.textContent).toContain("Share a chat to let it read")
 })
 
 it("withholds approval if the fingerprint cannot be computed", async () => {
@@ -338,7 +428,7 @@ it("withholds approval if the fingerprint cannot be computed", async () => {
   expect(container.textContent).toContain("Go back and reopen Gateway")
   const approve = present(
     [...container.querySelectorAll("button")].find(
-      (each) => each.textContent === "Approve matching fingerprint",
+      (each) => each.textContent === "Approve",
     ),
   )
   expect(approve.disabled).toBe(true)
@@ -360,9 +450,8 @@ it("keeps worker and owner-phone pending invitations outside the PeerRead entry"
     ],
   })
   await mount()
-  await click("Resume panel invitations")
-  expect(container.textContent).not.toContain("Resume 01")
-  expect(container.textContent).not.toContain("Resume 04")
+  await click("Continue")
+  expect(container.querySelector("[data-gateway-pending]")).toBeNull()
   expect(scope.pairing.create).not.toHaveBeenCalled()
 })
 
@@ -373,18 +462,13 @@ it("shows an absent saved choice as unknown after recovery", async () => {
     items: [{ ...saved(), samePerson: undefined }],
   })
   await mount()
-  await click("Resume panel invitations")
-  const resume = present(
-    [...container.querySelectorAll("button")].find((each) =>
-      each.textContent?.includes("choice unknown — Waiting for the other gateway"),
-    ),
-  )
-  await act(async () => resume.click())
+  await click("Continue")
+  await resumeFirst()
   expect(container.querySelector("[data-gateway-choice]")?.textContent).toContain(
-    "unknown",
+    "Owner unknown",
   )
   expect(container.querySelector("[data-gateway-choice]")?.textContent).not.toContain(
-    "no person link",
+    "Not marked as yours",
   )
   expect(container.querySelector("[data-gateway-code]")).toBeNull()
   expect(scope.pairing.create).not.toHaveBeenCalled()
@@ -440,13 +524,8 @@ it("reads fresh status before resuming removal and preserves the canonical choic
     cleanupPending: false,
   })
   await mount()
-  await click("Resume panel invitations")
-  const resume = present(
-    [...container.querySelectorAll("button")].find((each) =>
-      each.textContent?.startsWith("Resume 01"),
-    ),
-  )
-  await act(async () => resume.click())
+  await click("Continue")
+  await resumeFirst()
   expect(scope.pairing.status).toHaveBeenCalledExactlyOnceWith(terminal.invitationId)
   expect(scope.close).not.toHaveBeenCalled()
   expect(container.querySelector("[data-gateway-code]")).toBeNull()
@@ -456,7 +535,7 @@ it("reads fresh status before resuming removal and preserves the canonical choic
   expect(scope.pairing.cancel).toHaveBeenCalledExactlyOnceWith(terminal.invitationId)
   expect(scope.close).toHaveBeenCalledOnce()
   expect(container.querySelector("[data-gateway-choice]")?.textContent).toContain(
-    "no person link",
+    "Not marked as yours",
   )
 })
 
@@ -471,13 +550,8 @@ it("retires a stale pending terminal receipt whose cleanup already completed", a
     cleanupPending: false,
   })
   await mount()
-  await click("Resume panel invitations")
-  const resume = present(
-    [...container.querySelectorAll("button")].find((each) =>
-      each.textContent?.startsWith("Resume 01"),
-    ),
-  )
-  await act(async () => resume.click())
+  await click("Continue")
+  await resumeFirst()
   expect(scope.close).toHaveBeenCalledOnce()
   expect(container.textContent).not.toContain("Finish removal")
   expect(scope.pairing.cancel).not.toHaveBeenCalled()
@@ -503,14 +577,14 @@ it.each(["retryable", "permanent"] as const)(
     await mount()
     await click("Continue")
     await click("Create invitation")
-    await click("Approve matching fingerprint")
+    await click("Approve")
     expect(scope.close).toHaveBeenCalledOnce()
     expect(container.querySelector("[data-gateway-code]")).toBeNull()
     expect(container.querySelector("[data-gateway-phase]")?.textContent).toContain(
       "Ended",
     )
     expect(container.textContent).not.toContain("Activation needs another try")
-    expect(container.textContent).not.toContain("Activation can’t finish")
+    expect(container.textContent).not.toContain("Couldn’t pair")
     expect(container.textContent).toContain("Cleanup is pending")
     expect(container.textContent).not.toContain("Finish removal")
   },
@@ -541,15 +615,15 @@ it.each(["approved", "active"] as const)(
     await act(async () =>
       present(
         [...container.querySelectorAll("button")].find(
-          (each) => each.textContent === "Approve matching fingerprint",
+          (each) => each.textContent === "Approve",
         ),
       ).focus(),
     )
-    await click("Approve matching fingerprint")
+    await click("Approve")
     expect(document.activeElement).toBe(
       container.querySelector('[aria-label="Pair a gateway"]'),
     )
-    expect(container.textContent).toContain("Activation can’t finish")
+    expect(container.textContent).toContain("Couldn’t pair")
     expect(container.textContent).toContain("Cancel and pair again")
     expect(container.textContent).not.toContain("Activation needs another try")
     expect(
@@ -559,7 +633,7 @@ it.each(["approved", "active"] as const)(
     ).toBe(false)
     await act(async () => vi.advanceTimersByTimeAsync(2_000))
     expect(scope.pairing.status).toHaveBeenCalledOnce()
-    expect(container.textContent).toContain("Activation can’t finish")
+    expect(container.textContent).toContain("Couldn’t pair")
     expect(
       [...container.querySelectorAll("button")].some(
         (each) => each.textContent === "Retry activation",
@@ -569,7 +643,7 @@ it.each(["approved", "active"] as const)(
     expect(scope.pairing.approve).toHaveBeenCalledOnce()
     expect(scope.pairing.cancel).toHaveBeenCalledExactlyOnceWith(claimed.invitationId)
     expect(scope.close).toHaveBeenCalledOnce()
-    expect(container.textContent).not.toContain("Activation can’t finish")
+    expect(container.textContent).not.toContain("Couldn’t pair")
   },
 )
 
@@ -590,9 +664,9 @@ it.each(["setup", "selected poll"])(
       "Go back and reopen Gateway",
     )
     expect(container.querySelector('[role="alert"]')?.textContent).not.toContain(
-      "Read pending invitations",
+      "Try again",
     )
-    await click("Back")
+    await click("Devices")
     expect(back).toHaveBeenCalledOnce()
   },
 )
@@ -617,10 +691,12 @@ it.each(["explicit end", "deadline", "pagehide"])(
     await mount()
     await click("Continue")
     await click("Create invitation")
-    await click("Approve matching fingerprint")
-    expect(container.textContent).toContain("Activation can’t finish")
-    if (ending === "explicit end") await click("End pairing sign-in")
-    else if (ending === "deadline")
+    await click("Approve")
+    expect(container.textContent).toContain("Couldn’t pair")
+    if (ending === "explicit end") {
+      await click("Cancel invitation")
+      await click("Pair another")
+    } else if (ending === "deadline")
       await act(async () => vi.advanceTimersByTimeAsync(10 * 60 * 1000))
     else await act(async () => window.dispatchEvent(new Event("pagehide")))
     vi.mocked(scope.pairing.create).mockResolvedValueOnce({
@@ -629,9 +705,9 @@ it.each(["explicit end", "deadline", "pagehide"])(
     })
     await click("Continue")
     await click("Create invitation")
-    expect(container.textContent).not.toContain("Activation can’t finish")
+    expect(container.textContent).not.toContain("Couldn’t pair")
     const approve = [...container.querySelectorAll("button")].find(
-      (each) => each.textContent === "Approve matching fingerprint",
+      (each) => each.textContent === "Approve",
     )
     expect(approve).toBeDefined()
     expect(approve?.disabled).toBe(false)
@@ -661,7 +737,7 @@ it("keeps one fingerprint for identical key bytes across fresh status arrays", a
   await act(async () => vi.advanceTimersByTimeAsync(2_000))
   expect(fingerprint).toHaveBeenCalledOnce()
   expect(container.querySelector("[data-gateway-fingerprint]")?.textContent).toBe(
-    "matching",
+    "MATCHING",
   )
 })
 
@@ -690,19 +766,19 @@ it("withholds an old fingerprint while a different claimed key is being computed
   await click("Continue")
   await click("Create invitation")
   expect(container.querySelector("[data-gateway-fingerprint]")?.textContent).toBe(
-    "old fingerprint",
+    "OLDFINGERPRINT",
   )
   await act(async () => vi.advanceTimersByTimeAsync(2_000))
   expect(container.querySelector("[data-gateway-fingerprint]")).toBeNull()
   const approve = present(
     [...container.querySelectorAll("button")].find(
-      (each) => each.textContent === "Approve matching fingerprint",
+      (each) => each.textContent === "Approve",
     ),
   )
   expect(approve.disabled).toBe(true)
   await act(async () => complete("new fingerprint"))
   expect(container.querySelector("[data-gateway-fingerprint]")?.textContent).toBe(
-    "new fingerprint",
+    "NEWFINGERPRINT",
   )
   expect(approve.disabled).toBe(false)
 })
@@ -731,7 +807,7 @@ it("hands keyboard focus to creation and its receipt without stealing it on a po
   expect(document.activeElement).toBe(cancel)
 })
 
-it.each(["Cancel invitation", "Approve matching fingerprint"])(
+it.each(["Cancel invitation", "Approve"])(
   "keeps %s focused but unavailable throughout a held status read",
   async (label) => {
     vi.spyOn(deviceKey, "deviceKeyFingerprint").mockResolvedValue("matching fingerprint")

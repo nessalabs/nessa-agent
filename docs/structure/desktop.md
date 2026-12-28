@@ -247,7 +247,8 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   (PLUGIN-020: `updateFor` in `installed-apps/model/app-catalogue.ts`), and
   Update goes through the installed apps context's `update`. A card's page
   takes the place of the Settings page title (`useOwnHeader`).
-  Devices' PeerRead gateway entry (#893) is `devices/ui/add-gateway.tsx`,
+  Devices' PeerRead gateway entry (#893) is `devices/ui/add-gateway.tsx`, drawn
+  by `devices/ui/add-gateway-cards.tsx`,
   with an explicitly bounded Human reauthentication scope in
   `devices/adapters/gateway-pairing.ts`. Composition injects the connector,
   stage, ids and timers. `devices/ui/gateway-invitation.ts` owns the immutable
