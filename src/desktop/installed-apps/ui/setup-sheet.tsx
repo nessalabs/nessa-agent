@@ -93,7 +93,6 @@ export function SetupSheet({
           <SettingsGroup disabled={!settable}>
             <SettingsRow
               label="Show in the sidebar"
-              detail="Beside Library and Projects"
               data-setup-place="sidebar"
               control={
                 <Switch

@@ -97,17 +97,16 @@ export function OutsideApps({
   }
 
   const keys = listing.kind === "ready" ? listing.keys : []
-  const status = !gateway
-    ? "Connect a gateway"
-    : listing.kind === "reading"
+  const status =
+    listing.kind === "reading"
       ? "Loading…"
       : listing.kind === "unread"
         ? "Couldn’t read your keys."
         : "No keys yet"
 
   return (
-    <Group title="Outside apps" note="Keys for external programs.">
-      {keys.length === 0 && (
+    <Group title="Outside apps" note={gateway ? undefined : "Connect Nessa to make one."}>
+      {gateway && keys.length === 0 && (
         <ItemRow
           label={status}
           unavailable={listing.kind !== "ready"}
@@ -138,7 +137,7 @@ export function OutsideApps({
       ))}
       {dialog.phase === "closed" && (
         <ItemRow
-          label="New key"
+          label="Key for an outside program"
           unavailable={listing.kind !== "ready"}
           control={
             <RowAction
@@ -158,7 +157,7 @@ export function OutsideApps({
         <ItemRow
           label={
             <Input
-              className="settings-terminal-rule-field settings-new-app-field"
+              className="settings-new-app-field"
               type="text"
               aria-label="Key name"
               placeholder="Name, such as my-dashboard"

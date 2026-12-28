@@ -41,7 +41,7 @@ export function ClearBrowsingDialog({ onClose }: { onClose: () => void }) {
       }}
       footer={
         <>
-          <Button variant="outline" disabled={busy} onClick={onClose}>
+          <Button variant="tinted" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button
@@ -55,6 +55,7 @@ export function ClearBrowsingDialog({ onClose }: { onClose: () => void }) {
       }
     >
       <CheckboxList
+        className="workspace-browser-clear-list"
         aria-label="What to clear"
         value={parts}
         disabled={busy}
@@ -65,8 +66,7 @@ export function ClearBrowsingDialog({ onClose }: { onClose: () => void }) {
           {
             value: "site-data",
             label: "Cookies, cache and sign-ins",
-            description:
-              "Signs you out of every site, and also clears history, downloads and site permissions.",
+            description: "Signs you out everywhere. Also clears history and permissions.",
           },
         ]}
       />

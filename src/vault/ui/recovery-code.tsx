@@ -190,7 +190,13 @@ function TypedCode({
   }
   return (
     <form onSubmit={submit}>
-      <CodeField id={id} value={typed} disabled={busy} onChange={setTyped} />
+      <CodeField
+        id={id}
+        value={typed}
+        describedBy={`${id}-hint`}
+        disabled={busy}
+        onChange={setTyped}
+      />
       <p id={`${id}-hint`} className="vault-hint">
         Capitals and dashes don’t matter.
       </p>
@@ -223,11 +229,13 @@ export function CodeField({
   id,
   label = "Recovery code",
   value,
+  describedBy,
   disabled,
   onChange,
 }: {
   id: string
   label?: string
+  describedBy?: string
   value: string
   disabled: boolean
   onChange: (value: string) => void
@@ -250,7 +258,7 @@ export function CodeField({
         maxLength={128}
         value={value}
         disabled={disabled}
-        aria-describedby={`${id}-hint`}
+        aria-describedby={describedBy}
         onChange={(event) => onChange(event.target.value)}
       />
     </>
