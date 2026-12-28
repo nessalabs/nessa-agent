@@ -391,7 +391,11 @@
   --workspace-pane-end: 0px;
 }
 
-.project-page:not([data-stripless]) .project-chat .workspace-pane .workspace-pane-header {
+.project-page:not([data-stripless])
+  .project-chat
+  .split-panes-grid
+  .workspace-pane:is([data-pane-key], .workspace-widget-window)
+  .workspace-pane-header {
   padding-left: 12px;
 }
 

@@ -349,7 +349,7 @@ function movedIntoApp(
   }
 }
 
-function without<T>(
+export function without<T>(
   record: Readonly<Record<string, T>>,
   key: string,
 ): Readonly<Record<string, T>> {

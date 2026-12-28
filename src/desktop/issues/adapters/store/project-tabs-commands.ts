@@ -18,7 +18,7 @@ import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import type { LibraryOpening } from "../../../library"
 import type { NewTabChoice, OpenedArtifact } from "../../model/project-tabs"
 import { placesActions, selectMayOpen, type PlacesState } from "./places-slice"
-import type { PaneKey } from "../../../split-panes/model/pane-layout"
+import { paneByKey, type PaneKey } from "../../../split-panes/model/pane-layout"
 import { channelOfPlace, leadOf, parkedPane, selectHeldPages } from "./project-tabs-root"
 import { stripTabs } from "../../model/page-panes"
 import { generalSpaceOf } from "../../model/general-tabs"
@@ -159,8 +159,16 @@ export function selectTab(project: string, tab: string): WorkspaceCommand {
     void dispatch(placesActions.tabSelected({ project, tab, draftId: newId() }))
 }
 
-export function parkPane(pane: PaneKey): WorkspaceCommand<boolean> {
+export function itemOfPane(pane: PaneKey): WorkspaceCommand<string | null> {
+  return (_dispatch, getState) => {
+    const { panes } = getState().workspace
+    return panes ? (paneByKey(panes, pane)?.item ?? null) : null
+  }
+}
+
+export function parkPane(pane: PaneKey, carried?: string): WorkspaceCommand<boolean> {
   return (dispatch, getState) => {
+    if (carried !== undefined && dispatch(itemOfPane(pane)) !== carried) return false
     const parked = parkedPane(getState() as unknown as PlacesRoot, pane)
     if (parked) dispatch(parked as never)
     return parked !== null

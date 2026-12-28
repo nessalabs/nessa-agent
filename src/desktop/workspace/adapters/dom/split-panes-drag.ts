@@ -32,7 +32,7 @@ export function coveringPanes(root: HTMLElement): readonly Element[] {
       ? root.querySelector(".workspace-sidebar")
       : null,
     list === "open" ? root.querySelector(".workspace-list") : null,
-    root.querySelector("[data-park-spot]"),
+    root.querySelector("body.is-parking [data-park-spot]"),
   ].flatMap((column) => (column ? [column] : []))
 }
 

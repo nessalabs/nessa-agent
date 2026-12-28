@@ -150,10 +150,10 @@ it("[SPLITCHAT-005|integration|alone] parks the tab itself when the chat stands 
 })
 
 it("[SPLITCHAT-005|integration|not-offered] offers no parking for the lead chat or an unsent one", async () => {
-  const lead = await start(["d"], "desktop", "a")
-  expect(shown(lead)).toEqual(["a", "d"])
+  const lead = await start(["x"], "desktop", "a")
+  expect(shown(lead)).toEqual(["a", "x"])
   expect(lead.dispatch(canParkPane(paneOf(lead, "a")))).toBe(false)
-  expect(lead.dispatch(canParkPane(paneOf(lead, "d")))).toBe(true)
+  expect(lead.dispatch(canParkPane(paneOf(lead, "x")))).toBe(true)
   const unsent = await start([])
   unsent.dispatch(
     workspaceActions.draftCreated({
@@ -166,4 +166,72 @@ it("[SPLITCHAT-005|integration|not-offered] offers no parking for the lead chat 
   )
   expect(shown(unsent)).toEqual(["x", "new"])
   expect(unsent.dispatch(canParkPane(paneOf(unsent, "new")))).toBe(false)
+})
+
+const select = (store: Store, tab: string, at = space) =>
+  store.dispatch(placesActions.tabSelected({ project: at, tab, draftId: "d3" }))
+const open = (store: Store, sessionId: string, at: string) => {
+  store.dispatch(showProject(at))
+  store.dispatch(placesActions.newTabAdded({ project: at }))
+  store.dispatch(
+    placesActions.newTabChosen({
+      project: at,
+      tab: tabs(store, at).front,
+      choice: { kind: "chat", sessionId },
+      draftId: "d4",
+    }),
+  )
+}
+const beside = (store: Store, sessionId: string) =>
+  store.dispatch(workspaceActions.openedBeside({ sessionId, room }))
+
+it("[SPLITCHAT-001|integration|keeps-other-split] prefers a chat without a split of its own, and loses none", async () => {
+  const store = await start(["b"], generalSpaceOf("two"), "y")
+  open(store, "x", space)
+  beside(store, "y")
+  beside(store, "z")
+  close(store, "x")
+  expect(shown(store)).toEqual(["y", "z"])
+  expect(ids(store)).toEqual(["chat:z"])
+  close(store, "z")
+  expect(shown(store)).toEqual(["y", "b"])
+  expect(place(store)).toEqual({ kind: "project", project: generalSpaceOf("two") })
+})
+
+it("[SPLITCHAT-001|integration|lead-forgets-its-split] opens the lead alone after its pane was closed", async () => {
+  const store = await start(["x", "y"], "desktop", "a")
+  open(store, "b", "desktop")
+  select(store, "lead", "desktop")
+  expect(shown(store)).toEqual(["a", "x", "y"])
+  close(store, "a")
+  expect(shown(store)).toEqual(["x", "y"])
+  select(store, "lead", "desktop")
+  expect(shown(store)).toEqual(["a"])
+})
+
+it("[SPLITCHAT-005|integration|carried-chat-only] parks nothing once the pane shows something else", async () => {
+  const store = await start()
+  expect(store.dispatch(parkPane(paneOf(store, "y"), "x"))).toBe(false)
+  expect(shown(store)).toEqual(chats)
+})
+
+it("[SPLITCHAT-005|integration|keeps-focus] leaves the keyboard where it was when a chat with a tab of its own is parked", async () => {
+  const store = await start(["d"], "desktop", "c")
+  open(store, "b", "desktop")
+  beside(store, "c")
+  beside(store, "d")
+  const focused = paneOf(store, "d")
+  store.dispatch(workspaceActions.focusPane({ pane: focused }))
+  expect(store.dispatch(parkPane(paneOf(store, "c")))).toBe(true)
+  expect(shown(store)).toEqual(["b", "d"])
+  expect(store.getState().workspace.panes!.focused).toBe(focused)
+})
+
+it("[SPLITCHAT-005|integration|foreign-chat] does not offer another project's chat for parking", async () => {
+  const store = await start([], "desktop", "b")
+  const other = Object.values(store.getState().workspace.sessions).find(
+    (each) => !["desktop", DEFAULT_CHANNEL_ID].includes(each!.channelId),
+  )!
+  beside(store, other.id)
+  expect(store.dispatch(canParkPane(paneOf(store, other.id)))).toBe(false)
 })

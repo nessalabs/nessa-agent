@@ -38,6 +38,7 @@ import { pagesOf, stripTabs } from "../model/page-panes"
 import {
   canParkPane,
   closeTab,
+  itemOfPane,
   openArtifactTab,
   parkPane,
   selectTab,
@@ -241,6 +242,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         else focusInFront(document, performanceFocusClock)
       } else if (command === "newTab") dispatch(issuesActions.newTabAdded({ project }))
       else if (command === "parkTab") {
+        if (event.repeat) return
         const { panes: split } = now.workspace
         if (split !== null && holdsPanes(front) && paneCount(split) > 1)
           return workspaceDispatch(parkPane(split.focused)) || false
@@ -286,13 +288,14 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     const handle = target.closest<HTMLElement>("[data-drag-pane]")
     if (!handle || target.closest("button, input, textarea, a, [role='menuitem']")) return
     const pane = Number(handle.dataset.dragPane)
-    if (!paneParking.offers(pane)) return
+    const carried = workspaceDispatch(itemOfPane(pane))
+    if (carried === null || !paneParking.offers(pane)) return
     dragToZone(event, {
       kind: "pane",
       label: handle.querySelector(".workspace-pane-title")?.textContent ?? "",
       zone: "[data-park-zone]",
       landOn: ".project-park",
-      onDrop: () => paneParking.park(pane),
+      onDrop: () => void workspaceDispatch(parkPane(pane, carried)),
     })
   }
   const { listing } = useContext(InstalledAppsContext)

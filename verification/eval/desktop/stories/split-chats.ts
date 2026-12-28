@@ -65,7 +65,11 @@ export default story(
       const [first, ...others] = NAMES
       await page.locator(".issues-side .issues-side-new").click()
       await page.getByRole("combobox", { name: "Ask anything" }).fill(first)
-      await page.getByRole("option", { name: first }).first().click()
+      await page
+        .getByRole("option", { name: first })
+        .filter({ hasNotText: /Ask in a chat|search$/ })
+        .first()
+        .click()
       await shows([first], "the first chat to open alone")
       for (const [at, name] of others.entries()) {
         const last = pane(page, NAMES[at] ?? first)

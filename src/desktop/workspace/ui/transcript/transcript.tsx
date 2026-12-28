@@ -254,7 +254,7 @@ export const Transcript = memo(function Transcript({
     const title = titleRef.current
     if (!scroller || !title) return
     const observer = new IntersectionObserver(
-      ([entry]) => report.current(entry.isIntersecting),
+      (entries) => report.current(entries.at(-1)?.isIntersecting ?? true),
       { root: scroller, rootMargin: "-4px 0px 0px 0px" },
     )
     observer.observe(title)
