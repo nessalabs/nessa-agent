@@ -11,7 +11,7 @@ use nessa_protocol::sandbox_runner::{
 use nessa_protocol::sandbox_runner_cli::{
     digest_line, read_egress_value, unhex32, AllowLine, ArchiveLine, Archived,
 };
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, task::JoinSet};
 
 use crate::{
     application::{
@@ -287,7 +287,11 @@ async fn listen(system: bool, port: u16) -> std::io::Result<(TcpListener, Socket
     Ok((listener, address))
 }
 
-async fn guard(ruleset_base: Ruleset, rules: Option<Vec<AllowLine>>) -> Result<(), String> {
+async fn guard(
+    ruleset_base: Ruleset,
+    rules: Option<Vec<AllowLine>>,
+    tasks: &mut JoinSet<()>,
+) -> Result<(), String> {
     let mut ruleset = ruleset_base;
     if let Some(rules) = &rules {
         ruleset.runner_targets = Some(firewall::resolve(rules).await);
@@ -296,7 +300,7 @@ async fn guard(ruleset_base: Ruleset, rules: Option<Vec<AllowLine>>) -> Result<(
         .await
         .map_err(|error| error.to_string())?;
     if let Some(rules) = rules {
-        tokio::spawn(async move {
+        tasks.spawn(async move {
             loop {
                 nessa_timer::clock::sleep(RESOLVE_AGAIN).await;
                 let targets = firewall::resolve(&rules).await;
@@ -384,13 +388,14 @@ pub async fn serve(
     } else {
         UidPool::Shared(own_uid)
     };
+    let mut tasks = JoinSet::new();
     if system {
         let base = Ruleset {
             turn_uids: TURN_UIDS,
             runner_uid: own_uid,
             runner_targets: None,
         };
-        guard(base, boot.egress.clone())
+        guard(base, boot.egress.clone(), &mut tasks)
             .await
             .map_err(|message| failed(format!("firewall: {message}")))?;
     }
@@ -450,24 +455,28 @@ pub async fn serve(
         bind(paths.token_socket(), 0o666)?,
         tickets.clone(),
         inbox.clone(),
+        &mut tasks,
     );
     sockets::serve_git(
         bind(paths.git_credential_socket(), 0o666)?,
         tickets.clone(),
         inbox.clone(),
+        &mut tasks,
     );
     sockets::serve_mcp(
         bind(paths.mcp_socket(), 0o666)?,
         tickets.clone(),
         channels,
         inbox.clone(),
+        &mut tasks,
     );
     sockets::serve_control(
         bind(paths.control_socket(), 0o600)?,
         tickets.clone(),
         inbox.clone(),
+        &mut tasks,
     );
-    model_forwarder::serve(model_listener, forwarder);
+    model_forwarder::serve(model_listener, forwarder, &mut tasks);
     egress_proxy::serve(
         proxy_listener,
         ProxySetup {
@@ -480,8 +489,9 @@ pub async fn serve(
         },
         tickets,
         inbox.clone(),
+        &mut tasks,
     );
-    tokio::spawn(async move {
+    tasks.spawn(async move {
         if let Ok(mut terminate) =
             tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
         {

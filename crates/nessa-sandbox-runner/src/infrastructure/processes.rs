@@ -16,6 +16,7 @@ use nessa_protocol::{
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender},
+    task::JoinSet,
 };
 
 use crate::{
@@ -168,6 +169,7 @@ pub struct LocalProcesses {
     isolation: Isolation,
     channels: Channels,
     controls: Arc<Mutex<HashMap<String, UnboundedSender<Control>>>>,
+    tasks: Mutex<JoinSet<()>>,
 }
 
 impl LocalProcesses {
@@ -183,7 +185,17 @@ impl LocalProcesses {
             isolation,
             channels,
             controls: Arc::new(Mutex::new(HashMap::new())),
+            tasks: Mutex::new(JoinSet::new()),
         }
+    }
+
+    fn spawn_task(&self, future: impl std::future::Future<Output = ()> + Send + 'static) {
+        let mut tasks = self
+            .tasks
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        while tasks.try_join_next().is_some() {}
+        tasks.spawn(future);
     }
 
     fn control(&self, run: &str) -> UnboundedReceiver<Control> {
@@ -417,7 +429,7 @@ impl Processes for LocalProcesses {
         let channels = self.channels.clone();
         let home = self.prepare_home(&run, uid);
         let cgroup = self.cgroup_for(&run);
-        tokio::spawn(async move {
+        self.spawn_task(async move {
             let refuse = |reason| {
                 let _ = inbox.send(Event::RunNotStarted {
                     run: run.clone(),
@@ -470,7 +482,8 @@ impl Processes for LocalProcesses {
                 channels.insert((run.clone(), ACP_CHANNEL.to_owned()), writer);
             }
             let mut stdin = child.stdin.take();
-            let stdin_task = tokio::spawn(async move {
+            let mut stdin_tasks = JoinSet::new();
+            stdin_tasks.spawn(async move {
                 while let Some(Some(bytes)) = queue.recv().await {
                     let Some(pipe) = stdin.as_mut() else { break };
                     if pipe.write_all(&bytes).await.is_err() {
@@ -480,16 +493,18 @@ impl Processes for LocalProcesses {
                 drop(stdin);
             });
             let _ = inbox.send(Event::RunStarted { run: run.clone() });
-            let output = child.stdout.take().map(|stdout| {
-                tokio::spawn(pump(
+            let mut output = JoinSet::new();
+            if let Some(stdout) = child.stdout.take() {
+                output.spawn(pump(
                     stdout,
                     run.clone(),
                     ACP_CHANNEL.to_owned(),
                     inbox.clone(),
-                ))
-            });
+                ));
+            }
+            let mut stderr_tasks = JoinSet::new();
             if let Some(stderr) = child.stderr.take() {
-                tokio::spawn(log_lines(stderr, run.clone()));
+                stderr_tasks.spawn(log_lines(stderr, run.clone()));
             }
             let mut drain = MAX_KILL_WAIT;
             tokio::select! {
@@ -507,15 +522,23 @@ impl Processes for LocalProcesses {
             }
             let cleanup = group.kill_all().await;
             reaped(child.wait(), drain).await;
-            if let Some(output) = output {
-                if drained(output, drain).await.is_none() {
+            if !output.is_empty() {
+                let finished = tokio::select! {
+                    done = output.join_next() => matches!(done, Some(Ok(()))),
+                    _ = nessa_timer::clock::sleep(drain) => {
+                        output.abort_all();
+                        false
+                    }
+                };
+                if !finished {
                     let _ = inbox.send(Event::ChannelClosed {
                         run: run.clone(),
                         channel: ACP_CHANNEL.to_owned(),
                     });
                 }
             }
-            stdin_task.abort();
+            stdin_tasks.abort_all();
+            stderr_tasks.abort_all();
             drop_channels(&channels, &run);
             let _ = native_store::copy_out(&paths, spec);
             let _ = fs::remove_dir_all(paths.turn_directory(&run));
@@ -535,7 +558,7 @@ impl Processes for LocalProcesses {
         let mut controls = self.control(&run);
         let home = self.prepare_home(&run, uid);
         let cgroup = self.cgroup_for(&run);
-        tokio::spawn(async move {
+        self.spawn_task(async move {
             let not_started = |cleanup| Event::TaskGone {
                 run: run.clone(),
                 end: CommandEnd::NotStarted,
@@ -649,7 +672,7 @@ impl Processes for LocalProcesses {
 
     fn sweep(&self, uid: u32, inbox: Inbox) {
         let isolation = self.isolation.clone();
-        tokio::spawn(async move {
+        self.spawn_task(async move {
             let confirmed = match isolation {
                 Isolation::Users { .. } => {
                     let group = Group {

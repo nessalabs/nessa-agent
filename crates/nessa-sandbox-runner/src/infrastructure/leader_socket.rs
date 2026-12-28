@@ -9,7 +9,10 @@ use std::{
 
 use futures_util::{SinkExt, StreamExt};
 use nessa_protocol::sandbox_runner::{LeaderFrame, RunnerFrame};
-use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+use tokio::{
+    sync::mpsc::{unbounded_channel, UnboundedSender},
+    task::JoinSet,
+};
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::{
@@ -53,6 +56,7 @@ pub struct WebSocketLeader {
     next: AtomicU64,
     dials: Dials,
     writers: Writers,
+    tasks: Mutex<JoinSet<()>>,
 }
 
 impl WebSocketLeader {
@@ -63,6 +67,7 @@ impl WebSocketLeader {
             next: AtomicU64::new(1),
             dials: Dials::default(),
             writers: Arc::new(Mutex::new(HashMap::new())),
+            tasks: Mutex::new(JoinSet::new()),
         }
     }
 }
@@ -73,7 +78,12 @@ impl LeaderLink for WebSocketLeader {
         let connection = ConnectionId(self.next.fetch_add(1, Ordering::Relaxed));
         let dials = self.dials.clone();
         let writers = self.writers.clone();
-        tokio::spawn(async move {
+        let mut tasks = self
+            .tasks
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        while tasks.try_join_next().is_some() {}
+        tasks.spawn(async move {
             let stream = loop {
                 if let Some(wait) = dials.wait() {
                     nessa_timer::clock::sleep(wait).await;
@@ -94,7 +104,8 @@ impl LeaderLink for WebSocketLeader {
                 return;
             }
             let (mut sink, mut source) = stream.split();
-            let writer = tokio::spawn(async move {
+            let mut writer = JoinSet::new();
+            writer.spawn(async move {
                 while let Some(Some(bytes)) = queue.recv().await {
                     if sink.send(Message::Binary(bytes.into())).await.is_err() {
                         break;
@@ -122,7 +133,7 @@ impl LeaderLink for WebSocketLeader {
             if let Ok(mut writers) = writers.lock() {
                 writers.remove(&connection);
             }
-            writer.abort();
+            writer.abort_all();
             dials.failed();
             let _ = inbox.send(Event::Disconnected(connection));
         });

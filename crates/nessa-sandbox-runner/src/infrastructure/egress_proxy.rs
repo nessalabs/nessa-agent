@@ -8,6 +8,7 @@ use std::{
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{lookup_host, TcpListener, TcpStream},
+    task::JoinSet,
 };
 
 use crate::{
@@ -184,13 +185,21 @@ async fn serve_one(
     });
 }
 
-pub fn serve(listener: TcpListener, setup: ProxySetup, tickets: Arc<Tickets>, inbox: Inbox) {
-    tokio::spawn(async move {
+pub fn serve(
+    listener: TcpListener,
+    setup: ProxySetup,
+    tickets: Arc<Tickets>,
+    inbox: Inbox,
+    tasks: &mut JoinSet<()>,
+) {
+    tasks.spawn(async move {
         let Ok(local) = listener.local_addr() else {
             return;
         };
+        let mut connections = JoinSet::new();
         while let Ok((client, peer)) = listener.accept().await {
-            tokio::spawn(serve_one(
+            while connections.try_join_next().is_some() {}
+            connections.spawn(serve_one(
                 client,
                 peer,
                 local,

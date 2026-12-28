@@ -1,6 +1,11 @@
-use std::{fs, path::Path, sync::Arc};
+use std::{
+    fs,
+    path::Path,
+    sync::{Arc, Mutex},
+};
 
 use nessa_protocol::sandbox_runner::{SnapshotFailure, SnapshotUpload};
+use tokio::task::JoinSet;
 
 use crate::{
     application::ports::{Inbox, Snapshots},
@@ -51,11 +56,16 @@ pub fn git_head(workspace: &Path) -> Option<String> {
 pub struct LocalSnapshots {
     paths: RunnerPaths,
     tickets: Arc<Tickets>,
+    tasks: Mutex<JoinSet<()>>,
 }
 
 impl LocalSnapshots {
     pub fn new(paths: RunnerPaths, tickets: Arc<Tickets>) -> Self {
-        Self { paths, tickets }
+        Self {
+            paths,
+            tickets,
+            tasks: Mutex::new(JoinSet::new()),
+        }
     }
 }
 
@@ -165,7 +175,12 @@ impl Snapshots for LocalSnapshots {
     ) {
         let paths = self.paths.clone();
         let tickets = self.tickets.clone();
-        tokio::spawn(async move {
+        let mut tasks = self
+            .tasks
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        while tasks.try_join_next().is_some() {}
+        tasks.spawn(async move {
             let outcome = match &request {
                 SnapshotRequest::Leader { request, .. } => {
                     for_leader(paths, request.clone(), upload).await

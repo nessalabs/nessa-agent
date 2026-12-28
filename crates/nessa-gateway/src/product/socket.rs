@@ -233,64 +233,66 @@ async fn serve_authenticated<S>(
     let ordinary_slots = Arc::new(Semaphore::new(limits.ordinary_slots()));
     let (review_authority, authority_updates) = watch::channel(session.auth_revision());
     let connection = Uuid::new_v4();
-    let mut notice_task = state
+    let mut notice_task = tokio::task::JoinSet::new();
+    if let Some(board) = state
         .conversation
         .permission_rules
         .clone()
         .filter(|_| !is_outside(&session))
-        .map(|board| {
-            tokio::spawn(forward_review_notices(
-                board,
-                ordinary_send.clone(),
-                Arc::clone(&ordinary_slots),
-                state.clone(),
-                session.clone(),
-                authority_updates,
-            ))
-        });
-    let agent_tab_task = state
+    {
+        notice_task.spawn(forward_review_notices(
+            board,
+            ordinary_send.clone(),
+            Arc::clone(&ordinary_slots),
+            state.clone(),
+            session.clone(),
+            authority_updates,
+        ));
+    }
+    let mut forwarders = tokio::task::JoinSet::new();
+    if let Some(feed) = state
         .conversation
         .service
         .as_ref()
         .filter(|_| !is_outside(&session))
         .and_then(|service| service.subscribe_browser_agent())
-        .map(|feed| {
-            tokio::spawn(forward_browser_agent(
-                feed,
-                ordinary_send.clone(),
-                Arc::clone(&ordinary_slots),
-            ))
-        });
-    let pairing_task = state
+    {
+        forwarders.spawn(forward_browser_agent(
+            feed,
+            ordinary_send.clone(),
+            Arc::clone(&ordinary_slots),
+        ));
+    }
+    if let Some(commands) = state
         .linking
         .commands
         .as_ref()
         .filter(|_| !is_outside(&session))
-        .map(|commands| {
-            tokio::spawn(forward_pairing_waiting(
-                commands.introductions_changed(),
-                ordinary_send.clone(),
-                Arc::clone(&ordinary_slots),
-                state.clone(),
-                session.clone(),
-            ))
-        });
-    let rule_change_task = state
+    {
+        forwarders.spawn(forward_pairing_waiting(
+            commands.introductions_changed(),
+            ordinary_send.clone(),
+            Arc::clone(&ordinary_slots),
+            state.clone(),
+            session.clone(),
+        ));
+    }
+    if let Some((service, updates)) = state
         .conversation
         .service
         .as_ref()
         .filter(|_| !is_outside(&session))
         .zip(rule_changes)
-        .map(|(service, updates)| {
-            tokio::spawn(forward_rule_changes(
-                Arc::clone(service),
-                updates,
-                ordinary_send.clone(),
-                Arc::clone(&ordinary_slots),
-                state.clone(),
-                session.clone(),
-            ))
-        });
+    {
+        forwarders.spawn(forward_rule_changes(
+            Arc::clone(service),
+            updates,
+            ordinary_send.clone(),
+            Arc::clone(&ordinary_slots),
+            state.clone(),
+            session.clone(),
+        ));
+    }
     let area_work = state
         .connection_work
         .open(connection_id, &session, ordinary_send.downgrade());
@@ -351,8 +353,7 @@ async fn serve_authenticated<S>(
                 writer_finished = true;
                 break;
             }
-            outcome = async { notice_task.as_mut().expect("notice task selected while present").await }, if notice_task.is_some() => {
-                notice_task = None;
+            Some(outcome) = notice_task.join_next(), if !notice_task.is_empty() => {
                 let reason = match outcome {
                     Ok(Err(failure)) => {
                         tracing::error!(
@@ -722,22 +723,8 @@ async fn serve_authenticated<S>(
     drop(event_readers_guard);
     drop(control_send);
     drop(refusal_send);
-    if let Some(task) = notice_task {
-        task.abort();
-        let _ = task.await;
-    }
-    if let Some(task) = agent_tab_task {
-        task.abort();
-        let _ = task.await;
-    }
-    if let Some(task) = pairing_task {
-        task.abort();
-        let _ = task.await;
-    }
-    if let Some(task) = rule_change_task {
-        task.abort();
-        let _ = task.await;
-    }
+    notice_task.shutdown().await;
+    forwarders.shutdown().await;
     drop(ordinary_send);
     drop(record_send);
     if !writer_finished {

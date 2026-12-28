@@ -9,7 +9,10 @@ use rustls::{
     pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer, ServerName},
     ClientConfig, RootCertStore,
 };
-use tokio::net::{TcpListener, TcpStream};
+use tokio::{
+    net::{TcpListener, TcpStream},
+    task::JoinSet,
+};
 use tokio_rustls::TlsConnector;
 
 use crate::{domain::runner::Adoption, infrastructure::marked::Dialer};
@@ -121,11 +124,13 @@ impl ModelForwarder {
     }
 }
 
-pub fn serve(listener: TcpListener, forwarder: Arc<ModelForwarder>) {
-    tokio::spawn(async move {
+pub fn serve(listener: TcpListener, forwarder: Arc<ModelForwarder>, tasks: &mut JoinSet<()>) {
+    tasks.spawn(async move {
+        let mut connections = JoinSet::new();
         while let Ok((client, _)) = listener.accept().await {
+            while connections.try_join_next().is_some() {}
             let forwarder = forwarder.clone();
-            tokio::spawn(async move {
+            connections.spawn(async move {
                 if let Err(error) = forwarder.forward(client).await {
                     eprintln!("nessa-sandbox-runner: model forwarder: {error}");
                 }

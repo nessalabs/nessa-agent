@@ -14,13 +14,15 @@ use nessa_auth::{
     domain::PrincipalId,
 };
 use nessa_auth_pairing::domain::pairing::DeviceKey;
+use nessa_deployment::TermTasks;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 
 pub(super) struct SocketJournal {
     journal: Option<Arc<dyn SessionJournal>>,
+    tasks: Arc<TermTasks>,
     kind: SessionKind,
     session: String,
     identity: AuthenticatedSession,
@@ -54,6 +56,7 @@ impl SocketJournal {
     ) -> Self {
         Self {
             journal: state.accounts.sessions.clone(),
+            tasks: state.tasks.clone(),
             kind: SessionKind::Guest,
             session: identity.context().credential_id().as_str().to_owned(),
             identity,
@@ -73,6 +76,7 @@ impl SocketJournal {
         let closing = state.closing.subscribe();
         Self {
             journal: None,
+            tasks: state.tasks.clone(),
             kind: SessionKind::Visitor,
             session: identity.context().credential_id().as_str().to_owned(),
             identity,
@@ -92,6 +96,7 @@ impl SocketJournal {
     ) -> Self {
         Self {
             journal: state.accounts.sessions.clone(),
+            tasks: state.tasks.clone(),
             kind,
             session: uuid::Uuid::new_v4().to_string(),
             identity,
@@ -127,6 +132,7 @@ impl SocketJournal {
     ) -> Result<Self, AccessError> {
         let mut entered = Self {
             journal: None,
+            tasks: state.tasks.clone(),
             kind,
             session: uuid::Uuid::new_v4().to_string(),
             identity,
@@ -139,19 +145,24 @@ impl SocketJournal {
         let Some(journal) = state.accounts.sessions.clone() else {
             return Ok(entered);
         };
-        tokio::spawn(async move {
+        let (reply, result) = oneshot::channel();
+        state.tasks.spawn_future(async move {
             let record = SessionRecord::of(
                 SessionEvent::Entered,
                 entered.kind,
                 &entered.session,
                 &entered.identity,
             );
-            journal.record(record).await?;
-            entered.journal = Some(journal);
-            Ok(entered)
-        })
-        .await
-        .unwrap_or(Err(AccessError::Unavailable))
+            let outcome = match journal.record(record).await {
+                Ok(()) => {
+                    entered.journal = Some(journal);
+                    Ok(entered)
+                }
+                Err(error) => Err(error),
+            };
+            let _ = reply.send(outcome);
+        });
+        result.await.unwrap_or(Err(AccessError::Unavailable))
     }
 
     fn asked_by(&self) -> Option<AgentAsk> {
@@ -190,7 +201,8 @@ impl SocketJournal {
             let visitors = visiting.visitors.clone();
             if let Some(seat) = visitors.seat(self.identity.context().credential_id()) {
                 let method = method.to_owned();
-                tokio::spawn(async move { visitors.forbidden(&seat, &method).await });
+                self.tasks
+                    .spawn_future(async move { visitors.forbidden(&seat, &method).await });
             }
             return;
         }

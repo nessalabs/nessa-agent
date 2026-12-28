@@ -902,10 +902,13 @@ pub(super) async fn product_state(
                 moving_chats = Some(moving);
             }
             if let Some(guests) = &guest_routes {
-                nessa_gateway::product::follow_guests(
-                    guests,
-                    built.service.clone(),
-                    Arc::new(SystemClock),
+                leader.scheduler().spawn(
+                    "follow_guests",
+                    Box::pin(nessa_gateway::product::follow_guests(
+                        guests.clone(),
+                        built.service.clone(),
+                        Arc::new(SystemClock),
+                    )),
                 );
             }
             creation_counts = Some(built.metadata.clone());

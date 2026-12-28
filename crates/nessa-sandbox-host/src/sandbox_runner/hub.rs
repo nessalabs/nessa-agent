@@ -330,10 +330,11 @@ impl RunnerHub {
         }
         self.frames
             .frame(&admitted.key, connection, RunnerFrame::Hello(hello));
+        let mut refresh_tasks = tokio::task::JoinSet::new();
         if stale {
             let hub = Arc::clone(&self);
             let key = admitted.key.clone();
-            tokio::spawn(async move {
+            refresh_tasks.spawn(async move {
                 if let Err(error) = hub.refresh_egress(&key).await {
                     tracing::info!(?error, sandbox = %key, "a stale adoption's allow set was not refreshed");
                 }
@@ -341,6 +342,7 @@ impl RunnerHub {
         }
         self.run(socket, admitted.clone(), connection, inbox, closing)
             .await;
+        refresh_tasks.abort_all();
         self.unregister(&admitted.key, connection);
     }
 
