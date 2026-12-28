@@ -1,6 +1,12 @@
 import type { Applied } from "../../widgets/app/model/json-rpc"
 import type { ShownPlace } from "../../workspace/model/app-view"
-import { pickAskOf, type AppPick, type PickedFolder, type PickedModel } from "./app-pick"
+import {
+  pickAskOf,
+  type AppPick,
+  type PickedAccount,
+  type PickedFolder,
+  type PickedModel,
+} from "./app-pick"
 import { tabAskOf, tabKindsOf, tabMethod, type TabAsk, type TabKind } from "./app-tabs"
 import {
   endsAll,
@@ -38,7 +44,10 @@ export interface BridgePick {
 }
 
 export type PickAnswer =
-  | { readonly kind: "picked"; readonly picked: PickedFolder | PickedModel | null }
+  | {
+      readonly kind: "picked"
+      readonly picked: PickedFolder | PickedModel | PickedAccount | null
+    }
   | { readonly kind: "refused"; readonly code: "unavailable" }
 
 export interface BridgeLimits {

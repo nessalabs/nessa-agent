@@ -5,7 +5,7 @@ import type {
   ComputeGroupSummary,
 } from "@nessa/client/internal"
 import { useVisibilityPoll } from "../../../clock"
-import { useVaultSettled } from "../../../vault"
+import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import type { RentedMachinesGateway, Told } from "../adapters/rented-machines-gateway"
 import type { Refused } from "../model/rented-machines"
 
@@ -94,4 +94,38 @@ export function useComputeGroups(
   )
   const { value, refused, look } = useNewestRead(ask)
   return { value: value?.items, refused, complete: value?.complete, look }
+}
+
+type Act = (
+  call: (gateway: RentedMachinesGateway) => Promise<Told<unknown>>,
+  done?: () => void,
+) => Promise<Told<unknown> | undefined>
+
+export function useComputeAct(
+  gateway: RentedMachinesGateway | undefined,
+  after: () => Promise<unknown>,
+) {
+  const ensure = useVaultUnlock()
+  const acting = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState<Refused>()
+  const act: Act = async (call, done) => {
+    if (!gateway || acting.current) return undefined
+    acting.current = true
+    setBusy(true)
+    setRefused(undefined)
+    try {
+      if (!(await ensure())) return undefined
+      const told = await call(gateway)
+      if (told.ok) done?.()
+      else setRefused(told.refused)
+      await after()
+      return told
+    } finally {
+      acting.current = false
+      setBusy(false)
+    }
+  }
+  const clear = useCallback(() => setRefused(undefined), [])
+  return { act, busy, refused, clear }
 }
