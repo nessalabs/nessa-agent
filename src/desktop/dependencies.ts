@@ -492,26 +492,8 @@ export function createDesktopDependencies(
           ...options.sshHostOps,
           registrations: async () =>
             (await (await source.connected()).machines.listRemoteGateways()).items,
-          onRegistrationsChanged: (changed) => {
-            let offEvent = () => {}
-            let offState = () => {}
-            let seen = false
-            const stop = source.followClient((client) => {
-              offEvent()
-              offState()
-              offEvent = client.on("remoteGateways.listChanged", () => changed())
-              offState = client.onConnectionStateChange((state) => {
-                if (state.status === "connected") changed()
-              })
-              if (seen) changed()
-              seen = true
-            })
-            return () => {
-              stop()
-              offEvent()
-              offState()
-            }
-          },
+          onRegistrationsChanged: (changed) =>
+            onListChanged(source, "remoteGateways.listChanged", changed),
           credential: async (id) =>
             (
               await (
@@ -581,6 +563,7 @@ export function createDesktopDependencies(
             window.removeEventListener("focus", run)
           }
         },
+        onChanged: (changed) => onListChanged(source, "handovers.listChanged", changed),
         isVisible: () => document.visibilityState === "visible",
       })
     : undefined
@@ -1178,12 +1161,36 @@ type WindowGatewayClient = ClientGroups &
   ArtifactFollowClient &
   Required<Pick<DecisionInsightsClient, "on">> & {
     readonly files: ClientFiles
-    on(
-      event: "remoteGateways.listChanged",
-      handler: (payload: import("@nessa/client/internal").RemoteGatewaysChanged) => void,
-    ): () => void
+    on(event: ListChanged, handler: () => void): () => void
     readonly live: LiveFeeds
   }
+
+type ListChanged = "remoteGateways.listChanged" | "handovers.listChanged"
+
+function onListChanged(
+  source: Pick<GatewaySource<WindowGatewayClient>, "followClient">,
+  event: ListChanged,
+  changed: () => void,
+): () => void {
+  let offEvent = () => {}
+  let offState = () => {}
+  let seen = false
+  const stop = source.followClient((client) => {
+    offEvent()
+    offState()
+    offEvent = client.on(event, changed)
+    offState = client.onConnectionStateChange((state) => {
+      if (state.status === "connected") changed()
+    })
+    if (seen) changed()
+    seen = true
+  })
+  return () => {
+    stop()
+    offEvent()
+    offState()
+  }
+}
 
 function reviewWaiting(host: HostNotices | undefined): {
   reviews: (reviews: readonly WaitingReview[]) => void

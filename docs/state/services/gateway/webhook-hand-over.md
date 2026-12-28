@@ -60,6 +60,10 @@ It can stop at any point. It then asks again from its place, and the webhook it 
 at comes once more. [Starting a webhook's turn](webhook-turn.md) follows why that
 starts no second turn and doesn't hold back the webhooks after it.
 
+The same socket says when an invitation changed. The gateway hands that on to
+[hand-offs](../../../../design/features/agents/handover.md) and keeps the socket open for
+it also without an address. Nothing of a round depends on it.
+
 A vault that was put back from an older copy holds a place that is too far back. The
 service then has a gap between that place and what it still keeps. The person is told
 about those webhooks as missing too, and the gateway goes on after them. An answer

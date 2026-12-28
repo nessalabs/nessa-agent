@@ -24,8 +24,8 @@ use crate::nessa_cloud::{
         application::{
             BellSilent, CannotTake, CloudInbox, GithubEventRef, HeldInbox, HeldInboxes,
             HooksTurnAdmitter, HooksVaultStore, InboxBell, InboxProblem, MadeHook,
-            NessaCloudWebhooks, NewHook, NoTurn, NotOpened, TurnRequest, Waiting, WaitingWebhook,
-            WebhookPorts, WebhookRequest, WebhookTargetResolver,
+            NessaCloudWebhooks, NewHook, NoTurn, NotOpened, RingAbout, TurnRequest, Waiting,
+            WaitingWebhook, WebhookPorts, WebhookRequest, WebhookTargetResolver,
         },
         domain::{HookCreator, HookId, HookProvider, HooksState, InboxOwner, UnfinishedHook},
         infrastructure::SenderSignatures,
@@ -110,7 +110,7 @@ pub struct CloudState {
 pub struct FakeCloud {
     steps: Arc<Steps>,
     state: Mutex<CloudState>,
-    rings: watch::Sender<u64>,
+    rings: watch::Sender<(u64, RingAbout)>,
 }
 
 impl FakeCloud {
@@ -120,8 +120,17 @@ impl FakeCloud {
 
     pub fn receives(&self, hook: &str, content: Result<WebhookRequest, NotOpened>) -> u64 {
         let order = self.receives_quietly(hook, content);
-        self.rings.send_modify(|rings| *rings += 1);
+        self.rings_about(RingAbout::Webhooks);
         order
+    }
+
+    pub fn rings_about(&self, about: RingAbout) {
+        self.rings
+            .send_modify(|(rings, last)| (*rings, *last) = (*rings + 1, about));
+    }
+
+    pub fn is_listened_to(&self) -> bool {
+        self.rings.receiver_count() > 0
     }
 
     pub fn receives_quietly(&self, hook: &str, content: Result<WebhookRequest, NotOpened>) -> u64 {
@@ -156,12 +165,13 @@ impl FakeCloud {
     }
 }
 
-struct FakeBell(watch::Receiver<u64>);
+struct FakeBell(watch::Receiver<(u64, RingAbout)>);
 
 #[async_trait]
 impl InboxBell for FakeBell {
-    async fn rings(&mut self) -> Result<(), BellSilent> {
-        self.0.changed().await.map_err(|_| BellSilent::Lost)
+    async fn rings(&mut self) -> Result<RingAbout, BellSilent> {
+        self.0.changed().await.map_err(|_| BellSilent::Lost)?;
+        Ok(self.0.borrow_and_update().1)
     }
 }
 
@@ -562,7 +572,7 @@ impl World {
                     is_away: false,
                     contents: HashMap::new(),
                 }),
-                rings: watch::Sender::new(0),
+                rings: watch::Sender::new((0, RingAbout::Anything)),
             }),
             vault: Arc::new(FakeVault {
                 steps: steps.clone(),

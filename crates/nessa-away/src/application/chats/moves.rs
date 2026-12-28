@@ -109,6 +109,8 @@ pub(super) async fn keep_looking<Look: Future<Output = String>>(
     let mut busy = HashSet::new();
     let mut running = FuturesUnordered::new();
     let mut looks = true;
+    let mut is_woken = false;
+    let mut again = HashSet::new();
     loop {
         for record in looks.then(&records).into_iter().flatten() {
             if busy.insert(record.chat.clone()) {
@@ -117,15 +119,17 @@ pub(super) async fn keep_looking<Look: Future<Output = String>>(
                     let _slot = slots.acquire().await;
                     look.await
                 });
+            } else if is_woken {
+                again.insert(record.chat);
             }
         }
         tokio::select! {
             Some(chat) = running.next() => {
                 busy.remove(&chat);
-                looks = false;
+                (looks, is_woken) = (again.remove(&chat), false);
             }
-            () = wakes.notified() => looks = true,
-            () = clock::sleep(every) => looks = true,
+            () = wakes.notified() => (looks, is_woken) = (true, true),
+            () = clock::sleep(every) => (looks, is_woken) = (true, false),
         }
     }
 }

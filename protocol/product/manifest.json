@@ -3518,7 +3518,8 @@
     "docs.changed": "DocChanged",
     "docs.presenceChanged": "DocPresence",
     "docs.followEnded": "DocEnded",
-    "remoteGateways.listChanged": "RemoteGatewaysChanged"
+    "remoteGateways.listChanged": "RemoteGatewaysChanged",
+    "handovers.listChanged": "HandoversChanged"
   },
   "handshakeMethod": "connection.authenticate"
 }

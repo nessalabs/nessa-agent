@@ -5,6 +5,7 @@ use crate::{
 };
 use async_trait::async_trait;
 use nessa_contract_machines::{
+    events::HANDOVERS_LIST_CHANGED,
     methods::{
         HandoversAccept, HandoversAcceptError, HandoversDecline, HandoversDeclineError,
         HandoversEnd, HandoversEndError, HandoversList, HandoversListAsks, HandoversListAsksError,
@@ -16,7 +17,9 @@ use nessa_contract_machines::{
         HandoversEndParams, HandoversStartParams,
     },
 };
-use nessa_gateway_frame::{fit, reason, Caller, Handle, Refused, Routes};
+use nessa_gateway_frame::{
+    fit, reason, Caller, ChangeWatchers, Handle, OnConnection, Opened, Refused, Routes, UntilItEnds,
+};
 use nessa_product_values::{NoParams, SharedRefusal};
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use std::sync::Arc;
@@ -25,7 +28,10 @@ const LISTED: usize = 500;
 const LISTED_ASKS: usize = 100;
 const LONGEST_REQUEST: usize = 256;
 
-pub struct HandoversArea(pub Arc<Handovers>);
+pub struct HandoversArea {
+    handovers: Arc<Handovers>,
+    watchers: Arc<ChangeWatchers>,
+}
 
 fn logged(what: &str, chat: &str, error: &AwayError) {
     let error = error.word();
@@ -115,19 +121,28 @@ impl HandoversArea {
             .not_set_up::<HandoversEnd>()
     }
 
-    pub fn routes(self) -> Routes {
-        let area = Arc::new(self);
+    pub fn new(handovers: Arc<Handovers>) -> Arc<Self> {
+        let watchers = Arc::new(ChangeWatchers::new(HANDOVERS_LIST_CHANGED));
+        let told = watchers.clone();
+        handovers.on_change(move || told.notify());
+        Arc::new(Self {
+            handovers,
+            watchers,
+        })
+    }
+
+    pub fn routes(self: &Arc<Self>) -> Routes {
         Routes::new()
-            .on::<HandoversList, _>(&area)
-            .on::<HandoversListAsks, _>(&area)
-            .on::<HandoversStart, _>(&area)
-            .on::<HandoversAccept, _>(&area)
-            .on::<HandoversDecline, _>(&area)
-            .on::<HandoversEnd, _>(&area)
+            .on::<HandoversList, _>(self)
+            .on::<HandoversListAsks, _>(self)
+            .on::<HandoversStart, _>(self)
+            .on::<HandoversAccept, _>(self)
+            .on::<HandoversDecline, _>(self)
+            .on::<HandoversEnd, _>(self)
     }
 
     fn stands(&self, chat: &str) -> Result<Option<Handover>, AwayError> {
-        Ok(self.0.read(chat)?.and_then(shown))
+        Ok(self.handovers.read(chat)?.and_then(shown))
     }
 
     fn result<E>(&self, chat: &str, stays: Option<String>) -> Result<HandoverResult, Refused<E>> {
@@ -138,13 +153,19 @@ impl HandoversArea {
     }
 
     async fn may_hand<E>(&self, caller: &Caller, chat: &str) -> Result<bool, Refused<E>> {
-        self.0
+        self.handovers
             .may_hand(chat, &asker(caller))
             .await
             .map_err(|error| {
                 logged("hand over", chat, &error);
                 Refused::Shared(SharedRefusal::Unavailable)
             })
+    }
+}
+
+impl OnConnection for HandoversArea {
+    fn opened(&self, connection: Opened) -> UntilItEnds {
+        self.watchers.opened(connection)
     }
 }
 
@@ -155,14 +176,19 @@ impl Handle<HandoversList> for HandoversArea {
         caller: &Caller,
         _: NoParams,
     ) -> Result<HandoverList, Refused<HandoversListError>> {
-        let (records, unreadable) = self.0.list().map_err(|error| {
+        self.watchers.watch(caller.connection());
+        let (records, unreadable) = self.handovers.list().map_err(|error| {
             let error = error.word();
             tracing::warn!(error, "what was handed over can't be read");
             Refused::Shared(SharedRefusal::Unavailable)
         })?;
         let mut items = Vec::new();
         for item in records.into_iter().filter_map(shown) {
-            match self.0.may_hand(&item.session_id, &asker(caller)).await {
+            match self
+                .handovers
+                .may_hand(&item.session_id, &asker(caller))
+                .await
+            {
                 Ok(true) => items.push(item),
                 Ok(false) => {}
                 Err(error) => {
@@ -185,10 +211,11 @@ impl Handle<HandoversList> for HandoversArea {
 impl Handle<HandoversListAsks> for HandoversArea {
     async fn handle(
         &self,
-        _: &Caller,
+        caller: &Caller,
         _: NoParams,
     ) -> Result<HandoverAskList, Refused<HandoversListAsksError>> {
-        let (received, trouble) = match self.0.received().await {
+        self.watchers.watch(caller.connection());
+        let (received, trouble) = match self.handovers.received().await {
             Ok(asks) => (asks, None),
             Err(error) => {
                 tracing::warn!(error = error.word(), "the invitations can't be read");
@@ -225,7 +252,7 @@ impl Handle<HandoversStart> for HandoversArea {
             return Err(Refused::nothing_done(nothing));
         }
         let who = caller.principal().as_str();
-        let started = self.0.hand_off(&chat, &params.username, who).await;
+        let started = self.handovers.hand_off(&chat, &params.username, who).await;
         match went("hand off", &chat, started) {
             Went::On(_) => self.result(&chat, None),
             Went::Stays(why) => self.result(&chat, Some(why)),
@@ -248,7 +275,7 @@ impl Handle<HandoversAccept> for HandoversArea {
         is_request(&params.request_id)?;
         let id = params.invitation_id.as_str();
         let project = params.project_id.as_deref();
-        let accepted = self.0.accept(id, project, &asker(caller)).await;
+        let accepted = self.handovers.accept(id, project, &asker(caller)).await;
         match went("accept", id, accepted) {
             Went::On(record) => Ok(HandoverResult {
                 handover: shown(record),
@@ -280,7 +307,7 @@ impl Handle<HandoversDecline> for HandoversArea {
     ) -> Result<HandoverResult, Refused<HandoversDeclineError>> {
         is_request(&params.request_id)?;
         let (id, who) = (params.invitation_id.as_str(), caller.principal().as_str());
-        let stays = match went("decline", id, self.0.decline(id, who).await) {
+        let stays = match went("decline", id, self.handovers.decline(id, who).await) {
             Went::On(()) => None,
             Went::Stays(why) => Some(why),
             Went::Unrecorded => {
@@ -310,9 +337,9 @@ impl Handle<HandoversEnd> for HandoversArea {
         }
         let who = caller.principal().as_str();
         let ended = match params.wish {
-            HandoverWish::Cancel => self.0.wishes(&chat, Wish::Cancel, who).await,
-            HandoverWish::TakeBack => self.0.wishes(&chat, Wish::TakeBack, who).await,
-            HandoverWish::HandBack => self.0.hand_back(&chat, who).await,
+            HandoverWish::Cancel => self.handovers.wishes(&chat, Wish::Cancel, who).await,
+            HandoverWish::TakeBack => self.handovers.wishes(&chat, Wish::TakeBack, who).await,
+            HandoverWish::HandBack => self.handovers.hand_back(&chat, who).await,
         };
         match went("end", &chat, ended) {
             Went::On(()) => self.result(&chat, None),

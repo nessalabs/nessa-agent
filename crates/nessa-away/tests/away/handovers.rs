@@ -25,7 +25,10 @@ use nessa_contract_machines::methods::{
     HandoversAccept, HandoversDecline, HandoversEnd, HandoversList, HandoversListAsks,
     HandoversStart,
 };
-use nessa_gateway_frame::testing::{ask, Happened};
+use nessa_gateway_frame::{
+    testing::{ask, owner_on, person, Happened, StandInConnection},
+    ConnectionIds, OnConnection,
+};
 use nessa_session_store::RecordStorage;
 use serde_json::json;
 use std::{
@@ -37,6 +40,8 @@ use std::{
     },
     time::Duration,
 };
+
+use tokio::sync::Notify;
 
 const GIVER: &str = "user_saurav";
 const RECEIVER: &str = "user_alex";
@@ -164,6 +169,7 @@ fn kept(parcel: &NewParcel, state: ParcelState) -> Parcel {
 struct Desk {
     post: Arc<Post>,
     me: Mutex<Option<SignedInAs>>,
+    late: Mutex<Option<(Arc<Notify>, Arc<Notify>)>>,
 }
 
 impl Desk {
@@ -209,7 +215,7 @@ impl InvitationDesk for Desk {
     }
 
     async fn read(&self, invitation: &str) -> Result<Option<Invitation>, AwayError> {
-        self.post.call(|| {
+        let read = self.post.call(|| {
             Ok(self
                 .post
                 .invitations
@@ -217,7 +223,13 @@ impl InvitationDesk for Desk {
                 .unwrap()
                 .get(invitation)
                 .cloned())
-        })
+        });
+        let late = self.late.lock().unwrap().take();
+        if let Some((reached, release)) = late {
+            reached.notify_one();
+            release.notified().await;
+        }
+        read
     }
 
     async fn received(&self) -> Result<Received<Invitation>, AwayError> {
@@ -532,7 +544,7 @@ fn started(
 ) -> Arc<Handovers> {
     let entropy = keys.entropy.clone();
     let moves = moves(world, side, storage, records);
-    let look_every = Duration::from_millis(1);
+    let look_every = Duration::from_secs(3_600);
     let handovers = Handovers::new(
         moves,
         desk.clone(),
@@ -561,6 +573,7 @@ impl Computer {
                 account: account.into(),
                 device: format!("device_of_{account}"),
             })),
+            late: Mutex::default(),
         });
         let first = if has_chat { 1 } else { 1 << 32 };
         let keys = Arc::new(Keyring {
@@ -1143,27 +1156,31 @@ async fn spec_handover_012_a_step_that_was_not_recorded_yet_is_recorded_first() 
 #[tokio::test]
 async fn spec_handover_008_only_the_owner_hands_a_chat_over() {
     let two = Two::new().await;
-    let area = HandoversArea(two.giver.handovers.clone());
+    let area = HandoversArea::new(two.giver.handovers.clone());
     let (me, other) = (signed_in("owner"), signed_in("somebody-else"));
     let start = json!({ "requestId": "ask", "sessionId": THREAD, "username": "alex" });
     let refused = Err((Happened::Nothing, "session_not_found", None));
 
-    let asked = ask::<HandoversStart>(&area, &other, start.clone()).await;
+    let asked = ask::<HandoversStart>(area.as_ref(), &other, start.clone()).await;
     assert_eq!(asked, refused);
     assert!(two.giver.record(THREAD).is_none());
 
-    let handed = ask::<HandoversStart>(&area, &me, start).await.unwrap();
+    let handed = ask::<HandoversStart>(area.as_ref(), &me, start)
+        .await
+        .unwrap();
     assert_eq!(handed["stays"], json!(null));
     assert_eq!(handed["handover"]["stage"], "asked");
-    let seen = ask::<HandoversList>(&area, &other, json!({})).await;
+    let seen = ask::<HandoversList>(area.as_ref(), &other, json!({})).await;
     assert_eq!(seen, Ok(json!({ "items": [], "complete": true })));
-    let seen = ask::<HandoversList>(&area, &me, json!({})).await.unwrap();
+    let seen = ask::<HandoversList>(area.as_ref(), &me, json!({}))
+        .await
+        .unwrap();
     assert_eq!(seen["items"], json!([handed["handover"]]));
 
     let end = json!({ "requestId": "ask", "sessionId": THREAD, "wish": "cancel" });
-    let asked = ask::<HandoversEnd>(&area, &other, end.clone()).await;
+    let asked = ask::<HandoversEnd>(area.as_ref(), &other, end.clone()).await;
     assert_eq!(asked, refused);
-    let ended = ask::<HandoversEnd>(&area, &me, end).await.unwrap();
+    let ended = ask::<HandoversEnd>(area.as_ref(), &me, end).await.unwrap();
     assert_eq!(ended["handover"]["stage"], "returning");
     two.giver.handovers.go_on(THREAD).await.unwrap();
     assert!(two.giver.may_run(THREAD));
@@ -1173,11 +1190,11 @@ async fn spec_handover_008_only_the_owner_hands_a_chat_over() {
 async fn spec_handover_008_someone_elses_acceptance_tells_nothing_about_it() {
     let two = Two::new().await;
     let invitation = two.offered().await.between.invitation;
-    let area = HandoversArea(two.receiver.handovers.clone());
+    let area = HandoversArea::new(two.receiver.handovers.clone());
     let accept = json!({ "requestId": "ask", "invitationId": invitation, "projectId": null });
-    let mine = ask::<HandoversAccept>(&area, &signed_in("owner"), accept.clone()).await;
+    let mine = ask::<HandoversAccept>(area.as_ref(), &signed_in("owner"), accept.clone()).await;
     assert_eq!(mine.unwrap()["handover"]["stage"], "here");
-    let theirs = ask::<HandoversAccept>(&area, &signed_in("somebody-else"), accept).await;
+    let theirs = ask::<HandoversAccept>(area.as_ref(), &signed_in("somebody-else"), accept).await;
     let nothing = json!({ "handover": null, "stays": "this invitation is over" });
     assert_eq!(theirs, Ok(nothing));
 }
@@ -1186,13 +1203,15 @@ async fn spec_handover_008_someone_elses_acceptance_tells_nothing_about_it() {
 async fn a_chat_that_cant_be_checked_is_not_left_out_of_the_list() {
     let two = Two::new().await;
     two.offered().await;
-    let area = HandoversArea(two.giver.handovers.clone());
+    let area = HandoversArea::new(two.giver.handovers.clone());
     let me = signed_in("owner");
     two.giver.side.unseen.store(true, Ordering::SeqCst);
-    let list = ask::<HandoversList>(&area, &me, json!({})).await;
+    let list = ask::<HandoversList>(area.as_ref(), &me, json!({})).await;
     assert!(list.is_err());
     two.giver.side.unseen.store(false, Ordering::SeqCst);
-    let list = ask::<HandoversList>(&area, &me, json!({})).await.unwrap();
+    let list = ask::<HandoversList>(area.as_ref(), &me, json!({}))
+        .await
+        .unwrap();
     assert_eq!(list["items"][0]["stage"], "asked");
 }
 
@@ -1207,8 +1226,8 @@ async fn chats_that_are_over_are_listed_last() {
     received.seat = Seat::Shut;
     over.chat = "0".into();
     ChatRecords::save(two.receiver.records.as_ref(), &over).unwrap();
-    let area = HandoversArea(two.receiver.handovers.clone());
-    let list = ask::<HandoversList>(&area, &signed_in("owner"), json!({})).await;
+    let area = HandoversArea::new(two.receiver.handovers.clone());
+    let list = ask::<HandoversList>(area.as_ref(), &signed_in("owner"), json!({})).await;
     let list = list.unwrap();
     let stages = [&list["items"][0]["stage"], &list["items"][1]["stage"]];
     assert_eq!(stages, ["here", "over"]);
@@ -1218,14 +1237,14 @@ async fn chats_that_are_over_are_listed_last() {
 async fn an_invitation_is_listed_accepted_and_given_back_by_calls() {
     let two = Two::new().await;
     two.offered().await;
-    let area = HandoversArea(two.receiver.handovers.clone());
+    let area = HandoversArea::new(two.receiver.handovers.clone());
     let me = signed_in("owner");
-    let asks = ask::<HandoversListAsks>(&area, &me, json!({}))
+    let asks = ask::<HandoversListAsks>(area.as_ref(), &me, json!({}))
         .await
         .unwrap();
     assert_eq!(asks["complete"], true);
     two.post.has_more.store(true, Ordering::SeqCst);
-    let some = ask::<HandoversListAsks>(&area, &me, json!({}))
+    let some = ask::<HandoversListAsks>(area.as_ref(), &me, json!({}))
         .await
         .unwrap();
     assert_eq!(some["items"], asks["items"]);
@@ -1241,28 +1260,97 @@ async fn an_invitation_is_listed_accepted_and_given_back_by_calls() {
         "invitationId": one["invitationId"],
         "projectId": null,
     });
-    let taken = ask::<HandoversAccept>(&area, &me, accept).await.unwrap();
+    let taken = ask::<HandoversAccept>(area.as_ref(), &me, accept)
+        .await
+        .unwrap();
     assert_eq!(taken["handover"]["stage"], "here");
-    let asks = ask::<HandoversListAsks>(&area, &me, json!({})).await;
+    let asks = ask::<HandoversListAsks>(area.as_ref(), &me, json!({})).await;
     assert_eq!(
         asks,
         Ok(json!({ "items": [], "complete": true, "trouble": null }))
     );
     let late = json!({ "requestId": "ask", "invitationId": one["invitationId"] });
-    let late = ask::<HandoversDecline>(&area, &me, late).await.unwrap();
+    let late = ask::<HandoversDecline>(area.as_ref(), &me, late)
+        .await
+        .unwrap();
     assert_eq!(late["stays"], "this chat was accepted already");
     let end = json!({
         "requestId": "ask",
         "sessionId": taken["handover"]["sessionId"],
         "wish": "hand_back",
     });
-    let ended = ask::<HandoversEnd>(&area, &me, end).await.unwrap();
+    let ended = ask::<HandoversEnd>(area.as_ref(), &me, end).await.unwrap();
     assert_eq!(ended["handover"]["stage"], "returning");
 
     *two.receiver.desk.me.lock().unwrap() = None;
-    let asks = ask::<HandoversListAsks>(&area, &me, json!({}))
+    let asks = ask::<HandoversListAsks>(area.as_ref(), &me, json!({}))
         .await
         .unwrap();
     assert_eq!(asks["items"], json!([]));
     assert!(asks["trouble"].is_string());
+}
+
+async fn in_time(what: &str, is_so: impl Fn() -> bool) {
+    for _ in 0..500 {
+        if is_so() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("not in time: {what}");
+}
+
+fn is_theirs(computer: &Computer) -> bool {
+    matches!(computer.record(THREAD).unwrap().runs, ChatRuns::HandedTo(handed) if handed.is_theirs)
+}
+
+#[tokio::test]
+async fn spec_handover_021_a_change_shows_as_soon_as_the_service_says_look() {
+    let two = Two::new().await;
+    let handovers = &two.giver.handovers;
+    let area = HandoversArea::new(handovers.clone());
+    let window = StandInConnection::with_room_for(64, &ConnectionIds::default());
+    let _open = area.opened(window.opened("owner", "org"));
+    let me = owner_on(&window, person("owner", "org"));
+    ask::<HandoversList>(area.as_ref(), &me, json!({}))
+        .await
+        .unwrap();
+    let looking = tokio::spawn(handovers.clone().keep_looking());
+
+    two.accepted().await;
+    let told = || std::iter::from_fn(|| window.write()).collect::<Vec<_>>();
+    in_time("the hand-off is told", || !told().is_empty()).await;
+    assert!(!is_theirs(&two.giver));
+    handovers.may_have_changed();
+    in_time("it is theirs", || is_theirs(&two.giver)).await;
+    in_time("the acceptance is told", || {
+        told()
+            .iter()
+            .any(|event| event.name == "handovers.listChanged")
+    })
+    .await;
+    looking.abort();
+}
+
+#[tokio::test]
+async fn spec_handover_021_a_change_during_a_look_is_not_missed() {
+    let two = Two::new().await;
+    let invitation = two.offered().await.between.invitation;
+    let (reached, release) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    *two.giver.desk.late.lock().unwrap() = Some((reached.clone(), release.clone()));
+    let handovers = &two.giver.handovers;
+    let looking = tokio::spawn(handovers.clone().keep_looking());
+    reached.notified().await;
+
+    let taken = two
+        .receiver
+        .handovers
+        .accept(&invitation, None, &OWNER)
+        .await;
+    taken.unwrap();
+    handovers.may_have_changed();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    release.notify_one();
+    in_time("it is theirs", || is_theirs(&two.giver)).await;
+    looking.abort();
 }
