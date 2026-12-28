@@ -555,8 +555,13 @@
   }
 
   .agent-arrow,
+  .agent-arrow[data-agent-arrow="leaving"],
   .agent-arrow-glass {
     transition: none;
+  }
+
+  .agent-arrow[data-taps][data-agent-arrow="resting"] .agent-arrow-glass {
+    animation: none;
   }
 
   .phone-bar[data-moving] > span {

@@ -97,6 +97,15 @@ export default story(
         abort,
         "the agent's arrow to show where it tapped",
       )
+      const glassMoves = () =>
+        arrow
+          .locator("svg")
+          .evaluate((glass) => getComputedStyle(glass).animationName !== "none")
+      await big.locator('[data-agent-arrow="resting"]').waitFor()
+      assert.equal(await glassMoves(), true)
+      await page.emulateMedia({ reducedMotion: "reduce" })
+      assert.equal(await glassMoves(), false)
+      await page.emulateMedia({ reducedMotion: "no-preference" })
 
       await access.click()
       await page.getByRole("menuitemradio", { name: /^Can look/ }).click()
@@ -116,7 +125,10 @@ export default story(
       )
       assert.match(looks.told, /nessa\/look, nessa\/items\./)
       assert.match(looks.said, /^looked\n/)
-      assert.match(looks.said, /\nnot_lent: [^\n]*, it has nessa\/look, nessa\/items\nrefused\n/)
+      assert.match(
+        looks.said,
+        /\nnot_lent: [^\n]*, it has nessa\/look, nessa\/items\nrefused\n/,
+      )
       assert.equal(phone.did().filter(({ input }) => input === 3).length, 2)
     } finally {
       if (picture) rmSync(picture, { force: true })
