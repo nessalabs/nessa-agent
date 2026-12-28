@@ -420,6 +420,7 @@ pub(super) struct BoundNative {
     #[cfg(unix)]
     tunnel: Option<(TunnelIngress, super::tunnel::PreparedTunnel)>,
     tasks: nessa_deployment::infrastructure::TermTasks,
+    cleanup_tasks: nessa_deployment::infrastructure::TermTasks,
 }
 
 impl BoundNative {
@@ -588,6 +589,7 @@ pub(super) async fn bind(
     let _published = published_tx;
     #[cfg_attr(not(unix), allow(unused_variables))]
     let (joined, tunneled) = mpsc::channel::<Tunneled>(TUNNEL_CAPACITY);
+    let cleanup_tasks = nessa_deployment::infrastructure::TermTasks::new();
     #[cfg(unix)]
     let tunnel = match tunnel.filter(|tunnel| tunnel.setting().is_some()) {
         Some(tunnel) => match TcpListener::bind(tunnel.ingress()).await {
@@ -606,7 +608,7 @@ pub(super) async fn bind(
                     %error,
                     "the tunnel's ingress cannot be bound; the tunnel is not started"
                 );
-                tunnel.ingress_failed_on(&tasks);
+                tunnel.ingress_failed_on(&cleanup_tasks);
                 None
             }
         },
@@ -634,6 +636,7 @@ pub(super) async fn bind(
         #[cfg(unix)]
         tunnel,
         tasks,
+        cleanup_tasks,
     })
 }
 
@@ -673,6 +676,7 @@ pub(super) struct RunningNative {
     announced: Option<Box<dyn Announced>>,
     tunnel: Option<RunningTunnel>,
     tasks: nessa_deployment::infrastructure::TermTasks,
+    cleanup_tasks: nessa_deployment::infrastructure::TermTasks,
 }
 
 struct RunningTunnel {
@@ -717,6 +721,7 @@ pub(super) fn start(
         #[cfg(unix)]
         tunnel,
         tasks,
+        cleanup_tasks,
         ..
     } = bound;
     #[cfg(unix)]
@@ -759,6 +764,7 @@ pub(super) fn start(
         lan,
         tunnel,
         tasks,
+        cleanup_tasks,
     }
 }
 
@@ -805,6 +811,10 @@ impl RunningNative {
                 }
             }
         }
+        let _ = self
+            .cleanup_tasks
+            .drain(std::time::Duration::from_secs(10))
+            .await;
         let drained = match self.task.await {
             Ok(_) => Ok(()),
             Err(error) => Err(NativeShutdownFailure::ListenerFault(if error.is_panic() {
