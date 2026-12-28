@@ -7,12 +7,10 @@
 )]
 
 use super::host_ownership::DesktopHostOwnership;
-#[cfg(any(target_os = "macos", test))]
-use super::RuntimeCopyProgress;
 #[cfg(test)]
 use super::SystemMonotonicClock;
 #[cfg(any(target_os = "macos", test))]
-use super::{DeferredStageLaunch, DeferredStageReporter, StageMessage};
+use super::{DeferredStageLaunch, DeferredStageReporter};
 use super::{DesktopHostClaim, DesktopHostLease};
 use super::{
     GatewayError, GatewayHost, GatewayPhysicalResult, GatewayReconciliationAttempt,
@@ -280,24 +278,17 @@ struct DeferredStageWait {
 }
 
 impl DeferredStageWait {
-    fn publication_result(&mut self, events: &dyn GatewayStartupEvents) -> Result<(), String> {
+    fn publication_result(&mut self) -> Result<(), String> {
         #[cfg(any(target_os = "macos", test))]
         {
             let (reporter, incoming) = DeferredStageReporter::pair();
             self.launch.start(reporter);
-            loop {
-                match incoming.recv() {
-                    Ok(StageMessage::Progress(progress)) => events.runtime_copy(&progress),
-                    Ok(StageMessage::Finished(result)) => return result,
-                    Err(_) => {
-                        return Err("deferred runtime publication ended without a result".into())
-                    }
-                }
-            }
+            incoming.recv().unwrap_or_else(|_| {
+                Err("deferred runtime publication ended without a result".into())
+            })
         }
         #[cfg(not(any(target_os = "macos", test)))]
         {
-            let _ = events;
             Err("deferred runtime publication is unavailable".into())
         }
     }
@@ -680,9 +671,9 @@ fn publish_runtime_behind_ready(
     let stage_result = if early.is_some() {
         progress
             .journal
-            .while_lock_yielded(&mut || deferred.publication_result(progress.events.as_ref()))
+            .while_lock_yielded(&mut || deferred.publication_result())
     } else {
-        deferred.publication_result(progress.events.as_ref())
+        deferred.publication_result()
     };
     complete_deferred_stage(
         progress,
@@ -1017,11 +1008,6 @@ impl Gateway {
             }
             self.clock.pause(remaining.min(STARTUP_POLL)).await;
         }
-    }
-
-    #[cfg(any(target_os = "macos", test))]
-    pub fn runtime_copy(&self) -> Option<RuntimeCopyProgress> {
-        self.startup_events.latest_runtime_copy()
     }
 
     pub async fn start(&self) -> Result<(), GatewayError> {

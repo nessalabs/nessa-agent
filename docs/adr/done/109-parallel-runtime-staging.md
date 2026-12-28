@@ -1,22 +1,21 @@
-# 109. Stage the bundled runtime in parallel, and show the copy
+# 109. Stage the bundled runtime in parallel
 
 ## Purpose
 
 First launch copies the bundled runtime into a private generation. That copy
-must not sit in front of the gateway, and setup must show it moving. #853
+must not sit in front of the gateway. #853
 already runs an unpublished generation from the bundle and returns surface
-readiness before the copy finishes. This record decides how the copy runs,
-which cheaper copies are allowed, and how progress stays off that readiness.
+readiness before the copy finishes. This record decides how the copy runs and
+which cheaper copies are allowed.
 
 - **Date:** 2026-10-20
 - **Status:** accepted
 - **Issue:** [#109](https://github.com/nessalabs/nessa-agent/issues/109)
-- **Changed 2026-12-28:** setup no longer shows the copy. The person has nothing
-  to do about it and it does not hold them up, so the bar only made the first
-  launch look slow. The copy also starts only behind a gateway that registered:
-  when registration fails, nothing is planned or copied, so the failure shows at
-  once and Try again does not wait for the copy's lock. The sections below about
-  the bar describe the earlier screen.
+- **Changed 2026-12-28:** the copy no longer reports its progress. The person
+  has nothing to do about it and it does not hold them up, so the bar only made
+  the first launch look slow. The copy also starts only behind a gateway that
+  registered: when registration fails, nothing is planned or copied, so the
+  failure shows at once and Try again does not wait for the copy's lock.
 
 ## Context
 
@@ -73,19 +72,18 @@ Mac got faster.
 
 ## Decision
 
-Survey the tree, send the zero progress report, then `clonefile` the source
-directory onto `.staging-<id>` in one call. The clone is then compared with
-that survey without following links. A path whose type is not the surveyed
-one, including a directory or file replaced by a symlink and a symlink the
-survey did not record, refuses the attempt before any mode, attribute, or
-sync call. One thread then opens every directory without following a link,
-sets it to `0700`, and removes its extended attributes with the same
-normalization a file gets. Each file is then opened, sealed, and `sync_all`'d.
-Progress counts a file only after that `sync_all` returns. The digest runs
-after that loop: the fingerprint includes execute bits, and on one thread a
-hash started earlier would read a file that is not sealed yet. Directory sync, the publication checks, and one
-`renamex_np` follow, unchanged. The per-file fallback still overlaps the
-digest with `sync_all`, and only after every seal has returned.
+Survey the tree, then `clonefile` the source directory onto `.staging-<id>` in
+one call. The clone is then compared with that survey without following links. A
+path whose type is not the surveyed one, including a directory or file replaced
+by a symlink and a symlink the survey did not record, refuses the attempt before
+any mode, attribute, or sync call. One thread then opens every directory without
+following a link, sets it to `0700`, and removes its extended attributes with
+the same normalization a file gets. Each file is then opened, sealed, and
+`sync_all`'d. The digest runs after that loop: the fingerprint includes execute
+bits, and on one thread a hash started earlier would read a file that is not
+sealed yet. Directory sync, the publication checks, and one `renamex_np` follow,
+unchanged. The per-file fallback still overlaps the digest with `sync_all`, and
+only after every seal has returned.
 
 `ENOTSUP` and `EXDEV` leave no tree (`clonefile` is all-or-nothing on
 failure) and the per-file copy runs on one thread, not on a pool. Any other
@@ -105,7 +103,6 @@ about 0.8 s; the 51 s sum was contention.
 The copy still starts only after the empty-cleanup `stage-runtime` plan is
 accepted, on the thread that holds the label lock. Ready is published before
 that thread runs, so the copy adds nothing to time-until-setup-is-usable.
-The bar can appear at the zero report, which is sent before `clonefile`.
 Quarantine is still stripped: a quarantined first exec was 2,522 ms against
 1,228 ms staged.
 
@@ -121,26 +118,11 @@ overlap. Production does not use it.
 | Published | `renamex_np` succeeded | The fingerprint name exists. A parent `sync_directory` error afterwards does not remove it. |
 | Attempt failed | An error returned before rename | The fingerprint name is absent. `TemporaryRuntime` removes only this temp directory. |
 | Preserved | The fingerprint directory exists and validation fails | The name stays. Nothing is copied. This is not Attempt failed. |
-| Reused | The fingerprint directory validates | No copy and no progress. |
+| Reused | The fingerprint directory validates | No copy. |
 | Orphan temp | The process died while `.staging-<id>` existed | A later registration's pruning, holding the label lock, removes it. |
 
 Ready may be observed in Unpublished and in Copying. A crash is Orphan temp,
 not Attempt failed. Rename is the only writer of the fingerprint name.
-
-### Progress reports
-
-Completed bytes are the sizes from the walk. A later length is not counted.
-
-| Order | What is sent |
-| --- | --- |
-| The plan is known and no file has synced | One report, zero files completed. This is before `clonefile`. |
-| `sync_all` returned, the percent is not higher than the last report, and files remain | Nothing. The count includes the file. |
-| `sync_all` returned and the percent is higher, or this is the last file | One report. The callback returns before the next file is counted. |
-| The last file's report has been sent | Later reports are dropped. |
-| A subscriber starts after a report was emitted | It reads the latest retained report. The host writes that report before emitting it. |
-| A report arrives after subscribe, including while the read is in flight | The event is kept. The read is not applied over it. |
-| No report has been retained | The read is empty. The bar stays absent. |
-| Subscribing fails | The retained report is still read. A failed read leaves the bar absent. |
 
 ## Alternatives considered
 
@@ -163,16 +145,12 @@ Completed bytes are the sizes from the walk. A later length is not counted.
 - **`copyfile(COPYFILE_RECURSIVE)`.** It loses as the fast path. It walks the
   tree and clonefiles each file. `COPYFILE_CLONE_FORCE` combined with
   `COPYFILE_RECURSIVE` is `EINVAL` in current `copyfile`.
-- **Put progress on `GatewayStartup`.** It loses. That projection is what
-  disables the agent list while startup is `starting`.
 
 ## Consequences
 
-Setup can answer `GET /onboarding/agents` while the copy runs. The bar is how
-many files have finished `sync_all`, not a claim that the generation is
-published. On the shipping path the descriptors are one destination file at
-a time, plus the digest's reads. The per-file fallback uses one copy thread
-and one sync thread.
+Setup can answer `GET /onboarding/agents` while the copy runs. On the shipping
+path the descriptors are one destination file at a time, plus the digest's
+reads. The per-file fallback uses one copy thread and one sync thread.
 
 This Linux workspace cannot run the copy. The wall time below is not a
 measurement of the new path. On the signed Mac, after `sudo -v`:
@@ -182,8 +160,6 @@ sudo -v
 NESSA_STAGING_PURGE=required cargo test -p nessa-app --release compare_runtime_staging_strategies -- --ignored --nocapture --test-threads=1
 ```
 
-That prints `copy_wall_ms`, `first_progress_ms`, and
-`setup_usable_added_ms` for the old one-thread per-file copy and for the
-tree clone, side by side. `setup_usable_added_ms` is 0 on both: Ready is
-already published. `first_progress_ms` is when the bar can appear. Signed-Mac
-timing stays #562.
+That prints `copy_wall_ms` and `setup_usable_added_ms` for the old one-thread
+per-file copy and for the tree clone, side by side. `setup_usable_added_ms` is 0
+on both: Ready is already published. Signed-Mac timing stays #562.
