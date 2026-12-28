@@ -58,6 +58,8 @@
     const clear = root.backgroundImage === "none" && read(root.backgroundColor)?.[3] === 0
     return clear && document.body || document.documentElement
   }
+  const shown = document.readyState === "complete" ||
+    performance.getEntriesByName("first-contentful-paint").length > 0
   const ground = () => {
     const { colorScheme } = getComputedStyle(document.documentElement)
     const { backgroundImage, backgroundColor } = getComputedStyle(backdrop())
@@ -68,8 +70,9 @@
       : colorScheme
     const dark = /dark/.test(scheme) &&
       (!/light/.test(scheme) || matchMedia("(prefers-color-scheme: dark)").matches)
-    return dark || document.readyState !== "complete" ? null : over(color, [255, 255, 255, 1])
+    return dark || !shown ? null : over(color, [255, 255, 255, 1])
   }
+  const picturedGround = () => getComputedStyle(backdrop()).backgroundImage !== "none"
   const fades = element => {
     const found = []
     for (let each = element; each instanceof Element; each = each.parentElement || each.getRootNode().host) {
@@ -98,6 +101,8 @@
     element.shadowRoot && root.contains(element)
       ? [...stack(element.shadowRoot, x).filter(each => element.shadowRoot.contains(each)), element]
       : root.contains(element) ? [element] : [])
+  const picture = []
+  let pictured = false
   const at = x => {
     const painted = backdrop()
     const layers = []
@@ -105,26 +110,29 @@
       if (element === document.documentElement) break
       if (element === painted) continue
       const style = getComputedStyle(element)
-      const pictured = style.backgroundImage !== "none" ||
+      const drawn = style.backgroundImage !== "none" ||
         /^(IMG|VIDEO|CANVAS|IFRAME|OBJECT|EMBED)$/i.test(element.tagName)
       const color = read(style.backgroundColor)
-      if (!pictured && color && color[3] === 0) continue
+      if (!drawn && color && color[3] === 0) continue
       const faded = fades(element)
       if (faded.some(each => each.opacity === 0)) continue
-      if (pictured || !color) return null
+      if (drawn) return picture
+      if (!color) return null
       layers.push({ color, fades: faded })
       if (color[3] === 1 && faded.length === 0) break
     }
     const seen = blend(layers, 0)
     if (seen[3] === 1) return seen
     const back = ground()
+    if (!back && picturedGround()) return picture
     return back && over(seen, back)
   }
   const hex = color => "#" + color.slice(0, 3)
     .map(part => Math.round(part).toString(16).padStart(2, "0")).join("")
   const top = () => {
-    const seen = [0.5, 0.3, 0.7, 0.1, 0.9].map(share => at(innerWidth * share))
-      .filter(Boolean).map(hex)
+    const looked = [0.5, 0.3, 0.7, 0.1, 0.9].map(share => at(innerWidth * share))
+    const seen = looked.filter(each => each && each !== picture).map(hex)
+    pictured = shown && !document.hidden && looked.filter(each => each === picture).length > seen.length
     const count = color => seen.filter(each => each === color).length
     const most = seen.reduce((best, each) => count(each) > count(best) ? each : best, seen[0])
     if (most) return most
@@ -134,5 +142,5 @@
   let color = null
   try { color = top() } catch { color = null }
   const title = typeof document.title === "string" ? document.title.trim().slice(0, 300) : ""
-  return [location.href, typeof png === "string" && png.length <= 12288 ? png : null, settled === true, title, color]
+  return [location.href, typeof png === "string" && png.length <= 12288 ? png : null, settled === true, title, color, pictured]
 })()

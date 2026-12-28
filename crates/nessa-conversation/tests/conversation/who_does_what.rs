@@ -62,6 +62,7 @@ fn model(id: &str) -> StartableModel {
     StartableModel {
         model: ConversationModelId::new(id).unwrap(),
         name: id.to_owned(),
+        listed: true,
         modes: vec![
             ConversationApprovalMode::Ask,
             ConversationApprovalMode::Auto,
@@ -77,8 +78,8 @@ fn model(id: &str) -> StartableModel {
 
 fn agents() -> Vec<StartableAgent> {
     [
-        (AgentId::CLAUDE, "claude-opus-5-5"),
-        (AgentId::CODEX, "gpt-6.1-sol"),
+        (AgentId::CLAUDE, "claude-opus-5-6"),
+        (AgentId::CODEX, "gpt-6.2-sol"),
     ]
     .into_iter()
     .map(|(agent, id)| StartableAgent {
@@ -92,7 +93,7 @@ fn agents() -> Vec<StartableAgent> {
 fn sol(effort: &str) -> StepPick {
     StepPick {
         agent: AgentId::CODEX,
-        model: ConversationModelId::new("gpt-6.1-sol").unwrap(),
+        model: ConversationModelId::new("gpt-6.2-sol").unwrap(),
         effort: Some(EffortLevel::new(effort.to_owned()).unwrap()),
     }
 }

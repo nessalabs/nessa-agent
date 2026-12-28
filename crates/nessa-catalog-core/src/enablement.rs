@@ -71,6 +71,7 @@ pub enum ModelOfferStatus<A> {
     OfferedDirectly,
     OfferedByAlias(A),
     Unoffered,
+    Unlisted,
     AssumedOffered,
 }
 
@@ -84,6 +85,7 @@ pub fn classify_model_offer<A>(
     listed_directly: bool,
     matched_alias: Option<A>,
     is_whole_list: bool,
+    is_lineup: bool,
     added_by_override: bool,
 ) -> ModelOfferStatus<A> {
     if listed_directly {
@@ -92,6 +94,8 @@ pub fn classify_model_offer<A>(
         ModelOfferStatus::OfferedByAlias(alias)
     } else if is_whole_list && !added_by_override {
         ModelOfferStatus::Unoffered
+    } else if is_lineup && !added_by_override {
+        ModelOfferStatus::Unlisted
     } else {
         ModelOfferStatus::AssumedOffered
     }
@@ -140,23 +144,38 @@ mod tests {
     #[test]
     fn classify_model_offer_marks_unoffered_only_on_whole_list_without_override() {
         assert_eq!(
-            classify_model_offer::<u8>(true, None, true, false),
+            classify_model_offer::<u8>(true, None, true, false, false),
             ModelOfferStatus::OfferedDirectly
         );
         assert_eq!(
-            classify_model_offer(false, Some(3u8), true, false),
+            classify_model_offer(false, Some(3u8), true, false, false),
             ModelOfferStatus::OfferedByAlias(3)
         );
         assert_eq!(
-            classify_model_offer::<u8>(false, None, true, false),
+            classify_model_offer::<u8>(false, None, true, false, false),
             ModelOfferStatus::Unoffered
         );
         assert_eq!(
-            classify_model_offer::<u8>(false, None, true, true),
+            classify_model_offer::<u8>(false, None, true, false, true),
             ModelOfferStatus::AssumedOffered
         );
         assert_eq!(
-            classify_model_offer::<u8>(false, None, false, false),
+            classify_model_offer::<u8>(false, None, false, false, false),
+            ModelOfferStatus::AssumedOffered
+        );
+    }
+
+    #[test]
+    fn a_model_outside_the_lineup_is_unlisted_and_still_offered() {
+        let status = classify_model_offer::<u8>(false, None, false, true, false);
+        assert_eq!(status, ModelOfferStatus::Unlisted);
+        assert_eq!(decide_model_offer(true, status.is_unoffered()), Ok(()));
+        assert_eq!(
+            classify_model_offer::<u8>(true, None, false, true, false),
+            ModelOfferStatus::OfferedDirectly
+        );
+        assert_eq!(
+            classify_model_offer::<u8>(false, None, false, true, true),
             ModelOfferStatus::AssumedOffered
         );
     }

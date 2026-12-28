@@ -13,8 +13,8 @@ pub fn project() -> ChannelDefaults {
 
 pub fn offered() -> Vec<StartableAgent> {
     [
-        (AgentId::CLAUDE, "claude-opus-5-5"),
-        (AgentId::CODEX, "gpt-6.1-sol"),
+        (AgentId::CLAUDE, "claude-opus-5-6"),
+        (AgentId::CODEX, "gpt-6.2-sol"),
     ]
     .into_iter()
     .map(|(agent, id)| {
@@ -25,6 +25,7 @@ pub fn offered() -> Vec<StartableAgent> {
             models: vec![StartableModel {
                 model,
                 name: id.to_owned(),
+                listed: true,
                 modes: vec![ConversationApprovalMode::Ask],
                 efforts: ["medium", "high"]
                     .map(|level| EffortLevel::new(level.to_owned()).unwrap())

@@ -11,8 +11,11 @@ import {
   useTeamRead,
   type InviteSent,
 } from "../../teams"
-import { desktopEventBus } from "../../adapters/desktop-event-bus"
-import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../workspace"
+import {
+  LOCAL_GATEWAY_ID,
+  openJoinOrganization,
+  useActiveWorkspace,
+} from "../../workspace"
 import { useNow } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { useLimitEditor, type LimitScope } from "../../usage"
@@ -21,10 +24,6 @@ import { scopeName } from "../model/scope-name"
 import { BelongingContext } from "./belonging-context"
 import { SettingsHeaderAction } from "./settings-controls"
 import { LimitsContext, TeamsContext } from "./teams-context"
-
-function dispatchJoinOrganization() {
-  desktopEventBus.emit("join-organization")
-}
 
 function useOrganizationPeople(gateway: TeamsGateway) {
   const [list] = useTeamRead(
@@ -54,7 +53,7 @@ function OnlyYou({ gateway }: { gateway: TeamsGateway }) {
           variant="inverse"
           size="30"
           data-join-organization=""
-          onClick={dispatchJoinOrganization}
+          onClick={openJoinOrganization}
         >
           Join an organization
         </Button>

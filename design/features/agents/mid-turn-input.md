@@ -59,6 +59,15 @@ own that no prompt answer ever ends. The statechart and model are
 - **MIDTURN-008** [model]: The conversation view lists a message that joined a turn only beside that turn. When the window or its size bound lets a turn go, every message that joined it goes too; the running turn and what joined it stay; and a message whose turn falls before the newest records the view is folded from is left out. So a reader can always tell whether a listed joined message has ended.
   Model rules: sdk-mid-turn-input-window#JoinedWithTurn, sdk-mid-turn-input-window#RestReadsEnded, sdk-mid-turn-input-window#RunningListed
   Required scenarios: joined-message-leaves-with-its-turn, joined-message-of-a-turn-not-folded-in-is-left-out, joined-to-the-running-turn-stays
+- **MIDTURN-009** [test]: A message that joined a turn is drawn where it joined: after what the agent had written when it arrived, and before what it wrote afterwards. One that arrived before the answer began stands above the whole answer. One that arrived in the middle of a message the agent named (`messageId`) stands after that message, so no message is cut in half; text the agent did not name is cut at the place itself. The answer's later pieces keep one turn: how it ended and its plan stand once, after the last piece, and a note, a model switch or an unreadable line left after a joined message stands below the whole answer in the main window, since nothing saved says where in the answer it came. `answerRuns` in `src/conversation/model/joined-messages.ts` is the one owner of the place, for the panel and the main window. A joined message whose turn is not listed, or with nothing to show, cuts no answer.
+  Required scenarios: joined-before-the-answer-stands-above-it, joined-mid-answer-stands-between, joined-inside-a-named-message-stands-after-it, how-it-ended-stands-last, what-came-after-the-turn-stands-below-it
+
+  | Joined when | What the chat shows, top to bottom |
+  | --- | --- |
+  | before any output | the turn's message, the joined message, the answer |
+  | between two pieces | the turn's message, first piece, the joined message, second piece |
+  | inside a named message | the turn's message, that whole agent message, the joined message, the rest |
+  | after all output so far | the turn's message, the answer so far, the joined message; later output goes below |
 
 ## Review decisions
 

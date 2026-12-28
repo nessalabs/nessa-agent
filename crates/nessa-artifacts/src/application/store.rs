@@ -14,7 +14,7 @@ use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, PublishedFile},
 };
-use nessa_auth_ports::domain::Owner;
+use nessa_auth_ports::domain::{OrganizationId, Owner};
 use nessa_conversation_core::ConversationId;
 use sha2::{Digest, Sha256};
 use std::{
@@ -440,6 +440,18 @@ impl ArtifactStore {
         Ok(self.records.artifact(id).await?)
     }
 
+    pub async fn version(
+        &self,
+        id: ArtifactId,
+        number: u32,
+    ) -> Result<Option<ArtifactVersion>, ArtifactStoreError> {
+        Ok(self
+            .records
+            .version(id, number)
+            .await?
+            .map(|(version, _)| version))
+    }
+
     pub async fn versions(
         &self,
         id: ArtifactId,
@@ -525,11 +537,12 @@ impl ArtifactStore {
 
     pub async fn facets(
         &self,
+        organization: Option<OrganizationId>,
         name_holds: Option<FoldedName>,
         bound: FacetsBound,
     ) -> Result<Option<Vec<LibraryFacet>>, ArtifactStoreError> {
         let name_holds = name_holds.filter(|part| !part.as_str().is_empty());
-        Ok(self.records.facets(name_holds, bound).await?)
+        Ok(self.records.facets(organization, name_holds, bound).await?)
     }
 
     pub async fn mark_opened(&self, mark: OpenedMark) -> Result<Marked, ArtifactStoreError> {

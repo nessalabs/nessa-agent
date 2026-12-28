@@ -86,7 +86,7 @@ describe("the settings catalogue", () => {
   })
 
   it("opens a category on its first tab", () => {
-    expect(firstTabOf("appearance")).toBe("theme")
+    expect(firstTabOf("appearance")).toBe("light-or-dark")
     expect(firstTabOf("about")).toBe("about")
   })
 
@@ -172,8 +172,7 @@ describe("the settings catalogue", () => {
   it("knows a setting named like its page, whose group needs no title on screen", () => {
     expect(namesItsTab("mcp-servers")).toBe(true)
     expect(namesItsTab("workspace-layout")).toBe(false)
-    expect(namesItsTab("theme-colour")).toBe(false)
-    expect(namesItsTab("icon-family")).toBe(false)
+    expect(namesItsTab("color-scheme")).toBe(false)
     expect(namesItsTab("github")).toBe(false)
   })
 
@@ -270,12 +269,20 @@ describe("searchSettings", () => {
   })
 
   it("finds a setting through its keywords", () => {
-    expect(searchSettings("lucide").map((match) => match.setting)).toEqual([
-      "icon-family",
+    expect(searchSettings("night").map((match) => match.setting)).toEqual([
+      "color-scheme",
     ])
     expect(
       searchSettings("fingerprint").some((match) => match.setting === "linked-devices"),
     ).toBe(true)
+  })
+
+  it("[SCHEME-003|test|not-offered] offers no colour theme and no icon choice", () => {
+    for (const query of ["ocean", "graphite", "lucide", "icons"])
+      expect(searchSettings(query)).toEqual([])
+    expect(searchSettings("theme").map((match) => match.setting)).toEqual([
+      "color-scheme",
+    ])
   })
 
   it("ignores case and needs every word somewhere", () => {

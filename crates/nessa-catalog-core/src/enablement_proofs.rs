@@ -65,12 +65,14 @@ fn proof_unoffered_model_always_refused() {
     let listed_directly: bool = kani::any();
     let matched_alias: Option<u8> = kani::any();
     let is_whole_list: bool = kani::any();
+    let is_lineup: bool = kani::any();
     let added_by_override: bool = kani::any();
 
     let status = classify_model_offer(
         listed_directly,
         matched_alias,
         is_whole_list,
+        is_lineup,
         added_by_override,
     );
     let model_offer = decide_model_offer(model_in_catalog, status.is_unoffered());
@@ -87,10 +89,14 @@ fn proof_unoffered_model_always_refused() {
         assert_eq!(status, ModelOfferStatus::Unoffered);
         assert!(model_offer.is_err());
     }
+    if model_in_catalog && !is_whole_list {
+        assert_eq!(model_offer, Ok(()));
+    }
 
     kani::cover!(model_offer == Ok(()) && status == ModelOfferStatus::OfferedDirectly);
     kani::cover!(model_offer == Ok(()) && matches!(status, ModelOfferStatus::OfferedByAlias(_)));
     kani::cover!(model_offer == Ok(()) && status == ModelOfferStatus::AssumedOffered);
+    kani::cover!(model_offer == Ok(()) && status == ModelOfferStatus::Unlisted);
     kani::cover!(model_offer == Err(OfferRefusal::ModelNotInCatalog));
     kani::cover!(model_offer == Err(OfferRefusal::ModelUnoffered));
 }

@@ -594,10 +594,25 @@ export function useCommentHighlights(
       CSS.highlights.set(restingHighlight, new Highlight(...resting))
       CSS.highlights.set(strongHighlight, new Highlight(...strong))
     }
+    let frame: number | undefined
+    const schedulePaint = (records: MutationRecord[]) => {
+      const onlyCarets = records.every((record) => {
+        const node = record.target
+        const element = node instanceof Element ? node : node.parentElement
+        return element?.closest(".nessa-live-carets") !== null
+      })
+      if (onlyCarets) return
+      if (frame !== undefined) return
+      frame = requestAnimationFrame(() => {
+        frame = undefined
+        paint()
+      })
+    }
     paint()
-    const observer = new MutationObserver(paint)
+    const observer = new MutationObserver(schedulePaint)
     observer.observe(root, { subtree: true, childList: true, characterData: true })
     return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame)
       observer.disconnect()
       CSS.highlights.delete(restingHighlight)
       CSS.highlights.delete(strongHighlight)
@@ -612,7 +627,7 @@ export function useCommentHighlights(
       return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
     }
     const threadAtPoint = (x: number, y: number) =>
-      inside(x, y) ? findThread(x, y) : undefined
+      ranges.current.size > 0 && inside(x, y) ? findThread(x, y) : undefined
     const findThread = (x: number, y: number) =>
       [...ranges.current.entries()].find(([, list]) =>
         list.some((range) =>
@@ -625,6 +640,7 @@ export function useCommentHighlights(
     const threadAt = (event: PointerEvent) => threadAtPoint(event.clientX, event.clientY)
     hit.current = (x, y) => threadAtPoint(x, y) !== undefined
     const move = (event: PointerEvent) => {
+      if (ranges.current.size === 0 && hovered === undefined) return
       const thread = threadAt(event)
       root.toggleAttribute("data-comment-hover", thread !== undefined)
       if (thread === hovered) return

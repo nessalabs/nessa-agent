@@ -340,4 +340,37 @@ describe("artifact drafts", () => {
       }
     }
   })
+
+  it("keeps a reopened draft when an earlier discard removal is still pending", async () => {
+    const { drafts, disk } = world()
+    let finishRemove: (() => void) | undefined
+    let markStarted: (() => void) | undefined
+    const removeStarted = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    const origRemove = disk.store.remove
+    disk.store.remove = (target) =>
+      new Promise<void>((resolve, reject) => {
+        markStarted?.()
+        finishRemove = () => {
+          void origRemove(target).then(resolve, reject)
+        }
+      })
+
+    const unsub1 = drafts.follow(key, () => undefined)
+    drafts.edit(key, base, "# Plan\n\nFIRST\n\ntwo\n")
+    const discarding = drafts.discard(key)
+    await removeStarted
+    unsub1()
+
+    const unsub2 = drafts.follow(key, () => undefined)
+    drafts.edit(key, base, "# Plan\n\nSECOND\n\ntwo\n")
+    finishRemove?.()
+    await discarding
+    await Promise.resolve()
+
+    expect(drafts.current(key)?.text).toBe("# Plan\n\nSECOND\n\ntwo\n")
+    expect(drafts.loaded(key)).toBe(true)
+    unsub2()
+  })
 })

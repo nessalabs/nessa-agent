@@ -188,8 +188,27 @@ impl ResumeSession<'_> {
         audience: &AudienceId,
     ) -> Result<(AuthenticatedSession, AccessSnapshot), AccessError> {
         let verified = self.verifier.verify_session(evidence, audience).await?;
-        let credential_id = verified.credential_id;
-        let snapshot = self.access.read(&credential_id).await?;
+        let standing = StandingSession {
+            policy: self.policy,
+            access: self.access,
+            clock: self.clock,
+        };
+        standing.execute(&verified.credential_id, audience).await
+    }
+}
+
+pub struct StandingSession<'a> {
+    pub policy: &'a dyn PolicyEvaluator,
+    pub access: &'a dyn AccessReader,
+    pub clock: &'a dyn Clock,
+}
+impl StandingSession<'_> {
+    pub async fn execute(
+        &self,
+        credential_id: &CredentialId,
+        audience: &AudienceId,
+    ) -> Result<(AuthenticatedSession, AccessSnapshot), AccessError> {
+        let snapshot = self.access.read(credential_id).await?;
         let credential = &snapshot.credential;
         let membership = &snapshot.membership;
         let now = self.clock.unix_seconds();
@@ -202,7 +221,7 @@ impl ResumeSession<'_> {
         if !credential.is_valid_at(now) {
             return Err(AccessError::InvalidCredential);
         }
-        if credential.id() != &credential_id
+        if credential.id() != credential_id
             || credential.audience_id() != audience
             || credential.principal_id() != membership.principal_id()
             || credential.organization_id() != membership.organization_id()
@@ -590,6 +609,45 @@ mod tests {
             .execute(session, &CredentialEvidence::new(b"next".to_vec()).unwrap()),
         )
     }
+    #[test]
+    fn spec_phonealerts_009_a_standing_session_is_refused_as_a_sign_in_is() {
+        let stands = |adapter: &Adapter, decision, audience: &str| {
+            let standing = StandingSession {
+                policy: &EntryPolicy(Ok(decision)),
+                access: adapter,
+                clock: adapter,
+            };
+            let credential = CredentialId::new("credential").unwrap();
+            let audience = AudienceId::new(audience).unwrap();
+            ready(standing.execute(&credential, &audience))
+                .map(|(session, _)| session.context().principal_id().as_str().to_owned())
+        };
+        let active = fixture("org", MembershipStatus::Active);
+        assert_eq!(
+            stands(&active, Decision::Allow, "local"),
+            Ok("person".to_owned())
+        );
+        assert_eq!(
+            stands(&active, Decision::Deny, "local"),
+            Err(AccessError::Denied)
+        );
+        assert_eq!(
+            stands(&active, Decision::Allow, "other"),
+            Err(AccessError::IdentityMismatch)
+        );
+        let mut late = fixture("org", MembershipStatus::Active);
+        late.now = 20;
+        assert_eq!(
+            stands(&late, Decision::Allow, "local"),
+            Err(AccessError::CredentialExpired)
+        );
+        let left = fixture("org", MembershipStatus::Disabled);
+        assert_eq!(
+            stands(&left, Decision::Allow, "local"),
+            Err(AccessError::InactiveMembership)
+        );
+    }
+
     #[test]
     fn a_refresh_moves_the_deadline_of_every_copy_to_the_new_tokens_expiry() {
         let mut adapter = fixture("org", MembershipStatus::Active);

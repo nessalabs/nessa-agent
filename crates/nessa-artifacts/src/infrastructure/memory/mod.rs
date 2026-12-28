@@ -27,7 +27,7 @@ use nessa_artifacts_core::{
     LinkDecision, LinkFacts, PlaceFacts, Receipt, Release, ReleaseFacts, Room, RoomLeft, Standing,
     Target, WriteDecision,
 };
-use nessa_auth_ports::domain::Owner;
+use nessa_auth_ports::domain::{OrganizationId, Owner};
 use nessa_conversation_core::ConversationId;
 use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
@@ -1118,10 +1118,13 @@ impl ArtifactRecords for MemoryRecords {
 
     async fn facets(
         &self,
+        organization: Option<OrganizationId>,
         name_holds: Option<FoldedName>,
         bound: FacetsBound,
     ) -> Result<Option<Vec<LibraryFacet>>, RecordsError> {
-        Ok(self.state().facets(name_holds.as_ref(), bound))
+        Ok(self
+            .state()
+            .facets(organization.as_ref(), name_holds.as_ref(), bound))
     }
 
     async fn mark_opened(&self, mark: OpenedMark) -> Result<Marked, RecordsError> {

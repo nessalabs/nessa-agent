@@ -456,8 +456,9 @@ impl LiveDocs {
         request: &Request,
         head: u64,
     ) -> Result<u32, DocRefusal> {
+        const MAX_VERSION_ATTEMPTS: usize = 8;
         let slot = self.slot(doc);
-        loop {
+        for _ in 0..MAX_VERSION_ATTEMPTS {
             self.settle_if_room(doc, &slot).await?;
             let mut session = slot.session.lock().await;
             let session = opened(&self.ports, doc, &slot, &mut session).await?;
@@ -467,6 +468,7 @@ impl LiveDocs {
                 return version.ok_or(DocRefusal::SavedWithoutVersion);
             }
         }
+        Err(DocRefusal::Unavailable)
     }
 
     async fn settle_if_room(&self, doc: &DocId, slot: &Slot) -> Result<(), DocRefusal> {

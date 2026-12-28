@@ -3,6 +3,7 @@ use crate::domain::{FoldedName, FolderId, Heading, Place, ProjectId};
 use nessa_agent_ports::agent_execution::sessions::{
     ArtifactId, ArtifactName, ArtifactSource, PublishedFile,
 };
+use nessa_auth_ports::domain::OrganizationId;
 use nessa_conversation_core::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
 
@@ -20,6 +21,7 @@ pub enum LibraryOrder {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LibraryWalk {
+    pub organization: Option<OrganizationId>,
     pub person: String,
     pub order: LibraryOrder,
     pub limit: usize,

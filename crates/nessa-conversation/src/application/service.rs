@@ -90,7 +90,9 @@ use nessa_types::agents::AgentId;
 use nessa_types::app_identity::ExtensionAppId;
 pub use publishing::artifacts::{AppArtifactSave, ArtifactRevise, MAX_APP_ARTIFACT_BYTES};
 pub use reading::changes::{ChangesFailure, ConversationChanges};
-pub use reading::list_feed::{ChangePage, ListChange, ListChanges, ListScope};
+pub use reading::list_feed::{
+    AwaitedReview, ChangePage, ListChange, ListChanges, ListScope, OpenRow,
+};
 pub use reading::project_folder::ProjectFolder;
 pub use reading::project_view::{
     ProjectThread, ProjectThreads, ProjectThreadsAsked, MAX_PROJECT_THREADS,
@@ -911,6 +913,7 @@ struct Inner {
     retired: watch::Sender<bool>,
     tool_uis: Arc<dyn McpToolUis>,
     live_changes: Arc<LiveChanges>,
+    app_reviews_changed: watch::Sender<()>,
     drive: Option<Arc<DriveTools>>,
     directory: Option<Arc<super::DirectoryAccess>>,
     setup: Option<Arc<super::SetupSteps>>,
@@ -1193,14 +1196,27 @@ fn recorded_reviews(
     reviews
 }
 
+fn shown_reviews(recorded: &[Permission]) -> impl Iterator<Item = &PendingReview> {
+    recorded
+        .iter()
+        .filter_map(Permission::waits)
+        .filter(|review| agent_review(review).is_some())
+}
+
+fn awaited_reviews(live: &LiveConversation, snapshot: &SessionSnapshot) -> Vec<AwaitedReview> {
+    let of_agent = recorded_reviews(live, Some(snapshot));
+    let of_agent = shown_reviews(&of_agent).map(|review| AwaitedReview {
+        execution: review.execution_id.as_str().to_owned(),
+        permission: review.id.as_str().to_owned(),
+    });
+    of_agent.chain(live.app_reviews.awaited()).collect()
+}
+
 fn agent_review_entries(
     live: &LiveConversation,
     snapshot: Option<&SessionSnapshot>,
 ) -> Vec<ConversationReviewEntry> {
-    recorded_reviews(live, snapshot)
-        .iter()
-        .filter_map(Permission::waits)
-        .filter(|review| agent_review(review).is_some())
+    shown_reviews(&recorded_reviews(live, snapshot))
         .map(|review| {
             review_entry(
                 &review.content.key(),
@@ -1433,6 +1449,7 @@ impl ConversationService {
                     retired: watch::channel(false).0,
                     tool_uis: tool_uis.unwrap_or_else(|| Arc::new(NoMcpToolUis)),
                     live_changes,
+                    app_reviews_changed: watch::Sender::default(),
                     drive: drive_tools.map(Arc::new),
                     directory,
                     setup: setup_steps,
@@ -2034,10 +2051,12 @@ fn list_entries(
 struct LiveTurn {
     running: bool,
     since_ms: Option<u64>,
+    ended_ms: Option<u64>,
     plan: Option<ListedPlan>,
     questions: Vec<ConversationQuestionEntry>,
-    reviewed: bool,
+    reviews: Vec<AwaitedReview>,
     initiator: Option<String>,
+    of_a_guest: bool,
 }
 
 pub(super) fn settler_principal_for<'a>(
@@ -2052,6 +2071,14 @@ pub(super) fn settler_principal_for<'a>(
         Initiator::Shared(person) => person.person(),
         Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => actor.principal_id(),
     })
+}
+
+fn is_of_a_guest(record: &InvocationRecord) -> bool {
+    matches!(record.initiation.initiator(), Initiator::Shared(_))
+}
+
+fn answers_any_review(caller: &ConversationCaller, of_a_guest: bool) -> bool {
+    !of_a_guest && caller.person.is_none()
 }
 
 pub(super) fn asked_of(record: &InvocationRecord) -> Option<&str> {

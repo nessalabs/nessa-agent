@@ -1,3 +1,7 @@
+mod news;
+mod presence;
+mod telling;
+
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -15,6 +19,12 @@ use nessa_device_pairing::alerts::application::{
 };
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::{shapes::EmptyResult, SharedRefusal, MAX_REQUEST_ID_BYTES};
+
+pub use news::{Moment, News, Waiting, Watched, RESTS_FOR_MS};
+pub use presence::Connected;
+pub use telling::{
+    PhoneAlert, PhoneSees, SendsAlerts, Sent, SomethingChanged, TellsPhones, Unreadable,
+};
 
 pub struct PhoneAlertsArea {
     pub alerts: Option<Arc<dyn PhoneAlerts>>,

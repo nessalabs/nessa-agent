@@ -7,6 +7,7 @@ import { shownChannel } from "../adapters/store/project-tabs-root"
 import { newTask, showLibrary } from "../adapters/store/project-tabs-commands"
 import { projectLanding } from "../adapters/store/link-landing"
 import { IssuesContent } from "./issues-view"
+import { KeptPagesProvider } from "./kept-pages"
 import { IssuesSidebar } from "./issues-sidebar"
 import { TitlebarNewTab } from "./general-tabs"
 
@@ -32,5 +33,9 @@ const region: SidebarRegion = {
 }
 
 export function IssuesLayout(props: { hostKind: HostKind; browserSurface: boolean }) {
-  return <WorkspaceShell region={region} {...props} />
+  return (
+    <KeptPagesProvider>
+      <WorkspaceShell region={region} {...props} />
+    </KeptPagesProvider>
+  )
 }

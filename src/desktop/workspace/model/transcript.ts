@@ -180,6 +180,11 @@ export interface PersonWords {
   readonly text: string
 }
 
+export interface SplitAnswer {
+  readonly turnId: string
+  readonly ended: boolean
+}
+
 export interface TurnMessage {
   readonly id: string
   readonly role: "user" | "agent"
@@ -203,6 +208,7 @@ export interface TurnMessage {
   readonly personWords?: readonly PersonWords[]
   readonly threadAsk?: ThreadAskTurn
   readonly working?: true
+  readonly splitAnswer?: SplitAnswer
   readonly plan?: string
   readonly waiting?: true
   readonly setup?: MachineSetup
@@ -400,6 +406,13 @@ export interface Transcript {
   readonly access?: SessionAccess
   readonly revision: number
 }
+
+export const endsBelow = (message: TurnMessage): boolean =>
+  (message.terminal !== undefined && !message.terminal.onMessage) ||
+  (message.plan !== undefined && message.working !== true)
+
+export const drawsNothing = (message: Message): boolean =>
+  message.role === "agent" && message.parts.length === 0 && !endsBelow(message)
 
 export function atWork(transcript: Transcript | undefined): boolean {
   if (!transcript) return false

@@ -25,6 +25,16 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: browser-tab-open-hide-restore-and-close
 - **BROWTAB-002**: The browser view loads with the first browser tab, not with the window: while its code loads, the front browser tab shows an empty busy panel and a background browser tab shows nothing; a failed load shows the window's failure card on the front tab only, and each other browser tab shows its own card when brought to front; Try again opens a fresh window, where a new browser tab loads the view, in Chromium and WebKit.
   Required scenarios: browser-tab-cold-load, browser-tab-cold-load-webkit
+- **BROWTAB-003**: A browser page stays open while its tab is out of sight, whichever tab, project, Recents row or place is shown instead. Coming back draws the same live page and loads nothing. It is let go when its tab closes, or when the pages kept out of sight no longer fit in a quarter of the computer's memory, 4 GB at most: then the one left longest ago goes first, never the one left last nor one that plays sound. Time alone lets nothing go. Where a page's memory cannot be read (Linux and Windows), ten are kept (Saurav, 2026-12-28: "if i create a new tab and go back it takes so much to load that website again"; "up to a certain memory or resource uses, we keep it ready and we don't let it go").
+  Required scenarios: browser-pages-kept-chromium, browser-pages-kept-webkit
+- **BROWTAB-004**: A page whose place is not on screen may ask for a new tab, but the tab opens behind in that page's own place and changes nothing on screen.
+  Check: `src/desktop/issues/ui/kept-pages.test.tsx`.
+- **BROWTAB-005**: A page that stops working while out of sight is let go without a failure screen, and loads again when its tab is shown, also when it is shown before the window noticed. If it stops again, the failure screen shows.
+  Check: `src/desktop/browser/browser-view.test.tsx`.
+- **BROWTAB-006**: While a page plays sound, the sidebar row of its project, app or Recents place shows the speaker, whatever is on screen.
+  Check: `src/desktop/issues/ui/kept-pages.test.tsx`.
+- **BROWTAB-007**: An agent acts only on a page of the place on screen. A page that stays open out of sight is not published, and the host refuses to act on it.
+  Check: `src-tauri/src/preview_pane/agent.rs`.
 
 ## Plan
 
@@ -36,3 +46,4 @@ Sources, each quoted where a rule below rests on it:
 
 - `verification/eval/desktop/stories/browser-tab.ts`
 - BROWTAB-002: `verification/eval/desktop/stories/browser-tab-cold-load.ts` (Chromium) and `browser-tab-cold-load-webkit.ts` (WebKit, full tier), flow in `verification/eval/desktop/cold-load.ts`: the browser view's chunk is held, then refused, then let through, and Try again's fresh window loads it.
+- BROWTAB-003: `verification/eval/desktop/stories/browser-pages-kept-chromium.ts` and `browser-pages-kept-webkit.ts`, flow in `verification/eval/desktop/browser-pages-kept.ts`; places and closing in `src/desktop/issues/ui/kept-pages.test.tsx`; the room and the order in `src/desktop/browser/browser-residency.test.ts`; the size of the room in `src-tauri/src/preview_pane/memory.rs`.

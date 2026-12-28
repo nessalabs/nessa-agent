@@ -126,11 +126,11 @@ impl StepAgentsHarness for Real {
     }
 
     fn other(&self) -> StepPick {
-        pick("gpt-6.1-sol")
+        pick("gpt-6.2-sol")
     }
 
     fn not_offered(&self) -> StepPick {
-        pick("claude-opus-5-5")
+        pick("claude-opus-5-6")
     }
 
     fn changed_by(&self) -> Vec<ConversationCaller> {
@@ -167,11 +167,11 @@ impl StepAgentsHarness for Fake {
     }
 
     fn other(&self) -> StepPick {
-        pick("gpt-6.1-sol")
+        pick("gpt-6.2-sol")
     }
 
     fn not_offered(&self) -> StepPick {
-        pick("claude-opus-5-5")
+        pick("claude-opus-5-6")
     }
 
     fn changed_by(&self) -> Vec<ConversationCaller> {

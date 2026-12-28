@@ -31,6 +31,8 @@ export interface AgentModelOption {
   startLevels: string[]
   /** Whether the model offers a fast mode. */
   fastMode: boolean
+  /** Present when the agent no longer puts this model forward. It still runs, so a conversation or a setting that names it keeps it; a picker leaves it out of the choices. */
+  unlisted?: true
 }
 /** One agent configured on this gateway. */
 export interface AgentOption {
@@ -3081,7 +3083,7 @@ export const PhoneAlertKind = {
   Handoff: "handoff",
 } as const
 export type PhoneAlertKind = (typeof PhoneAlertKind)[keyof typeof PhoneAlertKind]
-/** Say which alerts the calling phone wants and where Apple reaches it, replacing what it asked for before. The same values again change nothing. Only a paired device asks, and only for itself. They are kept with the phone's credential and go when it is revoked, or when the same phone asks again under another one. The gateway only keeps this: it sends no alert yet. An alert will carry the computer, the chat and the kind, and no text of the chat. */
+/** Say which alerts the calling phone wants and where Apple reaches it, replacing what it asked for before. The same values again change nothing. Only a paired device asks, and only for itself. They are kept with the phone's credential and go when it is revoked, or when the same phone asks again under another one. While the phone isn't connected, the gateway sends its alerts through Nessa Cloud. An alert carries the computer, the chat, what it is about and the kind, and no text of the chat. */
 export interface PhoneAlertsSetParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string

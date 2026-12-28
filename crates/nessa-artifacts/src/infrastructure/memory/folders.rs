@@ -39,6 +39,11 @@ impl Folders {
         let mut found: Vec<_> = self
             .kept
             .values()
+            .filter(|listed| {
+                walk.organization
+                    .as_ref()
+                    .is_none_or(|org| listed.folder.owner.organization() == org)
+            })
             .filter(|listed| listed.seq > walk.after)
             .filter(|listed| walk.project.is_none() || listed.folder.project == walk.project)
             .cloned()

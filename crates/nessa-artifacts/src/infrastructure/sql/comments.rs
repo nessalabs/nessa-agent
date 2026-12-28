@@ -8,7 +8,7 @@ use crate::domain::{
 };
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_conversation_core::ConversationId;
-use nessa_data::{params, Row, Tx};
+use nessa_data::{params, Row, ToSql, Tx};
 use std::collections::HashMap;
 
 const REPLY_COLUMNS: &str =
@@ -60,14 +60,18 @@ fn count(
     usize::try_from(count).map_err(|_| corrupt("a count"))
 }
 
-fn reply(row: &Row) -> Result<CommentReply, RecordsError> {
+fn reply_at(row: &Row, offset: usize) -> Result<CommentReply, RecordsError> {
     Ok(CommentReply {
-        id: comment_id(&row.get::<String>(0)?)?,
-        position: row.get(1)?,
-        author: author(row, 2)?,
-        text: comment_text(row.get(6)?)?,
-        created_at_ms: row.get(7)?,
+        id: comment_id(&row.get::<String>(offset)?)?,
+        position: row.get(offset + 1)?,
+        author: author(row, offset + 2)?,
+        text: comment_text(row.get(offset + 6)?)?,
+        created_at_ms: row.get(offset + 7)?,
     })
+}
+
+fn reply(row: &Row) -> Result<CommentReply, RecordsError> {
+    reply_at(row, 0)
 }
 
 fn newest_replies(
@@ -90,6 +94,78 @@ fn newest_replies(
     .collect()
 }
 
+fn reply_counts_for(
+    tx: &mut dyn Tx,
+    artifact: &str,
+    threads: &[String],
+) -> Result<HashMap<String, usize>, RecordsError> {
+    let mut counts = HashMap::with_capacity(threads.len());
+    if threads.is_empty() {
+        return Ok(counts);
+    }
+    let placeholders = vec!["?"; threads.len()].join(", ");
+    let mut args: Vec<&dyn ToSql> = Vec::with_capacity(1 + threads.len());
+    args.push(&artifact);
+    for id in threads {
+        args.push(id);
+    }
+    for row in tx.query(
+        &format!(
+            "SELECT thread, CAST(COUNT(*) AS BIGINT) FROM comment_replies
+             WHERE artifact = ? AND thread IN ({placeholders})
+             GROUP BY thread"
+        ),
+        &args,
+    )? {
+        let count: u64 = row.get(1)?;
+        let count = usize::try_from(count).map_err(|_| corrupt("a count"))?;
+        counts.insert(row.get(0)?, count);
+    }
+    Ok(counts)
+}
+
+fn newest_replies_for(
+    tx: &mut dyn Tx,
+    artifact: &str,
+    threads: &[String],
+    before: u64,
+    limit: usize,
+) -> Result<HashMap<String, Vec<CommentReply>>, RecordsError> {
+    let mut by_thread: HashMap<String, Vec<CommentReply>> = HashMap::with_capacity(threads.len());
+    if threads.is_empty() {
+        return Ok(by_thread);
+    }
+    let placeholders = vec!["?"; threads.len()].join(", ");
+    let limit = limit as u64;
+    let mut args: Vec<&dyn ToSql> = Vec::with_capacity(3 + threads.len());
+    args.push(&artifact);
+    for id in threads {
+        args.push(id);
+    }
+    args.push(&before);
+    args.push(&limit);
+    for row in tx.query(
+        &format!(
+            "SELECT thread, {REPLY_COLUMNS} FROM (
+                 SELECT thread, {REPLY_COLUMNS},
+                        ROW_NUMBER() OVER (PARTITION BY thread ORDER BY position DESC) AS rn
+                 FROM comment_replies
+                 WHERE artifact = ? AND thread IN ({placeholders}) AND position < ?
+             ) AS ranked
+             WHERE rn <= ?
+             ORDER BY thread, position ASC"
+        ),
+        &args,
+    )? {
+        let thread: String = row.get(0)?;
+        by_thread
+            .entry(thread)
+            .or_default()
+            .push(reply_at(&row, 1)?);
+    }
+    Ok(by_thread)
+}
+
 fn reply_count(tx: &mut dyn Tx, artifact: &str, thread: &str) -> Result<usize, RecordsError> {
     count(
         tx,
@@ -106,7 +182,7 @@ fn thread_count(tx: &mut dyn Tx, artifact: &str) -> Result<usize, RecordsError> 
     )
 }
 
-fn thread_head(tx: &mut dyn Tx, artifact: &str, row: &Row) -> Result<CommentThread, RecordsError> {
+fn thread_from_row(row: &Row, reply_count: usize) -> Result<CommentThread, RecordsError> {
     let id: String = row.get(0)?;
     let anchor = match (
         row.get::<Option<String>>(2)?,
@@ -120,7 +196,7 @@ fn thread_head(tx: &mut dyn Tx, artifact: &str, row: &Row) -> Result<CommentThre
         _ => return Err(corrupt("a comment's place")),
     };
     Ok(CommentThread {
-        reply_count: reply_count(tx, artifact, &id)?,
+        reply_count,
         id: comment_id(&id)?,
         position: row.get(12)?,
         version: row.get(1)?,
@@ -131,6 +207,11 @@ fn thread_head(tx: &mut dyn Tx, artifact: &str, row: &Row) -> Result<CommentThre
         replies: Vec::new(),
         resolved: row.get(11)?,
     })
+}
+
+fn thread_head(tx: &mut dyn Tx, artifact: &str, row: &Row) -> Result<CommentThread, RecordsError> {
+    let id: String = row.get(0)?;
+    thread_from_row(row, reply_count(tx, artifact, &id)?)
 }
 
 fn head(tx: &mut dyn Tx, artifact: &str) -> Result<(u32, u64), RecordsError> {
@@ -164,17 +245,23 @@ pub(super) fn read(
     let more = rows.len() > ArtifactCommentLimits::PAGE_THREADS;
     rows.truncate(ArtifactCommentLimits::PAGE_THREADS);
     let mut threads = Vec::with_capacity(rows.len());
+    let mut thread_ids = Vec::with_capacity(rows.len());
     for row in &rows {
-        let mut thread = thread_head(tx, &artifact, row)?;
-        thread.replies = newest_replies(
-            tx,
-            &artifact,
-            &thread.id.to_string(),
-            ArtifactCommentLimits::PAST_NEWEST,
-            ArtifactCommentLimits::PAGE_REPLIES,
-        )?;
-        thread.replies.reverse();
+        let thread = thread_from_row(row, 0)?;
+        thread_ids.push(thread.id.to_string());
         threads.push(thread);
+    }
+    let mut counts = reply_counts_for(tx, &artifact, &thread_ids)?;
+    let mut replies = newest_replies_for(
+        tx,
+        &artifact,
+        &thread_ids,
+        ArtifactCommentLimits::PAST_NEWEST,
+        ArtifactCommentLimits::PAGE_REPLIES,
+    )?;
+    for (thread, thread_id) in threads.iter_mut().zip(thread_ids) {
+        thread.reply_count = counts.remove(&thread_id).unwrap_or(0);
+        thread.replies = replies.remove(&thread_id).unwrap_or_default();
     }
     Ok(CommentsRead {
         threads,
