@@ -1,9 +1,8 @@
 use super::pairing::verify_org_statement;
-use crate::domain::lower_hex;
 use crate::domain::{
     org_statement::{
         OrgStatement, StatementBody, StatementKind, StatementRefusal, VerifiedStatement,
-        CALL_CLAIM_BYTES, MAX_STATEMENT_BYTES,
+        CALL_CLAIM_BYTES, MAX_STATEMENT_BYTES, SIGNATURE_BYTES,
     },
     pairing::DeviceKey,
     GroupId, OrganizationId, PrincipalId,
@@ -11,18 +10,7 @@ use crate::domain::{
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde::{Deserialize, Serialize};
 
-const SIGNATURE_BYTES: usize = 64;
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum SignerError {
-    Unavailable,
-    TooLarge,
-}
-
-pub trait StatementSigner: Send + Sync {
-    fn public_key(&self) -> DeviceKey;
-    fn sign(&self, kind: StatementKind, body: &[u8]) -> Result<[u8; SIGNATURE_BYTES], SignerError>;
-}
+pub use nessa_auth_ports::domain::org_statement::{SignerError, StatementSigner};
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -147,12 +135,12 @@ fn principal(text: Option<String>) -> Result<PrincipalId, StatementRefusal> {
 }
 
 fn claim_hex(claim: &[u8; CALL_CLAIM_BYTES]) -> String {
-    lower_hex::encode(claim)
+    nessa_auth_ports::for_stores::lower_hex_encode(claim)
 }
 
 fn claim(text: Option<String>) -> Result<[u8; CALL_CLAIM_BYTES], StatementRefusal> {
     text.as_deref()
-        .and_then(lower_hex::decode)
+        .and_then(nessa_auth_ports::for_stores::lower_hex_decode)
         .ok_or(StatementRefusal::Malformed)
 }
 
@@ -259,7 +247,7 @@ pub fn open(sealed: &str) -> Result<VerifiedStatement, StatementRefusal> {
     ) {
         return Err(StatementRefusal::BadSignature);
     }
-    Ok(VerifiedStatement::signature_checked(
+    Ok(nessa_auth_ports::for_stores::verified_statement(
         statement,
         sealed.to_owned(),
     ))

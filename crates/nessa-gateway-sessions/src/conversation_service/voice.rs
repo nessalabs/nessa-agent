@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
     ConversationCaller, ConversationError, ConversationService, DecisionForCall, VoiceRead,
     VoiceReadAnswer, VoiceReadFailure,

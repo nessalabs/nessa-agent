@@ -2,7 +2,7 @@ use super::{
     ArtifactBytes, ArtifactReadError, AttachmentArtifacts, ConversationOwnership, Ownership,
 };
 use crate::domain::Attachment;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use std::{sync::Arc, time::Duration};
 

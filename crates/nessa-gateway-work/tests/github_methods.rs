@@ -70,7 +70,7 @@ fn params(method: &str) -> Value {
 
 struct Clock;
 
-impl nessa_auth::application::ports::Clock for Clock {
+impl nessa_auth_ports::application::ports::Clock for Clock {
     fn unix_milliseconds(&self) -> u64 {
         NOW
     }

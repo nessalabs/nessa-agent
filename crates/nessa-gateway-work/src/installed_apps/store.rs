@@ -11,7 +11,7 @@ use nessa_apps_core::setup::SetupStep;
 use nessa_apps_core::source::AppSource;
 use nessa_apps_core::source_request::HeldRequest;
 use nessa_apps_core::update::VersionTrust;
-use nessa_auth::application::ports::PortFuture;
+use nessa_auth_ports::application::ports::PortFuture;
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::PluginRight;
 

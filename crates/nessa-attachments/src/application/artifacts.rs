@@ -2,7 +2,7 @@
 //! Local content facts for an exact held attachment lifetime; no access grants.
 use super::PortFuture;
 use crate::domain::{ArtifactId, Attachment};
-use nessa_auth::domain::OrganizationId;
+use nessa_auth_ports::domain::OrganizationId;
 use nessa_conversation_core::ConversationId;
 use std::time::Duration;
 

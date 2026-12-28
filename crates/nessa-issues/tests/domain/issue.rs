@@ -18,7 +18,7 @@ fn fresh() -> Issue {
         parent: None,
         external: Vec::new(),
         mirror_of: None,
-        created_by: Actor::Person(nessa_auth::domain::PrincipalId::new("p").unwrap()),
+        created_by: Actor::Person(nessa_auth_ports::domain::PrincipalId::new("p").unwrap()),
         created_at: 0,
         updated_at: 0,
         version: 0,

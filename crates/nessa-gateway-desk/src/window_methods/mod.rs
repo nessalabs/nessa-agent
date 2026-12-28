@@ -6,7 +6,7 @@ mod shapes;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_contract_desk::methods::{
     WindowAnswer, WindowArrange, WindowClosePane, WindowGet, WindowPublish,
 };

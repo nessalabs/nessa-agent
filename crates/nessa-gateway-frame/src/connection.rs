@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use async_trait::async_trait;
-use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{CredentialId, OrganizationId, PrincipalId};
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use nessa_auth::application::owner_moves::OwnersSteady;
+use nessa_auth_ports::application::owner_moves::OwnersSteady;
 use nessa_contract_work::methods::{
     IssueProvidersCheck, IssueProvidersCheckError, IssueProvidersCloseIssue,
     IssueProvidersCloseIssueError, IssuesCallSlot, IssuesCallSlotError, IssuesCloseSlot,

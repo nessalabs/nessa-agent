@@ -7,7 +7,7 @@ publish = false
 description = "The gateway's handlers for the iOS simulators of this computer"
 
 [dependencies]
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-contract-machines = { path = "../nessa-contract-machines" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }

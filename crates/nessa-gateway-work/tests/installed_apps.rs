@@ -2,10 +2,12 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD, Engine};
-use nessa_auth::application::app_credential::{AppCredentialSnapshot, AppCredentials, AppRights};
-use nessa_auth::application::ports::{AccessError, CredentialEvidence, PortFuture};
-use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{AudienceId, CredentialId};
+use nessa_auth_ports::application::app_credential::{
+    AppCredentialSnapshot, AppCredentials, AppRights,
+};
+use nessa_auth_ports::application::ports::{AccessError, CredentialEvidence, PortFuture};
+use nessa_auth_ports::application::session::AuthenticatedSession;
+use nessa_auth_ports::domain::{AudienceId, CredentialId};
 use nessa_conversation::application::ConversationCaller;
 use nessa_gateway_frame::testing::{
     connected, person, KeptEnds, StandInConnection, StandInGate, StandInWire, Told,
@@ -57,8 +59,8 @@ impl AppCredentials for Credentials {
 
     fn live_app<'a>(
         &'a self,
-        _: &'a nessa_auth::domain::OrganizationId,
-        _: &'a nessa_auth::domain::PrincipalId,
+        _: &'a nessa_auth_ports::domain::OrganizationId,
+        _: &'a nessa_auth_ports::domain::PrincipalId,
         _: u64,
     ) -> PortFuture<'a, Option<AppCredentialSnapshot>> {
         Box::pin(async { Ok(None) })

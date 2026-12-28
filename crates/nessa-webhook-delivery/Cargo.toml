@@ -10,7 +10,7 @@ description = "Outbound webhook delivery admission, canonical record source, and
 test-support = []
 
 [dependencies]
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-contract-desk = { path = "../nessa-contract-desk" }
 nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-conversation = { path = "../nessa-conversation" }

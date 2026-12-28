@@ -12,7 +12,9 @@ use nessa_agent_launch::{
     protocol::{MintAnswer, MintRefusal, MintRequest},
     spec::EgressProvider,
 };
-use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_auth_ports::domain::{
+    AppNamespace, GroupId, OrganizationId, Owner, OwnerRef, PrincipalId,
+};
 use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
 use nessa_deployment::{CellId, DeploymentId, Epoch, StoreIncarnation};
 use nessa_protocol::sandbox_runner::{

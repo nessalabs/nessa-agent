@@ -16,7 +16,7 @@ use nessa_agent_ports::{
 };
 #[cfg(unix)]
 use nessa_agent_tools::conversation_tools::ConversationTools;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_conversation::application::{
     AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, ConversationFuture, ReportRegistration,
     ThreadReport,
@@ -2469,7 +2469,7 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
     impl nessa_conversation::application::VoiceLeaseAuthority for LiveVoiceGrant {
         fn grant_live(
             &self,
-            _organization_id: &nessa_auth::domain::OrganizationId,
+            _organization_id: &nessa_auth_ports::domain::OrganizationId,
             _principal_id: &PrincipalId,
             grant_id: &str,
         ) -> bool {
@@ -2477,14 +2477,14 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
         }
         fn lease_live(
             &self,
-            _organization_id: &nessa_auth::domain::OrganizationId,
+            _organization_id: &nessa_auth_ports::domain::OrganizationId,
             _principal_id: &PrincipalId,
         ) -> bool {
             false
         }
         fn expired_lease_end_ms(
             &self,
-            _organization_id: &nessa_auth::domain::OrganizationId,
+            _organization_id: &nessa_auth_ports::domain::OrganizationId,
             _principal_id: &PrincipalId,
         ) -> Option<u64> {
             None
@@ -2725,23 +2725,23 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
     impl VoiceLeaseAuthority for StubLease {
         fn grant_live(
             &self,
-            _organization_id: &nessa_auth::domain::OrganizationId,
-            _principal_id: &nessa_auth::domain::PrincipalId,
+            _organization_id: &nessa_auth_ports::domain::OrganizationId,
+            _principal_id: &nessa_auth_ports::domain::PrincipalId,
             _grant_id: &str,
         ) -> bool {
             self.live.load(Ordering::Relaxed)
         }
         fn lease_live(
             &self,
-            _organization_id: &nessa_auth::domain::OrganizationId,
-            _principal_id: &nessa_auth::domain::PrincipalId,
+            _organization_id: &nessa_auth_ports::domain::OrganizationId,
+            _principal_id: &nessa_auth_ports::domain::PrincipalId,
         ) -> bool {
             self.live.load(Ordering::Relaxed)
         }
         fn expired_lease_end_ms(
             &self,
-            _organization_id: &nessa_auth::domain::OrganizationId,
-            _principal_id: &nessa_auth::domain::PrincipalId,
+            _organization_id: &nessa_auth_ports::domain::OrganizationId,
+            _principal_id: &nessa_auth_ports::domain::PrincipalId,
         ) -> Option<u64> {
             None
         }
@@ -3612,14 +3612,14 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
     use nessa_session_view::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
     struct GovernAll;
     impl nessa_conversation::application::PrincipalAdmission for GovernAll {
-        fn governs(&self, _: &nessa_auth::domain::PrincipalId) -> bool {
+        fn governs(&self, _: &nessa_auth_ports::domain::PrincipalId) -> bool {
             true
         }
         fn admit<'a>(
             &'a self,
             _: &'a ConversationCaller,
             _: nessa_conversation::application::PrincipalUsage,
-        ) -> nessa_auth::application::ports::PortFuture<'a, bool, ()> {
+        ) -> nessa_auth_ports::application::ports::PortFuture<'a, bool, ()> {
             Box::pin(async { Ok(true) })
         }
     }
@@ -4117,7 +4117,7 @@ impl nessa_conversation::application::ChannelStore for FailingChannelLookupStore
 
     fn by_request(
         &self,
-        owner: &nessa_auth::domain::Owner,
+        owner: &nessa_auth_ports::domain::Owner,
         request_id: &str,
     ) -> ConversationFuture<'_, Option<nessa_conversation::domain::Channel>> {
         self.inner.by_request(owner, request_id)
@@ -4125,7 +4125,7 @@ impl nessa_conversation::application::ChannelStore for FailingChannelLookupStore
 
     fn list(
         &self,
-        owner: &nessa_auth::domain::Owner,
+        owner: &nessa_auth_ports::domain::Owner,
     ) -> ConversationFuture<'_, Vec<nessa_conversation::domain::Channel>> {
         if self.fail_list.load(Ordering::SeqCst) {
             return Box::pin(async { Err(ConversationError::Metadata) });
@@ -4198,7 +4198,7 @@ impl nessa_conversation::application::ChannelStore for FailingChannelLookupStore
 
     fn channel_place(
         &self,
-        owner: &nessa_auth::domain::Owner,
+        owner: &nessa_auth_ports::domain::Owner,
         channel: &nessa_conversation::domain::ChannelId,
     ) -> ConversationFuture<'_, nessa_conversation::domain::ChannelPlace> {
         self.inner.channel_place(owner, channel)
@@ -4206,7 +4206,7 @@ impl nessa_conversation::application::ChannelStore for FailingChannelLookupStore
 
     fn channel_places(
         &self,
-        owner: &nessa_auth::domain::Owner,
+        owner: &nessa_auth_ports::domain::Owner,
     ) -> ConversationFuture<
         '_,
         std::collections::HashMap<
@@ -4222,7 +4222,7 @@ impl nessa_conversation::application::ChannelStore for FailingChannelLookupStore
 
     fn set_channel_place(
         &self,
-        owner: &nessa_auth::domain::Owner,
+        owner: &nessa_auth_ports::domain::Owner,
         channel: &nessa_conversation::domain::ChannelId,
         expected_version: u64,
         home: Option<nessa_conversation::domain::ChannelTwin>,
@@ -4242,7 +4242,7 @@ impl nessa_conversation::application::ChannelStore for FailingChannelLookupStore
         &self,
         channel: &nessa_conversation::domain::ChannelId,
         transfer: &nessa_conversation::application::OwnerTransfer,
-        moving: &nessa_auth::application::owner_moves::OwnerMoving,
+        moving: &nessa_auth_ports::application::owner_moves::OwnerMoving,
     ) -> ConversationFuture<'_, bool> {
         self.inner.transfer(channel, transfer, moving)
     }

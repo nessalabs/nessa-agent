@@ -5,7 +5,7 @@ use crate::application::{
 use crate::domain::{
     provider_text, tracker_title, Labels, ProjectId, ProviderFields, Status, WITHDRAWN_TITLE,
 };
-use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, Owner, PrincipalId};
 
 struct World {
     _directory: tempfile::TempDir,

@@ -1,6 +1,6 @@
 use super::StoreError;
 use crate::domain::{IssueId, ProjectId};
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::domain::Owner;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use uuid::Uuid;

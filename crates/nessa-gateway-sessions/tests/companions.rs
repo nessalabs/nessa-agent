@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_contract_sessions::methods::{
     SessionsRemoveCompanion, SessionsRemoveCompanionError, SessionsSetCompanion,
     SessionsSetCompanionError,

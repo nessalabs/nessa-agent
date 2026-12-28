@@ -40,7 +40,7 @@ nessa-agent-engine = { path = "../nessa-agent-engine", features = ["test-support
 nessa-agent-ports = { path = "../nessa-agent-ports", features = ["test-support"] }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
 nessa-conversation-local = { path = "../nessa-conversation-local" }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }

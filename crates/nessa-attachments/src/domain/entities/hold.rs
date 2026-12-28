@@ -1,5 +1,5 @@
 use crate::domain::{Attachment, Caller, UploadTicket};
-use nessa_auth::domain::OrganizationId;
+use nessa_auth_ports::domain::OrganizationId;
 use nessa_conversation_core::ConversationId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -13,7 +13,7 @@ nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-app-package = { path = "../nessa-app-package", features = ["disposable-store"] }
 nessa-apps-core = { path = "../nessa-apps-core" }
 nessa-artifacts = { path = "../nessa-artifacts" }
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-chat-artifacts = { path = "../nessa-chat-artifacts" }
 nessa-chat-ports = { path = "../nessa-chat-ports" }
 nessa-conversation = { path = "../nessa-conversation" }

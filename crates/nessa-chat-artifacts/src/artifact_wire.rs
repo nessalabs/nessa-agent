@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::{Artifact, ArtifactVersion};
 use nessa_artifacts::domain::{CommentAuthor, CommentAuthorKind, CommentReply, CommentThread};
-use nessa_auth::domain::{PersonName, PrincipalId};
+use nessa_auth_ports::domain::{PersonName, PrincipalId};
 use nessa_product_values::shapes::{ArtifactActor, ArtifactActorKind, SessionArtifact};
 use nessa_product_values::shapes::{
     ArtifactAnchor, ArtifactComment, ArtifactCommentReply, ArtifactsListCommentsResult,

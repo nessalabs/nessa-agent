@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use nessa_auth::application::{
+use nessa_auth_ports::application::{
     app_credential::{AppReach, AppReaches, AppRights, APP_PRINCIPAL_PREFIX},
     ports::AccessError,
 };
-use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_conversation::application::{
     ConversationCaller, ConversationDependencies, ConversationLimits, ConversationRepository,
     ConversationService,

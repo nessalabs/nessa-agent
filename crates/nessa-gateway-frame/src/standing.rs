@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::application::ports::{AccessError, PortFuture};
-use nessa_auth::application::session::{AuthenticatedSession, SignedIn};
+use nessa_auth_ports::application::ports::{AccessError, PortFuture};
+use nessa_auth_ports::application::session::{AuthenticatedSession, SignedIn};
 use nessa_product_values::Method;
 
 #[async_trait]

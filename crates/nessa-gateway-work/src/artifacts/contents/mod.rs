@@ -11,8 +11,8 @@ use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::Written;
 use nessa_artifacts::domain::CommentId;
-use nessa_auth::application::people_admin::PersonAdmin;
-use nessa_auth::domain::{PersonName, PrincipalId};
+use nessa_auth_ports::application::people_admin::PersonAdmin;
+use nessa_auth_ports::domain::{PersonName, PrincipalId};
 use nessa_chat_artifacts::{
     ArtifactCommentsView, ArtifactListing, ArtifactReach, ArtifactRepliesView, CommentAnswer,
     CommentAsk, CommentReader,

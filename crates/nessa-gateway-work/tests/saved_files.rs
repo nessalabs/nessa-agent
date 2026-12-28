@@ -7,7 +7,7 @@ use nessa_agent_ports::agent_execution::agents::{
 };
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::Written;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_contract_work::shapes::ArtifactsCreateParams;
 use nessa_conversation::application::{ConversationError, MAX_APP_ARTIFACT_BYTES};
 use nessa_conversation::domain::Conversation;

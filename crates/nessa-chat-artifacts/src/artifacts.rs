@@ -28,8 +28,8 @@ use nessa_artifacts::{
     },
     domain::{CommentAuthor, CommentId, CommentRefusal, Place, Refusal, WholeWriter},
 };
-use nessa_auth::domain::AppNamespace;
 use nessa_auth_core::{Owner, OwnerRef, PrincipalId};
+use nessa_auth_ports::domain::AppNamespace;
 use nessa_chat_ports::{
     ChatAppArtifactSave, ChatArtifactAction, ChatCaller, ChatDeleted, ChatDeletionDisposition,
     ChatOwner, ChatOwnersSteady, ChatParts, ChatPortError, ChatRevise, ChatRevisePreflight,

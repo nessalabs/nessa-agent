@@ -4,12 +4,12 @@ use crate::application::{
     StopObservationResult,
 };
 use crate::infrastructure::outbox::{retirement, stop::SavedStop};
-use nessa_auth::application::{
+use nessa_auth_ports::application::{
     credential_admin::CredentialAdmin,
     ports::{AccessAdmission, AccessError, AccessHold, AccessReader, AccessSnapshot, PortFuture},
     revocation::RevocationRecord,
 };
-use nessa_auth::domain::{Initiator, RevocationCause, Supersession, TransitionCause};
+use nessa_auth_ports::domain::{Initiator, RevocationCause, Supersession, TransitionCause};
 use std::sync::atomic::AtomicUsize;
 use tokio::sync::Notify;
 

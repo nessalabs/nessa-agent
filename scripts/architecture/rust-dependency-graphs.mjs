@@ -18,6 +18,7 @@ export const PORTABLE_RUST_PACKAGES = Object.freeze([
   "nessa-device-client",
   ...SDK_CRATES,
   "nessa-auth",
+  "nessa-auth-ports",
   "nessa-auth-adapters",
   "nessa-local-storage",
   "nessa-data",

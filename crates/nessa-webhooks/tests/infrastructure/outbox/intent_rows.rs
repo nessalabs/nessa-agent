@@ -1,6 +1,6 @@
 use super::super::codec::RowTooLarge;
 use super::*;
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_data::local::rusqlite::Error;
 use nessa_local_storage::OpenMode;
 

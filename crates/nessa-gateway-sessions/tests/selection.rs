@@ -4,7 +4,7 @@ use std::sync::Arc;
 use nessa_agent_ports::agent_execution::commands::{CreationStorage, MutationOutcome};
 use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 use nessa_agent_ports::agent_execution::sessions::SessionStorage;
-use nessa_auth::domain::MembershipRole;
+use nessa_auth_ports::domain::MembershipRole;
 use nessa_contract_sessions::methods::{
     SessionsSend, SessionsSetApprovalMode, SessionsSetModel, SessionsSteer,
 };

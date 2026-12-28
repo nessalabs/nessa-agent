@@ -6,7 +6,7 @@ use crate::{
     application::{OutboxError, RegistrationStop, StopFact},
     domain::{ExpiryObserver, StopObservation, StopReason},
 };
-use nessa_auth::{
+use nessa_auth_ports::{
     application::{dto::CredentialTransitionDto, revocation::RevocationRecord},
     domain::{Initiator, PrincipalId},
 };

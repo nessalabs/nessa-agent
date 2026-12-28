@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_contract_sessions::methods::{
     VoiceCallTool, VoiceDeleteKey, VoiceEndCall, VoiceGetStatus, VoiceRenewCall, VoiceSetKey,
     VoiceStartCall,

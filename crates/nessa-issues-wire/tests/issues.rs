@@ -1,4 +1,4 @@
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_core::PrincipalId;
 use nessa_issues::application::{IssueError, IssueRef};
 use nessa_issues::domain::{
     Actor, Assignment, CommentBody, DecisionRef, Description, Entry, EntryId, EntryKind,

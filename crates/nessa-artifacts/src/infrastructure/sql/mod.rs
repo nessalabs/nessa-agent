@@ -28,7 +28,7 @@ use nessa_artifacts_core::{
     LinkDecision, LinkFacts, PlaceFacts, Receipt, Release, ReleaseFacts, Room, RoomLeft, Standing,
     Target, WriteDecision,
 };
-use nessa_auth::{
+use nessa_auth_ports::{
     application::{group_admin::GroupResources, ports::AccessError},
     domain::{GroupRefusal, Owner},
 };

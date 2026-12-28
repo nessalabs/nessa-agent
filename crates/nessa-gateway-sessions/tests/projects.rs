@@ -1,10 +1,10 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_auth::application::ports::{
+use nessa_auth_ports::application::ports::{
     AccessAdmission, AccessError, AccessHold, AccessReader, PortFuture,
 };
-use nessa_auth::domain::{CredentialId, MembershipRole, Owner};
+use nessa_auth_ports::domain::{CredentialId, MembershipRole, Owner};
 use nessa_contract_sessions::methods::{
     ProjectsCreate, ProjectsGetIcon, ProjectsList, ProjectsPackFolder, ProjectsReadFolderPack,
     ProjectsSetCoordinator, ProjectsSetDefaults, ProjectsSetHome, ProjectsWriteFolderPack,

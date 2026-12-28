@@ -3,7 +3,7 @@ use nessa_agent_domain::{
     agent_execution::prompts::ImageReference,
     common::value_objects::{ImageMediaType, Sha256Digest},
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 
 const CONVERSATION: &str = "00000000-0000-4000-8000-0000000000a1";
