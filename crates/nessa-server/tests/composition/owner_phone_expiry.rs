@@ -1,19 +1,14 @@
 use super::*;
+use crate::test_common::clock::AtomicClock;
 use nessa_auth::{
     application::ports::{AccessError, AccessSnapshot, Clock, Decision, PolicyEvaluator},
     domain::{Action, AuthContext, CredentialId, Resource},
 };
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-struct Time(AtomicU64);
-impl Clock for Time {
-    fn unix_milliseconds(&self) -> u64 {
-        self.0.load(Ordering::SeqCst)
-    }
-}
 struct ElapsedAfterAdmission {
     canonical: CedarPolicyEvaluator,
-    clock: Arc<Time>,
+    clock: Arc<AtomicClock>,
     management_calls: AtomicUsize,
     elapse_at: usize,
 }
@@ -29,66 +24,56 @@ impl PolicyEvaluator for ElapsedAfterAdmission {
         if action.as_str() == "machines.manage"
             && self.management_calls.fetch_add(1, Ordering::SeqCst) + 1 == self.elapse_at
         {
-            self.clock.0.fetch_add(86_400_000, Ordering::SeqCst);
+            self.clock.advance(86_400_000);
         }
         result
     }
 }
 
 async fn expired_resume(elapse_at: usize, expected_prior: &str) {
-    let namespace = Namespace::new();
-    let registry = namespace.registry();
-    let token = credential(&registry);
-    let clock = Arc::new(Time(AtomicU64::new(SystemClock.unix_milliseconds())));
-    let mut inputs = namespace.inputs(registry.clone());
-    let receivers = inputs.receivers.clone();
-    inputs.clock = clock.clone();
-    inputs.policy = Arc::new(ElapsedAfterAdmission {
-        canonical: CedarPolicyEvaluator::new().unwrap(),
-        clock: clock.clone(),
-        management_calls: AtomicUsize::new(0),
-        elapse_at,
-    });
-    let (prepared, commands, _peers) = prepared_loopback(inputs).await;
-    let state = paired(product(registry.clone()), Arc::new(commands));
-    let bound = bind(
-        prepared,
-        RuntimeDependencies::default().clock,
-        state.clone(),
+    let clock = AtomicClock::arc(SystemClock.unix_milliseconds());
+    let harness = OwnerPhoneHarness::start_with(
+        |inputs| {
+            inputs.clock = clock.clone();
+            inputs.policy = Arc::new(ElapsedAfterAdmission {
+                canonical: CedarPolicyEvaluator::new().unwrap(),
+                clock: clock.clone(),
+                management_calls: AtomicUsize::new(0),
+                elapse_at,
+            });
+        },
+        |commands| commands,
+        |state, _| state,
     )
-    .await
-    .unwrap();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let serving = tokio::spawn(async move {
-        axum::serve(listener, crate::server::entrypoint::http::router(state))
-            .await
-            .unwrap();
-    });
+    .await;
+    let address = harness.address();
     tokio::task::block_in_place(|| {
-        let mut client = ProductClient::connect(address, &token);
+        let mut client = ProductClient::connect(address, &harness.token);
         let params = signed(&mut client, 72 + elapse_at as u8);
-        let initial_effects = super::refusals::receiver_effects(&namespace);
+        let initial_effects = super::refusals::receiver_effects(&harness.namespace);
         let prior = client.ok("phones.authorize", params.clone());
         assert_eq!(prior["phase"], expected_prior, "{prior}");
         assert_eq!(prior["activationStopped"], "permanent");
         assert!(prior["expiresAtMs"].as_u64().unwrap() < clock.unix_milliseconds());
-        let prior_binding = prior["credentialId"]
-            .as_str()
-            .map(|cid| receivers.binding(&CredentialId::new(cid).unwrap()).unwrap());
+        let prior_binding = prior["credentialId"].as_str().map(|cid| {
+            harness
+                .receivers
+                .binding(&CredentialId::new(cid).unwrap())
+                .unwrap()
+        });
         if expected_prior == "staging" {
             assert!(prior_binding.as_ref().unwrap().as_ref().unwrap().active);
         } else {
             assert!(prior["credentialId"].is_null());
             assert_eq!(
-                super::refusals::receiver_effects(&namespace),
+                super::refusals::receiver_effects(&harness.namespace),
                 initial_effects,
                 "expired Approved cannot dispatch Pair"
             );
         }
-        let path = namespace.root().join("auth/credentials.json");
+        let path = harness.namespace.root().join("auth/credentials.json");
         let before = std::fs::read(&path).unwrap();
-        let before_effects = super::refusals::receiver_effects(&namespace);
+        let before_effects = super::refusals::receiver_effects(&harness.namespace);
         let status = client.ok(
             "phones.getAuthorization",
             json!({"ofRequestId": prior["original"]["requestId"],
@@ -100,13 +85,17 @@ async fn expired_resume(elapse_at: usize, expected_prior: &str) {
             "read-only expired status cannot expire or clean up"
         );
         assert_eq!(
-            super::refusals::receiver_effects(&namespace),
+            super::refusals::receiver_effects(&harness.namespace),
             before_effects,
             "read-only status cannot fence or change the receiver journal"
         );
         if let Some(Some(binding)) = prior_binding.as_ref() {
             assert_eq!(
-                receivers.binding(&binding.credential_id).unwrap().as_ref(),
+                harness
+                    .receivers
+                    .binding(&binding.credential_id)
+                    .unwrap()
+                    .as_ref(),
                 Some(binding)
             );
         }
@@ -121,7 +110,11 @@ async fn expired_resume(elapse_at: usize, expected_prior: &str) {
             "terminal retains the original receiver identity"
         );
         if let Some(Some(binding)) = prior_binding {
-            let current = receivers.binding(&binding.credential_id).unwrap().unwrap();
+            let current = harness
+                .receivers
+                .binding(&binding.credential_id)
+                .unwrap()
+                .unwrap();
             assert!(!current.active);
             assert_eq!(
                 resumed["receiver"]["accessEpoch"], current.access_epoch,
@@ -137,9 +130,7 @@ async fn expired_resume(elapse_at: usize, expected_prior: &str) {
             );
         }
     });
-    serving.abort();
-    let _ = serving.await;
-    drop(bound);
+    harness.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

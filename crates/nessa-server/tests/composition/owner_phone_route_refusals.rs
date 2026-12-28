@@ -3,17 +3,6 @@ use nessa_auth::{
     application::credential_admin::RevokeCredentialRequest,
     domain::{CredentialId, PrincipalId},
 };
-use tokio::task::JoinHandle;
-async fn mounted(state: ProductRouteState) -> (SocketAddr, JoinHandle<()>) {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let task = tokio::spawn(async move {
-        axum::serve(listener, crate::server::entrypoint::http::router(state))
-            .await
-            .unwrap()
-    });
-    (address, task)
-}
 pub(super) fn receiver_effects(namespace: &Namespace) -> i64 {
     let path = crate::composition::local_auth::receiver_journal(&namespace.root());
     let connection = nessa_data::local::rusqlite::Connection::open_with_flags(
@@ -35,28 +24,14 @@ fn unchanged(path: &std::path::Path, before: &[u8]) {
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn phone_authorization_corrupted_signed_fields_refuse_without_registry_effects() {
-    let namespace = Namespace::new();
-    let registry = namespace.registry();
-    let token = credential(&registry);
-    let inputs = namespace.inputs(registry.clone());
-    let receivers = inputs.receivers.clone();
-    let (prepared, commands, _peers) = prepared_loopback(inputs).await;
-    let commands = Arc::new(commands);
-    let state = paired(product(registry.clone()), commands);
-    let bound = bind(
-        prepared,
-        RuntimeDependencies::default().clock,
-        state.clone(),
-    )
-    .await
-    .unwrap();
-    let (address, serving) = mounted(state).await;
+    let harness = OwnerPhoneHarness::start().await;
+    let address = harness.address();
     tokio::task::block_in_place(|| {
-        let mut client = ProductClient::connect(address, &token);
+        let mut client = ProductClient::connect(address, &harness.token);
         let original = signed(&mut client, 62);
-        let path = namespace.root().join("auth/credentials.json");
+        let path = harness.namespace.root().join("auth/credentials.json");
         let before = std::fs::read(&path).unwrap();
-        let journal_before = receiver_effects(&namespace);
+        let journal_before = receiver_effects(&harness.namespace);
         for field in [
             "signature",
             "deviceKey",
@@ -99,43 +74,30 @@ async fn phone_authorization_corrupted_signed_fields_refuse_without_registry_eff
                 "{field}"
             );
             unchanged(&path, &before);
-            assert_eq!(receiver_effects(&namespace), journal_before);
-            assert!(DeviceStore::new(Arc::clone(&registry))
+            assert_eq!(receiver_effects(&harness.namespace), journal_before);
+            assert!(DeviceStore::new(Arc::clone(&harness.registry))
                 .pending_pairings()
                 .unwrap()
                 .is_empty());
-            assert!(receivers
+            assert!(harness
+                .receivers
                 .binding(&CredentialId::new("phone-root").unwrap())
                 .unwrap()
                 .is_none());
         }
     });
-    serving.abort();
-    let _ = serving.await;
-    drop(bound);
+    harness.shutdown().await;
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn phone_authorization_valid_signature_cannot_replace_actual_discovery_destination() {
-    let namespace = Namespace::new();
-    let registry = namespace.registry();
-    let token = credential(&registry);
-    let (prepared, commands, _peers) = prepared_loopback(namespace.inputs(registry.clone())).await;
-    let commands = Arc::new(commands);
-    let state = paired(product(registry.clone()), commands);
-    let bound = bind(
-        prepared,
-        RuntimeDependencies::default().clock,
-        state.clone(),
-    )
-    .await
-    .unwrap();
-    let (address, serving) = mounted(state).await;
+    let harness = OwnerPhoneHarness::start().await;
+    let address = harness.address();
     tokio::task::block_in_place(|| {
-        let mut client = ProductClient::connect(address, &token);
+        let mut client = ProductClient::connect(address, &harness.token);
         let original = signed(&mut client, 64);
-        let path = namespace.root().join("auth/credentials.json");
+        let path = harness.namespace.root().join("auth/credentials.json");
         let before = std::fs::read(&path).unwrap();
-        let journal_before = receiver_effects(&namespace);
+        let journal_before = receiver_effects(&harness.namespace);
         for alternate_pin in [false, true] {
             let saved =
                 owner_phone::request(serde_json::from_value(original["original"].clone()).unwrap())
@@ -182,33 +144,19 @@ async fn phone_authorization_valid_signature_cannot_replace_actual_discovery_des
                 "pairing_conflict"
             );
             unchanged(&path, &before);
-            assert_eq!(receiver_effects(&namespace), journal_before);
+            assert_eq!(receiver_effects(&harness.namespace), journal_before);
         }
     });
-    serving.abort();
-    let _ = serving.await;
-    drop(bound);
+    harness.shutdown().await;
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn phone_existing_socket_revocation_cannot_commit_a_saved_signed_original() {
-    let namespace = Namespace::new();
-    let registry = namespace.registry();
-    let token = credential(&registry);
-    let (prepared, commands, _peers) = prepared_loopback(namespace.inputs(registry.clone())).await;
-    let commands = Arc::new(commands);
-    let state = paired(product(registry.clone()), commands);
-    let bound = bind(
-        prepared,
-        RuntimeDependencies::default().clock,
-        state.clone(),
-    )
-    .await
-    .unwrap();
-    let (address, serving) = mounted(state).await;
+    let harness = OwnerPhoneHarness::start().await;
+    let address = harness.address();
     tokio::task::block_in_place(|| {
-        let mut client = ProductClient::connect(address, &token);
+        let mut client = ProductClient::connect(address, &harness.token);
         let params = signed(&mut client, 65);
-        SignInStore::new(Arc::clone(&registry))
+        SignInStore::new(Arc::clone(&harness.registry))
             .revoke_sync(RevokeCredentialRequest {
                 request_id: "revoke-mounted-bootstrap".into(),
                 issuer_principal_id: "owner".into(),
@@ -216,9 +164,9 @@ async fn phone_existing_socket_revocation_cannot_commit_a_saved_signed_original(
                 revoked_at: SystemClock.unix_seconds(),
             })
             .unwrap();
-        let path = namespace.root().join("auth/credentials.json");
+        let path = harness.namespace.root().join("auth/credentials.json");
         let before = std::fs::read(&path).unwrap();
-        let journal_before = receiver_effects(&namespace);
+        let journal_before = receiver_effects(&harness.namespace);
         let close = client
             .call_response_or_close("phones.authorize", params)
             .expect_err("revocation closes the socket");
@@ -230,41 +178,25 @@ async fn phone_existing_socket_revocation_cannot_commit_a_saved_signed_original(
         assert!(!termination.retryable);
         assert_eq!(termination.retry_after_ms, None);
         unchanged(&path, &before);
-        assert_eq!(receiver_effects(&namespace), journal_before);
-        assert!(DeviceStore::new(Arc::clone(&registry))
+        assert_eq!(receiver_effects(&harness.namespace), journal_before);
+        assert!(DeviceStore::new(Arc::clone(&harness.registry))
             .pending_pairings()
             .unwrap()
             .is_empty());
     });
-    serving.abort();
-    let _ = serving.await;
-    drop(bound);
+    harness.shutdown().await;
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn phone_status_keeps_original_revocation_after_actual_rebind_back() {
-    let namespace = Namespace::new();
-    let registry = namespace.registry();
-    let token = credential(&registry);
-    let inputs = namespace.inputs(registry.clone());
-    let receivers = inputs.receivers.clone();
-    let (prepared, commands, _peers) = prepared_loopback(inputs).await;
-    let commands = Arc::new(commands);
-    let state = paired(product(registry.clone()), commands);
-    let bound = bind(
-        prepared,
-        RuntimeDependencies::default().clock,
-        state.clone(),
-    )
-    .await
-    .unwrap();
-    let (address, serving) = mounted(state).await;
+    let harness = OwnerPhoneHarness::start().await;
+    let address = harness.address();
     let initial = tokio::task::block_in_place(|| {
-        let mut client = ProductClient::connect(address, &token);
+        let mut client = ProductClient::connect(address, &harness.token);
         let params = signed(&mut client, 66);
         client.ok("phones.authorize", params)
     });
     let device = CredentialId::new(initial["credentialId"].as_str().unwrap()).unwrap();
-    let original = receivers.binding(&device).unwrap().unwrap();
+    let original = harness.receivers.binding(&device).unwrap().unwrap();
     let owner = PrincipalId::new("owner").unwrap();
     for (replacement, active, request) in [
         (None, false, "mounted-revoke-original"),
@@ -276,7 +208,8 @@ async fn phone_status_keeps_original_revocation_after_actual_rebind_back() {
         (None, false, "mounted-revoke-other"),
         (Some(device.clone()), true, "mounted-regrant-back"),
     ] {
-        receivers
+        harness
+            .receivers
             .change(
                 original.receiver_id.clone(),
                 replacement,
@@ -287,19 +220,17 @@ async fn phone_status_keeps_original_revocation_after_actual_rebind_back() {
             .await
             .unwrap();
     }
-    let regranted = receivers.binding(&device).unwrap().unwrap();
+    let regranted = harness.receivers.binding(&device).unwrap().unwrap();
     assert!(regranted.active && regranted.access_epoch > original.access_epoch);
-    let path = namespace.root().join("auth/credentials.json");
+    let path = harness.namespace.root().join("auth/credentials.json");
     let before = std::fs::read(&path).unwrap();
-    let journal_before = receiver_effects(&namespace);
+    let journal_before = receiver_effects(&harness.namespace);
     tokio::task::block_in_place(|| {
-        let mut client = ProductClient::connect(address, &token);
+        let mut client = ProductClient::connect(address, &harness.token);
         assert_eq!(client.refused("phones.getAuthorization",json!({"ofRequestId":initial["original"]["requestId"],"originalDigest":initial["originalDigest"]})),"unavailable");
     });
     unchanged(&path, &before);
-    assert_eq!(receiver_effects(&namespace), journal_before);
-    assert_eq!(receivers.binding(&device).unwrap(), Some(regranted));
-    serving.abort();
-    let _ = serving.await;
-    drop(bound);
+    assert_eq!(receiver_effects(&harness.namespace), journal_before);
+    assert_eq!(harness.receivers.binding(&device).unwrap(), Some(regranted));
+    harness.shutdown().await;
 }

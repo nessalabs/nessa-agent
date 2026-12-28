@@ -547,34 +547,12 @@ async fn a_restored_catalogue_lists_for_the_new_local_owner() {
         .unwrap(),
     ));
     credentials
-        .bootstrap(nessa_auth_adapters::local::BootstrapRequest {
-            gateway_id: "gateway".into(),
-            organization: nessa_auth::application::dto::OrganizationInputDto {
-                id: "org-new".into(),
-            },
-            principal: nessa_auth::application::dto::PrincipalInputDto {
-                id: "person-new".into(),
-                kind: nessa_auth::application::dto::PrincipalKindDto::Human,
-                display_name: Some("New owner".to_owned()),
-            },
-            membership: nessa_auth::application::dto::MembershipInputDto {
-                id: "member".into(),
-                principal_id: "person-new".into(),
-                organization_id: "org-new".into(),
-                role: nessa_auth::application::dto::MembershipRoleDto::Admin,
-                state: nessa_auth::application::dto::MembershipStateDto::Active,
-            },
-            credential_id: "credential".into(),
-            issued_at: 1,
-            expires_at: None,
-            grants: vec![nessa_auth::application::dto::CredentialGrantDto {
-                action: "organization.manage".into(),
-                resource: nessa_auth::application::dto::ResourceDto {
-                    organization_id: "org-new".into(),
-                    id: "gateway".into(),
-                },
-            }],
-        })
+        .bootstrap(
+            crate::test_common::bootstrap::OwnerBootstrap::new(1, ["organization.manage"])
+                .organization("org-new")
+                .principal("person-new", "New owner")
+                .build(),
+        )
         .unwrap();
     let (organization, owner) = credentials.personal_owner().unwrap();
     let catalogue = namespace.join("conversations/metadata.sqlite3");

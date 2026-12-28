@@ -106,52 +106,33 @@ impl Probe {
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn spec_ophone_003_a_request_is_refused_before_its_handler_once_the_phone_is_not_its_owner() {
-    let namespace = Namespace::new();
-    let registry = namespace.registry();
-    let token = credential(&registry);
-    let inputs = namespace.inputs(registry.clone());
-    let receivers = inputs.receivers.clone();
-    let (prepared, commands, _) = prepared_loopback(inputs).await;
     let policy = Arc::new(SwitchedPolicy {
         real: CedarOwnerPhonePolicyEvaluator::new().unwrap(),
         refuses: AtomicBool::new(false),
     });
     let health = Arc::new(HealthEffect(AtomicUsize::new(0)));
-    let mut state = paired(product(registry.clone()), Arc::new(commands));
-    state.owner_phone.policy = policy.clone();
-    state.reads.conversation_access = Some(crate::conversation_test_support::access_policy());
-    state.owner_phone.receivers = Some(receivers.clone());
-    state.uptime_clock = health.clone();
-    let terminal_host = Arc::new(crate::terminal::SystemTerminalHost);
-    let desk = crate::composition::desk_area::desk(&state, None, terminal_host, None);
-    state = state.with_areas(desk.routes);
-    let bound = bind(
-        prepared,
-        RuntimeDependencies::default().clock,
-        state.clone(),
-    )
-    .await
-    .unwrap();
-    let (failure, failed) = watch::channel(None);
-    let mut running = start(bound, failure);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let serving = tokio::spawn(async move {
-        axum::serve(listener, crate::server::entrypoint::http::router(state))
-            .await
-            .unwrap()
-    });
+    let harness = RunningOwnerPhoneHarness::start_with(|mut state, receivers| {
+        state.owner_phone.policy = policy.clone();
+        state.reads.conversation_access = Some(crate::conversation_test_support::access_policy());
+        state.owner_phone.receivers = Some(receivers.clone());
+        state.uptime_clock = health.clone();
+        let terminal_host = Arc::new(crate::terminal::SystemTerminalHost);
+        let desk = crate::composition::desk_area::desk(&state, None, terminal_host, None);
+        state.with_areas(desk.routes)
+    })
+    .await;
+    let address = harness.address();
     let (params, active) = tokio::task::block_in_place(|| {
-        let mut client = ProductClient::connect(address, &token);
+        let mut client = ProductClient::connect(address, &harness.token);
         let params = signed(&mut client, 82);
         let active = client.ok("phones.authorize", params.clone());
         (params, active)
     });
     let original =
         owner_phone::request(serde_json::from_value(params["original"].clone()).unwrap()).unwrap();
-    let path = namespace.root().join("auth/credentials.json");
+    let path = harness.namespace.root().join("auth/credentials.json");
     let bytes = std::fs::read(&path).unwrap();
-    let effects = super::refusals::receiver_effects(&namespace);
+    let effects = super::refusals::receiver_effects(&harness.namespace);
     tokio::task::block_in_place(|| {
         let mut probe = Probe::open(&original, active["credentialId"].as_str().unwrap());
         health.0.store(0, Ordering::SeqCst);
@@ -184,13 +165,9 @@ async fn spec_ophone_003_a_request_is_refused_before_its_handler_once_the_phone_
         std::fs::read(&path).unwrap() == bytes,
         "ordinary reads/refusals do not alter credential history"
     );
-    assert_eq!(super::refusals::receiver_effects(&namespace), effects);
-    running.signal_stop();
-    assert!(matches!(
-        tokio::time::timeout(WAIT, running.join()).await,
-        Ok(Ok(()))
-    ));
-    assert!(failed.borrow().is_none());
-    serving.abort();
-    let _ = serving.await;
+    assert_eq!(
+        super::refusals::receiver_effects(&harness.namespace),
+        effects
+    );
+    harness.shutdown().await;
 }

@@ -181,21 +181,26 @@ fn launches(servers: &[StdioMcpServer]) -> Vec<McpServerLaunch> {
 }
 
 #[test]
-fn a_gateway_path_that_is_not_utf8_has_no_stand_ins() {
+fn a_non_utf8_gateway_or_socket_path_has_no_stand_ins() {
     use std::os::unix::ffi::OsStrExt;
-    let gateway = PathBuf::from(std::ffi::OsStr::from_bytes(b"/app/\xff/nessa"));
-    let servers = live(&[server("s", &[])]);
-    let key = ConfigurationKey::new([7; 32]);
-    assert!(StandIns::new(servers, &gateway, Path::new("/tmp/s.sock"), key).is_none());
-}
-
-#[test]
-fn a_socket_path_that_is_not_utf8_has_no_stand_ins() {
-    use std::os::unix::ffi::OsStrExt;
-    let socket = PathBuf::from(std::ffi::OsStr::from_bytes(b"/data/\xff/relay.sock"));
-    let servers = live(&[server("s", &[])]);
-    let key = ConfigurationKey::new([7; 32]);
-    assert!(StandIns::new(servers, Path::new("/nessa"), &socket, key).is_none());
+    let non_utf8_gateway = PathBuf::from(std::ffi::OsStr::from_bytes(b"/app/\xff/nessa"));
+    let non_utf8_socket = PathBuf::from(std::ffi::OsStr::from_bytes(b"/data/\xff/relay.sock"));
+    let mut failures = Vec::new();
+    for (label, gateway, socket) in [
+        (
+            "gateway",
+            non_utf8_gateway.as_path(),
+            Path::new("/tmp/s.sock"),
+        ),
+        ("socket", Path::new("/nessa"), non_utf8_socket.as_path()),
+    ] {
+        let servers = live(&[server("s", &[])]);
+        let key = ConfigurationKey::new([7; 32]);
+        if StandIns::new(servers, gateway, socket, key).is_some() {
+            failures.push(format!("{label}: expected None for non-UTF8 path"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]

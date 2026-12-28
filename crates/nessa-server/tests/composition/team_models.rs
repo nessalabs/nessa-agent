@@ -22,14 +22,6 @@ impl ModelKeys for OneKey {
     }
 }
 
-struct At;
-
-impl Clock for At {
-    fn unix_milliseconds(&self) -> u64 {
-        7
-    }
-}
-
 fn catalog() -> Catalog {
     let inputs = CompiledBaseline::load().unwrap();
     Catalog::start(
@@ -51,7 +43,7 @@ fn models(listed: KeyModels, audit: &Path) -> KeyedTeamModels {
         lists: Some(KeyModelLists::new(Arc::new(OneKey), providers)),
         configured: vec![AgentId::CODEX],
         audit: audit.join("model-offer"),
-        clock: Arc::new(At),
+        clock: Arc::new(crate::test_common::clock::FixedClock(7)),
     }
 }
 
