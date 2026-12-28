@@ -38,7 +38,8 @@ import {
   type SessionView,
 } from "../../model/session-groups"
 import type { WorkspaceFailureReason } from "../../model/failure"
-import type { AccessChoice, AccessMode } from "../../model/access"
+import { refusedAccess, type AccessChoice, type AccessMode } from "../../model/access"
+import { listedModel } from "../../../model/composer-options"
 import { accessOf } from "../../application/usecases/access"
 import {
   agentsGlance,
@@ -339,6 +340,22 @@ export const selectCanChooseModel = (state: Root, sessionId: string): boolean =>
 
 export const selectAccess = (state: Root, sessionId: string): AccessMode =>
   accessOf(state.workspace, sessionId).mode
+
+export const selectRefusedAccess = createSelector(
+  [
+    (state: Root, sessionId: string) =>
+      entry(state.workspace.transcripts, sessionId)?.access,
+    (state: Root, sessionId: string) => {
+      const model = selectNextModel(state, sessionId)
+      return (
+        model &&
+        listedModel(selectSessionModels(state, sessionId), model.provider, model.modelId)
+          ?.approvalModes
+      )
+    },
+  ],
+  refusedAccess,
+)
 
 export const selectAccessNotice = (
   state: Root,

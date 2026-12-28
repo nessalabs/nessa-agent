@@ -38,8 +38,8 @@ window never shows a choice as made before it is. The sources:
 - **ACCESS-001**: A mode picked on the shield is the chat's mode once the gateway confirms it, the next turn runs at it, and the shield never shows a mode the gateway has not confirmed.
   Required scenarios: pick-auto-then-full, pick-while-idle-applies-to-next-turn
   Tier: pr
-- **ACCESS-002**: A mode the chat's agent or model cannot take is refused with a reason on the shield, the chat stays at its mode, and the agent never runs at the refused mode.
-  Required scenarios: unavailable-mode-refused
+- **ACCESS-002**: A mode the chat's agent or model cannot take is refused with a reason on the shield, the chat stays at its mode, and the agent never runs at the refused mode. The menu keeps such a mode in its list, dimmed, with "Not on this model", so it can't be picked: a chat goes by what the gateway says it offers, a chat not yet started by what its next model offers, and with neither known nothing is dimmed.
+  Required scenarios: unavailable-mode-refused, unavailable-mode-cannot-be-picked
   Tier: pr
 - **ACCESS-003**: Raising the mode while a turn waits on a review allows that review without a click, and the rest of the turn asks nothing the new mode allows (held on divergence row D1).
   Required scenarios: raise-allows-the-open-review

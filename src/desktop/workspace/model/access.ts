@@ -1,7 +1,9 @@
 import type { WorkspaceFailureReason } from "./failure"
 import { atWork, type Transcript } from "./transcript"
 
-export type AccessMode = "ask" | "auto" | "full"
+const accessModes = ["ask", "auto", "full"] as const
+
+export type AccessMode = (typeof accessModes)[number]
 
 export interface SessionAccess {
   readonly mode: AccessMode
@@ -46,6 +48,15 @@ export function shownAccess(
   if (choice?.state === "changing") return choice.next ?? choice.mode
   if (choice && choice.state !== "refused") return choice.mode
   return source?.mode ?? starting
+}
+
+export function refusedAccess(
+  chat: SessionAccess | undefined,
+  model: readonly AccessMode[] | undefined,
+): readonly AccessMode[] {
+  const offered = chat?.modes ?? model
+  if (offered === undefined || offered.length === 0) return []
+  return accessModes.filter((mode) => !offered.includes(mode))
 }
 
 export function settledBy(
