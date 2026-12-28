@@ -11,9 +11,6 @@ mod sessions_area;
 
 #[cfg(test)]
 use leader::{lead_locally, ARTIFACTS};
-pub use nessa_server_backup::run_backup_restore;
-pub use nessa_server_backup::run_backup_verifier;
-pub use nessa_server_backup::run_restore_planner;
 #[cfg(test)]
 pub(crate) use nessa_server_backup::{
     bind_installed_owner, bind_restored_owner, exclude_deleted_streams, install_serving_stores,

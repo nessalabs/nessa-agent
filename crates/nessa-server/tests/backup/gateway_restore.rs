@@ -11,8 +11,8 @@ use async_trait::async_trait;
 use crate::composition::backup::capture_namespace;
 use crate::composition::{
     bind_installed_owner, bind_restored_owner, exclude_deleted_streams, install_serving_stores,
-    lead_locally, merge_published_session, run_backup_restore, startup_authority,
-    GatewayDeferredOpen, Merged, ARTIFACTS,
+    lead_locally, merge_published_session, startup_authority, GatewayDeferredOpen, Merged,
+    ARTIFACTS,
 };
 use crate::conversation::application::{
     ConversationCaller, ConversationCatalogue, ConversationCreationDisposition, ConversationError,
@@ -30,6 +30,7 @@ use nessa_backup::domain::{credentials_imported_on_restore, IDENTITY_BODY, REPLA
 use nessa_backup::infrastructure::snapshot::SESSION_EXPORT_LIMIT;
 use nessa_backup::infrastructure::{CedarInventoryPolicy, DirectoryPublisher, FileDeletionLog};
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
+use nessa_server_backup::run_backup_restore;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
 use nessa_telemetry::testing::Told;
 use nessa_types::agents::AgentId;
